@@ -30,6 +30,12 @@
 #include "wld/btl/unit/unit_handle.h"
 #include "wld/chr/handle.h"
 
+namespace gfx {
+namespace models {
+class ScissorObj;
+}
+}  // namespace gfx
+
 namespace msg {
 
 // One record of the style table wld::fld::data::s_uiMessageData (0x98 bytes), which the field
@@ -52,9 +58,11 @@ struct MessageStyle {
     bool tailAnime;  // a free tail plays its direction's animation (Toge::updateFree)
     bool autoDepth;  // the manager orders the window's depth among the open windows
     bool nextKeyWait;  // see Message::m_NextKeyWait
-    u8 pad_67[0x69 - 0x67];
-    bool fixedToge;  // the balloon tail is drawn by Toge::updateFixed
-    u8 pad_6a[0x98 - 0x6a];
+    u8 pad_67;
+    bool widthChange;    // 0x68
+    bool fixedToge;      // 0x69: the balloon tail is drawn by Toge::updateFixed
+    bool faceSmallTalk;  // 0x6a
+    u8 pad_6b[0x98 - 0x6b];
 };
 
 // A picture that a tag in a text can show next to the text (the table at 0x7100ebdfa0).
@@ -491,10 +499,12 @@ public:
     fs::File* m_LayoutFile;       // the style's layout, contents:/<layout>.bfres
     fs::File* m_SpeakerIconFile;  // contents:/ui/cmn/SpeakerIcon.bfres, with m_FaceLeft or m_FaceRight
     gfx::models::DefaultObj* m_Model;  // the window's model (MessageStyle::layout)
-    u8 pad_1a8[0x1c0 - 0x1a8];
+    gfx::models::DefaultObj* m_SpeakerIconModel;  // 0x1a8
+    gfx::lct::Locator* m_SpeakerIconLocator;      // 0x1b0
+    u8 pad_1b8[0x1c0 - 0x1b8];
     gfx::models::DefaultObj* m_PeraChara;  // the speaker's paper model in the window ("message::PeraChara"), or null
     std::string m_PeraAnime;  // the animation the paper model plays
-    u8 pad_1e0[0x1e8 - 0x1e0];
+    gfx::lct::Locator* m_PeraCharaLocator;  // 0x1e0
     s32 m_PeraTalkWait;  // as Toge::m_TalkWait, for the paper model
     u8 pad_1ec[0x1f0 - 0x1ec];
     ui::SceneNode* m_Node;  // the window's node of the 2D scene
@@ -521,7 +531,11 @@ public:
     s32 m_ShakeCount;  // the shakes left
     f32 m_ShakeAmpX;
     f32 m_ShakeAmpY;
-    u8 pad_261c[0x2640 - 0x261c];
+    u8 pad_261c[0x2620 - 0x261c];
+    gfx::models::ScissorObj* m_ScissorTop;     // 0x2620
+    gfx::models::ScissorObj* m_ScissorBottom;  // 0x2628
+    gfx::lct::Locator* m_ScissorTopLocator;    // 0x2630
+    gfx::lct::Locator* m_ScissorBottomLocator; // 0x2638
     const MessageStyle* m_Style;
     bool m_Follow;  // the window follows its target
     bool m_FollowStarted;
@@ -553,7 +567,8 @@ public:
     u8 pad_268f[0x2690 - 0x268f];
     math::Vec3 m_Pos;
     math::Vec3 m_Scale;
-    u8 pad_26b0[0x26d0 - 0x26b0];
+    math::Vec3 m_Rot;  // 0x26b0
+    u8 pad_26c0[0x26d0 - 0x26c0];
     bool m_Priority;
     u8 pad_26d1[0x2720 - 0x26d1];
     // The natives' insert arguments arg0..arg3, then the rest of the pm2::InsertValues that
@@ -575,7 +590,7 @@ public:
 
     bool m_HintMode;
     bool m_TextOnly;
-    u8 pad_28e4[0x28e5 - 0x28e4];
+    bool m_TextClip;  // 0x28e4
     bool m_AutoHide;
     bool m_SmallVoice2DMode;
     u8 pad_28e7[0x28e8 - 0x28e7];
@@ -618,10 +633,17 @@ namespace pm2 {
 
 // The values a message's text inserts (Message::m_Values), as the Print natives pass them on.
 // The destructor is out of line in main (0x710029a3dc).
-struct InsertValues {
-    ~InsertValues();
+struct InsertValuesBase {
+    __attribute__((always_inline)) ~InsertValuesBase() = default;
 
     Message::Value values[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+};
+
+struct InsertValues : InsertValuesBase {
+    InsertValues() : InsertValuesBase() {}
+    ~InsertValues();
+
+    bool set = false;
 };
 
 // Writes the text `label` to `out` (at most `size` UTF-16 units) with its tags expanded, and
@@ -643,7 +665,7 @@ struct MessageParam {
     const char* label;                 // 0x000; null: "<noname>"
     const void* target;                // 0x008: copied to the window's 0x100
     std::function<void()> callback;    // 0x010: called when the window closes
-    pm2::InsertValues values;          // 0x040: the values the text's tags insert
+    pm2::InsertValuesBase values;      // 0x040: the values the text's tags insert
     wld::chr::ChrHandle speaker;       // 0x180: the character the tail points at (msg::PrintStart)
     wld::btl::unit::UnitHandle unit;   // 0x1a0: the battle unit the tail points at
     bool flag;                         // 0x1c0: copied to the window's 0x29e0

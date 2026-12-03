@@ -1477,13 +1477,11 @@ void ReflectionObj::exchangeParams(ParamArchive& archive) {
     }
     archive.popPrefix();
     archive.pushPrefix("plane_depth");
-    bool isEnabled = m_IsPlaneDepthEnabled;
-    if (archive.m_IsReading) {
-        isEnabled = true;
+    if (archive.m_IsReading || m_IsPlaneDepthEnabled) {
+        archive.exchange("planeDepth_enable", &m_IsPlaneDepthEnabled, m_IsPlaneDepthEnabled);
+        archive.exchange("planeDepth_yBase", &m_PlaneDepthYBase, m_PlaneDepthYBase);
+        archive.exchange("planeDepth_yRange", &m_PlaneDepthYRange, m_PlaneDepthYRange);
     }
-    archive.exchange("planeDepth_enable", &m_IsPlaneDepthEnabled, isEnabled);
-    archive.exchange("planeDepth_yBase", &m_PlaneDepthYBase, m_PlaneDepthYBase);
-    archive.exchange("planeDepth_yRange", &m_PlaneDepthYRange, m_PlaneDepthYRange);
     archive.popPrefix();
     archive.popPrefix();
     archive.exchange("rmap_intensity", &m_RmapIntensity, m_RmapIntensity);
@@ -1583,7 +1581,8 @@ ReflectionObj::ReflectionObj(Manager& manager)
     // stencil copy at the traced size, 4 and 5 the edge fill, 7 the "blurEx" blur.
     for (s32 i = 0; i < 8; i++) {
         m_PhaseShaders[i] = std::make_shared<Shader>("reflection", "ssr_main");
-        m_PhaseShaders[i]->addOption("phase", i)->selectProgram();
+        m_PhaseShaders[i]->addOption("phase", i);
+        m_PhaseShaders[i]->selectProgram();
     }
     // "ssr_mask": the stencil marks.
     {
@@ -1630,7 +1629,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_RealPlaneMipShader->addOption("exclude_alpha0", 0)->selectProgram();
 
     // The traced colour and weight, the ping-pong of the blur and the edge fill, the blur radius
-    // (onEvent sizes them to the screen) and a 1/64-height R32 buffer.
+    // (onEvent sizes them to the screen) and a 1/64-height R16G16 float buffer.
     m_Textures[0].initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr);
     EnableImageSlots(m_Textures[0].m_Texture.get());
     m_Finalizer += &m_Textures[0];
@@ -1640,7 +1639,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_Textures[2].initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr);
     EnableImageSlots(m_Textures[2].m_Texture.get());
     m_Finalizer += &m_Textures[2];
-    m_Textures[3].initialize(1600, 14, nn::gfx::ImageFormat_R32_Float, nullptr);
+    m_Textures[3].initialize(1600, 14, nn::gfx::ImageFormat_R16_G16_Float, nullptr);
     EnableImageSlots(m_Textures[3].m_Texture.get());
     m_Finalizer += &m_Textures[3];
     m_PlaneDepth = m_Manager->findDepthBuffer("full_d24s8");
@@ -2627,7 +2626,7 @@ void ReflectionObj::calc() {
         if (range <= 0.01f) {
             range = 0.01f;
         }
-        constants->m_RayZRangeInv = 1.0f / (threshold - (threshold - range));
+        constants->m_RayZRangeInv = 1.0f / (std::max(threshold, -0.999f) - std::max(threshold - range, -1.0f));
         constants->m_RayZThreshold = m_RayZThreshold;
         constants->m_NormalYThreshold = m_NormalYThreshold;
         constants->m_IsNormalYAbs = m_IsNormalYAbs ? 1.0f : 0.0f;

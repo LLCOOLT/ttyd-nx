@@ -38,8 +38,8 @@ struct HammerShape {
 // The shape of the spinning hammer (RTTI user::HammerKaitenShape; ShapeObj kind 10). Only what
 // the swing state and its test use is mapped (names invented).
 struct HammerKaitenShape {
-    f32 m_Pos[3];              // 0x00: the swinging character's position when the swing started
-    u8 pad_0c[0x11 - 0x0c];
+    math::Vec3 m_Pos;          // 0x00: the swinging character's position when the swing started
+    u8 pad_10;
     bool m_ChecksIgnoreBlock;  // 0x11: look up the "BB_IgnoreBlockLv" shape once
     bool m_IgnoresBlock;       // 0x12: what that look-up found
     u8 pad_13;
@@ -55,7 +55,11 @@ struct HammerKaitenShape {
 namespace collision {
 namespace hit {
 
-// The spinning hammer is ShapeObj kind 10.
+// The hammer is ShapeObj kind 9, the spinning hammer is ShapeObj kind 10.
+template <>
+struct ShapeKindOf<user::HammerShape> {
+    static const s32 value = SHAPE_KIND_HAMMER;
+};
 template <>
 struct ShapeKindOf<user::HammerKaitenShape> {
     static const s32 value = 10;
@@ -203,8 +207,11 @@ public:
     bool sweepStep(const math::Mtx43& turn, const HammerSweepFrame& from, const HammerSweepFrame& to,
                    bool sceneOnly, bool wide);
 
-    const math::Vec3* m_Pos;  // 0x00: of the swinging character
-    // TODO: the rest of the check is not mapped.
+    const math::Vec3* m_Pos;                                   // 0x00: of the swinging character
+    collision::hit::ShapeObj* m_Self;                          // 0x08
+    const std::vector<collision::hit::ShapeObj*>* m_Others;    // 0x10
+    std::vector<collision::result::ResultPair>* m_Results;     // 0x18
+    std::unique_ptr<FaceHitList, FaceHitListDeleter> m_Faces;  // 0x20
 };
 
 // The spin's head path (0x7102603520) and the box of the faces it collects (0x7102603550).

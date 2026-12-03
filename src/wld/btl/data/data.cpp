@@ -8,13 +8,17 @@
 
 // FAKE: see StringFind::Search.
 #define SND_FND_STRING_FIND_HASH_ESCAPES
+#include "as/manager.h"
 #include "pouch/pouch.h"
 #include "snd/fnd/string_find.h"
 #include "wld/btl/audience.h"
+#include "wld/btl/break_slot.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/fld/item/data.h"
+#include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res_file.h"
 #include "wld/res/res_model.h"
@@ -95,7 +99,8 @@ inline void ClearTable(snd::fnd::StringFind<T>& table) {
 
 // The symbol `name` of a loaded module.
 inline void* GetModuleSymbol(const res::ResHandle& handle, const char* name) {
-    return handle.getAs<res::ResElf>()->getSymbol(name);
+    fs::ElfFile* file = handle.isValid() ? handle.getAs<res::ResElf>()->m_File : nullptr;
+    return file->getSymbol(name);
 }
 
 // Adds a unit module's kinds under both of their names.
@@ -255,6 +260,39 @@ static REGISTSTATUS s_EnemyHyperTogezoRegistStatusGuard = {{{
     0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
 }}};
 
+// One resource of a group of "wld::btl::data::s_resourceData" (0x20 bytes): what it is and where
+// it lies under contents:/.
+struct ResourceEntry {
+    s32 m_Kind;           // 0x00: RESOURCE_*
+    const char* m_Dir;    // 0x08
+    const char* m_Name;   // 0x10
+    bool m_GlobalSearch;  // 0x18: scripts only: loaded persistent=false, globalSearch=true
+};
+const s32 RESOURCE_MODEL = 0;    // "<dir>/<name>.bfres"
+const s32 RESOURCE_TEXTURE = 1;  // "<dir>/<name>.bntx"
+const s32 RESOURCE_SCRIPT = 2;   // "<dir>/<name>.bin"
+const s32 RESOURCE_FILE = 3;     // "<dir>/<name>"
+const s32 RESOURCE_ELF = 4;      // "<dir>/<name>"
+// A group of the table (0x20 bytes, a null name ends the table).
+struct ResourceGroup {
+    const char* m_Name;  // 0x00: "BattleCommon", ...
+    u8 pad_8[0x10 - 0x8];
+    const ResourceEntry* m_Entries;  // 0x10
+    s32 m_EntryNum;                  // 0x18
+};
+// The handle of the module that holds "wld::btl::data::s_resourceData" (0x7102573a68; FIXME:
+// defined with the other module handles, which LoadData does not set up yet).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;
+
+static res::ResHandle s_WeaponACMarioDataRes;
+static res::ResHandle s_WeaponACPartyDataRes;
+static res::ResHandle s_BlendMMDataRes;
+static res::ResHandle s_AudienceScript;
+__attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
+static res::ResHandle s_WinScript;
+static res::ResHandle s_ProgressScript;
+static res::ResHandle s_SystemScript;
+
 // 0x71004db670
 void LoadData() {
     res::Manager* manager = res::g_ResManager;
@@ -290,17 +328,159 @@ void LoadData() {
     g_HeartParamDataRes = res::g_ResManager->load<res::ResElf>(path);
     sprintf(path, "%s/data_FallObj.elf", "contents:/data/battle");
     g_FallObjDataRes = res::g_ResManager->load<res::ResElf>(path);
-    // TODO (0x71004dbc00 onward): eight more modules of contents:/data/battle into
-    // 0x7102573a28-0x7102573b08 (the param, enemy and audience data among them: g_ParamDataRes,
-    // g_EnemyDataRes, g_AudienceDataRes); category 4 for the resources of
-    // "wld::btl::data::s_resourceData" ("BattleCommon": .bfres, .bntx, scripts, files and ELF
-    // modules by kind); the weapons of each weapon module's "wld::btl::data::s_weaponData" added
-    // with AddWeapon, the two "s_data" tables with AddWeaponAC; SetupTables; the item data of
-    // "wld::fld::data::s_Data" and the ItemList's "s_Data" hashed into their tables and sorted
-    // (0x71004e6be0, 0x71004e7700); 0x71004702e0; SetupAudienceKindParams(false); and in
-    // category 3 again the common scripts (btl_unit_common, btl_unit_subset, btl_unit_npc_system,
-    // btl_stage, btl_audience, btl_system, btl_snd, btl_win, btl_progress, btl_breakslot,
-    // btl_auto, the player's sac_common, normal_jump and normal_hammer) with 0x71004e1fa4.
+
+    s_WeaponACMarioDataRes =
+        res::g_ResManager->load<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_mario_ac.elf");
+    s_WeaponACPartyDataRes =
+        res::g_ResManager->load<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_party_ac.elf");
+    g_ResourceDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Resource.elf");
+    g_EnemyDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Monosiri.elf");
+    g_AudienceDataRes =
+        res::g_ResManager->load<res::ResElf>("contents:/data/battle/audience/data_battle_audiencekind.elf");
+    g_ParamDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Parameter.elf");
+    g_NozzleDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Nozzle.elf");
+    s_BlendMMDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_BlendMM.elf");
+
+    manager->pushCategory(4);
+    const ResourceGroup* groups =
+        static_cast<const ResourceGroup*>(GetModuleSymbol(g_ResourceDataRes, "wld::btl::data::s_resourceData"));
+    const ResourceGroup* found = groups;
+    for (const ResourceGroup* it = groups; it->m_Name != nullptr; it++) {
+        if (strcmp(it->m_Name, "BattleCommon") == 0) {
+            found = it;
+            break;
+        }
+    }
+    for (s32 i = 0; i < found->m_EntryNum; i++) {
+        const ResourceEntry& entry = found->m_Entries[i];
+        switch (entry.m_Kind) {
+        case RESOURCE_MODEL:
+            sprintf(path, "contents:/%s/%s.bfres", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResModel>(path);
+            break;
+        case RESOURCE_TEXTURE:
+            sprintf(path, "contents:/%s/%s.bntx", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResTexture>(path);
+            break;
+        case RESOURCE_SCRIPT:
+            sprintf(path, "contents:/%s/%s.bin", entry.m_Dir, entry.m_Name);
+            if (entry.m_GlobalSearch) {
+                res::g_ResManager->load<res::ResScript>(path, false, true);
+            } else {
+                res::g_ResManager->load<res::ResScript>(path);
+            }
+            break;
+        case RESOURCE_FILE:
+            sprintf(path, "contents:/%s/%s", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResFile>(path);
+            break;
+        case RESOURCE_ELF:
+            sprintf(path, "contents:/%s/%s", entry.m_Dir, entry.m_Name);
+            res::g_ResManager->load<res::ResElf>(path);
+            break;
+        }
+    }
+    manager->popCategory();
+    manager->popCategory();
+
+    ClearTable(g_WeaponTable);
+    ClearTable(g_WeaponACTable);
+
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponEnemyDataRes, "wld::btl::data::s_weaponData"));
+         w->m_Name != nullptr; w++) {
+        AddWeapon(w->m_Name, w);
+    }
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponMarioDataRes, "wld::btl::data::s_weaponData"));
+         w->m_Name != nullptr; w++) {
+        AddWeapon(w->m_Name, w);
+    }
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponPartyDataRes, "wld::btl::data::s_weaponData"));
+         w->m_Name != nullptr; w++) {
+        AddWeapon(w->m_Name, w);
+    }
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponItemDataRes, "wld::btl::data::s_weaponData"));
+         w->m_Name != nullptr; w++) {
+        AddWeapon(w->m_Name, w);
+    }
+    for (WEAPON* w = static_cast<WEAPON*>(GetModuleSymbol(g_WeaponOtherDataRes, "wld::btl::data::s_weaponData"));
+         w->m_Name != nullptr; w++) {
+        AddWeapon(w->m_Name, w);
+    }
+    for (WeaponAC* ac = static_cast<WeaponAC*>(GetModuleSymbol(s_WeaponACMarioDataRes, "wld::btl::data::s_data"));
+         ac->m_Name != nullptr; ac++) {
+        AddWeaponAC(ac->m_Name, ac);
+    }
+    for (WeaponAC* ac = static_cast<WeaponAC*>(GetModuleSymbol(s_WeaponACPartyDataRes, "wld::btl::data::s_data"));
+         ac->m_Name != nullptr; ac++) {
+        AddWeaponAC(ac->m_Name, ac);
+    }
+
+    SetupTables();
+
+    ClearTable(g_ItemDataTable);
+    ClearTable(g_UnitItemListTable);
+    for (fld::data::ItemData* item =
+             static_cast<fld::data::ItemData*>(GetModuleSymbol(g_Wld->m_ItemData, "wld::fld::data::s_Data"));
+         item->m_Name != nullptr; item++) {
+        g_ItemDataTable.Push(item->m_Name, item, nullptr);
+    }
+    if (g_ItemDataTable.m_Sorted != nullptr) {
+        g_ItemDataTable.Sort();
+    }
+    for (NamedData<BtlUnitItemList>* list =
+             static_cast<NamedData<BtlUnitItemList>*>(GetModuleSymbol(g_ItemListDataRes, "wld::btl::data::s_Data"));
+         list->m_Name != nullptr; list++) {
+        g_UnitItemListTable.Push(list->m_Name, list->m_Data, nullptr);
+    }
+    if (g_UnitItemListTable.m_Sorted != nullptr) {
+        g_UnitItemListTable.Sort();
+    }
+
+    AddMainUnitData();
+    SetupAudienceKindParams(false);
+
+    manager->pushCategory(4);
+    if (as::g_Manager->m_ThreadBuild) {
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_common.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
+        s_AudienceScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
+        g_AutoScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
+        g_BreakSlotScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_breakslot.bin", false, true);
+        s_WinScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
+        s_SystemScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_system.bin", false, true);
+        s_ProgressScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_snd.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_hammer.bin");
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_jump.bin");
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_sac_common.bin",
+                                                false, true);
+    } else {
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_common.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
+        s_AudienceScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
+        g_AutoScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
+        g_BreakSlotScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_breakslot.bin", false, true);
+        s_WinScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
+        s_SystemScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_system.bin", false, true);
+        s_ProgressScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_snd.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_hammer.bin");
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_jump.bin");
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_sac_common.bin",
+                                                false, true);
+    }
     manager->popCategory();
 }
 
@@ -741,29 +921,6 @@ void PreloadDispos(const char* area) {
     res::g_ResManager->popCategory();
 }
 
-// One resource of a group of "wld::btl::data::s_resourceData" (0x20 bytes): what it is and where
-// it lies under contents:/.
-struct ResourceEntry {
-    s32 m_Kind;           // 0x00: RESOURCE_*
-    const char* m_Dir;    // 0x08
-    const char* m_Name;   // 0x10
-    bool m_GlobalSearch;  // 0x18: scripts only: loaded persistent=false, globalSearch=true
-};
-const s32 RESOURCE_MODEL = 0;    // "<dir>/<name>.bfres"
-const s32 RESOURCE_TEXTURE = 1;  // "<dir>/<name>.bntx"
-const s32 RESOURCE_SCRIPT = 2;   // "<dir>/<name>.bin"
-const s32 RESOURCE_FILE = 3;     // "<dir>/<name>"
-const s32 RESOURCE_ELF = 4;      // "<dir>/<name>"
-// A group of the table (0x20 bytes, a null name ends the table).
-struct ResourceGroup {
-    const char* m_Name;  // 0x00: "BattleCommon", ...
-    u8 pad_8[0x10 - 0x8];
-    const ResourceEntry* m_Entries;  // 0x10
-    s32 m_EntryNum;                  // 0x18
-};
-// The handle of the module that holds "wld::btl::data::s_resourceData" (0x7102573a68; FIXME:
-// defined with the other module handles, which LoadData does not set up yet).
-extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;
 // The three model names of each Yoshi colour (0x7100ed6518): his model, its back and its dot
 // model (provisional names).
 struct YoshiColorModels {
@@ -771,7 +928,15 @@ struct YoshiColorModels {
     const char* m_Back;
     const char* m_Dot;
 };
-extern const YoshiColorModels g_YoshiColorModels[];
+static const YoshiColorModels s_YoshiColorModels[] = {
+    {"YOSB", "YOSB_Back", "YOSB_Dot"},
+    {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
+    {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},
+    {"YOSBO", "YOSBO_Back", "YOSBO_Dot"},
+    {"YOSBP", "YOSBP_Back", "YOSBP_Dot"},
+    {"YOSBBL", "YOSBBL_Back", "YOSBBL_Dot"},
+    {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
+};
 
 // Loads the resources of the group `group` (the first group when none is called that) into
 // category 8, then the models of the pouch's Yoshi colour.
@@ -781,13 +946,18 @@ void LoadResources(const char* group) {
     const ResourceGroup* groups = static_cast<const ResourceGroup*>(
         g_ResourceDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_resourceData"));
     const ResourceGroup* found = groups;
-    for (const ResourceGroup* it = groups; it->m_Name != nullptr; it++) {
-        if (strcmp(it->m_Name, group) == 0) {
-            found = it;
-            break;
+    if (found->m_Name != nullptr && strcmp(found->m_Name, group) != 0) {
+        const ResourceGroup* it = found;
+        while (it[1].m_Name != nullptr) {
+            bool match = strcmp(it[1].m_Name, group) == 0;
+            it++;
+            if (match) {
+                found = it;
+                break;
+            }
         }
     }
-    char path[0x108];
+    char path[0x100];
     for (s32 i = 0; i < found->m_EntryNum; i++) {
         const ResourceEntry& entry = found->m_Entries[i];
         switch (entry.m_Kind) {
@@ -801,10 +971,10 @@ void LoadResources(const char* group) {
             break;
         case RESOURCE_SCRIPT:
             sprintf(path, "contents:/%s/%s.bin", entry.m_Dir, entry.m_Name);
-            if (!entry.m_GlobalSearch) {
-                res::g_ResManager->load<res::ResScript>(path);
-            } else {
+            if (entry.m_GlobalSearch) {
                 res::g_ResManager->load<res::ResScript>(path, false, true);
+            } else {
+                res::g_ResManager->load<res::ResScript>(path);
             }
             break;
         case RESOURCE_FILE:
@@ -817,7 +987,7 @@ void LoadResources(const char* group) {
             break;
         }
     }
-    const YoshiColorModels& yoshi = g_YoshiColorModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color];
+    const YoshiColorModels& yoshi = s_YoshiColorModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color];
     sprintf(path, "contents:/character/pera/%s.bfres", yoshi.m_Model);
     res::g_ResManager->load<res::ResModel>(path);
     sprintf(path, "contents:/character/pera/%s.bfres", yoshi.m_Back);

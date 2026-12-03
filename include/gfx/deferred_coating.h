@@ -58,6 +58,7 @@ public:
     // Puts the parameters (except the time) back to their defaults (inlined into the constructor
     // and exchangeParams).
     void _resetParams();
+    void foremostCoating(CommandBuffer& buffer);
 
     SceneObj* m_Scene = nullptr;                  // 0x598: whose elements are drawn
     Camera* m_Camera = nullptr;                   // 0x5a0
@@ -88,6 +89,7 @@ public:
     nn::util::Vector3fType m_Color = {{1.0f, 1.0f, 1.0f, 0.0f}};  // 0x830
     s32 m_Saturation = 0;                      // 0x840: a percentage
     bool m_UsesRainbow = false;                // 0x844
+    u8 pad_845[3];
     bool m_UsesFresnel = false;                // 0x848
     f32 m_Fresnel[2] = {0.7f, 0.8f};           // 0x84c
     f32 m_FresnelBias = 0.0f;                  // 0x854

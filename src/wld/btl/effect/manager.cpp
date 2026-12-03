@@ -14,6 +14,8 @@ namespace wld {
 namespace btl {
 namespace effect {
 
+__attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
+
 namespace {
 
 // `effect` as an Effect, or null when its class is not one (the type tree of Effect::getType).
@@ -41,7 +43,9 @@ EffectHandle Finish(Manager* owner, Effect* effect) {
     } else {
         owner->m_List.push_back(*effect);
     }
-    return EffectHandle(effect);
+    EffectHandle handle;
+    handle.set(effect);
+    return handle;
 }
 
 }  // namespace
@@ -49,6 +53,7 @@ EffectHandle Finish(Manager* owner, Effect* effect) {
 // 0x71007ace48 (the deleting destructor 0x71007acf9c follows it)
 Manager::~Manager() {
     // FIXME: the pool is a member of a union here, so it is destroyed by hand.
+    m_Alloc.Finalize();
     m_Alloc.~FastAllocLite<Effect, 0>();
 }
 

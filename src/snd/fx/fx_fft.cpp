@@ -258,55 +258,72 @@ void FFT::MakeWindow(s32 type) {
     const f32 kFourPi = 12.566371f;
     const f32 kSixPi = 18.849556f;
     const f32 kEightPi = 25.132742f;
-    f32* window = m_Window.get();
     switch (type) {
-    case 1:
-        for (s32 i = 0; i < m_Size; i++) {
-            f32 x = i * kTwoPi / (m_Size - 1);
+    case 1: {
+        s32 n = m_Size;
+        f32* window = m_Window.get();
+        for (s32 i = 0; i < n; i++) {
+            f32 x = i * kTwoPi / (n - 1);
             window[i] = 0.5f - nn::util::CosEst(x) * 0.5f;
         }
         break;
-    case 2:
-        for (s32 i = 0; i < m_Size; i++) {
-            f32 x = i * kTwoPi / (m_Size - 1);
+    }
+    case 2: {
+        s32 n = m_Size;
+        f32* window = m_Window.get();
+        for (s32 i = 0; i < n; i++) {
+            f32 x = i * kTwoPi / (n - 1);
             window[i] = 0.54f - 0.46f * nn::util::CosEst(x);
         }
         break;
-    case 3:
-        for (s32 i = 0; i < m_Size; i++) {
-            f32 x = i * kTwoPi / (m_Size - 1);
-            f32 x2 = i * kFourPi / (m_Size - 1);
+    }
+    case 3: {
+        s32 n = m_Size;
+        f32* window = m_Window.get();
+        for (s32 i = 0; i < n; i++) {
+            f32 x = i * kTwoPi / (n - 1);
+            f32 x2 = i * kFourPi / (n - 1);
             window[i] = 0.42f - 0.5f * nn::util::CosEst(x) + 0.08f * nn::util::CosEst(x2);
         }
         break;
-    case 4:
-        for (s32 i = 0; i < m_Size; i++) {
-            f32 x = i * kTwoPi / (m_Size - 1);
-            f32 x2 = i * kFourPi / (m_Size - 1);
-            f32 x3 = i * kSixPi / (m_Size - 1);
+    }
+    case 4: {
+        s32 n = m_Size;
+        f32* window = m_Window.get();
+        for (s32 i = 0; i < n; i++) {
+            f32 x = i * kTwoPi / (n - 1);
+            f32 x2 = i * kFourPi / (n - 1);
+            f32 x3 = i * kSixPi / (n - 1);
             window[i] = 0.35875f - 0.48829f * nn::util::CosEst(x) + 0.14128f * nn::util::CosEst(x2) -
                         0.01168f * nn::util::CosEst(x3);
         }
         break;
-    case 5:
-        for (s32 i = 0; i < m_Size; i++) {
-            f32 x = i * kTwoPi / (m_Size - 1);
-            f32 x2 = i * kFourPi / (m_Size - 1);
-            f32 x3 = i * kSixPi / (m_Size - 1);
-            f32 x4 = i * kEightPi / (m_Size - 1);
+    }
+    case 5: {
+        s32 n = m_Size;
+        f32* window = m_Window.get();
+        for (s32 i = 0; i < n; i++) {
+            f32 x = i * kTwoPi / (n - 1);
+            f32 x2 = i * kFourPi / (n - 1);
+            f32 x3 = i * kSixPi / (n - 1);
+            f32 x4 = i * kEightPi / (n - 1);
             window[i] = 1.0f - 1.93f * nn::util::CosEst(x) + 1.29f * nn::util::CosEst(x2) -
                         0.388f * nn::util::CosEst(x3) + 0.032f * nn::util::CosEst(x4);
         }
         break;
-    default:
-        for (s32 i = 0; i < m_Size; i++) {
+    }
+    default: {
+        s32 n = m_Size;
+        f32* window = m_Window.get();
+        for (s32 i = 0; i < n; i++) {
             window[i] = 1.0f;
         }
         break;
     }
+    }
     f32 sum = 0.0f;
     for (s32 i = 0; i < m_Size; i++) {
-        sum += window[i];
+        sum += m_Window[i];
     }
     m_WindowSum = sum / m_Size;
 }

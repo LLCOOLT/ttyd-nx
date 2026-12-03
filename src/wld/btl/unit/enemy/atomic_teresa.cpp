@@ -44,13 +44,14 @@ void TeresaExtInit() {
     std::memset(teresa, 0, sizeof(AtmTeresa) * ATM_TERESA_NUM);
     for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
         pose->flags = 1;
-        pose->mtx = math::Mtx44::Identity();
-        pose->dir = 90.0f;
+        pose->mtx = math::Mtx43::Identity();
         pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-        teresa[i].state = 0;
-        teresa[i].animType = ATM_TERESA_ANIM_FLOAT;
-        teresa[i].animFrame = 0;
-        teresa[i].vel = math::Vec3(0.0f, 0.0f, 0.0f);
+        pose->dir = 90.0f;
+        AtmTeresa& b = teresa[i];
+        b.state = 0;
+        b.animType = ATM_TERESA_ANIM_FLOAT;
+        b.animFrame = 0;
+        b.vel = math::Vec3(0.0f, 0.0f, 0.0f);
     }
 }
 
@@ -160,14 +161,15 @@ void TeresaExtMain() {
 // (60), each continues (63) after a wait of 30 frames; 2 then, else 0.
 // 0x7100708030
 s32 TeresaWaitBreath() {
+    AtmTeresa* t = teresa;
     for (s32 i = 0; i < ATM_TERESA_NUM; i++) {
-        if (teresa[i].state != 60) {
+        if (t[i].state != 60) {
             return 0;
         }
     }
     for (s32 i = 0; i < ATM_TERESA_NUM; i++) {
-        teresa[i].state = 63;
-        teresa[i].wait = 30.0f;
+        t[i].state = 63;
+        t[i].wait = 30.0f;
     }
     return 2;
 }
@@ -176,13 +178,14 @@ s32 TeresaWaitBreath() {
 // shrinks away (71) and the Atomic Boo eases back to full size; 2 then, else 0.
 // 0x71007082b0
 s32 TeresaWaitBreath2() {
+    AtmTeresa* t = teresa;
     for (s32 i = 0; i < ATM_TERESA_NUM; i++) {
-        if (teresa[i].state != 70) {
+        if (t[i].state != 70) {
             return 0;
         }
     }
     for (s32 i = 0; i < ATM_TERESA_NUM; i++) {
-        teresa[i].state = 71;
+        t[i].state = 71;
     }
     atmic_teresa_scale = 1.0f;
     return 2;

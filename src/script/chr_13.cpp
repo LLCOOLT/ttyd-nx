@@ -1,5 +1,6 @@
 // The script namespace `chr`: whether a character is on screen.
 
+#include <algorithm>
 #include <cmath>
 
 #include "as/context.h"
@@ -28,10 +29,8 @@ static const f32 SCREEN_MARGIN = 1.05f;
 bool IsInScreen(ChrHandle handle, f32 expand_w, f32 expand_h) {
     gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
     const gfx::cam::View* view = camera->m_View;
-    math::Vec3 eye(view->m_Eye._v);
-    math::Vec3 at(view->m_At._v);
     math::Vec3 up(view->m_Up._v);
-    math::Vec3 side = (at - eye).Cross(up);
+    math::Vec3 side = (math::Vec3(view->m_At._v) - math::Vec3(view->m_Eye._v)).Cross(up);
     side.Normalize();
     Chr* chr = handle.operator->();
     f32 width = chr->m_HitWidth + expand_w;
@@ -41,20 +40,18 @@ bool IsInScreen(ChrHandle handle, f32 expand_w, f32 expand_h) {
     f32 top = pos.get_y() + (chr->m_HitHeight + expand_h) * up.get_y() * 1.3f;
     math::Vec3 upper(pos.get_x() + halfX, top, pos.get_z() + halfZ);
     math::Vec3 lower(pos.get_x() - halfX, pos.get_y(), pos.get_z() - halfZ);
-    math::Vec3 screenUpper = math::Vec3Static::Zero();
-    math::Vec3 screenLower = math::Vec3Static::Zero();
+    math::Vec3 screenUpper(0.0f, 0.0f, 0.0f);
+    math::Vec3 screenLower(0.0f, 0.0f, 0.0f);
     if (!camera->calcScreenPos(&screenUpper, upper) || !camera->calcScreenPos(&screenLower, lower)) {
         return false;
     }
-    f32 minX = std::fmin(screenUpper.get_x(), screenLower.get_x());
-    f32 maxX = std::fmax(screenUpper.get_x(), screenLower.get_x());
-    f32 minY = std::fmin(screenUpper.get_y(), screenLower.get_y());
-    f32 maxY = std::fmax(screenUpper.get_y(), screenLower.get_y());
-    bool in = maxX >= -SCREEN_MARGIN && minX <= SCREEN_MARGIN && maxY >= -SCREEN_MARGIN && minY <= SCREEN_MARGIN;
-    if (in) {
+    auto [minX, maxX] = std::minmax(screenLower.get_x(), screenUpper.get_x());
+    auto [minY, maxY] = std::minmax(screenUpper.get_y(), screenLower.get_y());
+    bool out = (maxX < -SCREEN_MARGIN) | (minX > SCREEN_MARGIN) | (maxY < -SCREEN_MARGIN) | (minY > SCREEN_MARGIN);
+    if (!out) {
         as::Context::current()->done();
     }
-    return in;
+    return !out;
 }
 
 static bool IsInScreen(ChrHandle handle) {

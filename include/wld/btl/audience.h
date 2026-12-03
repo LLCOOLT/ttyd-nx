@@ -168,7 +168,6 @@ struct AudienceMember {
     f32 m_AnimeWork[4];  // 0x54
     // The colour added to the member's own; black after a status change.
     nn::util::Color4u8 m_AddColor;
-    u8 pad_68[0x70 - 0x68];
     math::Vec3 m_Position;
     // 1 on each axis when the member is set up.
     math::Vec3 m_Scale;  // 0x80
@@ -198,7 +197,10 @@ struct AudienceMember {
     // Set while the member is out of the screen and hidden (checkMemberOutOfScreen).
     bool m_OutOfScreen;
     bool m_OutOfScreenCtrl;
-    u8 pad_15c[0x170 - 0x15c];
+    bool m_EventShow;  // 0x15c
+    u8 pad_15d[0x160 - 0x15d];
+    f32 m_EventShowTimer;  // 0x160
+    u8 pad_164[0x170 - 0x164];
     f32 m_WorkCount;
     f32 m_WorkFrame;
     // The scripted moves (the GameCube release's interp members): the start and end of each
@@ -214,7 +216,10 @@ struct AudienceMember {
     s32 m_MoveType;          // 0x1a4
     u8 pad_1a8[0x1b0 - 0x1a8];
     s32 m_ShellTurn;
-    u8 pad_1b4[0x1d8 - 0x1b4];
+    f32 m_Unk1B4;  // 0x1b4: float phase for m_Kind == 4
+    f32 m_Unk1B8;  // 0x1b8: extra Y offset for m_Kind == 4 in dispAudience
+    u8 pad_1bc[0x1c0 - 0x1bc];
+    as::ContextHandle m_SubEvent;  // 0x1c0
     // The phases a lit Bulky Bob-omb waits before it goes off (checkReactionPerPhase; GameCube
     // TTYD's statusTimer).
     s32 m_StatusTimer;  // 0x1d8
@@ -238,7 +243,9 @@ struct AudienceMember {
     // DivePosition's depth below the line (provisional).
     f32 m_DiveDepth;     // 0x248
     s32 m_MoveDirection;  // 0x24c
-    u8 pad_250[0x280 - 0x250];
+    u8 pad_250[0x260 - 0x250];
+    math::Vec3 m_WorkVec;  // 0x260
+    u8 pad_270[0x280 - 0x270];
     s32 m_MoveMode;  // 0x280
     u8 pad_284[0x290 - 0x284];
     // The sound actor the member's voices play at.
@@ -337,7 +344,8 @@ struct AudienceItem {
     u8 pad_18[0x20 - 0x18];
     // The positions of the throw (the constructor zeroes them; meaning not traced).
     math::Vec3 m_Position;  // 0x20
-    void* m_Work;  // 0x30
+    f32 m_Scale;            // 0x30
+    f32 m_RotateZ;          // 0x34
     u8 pad_38[0x40 - 0x38];
     math::Vec3 m_Velocity;  // 0x40
     math::Vec3 m_Target;  // 0x50

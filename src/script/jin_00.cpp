@@ -175,7 +175,7 @@ void jin_00::initTeresa() {
     for (s32 i = 0; i < num; i++, npc++) {
         npc->flags = 2;
         // TODO: byte 0xac of the MassNpc is set to 1 (not mapped).
-        npc->mtx = math::Mtx44::Identity();
+        npc->mtx = math::Mtx43::Identity();
         Seq& seq = g_Seqs[i];
         seq.m_Vel = math::Vec3::Zero();
         seq.m_Angle = 0.0f;

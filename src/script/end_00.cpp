@@ -177,7 +177,7 @@ public:
     // 0x71008c246c
     void Add(const as::string& key, const s32& value) {
         if (m_Map.count(key) == 0) {
-            m_Map.insert(Map::value_type(key, value));
+            m_Map.insert(std::make_pair(key, value));
         }
     }
 
@@ -186,7 +186,7 @@ public:
         if (m_Map.count(key) != 0) {
             return false;
         }
-        m_Map.insert(Map::value_type(key, value));
+        m_Map.insert(std::make_pair(key, value));
         return true;
     }
 
@@ -636,14 +636,12 @@ static void nannpc_change_anime(s32 index, s32 ext_npc_id, s32 ext_anime_id) {
     npc->subMode = ext_anime_id;
     // A new motion unless the NPC already plays one of the table (the tables end apart).
     if (ext_anime_id < ExtAnimeID_num) {
-        const s16* table = s_NpcAnime[ext_npc_id][ext_anime_id];
-        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(table)) {
-            wld::fld::nannpc::SetAnimeTable(npc, table, -1.0f);
+        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(s_NpcAnime[ext_npc_id][ext_anime_id])) {
+            wld::fld::nannpc::SetAnimeTable(npc, s_NpcAnime[ext_npc_id][ext_anime_id], -1.0f);
         }
     } else {
-        const s16* table = s_ExtAnime[ext_anime_id - ExtAnimeID_num];
-        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(table)) {
-            wld::fld::nannpc::SetAnimeTable(npc, table, -1.0f);
+        if (GetAnimeEnd(npc->animeTable) != GetAnimeEnd(s_ExtAnime[ext_anime_id - ExtAnimeID_num])) {
+            wld::fld::nannpc::SetAnimeTable(npc, s_ExtAnime[ext_anime_id - ExtAnimeID_num], -1.0f);
         }
     }
     as::Context::current()->done();

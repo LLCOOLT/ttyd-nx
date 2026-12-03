@@ -219,7 +219,9 @@ s32 KeepLeftMain() {
             return 1;
         }
         case 1007:
-            // TODO: clears the 0x20 bytes at 0x20 (with m_StopFunc); map the rest of them.
+            ac->m_MainFunc = nullptr;
+            ac->m_ResultFunc = nullptr;
+            ac->m_DispFunc = nullptr;
             ac->m_StopFunc = nullptr;
             return 1;
         default:

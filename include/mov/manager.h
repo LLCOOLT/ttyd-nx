@@ -137,9 +137,15 @@ public:
     bool m_IsEnded = false;  // 0xa8: set by eventThread (provisional name)
     snd::Handle m_SeHandle;  // 0xb0: stopped with the movie
     movie::DecoderEvents m_VideoEvents;  // 0xc0: point at m_VideoDecoderEvents
-    MovieEvent m_VideoDecoderEvents[4];  // 0xe0
+    MovieEvent m_VideoDecoderEvent0;     // 0xe0
+    MovieEvent m_VideoDecoderEvent1;
+    MovieEvent m_VideoDecoderEvent2;
+    MovieEvent m_VideoDecoderEvent3;
     movie::DecoderEvents m_AudioEvents;  // 0x180
-    MovieEvent m_AudioDecoderEvents[4];  // 0x1a0
+    MovieEvent m_AudioDecoderEvent0;     // 0x1a0
+    MovieEvent m_AudioDecoderEvent1;
+    MovieEvent m_AudioDecoderEvent2;
+    MovieEvent m_AudioDecoderEvent3;
     MovieEvent m_QuitEvent;              // 0x240: ends eventThread
     MovieThread m_VideoExtractorThread;  // 0x268
     MovieThread m_AudioExtractorThread;  // 0x430
@@ -203,7 +209,7 @@ void* MovieReallocate(void* p, size_t size, void* userData);
 
 static_assert(offsetof(mov::Movie, m_SeHandle) == 0xb0, "Movie layout");
 static_assert(offsetof(mov::Movie, m_VideoEvents) == 0xc0, "Movie layout");
-static_assert(offsetof(mov::Movie, m_VideoDecoderEvents) == 0xe0, "Movie layout");
+static_assert(offsetof(mov::Movie, m_VideoDecoderEvent0) == 0xe0, "Movie layout");
 static_assert(offsetof(mov::Movie, m_AudioEvents) == 0x180, "Movie layout");
 static_assert(offsetof(mov::Movie, m_QuitEvent) == 0x240, "Movie layout");
 static_assert(offsetof(mov::Movie, m_VideoExtractorThread) == 0x268, "Movie layout");

@@ -53,6 +53,7 @@ inline u32 PressedA(s32 frame) { return (g_BtlPads[0].m_Trigger[frame] >> 8) & 1
 void TimingASetup() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 difficulty = ac->m_Difficulty;
+#pragma unroll
     for (s32 i = 0; i < TIMING_A_STEP_MAX; i++) {
         char name[0x100];
         sprintf(name, "%s_%d", ac->m_Weapon->m_Name, i);
@@ -123,7 +124,7 @@ s32 TimingAResult() {
         if (count >= 100000) {
             frames = 0;
         } else {
-            while (entry->count < count) {
+            while (count > entry->count) {
                 entry++;
             }
             frames = entry->frames;
@@ -137,15 +138,14 @@ s32 TimingAResult() {
         if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
             ac->m_ResultCountAC++;
             ac->m_Result = AC_RESULT_SUCCESS;
-        } else {
-            ac->m_Result = AC_RESULT_MISS;
+            return AC_RESULT_SUCCESS;
         }
-        return ac->m_Result;
+        return AC_RESULT_MISS;
     }
 
+    ac->m_Result = AC_RESULT_MISS;
     s32 windowStart = ac->m_Params[0];
     s32 windowEnd = ac->m_Params[1];
-    ac->m_Result = AC_RESULT_MISS;
     // Presses in the frames before the window: two or more is mashing.
     u32 early = 0;
     for (s32 i = 0; i < windowStart; i++) {

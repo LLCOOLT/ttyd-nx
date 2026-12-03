@@ -13,6 +13,8 @@ namespace wld {
 namespace btl {
 namespace item {
 
+__attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
+
 // Inlined into every entry: the item's members, then its link at the end of the manager's list.
 inline Item::Item(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_StateManager(this) {
     m_Group = manager->m_Group;
@@ -48,7 +50,9 @@ inline std::string MakeName(Manager* manager, const char* name) {
 }  // namespace
 
 // 0x710079c068
-Manager::~Manager() {}
+Manager::~Manager() {
+    m_ItemAlloc.Finalize();
+}
 
 // 0x710079c288
 void Manager::update() {
@@ -75,8 +79,7 @@ void Manager::updateBefore() {
     }
     // Lets go of the items being removed (slot 2 hands them to their owner).
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
-        chr::Chr& chr = *it;
-        ++it;
+        chr::Chr& chr = *it++;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
             chr.attach();
         }

@@ -78,10 +78,10 @@ inline gfx::SceneObj* FindScene(const char* name) {
 
 namespace {
 
-// The text locator called `node` of the layout's own model; it must exist.
-inline UI* GetTextUI(Layer& layer, const char* node) {
-    gfx::models::DefaultObj* obj = layer.m_Model->m_Obj;
-    UI* ui = layer.m_Root->m_UIs;
+// The text locator called `node` of `model` in `root`; it must exist.
+inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
+    gfx::models::DefaultObj* obj = model->m_Obj;
+    UI* ui = root->m_UIs;
     if (obj == nullptr) {
         while (strcmp(ui->m_Name, node) != 0) {
             ui = ui->m_Next;
@@ -97,16 +97,18 @@ inline UI* GetTextUI(Layer& layer, const char* node) {
 inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.get()->m_Writer; }
 
 // The size of the buffer a message is expanded into.
-const s32 TEXT_SIZE = 0x200;
+const s32 TEXT_SIZE = 0x100;
 
 // Prints `length` units of `text` on `writer` from its origin, in the style of `msgLabel`.
 inline void PrintText(msg::TextWriter* writer, const char* msgLabel, const char16_t* text, s32 length) {
     writer->resetCursor();
     writer->StartPrint();
     msg::SetTextStyle(writer, msgLabel);
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    {
+        nn::font::TextWriterBase<u16> printer(*writer);
+        printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    }
     writer->EndPrint();
 }
 
@@ -117,7 +119,8 @@ const s32 COIN_DIGIT_COUNT = 6;
 }  // namespace
 
 // 0x710097fb58
-Model::Model(Manager* manager) : Item(manager) {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line in the Create* script natives.
+__attribute__((noinline)) Model::Model(Manager* manager) : Item(manager) {
     m_CloseOnMapChange = true;
     m_Loading = false;
     m_Visible = false;
@@ -132,7 +135,8 @@ Model::~Model() {
 }
 
 // 0x710097ffb4
-void Model::setup(const char* name, bool priority) {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line in the Create script natives.
+__attribute__((noinline)) void Model::setup(const char* name, bool priority) {
     m_Name = name;
     SceneNode* root = m_Node;
     gfx::SceneObj* scene = priority ? FindScene("fade_scene") : g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
@@ -141,7 +145,8 @@ void Model::setup(const char* name, bool priority) {
 }
 
 // 0x71009800b8
-void Model::setupToFadeScene(const char* name) {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from CreateToFadeScene.
+__attribute__((noinline)) void Model::setupToFadeScene(const char* name) {
     m_Name = name;
     SceneNode* root = m_Node;
     gfx::SceneObj* scene = FindScene("fade_scene");
@@ -203,7 +208,7 @@ math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Model::setTextCursor(const char* node, f32 x, f32 y) {
-    GetWriter(GetTextUI(m_Layer, node))->setOrigin(x, y);
+    GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->setOrigin(x, y);
 }
 
 // 0x71009805c4
@@ -211,12 +216,12 @@ __attribute__((noinline)) void Model::setTextCursor(const char* node, f32 x, f32
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Model::setTextDrawFlagLeft(const char* node) {
     // nn::font's vertical-middle flag with the lines left-aligned.
-    GetWriter(GetTextUI(m_Layer, node))->SetDrawFlag(0x100);
+    GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->SetDrawFlag(0x100);
 }
 
 // 0x710098066c
 void Model::setTextLineHeight(const char* node, s32 height) {
-    msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer, node));
+    msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node));
     const nn::font::Font* font = writer->GetFont();
     f32 lineFeed = font != nullptr ? static_cast<f32>(font->GetLineFeed()) : 0.0f;
     writer->SetLineSpace(static_cast<f32>(height) - lineFeed * writer->GetScaleY());
@@ -226,7 +231,7 @@ void Model::setTextLineHeight(const char* node, s32 height) {
 s32 Model::calcTextWidth(const char* node, const char* msgLabel) {
     const u16* text = msg::g_Manager->getText(msgLabel);
     s32 size = msg::g_Manager->getTextSize(msgLabel);
-    msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer, node));
+    msg::TextWriter* writer = GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node));
     nn::font::Rectangle rect = {};
     writer->CalcStringRect(&rect, text, size >> 1);
     return static_cast<s32>(rect.right - rect.left);
@@ -236,8 +241,8 @@ s32 Model::calcTextWidth(const char* node, const char* msgLabel) {
 void Model::setText(const char* node, const char* msgLabel) {
     msg::pm2::InsertValues values;
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
-    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
 // 0x7100980aac
@@ -245,8 +250,8 @@ void Model::setText(const char* node, const char* msgLabel, s32 value) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(value);
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
-    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
 // 0x7100980ce0
@@ -255,8 +260,8 @@ void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 valu
     values.values[0] = msg::Message::Value(value1);
     values.values[1] = msg::Message::Value(value2);
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
-    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
 // 0x7100980f20
@@ -266,8 +271,8 @@ void Model::setText(const char* node, const char* msgLabel, s32 value1, s32 valu
     values.values[1] = msg::Message::Value(value2);
     values.values[2] = msg::Message::Value(value3);
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
-    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
 // 0x7100981168
@@ -276,8 +281,8 @@ void Model::setText(const char* node, const char* msgLabel, const char* value1, 
     values.values[0] = msg::Message::Value(value1);
     values.values[1] = msg::Message::Value(value2);
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
-    PrintText(GetWriter(GetTextUI(m_Layer, node)), msgLabel, text, length);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
+    PrintText(GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node)), msgLabel, text, length);
 }
 
 // 0x7100981478
@@ -288,7 +293,7 @@ void Model::setBindText(const char* lct, const char* node, const char* msgLabel,
     values.values[1] = msg::Message::Value(value1);
     values.values[2] = msg::Message::Value(value2);
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
     PrintText(GetWriter(m_Layer.findUI(lct, node)), msgLabel, text, length);
 }
 
@@ -404,9 +409,9 @@ inline void SetupModel(ui::hud::Model* model, const as::string& modelID, gfx::Sc
 // The end of every Create native: waits until the model the native work keeps is prepared,
 // then hands it to `work`.
 inline void WaitModel(u64& work) {
-    ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::current()->m_NativeWork.getPointer());
+    ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::running()->m_NativeWork.getPointer());
     if (!model->prepare()) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     work = reinterpret_cast<u64>(model);
@@ -1056,7 +1061,7 @@ static void UseItemClose() {
 
 // 0x7100985df0
 static void Create(u64& work, const as::string& modelID, bool priority) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         model->setup(modelID.c_str(), priority);
         as::Context::current()->m_NativeWork.setPointer(model);
@@ -1066,14 +1071,14 @@ static void Create(u64& work, const as::string& modelID, bool priority) {
 
 // 0x71009860c0
 static u64 Create(const as::string& modelID, bool priority) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         model->setup(modelID.c_str(), priority);
         as::Context::current()->m_NativeWork.setPointer(model);
     }
-    ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::current()->m_NativeWork.getPointer());
+    ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::running()->m_NativeWork.getPointer());
     if (!model->prepare()) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return 0;
     }
     as::Context::current()->done();
@@ -1082,7 +1087,7 @@ static u64 Create(const as::string& modelID, bool priority) {
 
 // 0x7100986360
 static void CreateToEarlyScene(u64& work, const as::string& modelID) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         SetupModel(model, modelID, g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly);
         as::Context::current()->m_NativeWork.setPointer(model);
@@ -1092,7 +1097,7 @@ static void CreateToEarlyScene(u64& work, const as::string& modelID) {
 
 // 0x7100986680
 static void CreateToMonitorScene(u64& work, const as::string& modelID) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         // FIXME: GfxObj + 0x340 is mapped as the provisional m_MapObj; here it is the monitor's scene.
         SetupModel(model, modelID, static_cast<gfx::SceneObj*>(g_Wld->m_GfxObj->m_MapObj));
@@ -1103,7 +1108,7 @@ static void CreateToMonitorScene(u64& work, const as::string& modelID) {
 
 // 0x71009869a0
 static void CreateTo3DScene(u64& work, const as::string& modelID) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         SetupModel(model, modelID, g_Wld->m_GfxObj->getSceneObj());
         as::Context::current()->m_NativeWork.setPointer(model);
@@ -1113,7 +1118,7 @@ static void CreateTo3DScene(u64& work, const as::string& modelID) {
 
 // 0x7100986cd0
 static void CreateToOffScreenScene(u64& work, const as::string& modelID) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         SetupModel(model, modelID, g_Wld->m_GfxObj->m_OffscreenScene);
         as::Context::current()->m_NativeWork.setPointer(model);
@@ -1128,7 +1133,7 @@ static bool IsDebugHideDemoBln() {
 
 // 0x71009870b0
 static void CreateToFadeScene(u64& work, const as::string& modelID) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         model->setupToFadeScene(modelID.c_str());
         as::Context::current()->m_NativeWork.setPointer(model);
@@ -1138,7 +1143,7 @@ static void CreateToFadeScene(u64& work, const as::string& modelID) {
 
 // 0x7100987370
 static void CreateToVirtualScene(u64& work, const as::string& modelID) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         // TODO: 20 bytes more than the other CreateTo natives; the difference is not traced.
         SetupModel(model, modelID, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d);
@@ -1317,7 +1322,7 @@ static void SetText(u64& work, const as::string& node, const as::string& msgLabe
 static f32 SetBindTextChar(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel, s32 count, s32 value0) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     if (!model->prepare()) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return 0.0f;
     }
     const char* lctName = lct.c_str();
@@ -1337,7 +1342,7 @@ static f32 SetBindTextChar(u64& work, const as::string& lct, const as::string& n
 static void SetBindText(u64& work, const as::string& lct, const as::string& node, const as::string& msgLabel) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     if (!model->prepare()) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     const char* lctName = lct.c_str();

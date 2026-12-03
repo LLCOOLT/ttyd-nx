@@ -21,7 +21,7 @@ void EscapeBound::enter(Item* item) {
     if (-speed < item->m_JumpParams[0] * 0.5f && !item->m_JumpStarted) {
         item->m_JumpStarted = true;
         f32 next = item->m_JumpParams[0] + item->m_JumpData->boundAdd;
-        if (next <= 0.0f) {
+        if (next < 0.0f) {
             next = 0.0f;
         }
         item->m_JumpParams[0] = next;

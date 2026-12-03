@@ -233,7 +233,7 @@ DecalRenderer::DecalRenderer(Manager& manager) : RenderObj(manager), m_Scene(nul
                                    }
                                });
     m_Finalizer += &m_Blends[1];
-    util::InitializeBlendState(&m_Blends[2], 6, 3, nn::gfx::ChannelMask_All, true,
+    util::InitializeBlendState(&m_Blends[9], 6, 3, nn::gfx::ChannelMask_All, true,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    switch (index) {
                                    case 1:
@@ -245,29 +245,29 @@ DecalRenderer::DecalRenderer(Manager& manager) : RenderObj(manager), m_Scene(nul
                                        break;
                                    }
                                });
-    m_Finalizer += &m_Blends[2];
-    util::InitializeBlendState(&m_Blends[3], 6, 3, nn::gfx::ChannelMask_All, true,
+    m_Finalizer += &m_Blends[9];
+    util::InitializeBlendState(&m_Blends[10], 6, 3, nn::gfx::ChannelMask_All, true,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    if (index == 2) {
                                        info.SetChannelMask(nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Green |
                                                            nn::gfx::ChannelMask_Alpha);
                                    }
                                });
-    m_Finalizer += &m_Blends[3];
-    util::InitializeBlendState(&m_Blends[4], 8, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_Blends[4];
-    util::InitializeBlendState(&m_Blends[5], 9, 3, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_Blends[5];
-    util::InitializeBlendState(&m_Blends[6], 10, 1, nn::gfx::ChannelMask_Red, false);
-    m_Finalizer += &m_Blends[6];
-    util::InitializeBlendState(&m_Blends[7], 3, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_Blends[7];
-    util::InitializeBlendState(&m_Blends[8], 3, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_Blends[8];
-    util::InitializeBlendState(&m_Blends[9], 12, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_Blends[9];
-    util::InitializeBlendState(&m_Blends[10], 0, 1, nn::gfx::ChannelMask_All, false);
     m_Finalizer += &m_Blends[10];
+    util::InitializeBlendState(&m_Blends[2], 8, 1, nn::gfx::ChannelMask_All, false);
+    m_Finalizer += &m_Blends[2];
+    util::InitializeBlendState(&m_Blends[3], 9, 3, nn::gfx::ChannelMask_All, false);
+    m_Finalizer += &m_Blends[3];
+    util::InitializeBlendState(&m_Blends[4], 10, 1, nn::gfx::ChannelMask_Red, false);
+    m_Finalizer += &m_Blends[4];
+    util::InitializeBlendState(&m_Blends[5], 3, 1, nn::gfx::ChannelMask_All, false);
+    m_Finalizer += &m_Blends[5];
+    util::InitializeBlendState(&m_Blends[6], 3, 1, nn::gfx::ChannelMask_All, false);
+    m_Finalizer += &m_Blends[6];
+    util::InitializeBlendState(&m_Blends[7], 12, 1, nn::gfx::ChannelMask_All, false);
+    m_Finalizer += &m_Blends[7];
+    util::InitializeBlendState(&m_Blends[8], 0, 1, nn::gfx::ChannelMask_All, false);
+    m_Finalizer += &m_Blends[8];
 
     util::InitializeRasterizerState(&m_Rasterizers[0], nullptr, &m_Finalizer);
     util::InitializeRasterizerState(
@@ -1488,9 +1488,10 @@ void DecalRenderer::calc() {
                 texSrt[4] = srt[4];
                 texSrt[5] = srt[5];
             } else {
-                const f32* identity = reinterpret_cast<const f32*>(&nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+                // nn::util::MatrixRowMajor3x2f::ConstantIdentity: (1, 0, 0, 1, 0, 0).
+                static const f32 IDENTITY_3X2[6] = {1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
                 for (s32 i = 0; i < 6; i++) {
-                    texSrt[i] = identity[i];
+                    texSrt[i] = IDENTITY_3X2[i];
                 }
             }
 

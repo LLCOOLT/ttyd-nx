@@ -3,37 +3,60 @@
 // Lambda numbers: the constructor's skeleton fills are $_0-$_3 and _initializeVolumePrimitive's
 // state lambdas $_6-$_13 ($_4/$_5 are not traced).
 
+#include "gfx/camera.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/script_targets.h"
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/state.h"
+#include "nn/gfx/gfx_Nvn.h"
 #include "nn/util/util_MathTypes.h"
+
+extern "C" {
+extern void (*pfnc_nvnCommandBufferBindPolygonState)(NVNcommandBuffer* commandBuffer,
+                                                     const NVNpolygonState* state);  // 0x7102501f18
+inline void nvnCommandBufferBindPolygonState(NVNcommandBuffer* commandBuffer, const NVNpolygonState* state) {
+    pfnc_nvnCommandBufferBindPolygonState(commandBuffer, state);
+}
+}
 
 namespace gfx {
 
 namespace {
 
-// The skeleton constants of the box casters: a 3x4 matrix and a vector per bone.
+// The per-instance constants of the box casters: a 3x4 matrix and a vector per instance.
 struct BoxSkeletonBlock {
     static const s32 BONE_COUNT = 0x400;
     nn::util::FloatColumnMajor4x3 m_Matrices[BONE_COUNT];  // 0x0000
     nn::util::Float4 m_Params[BONE_COUNT];                 // 0xc000
 };
+static_assert(sizeof(BoxSkeletonBlock) == StencilShadowObj::BOX_SKELETON_SIZE, "BoxSkeletonBlock size");
 
-// The skeleton constants of the rich shape casters: a matrix and two vectors per bone.
+// The per-instance constants of the circle, ellipse and richbox casters: a 3x4 matrix and three
+// vectors per instance (the footprint, then darkness and length, then the soft edge and the top
+// offset; calc writes them).
 struct RichShapeSkeletonBlock {
     static const s32 BONE_COUNT = 0x200;
     nn::util::FloatColumnMajor4x3 m_Matrices[BONE_COUNT];  // 0x0000
     nn::util::Float4 m_Params[BONE_COUNT];                 // 0x6000
     nn::util::Float4 m_Params2[BONE_COUNT];                // 0x8000
+    nn::util::Float4 m_Params3[BONE_COUNT];                // 0xa000
 };
+static_assert(sizeof(RichShapeSkeletonBlock) == StencilShadowObj::RICH_SKELETON_SIZE, "RichShapeSkeletonBlock size");
 
-// Identity matrices and zero vectors.
-template <class Block>
-void ResetBlock(Block* block) {
-    for (s32 i = 0; i < Block::BONE_COUNT; i++) {
+// Identity matrices and zero vectors (the constructor's fills leave m_Params3 alone).
+void ResetBlock(BoxSkeletonBlock* block) {
+    for (s32 i = 0; i < BoxSkeletonBlock::BONE_COUNT; i++) {
         nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         nn::util::VectorStore(&block->m_Params[i], nn::util::Vector4f::ConstantZero);
+    }
+}
+
+void ResetBlock(RichShapeSkeletonBlock* block) {
+    for (s32 i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
+        nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+        nn::util::VectorStore(&block->m_Params[i], nn::util::Vector4f::ConstantZero);
+        nn::util::VectorStore(&block->m_Params2[i], nn::util::Vector4f::ConstantZero);
     }
 }
 
@@ -43,42 +66,24 @@ void ResetBlock(Block* block) {
 // Incomplete: the shaders, the volume primitive's buffers and the other states are not written;
 // the skeleton buffers and the volume states are.
 StencilShadowObj::StencilShadowObj(Manager& manager) : RenderObj(manager) {
-    // TODO: the members before 0x7b0, the shaders and the rasterizer at 0xdf8.
-    m_SkeletonBuffers[0].m_Buffer.initialize(m_Manager->m_BufferMemory, sizeof(BoxSkeletonBlock));
+    // TODO: the members before 0x6c8, the shaders and the rasterizer at 0xdf8.
+    m_Kinds[KIND_BOX].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(BoxSkeletonBlock));
     // 0x710036edd8
-    m_SkeletonBuffers[0].m_Buffer.fill<BoxSkeletonBlock>([](BoxSkeletonBlock* block) { ResetBlock(block); });
-    m_SkeletonBuffers[1].m_Buffer.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
+    m_Kinds[KIND_BOX].m_Skeleton.fill<BoxSkeletonBlock>([](BoxSkeletonBlock* block) { ResetBlock(block); });
+    m_Kinds[KIND_CIRCLE].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
     // 0x710036ef0c
-    m_SkeletonBuffers[1].m_Buffer.fill<RichShapeSkeletonBlock>([](RichShapeSkeletonBlock* block) {
-        for (s32 i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
-            nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            nn::util::VectorStore(&block->m_Params[i], nn::util::Vector4f::ConstantZero);
-            nn::util::VectorStore(&block->m_Params2[i], nn::util::Vector4f::ConstantZero);
-        }
-    });
-    m_SkeletonBuffers[2].m_Buffer.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
+    m_Kinds[KIND_CIRCLE].m_Skeleton.fill<RichShapeSkeletonBlock>(
+        [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
+    m_Kinds[KIND_ELLIPSE].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
     // 0x710036f050
-    m_SkeletonBuffers[2].m_Buffer.fill<RichShapeSkeletonBlock>([](RichShapeSkeletonBlock* block) {
-        for (s32 i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
-            nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            nn::util::VectorStore(&block->m_Params[i], nn::util::Vector4f::ConstantZero);
-            nn::util::VectorStore(&block->m_Params2[i], nn::util::Vector4f::ConstantZero);
-        }
-    });
+    m_Kinds[KIND_ELLIPSE].m_Skeleton.fill<RichShapeSkeletonBlock>(
+        [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
+    m_Kinds[KIND_RICHBOX].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
+    // 0x710036f190
+    m_Kinds[KIND_RICHBOX].m_Skeleton.fill<RichShapeSkeletonBlock>(
+        [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
     _initializeVolumePrimitive();
-    // TODO: the rest (0x710036f190, the $_3 fill, resets a rich shape skeleton built later).
-}
-
-// 0x710036f190
-// The constructor's fourth skeleton fill, used by the part not written yet.
-static void ResetRichShapeSkeleton(UniformBuffer& buffer) {
-    buffer.fill<RichShapeSkeletonBlock>([](RichShapeSkeletonBlock* block) {
-        for (s32 i = 0; i < RichShapeSkeletonBlock::BONE_COUNT; i++) {
-            nn::util::MatrixStore(&block->m_Matrices[i], nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-            nn::util::VectorStore(&block->m_Params[i], nn::util::Vector4f::ConstantZero);
-            nn::util::VectorStore(&block->m_Params2[i], nn::util::Vector4f::ConstantZero);
-        }
-    });
+    // TODO: the rest.
 }
 
 void StencilShadowObj::_initializeVolumePrimitive() {
@@ -88,65 +93,68 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         info.SetDepthClipEnabled(true);
     });
     // 0x710036f3b0
-    // Front faces count up where the depth test passes.
+    // VS0: front faces in front of the surface count up (z-pass), only where (s & 0x17) < 7.
     util::InitializeDepthStencilState(&m_VolumeStates[0], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
         info.SetStencilReadMask(0x17);
         info.SetStencilWriteMask(0x17);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         front.SetDepthPassOperation(nn::gfx::StencilOperation_IncrementClamp);
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         front.SetStencilRef(7);
     });
     // 0x710036f4ac
-    // Back faces count down.
+    // VS1: back faces in front of the surface count down.
     util::InitializeDepthStencilState(&m_VolumeStates[1], [](nn::gfx::DepthStencilStateInfo& info) {
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
         back.SetStencilRef(0);
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
         info.SetStencilReadMask(7);
         info.SetStencilWriteMask(7);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
         back.SetDepthPassOperation(nn::gfx::StencilOperation_DecrementClamp);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
     });
     // 0x710036f5a8
+    // Built but never bound.
     util::InitializeDepthStencilState(&m_VolumeStates[2], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
         info.SetStencilReadMask(0x17);
         info.SetStencilWriteMask(0x17);
         info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(true);
+        info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(true);
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
         back.SetStencilRef(7);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
         back.SetDepthPassOperation(nn::gfx::StencilOperation_IncrementClamp);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
     });
     // 0x710036f6a0
+    // RS0: marks 1 where a front face lies in front of the surface and (s & 0x17) == 0.
     util::InitializeDepthStencilState(&m_VolumeStates2[0], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
         info.SetStencilReadMask(0x17);
         info.SetStencilWriteMask(7);
         info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(false);
+        info.SetStencilTestEnabled(true);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         front.SetStencilRef(1);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
         front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
     });
     // 0x710036f798
+    // RS1: back faces behind the surface on marked pixels.
     util::InitializeDepthStencilState(&m_VolumeStates2[1], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(true);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
         info.SetStencilReadMask(7);
         info.SetStencilWriteMask(7);
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
@@ -154,22 +162,25 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         back.SetStencilRef(0);
     });
     // 0x710036f88c
+    // Built but never bound.
     util::InitializeDepthStencilState(&m_VolumeStates2[2], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(true);
-        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
         info.SetStencilReadMask(0x17);
         info.SetStencilWriteMask(7);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
         back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
         back.SetStencilRef(1);
     });
     // 0x710036f988
-    // Clears the counts.
+    // Clears the counts: stencil test only, no depth test.
     util::InitializeDepthStencilState(&m_ClearState, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        info.SetDepthTestEnabled(false);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
         info.SetStencilReadMask(7);
         info.SetStencilWriteMask(7);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
@@ -191,8 +202,8 @@ StencilShadowObj::~StencilShadowObj() {
     }
     m_VolumeRasterizer.Finalize(device);
     m_Rasterizer.Finalize(device);
-    for (SkeletonBuffer& skeleton : m_SkeletonBuffers) {
-        skeleton.m_Buffer.finalize();
+    for (VolumeKind& kind : m_Kinds) {
+        kind.m_Skeleton.finalize();
     }
     // TODO: the shaders, the primitive's buffers and the caster lists.
 }
@@ -209,10 +220,132 @@ bool StencilShadowObj::destroy() {
 void StencilShadowObj::calc() {}
 
 // 0x710036de50
-// TODO: not written (3788 bytes): draws the volumes with m_VolumeRasterizer and the volume
-// states into the stencil, then darkens the marked pixels by m_Darkness and clears them with
-// m_ClearState.
-void StencilShadowObj::draw(CommandBuffer& buffer) {}
+void StencilShadowObj::draw(CommandBuffer& buffer) {
+    if (m_Kinds[KIND_BOX].m_Count + m_Kinds[KIND_CIRCLE].m_Count + m_Kinds[KIND_ELLIPSE].m_Count +
+            m_Kinds[KIND_RICHBOX].m_Count ==
+        0) {
+        return;
+    }
+
+    nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+    buffer.current().ClearColor(m_ShadowTexture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+
+    nn::gfx::ColorTargetView* colorTarget = m_ShadowTexture->m_Targets.get();
+    std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_FrameBuffer;
+    nn::gfx::DepthStencilView* depthTarget = frameBuffer->getDepthTarget();
+    buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
+    m_Manager->setScreenViewport(buffer);
+
+    nn::gfx::GpuAddress viewAddr;
+    m_Camera->m_Uniform.getGpuAddress(&viewAddr);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, viewAddr, 0x1f0);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, viewAddr, 0x1f0);
+
+    nn::gfx::GpuAddress paramAddr;
+    m_ParamBuffer.getGpuAddress(&paramAddr);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, paramAddr, 0x10);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, paramAddr, 0x10);
+
+    VolumeKind& box = m_Kinds[KIND_BOX];
+    if (box.m_Count >= 1) {
+        nn::gfx::GpuAddress skelAddr;
+        box.m_Skeleton.getGpuAddress(&skelAddr);
+        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, skelAddr, BOX_SKELETON_SIZE);
+        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Pixel, skelAddr, BOX_SKELETON_SIZE);
+
+        box.m_StencilShader->load(buffer.current());
+        buffer.current().SetBlendState(&m_VolumeBlendState);
+        buffer.current().SetVertexState(&m_VertexState);
+
+        nn::gfx::GpuAddress vtxAddr;
+        m_VertexBuffer.GetGpuAddress(&vtxAddr);
+        buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+
+        nn::gfx::GpuAddress idxAddr;
+        m_IndexBuffer.GetGpuAddress(&idxAddr);
+        buffer.current().SetDepthStencilState(&m_VolumeStates[0]);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
+                                     m_IndexCount, 0, box.m_Count, 0);
+
+        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        buffer.current().SetDepthStencilState(&m_VolumeStates[1]);
+        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_FRONT);
+        nvnCommandBufferBindPolygonState(buffer.currentNvn(), m_Rasterizer.GetNvnPolygonState());
+        buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
+                                     m_IndexCount, 0, box.m_Count, 0);
+
+        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_BACK);
+        buffer.current().SetBlendState(&m_DarkenBlendState);
+        box.m_ShadeShader->load(buffer.current());
+        buffer.current().SetBlendState(&m_ScreenBlend);
+        buffer.current().SetDepthStencilState(&m_ScreenDepthStencil);
+        buffer.current().SetRasterizerState(&m_ScreenRasterizer);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    }
+
+    auto drawRichPass = [&](VolumeKind& kind) __attribute__((always_inline)) {
+        s32 count = kind.m_Count;
+        if (count < 1) {
+            return;
+        }
+        std::shared_ptr<FrameBuffer> gBuffer = m_Manager->m_GBuffer;
+        nn::gfx::DescriptorSlot depthSlot = gBuffer->m_Depth->getSlot();
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_SamplerSlot);
+        buffer.current().SetVertexState(&m_VertexState);
+
+        nn::gfx::GpuAddress vtxAddr;
+        m_VertexBuffer.GetGpuAddress(&vtxAddr);
+        buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+
+        nn::gfx::GpuAddress idxAddr;
+        m_IndexBuffer.GetGpuAddress(&idxAddr);
+
+        nn::gfx::GpuAddress skelAddr;
+        kind.m_Skeleton.getGpuAddress(&skelAddr);
+        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, skelAddr, RICH_SKELETON_SIZE);
+        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Pixel, skelAddr, RICH_SKELETON_SIZE);
+
+        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        kind.m_StencilShader->load(buffer.current());
+        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_BACK);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        buffer.current().SetDepthStencilState(&m_VolumeStates2[0]);
+        buffer.current().SetBlendState(&m_VolumeBlendState);
+        buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
+                                     m_IndexCount, 0, count, 0);
+
+        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        kind.m_ShadeShader->load(buffer.current());
+        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_FRONT);
+        nvnCommandBufferBindPolygonState(buffer.currentNvn(), m_Rasterizer.GetNvnPolygonState());
+        buffer.current().SetDepthStencilState(&m_VolumeStates2[1]);
+        buffer.current().SetBlendState(&m_DarkenBlendState);
+        buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, idxAddr,
+                                     m_IndexCount, 0, count, 0);
+
+        nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_BACK);
+    };
+
+    drawRichPass(m_Kinds[KIND_ELLIPSE]);
+    drawRichPass(m_Kinds[KIND_CIRCLE]);
+    drawRichPass(m_Kinds[KIND_RICHBOX]);
+
+    nvnCommandBufferBarrier(buffer.currentNvn(), 0x11);
+    {
+        std::shared_ptr<FrameBuffer> fb = m_Manager->m_FrameBuffer;
+        fb->setRenderTargets(buffer);
+    }
+    m_Manager->setScreenViewport(buffer);
+    m_CopyShader->load(buffer.current());
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_ShadowTexture->getSlot(),
+                                          m_SamplerSlot);
+    buffer.current().SetBlendState(&m_ScreenBlend);
+    buffer.current().SetDepthStencilState(&m_ScreenDepthStencil);
+    buffer.current().SetRasterizerState(&m_ScreenRasterizer);
+    buffer.current().SetDepthStencilState(&m_ClearState);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
 
 // 0x710036ed1c
 bool StencilShadowObj::onEvent(s32 event, const void* arg) {

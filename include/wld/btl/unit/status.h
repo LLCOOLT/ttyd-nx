@@ -197,7 +197,8 @@ struct UnitStatus {
     s32 m_MajinaiDefenseUpTurn;
     // A KIND_ID_* (4 Mario, 6 the partner): the status effects pick the vibration by it.
     s32 m_KindId;  // 0x80
-    u8 pad_84[0x88 - 0x84];
+    // Attacker KIND_ID_* stored when STATUS_FREEZE is applied (BattleSetStatusDamage).
+    s32 m_FreezeKindId;  // 0x84
 };
 
 }  // namespace unit

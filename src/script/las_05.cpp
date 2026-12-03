@@ -141,20 +141,27 @@ void las_05::initSenkaron() {
         u32 index = i - 1;
         npc->flags = 3;
         npc->dir = RandUnit() * 360.0f + 0.0f;
-        static const math::Mtx44 s_Identity = math::Mtx44::Identity();
+        // FAKE: reference `ConstantIdentity` of MatrixRowMajor4x3f directly to match the original
+        // GOT import.
+        static const math::Mtx43 s_Identity =
+            reinterpret_cast<const math::Mtx43&>(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         npc->mtx = s_Identity;
         // Scattered over the base, facing Mario.
-        npc->pos = math::Vec3(RandUnit() * 114.0f - 3.0f, 25.0f, npc->pos.get_z());
-        npc->pos = math::Vec3(npc->pos.get_x(), npc->pos.get_y(), RandUnit() * 56.0f - 27.0f);
-        npc->dir = mario->m_Position.get_x() <= npc->pos.get_x() ? 90.0f : 270.0f;
+        npc->pos.set_x(RandUnit() * 114.0f - 3.0f);
+        npc->pos.set_y(25.0f);
+        npc->pos.set_z(RandUnit() * 56.0f - 27.0f);
+        npc->dir = npc->pos.get_x() < mario->m_Position.get_x() ? 270.0f : 90.0f;
         g_Karons[index].m_Active = false;
-        g_Karons[index].m_Wait = RandUnit() * 199.0f + 1.0f;
-        g_Karons[index].m_Gravity = -0.3f;
+        f32 wait = RandUnit() * 199.0f + 1.0f;
+        Karon& karon = g_Karons[index];
+        karon.m_Gravity = -0.3f;
+        karon.m_Wait = wait;
     }
-    g_Senkaron->m_Frame = 0;
-    g_Senkaron->m_AttackStart = false;
-    g_Senkaron->m_ToEscape = false;
-    g_Senkaron->m_Word10 = 0;
+    Senkaron* senkaron = g_Senkaron;
+    senkaron->m_Frame = 0;
+    senkaron->m_AttackStart = false;
+    senkaron->m_ToEscape = false;
+    senkaron->m_Word10 = 0;
 }
 
 // Mario's hammer hits with the shape `name` (its impact or its spin): the shape is out.

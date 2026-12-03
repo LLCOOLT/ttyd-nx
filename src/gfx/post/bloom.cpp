@@ -21,7 +21,7 @@ namespace post {
 
 static_assert(offsetof(Bloom, m_BlurBuffers) == 0x790, "");
 static_assert(offsetof(Bloom, m_BlurTargets) == 0xd18, "");
-static_assert(offsetof(Bloom, m_BloomBlend) == 0x11e0, "");
+static_assert(offsetof(Bloom, m_CopyBlend) == 0x11e0, "");
 static_assert(offsetof(Bloom, m_PointSampler) == 0x1270, "");
 static_assert(offsetof(Bloom, m_DepthTest) == 0x130c, "");
 
@@ -95,7 +95,7 @@ void Bloom::draw(CommandBuffer& buffer) {
                                     nullptr);
     }
     // TODO: main clears a ninth target here (the LDR buffer's view).
-    buffer.current().SetBlendState(&m_CopyBlend);
+    buffer.current().SetBlendState(&m_BloomBlend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
 
@@ -291,8 +291,8 @@ Bloom::Bloom(Manager& manager)
             info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_BloomBlend, 0xb, 1, 0xf, false);
-    util::InitializeBlendState(&m_CopyBlend, 2, 1, 0xf, false);
+    util::InitializeBlendState(&m_CopyBlend, 0xb, 1, 0xf, false);
+    util::InitializeBlendState(&m_BloomBlend, 2, 1, 0xf, false);
     util::InitializeBlendState(&m_MaskBlend, 5, 1, 0xf, false);
     m_PointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
@@ -302,8 +302,8 @@ Bloom::Bloom(Manager& manager)
 // 0x710090f854
 Bloom::~Bloom() {
     m_PointSampler.finalize();
-    util::FinalizeBlendState(&m_BloomBlend);
     util::FinalizeBlendState(&m_CopyBlend);
+    util::FinalizeBlendState(&m_BloomBlend);
     util::FinalizeBlendState(&m_MaskBlend);
     for (s32 i = 0; i < 4; i++) {
         m_BlurTargets[i].finalize();

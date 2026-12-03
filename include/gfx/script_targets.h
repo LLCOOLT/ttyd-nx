@@ -6,6 +6,7 @@
 // of line: the classes are defined in units not decompiled yet, which hold their vtables and
 // typeinfo.
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -88,7 +89,7 @@ public:
 
     u8 pad_614[0x618 - 0x614];
     SceneObj* m_Scene;  // 0x618: whose elements the masks are drawn from
-    u8 pad_620[0x628 - 0x620];
+    Camera* m_Camera;   // 0x620
     std::shared_ptr<Shader> m_BrightnessShader;     // 0x628: "filter"/"brightness"
     std::shared_ptr<Shader> m_ColorShader;          // 0x638: "filter"/"event_color"
     std::shared_ptr<Shader> m_GrayscaleShader;      // 0x648: "filter"/"grayscale"
@@ -120,8 +121,9 @@ public:
     // opaque scene, 2 in the filter's own place (draw).
     s32 m_DrawStage;                              // 0x1c18
     bool m_NoDepthTestWhenMask;                   // 0x1c1c
-    // Two std::function members at 0x1c60 and 0x1c90 (their signatures are not traced).
-    u8 pad_1c1d[0x1cc0 - 0x1c1d];
+    u8 pad_1c1d[0x1c60 - 0x1c1d];
+    std::function<void(CommandBuffer&)> m_DrawMaskCallback;  // 0x1c60
+    std::function<bool()> m_MaskCallback;                    // 0x1c90
     nn::gfx::Sampler m_Sampler;              // 0x1cc0: $_7, linear filtering
     nn::gfx::DescriptorSlot m_SamplerSlot;   // 0x1d38
     s32 m_LayerCount;                             // 0x1d40
@@ -144,30 +146,73 @@ public:
     // names its lambdas).
     void _initializeVolumePrimitive();
 
-    // A skeleton constant buffer and what follows it (the 0x28 bytes are not mapped).
-    struct SkeletonBuffer {
-        UniformBuffer m_Buffer;  // 0x00
-        u8 pad_a0[0xc8 - 0xa0];
+    // The caster kinds (bone user data ShadowType 3, 4, 2 and 5). draw goes box, ellipse, circle,
+    // richbox.
+    enum Kind {
+        KIND_BOX = 0,
+        KIND_CIRCLE = 1,
+        KIND_ELLIPSE = 2,
+        KIND_RICHBOX = 3,
+        KIND_COUNT = 4,
     };
-    static const s32 SKELETON_BUFFER_COUNT = 3;
+    // The box kind's skeleton block holds 0x400 instances, the others 0x200.
+    static const s32 BOX_SKELETON_SIZE = 0x10000;
+    static const s32 RICH_SKELETON_SIZE = 0xc000;
 
-    u8 pad_598[0x7b0 - 0x598];
-    // The box casters' skeleton (BoxSkeletonBlock) and two rich shape skeletons
-    // (RichShapeSkeletonBlock).
-    SkeletonBuffer m_SkeletonBuffers[SKELETON_BUFFER_COUNT];  // 0x7b0
-    u8 pad_a08[0xdf8 - 0xa08];
-    nn::gfx::RasterizerState m_Rasterizer;         // 0xdf8 (not traced)
-    nn::gfx::RasterizerState m_VolumeRasterizer;   // 0xe28: $_6, front faces culled
-    // The volume passes' states, $_7-$_9 and $_10-$_12 (two variants), $_13 the clear.
+    // One caster kind: its "shadow/stencil_*" programs, the per-instance constants of its casters
+    // and their count.
+    struct VolumeKind {
+        // shader_pass 0: the volume faces, which only mark the stencil.
+        std::shared_ptr<Shader> m_StencilShader;  // 0x00
+        // shader_pass 1: the box kind's full-screen resolve, the rich kinds' shaded back faces.
+        std::shared_ptr<Shader> m_ShadeShader;    // 0x10
+        UniformBuffer m_Skeleton;                 // 0x20
+        s32 m_Count;                              // 0xc0
+    };
+
+    nn::gfx::BlendState m_ScreenBlend;          // 0x598
+    nn::gfx::DepthStencilState m_ScreenDepthStencil;  // 0x5c0
+    nn::gfx::RasterizerState m_ScreenRasterizer;      // 0x5dc
+    u8 pad_60c[0x620 - 0x60c];
+    Camera* m_Camera;                           // 0x620
+    UniformBuffer m_ParamBuffer;                // 0x628
+    VolumeKind m_Kinds[KIND_COUNT];             // 0x6c8
+    std::shared_ptr<Shader> m_CopyShader;       // 0x9e8: filter/copy, the composite onto the lit buffer
+    std::shared_ptr<Shader> m_PassShader;       // 0x9f8: filter/pass (built, not drawn with)
+    u8 pad_a08[0xdc8 - 0xa08];
+    nn::gfx::DescriptorSlot m_SamplerSlot;      // 0xdc8
+    nn::gfx::BlendState m_VolumeBlendState;     // 0xdd0
+    // The volume passes' rasterizer; draw switches its cull face per pass.
+    nn::gfx::RasterizerState m_Rasterizer;         // 0xdf8
+    nn::gfx::RasterizerState m_VolumeRasterizer;   // 0xe28: $_6, back faces culled, depth clip on; never bound
+    // The volume passes' states: box $_7-$_9 and rich kinds $_10-$_12 ([2] of each is never
+    // bound), $_13 the clear.
     nn::gfx::DepthStencilState m_VolumeStates[3];     // 0xe58
-    u8 pad_eac[0xf80 - 0xeac];
+    u8 pad_eac[0xec8 - 0xeac];
+    nn::gfx::VertexState m_VertexState;               // 0xec8
+    nn::gfx::Buffer m_VertexBuffer;                   // 0xee8
+    nn::gfx::Buffer m_IndexBuffer;                    // 0xf30
+    s32 m_VertexCount;                                // 0xf78
+    s32 m_IndexCount;                                 // 0xf7c
     nn::gfx::DepthStencilState m_VolumeStates2[3];    // 0xf80
     u8 pad_fd4[0xff0 - 0xfd4];
     f32 m_Darkness;  // 0xff0
-    u8 pad_ff4[0x1028 - 0xff4];
+    u8 pad_ff4[0xff8 - 0xff4];
+    ColorBuffer* m_ShadowTexture;                     // 0xff8
+    nn::gfx::BlendState m_DarkenBlendState;           // 0x1000
     nn::gfx::DepthStencilState m_ClearState;          // 0x1028
     u8 pad_1044[0x1050 - 0x1044];
 };
+static_assert(sizeof(StencilShadowObj::VolumeKind) == 0xc8, "StencilShadowObj::VolumeKind layout");
+static_assert(offsetof(StencilShadowObj::VolumeKind, m_Skeleton) == 0x20, "StencilShadowObj::VolumeKind layout");
+static_assert(offsetof(StencilShadowObj::VolumeKind, m_Count) == 0xc0, "StencilShadowObj::VolumeKind layout");
+static_assert(offsetof(StencilShadowObj, m_Kinds) == 0x6c8, "StencilShadowObj layout");
+static_assert(offsetof(StencilShadowObj, m_CopyShader) == 0x9e8, "StencilShadowObj layout");
+static_assert(offsetof(StencilShadowObj, m_SamplerSlot) == 0xdc8, "StencilShadowObj layout");
+static_assert(offsetof(StencilShadowObj, m_VolumeRasterizer) == 0xe28, "StencilShadowObj layout");
+static_assert(offsetof(StencilShadowObj, m_VolumeStates2) == 0xf80, "StencilShadowObj layout");
+static_assert(offsetof(StencilShadowObj, m_ClearState) == 0x1028, "StencilShadowObj layout");
+static_assert(sizeof(StencilShadowObj) == 0x1050, "StencilShadowObj layout");
 
 // "OceanFog": a fog shaped by a mesh.
 class ShapedFog : public ScreenSpaceObj {
@@ -255,9 +300,7 @@ public:
     ColorBuffer* m_StackBuffers[2];  // 0x730: "capture_r10g10b10a2" and "capture_r10g10b10a2-1"
     StackTexture m_StackTextures[2];  // 0x740: the captures' first views
     util::Sampler m_LinearSampler;    // 0x760
-    // FIXME: the sampler the captures are read with; its slot keeps the name the other units use.
-    nn::gfx::Sampler m_Sampler;             // 0x7e0
-    nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x858: the sampler the captures are read with
+    util::Sampler m_Sampler;          // 0x7e0: the sampler the captures are read with
     s32 m_CopyType;             // 0x860
     s32 m_FlipType;             // 0x864: picks m_CopyShaders
     s32 m_CreateMaskType;       // 0x868

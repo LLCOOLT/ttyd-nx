@@ -33,7 +33,7 @@ void RangeAction::update(Npc* npc) {
 // 0x7100547550
 void RangeAction::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
-    u32 reaction = npc->m_ReactionFlags & npc->m_DrawFlags;
+    u32 reaction = npc->m_DrawFlags & npc->m_ReactionFlags;
     if (reaction != 0) {
         m_Locked = false;
         npc->startReaction(reaction, nullptr);

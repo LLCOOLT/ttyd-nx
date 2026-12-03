@@ -16,6 +16,7 @@
 #include "eft/manager.h"
 #include "fs/manager.h"
 #include "gfx/light_base.h"
+#include "gfx/models/pera_chara.h"
 #include "gfx/util/texture.h"
 #include "math/angle.h"
 #include "math/interp.h"
@@ -1322,23 +1323,27 @@ void TalkAnim::startLoop(Chr* chr, const char* name) {
     if (m_State != 0) {
         return;
     }
-    if (m_Type == TYPE_ALPHA_WAIT) {
+    switch (m_Type) {
+    case TYPE_WAIT:
+        if (GetAnimSet(chr)->m_Anims[0] != nullptr && chr->m_ModelLoads.m_AnimeNames[0] == name) {
+            m_FadeState = 0;
+            return;
+        }
+        m_Anime = name;
+        break;
+    case TYPE_ALPHA:
+        chr->changeAnime(name, 0.0f, 0, false, false);
+        m_Frame = 0.0f;
+        break;
+    case TYPE_ALPHA_WAIT:
         if (GetAnimSet(chr)->m_Anims[m_AlphaIndex] == nullptr) {
             m_FadeState = 0;
             return;
         }
         m_Anime = name;
         m_Frame = 0.0f;
-    } else if (m_Type == TYPE_ALPHA) {
-        chr->changeAnime(name, 0.0f, 0, false, false);
-        m_Frame = 0.0f;
-    } else if (m_Type == TYPE_WAIT) {
-        if (GetAnimSet(chr)->m_Anims[0] != nullptr && chr->m_ModelLoads.m_AnimeNames[0] == name) {
-            m_FadeState = 0;
-            return;
-        }
-        m_Anime = name;
-    } else {
+        break;
+    default:
         m_FadeState = 0;
         return;
     }
@@ -1417,7 +1422,7 @@ void Affect::update(chr::Chr* owner) {
     if (m_Disabled || m_Frames == -1 || --m_Frames != 0) {
         return;
     }
-    s32 type = m_BaseType;
+    u32 type = m_BaseType;
     const std::string& motion = m_Motions[type];
     if (motion == "") {
         return;
@@ -1432,7 +1437,7 @@ void Affect::stop(chr::Chr* owner) {
     if (m_Disabled || m_Frames != -1) {
         return;
     }
-    s32 type = m_BaseType;
+    u32 type = m_BaseType;
     const std::string& motion = m_Motions[type];
     if (motion == "") {
         return;
@@ -1479,12 +1484,10 @@ bool IsInsideView(NpcView view, const chr::Chr* npc, const chr::Chr* target) {
             return false;
         }
     }
-    if (CalcViewAngle(npc, target, view.useDir) > view.angle * 0.5f) {
+    if (!(CalcViewAngle(npc, target, view.useDir) <= view.angle * 0.5f)) {
         return false;
     }
-    return diff.get_x() * diff.get_x() + diff.get_y() * diff.get_y() +
-               diff.get_z() * diff.get_z() <=
-           view.dist * view.dist;
+    return diff.LengthSquared() <= view.dist * view.dist;
 }
 
 // The view's fan in the debug build; the release build keeps the colours and the
@@ -1967,7 +1970,24 @@ ModelLoads::ModelLoads(gfx::SceneObj* scene)
 
 // 0x71005051d4
 ModelLoads::~ModelLoads() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_LightAnims' in 'gfx::models::DefaultObj'; did you mean 'm_LightAnim'?).
+    if (base::Model* model = m_Model.get()) {
+        for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
+            model->m_CurrentObj = i;
+            if (i < static_cast<s32>(model->m_Objs.size())) {
+                if (base::ModelUnit* unit = model->m_Objs[i]) {
+                    if (unit->obj != nullptr && unit->obj->m_LightAnim != nullptr &&
+                        model->m_Scene->m_LightGroup != nullptr) {
+                        model->m_Scene->m_LightGroup->removeLightAnim(unit->obj);
+                    }
+                }
+            }
+        }
+        model->destroy();
+        m_Model = gfx::Handle<base::Model>();
+    }
+    ModelSet* set = m_Set;
+    m_Set = nullptr;
+    delete set;
 }
 
 // Loads the models of `data` (their files under the model's directory) and builds
@@ -2130,7 +2150,35 @@ bool ModelSet::isDone() const {
 // textures of `model`'s render object, then lets the extra model go (gmap::state::Prepare).
 // 0x7100507210
 void ModelSet::copyExtraTextures(base::Model* model) {
-    // TODO: write the body (the draft in da205d98 did not compile: cannot initialize a variable of type 'nn::g3d::ResFile *' with an lvalue of type 'void *').
+    if (loads.empty()) {
+        return;
+    }
+    ResSlot<res::ResModel>& extra = loads[0].extra;
+    res::Res* res = extra.handle.get();
+    if (res == nullptr || !res->isLoaded() || !extra.loadNow) {
+        return;
+    }
+    nn::g3d::ResFile* dstFile = model->getObj()->m_G3dFile;
+    nn::g3d::ResFile* srcFile =
+        nn::g3d::ResFile::ResCast(extra.handle.getAs<res::ResModel>()->m_File->getData());
+    for (u16 i = 0; i < dstFile->GetExternalFileCount(); i++) {
+        for (u16 j = 0; j < srcFile->GetExternalFileCount(); j++) {
+            if (std::strcmp(dstFile->GetExternalFileName(i)->chars,
+                            srcFile->GetExternalFileName(j)->chars) == 0) {
+                nn::gfx::ResTextureFile* dstTex =
+                    nn::gfx::ResTextureFile::ResCast(dstFile->GetExternalFile(i)->data);
+                nn::gfx::ResTextureFile* srcTex =
+                    nn::gfx::ResTextureFile::ResCast(srcFile->GetExternalFile(j)->data);
+                gfx::util::InitializeTextureFile(srcTex);
+                gfx::util::CopyTextureMemory(dstTex, srcTex);
+                gfx::util::FinalizeTextureFile(srcTex);
+            }
+        }
+    }
+    if (extra.handle.get() != nullptr) {
+        res::g_Manager->release(res::ResHandle(extra.handle.get()));
+        extra.handle = res::ResHandle();
+    }
 }
 
 // Asks for the texture `name` of render object `index` (chr::SetBadgeColor);
@@ -2145,7 +2193,31 @@ void ModelSet::requestTexture(u32 index, std::string_view name, bool now) {
 // Puts the textures asked for on `model` once they have loaded.
 // 0x71005076a8
 void ModelSet::applyTextures(base::Model* model) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'GetTextureFile' in namespace 'gfx::util').
+    for (auto& entry : textures) {
+        u32 index = entry.first;
+        ResSlot<res::ResTexture>& slot = entry.second;
+        if (!slot.isReady()) {
+            continue;
+        }
+        res::Res* res = slot.handle.get();
+        if (res != nullptr && !res->isLoaded()) {
+            continue;
+        }
+        nn::gfx::ResTextureFile* texFile =
+            nn::gfx::ResTextureFile::ResCast(slot.handle.getAs<res::ResTexture>()->m_File->getData());
+        gfx::models::DefaultObj* obj = model->m_Objs[index]->obj;
+        nn::g3d::ModelObj* modelObj = &obj->m_G3dModel;
+        for (int i = 0; i < modelObj->GetMaterialCount(); i++) {
+            nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
+            const nn::g3d::ResMaterial* resMat = mat->GetResource();
+            for (int j = 0; j < resMat->GetTextureCount(); j++) {
+                mat->SetTexture(j, resMat->GetTexture(j));
+            }
+        }
+        obj->setTextureFile(0, texFile);
+        loads[index].texture = std::move(slot);
+    }
+    textures.clear();
 }
 
 // Takes the texture of render object `index` off.
@@ -2162,11 +2234,25 @@ void ModelLoads::resetTexture(u32 index) {
 // Flips the paper model with the ride (Chr::applyRideMtx).
 // 0x7100507ad8
 void ModelLoads::setFlip(bool flip) {
-    // TODO: write the body (the draft in da205d98 did not compile: no type named 'PeraChara' in namespace 'gfx::models').
+    if (m_ModelKind != 1) {
+        return;
+    }
+    base::Model* model = m_Model.get();
+    base::ModelUnit* unit = model->m_Objs[model->m_CurrentObj];
+    gfx::models::DefaultObj* obj = unit->obj;
+    const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+    gfx::models::PeraChara* pera =
+        *type == typeid(gfx::models::PeraChara)
+            ? static_cast<gfx::models::PeraChara*>(obj)
+            : nullptr;
+    if (pera->m_Flag != flip) {
+        pera->m_FirstCalcFlags[0] = true;
+    }
+    pera->m_Flag = flip;
 }
 
 // 0x7100507b4c
-void ModelLoads::reload() {
+void ModelLoads::reload(bool) {
     for (size_t i = 0; m_AnimeNames.size() > i; i++) {
         std::string& name = m_AnimeNames[i];
         if (name == "") {
@@ -2316,7 +2402,28 @@ const ModelLoads::AnimeEntry* ModelLoads::findAnime(std::string_view motion, s32
 // animation playing (chr::SetFlat).
 // 0x7100508588
 void ModelLoads::setFlat(bool flat) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_ShaderParamAnimRes' in 'gfx::anim::Anim'; did you mean 'm_ShaderParamAnims'?).
+    m_Flat = flat;
+    gfx::models::DefaultObj* obj = m_Model->getObj();
+    gfx::ModelAnimSet* animSet = obj->m_AnimSet;
+    for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
+        if (animSet->m_Anims[i] == nullptr) {
+            continue;
+        }
+        gfx::ModelAnim* anim = animSet->m_Anims[i];
+        if (!anim->m_SkeletalAnim.HasResource()) {
+            continue;
+        }
+        nn::g3d::SkeletonObj* skel =
+            static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetSkeleton();
+        const nn::g3d::ResDic* boneDic = skel->GetResource()->GetBoneDic();
+        s32 boneIdx = boneDic != nullptr ? boneDic->FindIndex("Pera") : -1;
+        for (u16 j = 0; j < skel->GetBoneCount(); j++) {
+            if (skel->GetBoneArray()[j].GetParentIndex() == boneIdx) {
+                anim->m_SkeletalAnim.SetBindFlag(skel->GetResource(), j,
+                                                 static_cast<nn::g3d::SkeletalAnimObj::BindFlag>(flat));
+            }
+        }
+    }
 }
 
 // Plays animation `name` of the render object `model` on channel `index`; 0 when
@@ -2440,7 +2547,51 @@ bool ModelLoads::hasMotion() {
 // 0x710050a65c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
 __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* name, s32 type) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'GetTextureFile' in namespace 'gfx::util').
+    for (Load& load : loads) {
+        if (!load.model.isReady()) {
+            continue;
+        }
+        size_t i = &load - loads.data();
+        Load& item = loads.at(i);
+        if (item.texture.isReady()) {
+            res::Res* res = item.texture.handle.get();
+            if (res != nullptr && !res->isLoaded()) {
+                continue;
+            }
+        }
+        if (item.light.isReady()) {
+            res::Res* res = item.light.handle.get();
+            if (res != nullptr && !res->isLoaded()) {
+                continue;
+            }
+        }
+        res::Res* res = item.model.handle.get();
+        if (res != nullptr && !res->isLoaded()) {
+            continue;
+        }
+        model->addObj(name, load.model.handle.getAs<res::ResModel>(), type);
+        if (load.texture.isReady()) {
+            nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(
+                load.texture.handle.getAs<res::ResTexture>()->m_File->getData());
+            model->m_CurrentObj = static_cast<u32>(i);
+            model->getObj()->setTextureFile(0, texFile);
+        }
+        if (load.light.isReady()) {
+            model->m_CurrentObj = static_cast<u32>(i);
+            res::Res* lightRes = load.light.handle.get();
+            res::ResLight* light =
+                (lightRes != nullptr && lightRes->getType() == res::GetResType<res::ResLight>())
+                    ? static_cast<res::ResLight*>(lightRes)
+                    : nullptr;
+            fs::LightResFile* lightFile = light->m_File;
+            ++lightFile->m_RefCount;
+            if (gfx::LightGroup* lightGroup = model->m_Scene->m_LightGroup) {
+                lightGroup->addLightAnim(model->getCurrentObj(),
+                                         reinterpret_cast<gfx::LightSetting*>(lightFile));
+            }
+        }
+    }
+    model->m_CurrentObj = 0;
 }
 
 }  // namespace chr

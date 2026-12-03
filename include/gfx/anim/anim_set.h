@@ -100,21 +100,21 @@ public:
     // Undoes the bone visibility animation on the model (0x710023986c).
     void unbindVisibleBones();
 
-    ModelAnimSet* m_Owner;  // 0x08
-    u8 pad_010[0x18 - 0x10];
+    ModelAnimSet* m_Owner;          // 0x08
+    models::DefaultObj* m_Model;    // 0x10
     nn::g3d::ModelObj* m_ModelObj;  // 0x18: the model the animations are bound to
     u8 pad_020[0x28 - 0x20];
     char m_Name[0x40];  // 0x28: the animation's name (its length is not known)
     u8 pad_068[0x88 - 0x68];
     nn::g3d::SkeletalAnimObj m_SkeletalAnim;  // 0x88
     u8 pad_0f8[0x118 - 0xf8];
-    // The bone visibility, shape and visibility animations (their resources at 0x180, 0x200
+    // The bone visibility, visibility and shape animations (their resources at 0x180, 0x200
     // and 0x2a0; 0x710023986c applies the bone visibility one).
     nn::g3d::ModelAnimObj m_BoneVisibilityAnim;  // 0x118
     u8 pad_188[0x198 - 0x188];
-    nn::g3d::ModelAnimObj m_ShapeAnim;  // 0x198
+    nn::g3d::ModelAnimObj m_VisibilityAnim;  // 0x198
     u8 pad_208[0x238 - 0x208];
-    nn::g3d::ModelAnimObj m_VisibilityAnim;  // 0x238
+    nn::g3d::ModelAnimObj m_ShapeAnim;  // 0x238
     u8 pad_2a8[0x2c0 - 0x2a8];
     // The material animations, m_*Count of each (arrays allocated with a count cookie).
     nn::g3d::MaterialAnimObj* m_ShaderParamAnims;    // 0x2c0

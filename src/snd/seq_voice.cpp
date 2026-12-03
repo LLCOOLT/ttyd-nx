@@ -5,8 +5,12 @@
 
 #include <new>
 
+#include "nn/util/util_MathEst.h"
+
 #include "snd/actor.h"
+#include "snd/effect_signal.h"
 #include "snd/evt/evt.h"
+#include "snd/evt/trigger.h"
 #include "snd/listener.h"
 #include "snd/manager.h"
 #include "snd/name.h"
@@ -288,47 +292,115 @@ bool SeqVoice::UpdateVoice(bool force) {
         return false;
     }
     if (m_Stopped) {
-        KillVoice();
-        // TODO: then the voice's end (0x710005c524) and false.
         return false;
     }
-    // TODO: the rest (0x71000432ec + 0x40 to the end, 1.7 KiB): waits out STATE_WAIT, moves the
-    // actor, the sound signal and the effect signal to the voice's position, starts the voice on
-    // the first update (m_Starting), checks the auto stop and the envelope's end, then calls the
-    // type's Update* below and applies the effect signal's four layer volumes.
-    switch (m_Buffer->m_Type) {
-    case data::SeqVoiceBuffer::TYPE_RANDOM:
-        UpdateRandom();
-        break;
-    case data::SeqVoiceBuffer::TYPE_SHUFFLE:
-        UpdateShuffle();
-        break;
-    case data::SeqVoiceBuffer::TYPE_CYCLE:
-        UpdateCycle();
-        break;
-    case data::SeqVoiceBuffer::TYPE_PARALLEL:
-        UpdateParallel();
-        break;
-    case data::SeqVoiceBuffer::TYPE_SELECT:
-        UpdateSelect();
-        break;
-    case data::SeqVoiceBuffer::TYPE_SEQUENCE:
-        UpdateSequence();
-        break;
-    case data::SeqVoiceBuffer::TYPE_DISTANCE:
-        UpdateDistance();
-        break;
-    case data::SeqVoiceBuffer::TYPE_BLEND:
-        UpdateBlend();
-        break;
-    case data::SeqVoiceBuffer::TYPE_LAYER:
-        UpdateLayer();
-        break;
-    case data::SeqVoiceBuffer::TYPE_EVENT:
-        UpdateEvent();
-        break;
+    if (m_KillRequested) {
+        KillVoice();
+        SetStopped();
+        return false;
     }
-    return !force || !m_Stopped;
+    if (m_State == STATE_WAIT) {
+        if (GetDelay() > 0.0f) {
+            return true;
+        }
+        if (m_Sound != nullptr) {
+            m_Sound->StartTimer();
+        }
+        m_State = STATE_PLAY;
+    }
+    Actor* actor = m_Actor.Get<Actor>();
+    if (m_OwnsActor && actor != nullptr && !actor->m_Following) {
+        actor->SetPos(GetPos());
+    }
+    if (EffectSignal* signal = m_EffectSignal.Get<EffectSignal>()) {
+        signal->SetPos(GetPos());
+    }
+    evt::Event* event = m_Event.Get<evt::Event>();
+    if (event != nullptr) {
+        event->SetPos(GetPos());
+    }
+    if (m_Starting) {
+        m_Starting = false;
+        if ((IsAutoStop() && IsOutOfRange()) || !IsSlotActive()) {
+            SetStopped();
+            return false;
+        }
+        if (!IsNoPlayList()) {
+            m_Owner->OnVoiceStart(m_Buffer->m_Name, 1, 0, m_Invalid);
+        }
+        g_Proxy->OnVoiceStart(this);
+        Param::Update(0.0f);
+    }
+    if (IsPositionVolume() && actor != nullptr) {
+        UpdatePositionVolume(actor);
+    }
+    if (m_Data->m_AutoStop < 0.0f || IsEnvelopeEnd()) {
+        if (m_Data->m_AutoRelease != 0 && m_Data->m_AutoReleaseWait != 0 && !IsEnvelopeEnd()) {
+            return true;
+        }
+        if (IsEnvelopeRelease() || m_State == STATE_END) {
+            KillVoice();
+            return false;
+        }
+    } else if (m_TimeOver) {
+        StopNow();
+        return false;
+    }
+    if (m_LinkActive && !m_Link.isValid()) {
+        m_LinkActive = false;
+        Stop(Fade(0.0f), false);
+        return false;
+    }
+    if (!m_Muted && !m_Paused && !m_Paused2) {
+        if (m_State != STATE_NONE && !m_Stopped) {
+            switch (m_Buffer->m_Type) {
+            case data::SeqVoiceBuffer::TYPE_RANDOM:
+                UpdateRandom();
+                break;
+            case data::SeqVoiceBuffer::TYPE_SHUFFLE:
+                UpdateShuffle();
+                break;
+            case data::SeqVoiceBuffer::TYPE_CYCLE:
+                UpdateCycle();
+                break;
+            case data::SeqVoiceBuffer::TYPE_PARALLEL:
+                UpdateParallel();
+                break;
+            case data::SeqVoiceBuffer::TYPE_SELECT:
+                UpdateSelect();
+                break;
+            case data::SeqVoiceBuffer::TYPE_SEQUENCE:
+                UpdateSequence();
+                break;
+            case data::SeqVoiceBuffer::TYPE_DISTANCE:
+                UpdateDistance();
+                break;
+            case data::SeqVoiceBuffer::TYPE_BLEND:
+                UpdateBlend();
+                break;
+            case data::SeqVoiceBuffer::TYPE_LAYER:
+                UpdateLayer();
+                break;
+            case data::SeqVoiceBuffer::TYPE_EVENT:
+                UpdateEvent();
+                break;
+            }
+        }
+        if (event != nullptr) {
+            for (s32 i = 0; i < 4; i++) {
+                s32 ch = event->GetChannelVoice(i);
+                if (ch >= 0) {
+                    if (Voice* child = GetChildHandle(ch).Get<Voice>()) {
+                        child->SetVolume(event->GetChannelVolume(i), Fade(0.0f));
+                        child->SetLpf(event->GetChannelLpf(i), 0.0f);
+                        child->SetSendAuxA(event->GetChannelSendAuxA(i), 0.0f);
+                    }
+                }
+            }
+        }
+        return !force || !m_Stopped;
+    }
+    return true;
 }
 
 // 0x7100043994
@@ -580,9 +652,66 @@ void SeqVoice::UpdateDistance() {
         }
         m_State = STATE_PLAY;
     }
-    // TODO: the rest (0x7100044a78 + 0x120, 1.4 KiB): with a length and an actor, splits the
-    // length into the elements' ranges by the listener's distance and sets each child's volume
-    // for its range; ends the voice when no child is active.
+    if (m_Length > 0.0f) {
+        if (Actor* actor = m_Actor.Get<Actor>()) {
+            s32 count = m_Info->m_Count;
+            if (count > 1) {
+                Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_ListenerIndex);
+                Listener* listener = listenerHandle.Get<Listener>();
+                f32 lx, ly, lz;
+                listener->GetPos(lx, ly, lz);
+                f32 ax, ay, az;
+                actor->GetPos(ax, ay, az);
+                f32 dist = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
+                f32 step = (m_Length / static_cast<f32>(count - 1)) * 0.5f;
+                f32 threshold = step;
+                for (s32 i = 0; i < count - 1; i++) {
+                    if (dist < threshold) {
+                        f32 t = (threshold - dist) / step;
+                        if (Voice* child = GetChild(m_Children->m_Distance[i])) {
+                            child->SetDataVolume(nn::util::SinEst((t * 90.0f * 3.1415927f) / 180.0f));
+                        }
+                        if (Voice* child = GetChild(m_Children->m_Distance[i + 1])) {
+                            child->SetDataVolume(
+                                nn::util::SinEst(((1.0f - t) * 90.0f * 3.1415927f) / 180.0f));
+                        }
+                        for (s32 j = i + 2; j < count; j++) {
+                            if (Voice* child = GetChild(m_Children->m_Distance[j])) {
+                                child->SetDataVolume(0.0f);
+                            }
+                        }
+                        break;
+                    }
+                    if (Voice* child = GetChild(m_Children->m_Distance[i])) {
+                        child->SetDataVolume(0.0f);
+                    }
+                    if (i == count - 2) {
+                        if (Voice* child = GetChild(m_Children->m_Distance[count - 1])) {
+                            child->SetDataVolume(1.0f);
+                        }
+                    }
+                    threshold += step;
+                }
+            }
+        }
+    }
+    m_PlayTime = 0.0f;
+    if (m_Info->m_Count > 0) {
+        bool active = false;
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            Voice* child = GetChild(m_Children->m_Distance[i]);
+            if (child != nullptr && child->IsActive()) {
+                if (m_PlayTime < child->GetStopTime()) {
+                    m_PlayTime = child->GetStopTime();
+                }
+                active = true;
+            }
+        }
+        if (active) {
+            return;
+        }
+    }
+    SEQ_VOICE_END_SINGLE();
 }
 
 // 0x7100045064
@@ -598,9 +727,52 @@ void SeqVoice::UpdateBlend() {
         }
         m_State = STATE_PLAY;
     }
-    // TODO: the rest (0x7100045064 + 0xd0): with a length, an actor and two elements or more,
-    // interpolates the child's data (volume at 0x1d8 and the following fields) between the two
-    // elements around the listener's distance; ends the voice when the child has ended.
+    if (m_Length > 0.0f) {
+        if (Actor* actor = m_Actor.Get<Actor>()) {
+            if (m_Info->m_Count >= 2) {
+                Voice* child = GetChild(m_Children->m_Blend);
+                Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
+                Listener* listener = listenerHandle.Get<Listener>();
+                f32 lx, ly, lz;
+                listener->GetPos(lx, ly, lz);
+                f32 ax, ay, az;
+                actor->GetScreenPos(ax, ay, az);
+                f32 dist = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
+                s32 segments = m_Info->m_Count - 1;
+                f32 step = m_Length / static_cast<f32>(segments);
+                f32 half = step * 0.5f;
+                f32 cur = half;
+                for (s32 i = 0; i < segments; i++) {
+                    if (dist < cur) {
+                        f32 t = (cur - dist) / half;
+                        const data::VoiceBuffer& a = m_Buffer->m_Elements[m_Info->m_Order[i]];
+                        const data::VoiceBuffer& b = m_Buffer->m_Elements[m_Info->m_Order[i + 1]];
+                        child->m_Data->m_Volume = Interpolate(0, a.m_Volume, b.m_Volume, t, 1.0f);
+                        child->m_Data->m_Pitch = Interpolate(0, a.m_Pitch, b.m_Pitch, t, 1.0f);
+                        child->m_Data->m_Lpf = Interpolate(0, a.m_Lpf, b.m_Lpf, t, 1.0f);
+                        child->m_Data->m_Biquad = Interpolate(0, a.m_Biquad, b.m_Biquad, t, 1.0f);
+                        child->m_Data->m_SendAuxA = Interpolate(0, a.m_SendAuxA, b.m_SendAuxA, t, 1.0f);
+                        break;
+                    }
+                    if (i == segments - 1) {
+                        const data::VoiceBuffer& last = m_Buffer->m_Elements[m_Info->m_Order[segments]];
+                        child->m_Data->m_Volume = last.m_Volume;
+                        child->m_Data->m_Pitch = last.m_Pitch;
+                        child->m_Data->m_Lpf = last.m_Lpf;
+                        child->m_Data->m_Biquad = last.m_Biquad;
+                        child->m_Data->m_SendAuxA = last.m_SendAuxA;
+                    }
+                    cur += step;
+                }
+            }
+        }
+    }
+    Voice* child = GetChild(m_Children->m_Blend);
+    if (child != nullptr && child->IsActive()) {
+        m_PlayTime = child->GetPlayTime(false);
+    } else {
+        SEQ_VOICE_END_SINGLE();
+    }
 }
 
 // 0x7100045404
@@ -658,14 +830,47 @@ void SeqVoice::UpdateEvent() {
         if (m_State != STATE_START) {
             return;
         }
-        // TODO: takes the event flag of each element (m_EventFlagName, through the event
-        // manager 0x710008df54/0x710008e820) into m_Children->m_EventFlag and clears
-        // m_EventStarted.
+        if (!IsEnvelopeEnd()) {
+            for (s32 i = 0; i < m_Info->m_Count; i++) {
+                u8 element = m_Info->m_Order[i];
+                const data::VoiceBuffer* data = &m_Buffer->m_Elements[element];
+                m_Children->m_EventFlag[i] = evt::Manager::GetInstance()->GetFlag(data->m_EventFlagName);
+                m_Children->m_EventStarted[i] = false;
+            }
+        }
         m_State = STATE_PLAY;
     }
-    // TODO: the rest (0x7100045738 + 0x168): while the envelope runs, starts or stops each
-    // element's voice as its event flag's value matches m_EventValue; once it has ended, ends the
-    // voice when no child is active.
+    if (IsEnvelopeEnd()) {
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            Voice* child = GetChild(m_Children->m_Layer[i]);
+            if (child != nullptr && child->IsActive()) {
+                return;
+            }
+        }
+        SEQ_VOICE_END_SINGLE();
+    } else {
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            u8 element = m_Info->m_Order[i];
+            const data::VoiceBuffer* data = &m_Buffer->m_Elements[element];
+            if (evt::EventFlag* flag = m_Children->m_EventFlag[i].Get<evt::EventFlag>()) {
+                if (m_Children->m_EventStarted[i]) {
+                    if (flag->m_Value != data->m_EventValue) {
+                        m_Children->m_EventStarted[i] = false;
+                    }
+                } else if (flag->m_Value == data->m_EventValue) {
+                    m_Children->m_EventStarted[i] = true;
+                    if (!m_Children->m_Event[i].isValid()) {
+                        m_Children->m_Event[i] =
+                            PlayChild(&m_Buffer->m_Elements[m_Info->m_Order[i]],
+                                      &m_Info->m_Elements[m_Info->m_Order[i]], &m_Length, false);
+                    }
+                }
+            }
+        }
+        if (m_Data->m_AutoStop >= 0.0f) {
+            SEQ_VOICE_END_SINGLE();
+        }
+    }
 }
 
 #undef SEQ_VOICE_END_SINGLE
@@ -831,111 +1036,100 @@ void SeqVoice::ResumePause2(f32 fade) {
     ForEachChild([fade](Voice* child) { child->ResumePause2(fade); });
 }
 
-// 0x7100047f24
-bool SeqVoice::IsActiveFrom(Actor* actor) {
-    if (m_Stopped || m_Actor.Get<Actor>() != actor || m_State == STATE_NONE) {
-        return false;
-    }
-    return IsActive();
-}
-
-// 0x7100048404
-bool SeqVoice::IsActive() {
-    if (m_Stopped || m_State == STATE_NONE) {
-        return false;
-    }
-    if (m_Data->m_AutoStop >= 0.0f && !IsEnvelopeEnd()) {
-        if (m_KillRequested) {
+template <typename ChildCheck>
+static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild) {
+    if (voice->m_Data->m_AutoStop >= 0.0f && !voice->IsEnvelopeEnd()) {
+        if (voice->m_KillRequested) {
             return false;
         }
         return true;
     }
-    if (IsWaitStart() || IsPlaying()) {
+    if (voice->IsWaitStart() || voice->IsPlaying()) {
         return true;
     }
-    if (m_Data->m_AutoRelease != 0 && m_Data->m_AutoReleaseWait != 0) {
+    if (voice->m_Data->m_AutoRelease != 0 && voice->m_Data->m_AutoReleaseWait != 0) {
         return true;
     }
-    switch (m_Buffer->m_Type) {
+    switch (voice->m_Buffer->m_Type) {
     case data::SeqVoiceBuffer::TYPE_RANDOM:
-        if (Voice* child = GetChild(m_Children->m_Random)) {
-            if (child->IsActive()) {
+        if (Voice* child = GetChild(voice->m_Children->m_Random)) {
+            if (checkChild(child)) {
                 return true;
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SHUFFLE:
-        if (Voice* child = GetChild(m_Children->m_Shuffle)) {
-            if (child->IsActive()) {
+        if (Voice* child = GetChild(voice->m_Children->m_Shuffle)) {
+            if (checkChild(child)) {
                 return true;
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_CYCLE:
-        if (Voice* child = GetChild(m_Children->m_Cycle)) {
-            if (child->IsActive()) {
+        if (Voice* child = GetChild(voice->m_Children->m_Cycle)) {
+            if (checkChild(child)) {
                 return true;
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_PARALLEL:
-        for (s32 i = 0; i < m_Info->m_Count; i++) {
-            if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
-                if (child->IsActive()) {
+        for (s32 i = 0; i < voice->m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(voice->m_Children->m_Parallel[i])) {
+                if (checkChild(child)) {
                     return true;
                 }
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SELECT:
-        if (Voice* child = GetChild(m_Children->m_Select)) {
-            if (child->IsActive()) {
+        if (Voice* child = GetChild(voice->m_Children->m_Select)) {
+            if (checkChild(child)) {
                 return true;
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SEQUENCE:
-        if (m_Children->m_SequenceIndex < m_Info->m_Count) {
+        if (voice->m_Children->m_SequenceIndex < voice->m_Info->m_Count) {
             return true;
         }
-        if (Voice* child = GetChild(m_Children->m_Sequence)) {
-            if (child->IsActive()) {
+        if (Voice* child = GetChild(voice->m_Children->m_Sequence)) {
+            if (checkChild(child)) {
                 return true;
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_DISTANCE:
-        for (s32 i = 0; i < m_Info->m_Count; i++) {
-            if (Voice* child = GetChild(m_Children->m_Distance[i])) {
-                if (child->IsActive()) {
+        for (s32 i = 0; i < voice->m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(voice->m_Children->m_Distance[i])) {
+                if (checkChild(child)) {
                     return true;
                 }
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_BLEND:
-        if (m_Children->m_SequenceIndex < m_Info->m_Count) {
+        if (voice->m_Children->m_SequenceIndex < voice->m_Info->m_Count) {
             return true;
         }
-        if (Voice* child = GetChild(m_Children->m_Blend)) {
-            if (child->IsActive()) {
+        if (Voice* child = GetChild(voice->m_Children->m_Blend)) {
+            if (checkChild(child)) {
                 return true;
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_LAYER:
-        for (s32 i = 0; i < m_Info->m_Count; i++) {
-            if (Voice* child = GetChild(m_Children->m_Layer[i])) {
-                if (child->IsActive()) {
+        for (s32 i = 0; i < voice->m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(voice->m_Children->m_Layer[i])) {
+                if (checkChild(child)) {
                     return true;
                 }
             }
         }
         break;
     case data::SeqVoiceBuffer::TYPE_EVENT:
-        for (s32 i = 0; i < m_Info->m_Count; i++) {
-            if (Voice* child = GetChild(m_Children->m_Event[i])) {
-                if (child->IsActive()) {
+        for (s32 i = 0; i < voice->m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(voice->m_Children->m_Event[i])) {
+                if (checkChild(child)) {
                     return true;
                 }
             }
@@ -943,6 +1137,22 @@ bool SeqVoice::IsActive() {
         break;
     }
     return false;
+}
+
+// 0x7100047f24
+bool SeqVoice::IsActiveFrom(Actor* actor) {
+    if (m_Stopped || m_Actor.Get<Actor>() != actor || m_State == STATE_NONE) {
+        return false;
+    }
+    return IsSeqVoiceActiveImpl(this, [actor](Voice* child) { return child->IsActiveFrom(actor); });
+}
+
+// 0x7100048404
+bool SeqVoice::IsActive() {
+    if (m_Stopped || m_State == STATE_NONE) {
+        return false;
+    }
+    return IsSeqVoiceActiveImpl(this, [](Voice* child) { return child->IsActive(); });
 }
 
 // 0x71000488ec
@@ -1377,9 +1587,28 @@ void data::SlotBuffer::Set(const SlotData* data) {
 
 // 0x710004c3c0
 void Slot::Initialize() {
-    // TODO: (0x710004c3c0, 1.3 KiB) starts the slot's sound signals (m_SignalNames[0-3], through
-    // the manager at Manager+0x988, 0x7100095070, into the handles at 0xe08 on) and its effect
-    // signals (m_SignalNames[4-7], Manager+0x990), each named after the slot (GetName).
+    for (s32 i = 0; i < EVENT_SET_COUNT; i++) {
+        if (m_Data.m_SignalNames[i][0] != '\0') {
+            m_TriggerSets[i] = GetManager()->m_TriggerManager->CreateTriggerSet(m_Data.m_SignalNames[i], GetName());
+            if (m_TriggerSets[i].isValid()) {
+                m_TriggerSets[i].Get<evt::TriggerSet>()->SetSeqVoice(Handle(this));
+            }
+        }
+    }
+    for (s32 i = 0; i < EVENT_SET_COUNT; i++) {
+        if (m_Data.m_SignalNames[EVENT_SET_COUNT + i][0] != '\0') {
+            m_ActionSets[i] =
+                GetManager()->m_ActionManager->CreateActionSet(m_Data.m_SignalNames[EVENT_SET_COUNT + i], GetName());
+            if (m_ActionSets[i].isValid()) {
+                m_ActionSets[i].Get<evt::ActionSet>()->SetSlot(Handle(this));
+            }
+        }
+    }
+    if (m_Data.m_ParentName[0] != '\0') {
+        m_Parent = Handle(GetManager()->FindSlot(m_Data.m_ParentName));
+    } else {
+        m_Parent = GetManager()->m_SystemSlot;
+    }
 }
 
 // 0x710004c8fc

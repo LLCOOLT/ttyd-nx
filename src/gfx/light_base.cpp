@@ -27,6 +27,51 @@ bool LightBase::isValid() const {
     return data != nullptr;
 }
 
+void LightBase::setColor(const nn::util::Vector3fType& color) {
+    if (isValid()) {
+        m_Light->m_Color = color;
+    }
+}
+
+void LightBase::setRadius(f32 outer, f32 inner) {
+    if (isValid()) {
+        m_Light->m_OuterRadius = outer;
+        m_Light->m_InnerRadius = inner;
+    }
+}
+
+void LightBase::setInnerRadius(f32 radius) {
+    if (isValid()) {
+        m_Light->m_InnerRadius = radius;
+    }
+}
+
+void LightBase::setOuterRadius(f32 radius) {
+    if (isValid()) {
+        m_Light->m_OuterRadius = radius;
+    }
+}
+
+void LightBase::setConeAngles(f32 inner, f32 outer) {
+    if (isValid()) {
+        m_Light->m_InnerConeAngle = inner;
+        m_Light->m_OuterConeAngle = outer;
+    }
+}
+
+void LightBase::setCastShadow(bool cast) {
+    if (isValid()) {
+        m_Light->m_CastShadow = cast;
+        m_Light->m_DefaultCastShadow = cast;
+    }
+}
+
+void LightBase::setName(const char* name) {
+    if (isValid()) {
+        snprintf(m_Light->m_Name, sizeof(m_Light->m_Name), "%s", name);
+    }
+}
+
 // 0x7100375230
 nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude) {
     f32 sinAzimuth, cosAzimuth;
@@ -55,12 +100,12 @@ void LightBase::setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx) {
     f32 z = vgetq_lane_f32(axis, 2);
     f32 horizontal = std::sqrt(x * x + z * z);
     long double altitudeRad = std::atan2(static_cast<long double>(y), static_cast<long double>(horizontal));
-    f32 azimuth = static_cast<f32>(std::atan2(static_cast<long double>(x), static_cast<long double>(-z)) * 180.0L /
-                                   nn::util::FloatPi);
+    f32 pi = nn::util::FloatPi;
+    f32 azimuth = static_cast<f32>(std::atan2(static_cast<long double>(x), static_cast<long double>(-z)) * 180.0L / pi);
     if (azimuth < 0.0f) {
         azimuth += 360.0f;
     }
-    f32 altitude = static_cast<f32>(altitudeRad * 180.0L / nn::util::FloatPi);
+    f32 altitude = static_cast<f32>(altitudeRad * 180.0L / pi);
     setDirection(azimuth, altitude);
 
     if (m_Light->m_UsesMatrix != 0) {

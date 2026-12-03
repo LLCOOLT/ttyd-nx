@@ -35,7 +35,7 @@ static const s32 DIVE_TYPE_FLOOR = 100;
 // The height of the floor under the depth `z`: the audience's area behind the stage, else zero.
 static inline f32 GetFloorY(f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
-    return z > stage->m_Depth ? stage->m_AudienceAreaHeight : 0.0f;
+    return z <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
 }
 
 // 0x71007fab60
@@ -311,12 +311,12 @@ static void JumpPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         } while (step > 0.0f);
     }
     item->m_Position = item->m_MovePosition;
-    if (item->m_MoveFrame > 0.0f) {
-        as::Context::running()->wait();
+    if (item->m_MoveFrame <= 0.0f) {
+        item->m_Position = item->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    item->m_Position = item->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // The jump on with the speeds it has, until it lands on the floor.
@@ -373,9 +373,16 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         item->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
         f32 distance = std::sqrt(dx * dx + dz * dz);
         item->m_MoveDistance = distance;
-        item->m_MoveDirection = dx >= 0.0f ? 1 : -1;
+        if (dx >= 0.0f) {
+            item->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            item->m_MoveDirection = -1;
+        }
+        f32 dy = ey - pos.get_y();
         f32 frame = item->m_MoveFrame;
-        if (frame == 0.0f) {
+        if (frame != 0.0f) {
+            item->m_MoveSpeed = distance / frame;
+        } else {
             if (item->m_MoveSpeed == 0.0f) {
                 item->m_MoveSpeed = 1.0f;
             }
@@ -385,11 +392,9 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 frame = 1.0f;
                 item->m_MoveFrame = 1.0f;
             }
-        } else {
-            item->m_MoveSpeed = distance / frame;
         }
         item->m_JumpSpeed = 0.0f;
-        item->m_FallAccel = ((ey - pos.get_y()) / frame) / (frame * -0.5f);
+        item->m_FallAccel = (dy / frame) / (frame * -0.5f);
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
     if (step > 0.0f) {
@@ -411,12 +416,12 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         } while (step > 0.0f);
     }
     item->m_Position = item->m_MovePosition;
-    if (item->m_MoveFrame > 0.0f) {
-        as::Context::running()->wait();
+    if (item->m_MoveFrame <= 0.0f) {
+        item->m_Position = item->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    item->m_Position = item->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // 0x71007fd160
@@ -443,16 +448,14 @@ static void MovePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         } else if (dx < 0.0f) {
             item->m_MoveDirection = -1;
         }
-        if (item->m_MoveFrame == 0.0f) {
+        if (item->m_MoveFrame != 0.0f) {
+            item->m_MoveSpeed = distance / item->m_MoveFrame;
+        } else {
             f32 speed = item->m_MoveSpeed;
             f32 frame = distance / speed;
-            if (frame == 0.0f) {
-                frame = 1.0f;
-            }
+            frame = frame != 0.0f ? frame : 1.0f;
             item->m_MoveFrame = frame;
             item->m_MoveSpeed = speed + (distance - speed * frame) / frame;
-        } else {
-            item->m_MoveSpeed = distance / item->m_MoveFrame;
         }
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
@@ -472,12 +475,12 @@ static void MovePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         } while (step > 0.0f);
     }
     item->m_Position = item->m_MovePosition;
-    if (item->m_MoveFrame > 0.0f) {
-        as::Context::running()->wait();
+    if (item->m_MoveFrame <= 0.0f) {
+        item->m_Position = item->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    item->m_Position = item->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the

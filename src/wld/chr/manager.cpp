@@ -172,9 +172,7 @@ void Manager::drawDebugState() {
         math::Vec3 screen;
         group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, world);
         for (Chr* chr : group) {
-            // TODO: the text joins the character's name with its state names as script strings
-            // (as::string); which states are read is not traced yet.
-            as::string text(chr->m_Name);
+            as::string text = as::string(chr->m_Name) + "  [" + chr->m_ModelLoads.m_AnimeNames[0].c_str() + "]";
             (void)text;
         }
     }
@@ -298,9 +296,21 @@ void Wind::update() {
     if (m_State == STATE_ON) {
         full = true;
     } else {
-        f32 msec = sys::time::g_TimeManager->m_Timers[m_Paused ? 3 : sys::time::TIMER_FIELD].m_Rate * (1000.0f / 60.0f);
+        auto* tm = sys::time::g_TimeManager;
+        f32 rate = m_Paused ? tm->m_Timers[3].m_Rate : tm->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        f32 msec = rate * (1000.0f / 60.0f);
         full = false;
-        if (m_State == STATE_FADE_OUT) {
+        switch (m_State) {
+        case STATE_FADE_IN:
+            m_FadeTime += msec;
+            if (m_FadeTime >= m_FadeMsec) {
+                m_State = STATE_ON;
+                m_FadeTime = 0.0f;
+                m_FadeMsec = 0.0f;
+                full = true;
+            }
+            break;
+        case STATE_FADE_OUT:
             m_FadeTime -= msec;
             if (m_FadeTime < 0.0f) {
                 m_State = STATE_ON;
@@ -309,14 +319,9 @@ void Wind::update() {
                 m_Enabled = false;
                 return;
             }
-        } else if (m_State == STATE_FADE_IN) {
-            m_FadeTime += msec;
-            if (m_FadeTime >= m_FadeMsec) {
-                m_State = STATE_ON;
-                m_FadeTime = 0.0f;
-                m_FadeMsec = 0.0f;
-                full = true;
-            }
+            break;
+        default:
+            break;
         }
     }
     if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0) {

@@ -192,6 +192,7 @@ public:
     // (0x71002ed1cc), on the layout or on the model on locator `part` (0x71002ed0dc,
     // 0x71002ed22c); sets the speed of a part's animation (0x71002ed3b8).
     void setAnimFrame(s32 channel, f32 frame);
+    void setAnimSpeed(s32 channel, f32 speed);
     void setPartAnimFrame(const char* part, s32 channel, f32 frame);
     void setAnimEnd(s32 channel);
     void setPartAnimEnd(const char* part, s32 channel);

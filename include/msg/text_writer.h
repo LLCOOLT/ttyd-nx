@@ -23,7 +23,14 @@ namespace msg {
 // handles the game's tags (colours, icons, sizes, ...) while a text is printed or measured.
 class TagProcessor : public nn::font::TagProcessorBase<u16> {
 public:
-    TagProcessor();
+    TagProcessor()
+        : m_Aligned(false),
+          m_SavedCursorX(0.0f),
+          m_SavedCursorY(0.0f),
+          m_SavedFont(nullptr),
+          m_SavedStr(nullptr),
+          m_RubyEnabled(true),
+          m_RubyScale(1.0f) {}
     ~TagProcessor() override;  // the deleting destructor is 0x71002a69c0
     Operation Process(u16 code, nn::font::PrintContext<u16>* context) override;  // 0x71002a5e84
     Operation CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,

@@ -36,8 +36,8 @@ void BindEnvConstants(CommandBuffer& buffer, const Env2dObj* obj, s32 index) {
 }  // namespace
 
 // 0x71009f3b8c
-void Env2dComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (variant != 0x12 && variant != 0) {
+void Env2dComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (shaderType != 0x12 && shaderType != 0) {
         return;
     }
     std::map<s32, s32>::iterator it = m_ShapeSlots.find(shapeIndex);
@@ -53,8 +53,8 @@ void Env2dComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderT
 }
 
 // 0x71009f3cec
-void Env2dComponent::endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (variant != 0x12 && variant != 0) {
+void Env2dComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (shaderType != 0x12 && shaderType != 0) {
         return;
     }
     if (m_ShapeSlots.find(shapeIndex) == m_ShapeSlots.end()) {

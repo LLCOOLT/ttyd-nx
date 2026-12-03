@@ -3,6 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/angle.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
@@ -149,20 +150,25 @@ inline s32 FindAnime(const Moamoa* moamoa, const char* chr, const char* anime) {
 
 // 0x7100a73b50
 void PlayFlyOffSe(const math::Vec3& pos) {
-    snd::fnd::Vec3 at(pos.get_x(), pos.get_y(), pos.get_z());
     s32 count = g_Moamoa->m_HitCount;
     if (count < 2) {
-        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_1", at, snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_1", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (count == 2) {
-        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_2", at, snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_2", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (count < 5) {
-        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_3", at, snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_3", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (count < 8) {
-        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_4", at, snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_4", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (count < 11) {
-        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_5", at, snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_5", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
     } else {
-        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_6", at, snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::PlayPos("", "SE_MOA_Damage_FlyOff_6", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                         snd::Fade(0.0f), 0.0f, 1.0f);
     }
 }
 
@@ -171,8 +177,7 @@ void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::Ma
                u16 nextState, bool toGround) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     if (toGround) {
-        static const math::Vec3 s_Origin = math::Vec3::Zero();
-        math::Vec3 up = s_Origin + math::Vec3(0.0f, 1.0f, 0.0f);
+        math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
         f32 length = up.Length();
         if (length * length != 0.0f) {
             CollisionResult result;
@@ -195,7 +200,8 @@ void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::Ma
     f32 dx = x - npc->pos.get_x();
     f32 dz = z - npc->pos.get_z();
     f32 distance = std::sqrt(dx * dx + dz * dz);
-    f32 angle = angleABf(npc->pos.get_x(), npc->pos.get_z(), part->m_JumpTarget.get_x(), part->m_JumpTarget.get_z());
+    f32 angle = math::AngleABf(npc->pos.get_x(), npc->pos.get_z(), part->m_JumpTarget.get_x(),
+                               part->m_JumpTarget.get_z());
 
     part->m_State = PART_STATE_JUMP;
     part->m_JumpFrame = 0;
@@ -309,56 +315,65 @@ void eki_00::initMoamoa() {
     moamoa->m_PartNum = wld::fld::nannpc::GetMassWork().num;
     moamoa->m_Interval = 60;
     moamoa->m_Duration = 100;
-    g_Moamoa->m_Parts =
-        static_cast<MoamoaPart*>(g_ScriptAllocator.Allocate(moamoa->m_PartNum * sizeof(MoamoaPart), 0x20));
-    std::memset(g_Moamoa->m_Parts, 0, moamoa->m_PartNum * sizeof(MoamoaPart));
+    void* parts = g_ScriptAllocator.Allocate(moamoa->m_PartNum * sizeof(MoamoaPart), 0x20);
+    Moamoa* moamoa2 = g_Moamoa;
+    moamoa2->m_Parts = static_cast<MoamoaPart*>(parts);
+    std::memset(moamoa2->m_Parts, 0, moamoa2->m_PartNum * sizeof(MoamoaPart));
 
     // The motion table: one motion for each run of entries with the same character and motion.
-    moamoa->m_AnimeNum = -1;
-    char chr[0x10] = "";
-    char anime[0x10] = "";
+    moamoa2->m_AnimeNum = -1;
+    char chr[0x10];
+    chr[0] = '\0';
+    char anime[0x10];
+    anime[0] = '\0';
     s32 first = 0;
-    for (s32 i = 0; s_Entries[i].chr != nullptr; i++) {
-        const wld::fld::nannpc::Entry& entry = s_Entries[i];
-        if (std::strcmp(entry.chr, chr) != 0) {
-            std::strcpy(chr, entry.chr);
+    s32 i = 0;
+    for (const wld::fld::nannpc::Entry* entry = s_Entries; entry->chr != nullptr; entry++, i++) {
+        if (std::strcmp(entry->chr, chr) != 0) {
+            std::strcpy(chr, entry->chr);
             anime[0] = '\0';
         }
-        if (std::strcmp(entry.anime, anime) != 0) {
+        if (std::strcmp(entry->anime, anime) != 0) {
             first = i;
-            std::strcpy(anime, entry.anime);
-            moamoa->m_AnimeNum++;
+            std::strcpy(anime, entry->anime);
+            moamoa2->m_AnimeNum++;
         }
-        MoamoaAnime& motion = moamoa->m_Animes[moamoa->m_AnimeNum];
+        MoamoaAnime& motion = moamoa2->m_Animes[moamoa2->m_AnimeNum];
         std::strcpy(motion.chr, chr);
         std::strcpy(motion.anime, anime);
         motion.first = first;
         motion.count = i + 1 - first;
-        motion.frame = entry.frame;
+        motion.frame = entry->frame;
+        motion.loop = true;
         motion.loop = anime[0] != 'J';
     }
-    moamoa->m_AnimeNum++;
+    moamoa2->m_AnimeNum++;
 
     // Each part waits at a random place within 10 of the centre, on the floor below it.
-    MoamoaPart* part = moamoa->m_Parts;
+    if (moamoa2->m_PartNum <= 0) {
+        return;
+    }
+    MoamoaPart* part = moamoa2->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
-    for (s32 i = 0; i < g_Moamoa->m_PartNum; i++, part++, npc++) {
+    i = 0;
+    do {
         part->m_Flags = 0;
         part->m_State = 0;
         part->m_AnimeChanged = true;
-        s32 index = FindAnime(moamoa, "モアモア", "N_WaitA1");
+        s32 index = FindAnime(moamoa2, "モアモア", "N_WaitA1");
         if (index != -1 && part->m_Anime != index) {
             part->m_Anime = index;
             part->m_AnimeChanged = true;
             part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
         }
         npc->flags |= 0x13;
-        static const math::Mtx44 s_Identity = math::Mtx44::Identity();
+        static const math::Mtx43 s_Identity = math::Mtx43::Identity();
         npc->mtx = s_Identity;
-        f32 x = s_Center.get_x() + (math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f;
-        npc->pos = math::Vec3(x, s_Center.get_y(), npc->pos.get_z());
-        f32 z = s_Center.get_z() + (math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f;
-        npc->pos = math::Vec3(npc->pos.get_x(), npc->pos.get_y(), z);
+        f32 x = s_Center.get_x() + ((math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f);
+        npc->pos.set_x(x);
+        npc->pos.set_y(s_Center.get_y());
+        f32 z = s_Center.get_z() + ((math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f);
+        npc->pos.set_z(z);
         static const math::Vec3 s_Origin = math::Vec3::Zero();
         math::Vec3 up = s_Origin + math::Vec3(0.0f, 1.0f, 0.0f);
         f32 length = up.Length();
@@ -368,13 +383,16 @@ void eki_00::initMoamoa() {
         if (length * length != 0.0f) {
             CollisionResult result;
             math::Vec3 pos = npc->pos;
-            CollisionSegment segment(math::Vec3(pos.get_x(), pos.get_y() + 10.0f, pos.get_z()),
-                                     math::Vec3(pos.get_x() + 0.0f, pos.get_y() + 10.0f - 1000000.0f, pos.get_z() + 0.0f));
+            math::Vec3 start(pos.get_x(), pos.get_y() + 10.0f, pos.get_z());
+            CollisionSegment segment(start, start + math::Vec3(0.0f, -1000000.0f, 0.0f));
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-                npc->pos = math::Vec3(pos.get_x(), result.m_Pos.get_y(), pos.get_z());
+                npc->pos.set_y(result.m_Pos.get_y());
             }
         }
-    }
+        i++;
+        part++;
+        npc++;
+    } while (i < g_Moamoa->m_PartNum);
 }
 
 // Moamoa's flag while the partner's call or cancel action runs, or Mario's action flags 0xa00

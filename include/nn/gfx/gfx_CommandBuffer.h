@@ -182,9 +182,11 @@ public:
     void Draw(PrimitiveTopology topology, int vertexCount, int vertexOffset);
     // The width of the lines drawn (0x71001ff760).
     void SetLineWidth(float width);
-    // Draws `indexCount` indices of `indexBuffer` (0x71001fe584).
+    // Draws `indexCount` indices of `indexBuffer` (0x71001fe584, 0x71001fe604).
     void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBuffer,
                      int indexCount, int baseVertex);
+    void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBuffer,
+                     int indexCount, int baseVertex, int instanceCount, int baseInstance);
     // Copies `srcRegion` of `src` into `dstRegion` of `dst`, scaling it (0x71001ff154).
     void BlitImage(TTexture<TTarget>* dst, const TextureCopyRegion& dstRegion, const TTexture<TTarget>* src,
                    const TextureCopyRegion& srcRegion, int copyFlags);

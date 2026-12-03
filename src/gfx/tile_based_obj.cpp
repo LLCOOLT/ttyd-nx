@@ -6,11 +6,20 @@
 #include <cmath>
 
 #include "gfx/camera.h"
+#include "gfx/extra_materials.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/light_base.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "scene/startup_data.h"
+
+extern "C" {
+extern void (*pfnc_nvnCommandBufferSetConservativeRasterEnable)(NVNcommandBuffer* commandBuffer,
+                                                                 NVNboolean enable);  // 0x7102502158
+extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer* commandBuffer,
+                                                                 float dilate);       // 0x7102502160
+}
 
 namespace gfx {
 
@@ -171,15 +180,18 @@ void TileBasedObj::calc() {
     m_HasReflection = false;
     m_LightListBuffer.m_Current ^= 1;
     m_LightIndexBuffer.m_Current ^= 1;
-
     m_ParamBuffer.m_Current ^= 1;
     // An off-centre projection needs the asymmetric frustum variation.
     const math::Mtx44& proj = m_Camera->m_ProjMtx;
-    m_HasAsymmetricFrustum = !(std::fabs(proj._m.val[2][0]) < FLT_EPSILON && std::fabs(proj._m.val[2][1]) < FLT_EPSILON);
-    Renderer* renderer = m_Manager->m_Renderer;
-    bool depthFirst = (renderer->m_DepthPrepassFlags >> 2) & 1;
-    m_DrawsDepthFirst = depthFirst;
-    m_DrawsDepthFirst = renderer->m_EnablesDepthPrepass ? depthFirst : false;
+    if (std::fabs(proj._m.val[2][0]) < FLT_EPSILON && std::fabs(proj._m.val[2][1]) < FLT_EPSILON) {
+        m_HasAsymmetricFrustum = false;
+    } else {
+        m_HasAsymmetricFrustum = true;
+    }
+    m_DrawsDepthFirst = (m_Manager->m_Renderer->m_DepthPrepassFlags >> 2) & 1;
+    if (!m_Manager->m_Renderer->m_EnablesDepthPrepass) {
+        m_DrawsDepthFirst = false;
+    }
 
     TileParams* params = static_cast<TileParams*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].Map());
     if (params == nullptr) {
@@ -190,13 +202,15 @@ void TileBasedObj::calc() {
     caustics->m_InvTenthLightDist = 1.0f / (m_TenthLightDist + 1e-05f);
     caustics->m_InvLodMaxDist = 1.0f / (m_CausticsLodMaxDist + 1e-05f);
     caustics->m_Intensity = m_CausticsIntensity;
-    m_CausticsDirection = CalcLightDirection(m_CausticsAzimuth, m_CausticsAltitude);
-    nn::util::VectorStore(&caustics->m_Direction, m_CausticsDirection);
-    caustics->m_LightDist = m_CausticsLightDist;
+    nn::util::Vector3fType dir = CalcLightDirection(m_CausticsAzimuth, m_CausticsAltitude);
+    f32 lightDist = m_CausticsLightDist;
+    m_CausticsDirection = dir;
+    nn::util::VectorStore(&caustics->m_Direction, dir);
+    caustics->m_LightDist = lightDist;
+    caustics->m_TimeScale = m_CausticsTimeScale;
     caustics->m_Reserved[0] = 0.0f;
     caustics->m_Reserved[1] = 0.0f;
     caustics->m_Reserved[2] = 0.0f;
-    caustics->m_TimeScale = m_CausticsTimeScale;
     m_ParamBuffer.unmap();
 }
 
@@ -314,72 +328,287 @@ void TileBasedObj::draw(CommandBuffer& buffer) {
 }
 
 // 0x710037d37c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
-    // TODO (4428 bytes, not written as code yet). What main does, in order:
-    // - The main pass runs as a compute shader, the after-reflection pass as a full-screen pixel
-    //   shader (the stage of every binding below).
-    // - Not after reflection, with m_UsesLightPrimitive and m_PrimitiveCount > 0: clears
-    //   m_TileTexture (R32G32 float, one texel per 16x16 tile) to (0, 0, 0, 1), renders the spot
-    //   cones into it (m_PrimitiveShader "tile_primitive", camera constants at slot 2, the
-    //   instances at slot 4, DrawIndexed with m_PrimitiveCount instances), and binds it at
-    //   texture slot 26 with the point sampler.
-    // - Program: m_Shaders[0] (tile_based), [1] after reflection; [2]/[3] with the dark flame
-    //   (Renderer::m_EnablesDarkFlame) only when "darkflame_with_point_light" applies. Options:
-    //   light_culling_check_depth (m_DrawsDepthFirst), use_gi_volumes_yoffset (the probes'
-    //   GridLightProbe +0x110), use_texture_based_light, apply_caustics, use_asymmetric_frustum,
-    //   use_light_primitive, point_light_type (0 no lamps, 1 with spots, 2 points only),
-    //   sun_shading_type (0 when the sun colour in use is black, else 1, 2 after reflection),
-    //   apply_diffuse_ambient (the "Diffuse Ambient Light" colour is not black),
-    //   apply_back_shading (m_BackShadingLightCount > 0).
-    // - Constants: slot 2 the camera (0x1f0 bytes), slot 4 TileConstants, slot 3 LmtxCaustics
-    //   when a lamp has its own matrix or caustics are on; slot 0 is EnvObj's.
-    // - Storage: 0 the lamp list, 1 the per-tile index lists, 3 ExtraMaterials' buffer.
-    // - Textures (point sampler): 0 G-buffer albedo (RGBA8), 1 normal (RGB10A2), 2 material
-    //   (RGBA8), 4 depth (D24S8); 24 the caustics texture; then event 13 (EnvObj binds the light
-    //   cookie at the slot it names).
-    // - Main pass: images 0 and 1 are the scene frame buffer's two colours (R11G11B10F lit HDR,
-    //   RGB10A2); Dispatch((width + 15) / 16, (height + 15) / 16, 1) over Manager::m_Width/Height.
-    //   After reflection: those two as render targets with the G-buffer depth, the
-    //   after-reflection states, one full-screen triangle.
-    (void)buffer;
-    (void)afterReflection;
+    struct PrimitiveMesh {
+        u8 pad_00[0x18];
+        u32 m_Flags;
+        nn::gfx::IndexFormat m_IndexFormat;
+        nn::gfx::PrimitiveTopology m_Topology;
+        u32 pad_24;
+        s32 m_IndexCount;
+        u32 pad_2c;
+        size_t m_VertexSize;
+        size_t m_IndexSize;
+
+        ptrdiff_t getVertexStride() const {
+            ptrdiff_t stride = (m_Flags & 1) ? 12 : 0;
+            if (m_Flags & 2) {
+                stride += 12;
+            }
+            if (m_Flags & 4) {
+                stride += 8;
+            }
+            return stride;
+        }
+    };
+
+    nn::gfx::ShaderStage stage = afterReflection ? nn::gfx::ShaderStage_Pixel : nn::gfx::ShaderStage_Compute;
+    Renderer* renderer = m_Manager->m_Renderer;
+
+    if (!afterReflection && m_UsesLightPrimitive && m_PrimitiveCount > 0) {
+        buffer.current().ClearColor(m_TileTexture.m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 1.0f,
+                                    nullptr);
+        nvnCommandBufferBarrier(buffer.currentNvn(),
+                                NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT |
+                                    NVN_BARRIER_INVALIDATE_SHADER_BIT);
+        m_TileTexture.setRenderTarget(buffer, true);
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        buffer.current().SetVertexState(&m_VertexLayout.m_State);
+
+        nn::gfx::GpuAddress camAddr;
+        m_Camera->m_Uniform.getGpuAddress(&camAddr);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
+
+        nn::gfx::GpuAddress primAddr;
+        m_PrimitiveBuffer.getGpuAddress(&primAddr);
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, primAddr, 0x600);
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, primAddr, 0x600);
+
+        if (m_PrimitiveCount > 0) {
+            m_PrimitiveShader->load(buffer.current());
+            const PrimitiveMesh* mesh = reinterpret_cast<const PrimitiveMesh*>(m_Primitives.get());
+            nn::gfx::GpuAddress vtxAddr;
+            m_VertexBuffer.GetGpuAddress(&vtxAddr);
+            buffer.current().SetVertexBuffer(0, vtxAddr, mesh->getVertexStride(), mesh->m_VertexSize);
+            nn::gfx::GpuAddress idxAddr;
+            m_IndexBuffer.GetGpuAddress(&idxAddr);
+
+            if (m_PrimitiveFlags[0]) {
+                pfnc_nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 1);
+                if (!m_PrimitiveFlags[1]) {
+                    pfnc_nvnCommandBufferSetConservativeRasterDilate(buffer.currentNvn(), 0.1f);
+                    m_PrimitiveFlags[1] = true;
+                }
+            }
+            buffer.current().DrawIndexed(mesh->m_Topology, mesh->m_IndexFormat, idxAddr, mesh->m_IndexCount, 0);
+            if (m_PrimitiveFlags[0]) {
+                pfnc_nvnCommandBufferSetConservativeRasterEnable(buffer.currentNvn(), 0);
+            }
+        }
+        nvnCommandBufferBarrier(buffer.currentNvn(),
+                                NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_ORDER_FRAGMENTS_BIT |
+                                    NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+        buffer.current().SetTextureAndSampler(26, nn::gfx::ShaderStage_Compute, m_TileTexture.m_TextureSlot,
+                                              m_TileTexture.m_SamplerSlot);
+    }
+
+    FrameBuffer* gBuffer = m_Manager->m_GBuffer.get();
+    nn::gfx::DescriptorSlot albedoSlot = gBuffer->m_Colors[0]->getSlot();
+    nn::gfx::DescriptorSlot normalSlot = gBuffer->m_Colors[1]->getSlot();
+    nn::gfx::DescriptorSlot materialSlot = gBuffer->m_Colors[2]->getSlot();
+    nn::gfx::DescriptorSlot depthSlot = gBuffer->getDepthBuffer()->getSlot();
+    nn::gfx::DescriptorSlot sceneColor0Slot = m_Manager->m_FrameBuffer->m_Colors[0]->getImageSlot(0);
+    nn::gfx::DescriptorSlot sceneColor1Slot = m_Manager->m_FrameBuffer->m_Colors[1]->getImageSlot(0);
+
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT |
+                                NVN_BARRIER_INVALIDATE_SHADER_BIT);
+
+    bool useDarkFlame = renderer->m_EnablesDarkFlame;
+    bool useBakedSun = !renderer->m_ManualSunEnable;
+    u32 useGiYOffset = *reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(m_Manager->m_LightProbes.get()) + 0x110);
+
+    s32 pointLightType = m_HasSpotLights ? 1 : 2;
+    if (m_LightCount < 1) {
+        pointLightType = 0;
+    }
+
+    bool darkflameWithPoint = m_HasPlainFalloffLights;
+    if (afterReflection) {
+        useDarkFlame = useDarkFlame && darkflameWithPoint;
+        if (useDarkFlame && !darkflameWithPoint) {
+            pointLightType = 0;
+        }
+    }
+
+    const LightInfo* sun = useBakedSun ? renderer->m_BakeSunLight.m_Light : renderer->m_GlobalLight.m_Light;
+    f32 sunScaleX = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 0) : 1.0f;
+    f32 sunScaleY = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 1) : 1.0f;
+    f32 sunScaleZ = useBakedSun ? vgetq_lane_f32(renderer->m_SunColorScale._v, 2) : 1.0f;
+    s32 sunShadingType = 0;
+    if (vgetq_lane_f32(sun->m_Color._v, 0) * sunScaleX != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 0) ||
+        vgetq_lane_f32(sun->m_Color._v, 1) * sunScaleY != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 1) ||
+        vgetq_lane_f32(sun->m_Color._v, 2) * sunScaleZ != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 2)) {
+        sunShadingType = afterReflection ? 2 : 1;
+    }
+
+    const LightInfo* diffuse = renderer->m_DiffuseAmbientLight.m_Light;
+    s32 applyDiffuseAmbient =
+        (vgetq_lane_f32(diffuse->m_Color._v, 0) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 0) ||
+         vgetq_lane_f32(diffuse->m_Color._v, 1) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 1) ||
+         vgetq_lane_f32(diffuse->m_Color._v, 2) != vgetq_lane_f32(nn::util::Vector3f::ConstantZero._v, 2))
+            ? 1
+            : 0;
+    s32 applyBackShading = m_BackShadingLightCount > 0 ? 1 : 0;
+
+    const std::shared_ptr<Shader>* shader;
+    if (!afterReflection) {
+        s32 useLightPrim = (m_UsesLightPrimitive && m_PrimitiveCount > 0) ? 1 : 0;
+        if (!useDarkFlame) {
+            const ShaderSelector::OptionValue options[11] = {
+                {"light_culling_check_depth", 25, static_cast<s32>(m_DrawsDepthFirst)},
+                {"use_gi_volumes_yoffset", 22, static_cast<s32>(useGiYOffset)},
+                {"use_texture_based_light", 23, static_cast<s32>(m_UsesTextureBasedLight)},
+                {"apply_caustics", 14, static_cast<s32>(m_AppliesCaustics)},
+                {"use_asymmetric_frustum", 22, static_cast<s32>(m_HasAsymmetricFrustum)},
+                {"use_light_primitive", 19, useLightPrim},
+                {"point_light_type", 16, pointLightType},
+                {"sun_shading_type", 16, sunShadingType},
+                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
+                {"apply_back_shading", 18, applyBackShading},
+                {"", 0, 0},
+            };
+            shader = &m_Shaders[0].select(options, 11);
+        } else {
+            const ShaderSelector::OptionValue options[6] = {
+                {"use_light_primitive", 19, useLightPrim},
+                {"point_light_type", 16, pointLightType},
+                {"sun_shading_type", 16, sunShadingType},
+                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
+                {"apply_back_shading", 18, applyBackShading},
+                {"darkflame_with_point_light", 26, static_cast<s32>(darkflameWithPoint)},
+            };
+            shader = &m_Shaders[2].select(options, 6);
+        }
+    } else {
+        if (!useDarkFlame) {
+            const ShaderSelector::OptionValue options[6] = {
+                {"use_gi_volumes_yoffset", 22, static_cast<s32>(useGiYOffset)},
+                {"use_texture_based_light", 23, static_cast<s32>(m_UsesTextureBasedLight)},
+                {"point_light_type", 16, pointLightType},
+                {"sun_shading_type", 16, sunShadingType},
+                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
+                {"apply_back_shading", 18, applyBackShading},
+            };
+            shader = &m_Shaders[1].select(options, 6);
+        } else {
+            const ShaderSelector::OptionValue options[5] = {
+                {"point_light_type", 16, pointLightType},
+                {"sun_shading_type", 16, sunShadingType},
+                {"apply_diffuse_ambient", 21, applyDiffuseAmbient},
+                {"apply_back_shading", 18, applyBackShading},
+                {"darkflame_with_point_light", 26, static_cast<s32>(darkflameWithPoint)},
+            };
+            shader = &m_Shaders[3].select(options, 5);
+        }
+    }
+
+    (*shader)->load(buffer.current());
+
+    nn::gfx::GpuAddress camAddr;
+    m_Camera->m_Uniform.getGpuAddress(&camAddr);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Compute, camAddr, 0x1f0);
+
+    nn::gfx::GpuAddress lightAddr;
+    m_LightBuffer.getGpuAddress(&lightAddr);
+    buffer.current().SetConstantBuffer(4, stage, lightAddr, m_LightBuffer.m_Size);
+
+    if (m_UsesTextureBasedLight || m_AppliesCaustics) {
+        nn::gfx::GpuAddress paramAddr;
+        m_ParamBuffer.getGpuAddress(&paramAddr);
+        buffer.current().SetConstantBuffer(3, stage, paramAddr, m_ParamBuffer.m_Size);
+    }
+
+    nn::gfx::GpuAddress listAddr;
+    m_LightListBuffer.getGpuAddress(&listAddr);
+    buffer.current().SetUnorderedAccessBuffer(0, stage, listAddr, m_LightListBuffer.m_Size);
+
+    ExtraMaterials* extraMaterials = m_Manager->m_Renderer->m_ExtraMaterials;
+    nn::gfx::GpuAddress extraAddr;
+    extraMaterials->m_Buffer.getGpuAddress(&extraAddr);
+    buffer.current().SetUnorderedAccessBuffer(3, stage, extraAddr, extraMaterials->getSize());
+
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, albedoSlot, m_PointSampler.m_Slot);
+    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, normalSlot, m_PointSampler.m_Slot);
+    buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, materialSlot, m_PointSampler.m_Slot);
+    buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, depthSlot, m_PointSampler.m_Slot);
+    if (m_CausticsSlot.IsValid()) {
+        buffer.current().SetTextureAndSampler(24, stage, m_CausticsSlot, m_CausticsSampler.m_Slot);
+    }
+
+    SceneDrawEvent ev;
+    ev.m_Width = 12.0f;
+    ev.m_Arg = 1;
+    ev.m_Buffer = &buffer;
+    m_Manager->m_Renderer->sendEvent(13, &ev);
+
+    nn::gfx::GpuAddress indexAddr;
+    m_LightIndexBuffer.getGpuAddress(&indexAddr);
+    buffer.current().SetUnorderedAccessBuffer(1, stage, indexAddr, m_LightIndexBuffer.m_Size);
+
+    if (!afterReflection) {
+        buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute, sceneColor0Slot);
+        buffer.current().SetImage(1, nn::gfx::ShaderStage_Compute, sceneColor1Slot);
+        buffer.current().Dispatch((m_Manager->m_Width + 15) / 16, (m_Manager->m_Height + 15) / 16, 1);
+    } else {
+        const nn::gfx::ColorTargetView* targets[2] = {
+            m_Manager->m_FrameBuffer->m_Colors[0]->m_Targets.get(),
+            m_Manager->m_FrameBuffer->m_Colors[1]->m_Targets.get(),
+        };
+        nn::gfx::DepthStencilView* depthTarget = m_Manager->m_GBuffer->getDepthTarget();
+        buffer.current().SetRenderTargets(2, targets, depthTarget);
+        m_Manager->setScreenViewport(buffer);
+        buffer.current().SetRasterizerState(&m_PrimitiveRasterizer);
+        buffer.current().SetBlendState(&m_PrimitiveBlend);
+        buffer.current().SetDepthStencilState(&m_PrimitiveDepthStencil);
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    }
 }
 
 // 0x710037e4c8
 bool TileBasedObj::onEvent(s32 event, const void* arg) {
+    bool ret = false;
     switch (event) {
     case 0: {
         s32 width = (m_Manager->m_Width + 15) / 16;
         s32 height = (m_Manager->m_Height + 15) / 16;
         m_TileTexture.m_Texture->resize(width, height);
+        ret = true;
         m_TileTexture.m_TextureSlot = m_TileTexture.m_Texture->getSlot();
         m_TileTexture.m_Width = width;
         m_TileTexture.m_Height = height;
-        return true;
+        break;
     }
     case 11:
         m_SkipsDraw = true;
-        return false;
+        break;
     case 12: {
         CommandBuffer& buffer = *static_cast<const SceneDrawEvent*>(arg)->m_Buffer;
-        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | 0x20);
-        nn::gfx::GpuAddress address;
-        m_LightListBuffer.getGpuAddress(&address);
-        buffer.current().SetUnorderedAccessBuffer(0, nn::gfx::ShaderStage_Pixel, address, m_LightListBuffer.m_Size);
-        m_LightIndexBuffer.getGpuAddress(&address);
-        buffer.current().SetUnorderedAccessBuffer(1, nn::gfx::ShaderStage_Pixel, address, m_LightIndexBuffer.m_Size);
-        return true;
+        s32 current = buffer.m_Current;
+        nvnCommandBufferBarrier(buffer.m_NvnBuffers[current], NVN_BARRIER_ORDER_PRIMITIVES_BIT | 0x20);
+        nn::gfx::CommandBuffer* cmd;
+        {
+            const nn::gfx::GpuAddress& addr = m_LightListBuffer.gpuAddress();
+            cmd = &buffer.m_Buffers[current];
+            cmd->SetUnorderedAccessBuffer(0, nn::gfx::ShaderStage_Pixel, addr, m_LightListBuffer.m_Size);
+        }
+        cmd->SetUnorderedAccessBuffer(1, nn::gfx::ShaderStage_Pixel, m_LightIndexBuffer.gpuAddress(),
+                                      m_LightIndexBuffer.m_Size);
+        ret = true;
+        break;
     }
     case 15:
         m_HasReflection = true;
         if (*static_cast<const f32*>(arg) == 1.0f) {
             m_HasReflectionLight = true;
         }
-        return true;
+        ret = true;
+        break;
     }
-    return false;
+    return ret;
 }
 
 // 0x710037e6c0

@@ -165,7 +165,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         FrameBuffer::Info info = {};
         info.m_Width = size;
         info.m_Height = size;
-        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R32_Float;
+        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R16_G16_Float;
         info.m_ColorFormats[1] = nn::gfx::ImageFormat_R8_Unorm;
         info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0xa07);  // FIXME: D16, not in the enum yet
         info.m_HasColor = true;
@@ -186,7 +186,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         FrameBuffer::Info imageInfo = {};
         imageInfo.m_Width = size;
         imageInfo.m_Height = 1;
-        imageInfo.m_ColorFormats[0] = nn::gfx::ImageFormat_R32_Float;
+        imageInfo.m_ColorFormats[0] = nn::gfx::ImageFormat_R16_G16_Float;
         imageInfo.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
         imageInfo.m_HasColor = true;
         imageInfo.m_HasDepth = false;
@@ -302,30 +302,28 @@ void OffScreenShadowObj::calc() {
     }
     m_LightDir = CalcLightDirection(m_FrameParams.m_Azimuth, m_FrameParams.m_Altitude);
 
-    // The off-screen view, looking along the light.
+    // The off-screen view: the eye is up the light from the world origin, looking at the origin.
     Camera* camera = m_Scene->m_Cameras[m_Scene->m_CameraIndex];
+    nn::util::VectorNormalize(&m_LightDir, m_LightDir);
+    math::Mtx44 projection;
     if (m_FitsCameraView) {
-        // TODO: fits the view to half the scene camera's field of view
-        // (camera->m_Projection->m_FovyDeg, wrapped to +-pi and run through the SDK's sine and
-        // cosine tables, from 0x71009d7ef0) and moves the eye back by
-        // m_FrameParams.m_CameraOffset along the light; not written yet.
+        // The distance at which the camera's own field of view frames 540 units either side of the
+        // origin, plus the camera offset; the projection is the camera's perspective.
         f32 halfFovy = nn::util::DegreeToRadian(camera->m_Projection->m_FovyDeg * 0.5f);
-        (void)halfFovy;
-        nn::util::VectorNormalize(&m_LightDir, m_LightDir);
-        nn::util::VectorMultiply(&m_LightPos, m_LightDir, -m_FrameParams.m_CameraOffset);
+        f32 distance = m_FrameParams.m_CameraOffset + 540.0f / std::tan(halfFovy);
+        nn::util::VectorMultiply(&m_LightPos, m_LightDir, -distance);
+        projection = math::Mtx44::PerspectiveFieldOfViewRightHanded(
+            camera->m_Projection->m_FovyRad, camera->m_Projection->m_Aspect, m_FrameParams.m_Near,
+            m_FrameParams.m_Far);
     } else {
-        // The eye stays at the origin (a zero distance along the light).
-        nn::util::VectorNormalize(&m_LightDir, m_LightDir);
-        nn::util::VectorMultiply(&m_LightPos, m_LightDir, -0.0f);
+        // The eye is the scene camera's far distance up the light, with the fixed orthographic view.
+        nn::util::VectorMultiply(&m_LightPos, m_LightDir, -camera->m_Projection->m_Far);
+        projection = math::Mtx44::OrthographicOffCenterRightHanded(-960.0f, 960.0f, -540.0f, 540.0f,
+                                                                   m_FrameParams.m_Near, m_FrameParams.m_Far);
     }
-    // TODO: the view from m_LightPos towards m_LightPos - m_LightDir with up = Vector3f::ConstantUnitY,
-    // and the orthographic projection whose x and y scales are the constants 1 / 960 and 1 / 540
-    // (0x7100c35690, 0x7100c37860) with z from m_Near and m_Far: z' = -(z + m_Near) / (m_Far - m_Near).
     math::Vec3 eye(m_LightPos._v);
-    math::Vec3 target(vsubq_f32(m_LightPos._v, m_LightDir._v));
-    math::Mtx43 view = math::Mtx43::LookAtRightHanded(eye, target, nn::util::Vector3f::ConstantUnitY);
-    math::Mtx44 projection = math::Mtx44::OrthographicOffCenterRightHanded(-960.0f, 960.0f, -540.0f, 540.0f,
-                                                                           m_FrameParams.m_Near, m_FrameParams.m_Far);
+    math::Mtx43 view = math::Mtx43::LookAtRightHanded(eye, math::Vec3(nn::util::Vector3f::ConstantZero),
+                                                      nn::util::Vector3f::ConstantUnitY);
 
     // The Gaussian filter's weights.
     GaussianFilter* filter = m_GaussianFilter.get();

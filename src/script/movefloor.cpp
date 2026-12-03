@@ -540,7 +540,12 @@ static math::Vec3 GetNowBPoint(as::Variable& work) {
 static bool IsEnd(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
-    return (s32)w->elapsed >= (s32)(w->speed * w->moveMsec[w->stage]);
+    s32 stage = w->stage;
+    f32 elapsed = w->elapsed;
+    f32 speed = w->speed;
+    s32 elapsedInt = (s32)elapsed;
+    s32 total = (s32)(speed * w->moveMsec[stage]);
+    return elapsedInt >= total;
 }
 
 static f32 GetStopFrame(as::Variable& work) {

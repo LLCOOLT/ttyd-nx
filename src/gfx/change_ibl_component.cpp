@@ -27,7 +27,7 @@ static inline void BindIblTexture(CommandBuffer& buffer, EnvObj* env, s32 slot, 
 }
 
 // 0x7100a7d85c
-void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_IsDisabled || m_Environment == nullptr) {
         return;
     }
@@ -43,7 +43,7 @@ void ChangeIblComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelSha
 }
 
 // 0x7100a7da64
-void ChangeIblComponent::endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void ChangeIblComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_IsDisabled) {
         return;
     }

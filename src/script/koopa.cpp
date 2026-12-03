@@ -123,7 +123,7 @@ static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string 
         if (npc->m_HitShape == nullptr || !IsTouching(mobjShape, GetBodyShape(npc))) {
             continue;
         }
-        std::string name = "MobjBreakReaction_npc_" + std::string(func.c_str());
+        std::string name = std::string("MobjBreakReaction_npc_") + func.c_str();
         RunReaction(name, script, decl, [&](as::Context* context) {
             context->m_Mobj = break_mobj;
             context->m_Npc = util::Handle<wld::fld::npc::Npc>(npc);
@@ -138,7 +138,7 @@ static void MobjBreakReaction(wld::fld::mobj::MobjHandle break_mobj, as::string 
         if (item->m_HitShape == nullptr || !IsTouching(mobjShape, GetBodyShape(item))) {
             continue;
         }
-        std::string name = "MobjBreakReaction_item_" + std::string(func.c_str());
+        std::string name = std::string("MobjBreakReaction_item_") + func.c_str();
         RunReaction(name, script, decl, [&](as::Context* context) {
             context->m_Mobj = break_mobj;
             context->m_Item = wld::fld::item::ItemHandle(item);

@@ -162,15 +162,18 @@ void Manager::setCreditVisible(bool visible) {
 // The first frame marks the credits loaded; Begin's phase 2 restarts them from the top.
 // 0x71008bb358
 bool Manager::exec() {
-    if (m_Phase == 2) {
-        m_CurrentId = 0;
-        m_Phase = 3;
-        m_PlayTime = 0.0f;
-    } else if (m_Phase == 0) {
+    switch (m_Phase) {
+    case 0:
         m_PairCount = 0;
         m_LastPairCount = 0;
         m_Phase = 1;
         m_Loaded = true;
+        break;
+    case 2:
+        m_CurrentId = 0;
+        m_Phase = 3;
+        m_PlayTime = 0.0f;
+        break;
     }
     return true;
 }
@@ -211,9 +214,9 @@ void Manager::load() {
             f32 companyHeight = std::stof(cols[7], nullptr);
             f32 onePersonHeight = std::stof(cols[8], nullptr);
             f32 centerSpace = std::stof(cols[9], nullptr);
-            f32 time0 = std::stof(cols[10], nullptr);
-            f32 time1 = std::stof(cols[11], nullptr);
-            f32 time2 = std::stof(cols[12], nullptr);
+            f32 time = std::stof(cols[10], nullptr);
+            time += std::stof(cols[11], nullptr);
+            time += std::stof(cols[12], nullptr);
             f32 partBaseX = std::stof(cols[13], nullptr);
             f32 companyBaseX = std::stof(cols[14], nullptr);
             f32 onePersonBaseX = std::stof(cols[15], nullptr);
@@ -229,7 +232,7 @@ void Manager::load() {
             m_CompanyHeight = companyHeight;
             m_PartHeight = partHeight;
             m_CenterSpace = centerSpace;
-            m_Time = time0 + time1 + time2;
+            m_Time = time;
             m_OnePersonInterval = onePersonHeight / speed;
             m_CompanyInterval = companyHeight / speed;
             m_PartInterval = partHeight / speed;
@@ -238,36 +241,49 @@ void Manager::load() {
             // Columns 3-8: the label, the scales of both layouts, the anime (not used) and the
             // anime channel.
             const char* label = cols[3].c_str();
-            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
-            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
+            std::string scaleStr(cols[4].c_str());
+            f32 scale = std::stof(scaleStr, nullptr);
+            std::string scaleRegion1Str(cols[5].c_str());
+            f32 scaleRegion1 = std::stof(scaleRegion1Str, nullptr);
             f32 baseX = m_PartBaseX;
             std::string anime(cols[7].c_str());
-            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            std::string channelStr(cols[8].c_str());
+            u32 channel = std::stoi(channelStr, nullptr, 10);
             addCredit(CREDIT_PART, label, channel, scale, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 7, "COMPANY") == 0) {
             const char* label = cols[3].c_str();
-            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
-            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
+            std::string scaleStr(cols[4].c_str());
+            f32 scale = std::stof(scaleStr, nullptr);
+            std::string scaleRegion1Str(cols[5].c_str());
+            f32 scaleRegion1 = std::stof(scaleRegion1Str, nullptr);
             f32 baseX = m_CompanyBaseX;
             std::string anime(cols[7].c_str());
-            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            std::string channelStr(cols[8].c_str());
+            u32 channel = std::stoi(channelStr, nullptr, 10);
             addCredit(CREDIT_COMPANY, label, channel, scale, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 9, "ONEPERSON") == 0) {
             const char* label = cols[3].c_str();
-            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
-            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
+            std::string scaleStr(cols[4].c_str());
+            f32 scale = std::stof(scaleStr, nullptr);
+            std::string scaleRegion1Str(cols[5].c_str());
+            f32 scaleRegion1 = std::stof(scaleRegion1Str, nullptr);
             f32 baseX = m_OnePersonBaseX;
             std::string anime(cols[7].c_str());
-            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            std::string channelStr(cols[8].c_str());
+            u32 channel = std::stoi(channelStr, nullptr, 10);
             addCredit(CREDIT_ONEPERSON, label, channel, scale, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 10, "TWOPERSONS") == 0) {
             // The base X is column 6; addCredit replaces it with the pair's sides.
             const char* label = cols[3].c_str();
-            f32 scale = std::stof(std::string(cols[4].c_str()), nullptr);
-            f32 scaleRegion1 = std::stof(std::string(cols[5].c_str()), nullptr);
-            f32 baseX = std::stof(std::string(cols[6].c_str()), nullptr);
+            std::string scaleStr(cols[4].c_str());
+            f32 scale = std::stof(scaleStr, nullptr);
+            std::string scaleRegion1Str(cols[5].c_str());
+            f32 scaleRegion1 = std::stof(scaleRegion1Str, nullptr);
+            std::string baseXStr(cols[6].c_str());
+            f32 baseX = std::stof(baseXStr, nullptr);
             std::string anime(cols[7].c_str());
-            u32 channel = std::stoi(std::string(cols[8].c_str()), nullptr, 10);
+            std::string channelStr(cols[8].c_str());
+            u32 channel = std::stoi(channelStr, nullptr, 10);
             addCredit(CREDIT_TWOPERSONS, label, channel, scale, scaleRegion1, baseX);
         } else if (cols[0].compare(0, 15, "INTERVAL_HEIGHT") == 0) {
             // A gap given in pixels.
@@ -303,7 +319,7 @@ void Manager::addCredit(s32 type, const char* label, u32 channel, f32 scale, f32
         advance(m_OnePersonInterval);
     }
     f32 interval = -1.0f;
-    s32 side = LOCATION_RIGHT;
+    s32 side = LOCATION_CENTER;
     switch (type) {
     case CREDIT_PART:
         interval = m_PartInterval;
@@ -709,9 +725,32 @@ static void SetUseDebugRegion(bool f) {
         if (f) {
             manager->m_Region = manager->m_DebugRegion;
         } else {
-            s64 language = (s32)sys::g_Language;
-            if ((u32)language < 17) {
-                manager->m_Region = ui::staffcredit::s_LanguageRegion[language];
+            switch (static_cast<s32>(sys::g_Language)) {
+            case nn::settings::Language_Japanese:
+                manager->m_Region = ui::staffcredit::REGION_JAPAN;
+                break;
+            case nn::settings::Language_AmericanEnglish:
+            case nn::settings::Language_CanadianFrench:
+            case nn::settings::Language_LatinAmericanSpanish:
+                manager->m_Region = ui::staffcredit::REGION_AMERICA;
+                break;
+            case nn::settings::Language_French:
+            case nn::settings::Language_German:
+            case nn::settings::Language_Italian:
+            case nn::settings::Language_Spanish:
+            case nn::settings::Language_Dutch:
+            case nn::settings::Language_Portuguese:
+            case nn::settings::Language_Russian:
+            case nn::settings::Language_BritishEnglish:
+                manager->m_Region = ui::staffcredit::REGION_EUROPE;
+                break;
+            case nn::settings::Language_Chinese:
+            case nn::settings::Language_Korean:
+            case nn::settings::Language_Taiwanese:
+            case nn::settings::Language_SimplifiedChinese:
+            case nn::settings::Language_TraditionalChinese:
+                manager->m_Region = ui::staffcredit::REGION_ASIA;
+                break;
             }
         }
         as::Context::current()->done();

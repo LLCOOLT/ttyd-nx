@@ -1,5 +1,6 @@
 // The script namespace `fs`: file preloading and the file cache.
 
+#include <cstring>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -146,7 +147,9 @@ JsonReader::JsonReader(nn::nlib::InputStream* stream) : m_Parser(nullptr), m_Roo
 
 // 0x710095894c
 void Config::load(const char* path) {
-    const char* file = path != nullptr ? path : "save:/cf.bin";
+    char defaultPath[0x100];
+    std::strcpy(defaultPath, "save:/cf.bin");
+    const char* file = path != nullptr ? path : defaultPath;
     Storage* storage = g_Manager->m_Storage;
     storage->open(file, nn::fs::OpenMode_Read);
     if (storage->m_Result.IsFailure()) {

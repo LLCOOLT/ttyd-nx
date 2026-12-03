@@ -72,7 +72,8 @@ f32 Max3(f32 a, f32 b, f32 c) {
 }  // namespace
 
 // 0x71008fb55c
-bool HitShape::Part::isHitMap(f32 scale, Part* part) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from Party::Manager wind functions.
+__attribute__((noinline)) bool HitShape::Part::isHitMap(f32 scale, Part* part) {
     fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     // Only the wind's shape (kind 5).
     if (part == nullptr || part->kind != 5) {
@@ -204,7 +205,8 @@ HitObj::HitObj() {
 }
 
 // 0x71008fd04c
-void HitObj::begin(const math::Vec3& next, const CCollisionSceneWiiU* scene, u32 flags, f32 step) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from HitObj::walk, checkMeshPassThrough, and CheckCTree::_checkMap.
+__attribute__((noinline)) void HitObj::begin(const math::Vec3& next, const CCollisionSceneWiiU* scene, u32 flags, f32 step) {
     math::Vec3 start = pos;
     nextPos = start;
     // With bit 0 of `flags` the object only takes `next`.
@@ -349,7 +351,8 @@ __attribute__((noinline)) void HitObj::updateProbes() {
 }
 
 // 0x71008fd8e8
-void HitObj::setPos(const math::Vec3& p) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from its 9 callers.
+__attribute__((noinline)) void HitObj::setPos(const math::Vec3& p) {
     pos = p;
     nextPos = p;
     startPos = p;
@@ -502,7 +505,8 @@ bool HitObj::checkMeshPassThrough(const void* unused, HitObj* obj, const CCollis
 }
 
 // 0x71008fe08c
-bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWiiU* scene,
+// FAKE: noinline (docs/FAKES.md): main calls it twice out of line from HitObj::walk.
+__attribute__((noinline)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWiiU* scene,
                        const math::Vec3& start, const math::Vec3& end, u64 exclude) {
     HitFaceSelection walls;
     walls.clear();
@@ -962,7 +966,8 @@ s32 HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSce
 }
 
 // 0x7100903e20
-void HitObj::updateRidePos(const CCollisionSceneWiiU* scene) {
+// FAKE: noinline (docs/FAKES.md): main calls it three times out of line from HitObj::walk.
+__attribute__((noinline)) void HitObj::updateRidePos(const CCollisionSceneWiiU* scene) {
     isResolved = false;
     if (m_Airborne || m_Rising) {
         return;
@@ -1690,13 +1695,13 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
     if (list->m_Hits.empty() || !(list->m_FirstTime < 1.0f)) {
         return;
     }
-    s32 count = static_cast<s32>(list->m_Hits.size());
 
     // Hits ahead of the move on both its sides: the shape is wedged in.
     if (!skipSideTest &&
         !(velocity.get_x() == 0.0f && velocity.get_y() == 0.0f && velocity.get_z() == 0.0f)) {
         bool left = false;
         bool right = false;
+        s32 count = static_cast<s32>(list->m_Hits.size());
         for (s32 i = 0; i < count; i++) {
             const math::Vec3& offset = list->m_Hits[i].m_Offset;
             if (velocity.Dot(offset) < 0.0f) {
@@ -1718,6 +1723,7 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
     // Each hit, newest first, marked as met on an edge when the way to it is not straight
     // against its face's normal.
     std::deque<SortedFaceHit> sorted;
+    s32 count = static_cast<s32>(list->m_Hits.size());
     for (s32 i = 0; i < count; i++) {
         const HitFaceHit& hit = list->m_Hits[i];
         math::Vec3 inward = math::Vec3(0.0f, 0.0f, 0.0f) - hit.m_Normal;
@@ -1750,6 +1756,14 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
         std::partition(sorted.begin(), sorted.end(), [](const SortedFaceHit& entry) { return entry.m_Edge; });
         break;
     case 5:
+        // Only the face hits when there is one.
+        if (std::count_if(sorted.begin(), sorted.end(), [](const SortedFaceHit& entry) { return !entry.m_Edge; }) !=
+            0) {
+            sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
+                                        [](const SortedFaceHit& entry) { return entry.m_Edge; }),
+                         sorted.end());
+        }
+        break;
     case 6:
         // Only the face hits when there is one; otherwise mode 6 works as mode 1.
         if (std::count_if(sorted.begin(), sorted.end(), [](const SortedFaceHit& entry) { return !entry.m_Edge; }) !=
@@ -1757,7 +1771,7 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
             sorted.erase(std::remove_if(sorted.begin(), sorted.end(),
                                         [](const SortedFaceHit& entry) { return entry.m_Edge; }),
                          sorted.end());
-        } else if (g_CollisionParam.m_HitSortMode == 6) {
+        } else {
             edgeByNormal = true;
         }
         break;
@@ -1876,9 +1890,12 @@ void SortFaceHits(HitFaceHitList* list, const math::Vec3& velocity, bool skipSid
             f32 z = hit->m_Offset.get_z();
             if (x == 0.0f && z == 0.0f) {
                 // Met at the centre: a whole radius out along the face's normal across.
-                math::Vec3 across(hit->m_Normal.get_x(), 0.0f, hit->m_Normal.get_z());
-                across.Normalize();
-                list->m_Push = across * list->m_Radius;
+                list->m_Push.set_x(hit->m_Normal.get_x());
+                list->m_Push.set_y(hit->m_Normal.get_y());
+                list->m_Push.set_y(0.0f);
+                list->m_Push.set_z(hit->m_Normal.get_z());
+                list->m_Push.Normalize();
+                list->m_Push *= list->m_Radius;
             } else if (g_CollisionParam.m_EllipseTest && list->m_SizeX > 0.0f && list->m_SizeZ > 0.0f &&
                        !(!g_CollisionParam.m_EllipseRound && list->m_SizeX == list->m_SizeZ)) {
                 // The debug ellipse test: its push across, noted with the hit's position.
@@ -2742,9 +2759,7 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             }
         }
         bool moved = transformed || scaled;
-        // FIXME: main reads the word at 0x50 of the mesh (CMeshT::pad_50) as the faces' part word.
-        u32 word;
-        std::memcpy(&word, mesh->pad_50, sizeof(word));
+        u32 word = mesh->m_Flags;
         for (u32 f = 0; f < mesh->m_FaceCount; f++) {
             const CMeshT::Face& tri = mesh->m_Faces[f];
             math::Vec3 a(mesh->m_Vertices[tri.m_Indices[0]].m_Pos);

@@ -6,6 +6,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "fs/gfx_file.h"
 #include "gfx/anim/skeletal_blend.h"
 #include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
@@ -42,21 +43,27 @@ inline void ReleaseAnimObj(nn::g3d::ModelAnimObj& anim) {
 // Puts a bone's local transform back to its bind pose: the resource's flags (the rotation
 // mode and identity bits), scale, Euler rotation and translation (g3d's inline LocalMtx set
 // from a ResBone).
-// FAKE: main computes the three sines and cosines in one four-lane estimate.
-inline void ResetLocalMtx(nn::g3d::LocalMtx* local, const nn::g3d::ResBone& bone) {
+__attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* local,
+                                                           const nn::g3d::ResBone& bone) {
     local->flag = bone.GetFlag() & 0x0f870000;
     nn::util::VectorLoad(&local->scale, bone.GetScale());
 
     const nn::util::Float4& rotate = bone.GetRotate();
-    f32 sx, cx, sy, cy, sz, cz;
-    nn::util::SinCosEst(&sx, &cx, rotate.x);
-    nn::util::SinCosEst(&sy, &cy, rotate.y);
-    nn::util::SinCosEst(&sz, &cz, rotate.z);
-    const nn::util::Float3& translate = bone.GetTranslate();
+    float32x4_t r = nn::util::neon::VectorSet(rotate.x, rotate.y, rotate.z, 0.0f);
+    float32x4_t s, c;
+    nn::util::neon::VectorSinCosEst(&s, &c, r);
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 sz = vgetq_lane_f32(s, 2);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    f32 cz = vgetq_lane_f32(c, 2);
     local->mtx._m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy, 0.0f);
     local->mtx._m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy, 0.0f);
     local->mtx._m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy, 0.0f);
-    local->mtx._m.val[3] = nn::util::neon::VectorSet(translate.x, translate.y, translate.z, 0.0f);
+    nn::util::Vector3fType pos;
+    nn::util::VectorLoad(&pos, bone.GetTranslate());
+    local->mtx._m.val[3] = pos._v;
 }
 
 // Frees the buffers of `count` material animations, then the array.
@@ -136,12 +143,56 @@ void Anim::calc() {
 
 // 0x71002390e8
 void Anim::unbind() {
-    // TODO: 1924 bytes, not drafted. Restores the model state each bound animation changed:
-    // the skeleton's local matrices from the resource bind pose (memcpy per bone), the bone
-    // visibility (unbindVisibleBones), the shapes' blend weights and the materials' shader
-    // parameters and textures (0x71001eac28, 0x71001eafbc, 0x71001f4638).
-    if (m_BoneVisibilityAnim.HasResource()) {
-        unbindVisibleBones();
+    if (m_SkeletalAnim.HasResource() && m_ModelObj->GetSkeleton() != nullptr) {
+        for (s32 i = 0; i < m_SkeletalAnim.m_BindCount; i++) {
+            s32 boneIndex = m_SkeletalAnim.m_pBindTable[i] & 0x7fff;
+            if (boneIndex == 0x7fff) {
+                continue;
+            }
+            const nn::g3d::SkeletonObj* skeleton = m_ModelObj->GetSkeleton();
+            ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], skeleton->GetBoneArray()[boneIndex]);
+        }
+    }
+    if (m_BoneVisibilityAnim.HasResource() && m_ModelObj->GetSkeleton() != nullptr) {
+        for (s32 i = 0; i < m_BoneVisibilityAnim.m_BindCount; i++) {
+            s32 boneIndex = m_BoneVisibilityAnim.m_pBindTable[i] & 0x7fff;
+            if (boneIndex == 0x7fff) {
+                continue;
+            }
+            m_ModelObj->SetBoneVisibility(boneIndex, m_ModelObj->GetSkeleton()->GetBoneArray()[boneIndex].IsVisible());
+        }
+        if (m_Model->m_VisibilityAnimToScale) {
+            for (s32 i = 0; i < m_BoneVisibilityAnim.m_BindCount; i++) {
+                s32 boneIndex = m_BoneVisibilityAnim.m_pBindTable[i] & 0x7fff;
+                if (boneIndex == 0x7fff) {
+                    continue;
+                }
+                const nn::g3d::SkeletonObj* skeleton = m_ModelObj->GetSkeleton();
+                ResetLocalMtx(&skeleton->GetLocalMtxArray()[boneIndex], skeleton->GetBoneArray()[boneIndex]);
+            }
+        }
+    }
+    if (m_VisibilityAnim.HasResource()) {
+        for (s32 i = 0; i < m_VisibilityAnim.m_BindCount; i++) {
+            s32 matIndex = m_VisibilityAnim.m_pBindTable[i] & 0x7fff;
+            if (matIndex == 0x7fff) {
+                continue;
+            }
+            m_ModelObj->SetMatVisibility(matIndex, m_ModelObj->GetMaterial(matIndex)->GetResource()->IsVisible());
+            nn::g3d::MaterialObj* mat = m_ModelObj->GetMaterial(matIndex);
+            mat->ClearDirtyFlag();
+            memcpy(mat->GetSrcParam(), mat->GetResource()->GetSrcParam(), mat->GetResource()->GetSrcParamSize());
+            mat->UpdateSrcParamPtr();
+        }
+    }
+    if (m_ShapeAnim.HasResource()) {
+        for (s32 i = 0; i < m_ShapeAnim.m_BindCount; i++) {
+            s32 shapeIndex = m_ShapeAnim.m_pBindTable[i] & 0x7fff;
+            if (shapeIndex == 0x7fff) {
+                continue;
+            }
+            m_ModelObj->GetShape(shapeIndex)->ClearBlendWeights();
+        }
     }
 }
 
@@ -171,14 +222,17 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
       m_Callbacks(),
       m_Timer(&sys::time::g_Manager->m_Timers[1]),
       m_Table(nullptr) {
-    // TODO: main first takes the table of the object at m_Model + 0x5e0 (its + 0x3e0) when the
-    // model has one (a model of a group shares the group's table); that object is not mapped.
-    if (m_Table == nullptr) {
-        m_Table = new AnimTable(nullptr, m_Model->m_G3dFile);
+    if (arg.m_Model->m_File != nullptr) {
+        m_Table = reinterpret_cast<AnimTable*>(arg.m_Model->m_File->m_Bindings);
     }
-    // TODO: main then builds the skeletal blend inline (0x30 bytes: the set, and a blender with
-    // one 0x50-byte result per bone of the skeleton) and binds every skeletal, material, bone
-    // visibility and shape animation of the model's nn::g3d::ResFile to the model.
+    if (m_Table == nullptr) {
+        m_Table = new AnimTable(nullptr, arg.m_Model->m_G3dFile);
+    }
+    anim::SkeletalBlend* blend = new anim::SkeletalBlend();
+    blend->m_AnimSet = this;
+    m_SkeletalBlend = blend;
+    // TODO: initialize blend->m_Blender from m_Model->getG3dModel()->GetSkeleton() and bind the
+    // skeletal, material, bone visibility and shape animations of m_ResFile to m_ModelObj.
 }
 
 // 0x7100239ebc

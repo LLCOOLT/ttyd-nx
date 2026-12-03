@@ -20,7 +20,10 @@ void InitializeTimerEvent(TimerEventType* event, EventClearMode clearMode);
 void StartPeriodicTimerEvent(TimerEventType* event, TimeSpan first, TimeSpan interval);
 void FinalizeTimerEvent(TimerEventType* event);
 void StartOneShotTimerEvent(TimerEventType* event, TimeSpan time);
+void StopTimerEvent(TimerEventType* event);
 void WaitTimerEvent(TimerEventType* event);
+bool TryWaitTimerEvent(TimerEventType* event);
+void SignalTimerEvent(TimerEventType* event);
 
 }  // namespace os
 }  // namespace nn

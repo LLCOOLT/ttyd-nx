@@ -1,21 +1,34 @@
 // The field's item manager (wld::fld::item::Manager) and the item lookups of the field's data.
 
 #include <ctype.h>
+#include <math.h>
+#include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+#include <list>
 #include <new>
 #include <string>
 
+#include "as/context.h"
+#include "as/manager.h"
 #include "as/string.h"
+#include "dbg/draw_manager.h"
 #include "dbg/mobj_key.h"
 #include "fs/elf_file.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/scene_obj.h"
+#include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "wld/fld/data.h"
+#include "wld/fld/find_function.h"
 #include "wld/fld/item/action.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
 
@@ -23,10 +36,29 @@ namespace wld {
 namespace fld {
 namespace item {
 
+Manager::Manager(cam::RoadData* road)
+    : m_Road(road),
+      m_DropItemMax(0x100),
+      m_DisposItemMax(0xff),
+      m_VanishCount(false),
+      pad_59{},
+      m_DropDisabled(false),
+      m_CommonEventDisabled(false),
+      pad_62{} {
+    m_ItemAlloc.Initialize(0x400, 0x20);
+}
+
+// 0x7100557830
+Manager::~Manager() {
+    m_ItemAlloc.Finalize();
+}
+
 // The item type (the index of Manager::getAction) of each item kind, from ITEM_KIND_KEY_NORMAL
 // on (0x7100d2b4ec).
-// TODO: the values (.rodata 0x7100d2b4ec, 20 words).
-extern const s32 s_KindTypes[20];
+extern const s32 s_KindTypes[20] = {
+    4, 4, 4, 4, 3, 3, 3, 3, 3, 3,
+    3, 6, 5, 5, 5, 5, 5, 5, 1, 2,
+};
 
 // The size of the item pool's slots.
 const size_t ITEM_SLOT_SIZE = 0x1090;
@@ -90,10 +122,8 @@ void Manager::clearUseEvents() {
 // 0x71005586f0
 std::string MakeDisposGetFlag(const std::string& map, const std::string& name) {
     std::string upper(map);
-    for (size_t i = 0; i < map.size(); i++) {
-        upper[i] = static_cast<char>(toupper(map[i]));
-    }
-    return "GSWF_" + upper + "_" + name;
+    std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
+    return "GSWF_" + upper + "_$$ITEM_" + name;
 }
 
 // 0x7100558b3c
@@ -108,9 +138,7 @@ bool Manager::isDisposGot(const DisposData* dispos) {
         }
         return false;
     }
-    std::string map(dispos->map);
-    std::string name(dispos->name);
-    return pouch::g_Switch->getGswf(MakeDisposGetFlag(map, name).c_str());
+    return pouch::g_Switch->getGswf(MakeDisposGetFlag(dispos->map, dispos->name).c_str());
 }
 
 // 0x7100557ac8
@@ -118,14 +146,122 @@ void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
-    // TODO: the labels of the items, grouped as chr::Manager::drawDebugName groups them, with
-    // the item's state and get flags (2852 bytes; the release build draws nothing).
+    static const char* s_StateNames[ITEM_STATE_NUM] = {
+        "EntryWait", "WaitOrder",      "Entry",          "Bound",     "EscapeBound", "Fall",
+        "Rise",      "WaterFall",      "Wait",           "Reaction",  "AroundReaction",
+        "GetAction", "GetQuick",       "NoTouchGetQuick", "Pause",    "Zombie",
+        "OutSideControl",
+    };
+    dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
+    style->m_Mode = 0;
+    style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
+    std::list<chr::Chr*> chrs = getChrList();
+    std::list<std::list<chr::Chr*>> groups;
+    for (chr::Chr* chr : chrs) {
+        math::Vec3 pos = chr->m_Position;
+        if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
+            continue;
+        }
+        bool joined = false;
+        for (std::list<chr::Chr*>& group : groups) {
+            math::Vec3 d = group.front()->m_Position - chr->m_Position;
+            if (d.LengthSquared() <= 1.0f) {
+                group.push_back(chr);
+                joined = true;
+                break;
+            }
+        }
+        if (!joined) {
+            std::list<chr::Chr*> group;
+            group.push_back(chr);
+            groups.push_front(group);
+        }
+    }
+    for (std::list<chr::Chr*>& group : groups) {
+        math::Vec3 screen;
+        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
+            &screen, group.front()->m_Position);
+        for (chr::Chr* chr : group) {
+            std::string text;
+            std::string state;
+            if (!chr->m_ModelLoads.m_Model->m_Visible) {
+                state += "Hide";
+            }
+            if (chr->isCheckToHitMapLower() && !chr->isDrawn()) {
+                if (state != "") {
+                    state += ", ";
+                }
+                state += "Fly";
+            }
+            if (state != "") {
+                state = " - " + state;
+            }
+            const char* id = chr->getId();
+            text = std::string(chr->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") +
+                   state;
+            Item* item = static_cast<Item*>(chr);
+            if (m_DrawDebugNameState) {
+                text += "\n";
+                text += "State[";
+                text += s_StateNames[item->m_StateManager->m_Current->m_Id];
+                text += "]";
+            } else if (item->m_VanishState == 1) {
+                s32 rem = item->m_Vanish.timer.limit + item->m_Vanish.blink.start -
+                          item->m_Vanish.timer.elapsed;
+                std::string vanish;
+                char buf[256];
+                if (rem >= 1) {
+                    f32 ms = (rem * 2) * (1000.0f / 60.0f);
+                    sprintf(buf, "%3d:%02d", static_cast<s32>(ms / 1000.0f),
+                            static_cast<s32>(fmodf(ms, 1000.0f) / 10.0f));
+                } else {
+                    strcpy(buf, "---:--");
+                }
+                vanish = buf;
+                if (item->m_Vanish.active) {
+                    text += "\n";
+                    text += "Vanish[";
+                    text += vanish;
+                    text += "]";
+                }
+            }
+            (void)text;
+        }
+    }
 }
 
 // 0x7100559200
 s32 GetCollectState(const ItemData* data) {
-    u32 kind = data->kind - 1;
-    return kind < 20 ? s_KindTypes[kind] : 0;
+    switch (data->kind) {
+    case ITEM_KIND_KEY_NORMAL:
+    case ITEM_KIND_KEY_KEY:
+    case ITEM_KIND_KEY_STAGE:
+    case ITEM_KIND_KEY_STARSTONE:
+        return 4;
+    case ITEM_KIND_USE_NORMAL:
+    case ITEM_KIND_USE_ATTACK:
+    case ITEM_KIND_USE_DEFENCE:
+    case ITEM_KIND_USE_SUPPORT:
+    case ITEM_KIND_USE_RECOVERY:
+    case ITEM_KIND_USE_OTHER:
+    case ITEM_KIND_USE_COOK:
+        return 3;
+    case ITEM_KIND_TRASH:
+        return 6;
+    case ITEM_KIND_BADGE_JUMP:
+    case ITEM_KIND_BADGE_HAMMER:
+    case ITEM_KIND_BADGE_COMMAND:
+    case ITEM_KIND_BADGE_PARAM:
+    case ITEM_KIND_BADGE_STATUS:
+    case ITEM_KIND_BADGE_OTHER:
+        return 5;
+    case ITEM_KIND_IMMEDIATELY:
+        return 1;
+    case 20:
+        return 2;
+    default:
+        return 0;
+    }
 }
 
 // 0x7100559230
@@ -134,19 +270,75 @@ s32 GetType(const char* id) {
     if (data == nullptr) {
         return 0;
     }
-    u32 kind = data->kind - 1;
-    return kind < 20 ? s_KindTypes[kind] : 0;
+    return GetCollectState(data);
 }
 
 // 0x7100559360
 void UseItem(ItemHandle item, const std::string& id) {
     const ItemData* data = GetData(id.c_str());
-    (void)data;
-    // TODO: the star pieces ("IC_STAR") and Bowser's coins ("ITEM_IMM_COIN_KPA",
-    // "ITEM_USE_COIN_KPA") add to their counts; the others start "void
-    // player_recovery_item(string, int, int)" of the "player_default" script as the context
-    // "<id>_item_recovery" with the item as its owner, passing the HP and FP the item restores
-    // (2820 bytes; three copies of the context start for Mario, the partner and both).
+    if (strcmp(data->id, "IC_STAR") == 0) {
+        fld::g_Manager->m_PlayerManager->find("mario")->m_StarRequest = true;
+        return;
+    }
+    if (strcmp(data->id, "ITEM_IMM_COIN_KPA") == 0 || strcmp(data->id, "ITEM_USE_COIN_KPA") == 0) {
+        return;
+    }
+    as::ContextHandle ctx;
+    if (data->hpGain != 0) {
+        static s32 s_HpCount = 0;
+        std::string prefix = "item" + std::to_string(++s_HpCount);
+        as::ScriptHandle script = as::g_Manager->findScript("player_default");
+        char name[256];
+        sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
+        ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
+                                                "void player_recovery_item(string, int, int)", 0, 0x40, 2);
+        ctx.get()->m_Item = item;
+        as::string itemName(id.c_str());
+        ctx.get()->m_ScriptContext->SetArgObject(0, &itemName);
+        ctx.get()->m_ScriptContext->SetArgDWord(1, 0);
+        ctx.get()->m_ScriptContext->SetArgDWord(2, data->hpGain);
+    } else if (data->fpGain != 0) {
+        static s32 s_FpCount = 0;
+        std::string prefix = "item" + std::to_string(++s_FpCount);
+        as::ScriptHandle script = as::g_Manager->findScript("player_default");
+        char name[256];
+        sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
+        ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
+                                                "void player_recovery_item(string, int, int)", 0, 0x40, 2);
+        ctx.get()->m_Item = item;
+        as::string itemName(id.c_str());
+        ctx.get()->m_ScriptContext->SetArgObject(0, &itemName);
+        ctx.get()->m_ScriptContext->SetArgDWord(1, 0);
+        ctx.get()->m_ScriptContext->SetArgDWord(2, data->fpGain);
+    } else if (data->spGain != 0) {
+        static s32 s_SpCount = 0;
+        std::string prefix = "item" + std::to_string(++s_SpCount);
+        as::ScriptHandle script = as::g_Manager->findScript("player_default");
+        char name[256];
+        sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
+        ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
+                                                "void player_recovery_item(string, int, int)", 0, 0x40, 2);
+        ctx.get()->m_Item = item;
+        as::string itemName(id.c_str());
+        ctx.get()->m_ScriptContext->SetArgObject(0, &itemName);
+        ctx.get()->m_ScriptContext->SetArgDWord(1, 0);
+        ctx.get()->m_ScriptContext->SetArgDWord(2, data->spGain);
+    } else {
+        s16 starPoint = pouch::g_PouchData->starPoint;
+        if (starPoint == pouch::COIN_MAX) {
+            pouch::g_CoinOverflow = true;
+        }
+        s16 next = starPoint + 1;
+        if (next < 0) {
+            next = 0;
+        }
+        if (next > pouch::COIN_MAX) {
+            next = pouch::COIN_MAX;
+        }
+        pouch::g_PouchData->starPoint = next;
+        return;
+    }
+    as::g_Manager->executeContext(ctx);
 }
 
 // 0x7100559e70

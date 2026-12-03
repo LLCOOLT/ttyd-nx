@@ -3,6 +3,7 @@
 
 #include "wld/btl/ui/ui_genki.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "pouch/pouch.h"
@@ -97,27 +98,12 @@ void UIGenki::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State == GENKI_STATE_END) {
-        // Closed once the icons have gone out.
-        if (m_HealIcons[0]->isAnimeLooped(3) && m_HealIcons[1]->isAnimeLooped(3) &&
-            (!m_HasParty || m_HealIcons[2]->isAnimeLooped(3))) {
-            hide();
-            m_State = GENKI_STATE_CLOSED;
-            if (isDeleteRequested()) {
-                release();
-            }
-        }
-    } else if (m_State == GENKI_STATE_SHOWN) {
+    if (m_State == GENKI_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
         if ((ac->m_GenkiPhase & ~1u) != 2) {
             return;
         }
-        f32 step = pouch::g_PouchData->fieldTimeStep;
-        f32 time = m_StickTime - step;
-        if (time <= 0.0f) {
-            time = 0.0f;
-        }
-        m_StickTime = time;
+        m_StickTime = std::max(m_StickTime - pouch::g_PouchData->fieldTimeStep, 0.0f);
         if (ac->m_GenkiMode == 0) {
             // The stick is drawn pushed for 12 frames after each push.
             if (g_BtlPads[0].m_Trigger[0] & BTLPAD_STICK_LEFT) {
@@ -130,12 +116,22 @@ void UIGenki::update() {
                 m_StickPushed = false;
             }
         } else {
-            m_StartTime -= step;
+            m_StartTime = std::max(m_StartTime - pouch::g_PouchData->fieldTimeStep, 0.0f);
             if (g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) {
                 m_StickTime = 12.0f;
                 m_StartTime = 0.0f;
             } else {
                 m_StickTime = 0.0f;
+            }
+        }
+    } else if (m_State == GENKI_STATE_END) {
+        // Closed once the icons have gone out.
+        if (m_HealIcons[0]->isAnimeLooped(3) && m_HealIcons[1]->isAnimeLooped(3) &&
+            (!m_HasParty || m_HealIcons[2]->isAnimeLooped(3))) {
+            hide();
+            m_State = GENKI_STATE_CLOSED;
+            if (isDeleteRequested()) {
+                release();
             }
         }
     }
@@ -241,15 +237,15 @@ void UIGenki::open() {
         m_Base->changeAnime("AC_SpSkill1_6_Layout_2chara", 0, 0, 0.0f);
         m_Base->setFollow("Lct_FP", m_HealIcons[1], false);
         // The one standing further left takes the first place.
-        UILayer* second;
-        if (party->m_Position.get_x() <= mario->m_Position.get_x()) {
-            m_Base->setFollow("Lct_HP_1", m_HealIcons[0], false);
-            second = m_HealIcons[2];
-        } else {
+        UILayer** second;
+        if (mario->m_Position.get_x() < party->m_Position.get_x()) {
             m_Base->setFollow("Lct_HP_1", m_HealIcons[2], false);
-            second = m_HealIcons[0];
+            second = &m_HealIcons[0];
+        } else {
+            m_Base->setFollow("Lct_HP_1", m_HealIcons[0], false);
+            second = &m_HealIcons[2];
         }
-        m_Base->setFollow("Lct_HP_2", second, false);
+        m_Base->setFollow("Lct_HP_2", *second, false);
         m_HealIcons[1]->show();
         m_HealIcons[0]->show();
         m_HealIcons[2]->show();

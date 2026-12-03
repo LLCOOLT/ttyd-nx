@@ -38,7 +38,7 @@ PeraChara::PeraChara(Manager& manager, SceneObj* scene, const CreateArg& arg) : 
         }
     }
     m_Param0f = -1.0f;
-    for (Shape* shape : m_Shapes) {
+    for (const std::unique_ptr<Shape>& shape : m_Shapes) {
         shape->m_PlaneReflectionCount = -1;
     }
 }

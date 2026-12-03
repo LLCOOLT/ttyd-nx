@@ -87,8 +87,7 @@ public:
     void update() override;  // 0x710054ef44
 };
 
-// FAKE: hidden until update is decompiled (see the note above StateId).
-class __attribute__((visibility("hidden"))) StateFieldEncount : public State {
+class StateFieldEncount : public State {
 public:
     explicit StateFieldEncount(Manager* field) : State(field, "FieldEncount", STATE_FIELD_ENCOUNT) {}
     void update() override;  // 0x710054fee8

@@ -262,19 +262,65 @@ void Manager::exitMap() {
         return;
     }
     releaseMap();
-    // TODO: 0x28-0x8c: the map's per-frame objects are deleted.
+    m_MapModelElfs[1].reset();
+    m_MapModelElfs[0].reset();
+    m_TestMobjElf.reset();
+    m_TestModelElf.reset();
     releaseMapData();
     res::g_ResManager->unloadCategory(RES_CATEGORY_MAP, false);
-    res::g_ResManager->unloadCategory(6, false);
-    as::g_Manager->endConfigGroup();
-    as::g_Manager->removeConfigGroup("field");
-    m_ScriptGroupOpen = false;
-    // TODO: 0xe4-0x5a4: the field's files are released (fs::Manager::release), the HUD's map
-    // (0x7100927a54) and 0x71006a219c are reset, the map links reset, the pouch's stage, course
-    // and map names emptied, the course sounds popped (snd::GroupCtrlPop("course")) and
-    // snd::GogoS reset, and the field's three procs killed and released.
+    res::g_ResManager->unloadCategory(RES_CATEGORY_SCRIPT, false);
+    if (m_ScriptGroupOpen) {
+        as::g_Manager->endConfigGroup();
+        as::g_Manager->removeConfigGroup("field");
+        m_ScriptGroupOpen = false;
+    }
+
+    GfxObj* gfxObj = g_Wld->m_GfxObj;
+    gfxObj->m_MemoryPoolSets[GfxObj::CATEGORY_FLD].reset();
+    gfxObj->m_Scenes[0].m_SceneObj->m_MemoryPoolSet = nullptr;
+    gfxObj->m_Scenes[0].m_Scene2dAfter->m_MemoryPoolSet = nullptr;
+    gfxObj->m_Scenes[0].m_SceneObj2d->m_MemoryPoolSet = nullptr;
+    gfxObj->m_Scenes[0].m_Scene2dEarly->m_MemoryPoolSet = nullptr;
+    gfxObj->m_CombineAlbedoScene->m_MemoryPoolSet = nullptr;
+
+    std::vector<gfx::TextureLibrary::Entry>& mapTextures = gfx::g_Manager->m_TextureLibrary->m_MapEntries;
+    for (gfx::TextureLibrary::Entry& entry : mapTextures) {
+        entry.m_File->m_Manager->release(entry.m_File);
+    }
+    mapTextures.clear();
+
+    gfx::g_Manager->m_GobjManager->exitMap();
+    if (!m_SceneMap) {
+        ui::g_Manager->reset();
+    }
+
+    std::vector<msg::MessageFile*>& slotFiles = msg::g_Manager->m_SlotFiles;
+    for (msg::MessageFile* file : slotFiles) {
+        file->m_Manager->release(file);
+    }
+    slotFiles.clear();
+    msg::g_Manager->releaseMapSlot();
+
     m_MaplinkManager->reset();
+    m_MaplinkManager->m_LastCourseId = as::string("");
+    m_MaplinkManager->m_LastStageId = as::string("");
+    m_MaplinkManager->m_LastMapId = as::string("");
+
+    if (!m_GameOverEnd && !m_ReturnTitle && !m_ReturnStaffCredit && !m_SceneMap) {
+        snd::Reset();
+    }
     snd::GroupCtrlPop("course");
+    snd::g_GogoS->Reset();
+
+    changeState(STATE_IDLE);
+    m_MapData = nullptr;
+
+    if (!m_GameOverEnd && !m_SceneMap && !m_ReturnTitle && !m_ReturnStaffCredit) {
+        fade::g_Manager->clear(fade::CH_System);
+    }
+    fade::g_Manager->clear(fade::CH_Skip);
+    fade::g_Manager->clear(fade::CH_Cinema);
+
     m_InMap = false;
 }
 
@@ -549,7 +595,8 @@ void Manager::releaseMap() {
 }
 
 // 0x71003e7e0c
-void Manager::releaseMapModels(bool all) {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from StateExitField::update.
+__attribute__((noinline)) void Manager::releaseMapModels(bool all) {
     m_MapModelElfs[1].reset();
     m_MapModelElfs[0].reset();
     if (all) {
@@ -597,22 +644,24 @@ void Manager::loadScripts() {
     if (!m_SceneMap) {
         party::LoadHintScript();
 
-        char path[0x80];
         const s32* party_num =
             static_cast<const s32*>(g_Wld->m_PartyData.getAs<res::ResElf>()->getSymbol("wld::fld::data::party_num"));
         if (party_num != nullptr) {
-            for (s32 i = 0; i < *party_num; i++) {
+            s32 count = *party_num;
+            for (s32 i = 0; i < count; i++) {
                 const data::PartyData* parties = static_cast<const data::PartyData*>(
                     g_Wld->m_PartyData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_partyData"));
                 if (parties == nullptr || parties[i].script == nullptr) {
                     continue;
                 }
+                char path[0x80];
                 sprintf(path, "contents:/script/wld/fld/party/%s.bin", parties[i].script);
                 res::g_ResManager->load<res::ResScript>(path);
             }
         }
 
         if (m_MapData != nullptr) {
+            char path[0x80];
             sprintf(path, "contents:/script/wld/fld/map/%s.bin", m_MapData->m_ScriptName);
             if (!fs::g_Manager->exists(path)) {
                 strncpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin", sizeof(path));
@@ -636,6 +685,7 @@ void Manager::loadScripts() {
                 }
                 const npc::NpcData* kind = data::FindNpcData(record.npcId);
                 if (kind != nullptr && kind->script != nullptr) {
+                    char path[0x80];
                     sprintf(path, "contents:/script/wld/fld/npc/%s.bin", kind->script);
                     res::g_ResManager->load<res::ResScript>(path);
                 }
@@ -658,6 +708,7 @@ void Manager::loadScripts() {
                 if (companion != companions.end()) {
                     const npc::NpcData* other = data::FindNpcData(companion->second.c_str());
                     if (other != nullptr && other->script != nullptr) {
+                        char path[0x80];
                         sprintf(path, "contents:/script/wld/fld/npc/%s.bin", other->script);
                         res::g_ResManager->load<res::ResScript>(path);
                     }
@@ -669,7 +720,8 @@ void Manager::loadScripts() {
             const s32* mobj_num =
                 static_cast<const s32*>(m_MobjElfs.at(0)->getSymbol("wld::fld::data::disposMobj_num"));
             if (mobj_num != nullptr) {
-                for (s32 i = 0; i < *mobj_num; i++) {
+                s32 count = *mobj_num;
+                for (s32 i = 0; i < count; i++) {
                     const data::DisposMobj* records = static_cast<const data::DisposMobj*>(
                         m_MobjElfs.at(0)->getSymbol("wld::fld::data::s_disposMobj"));
                     if (records == nullptr) {
@@ -679,6 +731,7 @@ void Manager::loadScripts() {
                     if (kind == nullptr || kind->script == nullptr) {
                         continue;
                     }
+                    char path[0x80];
                     sprintf(path, "contents:/script/wld/fld/mobj/%s.bin", kind->script);
                     res::g_ResManager->load<res::ResScript>(path);
                 }
@@ -688,7 +741,8 @@ void Manager::loadScripts() {
         if (m_AobjElf != nullptr) {
             const s32* aobj_num = static_cast<const s32*>(m_AobjElf->getSymbol("wld::fld::data::disposMobj_num"));
             if (aobj_num != nullptr) {
-                for (s32 i = 0; i < *aobj_num; i++) {
+                s32 count = *aobj_num;
+                for (s32 i = 0; i < count; i++) {
                     const data::DisposMobj* records =
                         static_cast<const data::DisposMobj*>(m_AobjElf->getSymbol("wld::fld::data::s_disposMobj"));
                     if (records == nullptr) {
@@ -698,6 +752,7 @@ void Manager::loadScripts() {
                     if (kind == nullptr || kind->script == nullptr) {
                         continue;
                     }
+                    char path[0x80];
                     sprintf(path, "contents:/script/wld/fld/mobj/%s.bin", kind->script);
                     res::g_ResManager->load<res::ResScript>(path);
                 }
@@ -1169,9 +1224,23 @@ void Manager::setupMap() {
 // mode waits for the loads only.
 // 0x71003ed384
 bool Manager::isMapReady() {
-    // TODO: the map's model is loaded and drawn (Gmap's model handle and the model it draws,
-    // not mapped), and gfx::Manager's two load queues are idle (the loader is not mapped).
-    return true;
+    gmap::Gmap* gmap = g_Manager->m_GmapManager->getGmap();
+    auto isQueueReady = [](const std::vector<gfx::TextureLibrary::Entry>& entries) {
+        return std::all_of(entries.begin(), entries.end(), [](const gfx::TextureLibrary::Entry& entry) {
+            return entry.m_Group != 1 || entry.m_IsLoaded;
+        });
+    };
+    if (g_Manager->m_ViewerMode) {
+        gfx::TextureLibrary* texLib = gfx::g_Manager->m_TextureLibrary;
+        bool mapReady = isQueueReady(texLib->m_MapEntries);
+        bool disposReady = isQueueReady(texLib->m_DisposEntries);
+        return !(mapReady & disposReady);
+    }
+    bool busy = gmap->m_Preparing || gmap->m_ActionScripts.isRunning(gmap::GMAP_ACTION_PREPARE);
+    gfx::TextureLibrary* texLib = gfx::g_Manager->m_TextureLibrary;
+    bool mapReady = isQueueReady(texLib->m_MapEntries);
+    bool disposReady = isQueueReady(texLib->m_DisposEntries);
+    return !(mapReady & disposReady) || busy;
 }
 
 // tou_13 before story event STG3_30_02, where the map places neither hidden NPC (inline in
@@ -1878,9 +1947,19 @@ void Manager::recordMapChange() {
     m_MaplinkManager->m_LastCourseId = m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "";
     pouch::g_PouchData->stageName.assign(m_MapData->m_StageId);
     pouch::g_PouchData->courseName.assign(m_MapData->m_CourseId);
-    // TODO: 0x150-0x2e4: when the course table (m_CourseTable, +0x218) has an entry for the map,
-    // its four names are compared with the pouch's course and the camera's road is kept on a
-    // match.
+    if (m_GobjItemParam != nullptr && m_GobjItemParam->group != nullptr) {
+        const char* course = pouch::g_PouchData->courseName.c_str();
+        bool match = false;
+        for (s32 i = 0; i < 8; i++) {
+            const char* name = m_GobjItemParam->group->courses[i];
+            if (name != nullptr && std::strcmp(name, course) == 0) {
+                match = true;
+            }
+        }
+        if (!match) {
+            pouch::g_PouchData->gobjItemCount = 0;
+        }
+    }
 }
 
 // The effects the map's data module places ("wld::fld::data::s_disposEffect",

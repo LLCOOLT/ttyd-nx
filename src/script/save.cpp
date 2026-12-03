@@ -40,22 +40,18 @@ static inline bool IsStorageIdle() { return save::g_Manager->m_Storage->m_Tasks-
 // from the current game; with `revert` the pouch of the moment is kept in the temporary slot and
 // taken back afterwards. The play time is kept.
 // 0x710093ca20
-void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert) {
+static void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert) {
     as::Context* context = as::Context::current();
     s32& step = context->m_NativeWork.refInt();
     s64& playTime = reinterpret_cast<s64&>(context->m_NativeWork2.refPointer());
-    save::data::Pouch* pouch = save::g_Manager->m_Pouch;
-    if (as::Context::running()->isFirstCall()) {
+    if (context->isFirstCall()) {
         playTime = pouch::g_PouchData->playTime;
         if (revert) {
-            pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
+            save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
             step = SAVE_BY_GAMEOVER_WAIT_TEMP;
-            if (!IsStorageIdle()) {
-                as::Context::running()->wait();
-                return;
-            }
+        } else {
+            step = SAVE_BY_GAMEOVER_SAVE;
         }
-        step = SAVE_BY_GAMEOVER_SAVE;
     }
     switch (step) {
     case SAVE_BY_GAMEOVER_WAIT_TEMP:
@@ -65,11 +61,11 @@ void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert) {
         step = SAVE_BY_GAMEOVER_SAVE;
         // fallthrough
     case SAVE_BY_GAMEOVER_SAVE:
-        if (pouch->m_IsLoaded) {
+        if (save::g_Manager->m_Pouch->m_IsLoaded) {
             pouch::g_Switch->keepGlobal(gsFlags, gfFlags);
-            pouch->revert();
+            save::g_Manager->m_Pouch->revert();
             pouch::g_Switch->restoreGlobal();
-            pouch->save(save::data::Pouch::SLOT_CURRENT, nullptr);
+            save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_CURRENT, nullptr);
             step++;
         } else {
             step = SAVE_BY_GAMEOVER_RESTORE;
@@ -80,12 +76,12 @@ void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool revert) {
             break;
         }
         if (revert) {
-            pouch->revertTemp();
-        } else if (pouch->m_HasTemp) {
+            save::g_Manager->m_Pouch->revertTemp();
+        } else if (save::g_Manager->m_Pouch->m_HasTemp) {
             pouch::g_Switch->keepGlobal(gsFlags, gfFlags);
-            pouch->revertTemp();
+            save::g_Manager->m_Pouch->revertTemp();
             pouch::g_Switch->restoreGlobal();
-            pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
+            save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
         }
         step++;
         break;

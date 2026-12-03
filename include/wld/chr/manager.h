@@ -14,6 +14,8 @@ namespace chr {
 
 class Manager {
 public:
+    Manager()
+        : m_Stopped(false), pad_19(0), m_DrawDebugState(false), m_DrawDebugNameState(false), m_DrawDebugName(0) {}
     virtual ~Manager();
     // Slots 2 and 3 (0x710041fd58, 0x710041fddc): the field's update and updateLate call them on
     // every sub-manager.
@@ -37,9 +39,9 @@ public:
     nn::util::IntrusiveList<Chr, nn::util::IntrusiveListBaseNodeTraits<Chr>> m_ChrList;  // 0x8
     bool m_Stopped;         // 0x18: update() does nothing
     u8 pad_19;
-    bool m_DrawDebugState;  // 0x1a (drawDebugState)
-    u8 pad_1b;
-    s32 m_DrawDebugName;    // 0x1c (drawDebugName, when above 0)
+    bool m_DrawDebugState;      // 0x1a (drawDebugState)
+    bool m_DrawDebugNameState;  // 0x1b (drawDebugName: also print State[...])
+    s32 m_DrawDebugName;        // 0x1c (drawDebugName, when above 0)
 };
 
 // The characters' manager (0x710257a1b0, reached directly).

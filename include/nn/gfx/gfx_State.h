@@ -12,6 +12,7 @@
 #include "nn/gfx/gfx_Variation.h"
 #include "types.h"
 
+struct NVNbuffer;
 struct NVNpolygonState;
 
 namespace nn {
@@ -275,6 +276,15 @@ private:
     u8 m_Storage[0x30];
 };
 
+namespace detail {
+// The implementation class TVertexState derives from in the SDK (only what is called by name).
+template <class TTarget>
+class VertexStateImpl {
+public:
+    void* GetMemory();  // 0x7100206168
+};
+}  // namespace detail
+
 template <class TTarget>
 class TVertexState {
 public:
@@ -301,6 +311,8 @@ public:
     Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
     const Data* ToData() const { return reinterpret_cast<const Data*>(m_Storage); }
     void* GetMemory() const { return ToData()->pWorkMemory; }
+    // The same through the SDK's implementation class, out of line (0x7100206168).
+    void* GetMemory() { return reinterpret_cast<detail::VertexStateImpl<TTarget>*>(this)->GetMemory(); }
 
 private:
     u8 m_Storage[0x20];
@@ -376,6 +388,7 @@ public:
     void Unmap();                             // 0x71001fe1a0
     void FlushMappedRange(ptrdiff_t offset, size_t size);  // 0x71001fe1a4
     void GetGpuAddress(GpuAddress* address) const;          // 0x71001fe1e4
+    const ::NVNbuffer* GetNvnBuffer() const { return *reinterpret_cast<const ::NVNbuffer* const*>(m_Storage + 7); }
 
     // The SDK keeps the object's state in its first byte; 0 until it is initialized.
     bool IsInitialized() const { return m_State != 0; }

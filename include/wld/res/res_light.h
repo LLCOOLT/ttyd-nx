@@ -11,6 +11,7 @@ namespace res {
 
 class ResLight : public Res {
 public:
+    ResLight() : m_File(nullptr) {}
     ~ResLight() override;
 
     const ResType* getType() const override;  // 0x71003fb2d0
@@ -18,7 +19,8 @@ public:
     // small body into the units that load lights, fs::Manager::open<LightResFile> is exported with
     // it and stays a call here.
     __attribute__((noinline)) void load(const char* path) override;
-    void loadNow(const char* path) override;
+    // FAKE: noinline (main calls it from Manager::loadNow<ResLight>; see load).
+    __attribute__((noinline)) void loadNow(const char* path) override;
     void unload() override;
     bool isLoaded() const override;
 

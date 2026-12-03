@@ -12,6 +12,12 @@
 #include "types.h"
 
 namespace nn {
+namespace util {
+struct BinaryBlockHeader {
+    size_t GetBlockSize() const;  // 0x7100abfb80
+    u8 reserved[0x10];
+};
+}  // namespace util
 namespace gfx {
 
 template <class TTarget>
@@ -65,6 +71,8 @@ private:
 public:
     s32 GetDepth() const { return m_Depth; }
     s32 GetSwizzle() const { return m_Swizzle; }
+    s32 GetMipCount() const { return m_MultisampleCount; }
+    ImageFormat GetImageFormatPublic() const { return static_cast<ImageFormat>(m_ImageFormat); }
 };
 
 // What TextureInfo's storage dimension byte holds (gfx::Texture::create reads the byte at 0x01,
@@ -342,6 +350,8 @@ typedef TDepthStencilView<DefaultApi> DepthStencilView;
 // Initialize builds and the descriptor slot the archive's setup made for the view. The view and
 // slot are public under their SDK data names (gfx::Manager reads them as ResTextureData's).
 class ResTexture {
+    friend class ResTextureFile;
+
 public:
     TextureView* GetTextureView() const { return pTextureView; }
     DescriptorSlot GetUserDescriptorSlot() const { return userDescriptorSlot; }
@@ -354,9 +364,21 @@ private:
     u8 m_Reserved00[0x10];
     TextureInfo m_Info;                 // 0x10
     u32 m_DataSize;                     // 0x50
-    u8 m_Reserved54[0x60 - 0x54];
+    u8 m_Reserved54[0x58 - 0x54];
+    u8 m_ChannelMapping[4];             // 0x58
+    u8 m_ImageDimension;                // 0x5c
+    u8 m_Reserved5d[0x60 - 0x5d];
     const nn::util::BinString* m_pName;  // 0x60
-    u8 m_Reserved68[0x80 - 0x68];
+    struct ResTexturePool {
+        u8 m_Reserved00[0x10];
+        void* m_pPoolMemory;             // 0x10
+        u8 m_Reserved18[0x28 - 0x18];
+        TMemoryPool<DefaultApi>* m_pMemoryPool;  // 0x28
+        u32 m_DataOffset;                // 0x30
+    };
+    ResTexturePool* m_pTexturePool;     // 0x68
+    void* const* m_pMipOffsets;         // 0x70
+    u8 m_Reserved78[0x80 - 0x78];
     Texture* m_pTexture;                // 0x80
 
 public:
@@ -374,7 +396,42 @@ public:
 
     // Builds the file's memory pool, textures and views on `device`, and destroys them (only
     // inlined copies exist).
-    void Initialize(TDevice<DefaultApi>* device);
+    __attribute__((always_inline)) void Initialize(TDevice<DefaultApi>* device) {
+        {
+            MemoryPoolInfo info = {};
+            info.SetMemoryPoolProperty(MemoryPoolProperty_CpuInvisible | MemoryPoolProperty_GpuCached);
+            void* poolMemory = reinterpret_cast<u8*>(m_pMemoryPoolBlock) + sizeof(nn::util::BinaryBlockHeader);
+            size_t poolSize = m_pMemoryPoolBlock->GetBlockSize() - sizeof(nn::util::BinaryBlockHeader);
+            info.SetPoolMemory(poolMemory, poolSize);
+            m_pOwnedMemoryPool->Initialize(device, info);
+        }
+        m_pMemoryPool = m_pOwnedMemoryPool;
+        m_InitializedCount = 0;
+
+        int count = GetTextureCount();
+        for (int i = 0; i < count; i++) {
+            ResTexture* texture = GetResTexture(i);
+            ResTexture::ResTexturePool* pool = texture->m_pTexturePool;
+            ptrdiff_t offset = pool->m_DataOffset - reinterpret_cast<uintptr_t>(pool->m_pPoolMemory) +
+                               reinterpret_cast<uintptr_t>(texture->m_pMipOffsets[0]) -
+                               sizeof(nn::util::BinaryBlockHeader);
+            texture->GetTexture()->Initialize(device, texture->GetTextureInfo(), pool->m_pMemoryPool, offset,
+                                              texture->GetDataSize());
+
+            TextureViewInfo viewInfo = {};
+            viewInfo.SetDefault();
+            viewInfo.SetImageDimension(static_cast<ImageDimension>(texture->m_ImageDimension));
+            viewInfo.SetImageFormat(texture->GetTextureInfo().GetImageFormat());
+            viewInfo.SetChannelMapping(static_cast<ChannelMapping>(texture->m_ChannelMapping[0]),
+                                       static_cast<ChannelMapping>(texture->m_ChannelMapping[1]),
+                                       static_cast<ChannelMapping>(texture->m_ChannelMapping[2]),
+                                       static_cast<ChannelMapping>(texture->m_ChannelMapping[3]));
+            viewInfo.SetTexturePtr(texture->GetTexture());
+            viewInfo.EditSubresourceRange().EditArrayRange().SetArrayLength(texture->GetTextureInfo().GetArrayLength());
+            viewInfo.EditSubresourceRange().EditMipRange().SetMipCount(texture->GetTextureInfo().GetMipCount());
+            texture->GetTextureView()->Initialize(device, viewInfo);
+        }
+    }
     void Finalize(TDevice<DefaultApi>* device) {
         int count = GetTextureCount();
         for (int i = 0; i < count; i++) {
@@ -399,10 +456,11 @@ public:
 private:
     u8 m_Reserved00[0x28];
     ResTexture** m_pTextureArray;      // 0x28
-    u8 m_Reserved30[0x38 - 0x30];
+    nn::util::BinaryBlockHeader* m_pMemoryPoolBlock;  // 0x30
     const g3d::ResDic* m_pTextureDic;       // 0x38
     TMemoryPool<DefaultApi>* m_pOwnedMemoryPool;  // 0x40
     TMemoryPool<DefaultApi>* m_pMemoryPool;       // 0x48
+    u32 m_InitializedCount;                       // 0x50
 };
 
 }  // namespace gfx

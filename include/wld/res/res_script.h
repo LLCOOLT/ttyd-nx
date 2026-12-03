@@ -22,14 +22,15 @@ public:
 
     const ResType* getType() const override;  // 0x71003fb238
     // The script named by the path, loaded in the background (with both flags false).
-    void load(const char* path) override;
+    // FAKE: noinline (main calls these from Manager::load/loadNow<ResScript>; see res_light.h).
+    __attribute__((noinline)) void load(const char* path) override;
     // The same with the script's m_Persistent and m_GlobalSearch (wld::res::Manager::load).
     void load(const char* path, bool persistent, bool globalSearch) {
         strcpy(m_Name, path);
         m_Script = as::g_Manager->openScript(path, persistent, globalSearch);
     }
     // The same, loaded and built before it returns.
-    void loadNow(const char* path) override;
+    __attribute__((noinline)) void loadNow(const char* path) override;
     // Drops the resource's use of the script.
     void unload() override;
     // Loads and builds the script as far as it can; true once it is built.

@@ -4,10 +4,12 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "gfx/manager.h"
 #include "gfx/texture.h"
 #include "gfx/util/sampler.h"
+#include "nn/g3d/g3d_ModelObj.h"
 #include "nn/settings/settings_Language.h"
 
 namespace sys {
@@ -119,8 +121,40 @@ void InitializeResFileTextures(nn::g3d::ResFile* file) {
     } else {
         file->BindTexture(FindTextureRef, nullptr);
     }
-    // TODO (0x114-0x540): with models, the first model's user data "Lang" names materials whose
-    // textures are switched to their "<name>__<language>" variants; not written yet.
+    if (file->GetModelCount() != 0) {
+        nn::g3d::ResModel* model = static_cast<nn::g3d::ResModel*>(file->GetModelArray());
+        const nn::g3d::ResDic* userDataDic = model->GetUserDataDic();
+        if (userDataDic != nullptr && userDataDic->FindIndex("Lang") != -1 && model->GetUserDataArray() != nullptr) {
+            sys::g_LanguageCode = nn::settings::LanguageCode::Make(sys::g_Language);
+            std::string lang(sys::g_LanguageCode.string);
+            for (char& ch : lang) {
+                if (ch == '-') {
+                    ch = '_';
+                }
+            }
+            lang += "__";
+
+            nn::g3d::ResSkeleton* skeleton = model->GetSkeleton();
+            s32 boneCount = skeleton->GetBoneCount();
+            for (s32 i = 0; i < boneCount; i++) {
+                nn::g3d::ResBone* bone = skeleton->GetBone(i);
+                s32 parentIndex = bone->GetParentIndex();
+                if (parentIndex < boneCount &&
+                    std::strncmp(skeleton->GetBone(parentIndex)->GetName(), "LANG", 4) == 0) {
+                    std::string boneName(bone->GetName());
+                    if (boneName == lang) {
+                        bone->SetFlag(bone->GetFlag() | 0x0f000000);
+                        bone->SetScale(nn::util::Float3{1.0f, 1.0f, 1.0f});
+                    } else {
+                        bone->SetFlag((bone->GetFlag() & ~0x0f000000) | 0x0d000000);
+                        bone->SetScale(nn::util::Float3{0.0f, 0.0f, 0.0f});
+                        bone->SetRotate(nn::util::Float4{0.0f, 0.0f, 0.0f, 1.0f});
+                        bone->SetTranslate(nn::util::Float3{0.0f, 0.0f, 0.0f});
+                    }
+                }
+            }
+        }
+    }
 }
 
 // 0x7100250a80

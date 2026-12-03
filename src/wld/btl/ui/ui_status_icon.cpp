@@ -721,26 +721,24 @@ void UIStatusIcon::setup() {
         }
     }
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
-        UILayer* layer = m_Balloons[i].m_Layer;
-        layer->createLocator("Lct_Add");
-        layer->createLocator("Lct_Front");
-        layer->createLocator("Lct_Back");
-        layer->createLocator("Txt_Num_Turn");
-        layer->enableLocator("Txt_Num_Turn");
-        layer->createLocator("Txt_Num_Turn_Shadow");
-        layer->calcAnimNow();
-        layer->hide();
+        m_Balloons[i].m_Layer->createLocator("Lct_Add");
+        m_Balloons[i].m_Layer->createLocator("Lct_Front");
+        m_Balloons[i].m_Layer->createLocator("Lct_Back");
+        m_Balloons[i].m_Layer->createLocator("Txt_Num_Turn");
+        m_Balloons[i].m_Layer->enableLocator("Txt_Num_Turn");
+        m_Balloons[i].m_Layer->createLocator("Txt_Num_Turn_Shadow");
+        m_Balloons[i].m_Layer->calcAnimNow();
+        m_Balloons[i].m_Layer->hide();
     }
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     for (s32 i = 0; i < STATUS_ICON_BALLOON_MAX; i++) {
-        UILayer* layer = m_Balloons[i].m_Layer;
-        layer->changeAnime("Balloon_Condition_IconChange", 0, 0, 0.0f);
-        layer->changeAnime("Balloon_Condition_In", 1, 0, 0.0f);
-        layer->changeAnime("Balloon_Condition_Type", 2, 0, 0.0f);
-        layer->setAnimeSpeed(0.0f, 0);
-        layer->setAnimeFrame(100.0f, 0);
-        layer->setAnimeSpeed(0.0f, 2);
-        layer->setAnimeFrame(0.0f, 2);
+        m_Balloons[i].m_Layer->changeAnime("Balloon_Condition_IconChange", 0, 0, 0.0f);
+        m_Balloons[i].m_Layer->changeAnime("Balloon_Condition_In", 1, 0, 0.0f);
+        m_Balloons[i].m_Layer->changeAnime("Balloon_Condition_Type", 2, 0, 0.0f);
+        m_Balloons[i].m_Layer->setAnimeSpeed(0.0f, 0);
+        m_Balloons[i].m_Layer->setAnimeFrame(100.0f, 0);
+        m_Balloons[i].m_Layer->setAnimeSpeed(0.0f, 2);
+        m_Balloons[i].m_Layer->setAnimeFrame(0.0f, 2);
     }
     m_Serial = 0;
     m_State = 1;

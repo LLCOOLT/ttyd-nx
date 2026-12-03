@@ -346,7 +346,7 @@ static bool IsHitChr(as::string col_name, bool begin_match) {
     bool back = IsHitChr(HIT_PLACE_BACK, col_name, begin_match);
     bool place4 = IsHitChr(4, col_name, begin_match);
     bool place5 = IsHitChr(5, col_name, begin_match);
-    return foot | head | front | back | place4 | place5;
+    return foot | (head | (front | (back | (place4 | place5))));
 }
 
 // Whether a contact of `chr`'s shapes with Mario's that has not ended passes `test` on its group.
@@ -422,7 +422,7 @@ static bool CheckLineSegment(as::string& name, as::string& mesh_name, math::Vec3
         // const char* the native copies) is not mapped; m_Shape is the mesh part's.
         name = static_cast<const char*>(result.m_Object);
         mesh_name = result.m_Shape;
-        material = static_cast<u8>(result.m_Attribute);
+        material = static_cast<u8>(result.m_Word28);
     }
     return hit;
 }

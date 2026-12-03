@@ -13,6 +13,7 @@ struct BattleData {
     const char* name;
     // The volume of the music.
     f32 volume;
+    s32 continueFieldBgm;  // 0x0c
     // The intro of a normal start, of a first strike by Mario and of one by the enemy.
     const char* intro;
     const char* introFirstAttack;

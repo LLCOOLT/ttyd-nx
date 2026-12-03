@@ -41,7 +41,7 @@ inline void WriteFxaaParams(FxaaParams* params, const Fxaa* fxaa, f32 width, f32
 
 // 0x7100255490
 Fxaa::Fxaa(Manager& manager)
-    : ScreenSpaceObj(manager, {2, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_TexelScaleX = 1.0f;
     m_TexelScaleY = 1.0f;
     m_SepiaColor = {1.3f, 1.0f, 0.65f};
@@ -85,18 +85,14 @@ void Fxaa::draw(CommandBuffer& buffer) {
     m_Shaders[m_SepiaAlpha != 0.0f ? 1 : 0]->load(buffer.current());
     nn::gfx::GpuAddress address;
     m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Pixel, address, sizeof(FxaaParams));
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(FxaaParams));
     buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(FxaaParams));
+    // The pass reads the colour it renders into: the scene frame buffer's first colour slot
+    // (the buffer is read and written in place; it holds the sRGB-encoded 1920x1080 frame).
     nn::gfx::DescriptorSlot source;
     {
-        std::shared_ptr<FrameBuffer> shared = m_Manager->m_SharedFrameBuffer;
-        source = shared->m_Colors[0]->getSlot();
-    }
-    {
-        // TODO: main reads the scene frame buffer's first colour slot again here and keeps the
-        // shared one's when the scene's is invalid; the exact choice is not checked.
         std::shared_ptr<FrameBuffer> scene = m_Manager->m_SceneFrameBuffer;
-        (void)scene;
+        source = scene->m_Colors[0]->getSlot();
     }
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_SamplerSlot);
     buffer.current().SetBlendState(&m_Blend);

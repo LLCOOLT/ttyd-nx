@@ -122,8 +122,10 @@ inline void Manager::waitForBuilds() {
         m_ScriptMutex.Lock();
         for (;;) {
             Script* script = m_Scripts;
-            while (script != nullptr && script->m_BuildState >= 1) {
-                script = script->m_Next;
+            for (; script != nullptr; script = script->m_Next) {
+                if (script->m_BuildState < 1) {
+                    break;
+                }
             }
             if (script == nullptr) {
                 break;
@@ -1074,7 +1076,7 @@ static char s_ScriptName[0x80];
 Manager::Manager()
     : m_Initialized(false), m_BuildSuspended(false), m_Scripts(nullptr), m_ContextLists(),
       m_ScriptCount(0), m_ContextCount(0), m_ContextStacks(), m_CurrentContexts(),
-      m_ContextDepths(), m_FrameRunCtrl(0), m_BuildThread(nullptr), m_BuildStack(nullptr),
+      m_ContextDepths(), m_Unk12a0(false), m_FrameRunCtrl(0), m_BuildThread(nullptr), m_BuildStack(nullptr),
       m_BuildExit(false), m_Building(false), m_ThreadBuild(false), m_ThreadBuildOn(false),
       m_ThreadBuildOff(false), m_ExecuteBlocked(false), m_ScriptMutex(true), m_EngineMutex(true),
       m_ProxyMutex(true), m_UnusedMutex(true), m_FullGarbageCollect(false), m_Executers(),
@@ -1190,22 +1192,26 @@ void Manager::initialize() {
         g_Engine->RegisterObjectProperty(r->m_Object, r->m_Declaration, r->m_Offset);
     });
     RegisterAll(RegisterObjectBehaviour::s_Head, [](RegisterObjectBehaviour* r) {
+        asSFuncPtr func = r->m_Function;
         g_Engine->RegisterObjectBehaviour(r->m_Object, r->m_Behaviour, r->m_Declaration,
-                                          r->m_Function, r->m_CallConv);
+                                          func, r->m_CallConv);
     });
     RegisterAll(RegisterObjectMethod::s_Head, [](RegisterObjectMethod* r) {
-        g_Engine->RegisterObjectMethod(r->m_Object, r->m_Declaration, r->m_Function, r->m_CallConv);
+        asSFuncPtr func = r->m_Function;
+        g_Engine->RegisterObjectMethod(r->m_Object, r->m_Declaration, func, r->m_CallConv);
     });
     RegisterAll(RegisterGlobalFunction::s_Head, [](RegisterGlobalFunction* r) {
-        g_Engine->RegisterGlobalFunction(r->m_Declaration, r->m_Function, asCALL_CDECL);
+        asSFuncPtr func = r->m_Function;
+        g_Engine->RegisterGlobalFunction(r->m_Declaration, func, asCALL_CDECL);
     });
     RegisterAll(RegisterGlobalProperty::s_Head, [](RegisterGlobalProperty* r) {
         g_Engine->RegisterGlobalProperty(r->m_Declaration, const_cast<void*>(r->m_Pointer));
     });
     g_Engine->BeginConfigGroup("AS");
 
-    // m_ContextLists up to m_ContextCount, and the context stacks up to the depths.
-    memset(m_ContextLists, 0, sizeof(m_ContextLists) + sizeof(m_ScriptCount) + sizeof(m_ContextCount));
+    // m_Scripts and m_ContextLists, and the context stacks up to the depths.
+    m_Scripts = nullptr;
+    memset(m_ContextLists, 0, sizeof(m_ContextLists));
     memset(m_ContextStacks, 0,
            sizeof(m_ContextStacks) + sizeof(m_CurrentContexts) + sizeof(m_ContextDepths));
     m_BuildExit = false;
@@ -1226,7 +1232,7 @@ void Manager::initialize() {
         m_Executers[i] =
             new (mem::g_Manager->Alloc(sizeof(Executer), 0x20, SCRIPT_HEAP)) Executer(this, i);
     }
-    // TODO: the byte at 0x12a0 (not mapped) is cleared here.
+    m_Unk12a0 = false;
     m_Initialized = true;
 }
 

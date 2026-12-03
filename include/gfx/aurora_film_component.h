@@ -24,7 +24,7 @@ public:
     // (0x71009d517c).
     void calc() override;
     // Binds m_Constants to the vertex and pixel stages for type 9 (0x71009d53a8).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     UniformBuffer* m_Constants = nullptr;  // 0x08: read by slot 3
     u8 pad_10[0x20 - 0x10];

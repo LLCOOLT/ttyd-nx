@@ -31,19 +31,20 @@ DataTable::~DataTable() {
 }
 
 // 0x7100927e84
-const EffectData* DataTable::findCached(const char* name, bool orDefault) {
+std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char* name, bool orDefault) {
     const EffectData* notFound = orDefault ? &g_DefaultEffectData : nullptr;
     if (m_Data == nullptr || name == nullptr || name[0] == '\0') {
-        return notFound;
+        return {notFound, notFound};
     }
     std::string key(name);
-    std::unordered_map<std::string, const EffectData*>::iterator it = m_Cache.find(key);
+    auto it = m_Cache.find(key);
     if (it != m_Cache.end()) {
         return it->second;
     }
     const EffectData* data = search(name, notFound);
-    m_Cache[key] = data;
-    return data;
+    std::pair<const EffectData*, const EffectData*> range(data, data);
+    m_Cache[key] = range;
+    return range;
 }
 
 bool DataTable::load() {

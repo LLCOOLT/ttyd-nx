@@ -3,6 +3,8 @@
 
 #include "collision/hit/check_c_tree.h"
 
+#include <cmath>
+#include <cfloat>
 #include <memory>
 #include <string>
 #include <utility>
@@ -14,8 +16,11 @@
 #include "collision/hit/shape_obj_manager.h"
 #include "collision/object/obj_root.h"
 #include "global/c_collision_scene.h"
+#include "sys/time/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/player/hammer.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
 #include "wld/manager.h"
 #include "collision/hit/result_area_hit.h"
 #include "collision/shape/shape.h"
@@ -167,14 +172,82 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitCont
 
 // 0x710022000c
 void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
-    // TODO: main casts `chr` to the player (through its virtual function at 0x38 and the type
-    // list of wld::fld::player::Player), raises the test segment by the player's height (at
-    // least 4.2 in its swimming mode, more while jumping), runs the scene's segment test
-    // (0x710020a6f0) with the character's hit mask (its virtual function at 0x168) minus the
-    // water kinds, and reads the hit mesh's matrix; only the result handling is written here.
-    chr->m_SurfaceFound = false;
-    if (!react) {
+    wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
+    wld::chr::HitObj* hitObj = chr->m_HitObj;
+    f32 height = hitObj->offsetY + (hitObj->size.get_y() + hitObj->size.get_y());
+    if (player->m_Pera->m_Type == wld::chr::PERA_ROLL) {
+        height = std::fmax(height, 4.2f);
+    }
+    if (player->m_Koopa2D || player->m_Pera->m_Type == wld::chr::PERA_BACKGROUND) {
+        height += std::fmax(player->m_SetPos.get_y() - player->m_Position.get_y(), 0.0f);
+    }
+
+    math::Vec3 end = hitObj->pos + math::Vec3(0.0f, height, 0.0f);
+    math::Vec3 start = hitObj->pos.get_y() < chr->m_SetPos.get_y() ? hitObj->pos : chr->m_SetPos;
+    if (!chr->isCheckMapWaterSurface()) {
+        chr->m_SurfaceFound = false;
+        chr->m_OnSurface = false;
         return;
+    }
+
+    CFaceHitQuery query;
+    query.m_Info.m_Mesh = -2;
+    u64 exclude = chr->getCollisionMask() & ~0x0020000080000000ULL;
+    HitSegmentMeshes(end, start, &query, nullptr, m_MeshData->m_Scene.get(), false, exclude,
+                     0x0020000080000000ULL, nullptr, nullptr);
+    if (query.m_Info.m_Mesh < -1) {
+        chr->m_SurfaceFound = false;
+        chr->m_OnSurface = false;
+        return;
+    }
+
+    f32 depth = vgetq_lane_f32(query.m_Pos._v, 1) - hitObj->pos.get_y();
+    math::Vec3 move(0.0f, 0.0f, 0.0f);
+    if (query.m_Info.m_Mesh != -1) {
+        const CCollisionScene* scene = m_MeshData->m_Scene.get();
+        CMeshWiiU* mesh = scene->GetMesh(query.m_Info.m_Mesh);
+        if (const math::Mtx43* motion = static_cast<const math::Mtx43*>(mesh->GetWork())) {
+            move = scene->GetMesh(query.m_Info.m_Mesh)->m_Matrix.Transform(motion->get_axis_w());
+        }
+    }
+
+    bool inWater = true;
+    if (player->m_Koopa2D) {
+        f32 threshold = player->getKoopa2DLevel() == 3 ? 8.0f : 0.0f;
+        if (depth < threshold) {
+            inWater = false;
+        }
+    } else if (depth < 0.0f) {
+        inWater = false;
+    }
+
+    bool setSurface = true;
+    if (inWater) {
+        chr->m_SurfaceFound = true;
+        chr->m_OnSurface = false;
+    } else {
+        bool wasFound = chr->m_SurfaceFound;
+        chr->m_SurfaceFound = false;
+        chr->m_OnSurface = wasFound;
+        setSurface = wasFound;
+    }
+
+    if (setSurface) {
+        chr->m_SurfaceHeight = depth;
+        chr->m_SurfaceMaterial = static_cast<u8>(query.m_Info.m_PartWord);
+        chr->m_SurfaceMove = move;
+    }
+    if (react) {
+        u32 mat = query.m_Info.m_PartWord;
+        if (mat == 99 && player->m_Pera->m_Type != wld::chr::PERA_SHIP) {
+            player->startWaterFall();
+        }
+        if ((query.m_Info.m_Attribute & (1ULL << 53)) != 0) {
+            player->startAbyssFall();
+        }
+        if (mat == 24) {
+            player->startLavaFall();
+        }
     }
 }
 
@@ -183,18 +256,162 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     if (chr == nullptr) {
         return;
     }
-    // TODO: the walker part (0x71008fd04c, 0x71008fb700 and 0x71008fd670, not decompiled yet):
-    // a character without an enabled hit shape only gets the water surface test; otherwise the
-    // walker sweeps the character's shape through the scene and the contacts are entered by
-    // kind with searchAndEntryMeshHit and the places lambdas $_6 to $_11 give (floor, wall,
-    // ceiling, ...), the floor under the character with HIT_PLACE_FLOOR, then the debug
-    // counters of the character (the flags at 0x17f55-0x17f59) are updated.
+    wld::fld::player::Player* player = dynamic_cast<wld::fld::player::Player*>(chr);
+    u64 exclude = chr->getCollisionMask();
+    wld::chr::HitObj* hitObj = chr->m_HitObj;
+    if (g_CollisionParam.m_DisablePlayerMapHit && player != nullptr) {
+        hitObj->setPos(chr->m_Position);
+        return;
+    }
     if (!reinterpret_cast<object::ObjRoot*>(chr->m_HitShape)->m_Enabled ||
         !reinterpret_cast<object::ObjRoot*>(chr->m_HitShape)->m_Active) {
+        hitObj->setPos(chr->m_Position);
         _checkWaterSurface(chr, false);
         return;
     }
+
+    f32 dt = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    if (hitObj->extraExcludeTime > 0.0f) {
+        hitObj->extraExcludeTime = fmaxf(hitObj->extraExcludeTime - dt, 0.0f);
+    }
+
+    hitObj->begin(chr->m_Position, m_MeshData->m_Scene.get(), 0, dt);
+    hitObj->walk(m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), exclude);
+    chr->m_Position = hitObj->pos;
+
+    if (!hitObj->m_Rising && !hitObj->m_Airborne) {
+        f32 targetY = chr->m_Position.get_y() + chr->m_HitOffsetPos.get_y();
+        f32 bestDist = FLT_MAX;
+        s32 bestIdx = -1;
+        for (s32 i = 0; i < hitObj->contactCount; i++) {
+            const wld::chr::HitObj::Contact& contact = hitObj->contacts[i];
+            if (contact.part == 0) {
+                continue;
+            }
+            f32 dist = std::fabs(contact.pos.get_y() - targetY);
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx >= 0) {
+            const wld::chr::HitObj::Contact& contact = hitObj->contacts[bestIdx];
+            walker::HitContactData contactData;
+            contactData.m_Attribute = contact.attribute;
+            contactData.m_Word08 = static_cast<u32>(contact.faceWord);
+            contactData.m_Face = static_cast<u32>(contact.faceWord >> 32);
+            contactData.m_Mesh = contact.group;
+            contactData.m_Normal =
+                nn::util::Float3{contact.normal.get_x(), contact.normal.get_y(), contact.normal.get_z()};
+            contactData.m_Pos = nn::util::Float3{contact.pos.get_x(), contact.pos.get_y(), contact.pos.get_z()};
+            chr->m_HitFootFlag = contactData.m_Attribute;
+            chr->m_HitFootMaterials[0] = contactData.m_Word08;
+            chr->m_HitFootMaterials[1] = contactData.m_Word08;
+
+            const CCollisionScene* scene = m_MeshData->m_Scene.get();
+            object::ObjRoot* obj = FindMeshObj(m_MeshData.get());
+            if (obj != nullptr) {
+                entryMeshHit(chr, obj, GetContactName(scene, contactData), HIT_PLACE_FLOOR, contactData.m_Attribute,
+                             contactData.m_Word08, contactData.m_Pos, contactData.m_Normal, results);
+            }
+        }
+    } else {
+        if (hitObj->floors.count > 0) {
+            f32 targetY = chr->m_Position.get_y() + chr->m_HitOffsetPos.get_y();
+            f32 bestDist = FLT_MAX;
+            s32 bestIdx = -1;
+            for (u64 i = 0; i < hitObj->floors.count; i++) {
+                const wld::chr::MapContact& floor = hitObj->floors.data[i];
+                if (floor.info.m_Mesh < -1) {
+                    continue;
+                }
+                f32 dist = std::fabs(floor.pos.get_y() - targetY);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestIdx = static_cast<s32>(i);
+                }
+            }
+            if (bestIdx >= 0) {
+                HitContactList list;
+                list.m_Data = reinterpret_cast<const walker::HitContactData*>(&hitObj->floors.data[bestIdx]);
+                list.m_Count = 1;
+                searchAndEntryMeshHit(
+                    chr, list,
+                    [player](const walker::HitContactData&) -> HitPlace {
+                        if (player == nullptr) {
+                            return static_cast<HitPlace>(0);
+                        }
+                        wld::fld::player::PlayerStateManager* stateMgr = player->m_StateManager;
+                        wld::base::State<wld::fld::player::Player>* current = stateMgr->m_Current;
+                        if (player->m_Koopa2D) {
+                            if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {
+                                return static_cast<HitPlace>(0);
+                            }
+                            const auto* hipAttack = static_cast<const wld::fld::player::state::HipAttack*>(
+                                stateMgr->m_States[wld::fld::player::STATE_HIP_ATTACK].get());
+                            if (hipAttack->m_Step == 1 || hipAttack->m_Step == 2 ||
+                                (hipAttack->m_Step == 3 && hipAttack->m_Time <= 50)) {
+                                return static_cast<HitPlace>(0x15);
+                            }
+                            return static_cast<HitPlace>(0);
+                        }
+                        if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {
+                            return static_cast<HitPlace>(0);
+                        }
+                        if ((player->m_StatusFlags & wld::chr::STATUS_FALL) != 0) {
+                            return static_cast<HitPlace>(0x15);
+                        }
+                        return static_cast<HitPlace>(0);
+                    },
+                    results);
+                searchAndEntryMeshHit(
+                    chr, list, [](const walker::HitContactData&) -> HitPlace { return HIT_PLACE_FLOOR; }, results);
+            }
+        }
+
+        HitContactList wallsList;
+        wallsList.m_Data = reinterpret_cast<const walker::HitContactData*>(hitObj->walls.data);
+        wallsList.m_Count = static_cast<u32>(hitObj->walls.count);
+        searchAndEntryMeshHit(
+            chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(2); },
+            results);
+        searchAndEntryMeshHit(
+            chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(8); },
+            results);
+
+        chr->m_HitMapFlag = 0;
+        for (u64 i = 0; i < hitObj->walls.count; i++) {
+            chr->m_HitMapFlag |= hitObj->walls.data[i].info.m_Attribute;
+        }
+
+        HitContactList ceilingsList;
+        ceilingsList.m_Data = reinterpret_cast<const walker::HitContactData*>(hitObj->ceilings.data);
+        ceilingsList.m_Count = static_cast<u32>(hitObj->ceilings.count);
+        searchAndEntryMeshHit(
+            chr, ceilingsList,
+            [chr](const walker::HitContactData&) -> HitPlace {
+                return static_cast<HitPlace>(chr->m_HitObj->headBlocked ? 0x13 : 1);
+            },
+            results);
+        searchAndEntryMeshHit(
+            chr, ceilingsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(9); },
+            results);
+    }
+
     _checkWaterSurface(chr, true);
+
+    auto updateTimer = [](bool cond, s32& timer) {
+        if (cond) {
+            timer = 150;
+        } else if (timer > 0) {
+            timer--;
+        }
+    };
+    updateTimer(hitObj->stuckInWalls, g_CollisionParam.m_StuckInWallsTimer);
+    updateTimer(hitObj->stuckWater, g_CollisionParam.m_StuckWaterTimer);
+    updateTimer(hitObj->stuckKind15, g_CollisionParam.m_StuckKind15Timer);
+    updateTimer(hitObj->wallWater, g_CollisionParam.m_WallWaterTimer);
+    updateTimer(hitObj->wallKind15, g_CollisionParam.m_WallKind15Timer);
 }
 
 }  // namespace hit

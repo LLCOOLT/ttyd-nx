@@ -106,7 +106,7 @@ void SetAlbedoAndEmission_Internal(ChrHandle handle, bool all_model, math::Vec3&
     std::function<void(DefaultObj*)> func = [&albedo, &alpha, &emission, &emission_alpha](DefaultObj* model) {
         gfx::OverWriteColorComponent* color = model->getComponent<gfx::OverWriteColorComponent>();
         color->m_Enable = true;
-        color->m_Albedo = albedo;
+        color->m_Albedo = math::Vec3(albedo.get_x(), albedo.get_y(), albedo.get_z());
         color->m_Alpha = alpha;
         if (emission >= 0.0f) {
             color->m_Emission = emission;
@@ -796,14 +796,16 @@ static void SetLongSsrTarget(ChrHandle handle, const as::string& node_name, bool
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             const nn::g3d::ResSkeleton* skeleton = GetResModel(model)->GetSkeleton();
             s32 boneIndex = node_name.empty() ? 0 : skeleton->FindBoneIndex(node_name.c_str());
-            s32 count = GetResModel(model)->GetShapeCount();
-            s32 reflectionCount = enable ? 10 : 0;
-            for (s32 i = 0; i < count; i++) {
-                const nn::g3d::ResShape* resShape = GetResModel(model)->GetShape(i);
-                if (boneIndex > 0 && !IsBoneUnder(skeleton, resShape->GetBoneIndex(), boneIndex)) {
-                    continue;
+            if (boneIndex != -1) {
+                s32 count = GetResModel(model)->GetShapeCount();
+                s32 reflectionCount = enable ? 10 : 0;
+                for (s32 i = 0; i < count; i++) {
+                    const nn::g3d::ResShape* resShape = GetResModel(model)->GetShape(i);
+                    if (boneIndex > 0 && !IsBoneUnder(skeleton, resShape->GetBoneIndex(), boneIndex)) {
+                        continue;
+                    }
+                    model->m_Shapes[i]->m_PlaneReflectionCount = reflectionCount;
                 }
-                model->m_Shapes[i]->m_PlaneReflectionCount = reflectionCount;
             }
         }
     }
@@ -1104,21 +1106,21 @@ static void ShadowOffOnModelFade(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(model)) {
-                fade->m_OnFadeOutStart = std::function<void(DefaultObj*)>([](DefaultObj* obj) {
+                fade->m_OnFadeOutStart = [](DefaultObj* obj) {
                     if (obj != nullptr) {
                         obj->m_CastShadow = false;
                     }
-                });
-                fade->m_OnFadeInEnd = std::function<void(DefaultObj*)>([](DefaultObj* obj) {
+                };
+                fade->m_OnFadeInEnd = [](DefaultObj* obj) {
                     if (obj != nullptr) {
                         obj->m_CastShadow = true;
                     }
-                });
-                fade->m_OnFadeOutEnd = std::function<void(DefaultObj*)>([](DefaultObj* obj) {
+                };
+                fade->m_OnFadeOutEnd = [](DefaultObj* obj) {
                     if (obj != nullptr && obj->m_CastShadow) {
                         obj->m_CastShadow = false;
                     }
-                });
+                };
             }
         }
     }
@@ -1151,10 +1153,9 @@ static void SetLctForProbe(ChrHandle handle, const as::string& lct_name) {
 // 0x71005c7d00
 static void SetEnableReflectionMap(ChrHandle handle, bool enable) {
     if (gfx::ReflectionMapComponent* map = FindCurrentComponent<gfx::ReflectionMapComponent>(handle)) {
-        for (std::vector<gfx::ReflectionMapComponent::Entry>::iterator it = map->m_Shapes.begin();
-             it != map->m_Shapes.end(); ++it) {
+        for (const gfx::ReflectionMapComponent::Entry& entry : map->m_Shapes) {
             nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(map->m_Model->getG3dModel());
-            s32 bone = g3d->GetShape(it->m_ShapeIndex)->GetResource()->GetBoneIndex();
+            s32 bone = g3d->GetShape(entry.m_ShapeIndex)->GetResource()->GetBoneIndex();
             static_cast<nn::g3d::ModelObj*>(map->m_Model->getG3dModel())->SetBoneVisibility(bone, enable);
         }
     }
@@ -1708,7 +1709,8 @@ static void SetDarknessFilter_ForceFar(ChrHandle handle, const as::string& node_
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::DarknessEventComponent* event = model->getComponent<gfx::DarknessEventComponent>();
-            s32 shapeIndex = gfx::util::FindNodeShapeIndex(model, std::string(node_name.c_str()));
+            std::string name(node_name.c_str());
+            s32 shapeIndex = gfx::util::FindNodeShapeIndex(model, name);
             if (!event->m_MaskTypes.empty()) {
                 event->m_MaskTypes[shapeIndex] = gfx::DarknessEventComponent::MASK_TYPE_FORCE_FAR;
             }
@@ -1771,7 +1773,7 @@ static void SetupDarknessEvent(ChrHandle handle) {
     // The lambda
     // 0x71005d0ff0
     ForEachModel(handle, [](DefaultObj* model) {
-        gfx::util::ForEachNodeShape(model, std::string(), [](gfx::Shape* shape) {
+        gfx::util::ForEachNodeShape(model, "", [](gfx::Shape* shape) {
             shape->m_RenderCategory = gfx::Shape::RENDER_CATEGORY_DARKNESS_HAND;
         });
         model->getComponent<gfx::DarknessHandComponent>();

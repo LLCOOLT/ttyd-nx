@@ -66,20 +66,20 @@ void WaterDown::enter(Player* player) {
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = false;
     hit->isResolved = false;
-    hit->m_Airborne = true;
     hit->pushCount = 0;
     for (s32 i = 0; i < 5; i++) {
         hit->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
     }
+    player->m_HitObj->m_Airborne = true;
     const chr::JumpData* data = player->m_JumpData;
     player->m_Culled = true;  // FIXME: chr::Jump::falling (0x9a0)
-    player->m_JumpFrame = 0;
+    player->m_JumpFrame = 0.0f;
     for (s32 i = 0; i < 4; i++) {
         player->m_JumpParams[i] = data->fallParams[i];
     }
     // Already falling faster than the fall starts: the fall goes on from the frame it reaches
     // that speed (the jump steps every other frame).
-    if (speed < 0.0f && speed < player->m_JumpParams[0]) {
+    if (speed < 0.0f && player->m_JumpParams[0] > speed) {
         f32 frame = 0.0f;
         do {
             frame += 1.0f;
@@ -88,7 +88,7 @@ void WaterDown::enter(Player* player) {
                 player->m_JumpParams[1] += player->m_JumpParams[2];
                 player->m_JumpParams[0] += player->m_JumpParams[1];
             }
-        } while (speed < player->m_JumpParams[0]);
+        } while (player->m_JumpParams[0] > speed);
         player->m_JumpFrame = frame;
     }
     m_Time = 0.0f;
@@ -147,21 +147,26 @@ void WaterDown::postCollision(Player* player) {
         case 1:
             player->playSE("SE_KPA_Landing_Water", 1.0f, 0.0f);
             break;
-        case 2:
-        case 3: {
-            player->playSE(player->getKoopa2DLevel() == 2 ? "SE_KPA_Landing_Large1_Water"
-                                                          : "SE_KPA_Landing_Large2_Water",
-                           1.0f, 0.0f);
+        case 2: {
+            player->playSE("SE_KPA_Landing_Large1_Water", 1.0f, 0.0f);
             // The large Bowsers shake the screen.
             gfx::cam::Shake::Channel& shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake->m_Channels[0];
             shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
-            shake.m_Count = 6.0f;
-            shake.m_Frames = 6.0f;
             shake.m_Width = 0.1f;
             shake.m_Height = 0.1f;
-            if (!(drawFlags & 0x100)) {
-                return;
-            }
+            shake.m_Count = 6.0f;
+            shake.m_Frames = 6.0f;
+            break;
+        }
+        case 3: {
+            player->playSE("SE_KPA_Landing_Large2_Water", 1.0f, 0.0f);
+            // The large Bowsers shake the screen.
+            gfx::cam::Shake::Channel& shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake->m_Channels[0];
+            shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+            shake.m_Width = 0.1f;
+            shake.m_Height = 0.1f;
+            shake.m_Count = 6.0f;
+            shake.m_Frames = 6.0f;
             break;
         }
         default:

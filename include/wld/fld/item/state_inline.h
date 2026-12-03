@@ -4,6 +4,8 @@
 // start of the vanishing, Mario touching the item, the fall into water, the bound sound and the
 // ceiling.
 
+#include <cstring>
+
 #include "pouch/pouch.h"
 #include "sys/system.h"
 #include "sys/time/manager.h"
@@ -41,22 +43,16 @@ inline void StartVanish(Item* item) {
     vanish.timer.elapsed = 0;
     vanish.active = item->m_VanishState == 1;
     if (vanish.active) {
-        f32 frames = item->m_VanishFrames;
         vanish.blink.start = 150;
         vanish.blink.interval = 2;
         vanish.hideFrame = 1;
         item->m_HouseOut = true;
-        if (frames <= 0.0f) {
-            frames = 340.0f;
-        }
-        vanish.timer.limit = static_cast<s32>(frames);
+        f32 frames = item->m_VanishFrames;
+        vanish.timer.limit = static_cast<s32>(frames > 0.0f ? frames : 340.0f);
         vanish.blinkTimer.elapsed = 0;
         vanish.blinkTimer.limit = 0;
     } else {
-        vanish.hideFrame = 0;
-        vanish.timer = {};
-        vanish.blink = {};
-        vanish.blinkTimer = {};
+        std::memset(&vanish.timer, 0, sizeof(Item::Vanish) - offsetof(Item::Vanish, timer));
     }
 }
 

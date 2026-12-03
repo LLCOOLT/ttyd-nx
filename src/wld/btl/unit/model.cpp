@@ -12,6 +12,7 @@
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/util/model.h"
+#include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/manager.h"
 #include "snd/snd.h"
@@ -70,11 +71,28 @@ void Model::updateVisibility() {
 
 // 0x71007a0a6c
 void Model::updateBefore() {
-    // TODO: while m_FootstepEnabled, a footstep the model's sound signal reported (its pending
-    // flag 1) plays as "<name><ground suffix>" (s_FootstepSuffixLow below y -2.5, else
-    // s_FootstepSuffixHigh, by the stage's ground type), or "<name>_Plain" when there is no such
-    // sound, on the "FS" player with flags 0x10001; the signal's pending flag, name and bone are
-    // cleared. The signal's members are not mapped.
+    if (m_FootstepEnabled) {
+        wld::base::Model* model = m_ModelLoads.m_Model.get();
+        if (model != nullptr) {
+            snd::Handle signalHandle = model->m_SoundSignal;
+            snd::SoundSignal* signal = static_cast<snd::SoundSignal*>(signalHandle.GetPtr());
+            if (signal != nullptr && signal->m_LastFrame == 1) {
+                const char* suffix =
+                    (m_Position.GetY() < -2.5f ? s_FootstepSuffixLow : s_FootstepSuffixHigh)[pouch::g_PouchData->batStageSet];
+                char seName[0x100];
+                strcpy(seName, signal->m_LastLabel);
+                strcat(seName, suffix);
+                if (snd::g_Manager->FindData(seName) == -1) {
+                    strcpy(seName, signal->m_LastLabel);
+                    strcat(seName, "_Plain");
+                }
+                snd::se::Play("FS", seName, snd::Handle(m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                signal->m_LastFrame = 0;
+                signal->m_LastLabel[0] = '\0';
+                signal->m_LastName[0] = '\0';
+            }
+        }
+    }
     Chr::updateBefore();
 }
 

@@ -63,7 +63,7 @@ public:
             std::find_if(list.begin(), list.end(), [path](Res& r) { return strcmp(path, r.m_Name) == 0; });
         if (it != list.end()) {
             it->m_RefCount++;
-            return ResHandle(&*it);
+            return ResHandle(&*it, util::Handle<Res>::DeferredTag{});
         }
         T* res = new (m_Alloc.Alloc()) T;
         res->load(path, static_cast<Args&&>(args)...);
@@ -81,7 +81,7 @@ public:
             std::find_if(list.begin(), list.end(), [path](Res& r) { return strcmp(path, r.m_Name) == 0; });
         if (it != list.end()) {
             it->m_RefCount++;
-            return ResHandle(&*it);
+            return ResHandle(&*it, util::Handle<Res>::DeferredTag{});
         }
         T* res = new (m_Alloc.Alloc()) T;
         res->loadNow(path, static_cast<Args&&>(args)...);

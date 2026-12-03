@@ -660,7 +660,7 @@ inline s32 DepthShadowObj::getCascadeMapSize(s32 index) const {
     return m_UseUpScale != 0 ? size : blurSize;
 }
 
-inline void DepthShadowObj::resizeCascade(s32 index) {
+inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 index) {
     s32 size = s_PresetMapSizes[getMapSizePreset()][index];
     s32 blurSize = getBlurMapSize();
     shadow::Shadow* cascade = m_Cascades[index].get();
@@ -728,7 +728,7 @@ void DepthShadowObj::drawPost(CommandBuffer&) {
 DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags) : RenderObj(manager) {
     m_MapFlags = mapFlags;
     m_Preset = 6;
-    m_LightIdMap.initialize(s_PresetMapSizes[m_Preset][0], 1, nn::gfx::ImageFormat_R32_Float, nullptr, nullptr,
+    m_LightIdMap.initialize(s_PresetMapSizes[m_Preset][0], 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr,
                             [](nn::gfx::SamplerInfo& info) {
                                 info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
                                 info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);

@@ -22,8 +22,8 @@ void AuroraFilmComponent::calc() {
 }
 
 // 0x71009d53a8
-void AuroraFilmComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (type != 9 || m_Constants == nullptr) {
+void AuroraFilmComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (collectType != 9 || m_Constants == nullptr) {
         return;
     }
     nn::gfx::GpuAddress address;

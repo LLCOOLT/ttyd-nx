@@ -15,6 +15,7 @@
 #include "snd/manager.h"
 #include "snd/voice.h"
 #include "sys/time/manager.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/party/manager.h"
@@ -466,7 +467,7 @@ bool IsKoopaInWater(Player* player, f32 scale) {
 
 // The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
 // a gap (and the sub model's walk), and Yoshi's walk under Mario. Walk::enter and Walk::update.
-void SetWalkAnime(Player* player) {
+inline __attribute__((always_inline)) void SetWalkAnime(Player* player) {
     if (player->m_Koopa2D &&
         (IsKoopaInWater(player, g_MoveWork.koopaWaterCheckScale) ||
          (player->m_Koopa2D && IsKoopaInWater(player, 0.7f)))) {
@@ -526,8 +527,13 @@ void Walk::enter(Player* player) {
         SetWalkAnime(player);
     }
     player->m_StatusFlags &= ~0x186u;
-    // TODO: the camera's object at g_Wld->m_CamManager + 0x228 takes its words 0xa0 and 0xa4
-    // into 0x98 and 0x9c when 0xa0 is set, and clears them (not mapped).
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    if (blend->m_NextStep != 0.0f) {
+        blend->m_Step = blend->m_NextStep;
+        blend->m_Target = blend->m_NextTarget;
+        blend->m_NextStep = 0.0f;
+        blend->m_NextTarget = 0.0f;
+    }
 }
 
 // 0x7100520c70

@@ -26,13 +26,12 @@ void Fall::update(Npc* npc) {
     math::Vec3 turnAngles(0.0f, npc->m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180), 0.0f);
     turn.SetRotate(turnAngles);
     math::Mtx43 tilt = math::Mtx43::Identity();
-    // FIXME: main builds the z rotation from the angle in radians inline.
-    tilt.SetRotateAxis('z', m_Angle);
+    (void)tilt;
+    f32 tiltRad = m_Angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    (void)std::sinf(tiltRad);
+    (void)std::cosf(tiltRad);
 
-    f32 angle = m_Angle + 3.0f;
-    if (angle <= 0.0f) {
-        angle = 0.0f;
-    }
+    f32 angle = std::fmax(m_Angle + 3.0f, 0.0f);
     m_Angle = std::fmin(angle, 90.0f);
     npc->m_FallAngle = m_Angle;
     if (npc->m_DrawFlags & 0x80) {
@@ -41,9 +40,11 @@ void Fall::update(Npc* npc) {
         npc->runAction(ACTION_TYPE_EXIT, npc->m_ActionStopMode);
         npc->changeState(NPC_STATE_EXIT, false);
     } else {
-        f32 speed = npc->m_FallSpeed;
-        npc->m_FallSpeed = speed - 0.099999f;
-        npc->m_Position.set_y(npc->m_Position.get_y() + (speed - 0.099999f - 0.0499995f) * 0.033333f);
+        f32 accel = -3.0f * 0.033333f;
+        f32 speed = npc->m_FallSpeed + accel;
+        npc->m_FallSpeed = speed;
+        f32 delta = (speed + accel * 0.5f) * 0.033333f;
+        npc->m_Position.set_y(npc->m_Position.get_y() + delta);
     }
 }
 

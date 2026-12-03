@@ -4,6 +4,7 @@
 // locators (RTTI gfx::lct::Locator, gfx::lct::Manager::WorldCallback). Member names are invented
 // (NAME_PROVENANCE.md).
 
+#include <algorithm>
 #include "gfx/srt.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -95,6 +96,9 @@ public:
     Manager(ModelObj* model, const nn::g3d::SkeletonObj* skeleton) : m_Model(model), m_Skeleton(skeleton) {
         m_Callback.m_Manager = this;
     }
+    // The same, taking the skeleton of the model's g3d model (defined with DefaultObj's
+    // constructor, which inlines it).
+    explicit Manager(ModelObj* model);
     // Releases every locator's references until each is deleted (inlined into DefaultObj's
     // constructor and destructor).
     ~Manager() {
@@ -127,12 +131,13 @@ public:
     // The locator on bone `boneIndex`, created and added if there is none yet, with its reference
     // count raised (inlined into find and DefaultObj::addLocator).
     Locator* add(s32 boneIndex) {
-        Locator* locator = findLocator(boneIndex);
-        if (locator != nullptr) {
-            locator->m_RefCount++;
-            return locator;
+        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
+            const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
+        if (it != m_Locators.end()) {
+            it->m_RefCount++;
+            return &*it;
         }
-        locator = new Locator(this, boneIndex);
+        Locator* locator = new Locator(this, boneIndex);
         locator->m_RefCount++;
         m_Locators.push_back(*locator);
         return locator;

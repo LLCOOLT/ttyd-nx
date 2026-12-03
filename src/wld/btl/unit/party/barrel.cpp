@@ -6,6 +6,7 @@
 
 #include <cmath>
 
+#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
@@ -43,9 +44,9 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
         unit->m_MoveAngle = 90.0f + static_cast<f32>(count != 0 ? static_cast<s32>(id) % count : static_cast<s32>(id));
         unit->m_FallAccel = 0.2f;
         f32 strength = static_cast<f32>(static_cast<s32>(power * 0.1f));
-        f32 radians = static_cast<f32>(angle) * (3.14159265f / 180.0f);
-        unit->m_JumpSpeed = std::cos(radians) * strength * 0.9f * 0.8f;
-        unit->m_MoveSpeed = std::sin(radians) * strength * 0.75f * 0.8f;
+        f32 radians = nn::util::DegreeToRadian(static_cast<f32>(angle));
+        unit->m_JumpSpeed = nn::util::CosEst(radians) * strength * 0.9f * 0.8f;
+        unit->m_MoveSpeed = nn::util::SinEst(radians) * strength * 0.75f * 0.8f;
     }
     f32 time = pouch::g_PouchData->fieldTimeStep;
     math::Vec3 pos = unit->m_MovePosition;

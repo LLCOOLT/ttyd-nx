@@ -73,7 +73,11 @@ public:
     void Update() override;
 
     // The data a slot without its own uses: none (0x7100050858).
-    virtual const data::SlotData* const* GetDefaultData();
+    virtual const data::SlotData* const* GetDefaultData() {
+        static const data::SlotData* s_DefaultData = DefaultData();
+        return &s_DefaultData;
+    }
+    static const data::SlotData* DefaultData() { return nullptr; }
     // The values sent to the back end: the slot's own, plus its parent's and its action sets'
     // (0x710004fdf8-0x7100050768; the Param vtable reaches them through thunks).
     f32 CalcVolume() const override;

@@ -5,28 +5,37 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <random>
 #include <string>
 
 #include "as/context.h"
 #include "gfx/cam/viewproj.h"
 #include "math/angle.h"
+#include "math/random.h"
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "snd/actor.h"
 #include "snd/game.h"
 #include "snd/manager.h"
 #include "snd/snd.h"
+#include "snd/sound_signal.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/data/unit_data.h"
 #include "wld/btl/sac/sac.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/target.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/manager.h"
@@ -391,7 +400,8 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
 }
 
 // 0x7100451ea0
-void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from BarriernSatelliteToMain and UpdateSatelliteMove.
+__attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     if (n == 2) {
         *out = points[0] + (points[1] - points[0]) * t;
         return;
@@ -633,14 +643,300 @@ void AudienceWork::mainMemberStatus(s32 no) {
         }
         checkMemberOutOfScreen(no);
         break;
-    // TODO: statuses 1-27 (0x7100454d90 to the end) start the other "audience_*" events
-    // ("audience_wait" with "btl_audience_kinopio_wait_hurimuki", "_kubi_katamuke",
-    // "_wait_jump"; "audience_joy" with "_joy_raise_arm", "_joy_jump"; "audience_sing",
-    // "audience_eat", "audience_shell", "audience_damage", "audience_in_out" with the enter and
-    // escape events, "audience_trans", "audience_event", "audience_small_jump") the same way, the
-    // booing ones with a fading sound (snd::Fade), and run checkMemberOutOfScreen after.
+    case 1:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_wait_hurimuki");
+            member->m_Seq++;
+        }
+        break;
+    case 2:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_kubi_katamuke");
+            member->m_Seq++;
+        }
+        break;
+    case 3:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_wait_jump");
+            member->m_Seq++;
+        }
+        break;
+    case 4:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_joy", "btl_audience_kinopio_joy_raise_arm");
+            member->m_Seq++;
+        }
+        break;
+    case 5:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_joy", "btl_audience_kinopio_joy_jump");
+            member->m_Seq++;
+        }
+        break;
+    case 6:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_joy", "btl_audience_kinopio_joy_jump2");
+            member->m_Seq++;
+        }
+        break;
+    case 7:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_small_jump", "btl_audience_kinopio_small_jump");
+            member->m_Seq++;
+        }
+        break;
+    case 8:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_item_on");
+            member->m_Seq++;
+        }
+        break;
+    case 9:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_item_throw");
+            member->m_Seq++;
+        }
+        break;
+    case 10:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_damage", "btl_audience_kinopio_booing");
+            member->m_Seq++;
+        }
+        break;
+    case 11:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_damage", "btl_audience_kinopio_damage");
+            member->m_Seq++;
+        }
+        break;
+    case 12:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_enter");
+            member->m_Seq++;
+        }
+        break;
+    case 13:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_enter_side");
+            member->m_Seq++;
+        }
+        break;
+    case 14:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_escape");
+            member->m_Seq++;
+        }
+        break;
+    case 15:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_in_out", "btl_audience_kinopio_escape_side");
+            member->m_Seq++;
+        }
+        break;
+    case 17:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_damage", "btl_audience_kinopio_sleep");
+            member->m_Seq++;
+        }
+        break;
+    case 18:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_trans", "btl_audience_kinopio_trans");
+            member->m_Seq++;
+        }
+        break;
+    case 19:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_intrude");
+            member->m_Seq++;
+        }
+        break;
+    case 20:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_sing", "btl_audience_kinopio_sing");
+            member->m_Seq++;
+        }
+        break;
+    case 21:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_shell", "btl_audience_kinopio_shell");
+            member->m_Seq++;
+        }
+        break;
+    case 22:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_ignite");
+            member->m_Seq++;
+        }
+        break;
+    case 23:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_fire");
+            member->m_Seq++;
+        }
+        break;
+    case 24:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_eat", "btl_audience_kinopio_eat");
+            member->m_Seq++;
+        }
+        break;
+    case 25:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_out_stage");
+            member->m_Seq++;
+        }
+        break;
+    case 26:
+        if (member->m_Seq == 0) {
+            runMemberEvent(no, back, "audience_wait", "btl_audience_kinopio_nozzle_return");
+            member->m_Seq++;
+        }
+        break;
+    case 27:
+        if (member->m_Seq == 0) {
+            if (!myFrame) {
+                break;
+            }
+            runMemberEvent(no, back, "audience_event", "btl_audience_kinopio_event");
+            member->m_Seq++;
+        }
+        break;
     default:
         break;
+    }
+
+    if (member->m_Status == 22) {
+        math::Vec3 pos = member->m_Position * ui::g_DispScale;
+        if (m_AttackedNum == 0) {
+            m_AttackedPosition = pos;
+        } else {
+            m_AttackedPosition = (m_AttackedPosition + pos) * 0.5f;
+        }
+        m_AttackedNum++;
+    }
+
+    for (f32 rem = pouch::g_PouchData->fieldTimeStep; rem > 0.0f;) {
+        f32 dt = std::fmin(rem, 1.0f);
+        rem -= dt;
+        if (member->m_Move.get_x() > 0.0f) {
+            member->m_Dir = 90.0f;
+        } else if (member->m_Move.get_x() < 0.0f) {
+            member->m_Dir = 270.0f;
+        }
+        member->m_Position += member->m_Move * dt;
+        member->m_Move += member->m_SubMove * dt;
+    }
+
+    if (member->m_Kind == 13) {
+        member->m_OffsetPosition.set_y(0.0f);
+        member->m_SubOffsetPosition.set_y(0.0f);
+        member->m_Gravity = 0.0f;
+    } else {
+        for (f32 rem = pouch::g_PouchData->fieldTimeStep; rem > 0.0f;) {
+            f32 dt = std::fmin(rem, 1.0f);
+            rem -= dt;
+            member->m_OffsetPosition.set_y(member->m_OffsetPosition.get_y() +
+                                           member->m_SubOffsetPosition.get_y() * dt);
+            member->m_SubOffsetPosition.set_y(member->m_SubOffsetPosition.get_y() +
+                                              member->m_Gravity * dt);
+        }
+    }
+    if (member->m_OffsetPosition.get_y() < 0.0f) {
+        member->m_OffsetPosition.set_y(0.0f);
+        member->m_SubOffsetPosition.set_y(0.0f);
+        member->m_Gravity = 0.0f;
+    }
+
+    f32 extraY = 0.0f;
+    if (member->m_Kind == 4) {
+        f32 phase = member->m_Unk1B4 + pouch::g_PouchData->fieldTimeStep * 0.05f;
+        if (phase >= 6.283184f) {
+            phase -= 6.283184f;
+        }
+        member->m_Unk1B4 = phase;
+        f32 s, c;
+        nn::util::SinCosEst(&s, &c, phase);
+        extraY = s * 5.0f;
+        member->m_Unk1B8 = extraY;
+    }
+    member->m_DispPosition = member->m_Position + member->m_OffsetPosition + math::Vec3(0.0f, extraY, 0.0f);
+
+    if (!member->m_OutOfScreenCtrl || !member->m_OutOfScreen) {
+        if (snd::Actor* actor = member->m_SoundHandle.Get<snd::Actor>()) {
+            f32 scale = ui::g_DispScale;
+            actor->SetPos(member->m_DispPosition.get_x() * scale,
+                          member->m_DispPosition.get_y() * scale,
+                          member->m_DispPosition.get_z() * scale);
+        }
+        if (base::Model* model = member->m_Model.get()) {
+            if (snd::SoundSignal* signal = model->m_SoundSignal.Get<snd::SoundSignal>()) {
+                if (signal->m_LastFrame == 1) {
+                    if (member->m_SoundSignal) {
+                        static const char* const s_AudienceLandSuffixLow[] = {
+                            "_AudienceGymnasium",
+                            "_AudienceSmallTheater",
+                            "_AudienceLargeTheater",
+                            "_AudienceOperaHouse",
+                        };
+                        static const char* const s_AudienceLandSuffixHigh[] = {
+                            "_Gymnasium",
+                            "_SmallTheater",
+                            "_LargeTheater",
+                            "_OperaHouse",
+                        };
+                        const char* const* suffixes = member->m_DispPosition.get_y() < -25.0f
+                                                          ? s_AudienceLandSuffixLow
+                                                          : s_AudienceLandSuffixHigh;
+                        const char* suffix = suffixes[pouch::g_PouchData->batStageSet];
+                        char name[0x100];
+                        std::strcpy(name, signal->m_LastName);
+                        std::strcat(name, suffix);
+                        if (snd::g_Manager->FindData(name) == -1) {
+                            std::strcpy(name, signal->m_LastName);
+                            std::strcat(name, "_Plain");
+                        }
+                        snd::se::Play("", name, member->m_SoundHandle, snd::Fade(0.0f), 0, 1.0f);
+                    }
+                    signal->m_LastFrame = 0;
+                    signal->m_LastLabel[0] = '\0';
+                    signal->m_LastName[0] = '\0';
+                }
+            }
+        }
     }
 }
 
@@ -741,10 +1037,10 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                           f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
     BattleWork* work = g_BattleWork;
     unit::BTLUNIT* mario = work->getMario();
-    if (m_MoveSpeedLv > 9) {
+    if (static_cast<u32>(m_MoveSpeedLv) > 9) {
         m_MoveSpeedLv = 1;
     }
-    if (m_ZoomSpeedLv > 9) {
+    if (static_cast<u32>(m_ZoomSpeedLv) > 9) {
         m_ZoomSpeedLv = 1;
     }
     if (applyOffsets != 0) {
@@ -791,40 +1087,157 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
     }
     do {
         f32 rate = std::fmin(time, 1.0f);
-        gfx::cam::View* view = GetView();
-        f32 divisor;
-        if (GetMoveDivisor(m_MoveSpeedLv, &divisor)) {
-            *dX = (x - view->m_Eye.GetX() / ui::g_DispScale) / divisor;
-            *dY = (y - view->m_Eye.GetY() / ui::g_DispScale) / divisor;
-            *dAtX = (atX - view->m_At.GetX() / ui::g_DispScale) / divisor;
-            *dAtY = (atY - view->m_At.GetY() / ui::g_DispScale) / divisor;
-            // The full step (level 3) is not scaled by the frame.
-            f32 scale = m_MoveSpeedLv == 3 ? ui::g_DispScale : rate * ui::g_DispScale;
-            view->m_Eye.SetX(view->m_Eye.GetX() + scale * *dX);
-            view->m_Eye.SetY(view->m_Eye.GetY() + scale * *dY);
-            if (m_MoveSpeedLv == 1 || m_MoveSpeedLv == 7) {
-                // As in the GameCube game, these levels also add the zoom step held in *dZ.
-                view->m_Eye.SetZ(view->m_Eye.GetZ() + scale * *dZ);
-            }
-            view->m_At.SetX(view->m_At.GetX() + scale * *dAtX);
-            view->m_At.SetY(view->m_At.GetY() + scale * *dAtY);
-            view->m_Up.SetX(0.0f);
-            view->m_Up.SetY(1.0f);
-            view->m_Up.SetZ(0.0f);
+        switch (m_MoveSpeedLv) {
+        case 0:
+            *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 1.5f;
+            *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 1.5f;
+            *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 1.5f;
+            *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 1.5f;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
+        case 1:
+            *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 15.0f;
+            *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 15.0f;
+            *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 15.0f;
+            *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 15.0f;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
+        case 2:
+            *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 5.0f;
+            *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 5.0f;
+            *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 5.0f;
+            *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 5.0f;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
+        case 3:
+            *dX = x - GetView()->m_Eye.GetX() / ui::g_DispScale;
+            *dY = y - GetView()->m_Eye.GetY() / ui::g_DispScale;
+            *dAtX = atX - GetView()->m_At.GetX() / ui::g_DispScale;
+            *dAtY = atY - GetView()->m_At.GetY() / ui::g_DispScale;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + *dX * ui::g_DispScale);
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + *dY * ui::g_DispScale);
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + *dAtX * ui::g_DispScale);
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + *dAtY * ui::g_DispScale);
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
+        case 4:
+            *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 200.0f;
+            *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 200.0f;
+            *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 200.0f;
+            *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 200.0f;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
+        case 5:
+            *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 100.0f;
+            *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 100.0f;
+            *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 100.0f;
+            *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 100.0f;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
+        case 6:
+            *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 400.0f;
+            *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 400.0f;
+            *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 400.0f;
+            *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 400.0f;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
+        case 7:
+            *dX = (x - GetView()->m_Eye.GetX() / ui::g_DispScale) / 8.0f;
+            *dY = (y - GetView()->m_Eye.GetY() / ui::g_DispScale) / 8.0f;
+            *dAtX = (atX - GetView()->m_At.GetX() / ui::g_DispScale) / 8.0f;
+            *dAtY = (atY - GetView()->m_At.GetY() / ui::g_DispScale) / 8.0f;
+            GetView()->m_Eye.SetX(GetView()->m_Eye.GetX() + rate * (*dX * ui::g_DispScale));
+            GetView()->m_Eye.SetY(GetView()->m_Eye.GetY() + rate * (*dY * ui::g_DispScale));
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetX(GetView()->m_At.GetX() + rate * (*dAtX * ui::g_DispScale));
+            GetView()->m_At.SetY(GetView()->m_At.GetY() + rate * (*dAtY * ui::g_DispScale));
+            GetView()->m_Up.SetX(0.0f);
+            GetView()->m_Up.SetY(1.0f);
+            GetView()->m_Up.SetZ(0.0f);
+            break;
         }
-        f32 zoomDivisor;
-        bool zoom = true;
-        if (m_ZoomSpeedLv == 7) {
-            zoomDivisor = 10.0f;
-        } else if (!GetMoveDivisor(m_ZoomSpeedLv, &zoomDivisor) || m_ZoomSpeedLv == 6) {
-            zoom = false;
-        }
-        if (zoom) {
-            *dZ = (z - view->m_Eye.GetZ() / ui::g_DispScale) / zoomDivisor;
-            *dAtZ = (atZ - view->m_At.GetZ() / ui::g_DispScale) / zoomDivisor;
-            f32 scale = m_ZoomSpeedLv == 3 ? ui::g_DispScale : rate * ui::g_DispScale;
-            view->m_Eye.SetZ(view->m_Eye.GetZ() + scale * *dZ);
-            view->m_At.SetZ(view->m_At.GetZ() + scale * *dAtZ);
+        switch (m_ZoomSpeedLv) {
+        case 0:
+            *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 1.5f;
+            *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 1.5f;
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+            break;
+        case 1:
+            *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 15.0f;
+            *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 15.0f;
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+            break;
+        case 2:
+            *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 5.0f;
+            *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 5.0f;
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+            break;
+        case 3:
+            *dZ = z - GetView()->m_Eye.GetZ() / ui::g_DispScale;
+            *dAtZ = atZ - GetView()->m_At.GetZ() / ui::g_DispScale;
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + *dZ * ui::g_DispScale);
+            GetView()->m_At.SetZ(GetView()->m_At.GetZ() + *dAtZ * ui::g_DispScale);
+            break;
+        case 4:
+            *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 200.0f;
+            *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 200.0f;
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+            break;
+        case 5:
+            *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 100.0f;
+            *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 100.0f;
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+            break;
+        case 7:
+            *dZ = (z - GetView()->m_Eye.GetZ() / ui::g_DispScale) / 10.0f;
+            *dAtZ = (atZ - GetView()->m_At.GetZ() / ui::g_DispScale) / 10.0f;
+            GetView()->m_Eye.SetZ(GetView()->m_Eye.GetZ() + rate * (*dZ * ui::g_DispScale));
+            GetView()->m_At.SetZ(GetView()->m_At.GetZ() + rate * (*dAtZ * ui::g_DispScale));
+            break;
         }
         time -= rate;
     } while (time > 0.0f);
@@ -1217,13 +1630,12 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
     if (work->m_TargetCount <= 0) {
         return;
     }
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(work->m_AttackUnitId);
     // The first in the order is the default.
     s32 first = work->m_Order[0];
     *unitId = work->m_Targets[first].m_UnitId;
     *partsId = work->m_Targets[first].m_PartsId;
 
-    // Each target's weight: 100, half again for Mario (flag 1) or the partner (flag 2), less for
-    // the later ones (flag 4), ...
     s32 weights[WEAPON_TARGET_MAX] = {};
     weights[first] += 10;
     for (s32 i = 0; i < work->m_TargetCount; i++) {
@@ -1239,9 +1651,196 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
         if (flags & 4) {
             weights[index] = ((work->m_TargetCount - i) * 0.4f + 0.1f) * weights[index];
         }
-        // TODO: flags 8 and on: the attacker's statuses, the target's HP, the items the
-        // attacker uses on itself ("ITEM_USE_*"), then the random pick by the weights
-        // (0x710045694c-0x71004572d0), as GameCube TTYD's BattleChoiceSamplingEnemy.
+        if (flags & 8) {
+            weights[index] = (i * 0.4f + 0.5f) * weights[index];
+        }
+        if ((flags & 0x10) && attacker->m_Belong == unit->m_Belong) {
+            weights[index] = weights[index] * 1.5f;
+        }
+        if ((flags & 0x20) && attacker->m_Belong != unit->m_Belong && unit->m_Belong != 2) {
+            weights[index] = weights[index] * 1.5f;
+        }
+        if (flags & 0x100) {
+            weights[index] = (2.0f - static_cast<f32>(unit->m_Hp) / static_cast<f32>(unit->m_MaxHp)) * weights[index];
+        }
+        if (flags & 0x200) {
+            weights[index] = (static_cast<f32>(unit->m_Hp) / static_cast<f32>(unit->m_MaxHp) + 1.0f) * weights[index];
+        }
+        if (flags & 0x400) {
+            f32 factor = static_cast<f32>(unit->m_Hp) * -0.05f + 1.5f;
+            if (factor < 0.0f) {
+                factor = 0.0f;
+            }
+            weights[index] = factor * weights[index];
+        }
+        if (flags & 0x800) {
+            weights[index] = (static_cast<f32>(unit->m_Hp) * 0.05f + 1.0f) * weights[index];
+        }
+        if ((flags & 0x1000) && unit->m_Hp <= unit->m_UnitData->m_PinchHp) {
+            weights[index] = weights[index] * 1.5f;
+        }
+
+        if (data::WEAPON* weapon = work->m_Weapon) {
+            if (unit->m_Attribute & 0x20000) {
+                weights[index] = 1;
+            }
+            const char* item = weapon->m_ItemId;
+            if (std::strcmp(item, "ITEM_USE_DEKADEKA_DRINK") == 0) {
+                if (unit->m_Status.m_SleepTurn == 0 && unit->m_Status.m_StopTurn == 0 &&
+                    unit->m_Status.m_FreezeTurn == 0 && unit->m_Status.m_KoTurn == 0 &&
+                    !(unit->m_StatusFlags & 1)) {
+                    s32 turn, power;
+                    unit->getStatus(STATUS_BIG, &turn, &power);
+                    if (turn != 0) {
+                        weights[index] = 1;
+                    }
+                } else {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_MINIMINI_KUN") == 0) {
+                s32 turn, power;
+                unit->getStatus(STATUS_SMALL, &turn, &power);
+                if (turn != 0) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_FUNYAFUNYA_KUN") == 0) {
+                s32 turn, power;
+                unit->getStatus(STATUS_SOFT, &turn, &power);
+                if (turn != 0) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_KATIKATI_KOURA") == 0) {
+                s32 turn, power;
+                unit->getStatus(STATUS_HARD, &turn, &power);
+                if (turn != 0) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_TERESANO_FUKU") == 0) {
+                s32 turn, power;
+                unit->getStatus(STATUS_TRANS, &turn, &power);
+                if (turn != 0) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_BIRIBIRI_KINOKO") == 0) {
+                s32 turn, power;
+                unit->getStatus(STATUS_BIRIBIRI, &turn, &power);
+                if (turn != 0 || unit->m_BadgeBiribiri != 0) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_TEKI_YOKEERU") == 0) {
+                s32 turn, power;
+                unit->getStatus(STATUS_COUNTER, &turn, &power);
+                if (turn != 0) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_MADOWASENO_KONA") == 0) {
+                s32 turn, power;
+                unit->getStatus(STATUS_CONFUSION, &turn, &power);
+                if (turn != 0) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_USE_SUKKIRI_DRINK") == 0) {
+                static const s32 statuses[] = {1, 2, 3, 4, 5, 8, 9, 11, 15, 20};
+                bool hasAny = false;
+                for (s32 s : statuses) {
+                    s32 turn, power;
+                    unit->getStatus(s, &turn, &power);
+                    if (turn != 0) {
+                        hasAny = true;
+                        break;
+                    }
+                }
+                if (!hasAny) {
+                    weights[index] = 1;
+                }
+            } else if (std::strcmp(item, "ITEM_NULL") != 0) {
+                u32 hash = snd::fnd::CalcCrc32(item, 0);
+                const fld::item::ItemData* itemData =
+                    reinterpret_cast<const fld::item::ItemData*>((*data::g_ItemDataTable.SearchHash(item, hash))->m_Data);
+                if (itemData->fpGain != 0) {
+                    if (unit->m_KindId == unit::KIND_ID_PARTY) {
+                        s32 marioFp = 0;
+                        for (s32 u = 0;; u++) {
+                            unit::BTLUNIT* m = g_BattleWork->m_Units[u];
+                            if (m != nullptr && m->m_KindId == unit::KIND_ID_MARIO && m->m_Belong == 0) {
+                                marioFp = m->m_Fp;
+                                break;
+                            }
+                        }
+                        s32 marioMaxFp = 0;
+                        for (s32 u = 0;; u++) {
+                            unit::BTLUNIT* m = g_BattleWork->m_Units[u];
+                            if (m != nullptr && m->m_KindId == unit::KIND_ID_MARIO && m->m_Belong == 0) {
+                                marioMaxFp = m->m_MaxFp;
+                                break;
+                            }
+                        }
+                        if (marioFp < marioMaxFp) {
+                            unit::BTLUNIT* mario = nullptr;
+                            for (s32 u = 0;; u++) {
+                                unit::BTLUNIT* m = g_BattleWork->m_Units[u];
+                                if (m != nullptr && m->m_KindId == unit::KIND_ID_MARIO && m->m_Belong == 0) {
+                                    mario = m;
+                                    break;
+                                }
+                            }
+                            weights[index] = ((mario->m_MaxFp - mario->m_Fp) * 0.1f + 1.0f) * weights[index];
+                        } else {
+                            u32 h2 = snd::fnd::CalcCrc32(work->m_Weapon->m_ItemId, 0);
+                            const fld::item::ItemData* id2 =
+                                reinterpret_cast<const fld::item::ItemData*>(
+                                    (*data::g_ItemDataTable.SearchHash(work->m_Weapon->m_ItemId, h2))->m_Data);
+                            if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
+                                weights[index] = 1;
+                            }
+                        }
+                    } else if (unit->m_Fp < unit->m_MaxFp) {
+                        weights[index] = ((unit->m_MaxFp - unit->m_Fp) * 0.1f + 1.0f) * weights[index];
+                    } else {
+                        u32 h2 = snd::fnd::CalcCrc32(work->m_Weapon->m_ItemId, 0);
+                        const fld::item::ItemData* id2 =
+                            reinterpret_cast<const fld::item::ItemData*>(
+                                (*data::g_ItemDataTable.SearchHash(work->m_Weapon->m_ItemId, h2))->m_Data);
+                        if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
+                            weights[index] = 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if ((flags & 0x80000000) == 0) {
+        s32 bestWeight = 0;
+        s32 bestIdx = 0;
+        for (s32 i = 0; i < WEAPON_TARGET_MAX; i++) {
+            if (weights[i] > bestWeight) {
+                bestWeight = weights[i];
+                bestIdx = i;
+            }
+        }
+        *unitId = work->m_Targets[bestIdx].m_UnitId;
+        *partsId = work->m_Targets[bestIdx].m_PartsId;
+    } else {
+        s32 sum = 0;
+        for (s32 i = 0; i < WEAPON_TARGET_MAX; i++) {
+            sum += weights[i];
+        }
+        s32 r = 0;
+        if (sum != 0) {
+            std::uniform_int_distribution<s32> dist(0, std::abs(sum) - 1);
+            r = dist(math::g_RandomEngine);
+        }
+        s32 picked = WEAPON_TARGET_MAX;
+        for (s32 i = 0; i < WEAPON_TARGET_MAX; i++) {
+            r -= weights[i];
+            if (r <= 0) {
+                picked = i;
+                break;
+            }
+        }
+        *unitId = work->m_Targets[picked].m_UnitId;
+        *partsId = work->m_Targets[picked].m_PartsId;
     }
 }
 

@@ -141,12 +141,12 @@ void UIAirGauge::hide() {
 
 // 0x7100811b30
 void UIAirGauge::start() {
-    unit::BTLUNIT* actor = g_BattleWork->m_AC->m_Unit;
-    if (!(actor->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
         m_Position = math::Vec3();
         m_Base->m_Position = math::Vec3();
         m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
-        if (!(actor->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+        if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             m_Base->show();
         }
         m_Gauge->changeAnime("AC_Gauge_Meter_Type", 0, 0, 0.0f);
@@ -184,6 +184,7 @@ void UIAirGauge::start() {
         m_Gauge->setFollow("Point_Meter1", m_Check, false);
     }
     m_Step = 0;
+    m_PrevGauge = 0.0f;
     m_PressTimer = 0.0f;
     m_State = AIR_GAUGE_STATE_SHOWN;
 }

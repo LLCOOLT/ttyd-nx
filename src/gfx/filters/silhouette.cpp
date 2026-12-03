@@ -14,6 +14,7 @@
 #include "gfx/shader.h"
 #include "gfx/util/state.h"
 #include "nn/g3d/g3d_ResShader.h"
+#include "nn/util/util_StringUtil.h"
 
 namespace gfx {
 
@@ -21,17 +22,15 @@ namespace gfx {
 Shader::Shader(const char* archive, const char* name) {
     m_IsFresh = true;
     m_IgnoresMaterialOptions = false;
-    std::strncpy(m_ArchiveName, archive, sizeof(m_ArchiveName) - 1);
-    m_ArchiveName[sizeof(m_ArchiveName) - 1] = '\0';
-    std::strncpy(m_ModelName, name, sizeof(m_ModelName) - 1);
-    m_ModelName[sizeof(m_ModelName) - 1] = '\0';
+    nn::util::Strlcpy(m_ArchiveName, archive, sizeof(m_ArchiveName));
+    nn::util::Strlcpy(m_ModelName, name, sizeof(m_ModelName));
     m_ShadingModel = nullptr;
     m_Program = nullptr;
     nn::g3d::ResShaderArchive* resArchive = g_Manager->m_ShaderArchives->find(m_ArchiveName);
     if (resArchive == nullptr) {
         return;
     }
-    m_ShadingModel = resArchive->FindShadingModel(m_ModelName);
+    m_ShadingModel = static_cast<const nn::g3d::ResShaderArchive*>(resArchive)->FindShadingModel(m_ModelName);
     if (m_ShadingModel == nullptr) {
         return;
     }
@@ -107,7 +106,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
 // 0x7100368318
 Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFlag maskFlag,
                        SpecialMaskFlag hiddenMaskFlag, s32 stencilMask, bool drawsFill)
-    : ScreenSpaceObj(manager, {1, true, 0x01, 0x03, 0x07, nn::gfx::ComparisonFunction_Equal, true}) {
+    : ScreenSpaceObj(manager, {1, true, 0x03, 0x07, 0x07, nn::gfx::ComparisonFunction_Equal, true}) {
     m_MaskFlag = maskFlag;
     m_FadeAlpha = 1.0f;
     m_FadeTime = 1.0f;
@@ -153,12 +152,14 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         // channels) into m_FillBlendTargetMemory.
     }
     // 0x710036a16c
+    // Marks the visible fragments with 1.
     util::InitializeDepthStencilState(&m_MaskWrite, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         info.SetStencilReadMask(1);
         info.SetStencilWriteMask(1);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
@@ -169,10 +170,12 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         back.SetStencilRef(1);
     });
     // 0x710036a2a4
+    // Marks with 3 the fragments that fail the depth test (the hidden parts).
     util::InitializeDepthStencilState(&m_MaskTest, [this](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(true);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
         front.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
@@ -186,13 +189,14 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         info.SetStencilWriteMask(mask);
     });
     // 0x710036a3d4
+    // The fragments behind a surface; with a stencil mask, only behind surfaces without its bits.
     util::InitializeDepthStencilState(&m_StencilTest, [stencilMask](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
+        info.SetStencilTestEnabled(false);
         if (stencilMask != 0) {
-            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+            info.SetStencilTestEnabled(true);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
             nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);

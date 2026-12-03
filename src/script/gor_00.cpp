@@ -3,6 +3,7 @@
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
+#include "math/interp.h"
 #include "math/random.h"
 #include "math/vector.h"
 #include "script/game.h"
@@ -17,6 +18,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
+#include <algorithm>
 #include <cmath>
 #include <list>
 
@@ -137,16 +139,30 @@ static const wld::fld::nannpc::Entry s_SuifuEntries[] = {
 
 // Where the sailors stand (0x71025ad860); the minions' circle and the push area are placed from
 // it too.
+// Waypoints for the sailors walking away (0x71025ad560, 0x71025ad5a0).
+static math::Vec3 s_SuifuAwayPos0[4] = {
+    math::Vec3(309.0f, 15.0f, -375.0f),
+    math::Vec3(322.0f, 15.0f, -397.0f),
+    math::Vec3(338.0f, 15.0f, -410.0f),
+    math::Vec3(357.0f, 15.0f, -427.0f),
+};
+static math::Vec3 s_SuifuAwayPos1[4] = {
+    math::Vec3(143.0f, 115.0f, -514.0f),
+    math::Vec3(167.0f, 115.0f, -534.0f),
+    math::Vec3(189.0f, 115.0f, -553.0f),
+    math::Vec3(201.0f, 115.0f, -562.0f),
+};
+
 static math::Vec3 s_SuifuBasePos(0.0f, -1.5f, -22.5f);
 
 // The motions of the minions running (0x7100edb090): two NPCs each.
-static const s16 s_GundanRunAnime[] = {
+static s16 s_GundanRunAnime[] = {
     20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27,
     28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, -1,
 };
 
 // The motions of the minions waiting (0x7100edb0ca): four NPCs each.
-static const s16 s_GundanWaitAnime[] = {
+static s16 s_GundanWaitAnime[] = {
     0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3,
     4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7,
     8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11,
@@ -162,11 +178,9 @@ static const s16 s_GundanWaitAnime[] = {
 void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
     switch (npc->mode) {
     case 0: {
-        s32 slot = npc->slot;
         npc->startTime = pouch::g_PouchData->fieldTime;
-        s32 lag = math::Randi(0, 499);
+        npc->subMode = (npc->slot % 6) * 500 + math::Randi(0, 499);
         npc->mode++;
-        npc->subMode = lag + (slot % 6) * 500;
     }
     case 1: {
         nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
@@ -177,7 +191,8 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
         break;
     }
     case 2: {
-        f32 dist = math::Vec3Static::XZ_Distance(npc->pos, npc->hpos);
+        math::Vec3 d = npc->hpos - npc->pos;
+        f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
         f32 dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), npc->hpos.get_x(), npc->hpos.get_z());
         s32 extra = math::Randi(0, 179);
         npc->frame = 0.0f;
@@ -190,9 +205,9 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->mode++;
     }
     case 3: {
+        f32 step = pouch::g_PouchData->fieldTimeStep;
         f32 x = npc->pos.get_x();
         f32 z = npc->pos.get_z();
-        f32 step = pouch::g_PouchData->fieldTimeStep;
         wld::MovePos(step * npc->speed, npc->moveDir, &x, &z);
         npc->frame += step;
         npc->pos.set_z(z);
@@ -201,8 +216,7 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
             break;
         }
         npc->work[0] = 1;
-        npc->pos.set_z(npc->hpos.get_z());
-        npc->pos.set_x(npc->hpos.get_x());
+        npc->pos = math::Vec3(npc->hpos.get_x(), npc->pos.get_y(), npc->hpos.get_z());
         wld::fld::nannpc::SetAnimeTable(npc, s_GundanWaitAnime, -1.0f);
         npc->mode++;
         break;
@@ -228,18 +242,210 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
             npc->mode = 10;
         } else {
             npc->mode = 1;
-            npc->subMode = r < 150 ? math::Randi(0, 499) + 300 : math::Randi(0, 2499) + 500;
+            if (r < 150) {
+                npc->subMode = math::Randi(0, 499) + 300;
+            } else {
+                npc->subMode = math::Randi(0, 2499) + 500;
+            }
             npc->startTime = pouch::g_PouchData->fieldTime;
         }
         break;
     }
-    default:
-        // TODO (4184 bytes): the wait (1), the jump set-up (10, 11), the jump (20), the waits at
-        // the landing (21, 22) and the run back on the recall (100 onward), as in the GameCube
-        // release's gundan1000tai_seq01 with the positions taken from s_SuifuBasePos.
+    case 1: {
+        if (npc->work[1] != 0) {
+            npc->mode = 100;
+            break;
+        }
+        nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
+        s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+        if (elapsed <= npc->subMode) {
+            return;
+        }
+        wld::fld::nannpc::SetAnimeTable(npc, s_GundanRunAnime, -1.0f);
+        npc->mode = 10;
+        break;
+    }
+    case 10:
+    case 11: {
+        s32 minR = npc->mode == 10 ? 25 : 120;
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        s32 maxR = npc->mode == 10 ? 24 : 179;
+        npc->hpos = npc->pos;
+        f32 radius = static_cast<f32>(math::Randi(0, maxR) + minR);
+        f32 angle = static_cast<f32>(math::Randi(0, 359)) * 6.2831855f / 360.0f;
+        npc->moveStart.Set(radius * 0.1f * nn::util::SinEst(angle) * 0.9f + -3.0f + s_SuifuBasePos.get_x(),
+                         s_SuifuBasePos.get_y() + 1.5f,
+                         s_SuifuBasePos.get_z() + radius * 0.1f * nn::util::CosEst(angle) * 0.5f + -30.0f);
+        f32 jumpA = static_cast<f32>(math::Randi(0, 59) + 50) * 0.1f * -4.0f;
+        npc->jumpA = jumpA;
+        npc->jumpB = (npc->moveStart.get_y() - npc->hpos.get_y()) - jumpA;
+        npc->subMode = math::Randi(0, 499) + 1200;
+        if (npc->mode == 10) {
+            npc->work[2] = 21;
+            npc->dir = npc->hpos.get_x() < npc->moveStart.get_x() ? 90.0f : 270.0f;
+        } else {
+            npc->work[2] = 22;
+            npc->dir = npc->hpos.get_x() < npc->moveStart.get_x() ? 270.0f : 90.0f;
+        }
+        npc->mode = 20;
+        wld::fld::nannpc::SetAnimeTable(npc, s_GundanRunAnime, -1.0f);
+        break;
+    }
+    case 20: {
+        nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
+        s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+        s32 duration = npc->subMode;
+        if (elapsed < duration) {
+            npc->pos.set_x(math::intplGetValue(0, npc->hpos.get_x(), npc->moveStart.get_x(),
+                                               static_cast<f32>(elapsed), static_cast<f32>(duration)));
+            npc->pos.set_z(math::intplGetValue(0, npc->hpos.get_z(), npc->moveStart.get_z(),
+                                               static_cast<f32>(elapsed), static_cast<f32>(duration)));
+            f32 t = static_cast<f32>(elapsed) / static_cast<f32>(duration);
+            npc->pos.set_y(t * (t * npc->jumpA + npc->jumpB) + npc->hpos.get_y());
+        } else {
+            npc->mode = npc->work[2];
+            npc->pos = npc->moveStart;
+            npc->startTime = pouch::g_PouchData->fieldTime;
+            npc->subMode = math::Randi(0, 1999) + 500;
+        }
+        break;
+    }
+    case 21: {
+        if (npc->work[1] != 0) {
+            npc->mode = 100;
+            break;
+        }
+        nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
+        s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+        if (elapsed <= npc->subMode) {
+            return;
+        }
+        npc->mode = 11;
+        return;
+    }
+    case 22: {
+        if (npc->work[1] != 0) {
+            npc->mode = 102;
+            break;
+        }
+        npc->subMode = math::Randi(0, 1999) + 500;
+        f32 x = npc->pos.get_x();
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        npc->prevPos = npc->pos;
+        npc->jumpA = x + 1.5f;
+        npc->jumpB = x + -1.5f;
+        s32 dirFlag = math::Randi(0, 0);
+        npc->mode = 30;
+        npc->speed = dirFlag != 0 ? 0.1f : -0.1f;
+        npc->dir = dirFlag != 0 ? 90.0f : 270.0f;
+        return;
+    }
+    case 30: {
+        if (npc->work[1] != 0) {
+            npc->mode = 102;
+            break;
+        }
+        nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
+        s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+        if (elapsed <= npc->subMode) {
+            f32 x = npc->pos.get_x();
+            if (x > npc->jumpA) {
+                npc->speed = -0.1f;
+                npc->dir = 270.0f;
+            }
+            f32 speed;
+            if (x < npc->jumpB) {
+                speed = 0.1f;
+                npc->speed = 0.1f;
+                npc->dir = 90.0f;
+            } else {
+                speed = npc->speed;
+            }
+            npc->pos.set_x(x + speed * pouch::g_PouchData->fieldTimeStep);
+            return;
+        }
+        npc->mode = 10;
+        break;
+    }
+    case 100: {
+        s32 r = math::Randi(0, 179);
+        f32 radius = static_cast<f32>(r + 120);
+        s32 deg = math::Randi(0, 359);
+        f32 angle = static_cast<f32>(deg) * 6.2831855f / 360.0f;
+        f32 dx = radius * 0.1f * nn::util::SinEst(angle) * 0.9f + 3.0f + s_SuifuBasePos.get_x();
+        math::Vec3 d = npc->hpos - npc->pos;
+        f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
+        npc->moveStart.set_z(s_SuifuBasePos.get_z() + radius * 0.1f * nn::util::CosEst(angle) * 0.5f + -30.0f);
+        npc->moveStart.set_x(dx);
+        f32 dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), npc->hpos.get_x(), npc->hpos.get_z());
+        s32 extra = math::Randi(0, 179);
+        npc->frame = 0.0f;
+        f32 speed = (dist * 0.5f + static_cast<f32>(extra + 180) * 0.1f) / 60.0f;
+        npc->speed = speed;
+        npc->moveDir = dir;
+        npc->frameNum = static_cast<s32>(dist / speed);
+        npc->mode = 101;
+    }
+    case 101: {
+        f32 x = npc->pos.get_x();
+        f32 z = npc->pos.get_z();
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        wld::MovePos(step * npc->speed, npc->moveDir, &x, &z);
+        npc->frame += step;
+        npc->pos.set_z(z);
+        npc->pos.set_x(x);
+        if (static_cast<s32>(npc->frame) < npc->frameNum) {
+            break;
+        }
+        npc->mode = 102;
+        npc->pos = math::Vec3(npc->hpos.get_x(), npc->pos.get_y(), npc->hpos.get_z());
+        s32 slot = npc->slot;
+        for (s32 j = 0; j < wld::fld::nannpc::g_Work.tableSize; j++) {
+            if (slot == j) {
+                continue;
+            }
+            math::Vec3& a = npc->pos;
+            math::Vec3& b = wld::fld::nannpc::g_Work.table[j].pos;
+            if (std::fabs((a - b).get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
+                continue;
+            }
+            math::Vec3& target = (a.get_z() > b.get_z()) ? b : a;
+            target.set_z(target.get_z() + -0.15f);
+        }
+        break;
+    }
+    case 102:
+        if (npc->work[0] == 0) {
+            s32 slot = npc->slot;
+            for (s32 j = 0; j < wld::fld::nannpc::g_Work.tableSize; j++) {
+                if (slot == j) {
+                    continue;
+                }
+                math::Vec3& a = npc->pos;
+                math::Vec3& b = wld::fld::nannpc::g_Work.table[j].pos;
+                if (std::fabs((a - b).get_x()) >= 2.5f || std::fabs(a.get_z() - b.get_z()) > 0.1f) {
+                    continue;
+                }
+                math::Vec3& target = (a.get_z() > b.get_z()) ? b : a;
+                target.set_z(target.get_z() + -0.15f);
+            }
+        }
+        if (std::find(npc->animeTable, npc->animeTable + 0x100, -1) - npc->animeTable !=
+            std::find(s_GundanWaitAnime, s_GundanWaitAnime + 0x100, -1) - s_GundanWaitAnime) {
+            wld::fld::nannpc::SetAnimeTable(npc, s_GundanWaitAnime, -1.0f);
+        }
+        npc->work[0] = 1;
         break;
     }
 }
+
+// The motions of the sailors walking away (0x7100edb16c, 0x7100edb196).
+static s16 s_SuifuAwayRunAnime[] = {
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, -1,
+};
+static s16 s_SuifuAwayWaitAnime[] = {
+    40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, -1,
+};
 
 // The sailors' behaviour as they walk away (suifu100taikikan_away installs it): a chain of
 // walks to the next point (state 100 walks to NanNpc::hpos, then goes to the next state), down
@@ -247,10 +453,93 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
 // 0x7100672e00
 void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
     switch (npc->mode) {
-    default:
-        // TODO (2428 bytes): the walk points (0 to 60), the hiding (99) and the timed walk (100,
-        // 101), as in the GameCube release's suifu100taikikan_seq01.
+    case 0:
+        npc->hpos = npc->pos;
+        npc->hpos.set_x((static_cast<f32>(math::Randi(0, 49)) + -180.0f) * 0.1f + s_SuifuBasePos.get_x());
+        npc->speed = (static_cast<f32>(math::Randi(0, 119)) + 140.0f) * 0.1f;
+        npc->dir = 270.0f;
+        wld::fld::nannpc::SetAnimeTable(npc, s_SuifuAwayRunAnime, -1.0f);
+        npc->frameNum = 1;
+        npc->mode = 100;
         break;
+    case 1:
+        npc->hpos = npc->pos;
+        npc->hpos.set_x((static_cast<f32>(math::Randi(0, 29)) + -255.0f) * 0.1f + s_SuifuBasePos.get_x());
+        npc->hpos.set_z((static_cast<f32>(math::Randi(0, 29)) + -230.0f) * 0.1f + s_SuifuBasePos.get_z());
+        npc->dir = 270.0f;
+        wld::fld::nannpc::SetAnimeTable(npc, s_SuifuAwayWaitAnime, -1.0f);
+        npc->frameNum = 10;
+        npc->mode = 100;
+        break;
+    case 10:
+        npc->hpos = npc->pos;
+        npc->hpos.set_z((static_cast<f32>(math::Randi(0, 49)) + -350.0f) * 0.1f + s_SuifuBasePos.get_z());
+        npc->frameNum = 20;
+        npc->mode = 100;
+        break;
+    case 20: {
+        npc->hpos = npc->pos;
+        f32 dx = (static_cast<f32>(math::Randi(0, 49)) + 520.0f) * 0.1f;
+        npc->hpos.set_x(npc->hpos.get_x() + (s_SuifuBasePos.get_x() + dx));
+        npc->dir = 90.0f;
+        wld::fld::nannpc::SetAnimeTable(npc, s_SuifuAwayRunAnime, -1.0f);
+        npc->frameNum = 30;
+        npc->mode = 100;
+        break;
+    }
+    case 30: {
+        s32 idx = math::Randi(0, 2);
+        npc->hpos = s_SuifuAwayPos0[idx] * 0.1f + s_SuifuBasePos;
+        npc->dir = 90.0f;
+        wld::fld::nannpc::SetAnimeTable(npc, s_SuifuAwayWaitAnime, -1.0f);
+        npc->frameNum = 40;
+        npc->mode = 100;
+        break;
+    }
+    case 40: {
+        s32 idx = math::Randi(0, 2);
+        npc->hpos = s_SuifuAwayPos1[idx] * 0.1f + s_SuifuBasePos;
+        npc->dir = 270.0f;
+        npc->frameNum = 50;
+        npc->mode = 100;
+        break;
+    }
+    case 50:
+        npc->hpos = npc->pos;
+        npc->hpos.set_x((static_cast<f32>(math::Randi(0, 59)) + -30.0f) * 0.1f + s_SuifuBasePos.get_x());
+        npc->dir = 270.0f;
+        npc->frameNum = 60;
+        npc->mode = 100;
+        break;
+    case 60:
+        npc->hpos.Set(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z() + (s_SuifuBasePos.get_z() + -10.0f));
+        npc->dir = 270.0f;
+        npc->frameNum = 99;
+        npc->mode = 100;
+        break;
+    case 99:
+        npc->pos.Set(0.0f, -1000.0f, 0.0f);
+        break;
+    case 100:
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        npc->prevPos = npc->pos;
+        npc->mode = 101;
+    case 101: {
+        math::Vec3 delta = npc->hpos - npc->prevPos;
+        f32 dist = math::Vec3Static::Distance(delta, math::Vec3::Zero());
+        f32 duration = dist * 1000.0f / npc->speed;
+        s32 dur = static_cast<s32>(duration);
+        nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};
+        s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+        if (elapsed < dur) {
+            f32 t = static_cast<f32>(elapsed) / static_cast<f32>(static_cast<s32>(duration));
+            npc->pos = npc->prevPos + delta * t;
+        } else {
+            npc->pos = npc->hpos;
+            npc->mode = npc->frameNum;
+        }
+        break;
+    }
     }
 }
 
@@ -347,7 +636,7 @@ static void gundan1000tai_totsugeki() {
 
 // How far the minions' charge pushes a character at `pos` along x this frame: more the nearer
 // it stands to the left and to the front of the push area, nothing above it.
-static f32 AreaPush(const math::Vec3& pos) {
+static inline f32 AreaPush(const math::Vec3& pos) {
     f32 baseX = s_SuifuBasePos.get_x();
     if (pos.get_y() > s_SuifuBasePos.get_y() + 7.0f) {
         return 0.0f;

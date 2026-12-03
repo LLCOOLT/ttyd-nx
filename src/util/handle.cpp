@@ -4,6 +4,28 @@ namespace util {
 
 HandleBase::~HandleBase() {}
 
+// FAKE: main has HandleBase::set at 0x71002f0ae8 and keeps the intermediate Handle<T> vtable store
+// before set() in wld::fld::*::GetHandle; defining setLink here defers inlining until ThinLTO
+// (docs/FAKES.md).
+void HandleBase::setLink(HandlePtr* object) {
+    m_Index = HANDLE_INDEX_NONE;
+    m_Type = HANDLE_TYPE_NONE;
+    m_Serial = 0;
+    m_Object = nullptr;
+    if (object != nullptr) {
+        u32 index = object->m_Index;
+        if (index != HANDLE_INDEX_NONE) {
+            HandleSlot& slot = g_HandleSlots[object->m_Type][index];
+            if (slot.object == object) {
+                m_Index = index;
+                m_Serial = slot.serial;
+                m_Type = object->m_Type;
+                m_Object = object;
+            }
+        }
+    }
+}
+
 // FAKE: main has it among the cases natives (0x710057b494), inline in some header, but reaches it
 // through the GOT from every registration (cases, chr): defined in this file, it is outside
 // every registration's unit.

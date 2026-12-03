@@ -5,6 +5,9 @@
 
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/target.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 #include "wld/fld/data/item_data.h"
 
 namespace wld {
@@ -46,6 +49,34 @@ const char* const s_StatusSupportItems[] = {
 
 #define COUNT(a) static_cast<s32>(sizeof(a) / sizeof((a)[0]))
 
+inline void SampleEnemyItemTargets(unit::BTLUNIT* unit) {
+    const fld::item::ItemData* item = fld::data::GetItemData(unit->m_HeldItem.c_str());
+    data::WEAPON* weapon = item->weapon != nullptr ? data::GetWeapon(item->weapon) : nullptr;
+    s8 targetBelong;
+    if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
+        targetBelong = unit::BTL_BELONG_PLAYER;
+    } else if (unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+        targetBelong = unit::BTL_BELONG_MONSTER;
+    } else {
+        targetBelong = unit->m_Belong;
+    }
+    BattleWork* wp = g_BattleWork;
+    g_WeaponTargetWork.m_Weapon = weapon;
+    g_WeaponTargetWork.m_AttackUnitId = unit->m_Id;
+    g_WeaponTargetWork.m_TargetBelong = targetBelong;
+    g_WeaponTargetWork.m_TargetFlags = weapon->m_TargetFlags;
+    g_WeaponTargetWork.m_AttackFlags = weapon->m_AttackFlags;
+    g_WeaponTargetWork.m_Dir = wp->m_Alliances[unit->m_Belong].m_FaceDirection;
+    if (wp->getUnit(unit->m_Id)->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+        if ((g_WeaponTargetWork.m_TargetFlags & 0x300) == 0x100) {
+            g_WeaponTargetWork.m_TargetFlags = (g_WeaponTargetWork.m_TargetFlags & ~0x300) | 0x200;
+        } else if ((g_WeaponTargetWork.m_TargetFlags & 0x300) == 0x200) {
+            g_WeaponTargetWork.m_TargetFlags = (g_WeaponTargetWork.m_TargetFlags & ~0x300) | 0x100;
+        }
+    }
+    SamplingEnemy(&g_WeaponTargetWork);
+}
+
 }  // namespace
 
 // Each check samples the targets of the item's weapon for `unit` and tells whether one is worth
@@ -77,18 +108,34 @@ static bool _check_status_recover_item(unit::BTLUNIT* unit) {
 
 // Slow Shroom and the items that restore HP: a target missing HP.
 // 0x710046fae0
-static bool _check_hp_recover_item(unit::BTLUNIT* unit) {
-    (void)unit;
-    // TODO: as GameCube TTYD's (unit HP below its maximum).
-    return false;
+static const char* _check_hp_recover_item(unit::BTLUNIT* unit) {
+    SampleEnemyItemTargets(unit);
+    for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
+        s32 unitId = g_WeaponTargetWork.m_Targets[g_WeaponTargetWork.m_Order[i]].m_UnitId;
+        unit::BTLUNIT* target = g_BattleWork->getUnit(unitId);
+        if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+            if (target->m_Hp < target->m_MaxHp) {
+                return fld::data::GetItemData(unit->m_HeldItem.c_str())->weapon;
+            }
+        }
+    }
+    return nullptr;
 }
 
 // Gradual Syrup and the items that restore FP: a target missing FP.
 // 0x710046fd20
-static bool _check_fp_recover_item(unit::BTLUNIT* unit) {
-    (void)unit;
-    // TODO: as GameCube TTYD's (unit FP below its maximum).
-    return false;
+static const char* _check_fp_recover_item(unit::BTLUNIT* unit) {
+    SampleEnemyItemTargets(unit);
+    for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
+        s32 unitId = g_WeaponTargetWork.m_Targets[g_WeaponTargetWork.m_Order[i]].m_UnitId;
+        unit::BTLUNIT* target = g_BattleWork->getUnit(unitId);
+        if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+            if (target->getFp() < target->getMaxFp()) {
+                return fld::data::GetItemData(unit->m_HeldItem.c_str())->weapon;
+            }
+        }
+    }
+    return nullptr;
 }
 
 // Mystery and Point Swap ("NANIGA_OKORUKANA", "SHIKAESHINO_KONA"): the attack items' check.
@@ -126,14 +173,14 @@ EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit) {
     } else if (strcmp(id, "ITEM_USE_SUKKIRI_DRINK") == 0) {
         use = _check_status_recover_item(unit);
     } else if (strcmp(id, "ITEM_USE_JIWAJIWA_KINOKO") == 0) {
-        use = _check_hp_recover_item(unit);
+        use = _check_hp_recover_item(unit) != nullptr;
     } else if (strcmp(id, "ITEM_USE_JIWAJIWA_SYRUP") == 0) {
-        use = _check_fp_recover_item(unit);
+        use = _check_fp_recover_item(unit) != nullptr;
     } else if (strcmp(id, "ITEM_USE_NANIGA_OKORUKANA") == 0 || strcmp(id, "ITEM_USE_SHIKAESHINO_KONA") == 0) {
         use = _check_other_attack_item(unit);
     } else {
-        use = (item->hpGain != 0 && _check_hp_recover_item(unit)) ||
-              (item->fpGain != 0 && _check_fp_recover_item(unit));
+        use = (item->hpGain != 0 && _check_hp_recover_item(unit) != nullptr) ||
+              (item->fpGain != 0 && _check_fp_recover_item(unit) != nullptr);
     }
     if (!use) {
         return none;

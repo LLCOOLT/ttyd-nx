@@ -425,16 +425,16 @@ static bool IsMobj(ChrHandle handle) {
 
 // 0x71005865d0
 static bool IsPlayer(ChrHandle handle) {
-    bool isPlayer = wld::chr::DynamicCast<Player>(handle.get()) != nullptr;
+    Player* player = wld::chr::DynamicCast<Player>(handle.get());
     as::Context::current()->done();
-    return isPlayer;
+    return player != nullptr;
 }
 
 // 0x7100586780
 static bool IsNpc(ChrHandle handle) {
-    bool isNpc = wld::chr::DynamicCast<Npc>(handle.get()) != nullptr;
+    Npc* npc = wld::chr::DynamicCast<Npc>(handle.get());
     as::Context::current()->done();
-    return isNpc;
+    return npc != nullptr;
 }
 
 static bool IsItem(ChrHandle handle) {

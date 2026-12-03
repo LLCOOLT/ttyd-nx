@@ -47,11 +47,12 @@ static void moveSwitch() {
             work->m_BaseY = mobj->m_Position.get_y();
             if (pouch::g_Switch->getGswf("GSWF_MRI_02_BALL")) {
                 s32 count = 0;
-                for (s32 i = 1; i <= mri::MIKATA_END; i++) {
-                    if (i == 3) {
+                mri::Puni* puni = &mri::g_Punis[1];
+                for (s64 i = -mri::MIKATA_END; i < 0; i++, puni++) {
+                    if (i == -100) {
                         continue;
                     }
-                    u32 flags = mri::g_Punis[i].m_Flags;
+                    u32 flags = puni->m_Flags;
                     if (flags & mri::PUNI_FLAG_Active) {
                         count += flags & 1;
                         if (count == 10) {
@@ -75,7 +76,7 @@ static void moveSwitch() {
     work->m_Depth += move;
     Mobj* mobj = FindSwitch();
     if (mobj != nullptr) {
-        mobj->m_Position.set_y(work->m_BaseY - work->m_Depth);
+        mobj->m_Position.set_y(-work->m_Depth + work->m_BaseY);
     }
     as::Context::running()->wait();
 }

@@ -391,16 +391,19 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
         }
         const wld::btl::data::WEAPON* weapon = PartySkillWeapon(entry, skill);
 
-        msg::pm2::InsertValues title;
-        title.values[0] = msg::Message::Value(weapon->m_MsgName);
         char16_t text[0x80];
-        s32 length = msg::pm2::ExpandText(title, text, 0x100, "Wdw_AcImg_00");
-        PrintStyled(NodeWriter(window, "Txt_Title"), text, length, "Wdw_AcImg_00");
-
-        msg::pm2::InsertValues ac;
-        ac.values[0] = msg::Message::Value(weapon->m_MsgAc);
-        length = msg::pm2::ExpandText(ac, text, 0x100, "Wdw_AcImg_02");
-        PrintStyled(NodeWriter(window, "Txt_Ac"), text, length, "Wdw_AcImg_02");
+        {
+            msg::pm2::InsertValues title;
+            title.values[0] = msg::Message::Value(weapon->m_MsgName);
+            s32 length = msg::pm2::ExpandText(title, text, 0x100, "Wdw_AcImg_00");
+            PrintStyled(NodeWriter(window, "Txt_Title"), text, length, "Wdw_AcImg_00");
+        }
+        {
+            msg::pm2::InsertValues ac;
+            ac.values[0] = msg::Message::Value(weapon->m_MsgAc);
+            s32 length = msg::pm2::ExpandText(ac, text, 0x100, "Wdw_AcImg_02");
+            PrintStyled(NodeWriter(window, "Txt_Ac"), text, length, "Wdw_AcImg_02");
+        }
 
         std::string note = weapon->m_MsgNote;
         msg::TextWriter* writer = NodeWriter(window, "Txt_Note");

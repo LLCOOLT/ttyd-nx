@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <string.h>
 
+#include <algorithm>
 #include <list>
 #include <string>
 
@@ -20,8 +21,15 @@ namespace wld {
 namespace fld {
 namespace mobj {
 
+Manager::Manager(cam::RoadData* road)
+    : m_Road(road), pad_50(0), m_DrawDebugInfo(false), m_AccessFromPartyDisabled(false) {
+    m_MobjAlloc.Initialize(0x400, 0x20);
+}
+
 // 0x710056888c
-Manager::~Manager() {}
+Manager::~Manager() {
+    m_MobjAlloc.Finalize();
+}
 
 // 0x710056ac40
 chr::ChrHandle MobjHandle::toChrHandle() const {
@@ -59,8 +67,8 @@ void Manager::update() {
         drawDebugState();
     }
     if (m_DrawDebugInfo) {
-        // TODO: the debug text writer (the object at 0x7100f0c3f0's +0x18) is reset first: its
-        // first word and its colour cleared, its scale 0.8.
+        dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+        dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
         std::list<Mobj*> list;
         for (chr::Chr& chr : m_ChrList) {
             list.push_back(chr::DynamicCast<Mobj>(&chr));
@@ -81,9 +89,10 @@ void Manager::drawDebugName() {
     style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<Mobj*> mobjs;
     for (chr::Chr& chr : m_ChrList) {
-        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
-            mobjs.push_back(chr::DynamicCast<Mobj>(&chr));
+        if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || !chr.m_StateReady) {
+            continue;
         }
+        mobjs.push_back(chr::DynamicCast<Mobj>(&chr));
     }
     // The map objects in range, grouped by place: one within a unit of a group's first joins
     // it. Mode 3 takes only the map objects with the flag at +0x11c0 of the character, mode 2
@@ -127,7 +136,7 @@ void Manager::drawDebugName() {
             if (!mobj->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";
             }
-            if (!state.empty()) {
+            if (state != "") {
                 state = " - " + state;
             }
             const char* id = mobj->getId();
@@ -166,9 +175,7 @@ inline bool HasGroupPrefix(const char* group, const char* prefix) {
 // 0x7100569780
 std::string MakeFlagName(const std::string& map, const std::string& name) {
     std::string upper(map);
-    for (char& c : upper) {
-        c = static_cast<char>(toupper(c));
-    }
+    std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
     return "GSWF_" + upper + "_$$" + name;
 }
 
@@ -176,9 +183,7 @@ std::string MakeFlagName(const std::string& map, const std::string& name) {
 // 0x7100569920
 std::string MakeSwitchName(const std::string& map, const std::string& name) {
     std::string upper(map);
-    for (char& c : upper) {
-        c = static_cast<char>(toupper(c));
-    }
+    std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
     return "GSW_" + upper + "_$$" + name;
 }
 
@@ -200,9 +205,8 @@ void SetFlag(const ObjectKey* key, bool value) {
         }
         return;
     }
-    pouch::Switch* sw = pouch::g_Switch;
-    std::string name = MakeFlagName(std::string(key->mapId), std::string(key->disposId));
-    sw->setGswf(name.c_str(), value);
+    pouch::g_Switch->setGswf(
+        MakeFlagName(std::string(key->mapId), std::string(key->disposId)).c_str(), value);
 }
 
 // 0x7100569f00
@@ -217,9 +221,8 @@ bool GetFlag(const ObjectKey* key) {
         }
         return false;
     }
-    pouch::Switch* sw = pouch::g_Switch;
-    std::string name = MakeFlagName(std::string(key->mapId), std::string(key->disposId));
-    return sw->getGswf(name.c_str());
+    return pouch::g_Switch->getGswf(
+        MakeFlagName(std::string(key->mapId), std::string(key->disposId)).c_str());
 }
 
 // A flag group also takes a switch: the flag is set when the value is not zero.
@@ -244,13 +247,16 @@ void SetSwitch(const ObjectKey* key, s32 value) {
         }
         return;
     }
-    pouch::Switch* sw = pouch::g_Switch;
-    std::string name = MakeSwitchName(std::string(key->mapId), std::string(key->disposId));
-    sw->setGsw(name.c_str(), value);
+    pouch::g_Switch->setGsw(
+        MakeSwitchName(std::string(key->mapId), std::string(key->disposId)).c_str(), value);
 }
 
 // 0x710056a500
 s32 GetSwitch(const ObjectKey* key) {
+    std::string unused;
+    unused.append(key->mapId);
+    unused.append("_");
+    unused.append(key->disposId);
     const char* group = key->flagGroupId;
     if (group != nullptr) {
         if (strncmp(group, "GSW", 3) == 0) {
@@ -263,9 +269,8 @@ s32 GetSwitch(const ObjectKey* key) {
         // draft).
         return 0;
     }
-    pouch::Switch* sw = pouch::g_Switch;
-    std::string name = MakeSwitchName(std::string(key->mapId), std::string(key->disposId));
-    return sw->getGsw(name.c_str());
+    return pouch::g_Switch->getGsw(
+        MakeSwitchName(std::string(key->mapId), std::string(key->disposId)).c_str());
 }
 
 }  // namespace mobj

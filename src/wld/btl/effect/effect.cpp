@@ -3,6 +3,8 @@
 
 #include "wld/btl/effect.h"
 
+#include <cmath>
+#include <cstddef>
 #include <cstring>
 
 #include "eft/effect.h"
@@ -13,12 +15,21 @@
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/models/effect_model_obj.h"
+#include "math/angle.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "pouch/pouch.h"
 #include "wld/base/model.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/camera.h"
 #include "wld/btl/item/item.h"
 #include "wld/btl/mobj/mobj.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 #include "wld/btl/unit/model.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/chr/chr.h"
 
 namespace eft {
 // Sets the draw view flags of every emitter of `effect` (0x710022b070; not decompiled yet).
@@ -46,12 +57,6 @@ util::HandleBase HandleOf(HandlePtr* object) {
     util::HandleBase handle;
     handle.set(object);
     return handle;
-}
-
-// A copy of math::Vec3's zero, made once (the empty locator getters return it).
-const math::Vec3& Zero() {
-    static const math::Vec3 s_Zero = math::Vec3::Zero();
-    return s_Zero;
 }
 
 }  // namespace
@@ -159,23 +164,485 @@ void Effect::kill() {
     }
 }
 
+static_assert(offsetof(Effect, m_FollowHidden) == 0x7e2, "m_FollowHidden offset");
+static_assert(offsetof(Effect, m_Hidden) == 0xc02, "m_Hidden offset");
+static_assert(offsetof(Effect, m_FollowMtx) == 0xc20, "m_FollowMtx offset");
+static_assert(offsetof(Effect, m_UseFollowMtx) == 0xc60, "m_UseFollowMtx offset");
+static_assert(offsetof(Effect, m_FollowEffectLocator) == 0xc90, "m_FollowEffectLocator offset");
+static_assert(offsetof(Effect, m_FollowUnitDisable) == 0xcc4, "m_FollowUnitDisable offset");
+static_assert(offsetof(Effect, m_FollowOther0Locator) == 0xd18, "m_FollowOther0Locator offset");
+static_assert(offsetof(Effect, m_FollowOther1Locator) == 0xd48, "m_FollowOther1Locator offset");
+static_assert(offsetof(Effect, m_FollowRotate) == 0xdf0, "m_FollowRotate offset");
+
+namespace {
+
+inline bool __attribute__((always_inline)) IsLocatorVisible(const gfx::lct::Locator* locator) {
+    if (!locator->m_IsVisible) {
+        return false;
+    }
+    const nn::g3d::ModelObj* g3dModel =
+        static_cast<const nn::g3d::ModelObj*>(locator->m_Manager->m_Model->getG3dModel());
+    if (!g3dModel->IsBoneVisible(locator->m_BoneIndex)) {
+        return false;
+    }
+    return locator->m_HidesByScale;
+}
+
+// FAKE: __attribute__((always_inline, flatten)) makes Clang mark only the
+// locator call sites' math::Mtx43::Identity() calls alwaysinline across LTO,
+// matching main's 3-inlined (locator) vs 2-outlined (model) split.
+__attribute__((always_inline, flatten)) inline const math::Mtx43& IdentityFlat() {
+    return math::Mtx43::Identity();
+}
+
+template <bool InlineIdentity>
+inline math::Mtx43 __attribute__((always_inline)) CalcFollowMatrix(const Effect* self,
+                                                                   math::Mtx43 world) {
+    math::Mtx43 trans = InlineIdentity ? IdentityFlat() : math::Mtx43::Identity();
+    trans.SetTranslate(self->m_FollowPos);
+    math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(self->m_FollowScaleRate.get_x(),
+                                                          self->m_FollowScaleRate.get_y(),
+                                                          self->m_FollowScaleRate.get_z()));
+    math::Mtx43 rot = math::Mtx43::MakeRotation(
+        math::Vec3(self->m_FollowRotate.get_x() * (math::PI / 180.0f),
+                   self->m_FollowRotate.get_y() * (math::PI / 180.0f),
+                   self->m_FollowRotate.get_z() * (math::PI / 180.0f)));
+    return scale * rot * trans * world;
+}
+
+inline void __attribute__((always_inline)) SetMtx43(math::Mtx43& dst, math::Mtx43 src) {
+    dst = src;
+}
+
+inline void __attribute__((always_inline)) CalcAnimOnce(gfx::models::DefaultObj* obj) {
+    if (!obj->m_SkipsAnim) {
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
+    }
+}
+
+inline math::Mtx43 __attribute__((always_inline)) LocatorWorldMtx(const gfx::lct::Locator* locator) {
+    return math::Mtx43(locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex]._m);
+}
+
+inline math::Vec3 LocatorWorldPos(const gfx::lct::Locator* locator) {
+    return math::Vec3(reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
+}
+
+inline void __attribute__((always_inline)) SetVec3(math::Vec3& dst, math::Vec3 src) {
+    dst = src;
+}
+
+inline f32 __attribute__((always_inline)) WrapDeg360(f32 deg) {
+    return 0.0f + std::fmod(std::fmod(deg, 360.0f) + 360.0f, 360.0f);
+}
+
+inline bool IsTargetNotHidden(const Effect* target) {
+    bool isBehind = target->m_IsBehind;
+    bool hidden = target->m_Hidden;
+    return !isBehind && !hidden;
+}
+
+inline bool IsTargetFollowVisible(const Effect* target) {
+    bool visible = target->m_Visible;
+    bool followHidden = target->m_FollowHidden;
+    return visible && !followHidden;
+}
+
+}  // namespace
+
 // 0x71007a9f7c
 void Effect::update() {
-    // TODO: 0x71007a9f7c-0x71007abab4 (6968 bytes, not written): the frame of the effect. It
-    // places the effect on what it follows (the effect, the unit, the part's locator, the item
-    // or the map object, with m_FollowPos and m_FollowScaleRate, by position only or with the
-    // scale and rotation), runs the move of the btl::effect move natives (m_MoveMode), works out
-    // m_IsBehind's partner flag at 0x7e2 from the camera, and hands the position (display units),
-    // rotation, scale and visibility to the eft effect's emitters (eft::Srt::setTransform).
+    if (m_IsEnd) {
+        return;
+    }
+
+    bool hiddenByFollow = false;
+
+    if (m_FollowEffectOn) {
+        Effect* target = static_cast<Effect*>(m_FollowEffect.get());
+        if (target != nullptr) {
+            if (m_FollowEffectIgnoreVisible) {
+                if (m_FollowEffectLocator == nullptr) {
+                    goto fe_target_copy;
+                }
+                if (m_FollowEffectPosOnly) {
+                    goto fe_loc_pos;
+                }
+                goto fe_loc_mtx;
+            } else {
+                bool notHidden = IsTargetNotHidden(target);
+                bool targetVisible = IsTargetFollowVisible(target);
+                if (notHidden && targetVisible) {
+                    if (m_FollowEffectLocator == nullptr) {
+                        goto fe_target_copy;
+                    }
+                    if (IsLocatorVisible(m_FollowEffectLocator)) {
+                        if (m_FollowEffectPosOnly) {
+                            goto fe_loc_pos;
+                        }
+                        goto fe_loc_mtx;
+                    }
+                }
+                hiddenByFollow = true;
+                goto after_follow_effect;
+            }
+        fe_loc_pos:
+            SetVec3(m_Position, LocatorWorldPos(m_FollowEffectLocator));
+            m_UseFollowMtx = false;
+            hiddenByFollow = false;
+            goto after_follow_effect;
+        fe_loc_mtx:
+            m_FollowMtx = CalcFollowMatrix<true>(this, LocatorWorldMtx(m_FollowEffectLocator));
+            m_UseFollowMtx = true;
+            hiddenByFollow = false;
+            goto after_follow_effect;
+        fe_target_copy:
+            if (m_FollowEffectPosOnly) {
+                SetVec3(m_Position, target->m_Position);
+            } else {
+                math::Vec3 pos = target->m_Position;
+                math::Vec3 off = target->m_OffsetPosition;
+                math::Vec3 rot = target->m_Rotate;
+                math::Vec3 scale = target->m_Scale;
+                SetVec3(m_Position, pos);
+                SetVec3(m_OffsetPosition, off);
+                SetVec3(m_Rotate, rot);
+                SetVec3(m_Scale, scale);
+            }
+            m_UseFollowMtx = false;
+            hiddenByFollow = false;
+        }
+    }
+after_follow_effect:
+
+    if (m_Follow) {
+        unit::BTLUNIT* unit = static_cast<unit::BTLUNIT*>(m_FollowUnit.get());
+        if (unit != nullptr && !m_FollowUnitDisable) {
+            bool hidden = hiddenByFollow;
+            if (!m_FollowUnitArg2 && (unit->m_Attribute & unit::UNITATTR_DispOff)) {
+                hidden = true;
+            }
+            if (hidden) {
+                hiddenByFollow = true;
+            } else {
+                math::Vec3 unitPos;
+                unitPos = unit->m_Position;
+                math::Vec3 pos = m_FollowPos + unitPos * ui::g_DispScale;
+                if (!m_FollowScale) {
+                    math::Vec3 scale(vmulq_f32(unit->m_Scale._v, m_FollowScaleRate._v));
+                    math::Vec3 unitRot = unit->m_Rotate;
+                    f32 rx = WrapDeg360(unitRot.get_x() + m_FollowRotate.get_x());
+                    f32 dirY = unit->m_FaceDirection < 0  ? 90.0f
+                             : unit->m_FaceDirection == 0 ? 360.0f
+                                                          : 270.0f;
+                    f32 ry = WrapDeg360(m_FollowRotate.get_y() + dirY);
+                    f32 rz = WrapDeg360(unitRot.get_z() + m_FollowRotate.get_z());
+                    SetVec3(m_Rotate, math::Vec3(rx, ry, rz));
+                    m_Scale = scale;
+                }
+                hiddenByFollow = false;
+                m_UseFollowMtx = false;
+                SetVec3(m_Position, pos);
+            }
+        }
+    }
+
+    if (m_FollowPartsOn) {
+        unit::UNITPARTS* parts = static_cast<unit::UNITPARTS*>(m_FollowParts.get());
+        if (parts != nullptr) {
+            unit::BTLUNIT* unit = parts->m_Unit;
+            if (m_FollowPartsArg3
+                    ? hiddenByFollow
+                    : ((parts->m_Attribute & unit::PARTSATTR_DispOff) ||
+                       ((unit->m_Attribute & unit::UNITATTR_DispOff) || hiddenByFollow))) {
+                hiddenByFollow = true;
+            } else if (m_FollowPartsLocator != nullptr) {
+                if (!m_FollowPartsArg3 && !IsLocatorVisible(m_FollowPartsLocator)) {
+                    hiddenByFollow = true;
+                } else {
+                    if (m_FollowPartsArg4) {
+                        CalcAnimOnce(parts->m_Model->m_ModelLoads.m_Model->getObj());
+                    }
+                    if (m_FollowPartsPosOnly) {
+                        SetVec3(m_Position, LocatorWorldPos(m_FollowPartsLocator) + m_FollowPos);
+                        hiddenByFollow = false;
+                        m_UseFollowMtx = false;
+                    } else {
+                        m_FollowMtx =
+                            CalcFollowMatrix<true>(this, LocatorWorldMtx(m_FollowPartsLocator));
+                        hiddenByFollow = false;
+                        m_UseFollowMtx = true;
+                    }
+                }
+            } else if (m_FollowPartsPosOnly) {
+                f32 x;
+                f32 y;
+                f32 z;
+                if (parts->m_Attribute & unit::PARTSATTR_Independence) {
+                    x = parts->m_Position.get_x();
+                    y = parts->m_Position.get_y();
+                    z = parts->m_Position.get_z();
+                } else {
+                    x = unit->m_Position.get_x() +
+                        parts->m_OffsetPos.get_x() * unit->m_FaceDirection;
+                    y = unit->m_Position.get_y() + parts->m_OffsetPos.get_y();
+                    z = unit->m_Position.get_z() + parts->m_OffsetPos.get_z();
+                }
+                SetVec3(m_Position, math::Vec3(x, y, z));
+                hiddenByFollow = false;
+                m_UseFollowMtx = false;
+            } else {
+                if (parts->m_Model.get()->m_ModelLoads.m_Model.get() != nullptr) {
+                    gfx::Srt& srt = parts->m_Model->m_ModelLoads.m_Model->m_Srt;
+                    srt.update();
+                    m_FollowMtx = CalcFollowMatrix<false>(
+                        this,
+                        math::Mtx43(parts->m_Model->m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m));
+                    hiddenByFollow = false;
+                    m_UseFollowMtx = true;
+                } else {
+                    hiddenByFollow = false;
+                }
+            }
+        }
+    }
+
+    if (m_FollowOther0On) {
+        ui::UIModel* uiModel =
+            ui::DynamicCast<ui::UIModel>(static_cast<ui::UIBase*>(m_FollowOther0.get()));
+        if (uiModel != nullptr) {
+            bool hidden = hiddenByFollow;
+            if (!m_FollowOther0IgnoreVisible && !uiModel->isShow()) {
+                hidden = true;
+            }
+            if (hidden) {
+                hiddenByFollow = true;
+            } else if (m_FollowOther0Locator != nullptr) {
+                if (!m_FollowOther0IgnoreVisible && !IsLocatorVisible(m_FollowOther0Locator)) {
+                    hiddenByFollow = true;
+                } else {
+                    if (m_FollowOther0CalcAnim) {
+                        if (!uiModel->getModel()->getObj()->m_SkipsAnim) {
+                            gfx::models::DefaultObj* obj = uiModel->getModel()->getObj();
+                            obj->calcAnim();
+                            obj->m_SkipsAnim = true;
+                        }
+                    }
+                    if (m_FollowOther0PosOnly) {
+                        SetVec3(m_Position, LocatorWorldPos(m_FollowOther0Locator));
+                        hiddenByFollow = false;
+                        m_UseFollowMtx = false;
+                    } else {
+                        m_FollowMtx =
+                            CalcFollowMatrix<true>(this, LocatorWorldMtx(m_FollowOther0Locator));
+                        hiddenByFollow = false;
+                        m_UseFollowMtx = true;
+                    }
+                }
+            } else if (m_FollowOther0PosOnly) {
+                SetVec3(m_Position, uiModel->m_Position);
+                hiddenByFollow = false;
+                m_UseFollowMtx = false;
+            } else {
+                if (uiModel->getModel() != nullptr) {
+                    gfx::Srt& srt = uiModel->getModel()->m_Srt;
+                    srt.update();
+                    m_FollowMtx = CalcFollowMatrix<false>(
+                        this, math::Mtx43(uiModel->getModel()->m_Srt.m_WorldMatrix._m));
+                    hiddenByFollow = false;
+                    m_UseFollowMtx = true;
+                } else {
+                    hiddenByFollow = false;
+                }
+            }
+        }
+    }
+
+    if (m_FollowOther1On) {
+        chr::Chr* chr = static_cast<chr::Chr*>(m_FollowOther1.get());
+        if (chr != nullptr) {
+            bool hidden = hiddenByFollow;
+            if (!m_FollowOther1IgnoreVisible && !chr->isVisible()) {
+                hidden = true;
+            }
+            if (hidden) {
+                hiddenByFollow = true;
+            } else {
+                if (m_FollowOther1Locator != nullptr) {
+                    if (m_FollowOther1PosOnly) {
+                        SetVec3(m_Position, LocatorWorldPos(m_FollowOther1Locator));
+                        hiddenByFollow = false;
+                        m_UseFollowMtx = false;
+                    } else {
+                        SetMtx43(m_FollowMtx, LocatorWorldMtx(m_FollowOther1Locator));
+                        hiddenByFollow = false;
+                        m_UseFollowMtx = true;
+                    }
+                } else if (m_FollowOther1PosOnly) {
+                    SetVec3(m_Position, chr->m_Position);
+                    hiddenByFollow = false;
+                    m_UseFollowMtx = false;
+                } else {
+                    wld::base::Model* model = chr->m_ModelLoads.m_Model.get();
+                    if (model != nullptr) {
+                        SetMtx43(m_FollowMtx, math::Mtx43(model->m_Srt.m_WorldMatrix._m));
+                        hiddenByFollow = false;
+                        m_UseFollowMtx = true;
+                    } else {
+                        hiddenByFollow = false;
+                    }
+                }
+            }
+        }
+    }
+
+    if (m_FollowItemOn) {
+        item::Item* item = static_cast<item::Item*>(m_FollowItem.get());
+        if (item != nullptr) {
+            if (!m_FollowItemLocatorName.empty() || m_FollowItemLocatorName != "") {
+                m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+                wld::base::Model* model = item->m_ModelLoads.m_Model.operator->();
+                if (model->hasCurrentObj()) {
+                    gfx::models::DefaultObj* obj = model->getCurrentObj();
+                    if (obj != nullptr) {
+                        m_FollowItemLocator = obj->m_Locators->find(m_FollowItemLocatorName.c_str());
+                        gfx::models::DefaultObj* cur = item->m_ModelLoads.m_Model->getObj();
+                        cur->calcAnim();
+                        cur->m_SkipsAnim = true;
+                        m_FollowItemLocatorName = "";
+                    }
+                }
+            } else {
+                if (m_FollowItemLocator != nullptr) {
+                    if (m_FollowItemScale) {
+                        SetVec3(m_Position, LocatorWorldPos(m_FollowItemLocator));
+                        m_UseFollowMtx = false;
+                    } else {
+                        SetMtx43(m_FollowMtx, LocatorWorldMtx(m_FollowItemLocator));
+                        m_UseFollowMtx = true;
+                    }
+                } else if (m_FollowItemScale) {
+                    SetVec3(m_Position, item->m_Position);
+                    m_UseFollowMtx = false;
+                } else {
+                    wld::base::Model* model = item->m_ModelLoads.m_Model.get();
+                    if (model != nullptr) {
+                        SetMtx43(m_FollowMtx, math::Mtx43(model->m_Srt.m_WorldMatrix._m));
+                        m_UseFollowMtx = true;
+                    }
+                }
+                if (!m_FollowItemPosOnly) {
+                    hiddenByFollow |= !item->isVisible();
+                }
+            }
+        }
+    }
+
+    if (m_FollowMobjOn) {
+        mobj::Mobj* mobj = static_cast<mobj::Mobj*>(m_FollowMobj.get());
+        if (mobj != nullptr) {
+            if (!m_FollowMobjLocatorName.empty() || m_FollowMobjLocatorName != "") {
+                m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+                wld::base::Model* model = mobj->m_ModelLoads.m_Model.operator->();
+                if (model->hasCurrentObj()) {
+                    gfx::models::DefaultObj* obj = model->getCurrentObj();
+                    if (obj != nullptr) {
+                        m_FollowMobjLocator = obj->m_Locators->find(m_FollowMobjLocatorName.c_str());
+                        gfx::models::DefaultObj* cur = mobj->m_ModelLoads.m_Model->getObj();
+                        cur->calcAnim();
+                        cur->m_SkipsAnim = true;
+                        m_FollowMobjLocatorName = "";
+                    }
+                }
+            } else {
+                if (m_FollowMobjLocator != nullptr) {
+                    if (m_FollowMobjScale) {
+                        SetVec3(m_Position, LocatorWorldPos(m_FollowMobjLocator) + m_FollowPos);
+                        m_UseFollowMtx = false;
+                    } else {
+                        SetMtx43(m_FollowMtx, LocatorWorldMtx(m_FollowMobjLocator));
+                        m_UseFollowMtx = true;
+                    }
+                } else if (m_FollowMobjScale) {
+                    SetVec3(m_Position, mobj->m_Position);
+                    m_UseFollowMtx = false;
+                } else {
+                    wld::base::Model* model = mobj->m_ModelLoads.m_Model.get();
+                    if (model != nullptr) {
+                        SetMtx43(m_FollowMtx, math::Mtx43(model->m_Srt.m_WorldMatrix._m));
+                        m_UseFollowMtx = true;
+                    }
+                }
+                if (!m_FollowMobjPosOnly) {
+                    hiddenByFollow = !mobj->isVisible() || hiddenByFollow;
+                }
+            }
+        }
+    }
+
+    m_FollowHidden = hiddenByFollow;
+    if (!m_Handle.isValid()) {
+        return;
+    }
+
+    eft::Effect* effect = m_Handle.m_Effect;
+    bool vis = m_Visible;
+    bool notBehind = !m_IsBehind;
+    bool visA = vis && !hiddenByFollow;
+    bool visible = visA && notBehind;
+    if (m_UseFollowMtx) {
+        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+            eft::Emitter* emitter = effect->getEmitter(i);
+            if (emitter != nullptr) {
+                emitter->setWorldMatrix(m_FollowMtx);
+            }
+        }
+    } else {
+        math::Vec3 rot = m_Rotate;
+        if (m_Hold) {
+            rot.set_y(360.0f - static_cast<BattleWork*>(m_Owner)->m_Camera->m_ViewAngle);
+        }
+        math::Vec3 pos = m_Position + m_OffsetPosition;
+        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+            eft::Emitter* emitter = effect->getEmitter(i);
+            if (emitter != nullptr) {
+                emitter->m_Translate->set(pos);
+            }
+        }
+        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+            eft::Emitter* emitter = effect->getEmitter(i);
+            if (emitter != nullptr) {
+                emitter->m_Scale->set(m_Scale);
+            }
+        }
+        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+            eft::Emitter* emitter = effect->getEmitter(i);
+            if (emitter != nullptr) {
+                emitter->m_Rotate->set(rot);
+            }
+        }
+    }
+
+    updateBehind();
+    if (visible != effect->isShown()) {
+        if (m_Handle.isValid()) {
+            s32 count = m_Handle.m_Effect->m_EmitterCount;
+            for (s32 i = 0; i < count; i++) {
+                eft::Emitter* emitter = m_Handle.m_Effect->getEmitter(i);
+                if (emitter != nullptr) {
+                    emitter->setVisible(visible);
+                }
+            }
+        }
+        effect->m_IsVisible = visible;
+    }
 }
 
 // 0x71007abab4
 void Effect::destroy() {
     Manager* manager = m_Manager;
-    // FIXME: main compares the manager with the effect before unlinking it.
-    if (static_cast<void*>(manager) != static_cast<void*>(this)) {
-        manager->m_List.erase(manager->m_List.iterator_to(*this));
-    }
+    manager->m_List.erase(manager->m_List.iterator_to(*this));
     this->~Effect();
     manager->m_Alloc.Free(this);
 }
@@ -185,11 +652,8 @@ bool Effect::isReady() {
     return true;
 }
 
-eft::ModelEmitter* Effect::getModelEmitter() const {
-    if (!m_Handle.isValid()) {
-        return nullptr;
-    }
-    eft::Effect* effect = m_Handle.m_Effect;
+// Returns the first ModelEmitter in `effect`, or null when none exists.
+static eft::ModelEmitter* FindModelEmitter(eft::Effect* effect) {
     for (s32 i = 0; i < effect->m_EmitterCount; i++) {
         eft::Emitter* emitter = effect->getEmitter(i);
         if (emitter == nullptr) {
@@ -201,6 +665,13 @@ eft::ModelEmitter* Effect::getModelEmitter() const {
         }
     }
     return nullptr;
+}
+
+eft::ModelEmitter* Effect::getModelEmitter() const {
+    if (!m_Handle.isValid()) {
+        return nullptr;
+    }
+    return FindModelEmitter(m_Handle.m_Effect);
 }
 
 // 0x71007abb44
@@ -216,15 +687,21 @@ void Effect::setDefaultRotateOrder() {
     eft::Effect* effect = m_Handle.m_Effect;
     for (u32 i = 0; i < (u32)effect->m_EmitterCount; i++) {
         eft::Emitter* emitter = effect->getEmitter(i);
-        if (emitter != nullptr && emitter->m_Rotate->m_AxisOrder != 3) {
-            emitter->m_Rotate->m_AxisOrder = 3;
-            *emitter->m_Rotate->m_OwnerDirty = true;
+        if (emitter != nullptr) {
+            auto* rotate = emitter->m_Rotate;
+            if (rotate->m_AxisOrder != 3) {
+                rotate->m_AxisOrder = 3;
+                *rotate->m_OwnerDirty = true;
+            }
         }
     }
-    eft::ModelEmitter* model = getModelEmitter();
-    if (model != nullptr && model->m_Rotate->m_AxisOrder != 3) {
-        model->m_Rotate->m_AxisOrder = 3;
-        *model->m_Rotate->m_OwnerDirty = true;
+    eft::ModelEmitter* model = FindModelEmitter(m_Handle.m_Effect);
+    if (model != nullptr) {
+        auto* rotate = model->m_Rotate;
+        if (rotate->m_AxisOrder != 3) {
+            rotate->m_AxisOrder = 3;
+            *rotate->m_OwnerDirty = true;
+        }
     }
 }
 
@@ -237,12 +714,15 @@ void Effect::setDisplayTypeLayer() {
     eft::Effect* effect = m_Handle.m_Effect;
     for (u32 i = 0; i < (u32)effect->m_EmitterCount; i++) {
         eft::Emitter* emitter = effect->getEmitter(i);
-        if (emitter != nullptr && emitter->m_Rotate->m_AxisOrder != 3) {
-            emitter->m_Rotate->m_AxisOrder = 3;
-            *emitter->m_Rotate->m_OwnerDirty = true;
+        if (emitter != nullptr) {
+            auto* rotate = emitter->m_Rotate;
+            if (rotate->m_AxisOrder != 3) {
+                rotate->m_AxisOrder = 3;
+                *rotate->m_OwnerDirty = true;
+            }
         }
     }
-    eft::ModelEmitter* model = getModelEmitter();
+    eft::ModelEmitter* model = FindModelEmitter(m_Handle.m_Effect);
     if (model != nullptr) {
         model->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
     }
@@ -391,7 +871,7 @@ void Effect::setFollowItem(item::Item* item, const char* locator, bool scale, bo
         return;
     }
     m_FollowItem = HandleOf(item);
-    gfx::models::DefaultObj* obj = item->m_ModelLoads.m_Model.get()->getCurrentObj();
+    gfx::models::DefaultObj* obj = item->m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         // Looked up by name once the model is there.
         m_FollowItemLocatorName.assign(locator);
@@ -409,7 +889,7 @@ void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool scale, bo
         return;
     }
     m_FollowMobj = HandleOf(mobj);
-    gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model.get()->getCurrentObj();
+    gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         m_FollowMobjLocatorName.assign(locator);
     } else {
@@ -513,12 +993,12 @@ bool Effect::isBoneVisible(const char* name) {
 
 // 0x71007acbc0
 math::Vec3 Effect::getLocatorWorldPos(const char* name) {
-    return Zero();
+    return math::Vec3::Zero();
 }
 
 // 0x71007acc44
 math::Vec3 Effect::getLocatorWorldRotate(const char* name) {
-    return Zero();
+    return math::Vec3::Zero();
 }
 
 // 0x71007accc8
@@ -529,7 +1009,7 @@ void Effect::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {}
 
 // 0x71007accd0
 math::Vec3 Effect::getLocatorScale(const char* name) {
-    return Zero();
+    return math::Vec3::Zero();
 }
 
 // 0x71007acd54
@@ -540,7 +1020,7 @@ void Effect::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {}
 
 // 0x71007acd5c
 math::Vec3 Effect::getLocatorTranslate(const char* name) {
-    return Zero();
+    return math::Vec3::Zero();
 }
 
 // 0x71007acde0

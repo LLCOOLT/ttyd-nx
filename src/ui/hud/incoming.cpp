@@ -2,6 +2,7 @@
 
 #include "ui/hud/items.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "gfx/anim/anim_set.h"
@@ -10,11 +11,16 @@
 #include "pouch/pouch.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "sys/system.h"
+#include "sys/time.h"
+#include "ui/hud/hud.h"
+#include "ui/manager.h"
 #include "ui/ui.h"
 #include "wld/fld/data/ui_mail_data.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
+#include "wld/fld/state_exit_field.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "gfx/shapes/text_pane.h"
@@ -161,13 +167,13 @@ void Incoming::update() {
                 math::Vec2 size;
                 if (mail->subject != nullptr) {
                     msg::CalcTextSize(&size, writer, mail->subject);
-                    m_TextWidth += size.x < 0.0f ? -size.x : size.x;
+                    m_TextWidth += std::fabs(size.x);
                 }
                 if (mail->title != nullptr) {
                     msg::CalcTextSize(&size, writer, "Info_NewMail_SenderTitle");
-                    m_TextWidth += size.x < 0.0f ? -size.x : size.x;
+                    m_TextWidth += std::fabs(size.x);
                     msg::CalcTextSize(&size, writer, mail->title);
-                    m_TextWidth += size.x < 0.0f ? -size.x : size.x;
+                    m_TextWidth += std::fabs(size.x);
                 }
             }
         }
@@ -213,9 +219,7 @@ void Incoming::update() {
         if (m_DemoMode == 1) {
             break;
         }
-        // TODO: the frame time is the field's delta (the f32 at 0x68 of the object behind GOT
-        // 0x7100f0bea0) times 1000 / 60.
-        s32 elapsed = 1;
+        s32 elapsed = static_cast<s32>(sys::time::g_TimeManager->m_Timers[1].m_Rate * (1000.0f / 60.0f));
         s32 time = m_Items.front().m_Time - elapsed;
         m_Items.front().m_Time = time > 0 ? time : 0;
         if (m_ScrollState == 0) {
@@ -278,30 +282,40 @@ void Incoming::update() {
 // 0x71009b2a6c
 bool Incoming::isBlocked() {
     if (m_DemoMode == 1) {
-        return true;
+        return false;
     }
     if (pouch::g_PouchData->side != 0) {
         return true;
     }
-    // TODO: main also waits while bit 4 of the word at 0x710252081c is set and clear in the one
-    // at 0x7102520818 (the system flags).
+    if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
+        return true;
+    }
     if (m_DemoMode == 2) {
         return false;
     }
-    // TODO: the field's state (the s32 at 0x48 of the object at 0x20 of wld::fld::g_Manager's
-    // 0x10) must be 4.
+    if (wld::fld::g_Manager->m_StateManager->m_Current->m_Id != wld::fld::STATE_FIELD_MAIN) {
+        return true;
+    }
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager != nullptr
                                           ? wld::fld::g_Manager->m_PlayerManager->find("mario")
                                           : nullptr;
     if (mario != nullptr) {
         wld::fld::player::StopWait* stop = mario->m_StopWait;
-        if (stop->stopped && (!stop->restarting || stop->request)) {
+        bool ok = stop->stopped && stop->restarting;
+        if (!ok || stop->request) {
             return true;
         }
     }
-    // TODO: main then waits while the player of the other player manager (0x7102578e60) has its
-    // byte at 0xf29 set, while bit 10 of the word at 0x7102604760 is set, and while the status
-    // bar (g_Manager->m_Status) has its s32 at 0x330 set.
+    if (wld::fld::player::g_Manager != nullptr && wld::fld::player::g_Manager->find("mario") != nullptr &&
+        wld::fld::player::g_Manager->find("mario")->m_MinigameMode) {
+        return true;
+    }
+    if (g_StatusWork.flags & STATUS_COIN_HOLD) {
+        return true;
+    }
+    if (g_Manager->m_Status != nullptr && g_Manager->m_Status->m_TokenState != 0) {
+        return true;
+    }
     return false;
 }
 

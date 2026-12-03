@@ -11,13 +11,17 @@
 namespace gfx {
 
 // Copies `name` (or "<noname>") into `dest`, cut to its size.
-static void CopyName(char* dest, size_t size, const char* name) {
+static inline __attribute__((always_inline)) void CopyName(char* dest, size_t size, const char* name) {
     const char* src = name ? name : "<noname>";
     size_t i = 0;
+#pragma clang loop unroll(full)
     for (; i < size - 1 && src[i] != '\0'; i++) {
         dest[i] = src[i];
     }
     dest[i] = '\0';
+    while (src[i] != '\0') {
+        i++;
+    }
 }
 
 // 0x7100248ed0

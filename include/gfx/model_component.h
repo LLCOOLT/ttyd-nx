@@ -35,13 +35,14 @@ public:
     virtual ~ModelComponent() {}
     // Per-frame update of the model's materials (slot 2, no arguments).
     virtual void calc() {}
-    // DefaultObj::drawElement calls slots 3 and 4 around the draw of shape `shapeIndex` with
-    // `type`, passing the shader variant it chose for the shape (0 for the material's default;
-    // provisional name).
+    // DefaultObj::drawElement calls slots 3 and 4 around the draw of shape `shapeIndex`, passing
+    // the shader type it resolved for the shape (DefaultObj::resolveShaderType; 0 for the
+    // material's default) and the CollectType of the pass being drawn (its `type`, in the
+    // ModelShaderType slot of the signature; AuroraFilmComponent tests it against 9).
     // Before the draw (slot 3): binds the component's states and shader parameters.
-    virtual void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
+    virtual void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
     // After the draw (slot 4).
-    virtual void endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
+    virtual void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 };
 
 // Components without members of their own: the destructors are empty.
@@ -196,55 +197,66 @@ public:
 
     ~PeraShadowComponent() override;  // 0x71009ed9e0
     void calc() override;             // 0x71009eda0c
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x71009ede00
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;  // 0x71009ede00
 
-    // Binds the component to `model` (inlined into DefaultObj::getComponent). FIXME: what else
-    // the inlined set-up writes is not traced.
+    // Binds the component to `model` (inlined into DefaultObj::getComponent; the member
+    // initializers are the inlined constructor's stores).
     void attach(models::DefaultObj* model) { m_Model = model; }
 
     // PeraObjShadow's light direction, turned about Y toward `reference` so that the two are at
     // most `maxAngle` degrees apart (0x71009eda10; name invented).
     nn::util::Vector3fType clampLightDirection(f32 maxAngle, const nn::util::Vector3fType& direction,
                                                const nn::util::Vector3fType& reference) const;
-    // The view and projection of the model's shadow along `lightDir`, fitted to the box of the
-    // shapes that cast it; false when none does (0x71009ede04; name invented, written in part).
+    // The view and projection of the model's shadow along `lightDir`, fitted to the light-space box
+    // of the shapes that cast it (`lightRotation` is PeraObjShadow::calc's light frame, a pure
+    // rotation: world p goes to (p.x, p.y, p.lightDir)). The near plane is `offset` before the box,
+    // the far plane `depth` past it. *outHasShapes is cleared when no shape casts. Returns whether a
+    // skinned (non-rigid) shape contributed (0x71009ede04; name invented).
     bool calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, bool* outHasShapes,
                         nn::util::MatrixRowMajor4x3fType* outView, nn::util::MatrixRowMajor4x4fType* outProj,
-                        const nn::util::MatrixRowMajor4x4fType& viewProj, const nn::util::Vector3fType& lightDir);
+                        const nn::util::MatrixRowMajor4x4fType& lightRotation, const nn::util::Vector3fType& lightDir);
     // The same, fitted to the box between `corner0` and `corner1` (0x71009eeaf0; name invented,
     // written in part).
     bool calcShadowMtxsFromBounds(f32 offset, f32 depth, nn::util::MatrixRowMajor4x3fType* outView,
                                   nn::util::MatrixRowMajor4x4fType* outProj,
                                   const nn::util::Vector3fType& corner0, const nn::util::Vector3fType& corner1,
-                                  const nn::util::MatrixRowMajor4x4fType& viewProj,
+                                  const nn::util::MatrixRowMajor4x4fType& lightRotation,
                                   const nn::util::Vector3fType& lightDir);
 
     // The kind of model (m_Disabled).
     s32 kind() const { return static_cast<s32>(m_Disabled); }
 
-    models::DefaultObj* m_Model;  // 0x08
+    models::DefaultObj* m_Model = nullptr;  // 0x08
     u8 pad_10[0x50 - 0x10];
     // The kind of model: 0 from DefaultObj::enablePeraShadow(true) (the battle's paper models), 1 the
     // NPC kind, 2 from chr::EnablePeraShadow. PeraObjShadow::calc takes the kind to pick the shadow's
     // texture size and whether it casts without the limit break mode (the name is from the
     // enablePeraShadow argument it was first found by; see kind()).
-    u32 m_Disabled;     // 0x50
-    bool m_CastShadow;  // 0x54 (chr::SetCastPeraShadowEnable)
+    // The inlined constructor (DefaultObj::enablePeraShadow, chr::EnablePeraShadow) leaves it unset.
+    u32 m_Disabled;            // 0x50
+    bool m_CastShadow = true;  // 0x54 (chr::SetCastPeraShadowEnable)
     u8 pad_55[0x58 - 0x55];
-    // The size and the centre of the last shadow projection (provisional names).
-    f32 m_ShadowWidth;              // 0x58
-    f32 m_ShadowHeight;             // 0x5c
-    nn::util::Float3 m_ShadowCenter;  // 0x60
-    u8 pad_6c[0x70 - 0x6c];
-    s32 m_Channel;      // 0x70 (chr::SetChannelPeraShadow)
-    // The box is fitted as a circle (0.8 of the farthest corner); PeraObjShadow sets it for a
-    // component of m_Disabled 1 (provisional name).
-    bool m_FitsCircle;  // 0x74
+    // The size (2 x the half sizes, in light-space world units) of the last shadow projection, and
+    // the world point its camera looks from: the centre of the near plane (provisional names).
+    f32 m_ShadowWidth = 0.0f;              // 0x58
+    f32 m_ShadowHeight = 0.0f;             // 0x5c
+    nn::util::Float3 m_ShadowCenter = {};  // 0x60
+    u8 pad_6c[0x70 - 0x6c] = {};
+    s32 m_Channel = 0;      // 0x70 (chr::SetChannelPeraShadow; chr::EnablePeraShadow sets 1)
+    // The box is fitted as a square of 0.8 x the farthest light-plane corner distance when every
+    // casting shape is rigid; PeraObjShadow sets it for a component of m_Disabled 1 (provisional
+    // name).
+    bool m_FitsCircle = true;  // 0x74
     // Counted by PeraObjShadow::calc with the casters that have a shadow volume (not traced).
-    bool m_Flag75;      // 0x75: true from chr::EnablePeraShadow
-    bool m_Flag76;      // 0x76: its `castShadow` argument
-    // The box is clipped to the ray of PeraObjShadow's light (provisional name).
-    bool m_ClipsToRay;  // 0x77
+    bool m_Flag75 = false;     // 0x75: true from chr::EnablePeraShadow
+    // With the channel's enableDarknessFade, PeraObjShadow::_drawCore picks the darkness-fade
+    // variant of the receive program for this caster (chr::EnablePeraShadow's argument).
+    bool m_UsesDarknessFade = true;  // 0x76
+    // The far plane is pulled in to where the line along world X at height `rayLength`
+    // (PeraObjShadow's channel thresholdCutY) crosses the box (provisional name).
+    bool m_ClipsToRay = false;  // 0x77
+    // Both inlined constructors allocate 0x80 bytes; nothing is known to use the tail.
+    u8 pad_78[0x80 - 0x78];
 };
 
 // Lights a map's model as it opens: writes the colour, alpha and emission of every shape
@@ -279,7 +291,7 @@ public:
     // ModelObj::getComponent; chr::ForceEnableFollowFade).
     void attach(models::DefaultObj* model);
     // Binds the fade's constants for the draws with variant 0xb or 0xc (0x71003aa404).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model;  // 0x08
     UniformBuffer m_Constants;    // 0x10
@@ -321,7 +333,9 @@ struct AfterReflectionCore {
             // The matrix the image is placed with (ReflectionObj::calc inverts it for the rays).
             nn::util::Float4 m_ImageMatrix[4];  // 0x50
             bool m_IsImageMirrored;  // 0x90: the image's bounds are mirrored in x
-            u8 pad_91[0x130 - 0x91];
+            u8 pad_91[0x9c - 0x91];
+            bool m_Show;             // 0x9c
+            u8 pad_9d[0x130 - 0x9d];
             nn::gfx::DescriptorSlot m_ImageSlot;  // 0x130: the image's texture, invalid while none
             u8 pad_138[0x164 - 0x138];
             // Hides the reflection: off, filtered out by its category, or covered (calc).
@@ -402,7 +416,7 @@ public:
     void calc() override;
     // Binds the constants for the colour's draw: blend type 0 draws with variant 0x18, 1 with
     // 0x19, the others with every variant (0x71009ec93c).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     s32 m_BlendType = 0;                    // 0x10
@@ -423,7 +437,7 @@ public:
     static const u16 KIND = 0x3d;
 
     ~EventFilterComponent() override;  // 0x71009f3aec
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x71009f3b18
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;  // 0x71009f3b18
 
     // Nothing to set up (DefaultObj::getComponent).
     void attach(models::DefaultObj* model) {}
@@ -457,7 +471,7 @@ public:
     static const u32 OPTION_SSR_ADD_IMAGE = 0x4;
     static const u32 OPTION_VIEW_CULLING = 0x8;
 
-    // A shape the map is drawn on (0x78 bytes), from its material's "ReflectionMap" values.
+    // A shape the map is drawn on (0x78 bytes), from the "ReflectionMap" user data of its bone.
     struct Shape {
         s32 m_ShapeIndex;     // 0x00
         s32 m_Type;           // 0x04: TYPE_*
@@ -479,8 +493,8 @@ public:
     ~ReflectionMapComponent() override;  // 0x7100a7de9c
     // Culls the shapes with OPTION_VIEW_CULLING outside the scene camera's view (0x7100a7f1e8).
     void calc() override;
-    // Adds shape `shapeIndex` of `model` with the "ReflectionMap" values of its material
-    // (0x7100a7e10c).
+    // Adds shape `shapeIndex` of `model` with the "ReflectionMap" user data of the shape's bone (only
+    // the TYPE_PLANE "_a0" sampler is looked up in its material) (0x7100a7e10c).
     void addShape(models::DefaultObj* model, s32 shapeIndex);
     // The position of the shape's capture bone (xyz) and the angle between it and its parent
     // bone about y (w) (0x7100a7f2b0).
@@ -504,7 +518,7 @@ public:
     void calc() override;
     // Loads the shader for the filter and the target, and binds the constants to slot 11 of the
     // vertex and pixel stages, for shape m_ShapeIndex (0x71009de670).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Binds the component to shape `shapeIndex` of `model` and creates its shaders from the
     // options of the shape's material (0x71009de750; DefaultObj::_createComponents).
     void initialize(models::DefaultObj* model, s32 shapeIndex);
@@ -541,7 +555,7 @@ public:
     void calc() override;
     // Binds the constants, the states and the shader of m_RenderType for the shape's material,
     // and the "CaptureImage" captures bound to the shape (0x71009dfa24).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Takes the model drawn off screen, one capture binding per shape and the constants
     // (0x71009e059c).
     void initialize(models::DefaultObj* model);

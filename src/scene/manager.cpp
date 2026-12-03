@@ -34,20 +34,24 @@ bool Manager::exec() {
 
     bool hasNextEntry = m_HasNextEntry;
     bool changeRequest = m_ChangeRequest;
-    while (m_ChangeRequest || m_HasNextEntry) {
+    for (;;) {
         const SceneEntry* next;
         if (m_HasNextEntry) {
             next = m_NextEntry;
-        } else if (m_CurrentEntry == nullptr) {
-            next = findEntry("A_Boot", 0);
-        } else {
-            // The scene the current scene's menu pairs with the label.
-            const char* const* menu = m_CurrentEntry->menu;
-            s32 i = 0;
-            while (strcmp(menu[i * 2], m_NextLabel) != 0) {
-                i++;
+        } else if (m_ChangeRequest) {
+            if (m_CurrentEntry == nullptr) {
+                next = findEntry("A_Boot", 0);
+            } else {
+                // The scene the current scene's menu pairs with the label.
+                const char* const* menu = m_CurrentEntry->menu;
+                s32 i = 0;
+                while (strcmp(menu[i * 2], m_NextLabel) != 0) {
+                    i++;
+                }
+                next = findEntry(menu[i * 2 + 1], 0);
             }
-            next = findEntry(menu[i * 2 + 1], 0);
+        } else {
+            break;
         }
         m_PrevEntry = m_CurrentEntry;
         m_CurrentEntry = next;
@@ -57,7 +61,7 @@ bool Manager::exec() {
         m_LabelSet = false;
         m_Scene = next->create(this, next->name);
     }
-    if (changeRequest || hasNextEntry) {
+    if (hasNextEntry || changeRequest) {
         Params* params = m_Params.get();
         for (s32 i = 0; i < Params::RECORD_COUNT; i++) {
             params->m_Records[i].name[0] = '\0';

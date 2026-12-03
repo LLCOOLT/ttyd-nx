@@ -51,6 +51,8 @@ inline void SetPositionKeep(math::Vec3& pos, f32 x, f32 y, f32 z) {
     }
 }
 
+BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry);
+
 }  // namespace unit
 
 namespace data {
@@ -178,7 +180,7 @@ struct StatusChangeInfo {
     // The stagger and the stacking offset BattleStatusChangeInfoSetAnnouce gives each entry.
     s32 m_Stagger;
     s32 m_StackOffset;
-    u8 pad_10[0x18 - 0x10];
+    s32 pad_10[2];
     s32 m_Changed;
     // BTLUNIT::m_StatusChangeSerial when the entry was set: the messages show oldest first.
     s32 m_Serial;
@@ -186,6 +188,7 @@ struct StatusChangeInfo {
 
 class BTLUNIT : public HandlePtr {
 public:
+    BTLUNIT() : HandlePtr(HANDLE_TYPE_WORLD) {}
     virtual ~BTLUNIT();
 
     // The part with id `id`: the first part when `id` is negative or the unit has one part,
@@ -205,7 +208,7 @@ public:
 
     // The body: the first part with PARTSATTR_Body (the first part when there is none). A unit
     // always has a part, and the body's id is in the list.
-    UNITPARTS* getBodyParts() {
+    __attribute__((always_inline)) UNITPARTS* getBodyParts() {
         s32 id = -1;
         UNITPARTS* body = m_Parts;
         do {
@@ -227,7 +230,7 @@ public:
 
     // The body (as getBodyParts), or null when no part has the body's id or the unit has no
     // part.
-    UNITPARTS* findBodyParts() {
+    __attribute__((always_inline)) UNITPARTS* findBodyParts() {
         s32 id = -1;
         for (UNITPARTS* parts = m_Parts; parts != nullptr; parts = parts->m_Next) {
             if (parts->m_Attribute & PARTSATTR_Body) {
@@ -394,6 +397,9 @@ public:
     // Where `parts` is hit: its position plus its hit offsets, scaled by the unit's size and
     // mirrored by its side's facing (0x710071a430).
     math::Vec3 getHitPos(UNITPARTS* parts);
+    // Out-parameter form matching the ABI of 0x710071a430 (until functions.csv updates its
+    // signature); kept noinline so callers do not inline the draft body.
+    void getHitPos(UNITPARTS* parts, math::Vec3* out);
     // Mario's or the partner's HP, FP and limits from the pouch (0x7100719dcc), and back to it
     // (0x710071bb1c).
     void setParamFromPouch();
@@ -425,7 +431,7 @@ public:
     s32 m_Belong;
     s32 m_Rank;
     s32 m_PartyNumber;
-    u8 pad_78[0x80 - 0x78];
+    const data::UNITFIXDATA* m_FixData;  // 0x78
     data::UNITDATA* m_UnitData;
     // The first part; the others follow UNITPARTS::m_Next.
     // The parts by slot; the first is also the head of the list.
@@ -453,7 +459,7 @@ public:
     u8 pad_2b8[0x2c0 - 0x2b8];
     math::Vec3 m_HomePosition;
     math::Vec3 m_Position;
-    u8 pad_2e0[0x2f0 - 0x2e0];
+    math::Vec3 m_Pos2e0;  // 0x2e0
     math::Vec3 m_DispOffset;
     math::Vec3 m_BaseRotate;
     math::Vec3 m_Rotate;
@@ -591,12 +597,13 @@ public:
     s32 m_HpDamage;
     s32 m_FpDamage;
     s32 m_FpRealDamage;
-    u8 pad_1088[0x108c - 0x1088];
+    // Set to attacker->m_AttackHitCount when hit or superguarded (BattleCheckDamage, BattleCalculateDamage).
+    s32 m_LastAttackHitCount;  // 0x1088
     s32 m_DamagePattern;
     u32 m_DamageCode;
     // UNITTOKEN_*
     u32 m_Token;
-    u8 pad_1098[0x109c - 0x1098];
+    s32 m_AttackHitCount;  // 0x1098: incremented per hit in BattleCheckDamage
     s32 m_SuitoruPoint;
     // Cleared at the start of each turn (CommandWork::startTurn; meaning not traced).
     s32 m_TurnClearValue;  // 0x10a0
@@ -708,7 +715,7 @@ public:
     item::ItemHandle m_PossessionItemIcon;  // 0x16a8
     std::string m_HeldItem;
     std::string m_StolenItem;
-    u8 pad_16f8[0x1718 - 0x16f8];
+    item::ItemHandle m_StolenItemIcon;  // 0x16f8
     // The items the unit may hold, with their weights (PickupItem), ended by ITEM_NULL.
     const UnitItemEntry* m_ItemList;
     s32 m_StolenCoin;
@@ -720,7 +727,7 @@ public:
     void* m_KindWork;  // 0x1730
     // Frees m_KindWork when the unit is deleted (null: it is given back to g_BattleAllocator).
     void (*m_KindWorkFree)(BTLUNIT* unit);  // 0x1738
-    u8 pad_1740[0x1760 - 0x1740];
+    effect::EffectHandle m_Effect1740;      // 0x1740
     // The effects of the unit's statuses (BattleStatusEffectMain): the sleep Zs, the burn
     // flames, the ice block (shown once m_FreezeDelay has run out; m_FreezeBreak once it is
     // up, so that it breaks when the freeze ends), the sparks and the shadow.
@@ -749,7 +756,8 @@ public:
     u8 pad_1881[0x1888 - 0x1881];
     effect::EffectHandle m_SmallSmokeEffect;  // 0x1888
     bool m_Small;  // 0x18a8
-    u8 pad_18a9[0x18d0 - 0x18a9];
+    u8 pad_18a9[0x18b0 - 0x18a9];
+    effect::EffectHandle m_Effect18b0;  // 0x18b0
     // The effects of STATUS_TUYOTUYO and STATUS_YOWAYOWA (started elsewhere) and the time they
     // have been placed for.
     effect::EffectHandle m_TuyotuyoEffect;  // 0x18d0
@@ -770,8 +778,10 @@ public:
     u8 pad_19ec[0x19f4 - 0x19ec];
     s32 m_AttackCount;
     std::string m_SoundSignalAddName;
-    u8 pad_1a10[0x25c8 - 0x1a10];
+
+    void clear();
 };
+static_assert(sizeof(BTLUNIT) == 0x1a10, "BTLUNIT layout");
 
 // Starts the pose `pose` on a part: the anime flags `flags` (bits 0 and 1 and the variant's), the
 // blend `blend`, and (unless `keepMotion`) the motion from its start at normal speed.
@@ -875,6 +885,8 @@ inline const char* FindPoseUnchecked(UNITPARTS* p, s32 type) {
     }
     return entry->m_Pose;
 }
+
+BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry);
 
 }  // namespace unit
 }  // namespace btl

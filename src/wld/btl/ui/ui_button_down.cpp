@@ -132,7 +132,7 @@ void UIButtonDown::draw() {
                 if (i == ac->m_ButtonDownIndex) {
                     m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                 }
-                if (ac->m_ButtonDownResults[i] != 0 || ac->m_ResultAC == 2 || ac->m_ResultAC == 4) {
+                if (ac->m_ButtonDownResults[i] != 0 || ac->m_ResultAC == 4 || ac->m_ResultAC == 2) {
                     if (ac->m_ButtonDownResults[i] != 0) {
                         m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                     }

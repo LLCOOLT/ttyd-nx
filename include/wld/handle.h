@@ -27,6 +27,7 @@ class Handle : public util::Handle<T> {
 public:
     Handle() {}
     explicit Handle(T* object) : util::Handle<T>(object) {}
+    Handle(T* object, typename util::Handle<T>::DeferredTag tag) : util::Handle<T>(object, tag) {}
 
     // Two handles are equal when they name the same live object.
     bool operator==(const Handle& h) const { return get() == h.get(); }

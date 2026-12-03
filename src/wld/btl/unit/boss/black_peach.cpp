@@ -84,39 +84,46 @@ static inline f32 GetTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
 // `dx` * column, `z0` + `dz` * row), each a little lower, faster, turned and smaller than the
 // others.
 __attribute__((always_inline)) static inline void ScatterHands(f32 dx, f32 x0, f32 dz, f32 z0) {
-    fld::nannpc::MassNpc* poses = GetHandPoses();
-    for (s32 i = 0; i < s_QueenHand->num; i++) {
-        QueenHand& hand = s_QueenHand->hands[i];
-        fld::nannpc::MassNpc& pose = poses[i];
-        pose.flags = (pose.flags & ~3u) | 1;
-        pose.mtx = math::Mtx44::Identity();
-        hand.ofs = math::Randi(19);
-        hand.speed = math::Randi(199) / 100.0f + 1.0f;
-        hand.pos.x = (i % 10) * dx + x0 + math::Randi(14);
-        hand.pos.y = s_QueenHand->y - hand.ofs;
-        hand.pos.z = (i / 10) * dz + z0 + math::Randi(14);
-        pose.dir = math::Randi(19) - 10.0f;
-        pose.scale.set_x(50.0f / (math::Randi(49) + 50.0f));
-        pose.scale.set_y(50.0f / (math::Randi(49) + 50.0f));
-        if (hand.flip) {
-            pose.scale.set_x(-pose.scale.get_x());
+    if (s_QueenHand->num <= 0) {
+        return;
+    }
+    QueenHand* hand = s_QueenHand->hands;
+    fld::nannpc::MassNpc* pose = GetHandPoses();
+    for (s32 i = 0; i < s_QueenHand->num; i++, hand++, pose++) {
+        pose->flags = (pose->flags & ~3u) | 1;
+        pose->mtx = math::Mtx43::Identity();
+        hand->ofs = math::Randi(19);
+        hand->speed = math::Randi(199) / 100.0f + 1.0f;
+        s32 row = i / 10;
+        s32 col = i - row * 10;
+        hand->pos.x = col * dx + x0 + math::Randi(14);
+        hand->pos.y = s_QueenHand->y - hand->ofs;
+        hand->pos.z = row * dz + z0 + math::Randi(14);
+        pose->dir = math::Randi(19) - 10.0f;
+        pose->scale.set_x(50.0f / (math::Randi(49) + 50.0f));
+        pose->scale.set_y(50.0f / (math::Randi(49) + 50.0f));
+        if (hand->flip) {
+            pose->scale.set_x(-pose->scale.get_x());
         }
     }
 }
 
 // Puts every hand at the swarm's height.
 static inline void FollowHeight(QueenHandWork* work) {
-    for (s32 i = 0; i < work->num; i++) {
-        QueenHand& hand = work->hands[i];
-        hand.pos.y = work->y * hand.speed - hand.ofs;
+    QueenHand* hand = work->hands;
+    for (s32 i = 0; i < work->num; i++, hand++) {
+        hand->pos.y = work->y * hand->speed - hand->ofs;
     }
 }
 
 // Hides every hand.
 static inline void HideHands(QueenHandWork* work) {
-    fld::nannpc::MassNpc* poses = GetHandPoses();
-    for (s32 i = 0; i < work->num; i++) {
-        poses[i].flags &= ~1u;
+    if (work->num <= 0) {
+        return;
+    }
+    fld::nannpc::MassNpc* pose = GetHandPoses();
+    for (s32 i = 0; i < work->num; i++, pose++) {
+        pose->flags &= ~1u;
     }
 }
 
@@ -134,14 +141,16 @@ __attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 
         ScatterHands(dx, x0, dz, z0);
         work = s_QueenHand;
         work->state++;
-    case 1:
+    case 1: {
         if (work->y >= to) {
             work->state++;
             break;
         }
-        work->y = std::min(work->y + GetTimeStep(), to);
+        f32 y = work->y + GetTimeStep();
+        work->y = y >= to ? to : y;
         FollowHeight(work);
         break;
+    }
     case 2:
     case 99:
         return 1;
@@ -151,22 +160,24 @@ __attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 
 
 // A step that sinks the swarm from `from` to `to` and then hides it; 1 once it is down.
 __attribute__((always_inline)) static inline s32 SinkStep(bool isFirstCall, f32 from, f32 to) {
-    QueenHandWork* work = s_QueenHand;
     if (isFirstCall) {
-        work->state = 0;
+        s_QueenHand->state = 0;
     }
+    QueenHandWork* work = s_QueenHand;
     switch (work->state) {
     case 0:
         work->y = from;
         work->state++;
-    case 1:
+    case 1: {
         if (work->y <= to) {
             work->state++;
             break;
         }
-        work->y = std::max(work->y - GetTimeStep(), to);
+        f32 y = work->y - GetTimeStep();
+        work->y = y <= to ? to : y;
         FollowHeight(work);
         break;
+    }
     case 2:
     case 99:
         HideHands(work);
@@ -219,7 +230,7 @@ void QueenHandInit() {
     for (s32 j = 0; j < s_QueenHand->num; j++) {
         QueenHand& hand = s_QueenHand->hands[j];
         poses[j].flags |= 6;
-        poses[j].mtx = math::Mtx44::Identity();
+        poses[j].mtx = math::Mtx43::Identity();
         hand.animIdx = 0;
         hand.lastAnimIdx = -1;
         hand.time = pouch::g_PouchData->fieldTime;
@@ -229,30 +240,36 @@ void QueenHandInit() {
 
 // 0x71006f49e0
 void QueenHandMain() {
-    fld::nannpc::MassNpc* poses = GetHandPoses();
-    for (s32 i = 0; i < s_QueenHand->num; i++) {
-        QueenHand& hand = s_QueenHand->hands[i];
-        fld::nannpc::MassNpc& pose = poses[i];
-        if (hand.animIdx != hand.lastAnimIdx) {
-            hand.lastAnimIdx = hand.animIdx;
-            pose.texId = s_QueenHand->anims[hand.animIdx].start;
+    if (s_QueenHand->num <= 0) {
+        return;
+    }
+    QueenHand* hand = s_QueenHand->hands;
+    fld::nannpc::MassNpc* pose = GetHandPoses();
+    for (s32 i = 0; i < s_QueenHand->num; i++, hand++, pose++) {
+        if (hand->animIdx != hand->lastAnimIdx) {
+            hand->lastAnimIdx = hand->animIdx;
+            pose->texId = s_QueenHand->anims[hand->animIdx].start;
         }
         // GW10: the unit the swarm moves with, or -1.
         s32 id = pouch::g_Switch->getGsw("GW10");
-        math::Vec3 pos(hand.pos.x, hand.pos.y, hand.pos.z);
         if (id == -1) {
-            pose.pos = pos * ui::g_DispScale;
+            f32 scale = ui::g_DispScale;
+            pose->pos.set_x(hand->pos.x * scale);
+            pose->pos.set_y(scale * hand->pos.y);
+            pose->pos.set_z(hand->pos.z * scale);
         } else {
-            BTLUNIT* unit = g_BattleWork->m_Units[id];
-            pose.pos = (unit->m_Position + pos - unit->m_HomePosition) * ui::g_DispScale;
+            BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(id)];
+            pose->pos.set_x(ui::g_DispScale * (unit->m_Position.get_x() + hand->pos.x - unit->m_HomePosition.get_x()));
+            pose->pos.set_y(ui::g_DispScale * (unit->m_Position.get_y() + hand->pos.y - unit->m_HomePosition.get_y()));
+            pose->pos.set_z(ui::g_DispScale * (unit->m_Position.get_z() + hand->pos.z - unit->m_HomePosition.get_z()));
         }
         // The hands stand still while that unit is stunned.
         id = pouch::g_Switch->getGsw("GW10");
         if (id != -1) {
             s32 turn;
             s32 power;
-            g_BattleWork->m_Units[id]->getStatus(STATUS_STAN, &turn, &power);
-            hand.animIdx = turn != 0;
+            g_BattleWork->m_Units[static_cast<u32>(id)]->getStatus(STATUS_STAN, &turn, &power);
+            hand->animIdx = turn != 0;
         }
     }
 }
@@ -274,7 +291,10 @@ s32 PeachHand1000DarkDrag1Evt(bool isFirstCall) {
             work->state++;
             break;
         }
-        work->y = std::min(work->y + GetTimeStep(), 0.0f);
+        {
+            f32 y = work->y + GetTimeStep();
+            work->y = y >= 0.0f ? 0.0f : y;
+        }
         FollowHeight(work);
         break;
     case 2:
@@ -371,13 +391,15 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
     switch (work->state) {
     case 0: {
         // Every hand hops, standing still.
-        fld::nannpc::MassNpc* poses = GetHandPoses();
-        for (s32 i = 0; i < work->num; i++) {
-            QueenHand& hand = work->hands[i];
-            poses[i].flags = (poses[i].flags & ~3u) | 1;
-            hand.jumpSpeed = 2.0f;
-            hand.jumpY = 0.0f;
-            hand.animIdx = 1;
+        if (work->num > 0) {
+            fld::nannpc::MassNpc* pose = GetHandPoses();
+            QueenHand* hand = work->hands;
+            for (s32 i = 0; i < work->num; i++, pose++, hand++) {
+                pose->flags = (pose->flags & ~3u) | 1;
+                hand->jumpSpeed = 2.0f;
+                hand->jumpY = 0.0f;
+                hand->animIdx = 1;
+            }
         }
         work->state++;
         work = s_QueenHand;
@@ -389,13 +411,13 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
             bool landed = true;
             do {
                 f32 step = std::fmin(rest, 1.0f);
-                for (s32 i = 0; i < work->num; i++) {
-                    QueenHand& hand = work->hands[i];
-                    hand.jumpSpeed -= step * 0.25f;
-                    f32 jumpY = hand.jumpY + step * hand.jumpSpeed;
+                QueenHand* hand = work->hands;
+                for (s32 i = 0; i < work->num; i++, hand++) {
+                    hand->jumpSpeed -= step * 0.25f;
+                    f32 jumpY = hand->jumpY + step * hand->jumpSpeed;
                     landed = jumpY <= 0.0f && landed;
-                    hand.jumpY = jumpY <= 0.0f ? 0.0f : jumpY;
-                    hand.pos.y = hand.jumpY + (work->y * hand.speed - hand.ofs);
+                    hand->jumpY = jumpY > 0.0f ? jumpY : 0.0f;
+                    hand->pos.y = hand->jumpY + (work->y * hand->speed - hand->ofs);
                 }
                 rest -= step;
             } while (rest > 0.0f);
@@ -406,11 +428,13 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
         work->state++;
         return 0;
     }
-    case 2:
-        for (s32 i = 0; i < work->num; i++) {
-            work->hands[i].animIdx = 0;
+    case 2: {
+        QueenHand* hand = work->hands;
+        for (s32 i = 0; i < work->num; i++, hand++) {
+            hand->animIdx = 0;
         }
         return 1;
+    }
     }
     return 0;
 }
@@ -440,7 +464,10 @@ s32 QueenHandSmallDrag1Evt(bool isFirstCall) {
             work->state++;
             break;
         }
-        work->y = std::min(work->y + GetTimeStep(), 0.0f);
+        {
+            f32 y = work->y + GetTimeStep();
+            work->y = y >= 0.0f ? 0.0f : y;
+        }
         FollowHeight(work);
         break;
     case 2:
@@ -473,32 +500,35 @@ s32 QueenHandSmall1000hand1Evt(bool isFirstCall) {
         work->state = 0;
     }
     switch (work->state) {
-    case 0:
+    case 0: {
         work->y = 0.0f;
         work->timer = 0.0f;
-        for (s32 i = 0; i < work->num; i++) {
-            work->hands[i].phase = 0.0f;
+        QueenHand* hand = work->hands;
+        for (s32 i = 0; i < work->num; i++, hand++) {
+            hand->phase = 0.0f;
         }
         work->state++;
-    case 1:
+    }
+    case 1: {
         // For 200 frames the hands sweep left, swaying, the columns one after another.
         if (work->timer > 200.0f) {
             work->state++;
             break;
         }
         work->timer += GetTimeStep();
-        for (s32 i = 0; i < work->num; i++) {
-            QueenHand& hand = work->hands[i];
+        QueenHand* hand = work->hands;
+        for (s32 i = 0; i < work->num; i++, hand++) {
             if (i % 10 <= work->timer / 3.0f) {
-                hand.pos.x += GetTimeStep() * -3.0f;
-                hand.pos.y += nn::util::CosEst(hand.phase / 6.0f) * -0.3f;
-                hand.phase += GetTimeStep();
-                if (hand.phase >= 2160.0f) {
-                    hand.phase -= 2160.0f;
+                hand->pos.x += GetTimeStep() * -3.0f;
+                hand->pos.y += nn::util::CosEst(hand->phase / 6.0f) * -0.3f;
+                hand->phase += GetTimeStep();
+                if (hand->phase >= 2160.0f) {
+                    hand->phase -= 2160.0f;
                 }
             }
         }
         break;
+    }
     case 2:
     case 99:
         return 1;

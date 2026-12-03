@@ -106,9 +106,10 @@ public:
     std::vector<s32> m_UsesNormalMap;     // 0xa20
     std::vector<s32> m_UsesPatternMap;    // 0xa38
     std::vector<s32> m_UsesEdgeAreaMap;   // 0xa50
-    // Not empty: the programs take option bit 0x40 (per variant, a colour).
+    // Always empty: nothing in the game writes it (the destructor frees it), so option bit 0x40
+    // (albedo_rgb_pattern) is never set and instance rows 8..11 stay 0.
     std::vector<nn::util::Vector4fType> m_List68;  // 0xa68: per variant, a colour (x, y, z)
-    // Not empty: the "detail" texture is bound and the programs take option bit 4.
+    // Always empty like m_List68: option bit 4 (detail_pattern) is never set.
     std::vector<s32> m_DetailLayers;      // 0xa80
     std::vector<nn::util::MatrixRowMajor4x4fType> m_BoneMatrices;  // 0xa98: BONE_MATRIX_COUNT
     std::vector<nn::util::Vector4fType> m_BoneColors;              // 0xab0: BONE_MATRIX_COUNT
@@ -122,9 +123,12 @@ public:
     nn::util::Float4 m_BoundingMax;       // 0xb10
     bool m_HasBoundingBox;                // 0xb20
     u8 pad_b21[0xb30 - 0xb21];
-    // "GobjRotationFlag": two switches and a scale (percent / 100).
+    // "GobjRotationFlag": two switches and a bend strength (the third value / 100, only when the
+    // user data has three values).
     s32 m_RotationFlags[2];               // 0xb30: 1, 1
-    f32 m_RotationScale;                  // 0xb38: 1
+    // Not a size: GrassDrawObj::calc stores max(0, this - percent / 100) in instance row 3, which
+    // the vertex stage applies only to the bend and lean, never to the position.
+    f32 m_BendStrength;                   // 0xb38: 1
     u8 pad_b3c[0xb40 - 0xb3c];
     GpuMemory* m_Memory;                  // 0xb40: "Pool_GrassModel"
     UniformBuffer m_Bones;                // 0xb48: a BonesBlock

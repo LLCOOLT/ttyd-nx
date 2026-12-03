@@ -51,7 +51,7 @@ s32 GaugeTiming2Main() {
     case 1001:
         // A confused unit's result, after its delay.
         ac->m_Delay -= FrameStep();
-        if (ac->m_Delay >= 0.0f) {
+        if (!(ac->m_Delay < 0.0f)) {
             return 1;
         }
         if (ac->m_TimingAutoSuccess != 0) {
@@ -82,9 +82,9 @@ s32 GaugeTiming2Main() {
         wait = ac->m_TimingEndWait;
         break;
     case 1005:
-        // TODO: also clears the eight bytes at 0x30 (ACWork::pad_30).
         ac->m_MainFunc = nullptr;
         ac->m_ResultFunc = nullptr;
+        ac->m_DispFunc = nullptr;
         ac->m_StopFunc = nullptr;
         return 0;
     case 0: {
@@ -124,9 +124,11 @@ s32 GaugeTiming2Main() {
     case 1000: {
         s32 count = ac->m_Params[2];
         ac->m_TimingFrame += FrameStep();
+        u32 pressed = 0;
         bool open = false;
         for (s32 i = 0; i < count; i++) {
             if (ac->m_TimingKeyResult[i] == 0) {
+                pressed = g_BtlPads[0].m_Trigger[0] & ac->m_TimingKey;
                 open = true;
                 break;
             }
@@ -142,7 +144,6 @@ s32 GaugeTiming2Main() {
             ac->m_Timer = 1002;
             return 1;
         }
-        u32 pressed = g_BtlPads[0].m_Trigger[0] & ac->m_TimingKey;
         ac->m_TimingTime += FrameStep();
         f32 gauge = ac->m_TimingTime * 100.0f / static_cast<f32>(ac->m_TimingDuration);
         ac->m_TimingGauge = gauge;
@@ -207,7 +208,7 @@ s32 GaugeTiming2Main() {
     // The display stays a while, then closes.
     wait -= FrameStep();
     ac->m_TimingEndWait = wait;
-    if (wait > 0.0f) {
+    if (!(wait <= 0.0f)) {
         return 1;
     }
     ui::UIGaugeTiming2* disp = g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming2>();

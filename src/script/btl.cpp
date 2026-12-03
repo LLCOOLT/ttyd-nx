@@ -771,7 +771,7 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
     bool won = false;
     Npc* npc = handle.operator->();
     pouch::PouchData* pouch = pouch::g_PouchData;
-    if ((npc->m_EncountFlags & wld::fld::npc::NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP) == 0 &&
+    if ((npc->m_BattleSetData.m_Flags & wld::fld::npc::NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP) == 0 &&
         pouch->level >= npc->m_FirstStrikeLevel &&
         ((pouch->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK") != 0 && IsFirstStrikeEncount(encount_type)) ||
          (pouch->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") != 0 && IsFirstStrikeEncount(encount_type)))) {
@@ -1201,9 +1201,31 @@ static void SuccessEscape() {
     as::Context::current()->done();
 }
 
+// FAKE: always_inline (docs/FAKES.md); main inlines BTLUNIT::findBodyParts here.
+__attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInline(BTLUNIT* unit) {
+    s32 id = -1;
+    for (unit::UNITPARTS* parts = unit->m_Parts; parts != nullptr; parts = parts->m_Next) {
+        if (parts->m_Attribute & unit::PARTSATTR_Body) {
+            id = parts->getId();
+            break;
+        }
+    }
+    unit::UNITPARTS* parts = unit->m_Parts;
+    if (id < 0 || parts->m_Next == nullptr) {
+        return parts;
+    }
+    for (; parts != nullptr; parts = parts->m_Next) {
+        if (parts->getId() == id) {
+            return parts;
+        }
+    }
+    return nullptr;
+}
+
 // The charm's attack on Mario from the system unit with the weapon `weapon`; then one use of
 // the charm is gone (MajinaiPowerupDone, MajinaiDefenseupDone).
-static inline void MajinaiDone(const char* weapon) {
+// FAKE: always_inline (docs/FAKES.md); main inlines MajinaiDone into both wrappers.
+__attribute__((always_inline)) static inline void MajinaiDone(const char* weapon) {
     g_BattleWork->m_MajinaiDone = 1;
     BTLUNIT* system = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -1218,7 +1240,7 @@ static inline void MajinaiDone(const char* weapon) {
         it++;
     }
     BTLUNIT* mario = *it;
-    unit::UNITPARTS* parts = mario->getBodyParts();
+    unit::UNITPARTS* parts = FindBodyPartsInline(mario);
     BattleCheckDamage(system, mario, parts, data::g_WeaponTable.Find(weapon), 0x100);
     pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->majinaiCount--;

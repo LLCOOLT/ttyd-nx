@@ -8,13 +8,20 @@
 #include <vector>
 
 #include "collision/dbg/debug_flag.h"
+#include "collision/dynamic_tuple.h"
+#include "collision/hit/check_c_tree.h"
 #include "collision/hit/shape_obj.h"
 #include "collision/object/obj_root.h"
 #include "eft/manager.h"
+#include "gfx/grass_draw_obj.h"
+#include "gfx/manager.h"
+#include "global/c_collision_scene.h"
 #include "math/interp.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
+#include "snd/sound_signal.h"
 #include "sys/time/manager.h"
+#include "wld/base/model.h"
 #include "wld/chr/chr.h"
 #include "wld/col/hammer_hit.h"
 #include "wld/fld/manager.h"
@@ -141,9 +148,7 @@ void HammerKaitenSwing::enter(Player* player) {
     std::string name(sKaitenShapeName);
     std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj);
     user::HammerKaitenShape& kaiten = shape->SetShape<user::HammerKaitenShape>();
-    kaiten.m_Pos[0] = player->m_Position.get_x();
-    kaiten.m_Pos[1] = player->m_Position.get_y();
-    kaiten.m_Pos[2] = player->m_Position.get_z();
+    kaiten.m_Pos = player->m_Position;
     kaiten.m_Level = m_Level;
     collision::hit::ShapeObj* added = root->AddShape(std::move(shape));
     root->m_Changed = true;
@@ -262,11 +267,79 @@ void HammerKaitenSwing::update(Player* player) {
 // passes over.
 void HammerKaitenSwing::postCollision(Player* player) {
     player->m_StateManager->checkGroundChange();
-    // TODO: main walks the contacts of the "hammer_kaiten" shape (m_HitPos from the hit, m_HitPos2
-    // from its normal), the map faces under the head while the step is 1 or 5 (m_Height,
-    // m_Low/m_LowSet, m_Once and the ground hit of step 2), and the "Grass" models along the head's
-    // path (dynamic_cast of the field's models, 0x710037a13c), as in the draft at 0x7100908670.
-    if (m_Step == 2 && m_Effect.isValid()) {
+    if (player->m_StateManager->m_Current == nullptr ||
+        player->m_StateManager->m_Current->m_Id != 0x20) {
+        return;
+    }
+
+    collision::object::ObjRoot* root = GetShapeRoot(player);
+    collision::hit::ShapeObj* shape = root->FindShape(sKaitenShapeName);
+    bool found = false;
+    bool passes = false;
+    f32 hitFrame = 0.0f;
+
+    for (collision::hit::HitInfoUnit* info : root->m_HitInfos.m_Units) {
+        if (info->m_Self != shape || info->m_State == collision::hit::HIT_STATE_LEAVE) {
+            continue;
+        }
+        if (const ::wld::col::hammerHitResult* hit = info->GetResult<::wld::col::hammerHitResult>()) {
+            found = true;
+            hitFrame = hit->frame;
+            passes = hit->passes;
+            m_HitPos2 = math::Vec3(hit->from[0], hit->from[1], hit->from[2]);
+            m_HitPos = math::Vec3(hit->to[0], hit->to[1], hit->to[2]);
+        }
+    }
+
+    if (found) {
+        if (base::Model* model = player->m_ModelLoads.m_Model.get()) {
+            if (model->m_SoundSignal.isValid()) {
+                if (snd::SoundSignal* signal = reinterpret_cast<snd::SoundSignal*>(model->m_SoundSignal.GetPtr())) {
+                    snd::SoundSignal::Stop(signal, 0.0f);
+                }
+            }
+        }
+    }
+
+    if (m_Step == 1 || m_Step == 5) {
+        bool isLeft = player->m_Direction.isLeft();
+        if (found) {
+            f32 angle = hitFrame * 360.0f * 0.125f - 90.0f;
+            m_Height = isLeft ? -angle : angle;
+            if (passes) {
+                m_Once = true;
+                if (!m_LowSet || m_Low + 0.5f < hitFrame) {
+                    m_Low = hitFrame;
+                    m_LowSet = true;
+                    m_Time = m_PrevTime;
+                }
+            }
+        } else {
+            if (m_Once) {
+                m_Once = false;
+                PlayAttackFxSE(player, m_HitPos2);
+            }
+            collision::hit::ShapeObj* kaiten = root->FindShape(sKaitenShapeName);
+            if (kaiten->m_Active && kaiten->m_ShapeKind == collision::hit::ShapeKindOf<user::HammerKaitenShape>::value) {
+                kaiten->MarkChanged();
+                const user::HammerKaitenShape& kshape = kaiten->GetShape<user::HammerKaitenShape>();
+                if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+                    f32 dirSign = isLeft ? -1.0f : 1.0f;
+                    f32 zOff = isLeft ? -4.0f : 4.0f;
+                    for (f32 f = kshape.m_FromAngle; f < kshape.m_ToAngle; f += 0.5f) {
+                        f32 angleDeg = -(f * 360.0f * 0.125f - 90.0f);
+                        f32 rad = angleDeg * (nn::util::FloatPi / 180.0f);
+                        f32 s = std::sinf(rad);
+                        f32 c = std::cosf(rad);
+                        math::Vec3 headPos = player->m_Position + math::Vec3(s * zOff * dirSign, 0.0f, c * zOff);
+                        grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(headPos), 2.0f, 4);
+                    }
+                }
+            }
+        }
+    }
+
+    if (m_Step == 2 && found && m_Effect.isValid()) {
         eft::g_Manager->killEffect(m_Effect.m_Effect);
         m_Effect.m_Effect = nullptr;
         m_Effect.m_Id = 0;
@@ -477,18 +550,148 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
 }
 
 // 0x710090a894
-// TODO: draft of the structure only. Main sweeps the head's points from `from` to `to` (both
-// turned by `turn` and placed at the character), in sub-steps of 0.6 along y, testing each
-// segment against the map (CollisionWorld::checkSegmentScene, with the face mask 0x0211b6f000118b1b
-// or 0xc011b6f080118b1b for `wide`), and enters the meshes it meets as hammerHitResult tuples.
 bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepFrame& from,
                                      const HammerSweepFrame& to, bool sceneOnly, bool wide) {
-    (void)turn;
-    (void)from;
-    (void)to;
-    (void)sceneOnly;
-    (void)wide;
-    return false;
+    u64 faceMask = wide ? 0x0011b6f080118b1bULL : 0xc011b6f080118b1bULL;
+    u64 excludeMask = wide ? 0xc000000000000000ULL : 0ULL;
+
+    math::Vec3 fromHead = turn.Transform(from.m_Work[1]);
+    f32 len = fromHead.Length();
+    s32 steps = static_cast<s32>(len * 2.0f);
+    if (steps < 1) {
+        return false;
+    }
+
+    math::Vec3 toHead = turn.Transform(to.m_Work[1]);
+    math::Vec3 startBase = *m_Pos + fromHead;
+    math::Vec3 endBase = *m_Pos + toHead;
+    f32 fSteps = static_cast<f32>(steps);
+
+    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+    CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
+
+    f32 minDist = -1.0f;
+    CollisionResult bestResult;
+    math::Vec3 bestFrom(0.0f, 0.0f, 0.0f);
+    math::Vec3 bestTo(0.0f, 0.0f, 0.0f);
+    f32 bestFrac = 0.0f;
+
+    auto testHalf = [&](bool secondHalf) {
+        for (s32 k = 0; k < 3; k++) {
+            f32 yOffset = static_cast<f32>(k - 1) * 0.6f;
+            for (s32 t = 1; t < steps; t++) {
+                f32 frac = static_cast<f32>(t) / fSteps;
+                if (!secondHalf ? (frac > 0.5f) : (frac <= 0.5f)) {
+                    continue;
+                }
+                math::Vec3 p0 = *m_Pos + fromHead * frac;
+                math::Vec3 p1 = *m_Pos + toHead * frac;
+                p0.set_y(m_Pos->get_y() + fromHead.get_y() + yOffset);
+                p1.set_y(m_Pos->get_y() + toHead.get_y() + yOffset);
+                CollisionSegment segment(p0, p1);
+                CollisionResult result;
+                world->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&m_Faces),
+                                         nullptr, faceMask, excludeMask);
+                if (result.m_Object != nullptr) {
+                    f32 dist = (result.m_Pos - p0).Length();
+                    if (minDist < 0.0f || dist < minDist) {
+                        minDist = dist;
+                        bestResult = result;
+                        bestFrom = p0;
+                        bestTo = p1;
+                        bestFrac = frac;
+                    }
+                }
+            }
+        }
+    };
+
+    testHalf(false);
+    if (minDist < 0.0f) {
+        testHalf(true);
+    }
+
+    if (minDist < 0.0f) {
+        // Test the full head-to-head segment and edge segment.
+        CollisionSegment fullSeg(startBase, endBase);
+        CollisionResult fullRes;
+        world->checkSegmentScene(fullSeg, &fullRes, reinterpret_cast<const u64*>(&m_Faces),
+                                 nullptr, faceMask, excludeMask);
+        if (fullRes.m_Object != nullptr) {
+            minDist = (fullRes.m_Pos - startBase).Length();
+            bestResult = fullRes;
+            bestFrom = startBase;
+            bestTo = endBase;
+            bestFrac = 1.0f;
+        }
+    }
+
+    if (minDist < 0.0f) {
+        return false;
+    }
+
+    if (sceneOnly) {
+        return true;
+    }
+
+    std::string name(bestResult.m_Shape);
+    std::vector<ShapeObj*>::const_iterator it = m_Others->begin();
+    for (; it != m_Others->end(); ++it) {
+        ShapeObj* shape = *it;
+        if (shape->m_Name == "mesh" && shape->m_Owner->m_Name == name) {
+            break;
+        }
+    }
+    if (it == m_Others->end()) {
+        for (it = m_Others->begin(); it != m_Others->end(); ++it) {
+            ShapeObj* shape = *it;
+            if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_POINT) {
+                shape->MarkChanged();
+                if (shape->m_Shape[0x24] != 0) {
+                    break;
+                }
+            }
+        }
+    }
+    if (it == m_Others->end()) {
+        return true;
+    }
+    ShapeObj* mesh = *it;
+
+    hammerHitResult hitResult = {};
+    hitResult.pos[0] = bestResult.m_Pos.get_x();
+    hitResult.pos[1] = bestResult.m_Pos.get_y();
+    hitResult.pos[2] = bestResult.m_Pos.get_z();
+    hitResult.normal[0] = bestResult.m_Normal.get_x();
+    hitResult.normal[1] = bestResult.m_Normal.get_y();
+    hitResult.normal[2] = bestResult.m_Normal.get_z();
+    hitResult.passes = (bestResult.m_Attribute & 0x80001000) != 0;
+    hitResult.frame = bestFrac;
+    hitResult.from[0] = bestFrom.get_x();
+    hitResult.from[1] = bestFrom.get_y();
+    hitResult.from[2] = bestFrom.get_z();
+    hitResult.to[0] = bestTo.get_x();
+    hitResult.to[1] = bestTo.get_y();
+    hitResult.to[2] = bestTo.get_z();
+
+    collision::result::ResultMeshHit meshHit = {};
+    meshHit.node.assign(bestResult.m_Shape);
+    meshHit.pos = bestResult.m_Pos;
+    meshHit.normal = bestResult.m_Normal;
+    meshHit.face = 0;
+    meshHit.flags = bestResult.m_Attribute;
+    meshHit.attribute = static_cast<u8>(bestResult.m_Word28);
+
+    ResultPair pair;
+    pair.m_Self = m_Self;
+    pair.m_Other = mesh;
+    pair.m_Word10 = 0;
+    pair.m_Word18 = 0;
+    pair.m_Result.reset(
+        new util::DynamicTuple::DynamicTupleCore<hammerHitResult, collision::result::ResultMeshHit>(
+            hitResult, meshHit));
+    m_Results->push_back(std::move(pair));
+    return true;
 }
 
 // 0x710090d92c

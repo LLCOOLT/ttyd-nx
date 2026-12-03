@@ -5,6 +5,8 @@
 
 #include "sys/system.h"
 
+#include <cstring>
+
 namespace wld {
 namespace fld {
 namespace item {
@@ -31,13 +33,9 @@ void Fall::exit(Item* item) {
 void Fall::enter(Item* item) {
     item->show();
     item->setBoundJump();
-    const f32* params = item->m_JumpData->fallParams;
+    std::memcpy(item->m_JumpParams, item->m_JumpData->fallParams, sizeof(item->m_JumpParams));
     item->m_JumpFrame = 0;
     item->m_FallStartY = item->m_Position.get_y();
-    item->m_JumpParams[0] = params[0];
-    item->m_JumpParams[1] = params[1];
-    item->m_JumpParams[2] = params[2];
-    item->m_JumpParams[3] = params[3];
     item->m_Culled = true;
     item->setCheckMapWaterSurface(true);
     item->m_StatusFlags = (item->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | chr::STATUS_FALL;

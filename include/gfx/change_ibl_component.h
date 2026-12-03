@@ -36,8 +36,8 @@ public:
 
     // Binds the shape's textures in place of the environment's (0x7100a7d85c), and the
     // environment's again after it (0x7100a7da64).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
-    void endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
+    void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     EnvObj* m_Environment = nullptr;  // 0x08: where the default textures come from
     std::vector<Shape> m_Shapes;  // 0x10

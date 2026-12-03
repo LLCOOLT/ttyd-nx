@@ -149,6 +149,8 @@ public:
 
 // The script type gmap::Handle: wld/fld/handles.h. Its constructors:
 inline GmapHandle::GmapHandle(Gmap* gmap) : Handle<Gmap>(gmap) {}
+inline GmapHandle::GmapHandle(Gmap* gmap, typename util::Handle<Gmap>::DeferredTag tag)
+    : Handle<Gmap>(gmap, tag) {}
 inline GmapHandle::GmapHandle(const GmapHandle& h) : Handle<Gmap>(h.get()) {}
 inline GmapHandle::GmapHandle(const chr::ChrHandle& h) : Handle<Gmap>(chr::DynamicCast<Gmap>(h.get())) {}
 

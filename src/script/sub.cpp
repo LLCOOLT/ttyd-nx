@@ -40,20 +40,19 @@ static s64 LoadProgressTime(as::string flag) {
     s64 saved = static_cast<s64>((static_cast<u64>(high) << 32) | low);
     nn::os::Tick tick = {static_cast<int64_t>(g_PouchData->playTime - saved)};
     s64 ns = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds;
-    as::Context::current()->done();
     u32 msec = static_cast<u32>(ns / 1000000);
+    as::Context::current()->done();
     if (msec >= PROGRESS_TIME_MAX) {
         msec = PROGRESS_TIME_MAX;
     }
-    return msec;
+    return msec < PROGRESS_TIME_MAX ? msec : PROGRESS_TIME_MAX;
 }
 
 // Saves the play time in the global words `flag`_H (the low word) and `flag`_L (the high word).
 // 0x710066f810
 static void SaveProgressTime(as::string flag) {
-    s64 time = g_PouchData->playTime;
-    pouch::g_Switch->setGsw((flag + "_H").c_str(), static_cast<s32>(time));
-    pouch::g_Switch->setGsw((flag + "_L").c_str(), static_cast<s32>(time >> 32));
+    pouch::g_Switch->setGsw((flag + "_H").c_str(), static_cast<s32>(g_PouchData->playTime));
+    pouch::g_Switch->setGsw((flag + "_L").c_str(), static_cast<s32>(g_PouchData->playTime >> 32));
     as::Context::current()->done();
 }
 
@@ -172,18 +171,18 @@ static bool IntplFrameGetFloat(f32& val) {
     // FIXME: the curve is read from m_NativeWorks[9], where IntplFrameInitFloat never writes it
     // (it writes m_NativeWork2).
     s32 movetype = context->m_NativeWorks[9].getInt();
-    f32 time = context->m_NativeWorks[12].getFloat();
-    f32 duration = context->m_TimerWork.getFloat();
-    val = IntplValue(start, end, movetype, static_cast<s32>(time), static_cast<s32>(duration), false);
+    s32 time = static_cast<s32>(context->m_NativeWorks[12].getFloat());
+    s32 duration = static_cast<s32>(context->m_TimerWork.getFloat());
+    val = IntplValue(start, end, movetype, time, duration, false);
     f32 last = context->m_NativeWorks[12].getFloat();
     f32 total = context->m_TimerWork.getFloat();
     f32 next = last + g_PouchData->fieldTimeStep;
     context->m_NativeWorks[12].setFloat(next);
-    if (context->m_TimerWork.getFloat() < next) {
+    if (next > context->m_TimerWork.getFloat()) {
         context->m_NativeWorks[12].setFloat(context->m_TimerWork.getFloat());
     }
     as::Context::current()->done();
-    return total <= last;
+    return last >= total;
 }
 
 // 0x7100670db0

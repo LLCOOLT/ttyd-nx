@@ -144,7 +144,7 @@ inline void SetRotateAxisAngle(Mtx43& m, const Vec3& axis, f32 degree) {
 // other axis leaves the identity.
 void Mtx43::SetRotateAxis(char axis, f32 degree) {
     *this = Identity();
-    switch (axis) {
+    switch (static_cast<u8>(axis)) {
     case 'X':
     case 'x':
         SetRotateAxisAngle(*this, Vec3(1.0f, 0.0f, 0.0f), degree);
@@ -188,9 +188,9 @@ Mtx43 Mtx43::LookAtRightHanded(const Vec3& position, const Vec3& target, const V
     float32x4_t negEye = vnegq_f32(eye);
     float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(upward._v, axisZ));
     float32x4_t axisY = VectorCross(axisZ, axisX);
-    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, negEye), 1), axisZ, 3);
     axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, negEye), 1), axisX, 3);
     axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, negEye), 1), axisY, 3);
+    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, negEye), 1), axisZ, 3);
     Mtx43 m;
     MatrixTranspose4x3(&m._m, axisX, axisY, axisZ);
     return m;

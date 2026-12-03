@@ -46,7 +46,7 @@ public:
     // TODO: members not placed yet: the final mix the sub mixes mix into (0x558 bytes in) and the
     // samples of one audio frame per channel (the s32 at 0x8e4).
     nn::atk::OutputReceiver* GetFinalMix();
-    s32 GetFrameSampleCount() const;
+    s32 GetFrameSampleCount() const { return m_FrameSampleCount; }
     // Stops the renderer before the sound system ends (0x710018f918).
     void StopRenderer();
     // TODO: inline in main: the master volume as its fade stands (start + (target - start) *
@@ -65,6 +65,8 @@ public:
             std::atomic<u64> m_FrameCount;  // 0xc8
             u8 pad_d0[0xe0 - 0xd0];
             s32 m_OutputMode;  // 0xe0
+            u8 pad_e4[0x8e4 - 0xe4];
+            s32 m_FrameSampleCount;  // 0x8e4
         };
     };
     nn::os::MutexType m_Mutex;  // 0x980

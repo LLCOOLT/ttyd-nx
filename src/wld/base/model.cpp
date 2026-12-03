@@ -226,10 +226,7 @@ bool Model::destroy() {
     }
     m_Objs.clear();
     std::vector<gfx::UpdateObj*>& objs = m_Scene->m_UpdateObjs;
-    std::vector<gfx::UpdateObj*>::iterator it = std::find(objs.begin(), objs.end(), this);
-    if (it != objs.end()) {
-        objs.erase(std::remove(it, objs.end(), static_cast<gfx::UpdateObj*>(this)), objs.end());
-    }
+    objs.erase(std::remove(objs.begin(), objs.end(), static_cast<gfx::UpdateObj*>(this)), objs.end());
     // The UpdateObj's deleting destructor, as a tail call.
     delete static_cast<gfx::UpdateObj*>(this);
     return true;
@@ -262,7 +259,7 @@ void Model::calc() {
 }
 
 // 0x71003c8404
-void Model::updateShow() {
+__attribute__((noinline)) void Model::updateShow() {
     // Only the current model object is shown, and only while the model is; the others are hidden
     // and their light animations stopped.
     bool hidden = !m_Visible;

@@ -16,9 +16,10 @@ namespace res {
 
 ResScript::~ResScript() { ResScript::unload(); }
 
-void ResScript::load(const char* path) { load(path, false, false); }
+// FAKE: noinline (docs/FAKES.md): main keeps ResScript::load and loadNow out of line from Manager::load<ResScript>.
+__attribute__((noinline)) void ResScript::load(const char* path) { load(path, false, false); }
 
-void ResScript::loadNow(const char* path) {
+__attribute__((noinline)) void ResScript::loadNow(const char* path) {
     strcpy(m_Name, path);
     m_Script = as::g_Manager->openScriptNow(path, false, false);
     while (!as::g_Manager->buildScript(m_Script, false)) {

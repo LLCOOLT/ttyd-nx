@@ -29,36 +29,36 @@ public:
             SAMPLER_P0 = 4,        // "_p0"
             SAMPLER_COUNT = 5,
         };
-        s32 m_ShapeIndex;  // 0x00: the shape whose bone holds the decal
+        s32 m_ShapeIndex = 0;  // 0x00: the shape whose bone holds the decal
         u8 pad_04[0x10 - 0x04];
         // DecalParams 1-7 (the order of 1-3 is main's: 1, 3, 2).
-        f32 m_Params[8];   // 0x10
+        f32 m_Params[8];  // 0x10
         // DecalParams 9; 1 for the "base", "occlusion" and "dark_flame" shaders.
-        f32 m_Intensity;   // 0x30 (chr::SetDecalIntensity)
-        f32 m_Params2[3];  // 0x34: DecalParams 10, 12, 13
+        f32 m_Intensity = 0.0f;   // 0x30 (chr::SetDecalIntensity)
+        f32 m_Params2[3] = {};    // 0x34: DecalParams 10, 12, 13
         u8 pad_40[0x58 - 0x40];
-        s32 m_Param8;      // 0x58: DecalParams 8, as an integer
-        s32 m_Kind;        // 0x5c: DecalParams 11, as an integer
-        u8 m_Hidden;       // 0x60 (chr::SetDecalVisible)
-        bool m_ExcludesMap;    // 0x61: "Decal_Exclude_Map"
-        bool m_ExcludesObj;    // 0x62: "Decal_Exclude_Obj"
-        bool m_ExcludesChara;  // 0x63: "Decal_Exclude_Chara"
-        bool m_TargetsReceiver;           // 0x64: "Decal_Target_Receiver"
-        bool m_TargetsReceiverOnForward;  // 0x65: "Decal_Target_ReceiverOnForward"
+        s32 m_Param8 = 0;      // 0x58: DecalParams 8, as an integer
+        s32 m_Kind = 0;        // 0x5c: DecalParams 11, as an integer
+        u8 m_Hidden = 0;       // 0x60 (chr::SetDecalVisible)
+        bool m_ExcludesMap = false;    // 0x61: "Decal_Exclude_Map"
+        bool m_ExcludesObj = false;    // 0x62: "Decal_Exclude_Obj"
+        bool m_ExcludesChara = false;  // 0x63: "Decal_Exclude_Chara"
+        bool m_TargetsReceiver = false;           // 0x64: "Decal_Target_Receiver"
+        bool m_TargetsReceiverOnForward = false;  // 0x65: "Decal_Target_ReceiverOnForward"
         u8 pad_66[0x68 - 0x66];
         // The index of the material's sampler of each Sampler name, -1 for none.
-        s32 m_Samplers[SAMPLER_COUNT];  // 0x68
+        s32 m_Samplers[SAMPLER_COUNT] = {};  // 0x68
         // The "detail" shader's options of these names.
-        bool m_UsesAlbedo;       // 0x7c: "use_albedo"
-        bool m_UsesNormal;       // 0x7d: "use_normal"
-        bool m_UsesDetail;       // 0x7e: "use_detail"
-        bool m_AppliesEmission;  // 0x7f: "apply_emission"
-        s32 m_LightParam;        // 0x80: DecalParams 14, as an integer ("light" decals only)
-        bool m_UsesDistanceAtten;  // 0x84: the "decal" shaders' option "use_distance_atten"
+        bool m_UsesAlbedo = false;       // 0x7c: "use_albedo"
+        bool m_UsesNormal = false;       // 0x7d: "use_normal"
+        bool m_UsesDetail = false;       // 0x7e: "use_detail"
+        bool m_AppliesEmission = false;  // 0x7f: "apply_emission"
+        s32 m_LightParam = 0;            // 0x80: DecalParams 14, as an integer ("light" decals only)
+        bool m_UsesDistanceAtten = false;  // 0x84: the "decal" shaders' option "use_distance_atten"
         u8 pad_85[0x88 - 0x85];
         // How much of each index applies (setApplyRateWithTag); 1 by default.
-        f32 m_ApplyRates[2];  // 0x88
-        s32 m_Pass;           // 0x90: a Pass ("Decal_DrawPass")
+        f32 m_ApplyRates[2] = {1.0f, 1.0f};  // 0x88
+        s32 m_Pass = 0;           // 0x90: a Pass ("Decal_DrawPass")
     };
     // One decal of the model (0xe0 bytes), read by addShape from the "DecalParams"
     // and "Decal_*" user data of the shape's bone and its material's shader (the names follow the

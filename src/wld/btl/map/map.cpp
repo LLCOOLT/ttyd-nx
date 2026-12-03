@@ -26,21 +26,18 @@ namespace {
 // for it; null when the model has no such bone or no render object.
 // FAKE: always_inline (docs/FAKES.md): main inlines it into both showGrp and hideGrp.
 __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map, const char* name) {
-    gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj();
-    if (obj != nullptr) {
-        gfx::lct::Locator* locator = obj->m_Locators->findLocator(name);
-        if (locator != nullptr) {
-            return locator;
+    gfx::lct::Locator* locator = nullptr;
+    if (gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj()) {
+        locator = obj->m_Locators->findLocator(name);
+    }
+    if (locator == nullptr) {
+        if (gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj()) {
+            if (obj->m_Locators->findBoneIndex(name) >= 0) {
+                locator = map->m_ModelLoads.m_Model->getObj()->m_Locators->find(name);
+            }
         }
     }
-    obj = map->m_ModelLoads.m_Model->getCurrentObj();
-    if (obj == nullptr) {
-        return nullptr;
-    }
-    if (obj->m_Locators->findBoneIndex(name) < 0) {
-        return nullptr;
-    }
-    return map->m_ModelLoads.m_Model->getObj()->m_Locators->find(name);
+    return locator;
 }
 
 }  // namespace

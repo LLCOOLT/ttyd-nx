@@ -20,7 +20,8 @@ public:
     char m_Name[0x40];
     // The vibration file's name (empty: the voice plays nothing).
     char m_FileName[0x40];
-    u8 pad_80[0xc4 - 0x80];
+    u8 pad_80[0xc0 - 0x80];
+    s32 m_Value;
 };
 
 // data::VibrationInfo (which table a vibration entry came from and its index there) is in

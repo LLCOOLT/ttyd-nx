@@ -37,7 +37,7 @@ static const u32 SPECIAL_MASK_GLOW = 0x4000;
 // The height of the floor under the depth `z`: the audience's area behind the stage, else zero.
 static inline f32 GetFloorY(f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
-    return z > stage->m_Depth ? stage->m_AudienceAreaHeight : 0.0f;
+    return z <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
 }
 
 // The animation in slot `ch` of the model's current render object.
@@ -246,17 +246,15 @@ static void MaskFromGfxFilter(ModelHandle handle) {
 // 0x710084c610
 static void ChangeDrawTranslucent(ModelHandle handle) {
     if (Model* model = handle.get()) {
-        if (model->m_ModelLoads.m_Model->hasCurrentObj()) {
-            if (DefaultObj* obj = model->m_ModelLoads.m_Model->getObj()) {
-                s32 count = obj->m_G3dModel.GetMaterialCount();
-                for (s32 i = 0; i < count; i++) {
-                    gfx::models::ModelMaterial* material = obj->m_Materials[i];
-                    if (material->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER ||
-                        (obj->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER &&
-                         obj->m_RenderPass == DefaultObj::RENDER_PASS_LAYER)) {
-                        material->m_DrawType =
-                            gfx::models::ModelMaterial::DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT;
-                    }
+        if (DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
+            s32 count = obj->m_G3dModel.GetMaterialCount();
+            for (s32 i = 0; i < count; i++) {
+                gfx::models::ModelMaterial* material = obj->m_Materials[i];
+                if (material->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER ||
+                    (obj->m_DisplayType == DefaultObj::DISPLAY_TYPE_LAYER &&
+                     obj->m_RenderPass == DefaultObj::RENDER_PASS_LAYER)) {
+                    material->m_DrawType =
+                        gfx::models::ModelMaterial::DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT;
                 }
             }
         }
@@ -278,7 +276,7 @@ static void SetModelMajinaiMode(ModelHandle handle) {
     if (Model* model = handle.get()) {
         DefaultObj* obj = model->m_ModelLoads.m_Model->getObj();
         obj->m_DisplayType = DefaultObj::DISPLAY_TYPE_LAYER;
-        obj->m_RenderPass = DefaultObj::RENDER_PASS_LAYER;
+        obj->m_RenderPass = DefaultObj::RENDER_PASS_AFTER_PP_LATE;
         obj->m_ChangeLayerBase = nullptr;
     }
     as::Context::current()->done();
@@ -405,12 +403,12 @@ static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         } while (step > 0.0f);
     }
     model->m_Position = model->m_MovePosition;
-    if (model->m_MoveFrame > 0.0f) {
-        as::Context::running()->wait();
+    if (model->m_MoveFrame <= 0.0f) {
+        model->m_Position = model->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    model->m_Position = model->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // The jump on with the speeds it has, until it lands on the floor.
@@ -429,8 +427,8 @@ static void JumpContinue(const ModelHandle& handle) {
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f; step -= std::fmin(step, 1.0f)) {
         f32 t = std::fmin(step, 1.0f);
         f32 speed = model->m_JumpSpeed;
-        model->m_JumpSpeed = speed - t * model->m_FallAccel;
         model->m_MovePosition.set_y(model->m_MovePosition.get_y() + speed * t);
+        model->m_JumpSpeed = speed - t * model->m_FallAccel;
         f32 x = model->m_MovePosition.get_x();
         f32 z = model->m_MovePosition.get_z();
         MovePos(t * model->m_MoveSpeed, model->m_MoveAngle, &x, &z);
@@ -459,17 +457,24 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     if (context->isFirstCall()) {
         model->m_MoveFrame = count;
         math::Vec3 pos = model->m_Position;
-        model->m_MoveMode = 1;
         model->m_MovePosition = pos;
+        model->m_MoveMode = 1;
         model->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
         f32 dz = ez - pos.get_z();
         model->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
         f32 distance = std::sqrt(dx * dx + dz * dz);
         model->m_MoveDistance = distance;
-        model->m_MoveDirection = dx >= 0.0f ? 1 : -1;
+        f32 dy = ey - pos.get_y();
+        if (dx >= 0.0f) {
+            model->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            model->m_MoveDirection = -1;
+        }
         f32 frame = model->m_MoveFrame;
-        if (frame == 0.0f) {
+        if (frame != 0.0f) {
+            model->m_MoveSpeed = distance / frame;
+        } else {
             if (model->m_MoveSpeed == 0.0f) {
                 model->m_MoveSpeed = 1.0f;
             }
@@ -479,19 +484,17 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                 frame = 1.0f;
                 model->m_MoveFrame = 1.0f;
             }
-        } else {
-            model->m_MoveSpeed = distance / frame;
         }
         model->m_JumpSpeed = 0.0f;
-        model->m_FallAccel = ((ey - pos.get_y()) / frame) / (frame * -0.5f);
+        model->m_FallAccel = (dy / frame) / (frame * -0.5f);
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
     if (step > 0.0f) {
         do {
             f32 t = std::fmin(step, 1.0f);
             f32 speed = model->m_JumpSpeed;
-            model->m_JumpSpeed = speed - t * model->m_FallAccel;
             model->m_MovePosition.set_y(model->m_MovePosition.get_y() + speed * t);
+            model->m_JumpSpeed = speed - t * model->m_FallAccel;
             f32 x = model->m_MovePosition.get_x();
             f32 z = model->m_MovePosition.get_z();
             MovePos(model->m_MoveSpeed, model->m_MoveAngle, &x, &z);
@@ -505,12 +508,12 @@ static void FallPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         } while (step > 0.0f);
     }
     model->m_Position = model->m_MovePosition;
-    if (model->m_MoveFrame > 0.0f) {
-        as::Context::running()->wait();
+    if (model->m_MoveFrame <= 0.0f) {
+        model->m_Position = model->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    model->m_Position = model->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // 0x710084de70
@@ -523,8 +526,8 @@ static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     }
     if (context->isFirstCall()) {
         model->m_MoveFrame = count;
-        model->m_MoveMode = 1;
         math::Vec3 pos = model->m_Position;
+        model->m_MoveMode = 1;
         model->m_MovePosition = pos;
         model->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
@@ -537,16 +540,14 @@ static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         } else if (dx < 0.0f) {
             model->m_MoveDirection = -1;
         }
-        if (model->m_MoveFrame == 0.0f) {
+        if (model->m_MoveFrame != 0.0f) {
+            model->m_MoveSpeed = distance / model->m_MoveFrame;
+        } else {
             f32 speed = model->m_MoveSpeed;
             f32 frame = distance / speed;
-            if (frame == 0.0f) {
-                frame = 1.0f;
-            }
+            frame = frame != 0.0f ? frame : 1.0f;
             model->m_MoveFrame = frame;
             model->m_MoveSpeed = speed + (distance - speed * frame) / frame;
-        } else {
-            model->m_MoveSpeed = distance / model->m_MoveFrame;
         }
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
@@ -566,12 +567,12 @@ static void MovePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         } while (step > 0.0f);
     }
     model->m_Position = model->m_MovePosition;
-    if (model->m_MoveFrame > 0.0f) {
-        as::Context::running()->wait();
+    if (model->m_MoveFrame <= 0.0f) {
+        model->m_Position = model->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    model->m_Position = model->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the floor), bowed
@@ -648,25 +649,26 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
             f32 ry = target.get_y() - cur.get_y();
             f32 rz = target.get_z() - cur.get_z();
             f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            if (rest == 0.0f) {
-                rest = 1.0f;
-            }
-            if (model->m_MoveDistance == 0.0f) {
-                model->m_MoveDistance = 1.0f;
-            }
-            f32 phase = nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
             f32 x = model->m_MovePosition.get_x();
             f32 y = model->m_MovePosition.get_y();
             f32 offsetX = 0.0f;
             f32 offsetY;
             if (linetype != 0) {
                 // Across the line from the start to the end, seen on the XY plane.
-                f32 wave = nn::util::SinEst(phase);
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
-                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
-                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) * 360.0f / 6.2831855f;
-                if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
+                bool posDir = lx > 0.0f || (lx >= 0.0f && ly >= 0.0f);
+                if (rest == 0.0f) {
+                    rest = 1.0f;
+                }
+                if (model->m_MoveDistance == 0.0f) {
+                    model->m_MoveDistance = 1.0f;
+                }
+                f32 phase = nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
+                f32 wave = nn::util::SinEst(phase);
+                f32 angle = wld::Atan2(std::fabs(lx) < 0.0001 ? 0.0001f : lx,
+                                       std::fabs(ly) < 0.0001 ? 0.0001f : ly) * 360.0f / 6.2831855f;
+                if (!posDir) {
                     angle += 180.0f;
                 }
                 f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
@@ -674,6 +676,13 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
                 offsetX = mode != 0 ? wave * cos * height : 0.0f;
                 offsetY = mode != 0 ? wave * sin * height : 0.0f;
             } else {
+                if (rest == 0.0f) {
+                    rest = 1.0f;
+                }
+                if (model->m_MoveDistance == 0.0f) {
+                    model->m_MoveDistance = 1.0f;
+                }
+                f32 phase = nn::util::DegreeToRadian((1.0f - rest / model->m_MoveDistance) * 180.0f);
                 f32 wave = mode != 0 ? nn::util::SinEst(phase) : 0.0f;
                 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
                 if (mode >= 1) {

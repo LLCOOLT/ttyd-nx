@@ -22,6 +22,7 @@ namespace puni {
 
 class Manager {
 public:
+    Manager() {}
     virtual ~Manager();
 
     // Moves `puni` by its velocity against the map (0x7100a2e884).
@@ -41,7 +42,7 @@ public:
     mri::Puni* findLevel(mri::Puni* puni, mri::Puni* other);
     // The collision tests of move (0x7100a2e764, 0x7100a2f8f0, 0x7100a2fa30; provisional names).
     s32 checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionResult* result);
-    static bool isOutsideQuad(const math::Vec2& pos, const math::Vec2& delta, const math::Vec2* quad);
+    static bool isOutsideQuad(const math::Vec3& delta, const math::Vec3& pos, const math::Vec3* quad);
     static math::Vec3 RotateEuler(const math::Vec3& v, const math::Vec3& rot);
 
     // The characters that lead a line of their own (puniModeMass adds those that join no one).

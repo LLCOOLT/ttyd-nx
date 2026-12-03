@@ -13,6 +13,11 @@
 
 namespace gfx {
 
+// The object starts paused (inlined into wld::GfxObj::initialize).
+TransferObj::TransferObj(Manager& manager) : RenderObj(manager) {
+    m_IsPaused = true;
+}
+
 // The std::function members destroy themselves.
 // 0x7100a8bb4c
 TransferObj::~TransferObj() {}

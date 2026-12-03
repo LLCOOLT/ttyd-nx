@@ -23,13 +23,23 @@ namespace player {
 // A character the player can access (an element of PlayerParam::m_AccessList; the class is not
 // mapped).
 struct AccessEntry {
-    u8 pad_0[0x8];
+    bool active;         // 0x0
+    u8 pad_1[0x8 - 0x1];
     chr::Chr* chr;  // 0x8
     std::string locate;  // 0x10: the case's locator (CancelAccess compares it)
     std::string name;    // 0x28: the case's name (CancelAccess compares it)
-    u8 pad_40[0x91 - 0x40];
+    std::string text;    // 0x40
+    s32 balloon;         // 0x58
+    u8 pad_5c[0x60 - 0x5c];
+    math::Vec3 pos;      // 0x60
+    bool posSet;         // 0x70
+    bool balloonFollow;  // 0x71
+    u8 pad_72[0x80 - 0x72];
+    math::Vec3 balloonPos;  // 0x80
+    bool isNew;          // 0x90
     // Set by chr::Access::update when the character stops offering its access.
     bool ended;  // 0x91
+    u8 pad_92[0x94 - 0x92];
 };
 
 // The player's settings (the object at Manager + 0x50; the class is not mapped).
@@ -74,7 +84,8 @@ struct PlayerParam {
 
     Player* m_Player;  // 0x0: the constructor's argument
     std::list<AccessEntry> m_AccessList;  // 0x8
-    u8 pad_20[0x60 - 0x20];
+    chr::ChrHandle m_Unk20;  // 0x20
+    chr::ChrHandle m_Unk40;  // 0x40
     std::string m_CaseMonoshiriLabel;  // 0x60: the label of the case's monoshiri (GetCaseMonoshiriLabel)
     std::string m_YAccessName;  // 0x78: emptied by reset (provisional name)
     f32 m_ShellTime;  // 0x90: while positive the partner of type 1 cannot start its ability
@@ -93,7 +104,8 @@ struct PlayerParam {
     s32 m_YAccessBalloon;  // 0xdc
     math::Vec3 m_YAccessPos;  // 0xe0
     bool m_YAccessPosSet;  // 0xf0: cleared with the position
-    u8 pad_f1[0x100 - 0xf1];
+    bool m_BalloonFollow;  // 0xf1
+    u8 pad_f2[0x100 - 0xf2];
     math::Vec3 m_BalloonPos;  // 0x100: zero after reset
     // The access balloon's delay: updateBalloon counts m_BalloonTime up to m_BalloonDelay while
     // m_BalloonWait is set, then opens it (provisional names).
@@ -110,6 +122,7 @@ struct PlayerParam {
     u8 m_YAccessSub;  // 0x139: cleared with m_YAccess (provisional name)
     bool m_YAccessKeep;  // 0x13a: cleared by reset (provisional name)
     bool m_BalloonForceOff;  // 0x13b (player::EnableBalloonForceOff, DisableBalloonForceOff)
+    bool m_Unk13c;           // 0x13c
 };
 
 // Takes back the access a case `name` at `locate` offered (the player's PlayerParam; 0x71008f59a0,
@@ -131,7 +144,14 @@ public:
         u8 pad_8[0xd - 0x8];
         // 0xd: the walk leans the model toward the camera (PlayerStateManager::updateMoveSpeed).
         bool m_CorrectAngle;
-        u8 pad_e[0x20 - 0xe];
+        bool m_HammerTurn;        // 0xe
+        bool m_HammerSide;        // 0xf
+        bool m_HammerSideClamp;   // 0x10
+        bool m_HammerFrontClamp;  // 0x11
+        u8 pad_12[0x14 - 0x12];
+        f32 m_HammerTurnFrame;    // 0x14
+        bool m_HammerPrevStick;   // 0x18
+        u8 pad_19[0x20 - 0x19];
     };
 
     // 0x7100521938: makes the manager (fld::Manager::setup) with room for one player, and makes
@@ -171,7 +191,9 @@ public:
     f32 m_HammerPeraMargin;  // 0x84
     u8 pad_88[0xc0 - 0x88];
     f32 m_CorrectAngle;  // 0xc0: how far it leans (Direction::m_CorrectAngle)
-    u8 pad_c4[0x110 - 0xc4];
+    f32 m_HammerTurnStep;   // 0xc4
+    f32 m_HammerTurnLimit;  // 0xc8
+    u8 pad_cc[0x110 - 0xcc];
     f32 m_SleepMsec;  // 0x110 (GetSleepMsec)
     u8 pad_114[0x120 - 0x114];
     math::Vec3 m_EncountPos;  // 0x120: the player's position as the encounter stopped it

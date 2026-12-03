@@ -3,24 +3,83 @@
 #include "wld/fld/npc/npc.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <random>
 #include <string>
+#include <typeinfo>
 
+#include "as/context.h"
 #include "as/manager.h"
+#include "collision/dbg/debug_flag.h"
+#include "collision/hit/check_c_tree.h"
+#include "collision/hit/hit_info.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/hit/shape_obj_manager.h"
+#include "collision/object/obj_root.h"
+#include "collision/shape/shape.h"
+#include "wld/col/hammer_hit.h"
+#include "dbg/draw_manager.h"
+#include "gfx/cam/viewproj.h"
 #include "gfx/camera.h"
+#include "gfx/grass_draw_obj.h"
+#include "gfx/manager.h"
+#include "gfx/model_component.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/scene_obj.h"
+#include "math/random.h"
+#include "nn/util/util_Color.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "script/game.h"
+#include "snd/fnd/crc32.h"
+#include "snd/fnd/string_find.h"
+#include "sys/system.h"
+#include "sys/time/manager.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
+#include "wld/btl/unit/unit_fix_data.h"
+#include "wld/cam/manager.h"
+#include "wld/fld/col/manager.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/mobj/manager.h"
+#include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+#include "wld/res/manager.h"
 #include "wld/res/res.h"
 #include "wld/res/res_script.h"
 #include "wld/system.h"
+#include "fs/manager.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/models/pera_chara.h"
+#include "math/angle.h"
+#include "snd/manager.h"
+#include "snd/snd.h"
+#include "wld/fld/data.h"
+
+namespace collision {
+namespace hit {
+template <>
+struct ShapeKindOf<SMesh> {
+    static const s32 value = SHAPE_KIND_SMESH;
+};
+}  // namespace hit
+}  // namespace collision
 
 namespace wld {
 namespace fld {
 namespace npc {
+
+static res::ResHandle s_BattleDataRes;
 
 void Npc::setEnemyItem(bool set) {
     m_IsEnemyItem = set;
@@ -302,7 +361,28 @@ struct ActionTypeName {
     const char* defaultFunc;
     const char* suffix;
 };
-extern const ActionTypeName s_ActionTypeNames[ACTION_TYPE_NUM];
+static const ActionTypeName s_ActionTypeNames[ACTION_TYPE_COUNT] = {
+    {"npc_init", "npc_default_init", "npc_default_init"},
+    {"npc_main", "npc_default_main", "npc_default_main"},
+    {"npc_entry", "npc_default_entry", "npc_default_entry"},
+    {"npc_action", "npc_default_action", "npc_default_action"},
+    {"npc_find", "npc_default_find", "npc_default_find"},
+    {"npc_lost", "npc_default_lost", "npc_default_lost"},
+    {"npc_return", "npc_default_return", "npc_default_return"},
+    {"npc_escaped", "npc_default_escaped", "npc_default_escaped"},
+    {"npc_battle_guest", "npc_default_battle_guest", "npc_default_battle_guest"},
+    {"npc_exit", "npc_default_exit", "npc_default_exit"},
+    {"npc_exit_star", "npc_default_exit_by_star", "npc_default_exit_by_star"},
+    {"npc_exit_first_attack", "npc_default_exit_by_first_attack", "npc_default_exit_by_first_attack"},
+    {"npc_exit_dash_attack", "npc_default_exit_by_dash_attack", "npc_default_exit_by_dash_attack"},
+    {"npc_exit_gimmick", "npc_default_exit_by_gimmick", "npc_default_exit_by_gimmick"},
+    {"npc_draw", "npc_default_find", "npc_default_find"},
+    {"npc_talk", nullptr, nullptr},
+    {"npc_fall", "npc_default_fall", "npc_default_fall"},
+    {"npc_damage", "npc_default_damage", "npc_default_damage"},
+    {"npc_encount", "npc_default_encount", "npc_default_encount"},
+    {"npc_event_wait", "npc_default_event_wait", "npc_default_event_wait"},
+};
 
 // The scripts the NPCs share (npc_default.bin, 0x7102573808 / 0x710257381c).
 extern res::ResHandle s_DefaultScript;
@@ -325,8 +405,8 @@ inline void StopAction(chr::ActionScripts& scripts, s32 type) {
 // Points `func` at "void <funcName>(void)" of `script` when the script has it, else at
 // `defaultFuncName` of the shared default script; `name` keeps the name used.
 // 0x710040a550
-static void SetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName, const char* defaultFuncName,
-                          const as::ScriptHandle& script) {
+__attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
+                                                    const char* defaultFuncName, const as::ScriptHandle& script) {
     if (funcName != nullptr) {
         char decl[0x100];
         std::sprintf(decl, "void %s(void)", funcName);
@@ -362,53 +442,934 @@ Npc::~Npc() {
 
 // 0x7100402be4
 void Npc::updateVisibility() {
-    // TODO: 2124 bytes: Chr::updateVisibility, then the NPC's own hiding by distance and by
-    // the camera (m_Visible against the dispos flags) and the child NPCs' visibility.
+    if (!m_UpdateEnabled) {
+        return;
+    }
     Chr::updateVisibility();
+    if (!npc::g_Manager->m_HideDisabled) {
+        m_DistanceHidden = false;
+        if (!m_DisableDistanceHide && m_DistanceHideLength > 0.0f) {
+            const math::Vec3& camPos =
+                *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Model->m_Scene->m_Camera->m_View->m_Eye);
+            f32 distSq = (camPos - m_Position).LengthSquared();
+            if (m_DistanceHideLength * m_DistanceHideLength < distSq) {
+                m_DistanceHidden = true;
+            }
+        }
+    } else {
+        m_DistanceHidden = false;
+    }
+
+    if (m_UseCameraFade && !m_DisableUseDistErase) {
+        gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getObj();
+        if (obj->m_FadeType != 3) {
+            cam::Manager* camMgr = cam::GetManager();
+            const math::Vec3& camPos =
+                *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
+            player::Player* mario = player::g_Manager->find("mario");
+            std::string parentName = m_DistEraseParent;
+            mobj::Mobj* parentMobj = nullptr;
+            bool hide = false;
+            if (parentName.empty()) {
+                if (isHouseOut()) {
+                    f32 dx = camPos.get_x() - m_Position.get_x();
+                    f32 dz = camPos.get_z() - m_Position.get_z();
+                    hide = (dx * dx + dz * dz) < m_CameraFadeNear * m_CameraFadeNear;
+                }
+            } else {
+                for (chr::Chr& c : mobj::g_Manager->m_ChrList) {
+                    if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
+                        parentMobj = chr::DynamicCast<mobj::Mobj>(&c);
+                        if (parentMobj != nullptr) {
+                            gfx::models::DefaultObj* parentObj = parentMobj->m_ModelLoads.m_Model->getObj();
+                            if (parentObj->m_DisplayType != 1) {
+                                hide = false;
+                                goto after_house_check;
+                            }
+                            hide = parentObj->m_FadeType != 1;
+                            goto after_house_check;
+                        }
+                        break;
+                    }
+                }
+                hide = col::g_Manager->isContainBoundingBox(parentName, mario->m_Position, 0.0f);
+            }
+        after_house_check:
+            if (m_DistErased != hide) {
+                s32 newFadeType = hide ? 2 : 1;
+                if (parentMobj == nullptr) {
+                    gfx::models::DefaultObj* myObj = m_ModelLoads.m_Model->getObj();
+                    s32 prevFadeType = myObj->m_FadeType;
+                    if (prevFadeType != 3) {
+                        auto it = myObj->m_Components.find(gfx::ModelFadeComponent::KIND);
+                        if (it != myObj->m_Components.end() && it->second != nullptr) {
+                            gfx::ModelFadeComponent* fade = static_cast<gfx::ModelFadeComponent*>(it->second);
+                            myObj->m_FadeType = newFadeType;
+                            myObj->m_PrevFadeType = prevFadeType;
+                            fade->m_Step = 0.12f;
+                            if (!hide) {
+                                if (prevFadeType == 0) {
+                                    fade->m_Rate = 0.0f;
+                                }
+                            } else if (prevFadeType == 0) {
+                                if (fade->m_OnFadeOutStart) {
+                                    fade->m_OnFadeOutStart(fade->m_Model);
+                                }
+                                fade->m_Rate = fade->m_Step;
+                                fade->m_Model->m_DisplayType = 1;
+                            }
+                        }
+                    }
+                } else {
+                    f32 step = 0.0f;
+                    gfx::models::DefaultObj* parentObj = parentMobj->m_ModelLoads.m_Model->getObj();
+                    auto parentIt = parentObj->m_Components.find(gfx::ModelFadeComponent::KIND);
+                    if (parentIt != parentObj->m_Components.end() && parentIt->second != nullptr) {
+                        step = static_cast<gfx::ModelFadeComponent*>(parentIt->second)->m_Step;
+                    }
+                    gfx::models::DefaultObj* myObj = m_ModelLoads.m_Model->getObj();
+                    s32 prevFadeType = myObj->m_FadeType;
+                    if (prevFadeType != 3) {
+                        auto it = myObj->m_Components.find(gfx::ModelFadeComponent::KIND);
+                        if (it != myObj->m_Components.end() && it->second != nullptr) {
+                            gfx::ModelFadeComponent* fade = static_cast<gfx::ModelFadeComponent*>(it->second);
+                            myObj->m_PrevFadeType = prevFadeType;
+                            myObj->m_FadeType = newFadeType;
+                            fade->m_Step = step;
+                            if (!hide) {
+                                if (prevFadeType == 0) {
+                                    fade->m_Rate = 0.0f;
+                                }
+                            } else if (prevFadeType == 0) {
+                                if (fade->m_OnFadeOutStart) {
+                                    fade->m_OnFadeOutStart(fade->m_Model);
+                                }
+                                fade->m_Rate = fade->m_Step;
+                                fade->m_Model->m_DisplayType = 1;
+                            }
+                        }
+                    }
+                }
+                m_DistErased = hide;
+            }
+        }
+    }
+
+    player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+    bool free = mario->isFree();
+    if ((m_HitCheckFlags & 4) == 0 || m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() || !free ||
+        (m_ActionFlags & 1) == 0 || m_ActionType == ACTION_TYPE_REACTION) {
+        if (m_Access != nullptr) {
+            m_Access->state |= 4;
+        }
+    } else {
+        if (m_Access != nullptr) {
+            m_Access->state &= ~4;
+        }
+    }
+    player::g_Manager->find("mario");
+    if (m_Access != nullptr) {
+        // Byte 0xd takes byte 0xc (Access::state is mapped as one u16).
+        u16 state = m_Access->state;
+        m_Access->state = (state & 0x00ff) | ((state & 0x00ff) << 8);
+    }
+    if (m_TalkAnim != nullptr) {
+        m_TalkAnim->update(sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate, this);
+    }
+    m_ActionScripts.releaseEnded(m_ActionStopMode);
+    m_ActionBusy = m_ActionScripts.isBusy();
+    if (m_ReactionCooldown > 0.0f) {
+        m_ReactionCooldown -= m_Owner->m_Clock->m_Frames;
+    }
+    if (!m_StateReady && m_ReservedStateId != NPC_STATE_NUM) {
+        if (m_StateMachine->m_Current != nullptr) {
+            s32 id = m_StateMachine->m_Current->m_Id;
+            if (id != NPC_STATE_DEAD && id != m_ReservedStateId) {
+                m_PrevStateId = id;
+            }
+        }
+        m_ReservedStateId = NPC_STATE_NUM;
+    }
+    m_StateMachine->m_Changed = false;
+    if (m_StateMachine->m_Current != nullptr) {
+        m_StateMachine->m_Current->update(m_StateMachine->m_Owner);
+    }
 }
 
 // 0x7100403524
 void Npc::updateMove() {
-    // TODO: 1160 bytes: the free fall (updateFreeFall) unless disabled, the prowl and trace
-    // movement, and Chr::updateMove.
-    if (m_UpdateEnabled) {
-        Chr::updateMove();
+    if (!m_UpdateEnabled) {
+        return;
+    }
+    Chr::updateMove();
+    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    collision::hit::ShapeObj* body = obj->FindShape(".");
+    if (body->m_ShapeKind != collision::hit::SHAPE_KIND_YAOBB) {
+        return;
+    }
+    body->MarkChanged();
+    const f32 degToRad = -0.017453292f;
+    {
+        math::Vec3 pos = m_HitOffsetPos + math::Vec3(0.0f, m_HitHeight * 0.5f, 0.0f);
+        f32 angle = m_ModelLoads.m_Model->getCamAngle() * degToRad;
+        body->GetShape<collision::shape::YAOBB>().matrix =
+            math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
+    }
+    collision::hit::ShapeObj* hammerHit = obj->FindShape("hammerhit");
+    if (hammerHit->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+        hammerHit->MarkChanged();
+        math::Vec3 pos = m_HammerHitOffsetPos + math::Vec3(0.0f, m_HammerHitSize.get_y() * 0.5f, 0.0f);
+        f32 angle = m_ModelLoads.m_Model->getCamAngle() * degToRad;
+        hammerHit->GetShape<collision::shape::YAOBB>().matrix =
+            math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
+    }
+    collision::hit::ShapeObj* access = obj->FindShape("access");
+    if (!access->m_Active) {
+        return;
+    }
+    if (access->m_ShapeKind == collision::hit::SHAPE_KIND_ELLIPSE) {
+        access->MarkChanged();
+        math::Vec3 pos = m_AccessOffsetPos;
+        f32 angle = m_ModelLoads.m_Model->getCamAngle() * degToRad;
+        access->GetShape<collision::shape::Ellipse>().matrix =
+            math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
+    } else if (access->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+        access->MarkChanged();
+        math::Vec3 pos = m_AccessOffsetPos + math::Vec3(0.0f, m_AccessSize.get_y() * 0.5f, 0.0f);
+        f32 angle = m_ModelLoads.m_Model->getCamAngle() * degToRad;
+        access->GetShape<collision::shape::YAOBB>().matrix =
+            math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
     }
 }
 
 // 0x71004039ac
 void Npc::updateHit() {
-    // TODO: 3024 bytes: Chr::updateHit, then the contact reactions (startReaction) with the
-    // player, the partner and the hammer, the encounter check and the children's removal.
+    if (!m_UpdateEnabled) {
+        return;
+    }
+    player::Player* mario = player::g_Manager->find("mario");
+    bool free = mario->isFree();
+    if ((m_HitCheckFlags & 4) != 0 && !m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() && free &&
+        (m_ActionFlags & 1) != 0 && m_ActionType != ACTION_TYPE_REACTION) {
+        if (m_Access != nullptr) {
+            m_Access->state &= ~4;
+        }
+    } else {
+        if (m_Access != nullptr) {
+            m_Access->state |= 4;
+        }
+    }
+    if (m_CorrectOverlapPlayer) {
+        correctOverlap(player::g_Manager->find("mario"), 0.4f, 1.2f, false, true, true);
+    }
+    if (m_CorrectOverlapParty) {
+        correctOverlapParty(0.8f, 1.2f, false, false, true, true);
+    }
     Chr::updateHit();
+    if (m_HitMapDisabled) {
+        return;
+    }
+    m_NoHitMapSide = false;
+    player::Player* player = player::g_Manager->find("mario");
+    if (m_ViewLineDisabled) {
+        m_ViewLine = false;
+    } else {
+        math::Vec3 p0 = m_Position + math::Vec3(0.0f, m_HitHeight * 0.75f, 0.0f);
+        math::Vec3 p1 = player->m_Position + math::Vec3(0.0f, player->m_HitHeight * 0.5f, 0.0f);
+        f32 dx = p0.get_x() - p1.get_x();
+        f32 dz = p0.get_z() - p1.get_z();
+        f32 distSq = dx * dx + dz * dz;
+        if (distSq != distSq) {
+            distSq = 0.0f;
+        }
+        if (distSq < m_ViewDist * m_ViewDist) {
+            CollisionResult result;
+            m_ViewLine =
+                g_CollisionScene->checkSegment(&result, CollisionSegment(p0, p1), nullptr, 0x0210b6c084318b15ULL);
+        } else {
+            m_ViewLine = true;
+        }
+    }
+    m_StateMachine->postCollision();
+    if (m_TraceRecord && m_ActionScripts.isBusy()) {
+        math::Vec3 pos = m_Position;
+        if (m_TracePoints.empty()) {
+            m_TracePoints.push_back(pos);
+        } else {
+            math::Vec3 diff = m_TracePoints.back() - pos;
+            f32 distSq = diff.Dot(diff);
+            if (distSq != distSq) {
+                distSq = 0.0f;
+            }
+            if (distSq >= 1e-5f) {
+                m_TracePoints.push_back(pos);
+            }
+        }
+    }
+    if (m_GrassInfluence && !m_IsEnemy && !isHidden()) {
+        f32 radius = m_HitWidth;
+        nn::util::Float3 pos = {m_Position.get_x(), m_Position.get_y(), m_Position.get_z()};
+        gfx::GrassDrawObj* grass = dynamic_cast<gfx::GrassDrawObj*>(gfx::g_Manager->m_Renderer->findObj("Grass"));
+        if (grass != nullptr) {
+            grass->addInfluencer(pos, radius * 0.5f, 1);
+        }
+    }
+    if (!m_DrawDebugArea) {
+        return;
+    }
+    math::Mtx43 mtx = math::Mtx43::Identity();
+    mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(m_FirstDir), 0.0f));
+    mtx.set_axis_w(m_FirstPos);
+    dbg::g_DrawManager->m_Style->m_Enabled = true;
+    dbg::g_DrawManager->m_Style->m_Segments = 5;
+    dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(nn::util::Color4f::ConstantWhite);
+    if (m_Prowl != nullptr) {
+        dbg::g_DrawManager->m_Style->m_Mode = 2;
+        f32 a = static_cast<f32>(
+                    static_cast<s32>(fabsf(m_Position.get_x() + m_Position.get_y() + m_Position.get_z())) % 100) /
+                50.0f;
+        DrawArea(0.0f, a > 1.0f ? 2.0f - a : a, 0.0f, m_ProwlArea);
+    }
+    dbg::g_DrawManager->m_Style->m_Mode = 1;
+    NpcView view = {m_ViewAngle, m_ViewDist, m_ViewTop, m_ViewBottom, m_ViewUseDir};
+    DrawView(1.0f, 1.0f, 1.0f, view, this);
+    if (m_Prowl != nullptr) {
+        dbg::g_DrawManager->m_Style->m_Mode = 2;
+        f32 a = static_cast<f32>(
+                    static_cast<s32>(fabsf(m_Position.get_x() + m_Position.get_y() + m_Position.get_z())) % 100) /
+                50.0f;
+        DrawArea(0.0f, 0.0f, a > 1.0f ? 2.0f - a : a, m_TraceArea);
+    }
+    dbg::g_DrawManager->m_Style->m_Mode = 1;
+    player::g_Manager->find("mario");
+    dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(
+        m_ViewLine ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantBlue);
+    if (m_ProwlType == 1) {
+        dbg::g_DrawManager->m_Style->m_Enabled = false;
+        dbg::g_DrawManager->m_Style->m_Segments = 10;
+        dbg::g_DrawManager->m_Style->m_Reserved[0] = 1;
+        math::Vec3 prevScreen;
+        for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
+            math::Vec3 screen;
+            m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, m_ProwlPoints[i]);
+            if (i == 0 || !(screen == prevScreen)) {
+                prevScreen = screen;
+                dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(
+                    (m_ProwlOrder == i) ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantGreen);
+            }
+        }
+        if (!(prevScreen == m_ProwlPoints[0])) {
+            dbg::g_DrawManager->m_Style->m_Color = reinterpret_cast<const math::Vec4&>(
+                (m_ProwlOrder == 0) ? nn::util::Color4f::ConstantRed : nn::util::Color4f::ConstantGreen);
+        }
+    }
+    if (!m_TracePoints.empty()) {
+        dbg::g_DrawManager->m_Style->m_Enabled = false;
+        dbg::g_DrawManager->m_Style->m_Segments = 10;
+        dbg::g_DrawManager->m_Style->m_Reserved[0] = 1;
+        for (const math::Vec3& p : m_TracePoints) {
+            static_cast<void>(p);
+            static_cast<void>(math::Mtx43::Identity());
+        }
+    }
 }
 
 // 0x710040461c
 void Npc::entry(const EntryData* data) {
-    // TODO: 10504 bytes (over the drafting limit). What it does, in order:
-    // - copies the dispos record's id into m_Name and keeps the record (m_Data from the
-    //   kind's "npc" table), the model ("_default.bin", "Main_Albedo"), the hit sizes and the
-    //   "hammerhit" part;
-    // - loads the NPC's script "contents:/script/wld/fld/npc/%s.bin" (or npc_default.bin)
-    //   through res::Manager::load<ResScript> and keeps it at 0x22f8;
-    // - points every action at its function (SetScriptFunc with "npc_init", "npc_main",
-    //   "npc_entry", "npc_talk", "npc_exit", "npc_escaped", "npc_action", ...);
-    // - sets the battle set (setBattleSetId, "wld::btl::data::btlgrp_tbl"), the prowl and trace
-    //   areas, the "%s_damageFire" animation, and the map-specific cases ("mri_01", "tou_07",
-    //   "bom", "T_チビヨッシー" / "YOSB");
-    // - starts the state machine in NPC_STATE_DISPOS_PREPARE.
-    (void)data;
-}
+    const DisposNpc* dispos = static_cast<const DisposNpc*>(data->dispos);
+    m_AttributeFlags |= 0xc0;
+    std::strcpy(m_Name, data->name);
+    m_Data = const_cast<NpcData*>(data::FindNpcData(dispos->npcId));
+    const data::ModelData* modelData = data::FindModelNpc(m_Data->model);
+    if (std::strcmp(m_Data->model, "チビヨッシー") == 0 || std::strcmp(m_Data->model, "T_チビヨッシー") == 0) {
+        s32 fileCount = static_cast<s32>(modelData->m_FileCount);
+        if (fileCount >= 1) {
+            static const char* const s_YoshiModels[7][3] = {
+                {"YOSB", "YOSB_Back", "YOSB_Dot"},
+                {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
+                {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},
+                {"YOSBO", "YOSBO_Back", "YOSBO_Dot"},
+                {"YOSBP", "YOSBP_Back", "YOSBP_Dot"},
+                {"YOSBBL", "YOSBBL_Back", "YOSBBL_Dot"},
+                {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
+            };
+            u8 color = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color;
+            const char* const* yoshi = s_YoshiModels[color];
+            for (s32 i = 0; i < fileCount; i++) {
+                const data::ModelFile& file = modelData->m_Files[i];
+                if (std::strncmp(file.m_Name, "YOSB", 4) == 0) {
+                    if (std::strstr(file.m_Name, "_Back") != nullptr) {
+                        const_cast<data::ModelFile&>(file).m_Name = yoshi[1];
+                    } else if (std::strstr(file.m_Name, "_Dot") != nullptr) {
+                        const_cast<data::ModelFile&>(file).m_Name = yoshi[2];
+                    } else {
+                        const_cast<data::ModelFile&>(file).m_Name = yoshi[0];
+                    }
+                }
+            }
+        }
+    }
 
-// 0x7100407204
-void Npc::selectBattleSet() {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'm_BattleSetData'; did you mean 'm_BattleSetId'?).
+    std::memcpy(&m_StateManager, dispos, sizeof(DisposNpc));
+    m_DisposStrings[0] = '\0';
+    m_DisposStringPos = m_DisposStrings;
+    auto copyDisposStr = [this](const char* src, const char** dst) {
+        if (src == nullptr) {
+            *dst = nullptr;
+            return;
+        }
+        char* start = m_DisposStringPos;
+        char c = *src;
+        if (c != '\0') {
+            const char* p = src + 1;
+            do {
+                *m_DisposStringPos++ = c;
+                c = *p++;
+            } while (c != '\0');
+        }
+        *m_DisposStringPos++ = '\0';
+        *dst = start;
+    };
+    copyDisposStr(dispos->dataName, &m_StateManager.m_EntryFlagPrefix);
+    copyDisposStr(dispos->name, &m_StateManager.m_DisposName);
+    copyDisposStr(dispos->npcId, &m_Prowl);
+    copyDisposStr(dispos->btlSetId, &m_DisposBtlSetId);
+    copyDisposStr(dispos->funcInit, &m_DisposFuncInit);
+    copyDisposStr(dispos->funcEntry, &m_DisposFuncEntry);
+    copyDisposStr(dispos->funcMain, &m_DisposFuncMain);
+    copyDisposStr(dispos->funcTalk, &m_DisposFuncTalk);
+    copyDisposStr(dispos->funcAction, &m_DisposFuncAction);
+    copyDisposStr(dispos->funcExit, &m_DisposFuncExit);
+    copyDisposStr(dispos->funcEscape, &m_DisposFuncEscape);
+
+    if (dispos->btlSetId != nullptr) {
+        m_BattleSetId = dispos->btlSetId;
+        const char* btlSetId = m_BattleSetId.c_str();
+        if (btlSetId != nullptr) {
+            if (btlSetId[0] == '/') {
+                selectBattleSet();
+            } else {
+                res::ResElf* elf = s_BattleDataRes.getAs<res::ResElf>();
+                const btl::data::BattleGroupData* group =
+                    static_cast<const btl::data::BattleGroupData*>(
+                        elf->getSymbol("wld::btl::data::btlgrp_tbl"));
+                for (; group->name != nullptr; group++) {
+                    if (std::strcmp(group->name, btlSetId) == 0) {
+                        setBattleGroup(group);
+                        break;
+                    }
+                }
+            }
+        }
+    } else {
+        m_BattleSetId = "";
+        selectBattleSet();
+    }
+
+    const char* trigger = dispos->soundTrigger != nullptr ? dispos->soundTrigger : m_Data->soundTrigger;
+    if (trigger != nullptr) {
+        m_SoundTrigger = snd::CreateSoundTrigger(trigger);
+    }
+    const char* action = dispos->soundAction != nullptr ? dispos->soundAction : m_Data->soundAction;
+    if (action != nullptr) {
+        m_SoundAction = snd::CreateSoundAction(action);
+    }
+    if (dispos->houseId != nullptr) {
+        setHouseId(dispos->houseId);
+    }
+    if (dispos->helpLabel != nullptr) {
+        setHelpLabel(dispos->helpLabel);
+    }
+
+    m_HitShapeKind = 3;
+    m_HitObject = reinterpret_cast<chr::HitObject*>(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitObject->setupShape(m_HitShape, this);
+    refreshHitShape();
+
+    for (auto* part : m_HitShape->parts) {
+        if (part->shape != nullptr) {
+            part->shape->dirty = true;
+        }
+        part->group = 2;
+    }
+    m_HitShape->group = 2;
+
+    u32 mask = m_TraceHitOff ? 0x19463u : 0x11461u;
+    for (auto* part : m_HitShape->parts) {
+        if (part->shape != nullptr) {
+            part->shape->dirty = true;
+        }
+        part->collideMask = mask;
+    }
+    m_HitShape->collideMask = mask;
+
+    m_Weight = static_cast<f32>(modelData->m_Weight);
+    m_HitCorrect = modelData->m_HitCorrect;
+    f32 hitWidth = modelData->m_HitWidth;
+    f32 hitHeight = modelData->m_HitHeight;
+    m_HitHeight = hitHeight;
+    m_HitWidth = hitWidth;
+    m_HitDepth = modelData->m_HitDepth;
+    refreshHitShape();
+    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (hitWidth * hitHeight == 0.0f ? 0x2000u : 0u);
+
+    m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y, modelData->m_HitOffset.z);
+    m_HitShapeKind = modelData->m_HitObjType;
+    m_HitObject = reinterpret_cast<chr::HitObject*>(
+        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[m_HitShapeKind]
+                             : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
+    m_HitObject->setupShape(m_HitShape, this);
+    refreshHitShape();
+
+    m_RenderWidth = modelData->m_RenderWidth;
+    m_RenderHeight = modelData->m_RenderHeight;
+    m_RenderDepth = modelData->m_RenderDepth;
+    refreshHitShape();
+
+    m_HitShape->name.assign(data->name);
+
+    if (!modelData->m_HasAccess) {
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        if (root->RemoveShape("access")) {
+            root->m_Changed = true;
+        }
+    } else {
+        chr::AccessShape accessShape;
+        if (static_cast<u8>(modelData->m_AccessType) != 0) {
+            setupAccessShape(*reinterpret_cast<const chr::AccessShape*>(&modelData->m_AccessType), false);
+        } else {
+            f32 size = m_HitDepth <= m_HitWidth ? m_HitWidth : m_HitDepth;
+            f32 r = size > 0.0f ? size + 1.5f : 0.0f;
+            accessShape.type = 0;
+            accessShape.size[0] = r;
+            accessShape.size[1] = m_HitHeight;
+            accessShape.size[2] = r;
+            accessShape.offset[0] = m_HitOffsetPos.get_x();
+            accessShape.offset[1] = m_HitOffsetPos.get_y();
+            accessShape.offset[2] = m_HitOffsetPos.get_z();
+            setupAccessShape(accessShape, false);
+        }
+    }
+
+    if (modelData->m_HasHammerHit) {
+        setSeparateHammerHit(true);
+        setHammerHitSize(math::Vec3(modelData->m_HammerHitSize.x, modelData->m_HammerHitSize.y,
+                                    modelData->m_HammerHitSize.z));
+        setHammerHitOffsetPos(math::Vec3(modelData->m_HammerHitOffset.x, modelData->m_HammerHitOffset.y,
+                                         modelData->m_HammerHitOffset.z));
+    } else {
+        setSeparateHammerHit(true);
+        math::Vec3 baseSize(modelData->m_HitWidth, modelData->m_HitHeight, modelData->m_HitDepth);
+        setHammerHitSize(baseSize + math::Vec3(1.0f, 0.0f, 1.0f) * collision::dbg::g_DebugFlag.m_138);
+        setHammerHitOffsetPos(math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
+                                         modelData->m_HitOffset.z));
+        if (collision::dbg::g_DebugFlag.m_0da && dispos->enemy) {
+            collision::hit::ShapeObj* hh =
+                reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("hammerhit");
+            if (hh->m_Active) {
+                if (hh->m_Owner != nullptr) {
+                    hh->m_Owner->m_Dirty = true;
+                }
+                hh->m_CollideMask |= 0x2000;
+            }
+        }
+    }
+
+    if (data->forceInvisible) {
+        m_DisposHidden = true;
+    }
+    if (m_GroundInfo == nullptr) {
+        m_GroundInfo = new chr::GroundInfo();
+        std::memset(m_GroundInfo, 0, sizeof(chr::GroundInfo));
+    }
+    if (m_HitObj != nullptr) {
+        delete m_HitObj;
+        m_HitObj = nullptr;
+    }
+    setupHitObj();
+    m_HitObjMode = 2;
+
+    if (data->forcePos) {
+        setPos(data->pos.x, data->pos.y, data->pos.z);
+    } else {
+        setPos(dispos->pos.x, dispos->pos.y, dispos->pos.z);
+    }
+    f32 dir = data->forceDir ? data->dir : dispos->rot;
+    m_Dir = dir;
+    m_FirstDir = dir;
+    m_FirstPos = math::Vec3(dispos->pos.x, dispos->pos.y, dispos->pos.z);
+    m_SetPosPrev = m_SetPos;
+    m_SetPos = m_Position;
+    m_FirstDir = dispos->rot;
+    if (m_HitObj != nullptr) {
+        m_HitObj->setPos(m_Position);
+    }
+    if (m_GroundInfo != nullptr) {
+        m_GroundInfo->isResolved = false;
+    }
+    applyDir(true, false);
+
+    m_AdditionalEntry = data->fromDispos;
+    m_Position = data->forcePos ? math::Vec3(data->pos.x, data->pos.y, data->pos.z)
+                                : math::Vec3(dispos->pos.x, dispos->pos.y, dispos->pos.z);
+    m_Rot = math::Vec3(0.0f, data->forceDir ? data->dir : dispos->rot, 0.0f);
+
+    m_WalkMoveSpeed = m_Data->walkSpeed > 0.0f ? m_Data->walkSpeed : 0.065f;
+    m_ChaseMoveSpeed = m_Data->chaseSpeed > 0.0f ? m_Data->chaseSpeed : 0.2f;
+    m_ViewAngle = *(m_DisposViewAngle != 0.0f ? &m_DisposViewAngle : &m_Data->viewAngle);
+    m_ViewDist = *(m_DisposViewDist != 0.0f ? &m_DisposViewDist : &m_Data->viewDist);
+    m_ViewTop = *(m_DisposViewTop != 0.0f ? &m_DisposViewTop : &m_Data->viewTop);
+    m_ViewBottom = *(m_DisposViewBottom != 0.0f ? &m_DisposViewBottom : &m_Data->viewBottom);
+
+    math::Vec3 center(m_DisposProwlArea.center.x, m_DisposProwlArea.center.y, m_DisposProwlArea.center.z);
+    f32 sizeX = m_DisposProwlArea.size.x;
+    f32 sizeZ = m_DisposProwlArea.size.z;
+    m_ProwlArea = m_DisposProwlArea;
+    m_ProwlType = m_DisposProwlType;
+    m_TraceArea = m_DisposTraceArea;
+
+    math::Mtx43 rot = math::Mtx43::Identity();
+    rot.SetRotate(math::Vec3(
+        0.0f, static_cast<f32>(m_ProwlStep) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180),
+        0.0f));
+    math::Vec3 right = rot.TransformNormal(math::Vec3(sizeX, 0.0f, 0.0f));
+    math::Vec3 left = rot.TransformNormal(math::Vec3(-sizeX, 0.0f, 0.0f));
+    math::Vec3 front = rot.get_axis_z() * sizeZ;
+    m_ProwlPoints[0] = center + (left - front);
+    m_ProwlPoints[1] = center + (right - front);
+    m_ProwlPoints[2] = center + (right + front);
+    m_ProwlPoints[3] = center + (left + front);
+
+    m_ViewLineDisabled = dispos->viewLineDisabled;
+
+    if (m_Data->landingSE != nullptr) {
+        std::strcpy(m_LandingSELabel, m_Data->landingSE);
+    }
+    if (m_Data->jumpSE != nullptr) {
+        std::strcpy(m_JumpSELabel, m_Data->jumpSE);
+    }
+    if (m_Data->hammerEffect != nullptr) {
+        std::strcpy(m_HammerEffectLabel, m_Data->hammerEffect);
+    }
+    std::strcpy(m_LandingEffectLabel,
+                m_Data->landingEffect != nullptr ? m_Data->landingEffect : "NPC_FLD_Landing");
+    if (m_Data->inSELabel != nullptr) {
+        m_InSELabel = m_Data->inSELabel;
+    }
+    if (m_Data->outSELabel != nullptr) {
+        m_OutSELabel = m_Data->outSELabel;
+    }
+    if (m_Data->loopSELabel != nullptr) {
+        m_LoopSELabel = m_Data->loopSELabel;
+    }
+    if (m_Data->inEffectLabel != nullptr) {
+        m_InEffectLabel = m_Data->inEffectLabel;
+    }
+    if (m_Data->outEffectLabel != nullptr) {
+        m_OutEffectLabel = m_Data->outEffectLabel;
+    }
+    if (m_Data->loopEffectLabel != nullptr) {
+        m_LoopEffectLabel = m_Data->loopEffectLabel;
+    }
+    if (m_Data->loopStopEffectLabel != nullptr) {
+        m_LoopStopEffectLabel = m_Data->loopStopEffectLabel;
+    }
+    if (m_Data->hammerSE != nullptr) {
+        std::strcpy(m_HammerSELabel, m_Data->hammerSE);
+    }
+    m_MainLoopEffect = true;
+    if (m_Data->stampSE != nullptr) {
+        m_StumpSE = m_Data->stampSE;
+    }
+    m_Gmap = static_cast<gmap::Gmap*>(data->script);
+    m_DeleteOnEscaped = true;
+    m_UnkCAC = false;
+    m_IsEnemy = dispos->enemy;
+    if ((dispos->mapCheck & MAP_CHECK_LOWER) != 0) {
+        m_MapCheckFlags |= MAP_CHECK_LOWER;
+    } else if (dispos->enemy) {
+        m_MapCheckFlags = MAP_CHECK_LOWER;
+    }
+    if ((dispos->mapCheck & MAP_CHECK_SIDE) != 0) {
+        m_MapCheckFlags |= MAP_CHECK_SIDE;
+    }
+    if ((dispos->mapCheck & MAP_CHECK_UPPER) != 0) {
+        m_MapCheckFlags |= MAP_CHECK_UPPER;
+    }
+    setupHitObj();
+
+    if (m_IsEnemy) {
+        m_ReactionFlags |= 0x2427843e;
+        m_HitCheckFlags |= 0x6203;
+        m_ActionFlags |= 2;
+        m_ActionStopMode = 4;
+        if (m_Data->actionFlag4d) {
+            m_ActionFlags |= 4;
+        }
+        if (m_Data->actionFlag4e) {
+            m_ActionFlags |= 8;
+        }
+    } else {
+        m_ReactionFlags |= 0x26008000;
+        m_ActionStopMode = 8;
+        m_HitCheckFlags |= 0x205;
+        m_ActionFlags |= 1;
+    }
+    m_SystemFlag = 0x10;
+    m_BattleParam50 = m_Data->battleParam50;
+    m_BattleParam54 = m_Data->battleParam54;
+    m_Floating = m_Data->floating;
+
+    {
+        chr::SetupParam setupParam;
+        const char* textureSuffix =
+            (m_Data->texture != nullptr &&
+             static_cast<u32>(m_Direction.m_PeraType - 1) <= 3)
+                ? m_Data->texture
+                : nullptr;
+        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, textureSuffix, false, &setupParam);
+    }
+
+    std::string objName(m_Name);
+    if (m_Prowl != nullptr && std::strcmp(m_StateManager.m_DisposName, objName.c_str()) != 0) {
+        objName = std::string(m_StateManager.m_DisposName);
+    }
+    bool noLight = (modelData->m_Files->m_Kind == 0);
+    m_ModelLoads.m_ModelKind = noLight ? 1 : 0;
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), objName.c_str(), noLight);
+
+    if (m_Data->texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) >= 4) {
+        m_ModelLoads.m_Model->getObj()->replaceTexture("Main_Albedo", m_Data->texture);
+    }
+
+    if (modelData->m_Files->m_Kind == 1) {
+        m_Direction.setPeraType(chr::PeraType_3D);
+    } else if (modelData->m_Files->m_Kind == 0) {
+        if (m_Data->fixPera) {
+            m_Direction.setPeraType(chr::PeraType_Normal);
+        } else {
+            m_Direction.setPeraType(m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()
+                                        ? chr::PeraType_HaveBackModel
+                                        : chr::PeraType_Normal);
+        }
+    } else {
+        m_Direction.setPeraType(chr::PeraType_Normal);
+        m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
+        m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
+    }
+
+    char scriptPath[0x80] = {};
+    std::snprintf(scriptPath, sizeof(scriptPath), "contents:/script/wld/fld/npc/%s.bin", m_Data->script);
+    if (!fs::g_Manager->exists(scriptPath)) {
+        std::strcpy(scriptPath, "contents:/script/wld/fld/npc/npc_default.bin");
+    }
+    m_Script = res::g_ResManager->load<res::ResScript>(scriptPath);
+
+    as::ScriptHandle npcScript = m_Script.getAs<res::ResScript>()->getScript();
+    for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {
+        as::string funcName =
+            m_Data->scriptPrefix != nullptr
+                ? as::string(as::string(m_Data->scriptPrefix) + "::" + s_ActionTypeNames[i].suffix)
+                : as::string(s_ActionTypeNames[i].suffix);
+        SetScriptFunc(&m_Actions[i], m_ActionNames[i], funcName.c_str(), s_ActionTypeNames[i].suffix,
+                      as::ScriptHandle(npcScript.get()));
+    }
+
+    m_ActionScripts.m_Owner = chr::ChrHandle(this);
+    m_ActionScripts.m_Stopped = as::ContextHandle();
+    m_ActionScripts.m_Funcs = m_Actions;
+    m_ActionScripts.m_Num = ACTION_TYPE_COUNT;
+    m_ActionScripts.m_Last = nullptr;
+    m_ActionScripts.m_LastType = 0;
+    m_ActionScripts.m_Pending = as::ContextHandle();
+    m_ActionScripts.m_Current = as::ContextHandle();
+    m_Actions[ACTION_TYPE_INIT].m_Context = as::ContextHandle();
+    m_Actions[ACTION_TYPE_INIT].m_Started = false;
+    m_Actions[ACTION_TYPE_MAIN].m_Context = as::ContextHandle();
+    m_Actions[ACTION_TYPE_MAIN].m_Started = false;
+    m_Actions[ACTION_TYPE_ENTRY].m_Context = as::ContextHandle();
+    m_Actions[ACTION_TYPE_ENTRY].m_Started = false;
+    for (u32 i = 3; i < m_ActionScripts.m_Num; i++) {
+        m_ActionScripts.m_Funcs[i].m_Context = as::ContextHandle();
+        m_ActionScripts.m_Funcs[i].m_Started = false;
+    }
+    for (u32 i = 0; i < 16; i++) {
+        m_ActionScripts.m_RunWords[i] = 0;
+    }
+
+    as::ScriptHandle gmapScript = m_Gmap != nullptr
+                                     ? m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript()
+                                     : as::ScriptHandle();
+    m_Actions[ACTION_TYPE_INIT].set("npc_init", m_DisposFuncInit, as::ScriptHandle(gmapScript.get()),
+                                    true, true, nullptr);
+    m_Actions[ACTION_TYPE_MAIN].set("npc_main", m_DisposFuncMain, as::ScriptHandle(gmapScript.get()),
+                                    true, true, nullptr);
+    m_Actions[ACTION_TYPE_ENTRY].set("npc_entry", m_DisposFuncEntry, as::ScriptHandle(gmapScript.get()),
+                                     true, true, nullptr);
+    m_Actions[ACTION_TYPE_REACTION].set("npc_action", m_DisposFuncAction, as::ScriptHandle(gmapScript.get()),
+                                        true, true, nullptr);
+    m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", m_DisposFuncEscape, as::ScriptHandle(gmapScript.get()),
+                                       true, true, nullptr);
+    m_Actions[ACTION_TYPE_EXIT].set("npc_exit", m_DisposFuncExit, as::ScriptHandle(gmapScript.get()),
+                                    true, true, nullptr);
+    m_Actions[ACTION_TYPE_TALK].set("npc_talk", m_DisposFuncTalk, as::ScriptHandle(gmapScript.get()),
+                                    true, true, nullptr);
+
+    if (m_DisposFuncTalk != nullptr) {
+        s32 type = (m_Access != nullptr && m_Access->balloonType != 0) ? m_Access->balloonType : 2;
+        setAccessBalloonType(type, 0);
+    }
+    if (data->defeated) {
+        m_StateManager.setDefeat(true);
+    }
+    changeState(NPC_STATE_DISPOS_PREPARE, true);
+    if (dispos->invisible || data->forceInvisible || data->defeated) {
+        hide();
+        m_HitShape->enabled = false;
+        setCheckToHitMap(false);
+    }
+    m_DistanceHideLength = dispos->distanceHideLength;
+    if (!m_SoundActor.isValid()) {
+        m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
+    }
+
+    if (changeAnime("静止", 0.0f, 0, false, false) != 2) {
+        f32 endFrame = 0.0f;
+        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+            if (anim->m_FrameCtrl != nullptr) {
+                endFrame = anim->m_FrameCtrl->m_EndFrame;
+            }
+        }
+        std::uniform_int_distribution<s32> dist(0, static_cast<s32>(endFrame) / 2);
+        m_ModelLoads.m_Model->setAnimeFrame(static_cast<f32>(dist(math::g_RandomEngine)), 0);
+    }
+
+    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
+        m_ModelLoads.m_Model->m_CurrentObj = i;
+        if (m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj] != nullptr) {
+            m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj]->obj->m_CastOmniShadow = true;
+        }
+    }
+    m_ModelLoads.m_Model->m_CurrentObj = 0;
+
+    if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
+        for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
+            m_ModelLoads.m_Model->m_CurrentObj = i;
+            base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
+            if (unit != nullptr) {
+                const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+                gfx::models::PeraChara* pera = *type == typeid(gfx::models::PeraChara)
+                                                   ? static_cast<gfx::models::PeraChara*>(unit->obj)
+                                                   : nullptr;
+                for (size_t j = 0; j < static_cast<u16>(pera->m_G3dModel.GetShapeCount()); j++) {
+                    pera->m_Shapes[j]->m_UsesSceneShader = false;
+                }
+                const std::type_info* type2 = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+                gfx::models::PeraChara* pera2 = *type2 == typeid(gfx::models::PeraChara)
+                                                    ? static_cast<gfx::models::PeraChara*>(unit->obj)
+                                                    : nullptr;
+                pera2->enablePeraShadow(false);
+            }
+        }
+        m_ModelLoads.m_Model->m_CurrentObj = 0;
+    }
+
+    chr::SetupAfterReflection(this, "npc", 3, 0x80, 10);
+
+    if (m_UseCameraFade) {
+        m_ModelLoads.m_Model->getObj()->getComponent<gfx::ModelFadeComponent>();
+    }
+    m_CameraFadeNear = m_DisposCameraFadeNear;
+    if (m_DisposDistEraseParent != nullptr) {
+        m_DistEraseParent = m_DisposDistEraseParent;
+    }
+
+    if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "bom") == 0) {
+        m_BomBreath = true;
+    }
+    if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "end") == 0) {
+        chr::SetupMapTextures(this);
+    }
+    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "mri_01") == 0) {
+        chr::SetupMapTextures(this);
+    }
+    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "tou_07") == 0) {
+        m_GrassInfluence = true;
+    }
+
+    updateAttached();
+    m_UpdateEnabled = true;
 }
 
 // Finds `id` in the battle group table and applies it; a "/" id picks one of the listed sets.
 static const btl::data::BattleGroupData* FindBattleGroup(const char* id) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 's_BattleDataRes').
+    res::ResElf* elf = btl::data::g_DisposRes.getAs<res::ResElf>();
+    const btl::data::BattleGroupData* group =
+        static_cast<const btl::data::BattleGroupData*>(elf->getSymbol("wld::btl::data::btlgrp_tbl"));
+    while (group->name != nullptr) {
+        if (std::strcmp(group->name, id) == 0) {
+            return group;
+        }
+        group++;
+    }
     return nullptr;
+}
+
+// 0x7100407204
+void Npc::selectBattleSet() {
+    m_BattleSetData.clear();
+    bool flag = m_BattleSetFlag != nullptr ? pouch::g_Switch->getGswf(m_BattleSetFlag) : false;
+
+    std::string names[10];
+    s32 weights[10];
+    s32 count = 0;
+
+    auto addCandidate = [&](const char* name, s32 weight, bool cond) {
+        if (name != nullptr && weight >= 1 && (cond == flag)) {
+            names[count] = name;
+            weights[count] = weight;
+            count++;
+        }
+    };
+    addCandidate(m_BattleSetName0, m_BattleSetWeight0, m_BattleSetCond0);
+    addCandidate(m_BattleSetName1, m_BattleSetWeight1, m_BattleSetCond1);
+    addCandidate(m_BattleSetName2, m_BattleSetWeight2, m_BattleSetCond2);
+    addCandidate(m_BattleSetName3, m_BattleSetWeight3, m_BattleSetCond3);
+    addCandidate(m_BattleSetName4, m_BattleSetWeight4, m_BattleSetCond4);
+
+    if (count == 0) {
+        return;
+    }
+    s32 total = 0;
+    for (s32 i = 0; i < count; i++) {
+        total += weights[i];
+    }
+    std::uniform_int_distribution<s32> dist(0, total - 1);
+    s32 r = dist(math::g_RandomEngine);
+    s32 acc = 0;
+    s32 idx = 0;
+    for (; idx < count; idx++) {
+        acc += weights[idx];
+        if (r < acc) {
+            break;
+        }
+    }
+    if (idx == count) {
+        return;
+    }
+    m_BattleSetId = names[idx];
+    const char* id = names[idx].c_str();
+    if (id == nullptr) {
+        return;
+    }
+    if (id[0] == '/') {
+        selectBattleSet();
+        return;
+    }
+    const btl::data::BattleGroupData* group = FindBattleGroup(id);
+    if (group != nullptr) {
+        setBattleGroup(group);
+    }
 }
 
 // 0x71004077d8
@@ -452,7 +1413,183 @@ __attribute__((noinline)) void Npc::setBattleSetIdDirect(std::string battleSetId
 
 // 0x71004079f8
 void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'm_BattleSetData'; did you mean 'm_BattleSetId'?).
+    m_BattleSetData.clear();
+    if (group == nullptr || group->name == nullptr) {
+        return;
+    }
+    std::strcpy(m_BattleSetData.m_Name, group->name);
+    const char* setupName = group->setupName;
+    res::ResElf* elf = s_BattleDataRes.getAs<res::ResElf>();
+    struct BattleSetupData {
+        const char* name;
+        const char* audienceSetting;
+        s32 ranges[14][2];
+    };
+    const BattleSetupData* setup =
+        static_cast<const BattleSetupData*>(elf->m_File->getSymbol("wld::btl::data::btlsetup_tbl"));
+    while (std::strcmp(setup->name, setupName) != 0) {
+        setup++;
+    }
+    m_BattleSetData.m_AudienceMode = btl::data::GetAudienceSetting(setup->audienceSetting);
+    if (static_cast<u32>(m_BattleSetData.m_AudienceMode - 1) > 1) {
+        s32* kindNums = &m_BattleSetData.m_AudienceMode + 1;
+#pragma clang loop unroll(full)
+        for (s32 i = 0; i < 14; i++) {
+            s32 minVal = setup->ranges[i][0];
+            s32 maxVal = setup->ranges[i][1];
+            s32 range = (maxVal - minVal) + 1;
+            s8 offset = 0;
+            if (range != 0) {
+                s32 absRange = range < 0 ? -range : range;
+                std::uniform_int_distribution<s32> dist(0, absRange - 1);
+                offset = static_cast<s8>(dist(math::g_RandomEngine));
+            }
+            kindNums[i] = static_cast<s8>(offset + static_cast<s8>(minVal));
+        }
+    }
+    m_BattleSetData.m_Flags = group->flags;
+    m_BattleSetData.m_SetItems[0] = "";
+    m_BattleSetData.m_SetItems[1] = "";
+    m_BattleSetData.m_SetWork = 0;
+    m_BattleSetData.m_Group = reinterpret_cast<const btl::BattleSetGroup*>(group);
+    m_BattleBgm = group->bgm;
+    m_BattleSetData.m_BgSetAttack =
+        reinterpret_cast<const btl::BgSetAttackData*>(btl::data::GetBattleStageData(group->stageName));
+
+    const btl::data::BattleGroupData* storedGroup =
+        reinterpret_cast<const btl::data::BattleGroupData*>(m_BattleSetData.m_Group);
+    if (storedGroup == nullptr) {
+        m_BattleCoinBase = 0;
+        return;
+    }
+
+    s32 unitNum = storedGroup->unitNum;
+    const btl::data::BattleGroupData::Unit* units = storedGroup->units;
+    std::vector<const btl::data::BattleGroupData::Unit*> shuffledUnits(unitNum);
+    std::vector<s32> indices(unitNum);
+    for (s32 i = 0; i < unitNum; i++) {
+        shuffledUnits[i] = &units[i];
+        indices[i] = i;
+    }
+    s32 absUnitNum = unitNum < 0 ? -unitNum : unitNum;
+    for (s32 i = 0; i < 100; i++) {
+        s32 a = 0;
+        s32 b = 0;
+        if (unitNum != 0) {
+            std::uniform_int_distribution<s32> dist(0, absUnitNum - 1);
+            a = dist(math::g_RandomEngine);
+            b = dist(math::g_RandomEngine);
+        }
+        std::swap(shuffledUnits[a], shuffledUnits[b]);
+        std::swap(indices[a], indices[b]);
+    }
+
+    s32 consecutiveItems = 0;
+    for (s32 i = 0; i < unitNum; i++) {
+        const btl::data::BattleGroupData::Unit* unit = shuffledUnits[i];
+        const char* itemTableName = unit->itemTable;
+        if (itemTableName != nullptr && btl::data::g_UnitItemListTable.m_Sorted != nullptr) {
+            u32 hash = snd::fnd::CalcCrc32(itemTableName, 0);
+            auto* found = snd::fnd::StringFind<btl::data::BtlUnitItemList>::Search(
+                btl::data::g_UnitItemListTable.m_Sorted, btl::data::g_UnitItemListTable.m_Count, hash,
+                itemTableName, 0);
+            if (found != nullptr && (*found)->m_Data != nullptr) {
+                const btl::data::BtlUnitItemList* itemList = (*found)->m_Data;
+                s32 totalWeight = 0;
+                for (const btl::data::BtlUnitItemList* entry = itemList;
+                     entry->weight > 0 || entry->itemName != nullptr; entry++) {
+                    totalWeight += entry->weight;
+                }
+                if (totalWeight > 0) {
+                    std::uniform_int_distribution<s32> dist(0, totalWeight - 1);
+                    s32 roll = dist(math::g_RandomEngine);
+                    const btl::data::BtlUnitItemList* picked = itemList;
+                    while (true) {
+                        roll -= picked->weight;
+                        if (roll < 0) {
+                            break;
+                        }
+                        picked++;
+                    }
+                    if (consecutiveItems <= 0) {
+                        if (std::strcmp(picked->itemName, "ITEM_NULL") == 0) {
+                            consecutiveItems = 0;
+                        } else {
+                            consecutiveItems++;
+                        }
+                    } else {
+                        if (std::strcmp(picked->itemName, "ITEM_NULL") != 0) {
+                            s32 absWeight = totalWeight < 0 ? -totalWeight : totalWeight;
+                            std::uniform_int_distribution<s32> rerollDist(0, absWeight - 1);
+                            s32 reroll = rerollDist(math::g_RandomEngine);
+                            picked = itemList;
+                            while (true) {
+                                reroll -= picked->weight;
+                                if (reroll < 0) {
+                                    break;
+                                }
+                                picked++;
+                            }
+                            if (std::strcmp(picked->itemName, "ITEM_NULL") != 0) {
+                                consecutiveItems++;
+                                goto assign_item;
+                            }
+                        }
+                        consecutiveItems = 0;
+                    }
+                assign_item:
+                    m_BattleSetData.m_PossessionItem[indices[i]] = picked->itemName;
+                    const char* listName = unit->itemTable;
+                    const btl::data::BtlUnitItemList* listPtr = nullptr;
+                    if (listName != nullptr && btl::data::g_UnitItemListTable.m_Sorted != nullptr) {
+                        u32 h = snd::fnd::CalcCrc32(listName, 0);
+                        auto* f = snd::fnd::StringFind<btl::data::BtlUnitItemList>::Search(
+                            btl::data::g_UnitItemListTable.m_Sorted, btl::data::g_UnitItemListTable.m_Count, h,
+                            listName, 0);
+                        if (f != nullptr) {
+                            listPtr = (*f)->m_Data;
+                        }
+                    }
+                    m_BattleSetData.m_PartyWork[indices[i]] = reinterpret_cast<u64>(listPtr);
+                }
+            }
+        }
+    }
+
+    m_BattleCoinBase = 0;
+    if (m_BattleSetData.m_Group != nullptr) {
+        const char* kind = m_BattleSetData.m_Group->m_Units[0].m_Kind;
+        u32 fixHash = snd::fnd::CalcCrc32(kind, 0);
+        const btl::data::UNITFIXDATA* fix =
+            (*snd::fnd::StringFind<btl::data::UNITFIXDATA>::Search(
+                btl::data::g_UnitFixDataTable.m_Sorted, btl::data::g_UnitFixDataTable.m_Count, fixHash,
+                kind, 0))
+                ->m_Data;
+        u32 dataHash = snd::fnd::CalcCrc32(fix->m_BasicParam, 0);
+        const btl::data::UNITDATA* unitData =
+            (*snd::fnd::StringFind<btl::data::UNITDATA>::Search(
+                btl::data::g_UnitDataTable.m_Sorted, btl::data::g_UnitDataTable.m_Count, dataHash,
+                fix->m_BasicParam, 0))
+                ->m_Data;
+        m_BattleCoinBase = unitData->m_CoinBase;
+
+        if (m_BattleSetData.m_Group != nullptr) {
+            const char* kind2 = m_BattleSetData.m_Group->m_Units[0].m_Kind;
+            u32 fixHash2 = snd::fnd::CalcCrc32(kind2, 0);
+            const btl::data::UNITFIXDATA* fix2 =
+                (*snd::fnd::StringFind<btl::data::UNITFIXDATA>::Search(
+                    btl::data::g_UnitFixDataTable.m_Sorted, btl::data::g_UnitFixDataTable.m_Count, fixHash2,
+                    kind2, 0))
+                    ->m_Data;
+            u32 dataHash2 = snd::fnd::CalcCrc32(fix2->m_BasicParam, 0);
+            const btl::data::UNITDATA* unitData2 =
+                (*snd::fnd::StringFind<btl::data::UNITDATA>::Search(
+                    btl::data::g_UnitDataTable.m_Sorted, btl::data::g_UnitDataTable.m_Count, dataHash2,
+                    fix2->m_BasicParam, 0))
+                    ->m_Data;
+            m_FirstStrikeLevel = unitData2->m_FirstStrikeLevel;
+        }
+    }
 }
 
 // 0x7100408638
@@ -504,24 +1641,37 @@ void Npc::stopActionsForTalk() {
     StopAction(m_ActionScripts, ACTION_TYPE_LOST);
 }
 
-// Runs "<name>_<suffix>" of the range action's owner (the object at 0x22e0) or the NPC's
-// own range action function.
-static void RunRangeAction(Npc* npc, const char* suffix) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_RangeActionOwner' in 'wld::fld::npc::Npc').
+static __attribute__((always_inline)) inline as::string RangeActionName(const Npc* npc, const char* suffix) {
+    char name[0x100];
+    std::sprintf(name, "%s_%s", npc->m_Name, suffix);
+    return as::string(name);
+}
+
+// Runs "<name>_<suffix>" of the range action's owner (m_Gmap) or the NPC's own range action function.
+static __attribute__((always_inline)) inline void RunRangeAction(Npc* npc, const char* suffix,
+                                                                 const std::string& func) {
+    as::ScriptHandle script =
+        npc->m_Gmap != nullptr ? npc->m_Gmap->m_ScriptRes.getAs<res::ResScript>()->getScript() : as::ScriptHandle();
+    as::string ctxName = RangeActionName(npc, suffix);
+    std::string decl = func.empty() ? std::string() : "void " + func + "(void)";
+    as::ContextHandle ctx = as::g_Manager->createNamedContext(ctxName.c_str(), script, decl.c_str(), 0, 8, 2);
+    if (as::Context* context = ctx.get()) {
+        context->m_Npc = util::Handle<Npc>(npc);
+    }
 }
 
 // 0x7100408eb0
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::runRangeActionEnter() {
-    RunRangeAction(this, "rangeaction_enter");
+    RunRangeAction(this, "rangeaction_enter", m_RangeActionEnterFunc);
 }
 
 // 0x7100409190
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::runRangeActionLeave() {
-    RunRangeAction(this, "rangeaction_leave");
+    RunRangeAction(this, "rangeaction_leave", m_RangeActionLeaveFunc);
 }
 
 // 0x7100409770
@@ -558,28 +1708,46 @@ void Npc::getActionPrevInfo(bool* exists, std::string* info) {
 // 0x710040a040
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-// optnone also keeps link-time optimisation from inferring that the cut body does nothing and deleting its calls.
-__attribute__((noinline, optnone)) void Npc::resetSwitch(s32 actionType) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'scriptPrefix' in 'wld::fld::npc::NpcData').
+__attribute__((noinline)) void Npc::resetSwitch(s32 actionType) {
+    res::ResScript* resScript = m_Script.getAs<res::ResScript>();
+    const char* category = s_ActionTypeNames[actionType].category;
+    as::string funcName = m_Data->scriptPrefix != nullptr
+                              ? as::string(as::string(m_Data->scriptPrefix) + "::" + category)
+                              : as::string(category);
+    SetScriptFunc(&m_Actions[actionType], m_ActionNames[actionType], funcName.c_str(),
+                  s_ActionTypeNames[actionType].suffix, resScript->getScript());
 }
 
 // 0x710040a9c4
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::setTalkEvent(const char* name, const as::ScriptHandle& script) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'm_TalkParam').
+    as::ScriptHandle handle(script.get());
+    m_Actions[ACTION_TYPE_TALK].set("npc_talk", name, handle, true, false, nullptr);
+    s32 type;
+    if (m_Access == nullptr || (type = m_Access->balloonType) == 0) {
+        type = 2;
+    }
+    setAccessBalloonType(type, 0);
 }
 
 // 0x710040aabc
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::switchAll() {
-    // The namespace of the "npc_init" function of the script running now, else the first
-    // function's.
-    // TODO: walks the current module's functions through the AngelScript engine (the
-    // engine at +0x1120 of the script manager by context index, slots 0x150, 0x158); picks
-    // the last global "npc_init" with a namespace.
+    asIScriptModule* module = as::Context::running()->m_Module;
     const char* nameSpace = nullptr;
+    for (s32 i = module->GetFunctionCount() - 1; i >= 0; i--) {
+        asIScriptFunction* func = module->GetFunctionByIndex(i);
+        if (func->GetReturnTypeId() == 0 && func->GetParamCount() == 0 &&
+            strcmp(func->GetName(), "npc_init") == 0 && func->GetNamespace()[0] != '\0') {
+            nameSpace = func->GetNamespace();
+            break;
+        }
+    }
+    if (nameSpace == nullptr) {
+        nameSpace = module->GetFunctionByIndex(0)->GetNamespace();
+    }
     switchAll(nameSpace);
 }
 
@@ -598,20 +1766,127 @@ __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
 
 // 0x710040b84c
 void Npc::switchDefault(s32 type) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'm_ActionNames').
+    if (type == ACTION_TYPE_TALK) {
+        return;
+    }
+    m_Script.getAs<res::ResScript>();
+    const char* defaultFunc = s_ActionTypeNames[type].defaultFunc;
+    m_ActionNames[type] = defaultFunc;
+    const char* funcName = m_ActionNames[type].c_str();
+    res::ResHandle defaultRes = fld::g_Manager->m_NpcDefaultScript;
+    as::ScriptHandle script = defaultRes.getAs<res::ResScript>()->m_Script;
+    m_Actions[type].set(defaultFunc, funcName, script, true, false, nullptr);
 }
 
 // 0x710040ba5c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool Npc::startReaction(u32 flags, void* other) {
-    // TODO: 1604 bytes: looks the reaction handlers up through the hit shape (0xaf0) by `flags`,
-    // copies the matching handles (std::vector<chr::ChrHandle>), runs the reaction action
-    // with them (std::function access$_1/$_2/$_3) and changes to NPC_STATE_REACTION
-    // (changeStateExit for the exit kinds).
-    (void)flags;
-    (void)other;
-    return false;
+    player::Player* mario = player::g_Manager->find("mario");
+    u32 playerAction = mario->m_Flags->action;
+    const collision::object::ObjRoot* obj = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape);
+    const collision::hit::HitInfo* hit1 = obj->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+        return info.m_Self != nullptr && info.m_Self->m_Owner != nullptr &&
+               (info.m_Self->m_Owner->m_Group & 1) != 0 && (flags & info.m_Group) != 0;
+    });
+    const collision::hit::HitInfo* hit2 = obj->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+        return info.m_Self != nullptr && info.m_Self->m_Group == 0x10000 && (flags & info.m_Group) != 0;
+    });
+    bool isVehicleHorn = (playerAction & 0x10000) != 0;
+    const collision::hit::HitInfo* hit3 =
+        obj->m_HitInfos.find([flags, isVehicleHorn](const collision::hit::HitInfo& info) {
+            return info.m_Self != nullptr && info.m_Self->m_Group == 0x40 &&
+                   (flags & info.m_Group) != 0 && isVehicleHorn;
+        });
+
+    if (!m_IsEnemy) {
+        if (!mario->canAct()) {
+            return false;
+        }
+    } else {
+        if (!mario->isEnableEncount()) {
+            return false;
+        }
+        if (m_ReactionCooldown > 0.0f) {
+            return false;
+        }
+        if (m_IsChild && hit2 != nullptr) {
+            return false;
+        }
+    }
+
+    if ((mario->m_StatusFlags & 0x40) != 0 && (m_ActionFlags & 0x40) == 0) {
+        if ((m_ActionFlags & 0x10) != 0) {
+            return false;
+        }
+        if (hit1 == nullptr) {
+            if ((hit2 == nullptr || (flags & 0x24000000) == 0) &&
+                (hit3 == nullptr || (flags & 0x3f) == 0)) {
+                if (hit2 == nullptr || (flags & 0x10000000) == 0) {
+                    return false;
+                }
+            }
+        } else {
+            if ((flags & 0x400) != 0 && (flags & 0xc) != 0) {
+                return false;
+            }
+            if (((flags & 0x8000) == 0 || (m_ActionFlags & 8) != 0) &&
+                (flags & 0x1248400) == 0 && (flags & 0xc2000000) == 0) {
+                return false;
+            }
+        }
+    }
+
+    if (m_IsEnemy && !(m_BattleSetData.m_Flags & NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP) &&
+        m_FirstStrikeLevel <= pouch::g_PouchData->level && !m_IsEnemyItem) {
+        if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") == 0) {
+            pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK");
+        } else if ((hit1 == nullptr || (flags & 0x1248400) == 0) &&
+                   (hit2 == nullptr || ((flags & 0x24000000) == 0 && (flags & 0x1206c3f) != 0))) {
+            std::vector<chr::ChrHandle> hitChrs = m_HitChrs;
+            for (const chr::ChrHandle& handle : hitChrs) {
+                chr::Chr* c = handle.get();
+                if (c == nullptr) {
+                    continue;
+                }
+                if (chr::DynamicCast<player::Player>(c) == nullptr &&
+                    (chr::DynamicCast<party::Party>(c) == nullptr || (mario->m_Flags->action & 0x1800) == 0)) {
+                    continue;
+                }
+                m_DrawFlags = flags;
+                changeStateExit(4);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    if ((flags & 0x30000) != 0) {
+        bool inEntries = false;
+        for (const NpcHandle& entry : npc::g_Manager->m_BattleEntries) {
+            if (entry.get() == this) {
+                inEntries = true;
+                break;
+            }
+        }
+        if (!inEntries) {
+            flags &= ~0x30000;
+            if (flags == 0) {
+                return false;
+            }
+        }
+    }
+
+    base::State<Npc>* current = m_StateMachine->m_Current;
+    if ((current != nullptr && current->m_Id == NPC_STATE_REACTION) ||
+        (m_ReactionFlags & flags) == 0 || (hit1 == nullptr && hit2 == nullptr)) {
+        return false;
+    }
+    changeState(NPC_STATE_REACTION, false);
+    if (other != nullptr) {
+        npc::g_Manager->m_ReactionNpc = this;
+    }
+    return true;
 }
 
 // 0x710040c0a0
@@ -644,26 +1919,124 @@ void Npc::forceRunPreEntry() {
     runAction(ACTION_TYPE_ENTRY);
 }
 
+static inline const math::Vec3& ProwlPoint(const Npc* npc, s32 index) {
+    while (index < 0) {
+        index += PROWL_POINT_MAX;
+    }
+    while (index >= PROWL_POINT_MAX) {
+        index -= PROWL_POINT_MAX;
+    }
+    return npc->m_ProwlPoints[static_cast<u32>(index)];
+}
+
 // 0x710040c564
 void Npc::nextProwlPoint() {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'PROWL_POINT_COUNT'; did you mean 'PROWL_POINT_MAX'?).
+    if (m_ProwlOrderSet) {
+        m_ProwlOrderSet = false;
+        return;
+    }
+    if (m_ProwlType == 1) {
+        const math::Vec3& from = ProwlPoint(this, m_ProwlOrder);
+        s32 next = m_ProwlOrder;
+        for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
+            next += m_ProwlStep;
+            if (next >= PROWL_POINT_MAX) {
+                next = 0;
+            }
+            if (math::Vec3Static::DistanceSquared(from, ProwlPoint(this, next)) > FLT_EPSILON) {
+                break;
+            }
+        }
+        m_ProwlOrder = next;
+    } else if (m_ProwlType == 2) {
+        const math::Vec3& from = ProwlPoint(this, m_ProwlOrder);
+        s32 next = m_ProwlOrder;
+        for (s32 i = 0; i < PROWL_POINT_MAX; i++) {
+            next += m_ProwlStep;
+            if (m_ProwlStep > 0) {
+                if (next >= PROWL_POINT_MAX) {
+                    next = 2;
+                    m_ProwlStep = -m_ProwlStep;
+                }
+            } else if (m_ProwlStep != 0 && next < 0) {
+                next = 1;
+                m_ProwlStep = -m_ProwlStep;
+            }
+            if (math::Vec3Static::DistanceSquared(from, ProwlPoint(this, next)) > FLT_EPSILON) {
+                break;
+            }
+        }
+        m_ProwlOrder = next;
+    }
+}
+
+template <typename T>
+void AddHammerHitPart(const T& src, Npc* const* npc) {
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape);
+    std::string name("hammerhit");
+    std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj);
+    shape->SetShape<T>() = src;
+    collision::hit::ShapeObj* added = root->AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name = name;
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x4000);
+    added->m_CollideMask = 0x11020;
 }
 
 // 0x710040ca74
 void Npc::setSeparateHammerHit(bool enable) {
-    // TODO: the hit part looked up by name (0x71008cb710 with the name at 0x7100c437f7) and the
-    // reaction table at 0x7100ecc950 are not mapped.
+    static void (*const s_AddHammerHitParts[])(const void*, Npc* const*) = {
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::SMesh>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Segment>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Sphere>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::AABB>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::AACylinder>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::YAOBB>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::OBB>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Ellipse>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<collision::shape::Point>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<user::HammerShape>),
+        reinterpret_cast<void (*)(const void*, Npc* const*)>(AddHammerHitPart<user::HammerKaitenShape>),
+    };
     if (!m_SeparateHammerHit && enable) {
-        // Splits the hammer's hit part off: mask 0x8000, kinds 0x10441 (0x18443 for an enemy).
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::hit::ShapeObj* shape = root->FindShape(".");
+        Npc* self = this;
+        s_AddHammerHitParts[shape->m_ShapeKind](shape->m_Shape, &self);
+        if (shape->m_Owner != nullptr) {
+            shape->m_Owner->m_Dirty = true;
+        }
+        shape->m_Group = 0x8000;
+        u32 mask = m_TraceHitOff ? 0x18443 : 0x10441;
+        if (shape->m_Owner != nullptr) {
+            shape->m_Owner->m_Dirty = true;
+        }
+        shape->m_CollideMask = mask;
     } else if (m_SeparateHammerHit && !enable) {
-        // Joins it again: mask 2, kinds 0x11461 (0x19463), and drops the "hammerhit" part.
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+        collision::hit::ShapeObj* shape = root->FindShape(".");
+        if (shape->m_Owner != nullptr) {
+            shape->m_Owner->m_Dirty = true;
+        }
+        shape->m_Group = 2;
+        u32 mask = m_TraceHitOff ? 0x19463 : 0x11461;
+        if (shape->m_Owner != nullptr) {
+            shape->m_Owner->m_Dirty = true;
+        }
+        shape->m_CollideMask = mask;
+        if (root->RemoveShape("hammerhit")) {
+            root->m_Changed = true;
+        }
     }
     m_SeparateHammerHit = enable;
 }
 
 // 0x710040cbcc
 void Npc::setHitSize(const math::Vec3& size) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'm_HitSize'; did you mean 'm_HitShape'?).
+    Chr::setHitSize(size);
+    setHammerHitSize(size + math::Vec3(1.0f, 0.0f, 1.0f) * collision::dbg::g_DebugFlag.m_138);
 }
 
 // 0x710040ce1c

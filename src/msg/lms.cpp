@@ -71,7 +71,9 @@ static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {
     return reinterpret_cast<const u8*>(table) + table[index + 1];
 }
 
-s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
+// 0x7100287b80
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from msg::Manager callers.
+__attribute__((noinline)) s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     const u8* text = static_cast<const u8*>(LMS_GetText(msg, index));
     if (text == nullptr) {
         return -1;

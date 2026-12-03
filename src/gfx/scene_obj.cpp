@@ -1685,9 +1685,9 @@ void SceneObjOffscreen::drawCaptureImage(CommandBuffer& buffer) {
         return;
     }
     nn::gfx::DescriptorSlot current = capture->m_StackBuffers[capture->m_StackIndex]->getSlot();
-    buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel, current, capture->m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel, current, capture->m_Sampler.m_Slot);
     nn::gfx::DescriptorSlot previous = capture->m_StackBuffers[1 - capture->m_StackIndex]->getSlot();
-    buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, previous, capture->m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, previous, capture->m_Sampler.m_Slot);
 }
 
 // 0x71003374bc
@@ -2126,11 +2126,14 @@ void Renderer::initialize() {
     m_StartupSwitches[1] = true;
     m_StartupMode = 2;
     // The sun's specular and diffuse scales and the character lighting defaults.
-    // TODO: 0x290 (1.74) and 0x294 (150.0) and 0x2a0 (0.04), 0x2a4 (0.7) and 0x2ac (0.2) are not
-    // mapped.
+    m_SunSpecularScale = 1.74f;
+    m_SunDiffuseScale = 150.0f;
     m_SpecAmbientMetalAlpha = 4.5f;
     m_DiffIblAlpha = 0.8f;
+    m_PeraCharaMinAmbient = 0.04f;
+    m_PeraCharaMaxAmbient = 0.7f;
     m_PeraCharaProbeShadowIntensity = 1.0f;
+    m_PeraCharaSoftness = 0.2f;
 
     // Twelve parameter sets, named "C1" to "C12", and the current and saved ones ("default").
     m_Params.resize(12);
@@ -2159,8 +2162,8 @@ void Renderer::initialize() {
     m_EventTarget = new Env2dObj(*m_Manager);
     delete previousTarget;
 
-    // TODO: the 8x8 RGBA8 texture and its sampler in m_DummyTarget (TextureSet::initialize) that
-    // draw binds to every unused slot are not made.
+    reinterpret_cast<util::TextureSet*>(&m_DummyTarget)
+        ->initialize(8, 8, static_cast<nn::gfx::ImageFormat>(0x201), nullptr);
     nn::gfx::SamplerInfo info;
     info.SetDefault();
     m_DummySampler.Initialize(&m_Manager->m_Device, info);

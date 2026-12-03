@@ -47,7 +47,8 @@ private:
     bool _drawOpaque(CommandBuffer& buffer);
     // The same for the blended ones; `targetSet` is _drawOpaque's result (m_Target is already
     // cleared and bound). Only inlined copies exist.
-    void _drawTranslucency(CommandBuffer& buffer, bool targetSet);
+    // Returns how many elements it drew.
+    s32 _drawTranslucency(CommandBuffer& buffer, bool targetSet);
     // Builds the depth-stencil and blend states (inlined into the constructor).
     void _initializeState();
     // Clears m_Target and makes it the render target with the frame buffer's depth.

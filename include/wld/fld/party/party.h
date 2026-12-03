@@ -363,7 +363,9 @@ public:
     // Counted down by updateVisibility while the partner may jump; the BeginSlitMode state only
     // falls once it is 0 (provisional name).
     s32 m_JumpWait;               // 0x2438
-    u8 pad_243c[0x2448 - 0x243c];
+    s32 m_StepCount;              // 0x243c
+    bool m_StepCheckRecursive;    // 0x2440
+    u8 pad_2441[0x2448 - 0x2441];
     Affect m_Affect;              // 0x2448 (SetAffect)
     as::ContextHandle m_ActionContext;  // 0x2598: the action script (IsActioinBusy)
     s32 m_ActionId;               // 0x25b0: the action startAction ran, -1 for none
@@ -407,7 +409,10 @@ public:
     bool m_CheckToHitMapUpper;    // 0x2641
     bool m_CheckToHitMapLower;    // 0x2642
     bool m_CheckToHitMapSide;     // 0x2643
-    u8 pad_2644[0x2670 - 0x2644];
+    s32 m_SeparateTime;           // 0x2644
+    f32 m_SeparateDistance;       // 0x2648
+    bool m_Separating;            // 0x264c
+    u8 pad_264d[0x2670 - 0x264d];
     s32 m_AirTime;                // 0x2670: cleared as the jump, fall, stop and moving states start
     u8 pad_2674[0x2678 - 0x2674];
     // The names of the stops in force ("#no_name" for an unnamed one).
@@ -431,6 +436,8 @@ static_assert(offsetof(Party, m_ActionContext) == 0x2598 && offsetof(Party, m_Lo
 
 // The script type party::Handle: wld/fld/handles.h. Its constructors:
 inline PartyHandle::PartyHandle(Party* party) : Handle<Party>(party) {}
+inline PartyHandle::PartyHandle(Party* party, typename util::Handle<Party>::DeferredTag tag)
+    : Handle<Party>(party, tag) {}
 inline PartyHandle::PartyHandle(const PartyHandle& h) : Handle<Party>(h.get()) {}
 inline PartyHandle::PartyHandle(const chr::ChrHandle& h) : Handle<Party>(chr::DynamicCast<Party>(h.get())) {}
 

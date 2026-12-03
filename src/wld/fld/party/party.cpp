@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <list>
 #include <memory>
@@ -13,13 +14,21 @@
 
 #include "as/manager.h"
 #include "as/string.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/object/obj_root.h"
 #include "global/c_collision_scene.h"
 #include "gfx/camera.h"
+#include "gfx/grass_draw_obj.h"
+#include "gfx/manager.h"
+#include "gfx/model_component.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "sys/system.h"
+#include "wld/cam/manager.h"
 #include "wld/chr/manager.h"
 #include "wld/chr/script_func.h"
+#include "wld/chr/slit_model_ctrl.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/data.h"
 #include "wld/fld/find_function.h"
@@ -28,8 +37,10 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/party/manager.h"
+#include "wld/res/res.h"
 #include "wld/res/res_script.h"
 #include "wld/fld/party/party.h"
+#include "wld/fld/party/trace.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/gfx_obj.h"
@@ -291,175 +302,125 @@ void Party::forceCancelAction() {
     }
 }
 
+#define RUN_DAMAGE_EVENT(nameFormat, utilDecl, func, preAction, setup)                                         \
+    if (m_DamageEventStarted) {                                                                                \
+        return;                                                                                                \
+    }                                                                                                          \
+    m_DamageEventStarted = true;                                                                               \
+    preAction;                                                                                                 \
+    forceCancelAction();                                                                                       \
+    if (m_FloatState->actionScript != nullptr && m_SubCommand.get() != nullptr) {                              \
+        as::g_Manager->stopContext(m_SubCommand, true);                                                        \
+    }                                                                                                          \
+    if (m_PartyMemberType < pouch::PARTY_COUNT) {                                                              \
+        player::Player* mario = player::GetMario();                                                            \
+        as::Context* event = mario->m_PartyEvent.get();                                                        \
+        if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {                                \
+            as::g_Manager->stopContext(mario->m_PartyEvent, true);                                             \
+            mario->m_PartyEvent.reset();                                                                       \
+        }                                                                                                      \
+    }                                                                                                          \
+    char name[256];                                                                                            \
+    sprintf(name, nameFormat, m_Name);                                                                         \
+    std::string decl;                                                                                          \
+    const char* ns = m_FloatState->actionNamespace;                                                            \
+    if (ns == nullptr) {                                                                                       \
+        decl = utilDecl;                                                                                       \
+    } else {                                                                                                   \
+        decl = "void " + std::string(ns) + "::" + func;                                                        \
+    }                                                                                                          \
+    if (m_Script.get() != nullptr && as::g_Manager->findFunction(m_Script, decl.c_str()) != nullptr) {         \
+        m_DamageEvent = as::g_Manager->createNamedContext(name, m_Script, decl.c_str(), 0, 0x10, 2);           \
+    } else if (m_ScriptRes.get() != nullptr &&                                                                 \
+               as::g_Manager->findFunction(m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str()) !=  \
+                   nullptr) {                                                                                  \
+        m_DamageEvent = as::g_Manager->createNamedContext(                                                     \
+            name, m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str(), 0, 0x10, 2);                 \
+    } else if (as::g_Manager->findFunction(                                                                    \
+                   res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),     \
+                   decl.c_str()) != nullptr) {                                                                 \
+        m_DamageEvent = as::g_Manager->createNamedContext(                                                     \
+            name, res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),      \
+            decl.c_str(), 0, 0x10, 2);                                                                         \
+    }                                                                                                          \
+    if (as::Context* context = m_DamageEvent.get()) {                                                          \
+        context->m_Party = util::Handle<Party>(this);                                                          \
+        setup;                                                                                                 \
+        as::g_Manager->executeContext(m_DamageEvent);                                                          \
+    }
+
 // 0x7100430fdc
 void Party::damageToge() {
-    if (m_DamageEventStarted) {
-        return;
-    }
-    m_DamageEventStarted = true;
-    forceCancelAction();
-    if (m_FloatState->actionScript != nullptr && m_SubCommand.get() != nullptr) {
-        as::g_Manager->stopContext(m_SubCommand, true);
-    }
-    if (m_PartyMemberType < pouch::PARTY_COUNT) {
-        player::Player* mario = player::GetMario();
-        as::Context* event = mario->m_PartyEvent.get();
-        if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {
-            as::g_Manager->stopContext(mario->m_PartyEvent, true);
-            mario->m_PartyEvent.reset();
-        }
-    }
-    char name[256];
-    sprintf(name, "%s_damageToge", m_Name);
-    std::string decl;
-    const char* ns = m_FloatState->actionNamespace;
-    if (ns == nullptr) {
-        decl = "void party::util::damage_toge(void)";
-    } else {
-        decl = "void " + std::string(ns) + "::" + "damage_toge(void)";
-    }
-    if (m_Script.get() != nullptr &&
-        as::g_Manager->findFunction(m_Script, decl.c_str()) != nullptr) {
-        m_DamageEvent = as::g_Manager->createNamedContext(name, m_Script, decl.c_str(), 0, 0x10, 2);
-    } else if (m_ScriptRes.get() != nullptr &&
-               as::g_Manager->findFunction(m_ScriptRes.getAs<res::ResScript>()->getScript(),
-                                           decl.c_str()) != nullptr) {
-        m_DamageEvent = as::g_Manager->createNamedContext(
-            name, m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str(), 0, 0x10, 2);
-    } else if (as::g_Manager->findFunction(res::ResHandle(fld::g_Manager->m_ScriptRes.get())
-                                               .getAs<res::ResScript>()
-                                               ->getScript(),
-                                           decl.c_str()) != nullptr) {
-        m_DamageEvent = as::g_Manager->createNamedContext(
-            name, res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),
-            decl.c_str(), 0, 0x10, 2);
-    }
-    if (as::Context* context = m_DamageEvent.get()) {
-        context->m_Party = util::Handle<Party>(this);
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
-}
-
-// What every damage reaction does before its arguments are set: marks the damage started (and
-// does nothing more when it already was), ends the partner's actions and Mario's partner event,
-// and creates the damage event named by `nameFormat` from the function `func` of the partner's
-// action namespace, or `utilDecl` without one; null when no script has it.
-// FAKE: always_inline; main repeats the body in each damage function.
-__attribute__((always_inline)) static inline as::Context* CreateDamageEvent(Party* party, const char* nameFormat,
-                                                                            const char* utilDecl, const char* func) {
-    if (party->m_DamageEventStarted) {
-        return nullptr;
-    }
-    party->m_DamageEventStarted = true;
-    party->forceCancelAction();
-    if (party->m_FloatState->actionScript != nullptr && party->m_SubCommand.get() != nullptr) {
-        as::g_Manager->stopContext(party->m_SubCommand, true);
-    }
-    if (party->m_PartyMemberType < pouch::PARTY_COUNT) {
-        player::Player* mario = player::GetMario();
-        as::Context* event = mario->m_PartyEvent.get();
-        if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {
-            as::g_Manager->stopContext(mario->m_PartyEvent, true);
-            mario->m_PartyEvent.reset();
-        }
-    }
-    char name[256];
-    sprintf(name, nameFormat, party->m_Name);
-    std::string decl;
-    const char* ns = party->m_FloatState->actionNamespace;
-    if (ns == nullptr) {
-        decl = utilDecl;
-    } else {
-        decl = "void " + std::string(ns) + "::" + func;
-    }
-    as::ScriptHandle fieldScript =
-        res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript();
-    if (party->m_Script.get() != nullptr && as::g_Manager->findFunction(party->m_Script, decl.c_str()) != nullptr) {
-        party->m_DamageEvent = as::g_Manager->createNamedContext(name, party->m_Script, decl.c_str(), 0, 0x10, 2);
-    } else if (party->m_ScriptRes.get() != nullptr &&
-               as::g_Manager->findFunction(party->m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str()) !=
-                   nullptr) {
-        party->m_DamageEvent = as::g_Manager->createNamedContext(
-            name, party->m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str(), 0, 0x10, 2);
-    } else if (as::g_Manager->findFunction(fieldScript, decl.c_str()) != nullptr) {
-        party->m_DamageEvent = as::g_Manager->createNamedContext(name, fieldScript, decl.c_str(), 0, 0x10, 2);
-    }
-    as::Context* context = party->m_DamageEvent.get();
-    if (context != nullptr) {
-        context->m_Party = util::Handle<Party>(party);
-    }
-    return context;
+    RUN_DAMAGE_EVENT("%s_damageToge", "void party::util::damage_toge(void)", "damage_toge(void)", {}, {});
 }
 
 // 0x7100431aa8
 void Party::damageWaterDeep() {
-    if (CreateDamageEvent(this, "%s_damageWaterDeep", "void party::util::damage_water_deep(void)",
-                          "damage_water_deep(void)") != nullptr) {
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
+    RUN_DAMAGE_EVENT("%s_damageWaterDeep", "void party::util::damage_water_deep(void)", "damage_water_deep(void)", {},
+                     {});
 }
 
 // 0x7100432574
 void Party::damageKnockBack(f32 dir) {
-    if (as::Context* context = CreateDamageEvent(this, "%s_damageKnockBack",
-                                                 "void party::util::damage_knockback(float dir)",
-                                                 "damage_knockback(float dir)")) {
-        context->m_ScriptContext->SetArgFloat(0, dir);
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
+    RUN_DAMAGE_EVENT("%s_damageKnockBack", "void party::util::damage_knockback(float dir)",
+                     "damage_knockback(float dir)", {},
+                     { m_DamageEvent.get()->m_ScriptContext->SetArgFloat(0, dir); });
 }
 
 // 0x710043307c
 void Party::damageYoko() {
-    if (CreateDamageEvent(this, "%s_damageYoko", "void party::util::damage_yoko(void)", "damage_yoko(void)") !=
-        nullptr) {
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
+    RUN_DAMAGE_EVENT("%s_damageYoko", "void party::util::damage_yoko(void)", "damage_yoko(void)", {}, {});
 }
 
 // 0x7100433b48
 void Party::damageToge(const math::Vec3& returnPos) {
-    if (as::Context* context = CreateDamageEvent(this, "%s_damageToge",
-                                                 "void party::util::damage_toge(float x, float y, float z)",
-                                                 "damage_toge(float x, float y, float z)")) {
-        context->m_ScriptContext->SetArgFloat(0, returnPos.get_x());
-        context->m_ScriptContext->SetArgFloat(1, returnPos.get_y());
-        context->m_ScriptContext->SetArgFloat(2, returnPos.get_z());
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
+    RUN_DAMAGE_EVENT("%s_damageToge", "void party::util::damage_toge(float x, float y, float z)",
+                     "damage_toge(float x, float y, float z)", {}, {
+                         m_DamageEvent.get()->m_ScriptContext->SetArgFloat(0, returnPos.get_x());
+                         m_DamageEvent.get()->m_ScriptContext->SetArgFloat(1, returnPos.get_y());
+                         m_DamageEvent.get()->m_ScriptContext->SetArgFloat(2, returnPos.get_z());
+                     });
 }
 
 // 0x71004346a8
 void Party::damageElectric() {
-    if (CreateDamageEvent(this, "%s_damageElectric", "void party::util::damage_electric(void)",
-                          "damage_electric(void)") != nullptr) {
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
+    RUN_DAMAGE_EVENT(
+        "%s_damageElectric", "void party::util::damage_electric(void)", "damage_electric(void)",
+        {
+            if (!isVisible() && m_PartyMemberType < pouch::PARTY_COUNT) {
+                player::GetMario()->startPartyHelloImmediate();
+            }
+        },
+        {});
 }
 
 // 0x71004351ac
 void Party::damageElectric(const math::Vec3& returnPos0, const math::Vec3& returnPos1) {
-    if (as::Context* context = CreateDamageEvent(
-            this, "%s_damageElectric",
-            "void party::util::damage_electric(float x0, float y0, float z0, float x1, float y1, float z1)",
-            "damage_electric(float x0, float y0, float z0, float x1, float y1, float z1)")) {
-        context->m_ScriptContext->SetArgFloat(0, returnPos0.get_x());
-        context->m_ScriptContext->SetArgFloat(1, returnPos0.get_y());
-        context->m_ScriptContext->SetArgFloat(2, returnPos0.get_z());
-        context->m_ScriptContext->SetArgFloat(3, returnPos1.get_x());
-        context->m_ScriptContext->SetArgFloat(4, returnPos1.get_y());
-        context->m_ScriptContext->SetArgFloat(5, returnPos1.get_z());
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
+    RUN_DAMAGE_EVENT(
+        "%s_damageElectric",
+        "void party::util::damage_electric(float x0, float y0, float z0, float x1, float y1, float z1)",
+        "damage_electric(float x0, float y0, float z0, float x1, float y1, float z1)",
+        {
+            if (!isVisible() && m_PartyMemberType < pouch::PARTY_COUNT) {
+                player::GetMario()->startPartyHelloImmediate();
+            }
+        },
+        {
+            m_DamageEvent.get()->m_ScriptContext->SetArgFloat(0, returnPos0.get_x());
+            m_DamageEvent.get()->m_ScriptContext->SetArgFloat(1, returnPos0.get_y());
+            m_DamageEvent.get()->m_ScriptContext->SetArgFloat(2, returnPos0.get_z());
+            m_DamageEvent.get()->m_ScriptContext->SetArgFloat(3, returnPos1.get_x());
+            m_DamageEvent.get()->m_ScriptContext->SetArgFloat(4, returnPos1.get_y());
+            m_DamageEvent.get()->m_ScriptContext->SetArgFloat(5, returnPos1.get_z());
+        });
 }
 
 // 0x7100435dd8
 void Party::damageFire() {
-    if (CreateDamageEvent(this, "%s_damageFire", "void party::util::damage_fire(void)", "damage_fire(void)") !=
-        nullptr) {
-        as::g_Manager->executeContext(m_DamageEvent);
-    }
+    RUN_DAMAGE_EVENT("%s_damageFire", "void party::util::damage_fire(void)", "damage_fire(void)", {}, {});
 }
+
+#undef RUN_DAMAGE_EVENT
 
 bool Party::isModeDirLeft() {
     if (isSlitMode() || isBeginSlitMode() || isEndSlitMode()) {
@@ -738,7 +699,8 @@ void Party::stopActionScript() {
 }
 
 // 0x710042f6d0
-void Party::returnToTarget() {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from Fall::update and FallDir::update.
+__attribute__((noinline)) void Party::returnToTarget() {
     if (m_NoFollowMove || m_StopRequest.get() || m_Action.get()) {
         return;
     }
@@ -830,10 +792,7 @@ void Party::onAnimeEvent(s32 event) {
     }
     m_Direction.m_Flags &= ~chr::DIRECTION_KEEP_SIDE;
     bool left = m_Direction.isLeft();
-    // TODO: the camera's angle: minus the angle of the model's own camera when it has one (its
-    // +0xf0), else math::AngleABf of the scene camera's position and target (+0xe8, +0x5a0,
-    // +0x208).
-    f32 camAngle = 0.0f;
+    f32 camAngle = m_ModelLoads.m_Model->getCamAngle();
     m_Direction.m_Flags |= chr::DIRECTION_RESET_PERA;
     m_Dir = (left ? 270.0f : 90.0f) + camAngle;
     if (m_JumpDisabled) {
@@ -1050,7 +1009,40 @@ void Party::changeState(PartyStateId id, bool force) {
 
 // 0x710042627c
 void Party::setup() {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'g_PouchData'; did you mean 'pouch::g_PouchData'?).
+    if (m_UpdateEnabled) {
+        return;
+    }
+    const char* name;
+    if (strcmp(m_FloatState->modelId, "P_LUG") == 0) {
+        name = "luigi";
+    } else if (strcmp(pouch::g_PouchData->courseName.c_str(), "moo") == 0) {
+        name = "party_moon";
+    } else {
+        name = "party";
+    }
+    const chr::JumpData* data = static_cast<const chr::JumpData*>(
+        g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
+    if (data != nullptr) {
+        while (data->name != nullptr) {
+            if (strcmp(data->name, name) == 0) {
+                break;
+            }
+            data++;
+        }
+        if (data->name == nullptr) {
+            data = nullptr;
+        }
+    }
+    m_JumpData = data;
+    if (m_GroundInfo == nullptr) {
+        m_GroundInfo = new chr::GroundInfo();
+    }
+    if (m_HitObj == nullptr) {
+        m_HitObj = new chr::HitObj();
+    }
+    setupHitObj();
+    m_HitObjMode = 1;
+    m_UpdateEnabled = true;
 }
 
 // 0x7100426414
@@ -1072,7 +1064,31 @@ void Party::updateVisibility() {
 
 // 0x7100429dac
 void Party::updateBefore() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'getAnimName' in 'wld::base::Model').
+    if (!m_UpdateEnabled) {
+        return;
+    }
+    Chr::updateBefore();
+    if ((m_StyleFlags & chr::STYLE_DOT) != 0) {
+        m_SlitModel->useDotTexture(m_ModelLoads);
+    }
+    base::Model* model = m_ModelLoads.m_Model.get();
+    const char* modelName = m_ModelLoads.m_MotionSource->models[model->m_CurrentObj].name;
+    m_SlitModel->setAnimeEnabled(m_SlitModel->hasAnime(std::string_view(modelName, std::strlen(modelName))));
+    s32 mode = m_Pera->m_Type;
+    applySystemFlag(&m_SlitModel->m_Loads);
+    applySystemFlag(&m_SlitModel->m_Loads2);
+    applySystemFlag(&m_SlitModel->m_Loads3);
+    bool isSlit = (mode == 3);
+    applySystemFlag(&m_SlitModel->m_Loads4);
+    m_SlitModel->update(m_ModelLoads, isSlit);
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getCurrentObj();
+    auto it = obj->m_Components.find(gfx::AfterReflectionComponent::KIND);
+    if (it != obj->m_Components.end()) {
+        gfx::AfterReflectionComponent* comp = static_cast<gfx::AfterReflectionComponent*>(it->second);
+        if (comp != nullptr && comp->m_Link != nullptr) {
+            comp->m_Link->m_Target->m_Show = (mode != 3);
+        }
+    }
 }
 
 // 0x7100429f68
@@ -1082,18 +1098,356 @@ void Party::updateMove() {
 
 // 0x710042b5c0
 void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'm_SeparateTime'; did you mean 'm_StateTime'?).
+    if (!chr->m_HitShape->isEnabled()) {
+        return;
+    }
+
+    f32 pushRate = m_StrongStopResolve ? 1.0f : rate;
+    f32 distRadius = (m_HitWidth + chr->m_HitWidth) * range;
+    math::Vec3 delta = m_Position - chr->m_Position;
+    f32 distSq = delta.LengthSquared();
+
+    if (distSq >= distRadius * distRadius) {
+        if (!keepCount) {
+            m_SeparateTime = 0;
+        }
+        m_SeparateDistance = 0.0f;
+        m_Separating = false;
+        return;
+    }
+
+    math::Vec3 dir;
+    if (distSq < 0.001f) {
+        f32 rad = nn::util::DegreeToRadian(chr->m_Dir);
+        f32 s = sinf(rad);
+        f32 c = cosf(rad);
+        math::Vec3 base(0.0f, 0.0f, -1.0f);
+        dir = math::Vec3(base.get_x() * c - base.get_z() * s, 0.0f, base.get_x() * s + base.get_z() * c);
+    } else {
+        delta.set_y(0.0f);
+        dir = delta;
+        dir.Normalize();
+    }
+
+    math::Vec3 chrVel = chr->m_Velocity;
+    chrVel.set_y(0.0f);
+    if (chrVel.LengthSquared() >= 0.001f) {
+        chrVel.Normalize();
+        if (dir.Dot(chrVel) > 0.99f) {
+            f32 rad = nn::util::DegreeToRadian(30.0f);
+            f32 s = sinf(rad);
+            f32 c = cosf(rad);
+            dir = math::Vec3(c * dir.get_x() - s * dir.get_z(), 0.0f, s * dir.get_x() + c * dir.get_z());
+        }
+    }
+
+    if (pushRate > 0.0f) {
+        f32 dist = (chr->m_Position - m_Position).Length();
+        math::Vec3 v1 = chr->m_Velocity;
+        v1.set_y(0.0f);
+        bool moving = false;
+        if (v1.LengthSquared() >= 0.001f) {
+            moving = true;
+        } else {
+            math::Vec3 v2 = m_Velocity;
+            v2.set_y(0.0f);
+            if (v2.LengthSquared() >= 0.001f) {
+                moving = true;
+            }
+        }
+        if (!moving) {
+            if (m_SeparateDistance > dist) {
+                m_Separating = true;
+            }
+        } else {
+            m_SeparateDistance = dist;
+            if (m_Separating) {
+                if (chr->m_MoveSpeed > 0.0f) {
+                    m_Separating = false;
+                    m_SeparateDistance = 0.0f;
+                } else {
+                    distRadius = (m_Position - chr->m_Position).Length() + 0.1f;
+                }
+            }
+        }
+
+        math::Vec3 offset = dir * (distRadius + 0.01f);
+        math::Vec3 targetPos = chr->m_Position + offset;
+        math::Vec3 d = targetPos - m_Position;
+        m_Position.set_x(m_Position.get_x() + d.get_x() * (1.0f - pushRate));
+        m_Position.set_z(m_Position.get_z() + d.get_z() * (1.0f - pushRate));
+        math::Vec3 chrTarget = m_Position - offset;
+        math::Vec3 cd = chrTarget - chr->m_Position;
+        chr->m_Position.set_x(chr->m_Position.get_x() + cd.get_x() * pushRate);
+        chr->m_Position.set_z(chr->m_Position.get_z() + cd.get_z() * pushRate);
+    } else {
+        math::Vec3 targetPos = chr->m_Position + dir * (distRadius + 0.01f);
+        if (keepCount) {
+            if (m_SeparateTime <= 29) {
+                m_SeparateTime++;
+                math::Vec3 d = targetPos - m_Position;
+                m_Position.set_x(m_Position.get_x() + d.get_x() * 0.2f);
+                m_Position.set_z(m_Position.get_z() + d.get_z() * 0.2f);
+            }
+        } else {
+            math::Vec3 d = targetPos - m_Position;
+            m_Position.set_x(m_Position.get_x() + d.get_x());
+            m_Position.set_z(m_Position.get_z() + d.get_z());
+        }
+    }
 }
 
 // 0x710042ba18
 void Party::updateHit() {
-    // TODO: 4600 bytes, drafted to its frame: counts the frames the followed character's ride
-    // keeps (0x2424), takes over its m_KeepHidden, then runs the base updateHit unless the
-    // partner's command or sub command runs.
     if (!m_UpdateEnabled) {
         return;
     }
+
+    if (!isDrawn()) {
+        m_StateTime = 0;
+    } else {
+        player::Player* followed = static_cast<player::Player*>(m_Target.second);
+        if (followed != nullptr && followed->m_StopWait != nullptr && followed->m_StopWait->stopped &&
+            !followed->m_StopWait->restarting) {
+            m_StateTime = 0;
+        } else {
+            m_StateTime++;
+        }
+    }
+
+    if (isDrawn()) {
+        if (m_Command.get() == nullptr) {
+            bool running = m_Action.m_Current;
+            if (!running) {
+                running = m_SubCommand.get() != nullptr;
+            } else if (m_SubCommand.get() != nullptr) {
+                running = true;
+            }
+            player::Player* mario = player::g_Manager->find("mario");
+            if ((mario->m_Flags->action & 0xa00) == 0 && !running &&
+                (m_DrawFlags & 0x8000) != 0) {
+                player::Player* mario2 = fld::g_Manager->m_PlayerManager->find("mario");
+                if (mario2 == nullptr || mario2->m_StateManager->m_Current == nullptr ||
+                    mario2->m_StateManager->m_Current->m_Id != 0x20) {
+                    startAction(1, false, false);
+                    if (m_ActionId != -1 && m_ActionContext.get() != nullptr) {
+                        as::g_Manager->executeContext(m_ActionContext);
+                        if (m_ActionContext.get() == nullptr) {
+                            m_Action.m_Current = false;
+                            m_ActionWait.m_Current = false;
+                            m_ActionId = -1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bool resetPath = false;
+    if (!m_Target.isSecond) {
+        chr::Chr* target = m_Target.first;
+        if (target != nullptr) {
+            m_FollowPathFull = *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(target) + 0x13a0);
+            if (reinterpret_cast<const as::ContextHandle*>(reinterpret_cast<const u8*>(target) + 0x9d0)->get() !=
+                nullptr) {
+                resetPath = true;
+            }
+        }
+    } else {
+        player::Player* target = static_cast<player::Player*>(m_Target.second);
+        if (target != nullptr) {
+            m_FollowPathFull = *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(target) + 0x10a8);
+            if (target->m_InDamageEvent || target->m_DamageEvent.get() != nullptr ||
+                target->m_SystemCtrlEvent.get() != nullptr) {
+                resetPath = true;
+            }
+        }
+    }
+
+    if (resetPath || m_FollowPathFull) {
+        m_FollowPathFull = true;
+        m_FollowPath.clear();
+        m_FollowFree.clear();
+        for (s32 i = 0; i < FOLLOW_POINT_COUNT; i++) {
+            m_FollowFree.push_back(m_FollowPoints[i]);
+        }
+        m_FollowPointCount = 0;
+        *reinterpret_cast<bool*>(reinterpret_cast<u8*>(this) + 0x2418) = false;
+    } else {
+        chr::Chr* target = m_Target.get();
+        if (target != nullptr) {
+            Trace* trace = reinterpret_cast<Trace*>(&m_FollowFree);
+            trace->add(target, this, m_Command.get() != nullptr);
+        }
+    }
+
+    if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x698)) {
+        bool hitRunning = m_Action.m_Current;
+        if (!hitRunning) {
+            hitRunning = m_SubCommand.get() != nullptr;
+        } else if (m_SubCommand.get() != nullptr) {
+            hitRunning = true;
+        }
+        player::Player* mario = player::g_Manager->find("mario");
+        hitRunning = ((mario->m_Flags->action & 0xa00) != 0) || hitRunning;
+
+        chr::Chr* overlapTarget = nullptr;
+        f32 range = 0.8f;
+        bool half = false;
+        if (m_PartyMemberType < 8) {
+            if (m_PartyMemberType == 3) {
+                overlapTarget = player::g_Manager->find("mario");
+                range = 0.8f;
+                hitRunning = false;
+                half = true;
+            } else if (m_PartyMemberType == 5) {
+                overlapTarget = player::g_Manager->find("mario");
+                if (hitRunning) {
+                    range = 0.1f;
+                    hitRunning = false;
+                    half = true;
+                } else {
+                    range = 0.8f;
+                    hitRunning = false;
+                    half = true;
+                }
+            } else {
+                overlapTarget = player::g_Manager->find("mario");
+                range = 0.4f;
+            }
+        } else {
+            player::Player* p = player::g_Manager->find("mario");
+            Party* partner = party::g_Manager->m_Following;
+            if (partner == nullptr) {
+                overlapTarget = p;
+            } else {
+                f32 distP = math::Vec3(m_Position.get_x() - p->m_Position.get_x(), 0.0f,
+                                       m_Position.get_z() - p->m_Position.get_z())
+                                .Length();
+                f32 distPartner = math::Vec3(m_Position.get_x() - partner->m_Position.get_x(), 0.0f,
+                                             m_Position.get_z() - partner->m_Position.get_z())
+                                      .Length();
+                overlapTarget = (distP < distPartner) ? static_cast<chr::Chr*>(p) : static_cast<chr::Chr*>(partner);
+            }
+            range = 0.8f;
+        }
+        correctOverlap(overlapTarget, range, 1.2f, hitRunning, half, false);
+    }
+
     chr::Chr::updateHit();
+
+    if (m_GroundInfo != nullptr && m_GroundInfo->isResolved) {
+        bool skipSnap = false;
+        if (m_Action.m_Current || m_SubCommand.get() != nullptr) {
+            skipSnap = true;
+        }
+        player::Player* mario = player::g_Manager->find("mario");
+        if ((mario->m_Flags->action & 0xa00) == 0 && !skipSnap && !m_NoFollowMove &&
+            (m_StatusFlags & 6) == 0 && m_PartyMemberType == 5) {
+            CollisionResult res;
+            CollisionSegment seg(math::Vec3(m_Position.get_x(), m_Position.get_y() + 1.0f, m_Position.get_z()),
+                                 math::Vec3(m_Position.get_x(), m_Position.get_y() + 0.0f, m_Position.get_z()));
+            if (g_CollisionScene->checkSegment(&res, seg, nullptr, getCollisionMask()) &&
+                static_cast<s16>(res.m_Material) >= 0) {
+                m_Position.set_y(res.m_Pos.get_y());
+            }
+        }
+    }
+
+    std::deque<math::Vec3>* trail = reinterpret_cast<std::deque<math::Vec3>*>(reinterpret_cast<u8*>(this) + 0x13c0);
+    if ((m_StateManager->m_Current->m_Id & ~1) == 2) {
+        if (trail->size() >= 31) {
+            trail->pop_front();
+        }
+        trail->push_back(m_Position);
+    } else {
+        trail->clear();
+    }
+
+    collision::object::ObjRoot* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    for (std::vector<collision::hit::HitInfoUnit*>::const_iterator it = hitRoot->m_HitInfos.m_Units.begin();
+         it != hitRoot->m_HitInfos.m_Units.end(); ++it) {
+        collision::hit::HitInfoUnit* pair = *it;
+        if (pair->m_Other != nullptr && pair->m_Other->m_Name == "koura_hit" && pair->m_Self != nullptr &&
+            pair->m_Self->m_Owner != nullptr) {
+            reinterpret_cast<chr::ChrHandle*>(reinterpret_cast<u8*>(this) + 0x2760)
+                ->set(static_cast<chr::Chr*>(pair->m_Self->m_Owner->m_User));
+        }
+        if (pair->m_Self != nullptr && pair->m_Self->m_Name == "koura_hit" && pair->m_Other != nullptr &&
+            pair->m_Other->m_Owner != nullptr) {
+            reinterpret_cast<chr::ChrHandle*>(reinterpret_cast<u8*>(this) + 0x2760)
+                ->set(static_cast<chr::Chr*>(pair->m_Other->m_Owner->m_User));
+        }
+    }
+
+    m_StateManager->postCollision();
+
+    if ((m_StatusFlags & 1) != 0 && isVisible()) {
+        s32 partyId = pouch::GetPartyId(m_Name);
+        f32 radius = partyId < 8 ? gfx::g_Manager->m_GobjManager->m_MapParams[partyId + 1] : 1.5f;
+        nn::util::Float3 pos = {m_Position.get_x(), m_Position.get_y(), m_Position.get_z()};
+        if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+            grass->addInfluencer(pos, radius, 1);
+        }
+    }
+
+    collision::hit::ShapeObj* kouraShape = hitRoot->FindShape("koura_hit");
+    if (kouraShape->m_Active &&
+        (kouraShape->m_Owner == nullptr || (kouraShape->m_Owner->m_Enabled && kouraShape->m_Owner->m_Active)) &&
+        kouraShape->m_Enabled) {
+        s32 partyId = pouch::GetPartyId(m_Name);
+        f32 radius = partyId < 8 ? gfx::g_Manager->m_GobjManager->m_MapParams[partyId + 1] : 1.5f;
+        nn::util::Float3 pos = {m_Position.get_x(), m_Position.get_y(), m_Position.get_z()};
+        if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+            grass->addInfluencer(pos, radius, 0x10);
+        }
+    }
+
+    collision::hit::ShapeObj* windShape = hitRoot->FindShape("wind_hit");
+    if (windShape->m_Active) {
+        if ((windShape->m_Owner == nullptr || (windShape->m_Owner->m_Enabled && windShape->m_Owner->m_Active)) &&
+            windShape->m_Enabled && (sys::g_Counter & 1) != 0) {
+            nn::util::Float3 pos = {m_Position.get_x() + windShape->m_HitPos.get_x(), m_Position.get_y() + 0.0f,
+                                    m_Position.get_z() + windShape->m_HitPos.get_z()};
+            if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+                grass->addInfluencer(pos, windShape->m_HitDistance, 1);
+            }
+        }
+        bool stopped = m_Action.m_Current || m_SubCommand.get() != nullptr;
+        player::Player* mario = player::g_Manager->find("mario");
+        gfx::g_Manager->m_GobjManager->m_InfluenceMode = ((mario->m_Flags->action & 0xa00) != 0) || stopped;
+    }
+
+    collision::hit::ShapeObj* blastShape = hitRoot->FindShape("blast_hit");
+    if (blastShape->m_Active &&
+        (blastShape->m_Owner == nullptr || (blastShape->m_Owner->m_Enabled && blastShape->m_Owner->m_Active)) &&
+        blastShape->m_Enabled) {
+        nn::util::Float3 pos = {m_Position.get_x() + blastShape->m_HitPos.get_x(),
+                                m_Position.get_y() + blastShape->m_HitPos.get_y(),
+                                m_Position.get_z() + blastShape->m_HitPos.get_z()};
+        if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+            grass->addInfluencer(pos, blastShape->m_HitDistance, 0x10);
+        }
+    }
+
+    if ((m_DrawFlags & 0x80) != 0) {
+        s32 mat;
+        if (!m_SurfaceFound) {
+            if (!isCheckToHitMapLower()) {
+                if ((m_StatusFlags & 0x206) != 0) {
+                    return;
+                }
+                mat = m_HitFootMaterials[0];
+            } else {
+                mat = m_HitFootMaterials[1];
+            }
+        } else {
+            mat = m_SurfaceMaterial;
+        }
+        if (mat == 0xc && (m_StatusFlags & 0x20000000000ULL) == 0 && isVisible() && m_MoveSpeed > 0.0f) {
+            m_Footprints->updateHit(m_Position, m_Dir, m_MoveSpeed);
+        }
+    }
 }
 
 // 0x710042cc14
@@ -1115,8 +1469,34 @@ void Party::notifyEvent(const std::function<void(chr::ModelLoads&)>& func) {
 
 // 0x710042ce3c
 as::ContextHandle Party::startAction(s32 action, bool wait, bool flag) {
-    // TODO: write the body (the draft in da205d98 did not compile: no viable overloaded '=').
-    return {};
+    m_ActionId = action;
+    m_StopWaitGround.m_Current = flag;
+    const std::string* decls =
+        reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(this) + 0x25b8);
+    runAction(decls[static_cast<u32>(action)].c_str());
+    if (as::Context* ctx = m_ActionContext.get()) {
+        as::string name(m_Name);
+        ctx->m_ScriptContext->SetArgObject(0, &name);
+    }
+    if (wait && m_ActionId != -1) {
+        if (as::Context* ctx = m_ActionContext.get()) {
+            as::Manager* manager = as::g_Manager;
+            if (ctx->m_State == as::Context::STATE_RUNNING) {
+                manager->executeContext(ctx, false, nullptr, false);
+            }
+            manager->executeInherited();
+            if (m_Access != nullptr && m_Access->balloonType != 0) {
+                m_HitCheckFlags &= ~4;
+            }
+            if (m_ActionContext.get() == nullptr ||
+                m_ActionContext.get()->m_State != as::Context::STATE_RUNNING) {
+                m_Action.m_Current = false;
+                m_ActionWait.m_Current = false;
+                m_ActionId = -1;
+            }
+        }
+    }
+    return as::ContextHandle(m_ActionContext.get());
 }
 
 }  // namespace party
@@ -1129,8 +1509,20 @@ namespace chr {
 // Adds a part holding the box shape (shape kind 5) to the set.
 // 0x7100425f60
 HitShape::Part* HitShape::addBox(std::string_view name, const Box& box, u32 group, u32 collideMask) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'setBox' in 'wld::chr::HitShape::Part').
-    return nullptr;
+    std::string partName(name);
+    std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj());
+    shape->GetShape<Box>() = box;
+    shape->m_ShapeKind = collision::hit::SHAPE_KIND_YAOBB;
+    shape->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::YAOBB>::s_Instance;
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
+    collision::hit::ShapeObj* part = root->AddShape(std::move(shape));
+    root->m_Changed = true;
+    part->m_Name.assign(partName.c_str(), partName.size());
+    part->m_Owner = root;
+    root->m_Dirty = true;
+    part->SetGroup(group);
+    part->m_CollideMask = collideMask;
+    return reinterpret_cast<Part*>(part);
 }
 
 }  // namespace chr

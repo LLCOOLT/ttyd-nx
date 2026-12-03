@@ -28,14 +28,31 @@ class ExtObj : public DefaultObj {
 public:
     // A set of instances of the model (0x90 bytes).
     struct InstanceSet {
-        ModelAnimSet* m_AnimSet;    // 0x00: the set's animation (nannpc::SetupWithCount plays it)
-        UniformBuffer* m_Matrices;  // 0x08: one 0x40-byte matrix per instance
-        u8 pad_10[0x4c - 0x10];
-        s32 m_First;                // 0x4c: the first instance of the set in m_Matrices
-        s32 m_Count;                // 0x50
+        ModelAnimSet* m_AnimSet;         // 0x00: the set's animation (nannpc::SetupWithCount plays it)
+        UniformBuffer* m_Matrices;       // 0x08: one 0x40-byte matrix per instance
+        UniformBuffer* m_SkeletonBlock;  // 0x10
+        UniformBuffer* m_ShapeBlocks;    // 0x18: one per shape
+        nn::util::Float4* m_ShapeBounds; // 0x20: one per shape
+        UniformBuffer* m_MaterialBlocks; // 0x28: one per material
+        bool* m_ShapeVisible;            // 0x30: one per shape
+        union {
+            std::vector<nn::g3d::TextureRef>* m_MaterialTextures;  // 0x38: one per material
+            std::vector<nn::g3d::TextureRef>* m_Textures;          // 0x38
+        };
+        struct SamplerRef {
+            const nn::gfx::Sampler* m_Sampler;
+            nn::gfx::DescriptorSlot m_Slot;
+        };
+        union {
+            std::vector<std::pair<const nn::gfx::Sampler*, nn::gfx::DescriptorSlot>>* m_MaterialSamplers;  // 0x40: one per material
+            std::vector<SamplerRef>* m_Samplers;                                                           // 0x40
+        };
+        s32 m_ShadowCount;               // 0x48
+        s32 m_First;                     // 0x4c: the first instance of the set in m_Matrices
+        s32 m_Count;                     // 0x50
         u8 pad_54[0x60 - 0x54];
-        nn::g3d::Sphere m_Bounds;   // 0x60: around one instance, in the instance's space
-        bool m_PlayAnime;           // 0x80: nannpc::SetEntryAnimePlay
+        nn::g3d::Sphere m_Bounds;        // 0x60: around one instance, in the instance's space
+        bool m_PlayAnime;                // 0x80: nannpc::SetEntryAnimePlay
         u8 pad_81[0x90 - 0x81];
     };
 
@@ -89,12 +106,25 @@ public:
     // Draws shape `shapeIndex` of instance `index` of `set` (0x7100943074).
     void drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceSet* set, s32 index) const;
 
-    u8 pad_938[0xa18 - 0x938];
+    nn::gfx::RasterizerState m_CullBackRasterizer;          // 0x934
+    nn::gfx::RasterizerState m_CullNoneRasterizer;          // 0x964
+    u8 pad_994[0x998 - 0x994];
+    std::shared_ptr<Shader> m_ShadowShader;                 // 0x998
+    std::shared_ptr<Shader> m_PeraShadowShader;             // 0x9a8
+    std::vector<std::shared_ptr<Shader>> m_BaseShaders;     // 0x9b8
+    std::vector<std::shared_ptr<Shader>> m_InstanceShaders; // 0x9d0
+    std::vector<std::shared_ptr<Shader>> m_AltShaders;      // 0x9e8
+    u8 pad_a00[0xa18 - 0xa00];
     Instance* m_Instances;                    // 0xa18
     u8 pad_a20[0xa28 - 0xa20];
     std::vector<InstanceSet> m_InstanceSets;  // 0xa28
     u8 pad_a40[0xa48 - 0xa40];
     s32 m_InstanceCount;                      // 0xa48: those of m_Instances filled this frame
+    u8 pad_a4c[0xa58 - 0xa4c];
+    u64 m_HiddenMaterials;                    // 0xa58
+    bool m_IsLot;                             // 0xa60
+    u8 pad_a61[0xa64 - 0xa61];
+    f32 m_EmissionScale;                      // 0xa64
 };
 
 }  // namespace models

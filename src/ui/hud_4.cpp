@@ -13,6 +13,9 @@
 #include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
+#include "gfx/shapes/text_pane.h"
+#include "msg/pm2.h"
+#include "msg/text_writer.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/items.h"
 #include "ui/layer.h"
@@ -208,10 +211,18 @@ void StatusSetText(const std::string& node, const std::string& label, s32 value)
     if (ui == nullptr) {
         return;
     }
-    // TODO: the text: the node's text writer (its handle at 0x230-0x23c resolves through the
-    // locator table) is reset, `label` is expanded with `value` as the first insert value
-    // (msg::pm2::ExpandText, 0x40 UTF-16 units), styled (msg::SetTextStyle) and printed
-    // (nn::font::TextWriterBase<u16>::PrintImpl), keeping the writer's cursor.
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    writer->StartPrint();
+    writer->resetCursor();
+    msg::pm2::InsertValues values;
+    values.values[0] = msg::Message::Value(value);
+    char16_t text[0x40];
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), label.c_str());
+    msg::SetTextStyle(writer, label.c_str());
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->EndPrint();
 }
 
 void StatusPartyHpIconSet(s32 frame) {
@@ -606,21 +617,20 @@ void StatusMapChange() {
             caption->m_State = CAPTION_STATE_CLOSE;
         }
     }
-    u32 flags = g_StatusWork.flags;
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        flags = (flags & ~(STATUS_OPEN_PENDING | STATUS_COIN_HOLD)) | STATUS_CLOSE_PENDING;
-        if (flags & STATUS_OPENED) {
-            flags = (flags & 0xf9e0) | (STATUS_OPENING | STATUS_OPEN_PENDING);
-        } else if (flags & STATUS_OPENING) {
-            flags = (flags & 0xf9f0) | (STATUS_OPENING | STATUS_OPEN_PENDING);
+        g_StatusWork.flags = (g_StatusWork.flags & ~(STATUS_OPEN_PENDING | STATUS_COIN_HOLD)) | STATUS_CLOSE_PENDING;
+        if (g_StatusWork.flags & STATUS_OPENED) {
+            g_StatusWork.flags = (g_StatusWork.flags & 0xf9f0) | (STATUS_OPENING | STATUS_OPEN_PENDING);
+        } else if (g_StatusWork.flags & STATUS_OPENING) {
+            g_StatusWork.flags = (g_StatusWork.flags & 0xf9e0) | (STATUS_OPENING | STATUS_OPEN_PENDING);
         }
-        if (flags & STATUS_CLOSED) {
-            flags = (flags & 0xffd0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
-        } else if (flags & STATUS_CLOSING) {
-            flags = (flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+        if (g_StatusWork.flags & STATUS_CLOSED) {
+            g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+        } else if (g_StatusWork.flags & STATUS_CLOSING) {
+            g_StatusWork.flags = (g_StatusWork.flags & 0xffd0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
         }
     }
-    g_StatusWork.flags = flags & ~STATUS_WIN_HIDDEN;
+    g_StatusWork.flags &= ~STATUS_WIN_HIDDEN;
     s_StatusTexts.clear();
 }
 

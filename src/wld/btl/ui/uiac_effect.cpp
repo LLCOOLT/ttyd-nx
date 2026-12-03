@@ -67,47 +67,145 @@ void UIACEffect::draw() { UIBase::draw(); }
 // 0x710083c584
 void UIACEffect::playInput(s32 type) {
     s32 kind;
+    s32 slot;
     switch (type) {
     case 0:
     case 1:
-    case 2:
+    case 2: {
+        s32 shown = 0;
+#pragma clang loop unroll(full)
+        for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+            if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
+                shown++;
+            }
+        }
+        m_Depth = 20.0f - shown;
+        if (m_Effects[0].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 0;
+        } else if (m_Effects[1].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 1;
+        } else if (m_Effects[2].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 2;
+        } else if (m_Effects[3].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 3;
+        } else if (m_Effects[4].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 4;
+        } else {
+            return;
+        }
         kind = 0;
         break;
-    case 3:
+    }
+    case 3: {
+        s32 shown = 0;
+#pragma clang loop unroll(full)
+        for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+            if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
+                shown++;
+            }
+        }
+        m_Depth = 20.0f - shown;
+        if (m_Effects[0].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 0;
+        } else if (m_Effects[1].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 1;
+        } else if (m_Effects[2].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 2;
+        } else if (m_Effects[3].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 3;
+        } else if (m_Effects[4].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 4;
+        } else {
+            return;
+        }
         kind = 1;
         break;
-    case 4:
+    }
+    case 4: {
+        s32 shown = 0;
+#pragma clang loop unroll(full)
+        for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+            if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
+                shown++;
+            }
+        }
+        m_Depth = 20.0f - shown;
+        if (m_Effects[0].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 0;
+        } else if (m_Effects[1].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 1;
+        } else if (m_Effects[2].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 2;
+        } else if (m_Effects[3].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 3;
+        } else if (m_Effects[4].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 4;
+        } else {
+            return;
+        }
         kind = 2;
         break;
-    case 5:
+    }
+    case 5: {
+        s32 shown = 0;
+#pragma clang loop unroll(full)
+        for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+            if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
+                shown++;
+            }
+        }
+        m_Depth = 20.0f - shown;
+        if (m_Effects[0].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 0;
+        } else if (m_Effects[1].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 1;
+        } else if (m_Effects[2].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 2;
+        } else if (m_Effects[3].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 3;
+        } else if (m_Effects[4].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 4;
+        } else {
+            return;
+        }
         kind = 3;
         break;
-    case 6:
+    }
+    case 6: {
+        s32 shown = 0;
+#pragma clang loop unroll(full)
+        for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
+            if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
+                shown++;
+            }
+        }
+        m_Depth = 20.0f - shown;
+        if (m_Effects[0].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 0;
+        } else if (m_Effects[1].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 1;
+        } else if (m_Effects[2].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 2;
+        } else if (m_Effects[3].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 3;
+        } else if (m_Effects[4].m_Kind == AC_EFFECT_KIND_NONE) {
+            slot = 4;
+        } else {
+            return;
+        }
         kind = 4;
         break;
+    }
     default:
         return;
     }
-    u8 shown = 0;
-    for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
-        if (m_Effects[i].m_Kind != AC_EFFECT_KIND_NONE) {
-            shown++;
-        }
-    }
-    m_Depth = 20.0f - shown;
-    for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
-        Effect& effect = m_Effects[i];
-        if (effect.m_Kind != AC_EFFECT_KIND_NONE) {
-            continue;
-        }
-        effect.m_Kind = kind;
-        effect.m_Layer->changeAnime("Effect_AC_In", 1, 0, 0.0f);
-        effect.m_Timer = 60.0f;
-        effect.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-        effect.m_Layer->show();
-        effect.m_State = AC_EFFECT_STATE_IN;
-        return;
-    }
+    Effect& effect = m_Effects[slot];
+    effect.m_Kind = kind;
+    effect.m_Layer->changeAnime("Effect_AC_In", 1, 0, 0.0f);
+    effect.m_Timer = 60.0f;
+    effect.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    effect.m_Layer->show();
+    effect.m_State = AC_EFFECT_STATE_IN;
 }
 
 void UIACEffect::release() {

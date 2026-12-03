@@ -82,28 +82,68 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit);
 void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit);
 void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit);
 
-// One star of the genki game (0xb0 bytes; only what the natives set is mapped).
+// One star of the genki game (0xb0 bytes): its state, interpolation positions/velocity, scale,
+// rotation, orbit radius/phase, model and sound handle.
 struct SacGenkiStar {
-    s32 m_Active;       // star_appear_genki, star_stone_appear_genki
-    u8 pad_4[0x8 - 0x4];
-    s32 m_IsStarStone;  // the first star becomes the star stone
-    u8 pad_c[0x80 - 0xc];
+    s32 m_Active;       // 0x00: star_appear_genki, star_stone_appear_genki
+    f32 m_Frame;        // 0x04
+    s32 m_IsStarStone;  // 0x08: the first star becomes the star stone
+    u8 pad_c[0x10 - 0xc];
+    math::Vec3 m_Pos;     // 0x10
+    math::Vec3 m_Start;   // 0x20
+    math::Vec3 m_End;     // 0x30
+    math::Vec3 m_Vel;     // 0x40
+    math::Vec3 m_Scale;   // 0x50
+    math::Vec3 m_Rot;     // 0x60
+    f32 m_Radius;         // 0x70
+    f32 m_Phase;          // 0x74
+    f32 m_PhaseSpeed;     // 0x78
+    u8 pad_7c[0x80 - 0x7c];
     unit::ModelHandle m_Model;  // 0x80
-    u8 pad_a0[0xb0 - 0xa0];
+    snd::VoiceHandle m_Se;      // 0xa0
 };
+static_assert(sizeof(SacGenkiStar) == 0xb0, "SacGenkiStar layout");
 
 const s32 SAC_GENKI_STAR_MAX = 7;
 
+// One reticle/shot flash slot of the genki game (0x30 bytes).
+struct SacGenkiMark {
+    s32 m_Timer;  // 0x00
+    u8 pad_4[0x10 - 0x4];
+    math::Vec3 m_Pos;  // 0x10
+    f32 m_Angle;       // 0x20
+    u8 pad_24[0x30 - 0x24];
+};
+static_assert(sizeof(SacGenkiMark) == 0x30, "SacGenkiMark layout");
+
+// One falling heart/flower/poison mushroom target of the genki game (0x30 bytes).
+struct SacGenkiObject {
+    s32 m_State;  // 0x00
+    f32 m_Frame;  // 0x04
+    s32 m_Type;   // 0x08
+    u8 pad_c[0x10 - 0xc];
+    math::Vec3 m_Pos;  // 0x10
+    math::Vec2 m_Vel;  // 0x20
+    u8 pad_28[0x30 - 0x28];
+};
+static_assert(sizeof(SacGenkiObject) == 0x30, "SacGenkiObject layout");
+
+const s32 SAC_GENKI_OBJECT_MAX = 10;
+
 // One shot slot of the genki game (0xf0 bytes; the GameCube release's GenkiWeapon): its state
-// (1 once armed), the frames before it flies, the star thrown and its trail.
+// (1 once armed), the frames before it flies, positions, velocity, the star thrown and its trail.
 struct SacGenkiWeapon {
     s32 m_State;  // 0x00
     f32 m_Timer;  // 0x04
-    u8 pad_8[0x60 - 0x8];
+    u8 pad_8[0x10 - 0x8];
+    math::Vec3 m_Pos;           // 0x10
+    math::Vec3 m_TrailPos[3];   // 0x20
+    math::Vec3 m_Vel;           // 0x50
     unit::ModelHandle m_Model;      // 0x60
     unit::ModelHandle m_Trails[3];  // 0x80
-    u8 pad_e0[0xf0 - 0xe0];
+    snd::VoiceHandle m_Se;          // 0xe0
 };
+static_assert(sizeof(SacGenkiWeapon) == 0xf0, "SacGenkiWeapon layout");
 
 const s32 SAC_GENKI_WEAPON_MAX = 7;
 
@@ -116,21 +156,28 @@ struct SacDekaWave {
 };
 
 // One button timing of the deka game (0x50 bytes; the GameCube release's DekaTiming): its state
-// (2 while it waits), its type (1 for a button to press), its place on the gauge and whether it
-// was hit.
+// (2 while it waits, 3 when hit, 4 while fading out), its type (1 for a button to press), its
+// place on the gauge, display offsets/alpha and whether it was hit.
 struct SacDekaTiming {
-    s32 m_State;  // 0x00
-    u8 pad_4[0x8 - 0x4];
-    s32 m_Type;   // 0x08
-    f32 m_Pos;    // 0x0c
+    s32 m_State;        // 0x00
+    s32 m_SubState;     // 0x04
+    s32 m_Type;         // 0x08
+    f32 m_Pos;          // 0x0c
     // Added to the button's place on the display (UIDeka::draw).
-    f32 m_DispOffset;  // 0x10
-    u8 pad_14[0x44 - 0x14];
-    s32 m_Hit;    // 0x44
+    f32 m_DispOffset;   // 0x10
+    f32 m_DispOffset1;  // 0x14
+    f32 m_DispOffset2;  // 0x18
+    f32 m_DispOffset3;  // 0x1c
+    math::Vec4 m_DispPos;    // 0x20
+    math::Vec4 m_DispScale;  // 0x30
+    u8 m_Alpha;         // 0x40
+    u8 pad_41[0x44 - 0x41];
+    s32 m_Hit;          // 0x44
     u8 pad_48[0x50 - 0x48];
 };
 
 const s32 SAC_DEKA_TIMING_MAX = 8;
+const s32 SAC_DEKA_ENEMY_MAX = 15;
 // The suki game's attack points: MainSuki sets six, and their images follow them.
 const s32 SAC_SUKI_ATTACK_POINT_MAX = 6;
 // The scissor game's hit table (ACWork::m_ScissorUnitIds, m_ScissorDamages).
@@ -223,8 +270,8 @@ struct ACGuardWindow {
 const s32 AC_TARGET_POSITION_MAX = 32;
 // The number of buttons ui::UIButtonDown shows (its layers; the work's arrays have room for more).
 const s32 AC_BUTTON_DOWN_MAX = 7;
-// The length of ACWork::m_StickGaugeLog (the space before the next known member).
-const s32 AC_STICK_GAUGE_LOG_MAX = 19;
+// The length of ACWork::m_StickGaugeLog.
+const s32 AC_STICK_GAUGE_LOG_MAX = 10;
 
 // One button of the bakugame (Clock Out; the GameCube release's BakuBtn): its state
 // (SAC_BAKU_BUTTON_*), the frame of its grow-in, its BTLPAD_* key, the side it throws the bomb to
@@ -260,15 +307,22 @@ const u32 SAC_BAKU_FLAG_STAND_IN = 1;
 const u32 SAC_BAKU_FLAG_NO_AUDIENCE_THROWER = 2;
 
 // One target star panel of the muki game (0x70 bytes): its state (1 and 2 coming in, 3 and 4
-// going out, up to 9 while it is up), its kind (0 to 2: the icon's frame), the display panel it
-// uses and the target point it stands on.
+// going out, up to 9 while it is up), its timer, its kind (0 to 2: the icon's frame, -1 when none),
+// its position/scale/rotation, model handle, alpha, the display panel it uses, and the target
+// point it stands on.
 struct SacMukiPanel {
     s32 m_State;  // 0x00
-    u8 pad_4[0x8 - 0x4];
+    f32 m_Timer;  // 0x04
     s32 m_Kind;   // 0x08
-    u8 pad_c[0x64 - 0xc];
-    s32 m_DispPanel;  // 0x64
-    s32 m_Point;      // 0x68
+    u8 pad_c[0x10 - 0xc];
+    math::Vec3 m_Pos;     // 0x10
+    math::Vec3 m_Scale;   // 0x20
+    math::Vec3 m_Rot;     // 0x30
+    unit::ModelHandle m_Model;  // 0x40
+    u8 m_Alpha;           // 0x60
+    u8 pad_61[0x64 - 0x61];
+    s32 m_DispPanel;      // 0x64
+    s32 m_Point;          // 0x68
     u8 pad_6c[0x70 - 0x6c];
 };
 
@@ -276,7 +330,7 @@ struct SacMukiPanel {
 const s32 SAC_SUKI_KEY_MAX = 7;
 // ACWork::m_MukiPanels, m_MukiHits.
 const s32 SAC_MUKI_PANEL_MAX = 9;
-const s32 SAC_MUKI_HIT_MAX = 8;
+const s32 SAC_MUKI_HIT_MAX = 9;
 // ACWork::m_MukiFlags: the cursor is weak.
 const u32 SAC_MUKI_FLAG_WEAK = 1;
 
@@ -365,28 +419,71 @@ public:
     bool m_KeepLeftStepChanged;  // 0xbf4
     u8 pad_bf5[0xbf8 - 0xbf5];
     // The mashed buttons (ui::UIRepeatDly): the button to press now, the two pressed in turn,
-    // the gauge's goal and the gauge.
-    u32 m_MashKey;      // 0xbf8
-    u32 m_MashKeys[2];  // 0xbfc
-    u8 pad_c04[0xc08 - 0xc04];
-    f32 m_MashGoal;  // 0xc08
-    u8 pad_c0c[0xc10 - 0xc0c];
-    f32 m_MashGauge;  // 0xc10
-    u8 pad_c14[0xc38 - 0xc14];
-    // The mashed buttons by levels (ui::UIRepeatDlyLv): the key to press now (A or B, L or R)
-    // and how many presses have counted.
-    u32 m_RepeatLvKey;  // 0xc38
-    u8 pad_c3c[0xc5c - 0xc3c];
-    s32 m_RepeatLvCount;  // 0xc5c
-    u8 pad_c60[0xc98 - 0xc60];
-    // What the action commands' displays read (wld::btl::ui): the shot game's current target,
-    // its cursor angle and which shots were good; the pendulum's frame; the air gauge and
-    // whether its button is being mashed.
-    s32 m_ShotIndex;  // 0xc98
-    u8 pad_c9c[0xcb4 - 0xc9c];
-    f32 m_ShotAngle;  // 0xcb4
-    u8 pad_cb8[0xd10 - 0xcb8];
-    bool m_ShotGood[3];  // 0xd10
+    // the button to hold before mashing, the gauge's goal, its speed, the gauge, its decay,
+    // the press count, switch timer, fill base, time left, sound delay, whether full, toggle,
+    // and end wait.
+    u32 m_MashKey;         // 0xbf8
+    u32 m_MashKeys[2];     // 0xbfc
+    u32 m_MashWaitKey;     // 0xc04
+    f32 m_MashGoal;        // 0xc08
+    f32 m_MashGoalSpeed;   // 0xc0c
+    f32 m_MashGauge;       // 0xc10
+    f32 m_MashDecay;       // 0xc14
+    s32 m_MashPressCount;  // 0xc18
+    f32 m_MashSwitchTime;  // 0xc1c
+    s32 m_MashFillBase;    // 0xc20
+    f32 m_MashTimeLeft;    // 0xc24
+    s32 m_MashSoundDelay;  // 0xc28
+    s32 m_MashFull;        // 0xc2c
+    s32 m_MashToggle;      // 0xc30
+    f32 m_MashEndWait;     // 0xc34
+    // The mashed buttons by levels (ui::UIRepeatDlyLv): the key to press now (A or B, L or R),
+    // the alternating keys, wait key, decay, gauge, pressed flag, level, fill base, press count,
+    // time left, grace time, max level, full state, step size, mode, end wait, and last key.
+    u32 m_RepeatLvKey;         // 0xc38
+    u32 m_RepeatLvKeys[2];     // 0xc3c
+    u32 m_RepeatLvWaitKey;     // 0xc44
+    f32 m_RepeatLvDecay;       // 0xc48
+    f32 m_RepeatLvGauge;       // 0xc4c
+    bool m_RepeatLvPressed;    // 0xc50
+    u8 pad_c51[0xc54 - 0xc51];
+    s32 m_RepeatLvLevel;       // 0xc54
+    s32 m_RepeatLvFillBase;    // 0xc58
+    s32 m_RepeatLvCount;       // 0xc5c
+    f32 m_RepeatLvTimeLeft;    // 0xc60
+    f32 m_RepeatLvGraceTime;   // 0xc64
+    s32 m_RepeatLvMaxLevel;    // 0xc68
+    s32 m_RepeatLvFull;        // 0xc6c
+    s32 m_RepeatLvStepSize;    // 0xc70
+    s32 m_RepeatLvMode;        // 0xc74
+    u8 pad_c78[0xc80 - 0xc78];
+    f32 m_RepeatLvEndWait;     // 0xc80
+    u32 m_RepeatLvLastKey;     // 0xc84
+    u8 pad_c88[0xc90 - 0xc88];
+    // The bomb shot game (ui::UIShot): wait timer, current target, power/angle bounds, current
+    // power/angle/time, origin, end wait, per-shot angles/times/powers, charge sound, angle step,
+    // parity, and which shots were good.
+    f32 m_ShotWaitTimer;          // 0xc90
+    u8 pad_c94[0xc98 - 0xc94];
+    s32 m_ShotIndex;              // 0xc98
+    f32 m_ShotPowerMin;           // 0xc9c
+    f32 m_ShotPowerMax;           // 0xca0
+    f32 m_ShotAngleMin;           // 0xca4
+    f32 m_ShotAngleMax;           // 0xca8
+    f32 m_ShotPower;              // 0xcac
+    f32 m_ShotPowerStart;         // 0xcb0
+    f32 m_ShotAngle;              // 0xcb4
+    f32 m_ShotAngleSpeed;         // 0xcb8
+    f32 m_ShotTime;               // 0xcbc
+    math::Vec4 m_ShotOrigin;      // 0xcc0
+    f32 m_ShotCloseWait;          // 0xcd0
+    f32 m_ShotAngles[3];          // 0xcd4
+    f32 m_ShotTimes[3];           // 0xce0
+    f32 m_ShotPowers[3];          // 0xcec
+    snd::Handle m_ShotChargeSound;  // 0xcf8
+    f32 m_ShotAngleStep;          // 0xd08
+    u32 m_ShotParity;             // 0xd0c
+    bool m_ShotGood[3];           // 0xd10
     u8 pad_d13[0xd20 - 0xd13];
     // The aimed shot (ShotTargetMain): the frames left to aim (m_Params[2]) and the frames the
     // display stays after the end.
@@ -410,54 +507,115 @@ public:
     f32 m_ShotSwayFrameY;   // 0xd68
     f32 m_ShotSwayAmpY;     // 0xd6c
     snd::VoiceHandle m_ShotSe;  // 0xd70
-    u8 pad_d80[0xd84 - 0xd80];
-    // The buttons pressed in order (ui::UIButtonDown): the one to press now, each button (a
-    // BTLPAD_* key, 0 for none) and whether each was pressed right (1) or wrongly.
-    u32 m_ButtonDownIndex;  // 0xd84
-    u32 m_ButtonDownKeys[AC_BUTTON_DOWN_MAX];  // 0xd88
-    u8 pad_da4[0xdbc - 0xda4];
-    s32 m_ButtonDownResults[AC_BUTTON_DOWN_MAX];  // 0xdbc
-    u8 pad_dd8[0xe50 - 0xdd8];
-    f32 m_PendulumFrame;  // 0xe50
-    u8 pad_e54[0xe74 - 0xe54];
-    f32 m_AirGauge;  // 0xe74
-    u8 pad_e78[0xe80 - 0xe78];
-    bool m_AirMashing;  // 0xe80
-    u8 pad_e81[0xe8c - 0xe81];
-    // The held gauge (ui::UIPowerGauge): how full it is (0 to 100 and past it), the step of the
-    // hold (2 once the button is down), whether the gauge is held rather than released at the
-    // mark, and the buttons that hold it.
-    f32 m_PowerGauge;  // 0xe8c
-    u8 pad_e90[0xe9c - 0xe90];
-    s32 m_PowerStep;      // 0xe9c
-    s32 m_PowerHoldMode;  // 0xea0
-    u32 m_PowerKeys;      // 0xea4
-    u8 pad_ea8[0xeb4 - 0xea8];
-    // The two-level power gauge (ui::UIPowerGaugeLv2): the gauge in percent, whether it can
-    // fill to the top, whether the key is held, and whether the command reads it.
-    f32 m_PowerLv2Gauge;  // 0xeb4
-    u8 pad_eb8[0xec4 - 0xeb8];
-    bool m_PowerLv2HasMax;  // 0xec4
-    bool m_PowerLv2Held;  // 0xec5
-    bool m_PowerLv2Active;  // 0xec6
-    u8 pad_ec7[0xee4 - 0xec7];
-    // The signal timing (ui::UISignalTiming): the signal the command is at, the time it has
-    // run, each signal's key (or stick direction) and each one's result (1 hit, -1 missed).
-    s32 m_SignalIndex;  // 0xee4
-    f32 m_SignalTime;  // 0xee8
-    u8 pad_eec[0xf10 - 0xeec];
-    u32 m_SignalKeys[5];  // 0xf10
-    s32 m_SignalResults[5];  // 0xf24
-    u8 pad_f38[0xf44 - 0xf38];
-    // The stick gauge (ui::UIGaugeTiming): how full it is, whether the stick is held, whether
-    // it has been let go early, and the gauge's last values (newest last) that the display
-    // shows while the stick is held.
-    f32 m_StickGauge;  // 0xf44
-    u8 pad_f48[0xf50 - 0xf48];
-    bool m_StickHeld;  // 0xf50
-    u8 pad_f51[0xf5c - 0xf51];
-    s32 m_StickReleased;  // 0xf5c
-    f32 m_StickGaugeLog[AC_STICK_GAUGE_LOG_MAX];  // 0xf60
+    // The buttons pressed in order (ui::UIButtonDown): the time left, the one to press now,
+    // each button (a BTLPAD_* key, 0 for none), whether each was pressed right (1) or wrongly,
+    // and the end wait.
+    f32 m_ButtonDownTimeLeft;  // 0xd80
+    u32 m_ButtonDownIndex;     // 0xd84
+    u32 m_ButtonDownKeys[13];  // 0xd88
+    s32 m_ButtonDownResults[13];  // 0xdbc
+    f32 m_ButtonDownEndWait;      // 0xdf0
+    u8 pad_df4[0xe00 - 0xdf4];
+    // The pendulum (ui::UIPendulumCraneTiming): key, timer, target/origin positions,
+    // scale/speed/angle/phase/elapsed/offset/swing, frame, sound, side, and end wait.
+    u32 m_PendulumKey;            // 0xe00
+    f32 m_PendulumTime;           // 0xe04
+    u8 pad_e08[0xe10 - 0xe08];
+    math::Vec4 m_PendulumTarget;  // 0xe10
+    math::Vec4 m_PendulumOrigin;  // 0xe20
+    f32 m_PendulumScale;          // 0xe30
+    u8 pad_e34[0xe38 - 0xe34];
+    f32 m_PendulumSpeed;          // 0xe38
+    f32 m_PendulumAngle;          // 0xe3c
+    f32 m_PendulumPhase;          // 0xe40
+    s32 m_PendulumElapsed;        // 0xe44
+    s32 m_PendulumPhaseOffset;    // 0xe48
+    s32 m_PendulumSwing;          // 0xe4c
+    f32 m_PendulumFrame;          // 0xe50
+    u8 pad_e54[0xe58 - 0xe54];
+    snd::Handle m_PendulumSound;  // 0xe58
+    s32 m_PendulumSide;           // 0xe68
+    f32 m_PendulumEndWait;        // 0xe6c
+    f32 m_AirTime;       // 0xe70
+    f32 m_AirGauge;      // 0xe74
+    s32 m_AirPressCount; // 0xe78
+    f32 m_AirIdleTime;   // 0xe7c
+    bool m_AirMashing;   // 0xe80
+    u8 pad_e81[0xe84 - 0xe81];
+    f32 m_AirEndWait;    // 0xe84
+    // The held gauge (ui::UIPowerGauge): the time it has run, how full it is (0 to 100 and
+    // past it), the fill time, the max frames, the confused auto result, the step of the hold
+    // (2 once the button is down), whether the gauge is held rather than released at the mark,
+    // the buttons that hold it, and the end wait.
+    f32 m_PowerTime;        // 0xe88
+    f32 m_PowerGauge;       // 0xe8c
+    f32 m_PowerFillTime;    // 0xe90
+    s32 m_PowerMaxFrames;   // 0xe94
+    s32 m_PowerAutoResult;  // 0xe98
+    s32 m_PowerStep;        // 0xe9c
+    s32 m_PowerHoldMode;    // 0xea0
+    u32 m_PowerKeys;        // 0xea4
+    f32 m_PowerEndWait;     // 0xea8
+    // The two-level power gauge (ui::UIPowerGaugeLv2): the time it has run, its duration, the
+    // gauge in percent, the key to hold, the fill and decay rates, whether it has filled to 100,
+    // whether the key is held, whether the command reads it, the three pause windows and the end
+    // wait.
+    f32 m_PowerLv2Time;       // 0xeac
+    s32 m_PowerLv2MaxFrames;  // 0xeb0
+    f32 m_PowerLv2Gauge;      // 0xeb4
+    u32 m_PowerLv2Key;        // 0xeb8
+    f32 m_PowerLv2FillRate;   // 0xebc
+    f32 m_PowerLv2DecayRate;  // 0xec0
+    bool m_PowerLv2HasMax;    // 0xec4
+    bool m_PowerLv2Held;      // 0xec5
+    bool m_PowerLv2Active;    // 0xec6
+    u8 pad_ec7[0xec8 - 0xec7];
+    s32 m_PowerLv2PauseStart[3];  // 0xec8
+    f32 m_PowerLv2EndWait;        // 0xed4
+    // The signal timing (ui::UISignalTiming): hit/miss counts, current step, the signal the
+    // command is at, the time it has run, window bounds, whether judged, next frame, difficulty,
+    // whether in window, current key, each signal's key, each one's result (1 hit, -1 missed),
+    // and end wait.
+    s32 m_SignalHits;           // 0xed8
+    s32 m_SignalMisses;         // 0xedc
+    s32 m_SignalStep;           // 0xee0
+    s32 m_SignalIndex;          // 0xee4
+    f32 m_SignalTime;           // 0xee8
+    s32 m_SignalEarlyStart;     // 0xeec
+    s32 m_SignalLateEnd;        // 0xef0
+    s32 m_SignalWindowStart;    // 0xef4
+    s32 m_SignalWindowEnd;      // 0xef8
+    s32 m_SignalJudged;         // 0xefc
+    s32 m_SignalNextFrame;      // 0xf00
+    s32 m_SignalDifficulty;     // 0xf04
+    bool m_SignalInWindow;      // 0xf08
+    u8 pad_f09[0xf0c - 0xf09];
+    u32 m_SignalCurrentKey;     // 0xf0c
+    u32 m_SignalKeys[5];        // 0xf10
+    s32 m_SignalResults[5];     // 0xf24
+    f32 m_SignalEndWait;        // 0xf38
+    u8 pad_f3c[0xf40 - 0xf3c];
+    // The stick gauge (ui::UIGaugeTiming): the time it has run, how full it is, fill time,
+    // max frames, whether the stick is held, whether it has been let go early, auto result,
+    // step, hold mode, key, pause timer, loop count, sound, end wait, and the gauge's last 10
+    // values (newest last).
+    f32 m_StickTime;            // 0xf40
+    f32 m_StickGauge;           // 0xf44
+    f32 m_StickFillTime;        // 0xf48
+    s32 m_StickMaxFrames;       // 0xf4c
+    bool m_StickHeld;           // 0xf50
+    bool m_StickReleasedEarly;  // 0xf51
+    u8 pad_f52[0xf54 - 0xf52];
+    s32 m_StickAutoResult;      // 0xf54
+    s32 m_StickStep;            // 0xf58
+    s32 m_StickReleased;        // 0xf5c
+    u32 m_StickKey;             // 0xf60
+    f32 m_StickPauseTime;       // 0xf64
+    s32 m_StickLoopCount;       // 0xf68
+    u8 pad_f6c[0xf70 - 0xf6c];
+    snd::Handle m_StickSound;   // 0xf70
+    f32 m_StickEndWait;         // 0xf80
+    f32 m_StickGaugeLog[AC_STICK_GAUGE_LOG_MAX];    // 0xf84
     u8 pad_fac[0xfb0 - 0xfac];
     // The timed gauge (GaugeTiming2Main): the frames the command has run, how far the gauge has
     // run (0 to 100), the frames it has run for and the frames it takes (m_Params[1]), whether a
@@ -502,7 +660,8 @@ public:
     f32 m_MonosiriEndWait;           // 0x1120
     u8 pad_1124[0x1130 - 0x1124];
     u32 m_GuardFlags;
-    u8 pad_1134[0x1144 - 0x1134];
+    u8 pad_1134[0x1140 - 0x1134];
+    s32 m_GenkiFlags;  // 0x1140
     // The special moves' games (the btl::sac natives). Each game has a step its natives set and
     // wait for (the step values are the scripts').
     s32 m_GenkiStep;  // 0x1144
@@ -521,23 +680,29 @@ public:
     f32 m_GenkiFpBlink;   // 0x116c
     // The time left for new drops (SAC_GENKIGENKI_TIME_LIMIT at the start).
     f32 m_GenkiTimeLeft;  // 0x1170
-    u8 pad_1174[0x1180 - 0x1174];
+    s32 m_GenkiMarioState;   // 0x1174
+    f32 m_GenkiMarioTimer;   // 0x1178
+    f32 m_GenkiObjectTimer;  // 0x117c
     // The partner's unit (-1 for none).
     s32 m_GenkiPartyId;  // 0x1180
-    u8 pad_1184[0x1188 - 0x1184];
+    f32 m_GenkiRepeatTimer;  // 0x1184
     // The shot slots in use (3; 7 for Sweet Feast) and the shuffled deck of drops.
     s32 m_GenkiWeaponNum;  // 0x1188
     u8 pad_118c[0x1190 - 0x118c];
     s32* m_GenkiTable;  // 0x1190
-    u8 pad_1198[0x119c - 0x1198];
     // The next card of m_GenkiTable.
-    s32 m_GenkiTableIndex;  // 0x119c
+    s32 m_GenkiTableIndex;  // 0x1198
+    s32 m_GenkiHitCount;    // 0x119c
     // The game's phase; UIGenki::update follows the stick while it is 2 or 3.
-    s32 m_GenkiPhase;  // 0x11a0
-    u8 pad_11a4[0x1310 - 0x11a4];
+    s32 m_GenkiPhase;             // 0x11a0
+    f32 m_GenkiCursorRot;         // 0x11a4
+    f32 m_GenkiArrowAngle;        // 0x11a8
+    f32 m_GenkiArrowSpeed;        // 0x11ac
+    math::Vec3 m_GenkiCursorPos;  // 0x11b0
+    SacGenkiMark m_GenkiMarks[SAC_GENKI_WEAPON_MAX];      // 0x11c0
     SacGenkiWeapon m_GenkiWeapons[SAC_GENKI_WEAPON_MAX];  // 0x1310
-    u8 pad_19a0[0x1b80 - 0x19a0];
-    SacGenkiStar m_GenkiStars[SAC_GENKI_STAR_MAX];  // 0x1b80
+    SacGenkiObject m_GenkiObjects[SAC_GENKI_OBJECT_MAX];  // 0x19a0
+    SacGenkiStar m_GenkiStars[SAC_GENKI_STAR_MAX];        // 0x1b80
     // The deka game's wave buffer: the pool slot that holds it (DekaMain returns 2 at once
     // while it holds none).
     SacDekaWave** m_DekaWave;  // 0x2050
@@ -569,17 +734,34 @@ public:
     u8 pad_20b8[0x20c0 - 0x20b8];
     SacDekaTiming m_DekaTimings[SAC_DEKA_TIMING_MAX];      // 0x20c0
     SacDekaTiming m_DekaPrevTimings[SAC_DEKA_TIMING_MAX];  // 0x2340
-    s32 m_DekaStarStoneStep;  // 0x25c0
-    u8 pad_25c4[0x25d0 - 0x25c4];
-    // The star stone of the deka game: where it is and its scale (get_ride_pos), and the floor
-    // object yuka_end and end_deka delete.
-    math::Vec4 m_DekaStarStonePos;  // 0x25d0
-    u8 pad_25e0[0x2610 - 0x25e0];
-    math::Vec4 m_DekaStarStoneScale;  // 0x2610
-    u8 pad_2620[0x2638 - 0x2620];
+    s32 m_DekaStarStoneStep;   // 0x25c0
+    f32 m_DekaStarStoneFrame;  // 0x25c4
+    s32 m_DekaQuakeCount;      // 0x25c8
+    s32 m_DekaStarGrowCount;   // 0x25cc
+    // The star stone of the deka game: where it is, its motion, scale and rotation (get_ride_pos
+    // reads pos and scale), and the floor object yuka_end and end_deka delete.
+    math::Vec3 m_DekaStarStonePos;    // 0x25d0
+    math::Vec3 m_DekaStarStoneStart;  // 0x25e0
+    math::Vec3 m_DekaStarStoneEnd;    // 0x25f0
+    math::Vec3 m_DekaStarStoneVel;    // 0x2600
+    math::Vec3 m_DekaStarStoneScale;  // 0x2610
+    math::Vec3 m_DekaStarStoneRot;    // 0x2620
+    f32 m_DekaStarScaleStart;         // 0x2630
+    f32 m_DekaStarScaleEnd;           // 0x2634
     // The handle's vtable is at 0x2638, its serial at 0x2640 (end_deka 0x71007f7510).
-    util::HandleBase m_DekaYuka;  // 0x2638
-    u8 pad_2658[0x2850 - 0x2658];
+    unit::ModelHandle m_DekaYuka;     // 0x2638
+    snd::VoiceHandle m_DekaStarSe;      // 0x2658
+    snd::VoiceHandle m_DekaStarGrowSe;  // 0x2668
+    u8 pad_2678[0x2680 - 0x2678];
+    s32 m_DekaHitUnits[SAC_DEKA_ENEMY_MAX];         // 0x2680
+    u8 pad_26bc[0x26c0 - 0x26bc];
+    math::Vec4 m_DekaEnemyVel[SAC_DEKA_ENEMY_MAX];  // 0x26c0
+    bool m_DekaEnemyBounce[SAC_DEKA_ENEMY_MAX];     // 0x27b0
+    bool m_DekaEnemyHit[SAC_DEKA_ENEMY_MAX];        // 0x27bf
+    u8 pad_27ce[0x27d0 - 0x27ce];
+    f32 m_DekaEnemyIdleTime[SAC_DEKA_ENEMY_MAX];    // 0x27d0
+    f32 m_DekaEnemyRotVel[SAC_DEKA_ENEMY_MAX];      // 0x280c
+    u8 pad_2848[0x2850 - 0x2848];
     // The bakugame (Clock Out; the GameCube release's BakuWork). SAC_BAKU_FLAG_*, the step of
     // BakuGameMain (0 waits for the buttons, the bomb's landing and the stand-in, 1 starts the
     // fuse, 2 runs the game) and the frames since the buttons were last shuffled.
@@ -591,9 +773,9 @@ public:
     SacBakuButton m_BakuButtons[SAC_BAKU_BUTTON_MAX];  // 0x2860
     u8 pad_2920[0x2924 - 0x2920];
     // The step of the bomb's move, the frame of the step and the length of a timed step.
-    s32 m_BakuPhase;  // 0x2924
-    f32 m_BakuFrame;  // 0x2928
-    u8 pad_292c[0x2930 - 0x292c];
+    s32 m_BakuPhase;       // 0x2924
+    f32 m_BakuFrame;       // 0x2928
+    f32 m_BakuPrevFrame;   // 0x292c
     s32 m_BakuFrameTotal;  // 0x2930
     u8 pad_2934[0x2940 - 0x2934];
     // The bomb: where it is, the start and end of its drop, lift or throw, its speed (y falls
@@ -683,36 +865,64 @@ public:
     u8 pad_2e88[0x2e90 - 0x2e88];
     // SAC_MUKI_FLAG_*
     u32 m_MukiFlags;  // 0x2e90
-    s32 m_MukiStep;  // 0x2e94
-    u8 pad_2e98[0x2ea0 - 0x2e98];
+    s32 m_MukiStep;   // 0x2e94
+    f32 m_MukiTimer;     // 0x2e98
+    f32 m_MukiTimeLeft;  // 0x2e9c
     // main_muki's argument.
     s32 m_MukiArg;  // 0x2ea0
-    // wait_game_end_muki's results.
-    f32 m_MukiPow;  // 0x2ea4
-    u8 pad_2ea8[0x2eac - 0x2ea8];
-    f32 m_MukiDef;  // 0x2eac
-    u8 pad_2eb0[0x2ed0 - 0x2eb0];
-    // The cursor of the muki game: its step (2 to 6 while it is shown; 5 and 6 a press), the
-    // hit it is on and where it is.
+    // wait_game_end_muki's results and their displayed/blinking values.
+    f32 m_MukiPow;       // 0x2ea4
+    f32 m_MukiPowDisp;   // 0x2ea8
+    f32 m_MukiDef;       // 0x2eac
+    f32 m_MukiDefDisp;   // 0x2eb0
+    f32 m_MukiPowBlink;  // 0x2eb4
+    f32 m_MukiDefBlink;  // 0x2eb8
+    f32 m_MukiBaseX;     // 0x2ebc
+    f32 m_MukiBaseY;     // 0x2ec0
+    f32 m_MukiPoisonTimer;  // 0x2ec4
+    u8 pad_2ec8[0x2ed0 - 0x2ec8];
+    // The cursor of the muki game: its step (2 to 6 while it is shown; 5 and 6 a press), timer,
+    // the hit point it is on, positions, scale, color, and buffered press flag.
     s32 m_MukiCursorStep;   // 0x2ed0
-    u8 pad_2ed4[0x2ed8 - 0x2ed4];
+    f32 m_MukiCursorTimer;  // 0x2ed4
     s32 m_MukiCursorHit;    // 0x2ed8
     u8 pad_2edc[0x2ee0 - 0x2edc];
-    math::Vec4 m_MukiCursorPos;  // 0x2ee0
-    u8 pad_2ef0[0x2f60 - 0x2ef0];
-    // The panel each press of the cursor hit (null for a miss), 0x40 bytes apart.
+    math::Vec3 m_MukiCursorPos;    // 0x2ee0
+    math::Vec3 m_MukiCursorStart;  // 0x2ef0
+    math::Vec3 m_MukiCursorEnd;    // 0x2f00
+    math::Vec3 m_MukiCursorScale;  // 0x2f10
+    u32 m_MukiCursorColor;         // 0x2f20
+    bool m_MukiCursorPressed;      // 0x2f24
+    u8 pad_2f25[0x2f30 - 0x2f25];
+    // Each target point on the 3x3 board (0x40 bytes apart) and the panel it currently holds.
     struct MukiHit {
-        SacMukiPanel* m_Panel;
-        u8 pad_8[0x40 - 0x8];
+        s32 m_State;         // 0x00
+        f32 m_Timer;         // 0x04
+        u8 pad_8[0x10 - 0x08];
+        math::Vec3 m_Pos;    // 0x10
+        math::Vec3 m_Scale;  // 0x20
+        SacMukiPanel* m_Panel;  // 0x30
+        u8 pad_38[0x40 - 0x38];
     };
-    MukiHit m_MukiHits[SAC_MUKI_HIT_MAX];  // 0x2f60
-    u8 pad_3160[0x3170 - 0x3160];
+    MukiHit m_MukiHits[SAC_MUKI_HIT_MAX];  // 0x2f30
     SacMukiPanel m_MukiPanels[SAC_MUKI_PANEL_MAX];  // 0x3170
-    s32 m_MukiStarStoneStep;  // 0x3560
-    u8 pad_3564[0x35d0 - 0x3564];
+    s32 m_MukiStarStoneStep;   // 0x3560
+    f32 m_MukiStarStoneFrame;  // 0x3564
+    u8 pad_3568[0x3570 - 0x3568];
+    math::Vec3 m_MukiStarStonePos;    // 0x3570
+    math::Vec3 m_MukiStarStoneStart;  // 0x3580
+    math::Vec3 m_MukiStarStoneEnd;    // 0x3590
+    math::Vec3 m_MukiStarStoneVel;    // 0x35a0
+    math::Vec3 m_MukiStarStoneScale;  // 0x35b0
+    math::Vec3 m_MukiStarStoneRot;    // 0x35c0
     // The object end_muki deletes (0x71007f7c50 reads the handle's serial at 0x35d8).
-    util::HandleBase m_MukiObject;  // 0x35d0
-    u8 pad_35f0[0x3890 - 0x35f0];
+    unit::ModelHandle m_MukiObject;   // 0x35d0
+    u8 m_MukiWork[0x288];      // 0x35f0
+    s32 m_MukiNoPoisonCount;   // 0x3878
+    s32 m_MukiPowerLeft;       // 0x387c
+    s32 m_MukiDefenseLeft;     // 0x3880
+    s32 m_MukiPoisonLeft;      // 0x3884
+    u8 pad_3888[0x3890 - 0x3888];
     // The scissor game (Art Attack; the GameCube release's ScissorWork): SAC_SCISSOR_FLAG_*, a
     // frame count (+2 a frame while the timer runs; the cursor's trail moves every fourth), the
     // loops drawn and the triangles of the loop just closed.
@@ -780,39 +990,55 @@ public:
     s32 m_ScissorSeIndex;      // 0x3a84
     u8 pad_3a88[0x3a90 - 0x3a88];
     s32 m_SukiStep;  // 0x3a90
-    u8 pad_3a94[0x3a98 - 0x3a94];
+    f32 m_SukiTimer;  // 0x3a94
     // main_suki's argument.
     s32 m_SukiArg;  // 0x3a98
     s32 m_SukiResult;  // 0x3a9c: wait_game_end_suki returns it plus one
     // The buttons of the round pressed so far (UISuki::draw checks the ones before it).
     s32 m_SukiInput;  // 0x3aa0
-    u8 pad_3aa4[0x3ac0 - 0x3aa4];
+    s32 m_SukiPrevInput;  // 0x3aa4
+    s32 m_SukiKeyNum;  // 0x3aa8
+    f32 m_SukiTime;  // 0x3aac
+    f32 m_SukiScroll;  // 0x3ab0
+    u8 pad_3ab4[0x3ac0 - 0x3ab4];
     // The points the star stone attacks (star_stone_get_attack_point).
     math::Vec3 m_SukiAttackPoints[SAC_SUKI_ATTACK_POINT_MAX];  // 0x3ac0
     // The images the star stone's attacks show ("sac_suki_img0" to 5).
     char m_SukiImageNames[SAC_SUKI_ATTACK_POINT_MAX][0x10];  // 0x3b20
-    u8 pad_3b80[0x3b90 - 0x3b80];
+    math::Vec3 m_SukiCursor;  // 0x3b80
     // The buttons of the round (0x20 bytes each): their state (1 and 2 coming in, 3 pressed)
     // and their BTLPAD_* key.
     struct SukiKey {
         s32 m_State;
         u8 pad_4[0x8 - 0x4];
         u32 m_Key;
-        u8 pad_c[0x20 - 0xc];
+        u8 pad_c[0x10 - 0xc];
+        math::Vec3 m_Pos;
     };
     SukiKey m_SukiKeys[SAC_SUKI_KEY_MAX];  // 0x3b90
-    u8 pad_3c70[0x3d50 - 0x3c70];
+    SukiKey m_SukiPrevKeys[SAC_SUKI_KEY_MAX];  // 0x3c70
     s32 m_SukiStarStoneStep;  // 0x3d50
-    u8 pad_3d54[0x3d60 - 0x3d54];
+    f32 m_SukiStarStoneTimer;  // 0x3d54
+    u8 pad_3d58[0x3d60 - 0x3d58];
     // The star stone's flight to the attack point (star_stone_attack_suki): where it starts,
     // where it is and where it goes, and the object end_suki deletes.
     math::Vec4 m_SukiStarStoneFrom;  // 0x3d60
     math::Vec4 m_SukiStarStonePos;   // 0x3d70
     math::Vec4 m_SukiStarStoneTo;    // 0x3d80
-    u8 pad_3d90[0x3dc0 - 0x3d90];
+    u8 pad_3d90[0x3da0 - 0x3d90];
+    math::Vec3 m_SukiStarStoneScale;  // 0x3da0
+    math::Vec3 m_SukiStarStoneRot;    // 0x3db0
     // (end_suki 0x71007f9b70 reads the handle's serial at 0x3dc8.)
-    util::HandleBase m_SukiObject;  // 0x3dc0
-    u8 pad_3de0[0x40a0 - 0x3de0];
+    unit::ModelHandle m_SukiObject;  // 0x3dc0
+    snd::VoiceHandle m_SukiSe;       // 0x3de0
+    s32 m_SukiAlpha;                 // 0x3df0
+    u8 pad_3df4[0x3e00 - 0x3df4];
+    u8 m_SukiWork[0x288];            // 0x3e00
+    bool m_SukiFirstRound;           // 0x4088
+    u8 pad_4089[0x408c - 0x4089];
+    s32 m_SukiPrevCount;             // 0x408c
+    u32 m_SukiPrevKey;               // 0x4090
+    u8 pad_4094[0x40a0 - 0x4094];
     // The zubastar (Supernova; the GameCube release's ZubaStarWork): ZubaStarMain's step and its
     // frame count, the action commands counted, the pieces the drawing is cut into and the
     // drawing's step.

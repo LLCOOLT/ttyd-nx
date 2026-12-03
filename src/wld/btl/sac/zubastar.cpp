@@ -200,9 +200,9 @@ s32 ZubaStarBomb(bool first) {
         ac->m_ZubaStarMainStep = 0;
         return 0;
     }
-    s32 count = ac->m_ZubaStarPieceCount;
     if (ac->m_ZubaStarMainStep == 0) {
         // Done once every piece is gone.
+        s32 count = ac->m_ZubaStarPieceCount;
         s32 i = 0;
         for (; i < count; i++) {
             if (ac->m_ZubaStarPieces[i]->m_State != SAC_ZUBASTAR_PIECE_END) {
@@ -215,7 +215,38 @@ s32 ZubaStarBomb(bool first) {
     }
     for (s32 i = 0; i < ac->m_ZubaStarPieceCount; i++) {
         SacZubaStarPiece* piece = ac->m_ZubaStarPieces[i];
-        if (piece->m_State == SAC_ZUBASTAR_PIECE_FLY) {
+        switch (piece->m_State) {
+        case SAC_ZUBASTAR_PIECE_WAIT: {
+            // The piece flies from where it is towards the side its middle is on, for 30 to 59
+            // frames, spinning at -35 to 35.
+            s32 frames = math::Randi(0, 29);
+            s32 n = piece->m_PointCount;
+            piece->m_Duration = frames + 30;
+            piece->m_Start = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+            piece->m_End = math::Vec4(0.0f, -1000.0f, 200.0f, 0.0f);
+            f32 x = 0.0f;
+            f32 y = 0.0f;
+            f32 z = 0.0f;
+            for (s32 k = 0; k < n; k++) {
+                x += piece->m_Points[k].get_x();
+                y += piece->m_Points[k].get_y();
+                z += piece->m_Points[k].get_z();
+            }
+            piece->m_Rot = 0.0f;
+            piece->m_Center = math::Vec4(x / n, y / n, z / n, 0.0f);
+            piece->m_End = math::Vec4(((x / n - 104.0f) * 600.0f) / 200.0f + 0.0f, -1000.0f, 200.0f, 0.0f);
+            s32 spin = math::Randi(0, 0x7fff);
+            piece->m_Frame = 0.0f;
+            f32 length = static_cast<f32>(frames + 30);
+            piece->m_RotSpeed = (spin * 70.0f) / 32767.0f - 35.0f;
+            piece->m_RiseSpeed = (length * 1.25f * length + ((piece->m_End.get_y() - piece->m_Start.get_y()) +
+                                                            (piece->m_End.get_y() - piece->m_Start.get_y()))) /
+                                 (length + length);
+            piece->m_PrevFrame = 0.0f - pouch::g_PouchData->fieldTimeStep;
+            piece->m_State = SAC_ZUBASTAR_PIECE_FLY;
+            break;
+        }
+        case SAC_ZUBASTAR_PIECE_FLY: {
             piece->m_Pos.set_x(IntplValue(piece->m_Start.get_x(), piece->m_End.get_x(), 0, static_cast<s32>(piece->m_Frame),
                                           piece->m_Duration, false));
             f32 z = IntplValue(piece->m_Start.get_z(), piece->m_End.get_z(), 0, static_cast<s32>(piece->m_Frame),
@@ -246,34 +277,8 @@ s32 ZubaStarBomb(bool first) {
             if (static_cast<s32>(frame) > piece->m_Duration) {
                 piece->m_State = SAC_ZUBASTAR_PIECE_END;
             }
-        } else if (piece->m_State == SAC_ZUBASTAR_PIECE_WAIT) {
-            // The piece flies from where it is towards the side its middle is on, for 30 to 59
-            // frames, spinning at -35 to 35.
-            s32 frames = math::Randi(0, 29);
-            s32 n = piece->m_PointCount;
-            piece->m_Duration = frames + 30;
-            piece->m_Start = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-            piece->m_End = math::Vec4(0.0f, -1000.0f, 200.0f, 0.0f);
-            f32 x = 0.0f;
-            f32 y = 0.0f;
-            f32 z = 0.0f;
-            for (s32 k = 0; k < n; k++) {
-                x += piece->m_Points[k].get_x();
-                y += piece->m_Points[k].get_y();
-                z += piece->m_Points[k].get_z();
-            }
-            piece->m_Rot = 0.0f;
-            piece->m_Center = math::Vec4(x / n, y / n, z / n, 0.0f);
-            piece->m_End = math::Vec4(((x / n - 104.0f) * 600.0f) / 200.0f + 0.0f, -1000.0f, 200.0f, 0.0f);
-            s32 spin = math::Randi(0, 0x7fff);
-            piece->m_Frame = 0.0f;
-            f32 length = static_cast<f32>(frames + 30);
-            piece->m_RotSpeed = (spin * 70.0f) / 32767.0f - 35.0f;
-            piece->m_RiseSpeed = (length * 1.25f * length + ((piece->m_End.get_y() - piece->m_Start.get_y()) +
-                                                            (piece->m_End.get_y() - piece->m_Start.get_y()))) /
-                                 (length + length);
-            piece->m_State = SAC_ZUBASTAR_PIECE_FLY;
-            piece->m_PrevFrame = 0.0f - pouch::g_PouchData->fieldTimeStep;
+            break;
+        }
         }
     }
     return 0;

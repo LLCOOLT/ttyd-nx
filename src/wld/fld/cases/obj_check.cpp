@@ -98,11 +98,10 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
 
 // 0x710056e7a4
 void ObjCheck::run(Obj* obj, chr::Chr* chr) {
-    as::Context* context = obj->m_Running.get();
-    if (context == nullptr) {
+    if (obj->m_Running.get() == nullptr) {
         return;
     }
-    context->m_LocalWork[0] = as::string(obj->m_Name);
+    obj->m_Running.get()->m_LocalWork[0] = as::string(obj->m_Name);
     obj->m_Running.get()->m_LocalWork[1] = as::string(obj->m_Locate);
 }
 

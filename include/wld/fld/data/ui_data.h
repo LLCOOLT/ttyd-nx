@@ -95,6 +95,14 @@ struct UIAcMasterData {
 };
 static_assert(sizeof(UIAcMasterData) == 0x38, "UIAcMasterData layout");
 
+// A map place on the log's world map (wld::fld::data::s_UIMapData).
+struct UIMapData {
+    const char* name;     // 0x00
+    const char* locator;  // 0x08
+    u8 pad_10[0x20 - 0x10];
+};
+static_assert(sizeof(UIMapData) == 0x20, "UIMapData layout");
+
 // The index of Ms. Mowz in PouchData::party.
 const s32 PARTY_MOWZ = 7;
 

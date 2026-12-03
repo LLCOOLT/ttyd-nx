@@ -6,6 +6,7 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/party/party.h"
 #include "wld/btl/unit/unit_fix_data.h"
 #include "wld/gfx_obj.h"
@@ -62,9 +63,16 @@ void ChuchurinaMonoCaptureEvent(u32 id) {
     filter->m_NoDepthTestWhenMask = false;
     g_Wld->m_GfxObj->m_FilterHiddenObj->m_HideFlags |= 4;
     filter->m_PassMode = 3;
-    // TODO: the object at GfxObj+0x3b0 gets its flag at +0x810 set, and the render object of
-    // the model of the unit's part 1 its monochrome mode (+0x890 = 2) and strength (+0x894 = 32).
-    (void)g_BattleWork->m_Units[id]->getParts(1);
+    if (g_Wld->m_GfxObj->m_BtlLdr != nullptr) {
+        g_Wld->m_GfxObj->m_BtlLdr->m_UsesSharedDepth = true;
+    }
+    UNITPARTS* part = g_BattleWork->m_Units[id]->getParts(1);
+    if (part->m_Model.get() != nullptr) {
+        part->m_Model.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType =
+            gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+        part->m_Model.get()->m_ModelLoads.m_Model.get()->getObj()->m_RenderPass =
+            gfx::models::DefaultObj::RENDER_PASS_LDR;
+    }
 }
 
 // The monochrome fades out on the field clock (10 a frame); once it is gone, the part's model is
@@ -74,13 +82,18 @@ void ChuchurinaMonoCaptureEvent(u32 id) {
 s32 ChuchurinaMonoOff(u32 id) {
     BTLUNIT* unit = g_BattleWork->getUnit(id);
     chuchurina_mono_alpha += pouch::g_PouchData->fieldTimeStep * -10.0f;
-    if (chuchurina_mono_alpha >= 0.0f) {
+    if (!(chuchurina_mono_alpha < 0.0f)) {
         return 0;
     }
     chuchurina_mono_alpha = 0.0f;
-    // TODO: the monochrome mode (+0x890) of the render object of part 1's model cleared, and
-    // the flag at GfxObj+0x3b0 +0x810.
-    (void)unit->getParts(1);
+    UNITPARTS* part = unit->getParts(1);
+    if (part->m_Model.get() != nullptr) {
+        part->m_Model.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType =
+            gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
+    }
+    if (g_Wld->m_GfxObj->m_BtlLdr != nullptr) {
+        g_Wld->m_GfxObj->m_BtlLdr->m_UsesSharedDepth = false;
+    }
     g_Wld->m_GfxObj->m_EventFilter->m_PassMode = 0;
     g_Wld->m_GfxObj->endFilter();
     return 2;

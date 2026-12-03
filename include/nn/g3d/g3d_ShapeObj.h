@@ -20,6 +20,10 @@ public:
     // Draws submeshes [`submeshIndex`, +`submeshCount`) of the mesh, `instanceCount` times
     // (0x71001f0b20).
     void Draw(nn::gfx::CommandBuffer* commandBuffer, int submeshIndex, int submeshCount, int instanceCount) const;
+    // Draws submeshes [`submeshIndex`, +`submeshCount`) of the mesh, `instanceCount` times starting
+    // at `baseInstance` (0x71001f0bc4).
+    void Draw(nn::gfx::CommandBuffer* commandBuffer, int submeshIndex, int submeshCount, int instanceCount,
+              int baseInstance) const;
 
     // The number of indices of the mesh.
     u32 GetIndexCount() const { return m_IndexCount; }
@@ -100,6 +104,7 @@ public:
     // The same for the bounding boxes of the submeshes of level `lodLevel` (0x71001f5aec; provisional
     // name).
     void CalculateSubMeshBounding(const SkeletonObj* skeleton, int lodLevel);
+    void ClearBlendWeights();
 
 private:
     const ResShape* m_pRes;  // 0x0

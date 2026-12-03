@@ -26,7 +26,11 @@ class Layer;
 
 namespace hud {
 
+// The index of icon `name` in the HUD icon archive (0x710096db60).
+s32 IconGetIndex(const char* name, bool);
+
 class Balloon;
+class MonosiriBalloon;
 
 // The class is ui::hud::Manager: the std::function lambdas of its addBind are named
 // ui::hud::Manager::addBind(char const*)::$_0.
@@ -81,8 +85,8 @@ public:
     fs::File* m_Files[3] = {};              // 0x38
     ItemList m_Items;                       // 0x50: the items main() runs
     // The access balloon over Mario (player::EnableBalloonForceOff closes it).
-    Balloon* m_Balloon = nullptr;  // 0x60
-    u64 pad_68 = 0;
+    Balloon* m_Balloon = nullptr;                  // 0x60
+    MonosiriBalloon* m_MonosiriBalloon = nullptr;  // 0x68
     hud::Caption* m_Caption = nullptr;  // 0x70
     hud::Telop* m_Telop = nullptr;  // 0x78
     hud::Explain* m_Explain = nullptr;  // 0x80

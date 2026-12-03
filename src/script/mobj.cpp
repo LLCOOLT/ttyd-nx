@@ -18,6 +18,7 @@
 #include "gfx/models/default_obj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "wld/base/model.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/manager.h"
@@ -109,7 +110,8 @@ static void SetOriginalPos(MobjHandle handle, math::Vec3 vec) {
 }
 // 0x710060b3c0
 static void SetReactionPlayable(MobjHandle handle, bool is_reaction_playable) {
-    handle->m_ReactionPlayable = is_reaction_playable;
+    Mobj* mobj = handle.get();
+    mobj->m_ReactionPlayable = is_reaction_playable;
     as::Context::current()->done();
 }
 static void LockHole(MobjHandle handle) {
@@ -126,7 +128,7 @@ static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
     if (static_cast<u32>(type - 1) < 3) {
         f32 x = 0.0f;
         f32 z = 0.0f;
-        math::MoveDir(x, z, 1.0f, mobj->m_ModelLoads.m_Model->getCameraAngle() + angle);
+        math::MoveDir(x, z, 1.0f, mobj->m_ModelLoads.m_Model->getCamAngle() + angle);
         return math::Vec3(x, 0.0f, z);
     }
     if (type == 0 || type == 5) {
@@ -568,22 +570,16 @@ static bool IsHoveChuchurinaItem(wld::fld::mobj::MobjHandle handle) {
         return false;
     }
     // The kinds whose action the partner's slap sets off.
-    if (std::string(data->script) == "default/mobj_default_reactionOnly") {
-        return std::string(data->funcAction).find("action") != std::string::npos;
-    }
-    if (std::string(data->script) == "default/mobj_default_rsh" && std::string(data->funcAction) == "action") {
-        return true;
-    }
-    if (std::string(data->script) == "mobj_BarrelBomb" && std::string(data->funcAction) == "action") {
-        return true;
-    }
-    if (std::string(data->script) == "mobj_CloudWind" && std::string(data->funcAction) == "action") {
-        return true;
-    }
-    if (std::string(data->script) == "mobj_Locker" && IsActionName(std::string(data->funcAction))) {
-        return true;
-    }
-    return false;
+    return (std::string(data->script) == "default/mobj_default_reactionOnly" &&
+            std::string(data->funcAction).find("action") != std::string::npos) ||
+           (std::string(data->script) == "default/mobj_default_rsh" &&
+            std::string(data->funcAction) == "action") ||
+           (std::string(data->script) == "mobj_BarrelBomb" &&
+            std::string(data->funcAction) == "action") ||
+           (std::string(data->script) == "mobj_CloudWind" &&
+            std::string(data->funcAction) == "action") ||
+           (std::string(data->script) == "mobj_Locker" &&
+            IsActionName(std::string(data->funcAction)));
 }
 static void SetReactionNoCheckPlayer(MobjHandle handle, bool v) {
     as::Context::current()->done();

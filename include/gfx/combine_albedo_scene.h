@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "gfx/camera.h"
+#include "gfx/command_buffer.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/model_component.h"
 #include "gfx/scene_obj.h"
@@ -33,7 +35,8 @@ class DefaultObj;
 // The colour buffer a CombineAlbedoCore combines into (its class is not mapped; only what the
 // decompiled code reads).
 struct CombineAlbedoTarget {
-    u8 pad_0[0x30];
+    virtual ~CombineAlbedoTarget();
+    u8 pad_8[0x30 - 0x8];
     nn::gfx::Texture* m_Texture;  // 0x30
     u8 pad_38[0x4c - 0x38];
     s32 m_MipCount;               // 0x4c
@@ -58,7 +61,7 @@ public:
         math::Vec2 m_Center; // 0x18
         s32 m_Category;      // 0x20
         s32 m_Flags;         // 0x24
-        s32 m_Priority;      // 0x28
+        s32 m_MipCount;      // 0x28: the texture's mip count (_makeMipmap fills mips 1-3)
         bool m_FitBounds;    // 0x2c
         bool m_Flip;         // 0x2d: the camera looks from behind
         bool m_FollowModel;  // 0x2e: the camera follows the model's transform
@@ -68,7 +71,18 @@ public:
     // Copies the combined albedo into the manager's shared frame buffer (0x7100a83200).
     void copyResult(CommandBuffer& buffer) const;
 
-    u8 pad_0[0x18];
+    ~CombineAlbedoCore() {
+        if (m_CameraHolder != nullptr) {
+            m_CameraHolder.reset();
+            m_Camera = nullptr;
+        } else {
+            m_Camera->m_Manager->removeCamera(m_Camera);
+        }
+        m_Finalizer.finalize();
+        m_Memory->destroy();
+    }
+
+    Finalizer m_Finalizer;            // 0x00
     bool m_Flip;                      // 0x18: InitArg::m_Flip
     bool m_FollowModel;               // 0x19
     bool m_Unk1a;                     // 0x1a
@@ -91,12 +105,11 @@ public:
     u8 pad_9e[0xa0 - 0x9e];
     s32 m_Width;                      // 0xa0
     s32 m_Height;                     // 0xa4
-    s32 m_Priority;                   // 0xa8
+    s32 m_MipCount;                   // 0xa8: InitArg::m_MipCount
     u8 pad_ac[0xb0 - 0xac];
     // What the albedo is combined in (a util::TextureSet whose first member points at it).
-    CombineAlbedoTarget* m_Target;    // 0xb0
-    u8 pad_b8[0x130 - 0xb8];
-    nn::gfx::DescriptorSlot m_Result;  // 0x130: the combined texture
+    std::unique_ptr<CombineAlbedoTarget> m_Target;  // 0xb0
+    util::Sampler m_Sampler;                        // 0xb8 (m_Slot at 0x130)
     u8 pad_138[0x148 - 0x138];
     // The orthographic camera "CombineAlbedo" (owned by m_CameraHolder); its constants are what
     // bindConstants binds. FIXME: mapped before as a std::shared_ptr<Shader> m_Shader.
@@ -176,7 +189,8 @@ public:
     std::shared_ptr<Shader> m_ClearDepthShader;  // 0x860: "filter", "clear_depth"
     std::shared_ptr<Shader> m_MipmapShader;      // 0x870: "reflection", "make_mipmap"
     // The frame buffers the albedo is drawn into, by the texture name they are bound as
-    // ("SlitTex", ...).
+    // ("SlitTex", ...). The constructor builds three (SlitTex 215x250, 256x256 and 128x128);
+    // the fourth slot is never filled.
     struct Target {
         std::string m_Name;
         std::unique_ptr<FrameBuffer> m_FrameBuffer;

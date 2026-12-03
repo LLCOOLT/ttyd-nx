@@ -61,9 +61,9 @@ void ReflectionCoatingComponent::addCoating(models::DefaultObj* model, s32 shape
 }
 
 // 0x7100a7fca4
-void ReflectionCoatingComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type,
+void ReflectionCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                             s32 shapeIndex) {
-    if (variant != 0x10) {
+    if (shaderType != 0x10) {
         return;
     }
     // Nothing is bound while the reflection's map does not use the detail texture.

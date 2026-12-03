@@ -180,10 +180,19 @@ const u32 OUTSIDE_NO_TOUCH_ITEM = 0x100;
 // Constants of the player's actions (0x7100ed3ad0, 0x50 bytes of read-only data that the states
 // and the state manager read; only the members used are named).
 struct ActionParam {
-    u8 pad_0[0x20];
+    u8 pad_0[0x18];
+    u32 hammerEndFrames;  // 0x18
+    u8 pad_1c[0x20 - 0x1c];
     f32 stopTime;  // 0x20: SystemCtrl::stopTime while the stick is held out
     u32 ototoCount;  // 0x24: frames on an edge (SystemCtrl::edgeCount) before the Ototo state
-    u8 pad_28[0x50 - 0x28];
+    u32 ototoWait;        // 0x28: frames in Ototo before returning to Stay
+    f32 ototoStickAngle;  // 0x2c (100.0f)
+    f32 ototoOffset;      // 0x30 (0.75f)
+    u32 pad_34;
+    f32 ototoSideDepth;   // 0x38 (4.0f)
+    f32 ototoRotX;        // 0x3c
+    f32 ototoRotY;        // 0x40
+    u8 pad_44[0x50 - 0x44];
 };
 extern __attribute__((visibility("hidden"))) const ActionParam g_ActionParam;
 
@@ -197,7 +206,10 @@ struct MoveWork {
     f32 shellTime;      // 0x8: PlayerParam::m_ShellTime as a stop restarts (StopWait::restart)
     u8 pad_c[0x10 - 0xc];
     f32 jumpPower;      // 0x10
-    u8 pad_14[0x24 - 0x14];
+    f32 jumpPowerSub;       // 0x14
+    f32 jumpPowerSubYoshi;  // 0x18
+    f32 jabaraSpinMin;      // 0x1c
+    f32 jabaraSpinDefault;  // 0x20
     f32 hipAttackLandWait;  // 0x24: the frames the hip attack waits after landing
     // 0x28: on Yoshi, a turn of the stick keeps his full speed (updateStickMove; provisional name).
     bool yoshiTurnKeepsSpeed;
@@ -227,12 +239,21 @@ struct MoveWork {
     f32 kaitenLv3EndWait;     // 0x84
     u8 pad_88[0x8c - 0x88];
     u32 hammerLevel;  // 0x8c: the hammer's level when set; 0 takes it from the pouch
-    u8 pad_90[0xb4 - 0x90];
+    u8 pad_90[0x9c - 0x90];
+    f32 breathLen;     // 0x9c
+    f32 breathHeight;  // 0xa0
+    f32 breathTime;    // 0xa4
+    bool rollFlagA8;   // 0xa8: GetRollSpeedParams
+    bool rollFlagA9;   // 0xa9: GetRollSpeedParams
+    u8 pad_aa[0xac - 0xaa];
+    f32 rollFloatAC;   // 0xac: GetRollSpeedParams
+    f32 rollFloatB0;   // 0xb0: GetRollSpeedParams
     // 0xb4: the frame of the slit mode's start after which it cannot be turned back on a lack of
     // room (state::BeginSlitMode::update; provisional name).
     f32 slitBeginCancelFrame;
     f32 jumpPowerNow;   // 0xb8: jumpPower as the rising state took it
-    u8 pad_bc[0xd0 - 0xbc];
+    u8 pad_bc[0xc0 - 0xbc];
+    math::Vec3 fallStartPos;  // 0xc0
     f32 waterBaseY;     // 0xd0
     f32 waterRange;     // 0xd4: cleared when the rising state ends
     u8 pad_d8[0xf4 - 0xd8];
@@ -282,7 +303,9 @@ struct MoveWork {
     f32 landBounceScaleX;   // 0x188
     f32 landBounceScaleY;   // 0x18c
     f32 landBounceSpeed;    // 0x190
-    u8 pad_194[0x1e4 - 0x194];
+    u8 pad_194[0x1bc - 0x194];
+    f32 rollStickBias;      // 0x1bc: set to 4.0f in RollWork::updateSpeed (InitMoveWork sets 4.0f; provisional name)
+    u8 pad_1c0[0x1e4 - 0x1c0];
     // 0x1e4: the sinking state does not put the player back after 180 frames far under the map
     // (a debug switch; name invented).
     bool noWaterDownReset;
@@ -418,11 +441,17 @@ struct SystemCtrl {
     u32 hammerHitAttribute;  // 0x64: the attribute of the mesh the hammer hit
     std::string hammerHitModel;  // 0x68: the model the hammer hit (Player::playHammerHitEffect)
     s32 type;  // SYSTEM_CTRL_*
-    u8 pad_84[0xc4 - 0x84];
+    u8 pad_84[0xc0 - 0x84];
     // 0xc4: the speed of the rise; a rise at or below 0 turns into a fall (KoopaBreath::update;
     // provisional name).
-    f32 riseSpeed;
-    u8 pad_c8[0xd0 - 0xc8];
+    union {
+        math::Vec3 moveDiff;  // 0xc0
+        struct {
+            u8 pad_c0[4];
+            f32 riseSpeed;    // 0xc4
+        };
+    };
+    SystemCtrl() : moveDiff() {}
     // A push added to the stick move while pushSpeed is above 0: its direction (degrees) and
     // speed (PlayerStateManager::updateStickMove; provisional names).
     f32 pushDir;    // 0xd0
@@ -431,7 +460,8 @@ struct SystemCtrl {
     math::Vec3 dispOffsetPos;  // 0xe0: chr::SetDispOffsetPos for Mario
     math::Vec3 dispOffsetMove;  // 0xf0: cleared with dispOffsetPos (Manager::encountStop)
     f32 dispOffsetTime;  // 0x100: cleared with it
-    u8 pad_104[0x10c - 0x104];
+    f32 moveDir;         // 0x104
+    f32 hammerDir;       // 0x108
     // 0x10c: the side of the camera the stick points to: -1, 0 (towards or away) or 1
     // (PlayerStateManager::updateMoveSpeed).
     s32 stickSide;
@@ -441,7 +471,11 @@ struct SystemCtrl {
     bool blinkBusy;  // 0x14c: StartBlink leaves the blink state alone while set; EndBlink clears it
     u8 pad_14d[0x170 - 0x14d];
     u32 edgeCount;  // 0x170: frames spent on an edge (the Ototo state starts at ActionParam::ototoCount)
-    u8 pad_174[0x190 - 0x174];
+    union {
+        f32 edgeSpeed;  // 0x174
+        s32 edgeFrame;  // 0x174
+    };
+    u8 pad_178[0x190 - 0x178];
     math::Vec3 pos;        // 0x190: the player's position (getPosX, ...)
     math::Vec3 prevPos;    // 0x1a0
     math::Vec3 centerPos;  // 0x1b0: one unit above the position
@@ -452,7 +486,11 @@ struct SystemCtrl {
     f32 setPosOffsetY;     // 0x1d4: added to the height when the player is put back (the partner's ability)
     u8 pad_1d8[0x1e0 - 0x1d8];
     s32 setPosCounter;     // 0x1e0: reset when the position is set
-    u8 pad_1e4[0x210 - 0x1e4];
+    u8 pad_1e4[0x1fc - 0x1e4];
+    f32 dokanFrame;        // 0x1fc: frames pushing into a side pipe
+    u8 pad_200[0x20d - 0x200];
+    bool hammerPrevStick;  // 0x20d
+    u8 pad_20e[0x210 - 0x20e];
     // The down pipe the player stands over (PlayerStateManager::checkArea; provisional names):
     // its locate name, empty when none.
     std::string downDokanName;  // 0x210
@@ -482,7 +520,7 @@ struct PlayerStyle {
     u8 pad_8[0x10 - 0x8];
     const char* m_JumpDataName;  // 0x10: the style's entry of wld::chr::s_jumpData
     f32 m_HitOffsetY;  // 0x18: the HitObj's offsetY
-    u8 pad_1c[0x20 - 0x1c];
+    f32 m_GroundRingRadius;  // 0x1c
     math::Vec3 m_HitSize;  // 0x20: the HitObj's size; x is its radius
     math::Vec3 m_SubSize;  // 0x30: copied with the style (use not known)
     f32 m_WalkSpeed;  // 0x40 (Player::getWalkSpeed)
@@ -559,6 +597,7 @@ struct RollWork {
     f32 unused30;  // 0x30
     f32 unused34;  // 0x34
     f32 dir;       // 0x38: the direction the angles were made for
+    bool unused3c = false;  // 0x3c: set in updateSpeed on group 9 air hit
 };
 
 // The player's state machine (RTTI wld::fld::player::PlayerStateManager, the object at 0xff8).
@@ -634,7 +673,6 @@ public:
     void checkArea(Player* player);
 
     RollWork m_Roll;  // 0x5c
-    bool m_Unused98 = false;  // 0x98: cleared by the constructor, read nowhere
     StickSpin m_StickSpin;    // 0x9c: the stick's turning (the bellows in Stay, the spring jump)
 };
 
@@ -1043,7 +1081,7 @@ public:
     bool m_LockConfettiDir;         // 0xf58
     u8 pad_f59[0xf5c - 0xf59];
     f32 m_ConfettiDir;              // 0xf5c
-    u8 pad_f60[0xf64 - 0xf60];
+    f32 m_LockHammerDirValue;       // 0xf60
     bool m_DisableSysAnime;         // 0xf64
     u8 pad_f65[0xf68 - 0xf65];
     res::ResHandle m_ScriptRes;     // 0xf68: the player's script file (the damage event runs in it)
@@ -1081,7 +1119,19 @@ public:
     s32 m_DamageType;               // 0x1034
     as::ContextHandle m_DamageEvent;  // 0x1038: the script player::Damage runs ("player_damage_event")
     chr::ChrHandle m_DamageChr;     // 0x1050 (GetDamageChr)
-    u8 pad_1070[0x1080 - 0x1070];
+    union {
+        struct {
+            u32 m_OtotoStep;                // 0x1070
+            u8 pad_1074[0x1078 - 0x1074];
+            f32 m_OtotoFrame;               // 0x1078
+            bool m_OtotoMove;               // 0x107c
+            u8 pad_107d[0x1080 - 0x107d];
+        };
+        struct {
+            f32 m_OtotoPos[3];              // 0x1070: cleared by Ototo::enter
+            bool m_OtotoSide;               // 0x107c: set by Ototo::enter when |m_HitOffsetZ| > |m_HitOffsetY|
+        };
+    };
     bool m_Star;                    // 0x1080
     bool m_StarRequest;             // 0x1081
     u8 pad_1082[0x1084 - 0x1082];
@@ -1138,7 +1188,8 @@ public:
     as::ContextHandle m_PartyByeEvent;  // 0x12d8: "system_party_bye"
     bool m_JabaraJumping;           // 0x12f0: set when the jump is the "mario_jabarajump"
     bool m_DisablePartyAbility;     // 0x12f1: the partner's ability cannot start
-    u8 pad_12f2[0x12f8 - 0x12f2];
+    u8 pad_12f2[0x12f4 - 0x12f2];
+    f32 m_DisablePartyAbilityDir;   // 0x12f4
     bool m_Koopa2D;                 // 0x12f8: Bowser's 2D stages (setKoopa2DMode)
     u8 pad_12f9[0x12fc - 0x12f9];
     // 0x12fc: the height the fall started at (five above the position from the ground); Bowser's
@@ -1154,7 +1205,9 @@ public:
     u8 pad_133b[0x1340 - 0x133b];
     SubModel* m_SubModel;            // 0x1340
     bool m_DisablePaperModeBgmControl;  // 0x1348
-    u8 pad_1349[0x1480 - 0x1349];
+    u8 pad_1349[0x1350 - 0x1349];
+    std::unique_ptr<fs::ResFile, std::function<void(fs::ResFile*)>> m_YoshiColorFile;  // 0x1350
+    u8 pad_1390[0x1480 - 0x1390];
     // 0x1480: set to 10 as the flight on Yoshi ends. FIXME: what reads it is not traced.
     f32 m_YoshiFlyEndValue;
 };

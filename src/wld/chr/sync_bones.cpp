@@ -8,6 +8,8 @@
 
 #include "gfx/lct/locator.h"
 #include "gfx/model_obj.h"
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_ModelObj.h"
 #include "sys/system.h"
 #include "wld/fld/player/state.h"
 
@@ -30,6 +32,11 @@ s32 GetSyncIndex(const char* name) {
 
 }  // namespace
 
+static inline const math::Mtx43& GetIdentityMtx() {
+    static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+    return s_Identity;
+}
+
 // 0x71003d7830
 SyncBones::Bone::Bone() {
     m_Locator = nullptr;
@@ -39,11 +46,11 @@ SyncBones::Bone::Bone() {
     m_Settled = false;
     m_WasActive = false;
     m_Fixed = false;
-    // Both matrices start as the identity (a function-local static copy of it).
-    static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-    m_Matrix = s_Identity;
-    m_PrevMatrix = s_Identity;
-    // TODO: the rest of the 0x120 bytes (0xa0 on) is set from the same static.
+    // All four matrices start as the identity (a function-local static copy of it).
+    m_Matrix = GetIdentityMtx();
+    m_PrevMatrix = GetIdentityMtx();
+    m_PrevInvMatrix = GetIdentityMtx();
+    m_MtxE0 = GetIdentityMtx();
 }
 
 // 0x71003d7af0
@@ -71,10 +78,12 @@ void SyncBones::Bone::calc() {
     if (m_Parent != nullptr) {
         return;
     }
-    if (!m_Fixed) {
-        // TODO: the body's transform from m_Matrix and m_PrevMatrix (the move between them as
-        // its velocity).
+    if (m_Fixed) {
+        m_Fixed = false;
+        f32 det;
+        m_PrevMatrix._m = nn::util::neon::MatrixInverse4x3(&det, m_Matrix._m);
     }
+    m_PrevInvMatrix = m_PrevMatrix;
 }
 
 // 0x71003d7ec4
@@ -89,11 +98,57 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     if (source == nullptr) {
         return;
     }
-    // TODO: for each of the source's bodies (count at +0x2f8, 0x1d0-byte bodies at +0x308, the
-    // name from their slot 6), a Bone is made; a "Sync_<n>" body takes the model's bone named
-    // "Sync_<n>" (the skeleton's names, model slot 17) as its locator.
-    (void)model;
-    (void)GetSyncIndex;
+
+    const u8* const* root = *reinterpret_cast<const u8* const* const*>(source);
+    if (root == nullptr) {
+        return;
+    }
+    const u8* table = root[1];
+    u32 count = *reinterpret_cast<const u32*>(table + 0x2f8);
+    if (count == 0) {
+        return;
+    }
+
+    u8* bodies = *reinterpret_cast<u8* const*>(table + 0x308);
+    gfx::models::DefaultObj* defaultObj = static_cast<gfx::models::DefaultObj*>(model);
+    for (u32 i = 0; i < count; i++) {
+        Body* body = reinterpret_cast<Body*>(bodies + i * 0x1d0);
+        s32 syncIdx = GetSyncIndex(body->getName());
+        s32 boneIdx = -1;
+        if (syncIdx != -1) {
+            nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+            const nn::g3d::ResSkeleton* skeleton = g3dModel->GetResource()->GetSkeleton();
+            s32 boneCount = skeleton->GetBoneCount();
+            for (s32 j = 0; j < boneCount; j++) {
+                const char* boneName = skeleton->GetBone(j)->GetName();
+                if (boneName != nullptr && GetSyncIndex(boneName) == syncIdx) {
+                    boneIdx = j;
+                    break;
+                }
+            }
+        }
+
+        Bone* bone = new Bone();
+        m_Bones.push_back(bone);
+        bone->m_Body = body;
+        if (boneIdx != -1) {
+            bone->m_Locator = defaultObj->m_Locators->add(boneIdx);
+        }
+    }
+
+    for (size_t i = 0; i < m_Bones.size(); i++) {
+        for (size_t j = 0; j < i; j++) {
+            if (m_Bones[j]->m_Locator == m_Bones[i]->m_Locator) {
+                m_Bones[i]->m_Parent = m_Bones[j];
+                break;
+            }
+        }
+    }
+    for (size_t i = 0; i < m_Bones.size(); i++) {
+        if (m_Bones[i]->m_Body != nullptr) {
+            m_Bones[i]->m_Body->m_Flags |= 2;
+        }
+    }
 }
 
 // 0x71003d83b8

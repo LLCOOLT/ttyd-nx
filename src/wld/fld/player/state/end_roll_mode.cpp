@@ -63,7 +63,7 @@ void EndRollMode::enter(Player* player) {
     player->m_StateManager->m_Roll.setDir(player, player->m_Rot.get_y());
     player->m_StateManager->m_Roll.updateLct(player);
     bool left = player->m_StateManager->m_Roll.isLeft(player);
-    f32 camera = player->m_ModelLoads.m_Model->getCameraAngle();
+    f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
     f32 side = left ? 270.0f : 90.0f;
     player->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_AIRBORNE | 0x100);
     player->m_Dir = side + camera;

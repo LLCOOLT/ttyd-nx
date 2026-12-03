@@ -36,6 +36,8 @@ public:
     s32 m_EntryCount;  // 0x58
 };
 
+extern __attribute__((visibility("hidden"))) Manager* g_Manager;
+
 }  // namespace mobj
 }  // namespace btl
 }  // namespace wld

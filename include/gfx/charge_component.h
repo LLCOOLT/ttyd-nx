@@ -21,7 +21,7 @@ public:
     ~ChargeComponent() override;  // 0x7100a8d3b8
     // While on, binds the "CharaEnv" object's rainbow texture for the shapes of m_Shapes drawn
     // with variant 0x23 (0x7100a8d46c).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     // The model the component is on (btl::unit::SetGfxCharge sets its default shader type).
     models::DefaultObj* m_Model;            // 0x08

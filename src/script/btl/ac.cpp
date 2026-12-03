@@ -422,19 +422,19 @@ static void ExtentionGuard(s32 id) {
     unit::BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
         ACWork* ac = g_BattleWork->m_AC;
-        if (unit->m_KindId == unit::KIND_ID_PARTY) {
-            if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
-                ac->m_PartyGuard.m_GuardTime = ac->m_PartyGuard.m_GuardFrames + ac->m_PartyGuard.m_GuardFrames;
-            }
-            if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
-                ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames + ac->m_PartyGuard.m_CounterFrames;
-            }
-        } else if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (unit->m_KindId == unit::KIND_ID_MARIO) {
             if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
                 ac->m_MarioGuard.m_GuardTime = ac->m_MarioGuard.m_GuardFrames + ac->m_MarioGuard.m_GuardFrames;
             }
             if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
                 ac->m_MarioGuard.m_CounterTime = ac->m_MarioGuard.m_CounterFrames + ac->m_MarioGuard.m_CounterFrames;
+            }
+        } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+            if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
+                ac->m_PartyGuard.m_GuardTime = ac->m_PartyGuard.m_GuardFrames + ac->m_PartyGuard.m_GuardFrames;
+            }
+            if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
+                ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames + ac->m_PartyGuard.m_CounterFrames;
             }
         }
     }
@@ -502,13 +502,7 @@ static const s32 TIMING_COUNT_MAX = 100000;
 // The entry of `table` for the bounces counted so far, or null past TIMING_COUNT_MAX (the first
 // entry unless the window varies with the count).
 static inline TimingAEntry* TimingEntry(ACWork* ac, TimingAEntry* table) {
-    if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_TIMING_VARIABLE)) {
-        return table;
-    }
-    if (ac->m_ResultCountAC >= TIMING_COUNT_MAX) {
-        return nullptr;
-    }
-    while (table->count < ac->m_ResultCountAC) {
+    while (ac->m_ResultCountAC > table->count) {
         table++;
     }
     return table;
@@ -518,8 +512,15 @@ static inline TimingAEntry* TimingEntry(ACWork* ac, TimingAEntry* table) {
 // 0x7100779b20
 static s32 TimingGetSuccessFrame() {
     ACWork* ac = g_BattleWork->m_AC;
-    TimingAEntry* entry = TimingEntry(ac, g_TimingATables[ac->m_Difficulty]);
-    s32 frames = entry != nullptr ? entry->frames : 0;
+    TimingAEntry* table = g_TimingATables[ac->m_Difficulty];
+    s32 frames;
+    if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_TIMING_VARIABLE)) {
+        frames = table->frames;
+    } else if (ac->m_ResultCountAC >= TIMING_COUNT_MAX) {
+        frames = 0;
+    } else {
+        frames = TimingEntry(ac, table)->frames;
+    }
     as::Context::current()->done();
     return frames;
 }
@@ -529,8 +530,15 @@ static s32 TimingGetSuccessFrame() {
 // 0x7100779c30
 static s32 TimingGetDispFrameOffset() {
     ACWork* ac = g_BattleWork->m_AC;
-    TimingAEntry* entry = TimingEntry(ac, g_TimingATables[0]);
-    s32 offset = entry != nullptr ? entry->params[0] : 0;
+    TimingAEntry* table = g_TimingATables[0];
+    s32 offset;
+    if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_TIMING_VARIABLE)) {
+        offset = table->params[0];
+    } else if (ac->m_ResultCountAC >= TIMING_COUNT_MAX) {
+        offset = 0;
+    } else {
+        offset = TimingEntry(ac, table)->params[0];
+    }
     as::Context::current()->done();
     return offset;
 }
@@ -539,8 +547,15 @@ static s32 TimingGetDispFrameOffset() {
 // 0x7100779d40
 static s32 TimingGetStampFrame() {
     ACWork* ac = g_BattleWork->m_AC;
-    TimingAEntry* entry = TimingEntry(ac, g_TimingATables[0]);
-    s32 frame = entry != nullptr ? entry->params[1] : 0;
+    TimingAEntry* table = g_TimingATables[0];
+    s32 frame;
+    if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_TIMING_VARIABLE)) {
+        frame = table->params[1];
+    } else if (ac->m_ResultCountAC >= TIMING_COUNT_MAX) {
+        frame = 0;
+    } else {
+        frame = TimingEntry(ac, table)->params[1];
+    }
     as::Context::current()->done();
     return frame;
 }
@@ -552,7 +567,9 @@ static const s32 GUARD_LEVEL_BASE = 3;
 
 // The window of `name`'s WeaponAC row at the level Mario's badges give (0 without Mario; the
 // native is then left without done()).
-static inline f32 GetMarioGuardFrame(const char* name) {
+// FAKE: always_inline (docs/FAKES.md); main inlines it into both GetGuardSuccessFrame and
+// GetCounterSuccessFrame.
+__attribute__((always_inline)) static inline f32 GetMarioGuardFrame(const char* name) {
     data::WeaponAC* weaponAC = (*data::g_WeaponACTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
     s32 frames[WEAPON_AC_LEVEL_MAX];
     for (s32 i = 0; i < WEAPON_AC_LEVEL_MAX; i++) {
@@ -562,7 +579,10 @@ static inline f32 GetMarioGuardFrame(const char* name) {
     if (mario == nullptr) {
         return 0.0f;
     }
-    s32 frame = frames[ClampDifficulty(mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy + GUARD_LEVEL_BASE)];
+    s32 level = std::min(WEAPON_AC_LEVEL_MAX - 1,
+                         std::max(0, static_cast<s32>(static_cast<u32>(mario->m_BadgeAcDifficult - mario->m_BadgeAcEasy) +
+                                                      GUARD_LEVEL_BASE)));
+    s32 frame = frames[level];
     as::Context::current()->done();
     return frame;
 }
@@ -702,70 +722,99 @@ static void ACHelpSetHelp(const as::string& msg) {
 }
 
 // The display object of action command `type` (ACTYPE_*), or null.
-static inline wld::btl::ui::UIBase* GetACUI(s32 type) {
-    wld::btl::ui::Manager* manager = g_BattleWork->m_UIManager;
+static inline __attribute__((always_inline)) wld::btl::ui::UIBase* GetACUI(s32 type) {
     switch (type) {
     case ac::ACTYPE_TIMING_A:
-        return manager->getUI<wld::btl::ui::UITimingA>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UITimingA>();
     case ac::ACTYPE_TIMING_WIDE:
-        return manager->getUI<wld::btl::ui::UITimingWide>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UITimingWide>();
     case ac::ACTYPE_STICK_KEEP_LEFT:
-        return manager->getUI<wld::btl::ui::UIKeepLeft>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIKeepLeft>();
     case ac::ACTYPE_REPEATEDLY:
-        return manager->getUI<wld::btl::ui::UIRepeatDly>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIRepeatDly>();
     case ac::ACTYPE_REPEATEDLY_LV:
-        return manager->getUI<wld::btl::ui::UIRepeatDlyLv>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIRepeatDlyLv>();
     case ac::ACTYPE_GAUGE_TIMING:
-        return manager->getUI<wld::btl::ui::UIGaugeTiming>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIGaugeTiming>();
     case ac::ACTYPE_GAUGE_TIMING2:
-        return manager->getUI<wld::btl::ui::UIGaugeTiming2>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIGaugeTiming2>();
     case ac::ACTYPE_PENDULUM_CRANE_TIMING:
-        return manager->getUI<wld::btl::ui::UIPendulumCraneTiming>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIPendulumCraneTiming>();
     case ac::ACTYPE_AIR_GAUGE:
-        return manager->getUI<wld::btl::ui::UIAirGauge>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAirGauge>();
     case ac::ACTYPE_BUTTON_DOWN:
-        return manager->getUI<wld::btl::ui::UIButtonDown>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIButtonDown>();
     case ac::ACTYPE_POWER_GAUGE:
-        return manager->getUI<wld::btl::ui::UIPowerGauge>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIPowerGauge>();
     case ac::ACTYPE_POWER_GAUGE_LV2:
-        return manager->getUI<wld::btl::ui::UIPowerGaugeLv2>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIPowerGaugeLv2>();
     case ac::ACTYPE_SIGNAL_TIMING:
-        return manager->getUI<wld::btl::ui::UISignalTiming>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UISignalTiming>();
     case ac::ACTYPE_SHOT:
-        return manager->getUI<wld::btl::ui::UIShot>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIShot>();
     case ac::ACTYPE_SHOT_TARGET:
-        return manager->getUI<wld::btl::ui::UIShotTarget>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIShotTarget>();
     case ac::ACTYPE_MONOSIRI_TARGET:
-        return manager->getUI<wld::btl::ui::UIMonosiriTarget>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMonosiriTarget>();
     case ac::ACTYPE_GUARD:
-        return manager->getUI<wld::btl::ui::UIGuard>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIGuard>();
     case ac::ACTYPE_BAKUGAME:
-        return manager->getUI<wld::btl::ui::UIBakugame>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIBakugame>();
     case ac::ACTYPE_DEKA:
-        return manager->getUI<wld::btl::ui::UIDeka>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIDeka>();
     case ac::ACTYPE_GENKI:
-        return manager->getUI<wld::btl::ui::UIGenki>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIGenki>();
     case ac::ACTYPE_MUKI:
-        return manager->getUI<wld::btl::ui::UIMuki>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMuki>();
     case ac::ACTYPE_SCISSOR:
-        return manager->getUI<wld::btl::ui::UIScissor>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIScissor>();
     case ac::ACTYPE_SUKI:
-        return manager->getUI<wld::btl::ui::UISuki>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UISuki>();
     case ac::ACTYPE_ZUBASTAR:
-        return manager->getUI<wld::btl::ui::UIZubastar>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIZubastar>();
     case ac::ACTYPE_MONOSIRI_VIEW:
-        return manager->getUI<wld::btl::ui::UIMonosiriView>();
+        return g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMonosiriView>();
     default:
         return nullptr;
     }
 }
 
+#define CASE_UI_CALL(actype, uitype, method) \
+    case ac::actype: \
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::uitype>()->method(); \
+        break
+
 // Enters the display of action command `type`; the script is suspended after the call.
 // 0x710077cc60
 static void SetupUI(s32 type) {
-    wld::btl::ui::UIBase* ui = GetACUI(type);
-    if (ui != nullptr) {
-        ui->entry();
+    switch (type) {
+    CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, entry);
+    CASE_UI_CALL(ACTYPE_TIMING_WIDE, UITimingWide, entry);
+    CASE_UI_CALL(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft, entry);
+    CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, entry);
+    CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, entry);
+    CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, entry);
+    CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, entry);
+    CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, entry);
+    CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, entry);
+    CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, entry);
+    CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, entry);
+    CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, entry);
+    CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, entry);
+    CASE_UI_CALL(ACTYPE_SHOT, UIShot, entry);
+    CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, entry);
+    CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, entry);
+    CASE_UI_CALL(ACTYPE_GUARD, UIGuard, entry);
+    CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, entry);
+    CASE_UI_CALL(ACTYPE_DEKA, UIDeka, entry);
+    CASE_UI_CALL(ACTYPE_GENKI, UIGenki, entry);
+    CASE_UI_CALL(ACTYPE_MUKI, UIMuki, entry);
+    CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, entry);
+    CASE_UI_CALL(ACTYPE_SUKI, UISuki, entry);
+    CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, entry);
+    CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, entry);
+    default:
+        break;
     }
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
@@ -773,9 +822,34 @@ static void SetupUI(s32 type) {
 // Releases the display of action command `type`.
 // 0x710077cfa0
 static void UnsetUI(s32 type) {
-    wld::btl::ui::UIBase* ui = GetACUI(type);
-    if (ui != nullptr) {
-        ui->release();
+    switch (type) {
+    CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, release);
+    CASE_UI_CALL(ACTYPE_TIMING_WIDE, UITimingWide, release);
+    CASE_UI_CALL(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft, release);
+    CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, release);
+    CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, release);
+    CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, release);
+    CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, release);
+    CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, release);
+    CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, release);
+    CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, release);
+    CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, release);
+    CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, release);
+    CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, release);
+    CASE_UI_CALL(ACTYPE_SHOT, UIShot, release);
+    CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, release);
+    CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, release);
+    CASE_UI_CALL(ACTYPE_GUARD, UIGuard, release);
+    CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, release);
+    CASE_UI_CALL(ACTYPE_DEKA, UIDeka, release);
+    CASE_UI_CALL(ACTYPE_GENKI, UIGenki, release);
+    CASE_UI_CALL(ACTYPE_MUKI, UIMuki, release);
+    CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, release);
+    CASE_UI_CALL(ACTYPE_SUKI, UISuki, release);
+    CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, release);
+    CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, release);
+    default:
+        break;
     }
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
@@ -785,13 +859,37 @@ static void UnsetUI(s32 type) {
 // 0x710077d2e0
 static void AutoUnsetUI(s32 type) {
     if (type != ac::ACTYPE_TIMING_A && type != ac::ACTYPE_STICK_KEEP_LEFT) {
-        wld::btl::ui::UIBase* ui = GetACUI(type);
-        if (ui != nullptr) {
-            ui->requestDelete();
+        switch (type) {
+        CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, requestDelete);
+        CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, requestDelete);
+        CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, requestDelete);
+        CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, requestDelete);
+        CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, requestDelete);
+        CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, requestDelete);
+        CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, requestDelete);
+        CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, requestDelete);
+        CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, requestDelete);
+        CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, requestDelete);
+        CASE_UI_CALL(ACTYPE_SHOT, UIShot, requestDelete);
+        CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, requestDelete);
+        CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, requestDelete);
+        CASE_UI_CALL(ACTYPE_GUARD, UIGuard, requestDelete);
+        CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, requestDelete);
+        CASE_UI_CALL(ACTYPE_DEKA, UIDeka, requestDelete);
+        CASE_UI_CALL(ACTYPE_GENKI, UIGenki, requestDelete);
+        CASE_UI_CALL(ACTYPE_MUKI, UIMuki, requestDelete);
+        CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, requestDelete);
+        CASE_UI_CALL(ACTYPE_SUKI, UISuki, requestDelete);
+        CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, requestDelete);
+        CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, requestDelete);
+        default:
+            break;
         }
     }
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
+
+#undef CASE_UI_CALL
 
 // Waits until the display of action command `type` is ready.
 // 0x710077d5e0

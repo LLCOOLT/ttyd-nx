@@ -116,10 +116,12 @@ public:
     math::Vec3 m_MoveFrom;    // 0x50
     math::Vec3 m_MoveTo;      // 0x60
     math::Vec3 m_MoveOffset;  // 0x70
-    math::Vec3 m_Rotate;      // 0x80
-    u8 pad_90[0xa0 - 0x90];
-    math::Vec3 m_Scale;  // 0xa0
-    u8 pad_b0[0x110 - 0xb0];
+    math::Vec3 m_Rotate;       // 0x80
+    math::Vec3 m_Rotate2;      // 0x90
+    math::Vec3 m_Scale;        // 0xa0
+    math::Vec3 m_Scale2;       // 0xb0
+    math::Vec3 m_RotatePivot;  // 0xc0
+    nn::util::MatrixRowMajor4x3fType m_Matrix;  // 0xd0
     // UIModel's draw turns the model's Y angle m_AngleY a quarter of the way towards
     // m_TargetAngleY each frame, unless m_FixAngle is set.
     bool m_FixAngle;      // 0x110
@@ -425,7 +427,8 @@ public:
     // The objects placed on the layout's locators, by kind.
     // (Their entries are owned like the followers'; what they hold is not mapped.)
     struct LocatorModel {
-        void* m_Object;
+        gfx::Srt* m_Object;
+        gfx::lct::Locator* m_Locator;
     };
     // An object placed on a locator by setFollowLocator.
     struct LocatorText {
@@ -2043,6 +2046,9 @@ public:
     // Starts a free mark of `kind` showing `value` over `pos` (0x710086cc28; the GameCube
     // game's effUpdownEntry).
     void entryMark(math::Vec3 pos, s32 kind, s32 value);
+    // FAKE: LTO ArgumentPromotion passes `math::Vec3` as three scalars (s0, s1, s2) in main;
+    // keep a noinline scalar overload until UIUpDown::entryMark is matched and internalized.
+    void entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value);
 
     const UIType* getType() override;
     void entry() override;

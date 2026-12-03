@@ -3,10 +3,23 @@
 
 #include "wld/fld/npc/manager.h"
 
+#include <cmath>
 #include <cstring>
+#include <new>
 #include <string>
 
 #include "collision/hit/hit_info.h"
+#include "collision/object/obj_root.h"
+#include "dbg/draw_manager.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/scene_obj.h"
+#include "pouch/switch.h"
+#include "script/game.h"
+#include "sys/system.h"
+#include "wld/btl/battle.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/player/player.h"
 
@@ -24,9 +37,23 @@ bool IsSameBattleSet(Npc* a, Npc* b) {
     return !setA.empty() && !setB.empty() && setA == setB;
 }
 
+Manager::Manager(cam::RoadData* road)
+    : m_Road(road),
+      m_ReactionNpc(nullptr),
+      pad_98{},
+      m_DeleteEscaped(true),
+      pad_9b(0),
+      m_BattleEncountType(0),
+      m_BattleAttackMode(0),
+      m_BattleAttackFlag(0) {
+    m_Pool.Initialize(0x100, 0x20);
+}
+
 // 0x7100548ec8 (the pool, the battle entries and m_BattleNpc are destroyed after the body)
 // 0x7100549120 (the deleting destructor)
-Manager::~Manager() {}
+Manager::~Manager() {
+    m_Pool.Finalize();
+}
 
 // 0x7100549164
 void Manager::remove(chr::Chr* chr) {
@@ -38,11 +65,106 @@ void Manager::remove(chr::Chr* chr) {
     m_Pool.Free(npc);
 }
 
+static const char* const s_NpcStateNames[] = {
+    "DisposPrepare", "Prepare", "EntryWait", "Entry", "Normal", "Block", "Reaction",
+    "FindPlayer", "LostPlayer", "Return", "Encount", "Escaped", "Exit",
+    "ExitByFirstAttack", "ExitByDashAttack", "Draw", "Talkable", "Talking",
+    "Zombie", "Pause", "Damage", "Fall", "Event", "Dead", "EventWait",
+    "RangeAction", "ReactionWind",
+};
+
+static std::list<std::list<Npc*>> GroupDebugNpcs(Manager* manager) {
+    std::list<Npc*> npcs = manager->getNpcList();
+    std::list<std::list<Npc*>> groups;
+    for (Npc* npc : npcs) {
+        math::Vec3 pos = npc->m_Position;
+        if (!manager->isDebugDrawRange(pos) || !manager->isDebugDrawTarget(npc)) {
+            continue;
+        }
+        if (manager->m_DrawDebugName == 3) {
+            if (npc->m_IsEnemy) {
+                continue;
+            }
+        } else if (manager->m_DrawDebugName == 2) {
+            if (!npc->m_IsEnemy) {
+                continue;
+            }
+        }
+        bool grouped = false;
+        for (std::list<Npc*>& group : groups) {
+            math::Vec3 d = group.front()->m_Position - npc->m_Position;
+            if (d.Dot(d) <= 1.0f) {
+                group.push_back(npc);
+                grouped = true;
+                break;
+            }
+        }
+        if (!grouped) {
+            std::list<Npc*> group;
+            group.push_back(npc);
+            groups.push_back(group);
+        }
+    }
+    return groups;
+}
+
 // 0x71005492dc
 void Manager::drawDebugName() {
-    // TODO: about 2.9 KB. For each NPC of getNpcList near the player (isDebugDrawRange) and
-    // asked for (isDebugDrawTarget), draws its name and, by m_DrawDebugName, its state, action
-    // and battle set over its head with the debug font.
+    if (m_DrawDebugName <= 0) {
+        return;
+    }
+    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+    std::list<std::list<Npc*>> groups = GroupDebugNpcs(this);
+    for (std::list<Npc*>& group : groups) {
+        math::Vec3 world = group.front()->m_Position;
+        math::Vec3 screen;
+        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, world);
+        for (Npc* npc : group) {
+            dbg::g_DrawManager->m_Style2D->m_Color =
+                npc->m_IsEnemy ? math::Vec4(0.2f, 0.0f, 0.0f, 0.8f) : math::Vec4(0.0f, 0.2f, 0.0f, 0.8f);
+            std::string text;
+            std::string state;
+            if (!npc->m_ModelLoads.m_Model->m_Visible) {
+                state += "Hide";
+            }
+            if (npc->isCheckToHitMapLower() && !npc->isDrawn()) {
+                if (state != "") {
+                    state += ", ";
+                }
+                state += "Fly";
+            }
+            if (state != "") {
+                state = " - " + state;
+            }
+            const char* id = npc->getId();
+            text = std::string(npc->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
+            if (m_DrawDebugNameState) {
+                text += "\n";
+                text += "State[";
+                text += s_NpcStateNames[npc->m_StateMachine->m_Current->m_Id];
+                text += "]";
+            } else if (npc->m_IsEnemy) {
+                text += "\n";
+                text += "[";
+                text += npc->m_BattleSetData.m_Group->m_Id;
+                text += "]";
+                text += "(";
+                text += npc->m_BattleSetId;
+                text += ")";
+            } else {
+                bool prevExists;
+                std::string prevInfo;
+                npc->getActionPrevInfo(&prevExists, &prevInfo);
+                if (prevExists) {
+                    text += "\n";
+                    text += "Prev[";
+                    text += prevInfo;
+                    text += "]";
+                }
+            }
+            (void)text;
+        }
+    }
 }
 
 // 0x7100549e84
@@ -68,11 +190,27 @@ Npc* Manager::find(const char* name) {
 
 // 0x710054a100
 NpcHandle Manager::entry(const EntryData* data) {
-    // TODO: about 0.5 KB: unless an NPC called data->name exists (find), takes a slot of m_Pool,
-    // constructs the Npc in it (Npc::Npc(this)), links it, runs Npc::entry(data) and, for an
-    // NPC from the dispos data that is defeated (m_StateManager.isDefeated), marks it defeated
-    // again (setDefeat); returns its handle.
-    return NpcHandle();
+    const DisposNpc* dispos = static_cast<const DisposNpc*>(data->dispos);
+    Npc* npc = find(dispos->name);
+    if (npc != nullptr) {
+        if (npc->m_StateManager.isDefeated()) {
+            npc->m_StateManager.setDefeat(false);
+            npc->m_Position = npc->m_FirstPos;
+            npc->m_Dir = npc->m_FirstDir;
+            if (!npc->m_DisposHidden) {
+                npc->show();
+            }
+            if (npc->m_StateMachine->m_Current != nullptr && npc->m_StateMachine->m_Current->m_Id != 0) {
+                npc->m_PrevStateId = npc->m_StateMachine->m_Current->m_Id;
+            }
+            npc->m_StateMachine->change(NPC_STATE_DISPOS_PREPARE);
+        }
+        return NpcHandle(npc);
+    }
+    npc = new (m_Pool.Alloc()) Npc(this);
+    npc->entry(data);
+    m_ChrList.push_back(*npc);
+    return NpcHandle(npc);
 }
 
 // 0x710054a30c
@@ -96,19 +234,37 @@ void Manager::onBattleEnd() {
 
 // 0x710054ae24
 void Manager::setBattleResult(s32 result) {
-    for (std::vector<NpcHandle>::iterator it = m_BattleEntries.begin(); it != m_BattleEntries.end(); ++it) {
+    for (std::vector<NpcHandle>::iterator it = m_BattleEntries.begin(), end = m_BattleEntries.end(); it != end; ++it) {
         Npc* npc = it->get();
         if (npc == nullptr) {
             continue;
         }
         if (result == 6) {
             npc->changeState(NPC_STATE_ESCAPED, false);
-        } else if (result == 4) {
+            continue;
+        }
+        if (result == 4) {
             if ((m_BattleAttackFlag & 2) == 0) {
                 npc->changeState(NPC_STATE_EXIT, false);
+                std::list<Npc*> npcs = getNpcList();
+                for (std::list<Npc*>::iterator npcIt = npcs.begin(); npcIt != npcs.end(); ++npcIt) {
+                    Npc* other = *npcIt;
+                    if (!other->m_AreaEncountDisabled && IsSameBattleSet(it->get(), other)) {
+                        other->changeState(NPC_STATE_EXIT, false);
+                    }
+                }
             }
-            // TODO: about 0.6 KB: the NPCs of getNpcList in the same battle set
-            // (IsSameBattleSet) and not m_AreaEncountDisabled leave with it.
+        } else if (result == 1) {
+            if ((m_BattleAttackFlag & 2) == 0) {
+                npc->changeStateExit(1);
+                std::list<Npc*> npcs = getNpcList();
+                for (std::list<Npc*>::iterator npcIt = npcs.begin(); npcIt != npcs.end(); ++npcIt) {
+                    Npc* other = *npcIt;
+                    if (!other->m_AreaEncountDisabled && IsSameBattleSet(it->get(), other)) {
+                        other->changeStateExit(1);
+                    }
+                }
+            }
         }
     }
 }
@@ -118,61 +274,236 @@ void Manager::setBattleResult(s32 result) {
 // "NPC_MapGroup_<n>_" by the map's NPC group.
 // TODO: the exact pieces (0x710054a7f8 and 0x710054ab08 build them the same way) are not
 // followed: the appended strings are not read yet.
-static std::string DefeatFlag(const NpcEntry* entry) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_Field' in 'wld::fld::npc::Manager').
-    return {};
+static inline std::string DefeatFlag(const NpcEntry* entry) {
+    const DisposNpc* dispos = reinterpret_cast<const DisposNpc*>(entry);
+    std::string flag;
+    flag += fld::g_Manager->m_GmapManager->getGmap()->m_Name;
+    flag += "_";
+    flag += dispos->name;
+    return flag;
 }
 
 // 0x710054a7f8
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void NpcEntry::setDefeat(bool defeat) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'pouch').
+    const DisposNpc* dispos = reinterpret_cast<const DisposNpc*>(this);
+    std::string flag = DefeatFlag(this);
+    if (dispos->modelName != nullptr) {
+        if (std::strcmp(dispos->modelName, "GF") == 0) {
+            pouch::g_Switch->setGswf(flag.c_str(), defeat);
+        } else if (std::strcmp(dispos->modelName, "CF") == 0) {
+            pouch::g_Switch->setLswf("COURCE", flag.c_str(), defeat);
+        } else {
+            pouch::g_Switch->setLswf(dispos->modelName, flag.c_str(), defeat);
+        }
+    } else {
+        std::string lswf;
+        const gmap::MapData* mapData = fld::g_Manager->m_MapData;
+        if (mapData != nullptr && mapData->m_GroupName != nullptr &&
+            std::strcmp(mapData->m_GroupName, "グループ") == 0) {
+            std::string tmp = "NPC_MapGroup_";
+            tmp += std::to_string(mapData->m_NpcGroup);
+            lswf = tmp;
+        } else {
+            std::string tmp = "NPC_";
+            tmp += dispos->dataName;
+            lswf = tmp;
+        }
+        pouch::g_Switch->setLswf(lswf.c_str(), flag.c_str(), defeat);
+    }
 }
 
 // 0x710054ab08
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool NpcEntry::isDefeated() {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'pouch').
-    return false;
+    const DisposNpc* dispos = reinterpret_cast<const DisposNpc*>(this);
+    std::string flag = DefeatFlag(this);
+    if (dispos->modelName != nullptr) {
+        if (std::strcmp(dispos->modelName, "GF") == 0) {
+            return pouch::g_Switch->getGswf(flag.c_str());
+        } else if (std::strcmp(dispos->modelName, "CF") == 0) {
+            return pouch::g_Switch->getLswf("COURCE", flag.c_str());
+        } else {
+            return pouch::g_Switch->getLswf(dispos->modelName, flag.c_str());
+        }
+    } else {
+        std::string lswf;
+        const gmap::MapData* mapData = fld::g_Manager->m_MapData;
+        if (mapData != nullptr && mapData->m_GroupName != nullptr &&
+            std::strcmp(mapData->m_GroupName, "グループ") == 0) {
+            std::string tmp = "NPC_MapGroup_";
+            tmp += std::to_string(mapData->m_NpcGroup);
+            lswf = tmp;
+        } else {
+            std::string tmp = "NPC_";
+            tmp += dispos->dataName;
+            lswf = tmp;
+        }
+        return pouch::g_Switch->getLswf(lswf.c_str(), flag.c_str());
+    }
+}
+
+static inline const void* GetShapeOwner(const collision::hit::ShapeObj* shape) {
+    if (shape == nullptr || shape->m_Owner == nullptr) {
+        return nullptr;
+    }
+    return shape->m_Owner->m_User;
 }
 
 // 0x710054b730
 bool IsBlocked(const Npc* npc, const player::Player* player) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'getHitInfos' in 'wld::chr::HitShape').
-    return false;
+    if (npc->m_IsEnemy) {
+        return false;
+    }
+    if (npc->m_Ride != nullptr && npc->m_Ride->chr.get() != nullptr) {
+        return false;
+    }
+    if (const_cast<player::Player*>(player)->isLowPriorityStop()) {
+        return false;
+    }
+    if (npc->m_BlockDisabled) {
+        return false;
+    }
+    const collision::object::ObjRoot* obj =
+        reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
+    const collision::hit::HitInfo* hit = obj->m_HitInfos.find(
+        [player](const collision::hit::HitInfo& info) {
+            return GetShapeOwner(info.m_Other) == player && ((1u << (info.m_Group & 0x1f)) & 0xc) != 0;
+        });
+    if (hit == nullptr) {
+        return false;
+    }
+    return true;
 }
 
 // 0x710054b870
 bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
-    // TODO: write the body (the draft in da205d98 did not compile: too many arguments to function call, expected single argument 'name', have 2 arguments).
+    if (npc->m_IsEnemy) {
+        return false;
+    }
+    if (npc->m_Ride != nullptr && npc->m_Ride->chr.get() != nullptr) {
+        return false;
+    }
+    if (const_cast<player::Player*>(player)->isLowPriorityStop()) {
+        return false;
+    }
+    const collision::object::ObjRoot* obj =
+        reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
+    const collision::hit::ShapeObj* access = obj->FindShape("access");
+    for (std::vector<collision::hit::HitInfoUnit*>::const_iterator it = obj->m_HitInfos.m_Units.begin();
+         it != obj->m_HitInfos.m_Units.end(); ++it) {
+        if ((*it)->m_Self == access && (*it)->m_State != 3) {
+            return GetShapeOwner((*it)->m_Other) == player;
+        }
+    }
     return false;
 }
 
-// The NPC's "." part (its body), or a part of the default kind when it has none.
-static const chr::HitShape::Part* GetBodyPart(const Npc* npc) {
-    // TODO: write the body (the draft in da205d98 did not compile: too many arguments to function call, expected single argument 'name', have 2 arguments).
-    return nullptr;
+// The player's "." part (its body), or a default shape when it has none.
+static const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {
+    static collision::hit::ShapeObj s_DefaultPart;
+    collision::hit::ShapeObj* part =
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->GetShape(".");
+    return part != nullptr ? part : &s_DefaultPart;
+}
+
+static inline NpcView MakeNpcView(const Npc* npc) {
+    NpcView view;
+    view.angle = npc->m_ViewAngle;
+    view.dist = npc->m_ViewDist;
+    view.top = npc->m_ViewTop;
+    view.bottom = npc->m_ViewBottom;
+    view.useDir = npc->m_ViewUseDir;
+    return view;
 }
 
 // 0x710054b9c0
 bool IsFindPlayer(const Npc* npc, const player::Player* player) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_ReservedStateId' in 'wld::fld::player::Player').
-    return false;
+    if (!npc->m_IsEnemy || npc->m_FindDisabled || npc->m_FindPaused) {
+        return false;
+    }
+    if (player->m_Star || player->m_StarRequest) {
+        return false;
+    }
+    if ((player->m_StatusFlags & 0x40) != 0) {
+        return false;
+    }
+    if (GetBodyPart(player)->m_Group == 4) {
+        return false;
+    }
+    if (!const_cast<player::Player*>(player)->isEnableEncount()) {
+        return false;
+    }
+    if ((player->m_Flags->event & 0x10) != 0) {
+        return false;
+    }
+    if (npc->m_FindManually || npc->m_ViewLine) {
+        return false;
+    }
+    if (!IsInsideArea(npc->m_TraceArea, player)) {
+        return false;
+    }
+    return IsInsideView(MakeNpcView(npc), npc, player);
 }
 
 // 0x710054bb70
 bool IsLostPlayer(const Npc* npc, const player::Player* player) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'getView' in 'wld::fld::npc::Npc').
-    return false;
+    if (!npc->m_IsEnemy || npc->m_FindDisabled || npc->m_FindPaused) {
+        return true;
+    }
+    if ((player->m_StatusFlags & 0x40) != 0 || (player->m_Flags->event & 0x10) != 0) {
+        return true;
+    }
+    if (GetBodyPart(player)->m_Group == 4 || !const_cast<player::Player*>(player)->isEnableEncount()) {
+        return true;
+    }
+    if (npc->m_FindManually) {
+        return false;
+    }
+    if (IsInsideView(MakeNpcView(npc), npc, player)) {
+        return false;
+    }
+    return !IsInsideArea(npc->m_TraceArea, player);
 }
 
 // 0x710054bd00
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::updateFreeFall() {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'IsPausedByField').
+    if (m_Floating) {
+        if (m_FloorOffset == 0.0f) {
+            return;
+        }
+        f32 range = std::fabsf(m_FloorOffset) + 10.0f;
+        math::Vec3 offset(0.0f, range, 0.0f);
+        CollisionSegment seg(m_Position + offset, m_Position - offset);
+        CollisionResult res;
+        if (g_CollisionScene->checkSegment(&res, seg, nullptr, 0x0210b6c084318b15ULL)) {
+            m_Position = res.m_Pos + math::Vec3(math::Vec3Static::UnitY()) * m_FloorOffset;
+        }
+        return;
+    }
+    if (!isCheckToHitMap() || !isCheckToHitMapLower() || !isCheckMapAdhere() ||
+        m_FreeFallDisabled || pad_f7a != 0) {
+        return;
+    }
+    if (m_Ride != nullptr && m_Ride->chr.get() != nullptr) {
+        return;
+    }
+    if ((sys::GetActiveSystemFlags() & m_SystemFlag) != 0) {
+        return;
+    }
+    if (m_DrawFlags & 0x80) {
+        m_FallSpeed = 0.0f;
+    } else {
+        f32 accel = -100.0f * 0.033333f;
+        f32 speed = m_FallSpeed + accel;
+        m_FallSpeed = speed;
+        f32 delta = (speed + accel * 0.5f) * 0.033333f;
+        m_Position.set_y(m_Position.get_y() + delta);
+    }
 }
 
 // 0x710054c048

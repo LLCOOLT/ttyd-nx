@@ -23,7 +23,7 @@ namespace gfx {
 static_assert(offsetof(CaptureImage, m_Scene) == 0x630, "");
 static_assert(offsetof(CaptureImage, m_CopyShaders) == 0x710, "");
 static_assert(offsetof(CaptureImage, m_StackTextures) == 0x740, "");
-static_assert(offsetof(CaptureImage, m_SamplerSlot) == 0x858, "");
+static_assert(offsetof(CaptureImage, m_Sampler) == 0x7e0, "");
 static_assert(offsetof(CaptureImage, m_BlendShader) == 0x8a8, "");
 static_assert(offsetof(CaptureImage, m_BlendConstants) == 0x960, "");
 static_assert(offsetof(CaptureImage, m_UsesViewport) == 0xa29, "");
@@ -93,19 +93,21 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
 
 // 0x71009cc56c
 CaptureImage::CaptureImage(Manager& manager)
-    : ScreenSpaceObj(manager, {0, false, 0, 0, 0, nn::gfx::ComparisonFunction_Never, false}) {
-    m_CopyType = COPY_TYPE_MASKED;
-    m_FlipType = 0;
-    m_CreateMaskType = 0;
-    m_ExtMaskType = 0;
-    m_StackIndex = 0;
-    m_CaptureIndex = 0;
-    m_IsCaptureRequested = false;
-    m_IsCaptured = false;
-    m_HoldsCapture = false;
-    m_IsCleared = false;
-    m_WritesStencilMask = true;
-    m_UsesViewport = false;
+    : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+      m_StackBuffers{},
+      m_StackTextures{},
+      m_CopyType(COPY_TYPE_MASKED),
+      m_FlipType(0),
+      m_CreateMaskType(0),
+      m_ExtMaskType(0),
+      m_StackIndex(0),
+      m_CaptureIndex(0),
+      m_IsCaptureRequested(false),
+      m_IsCaptured(false),
+      m_HoldsCapture(false),
+      m_IsCleared(false),
+      m_WritesStencilMask(true),
+      m_UsesViewport(false) {
 
     m_CopyShaders[0] = std::make_shared<Shader>("filter", "copy");
     m_CopyShaders[0]->addOption("v_flip", 0);
@@ -131,23 +133,13 @@ CaptureImage::CaptureImage(Manager& manager)
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
         },
         &m_Finalizer);
-    {
-        // FIXME: util::Sampler::initialize, inlined; the original hands the util::Sampler to the
-        // finalizer (0x7100a7bda8), the split members here hand the nn::gfx sampler.
-        nn::gfx::SamplerInfo info = {};
-        info.SetDefault();
-        std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
+    m_Sampler.initialize(
+        [](nn::gfx::SamplerInfo& info) {
             info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
             info.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
             info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
-        };
-        if (setup) {
-            setup(info);
-        }
-        m_Sampler.Initialize(&g_Manager->m_Device, info);
-        m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
-        m_Finalizer += &m_Sampler;
-    }
+        },
+        &m_Finalizer);
 
     // The stencil mask is written to bits 0-2 with 1, through the depth test or not.
     util::InitializeDepthStencilState(
@@ -232,7 +224,11 @@ CaptureImage::CaptureImage(Manager& manager)
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
         &m_Finalizer);
     m_BlendConstants.initialize(m_Manager->m_BufferMemory, 8);
-    m_BlendConstants.zero();
+    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
+        *static_cast<u64*>(m_BlendConstants.m_Buffers[m_BlendConstants.m_Current].Map()) = 0;
+        m_BlendConstants.m_Buffers[m_BlendConstants.m_Current].Unmap();
+        m_BlendConstants.m_Current ^= 1;
+    }
     m_Finalizer += &m_BlendConstants;
     util::InitializeBlendState(&m_AlphaBlend, 0, 1, 8, false, &m_Finalizer);
 }
@@ -263,6 +259,7 @@ void CaptureImage::calc() {
     }
     s32 width = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Width;
     s32 height = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Height;
+    float32x2_t screen = vld1_f32(m_ViewportScreen);
     f32 x = m_Viewport.get_x();
     f32 y = m_Viewport.get_y();
     f32 viewWidth = m_Viewport.get_z();
@@ -270,12 +267,16 @@ void CaptureImage::calc() {
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
     f32 screenWidth = static_cast<f32>(width);
-    f32 scaleX = screenWidth / m_ViewportScreen[0];
+    f32 scaleX = screenWidth / vget_lane_f32(screen, 0);
+    f32 widthRate = (viewWidth * scaleX) / screenWidth;
     f32 screenHeight = static_cast<f32>(height);
-    f32 scaleY = screenHeight / m_ViewportScreen[1];
+    f32 scaleY = screenHeight / vget_lane_f32(screen, 1);
+    f32 yRate = (y * scaleY) / screenHeight;
     f32 heightRate = (viewHeight * scaleY) / screenHeight;
-    f32 invWidthRate = 1.0f / ((viewWidth * scaleX) / screenWidth);
-    f32 invHeightRate = 1.0f / heightRate;
+    f32 param0 = 1.0f / widthRate;
+    f32 param2 = ((-x * scaleX) / screenWidth) * param0;
+    f32 param1 = 1.0f / heightRate;
+    f32 param3 = param1 * (yRate + heightRate - 1.0f);
     for (ModelObj* model : scene->m_Models) {
         if (model == nullptr) {
             continue;
@@ -284,10 +285,10 @@ void CaptureImage::calc() {
         if (monitor == nullptr) {
             continue;
         }
-        monitor->m_ScreenParams[0] = invWidthRate;
-        monitor->m_ScreenParams[1] = invHeightRate;
-        monitor->m_ScreenParams[2] = ((scaleX * -x) / screenWidth) * invWidthRate;
-        monitor->m_ScreenParams[3] = invHeightRate * ((y * scaleY) / screenHeight + heightRate - 1.0f);
+        monitor->m_ScreenParams[0] = param0;
+        monitor->m_ScreenParams[1] = param1;
+        monitor->m_ScreenParams[2] = param2;
+        monitor->m_ScreenParams[3] = param3;
     }
 }
 
@@ -319,7 +320,7 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     }
     m_Manager->setScreenViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_Sampler.m_Slot);
     m_CopyShaders[m_FlipType]->load(buffer.current());
     const nn::gfx::DepthStencilState* depthStencil;
     if (m_ExtMaskType == 0) {
@@ -361,7 +362,7 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         const f32 zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);
     }
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_SamplerSlot);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_Sampler.m_Slot);
     m_CopyShaders[m_FlipType]->load(buffer.current());
     const nn::gfx::DepthStencilState* states[] = {&m_InsideMaskDepthStencil, &m_OutsideMaskDepthStencil,
                                                   &m_DepthStencil};
@@ -407,11 +408,17 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
 
 // 0x71009ce278
 bool CaptureImage::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    bool ret = false;
+    switch (event) {
+    case 0:
+        ret = true;
+        break;
+    case 1:
         m_UsesViewport = false;
-        return true;
+        ret = true;
+        break;
     }
-    return event == 0;
+    return ret;
 }
 
 // 0x71009ce29c

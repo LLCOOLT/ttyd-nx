@@ -640,7 +640,8 @@ bool HitSegmentTriangle(math::Vec3* start, const math::Vec3& end, const nn::util
                         const nn::util::Vector3fType& normal, f32* t, bool twoSided);
 
 // 0x710020bd70
-bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
+// FAKE: noinline keeps 10 cross-TU call sites out-of-line as in orig (docs/FAKES.md)
+__attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                      const CFaceList* faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;

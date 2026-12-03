@@ -17,6 +17,7 @@
 #include "script/game.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "wld/angle.h"
 #include "wld/base/model.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/handle.h"
@@ -76,9 +77,15 @@ static inline gfx::models::DefaultObj* GetMobjObj(Mobj* mobj) {
 }
 
 // Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1).
+template <bool fromRes>
 static inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
-    mobj->setBakeFadeSrcTexture(step.material, step.src);
-    mobj->setBakeFadeDstTexture(step.material, step.dst);
+    if (fromRes) {
+        mobj->setBakeFadeSrcTextureFromRes(step.material, step.src);
+        mobj->setBakeFadeDstTextureFromRes(step.material, step.dst);
+    } else {
+        mobj->setBakeFadeSrcTexture(step.material, step.src);
+        mobj->setBakeFadeDstTexture(step.material, step.dst);
+    }
     if (gfx::models::DefaultObj* obj = GetMobjObj(mobj)) {
         obj->setBakeFade(step.material, rate);
     }
@@ -94,53 +101,55 @@ static inline f32 GetBlendMMRate(const BlendMMStep& step, f32 frame) {
 // animation plays; the native waits until the last step is done. The work variables: the step's
 // state, the entry, the step, whether it waits for no animation, the frame and the frames waited.
 // The texture-from-resource variant (MineResBlendMM) is the same with the *FromRes setters.
-static void RunBlendMM(const MobjHandle& handle, const as::string& id_name, bool fromRes) {
-    // TODO: every call gives the six work variables their types again (int, pointer, int,
-    // bool, float, float), keeping their values; Variable has no such setter yet.
+template <bool fromRes>
+static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_name) {
     as::Context* context = as::Context::current();
+    s32& state = context->m_NativeWork.refInt();
+    void*& dataPtr = context->m_NativeWork2.refPointer();
+    s32& index = context->m_NativeWorks[0].refInt();
+    bool& noAnime = context->m_NativeWorks[1].refBool();
+    f32& frame = context->m_NativeWorks[2].refFloat();
+    f32& waited = context->m_NativeWorks[3].refFloat();
+
     Mobj* mobj = handle.get();
     if (mobj == nullptr) {
         as::Context::current()->done();
         return;
     }
     if (as::Context::current()->isFirstCall()) {
+        const char* id = id_name.c_str();
         // Finds the entry (the last one when none is called `id_name`).
         const BlendMMData* data = static_cast<const BlendMMData*>(
             g_BlendMMDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_blendMMData"));
         const BlendMMData* found = data;
         for (const BlendMMData* entry = data; entry->id != nullptr; entry++) {
             found = entry;
-            if (std::strcmp(entry->id, id_name.c_str()) == 0) {
+            if (std::strcmp(entry->id, id) == 0) {
                 break;
             }
         }
-        context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
-        context->m_NativeWork2.setPointer(const_cast<BlendMMData*>(found));
-        context->m_NativeWorks[0].setInt(0);
-        context->m_NativeWorks[1].setBool(false);
-        context->m_NativeWorks[2].setFloat(0.0f);
-        context->m_NativeWorks[3].setFloat(0.0f);
+        state = BLEND_MM_STATE_WAIT_ANIME;
+        dataPtr = const_cast<BlendMMData*>(found);
+        index = 0;
+        noAnime = false;
+        frame = 0.0f;
+        waited = 0.0f;
         if (found->count == 0) {
             as::Context::current()->done();
             return;
         }
         if (found->steps[0].anime == nullptr) {
-            context->m_NativeWorks[1].setBool(true);
+            noAnime = true;
         }
     }
-    const BlendMMData* data = static_cast<const BlendMMData*>(context->m_NativeWork2.getPointer());
-    // TODO: the *FromRes texture setters for MineResBlendMM (0x710079f8c0, 0x710079fb44).
-    (void)fromRes;
+    const BlendMMData* data = static_cast<const BlendMMData*>(dataPtr);
     while (true) {
-        s32 index = context->m_NativeWorks[0].getInt();
         const BlendMMStep& step = data->steps[index];
-        s32 state = context->m_NativeWork.getInt();
-        if (context->m_NativeWorks[1].getBool()) {
+        if (noAnime) {
             // No animation: the steps run on the native's own clock.
-            f32 frame = context->m_NativeWorks[2].getFloat();
             if (state == BLEND_MM_STATE_WAIT_ANIME) {
                 if (step.start == 0.0f && step.end == 0.0f) {
-                    ApplyBlendMMStep(mobj, step, 1.0f);
+                    ApplyBlendMMStep<fromRes>(mobj, step, 1.0f);
                     state = BLEND_MM_STATE_NEXT;
                 } else {
                     state = BLEND_MM_STATE_FADE;
@@ -148,70 +157,73 @@ static void RunBlendMM(const MobjHandle& handle, const as::string& id_name, bool
             }
             if (state == BLEND_MM_STATE_FADE) {
                 if (step.start <= frame) {
-                    ApplyBlendMMStep(mobj, step, GetBlendMMRate(step, frame));
+                    ApplyBlendMMStep<fromRes>(mobj, step, GetBlendMMRate(step, frame));
                 }
                 state = BLEND_MM_STATE_NEXT;
             }
             if (step.end <= frame) {
-                context->m_NativeWorks[0].setInt(index + 1);
-                if (index + 1 >= data->count) {
+                index++;
+                if (index >= data->count) {
                     break;
                 }
-                context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
+                state = BLEND_MM_STATE_WAIT_ANIME;
                 continue;
             }
-            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
-            context->m_NativeWorks[2].setFloat(frame + pouch::g_PouchData->fieldTimeStep);
-            as::Context::current()->wait();
+            state = BLEND_MM_STATE_FADE;
+            frame += pouch::g_PouchData->fieldTimeStep;
+            as::Context::running()->wait();
             return;
         }
         if (state == BLEND_MM_STATE_WAIT_ANIME) {
             // Waits (ten frames at most) for the model to play the step's animation.
-            if (mobj->m_ModelLoads.m_AnimeNames[0] != step.anime) {
-                f32 waited = context->m_NativeWorks[3].getFloat() + pouch::g_PouchData->fieldTimeStep;
-                context->m_NativeWorks[3].setFloat(waited);
+            if (std::strcmp(mobj->m_ModelLoads.m_AnimeNames[0].c_str(), step.anime) != 0) {
+                waited += pouch::g_PouchData->fieldTimeStep;
                 if (waited <= 10.0f) {
-                    as::Context::current()->wait();
+                    as::Context::running()->wait();
                     return;
                 }
                 break;
             }
             if (step.start == 0.0f && step.end == 0.0f) {
-                mobj->setBakeFadeSrcTexture(step.material, step.src);
-                mobj->setBakeFadeDstTexture(step.material, step.dst);
+                if (fromRes) {
+                    mobj->setBakeFadeSrcTextureFromRes(step.material, step.src);
+                    mobj->setBakeFadeDstTextureFromRes(step.material, step.dst);
+                } else {
+                    mobj->setBakeFadeSrcTexture(step.material, step.src);
+                    mobj->setBakeFadeDstTexture(step.material, step.dst);
+                }
                 mobj->setBakeFade(step.material, 1.0f);
                 break;
             }
-            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
+            state = BLEND_MM_STATE_FADE;
         } else if (state != BLEND_MM_STATE_FADE) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
-        f32 frame = GetMobjAnimeFrame(mobj);
-        context->m_NativeWorks[2].setFloat(frame);
+        frame = GetMobjAnimeFrame(mobj);
         if (step.start <= frame) {
-            ApplyBlendMMStep(mobj, step, GetBlendMMRate(step, frame));
+            ApplyBlendMMStep<fromRes>(mobj, step, GetBlendMMRate(step, frame));
         }
         if (frame < step.end) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
-        context->m_NativeWorks[0].setInt(index + 1);
-        if (index + 1 >= data->count) {
+        index++;
+        if (index >= data->count) {
             break;
         }
     }
-    as::Context::current()->done();
+    context->done();
 }
 
 // 0x7100820210
 static void BlendMM(const MobjHandle& handle, const as::string& id_name) {
-    RunBlendMM(handle, id_name, false);
+    RunBlendMM<false>(handle, id_name);
 }
 
 // 0x7100820b90
 static void MineResBlendMM(const MobjHandle& handle, const as::string& id_name) {
-    RunBlendMM(handle, id_name, true);
+    RunBlendMM<true>(handle, id_name);
 }
 
 // 0x7100821510
@@ -226,7 +238,7 @@ static MobjHandle Entry(const as::string& name, const as::string& id) {
 static void WaitEntry(const MobjHandle& handle) {
     Mobj* mobj = handle.get();
     if (mobj != nullptr && !mobj->m_StateReady) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();
@@ -726,34 +738,60 @@ static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
 // 0x7100824b10
 static void MovePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Mobj* mobj = handle.get();
+    as::Context* context = as::Context::current();
     if (mobj == nullptr) {
-        as::Context::current()->done();
+        context->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (context->isFirstCall()) {
         mobj->m_MoveCount = count;
-        f32 distance = StartMobjMove(mobj, ex, ey, ez);
+        mobj->m_Moving = 1;
+        math::Vec3 pos = mobj->m_Position;
+        mobj->m_MovePos = pos;
+        mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
+        f32 dx = ex - pos.get_x();
+        f32 dz = ez - pos.get_z();
+        mobj->m_MoveDir = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
+        f32 distance = std::sqrt(dx * dx + dz * dz);
         mobj->m_MoveDistance = distance;
-        f32 speed;
-        if (mobj->m_MoveCount == 0.0f) {
-            f32 base = mobj->m_MoveSpeed;
-            f32 frames = distance / base;
-            if (frames == 0.0f) {
-                frames = 1.0f;
-            }
-            mobj->m_MoveCount = frames;
-            speed = base + (distance - base * frames) / frames;
-        } else {
-            speed = distance / mobj->m_MoveCount;
+        if (dx > 0.0f) {
+            mobj->m_MoveSide = 1;
+        } else if (dx < 0.0f) {
+            mobj->m_MoveSide = -1;
         }
-        mobj->m_MoveSpeed = speed;
+        if (mobj->m_MoveCount != 0.0f) {
+            mobj->m_MoveSpeed = distance / mobj->m_MoveCount;
+        } else {
+            f32 speed = mobj->m_MoveSpeed;
+            f32 frame = distance / speed;
+            frame = frame != 0.0f ? frame : 1.0f;
+            mobj->m_MoveCount = frame;
+            mobj->m_MoveSpeed = speed + (distance - speed * frame) / frame;
+        }
     }
-    if (StepMobjMove(mobj, false)) {
-        as::Context::current()->wait();
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            f32 x = mobj->m_MovePos.get_x();
+            f32 z = mobj->m_MovePos.get_z();
+            wld::btl::MovePos(t * mobj->m_MoveSpeed, mobj->m_MoveDir, &x, &z);
+            mobj->m_MovePos.set_x(x);
+            mobj->m_MovePos.set_z(z);
+            mobj->m_MoveCount -= t;
+            if (mobj->m_MoveCount <= 0.0f) {
+                break;
+            }
+            step -= t;
+        } while (step > 0.0f);
+    }
+    mobj->m_Position = mobj->m_MovePos;
+    if (mobj->m_MoveCount <= 0.0f) {
+        mobj->m_Position = mobj->m_MoveTarget;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    mobj->m_Position = mobj->m_MoveTarget;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // 0x7100824fa0

@@ -122,7 +122,7 @@ public:
     u8 pad_0[0x8];
     ProjectFile* m_Project;  // msg.msbp
     std::vector<FileEntry> m_Files;
-    u8 pad_28[0x40 - 0x28];
+    std::vector<MessageFile*> m_SlotFiles;
     MessageList m_Messages;  // the open windows
     u8 pad_50[0x52 - 0x50];
     // Debug: no balloons in cut scenes.
@@ -142,7 +142,9 @@ public:
     u8 pad_d4[0xe0 - 0xd4];
     // How far the target may be from the window's middle before an automatic fixed tail turns.
     s32 m_TogeAutoMargin;
-    u8 pad_e4[0xf0 - 0xe4];
+    u8 pad_e4[4];
+    f32 m_MonosiriBalloonOffsetX;  // 0xe8
+    f32 m_MonosiriBalloonOffsetZ;  // 0xec
     // The frames the text scrolls for when a page is added (Message::addText).
     s32 m_AddScrollFrames;
 };

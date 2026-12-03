@@ -16,10 +16,15 @@
 #include "as/script.h"
 #include "font/manager.h"
 #include "gfx/lct/locator.h"
+#include "gfx/models/pera_chara.h"
+#include "gfx/models/scissor_obj.h"
+#include "gfx/scene_obj.h"
 #include "gfx/shapes/text_pane.h"
 #include "gfx/camera.h"
 #include "gfx/manager.h"
 #include "pouch/pouch.h"
+#include "ui/manager.h"
+#include "wld/gfx_obj.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/parts.h"
@@ -28,6 +33,7 @@
 #include "fs/manager.h"
 #include "fs/memory.h"
 #include "math/interp.h"
+#include "math/random.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/switch.h"
 #include "script/game.h"
@@ -399,6 +405,7 @@ void Message::stateNextPage() {
     // The page is in place: print on from it.
     pane->m_Clip = false;
     memset(getTextPane()->m_CharWork, 0, sizeof(gfx::shapes::TextPane::m_CharWork));
+    m_PageTop = m_TextPos;
     m_ScrollY = 0.0f;
     m_ScrollFrame = 0.0f;
     m_ScrollFrames = 0.0f;
@@ -406,7 +413,6 @@ void Message::stateNextPage() {
     m_ScrollTo = 0.0f;
     m_ScrollInterp = math::MOVE_TYPE_SIN;
     m_CenteringY = false;
-    m_PageTop = m_TextPos;
     m_State = STATE_PRINT;
 }
 
@@ -1956,19 +1962,263 @@ Message::~Message() {
 
 // 0x7100294aa4
 void Message::stateCreate() {
-    // TODO (3.2 KB, not written): builds the window's layout from the style: the window model,
-    // its text locators (Txt_), the speaker icon, the tail model, the star; places the text
-    // pane, then calls updateToge and goes to STATE_READY.
+    gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+    if (m_Star.m_File != nullptr) {
+        gfx::models::DefaultObj::CreateArg arg = {};
+        arg.m_Name = "message::KeyStar";
+        arg.m_File = m_Star.m_File;
+        arg.m_MemoryPoolSet = scene->m_MemoryPoolSet;
+        gfx::models::DefaultObj* starModel =
+            new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(starModel);
+        starModel->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        m_Star.m_Model = starModel;
+    }
+
+    if (m_LayoutFile != nullptr) {
+        gfx::models::DefaultObj::CreateArg arg = {};
+        arg.m_Name = "message";
+        arg.m_File = m_LayoutFile;
+        arg.m_MemoryPoolSet = scene->m_MemoryPoolSet;
+        gfx::models::DefaultObj* model =
+            new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(model);
+        model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        m_Model = model;
+        if (m_Node != nullptr) {
+            m_Node->addUIs(m_Model);
+        }
+    }
+
+    if (m_SpeakerIconFile != nullptr && m_Model != nullptr) {
+        const char* iconLoc = m_FaceLeft ? "Pos_IconLeft" : "Pos_IconRight";
+        m_SpeakerIconLocator = m_Model->m_Locators->find(iconLoc);
+
+        gfx::models::DefaultObj::CreateArg arg = {};
+        arg.m_Name = "FaceIcon";
+        arg.m_File = m_SpeakerIconFile;
+        arg.m_MemoryPoolSet = scene->m_MemoryPoolSet;
+        gfx::models::DefaultObj* iconModel =
+            new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(iconModel);
+        iconModel->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        iconModel->m_AnimSet->play("Icon_Speaker_Off", 0, 0);
+        m_SpeakerIconModel = iconModel;
+        if (m_Node != nullptr) {
+            m_Node->addUIs(m_SpeakerIconModel, 0);
+        }
+    }
+
+    pm2::InsertValues values;
+    for (s32 i = 0; i < 8; i++) {
+        values.values[i] = m_Values[i];
+    }
+    values.set = true;
+    m_TextLength = static_cast<s64>(pm2::ExpandText(
+        values, reinterpret_cast<char16_t*>(m_Text), sizeof(m_Text) / sizeof(u16), m_Label));
+
+    if (strcmp(m_Style->name, "SignBoard") != 0) {
+        m_AnimeLines.load(m_Label);
+    }
+
+    if (m_Node != nullptr) {
+        for (ui::UI* ui = m_Node->m_UIs; ui != nullptr; ui = ui->m_Next) {
+            if (ui->m_Name != nullptr && strncmp(ui->m_Name, "Txt_", 4) == 0) {
+                if (m_TextLocator == nullptr) {
+                    m_TextLocator = ui;
+                } else if (m_SubTextLocator == nullptr) {
+                    m_SubTextLocator = ui;
+                }
+            }
+        }
+    }
+
+    if (gfx::shapes::TextPane* pane = getTextPane()) {
+        if (const UIStyleData* styleData = g_Manager->getStyleData(m_Style->name)) {
+            if (nn::font::TextWriterBase<u16>* writer = pane->m_Writer) {
+                writer->SetFont(&font::g_Manager->m_Font);
+                f32 scale = styleData->fontSize / static_cast<f32>(font::g_Manager->m_Font.GetLineFeed());
+                writer->SetScale(scale, scale);
+                writer->SetLineSpace(static_cast<f32>(-styleData->lineSpace));
+            }
+        }
+    }
+
+    if (m_Model != nullptr) {
+        m_Model->m_Locators->find("Bln");
+        if (gfx::lct::FindBoneIndex(m_Model->m_Locators->m_Skeleton, "Lct_Rotate_Tail") != -1) {
+            m_Toge.m_TailLocator = m_Model->m_Locators->find("Lct_Rotate_Tail");
+        }
+    }
+
+    m_Toge.createTails();
     updateToge();
     m_State = STATE_READY;
 }
 
 // 0x7100295784
 void Message::stateOpen() {
-    // TODO (3.6 KB, not written): places the window by its target (CalcWindow), sizes it to the
-    // first page, sets the speaker's face and name, plays the open animation and sound, calls
-    // updateToge and goes to STATE_OPEN_WAIT.
+    if ((strcmp(m_Style->name, "FaceSmallTalk") == 0 || m_Style->faceSmallTalk) &&
+        !m_FaceState.empty()) {
+        if (m_ScissorTop == nullptr) {
+            gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+            gfx::models::ScissorObj::InitArg arg;
+            arg.m_Name = "ScissorObj";
+            arg.m_Scissor[0] = 0;
+            arg.m_Scissor[1] = 0;
+            arg.m_Scissor[2] = 1920;
+            arg.m_Scissor[3] = 1080;
+            arg.m_Enable = false;
+
+            m_ScissorTop = new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
+            scene->addModel(m_ScissorTop);
+            m_ScissorBottom = new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
+            scene->addModel(m_ScissorBottom);
+            m_ScissorTop->m_HideFlags &= ~1u;
+            m_ScissorBottom->m_HideFlags &= ~1u;
+
+            if (gfx::lct::FindBoneIndex(m_Model->m_Locators->m_Skeleton, "Lct_ScissorTop") != -1 &&
+                gfx::lct::FindBoneIndex(m_Model->m_Locators->m_Skeleton, "Lct_ScissorBottom") != -1) {
+                m_ScissorTopLocator = m_Model->m_Locators->find("Lct_ScissorTop");
+                m_ScissorBottomLocator = m_Model->m_Locators->find("Lct_ScissorBottom");
+                m_Model->calcLocators();
+            }
+        }
+
+        if (m_PeraChara == nullptr && !m_FaceState.empty()) {
+            std::string path = "contents:/character/pera/";
+            if (m_FaceState == "Yoshi") {
+                path += m_FaceState;
+                path += std::to_string(pouch::g_PouchData->party[pouch::PARTY_YOSHI].color);
+            } else {
+                path += m_FaceState;
+            }
+            path += ".bfres";
+
+            if (fs::GfxFile* res = fs::g_Manager->openNow<fs::GfxFile>(path.c_str(), &fs::g_Memory)) {
+                gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+                gfx::models::DefaultObj::CreateArg arg = {};
+                arg.m_Name = "message::PeraChara";
+                arg.m_File = res;
+                arg.m_MemoryPoolSet = scene->m_MemoryPoolSet;
+                gfx::models::PeraChara* pera =
+                    new gfx::models::PeraChara(*scene->m_Manager, scene, arg);
+                scene->addModel(pera);
+                pera->m_AnimSet->play("N_WaitA1", 0, 0);
+                pera->m_KeepsYFlipBits = true;
+                m_PeraChara = pera;
+                m_PeraCharaLocator = m_Model->m_Locators->find("Lct_Face");
+                m_Model->calcLocators();
+            }
+        }
+    }
+
+    if ((m_FaceLeft || m_FaceRight) && m_SpeakerIconModel != nullptr && !m_FaceState.empty()) {
+        m_SpeakerIconModel->m_AnimSet->play("Icon_Speaker_On", 0, 0);
+        const char* iconId = nullptr;
+        if (m_FaceState == "Cloud") {
+            iconId = "ICON_ID_SPEAKER_CLOUD";
+        } else if (m_FaceState == "Barrel") {
+            iconId = "ICON_ID_SPEAKER_BARREL";
+        } else if (m_FaceState == "Christine") {
+            iconId = "ICON_ID_SPEAKER_CHRISTINE";
+        } else if (m_FaceState == "Nokotaro") {
+            iconId = "ICON_ID_SPEAKER_NOKOTARO";
+        } else if (m_FaceState == "Chuchulina") {
+            iconId = "ICON_ID_SPEAKER_CHUCHULINA";
+        } else if (m_FaceState == "Vivian") {
+            iconId = "ICON_ID_SPEAKER_VIVIAN";
+        } else if (m_FaceState == "Yoshi") {
+            iconId = "ICON_ID_SPEAKER_YOSHI";
+        }
+        if (iconId != nullptr) {
+            ui::g_Manager->setIconTexture(m_SpeakerIconModel, "Mt_Icon_Speaker", "Cmn_Dummy_AM",
+                                          iconId);
+        }
+    }
+
+    if (m_TextOnly) {
+        static const char* const kHideLocators[] = {"Bln", "Bln_White", "Window"};
+        for (const char* locName : kHideLocators) {
+            if (gfx::lct::Locator* loc = m_Model->m_Locators->find(locName)) {
+                loc->m_IsVisible = true;
+                loc->m_IsEnabled = false;
+            }
+        }
+        m_Star.m_KeyWaitDisabled = true;
+        m_Star.m_KeyLock = 1;
+    }
+
+    if (m_Model->m_AnimSet->hasAnime("Tail4_Off")) {
+        m_Model->m_AnimSet->play(m_Toge4 ? "Tail4_On" : "Tail4_Off", 6, 0);
+    }
+
+    if (gfx::shapes::TextPane* pane = getTextPane()) {
+        pane->m_Clip = m_TextClip;
+    }
+
+    if (!m_OpenSE.empty()) {
+        snd::se::Play("", m_OpenSE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+
+    if (m_Style->widthChange) {
+        nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+        getTextWriter()->CalcStringRect(&rect, m_Text, static_cast<s32>(m_TextLength));
+        if (m_Model->m_AnimSet->hasAnime("WidthChange")) {
+            s32 delta = static_cast<s32>(rect.right - rect.left) - 0x30;
+            if (delta < 0) {
+                delta = 0;
+            }
+            m_Model->m_AnimSet->play("WidthChange", 2, 0);
+            if (gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[2]) {
+                anim->setFrame(static_cast<f32>(delta));
+                anim->m_Speed = 0.0f;
+            }
+        }
+    }
+
+    if (m_Style->inAnime != nullptr) {
+        m_Model->m_AnimSet->play(m_Style->inAnime, 0, 0);
+    }
+
     updateToge();
+    m_Model->m_HideFlags &= ~1u;
+
+    if (m_Page >= 1) {
+        nn::font::CharStrmReader reader = getTextWriter()->GetFont()->GetCharStrmReader(0);
+        reader.Set(&m_Text[m_PageTop]);
+        s32 pages = 0;
+        while (pages != m_Page) {
+            u16 ch = reader.Next();
+            if (ch == 0) {
+                break;
+            }
+            if (ch == 0x0e) {
+                u16 group = reader.Next();
+                u16 type = reader.Next();
+                u16 byteSize = reader.Next();
+                if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
+                    pages++;
+                }
+                for (u16 i = 0; i < byteSize / 2; i++) {
+                    reader.Next();
+                }
+            }
+        }
+        s32 advance = static_cast<s32>(
+            reinterpret_cast<const u16*>(reader.GetCurrentPos()) - &m_Text[m_PageTop]);
+        m_PageTop += advance;
+        m_TextPos = m_PageTop;
+    }
+
+    if (isSmallTalk()) {
+        nn::font::CharStrmReader reader = getTextWriter()->GetFont()->GetCharStrmReader(0);
+        reader.Set(&m_Text[m_TextPos]);
+        while (reader.Next() != 0) {
+            // Advance through initial small-talk text check.
+        }
+    }
+
     m_State = STATE_OPEN_WAIT;
 }
 
@@ -1990,10 +2240,143 @@ void Message::update() {
 
 // 0x710029d484
 void Message::updateToge() {
-    // TODO (4.2 KB, not written): finds the target's screen position (Toge::getTargetPos,
-    // gfx::cam::Viewproj::calcScreenPosForMessage), picks the tail's side and direction for
-    // small talk (isSmallTalk), rotates the tail model (Mtx43::SetRotate) and sets its
-    // visibility flag (model + 0x6a0).
+    if (m_Model == nullptr) {
+        return;
+    }
+    static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+    if (strcmp(m_Style->name, "small_3d") == 0) {
+        if (m_Follow) {
+            bool valid = true;
+            switch (m_Toge.m_TargetType) {
+            case TARGET_POS:
+                valid = m_Toge.m_TargetSet;
+                break;
+            case TARGET_CHR:
+                valid = m_Toge.m_TargetChr.get() != nullptr;
+                break;
+            case TARGET_UNIT:
+                valid = m_Toge.m_TargetUnit.get() != nullptr;
+                break;
+            default:
+                break;
+            }
+            if (!valid) {
+                return;
+            }
+            f32 halfW;
+            if (m_Style->autoDepth) {
+                nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+                nn::font::TextWriterBase<u16>* writer = getTextPane()->m_Writer;
+                writer->CalcStringRect(&rect, reinterpret_cast<const u16*>(m_Text), m_TextLength);
+                s32 w = static_cast<s32>(rect.right - rect.left);
+                rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};
+                writer->CalcStringRect(&rect, reinterpret_cast<const u16*>(m_Text), m_TextLength);
+                halfW = static_cast<f32>(w + 0x4a) * 0.5f + 50.0f;
+            } else {
+                halfW = 626.0f;
+            }
+            if (m_FaceLeft || m_FaceRight) {
+                halfW += 120.0f;
+            }
+            gfx::Camera* cam = GetCamera3d();
+            math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
+            m_Toge.getTargetPos(&targetPos);
+            math::Vec3 screenPos(0.0f, 0.0f, 0.0f);
+            if (cam != nullptr && cam->calcScreenPosForMessage(&screenPos, targetPos)) {
+                f32 x = screenPos.get_x() * 1920.0f * 0.5f + m_FollowOffset.get_x();
+                f32 y = screenPos.get_y() * 1080.0f * 0.5f + m_FollowOffset.get_y();
+                if (m_FollowClamp) {
+                    x = std::min(std::max(x, -960.0f + halfW), 960.0f - halfW);
+                    y = std::min(std::max(y, -360.0f), 360.0f);
+                }
+                m_Pos.set_x(x);
+                m_Pos.set_y(y);
+            } else {
+                m_Pos.set_x(0.0f);
+                m_Pos.set_y(-2000.0f);
+            }
+            m_FollowStarted = true;
+        }
+        math::Vec3 pos = m_Pos;
+        if (m_ShakeCount > 0) {
+            m_ShakeCount--;
+            if (m_ShakeCount == 0) {
+                m_ShakeAmpX = 0.0f;
+                m_ShakeAmpY = 0.0f;
+            } else {
+                pos.set_x(pos.get_x() + (math::Randf(0.0f, m_ShakeAmpX * 2.0f) - m_ShakeAmpX));
+                pos.set_y(pos.get_y() + (math::Randf(0.0f, m_ShakeAmpY * 2.0f) - m_ShakeAmpY));
+            }
+        }
+        if (isSmallTalk() && (hid::g_Manager->m_PadHold & 0x10) != 0 && m_AutoHide) {
+            pos.set_x(pos.get_x() + 10000.0f);
+            pos.set_y(pos.get_y() + 10000.0f);
+            m_PageTimerExtraMsec += sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_Rate * 16.666666f;
+        }
+        math::Mtx43 rotMtx = s_Identity;
+        rotMtx.SetRotate(m_Rot);
+        math::Mtx43 scaleMtx(math::Vec3(m_Scale.get_x(), 0.0f, 0.0f), math::Vec3(0.0f, m_Scale.get_y(), 0.0f),
+                             math::Vec3(0.0f, 0.0f, m_Scale.get_z()), math::Vec3(0.0f, 0.0f, 0.0f));
+        math::Mtx43 mtx = scaleMtx * rotMtx;
+        mtx.set_axis_w(mtx.get_axis_w() + pos);
+        m_Model->setMatrix(mtx);
+
+        if ((m_FaceLeft || m_FaceRight) && m_SpeakerIconModel != nullptr) {
+            if (m_State >= STATE_PRINT) {
+                m_Model->calcAnim();
+                m_Model->m_SkipsAnim = true;
+            }
+            m_SpeakerIconModel->m_HideFlags =
+                (m_SpeakerIconModel->m_HideFlags & ~1u) | ((m_Model->m_HideFlags & 7u) != 0);
+            math::Mtx43 iconMtx = s_Identity;
+            iconMtx.SetRotate(math::Vec3(0.0f, 0.0f, 0.0f));
+            iconMtx.SetScale(math::Vec3(m_FaceLeft ? -1.0f : 1.0f, 1.0f, 1.0f));
+            math::Mtx43 boneMtx(
+                m_SpeakerIconLocator->m_Skeleton->GetWorldMtxArray()[m_SpeakerIconLocator->m_BoneIndex]._m);
+            m_SpeakerIconModel->setMatrix(boneMtx * iconMtx);
+        }
+        if (m_PeraChara != nullptr) {
+            if (m_State >= STATE_PRINT) {
+                m_Model->calcAnim();
+                m_Model->m_SkipsAnim = true;
+            }
+            m_PeraChara->m_HideFlags =
+                (m_PeraChara->m_HideFlags & ~1u) | ((m_Model->m_HideFlags & 7u) != 0);
+            math::Mtx43 peraMtx = s_Identity;
+            peraMtx.SetRotate(math::Vec3(0.0f, 0.0f, 0.0f));
+            math::Mtx43 boneMtx(
+                m_PeraCharaLocator->m_Skeleton->GetWorldMtxArray()[m_PeraCharaLocator->m_BoneIndex]._m);
+            m_PeraChara->setMatrix(boneMtx * peraMtx);
+        }
+    } else if (m_Follow) {
+        bool valid = true;
+        switch (m_Toge.m_TargetType) {
+        case TARGET_POS:
+            valid = m_Toge.m_TargetSet;
+            break;
+        case TARGET_CHR:
+            valid = m_Toge.m_TargetChr.get() != nullptr;
+            break;
+        case TARGET_UNIT:
+            valid = m_Toge.m_TargetUnit.get() != nullptr;
+            break;
+        default:
+            break;
+        }
+        if (!valid) {
+            return;
+        }
+        math::Vec3 targetPos(0.0f, 0.0f, 0.0f);
+        m_Toge.getTargetPos(&targetPos);
+        m_Pos = targetPos;
+        math::Mtx43 rotMtx = s_Identity;
+        rotMtx.SetRotate(m_Rot);
+        math::Mtx43 scaleMtx(math::Vec3(m_Scale.get_x(), 0.0f, 0.0f), math::Vec3(0.0f, m_Scale.get_y(), 0.0f),
+                             math::Vec3(0.0f, 0.0f, m_Scale.get_z()), math::Vec3(0.0f, 0.0f, 0.0f));
+        math::Mtx43 mtx = scaleMtx * rotMtx;
+        mtx.set_axis_w(mtx.get_axis_w() + m_Pos);
+        m_Model->setMatrix(mtx);
+    }
 }
 
 }  // namespace msg

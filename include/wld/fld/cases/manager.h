@@ -21,6 +21,7 @@ class Manager {
 public:
     static const u32 OBJ_NUM = 0x100;
 
+    Manager();
     virtual ~Manager();
 
     // Sets a case up from `data` and returns it; when the same case (name, argument and function)

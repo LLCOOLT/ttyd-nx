@@ -88,7 +88,7 @@ void CombineAlbedoComponent::setup(models::DefaultObj* model, const CombineAlbed
         core->m_FitBounds = arg.m_FitBounds;
         core->m_Category = arg.m_Category;
         core->m_Flags = arg.m_Flags;
-        core->m_Priority = arg.m_Priority;
+        core->m_MipCount = arg.m_MipCount;
         core->m_Size = arg.m_Size;
         core->m_Center = arg.m_Center;
         core->m_Offset = arg.m_Flip ? math::Vec2(-0.02f, -0.2f) : math::Vec2(0.0f, 0.0f);

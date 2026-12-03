@@ -291,7 +291,8 @@ public:
     asIScriptContext* m_ContextStacks[THREAD_COUNT][CONTEXT_STACK_DEPTH];
     asIScriptContext* m_CurrentContexts[THREAD_COUNT];
     s32 m_ContextDepths[THREAD_COUNT];
-    u8 pad_12a0[0x12a4 - 0x12a0];
+    bool m_Unk12a0;
+    u8 pad_12a1[0x12a4 - 0x12a1];
     // The run control value of the current frame (contexts copy it in update_run_ctrl).
     s32 m_FrameRunCtrl;
     // The build thread ("AS_Build") and its stack; m_BuildExit ends it.

@@ -62,9 +62,9 @@ public:
     // Transposes the rotation part; the translation becomes 0.
     void Transpose();
     // Inverts the matrix; false (and the zero matrix) when it is singular.
-    bool Inverse();
+    inline bool Inverse();
     // The inverse, transposed: the matrix that transforms normals.
-    bool InverseTranspose();
+    inline bool InverseTranspose();
 
     // The point `v` transformed: v.x * x + v.y * y + v.z * z + w.
     Vec3 Transform(const Vec3& v) const;
@@ -230,6 +230,19 @@ public:
     static const Mtx44& Zero();
     static const Mtx44& Identity();
 };
+
+inline bool Mtx43::Inverse() {
+    f32 determinant;
+    _m = nn::util::neon::MatrixInverse4x3(&determinant, _m);
+    return determinant != 0.0f;
+}
+
+inline bool Mtx43::InverseTranspose() {
+    f32 determinant;
+    float32x4x4_t inverse = nn::util::neon::MatrixInverse4x3(&determinant, _m);
+    nn::util::neon::MatrixTranspose4x3(&_m, inverse.val[0], inverse.val[1], inverse.val[2]);
+    return determinant != 0.0f;
+}
 
 inline Mtx44 Mtx43::ToMatrix4x4f(const Mtx43& value) {
     Mtx44 m(value._m);

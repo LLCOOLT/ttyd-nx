@@ -1,10 +1,11 @@
 // The field characters looked up by name (0x71003f7cd0-0x71003f8850): the GetHandle functions the
 // script natives call, with the handle templates' members.
 //
-// The GetHandle functions do not match yet (8 bytes short each): on the find path main keeps the
-// store of util::Handle<T>'s vtable and the first clearing of the handle (HandleBase's
-// constructor) and drops set()'s, where ours keeps set()'s clearing and drops the vtable store.
-// The "me" and empty paths already match.
+// FAKE: the find paths pass util::Handle<T>::DeferredTag{} so HandleBase::setLink() runs at link
+// time after storing util::Handle<T>'s vtable (avoiding pre-LTO dead-store elimination of that
+// vtable). npc::GetHandle and party::GetHandle keep noinline so ThinLTO does not import them
+// (< 100 IR insts) into src/script/chr.cpp and optimize away the caller's util::Handle<T> vtable
+// store; see docs/FAKES.md.
 
 #include <string.h>
 
@@ -33,35 +34,39 @@ PlayerHandle GetHandle(const char* name, PlayerHandle owner) {
     if (strcmp(name, "me") == 0) {
         return owner;
     }
-    return PlayerHandle(fld::g_Manager->m_PlayerManager->find(name));
+    return PlayerHandle(fld::g_Manager->m_PlayerManager->find(name),
+                        util::Handle<Player>::DeferredTag{});
 }
 
 }  // namespace player
 
 namespace npc {
 
-NpcHandle GetHandle(const char* name, NpcHandle owner) {
+// FAKE: see file comment.
+__attribute__((noinline)) NpcHandle GetHandle(const char* name, NpcHandle owner) {
     if (name == nullptr || name[0] == '\0') {
         return NpcHandle();
     }
     if (strcmp(name, "me") == 0) {
         return owner;
     }
-    return NpcHandle(fld::g_Manager->m_NpcManager->find(name));
+    return NpcHandle(fld::g_Manager->m_NpcManager->find(name), util::Handle<Npc>::DeferredTag{});
 }
 
 }  // namespace npc
 
 namespace party {
 
-PartyHandle GetHandle(const char* name, PartyHandle owner) {
+// FAKE: see file comment.
+__attribute__((noinline)) PartyHandle GetHandle(const char* name, PartyHandle owner) {
     if (name == nullptr || name[0] == '\0') {
         return PartyHandle();
     }
     if (strcmp(name, "me") == 0) {
         return owner;
     }
-    return PartyHandle(fld::g_Manager->m_PartyManager->find(name));
+    return PartyHandle(fld::g_Manager->m_PartyManager->find(name),
+                       util::Handle<Party>::DeferredTag{});
 }
 
 }  // namespace party
@@ -84,7 +89,7 @@ ItemHandle GetHandle(const char* name, ItemHandle owner) {
     if (strcmp(name, "me") == 0) {
         return owner;
     }
-    return ItemHandle(Find(name));
+    return ItemHandle(Find(name), util::Handle<Item>::DeferredTag{});
 }
 
 }  // namespace item
@@ -107,7 +112,7 @@ MobjHandle GetHandle(const char* name, MobjHandle owner) {
     if (strcmp(name, "me") == 0) {
         return owner;
     }
-    return MobjHandle(Find(name));
+    return MobjHandle(Find(name), util::Handle<Mobj>::DeferredTag{});
 }
 
 }  // namespace mobj
@@ -121,7 +126,7 @@ GmapHandle GetHandle(const char* name, GmapHandle owner) {
     if (strcmp(name, "me") == 0) {
         return owner;
     }
-    return GmapHandle(fld::g_Manager->m_GmapManager->find(name));
+    return GmapHandle(fld::g_Manager->m_GmapManager->find(name), util::Handle<Gmap>::DeferredTag{});
 }
 
 }  // namespace gmap

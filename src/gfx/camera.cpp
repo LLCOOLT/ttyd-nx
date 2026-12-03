@@ -131,14 +131,14 @@ void Camera::calc() {
     nn::util::MatrixStore(&uniform->m_InvView, invView);
     nn::util::MatrixStore(&uniform->m_ShakeView, m_InvViewMtx);
     nn::util::MatrixStore(&uniform->m_Proj, m_ProjMtx);
-    nn::util::MatrixStore(&uniform->m_ViewProj, viewProj);
     nn::util::MatrixStore(&uniform->m_InvProj, invProj);
+    nn::util::MatrixStore(&uniform->m_ViewProj, viewProj);
     nn::util::MatrixStore(&uniform->m_InvViewProj, invViewProj);
     nn::util::MatrixStore(&uniform->m_PrevViewProj, m_PrevViewProj);
-    uniform->m_Jitter = {0.0f, 0.0f};
-    uniform->m_FovyScale = m_Projection->m_FovyScale;
+    math::Vec3 eye = invView.get_axis_w();
+    uniform->m_Eye = {eye.get_x(), eye.get_y(), eye.get_z()};
     cam::Projection* projection = m_Projection;
-    uniform->m_Clip = {projection->m_Near, projection->m_Far, projection->m_OrthoRight, projection->m_OrthoTop};
+    uniform->m_Clip = {projection->m_Near, projection->m_Far, 0.0f, 0.0f};
     m_Uniform.unmap();
     m_PrevViewProj = viewProj;
 }

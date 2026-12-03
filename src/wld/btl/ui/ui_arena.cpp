@@ -317,15 +317,40 @@ void UIArena::update() {
     if (m_State != 1 && m_State != 2) {
         return;
     }
-    switch (m_WindowState) {
-    case ARENA_WINDOW_END:
+    if (m_WindowState == ARENA_WINDOW_END) {
         if (m_Window->isAnimeLooped(0)) {
             m_Window->hide();
             m_Check->hide();
             m_WindowState = ARENA_WINDOW_NONE;
         }
         return;
-    case ARENA_WINDOW_MESSAGE: {
+    } else if (m_WindowState == ARENA_WINDOW_STAND) {
+        if (m_Window->isAnimeLoopTiming(0)) {
+            m_Window->changeAnime(m_Visible ? "Wdw_Arena_In" : "Wdw_Arena_Out", 0, 0, 0.0f);
+            m_Window->changeAnime("Wdw_Arena_Pos_Default", 1, 0, 0.0f);
+            if (strcmp(m_Window->getAnimeName(0), "Wdw_Arena_In") == 0 && m_Window->isShow()) {
+                if (m_RuleResult & RULE_KEPT_BIT) {
+                    if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Success") != 0) {
+                        m_Window->changeAnime("Wdw_Arena_State_Success", 2, 0, 0.0f);
+                        m_Check->changeAnime("AC_Parts_Check_Maru", 2, 0, 0.0f);
+                        snd::se::Play("Arena_Success", "SE_BTL_SYS_Instruction_Success", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    if (m_Window->getAnimeFrame(0) >= m_Window->getAnimeEndFrame(0)) {
+                        m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
+                    }
+                } else if (m_RuleResult & (RULE_BROKEN | RULE_LOOSE)) {
+                    if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Fail") != 0) {
+                        m_Window->changeAnime("Wdw_Arena_State_Fail", 2, 0, 0.0f);
+                        m_Check->changeAnime("AC_Parts_Check_Batsu", 2, 0, 0.0f);
+                        snd::se::Play("Arena_Fail", "SE_BTL_SYS_Instruction_Miss", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    if (m_Window->isAnimeLoopTiming(0)) {
+                        m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
+                    }
+                }
+            }
+        }
+    } else if (m_WindowState == ARENA_WINDOW_MESSAGE) {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
         work.m_Message.m_Frames -= pouch::g_PouchData->fieldTimeStep;
         if (work.m_Message.m_Frames > 0.0f) {
@@ -341,38 +366,8 @@ void UIArena::update() {
         m_Window->changeAnime("Wdw_Arena_Out", 0, 0, 0.0f);
         m_WindowState = ARENA_WINDOW_STAND;
         return;
-    }
-    case ARENA_WINDOW_STAND:
-        break;
-    default:
+    } else {
         return;
-    }
-
-    if (!m_Window->isAnimeLoopTiming(0)) {
-        return;
-    }
-    m_Window->changeAnime(m_Visible ? "Wdw_Arena_In" : "Wdw_Arena_Out", 0, 0, 0.0f);
-    m_Window->changeAnime("Wdw_Arena_Pos_Default", 1, 0, 0.0f);
-    if (strcmp(m_Window->getAnimeName(0), "Wdw_Arena_In") == 0 && m_Window->isShow()) {
-        if (m_RuleResult & RULE_KEPT_BIT) {
-            if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Success") != 0) {
-                m_Window->changeAnime("Wdw_Arena_State_Success", 2, 0, 0.0f);
-                m_Check->changeAnime("AC_Parts_Check_Maru", 2, 0, 0.0f);
-                snd::se::Play("Arena_Success", "SE_BTL_SYS_Instruction_Success", snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            if (m_Window->getAnimeFrame(0) >= m_Window->getAnimeEndFrame(0)) {
-                m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
-            }
-        } else if (m_RuleResult & (RULE_BROKEN | RULE_LOOSE)) {
-            if (strcmp(m_Window->getAnimeName(2), "Wdw_Arena_State_Fail") != 0) {
-                m_Window->changeAnime("Wdw_Arena_State_Fail", 2, 0, 0.0f);
-                m_Check->changeAnime("AC_Parts_Check_Batsu", 2, 0, 0.0f);
-                snd::se::Play("Arena_Fail", "SE_BTL_SYS_Instruction_Miss", snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            if (m_Window->isAnimeLoopTiming(0)) {
-                m_Window->changeAnime("Wdw_Arena_Reaction", 3, 0, 0.0f);
-            }
-        }
     }
 
     // Judge the condition again: once the battle is ending by the record's own judgement (while

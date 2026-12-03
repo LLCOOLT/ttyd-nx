@@ -36,6 +36,8 @@ struct ModelReflectionSource {
 
 class ModelReflectionCtrl {
 public:
+    ~ModelReflectionCtrl() { m_Finalizer.finalize(); }
+
     // What ModelReflectionComponent::attach is given (only the source is read).
     struct InitArg {
         u8 pad_00[0x18];
@@ -48,7 +50,7 @@ public:
     s32 m_FitMode = 1;                                // 0x20
     u8 pad_24[0x30 - 0x24];
     // The model's world matrix in the screen rectangle (calc).
-    f32 m_ScreenMatrix[4][4] = {{1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {}};  // 0x30
+    alignas(16) f32 m_ScreenMatrix[4][4] = {{1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f, 1.0f}, {}};  // 0x30
     s32 m_UpdatedFrame = 0;                           // 0x70: the frame counter of the last calc
     u8 pad_74[0x80 - 0x74];
     util::TextureSet m_Target;                        // 0x80

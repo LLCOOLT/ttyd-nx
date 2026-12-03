@@ -6,6 +6,7 @@
 // code reads are mapped; the names are invented (NAME_PROVENANCE.md).
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -202,7 +203,7 @@ public:
     static const s32 BLEND_STATE_OPAQUE = 0;
     // Main builds and destroys each row through std::array's constructor and destructor
     // (0x7100243ef8, 0x7100243f84), so the rows are likely std::array in the original.
-    mutable nn::gfx::BlendState m_BlendStates[VARIANT_COUNT][BLEND_STATE_COUNT];  // 0x90
+    mutable std::array<nn::gfx::BlendState, BLEND_STATE_COUNT> m_BlendStates[VARIANT_COUNT];  // 0x90
     // Changed in place for each element: the cull mode, the depth and stencil tests.
     mutable nn::gfx::RasterizerState m_RasterizerStates[VARIANT_COUNT];      // 0x798
     mutable nn::gfx::DepthStencilState m_DepthStencilStates[VARIANT_COUNT];  // 0x828

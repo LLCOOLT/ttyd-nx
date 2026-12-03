@@ -73,7 +73,7 @@ inline float AtanPoly(float x) {
 // operand order of the game's code.
 
 // sin(x) = x * (1 - x^2/3! + x^4/5! - ...)
-inline float SinEst(float radian) {
+__attribute__((always_inline)) inline float SinEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
     float x2 = x * x;
@@ -91,7 +91,7 @@ inline float SinEst(float radian) {
 }
 
 // cos(x) = 1 - x^2/2! + x^4/4! - ...
-inline float CosEst(float radian) {
+__attribute__((always_inline)) inline float CosEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
     float x2 = x * x;

@@ -798,13 +798,8 @@ void Manager::resizeGeneralDepthBuffers(s32 width, s32 height) {
 
 // The screen size of handheld or docked mode; the render parameters' flags lower it.
 // The flags count only once optimization settings are loaded (a copy of their id is tested).
-static u64 GetOptimizationFlags(const Renderer* renderer) {
-    std::string id = renderer->m_OptimizationId;
-    return id.empty() ? 0 : renderer->m_DepthPrepassFlags;
-}
-
 static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s32* height) {
-    u64 flags = GetOptimizationFlags(renderer);
+    u64 flags = std::string(renderer->m_OptimizationId).empty() ? 0 : renderer->m_DepthPrepassFlags;
     bool reduced = (flags & (docked ? 0x8 : 0x10)) != 0;
     if (docked) {
         *width = reduced ? 1536 : 1600;
@@ -828,14 +823,17 @@ void Manager::setDockedMode() {
 }
 
 // 0x710030ece8
-void Manager::startup() { PickScreenSize(m_Renderer, m_IsDocked, &m_RequestedWidth, &m_RequestedHeight); }
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from A_Boot::exec.
+__attribute__((noinline)) void Manager::startup() { PickScreenSize(m_Renderer, m_IsDocked, &m_RequestedWidth, &m_RequestedHeight); }
 
 // 0x710030ee90
 void Manager::setSharedFrameBufferView(CommandBuffer& buffer) {
     FrameBuffer* frameBuffer = m_SharedFrameBuffer.get();
-    buffer.current().SetRenderTargets(frameBuffer->m_ColorCount, frameBuffer->m_ColorTargets,
-                                      FrameBuffer::SelectDepthTarget(frameBuffer->m_Depth.get(),
-                                                                     frameBuffer->m_SharedDepth));
+    const nn::gfx::DepthStencilView* depth =
+        FrameBuffer::SelectDepthTarget(frameBuffer->m_Depth.get(), frameBuffer->m_SharedDepth);
+    const nn::gfx::ColorTargetView* const* targets = frameBuffer->m_ColorTargets;
+    s32 count = frameBuffer->m_ColorCount;
+    buffer.current().SetRenderTargets(count, targets, depth);
     setViewport(buffer, static_cast<f32>(m_Width), static_cast<f32>(m_Height));
 }
 
@@ -915,9 +913,9 @@ DepthBuffer* Manager::findDepthBuffer(const char* name) {
 
 // 0x710030bc00
 ColorBuffer* Manager::createColorBuffer(const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
-                                        std::function<void(ColorBuffer*, s32, s32)> resize,
-                                        std::function<void(TextureInitArg&)> setup,
-                                        std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)> copy) {
+                                        const std::function<void(ColorBuffer*, s32, s32)>& resize,
+                                        const std::function<void(TextureInitArg&)>& setup,
+                                        const std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>& copy) {
     // TODO (1256 bytes): the first free slot of m_GeneralColorBuffers gets the name, a new
     // ColorBuffer initialized from a TextureInitArg of the size and format (adjusted by
     // `setup`, in m_InvisibleMemory), its targets, and the two functions.
@@ -951,11 +949,56 @@ ColorBuffer* Manager::createColorBuffer(const char* name, s32 width, s32 height,
 // 0x710030c0e8
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
+extern NVNboolean (*pfnc_nvnSamplerCompare)(const NVNsampler* sampler1, const NVNsampler* sampler2);
+extern void (*pfnc_nvnSamplerPoolRegisterSampler)(const void* samplerPool, int id, const NVNsampler* sampler);
+
 __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const nn::gfx::Sampler* sampler) {
-    // TODO (908 bytes): the same as registerNvnSampler for the sampler's NVN object (the map
-    // entry is looked up first; a new copy is built and registered when none is equal).
-    (void)sampler;
-    return nn::gfx::DescriptorSlot();
+    std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
+    nn::gfx::DescriptorSlot result;
+    for (std::unordered_map<NVNsampler*, s32>::iterator it = m_SamplerSlots.begin(); it != m_SamplerSlots.end();
+         ++it) {
+        if (pfnc_nvnSamplerCompare(it->first, sampler->ToData()->pNvnSampler)) {
+            m_SamplerPool.GetDescriptorSlot(&result, it->second);
+            return result;
+        }
+    }
+    s32 slot;
+    {
+        std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
+        slot = m_SamplerSlotBase + m_SamplerSlotBits.acquire();
+    }
+    NVNsampler* copy = static_cast<NVNsampler*>(mem::g_Manager->Alloc(0x40, 0x10, 0));
+    const NVNsampler* src = sampler->ToData()->pNvnSampler;
+    NVNsamplerBuilder builder;
+    nvnSamplerBuilderSetDefaults(&builder);
+    nvnSamplerBuilderSetDevice(&builder, m_Device.ToNvnDevice());
+    NVNminFilter minFilter;
+    NVNmagFilter magFilter;
+    nvnSamplerGetMinMagFilter(src, &minFilter, &magFilter);
+    nvnSamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
+    NVNwrapMode wrapS, wrapT, wrapR;
+    nvnSamplerGetWrapMode(src, &wrapS, &wrapT, &wrapR);
+    nvnSamplerBuilderSetWrapMode(&builder, wrapS, wrapT, wrapR);
+    f32 minLod, maxLod;
+    nvnSamplerGetLodClamp(src, &minLod, &maxLod);
+    nvnSamplerBuilderSetLodClamp(&builder, minLod, maxLod);
+    nvnSamplerBuilderSetLodBias(&builder, nvnSamplerGetLodBias(src));
+    NVNcompareMode compareMode;
+    NVNcompareFunc compareFunc;
+    nvnSamplerGetCompare(src, &compareMode, &compareFunc);
+    nvnSamplerBuilderSetCompare(&builder, compareMode, compareFunc);
+    f32 borderColor[4] = {};
+    nvnSamplerGetBorderColor(src, borderColor);
+    nvnSamplerBuilderSetBorderColor(&builder, borderColor);
+    nvnSamplerBuilderSetMaxAnisotropy(&builder, nvnSamplerGetMaxAnisotropy(src));
+    nvnSamplerBuilderSetReductionFilter(&builder, nvnSamplerGetReductionFilter(src));
+    nvnSamplerInitialize(copy, &builder);
+    m_SamplerSlots[copy] = slot;
+    m_SamplerPool.BeginUpdate();
+    pfnc_nvnSamplerPoolRegisterSampler(m_SamplerPool.ToData()->pNvnPool, slot, copy);
+    m_SamplerPool.EndUpdate();
+    m_SamplerPool.GetDescriptorSlot(&result, slot);
+    return result;
 }
 
 // 0x7100310b74

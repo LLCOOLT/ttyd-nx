@@ -269,41 +269,37 @@ namespace yuu_03 {
 // Plays the loop `name` at the actor of `runner` ("sensyu%d") silent; the special runners keep
 // the voice and its actor (g_RaceVoices, g_RaceActors) for setPlaying.
 void playRunnerSe(const Runner& runner, const std::string& name) {
+    snd::Handle actor;
+    snd::Handle voice;
     char actorName[32];
     sprintf(actorName, "sensyu%d", runner.m_Index);
-    snd::Handle actor = snd::g_Manager->GetActorHandle(actorName, 0, -1);
-    snd::Handle voice = snd::se::Play("", name.c_str(), actor, snd::Fade(0.0f), 0.0f, 1.0f);
+    actor = snd::g_Manager->GetActorHandle(actorName, 0, -1);
+    voice = snd::se::Play("", name.c_str(), actor, snd::Fade(0.0f), 0.0f, 1.0f);
     snd::se::SetVolume(voice, 0.0f, snd::Fade(0.0f));
-    s32 slot;
-    switch (runner.m_Kind) {
-    case RUNNER_J:
-        slot = 2;
-        break;
-    case RUNNER_N:
-        slot = 1;
-        break;
-    case RUNNER_L:
-        slot = 0;
-        break;
-    default:
-        return;
+    if (runner.m_Kind == RUNNER_L) {
+        g_RaceActors[0] = actor;
+        g_RaceVoices[0] = voice;
+    } else if (runner.m_Kind == RUNNER_N) {
+        g_RaceActors[1] = actor;
+        g_RaceVoices[1] = voice;
+    } else if (runner.m_Kind == RUNNER_J) {
+        g_RaceActors[2] = actor;
+        g_RaceVoices[2] = voice;
     }
-    g_RaceActors[slot] = actor;
-    g_RaceVoices[slot] = voice;
 }
 
 // 0x7100a252d0
 // The crowd's init hook: the runners' table, the race reset and the six lanes of the course.
 void initRace() {
     g_Race.m_Playing = false;
-    g_Race.m_Finished = false;
     s32 num = wld::fld::nannpc::GetMassWork().num;
+    g_Race.m_Finished = false;
     g_Race.m_Runners = static_cast<Runner*>(g_ScriptAllocator.Allocate(num * sizeof(Runner), 0x20));
     memset(g_Race.m_Runners, 0, num * sizeof(Runner));
     resetRace();
     for (s32 i = 0; i < 78; i++) {
-        s16 height = (s_Course[0x9c + i * 2] * -10 - s_Course[0x9d + i * 2]) + 0x210;
-        for (s32 lane = 0; lane < 6; lane++) {
+        s16 height = (static_cast<s8>(s_Course[0x9c + i * 2]) * -10 - static_cast<s8>(s_Course[0x9d + i * 2])) + 0x210;
+        for (s32 lane = 5; lane >= 0; lane--) {
             g_Course[lane][i] = height;
         }
     }
@@ -322,7 +318,7 @@ void initRace() {
 // stamina, a move of the pattern, a free start place in its row and its motion.
 void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const std::string& pattern) {
     runner->m_Kind = kind;
-    f32 stamina = g_Race.m_RunnerData[kind]->m_Stamina +
+    f32 stamina = g_Race.m_RunnerData[static_cast<u32>(kind)]->m_Stamina +
                   std::uniform_real_distribution<f32>(-0.1f, 0.1f)(math::g_RandomEngine);
     if (stamina <= 0.0f) {
         stamina = 0.0f;
@@ -346,18 +342,17 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
         if (runner->m_Index < 1) {
             break;
         }
-        bool clear = true;
-        for (s32 i = 0; i < runner->m_Index; i++) {
+        s32 i;
+        for (i = 0; i < runner->m_Index; i++) {
             f32 dx = table[i].pos.get_x() - npc->pos.get_x();
             if (dx >= -3.0f && dx <= 3.0f) {
                 f32 dz = table[i].pos.get_z() - z;
                 if (dz >= 0.0f && dz < 0.14f) {
-                    clear = false;
                     break;
                 }
             }
         }
-        if (clear || ++tries == 100) {
+        if (i >= runner->m_Index || ++tries == 100) {
             break;
         }
     }

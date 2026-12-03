@@ -13,6 +13,7 @@
 #include "wld/chr/handle.h"
 #include "wld/fld/handles.h"
 #include "wld/handle.h"
+#include "wld/item/item_base.h"
 
 namespace wld {
 namespace fld {
@@ -31,7 +32,10 @@ struct SetupParam {
     const char* itemId;   // 0x18: the item's name (IC_COIN when it has no data)
     math::Vec3 pos;       // 0x20
     f32 dir;              // 0x30
-    u8 pad_34[0x38 - 0x34];
+    union {
+        f32 moveSpeed;    // 0x34
+        f32 unk34;        // 0x34
+    };
     f32 speed;            // 0x38: 1 from the script entries
     u8 pad_3c[0x40 - 0x3c];
     const char* getFlag;  // 0x40: the flag that, once set, keeps the item from being made
@@ -41,9 +45,11 @@ struct SetupParam {
     s32 dropKind;         // 0x54: 1 from item::EntryDrop and EntryDropDiscard
     u8 pad_58[0x59 - 0x58];
     bool noTypeSetup;     // 0x59
-    u8 pad_5a[0x60 - 0x5a];
+    u8 pad_5a;
+    bool noHitBox;        // 0x5b: sets ITEM_STATUS_NO_HIT_BOX
+    u8 pad_5c[0x60 - 0x5c];
     void* dispos;         // 0x60
-    u8 pad_68[0x6c - 0x68];
+    f32 unk_68;           // 0x68
     bool outSideControl;  // 0x6c
     bool gallery;         // 0x6d: set by item::EntryGallery
     u8 pad_6e[0x70 - 0x6e];
@@ -145,7 +151,7 @@ public:
     };
 
     // Its node has wld::item::ItemBase's between it and Chr's.
-    static const chr::ChrType* GetStaticType();
+    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Item, wld::item::ItemBase>(); }
 
     explicit Item(Manager* manager);  // 0x7100457428
     ~Item() override;                 // 0x71004575c8
@@ -205,7 +211,8 @@ public:
     u8 pad_f48[0xf4c - 0xf48];
     // The frames the EntryWait state waits before the item enters.
     s32 m_EntryWaitFrames;  // 0xf4c
-    u8 pad_f50[0xf60 - 0xf50];
+    f32 m_UnkF50;           // 0xf50
+    u8 pad_f54[0xf60 - 0xf54];
     math::Vec3 m_EntryVector;  // 0xf60: zero after construction
     u8 pad_f70[0xf74 - 0xf70];
     // The height the item started its fall or bound at (Fall::enter, Bound::enter); it is removed
@@ -242,7 +249,7 @@ public:
     std::string m_GetFunc;         // 0xff8 (item::SetItemGetFunc)
     std::string m_BoundSE;         // 0x1010 (item::SetBoundSE)
     as::ContextHandle m_GetEvent;  // 0x1028: the script run when the item is got
-    u8 pad_1040[0x1058 - 0x1040];
+    as::ContextHandle m_GetFuncForMobjEvent;  // 0x1040: the script run for m_Mobj
     eft::Handle m_StayEffect;      // 0x1058 (item::SetStayEffect)
     std::string m_GettableEffect;  // 0x1070 (item::SetGettableEffect)
     bool m_FirstInvisible;         // 0x1088 (item::IsFirstInvisible)
@@ -263,6 +270,8 @@ namespace item {
 
 // The script type item::Handle: wld/fld/handles.h. Its constructors:
 inline ItemHandle::ItemHandle(Item* item) : Handle<Item>(item) {}
+inline ItemHandle::ItemHandle(Item* item, typename util::Handle<Item>::DeferredTag tag)
+    : Handle<Item>(item, tag) {}
 inline ItemHandle::ItemHandle(const ItemHandle& h) : Handle<Item>(h.get()) {}
 inline ItemHandle::ItemHandle(const chr::ChrHandle& h) : Handle<Item>(chr::DynamicCast<Item>(h.get())) {}
 
@@ -274,3 +283,6 @@ Item* Find(const char* name);
 }  // namespace item
 }  // namespace fld
 }  // namespace wld
+
+// FAKE: see wld::chr::StaticChrType.
+extern template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::item::Item, wld::item::ItemBase>();

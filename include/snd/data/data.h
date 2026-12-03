@@ -231,15 +231,19 @@ public:
 struct SoundSignalEntryData {
     // 0 for a sound the anime's frames start.
     s32 kind;
-    u8 pad_04;
-    // Played from the actor's position, not the target's.
-    bool fromActor;
-    u8 pad_06;
+    bool isRecordOnly;  // 0x04
+    bool isDisabled;    // 0x05
     // Stopped when the signal's anime is destroyed.
-    bool stopWithAnime;
-    u8 pad_08[0x10 - 0x08];
+    bool fromActor;     // 0x06: or once/looped
+    bool stopWithAnime; // 0x07
+    bool keepsPlaying;  // 0x08
+    bool keepData;      // 0x09
+    bool keepOnHide;    // 0x0a
+    u8 pad_0b;
+    s32 console;        // 0x0c
     const char* voiceName;
-    u8 pad_18[0x20 - 0x18];
+    s32 frame;          // 0x18
+    s32 endFrame;       // 0x1c
     bool fromBone;
     u8 pad_21[0x28 - 0x21];
     const char* boneName;
@@ -248,11 +252,15 @@ struct SoundSignalEntryData {
     f32 offsetX;
     f32 offsetY;
     f32 offsetZ;
-    u8 pad_40[0x58 - 0x40];
+    u8 pad_40[0x48 - 0x40];
+    const char* triggerSetName;  // 0x48
+    const char* actionSetName;   // 0x50
     u32 voiceHash;
     // The control name (hashed) that keeps it from playing while on.
     u32 ctrlHash;
-    u8 pad_60[0x70 - 0x60];
+    const char* eventFlagName;  // 0x60
+    s32 eventFlagValue;         // 0x68
+    u32 pad_6c;
 };
 
 // The sounds of one anime (an entry of "snd::data::s_soundSignalDataList", 0x18 bytes).
@@ -304,7 +312,9 @@ class VibrationData {
 public:
     u8 pad_00[0x10];
     const char* name;
-    u8 pad_18[0x28 - 0x18];
+    const char* fileName;
+    s32 value;
+    u8 pad_24[0x28 - 0x24];
 };
 
 // The per-entry state of the vibration data: both start as 200000 plus the entry's position;

@@ -112,9 +112,11 @@ public:
     int FindSamplerIndex(const char* name) const {
         return m_pSamplerDic != nullptr ? m_pSamplerDic->FindIndex(name) : -1;
     }
+    bool IsVisible() const { return (m_Flag & 1) != 0; }
 
 private:
-    u8 pad_0[0x8];
+    u8 pad_0[0x4];
+    u32 m_Flag;  // 0x4
     const nn::util::BinString* m_pName;  // 0x8
     const ResRenderInfo* m_pRenderInfoArray;  // 0x10
     const ResDic* m_pRenderInfoDic;            // 0x18
@@ -126,7 +128,7 @@ private:
     const ResDic* m_pSamplerDic;           // 0x48
     ResShaderParam* m_pShaderParamArray;  // 0x50
     const ResDic* m_pShaderParamDic;       // 0x58
-    u8 pad_60[0x68 - 0x60];
+    const void* m_pSrcParam;              // 0x60
     const ResUserData* m_pUserDataArray;  // 0x68
     const ResDic* m_pUserDataDic;         // 0x70
     u8 pad_78[0x88 - 0x78];
@@ -135,7 +137,13 @@ private:
     u8 pad_98[0x9c - 0x98];
     u8 m_SamplerCount;  // 0x9c
     u8 m_TextureCount;  // 0x9d
-    u8 pad_9e[0xa8 - 0x9e];
+    u8 pad_9e[0xa2 - 0x9e];
+    u16 m_SrcParamSize;  // 0xa2
+    u8 pad_a4[0xa8 - 0xa4];
+
+public:
+    const void* GetSrcParam() const { return m_pSrcParam; }
+    size_t GetSrcParamSize() const { return m_SrcParamSize; }
 };
 
 // A material instance of a model (0x80 bytes).
@@ -184,6 +192,9 @@ public:
     const void* GetShaderParam(int paramIndex) const {
         return static_cast<const u8*>(m_pSrcParam) + m_pRes->GetShaderParam(paramIndex)->GetSrcOffset();
     }
+    void* GetSrcParam() { return m_pSrcParam; }
+    void ClearDirtyFlag();
+    void UpdateSrcParamPtr();
 
     // The material's uniform block for buffer `bufferIndex`, when it has one.
     bool IsBlockBufferValid() const { return (m_BlockFlag & BLOCK_BUFFER_VALID) != 0; }

@@ -70,8 +70,8 @@ public:
     util::TextureSet m_BlurTargets[4];          // 0xd18: 800x450 down to 100x56
     util::TextureSet m_BlurWorkTargets[4];      // 0xf78: the same sizes
     ColorBuffer* m_LdrBuffer = nullptr;         // 0x11d8: "full_r8g8b8a8"
-    nn::gfx::BlendState m_BloomBlend;           // 0x11e0: blend mode 11
-    nn::gfx::BlendState m_CopyBlend;            // 0x1208: blend mode 2
+    nn::gfx::BlendState m_CopyBlend;            // 0x11e0: blend mode 11, max (combines a size into the next larger)
+    nn::gfx::BlendState m_BloomBlend;           // 0x1208: blend mode 2, additive (composites the bloom into the frame)
     nn::gfx::BlendState m_MaskBlend;            // 0x1230: blend mode 5
     // The "bloom" settings the constant buffer is filled from.
     struct Settings {

@@ -243,6 +243,8 @@ namespace mobj {
 
 // The script type mobj::Handle: wld/fld/handles.h. Its constructors:
 inline MobjHandle::MobjHandle(Mobj* mobj) : Handle<Mobj>(mobj) {}
+inline MobjHandle::MobjHandle(Mobj* mobj, typename util::Handle<Mobj>::DeferredTag tag)
+    : Handle<Mobj>(mobj, tag) {}
 inline MobjHandle::MobjHandle(const MobjHandle& h) : Handle<Mobj>(h.get()) {}
 inline MobjHandle::MobjHandle(const chr::ChrHandle& h) : Handle<Mobj>(chr::DynamicCast<Mobj>(h.get())) {}
 

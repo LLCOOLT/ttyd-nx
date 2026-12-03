@@ -13,19 +13,23 @@ namespace wld {
 namespace btl {
 namespace mobj {
 
+__attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
+
 // Inlined into Manager::entry.
 inline Mobj::Mobj(Manager* manager) : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_StateManager(this) {
     m_Group = manager->m_Group;
     m_Manager = manager;
     m_ModelData = nullptr;
     m_NextState = MOBJ_STATE_MAIN;
-    m_RideRotate = math::Vec3::Zero();
-    m_RideOffset = math::Vec3::Zero();
+    m_RideRotate = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_RideOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     // TODO: the words at 0xfb0-0xfd8 and 0x1010-0x1018 are cleared too (not mapped).
 }
 
 // 0x710079daa4
-Manager::~Manager() {}
+Manager::~Manager() {
+    m_MobjAlloc.Finalize();
+}
 
 // 0x710079dc1c
 void Manager::update() {
@@ -51,8 +55,7 @@ void Manager::updateBefore() {
         chr.updateBefore();
     }
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
-        chr::Chr& chr = *it;
-        ++it;
+        chr::Chr& chr = *it++;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
             chr.attach();
         }
@@ -77,7 +80,7 @@ MobjHandle Manager::entry(const char* name, const char* modelId) {
     } else {
         char buf[16];
         sprintf(buf, "mobj%d", m_EntryCount++);
-        label = buf;
+        label = std::string(buf);
     }
     mobj->init(label.c_str(), modelId);
     return MobjHandle(mobj);

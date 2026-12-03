@@ -1,6 +1,8 @@
 // An NPC's Normal state (wld::fld::npc::state::Normal).
 
+#include "as/context.h"
 #include "snd/snd.h"
+#include "sys/system.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/state.h"
 #include "wld/fld/player/manager.h"
@@ -44,7 +46,10 @@ void Normal::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;
     }
-    player::Player* mario = player::GetMario();
+    if (fld::g_Manager->m_StateManager->m_Current->m_Id != STATE_FIELD_MAIN) {
+        return;
+    }
+    player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     u32 drawFlags = npc->m_DrawFlags;
     if ((npc->m_ReactionFlags & drawFlags) != 0) {
         bool react = npc->m_IsEnemy ? mario->isEnableEncount() : mario->canAct();
@@ -77,10 +82,37 @@ void Normal::postCollision(Npc* npc) {
         npc->changeState(NPC_STATE_RANGE_ACTION, false);
         return;
     }
-    // TODO: about 0.6 KB. On the ground and not locked, with the main action not paused or
-    // waiting, and (for an enemy) the field's encounter flags clear and a prowl route set
-    // (0x1110): an enemy that IsFindPlayer finds the player goes to FindPlayer (running
-    // ACTION_TYPE_FIND); otherwise the prowl/trace move of the main action is updated.
+    if (npc->m_FallSpeed != 0.0f || npc->m_StateLocked) {
+        return;
+    }
+    as::Context* ctx = npc->m_ActionScripts.m_Funcs[ACTION_TYPE_MAIN].m_Context.get();
+    if (ctx != nullptr && ctx->m_State == as::Context::STATE_RUNNING) {
+        if (ctx->m_PauseCount != 0 || (ctx->m_FrameRunCtrl & ctx->m_RunCtrl) != 0 ||
+            (ctx->m_HeldRunCtrl & ctx->m_RunCtrl) != 0 || (ctx->m_Flags & 0xf) != 0) {
+            return;
+        }
+    }
+    if (npc->m_IsEnemy && sys::GetActiveSystemFlags() != 0) {
+        return;
+    }
+    if (npc->m_Prowl == nullptr) {
+        return;
+    }
+    if (npc->m_ReturnEnabled &&
+        (npc->m_ForceReturn || (npc->m_IsEnemy && (mario->m_StatusFlags & 0x40) != 0))) {
+        npc->changeState(NPC_STATE_RETURN, false);
+        npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
+        return;
+    }
+    if (IsFindPlayer(npc, mario)) {
+        npc->m_ChaseWaitFrames = npc->m_ChaseWaitFrames > 0 ? npc->m_ChaseWaitFrames - 1 : 0;
+        if (npc->m_ChaseWaitFrames <= 0) {
+            npc->changeState(NPC_STATE_FIND_PLAYER, false);
+            npc->runAction(ACTION_TYPE_FIND, npc->m_ActionStopMode);
+        }
+    } else {
+        npc->m_ChaseWaitFrames = 0;
+    }
 }
 
 }  // namespace state

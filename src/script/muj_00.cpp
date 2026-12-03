@@ -15,6 +15,7 @@
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/nannpc.h"
 #include "math/bezier.h"
+#include "math/math.h"
 #include "math/matrix.h"
 #include <random>
 #include <string>
@@ -759,20 +760,73 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
                         math::Vec3* pos, f32* dir, f32* rate) {
     if (cell < 0 || u < 0.0f || v < 0.0f || h < 0.0f) {
         *rate = 0.0f;
-        if (cell >= 0) {
+        if (cell < 0) {
             *dir = -90.0f;
+            *pos = math::Vec3::Zero();
+            return 0;
         }
-        // TODO: the direction from the ship's event locator (cells[0]) to the other ship's
-        // (mode not 0) or along the ship (mode 0), by the atan table 0x7100d18094; mode 3 keeps
-        // the direction.
-        return -1;
+        if (g_ActionMode != 3) {
+            math::Vec3 delta;
+            if (g_ActionMode == 0) {
+                delta = math::Vec3((*cells)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 1.0f, 1.0f))._v) -
+                        math::Vec3((*cells)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+            } else {
+                delta = math::Vec3((*others)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v) -
+                        math::Vec3((*cells)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+            }
+            if (delta.get_x() == 0.0f && delta.get_z() == 0.0f) {
+                *dir = -90.0f;
+            } else {
+                *dir = math::Atan2Deg(delta.get_z(), delta.get_x());
+            }
+        }
+        *pos = math::Vec3((*cells)[0].mtx.Transform(math::Vec4(u, v, h, 1.0f))._v);
+        return -cell;
     }
-    // TODO: the position within cell `cell` of `cells` at (u, v) and height h, the direction to
-    // the other ship and the rate of the crowd's adjustment (g_AdjustRates), about 2 KB of main.
-    *pos = math::Vec3(u, h, v);
-    *dir = -90.0f;
-    *rate = 0.0f;
-    return cell;
+
+    const ShipGrid& grid = g_ShipGrids[(cell & 0x80) ? 3 : 2];
+    s32 c = (cell >> 1) & 0x3f;
+    s32 side = cell & 1;
+    s32 colsMinus1 = grid.columns - 1;
+    s32 stride = colsMinus1 * (grid.layers - 1);
+    s32 row = c / stride;
+    s32 rem = c % stride;
+    s32 layer = rem / colsMinus1;
+    s32 col = rem % colsMinus1;
+    s32 base = (row * grid.layers + layer) * grid.columns + col;
+    s32 idx0 = base + (side ? 2 : 1);
+    s32 idx1 = base + (side ? grid.columns + 2 : 2);
+    s32 idx2 = base + grid.columns + 1;
+
+    math::Vec3 p0((*cells)[idx0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+    math::Vec3 p1((*cells)[idx1].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+    math::Vec3 p2((*cells)[idx2].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+    math::Vec3 normal = (p1 - p0).Cross(p2 - p0);
+    normal.Normalize();
+
+    f32 xzSq = normal.get_x() * normal.get_x() + normal.get_z() * normal.get_z();
+    if (xzSq > 0.0f || normal.get_y() != 0.0f) {
+        *rate = math::Atan2Deg(normal.get_y(), std::sqrtf(xzSq)) - 90.0f;
+    } else {
+        *rate = -90.0f;
+    }
+    if (normal.get_x() == 0.0f && normal.get_z() == 0.0f) {
+        *dir = -90.0f;
+    } else {
+        *dir = math::Atan2Deg(normal.get_z(), normal.get_x());
+    }
+
+    math::Mtx44 combined;
+    combined._m.val[0] = (*cells)[idx0].mtx._m.val[0] * u + (*cells)[idx1].mtx._m.val[0] * v +
+                         (*cells)[idx2].mtx._m.val[0] * h;
+    combined._m.val[1] = (*cells)[idx0].mtx._m.val[1] * u + (*cells)[idx1].mtx._m.val[1] * v +
+                         (*cells)[idx2].mtx._m.val[1] * h;
+    combined._m.val[2] = (*cells)[idx0].mtx._m.val[2] * u + (*cells)[idx1].mtx._m.val[2] * v +
+                         (*cells)[idx2].mtx._m.val[2] * h;
+    combined._m.val[3] = (*cells)[idx0].mtx._m.val[3] * u + (*cells)[idx1].mtx._m.val[3] * v +
+                         (*cells)[idx2].mtx._m.val[3] * h;
+    *pos = math::Vec3(combined.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v) + normal * 0.8f;
+    return 3;
 }
 
 // The position at `t` (0 to 1) of the leap of `npc` (its TobiWork: from m_From to m_To, up to

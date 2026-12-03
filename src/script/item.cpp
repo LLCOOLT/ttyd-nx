@@ -151,11 +151,11 @@ static void SetVanishMsec(ItemHandle handle, f32 msec) {
 static void DisableVanish(ItemHandle handle) {
     Item* item = handle.operator->();
     item->m_VanishState = 0;
-    item->m_Vanish.active = false;
     item->m_Vanish.hideFrame = 0;
     item->m_Vanish.timer = {};
     item->m_Vanish.blink = {};
     item->m_Vanish.blinkTimer = {};
+    item->m_Vanish.active = false;
     as::Context::current()->done();
 }
 
@@ -268,7 +268,8 @@ static inline void InitSetupParam(wld::fld::item::SetupParam& param) {
 
 // The rest of an entry native: the first call enters the item made from `param` and keeps it in
 // the native's work; each call waits until the item is ready and its actions are over.
-static ItemHandle EnterItem(const wld::fld::item::SetupParam& param) {
+// FAKE: always_inline; main inlines EnterItem into each Entry* caller.
+static inline __attribute__((always_inline)) ItemHandle EnterItem(const wld::fld::item::SetupParam& param) {
     if (as::Context::current()->isFirstCall()) {
         ItemHandle entered = wld::fld::item::g_Manager->entry(&param);
         as::Context::current()->m_NativeWork.setPointer(entered.get());
@@ -392,8 +393,8 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
 // 0x7100603920
 static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id, const math::Vec3& pos,
                                    wld::fld::mobj::MobjHandle mobj) {
-    wld::fld::item::SetupParam param;
     if (as::Context::current()->isFirstCall()) {
+        wld::fld::item::SetupParam param;
         InitSetupParam(param);
         param.name = name.c_str();
         param.itemId = id.c_str();
@@ -402,15 +403,28 @@ static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id,
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
+        ItemHandle entered = wld::fld::item::g_Manager->entry(&param);
+        as::Context::current()->m_NativeWork.setPointer(entered.get());
     }
-    return EnterItem(param);
+    Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
+    if (item == nullptr) {
+        as::Context::current()->done();
+        return ItemHandle();
+    }
+    ItemHandle handle(item);
+    if (!handle->m_StateReady || handle->m_ActionScripts.isBusy()) {
+        as::Context::current()->wait();
+    } else {
+        as::Context::current()->done();
+    }
+    return ItemHandle(handle.get());
 }
 
 // 0x7100603e30
 static ItemHandle EntryDropRecycle(ItemHandle handle, const math::Vec3& pos) {
-    wld::fld::item::SetupParam param;
     if (as::Context::current()->isFirstCall()) {
         // A new item in place of `handle`'s, with its name, map object, placement and kind.
+        wld::fld::item::SetupParam param;
         InitSetupParam(param);
         param.name = handle->m_Name;
         param.itemId = handle->getId();
@@ -421,8 +435,21 @@ static ItemHandle EntryDropRecycle(ItemHandle handle, const math::Vec3& pos) {
         param.mobj = handle->m_Mobj;
         param.dispos = handle->m_Dispos;
         param.entryKind = handle->m_EntryKind;
+        ItemHandle entered = wld::fld::item::g_Manager->entry(&param);
+        as::Context::current()->m_NativeWork.setPointer(entered.get());
     }
-    return EnterItem(param);
+    Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
+    if (item == nullptr) {
+        as::Context::current()->done();
+        return ItemHandle();
+    }
+    ItemHandle entered(item);
+    if (!entered->m_StateReady || entered->m_ActionScripts.isBusy()) {
+        as::Context::current()->wait();
+    } else {
+        as::Context::current()->done();
+    }
+    return ItemHandle(entered.get());
 }
 
 // 0x7100604390
@@ -789,26 +816,25 @@ static void SetItemGetFlag(ItemHandle handle, bool set) {
 }
 // 0x7100607560
 static void ResetFlagAll(const as::string& map) {
-    // Every placed item loses its get flag: "GSWF_", the record's first string in capitals,
-    // "_$$ITEM_" and its second; `map` is not used.
+    // Every placed item loses its get flag: "GSWF_", the record's map name in capitals,
+    // "_$$ITEM_" and its item name; `map` is not used.
     const wld::res::ResElf* elf = wld::fld::g_Manager->m_ItemElf.get();
     if (elf != nullptr && elf->m_File != nullptr) {
-        const s32* num = static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposItem_num"));
-        if (num != nullptr && *num > 0) {
-            s32 count = *num;
-            for (s32 i = 0; i < count; i++) {
+        const fs::ElfFile* file = elf->m_File;
+        const s32* num = static_cast<const s32*>(file->getSymbol("wld::fld::data::disposItem_num"));
+        s32 count = num != nullptr ? *num : 0;
+        for (s32 i = 0; i < count; i++) {
                 // FIXME: s_disposItem's entries are 0x98 bytes; DisposData maps only their start.
-                const u8* table = static_cast<const u8*>(elf->getSymbol("wld::fld::data::s_disposItem"));
+                const u8* table = static_cast<const u8*>(file->getSymbol("wld::fld::data::s_disposItem"));
                 const wld::fld::item::DisposData* dispos =
-                    table != nullptr ? reinterpret_cast<const wld::fld::item::DisposData*>(table + i * 0x98) : nullptr;
+                    table != nullptr ? reinterpret_cast<const wld::fld::item::DisposData*>(table + static_cast<s64>(i) * 0x98) : nullptr;
+                auto makeFlag = [](const std::string& map, const std::string& name) {
+                    std::string upper(map);
+                    std::transform(map.begin(), map.end(), upper.begin(), ::toupper);
+                    return "GSWF_" + upper + "_$$ITEM_" + name;
+                };
                 pouch::Switch* sw = pouch::g_Switch;
-                std::string first(dispos->name);
-                std::string second(dispos->map);
-                std::string upper(first);
-                std::transform(first.begin(), first.end(), upper.begin(), ::toupper);
-                std::string flag = "GSWF_" + upper + "_$$ITEM_" + second;
-                sw->setGswf(flag.c_str(), false);
-            }
+                sw->setGswf(makeFlag(dispos->map, dispos->name).c_str(), false);
         }
     }
     as::Context::current()->done();

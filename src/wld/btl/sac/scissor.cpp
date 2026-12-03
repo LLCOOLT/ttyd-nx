@@ -333,9 +333,10 @@ s32 ScissorTimerMain() {
     ac->m_ScissorFrame += 2;
     switch (ac->m_ScissorTimerStep) {
     case SAC_SCISSOR_TIMER_START:
+        ac->m_ScissorTimerPos.set_x(320.0f);
+        ac->m_ScissorTimerPos.set_y(185.0f);
         ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_SLIDE_IN;
         ac->m_ScissorTimerFrame = 0.0f;
-        ac->m_ScissorTimerPos = math::Vec4(320.0f, 120.0f, 0.0f, 0.0f);
         // fall through
     case SAC_SCISSOR_TIMER_SLIDE_IN:
         ac->m_ScissorTimerPos.set_x(IntplValue(320.0f, 120.0f, 4, static_cast<s32>(ac->m_ScissorTimerFrame), 15, false));
@@ -364,11 +365,11 @@ s32 ScissorTimerMain() {
             ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_END;
         }
         ac->m_ScissorTimer -= pouch::g_PouchData->fieldTimeStep;
-        if (ac->m_ScissorTimer >= 0.0f) {
+        if (ac->m_ScissorTimer < 0.0f) {
+            ac->m_ScissorTimer = 0.0f;
             return 0;
         }
-        ac->m_ScissorTimer = 0.0f;
-        return 0;
+        break;
     case SAC_SCISSOR_TIMER_END:
         ac->m_ScissorTimer -= pouch::g_PouchData->fieldTimeStep;
         if (ac->m_ScissorTimer < 0.0f) {
@@ -533,72 +534,80 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
     f32 dx1 = x2 - x1;
     f32 dy1 = y2 - y1;
     f32 dx2 = x4 - x3;
-    f32 maxx = x1;
-    f32 minx = x2;
+    f32 maxx, minx;
     if (x1 <= x2) {
-        maxx = x2;
         minx = x1;
+        maxx = x2;
+    } else {
+        minx = x2;
+        maxx = x1;
     }
-    f32 maxy = y1;
-    f32 miny = y2;
+    f32 maxy, miny;
     if (y1 <= y2) {
-        maxy = y2;
         miny = y1;
+        maxy = y2;
+    } else {
+        miny = y2;
+        maxy = y1;
     }
-    f32 maxx2 = x3;
-    f32 minx2 = x4;
+    f32 maxx2, minx2;
     if (x3 <= x4) {
-        maxx2 = x4;
         minx2 = x3;
+        maxx2 = x4;
+    } else {
+        minx2 = x4;
+        maxx2 = x3;
     }
     f32 dy2 = y4 - y3;
-    f32 maxy2 = y3;
-    f32 miny2 = y4;
+    f32 maxy2, miny2;
     if (y3 <= y4) {
-        maxy2 = y4;
         miny2 = y3;
+        maxy2 = y4;
+    } else {
+        miny2 = y4;
+        maxy2 = y3;
     }
     // Per segment: 0 sloped, 1 vertical, 2 horizontal.
-    s32 kind1 = dy1 != 0.0f ? dx1 == 0.0f : 2;
-    s32 kind2 = dy2 != 0.0f ? dx2 == 0.0f : 2;
+    s32 kind1 = dy1 == 0.0f ? 2 : (dx1 == 0.0f ? 1 : 0);
+    s32 kind2 = dy2 == 0.0f ? 2 : (dx2 == 0.0f ? 1 : 0);
 
     if (kind1 == 0 && kind2 == 0) {
-        if (fabsf(dx1) <= fabsf(dy1)) {
-            f32 a1 = dx1 / dy1;
-            if (fabsf(dx2) <= fabsf(dy2)) {
-                f32 a2 = dx2 / dy2;
-                f32 d = a1 - a2;
-                if (d == 0.0f) {
-                    d = 1e-6f;
-                }
-                *oy = ((x3 - x1) + (a1 * y1 - a2 * y3)) / d;
-            } else {
-                f32 a2 = dy2 / dx2;
-                f32 d = 1.0f - a1 * a2;
-                if (a1 * a2 == 1.0f) {
-                    d = 1e-6f;
-                }
-                *oy = (((x1 - a1 * y1) - x3) * a2 + y3) / d;
-            }
-            *ox = a1 * (*oy - y1) + x1;
-        } else {
+        if (fabsf(dx1) > fabsf(dy1)) {
             f32 a1 = dy1 / dx1;
-            if (fabsf(dx2) <= fabsf(dy2)) {
-                f32 a2 = dx2 / dy2;
-                f32 d = 1.0f - a1 * a2;
-                if (a1 * a2 == 1.0f) {
-                    d = 1e-6f;
-                }
-                *ox = (((y1 - a1 * x1) - y3) * a2 + x3) / d;
-            } else {
+            if (fabsf(dx2) > fabsf(dy2)) {
                 f32 a2 = dy2 / dx2;
                 f32 d = a1 - a2;
                 if (d == 0.0f) {
                     d = 1e-6f;
                 }
                 *ox = ((y3 - y1) + (a1 * x1 - a2 * x3)) / d;
+            } else {
+                f32 a2 = dx2 / dy2;
+                f32 d = 1.0f - a1 * a2;
+                if (a1 * a2 == 1.0f) {
+                    d = 1e-6f;
+                }
+                *ox = (((y1 - a1 * x1) - y3) * a2 + x3) / d;
             }
             *oy = a1 * (*ox - x1) + y1;
+        } else {
+            f32 a1 = dx1 / dy1;
+            if (fabsf(dx2) > fabsf(dy2)) {
+                f32 a2 = dy2 / dx2;
+                f32 d = 1.0f - a1 * a2;
+                if (a1 * a2 == 1.0f) {
+                    d = 1e-6f;
+                }
+                *oy = (((x1 - a1 * y1) - x3) * a2 + y3) / d;
+            } else {
+                f32 a2 = dx2 / dy2;
+                f32 d = a1 - a2;
+                if (d == 0.0f) {
+                    d = 1e-6f;
+                }
+                *oy = ((x3 - x1) + (a1 * y1 - a2 * y3)) / d;
+            }
+            *ox = a1 * (*oy - y1) + x1;
         }
         return *ox >= minx && *ox <= maxx && *oy >= miny && *oy <= maxy && *ox >= minx2 && *ox <= maxx2 &&
                *oy >= miny2 && *oy <= maxy2;

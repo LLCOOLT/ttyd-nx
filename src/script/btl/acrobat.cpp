@@ -18,6 +18,7 @@
 #include "script/game.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "snd/voice.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/acrobat/constants.h"
 #include "wld/btl/audience/constants.h"
@@ -728,11 +729,12 @@ bool BattleBreakSlot_CheckReaction() {
         work.m_Phase = 3;
         for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
             work.m_Reels[i].m_State = 4;
+            work.m_Reels[i].m_Count = 0.0f;
         }
     }
     // The fever loop quiets down after two seconds.
     if (sound->m_FeverVoice.isValid() && sound->m_FeverFullVolume) {
-        if (snd::se::GetPlayTime(sound->m_FeverVoice) >= 2000.0f) {
+        if (sound->m_FeverVoice.Get<snd::Voice>()->GetPlayTime(false) >= 2000.0f) {
             snd::slot::SetVolume("SE_Voice_Audience_Fever", 0.3f, 2000.0f);
             sound->m_FeverFullVolume = false;
         }
@@ -740,12 +742,13 @@ bool BattleBreakSlot_CheckReaction() {
     if (static_cast<u32>(work.m_Phase - 2) < 8 || unit::IsRunningEvent(work.m_MsgEvent)) {
         return true;
     }
-    BattleWork* battle = g_BattleWork;
-    ResetCamera(battle->m_Camera);
-    AudienceWork* audience = battle->m_Audience;
+    ResetCamera(g_BattleWork->m_Camera);
+    AudienceWork* audience = g_BattleWork->m_Audience;
     if (!(audience->m_BaseFlags & 0xc0000)) {
         // Seat or send away members towards the target count, the ones leaving not counted (as
         // AudienceWork's own).
+        s32 target = std::max(static_cast<s32>(audience->m_TargetNum + audience->m_TargetExtraNum), 0);
+        s32 max = std::min(target, audience->m_Max);
         s32 num = 0;
         for (s32 no = 0; no < AUDIENCE_MAX; no++) {
             const AudienceMember* member = &audience->m_Members[no];
@@ -755,8 +758,7 @@ bool BattleBreakSlot_CheckReaction() {
                 num++;
             }
         }
-        s32 target = std::max(static_cast<s32>(audience->m_TargetNum + audience->m_TargetExtraNum), 0);
-        audience->addNum(std::min(target, audience->m_Max) - num);
+        audience->addNum(max - num);
     }
     work.m_MsgEvent = as::ContextHandle();
     return false;
@@ -766,30 +768,31 @@ bool BattleBreakSlot_CheckReaction() {
 void BattleBreakSlot_DecBreakTurn() {
     BreakSlotWork& work = g_BreakSlotWork;
     AudienceWork* audience = g_BattleWork->m_Audience;
-    s32 turn = work.m_BreakTurn--;
-    if (turn > 0) {
-        return;
+    if (work.m_BreakTurn-- <= 0) {
+        work.m_BreakTurn = 0;
+        // The boost is over: the fever loop stops.
+        AudienceSound* sound = audience->m_Sound;
+        snd::se::Stop(sound->m_FeverVoice, snd::Fade(500.0f));
+        sound->m_FeverVoice.Invalidate();
+        snd::slot::SetVolume("SE_Voice_Audience_Fever", 1.0f, 500.0f);
+        audience->soundNoize();
     }
-    work.m_BreakTurn = 0;
-    // The boost is over: the fever loop stops.
-    AudienceSound* sound = audience->m_Sound;
-    snd::se::Stop(sound->m_FeverVoice, snd::Fade(500.0f));
-    sound->m_FeverVoice.Invalidate();
-    snd::slot::SetVolume("SE_Voice_Audience_Fever", 1.0f, 500.0f);
-    audience->soundNoize();
 }
 
 namespace ui {
 
 // 0x7100795600
 UIBreakSlot::UIBreakSlot(Manager* manager)
-    : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr), m_MiniSlot(nullptr), m_Key(nullptr), m_KeyBase(nullptr),
-      m_SetupDone(false), m_State(0) {
+    : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr), m_MiniSlot(nullptr) {
     for (s32 i = 0; i < PART_NUM; i++) {
         m_Parts[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
         m_Parts[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
         m_Parts[i].m_Layer = nullptr;
     }
+    m_Key = nullptr;
+    m_KeyBase = nullptr;
+    m_SetupDone = false;
+    m_State = 0;
 }
 
 // 0x71007956f8
@@ -831,9 +834,7 @@ void UIBreakSlot::entry() {
 
 // 0x7100797234
 void UIBreakSlot::release() {
-    if (isEntried()) {
-        UIBase::release();
-    }
+    UIBase::release();
     for (s32 i = 0; i < PART_NUM; i++) {
         m_Parts[i].m_Layer = nullptr;
     }

@@ -26,6 +26,8 @@ extern fs::BntxFile* g_Icon3dFile;
 namespace ui {
 namespace hud {
 
+class Selector;
+
 // Flashes parts of the status bar (0x710096c3a0) or its coin / star point counter (0x710096c510,
 // 0x710096c5c0).
 void StatusFlash(bool mario, bool party, bool fp, bool sp);
@@ -184,21 +186,24 @@ const s32 WIN_SOUND_PLAY_REPEAT = 3;
 // The state of the HUD's window (status bar) opening (0x710255ad60; winOpen, winMarioMain).
 struct WinWork {
     u16 flags;  // WIN_OPEN_DISABLED, WIN_HIDDEN, WIN_LECTURE_KEY_OFF
-    u8 pad_2[0x8 - 0x2];
+    u16 pad_2;
+    u32 hold;     // 0x4
     // The buttons pressed this frame and repeating (the party menu's main reads them; the bits
     // of 0x18 are the stick's).
-    u32 trigger;  // 0x8
-    u8 pad_c[0x14 - 0xc];
-    u32 repeat;       // 0x14
-    u32 stickRepeat;  // 0x18
+    u32 trigger;        // 0x8
+    u32 triggerRepeat;  // 0xc
+    u32 stickHold;      // 0x10
+    u32 repeat;         // 0x14
+    u32 stickRepeat;    // 0x18
 
     s32 lectureStep;  // 0x1c: how far the lecture shown by gor_02's script has come
-    u8 pad_20[0x24 - 0x20];
+    s32 openPage;     // 0x20
     bool openRequested;
     u8 pad_25[0x28 - 0x25];
     s32 openTimer;
     s32 state;     // 0x2c: WIN_STATE_*; a menu's is WIN_STATE_MENU + its WinMenu
-    u8 pad_30[0x44 - 0x30];
+    s32 lockCount;  // 0x30
+    u8 pad_34[0x44 - 0x34];
     s32 tab;       // 0x44: the open tab
     s32 tabCount;  // 0x48
     u8 pad_4c[0x50 - 0x4c];
@@ -263,8 +268,9 @@ struct WinWork {
     u8 pad_318[0x328 - 0x318];
     std::string mailOpenId;  // 0x328: the mail being opened (pouch::PouchData::openMail)
     snd::Handle mailVoice;   // 0x340: the sound of the open mail
-    s32 useItem;  // 0x350: the item the item-use window uses (UseItem::m_Item)
-    u8 pad_354[0x360 - 0x354];
+    s32 useItem;      // 0x350: the item the item-use window uses (UseItem::m_Item)
+    s32 useItemSlot;  // 0x354
+    u8 pad_358[0x360 - 0x358];
     s16 keyIds[0x80];    // 0x360: the important things, by index in the item table
     s16 keyCount;        // 0x460
     bool itemWindowOpen;  // 0x462: the item window shows something (winItemWindowClose)
@@ -282,8 +288,10 @@ struct WinWork {
     s32 logCursor;  // 0xdf8: the log's chosen button, two to a row
     s32 logTextCount;  // 0xdfc: the log's buttons made (winLogListMake)
     WinLogText logTexts[8];  // 0xe00
-    u8 pad_f40[0xf50 - 0xf40];
-    std::vector<s32> logEntries;  // 0xf50
+    u64 logSubState;         // 0xf40
+    bool logMapOpen;         // 0xf48
+    u8 pad_f49[0xf50 - 0xf49];
+    std::vector<wld::fld::data::UIMapData> logEntries;  // 0xf50
     u8 pad_f68[0xf70 - 0xf68];
     // The log's map page: the map's scroll (0xf70; winLogMapScrollSet keeps it inside the map),
     // where the zoom moves from and to (0xf80, 0xf90), and the zoom: on, moving, and its time from
@@ -295,11 +303,11 @@ struct WinWork {
     bool logMapZooming;    // 0xfa1
     u8 pad_fa2[0xfa4 - 0xfa2];
     f32 logMapZoomTime;    // 0xfa4
-    u8 pad_fa8[0xfac - 0xfa8];
+    s32 logMapCursor;      // 0xfa8
     s32 stoneCount;        // 0xfac: the crystal stars found (the log's star stone page)
     s32 stoneCursor;       // 0xfb0: the crystal star at the front
     f32 stoneAngle;        // 0xfb4: the stars' turn (degrees), easing to stoneCursor * 360 / 7
-    u8 pad_fb8[0xfbc - 0xfb8];
+    f32 stonePhase;        // 0xfb8: sparkle phase (0..1)
     f32 stoneScales[7];    // 0xfbc: by crystal star; 1 once the page opens
     // The crystal star page's sounds: its choice sound ("SE_SYS_Menu_StarStone_Decide"), then
     // each star's turning sound.
@@ -373,7 +381,7 @@ struct WinWork {
     s32 settingCursor;  // 0x17ec: the settings menu's button (WIN_SETTING_*)
     s32 settingState;   // 0x17f0: the button's window open, WIN_SETTING_* + 1; 0 for none
     s32 settingAnswer;  // 0x17f4: the title-back question's answer (cleared as it opens)
-    u8 pad_17f8[0x1800 - 0x17f8];
+    Selector* settingSelector;  // 0x17f8
     msg::Handle<msg::Message> message;  // 0x1800
     // The vibration and brightness as their windows opened: the settings are saved when they
     // change (0x1820, 0x1824).

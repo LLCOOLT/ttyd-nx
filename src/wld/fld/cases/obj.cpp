@@ -2,12 +2,19 @@
 
 #include "wld/fld/cases/obj.h"
 
+#include <cstdio>
+#include <functional>
 #include <new>
 
+#include "angelscript.h"
 #include "as/context.h"
 #include "as/manager.h"
 #include "as/string.h"
 #include "as/variable.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/mobj/mobj.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/player.h"
 
 namespace wld {
@@ -46,7 +53,8 @@ inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
 }  // namespace
 
 // 0x710056d628
-bool Obj::checkPlayer(player::Player* player) {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from cases::Manager::checkPlayer.
+__attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
     if ((m_Flags & FLAG_NOT_PLAYER) != 0) {
         return false;
     }
@@ -74,12 +82,78 @@ bool Obj::checkChr(chr::Chr* chr) {
 // has one, else a global function of the same declarations.
 // 0x710056d8f4
 void Obj::run() {
-    // TODO: the 3.2 KB body. Known from the draft: the declaration is picked by the type of m_Arg2
-    // (CScriptAny::GetTypeId); with m_Arg the method is looked up on its value object
-    // (as::Manager::findMethod) and the context made by createNamedMethodContext, else the
-    // function (findFunction) by createNamedContext; the new context goes to m_Running, its
-    // argument is set, m_Check->run(this, the met character) gives it the case's name and
-    // locator, and m_Callback(this) is called.
+    if ((m_Flags & FLAG_HIT) == 0) {
+        return;
+    }
+    if ((m_Flags & 0x10) != 0) {
+        m_Flags &= ~FLAG_ENABLED;
+        m_Check->onCancel(this);
+    }
+    u32 priority = (m_Flags & 0x40) != 0 ? 2 : 0x10;
+    auto formatStr = [](const char* fmt, const char* a, const char* b = nullptr) -> as::string {
+        char buf[0x100];
+        if (b != nullptr) {
+            std::sprintf(buf, fmt, a, b);
+        } else {
+            std::sprintf(buf, fmt, a);
+        }
+        return as::string(buf);
+    };
+    if (m_Arg != nullptr) {
+        s32 typeId = m_Arg->GetTypeId();
+        asITypeInfo* typeInfo = as::g_Engine->GetTypeInfoById(typeId);
+        const char* ns = typeInfo->GetNamespace();
+        const char* typeName = typeInfo->GetName();
+        const char* declFmt = m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)";
+        if (as::g_Manager->findMethod(m_Script.get(), ns, typeName, formatStr(declFmt, m_Func).c_str()) != nullptr) {
+            m_Running = as::g_Manager->createNamedMethodContext(
+                formatStr("%s_%s", m_Name, "cases").c_str(), m_Script, m_Arg->GetValueObject(),
+                typeInfo->GetNamespace(), typeInfo->GetName(),
+                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                m_Count, priority, 2);
+        } else {
+            m_Running = as::g_Manager->createNamedMethodContext(
+                formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(), m_Arg->GetValueObject(),
+                typeInfo->GetNamespace(), typeInfo->GetName(),
+                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                m_Count, priority, 2);
+        }
+    } else {
+        const char* declFmt = m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)";
+        if (as::g_Manager->findFunction(m_Script.get(), formatStr(declFmt, m_Func).c_str(), nullptr, false) !=
+            nullptr) {
+            m_Running = as::g_Manager->createNamedContext(
+                formatStr("%s_%s", m_Name, "cases").c_str(), m_Script,
+                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                m_Count, priority, 2);
+        } else {
+            m_Running = as::g_Manager->createNamedContext(
+                formatStr("%s_%s", m_Name, "cases").c_str(), as::ScriptHandle(),
+                formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
+                m_Count, priority, 2);
+        }
+    }
+    if (m_Arg2 != nullptr && m_Running.get() != nullptr) {
+        m_Running.get()->m_ScriptContext->SetArgObject(0, m_Arg2);
+    }
+    m_Check->run(this, nullptr);
+    m_Callback(this);
+    if (m_Running.get() != nullptr) {
+        if ((m_Flags & FLAG_NOT_PLAYER) == 0) {
+            m_Running.get()->m_Player = m_Player;
+        } else {
+            m_Running.get()->m_Player = player::PlayerHandle(chr::DynamicCast<player::Player>(m_Chr.get()));
+        }
+        m_Running.get()->m_Npc = npc::NpcHandle(chr::DynamicCast<npc::Npc>(m_Chr.get()));
+        m_Running.get()->m_Party = party::PartyHandle(chr::DynamicCast<party::Party>(m_Chr.get()));
+        m_Running.get()->m_Mobj = mobj::MobjHandle(chr::DynamicCast<mobj::Mobj>(m_Chr.get()));
+        m_Running.get()->m_Item = item::ItemHandle(chr::DynamicCast<item::Item>(m_Chr.get()));
+        if (m_Running.get()->m_State == as::Context::STATE_RUNNING) {
+            as::g_Manager->executeContext(m_Running.get(), false, std::function<void(as::Context*)>(), false);
+        }
+        as::g_Manager->executeInherited();
+    }
+    m_Flags &= ~FLAG_HIT;
 }
 
 namespace {

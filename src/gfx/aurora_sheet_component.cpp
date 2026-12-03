@@ -43,6 +43,6 @@ void AuroraSheetComponent::calc() {
     }
 }
 
-void AuroraSheetComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {}
+void AuroraSheetComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 
 }  // namespace gfx

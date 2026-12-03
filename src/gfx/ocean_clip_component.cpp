@@ -37,7 +37,8 @@ void MemoryPoolSet::addPool(size_t size) {
 }
 
 // 0x71003afad0
-MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from UniformBuffer::initialize and DefaultObj::C2.
+__attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
     Allocation result;
     result.m_IsValid = false;
     result.m_Pool = nullptr;

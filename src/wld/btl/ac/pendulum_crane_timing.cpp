@@ -1,15 +1,20 @@
 // The pendulum (the shell shield's swing) action command (unit ui/hud, entry 7 of the action command table at
 // 0x7100ecefe0).
 
+#include <cmath>
 #include <random>
 
+#include "math/math.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "snd/snd.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui_pendulum_crane_timing.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/system.h"
 
 namespace wld {
 namespace btl {
@@ -25,27 +30,235 @@ UIPendulumCraneTiming* Manager::getUI<UIPendulumCraneTiming>() {
 
 namespace ac {
 
+namespace {
+
+struct PendulumThreshold {
+    u16 threshold;
+    u16 level;
+};
+
+const PendulumThreshold s_PendulumThresholds[7] = {
+    {2018, 2}, {3509, 4}, {4509, 6}, {5491, 8}, {6491, 6}, {7982, 4}, {10000, 2},
+};
+
+inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+
+inline f32 WrapDeg(f32 angle) {
+    f32 r = std::fmod(angle, 360.0f);
+    if (std::isnan(r)) {
+        r = 0.0f;
+    }
+    if (r < 0.0f) {
+        r += 360.0f;
+        if (r >= 360.0f) {
+            r = 0.0f;
+        }
+    }
+    return r;
+}
+
+inline f32 GetPendulumPct(f32 angle) {
+    if (std::fabs(angle) >= 180.0f) {
+        if (angle < 0.0f) {
+            angle += 360.0f;
+        } else {
+            angle -= 360.0f;
+        }
+    }
+    f32 pct = (angle + 45.0f) * 100.0f / 90.0f;
+    if (pct < 0.0f) {
+        pct = 0.0f;
+    }
+    if (pct > 100.0f) {
+        pct = 100.0f;
+    }
+    return pct;
+}
+
+}  // namespace
+
 // Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself,
 // 1 otherwise.
 // 0x7100472860
 s32 PendulumCraneTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(ac->m_Params[1]);
+    (void)unit->getParts(ac->m_Params[2]);
     switch (ac->m_Timer) {
-    case 1000:
-        if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-            if (ac->m_Flags & AC_FLAG_DELAY) {
-                ac->m_Delay -= pouch::g_PouchData->fieldTimeStep;
-                if (ac->m_Delay >= 0.0f) {
-                    return 1;
+    case 0:
+        g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>()->start();
+        ac->m_PendulumPhaseOffset = 0;
+        ac->m_OutputParams[0] = 0;
+        ac->m_PendulumElapsed = ac->m_Params[4];
+        ac->m_PendulumSpeed = 3.0f;
+        ac->m_PendulumSide = -1;
+        ac->m_PendulumKey = BTLPAD_A;
+        (void)g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
+        ac->m_OutputParams[1] = 8;
+        (void)g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
+        ac->m_OutputParams[2] = 2;
+        ac->m_PendulumFrame = 50.0f;
+        ac->m_Timer = 99;
+        ac->m_Result = 1;
+        ac->m_PendulumSound.clear();
+        ac->m_ResultAC = 0;
+        return 1;
+    case 100: {
+        f32 param3 = static_cast<f32>(ac->m_Params[3]);
+        unit->m_RotateOffset.set_x(0.0f);
+        if (param3 != unit::POSITION_KEEP) {
+            unit->m_RotateOffset.set_y(param3);
+        }
+        unit->m_RotateOffset.set_z(0.0f);
+        unit::BTLUNIT* targetUnit = g_BattleWork->getUnit(ac->m_Params[1]);
+        (void)targetUnit->getParts(ac->m_Params[2]);
+        ac->m_PendulumTime = 0.0f;
+        ac->m_PendulumScale = 0.5f;
+        ac->m_PendulumSwing = 1;
+        ac->m_PendulumOrigin.set_x(targetUnit->m_Position.get_x());
+        ac->m_PendulumOrigin.set_y(targetUnit->m_Position.get_y());
+        ac->m_PendulumOrigin.set_z(targetUnit->m_Position.get_z());
+        ac->m_PendulumOrigin.set_w(0.0f);
+        ac->m_PendulumTarget = ac->m_PendulumOrigin;
+        targetUnit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
+        ac->m_Timer = 1000;
+    }
+        // fallthrough
+    case 1000: {
+        f32 prevFrame = ac->m_PendulumFrame;
+        ac->m_PendulumTime += FrameStep();
+
+        {
+            s32 period = ac->m_Params[4] * 2;
+            s32 mod = (ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) % period;
+            ac->m_PendulumPhase = static_cast<f32>(mod) * 360.0f / static_cast<f32>(period);
+        }
+        f32 prevAngle = WrapDeg(math::SinDeg(ac->m_PendulumPhase) * 45.0f);
+        ac->m_PendulumAngle = prevAngle;
+        f32 dir = (ac->m_PendulumPhase < 270.0f && ac->m_PendulumPhase >= 90.0f) ? -1.0f : 1.0f;
+
+        if (ac->m_Flag & 1) {
+            u32 trigR = g_BtlPads[0].m_Data[0].triggerRight;
+            if (trigR >= 11) {
+                if (static_cast<u32>(g_BtlPads[0].m_Data[0].triggerLeft) <= 9 &&
+                    ac->m_PendulumPhase >= 90.0f && ac->m_PendulumPhase < 270.0f) {
+                    f32 t = static_cast<f32>(trigR) * (1.0f / 128.0f);
+                    if (t > 1.0f) {
+                        t = 1.0f;
+                    }
+                    f32 delta = t * (FrameStep() * ac->m_PendulumSpeed * -0.95f);
+                    ac->m_PendulumPhaseOffset += static_cast<s32>(delta);
+                }
+            } else if (trigR != 10 && dir > 0.0f) {
+                u32 trigL = g_BtlPads[0].m_Data[0].triggerLeft;
+                if (trigL >= 11) {
+                    f32 t = static_cast<f32>(trigL) * (1.0f / 128.0f);
+                    if (t > 1.0f) {
+                        t = 1.0f;
+                    }
+                    f32 delta = t * (FrameStep() * ac->m_PendulumSpeed * -0.95f);
+                    ac->m_PendulumPhaseOffset += static_cast<s32>(delta);
                 }
             }
-            // TODO: the random result (as in KeepLeftMain).
-            return 0;
         }
-        // TODO: the input steps;.
+
+        ac->m_PendulumElapsed += static_cast<s32>(ac->m_PendulumSpeed * FrameStep());
+        {
+            s32 period = ac->m_Params[4] * 2;
+            s32 mod = (ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) % period;
+            ac->m_PendulumPhase = static_cast<f32>(mod) * 360.0f / static_cast<f32>(period);
+        }
+        f32 angle = WrapDeg(math::SinDeg(ac->m_PendulumPhase) * 45.0f);
+        ac->m_PendulumAngle = angle;
+
+        unit->m_Rotate.set_x(0.0f);
+        unit->m_Rotate.set_y(0.0f);
+        f32 rotZ = WrapDeg(angle);
+        if (rotZ >= 360.0f) {
+            rotZ = 0.0f;
+        }
+        unit->m_Rotate.set_z(rotZ);
+
+        f32 dir2 = (ac->m_PendulumPhase < 270.0f && ac->m_PendulumPhase >= 90.0f) ? -1.0f : 1.0f;
+        if (prevAngle <= 0.0f && angle > 0.0f) {
+            unit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
+        } else if (prevAngle >= 0.0f && angle < 0.0f) {
+            unit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
+        }
+        if (dir != dir2) {
+            ac->m_PendulumSwing = 0;
+        }
+
+        f32 pct = GetPendulumPct(ac->m_PendulumAngle);
+        (void)g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
+        u16 val;
+#pragma clang loop unroll(disable)
+        for (const PendulumThreshold* p = s_PendulumThresholds;; p++) {
+            if (static_cast<f32>(p->threshold) / 100.0f >= pct) {
+                val = p->level;
+                break;
+            }
+        }
+        ac->m_OutputParams[1] = val;
+        ac->m_PendulumFrame = pct;
+
+        s32 pctInt = static_cast<s32>(GetPendulumPct(ac->m_PendulumAngle));
+        s32 side = -1;
+        if (pctInt < 6) {
+            side = 0;
+        } else if (pctInt >= 95) {
+            side = 1;
+        }
+        if (side >= 0 && side != ac->m_PendulumSide) {
+            ac->m_PendulumSide = side;
+        }
+
+        if (g_BtlPads[0].m_Trigger[0] & ac->m_PendulumKey) {
+            ac->m_OutputParams[0] = 1;
+            if (val < 4) {
+                ac->m_Result = AC_RESULT_MISS;
+                ac->m_ResultAC = pct < 50.0f ? (prevFrame >= pct ? 2 : 1) : (prevFrame < pct ? 2 : 1);
+                ac->m_ResultCountAC++;
+            } else {
+                ac->m_Result = AC_RESULT_SUCCESS;
+                ac->m_ResultAC = val > 7 ? 5 : 3;
+            }
+            ac->m_Timer = 1002;
+        } else if (static_cast<s32>(ac->m_PendulumTime) > ac->m_Params[5]) {
+            ac->m_Result = AC_RESULT_MISS;
+            ac->m_ResultAC = 2;
+            ac->m_Timer = 1002;
+        }
         return 1;
+    }
+    case 1002:
+        ac->m_DispFlags |= 1;
+        ac->m_PendulumEndWait = 30.0f;
+        if (ac->m_PendulumSound.isValid()) {
+            snd::se::Stop(ac->m_PendulumSound, snd::Fade(0.0f));
+        }
+        ac->m_PendulumSound.clear();
+        ac->m_Timer = 1003;
+        // fallthrough
+    case 1003:
+        ac->m_PendulumEndWait -= FrameStep();
+        if (ac->m_PendulumEndWait > 0.0f) {
+            return 1;
+        }
+        {
+            ui::UIPendulumCraneTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
+            disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
+            disp->m_State = ui::PENDULUM_CRANE_TIMING_STATE_END;
+            ac->m_Timer = 1004;
+        }
+        return 1;
+    case 1004:
+        ac->m_MainFunc = nullptr;
+        ac->m_ResultFunc = nullptr;
+        ac->m_DispFunc = nullptr;
+        ac->m_StopFunc = nullptr;
+        return 0;
     default:
-        // TODO: the setup (step 0), the start (100) and the closing steps (1001 and up).
         return 1;
     }
 }

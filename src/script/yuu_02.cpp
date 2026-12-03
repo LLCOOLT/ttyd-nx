@@ -37,10 +37,8 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
         }
         f32 next = step;
         if (length * length != 0.0f) {
-            // FIXME: the direction is the constant at 0x7100c370f0.
-            const math::Vec3 down(0.0f, -1.0f, 0.0f);
             math::Vec3 start(pos.get_x(), y, pos.get_z());
-            CollisionSegment segment(start, start + down * step);
+            CollisionSegment segment(start, start + math::Vec3(0.0f, -1.0f, 0.0f) * step);
             CollisionResult result;
             hit = g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR);
             if (hit) {

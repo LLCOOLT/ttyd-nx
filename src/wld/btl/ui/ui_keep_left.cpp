@@ -142,15 +142,14 @@ void UIKeepLeft::drawAC() {
                 }
                 m_Points[i].m_Layer->show();
             }
-            if (lights <= count || lights - 1 > count) {
-                m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
-            } else if (static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f) {
-                m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
-            } else {
+            if (lights > count && lights - 1 <= count &&
+                static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime >= 0.0f) {
                 if (std::strcmp(m_Star->getAnimeName(0), "AC_Parts_Redstar_On") != 0) {
                     snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 m_Star->changeAnime("AC_Parts_Redstar_On", 0, 0, 0.0f);
+            } else {
+                m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
             }
             m_Star->show();
 

@@ -20,14 +20,14 @@ using wld::chr::ChrHandle;
 #define HIDDEN __attribute__((visibility("hidden")))
 
 // The origin the locator positions start from when a bone is missing.
-static const math::Vec3& ZeroPos() {
+static inline const math::Vec3& ZeroPos() {
     static const math::Vec3 s_Zero = math::Vec3Static::Zero();
     return s_Zero;
 }
 
 // The world position of the bone `name` of the model `chr` shows, in `pos`; false when the
 // skeleton has no such bone.
-static bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
+static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
     gfx::lct::Manager* locators = chr->m_ModelLoads.m_Model->getObj()->m_Locators;
     s32 boneIndex = locators->findBoneIndex(name);
     if (boneIndex < 0 || boneIndex >= locators->m_Skeleton->GetBoneCount()) {
@@ -43,7 +43,7 @@ static bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
 
 // Places `chr` so that its locator `my_lct` sits on `target`'s locator `target_lct` (or on the
 // target's position when `target_lct` is empty).
-static void PlaceOnLocator(ChrHandle handle, const char* my_lct, Chr* target, const char* target_lct) {
+static inline void PlaceOnLocator(ChrHandle handle, const char* my_lct, Chr* target, const char* target_lct) {
     math::Vec3 offset = ZeroPos();
     Chr* chr = handle.get();
     math::Vec3 bone;

@@ -44,8 +44,7 @@ void Init::enter(Map* map) {
 
 // 0x71007a77cc
 void Init::update(Map* map) {
-    switch (m_Step) {
-    case INIT_STEP_LOAD: {
+    if (m_Step == INIT_STEP_LOAD) {
         // Set up within the battle's model budget of the frame (as the units' and items' Init
         // states).
         BattleWork* battle = g_BattleWork;
@@ -60,42 +59,39 @@ void Init::update(Map* map) {
         map->load();
         m_Step = INIT_STEP_MODEL;
     }
-    // fallthrough
-    case INIT_STEP_MODEL: {
-        if (!map->m_ModelName.empty() && !map->updateLoad()) {
+    if (m_Step == INIT_STEP_MODEL) {
+        if (map->m_ModelName != "" && !map->updateLoad()) {
             return;
         }
-        gfx::util::SetupBattleStageTextures(map->m_ModelLoads.m_Model.get()->getCurrentObj(), true);
-        MapSetupEvent event = {};
-        gfx::g_Manager->m_Renderer->sendEvent(6, &event);
+        gfx::util::SetupBattleStageTextures(map->m_ModelLoads.m_Model->getCurrentObj(), true);
+        {
+            MapSetupEvent event = {};
+            gfx::g_Manager->m_Renderer->sendEvent(6, &event);
+        }
         m_Step = INIT_STEP_SCRIPT;
     }
-    // fallthrough
-    case INIT_STEP_SCRIPT:
+    if (m_Step == INIT_STEP_SCRIPT) {
         map->loadScript();
         m_Step = INIT_STEP_ACTIONS;
-        // fallthrough
-    case INIT_STEP_ACTIONS: {
-        res::Res* script = map->m_ScriptRes.get();
-        if (script != nullptr && !script->isLoaded()) {
-            return;
-        }
-        map->setupScript();
-        m_Step = INIT_STEP_RUN;
     }
-    // fallthrough
-    case INIT_STEP_RUN:
+    if (m_Step == INIT_STEP_ACTIONS) {
+        res::Res* script = map->m_ScriptRes.get();
+        if (script == nullptr || script->isLoaded()) {
+            map->setupScript();
+            m_Step = INIT_STEP_RUN;
+        }
+    }
+    if (m_Step == INIT_STEP_RUN) {
         if (map->m_ScriptRes.get() != nullptr) {
             map->m_ActionScripts.run(MAP_ACTION_INIT, 0x80);
         }
         m_Step = INIT_STEP_WAIT;
-        // fallthrough
-    case INIT_STEP_WAIT:
+    }
+    if (m_Step == INIT_STEP_WAIT) {
         if (map->m_ScriptRes.get() != nullptr && map->m_ActionScripts.isRunning(MAP_ACTION_INIT)) {
             return;
         }
         map->m_StateManager.change(MAP_STATE_MAIN);
-        break;
     }
 }
 

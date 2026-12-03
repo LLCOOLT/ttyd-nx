@@ -9,19 +9,25 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "as/variable.h"
+#include "gfx/shapes/text_pane.h"
 #include "math/vector.h"
 #include "msg/manager.h"
+#include "msg/pm2.h"
+#include "msg/text_writer.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/pouch.h"
+#include "pouch/switch.h"
 #include "script/game.h"
 #include "shop/shop.h"
 #include "sys/proc/proc.h"
+#include "ui/hud/balloon.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/items.h"
 #include "ui/layer.h"
 #include "ui/manager.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/mobj/mobj.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
 
@@ -111,6 +117,8 @@ struct ShopWork {
     s32 pointShown;             // 0xd4: the shop points the point window shows, eased to the pouch's
     as::Handle<as::Context> mainEvt;  // 0xd8
     bool layoutOpen;            // 0xf0: Setup sets it; UIStart and UIEnd do nothing without it
+    s32 nameWin;                // 0x30 (pad_30)
+    s32 listWin;                // 0x34 (pad_30)
 };
 
 // Its destructor (0x7100675178) is registered with atexit by the unit's initialiser.
@@ -368,23 +376,24 @@ static void UIStart() {
 // Hides the price units and the shop's layout and ends its process.
 // 0x71006771d0
 static void UIEnd() {
-    if (s_Work.layoutOpen) {
-        if (pouch::g_PouchData->side == 0) {
-            ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x404) | 0x8;
-        }
-        if (ui::g_Manager->findBind("Shop_Normal") != nullptr) {
-            for (s32 i = 0; i < badgeshop::GOODS_MAX; i++) {
-                std::string name = "Unit_Price" + std::to_string(i);
-                ui::Layer* price = ui::g_Manager->findBind(name.c_str());
-                if (price != nullptr && !price->m_Parts.empty()) {
-                    price->playAnim("Unit_Price_Out", 0, false, false, false);
-                }
+    if (!s_Work.layoutOpen) {
+        as::Context::current()->done();
+        return;
+    }
+    if (pouch::g_PouchData->side == 0) {
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x404) | 0x8;
+    }
+    if (ui::g_Manager->findBind("Shop_Normal") != nullptr) {
+        for (s32 i = 0; i < badgeshop::GOODS_MAX; i++) {
+            std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
+            ui::Layer* price = ui::g_Manager->findBind(name.c_str());
+            if (price != nullptr && !price->m_Parts.empty()) {
+                price->playAnim("Unit_Price_Out", 0, false, false, false);
             }
-            // TODO (0x71006775a0-0x7100677700): the closing of the shop's layout itself.
         }
-        if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ShopMain")) {
-            sys::proc::g_Manager->release(proc);
-        }
+    }
+    if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ShopMain")) {
+        sys::proc::g_Manager->release(proc);
     }
     as::Context::current()->done();
 }
@@ -510,9 +519,19 @@ void name_disp_all() {
 // Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`.
 // 0x7100679500
 void SetPriceText(ui::Layer* layer, s32 price) {
-    // TODO: expands "Shop_00" with `price` (msg::pm2::ExpandText), finds the pane "Txt_Price"
-    // of the layer's model, sets the text style "Shop_00" and draws the text into it
-    // (0x710093a1bc).
+    msg::pm2::InsertValues values;
+    values.values[0] = price;
+    char16_t buf[0x80];
+    size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
+    ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
+    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+    writer.StartPrint();
+    writer.resetCursor();
+    msg::SetTextStyle(&writer, "Shop_00");
+    nn::font::TextWriterBase<u16> printer(writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
+    writer.SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer.EndPrint();
 }
 
 }  // namespace
@@ -522,11 +541,145 @@ void SetPriceText(ui::Layer* layer, s32 price) {
 // (badgeshop::buy_evt, "shop_buy").
 // 0x7100678670
 static void ShopMain() {
-    // TODO (3728 bytes): not drafted. It looks for the goods "bdg%d" Mario faces, shows the
-    // name window ("Shop_Normal_Name_In"/"_Out") and the "ActionBalloon_buy" balloon over its
-    // price balloon "BB_badgeshp%d", plays SE_SYS_Shop_Info_In/Out/Cursor, runs
-    // "void badgeshop::buy_evt()" or "void badgeshop::badge_box_evt()" in "evt_badgeshop" on
-    // the A button and refreshes the price units (name_disp_all).
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    if (mario == nullptr || mario->m_Flags == nullptr) {
+        return;
+    }
+
+    s32 prevCursor = s_Work.selected;
+    s32 found = -1;
+    if (mario->isOnGround()) {
+        math::Vec3 pos = mario->m_Position;
+        for (s32 i = -1; i < s_Work.goodsCount; i++) {
+            std::string boxName = (i < 0) ? "BB_BadgeBox" : ("BB_badgeshp" + std::to_string(i));
+            if (wld::fld::g_Manager->m_ColManager->isContainBoundingBox(boxName, pos, 0.0f)) {
+                found = (i == -1) ? -2 : i;
+                break;
+            }
+        }
+    }
+
+    wld::fld::player::PlayerParam* param = wld::fld::g_Manager->m_PlayerManager->m_Param;
+    bool noAccess = false;
+    if (!param->canAccess(0)) {
+        if (param->m_YAccessPosSet || (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
+            noAccess = true;
+        }
+        if (param->m_YAccessPosSet || (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
+            found = -1;
+        }
+    }
+
+    s32 nextCursor = param->m_BalloonAccess ? -1 : found;
+    if (nextCursor != -1 && (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
+        noAccess = true;
+    }
+
+    if (s_Work.flags & 2) {
+        as::Context* ctx = s_Work.mainEvt.get();
+        if (ctx != nullptr && ctx->m_State == 1) {
+            goto update_balloon;
+        }
+        s_Work.flags &= ~2u;
+        if (s_Work.buyItem != "ITEM_NULL") {
+            s_Work.soldOut[s_Work.cursor] |= 1;
+            std::string gswf = "GSWF_EVT_BADGESHOP_SOLDOUT_" + std::to_string(s_Work.cursor);
+            pouch::g_Switch->setGswf(gswf.c_str(), true);
+        }
+        mario->m_StopWait->restart(mario, "Shop", false);
+    } else {
+        u32 trig = pouch::g_PouchData->buttonTrigger;
+        if (!noAccess && nextCursor >= 0 && nextCursor < s_Work.goodsCount && !(s_Work.soldOut[nextCursor] & 1)) {
+            s_Work.selected = nextCursor;
+            s_Work.cursor = nextCursor;
+            if (trig & 0x100u) {
+                mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, false, 0, false, false, false, false);
+                as::ScriptHandle script = as::g_Manager->findScript("evt_badgeshop");
+                s_Work.mainEvt = as::g_Manager->createNamedContext("shop_buy", script, "void badgeshop::buy_evt()", 0, 0x8000, 2);
+                s_Work.flags |= 2u;
+                s_Work.selected = nextCursor;
+                s_Work.buyItem = "ITEM_NULL";
+            }
+        } else if (!noAccess && nextCursor == -2) {
+            s_Work.selected = -2;
+            if (trig & 0x100u) {
+                mario->m_StopWait->requestStop(mario, "Shop", as::ContextHandle(), true, false, 0, false, false, false, false);
+                as::ScriptHandle script = as::g_Manager->findScript("evt_badgeshop");
+                s_Work.mainEvt = as::g_Manager->createNamedContext("shop_buy", script, "void badgeshop::badge_box_evt()", 0, 0x8000, 2);
+                s_Work.flags |= 2u;
+                s_Work.selected = -2;
+                s_Work.buyItem = "ITEM_NULL";
+            }
+        } else {
+            s_Work.selected = -1;
+        }
+    }
+
+update_balloon:
+    s32 cur = s_Work.selected;
+    if (prevCursor != cur) {
+        if (cur >= 0) {
+            char name[0x20];
+            std::sprintf(name, "bdg%d", cur);
+            wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+            math::Vec3 pos = math::Vec3::Zero();
+            if (wld::fld::item::Item* p = item.get()) {
+                pos = p->m_Position;
+            }
+            pos.set_y(pos.get_y() + 3.6f);
+            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
+            balloon->open("Balloon_A", "ActionBalloon_buy", nullptr, nullptr);
+            balloon->m_Pos1 = pos;
+            balloon->m_Flag90 = true;
+            snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+        } else if (cur == -2) {
+            wld::fld::mobj::MobjHandle box = wld::fld::mobj::GetHandle("Mobj_BoxBadgeA", wld::fld::mobj::MobjHandle());
+            math::Vec3 pos = math::Vec3::Zero();
+            if (wld::fld::mobj::Mobj* p = box.get()) {
+                pos = p->m_Position;
+            }
+            pos.set_y(pos.get_y() + 3.6f);
+            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
+            balloon->open("Balloon_A", "ActionBalloon_access", nullptr, nullptr);
+            balloon->m_Pos1 = pos;
+            balloon->m_Flag90 = true;
+            snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+        } else {
+            if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
+                layer->playAnim("Shop_Normal_Name_Out", 0, false, false, false);
+                if (!(s_Work.flags & 2)) {
+                    layer->queueAnim("Shop_Normal_Name_Hide", 0);
+                }
+            }
+            if (!(s_Work.flags & 2)) {
+                snd::se::Play("", "SE_SYS_Shop_Info_Out", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                ui::g_Manager->m_Explain->out(0);
+            }
+            goto update_items;
+        }
+
+        if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
+            layer->playAnim("Shop_Normal_Name_In", 0, false, false, false);
+            snd::se::Play("", "SE_SYS_Shop_Info_In", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+        }
+        ui::g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+    }
+
+update_items:
+    if (cur == -1 || noAccess) {
+        ui::g_Manager->m_Explain->out(0);
+    }
+    for (s32 i = 0; i < s_Work.goodsCount; i++) {
+        if (s_Work.soldOut[i] & 1) {
+            char name[0x20];
+            std::sprintf(name, "bdg%d", i);
+            wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+            if (wld::fld::item::Item* p = item.get()) {
+                p->hide();
+            }
+        }
+    }
+    name_disp_all();
 }
 
 // The script API of namespace `badgeshop`.

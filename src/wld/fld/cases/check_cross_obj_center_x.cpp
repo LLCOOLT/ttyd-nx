@@ -3,10 +3,19 @@
 
 #include <string>
 
+#include "collision/hit/check_c_tree.h"
+#include "collision/hit/relay_point.h"
+#include "collision/mesh/mesh_data.h"
 #include "collision/object/obj_root.h"
+#include "global/c_collision_scene.h"
+#include "math/matrix.h"
+#include "math/quat.h"
 #include "script/game.h"
+#include "wld/chr/chr.h"
 #include "wld/fld/cases/check_hit.h"
 #include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
 
 namespace wld {
 namespace fld {
@@ -16,14 +25,38 @@ namespace cases {
 // true on the negative side of the box's X axis. The box is the map's OBB of that name, or else
 // the OBB shape of that name of the field map's object (whose bounds are then marked changed).
 static bool IsOnNegativeSide(const std::string& locator, const collision::hit::RelayPoint* point) {
-    // TODO: 0x71008b7270-0x71008b7ac4 (about 2 KB of vector code): the scene's CBShapeData OBBs
-    // (CountObbs, GetObb) are searched for `locator`; failing that, gmap::Manager::getGmap's
-    // collision object (+0xaf0) is searched with ObjRoot::FindShape and a shape of kind
-    // SHAPE_KIND_OBB is taken (its owner's m_Changed is set). The box's corners are built from
-    // its half extents and matrix, and the side is the sign of the cross product of the box's X
-    // edge and the character's offset from the centre.
-    (void)locator;
-    (void)point;
+    chr::Chr* chr = reinterpret_cast<chr::Chr*>(point->m_Shape);
+    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+    if (tree != nullptr) {
+        const CBShapeData& shapes = tree->m_MeshData->m_Scene->m_ShapeData;
+        for (u64 i = 0; i < shapes.CountObbs(); i++) {
+            if (std::string(shapes.GetObb(i).m_Name) == locator) {
+                const CBShapeData::Obb& obb = *shapes.GetObb(i).m_Obb;
+                math::Mtx43 mtx(math::Vec3(obb.m_Axes[0]._v), math::Vec3(obb.m_Axes[1]._v),
+                                math::Vec3(obb.m_Axes[2]._v), math::Vec3::Zero());
+                math::Quat rot = math::Quat::FromRotationMatrix(mtx);
+                rot.Inverse();
+                math::Vec3 local = rot.Rotate(chr->m_Position - math::Vec3(obb.m_Center._v));
+                return local.get_x() < 0.0f;
+            }
+        }
+    }
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    if (manager->m_ChrList.size() != 0) {
+        gmap::Gmap* gmap = manager->getGmap();
+        if (gmap != nullptr && gmap->m_HitShape != nullptr) {
+            collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+            collision::hit::ShapeObj* shape = obj->FindShape(locator);
+            if (shape->m_Active && shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
+                shape->MarkChanged();
+                const collision::shape::OBB& box = shape->GetShape<collision::shape::OBB>();
+                math::Quat rot = math::Quat::FromRotationMatrix(box.matrix);
+                rot.Inverse();
+                math::Vec3 local = rot.Rotate(chr->m_Position - box.GetCenter());
+                return local.get_x() < 0.0f;
+            }
+        }
+    }
     return false;
 }
 

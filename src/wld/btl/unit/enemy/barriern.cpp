@@ -150,7 +150,7 @@ bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path) {
     unit->m_UnitWork[BARRIERN_WORK_SATELLITE_SPLINE + n] = UnitWork(static_cast<void*>(spline));
     spline->m_PointNum = 5;
     spline->m_Points = path;
-    spline->m_Frame = 0;
+    spline->m_Frame = 0.0f;
     SplineMakeTable(5, path, spline->m_Times, spline->m_Table);
     UNITPARTS* parts = GetSatelliteParts(GetSatelliteId(unit, n));
     parts->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH] = UnitWork(static_cast<void*>(path));
@@ -163,7 +163,8 @@ bool BarriernSatelliteToInit(BTLUNIT* unit, s32 n, math::Vec3* path) {
 // 0x7100708b80
 bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    if (GetSatelliteId(unit, n) == -1) {
+    s32 id = GetSatelliteId(unit, n);
+    if (id == -1) {
         return false;
     }
     UnitWork& work = unit->m_UnitWork[BARRIERN_WORK_SATELLITE_SPLINE + n];
@@ -181,7 +182,7 @@ bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
     }
     f32 t = IntplValue(0.0f, 1.0f, 4, spline->m_Frame, BARRIERN_SATELLITE_MOVE_FRAMES, false);
     SplineGetValue(&pos, t, spline->m_PointNum, spline->m_Points, spline->m_Times, spline->m_Table);
-    BTLUNIT* satellite = g_BattleWork->getUnit(GetSatelliteId(unit, n));
+    BTLUNIT* satellite = g_BattleWork->getUnit(id);
     if (satellite == nullptr) {
         return false;
     }
@@ -193,7 +194,7 @@ bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
     if (frame > BARRIERN_SATELLITE_MOVE_FRAMES) {
         frame = BARRIERN_SATELLITE_MOVE_FRAMES;
     }
-    spline->m_Frame = static_cast<s32>(frame);
+    spline->m_Frame = frame;
     return true;
 }
 
@@ -218,7 +219,7 @@ static inline s32 MoveSatellites(BTLUNIT* unit) {
     bool moving1 = BarriernSatelliteToMain(unit, 1);
     bool moving2 = BarriernSatelliteToMain(unit, 2);
     bool moving3 = BarriernSatelliteToMain(unit, 3);
-    return (moving0 | moving1 | moving2 | moving3) ? 0 : 2;
+    return (moving3 || moving2 || moving1 || moving0) ? 0 : 2;
 }
 
 // The satellites fly back to the Yux, each along the way back of the path it flew out along

@@ -20,11 +20,10 @@ void EntryWait::enter(Item* item) {
 
 // 0x7100556114
 void EntryWait::update(Item* item) {
-    s32 frames = item->m_EntryWaitFrames;
-    if (IsFieldClockRunning() && frames != 0) {
-        item->m_EntryWaitFrames = --frames;
+    if (IsFieldClockRunning() && item->m_EntryWaitFrames != 0) {
+        item->m_EntryWaitFrames--;
     }
-    if (frames != 0) {
+    if (item->m_EntryWaitFrames != 0) {
         return;
     }
     item->show();
@@ -33,9 +32,9 @@ void EntryWait::update(Item* item) {
     if (item->m_GetEventName.empty() && item->m_Data->getEvent == nullptr &&
         item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
         item->m_GetEventType = 0;
-    } else {
-        item->m_GetEventType = 1;
+        return;
     }
+    item->m_GetEventType = 1;
 }
 
 }  // namespace state

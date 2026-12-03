@@ -214,7 +214,7 @@ void UIBakugame::draw() {
                 key.m_Button->setAnimeFrame(2.0f, 0);
             }
             if (button.m_Target == SAC_BAKU_SIDE_ENEMY) {
-                key.m_Button->changeAnime(m_PressTimer <= 0.0f ? "AC_Parts_Key_Glow_Off" : "AC_Parts_Key_Glow", 10, 0,
+                key.m_Button->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 10, 0,
                                           0.0f);
             }
             if (ac->m_BakuPhase > 10) {
@@ -238,19 +238,21 @@ void UIBakugame::draw() {
                 snd::se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
             }
         }
-        if (rate < 1.0f) {
-            m_Gauge->changeAnime("AC_Gauge_Meter_Up3", 9, 0, 0.0f);
-            m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
-        } else {
+        if (rate >= 1.0f) {
             m_Gauge->changeAnime("AC_Gauge_Meter_Max", 9, 0, 0.0f);
             m_Gauge->setAnimeSpeed(1.0f, 9);
-        }
-        if (m_PressTimer <= 0.0f) {
-            m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
-        } else if (std::strcmp(m_Gauge->getAnimeName(9), "AC_Gauge_Meter_Max") == 0) {
-            m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
         } else {
+            m_Gauge->changeAnime("AC_Gauge_Meter_Up3", 9, 0, 0.0f);
             m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
+        }
+        if (m_PressTimer > 0.0f) {
+            if (std::strcmp(m_Gauge->getAnimeName(9), "AC_Gauge_Meter_Max") == 0) {
+                m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
+            } else {
+                m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
+            }
+        } else {
+            m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
         }
         m_Gauge->setAnimeFrame(0.0f, 6);
         m_Gauge->setAnimeFrame(0.0f, 7);
@@ -294,8 +296,8 @@ void UIBakugame::draw() {
         m_LastRate = rate;
         if (ac->m_BakuPhase < 11) {
             f32 scale = g_DispScale;
-            math::Vec4 pos = ac->m_BakuBombPos;
-            m_Bomb->m_Position = math::Vec3(pos.get_x() * scale, pos.get_y() * scale, pos.get_z() * scale);
+            math::Vec4 pos = ac->m_BakuBombPos * scale;
+            m_Bomb->m_Position = math::Vec3(pos._v);
             m_Bomb->show();
         } else {
             m_Bomb->hide();

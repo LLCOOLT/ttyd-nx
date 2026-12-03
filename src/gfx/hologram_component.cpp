@@ -58,16 +58,16 @@ void HologramComponent::calc() {
 }
 
 // 0x7100951794
-void HologramComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if ((type & ~2ull) != 9) {
+void HologramComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if ((collectType & ~2ull) != 9) {
         return;
     }
     Shader* shader;
-    if (m_UsesFadePass && variant == 1 && type == 11) {
+    if (m_UsesFadePass && shaderType == 1 && collectType == 11) {
         shader = m_FadeShader.get();
     } else {
-        // FIXME: main compares the variant, not the type, with 11 here.
-        shader = variant == 11 ? m_FadeShader.get() : m_Shader.get();
+        // FIXME: main compares the shader type, not the collect type, with 11 here.
+        shader = shaderType == 11 ? m_FadeShader.get() : m_Shader.get();
     }
     shader->m_Program->Load(&buffer.current());
     if (m_TextureSlot.IsValid()) {

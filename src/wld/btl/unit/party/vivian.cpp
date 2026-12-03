@@ -16,7 +16,7 @@ namespace party {
 // 0x7100715220
 void VivianHideEnd() {
     BTLUNIT* party = g_BattleWork->getParty();
-    if (party != nullptr && party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
+    if (party != nullptr && party->m_KindBase == "UNITKIND_PARTY_VIVIAN") {
         as::ContextHandle handle = RunUnitEvent(party->m_ScriptRes, party->m_UnitData->m_ScriptName, party->m_Id,
                                                 "hide_end", "hide_end_evt", 0);
         handle->m_BattleUnitId = party->m_Id;
@@ -27,7 +27,7 @@ void VivianHideEnd() {
 // 0x7100715320
 void VivianHideStart() {
     BTLUNIT* party = g_BattleWork->getParty();
-    if (party != nullptr && party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
+    if (party != nullptr && party->m_KindBase == "UNITKIND_PARTY_VIVIAN") {
         as::ContextHandle handle = RunUnitEvent(party->m_ScriptRes, party->m_UnitData->m_ScriptName, party->m_Id,
                                                 "hide_start", "hide_start_evt", 0);
         handle->m_BattleUnitId = party->m_Id;

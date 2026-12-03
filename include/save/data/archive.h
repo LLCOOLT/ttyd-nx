@@ -181,16 +181,17 @@ void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> > field) {
     if (object == nullptr || !object->IsMap()) {
         return;
     }
-    size_t count = object->m_Size;
+    field.m_Value->clear();
+    nn::nlib::msgpack::MpObject::MapType* map = object->m_Via.map;
+    size_t count = map->size();
     for (size_t i = 0; i < count; i++) {
-        nn::nlib::msgpack::MpObjectKv& entry = (*object->m_Via.map)[i];
-        if (!entry.first.IsString()) {
-            continue;
-        }
-        std::string key(GetString(&entry.first), GetSize(&entry.first));
+        nn::nlib::msgpack::MpObjectKv& entry = (*map)[i];
+        K key(GetString(&entry.first));
+        V val;
         m_Stack.push(&entry.second);
-        *this & NameValue<V>("", (*field.m_Value)[K(key.c_str())]);
+        *this & NameValue<V>("", val);
         m_Stack.pop();
+        (*field.m_Value)[key] = val;
     }
 }
 

@@ -101,6 +101,7 @@ public:
     static Bus* s_Instance;
 
     struct Mode {
+        inline __attribute__((always_inline)) Mode() : m_Data(nullptr), m_PrevData(nullptr) {}
         const data::BusData* m_Data;
         const data::BusData* m_PrevData;
         Handle m_Effects[BUS_COUNT][EFFECT_COUNT];
@@ -586,8 +587,6 @@ public:
 
     // The library's manager (0x71024d41d0), set by Initialize.
     static Manager* s_Instance;
-    // The manager Create made (0x71024f47a8); its lock guards the object lists.
-    static Manager* s_Created;
 
     // The number of effect channels and the effect lists of each: one per aux bus and one per
     // bus after the first (fx::FxBase::GetBus, GetAuxBus).

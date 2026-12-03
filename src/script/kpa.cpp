@@ -29,7 +29,7 @@ class SortOrderCameraBind : public gfx::SrtOrder {
 public:
     explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner) { m_Name = ""; }
     // 0x7100ab7604
-    ~SortOrderCameraBind() override {}
+    ~SortOrderCameraBind() override = default;
 
     // 0x7100ab7630
     void apply() override {
@@ -37,9 +37,9 @@ public:
         if (chr == nullptr) {
             return;
         }
-        f32 cameraX = g_Wld->m_GfxObj->getCamera3d()->m_View->m_Eye.GetX();
+        float32x4_t eye = g_Wld->m_GfxObj->getCamera3d()->m_View->m_Eye._v;
         if (m_IsFollowX) {
-            chr->m_Position.set_x(cameraX);
+            chr->m_Position.set_x(vgetq_lane_f32(eye, 0));
         }
         if (std::fabs(m_AnimSpeed) > 1.1920929e-07f) {
             wld::base::Model* model = m_Chr.get()->m_ModelLoads.m_Model.get();
@@ -48,7 +48,7 @@ public:
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 length = anim->m_FrameCtrl->m_EndFrame;
             }
-            f32 frame = m_AnimSpeed * cameraX;
+            f32 frame = m_AnimSpeed * vgetq_lane_f32(eye, 0);
             while (frame < 0.0f) {
                 frame += length;
             }

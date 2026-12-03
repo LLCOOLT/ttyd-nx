@@ -139,7 +139,7 @@ void jin_07::initTeresa() {
         Teresa* teresa = &g_Teresas[i];
         npc->flags = 2;
         npc->dir = 270.0f;
-        npc->mtx = math::Mtx44::Identity();
+        npc->mtx = math::Mtx43::Identity();
         teresa->m_Start = math::Vec3(-24.0f, 0.0f, 2.5f);
         npc->pos = teresa->m_Start;
         npc->scale = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -184,7 +184,9 @@ void jin_07::updateTeresa() {
             teresa->m_Step += pouch::g_PouchData->fieldTimeStep * 0.015f;
             if (teresa->m_Step >= 1.0f) {
                 teresa->m_Start = npc->pos;
-                teresa->m_Goal = math::Vec3(s_OkureCenter.get_x() + 20.0f, npc->pos.get_y(), s_OkureCenter.get_z() + 5.0f);
+                teresa->m_Goal.set_x(s_OkureCenter.get_x() + 20.0f);
+                teresa->m_Goal.set_y(npc->pos.get_y());
+                teresa->m_Goal.set_z(s_OkureCenter.get_z() + 5.0f);
                 teresa->m_Step = 0.01f;
                 teresa->m_State = TERESA_STATE_END;
                 g_EndProcNum++;

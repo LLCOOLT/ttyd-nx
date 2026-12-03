@@ -40,7 +40,7 @@ struct FarthestFirst {
 
 // The cores are drawn one after the other: for every model of the scene that has a drawn
 // CombineAlbedoComponent, the elements the component owns are picked and drawn into a frame
-// buffer the size of the core's texture (a spare one of the scene's four, or the manager's shared
+// buffer the size of the core's texture (a spare one of the scene's three, or the manager's shared
 // one), the result is blitted into the core's texture, and its mips are made.
 // 0x7100a81990
 bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool second) const {
@@ -172,8 +172,8 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
 }
 
 // Incomplete: the scene, shaders and frame buffers set up around the states are not decompiled yet
-// (TODO: "filter"/"clear_depth" and "reflection"/"make_mipmap" shaders, the four targets of
-// 256x256 and 128x128 frame buffers).
+// (TODO: "filter"/"clear_depth" and "reflection"/"make_mipmap" shaders, the three targets: SlitTex
+// 215x250, 256x256 and 128x128 frame buffers).
 // 0x7100a80928
 CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     util::InitializeDepthStencilState(
@@ -268,7 +268,7 @@ static inline nn::gfx::DescriptorSlot GetMipSlot(const CombineAlbedoTarget* targ
 
 // 0x7100a82734
 void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const {
-    const CombineAlbedoTarget* target = component->m_Core->m_Target;
+    const CombineAlbedoTarget* target = component->m_Core->m_Target.get();
     if (target->m_MipCount <= 1) {
         return;
     }
@@ -276,7 +276,7 @@ void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoC
     nn::gfx::DescriptorSlot source = GetMipSlot(target, 0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Compute, source, m_Sampler.m_Slot);
     for (s32 i = 1; i < 4; i++) {
-        nn::gfx::DescriptorSlot image = GetMipSlot(component->m_Core->m_Target, i);
+        nn::gfx::DescriptorSlot image = GetMipSlot(component->m_Core->m_Target.get(), i);
         buffer.current().SetImage(i - 1, nn::gfx::ShaderStage_Compute, image);
     }
     // TODO: the dispatch's group counts (TCommandBuffer 0x71001fe4b8).

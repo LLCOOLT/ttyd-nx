@@ -969,11 +969,4 @@ bool Slot::IsFilterActive() const {
     return active;
 }
 
-// FAKE: the original guards the initialisation of the null pointer (__cxa_guard_acquire).
-// 0x7100050858
-const data::SlotData* const* Slot::GetDefaultData() {
-    static const data::SlotData* s_DefaultData = nullptr;
-    return &s_DefaultData;
-}
-
 }  // namespace snd

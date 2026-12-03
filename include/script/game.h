@@ -18,6 +18,7 @@
 #include "math/vector.h"
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_TimerEvent.h"
 #include "nn/settings/settings_Language.h"
 #include "sys/time/manager.h"
 #include "types.h"
@@ -142,7 +143,7 @@ public:
     Manager();
     // Updates the three pads and copies the joy pad's buttons and sticks to m_PadHold onward;
     // then follows the controllers being connected and the operation mode (0x7100311ed4).
-    void main();
+    bool main();
 
     u8 pad_0[0x8];
     Buttons m_Hold;     // held this frame
@@ -170,9 +171,14 @@ public:
     // The lock of m_ResumeCount (the notification thread counts a resume under it).
     nn::os::ReaderWriterLock m_ResumeLock;  // 0x418
     s32 m_ResumeCount;                      // 0x448: set to 1 on a resume notification
-    u8 pad_44c[0x490 - 0x44c];
+    u8 pad_44c[0x450 - 0x44c];
+    nn::os::TimerEventType m_Timer;         // 0x450
     // Set when the console is docked (sys::NotificationMessage).
-    bool m_IsConsoleMode;  // 0x490
+    bool m_IsConsoleMode;                   // 0x490
+    bool m_No1Connected;                    // 0x491
+    bool m_HandheldConnected;               // 0x492
+    bool m_DisconnectPending;               // 0x493
+    bool m_OperationMode;                   // 0x494
 };
 
 // 0x7102525058.
@@ -541,6 +547,12 @@ public:
     // Builds the links' controls and empties the links (0x710055ee84).
     Manager();
     virtual ~Manager();  // 0x710055f7f0
+
+    void initialize() {
+        if (!m_OwnsScript) {
+            m_OwnsScript = true;
+        }
+    }
 
     // The destructor releases m_Script while set.
     bool m_OwnsScript;  // 0x8

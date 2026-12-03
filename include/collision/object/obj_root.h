@@ -23,7 +23,7 @@ public:
     ObjRoot()
         : m_Name(), m_User(nullptr), m_Shapes(), m_HitInfos(), m_Matrix(math::Mtx43::Identity()), m_BoundsCenter(),
           m_BoundsRadius(__builtin_inff()), m_PrevBoundsCenter(), m_PrevBoundsRadius(__builtin_inff()), m_Group(0),
-          m_CollideMask(0), m_Enabled(true), m_Dirty(false), m_Changed(false), m_Active(true) {}
+          m_CollideMask(0), m_Enabled(true), m_FixedBounds(false), m_Dirty(false), m_Changed(false), m_Active(true) {}
     ~ObjRoot();  // 0x710022767c
 
     // The shape called `name`, or an empty entry whose m_Active is false (0x71008cb710, the

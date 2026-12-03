@@ -305,11 +305,11 @@ void Manager::release(File* file) {
     }
     m_DyingFiles.push_front(*file);
     gfx::Manager::DelayQueue& queue = gfx::g_Manager->m_DelayQueue;
-    FileDeleter* deleter = new FileDeleter(file);
-    queue.m_List.push_back(deleter);
+    queue.m_List.push_back(new FileDeleter(file));
+    gfx::Manager::Delay* deleter = queue.m_List.back();
     deleter->m_Target = gfx::Manager::toDelayTarget(static_cast<void*>(file));
     s64 serial = queue.m_Serial;
-    queue.m_Serial = serial > -2 ? serial + 1 : 0;
+    queue.m_Serial = serial < -1 ? 0 : serial + 1;
     deleter->m_Serial = serial;
 }
 

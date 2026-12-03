@@ -2,7 +2,11 @@
 
 #include "gfx/model_translucent_renderer.h"
 
+#include <cmath>
+
 #include "gfx/manager.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/srt.h"
 #include "gfx/texture.h"
@@ -32,6 +36,11 @@ struct AlphaParams {
     f32 m_Alpha;   // 0x00
     f32 m_Opaque;  // 0x04
     f32 pad_08[2];
+};
+
+// The component of kind 0x34, whose class is not known: all calc reads of it is its enabled flag.
+struct Kind34Component : public ModelComponent {
+    bool m_Enabled;  // 0x08
 };
 
 }  // namespace
@@ -138,9 +147,11 @@ ModelTranslucentComponent::~ModelTranslucentComponent() {
     }
 }
 
-// Incomplete: the screen rectangle (the model's box projected through the camera of the renderer,
-// widened by 1.01, and by 1.5 for a model with an active component of kind 0x34) is not
-// decompiled yet; the stored rectangle is used as it is (the function stays U).
+// The screen rectangle is the model's box seen from the camera of the renderer, in the model's
+// space: the eight corners are projected from the eye onto the plane z = 0 and the rectangle is
+// their extent, widened by 1.01 (and by 1.5 for a model with an active component of kind 0x34).
+// Incomplete: that component also needs the target of its +0x10 to be hidden (a virtual call) or
+// to have its byte 0x940 set; only its enabled flag is tested here (the function stays U).
 // 0x7100a89d08
 void ModelTranslucentComponent::calc() {
     models::DefaultObj* model = m_Model;
@@ -162,13 +173,56 @@ void ModelTranslucentComponent::calc() {
     const nn::util::MatrixRowMajor4x3fType& world = model->m_Srt->m_WorldMatrix;
     util::ModelBounds bounds;
     if (util::CalcModelBounds(&bounds, model, false)) {
-        // TODO: inverts the world matrix, takes the camera's eye and direction
-        // (m_Renderer->m_Camera's view, cam::View::getEyeAndDir) and projects the eight
-        // corners of bounds.m_Box; when the depth of the eye is at least 0.5 the rectangle is their extent
-        // (x 1.01), else scale 1 and offset 0.
+        math::Mtx43 inverse(world._m);
+        inverse.Inverse();
+        math::Vec3 cameraEye;
+        math::Vec3 cameraDir;
+        m_Renderer->m_Camera->m_View->getEyeAndDir(&cameraEye, &cameraDir);
+        math::Vec3 eye = inverse.Transform(cameraEye);
+        if (std::fabs(eye.get_z()) < 0.5f) {
+            scaleX = 1.0f;
+            scaleY = 1.0f;
+            offsetX = 0.0f;
+            offsetY = 0.0f;
+        } else {
+            // Each corner's offset from the eye, scaled by D.z / -E.z (the original divides in
+            // this order) and added to the eye.
+            f32 minX = 0.0f;
+            f32 minY = 0.0f;
+            f32 maxX = 0.0f;
+            f32 maxY = 0.0f;
+            const nn::g3d::Aabb& box = bounds.m_ShapeBox;
+            for (s32 i = 0; i < 8; i++) {
+                const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;
+                const nn::util::Vector3fType& cy = (i & 2) != 0 ? box.max : box.min;
+                const nn::util::Vector3fType& cz = (i & 4) != 0 ? box.max : box.min;
+                math::Vec3 corner(nn::util::VectorGetX(cx), nn::util::VectorGetY(cy), nn::util::VectorGetZ(cz));
+                math::Vec3 offset = inverse.Transform(corner) - eye;
+                f32 t = offset.get_z() / -eye.get_z();
+                math::Vec3 point = eye + offset * t;
+                if (i == 0) {
+                    minX = maxX = point.get_x();
+                    minY = maxY = point.get_y();
+                } else {
+                    minX = std::fmin(minX, point.get_x());
+                    maxX = std::fmax(maxX, point.get_x());
+                    minY = std::fmin(minY, point.get_y());
+                    maxY = std::fmax(maxY, point.get_y());
+                }
+            }
+            scaleX = 1.01f * (maxX - minX);
+            scaleY = 1.01f * (maxY - minY);
+            offsetX = (minX + maxX) * 0.5f;
+            offsetY = (minY + maxY) * 0.5f;
+        }
     }
-    // TODO: a component of kind 0x34 that is on (and whose object's slot 20 returns false or whose
-    // byte at 0x940 is set) widens scaleX by 1.5.
+    {
+        auto it = model->m_Components.find(0x34);
+        if (it != model->m_Components.end() && it->second != nullptr &&
+            static_cast<Kind34Component*>(it->second)->m_Enabled) {
+            scaleX *= 1.5f;
+        }
+    }
 
     f32 alpha = ctrl->m_IsOpaque ? 1.0f : ctrl->calcAlpha();
     f32 opaque = ctrl->m_IsOpaque ? 1.0f : 0.0f;
@@ -202,12 +256,12 @@ void ModelTranslucentComponent::calc() {
 }
 
 // 0x7100a8a3cc
-void ModelTranslucentComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type,
+void ModelTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                            s32 shapeIndex) {
     if (!isTranslucent()) {
         return;
     }
-    if (variant - 0xb < 2) {
+    if (shaderType - 0xb < 2) {
         const UniformBuffer& uniform = m_Ctrl->m_Uniforms[1];
         nn::gfx::GpuAddress address;
         uniform.getGpuAddress(&address);

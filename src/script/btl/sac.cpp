@@ -352,7 +352,7 @@ static as::string bakuGameDecideWeapon(s32 unused, s32 turn) {
         weapon->m_StopRate = 0;
         weapon->m_StopTurn = 0;
     } else {
-        weapon->m_StopRate = ac->m_BakuGauge >= 100.0f ? 127 : 100;
+        weapon->m_StopRate = !(ac->m_BakuGauge >= 100.0f) ? 100 : 127;
         weapon->m_StopTurn = turn - 1;
     }
     as::Context::current()->done();

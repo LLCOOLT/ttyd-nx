@@ -138,16 +138,44 @@ void puniAnimation(Puni* puni, PuniPose* pose) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void MakePuniTexBuf() {
-    PuniTexEntry* entries = g_PuniTexEntries;
-    f32 index = 0.0f;
-    for (s32 i = 0; i < 20; i++) {
-        strcpy(entries[i].m_Name, g_PuniTexNames[0].c_str());
-        strcpy(entries[i].m_Texture, g_PuniTexNames[2].c_str());
-        entries[i].m_Index = index;
-        index += 1.0f;
+    PuniTexEntry* entry = g_PuniTexEntries;
+    auto addEntries = [&](s32 nameIdx, s32 texIdx, s32 count) {
+        f32 index = 0.0f;
+        for (s32 i = 0; i < count; i++) {
+            strcpy(entry->m_Name, g_PuniTexNames[nameIdx].c_str());
+            strcpy(entry->m_Texture, g_PuniTexNames[texIdx].c_str());
+            entry->m_Index = index;
+            index += 1.0f;
+            entry++;
+        }
+    };
+    addEntries(0, 2, 20);
+    addEntries(1, 3, 20);
+    addEntries(1, 12, 12);
+    addEntries(0, 4, 5);
+    addEntries(1, 5, 5);
+    addEntries(0, 6, 5);
+    addEntries(1, 7, 5);
+    addEntries(0, 8, 1);
+    addEntries(0, 9, 9);
+    addEntries(0, 10, 1);
+    addEntries(0, 11, 1);
+    if (g_PuniSystem->m_AreaCode == 12 || g_PuniSystem->m_AreaCode == 9) {
+        addEntries(18, 19, 24);
+        addEntries(18, 20, 12);
+        addEntries(18, 22, 1);
+        addEntries(18, 25, 7);
+        addEntries(18, 23, 1);
+        addEntries(18, 24, 1);
+    } else {
+        addEntries(0, 13, 10);
+        addEntries(0, 14, 10);
+        addEntries(0, 15, 4);
+        addEntries(0, 16, 4);
     }
-    // TODO (about 5.4 KB): the rest of the table, from entry 20 and from 0x11cc on, with about
-    // 190 more copies of the names of g_PuniTexNames.
+    entry->m_Name[0] = '\0';
+    entry->m_Texture[0] = '\0';
+    entry->m_Index = 0.0f;
 }
 
 // Which of g_PuniAnimNames each slot of PuniSystem::m_AnimNames takes (main writes the 60

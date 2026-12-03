@@ -59,8 +59,10 @@ void FallDir::postCollision(Party* party) {
     f32 cos = std::cos(angle);
     f32 x = 0.0f;
     f32 z = 0.25f;
-    party->m_Position.set_x(party->m_Position.get_x() + (x * cos + z * sin));
-    party->m_Position.set_z(party->m_Position.get_z() + (x * sin - z * cos));
+    f32 dx = x * cos + z * sin;
+    f32 dz = x * sin - z * cos;
+    party->m_Position.set_x(party->m_Position.get_x() + dx);
+    party->m_Position.set_z(party->m_Position.get_z() + dz);
     if (party->isDrawn()) {
         party->changeState(STATE_STAY);
     }

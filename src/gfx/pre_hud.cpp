@@ -221,11 +221,8 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
         }
         s32 gamma = m_UsesGamma ? (m_Brightness >= 1.0f ? 4 : 8) : 0;
         m_CorrectShaders[gamma | variation]->load(buffer.current());
-        {
-            nn::gfx::GpuAddress address;
-            m_ParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_ParamBuffer.m_Size);
-        }
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_ParamBuffer.gpuAddress(),
+                                           m_ParamBuffer.m_Size);
         nn::gfx::DescriptorSlot frame =
             std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, frame, m_Sampler.m_Slot);
@@ -274,11 +271,8 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
             nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
             const nn::gfx::ColorTargetView* target = m_BlurTextures[1].m_Texture->m_Targets.get();
             buffer.current().SetRenderTargets(1, &target, nullptr);
-            {
-                nn::gfx::GpuAddress address;
-                m_HorizontalBuffer.getGpuAddress(&address);
-                buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(BlurStep));
-            }
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_HorizontalBuffer.gpuAddress(),
+                                               sizeof(BlurStep));
             // The first frame of the blur reads the copied frame, the later ones the last result.
             nn::gfx::DescriptorSlot source =
                 rate <= prevStep ? m_BlurTextures[0].m_TextureSlot : m_PreHudBuffer->getSlot();
@@ -288,13 +282,10 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
             nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
             target = m_BlurTextures[0].m_Texture->m_Targets.get();
             buffer.current().SetRenderTargets(1, &target, nullptr);
-            {
-                nn::gfx::GpuAddress address;
-                m_VerticalBuffer.getGpuAddress(&address);
-                buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(BlurStep));
-            }
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTextures[1].m_TextureSlot,
-                                                  m_Sampler.m_Slot);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_VerticalBuffer.gpuAddress(),
+                                               sizeof(BlurStep));
+            nn::gfx::DescriptorSlot blur1 = m_BlurTextures[1].m_TextureSlot;
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, blur1, m_Sampler.m_Slot);
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         }
     }
@@ -304,13 +295,9 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     SetFrameBufferTargets(buffer, *std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer));
     m_Manager->setSceneViewport(buffer);
     m_SharpenShaders.m_Sharpen[0]->load(buffer.current());
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_BlurTextures[0].m_TextureSlot,
-                                          m_Sampler.m_Slot);
-    {
-        nn::gfx::GpuAddress address;
-        m_ParamBuffer.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_ParamBuffer.m_Size);
-    }
+    nn::gfx::DescriptorSlot blur0 = m_BlurTextures[0].m_TextureSlot;
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, blur0, m_Sampler.m_Slot);
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_ParamBuffer.gpuAddress(), m_ParamBuffer.m_Size);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -318,9 +305,8 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     if (m_Fills) {
         m_FillShader->load(buffer.current());
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-        nn::gfx::GpuAddress address;
-        m_FillBuffer.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(nn::util::Float4));
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_FillBuffer.gpuAddress(),
+                                           sizeof(nn::util::Float4));
         buffer.current().SetBlendState(&m_FillBlend);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }

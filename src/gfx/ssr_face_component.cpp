@@ -32,7 +32,7 @@ void SsrFaceComponent::addShape(s32 shapeIndex) {
 }
 
 // 0x7100a7d464
-void SsrFaceComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void SsrFaceComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     const Shape* shape = m_Shapes.data();
     const Shape* end = shape + m_Shapes.size();
     for (; shape != end; shape++) {

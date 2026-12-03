@@ -1,5 +1,8 @@
 // The script namespace `sys`: system flags, the language, cut-scene bars, time and the clock.
 
+#include <list>
+#include <string>
+
 #include "as/context.h"
 #include "as/register.h"
 #include "as/string.h"
@@ -9,6 +12,10 @@
 #include "script/game.h"
 #include "sys/system.h"
 #include "sys/time/manager.h"
+#include "wld/chr/chr.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
+#include "wld/fld/npc/npc.h"
 
 // Sets the system's event flag (sys::SetSystemFlag(4, on)) and holds the field's NPCs while it is
 // set: each NPC that is shown and not yet held stops its main action and stands still ("静止"),
@@ -17,13 +24,46 @@
 // 0x710086ffc0
 static void SetSystemFlag_Event(bool on) {
     sys::SetSystemFlag(4, on);
-    // TODO: the rest of 0x710086ffc0: the NPC loop. It gathers into a local list the NPCs of the
-    // field's NPC manager (wld::fld::g_Manager's object at 0x20, an intrusive list) whose state
-    // word at 0x728 is not 2 and whose byte at 0xc6b is set, then for each one that is not
-    // already held (virtual slot 14) and whose byte at 0xf66 is clear: with `on`, unless its
-    // animation (the std::string at 0x808) is a damage one ("ダメージ"), keeps it (at 0x838),
-    // calls npc::Npc::pauseMainAction and changeAnime("静止"); without `on`, calls
-    // resumeMainAction and changeAnime with the kept animation.
+    std::list<wld::fld::npc::Npc*> npcs = wld::fld::g_Manager->m_NpcManager->getNpcList();
+    for (wld::fld::npc::Npc* npc : npcs) {
+        if (npc->isHidden()) {
+            continue;
+        }
+        if (!npc->m_IsEnemy) {
+            if (on) {
+                as::string anim(npc->m_ModelLoads.m_AnimeNames[0].c_str());
+                const char* dmg = npc->m_DamageAnim.empty() ? "ダメージ" : npc->m_DamageAnim.c_str();
+                if (anim != "歩き" && anim != "走り" && anim != dmg) {
+                    npc->m_ModelLoads.m_AnimeNames[1] = npc->m_ModelLoads.m_AnimeNames[0];
+                    npc->changeAnime("静止", 0.0f, 0, false, false);
+                }
+            } else {
+                const char* prevName = npc->m_ModelLoads.m_AnimeNames[1].c_str();
+                if (prevName != nullptr && !as::string(prevName).empty()) {
+                    const char* dmg = npc->m_DamageAnim.empty() ? "ダメージ" : npc->m_DamageAnim.c_str();
+                    if (as::string(prevName) != dmg) {
+                        npc->changeAnime(prevName, 0.0f, 0, false, false);
+                    }
+                }
+            }
+        } else {
+            bool active = npc->m_ExistState != wld::chr::EXIST_STATE_REMOVED && npc->m_StateReady;
+            if (active && !npc->m_Dead && (npc->m_Undead ? npc->isVisible() : npc->m_ExitReason == 0) &&
+                !npc->m_DisableEventWait && !npc->m_StateLocked) {
+                wld::base::State<wld::fld::npc::Npc>* state = npc->m_StateMachine->m_Current;
+                if (state != nullptr && (state->m_Id == wld::fld::npc::NPC_STATE_REACTION ||
+                                         state->m_Id == wld::fld::npc::NPC_STATE_REACTION_WIND)) {
+                    continue;
+                }
+                if (on) {
+                    npc->pauseMainAction();
+                } else {
+                    npc->resumeMainAction();
+                }
+            }
+        }
+    }
+    as::Context::current()->done();
 }
 
 

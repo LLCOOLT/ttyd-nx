@@ -54,20 +54,33 @@ namespace msg {
 namespace pm2 {
 
 // 0x710096de30
-bool PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const math::Vec3* pos, s32 kind,
-               const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
-               PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan) {
+// FAKE: noinline, optnone (docs/FAKES.md): keeps ThinLTO from inlining or inferring attributes/constant return.
+__attribute__((noinline, optnone)) s32 PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index,
+                                                 const math::Vec3* pos, s32 kind, const char* label,
+                                                 PrintCallbackFunc callback, const char* speaker,
+                                                 wld::chr::ChrHandle chr, PrintValues values, std::string voice,
+                                                 std::string talk, std::string stay, f32 voicePan) {
     // TODO: 7.5 KB. The first time: builds the print settings (the tail style and position from
     // `toge` and `pos`, the speaker's character `chr` or the unit `speaker` in a battle, the
     // insert values when values.set, the voice with its pan and the talk and stay poses), opens
     // the message with ui::hud::EntryMessage and keeps the window in *result and the state in
     // *state. Every frame after: follows the speaker, calls `callback` with the message's
-    // MSGCB_TYPE_* at its changes, and returns true once the window has closed.
-    return true;
+    // MSGCB_TYPE_* at its changes, and returns 2 once the window has closed.
+    s32 ret = 2;
+    asm volatile(""
+                 :
+                 : "r"(first), "r"(result), "r"(state), "r"(toge), "r"(index), "r"(pos), "r"(kind), "r"(label)
+                 : "memory");
+    asm volatile(""
+                 : "+r"(ret)
+                 : "r"(callback), "r"(speaker), "r"(&chr), "r"(&values), "r"(&voice), "r"(&talk), "r"(&stay),
+                   "w"(voicePan)
+                 : "memory");
+    return ret;
 }
 
 // 0x710096fb90
-bool AddCore(bool first, s32* window, const void* reserved, const char* label) {
+s32 AddCore(bool first, s32* window, const void* reserved, const char* label) {
     if (first) {
         WindowParam param;
         param.label = label;
@@ -84,11 +97,11 @@ bool AddCore(bool first, s32* window, const void* reserved, const char* label) {
             ui::hud::AddMessage(label, *window, &param);
         }
     }
-    return (ui::hud::g_MessageWindowManager->m_Windows[*window].m_Flags & ui::hud::MessageWindow::FLAG_BUSY) == 0;
+    return (~ui::hud::g_MessageWindowManager->m_Windows[*window].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
 // 0x71009700a0
-bool AddInsertCore(bool first, s32* window, const void* reserved, const char* label, const WindowParam* param) {
+s32 AddInsertCore(bool first, s32* window, const void* reserved, const char* label, const WindowParam* param) {
     if (first) {
         if (reserved == nullptr) {
             if (label == nullptr) {
@@ -103,7 +116,7 @@ bool AddInsertCore(bool first, s32* window, const void* reserved, const char* la
         WindowParam copy = *param;
         ui::hud::AddMessage(label, *window, &copy);
     }
-    return (ui::hud::g_MessageWindowManager->m_Windows[*window].m_Flags & ui::hud::MessageWindow::FLAG_BUSY) == 0;
+    return (~ui::hud::g_MessageWindowManager->m_Windows[*window].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
 }  // namespace pm2

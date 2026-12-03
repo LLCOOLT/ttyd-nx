@@ -21,7 +21,7 @@ public:
     // For type 0x14 while m_Enable is set: loads the "virtual" shader for the shape's material,
     // picked by its shading model ("pera" and "mario" by their "thickness" option) and archive
     // ("base") (0x71009dddc0).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Merges the submesh boxes of the model's rigid shapes, moved by each shape's offset, into
     // m_Bounds and returns it (0x71009de134; called by gfx::VirtualScene).
     const nn::g3d::Aabb& calcBounds();

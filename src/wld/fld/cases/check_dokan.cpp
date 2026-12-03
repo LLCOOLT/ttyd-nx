@@ -2,12 +2,19 @@
 
 #include "wld/fld/cases/check_dokan.h"
 
+#include <math.h>
 #include <string.h>
 
+#include <string>
 #include <string_view>
 
+#include "as/context.h"
 #include "collision/hit/relay_point.h"
+#include "math/angle.h"
+#include "wld/chr/style_mode.h"
+#include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/manager.h"
@@ -79,20 +86,90 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
 
 // 0x7100570510
 bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
-    if (_isHit(obj, chr) == nullptr) {
+    collision::hit::RelayPoint* point = _isHit(obj, chr);
+    if (point == nullptr) {
         return false;
     }
     Param* param = obj->m_Param.m_Ptr != nullptr ? obj->m_Param.get<Param>() : nullptr;
-    (void)param;
-    // TODO: the 1 KB body. Known from the draft: no entry while the player's object at 0xc90 is
-    // in state 3 or 4, its current state (0xff8 + 0x28) is 0x1a-0x1d, or (with the partner at
-    // 0x10a0 in state 4) a partner script runs or Mario's action flags 0x0a are set. With the
-    // stay bit of the contact and the player's flag at 0x984, and no action flag other than
-    // 0x8000: the stick (0xfcc, 0xfd0) out of its dead zone (0.0625) gives an angle that, with
-    // the camera's (0x7100415ac0), must be within 45 degrees of the pipe's direction
-    // (Param::m_Direction). After 3 frames (the count at SystemCtrl + 0x1fc) the case runs;
-    // before, the player is pulled at most 0.25 a frame towards the pipe's rail point
-    // (fld::Manager + 0x48, 0x71003db250 and 0x71003db6d4 by the case's locator).
+    player::Player* player = static_cast<player::Player*>(chr);
+    s32 peraType = player->m_Pera->m_Type;
+    if (peraType == 4) {
+        return false;
+    }
+    u32 hitFlags = point->m_Flags;
+    player::State* state = player->m_StateManager->m_Current;
+    if (state == nullptr) {
+        if (peraType == 3) {
+            return false;
+        }
+    } else {
+        if ((static_cast<u32>(state->m_Id) & ~1u) == 0x1c) {
+            return false;
+        }
+        if (peraType == 3) {
+            return false;
+        }
+        if ((static_cast<u32>(state->m_Id) & ~1u) == 0x1a) {
+            return false;
+        }
+    }
+    party::Party* party = player->m_Party;
+    if (party != nullptr && party->m_PartyMemberType == 4) {
+        as::Context* cmd = party->m_Command.get();
+        bool cmdActive = cmd != nullptr && cmd->m_State == as::Context::STATE_RUNNING;
+        as::Context* cancel = party->m_CancelAction.get();
+        if (cancel != nullptr && cancel->m_State == as::Context::STATE_RUNNING) {
+            cmdActive = true;
+        }
+        player::Player* mario = player::g_Manager->find("mario");
+        if ((mario->m_Flags->action & 0xa00) != 0) {
+            return false;
+        }
+        if (cmdActive) {
+            return false;
+        }
+    }
+    if ((hitFlags & collision::hit::RELAY_FLAG_STAY) != 0 && (player->m_StatusFlags & 1) != 0) {
+        if ((player->m_Flags->action | 0x8000) != 0x8000) {
+            return false;
+        }
+        f32 sx = player->m_HitOffsetY;
+        f32 sy = player->m_HitOffsetZ;
+        if (0.0625f <= sx * sx + sy * sy) {
+            f32 dir = math::AngleABf(0.0f, 0.0f, sx, -sy) + player->getCameraAngle();
+            dir = math::WrapDeg(dir, dir);
+            f32 diff = fabsf(dir - param->m_Direction);
+            if (diff > 180.0f) {
+                diff = 360.0f - diff;
+            }
+            if (diff <= 45.0f) {
+                if (3.0f <= player->m_SystemCtrl->dokanFrame) {
+                    player->m_SystemCtrl->dokanFrame = 0.0f;
+                    return true;
+                }
+                std::string locate(obj->m_Locate);
+                col::Manager* colMgr = fld::g_Manager->m_ColManager;
+                if (colMgr->isExistBoundingShape(locate)) {
+                    math::Vec3 shapePos = colMgr->getBoundingShapePos(locate);
+                    f32 px = player->m_Position.get_x();
+                    f32 pz = player->m_Position.get_z();
+                    f32 nx = px + 0.25f;
+                    if (nx < shapePos.get_x() || (nx = px - 0.25f, shapePos.get_x() < nx)) {
+                        px = nx;
+                    }
+                    f32 nz = pz + 0.25f;
+                    if (nz < shapePos.get_z() || (nz = pz - 0.25f, shapePos.get_z() < nz)) {
+                        pz = nz;
+                    }
+                    player->m_Position.set_x(px);
+                    player->m_Position.set_z(pz);
+                }
+                player->m_SystemCtrl->dokanFrame += 1.0f;
+                return false;
+            }
+        }
+    }
+    player->m_SystemCtrl->dokanFrame = 0.0f;
     return false;
 }
 

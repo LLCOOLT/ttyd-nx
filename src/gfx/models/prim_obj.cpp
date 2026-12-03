@@ -245,7 +245,8 @@ void PrimObj::draw(CommandBuffer& buffer) {
     if (m_Vertices.empty()) {
         return;
     }
-    m_Shader->load(buffer.current());
+    auto* program = m_Shader->m_Program;
+    program->Load(&buffer.current());
     s32 count = GetDrawnVertexCount(this);
     nn::gfx::GpuAddress address;
     m_VertexBuffer.getGpuAddress(&address);
@@ -370,7 +371,8 @@ void PrimMaskObj::draw(CommandBuffer& buffer) {
     if (m_Owner->m_MaskTriangles.empty()) {
         return;
     }
-    m_Shader->load(buffer.current());
+    auto* program = m_Shader->m_Program;
+    program->Load(&buffer.current());
     s32 count = static_cast<s32>(m_Owner->m_MaskTriangles.size()) * 3;
     nn::gfx::GpuAddress address;
     m_VertexBuffer.getGpuAddress(&address);

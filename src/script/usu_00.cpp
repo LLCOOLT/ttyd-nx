@@ -35,7 +35,7 @@ void updateCrowd();   // 0x7100a584b0
 struct Soldier {
     // 0: gather (KpaSenZakoSyugo, KpaSenTogeSyugo), after m_Count frames; 1: running;
     // SOLDIER_ARRIVED; SOLDIER_IDLE before the call.
-    u8 m_Mode;
+    s8 m_Mode;
     u8 pad_1;
     s16 m_Count;     // 0x2
     f32 m_Rate;      // 0x4: the run from m_From (0) to m_To (1)
@@ -51,8 +51,8 @@ struct Soldier {
 };
 static_assert(sizeof(Soldier) == 0x40, "Soldier layout");
 
-const u8 SOLDIER_ARRIVED = 99;
-const u8 SOLDIER_IDLE = 0xff;
+const s8 SOLDIER_ARRIVED = 99;
+const s8 SOLDIER_IDLE = -1;
 
 // The number of minions and of spinies; the spinies follow the minions.
 const s32 ZAKO_NUM = 100;
@@ -118,7 +118,7 @@ void usu_00::prepareCrowd() {
         wld::fld::nannpc::MassNpc& npc = mass.table[i];
         Soldier& soldier = g_Soldiers[i];
         npc.flags |= 3;
-        npc.mtx = math::Mtx44::Identity();
+        npc.mtx = math::Mtx43::Identity();
         f32 range;
         if (i < ZAKO_NUM) {
             s32 row = static_cast<u8>(i) / 10;
@@ -194,30 +194,51 @@ void usu_00::prepareCrowd() {
 // Each soldier waits out its count, then runs to its place and stands.
 // 0x7100a584b0
 void usu_00::updateCrowd() {
-    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
-        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
-        Soldier& soldier = g_Soldiers[i];
-        s32 k = i < ZAKO_NUM ? i : i - ZAKO_NUM;
-        u32 time = pouch::g_PouchData->vCount + k * k;
+    if (wld::fld::nannpc::GetMassWork().num <= 0) {
+        return;
+    }
+    Soldier* soldiers = g_Soldiers;
+    wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
+    for (s64 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
+        wld::fld::nannpc::MassNpc& npc = table[i];
+        Soldier& soldier = soldiers[i];
         if (soldier.m_Mode == 1) {
             f32 rate = soldier.m_Rate;
-            npc.pos.set_z((1.0f - rate) * soldier.m_From.get_z() + rate * soldier.m_To.get_z());
-            npc.pos.set_x((1.0f - rate) * soldier.m_From.get_x() + rate * soldier.m_To.get_x());
+            f32 x = (1.0f - rate) * soldier.m_From.get_x() + rate * soldier.m_To.get_x();
+            f32 z = (1.0f - rate) * soldier.m_From.get_z() + rate * soldier.m_To.get_z();
+            npc.pos.set_x(x);
+            npc.pos.set_z(z);
             soldier.m_Count++;
             soldier.m_Rate = soldier.m_Rate + 0.03f;
             if (soldier.m_Rate >= 1.0f) {
                 npc.pos.set_x(soldier.m_To.get_x());
                 npc.pos.set_z(soldier.m_To.get_z());
-                u32 frames = (soldier.m_StandLast - soldier.m_StandFirst + 1) * 7;
-                npc.texId = soldier.m_StandFirst + (time % frames) / 7;
+                if (i < ZAKO_NUM) {
+                    u32 time = pouch::g_PouchData->vCount + i * i;
+                    u32 frames = (soldier.m_StandLast - soldier.m_StandFirst + 1) * 7;
+                    npc.texId = soldier.m_StandFirst + (time % frames) / 7;
+                } else {
+                    s64 k = i - ZAKO_NUM;
+                    u32 time = pouch::g_PouchData->vCount + k * k;
+                    u32 frames = (soldier.m_StandLast - soldier.m_StandFirst + 1) * 7;
+                    npc.texId = soldier.m_StandFirst + (time % frames) / 7;
+                }
                 if (i == 140 || i == 130) {
                     npc.flags |= 1;
                 }
                 soldier.m_Mode = SOLDIER_ARRIVED;
             }
         } else if (soldier.m_Mode == 0 && --soldier.m_Count == 0) {
-            u32 frames = (soldier.m_RunLast - soldier.m_RunFirst + 1) * 6;
-            npc.texId = (time % frames) / 6 + soldier.m_RunFirst;
+            if (i < ZAKO_NUM) {
+                u32 time = pouch::g_PouchData->vCount + i * i;
+                u32 frames = (soldier.m_RunLast - soldier.m_RunFirst + 1) * 6;
+                npc.texId = (time % frames) / 6 + soldier.m_RunFirst;
+            } else {
+                s64 k = i - ZAKO_NUM;
+                u32 time = pouch::g_PouchData->vCount + k * k;
+                u32 frames = (soldier.m_RunLast - soldier.m_RunFirst + 1) * 6;
+                npc.texId = (time % frames) / 6 + soldier.m_RunFirst;
+            }
             soldier.m_Mode++;
         }
     }

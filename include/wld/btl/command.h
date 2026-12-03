@@ -6,6 +6,8 @@
 #include <string>
 
 #include "as/handle.h"
+#include "math/vector.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 
 namespace wld {
@@ -31,7 +33,10 @@ const s32 BTLSEQ_END_TIME_UP = 0x7000004;
 // BattleWork::m_SeqStage once the battle ends (GameCube TTYD's BATTLE_STAGE_END).
 const s32 BATTLE_STAGE_END = 3;
 
-// CommandWork::m_ActKind beyond the ACTCLASS_* menus: the menu of the classes itself.
+// CommandWork::m_ActKind beyond the ACTCLASS_* menus: audience actions and the menu of the classes itself.
+const s32 ACTKIND_AUDIENCE_ATTACK = 9;
+const s32 ACTKIND_PRESENT_ITEM = 10;
+const s32 ACTKIND_PRESENT_LOOK = 11;
 const s32 ACTKIND_SPECIAL = 15;
 const s32 ACTKIND_SELECT_ACT_CLASS = 16;
 
@@ -322,7 +327,8 @@ public:
     };
     // The ACTCLASS_* menu open (ACTKIND_SELECT_ACT_CLASS: the menu of the classes).
     s32 m_ActKind;
-    u8 pad_1d68[0x1d6c - 0x1d68];
+    // The m_ActKind saved before an audience present interrupts commandInput.
+    s32 m_PrevActKind;  // 0x1d68
     // The m_Kind of the operation chosen (mainSubListOverRing).
     s32 m_OperationKind;  // 0x1d6c
     // The UNITKIND_PARTY_* of the partner chosen in the partner change's list (mainSubList).
@@ -350,25 +356,46 @@ public:
     s32 m_CmdError;  // 0x1da8
     u8 pad_1dac[0x1db0 - 0x1dac];
     as::ContextHandle m_Event;  // 0x1db0
-    u8 pad_1dc8[0x1ddc - 0x1dc8];
+    u8 pad_1dc8[0x1dd0 - 0x1dc8];
+    s32 m_EndStep;             // 0x1dd0
+    f32 m_EndTimer;            // 0x1dd4
+    s32 m_TotalStarPoint;      // 0x1dd8
     // The star points the battle gives and the boss bonus, which the result shows
     // (ui::UIResultStarPoint).
     s32 m_ResultStarPoint;  // 0x1ddc
     s32 m_ResultBonus;      // 0x1de0
-    u8 pad_1de4[0x1de8 - 0x1de4];
-    s32 m_LvupStatusCursor;
-    u8 pad_1dec[0x1e08 - 0x1dec];
-    u32 m_LvupDispFlags;
-    u8 pad_1e0c[0x1e58 - 0x1e0c];
+    bool m_IsLevelUp;       // 0x1de4
+    u8 pad_1de5[0x1de8 - 0x1de5];
+    s32 m_LvupStatusCursor;   // 0x1de8
+    s32 m_LvupStatusSelect;   // 0x1dec
+    s32 m_LvupStatusNum;      // 0x1df0
+    s32 m_LvupWork1DF4;       // 0x1df4
+    s32 m_LvupWork1DF8;       // 0x1df8
+    s32 m_LvupConfirmCursor;  // 0x1dfc
+    s32 m_LvupConfirmSelect;  // 0x1e00
+    s32 m_LvupConfirmNum;     // 0x1e04
+    u32 m_LvupDispFlags;      // 0x1e08
+    u8 pad_1e0c[0x1e10 - 0x1e0c];
+    as::ContextHandle m_LvupEventContext;  // 0x1e10
+    u8 pad_1e28[0x1e30 - 0x1e28];
     // The three stat objects of the level-up selection (layout provisional; only the flag
-    // _lvup_select_obj_lvup_param_disp sets is mapped).
+    // _lvup_select_obj_lvup_param_disp sets and ResetSeqEndWork's zeroing are mapped).
     struct LvupObject {
-        u8 pad_0[0x10];
-        s32 m_ParamDisp;  // 0x10: the object shows its level-up value
-        u8 pad_14[0x50 - 0x14];
+        math::Vec3 m_Pos;    // 0x00
+        math::Vec3 m_Scale;  // 0x10
+        u64 m_Work20;        // 0x20
+        u64 m_Work28;        // 0x28
+        u64 m_Work30;        // 0x30
+        s32 m_ParamDisp;     // 0x38: the object shows its level-up value
+        s32 m_Work3C;        // 0x3c
+        s32 m_Work40;        // 0x40
+        bool m_Work44;       // 0x44
+        u8 pad_45[0x50 - 0x45];
     };
-    LvupObject m_LvupObjects[3];  // 0x1e58
-    u8 pad_1f48[0x1f50 - 0x1f48];
+    LvupObject m_LvupObjects[3];              // 0x1e30
+    s64 m_WinRankWork;                        // 0x1f20
+    as::ContextHandle m_WinRankEventContext;  // 0x1f28
+    snd::Handle m_RoomtoneSe;                 // 0x1f40
     // The time the status display waits after an act (seqAct).
     f32 m_ActWaitTime;  // 0x1f50
     // The frames the command input waits before the partner change is taken (the define data

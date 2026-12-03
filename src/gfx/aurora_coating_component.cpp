@@ -56,8 +56,8 @@ void AuroraCoatingComponent::calc() {
     }
 }
 
-void AuroraCoatingComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (m_Shapes[shapeIndex] && variant == 0) {
+void AuroraCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (m_Shapes[shapeIndex] && shaderType == 0) {
         m_Shader->m_Program->Load(&buffer.current());
     }
 }

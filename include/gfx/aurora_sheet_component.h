@@ -22,7 +22,7 @@ public:
     // Writes the settings to the clip and effect parameters of every "aurora_sheet" shape
     // (0x71009cecf8).
     void calc() override;
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;  // 0x71009cef24 (empty)
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;  // 0x71009cef24 (empty)
 
     std::string m_Name;                     // 0x08: not read by the component's functions
     s32 m_Index[2] = {-1, -1};              // 0x20: not read by the component's functions

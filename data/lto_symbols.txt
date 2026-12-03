@@ -2208,6 +2208,7 @@ direct _ZN3mri16g_PuniFallCheckCE
 direct _ZN3mri16g_PuniMaze09WallE
 direct _ZN3mri16g_PuniStairCheckE
 direct _ZN3mri16g_PuniTexEntriesE
+direct _ZN3mri14g_PuniTexNamesE
 direct _ZN3mri18g_PuniRetraceCountE
 direct _ZN3mri19g_PuniPlatformCheckE
 direct _ZN3mri19g_PuniTurnByCameraAE
@@ -2278,3 +2279,8 @@ local _Z29SetAlbedoAndEmission_InternalN3wld3chr9ChrHandleEbRN4math4Vec3Efff
 # data_Nozzle (StageWork::init), loaded by LoadData, which is not written that far yet.
 direct _ZN3wld3btl4data15g_NozzleDataResE
 direct _ZN3wld3chr16s_FootprintsDataE
+direct _ZN3wld3fld6player9g_KeyLockE
+direct _ZN3wld3fld6player16g_KeyLockReleaseE
+# std::function<void(int&, int&)>::swap (0x710036a724, in gfx::filters::Silhouette's unit): wld::GfxObj::initialize
+# calls it; as the only user so far it would be inlined there.
+extern _ZNSt3__18functionIFvRiS1_EE4swapERS3_

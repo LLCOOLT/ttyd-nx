@@ -59,6 +59,25 @@ void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, GpuMemory* memory, size_t 
 
 }  // namespace
 
+// The CoC target, at the 1600x900 the scene is drawn at, and the scene's colour copy for the
+// first blur.
+DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
+    m_Coc.reset(new ColorBuffer(m_Manager));
+    TextureInitArg arg;
+    arg.m_Width = 1600;
+    arg.m_Height = 900;
+    arg.m_Depth = 1;
+    arg.m_ArrayLength = 1;
+    arg.m_Format = nn::gfx::ImageFormat_R16_G16_Float;
+    arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
+    arg.m_MemoryIndex = 2;
+    arg.m_TileMode = 2;
+    arg.m_MultisampleCount = 1;
+    m_Coc->initialize(arg);
+    m_Coc->createTargets(arg.m_ArrayLength, arg.m_Format);
+    m_Blur1 = m_Manager->findColorBuffer("full_r11g11b10");
+}
+
 // 0x7100912390
 Dof::Dof(Manager& manager)
     : ScreenSpaceObj(manager, {0, true, 1, 7, 7, nn::gfx::ComparisonFunction_Equal, false}),
@@ -176,7 +195,7 @@ void EventDof::exchangeParams(ParamArchive& archive) {}
 bool Dof::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
-        m_Buffer->m_Blur->resize(size->x, size->y);
+        m_Buffer->m_Coc->resize(size->x, size->y);
     }
     return event == 0;
 }
@@ -214,18 +233,18 @@ Dof::~Dof() {
 }
 
 // 0x7100912d04
-// Draws the blur of the scene into the shared targets and composites it by the depth: with the
-// far-only optimization, a box masks the stencil first so that only the far pixels are blurred.
+// Draws the depth of field: the coc target, two blurs by it and the write into the frame, and
+// with the far-only optimization a box masks the stencil first so that only the far pixels are blurred.
 void Dof::draw(CommandBuffer& buffer) {
     nn::gfx::DescriptorSlot sceneSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->getSlot();
     nn::gfx::DescriptorSlot depthSlot =
         std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
-    nn::gfx::DescriptorSlot blurSlot = m_Buffer->m_Blur->getSlot();
-    nn::gfx::DescriptorSlot workSlot = m_Buffer->m_Work->getSlot();
+    nn::gfx::DescriptorSlot cocSlot = m_Buffer->m_Coc->getSlot();
+    nn::gfx::DescriptorSlot blur1Slot = m_Buffer->m_Blur1->getSlot();
     nn::gfx::DescriptorSlot secondSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1]->getSlot();
 
-    buffer.current().ClearColor(m_Buffer->m_Blur->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-    buffer.current().ClearColor(m_Buffer->m_Work->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    buffer.current().ClearColor(m_Buffer->m_Coc->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+    buffer.current().ClearColor(m_Buffer->m_Blur1->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -277,33 +296,33 @@ void Dof::draw(CommandBuffer& buffer) {
         depth = frame->getDepthTarget();
     }
 
-    // The first blur: the scene into the blur target.
+    // The CoC pass: the depth key and the coc into the coc target.
     {
-        const nn::gfx::ColorTargetView* target = m_Buffer->m_Blur->m_Targets.get();
+        const nn::gfx::ColorTargetView* target = m_Buffer->m_Coc->m_Targets.get();
         buffer.current().SetRenderTargets(1, &target, depth);
     }
-    m_Shaders[SHADER_BLUR_X]->load(buffer.current());
+    m_Shaders[SHADER_COC]->load(buffer.current());
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, m_Sampler.m_Slot);
     buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, secondSlot, m_Sampler.m_Slot);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
-    // The second blur: the blur target into the work target.
+    // The first blur: the scene into "full_r11g11b10", by the coc.
     {
-        const nn::gfx::ColorTargetView* target = m_Buffer->m_Work->m_Targets.get();
+        const nn::gfx::ColorTargetView* target = m_Buffer->m_Blur1->m_Targets.get();
         buffer.current().SetRenderTargets(1, &target, depth);
     }
-    m_Shaders[SHADER_BLUR_Y]->load(buffer.current());
+    m_Shaders[SHADER_BLUR1]->load(buffer.current());
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sceneSlot, m_Sampler.m_Slot);
-    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, blurSlot, m_Sampler.m_Slot);
+    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, cocSlot, m_Sampler.m_Slot);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
-    // The composite into the frame buffer.
+    // The second blur: the first blur's result into the frame buffer, by the coc.
     m_Manager->setFrameBufferView(buffer);
-    m_Shaders[SHADER_COMPOSITE]->load(buffer.current());
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, workSlot, m_Sampler.m_Slot);
-    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, blurSlot, m_Sampler.m_Slot);
+    m_Shaders[SHADER_BLUR2]->load(buffer.current());
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, blur1Slot, m_Sampler.m_Slot);
+    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, cocSlot, m_Sampler.m_Slot);
     if (m_OnlyFarOptimization) {
         // FIXME: main changes the stencil operations of the NVN state in place around the bind.
         NVNdepthStencilState* state = m_DepthStencil.GetNvnDepthStencilState();

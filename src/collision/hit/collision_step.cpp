@@ -347,19 +347,20 @@ static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
 // 0x71008da048
 void CollisionStep::checkShapes(u32 flags) {
     const u32 GROUPS = 32;
-    GroupLists lists[GROUPS];
+    GroupLists lists[GROUPS] = {};
     for (u32 g = 0; g < GROUPS; g++) {
         lists[g].m_Masked.push_back(nullptr);
         lists[g].m_Grouped.push_back(nullptr);
     }
     bool position = (flags & CHECK_FLAG_POSITION) != 0;
     math::Vec3 pos;
+    math::Vec3* posPtr = position ? &pos : nullptr;
     s32 level = 0;
     s32 index = 0;
     for (;;) {
         for (u32 g = 0; g < GROUPS; g++) {
-            lists[g].m_MaskedStart = lists[g].m_Masked.size();
-            lists[g].m_GroupedStart = lists[g].m_Grouped.size();
+            lists[g].m_MaskedStart = static_cast<s32>(lists[g].m_Masked.size());
+            lists[g].m_GroupedStart = static_cast<s32>(lists[g].m_Grouped.size());
         }
         const auto& cell = m_Grid->m_Cells[LevelStart(level) + index];
         for (auto it = cell.begin(); it != cell.end(); ++it) {
@@ -373,35 +374,73 @@ void CollisionStep::checkShapes(u32 flags) {
             }
             u32 group = shape->m_Group;
             if (group != 0) {
-                u32 high = 31 - __builtin_clz(group);
-                if (!position || (static_cast<u32>(shape->m_HitIndices[3]) & group) != 0) {
-                    lists[high].m_Grouped.push_back(shape);
+                u32 zeros = 0;
+                u32 v = group;
+                if ((v & 0xffff0000) == 0) {
+                    v <<= 16;
+                    zeros += 16;
+                }
+                if ((v & 0xff000000) == 0) {
+                    v <<= 8;
+                    zeros += 8;
+                }
+                if ((v & 0xf0000000) == 0) {
+                    v <<= 4;
+                    zeros += 4;
+                }
+                if ((v & 0xc0000000) == 0) {
+                    v <<= 2;
+                    zeros += 2;
+                }
+                if ((v & 0x80000000) == 0) {
+                    zeros += 1;
+                }
+                if (zeros < 32) {
+                    u32 high = 31 - zeros;
+                    if (!position || (static_cast<u32>(shape->m_HitIndices[3]) & group) != 0) {
+                        lists[high].m_Grouped.push_back(shape);
+                    }
                 }
             }
         }
         // The new pairs of each group: a shape added by this cell against all, an older one
         // against the new ones only.
-        for (u32 g = 0; g < GROUPS; g++) {
-            const CollisionStep::ShapeList& masked = lists[g].m_Masked;
-            const CollisionStep::ShapeList& grouped = lists[g].m_Grouped;
-            for (size_t i = 1; i < masked.size(); i++) {
-                size_t j = static_cast<s64>(i) >= lists[g].m_MaskedStart ? 1 : lists[g].m_GroupedStart;
-                for (; j < grouped.size(); j++) {
-                    ShapeObj* other = masked[i];
-                    ShapeObj* self = grouped[j];
-                    if (!CanObjectsMeet(self, other)) {
-                        continue;
+        if ((flags & CHECK_FLAG_TEST) != 0) {
+            for (u32 g = 0; g < GROUPS; g++) {
+                const CollisionStep::ShapeList& masked = lists[g].m_Masked;
+                const CollisionStep::ShapeList& grouped = lists[g].m_Grouped;
+                for (size_t i = 1; i < masked.size(); i++) {
+                    size_t j = static_cast<s64>(i) < lists[g].m_MaskedStart ? lists[g].m_GroupedStart : 1;
+                    for (; j < grouped.size(); j++) {
+                        ShapeObj* other = masked[i];
+                        ShapeObj* self = grouped[j];
+                        if (!CanObjectsMeet(self, other)) {
+                            continue;
+                        }
+                        pos = math::Vec3();
+                        if (!HitShapeObj(*self, *other, self->m_Owner->m_Matrix, other->m_Owner->m_Matrix, posPtr)) {
+                            continue;
+                        }
+                        if (position) {
+                            if ((other->m_Group & static_cast<u32>(self->m_HitIndices[2])) == 0 ||
+                                (self->m_Group & static_cast<u32>(other->m_HitIndices[3])) == 0 ||
+                                (static_cast<u32>(other->m_HitIndices[2]) & self->m_Group) == 0 ||
+                                (static_cast<u32>(self->m_HitIndices[3]) & other->m_Group) == 0) {
+                                continue;
+                            }
+                            result::ResultPair pair;
+                            pair.m_Self = self;
+                            pair.m_Other = other;
+                            SetPairPos(pair, pos);
+                            m_Results.push_back(std::move(pair));
+                        } else {
+                            result::ResultPair pair;
+                            pair.m_Self = self;
+                            pair.m_Other = other;
+                            SetPairPos(pair, math::Vec3());
+                            m_Results.push_back(std::move(pair));
+                        }
                     }
-                    pos = math::Vec3();
-                    if (!HitShapeObj(*self, *other, self->m_Owner->m_Matrix, other->m_Owner->m_Matrix,
-                                     position ? &pos : nullptr)) {
-                        continue;
-                    }
-                    result::ResultPair pair;
-                    pair.m_Self = self;
-                    pair.m_Other = other;
-                    SetPairPos(pair, position ? pos : math::Vec3());
-                    m_Results.push_back(std::move(pair));
                 }
             }
         }
@@ -479,6 +518,7 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     }
     bool position = (flags & CHECK_FLAG_POSITION) != 0;
     math::Vec3 pos;
+    math::Vec3* posPtr = position ? &pos : nullptr;
     if (!HitShapeObj(*a, *b, a->m_Owner->m_Matrix, b->m_Owner->m_Matrix, position ? &pos : nullptr)) {
         return;
     }

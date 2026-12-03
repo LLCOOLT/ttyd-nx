@@ -7,6 +7,7 @@
 #include "gfx/srt.h"
 #include "math/interp.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "nn/os/os_Tick.h"
 #include <cstdio>
 
 #include "fs/manager.h"
@@ -15,9 +16,11 @@
 #include "wld/res/manager.h"
 #include "wld/res/res_light.h"
 #include "wld/res/res_model.h"
+#include "wld/res/res_texture.h"
 #include "snd/sound_signal.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/btl/unit/state.h"
 #include "sys/time/manager.h"
 #include "wld/btl/ui/ui_air_gauge.h"
 #include "wld/btl/ui/ui_bakugame.h"
@@ -382,6 +385,8 @@ __attribute__((noinline)) UIBase::UIBase(Manager* manager)
       m_DeleteRequested(false),
       m_Position(0.0f, -1000.0f, 0.0f),
       m_Scale(1.0f, 1.0f, 1.0f),
+      m_Scale2(1.0f, 1.0f, 1.0f),
+      m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity),
       m_FixAngle(false),
       m_TargetAngleY(0.0f),
       m_AngleY(0.0f),
@@ -390,8 +395,7 @@ __attribute__((noinline)) UIBase::UIBase(Manager* manager)
       m_MoveFrame(0.0f),
       m_MoveFrames(0.0f),
       m_MoveState(MOVE_STATE_NONE) {
-    // TODO: the vector at 0xb0 starts as (1, 1, 1) and the matrices at 0xd0 and 0x150 as the
-    // identity (members not mapped yet).
+    *reinterpret_cast<nn::util::MatrixRowMajor4x3fType*>(pad_150) = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
 }
 
 // 0x71006a942c
@@ -592,22 +596,117 @@ void UIModel::update() {
 
 // 0x71006aa120
 void UIModel::draw() {
-    // TODO: 1640 bytes not drafted: places the model at m_ParentPosition + m_Position +
-    // m_MoveOffset with the parents' rotation and scale, turns m_AngleY a quarter of the way to
-    // m_TargetAngleY (unless m_FixAngle), clips it nearer than m_ClipDepth, then draws the
-    // children.
-    if (!m_FixAngle) {
-        m_AngleY += (m_TargetAngleY - m_AngleY) * 0.25f;
-    }
     UIBase::draw();
+    if (!m_ModelCreated) {
+        return;
+    }
+    base::Model* model = m_Model.get();
+    if (!isShow()) {
+        model->m_Visible = false;
+        return;
+    }
+    base::Srt& srt = static_cast<base::Srt&>(model->m_Srt);
+    if (m_FixAngle) {
+        srt.setWorldMatrix(m_Matrix);
+        srt.m_KeepMatrix = true;
+    } else {
+        auto wrapAngle = [](f32 a) {
+            f32 r = std::fmodf(a, 360.0f);
+            return std::fmodf(r + 360.0f, 360.0f);
+        };
+        f32 cur = wrapAngle(m_AngleY);
+        f32 target = wrapAngle(m_TargetAngleY);
+        f32 diff = target - cur;
+        if (std::fabsf(diff) >= 180.0f) {
+            target += (diff < 0.0f) ? 360.0f : -360.0f;
+        }
+        m_AngleY = wrapAngle(m_AngleY + (target - cur) * 0.25f);
+
+        f32 rotX = wrapAngle(m_Rotate.get_x() + m_Rotate2.get_x());
+        f32 rotZ = wrapAngle(m_Rotate.get_z() + m_Rotate2.get_z());
+        f32 rotY = wrapAngle(m_Rotate.get_y() + m_Rotate2.get_y() - m_TargetAngleY + 180.0f);
+
+        srt.m_Pos->set(m_Position + m_MoveOffset + m_ParentPosition);
+        math::Vec3 scale;
+        scale.set_x(m_Scale.get_x() * m_Scale2.get_x() * m_ParentScale.get_x());
+        scale.set_y(m_Scale.get_y() * m_Scale2.get_y() * m_ParentScale.get_y());
+        scale.set_z(m_Scale.get_z() * m_Scale2.get_z() * m_ParentScale.get_z());
+        srt.m_Scale->set(scale);
+        srt.m_Rotate1->set(math::Vec3(rotX, rotY, rotZ));
+        srt.m_RotateOffset->set(m_RotatePivot);
+    }
+    if (!m_Is2D && m_ClipEnabled) {
+        const gfx::cam::Viewproj* vp = ::g_Wld->m_GfxObj->getCamera3d();
+        const float32x4x4_t& view = vp->m_ViewMtx._m;
+        float32x4_t p = vld1q_f32(reinterpret_cast<const float*>(&srt.m_WorldMatrix._m.val[3]));
+        f32 z = view.val[0][2] * p[0] + view.val[1][2] * p[1] + view.val[2][2] * p[2] + view.val[3][2];
+        if (z < m_ClipDepth - 5.0f) {
+            m_Clipped = false;
+        } else if (z >= m_ClipDepth) {
+            m_Clipped = true;
+        }
+    }
+    model->m_Visible = !m_Clipped && !m_Hidden;
 }
 
 // 0x71006ac9c4
 void UIModel::createModel() {
-    // TODO: 1516 bytes not drafted: once the resources have loaded, creates the base::Model in
-    // m_Scene, adds the render object of m_ModelRes (Model::addObj), binds the light, and sets
-    // m_ModelCreated, m_Ready and m_LoadState 2.
+    if (m_ModelRes.get() == nullptr || !m_ModelRes.get()->isLoaded()) {
+        return;
+    }
+    if (m_AnimeRes.get() != nullptr && !m_AnimeRes.get()->isLoaded()) {
+        return;
+    }
+    if (m_TextureRes.get() != nullptr && !m_TextureRes.get()->isLoaded()) {
+        return;
+    }
+    BattleWork* battle = g_BattleWork;
+    if (battle->m_ModelSetupCount >= 100) {
+        return;
+    }
+    nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - unit::g_FrameStartTick.m_Value};
+    if (nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds >= 10000000) {
+        return;
+    }
+    battle->m_ModelSetupCount++;
+
+    base::Model* model = new base::Model(m_Scene);
+    m_Scene->addUpdateObj(model);
+    m_Model = gfx::Handle<base::Model>(model);
+
+    s32 type = 2;
+    m_Model->addObj(m_Name, m_ModelRes.getAs<res::ResModel>(), m_TextureRes.get() != nullptr ? 1 : 0);
+    m_Model->m_CurrentObj = 0;
+
+    if (m_AnimeRes.get() != nullptr) {
+        res::ResLight* light = m_AnimeRes.getAs<res::ResLight>();
+        light->m_File->m_RefCount++;
+        gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
+        if (gfx::LightGroup* lights = m_Model->m_Scene->m_LightGroup) {
+            lights->addLightAnim(obj, reinterpret_cast<gfx::LightSetting*>(m_AnimeRes.getAs<res::ResLight>()->m_File));
+        }
+    }
+
+    if (m_TextureRes.get() != nullptr) {
+        gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
+        obj->setTextureFile(0, nn::gfx::ResTextureFile::ResCast(m_TextureRes.getAs<res::ResTexture>()->m_File->getData()));
+    }
+
+    gfx::SrtOrderRotateVec3* rotate = static_cast<base::Srt&>(m_Model->m_Srt).m_Rotate1;
+    if (rotate->m_AxisOrder != 3) {
+        rotate->m_AxisOrder = 3;
+        *rotate->m_OwnerDirty = true;
+    }
+    static_cast<base::Srt&>(m_Model->m_Srt).m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
+    m_Model->m_Srt.update();
+    m_Model->m_Visible = false;
     m_ModelCreated = true;
+    if (m_FollowCamera) {
+        m_Model->getCurrentObj()->m_CastShadow = false;
+        m_Model->getCurrentObj()->m_CastOmniShadow = false;
+        m_Model->getCurrentObj()->m_CastStencilShadow = false;
+    }
+    disableSoundSignal();
     m_Ready = true;
     m_LoadState = 2;
 }
@@ -825,7 +924,7 @@ math::Vec3 UIModel::getLocatorWorldPos(const char* name) {
     if (locator == nullptr) {
         return math::Vec3::Zero();
     }
-    return math::Vec3(&locator->m_WorldPos.x);
+    return reinterpret_cast<const math::Vec3&>(locator->m_WorldPos);
 }
 
 // 0x71006ab614
@@ -854,9 +953,10 @@ void UIModel::setLocatorScale(const char* name, const math::Vec3& scale) {
 void UIModel::setLocatorScale(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
-        locator->m_Scale->setX(x);
-        locator->m_Scale->setY(y);
-        locator->m_Scale->setZ(z);
+        gfx::SrtOrderVec3* scale = locator->m_Scale;
+        scale->setX(x);
+        scale->setY(y);
+        scale->setZ(z);
     }
 }
 
@@ -866,7 +966,7 @@ math::Vec3 UIModel::getLocatorScale(const char* name) {
     if (locator == nullptr) {
         return math::Vec3::Zero();
     }
-    return OrderVec(locator->m_Scale);
+    return reinterpret_cast<const math::Vec3&>(locator->m_Scale->m_Vec);
 }
 
 // 0x71006ab8bc
@@ -881,9 +981,10 @@ void UIModel::setLocatorTranslate(const char* name, const math::Vec3& translate)
 void UIModel::setLocatorTranslate(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
-        locator->m_Translate->setX(x);
-        locator->m_Translate->setY(y);
-        locator->m_Translate->setZ(z);
+        gfx::SrtOrderVec3* translate = locator->m_Translate;
+        translate->setX(x);
+        translate->setY(y);
+        translate->setZ(z);
     }
 }
 
@@ -893,14 +994,15 @@ math::Vec3 UIModel::getLocatorTranslate(const char* name) {
     if (locator == nullptr) {
         return math::Vec3::Zero();
     }
-    return OrderVec(locator->m_Translate);
+    return reinterpret_cast<const math::Vec3&>(locator->m_Translate->m_Vec);
 }
 
 // 0x71006abacc
 void UIModel::setLocatorRotate(const char* name, const math::Vec3& rotate) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
-        locator->m_Rotate->set(rotate);
+        math::Vec3 r(rotate);
+        locator->m_Rotate->set(r);
     }
 }
 
@@ -908,9 +1010,10 @@ void UIModel::setLocatorRotate(const char* name, const math::Vec3& rotate) {
 void UIModel::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr) {
-        locator->m_Rotate->setX(x);
-        locator->m_Rotate->setY(y);
-        locator->m_Rotate->setZ(z);
+        auto* rotate = locator->m_Rotate;
+        rotate->setX(x);
+        rotate->setY(y);
+        rotate->setZ(z);
     }
 }
 
@@ -1292,8 +1395,33 @@ void UILayer::draw() {
         obj->calcAnim();
         obj->m_SkipsAnim = true;
     }
-    // TODO: 768 bytes not drafted: each follower takes the world matrix of its locator's bone
-    // (its position only when m_PosOnly) plus m_FollowOffset, and m_FixAngle is set.
+    for (const std::unique_ptr<LocatorModel>& entry : m_LocatorModels) {
+        if (entry->m_Locator != nullptr && entry->m_Object != nullptr) {
+            nn::util::MatrixRowMajor4x3fType mtx =
+                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex];
+            entry->m_Object->setWorldMatrix(mtx);
+        }
+    }
+    for (const std::unique_ptr<Follow>& entry : m_Follows) {
+        if (entry->m_Locator != nullptr && entry->m_Target != nullptr) {
+            nn::util::MatrixRowMajor4x3fType mtx =
+                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex];
+            entry->m_Target->m_FixAngle = true;
+            mtx._m.val[3] = vaddq_f32(mtx._m.val[3], entry->m_Target->m_FollowOffset._v);
+            entry->m_Target->m_Matrix = mtx;
+            entry->m_Target->m_Position = math::Vec3(mtx._m.val[3]);
+        }
+    }
+    for (const std::unique_ptr<LocatorText>& entry : m_LocatorTexts) {
+        if (entry->m_Locator != nullptr && entry->m_Target != nullptr) {
+            nn::util::MatrixRowMajor4x3fType mtx =
+                entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex];
+            entry->m_Target->m_FixAngle = true;
+            mtx._m.val[3] = vaddq_f32(mtx._m.val[3], entry->m_Target->m_FollowOffset._v);
+            entry->m_Target->m_Matrix = mtx;
+            entry->m_Target->m_Position = math::Vec3(mtx._m.val[3]);
+        }
+    }
 }
 
 // Makes the scene node of the layout called `name` and puts it in the UI manager's list.
@@ -1327,13 +1455,18 @@ void UILayer::loadFront(const char* name, const char* folder, const char* layout
 }
 
 // 0x71006ae4dc
-void UILayer::loadModel(const char* name, const char* folder, const char* layout) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from its 15 callers.
+__attribute__((noinline)) void UILayer::loadModel(const char* name, const char* folder, const char* layout) {
     UIModel::load(name, folder, layout);
     if (!m_ModelCreated) {
         return;
     }
-    ::ui::SceneNode* node = CreateLayoutNode(name);
+    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(name);
+    ::ui::SceneNode* old = m_Layout;
     m_Layout = node;
+    if (old != nullptr) {
+        ::ui::g_SceneNodes->removeNode(old);
+    }
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
@@ -1351,7 +1484,7 @@ void UILayer::setFollow(const char* name, UIBase* target, bool posOnly) {
     follow->m_Target = target;
     follow->m_Locator = getModel()->getObj()->m_Locators->find(name);
     follow->m_PosOnly = posOnly;
-    m_Follows.push_front(std::unique_ptr<Follow>(follow));
+    m_Follows.push_back(std::unique_ptr<Follow>(follow));
 }
 
 // 0x71006ae82c
@@ -1360,8 +1493,9 @@ void UILayer::setFollowLocator(const char* name, UIBase* target) {
          it != m_LocatorTexts.end(); ++it) {
         if ((*it)->m_Target == target) {
             target->m_FixAngle = false;
-            (*it)->m_Target = nullptr;
-            (*it)->m_Locator = nullptr;
+            LocatorText* text = it->get();
+            text->m_Target = nullptr;
+            text->m_Locator = nullptr;
             m_LocatorTexts.remove(*it);
             break;
         }
@@ -1369,7 +1503,7 @@ void UILayer::setFollowLocator(const char* name, UIBase* target) {
     LocatorText* entry = new LocatorText();
     entry->m_Target = target;
     entry->m_Locator = getModel()->getObj()->m_Locators->find(name);
-    m_LocatorTexts.push_front(std::unique_ptr<LocatorText>(entry));
+    m_LocatorTexts.push_back(std::unique_ptr<LocatorText>(entry));
 }
 
 // 0x71006ae930
@@ -1411,7 +1545,8 @@ void UILayer::setTextLines(const char* label, const char* pane, u32 flags, f32 s
 }
 
 // 0x71006aed84
-void UILayer::setText(const char* label, s32 value, char16_t* buffer, s32 size, const char* pane, u32 flags,
+// FAKE: noinline (docs/FAKES.md): main calls these setText overloads out of line across wld/btl/ui.
+__attribute__((noinline)) void UILayer::setText(const char* label, s32 value, char16_t* buffer, s32 size, const char* pane, u32 flags,
                       f32 scale) {
     msg::pm2::InsertValues values;
     values.values[0] = value;
@@ -1419,7 +1554,7 @@ void UILayer::setText(const char* label, s32 value, char16_t* buffer, s32 size, 
 }
 
 // 0x71006af030
-void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffer, s32 size, const char* pane,
+__attribute__((noinline)) void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffer, s32 size, const char* pane,
                       u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
     values.values[0] = value0;
@@ -1428,7 +1563,7 @@ void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffe
 }
 
 // 0x71006af2f0
-void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane,
+__attribute__((noinline)) void UILayer::setText(const char* label, const char* text, char16_t* buffer, s32 size, const char* pane,
                       u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
     values.values[0] = text;
@@ -1464,15 +1599,34 @@ void UILayer::createScissor() {
     if (scene == nullptr || m_Scissor != nullptr) {
         return;
     }
-    gfx::models::ScissorObj::InitArg on = {"ScissorObj", {0, 0, 1920, 1080}, true};
-    m_Scissor = new gfx::models::ScissorObj(scene->m_Manager, scene, on);
-    scene->addModel(m_Scissor);
-    m_Scissor->m_HideFlags |= 1;
+    {
+        gfx::models::ScissorObj::InitArg arg;
+        arg.m_Enable = true;
+        arg.m_Name = "ScissorObj";
+        arg.m_Scissor[0] = 0;
+        arg.m_Scissor[1] = 0;
+        arg.m_Scissor[2] = 1920;
+        arg.m_Scissor[3] = 1080;
+        gfx::models::ScissorObj* scissor = new gfx::models::ScissorObj(scene->m_Manager, scene, arg);
+        scene->addModel(scissor);
+        m_Scissor = scissor;
+        scissor->m_HideFlags |= 1;
+    }
 
-    gfx::models::ScissorObj::InitArg off = {"ScissorObj", {0, 0, 1920, 1080}, false};
-    m_ScissorOff = new gfx::models::ScissorObj(m_Scene->m_Manager, m_Scene, off);
-    m_Scene->addModel(m_ScissorOff);
-    m_ScissorOff->m_HideFlags |= 1;
+    {
+        gfx::models::ScissorObj::InitArg arg;
+        arg.m_Name = "ScissorObj";
+        arg.m_Scissor[0] = 0;
+        arg.m_Scissor[1] = 0;
+        arg.m_Scissor[2] = 1920;
+        arg.m_Scissor[3] = 1080;
+        arg.m_Enable = false;
+        gfx::SceneObj* scene2 = m_Scene;
+        gfx::models::ScissorObj* scissor = new gfx::models::ScissorObj(scene2->m_Manager, scene2, arg);
+        scene2->addModel(scissor);
+        m_ScissorOff = scissor;
+        scissor->m_HideFlags |= 1;
+    }
 }
 
 // 0x71006afc6c

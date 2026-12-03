@@ -41,19 +41,19 @@ void Stop::update(Party* party) {
     if (party->m_StopFall && party->isCheckToHitMap() && party->isCheckToHitMapLower() &&
         party->isCheckMapAdhere() &&
         (party->m_FloatState == nullptr || !party->m_FloatState->floating ||
-         player::GetMario()->m_Position.get_y() <= party->m_Position.get_y()) &&
+         !(player::GetMario()->m_Position.get_y() > party->m_Position.get_y())) &&
         !(party->m_DrawFlags & chr::DRAW_FLAG_DRAWN)) {
         party->m_Position.set_y(party->m_Position.get_y() - 0.1f);
     }
     if (!party->m_StopRequest.get() && !party->m_Action.get()) {
         party->changeState(STATE_STAY);
     }
-    const char* anime = party->m_ModelLoads.m_AnimeNames[0].c_str();
-    if (m_SubAnime == anime) {
+    if (m_SubAnime == party->m_ModelLoads.m_AnimeNames[0].c_str()) {
         return;
     }
-    m_SubAnime = anime;
-    party->m_SlitModel->setAnime(party->m_ModelLoads.m_AnimeNames[0].c_str());
+    m_SubAnime = party->m_ModelLoads.m_AnimeNames[0].c_str();
+    std::string_view anime = party->m_ModelLoads.m_AnimeNames[0].c_str();
+    party->m_SlitModel->setAnime(anime);
 }
 
 // 0x7100576210

@@ -17,7 +17,8 @@ void ResElf::load(const char* path) {
     m_File = fs::g_Manager->open<fs::ElfFile>(path, &fs::g_Memory);
 }
 
-void ResElf::loadNow(const char* path) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from wld::fld::Manager::loadMapData.
+__attribute__((noinline)) void ResElf::loadNow(const char* path) {
     strcpy(m_Name, path);
     m_File = fs::g_Manager->openNow<fs::ElfFile>(path, &fs::g_Memory);
 }

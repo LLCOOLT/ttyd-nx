@@ -18,6 +18,7 @@
 #include "gfx/scene_obj.h"
 #include "gfx/shader.h"
 #include "gfx/util/state.h"
+#include "math/matrix.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_MathTypes.h"
@@ -48,9 +49,10 @@ nn::gfx::DepthStencilView* LayerDepthTarget(const FrameBuffer& frameBuffer, s32 
 }
 
 // Writes `matrix`, the near end, the depth range and `layer` into a point face's constants.
-void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3fType& matrix, f32 nearZ,
-                      f32 farZ, s32 layer) {
-    PointLightShadowRenderer::ShadowBlock* block = uniform.map<PointLightShadowRenderer::ShadowBlock>();
+void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3fType& matrix, const f32& nearZ,
+                      const f32& farZ, const s32& layer) {
+    PointLightShadowRenderer::ShadowBlock* block =
+        static_cast<PointLightShadowRenderer::ShadowBlock*>(uniform.m_Buffers[uniform.m_Current].Map());
     if (block == nullptr) {
         return;
     }
@@ -61,14 +63,21 @@ void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3f
     uniform.unmap();
 }
 
-// Writes a blur step of (`stepX`, `stepY`) on `layer`.
-void WriteBlurBlock(UniformBuffer& uniform, f32 stepX, f32 stepY, s32 layer) {
-    PointLightShadowRenderer::BlurBlock* block = uniform.map<PointLightShadowRenderer::BlurBlock>();
+// Writes a blur step on `layer`.
+template <bool IsY>
+void WriteBlurBlock(UniformBuffer& uniform, s32 size, const s32& layer) {
+    PointLightShadowRenderer::BlurBlock* block =
+        static_cast<PointLightShadowRenderer::BlurBlock*>(uniform.m_Buffers[uniform.m_Current].Map());
     if (block == nullptr) {
         return;
     }
-    block->m_Step[0] = stepX;
-    block->m_Step[1] = stepY;
+    if (!IsY) {
+        block->m_Step[0] = 1.0f / static_cast<f32>(size);
+        block->m_Step[1] = 0.0f;
+    } else {
+        block->m_Step[0] = 0.0f;
+        block->m_Step[1] = 1.0f / static_cast<f32>(size);
+    }
     block->m_Layer = static_cast<f32>(layer);
     uniform.unmap();
 }
@@ -171,10 +180,10 @@ void PointLightShadowRenderer::calc(s32 width, s32 height) {
     m_Elements->m_Eye._v = m_Position._v;
     WriteShadowBlock(m_Shadows[0], m_ViewMatrix, m_Near, m_Far, m_FaceLayers[0]);
     WriteShadowBlock(m_Shadows[1], m_BackViewMatrix, m_Near, m_Far, m_FaceLayers[1]);
-    WriteBlurBlock(m_FrontBlurs[0], 1.0f / static_cast<f32>(width), 0.0f, m_FaceLayers[0]);
-    WriteBlurBlock(m_FrontBlurs[1], 0.0f, 1.0f / static_cast<f32>(height), m_FaceLayers[0]);
-    WriteBlurBlock(m_BackBlurs[0], 1.0f / static_cast<f32>(width), 0.0f, m_FaceLayers[1]);
-    WriteBlurBlock(m_BackBlurs[1], 0.0f, 1.0f / static_cast<f32>(height), m_FaceLayers[1]);
+    WriteBlurBlock<false>(m_FrontBlurs[0], width, m_FaceLayers[0]);
+    WriteBlurBlock<true>(m_FrontBlurs[1], height, m_FaceLayers[0]);
+    WriteBlurBlock<false>(m_BackBlurs[0], width, m_FaceLayers[1]);
+    WriteBlurBlock<true>(m_BackBlurs[1], height, m_FaceLayers[1]);
 }
 
 // 0x710038f104
@@ -188,12 +197,11 @@ void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_Layer = info.m_Layers[0];
     m_FaceLayers[1] = info.m_Layers[1];
     m_ClipDistance = info.m_ClipDistance;
-    // TODO: the two faces' view matrices: the rotation that turns the unit Z axis onto the
-    // info's direction (QuaternionMakeVectorRotation, MatrixFromQuaternion), its transpose with
-    // the position moved into it for the front face, and the same mirrored for the back face.
-    // The inline NEON is not written out yet; the identity stands in.
-    nn::util::MatrixIdentity(&m_ViewMatrix);
-    nn::util::MatrixIdentity(&m_BackViewMatrix);
+    math::Vec3 eye(m_Position._v);
+    math::Vec3 dir(info.m_Direction);
+    math::Vec3 up(nn::util::Vector3f::ConstantUnitY);
+    m_ViewMatrix._m = math::Mtx43::LookAtRightHanded(eye, eye + dir, up)._m;
+    m_BackViewMatrix._m = math::Mtx43::LookAtRightHanded(eye, eye - dir, up)._m;
 }
 
 // 0x710038f460
@@ -315,8 +323,8 @@ void SpotLightShadowRenderer::calc(s32 width, s32 height) {
         block->m_Layer = static_cast<f32>(m_Layer);
         m_Shadow.unmap();
     }
-    WriteBlurBlock(m_Blurs[0], 1.0f / static_cast<f32>(width), 0.0f, m_Layer);
-    WriteBlurBlock(m_Blurs[1], 0.0f, 1.0f / static_cast<f32>(height), m_Layer);
+    WriteBlurBlock<false>(m_Blurs[0], width, m_Layer);
+    WriteBlurBlock<true>(m_Blurs[1], height, m_Layer);
 }
 
 // 0x710039043c
@@ -366,7 +374,7 @@ void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
             push(0, m_PointCount++);
         }
         if (renderer->m_Type == LightInfo::TYPE_SPOT) {
-            push(1, ++m_SpotCount);
+            push(1, m_SpotCount++);
         }
     } else if (renderer->m_Type == LightInfo::TYPE_SPOT) {
         push(1, m_SpotCount++);
@@ -655,8 +663,8 @@ void OmniShadow::draw(CommandBuffer& buffer) {
     }
     buffer.current().SetRasterizerState(&m_Rasterizer);
     buffer.current().SetDepthStencilState(&m_NoDepthState);
-    Shader* blurShader = m_BlurShader.get();
-    blurShader->load(buffer.current());
+    nn::g3d::ResShaderProgram* program = m_BlurShader->m_Program;
+    program->Load(&buffer.current());
     for (OmniShadowCasters::Entry& entry : casters->m_Entries) {
         if (entry.m_Kind != -1) {
             entry.m_Renderer->blur(buffer, *m_ShadowMap, *m_BlurMap, m_Sampler);

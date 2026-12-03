@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "gfx/camera.h"
 #include "gfx/element.h"
 #include "gfx/gaussian_filter.h"
 #include "gfx/light_base.h"
@@ -19,6 +20,8 @@
 #include "gfx/scene_obj.h"
 #include "gfx/shadow_receiver.h"
 #include "gfx/util/model.h"
+#include "gfx/util/texture.h"
+#include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
 
@@ -63,9 +66,10 @@ const f32 VOLUME_CORNERS[8][3] = {
     {-1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 1.0f},
 };
 
-// The mesh the shadow volume is drawn with is a cube from -0.5 to 0.5; this places it on the
-// light's view volume: twice as wide and high, and its depth (-0.5 to 0.5) onto 100 to 0 (names
-// and meaning invented from the constants).
+// The mesh the shadow volume is drawn with (m_Mesh) is the cube from -0.5 to 0.5; this places it
+// on the light's view volume: twice as wide and high (the map's cross-section), and its depth
+// (0.5 to -0.5) onto light depth 0 to 100, so the volume runs from the shadow camera's eye down the
+// light for 100 times the far distance.
 const float32x4x4_t VOLUME_MESH_TO_CLIP = {{
     {2.0f, 0.0f, 0.0f, 0.0f},
     {0.0f, 2.0f, 0.0f, 0.0f},
@@ -96,6 +100,37 @@ void SetBlur(GaussianFilter* filter, s32 count, f32 intensity, f32 bias, f32 map
         }
     }
     filter->updateParams(mapSize, mapSize);
+}
+
+// Turns the look-at frame (z toward the light) into the light frame of calcShadowMtxs: z flipped,
+// so that light depth grows along the light's travel.
+const float32x4x4_t LOOK_AT_TO_LIGHT = {{
+    {1.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, -1.0f, 0.0f},
+    {-0.0f, -0.0f, -0.0f, 1.0f},
+}};
+
+// The light frame the casters' boxes are fitted in: x = normalize(cross(Y, -lightDir)),
+// y = cross(-lightDir, x) and z = lightDir, with no translation, so a world point p goes to
+// (p.x, p.y, p.lightDir). A pure rotation.
+nn::util::MatrixRowMajor4x4fType MakeLightRotation(const nn::util::Vector3fType& lightDir) {
+    f32 lengthSquared;
+    float32x4_t zero = vdupq_n_f32(0.0f);
+    float32x4_t zAxis = nn::util::neon::VectorNormalize(&lengthSquared, vsubq_f32(zero, lightDir._v));
+    float32x4_t xAxis = nn::util::neon::VectorNormalize(
+        &lengthSquared, nn::util::neon::VectorCross(nn::util::Vector3f::ConstantUnitY._v, zAxis));
+    float32x4_t yAxis = nn::util::neon::VectorCross(zAxis, xAxis);
+    // The look-at's translation, -dot(axis, eye), with the eye at the origin.
+    float32x4_t negEye = vdupq_n_f32(-0.0f);
+    xAxis = vsetq_lane_f32(vget_lane_f32(nn::util::neon::VectorDot(xAxis, negEye), 0), xAxis, 3);
+    yAxis = vsetq_lane_f32(vget_lane_f32(nn::util::neon::VectorDot(yAxis, negEye), 0), yAxis, 3);
+    zAxis = vsetq_lane_f32(vget_lane_f32(nn::util::neon::VectorDot(zAxis, negEye), 0), zAxis, 3);
+    float32x4x4_t lookAt;
+    nn::util::neon::MatrixTranspose4x3(&lookAt, xAxis, yAxis, zAxis);
+    nn::util::MatrixRowMajor4x4fType rotation;
+    rotation._m = nn::util::neon::MatrixMultiply4x3(lookAt, LOOK_AT_TO_LIGHT);
+    return rotation;
 }
 
 }  // namespace
@@ -150,7 +185,7 @@ void PeraObjShadow::calc() {
         caster.m_Kind = component->kind();
         caster.m_Channel = component->m_Channel;
         caster.m_Flag228 = component->m_Flag75;
-        caster.m_Flag229 = component->m_Flag76;
+        caster.m_UsesDarknessFade = component->m_UsesDarknessFade;
         caster.m_IsMassInstanced = isMassInstanced;
         caster.m_Model = model;
         if (isMassInstanced) {
@@ -205,24 +240,24 @@ void PeraObjShadow::calc() {
             lightDir = component->clampLightDirection(channel.m_ThresholdAngleDeg, lightDir, reference);
         }
 
-        // The shadow camera, looking along the light with Y up: calcShadowMtxs* fill the view and
-        // the orthographic projection.
-        nn::util::MatrixRowMajor4x3fType view;
-        nn::util::MatrixRowMajor4x4fType proj;
-        nn::util::MatrixRowMajor4x4fType lightView;
+        // The shadow camera, looking along the light with Y up: calcShadowMtxs* fit it to the
+        // caster's box in the light frame and fill the view and the orthographic projection.
+        nn::util::MatrixRowMajor4x4fType lightRotation = MakeLightRotation(lightDir);
+        nn::util::MatrixRowMajor4x3fType view = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        nn::util::MatrixRowMajor4x4fType proj = nn::util::MatrixRowMajor4x4f::ConstantIdentity;
         component->m_ClipsToRay = channel.m_EnableCutY;
         if (component->kind() == 1) {
             // The NPC kind fits its volume as a circle unless the parameters turn that off.
             component->m_FitsCircle = !m_DisableScaleOffsetVolumeForNpc;
         }
-        bool hasShapes = true;
+        bool hasShapes = false;
         if (caster.m_IsMassInstanced) {
-            caster.m_HasShapes = component->calcShadowMtxsFromBounds(m_NearOffset, m_FarDepth, &view, &proj,
-                                                                     caster.m_Bounds.min, caster.m_Bounds.max,
-                                                                     lightView, lightDir);
+            caster.m_HasSkinnedShape = component->calcShadowMtxsFromBounds(
+                m_NearOffset, m_FarDepth, &view, &proj, caster.m_Bounds.max, caster.m_Bounds.min, lightRotation,
+                lightDir);
         } else {
-            caster.m_HasShapes = component->calcShadowMtxs(m_NearOffset, m_FarDepth, channel.m_ThresholdCutY,
-                                                           &hasShapes, &view, &proj, lightView, lightDir);
+            caster.m_HasSkinnedShape = component->calcShadowMtxs(m_NearOffset, m_FarDepth, channel.m_ThresholdCutY,
+                                                                 &hasShapes, &view, &proj, lightRotation, lightDir);
             if (!hasShapes) {
                 caster.m_Enable = false;
                 continue;
@@ -286,18 +321,18 @@ void PeraObjShadow::calc() {
 
         // The start of the darkness fade is kept under its end and above zero. The shader blends
         // the shadow's darkness (1 - darkness / 100 of the light is kept) and its blur between the
-        // two rates of each fade; they are fractions of the shadow volume.
-        // The draw's constants: the view-projection and its inverse, the darkness (the light
-        // kept) with its fade, the blur fade with the occlusion fraction, the light direction and
-        // the channel's mapping values.
+        // two rates of each fade; the rates are world distances from the blocker to the receiver.
+        // The receive draw's constants: the view-projection and its inverse, the darkness (the
+        // light kept) with its fade, the blur fade with the occlusion fraction, the light direction
+        // and the channel's mapping values.
         nn::util::MatrixRowMajor4x4fType viewProjMatrix;
         viewProjMatrix._m = viewProj;
         nn::util::MatrixRowMajor4x4fType inverseMatrix;
         inverseMatrix._m = inverse;
         {
-            UniformBuffer& buffer = m_DrawConstants[caster.m_Index];
+            UniformBuffer& buffer = m_ReceiveConstants[caster.m_Index];
             buffer.m_Current ^= 1;
-            DrawConstants* constants = static_cast<DrawConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
+            ReceiveConstants* constants = static_cast<ReceiveConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
             nn::util::MatrixStore(&constants->m_ViewProj, viewProjMatrix);
             nn::util::MatrixStore(&constants->m_InverseViewProj, inverseMatrix);
             channel.m_DarknessMinRate =
@@ -321,12 +356,12 @@ void PeraObjShadow::calc() {
             constants->m_Mapping[3] = channel.m_DarknessMappingMin;
             buffer.unmap();
         }
-        // The receivers': the view-projection, the channel's first three mapping values, the
-        // light direction and the volume's centre.
+        // The casters' draw into the map: the view-projection, the channel's first three mapping
+        // values, the light direction and the shadow camera's eye.
         {
-            UniformBuffer& buffer = m_ReceiveConstants[caster.m_Index];
+            UniformBuffer& buffer = m_CasterConstants[caster.m_Index];
             buffer.m_Current ^= 1;
-            ReceiveConstants* constants = static_cast<ReceiveConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
+            CasterConstants* constants = static_cast<CasterConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
             nn::util::MatrixStore(&constants->m_ViewProj, viewProjMatrix);
             constants->m_Mapping[0] = channel.m_ShaderValue0;
             constants->m_Mapping[1] = channel.m_ShadowMappingNear;
@@ -340,7 +375,8 @@ void PeraObjShadow::calc() {
             buffer.unmap();
         }
 
-        // The map size: a field caster by its volume's area, the others by the two NPC switches.
+        // The map size: a field caster by its volume's area, the others the 256 map when a skinned
+        // shape casts, else by the two NPC switches.
         s32 sizeIndex;
         if (caster.m_Kind == 2) {
             f32 area = component->m_ShadowWidth * component->m_ShadowHeight;
@@ -349,9 +385,9 @@ void PeraObjShadow::calc() {
             } else if (area < SMALL_VOLUME_AREA) {
                 sizeIndex = 0;
             } else {
-                sizeIndex = caster.m_HasShapes ? LARGE_TEXTURE_INDEX : MIDDLE_TEXTURE_INDEX;
+                sizeIndex = caster.m_HasSkinnedShape ? LARGE_TEXTURE_INDEX : MIDDLE_TEXTURE_INDEX;
             }
-        } else if (!caster.m_HasShapes) {
+        } else if (caster.m_HasSkinnedShape) {
             sizeIndex = MIDDLE_TEXTURE_INDEX;
         } else {
             sizeIndex = (caster.m_IsMainKind || m_UsesHighQualityForNpc) ? static_cast<s32>(m_UsesSmallTexture)
@@ -383,19 +419,313 @@ bool PeraObjShadow::drawMain(CommandBuffer& buffer, int taskIndex) {
 }
 
 // 0x71009e6f10
-// Not finished (4444 bytes): the outline of the draw.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection) {
-    // FAKE: keep the call (docs/FAKES.md): an empty draft has no effect and reads no argument, so
-    // the optimiser would drop the calls main makes to it, or their arguments.
-    asm volatile("" ::: "memory");
-    // TODO: main picks the casters' elements from the element manager ($_1 filters them,
-    // with exceptions for the "stg3_tou_118_30" and "stg3_tou_118_31" models), finds the
-    // "ShadowReceiver" object, sets the screen viewport, binds the constants and draws the
-    // picked elements (element::Manager::drawPicked) into each caster's shadow map, adds the
-    // "PeraObjShadow" list's elements (element::List::add / draw), then blurs and resolves the
-    // maps with util::DrawFullScreen ($_8 ... $_11), the OverWriteColor pass last.
+    struct SizeGroup {
+        util::TextureSet m_TexA;                 // 0x000
+        util::TextureSet m_TexB;                 // 0x098
+        FrameBuffer* m_Frame;                    // 0x130
+        std::unique_ptr<GaussianFilter> m_Blur;  // 0x138
+    };
+    static_assert(sizeof(SizeGroup) == 0x140, "SizeGroup size");
+
+    s32 activeCount = afterReflection ? m_Flag75CasterCount : m_CasterCount;
+    if (activeCount > 0) {
+        ShadowReceiver* receiver = m_Manager->m_Renderer->find<ShadowReceiver>("ShadowReceiver");
+        if (receiver->m_UsesDisableSunShadowMask) {
+            s32 picked = m_CasterScene->m_ElementManager->pickup(
+                [afterReflection](const element::Element* elem) { return afterReflection; }, 0);
+            if (picked > 0) {
+                std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+                nn::gfx::DepthStencilView* depth =
+                    FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
+                if (depth != nullptr) {
+                    nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr,
+                                                     depth->ToData()->pNvnTexture,
+                                                     depth->ToData()->pNvnTextureView);
+                }
+                m_Manager->setScreenViewport(buffer);
+                nn::gfx::GpuAddress camAddr;
+                static_cast<Camera*>(m_Camera)->m_Uniform.getGpuAddress(&camAddr);
+                buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
+                buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
+                buffer.current().SetDepthStencilState(
+                    reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) + 0xe24));
+                buffer.current().SetBlendState(
+                    reinterpret_cast<const nn::gfx::BlendState*>(reinterpret_cast<const u8*>(this) + 0xd80));
+                m_Manager->m_Renderer->clearDrawCache();
+                m_CasterScene->m_ElementManager->drawPicked(buffer, 5, 1);
+            }
+        }
+        nn::gfx::GpuAddress camAddr;
+        static_cast<Camera*>(m_Camera)->m_Uniform.getGpuAddress(&camAddr);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
+        buffer.current().SetRasterizerState(
+            reinterpret_cast<const nn::gfx::RasterizerState*>(reinterpret_cast<const u8*>(this) + 0xeb0));
+        std::shared_ptr<FrameBuffer> gBuf = m_Manager->m_GBuffer;
+        nn::gfx::DescriptorSlot gBufDepth = gBuf->m_Colors[1]->getSlot();
+        buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, gBufDepth, m_ShadowSampler.m_Slot);
+    }
+
+    std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+    DepthBuffer* frameDepth = frame->m_Depth.get();
+    if (frame->m_SharedDepth != nullptr) {
+        frameDepth = frame->m_SharedDepth;
+    }
+
+    s32 drawnCount = 0;
+    // The receive draw's depth-stencil states (the last caster's differs), and the stencil marking
+    // state of the volume cube (the four are built through ctor lambdas, not decoded).
+    const nn::gfx::DepthStencilState* receiveDs =
+        reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
+                                                            (afterReflection ? 0x1c : 0) + 0xe40);
+    const nn::gfx::DepthStencilState* lastReceiveDs =
+        reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
+                                                            (afterReflection ? 0x1c : 0) + 0xe78);
+    const nn::gfx::DepthStencilState* volumeMaskDs =
+        reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
+                                                            (afterReflection ? 0x1c : 0) + 0xdec);
+
+    SizeGroup* sizeGroups = reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880);
+
+    for (std::map<std::string, Caster>::iterator it = m_Casters.begin(); it != m_Casters.end(); ++it) {
+        const std::string& casterName = it->first;
+        Caster& caster = it->second;
+        if (afterReflection && !caster.m_Flag228) {
+            continue;
+        }
+
+        s32 sizeIdx;
+        if (caster.m_Kind == 2) {
+            PeraShadowComponent* comp = FindComponent<PeraShadowComponent>(caster.m_Model);
+            f32 area = comp->m_ShadowWidth * comp->m_ShadowHeight;
+            sizeIdx = area > LARGE_VOLUME_AREA ? LARGE_TEXTURE_INDEX : 0;
+            if (area <= LARGE_VOLUME_AREA && area >= SMALL_VOLUME_AREA) {
+                sizeIdx = caster.m_HasSkinnedShape ? LARGE_TEXTURE_INDEX : MIDDLE_TEXTURE_INDEX;
+            }
+        } else {
+            sizeIdx = static_cast<s32>(m_UsesSmallTexture);
+            if (!caster.m_IsMainKind && !m_UsesHighQualityForNpc) {
+                sizeIdx = SMALL_TEXTURE_INDEX;
+            }
+            if (caster.m_HasSkinnedShape) {
+                sizeIdx = MIDDLE_TEXTURE_INDEX;
+            }
+        }
+        if (!caster.m_Enable) {
+            continue;
+        }
+
+        s32 casterIdx = caster.m_Index;
+        m_Manager->m_Renderer->clearDrawCache();
+
+        element::List picked;
+        std::function<bool(const element::Element*)> filter = [&casterName](const element::Element* elem) {
+            return std::string(elem->m_Name) == casterName;
+        };
+        for (s32 i = 0; i < m_ElementManager->m_ElementCount; i++) {
+            const element::Element* elem = &m_ElementManager->m_Elements[i];
+            if (filter(elem)) {
+                picked.add(elem);
+            }
+        }
+        s32 pickedCount = static_cast<s32>(picked.m_Elements.size());
+
+        if (pickedCount > 0) {
+            SizeGroup& group = sizeGroups[sizeIdx];
+            // 1. The stencil mask: the caster's volume cube (VOLUME_MESH_TO_CLIP, slot 7) drawn
+            // with the mask program, no colour target and the scene's depth-stencil, marking the
+            // screen pixels the full-screen receive draw below may write.
+            m_Manager->setScreenViewport(buffer);
+            buffer.current().SetDepthStencilState(volumeMaskDs);
+
+            std::shared_ptr<FrameBuffer> gBuf = m_Manager->m_GBuffer;
+            DepthBuffer* depthBuf = gBuf->m_Depth.get();
+            if (gBuf->m_SharedDepth != nullptr) {
+                depthBuf = gBuf->m_SharedDepth;
+            }
+            nn::gfx::DescriptorSlot depthSlot = depthBuf->getSlot();
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_ShadowSampler.m_Slot);
+
+            std::shared_ptr<Shader>& drawShader =
+                *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88f8);
+            drawShader->load(buffer.current());
+
+            buffer.current().SetVertexState(&m_Mesh->m_VertexState);
+            nn::gfx::GpuAddress meshVtxAddr;
+            m_Mesh->m_Buffers[0].GetGpuAddress(&meshVtxAddr);
+            buffer.current().SetVertexBuffer(0, meshVtxAddr, 0x10, 0);
+
+            UniformBuffer* slotConst = m_SlotConstants[caster.m_Slot];
+            nn::gfx::GpuAddress slotAddr;
+            slotConst->getGpuAddress(&slotAddr);
+            buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Vertex, slotAddr, slotConst->m_Size);
+            buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Pixel, slotAddr, slotConst->m_Size);
+
+            nn::gfx::GpuAddress meshIdxAddr;
+            m_Mesh->m_Buffers[1].GetGpuAddress(&meshIdxAddr);
+            buffer.current().DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32,
+                                         meshIdxAddr, 36, 0);
+
+            // 2. The caster's shadow map: cleared to 1 (lit), then the caster's elements drawn into
+            // it with the light camera's constants at slot 11.
+            FrameBuffer* targetFrame = group.m_Frame;
+            buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(targetFrame->m_ColorTargets[0]), 1.0f,
+                                        1.0f, 1.0f, 1.0f, nullptr);
+            nn::gfx::DepthStencilView* targetDepth =
+                FrameBuffer::SelectDepthTarget(targetFrame->m_Depth.get(), targetFrame->m_SharedDepth);
+            if (targetDepth != nullptr) {
+                buffer.current().ClearDepthStencil(targetDepth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil,
+                                                   nullptr);
+            }
+
+            if (pickedCount > 0) {
+                nn::gfx::GpuAddress drawAddr;
+                m_CasterConstants[casterIdx].getGpuAddress(&drawAddr);
+                buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, drawAddr, 0x6c);
+                buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, drawAddr, 0x6c);
+
+                nn::gfx::ViewportScissorState& vpState =
+                    m_Manager->m_ViewportStates[m_Manager->getDrawThreadIndex()].m_State;
+                nn::gfx::ViewportScissorState::Data* vpData = vpState.ToData();
+                f32 w = static_cast<f32>(targetFrame->m_Width);
+                f32 h = static_cast<f32>(targetFrame->m_Height);
+                vpData->viewport[0] = 0.0f;
+                vpData->viewport[1] = 0.0f;
+                vpData->viewport[2] = w;
+                vpData->viewport[3] = h;
+                vpData->depthRange[0] = 0.0;
+                vpData->depthRange[1] = 1.0;
+                vpData->scissor[0] = 0;
+                vpData->scissor[1] = 0;
+                vpData->scissor[2] = static_cast<s32>(w);
+                vpData->scissor[3] = static_cast<s32>(h);
+                buffer.current().SetViewportScissorState(&vpState);
+
+                buffer.current().SetRenderTargets(
+                    targetFrame->m_ColorCount, targetFrame->m_ColorTargets,
+                    FrameBuffer::SelectDepthTarget(targetFrame->m_Depth.get(), targetFrame->m_SharedDepth));
+                picked.draw(buffer, taskIndex < 0 ? 0 : taskIndex, 0, 0x25);
+            }
+
+            // 3. The blur of the map (copy, two Gaussian phases, copy back).
+            if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x8a10)) {
+                bool useBlurTarget = *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x8a14);
+                const util::Sampler& blurSampler =
+                    useBlurTarget ? *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0xf90)
+                                  : *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0x1010);
+
+                util::DrawFullScreen(
+                    buffer, group.m_Frame->m_Colors[0].get(), group.m_TexA.m_Texture.get(), blurSampler,
+                    [this](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
+                        buf.current().ClearColor(view, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+                        std::shared_ptr<Shader>& owShader =
+                            *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88e8);
+                        owShader->load(buf.current());
+                        buf.current().SetDepthStencilState(
+                            reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
+                                                                                0xdd0));
+                    });
+
+                nn::gfx::GpuAddress blurScaleAddr;
+                m_BlurScaleConstants[casterIdx].getGpuAddress(&blurScaleAddr);
+                buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, blurScaleAddr,
+                                                   m_BlurScaleConstants[casterIdx].m_Size);
+
+                util::DrawFullScreen(
+                    buffer, group.m_TexA.m_Texture.get(), group.m_TexB.m_Texture.get(), blurSampler,
+                    [this, sizeIdx](CommandBuffer& buf, nn::gfx::ColorTargetView*) {
+                        GaussianFilter* filter =
+                            reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880)[sizeIdx].m_Blur.get();
+                        ShaderSelector::OptionValue opt = {"phase", 5, 0};
+                        const std::shared_ptr<Shader>& sh = filter->m_Selector.select(&opt, 1);
+                        sh->load(buf.current());
+                        nn::gfx::GpuAddress addr;
+                        filter->m_LateParamBuffer.getGpuAddress(&addr);
+                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, addr,
+                                                        filter->m_LateParamBuffer.m_Size);
+                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, addr,
+                                                        filter->m_LateParamBuffer.m_Size);
+                    });
+
+                util::DrawFullScreen(
+                    buffer, group.m_TexB.m_Texture.get(), group.m_TexA.m_Texture.get(), blurSampler,
+                    [this, sizeIdx](CommandBuffer& buf, nn::gfx::ColorTargetView*) {
+                        GaussianFilter* filter =
+                            reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880)[sizeIdx].m_Blur.get();
+                        ShaderSelector::OptionValue opt = {"phase", 5, 1};
+                        const std::shared_ptr<Shader>& sh = filter->m_Selector.select(&opt, 1);
+                        sh->load(buf.current());
+                        nn::gfx::GpuAddress addr;
+                        filter->m_LateParamBuffer.getGpuAddress(&addr);
+                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, addr,
+                                                        filter->m_LateParamBuffer.m_Size);
+                        buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, addr,
+                                                        filter->m_LateParamBuffer.m_Size);
+                    });
+
+                util::DrawFullScreen(
+                    buffer, group.m_TexA.m_Texture.get(), group.m_Frame->m_Colors[0].get(), blurSampler,
+                    [this](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
+                        buf.current().ClearColor(view, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+                        std::shared_ptr<Shader>& owShader =
+                            *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88e8);
+                        owShader->load(buf.current());
+                    });
+            }
+
+            // 4. The receive draw: a full-screen triangle (3 vertices from the vertex id) through
+            // the stencil mask, darkening the scene where the map holds a blocker.
+            s32 channelIdx = caster.m_Channel;
+            u32 fadeFlag =
+                m_Channels[channelIdx].m_EnableDarknessFade ? static_cast<u32>(caster.m_UsesDarknessFade) : 0;
+
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+
+            std::shared_ptr<FrameBuffer> gBuf2 = m_Manager->m_GBuffer;
+            DepthBuffer* depthBuf2 = gBuf2->m_Depth.get();
+            if (gBuf2->m_SharedDepth != nullptr) {
+                depthBuf2 = gBuf2->m_SharedDepth;
+            }
+            nn::gfx::DescriptorSlot depthSlot2 = depthBuf2->getSlot();
+            nn::gfx::DescriptorSlot shadowMapSlot = group.m_Frame->m_Colors[0]->getSlot();
+
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot2, m_ShadowSampler.m_Slot);
+            const util::Sampler& mapSampler =
+                *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x8a13)
+                    ? *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0x1010)
+                    : *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0xf90);
+            buffer.current().SetTextureAndSampler(3, nn::gfx::ShaderStage_Pixel, shadowMapSlot, mapSampler.m_Slot);
+
+            drawnCount++;
+            buffer.current().SetDepthStencilState(drawnCount == activeCount ? lastReceiveDs : receiveDs);
+            buffer.current().SetRasterizerState(
+                reinterpret_cast<const nn::gfx::RasterizerState*>(reinterpret_cast<const u8*>(this) + 0xeb0));
+
+            nn::gfx::GpuAddress recvAddr;
+            m_ReceiveConstants[casterIdx].getGpuAddress(&recvAddr);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, recvAddr,
+                                               m_ReceiveConstants[casterIdx].m_Size);
+
+            u32 varFlag = (m_BlurSamplingCount > 1 && m_Channels[channelIdx].m_IgnoreMinimumVariance) ? 2 : 0;
+            std::shared_ptr<Shader>& resolveShader =
+                *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88a8 +
+                                                            (varFlag | fadeFlag) * 0x10);
+            resolveShader->load(buffer.current());
+
+            nn::gfx::DepthStencilView* outDepth =
+                *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x8a11)
+                    ? frameDepth->m_Targets.get()
+                    : nullptr;
+            const nn::gfx::ColorTargetView* outColor = static_cast<ColorBuffer*>(m_ShadowTexture)->m_Targets.get();
+            buffer.current().SetBlendState(
+                reinterpret_cast<const nn::gfx::BlendState*>(reinterpret_cast<const u8*>(this) + 0xda8));
+            buffer.current().SetRenderTargets(1, &outColor, outDepth);
+            m_Manager->setScreenViewport(buffer);
+            nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+        }
+    }
 }
 
 // 0x71009e806c
@@ -412,6 +742,7 @@ void PeraObjShadow::prepareDraw() {
         m_Manager->m_Renderer->m_Views[21] = caster.m_View;
         models.push_back(caster.m_Model);
         util::Collect(models, m_ElementManager, static_cast<CollectType>(0x15), false);
+        models.clear();
     }
 }
 

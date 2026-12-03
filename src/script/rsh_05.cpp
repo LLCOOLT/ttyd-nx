@@ -415,7 +415,7 @@ void rsh_05::prepareCrowd() {
         }
         SetPartKindAnim(part, "N_WaitC1");
         npc->flags |= 3;
-        npc->mtx = math::Mtx44::Identity();
+        npc->mtx = math::Mtx43::Identity();
         f32 x, y, z;
         if (part->m_Group < 5) {
             x = g_Moamoa->m_Places[part->m_Group].get_x();

@@ -86,7 +86,7 @@ void ext_fan_main();
 static math::Vec3 s_BasePos(0.0f, 0.0f, -14.5f);
 
 // The crowd's models: the frames of each character's walk, from the front and from the back.
-static const wld::fld::nannpc::Entry s_Entries[] = {
+static wld::fld::nannpc::Entry s_Entries[] = {
     {"キノピオ", "N_WalkA1", 2.0f},
     {"キノピオ", "N_WalkA1", 6.0f},
     {"キノピオ", "N_WalkA1", 10.0f},
@@ -162,8 +162,8 @@ static inline void ChangePose(s32 index, const char* name, const char* anim) {
             tou_02::Fan& fan = work->fans[index];
             if (fan.animIdx != i) {
                 fan.animIdx = i;
-                wld::fld::nannpc::GetMassWork().table[index].texId =
-                    std::uniform_int_distribution<s32>(a.start, a.end)(math::g_RandomEngine);
+                wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
+                npc.texId = std::uniform_int_distribution<s32>(a.start, a.end)(math::g_RandomEngine);
             }
             return;
         }
@@ -174,51 +174,54 @@ static inline void ChangePose(s32 index, const char* name, const char* anim) {
 // point, facing a random way, as a toad, a toadette or a lakitu.
 // 0x7100a397e0
 void tou_02::ext_fan_init() {
-    g_FanWork = static_cast<FanWork*>(g_ScriptAllocator.Allocate(sizeof(FanWork), 0x20));
-    std::memset(g_FanWork, 0, sizeof(FanWork));
-    g_FanWork->num = wld::fld::nannpc::GetMassWork().num;
-    g_FanWork->fans = static_cast<Fan*>(g_ScriptAllocator.Allocate(g_FanWork->num * sizeof(Fan), 0x20));
-    std::memset(g_FanWork->fans, 0, g_FanWork->num * sizeof(Fan));
-    FanWork* work = g_FanWork;
+    FanWork* work = static_cast<FanWork*>(g_ScriptAllocator.Allocate(sizeof(FanWork), 0x20));
+    g_FanWork = work;
+    std::memset(work, 0, sizeof(FanWork));
+    work->num = wld::fld::nannpc::GetMassWork().num;
+    Fan* fans = static_cast<Fan*>(g_ScriptAllocator.Allocate(work->num * sizeof(Fan), 0x20));
+    work = g_FanWork;
+    work->fans = fans;
+    std::memset(work->fans, 0, work->num * sizeof(Fan));
     g_FanMinX = 10000.0f;
     g_FanMaxX = -10000.0f;
     g_FanMinZ = 10000.0f;
     g_FanMaxZ = -10000.0f;
 
     // The motions: one per run of entries of the same character and motion.
-    char name[64];
-    char anim[64];
-    name[0] = '\0';
-    anim[0] = '\0';
-    work->animNum = -1;
-    s32 start = 0;
-    s32 i = 0;
-    for (const wld::fld::nannpc::Entry* entry = s_Entries; entry->chr != nullptr; entry++, i++) {
-        if (std::strcmp(entry->chr, name) != 0) {
-            std::strcpy(name, entry->chr);
-            anim[0] = '\0';
+    {
+        char name[64];
+        char anim[64];
+        name[0] = '\0';
+        anim[0] = '\0';
+        work->animNum = -1;
+        s32 start;
+        s32 i = 0;
+        for (const wld::fld::nannpc::Entry* entry = s_Entries; entry->chr != nullptr; entry++, i++) {
+            if (std::strcmp(entry->chr, name) != 0) {
+                std::strcpy(name, entry->chr);
+                anim[0] = '\0';
+            }
+            if (std::strcmp(entry->anime, anim) != 0) {
+                std::strcpy(anim, entry->anime);
+                work->animNum++;
+                start = i;
+            }
+            std::strcpy(work->anim[work->animNum].name, name);
+            std::strcpy(work->anim[work->animNum].anim, anim);
+            work->anim[work->animNum].start = start;
+            work->anim[work->animNum].end = i;
         }
-        if (std::strcmp(entry->anime, anim) != 0) {
-            std::strcpy(anim, entry->anime);
-            work->animNum++;
-            start = i;
-        }
-        FanAnim& a = work->anim[work->animNum];
-        std::strcpy(a.name, name);
-        std::strcpy(a.anim, anim);
-        a.start = start;
-        a.end = i;
+        work->animNum++;
     }
-    work->animNum++;
 
-    for (s32 n = 0; n < work->num; n++) {
-        wld::fld::nannpc::MassNpc& pose = wld::fld::nannpc::GetMassWork().table[n];
-        Fan& fan = work->fans[n];
-        pose.flags |= 7;
-        pose.mtx = math::Mtx44::Identity();
-        pose.pos = math::Vec3(0.0f, 0.0f, 0.0f);
-        pose.dir = RandRange(0.0f, 360.0f);
-        fan.animIdx = -1;
+    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table;
+    Fan* fan = work->fans;
+    for (s32 n = 0; n < g_FanWork->num; n++, pose++, fan++) {
+        pose->flags |= 7;
+        pose->mtx = math::Mtx43::Identity();
+        pose->pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        pose->dir = RandRange(0.0f, 360.0f);
+        fan->animIdx = -1;
         switch (std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) % 3) {
         case 0:
             ChangePose(n, "キノピオ", "N_WalkA1");
@@ -230,14 +233,14 @@ void tou_02::ext_fan_init() {
             ChangePose(n, "ジュゲム", "N_WalkA1");
             break;
         }
-        fan.state = 0;
+        fan->state = 0;
         f32 x = RandRange(-100.0f, 100.0f);
         f32 z = RandRange(-100.0f, 100.0f);
-        fan.vel = math::Vec3(0.0f, 0.0f, 0.0f);
-        fan.time = 0;
-        fan.back = false;
-        fan.timer = 0x2000;
-        fan.pos = math::Vec3(s_BasePos.get_x() + x * 0.1f, s_BasePos.get_y() + 0.0f, s_BasePos.get_z() + z * 0.1f);
+        fan->vel = math::Vec3(0.0f, 0.0f, 0.0f);
+        fan->time = 0;
+        fan->back = false;
+        fan->timer = 0x2000;
+        fan->pos = s_BasePos + math::Vec3(x, 0.0f, z) * 0.1f;
     }
     g_TouchVib = 0;
 }

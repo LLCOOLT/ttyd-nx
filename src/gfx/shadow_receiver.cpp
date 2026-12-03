@@ -41,15 +41,17 @@ void SetStencilClear(nn::gfx::DepthStencilStateInfo& info, u8 readMask, u8 ref, 
     info.SetDepthWriteEnabled(false);
     info.SetStencilTestEnabled(true);
     info.SetStencilReadMask(readMask);
+    info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+    info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+    info.EditFrontStencilStateInfo().SetStencilRef(ref);
+    info.EditBackStencilStateInfo().SetStencilRef(ref);
+    info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+    info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
     info.SetStencilWriteMask(writeMask);
-    nn::gfx::StencilStateInfo* faces[] = {&info.EditFrontStencilStateInfo(), &info.EditBackStencilStateInfo()};
-    for (nn::gfx::StencilStateInfo* face : faces) {
-        face->SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
-        face->SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
-        face->SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
-        face->SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-        face->SetStencilRef(ref);
-    }
+    info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+    info.EditFrontStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+    info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+    info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
 }
 
 // Passes where the bits `readMask` equal `ref` (front faces), without the depth.
@@ -91,6 +93,8 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
     m_Constants.clear<Constants>();
     m_Finalizer += &m_Constants;
+    // Spare lambda for main's $_0 (numbers m_LinearSampler..m_MaskWriteState as $_1..$_14).
+    []() {}();
     // 0x7100963ebc
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
@@ -203,7 +207,8 @@ void ShadowReceiver::calc() {
         if (!group->m_IsEnabled) {
             continue;
         }
-        for (const std::shared_ptr<LightInfo>& light : group->m_Lights) {
+        for (size_t i = 0; i < group->m_Lights.size(); i++) {
+            const std::shared_ptr<LightInfo>& light = group->m_Lights[i];
             if (!light->m_Visible || light->m_Intensity <= 0.0f || light->m_AnimIntensity <= 0.0f ||
                 light->m_IntensitySubMul <= 0.0f) {
                 continue;
@@ -254,7 +259,7 @@ void ShadowReceiver::calc() {
     constants->m_SunToOcclusion = toOcclusion;
     constants->m_SunDarkness = sun;
     constants->m_LightDarkness = point;
-    if (SsaoObj* ssao = g_Manager->m_Renderer->find<SsaoObj>("SSAO")) {
+    if (SsaoObj* ssao = m_Manager->m_Renderer->find<SsaoObj>("SSAO")) {
         constants->m_OcclusionTexel[0] = 0.5f / ssao->m_Occlusion.m_Width;
         constants->m_OcclusionTexel[1] = 0.5f / ssao->m_Occlusion.m_Height;
     }
@@ -599,8 +604,8 @@ void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunD
     if (!usesSsao) {
         index |= 0x400;
     }
-    Shader* shader = m_Shaders[index].get();
-    shader->load(buffer.current());
+    nn::g3d::ResShaderProgram* program = m_Shaders[index]->m_Program;
+    program->Load(&buffer.current());
 }
 
 // 0x7100963a58

@@ -30,6 +30,8 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/hammer.h"
 #include "wld/fld/player/handle.h"
 #include "wld/fld/player/manager.h"
@@ -174,29 +176,105 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
 void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, bool no_move, s32 pri,
                      bool wait_state, bool no_hit, bool auto_fall, bool ride_off, bool stay_anim) {
     s32& step = as::Context::current()->m_NativeWork.refInt();
-    Player* mario = GetMario();
-    // FAKE: as in _StopPlayer.
-    asm volatile("" : : "r"(ride_off), "r"(stay_anim));
+    as::ContextHandle& waiting = as::Context::current()->m_NativeWork2.refHandle();
+    s32& retries = as::Context::current()->m_NativeWorks[0].refInt();
     if (context->isFirstCall()) {
-        step = 10;
+        step = 0;
+        retries = 0;
+        waiting = as::ContextHandle();
     }
-    wld::fld::player::StopWait* stop = mario->m_StopWait;
-    if (step == 10) {
-        if (name[0] == '\0') {
-            name = as::Context::current()->m_Name;
+    Player* mario = GetMario();
+    wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
+    if (step == 0) {
+        const char* styleName = mario->m_Style->m_Name;
+        if (std::strcmp(styleName, "MarioBarrelLift") == 0) {
+            if (party != nullptr) {
+                party->cancelAction();
+                step = 1;
+            } else {
+                step = 10;
+            }
+        } else if (std::strcmp(styleName, "MarioYoshiRide") == 0) {
+            if (ride_off && party != nullptr) {
+                party->cancelAction();
+                step = 1;
+            } else {
+                step = 10;
+            }
+        } else if (party != nullptr) {
+            if (party->m_PartyMemberType == 3 &&
+                mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY) {
+                party->cancelAction();
+                step = 1;
+            } else {
+                step = 2;
+            }
+        } else {
+            step = 10;
         }
-        stop->requestStop(mario, name, as::ContextHandle(context), wait_ground, no_move, pri, wait_state, no_hit,
-                          auto_fall, ride_off);
-        step = 11;
-    }
-    if (!stop->isStop()) {
+    } else if (step == 1) {
+        bool busy = Player::isRunning(party->m_Command) || Player::isRunning(party->m_CancelAction);
+        Player* mario2 = GetMario();
+        if ((mario2->m_Flags->action & (wld::fld::player::ACTION_NO_ACT | wld::fld::player::ACTION_PARTY_NO_CALL)) == 0 &&
+            !busy && !Player::isRunning(party->m_SubCommand)) {
+            wait_ground = false;
+            step = 10;
+        }
+    } else if (step == 2) {
+        if (!Player::isRunning(party->m_SubCommand)) {
+            step = 10;
+        }
+    } else if (step == 5) {
+        if (!mario->m_InDamageEvent && !Player::isRunning(mario->m_DamageEvent) &&
+            !Player::isRunning(mario->m_SystemCtrlEvent)) {
+            step = 10;
+        }
         as::Context::current()->wait();
         return;
     }
-    if (!stay_anim && !mario->m_FixAnime) {
-        mario->changeAnime("静止", 4.0f, 0, false, false);
+    if (step == 10) {
+        mario = GetMario();
+        if (name[0] == '\0') {
+            name = as::Context::current()->m_Name;
+        }
+        mario->m_StopWait->requestStop(mario, name, as::ContextHandle(context), wait_ground, no_move, pri, wait_state,
+                                       no_hit, false, auto_fall);
+        step = 11;
     }
-    as::Context::current()->done();
+    if (step == 11) {
+        wld::fld::player::StopWait* stop = mario->m_StopWait;
+        if (stop->isStop()) {
+            if (!stay_anim && !mario->m_FixAnime && !Player::isRunning(mario->m_StayEvent) &&
+                !mario->m_InDamageEvent && !Player::isRunning(mario->m_DamageEvent) &&
+                !Player::isRunning(mario->m_SystemCtrlEvent) && !mario->isJabaraGrabAll() &&
+                !(mario->m_StateManager->m_Current != nullptr &&
+                  (mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_JABARA_GRAB ||
+                   (mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_STOP &&
+                    mario->m_StateManager->m_Prev != nullptr &&
+                    mario->m_StateManager->m_Prev->m_Id == wld::fld::player::STATE_JABARA_GRAB)))) {
+                mario->changeAnime("静止", 4.0f, 0, false, false);
+            }
+            as::Context::current()->done();
+            return;
+        }
+        if (retries >= 2 &&
+            (stop->name == "BlockShine" || stop->name == "item_get_event" || stop->name == "evt_switch" ||
+             std::strstr(name, "damage") != nullptr)) {
+            mario->m_StateManager->change(wld::fld::player::STATE_STOP);
+            as::Context::current()->done();
+            return;
+        }
+        if (stop->name != name) {
+            mario = GetMario();
+            if (name[0] == '\0') {
+                name = as::Context::current()->m_Name;
+            }
+            mario->m_StopWait->requestStop(mario, name, as::ContextHandle(context), wait_ground, no_move, pri,
+                                           wait_state, no_hit, false, auto_fall);
+            retries++;
+        }
+    }
+    as::Context::current()->wait();
 }
 
 // Requests the stop `name` (again when another stop is under way) and returns whether the
@@ -208,14 +286,13 @@ bool _WeakStopWaitPlayer(const as::string& name, bool wait_ground, bool no_move,
     as::Context* context = as::Context::current();
     Player* mario = GetMario();
     if (context->isFirstCall()) {
-        const char* text = name.c_str();
-        mario->m_StopWait->requestStop(mario, std::string_view(text, strlen(text)), as::ContextHandle(),
+        mario->m_StopWait->requestStop(mario, std::string_view(name.c_str()), as::ContextHandle(),
                                        wait_ground, no_move, pri, wait_state, no_hit, keepui, auto_fall);
     }
     wld::fld::player::StopWait* stop = mario->m_StopWait;
     if (stop->isStop()) {
-        const char* text = name.c_str();
-        if (std::string_view(stop->name) != std::string_view(text, strlen(text)) ||
+        std::string_view target(name.c_str());
+        if (std::string_view(stop->name) != target ||
             (!stop->isStop() && !stop->request)) {
             as::Context::current()->done();
             return true;
@@ -226,7 +303,7 @@ bool _WeakStopWaitPlayer(const as::string& name, bool wait_ground, bool no_move,
         as::Context::current()->done();
         return false;
     }
-    if (stop->name != name.c_str()) {
+    if (name != stop->name.c_str()) {
         const char* text = name.c_str();
         stop->requestStop(mario, std::string_view(text, strlen(text)), as::ContextHandle(), wait_ground, no_move,
                           pri, wait_state, no_hit, keepui, auto_fall);
@@ -1067,9 +1144,7 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
     as::Context* context = as::Context::current();
     if (context->isFirstCall()) {
         const wld::chr::JumpData* jump = mario->m_JumpData;
-        for (s32 i = 0; i < 4; i++) {
-            mario->m_JumpParams[i] = jump->fallParams[i];
-        }
+        std::memcpy(mario->m_JumpParams, jump->fallParams, sizeof(mario->m_JumpParams));
         mario->m_JumpFrame = 0;
         // FIXME: the flag at 0x9a0 starts the jump's fall here (mapped as m_Culled).
         mario->m_Culled = true;
@@ -1103,13 +1178,13 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
         f32& frames = as::Context::current()->m_NativeWorks[0].refFloat();
         frames += 1.0f;
         // Bit 7 of the draw flags: the character is drawn.
-        if (frames <= 3.0f ||
-            (startY + ground_y <= mario->m_Position.get_y() && (mario->m_DrawFlags & 0x80) == 0)) {
-            step = 0;
-        } else {
+        if (frames > 3.0f &&
+            (mario->m_Position.get_y() < startY + ground_y || (mario->m_DrawFlags & 0x80) != 0)) {
             const char* anime = *land_anime.c_str() == '\0' ? "静止" : land_anime.c_str();
             mario->changeAnime(anime, 0.0f, 0, false, false);
             step = 1;
+        } else {
+            step = 0;
         }
         as::Context::running()->wait();
     }

@@ -29,9 +29,13 @@ Vec4 ToVec4(const Vec3& v) { return Vec4(v.get_x(), v.get_y(), v.get_z(), 0.0f);
 Vec3 GetOnCubic(const Mtx44& basis, const Vec3& startPos, const Vec3& startVel, const Vec3& endPos,
                 const Vec3& endVel, f32 time) {
     f32 time2 = time * time;
-    Vec4 weights = basis.Transform(Vec4(time * time2, time2, time, 1.0f));
-    Mtx44 m(ToVec4(startPos), ToVec4(endPos), ToVec4(startVel), ToVec4(endVel));
-    Vec4 result = m.Transform(weights);
+    // FAKE: inline Vector4Transform/matrix build (docs/FAKES.md): Mtx44::Set and Mtx44::Transform
+    // live in matrix.cpp (in main they share this unit); keeping them out of line leaves 140 IR
+    // instructions in getPosition/getVelocity/getAcceleration, above ThinLTO's 100-inst import
+    // limit, blocking inlining into script/chr_3.cpp.
+    Vec4 weights(nn::util::neon::Vector4Transform(Vec4(time * time2, time2, time, 1.0f)._v, basis._m));
+    float32x4x4_t m = {{ToVec4(startPos)._v, ToVec4(endPos)._v, ToVec4(startVel)._v, ToVec4(endVel)._v}};
+    Vec4 result(nn::util::neon::Vector4Transform(weights._v, m));
     return Vec3(result.get_x(), result.get_y(), result.get_z());
 }
 

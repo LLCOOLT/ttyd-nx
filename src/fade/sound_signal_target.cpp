@@ -49,10 +49,8 @@ const char* SoundSignalTarget::getName() { return m_Model->m_Name; }
 
 // 0x7100868ea0
 const char* SoundSignalTarget::getAnimeName() {
-    // TODO: as wld::base::SoundSignalTarget::getAnimeName: main reads DefaultObj + 0x5f0 (not
-    // mapped; a resource whose +0x30 points to an object with a length-prefixed name at +0x20)
-    // and returns the name past its two-byte length, or null when the +0x30 pointer is null.
-    return nullptr;
+    const nn::g3d::ResDic* dic = m_Model->m_G3dFile->GetModelDic();
+    return dic != nullptr ? dic->GetKeyString(0) : nullptr;
 }
 
 // 0x7100868ec4

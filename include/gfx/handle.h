@@ -21,12 +21,17 @@ struct RuntimeTypeInfo {
 
 class HandlePtr : public ::util::HandlePtr {
 public:
+    HandlePtr() = default;
+    // Takes a slot of handle table `type` (the model objects take one of table 0).
+    explicit HandlePtr(u32 type) : ::util::HandlePtr(type) {}
     // The root of the tree under gfx::HandlePtr (slot 2, 0x710026f16c).
     static const RuntimeTypeInfo* getRuntimeTypeInfoStatic() {
         static const RuntimeTypeInfo s_TypeInfo(nullptr);
         return &s_TypeInfo;
     }
-    virtual const RuntimeTypeInfo* getRuntimeTypeInfo() const { return getRuntimeTypeInfoStatic(); }
+    // Out of line (src/gfx/models/default_obj.cpp): main has the function and the class's vtable
+    // with DefaultObj's code, which reaches the vtable directly.
+    virtual const RuntimeTypeInfo* getRuntimeTypeInfo() const;
 };
 
 // A handle to a graphics object of type T.

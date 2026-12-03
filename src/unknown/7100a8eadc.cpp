@@ -3,14 +3,28 @@
 // gfx::Task and before the mri_puni natives. Including wld/fld/map/mri.h gives it the static
 // initialiser of the shared tables (0x7100a905d0).
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 
 #include "fs/file.h"
 #include "fs/manager.h"
+#include "fs/memory.h"
+#include "gfx/anim/anim_set.h"
 #include "gfx/models/ext_obj.h"
+#include "gfx/scene_obj.h"
+#include "math/matrix.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
+#include "sys/system.h"
+#include "ui/hud/hud.h"
+#include "wld/fld/data.h"
 #include "wld/fld/map/mri.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/system.h"
+
+extern __attribute__((visibility("hidden"))) const f32 g_SinTableDeg[];
 
 namespace mri {
 
@@ -42,20 +56,80 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
         g_ScriptAllocator.Allocate(static_cast<size_t>(count) * sizeof(PuniScriptWork::Entry), 0x20));
     work.m_Matrices = g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 0x40, 0x20);
     work.m_Objects = static_cast<void**>(g_ScriptAllocator.Allocate(static_cast<size_t>(count) * 8, 0x20));
+    work.m_EntryCount = count;
+    work.m_Update = reinterpret_cast<void (*)()>(update);
+    work.m_Draw = reinterpret_cast<void (*)()>(draw);
+    work.m_ModelNames = names;
     for (s32 i = 0; i < count; i++) {
         PuniScriptWork::Entry& entry = work.m_Entries[i];
         std::memset(&entry, 0, sizeof(entry));
+        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(&entry) + 0x14) = 1.0f;
         entry.m_Model = -1;
     }
-    // TODO: for each model name without a model in work.m_Models: open its file, keep it in
-    // work.m_Files, create the ExtObj with counts[name] instances and add it.
-    work.m_EntryCount = count;
-    work.m_ModelNames = names;
-    // TODO: which of the work's callbacks (called without arguments by UpdatePuniSystem) each of
-    // `init`, `update` and `draw` becomes is not traced.
-    (void)init;
-    (void)update;
-    (void)draw;
+    for (const char(*name)[0x44] = names; (*name)[0] != '\0'; name++) {
+        if (work.m_Models.find(*name) == work.m_Models.end()) {
+            char path[0x100];
+            bool isNpc = false;
+            const wld::fld::data::ModelData* npc = wld::fld::data::FindModelNpc(*name);
+            if (npc != nullptr) {
+                std::snprintf(path, sizeof(path), "contents:/%s/%s.bfres", npc->m_Files[0].m_Directory,
+                              npc->m_Files[0].m_Name);
+                isNpc = true;
+            } else {
+                std::sprintf(path, "contents:/character/tofu/%s.bfres", *name);
+                if (!fs::g_Manager->exists(path)) {
+                    std::sprintf(path, "contents:/character/tofu/%s.bfres", "aud_kinopio");
+                }
+            }
+            fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+            gfx::models::ExtObj::InitArg arg;
+            std::memset(&arg, 0, sizeof(arg));
+            arg.m_Name = *name;
+            arg.m_File = file;
+            arg.m_InstanceMax = count;
+            arg.m_SetCount = counts[*name];
+            arg.m_IsLot = isNpc;
+            gfx::SceneObj* scene = g_Wld->m_GfxObj->getSceneObj();
+            gfx::models::ExtObj* obj = new gfx::models::ExtObj(scene->m_Manager, scene, arg);
+            scene->addModel(obj);
+            work.m_Models[*name] = obj;
+            work.m_Files.push_back(file);
+        }
+    }
+    for (std::map<std::string, gfx::models::ExtObj*>::iterator it = work.m_Models.begin(); it != work.m_Models.end();
+         ++it) {
+        s32 setIdx = 0;
+        bool flag = false;
+        for (const char(*puni)[0x44] = names; (*puni)[0] != '\0'; puni++) {
+            if (std::strcmp(it->first.c_str(), *puni) != 0) {
+                continue;
+            }
+            const char* animName = *puni + 0x20;
+            it->second->m_InstanceSets[setIdx].m_AnimSet->play(animName, 0, 0);
+            gfx::ModelAnim* anim0 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[0];
+            if (anim0 != nullptr) {
+                anim0->setFrame(*reinterpret_cast<const f32*>(*puni + 0x40));
+            }
+            if (*puni == TOGESTRING && animName == TOGEANIM_DWN) {
+                it->second->m_InstanceSets[setIdx].m_AnimSet->play("N_Light_WaitA1", 1, 0);
+                gfx::ModelAnim* anim1 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[1];
+                if (anim1 != nullptr) {
+                    anim1->setFrame(flag ? 20.0f : 0.0f);
+                }
+                flag = !flag;
+            }
+            setIdx++;
+        }
+    }
+    for (s32 i = 0; i < count; i++) {
+        *reinterpret_cast<s32*>(&work.m_Objects[i]) = i;
+        *reinterpret_cast<void**>(reinterpret_cast<u8*>(&work.m_Entries[i]) + 0x18) =
+            static_cast<u8*>(work.m_Matrices) + i * 0x40;
+        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(&work.m_Entries[i]) + 0x14) = 1.0f;
+    }
+    if (init != nullptr) {
+        reinterpret_cast<void (*)()>(init)();
+    }
 }
 
 // Destroys the crowd models and drops their files (wld::fld::Manager::releaseMap).
@@ -118,7 +192,7 @@ void ExtDispOff() {
     }
     for (s32 i = 0; i < work.m_EntryCount; i++) {
         const PuniScriptWork::Entry& entry = work.m_Entries[i];
-        if (((entry.m_Flags >> 2) & 1) == 0) {
+        if (((entry.m_Flags >> 10) & 1) == 0) {
             continue;
         }
         gfx::models::ExtObj* model = work.m_Models.find(work.m_ModelNames[entry.m_Model])->second;
@@ -126,24 +200,118 @@ void ExtDispOff() {
     }
 }
 
-// Incomplete: the callbacks are written; the placement of every character's instance (its
-// matrix from its position, direction and the camera's angle, with the instance's alpha) is not
-// decompiled yet (the function stays U).
 // 0x7100a8fcc0
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void UpdatePuniSystem() {
+    if (pouch::g_PouchData->gameoverNoCheck) {
+        return;
+    }
     PuniScriptWork& work = g_PuniScriptWork;
-    // TODO: the update callback is skipped while the game is paused (the byte at 0x49a5 of the
-    // object at 0x7100f0c0f0, and the pause state at 0x710255ad60/0x710255ad84/0x710255ad88).
-    if (work.m_Update != nullptr) {
-        work.m_Update();
+    if ((ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) ||
+        (!(ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) &&
+         !ui::hud::g_WinWork.openRequested)) {
+        if (work.m_Update != nullptr) {
+            work.m_Update();
+        }
     }
     if (work.m_Draw != nullptr) {
         work.m_Draw();
     }
-    // TODO: the instances of each entry (the camera angle from 0x71003ffc40, wrapped into
-    // [-360, 0]), as in ExtDispOn.
+    f32 camDir = wld::GetCamDir();
+    f32 baseAngle = camDir > -360.0f ? -camDir : -360.0f - camDir;
+    for (s32 i = 0; i < work.m_EntryCount; i++) {
+        PuniScriptWork::Entry& entry = work.m_Entries[i];
+        f32 angle = baseAngle - entry.m_Dir + 90.0f;
+        while (angle < -360.0f) {
+            angle += 360.0f;
+        }
+        while (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
+        f32 targetDir;
+        if ((angle > 90.0f && angle <= 270.0f) || (angle < -90.0f && angle >= -270.0f)) {
+            targetDir = baseAngle + 180.0f;
+        } else {
+            targetDir = -wld::GetCamDir();
+        }
+        entry.m_TargetDir = targetDir;
+        f32 dispDir = entry.m_DispDir;
+        while (targetDir - dispDir > 180.0f) {
+            dispDir += 360.0f;
+        }
+        while (targetDir - dispDir < -180.0f) {
+            dispDir -= 360.0f;
+        }
+        if (entry.m_Flags & 2) {
+            if (!entry.m_SnapDir) {
+                dispDir = dispDir + (targetDir - dispDir) * 0.25f;
+            } else {
+                dispDir = targetDir;
+            }
+            entry.m_DispDir = dispDir;
+            if ((dispDir > 90.0f && dispDir <= 270.0f) || (dispDir < -90.0f && dispDir >= -270.0f)) {
+                entry.m_Flags |= 0x20;
+            } else {
+                entry.m_Flags &= ~0x20u;
+            }
+        } else {
+            entry.m_DispDir = targetDir;
+            dispDir = targetDir;
+        }
+        while (dispDir < 0.0f) {
+            dispDir += 360.0f;
+        }
+        while (dispDir >= 360.0f) {
+            dispDir -= 360.0f;
+        }
+        f32 s = g_SinTableDeg[static_cast<s32>(dispDir)];
+        f32 c = g_SinTableDeg[static_cast<s32>(dispDir + 90.0f)];
+        entry.m_Matrix->set_axis_x(math::Vec3(c, entry.m_Matrix->get_axis_x().get_y(), -s));
+        entry.m_Matrix->set_axis_z(math::Vec3(s, entry.m_Matrix->get_axis_z().get_y(), c));
+    }
+    if (work.m_Models.empty()) {
+        return;
+    }
+    for (std::map<std::string, gfx::models::ExtObj*>::iterator it = work.m_Models.begin();
+         it != work.m_Models.end(); ++it) {
+        it->second->m_InstanceCount = 0;
+    }
+    static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+    for (s32 i = 0; i < work.m_EntryCount; i++) {
+        const PuniScriptWork::Entry& entry = work.m_Entries[i];
+        const char* name = work.m_ModelNames[entry.m_Model];
+        gfx::models::ExtObj* model = work.m_Models.find(name)->second;
+        s32 instanceId = 0;
+        for (s32 j = 0; j < entry.m_Model; j++) {
+            if (std::strcmp(name, work.m_ModelNames[j]) == 0) {
+                instanceId++;
+            }
+        }
+        math::Mtx43 mtx;
+        if (entry.m_Flags & 1) {
+            math::Mtx43 rotY = s_Identity;
+            rotY.set_axis_x(math::Vec3(1.0f, 0.0f, 0.0f));
+            rotY.set_axis_y(math::Vec3(0.0f, entry.m_RotY, 0.0f));
+            rotY.set_axis_z(math::Vec3(0.0f, 0.0f, 1.0f));
+            math::Mtx43 rotZ = s_Identity;
+            rotZ.SetRotateAxis('Z', entry.m_RotZ);
+            math::Mtx43 scale(math::Vec3(entry.m_Scale, 0.0f, 0.0f),
+                              math::Vec3(0.0f, entry.m_Scale, 0.0f),
+                              math::Vec3(0.0f, 0.0f, 1.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+            math::Mtx43 flip = s_Identity;
+            if (entry.m_Flags & 0x20) {
+                flip.SetScale(math::Vec3(-1.0f, 1.0f, -1.0f));
+            }
+            mtx = (*entry.m_Matrix) * rotY * rotZ * scale * flip;
+        } else {
+            mtx = s_Identity;
+        }
+        gfx::models::ExtObj::Instance& inst = model->m_Instances[model->m_InstanceCount++];
+        inst.m_Mtx = math::Mtx44(mtx._m);
+        inst.m_Set = instanceId;
+        inst.m_Visible = (entry.m_Flags & 1) != 0;
+    }
 }
 
 }  // namespace mri

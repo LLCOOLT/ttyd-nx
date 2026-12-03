@@ -46,6 +46,9 @@ private:
 
 typedef std::list<std::unique_ptr<Fiber>> FiberList;
 
+// The active fibers (0x7102525010; name invented, NAME_PROVENANCE.md).
+extern FiberList g_Fibers;
+
 // Resumes every live fiber of `fibers` in turn and deletes the ones that have finished.
 void UpdateFibers(FiberList& fibers);
 

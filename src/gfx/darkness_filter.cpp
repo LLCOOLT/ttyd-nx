@@ -1012,7 +1012,7 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
 // its member initialisation differs, so it stays U.
 // 0x71003b1884
 DarknessFilter::DarknessFilter(Manager& manager)
-    : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+    : ScreenSpaceObj(manager, {3, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
       m_Params(), m_Applied(), m_TexAnimFrame(0), m_DecalVShadowProgress(0.0f), m_DecalHShadowProgress(0.0f),
       m_FilterShadowProgress{0.0f, 0.0f}, m_CustomFadeEnable(false), m_FadeWidth(0.0f), m_FadeExp(1.0f),
       m_LightIntensity(1.0f), m_EnableSpecialLightIntensity(false), m_SpecialMaterialId(-1),

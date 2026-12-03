@@ -82,7 +82,10 @@ SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
     class SrtOrderSetTranslateVec3 : public SrtOrderVec3 {
     public:
         SrtOrderSetTranslateVec3(Srt* owner)
-            : SrtOrderVec3(owner, vdupq_n_f32(0.0f)) { m_Name = "SetTranslateVec3"; }
+            : SrtOrderVec3(owner) {
+            m_Name = "SetTranslateVec3";
+            m_Vec = vdupq_n_f32(0.0f);
+        }
         // 0x710024d9ec
         void apply() override { m_Matrix->_m.val[3] = m_Vec; }
     };
@@ -93,7 +96,10 @@ SrtOrderVec3* Srt::createSrtOrder_MulTranslateVec3(void* buffer) {
     class SrtOrderMulTranslateVec3 : public SrtOrderVec3 {
     public:
         SrtOrderMulTranslateVec3(Srt* owner)
-            : SrtOrderVec3(owner, vdupq_n_f32(0.0f)) { m_Name = "MulTranslateVec3"; }
+            : SrtOrderVec3(owner) {
+            m_Name = "MulTranslateVec3";
+            m_Vec = vdupq_n_f32(0.0f);
+        }
         void apply() override {
             m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, MakeTranslate(m_Vec)._m);
         }
@@ -121,7 +127,10 @@ SrtOrder* Srt::createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* transl
 SrtOrderMtx43* Srt::createSrtOrder_SetMtx43() {
     class SrtOrderSetMtx43 : public SrtOrderMtx43 {
     public:
-        SrtOrderSetMtx43(Srt* owner) : SrtOrderMtx43(owner) { m_Name = "SetMtx43"; }
+        SrtOrderSetMtx43(Srt* owner) : SrtOrderMtx43(owner) {
+            m_Name = "SetMtx43";
+            m_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        }
         // 0x710024db58
         void apply() override { *m_Matrix = m_Mtx; }
     };
@@ -131,7 +140,10 @@ SrtOrderMtx43* Srt::createSrtOrder_SetMtx43() {
 SrtOrderMtx43* Srt::createSrtOrder_MulMtx43(void* buffer) {
     class SrtOrderMulMtx43 : public SrtOrderMtx43 {
     public:
-        SrtOrderMulMtx43(Srt* owner) : SrtOrderMtx43(owner) { m_Name = "MulMtx43"; }
+        SrtOrderMulMtx43(Srt* owner) : SrtOrderMtx43(owner) {
+            m_Name = "MulMtx43";
+            m_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        }
         // 0x710024dba8
         void apply() override { m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Mtx._m, m_Matrix->_m); }
     };
@@ -142,7 +154,10 @@ SrtOrderVec3* Srt::createSrtOrder_MulScaleVec3(void* buffer) {
     class SrtOrderMulScaleVec3 : public SrtOrderVec3 {
     public:
         SrtOrderMulScaleVec3(Srt* owner)
-            : SrtOrderVec3(owner, float32x4_t{1.0f, 1.0f, 1.0f, 0.0f}) { m_Name = "MulScaleVec3"; }
+            : SrtOrderVec3(owner) {
+            m_Name = "MulScaleVec3";
+            m_Vec = float32x4_t{1.0f, 1.0f, 1.0f, 0.0f};
+        }
         void apply() override {
             if (m_Vec[0] == 1.0f && m_Vec[1] == 1.0f && m_Vec[2] == 1.0f) {
                 return;
@@ -166,7 +181,10 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
     class SrtOrderMulRotateVec3 : public SrtOrderRotateVec3 {
     public:
         SrtOrderMulRotateVec3(Srt* owner, s32 axisOrder)
-            : SrtOrderRotateVec3(owner, axisOrder) { m_Name = "MulRotateVec3"; }
+            : SrtOrderRotateVec3(owner, axisOrder) {
+            m_Name = "MulRotateVec3";
+            m_Vec = vdupq_n_f32(0.0f);
+        }
         // The rotation in degrees about each axis, in the order m_AxisOrder picks.
         // 0x710024dce8
         void apply() override {

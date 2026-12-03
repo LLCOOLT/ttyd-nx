@@ -42,7 +42,7 @@ static gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
 // Turns the player to the camera's side and works the roll's angles out from there.
 static void ResetRollDir(Player* player) {
     player->m_Direction.setPeraType(chr::PeraType_Nothing);
-    f32 camera = player->m_ModelLoads.m_Model->getCameraAngle();
+    f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
     player->m_Rot.set_y(0.0f);
     player->m_Dir = camera + 270.0f;
     RollWork& roll = player->m_StateManager->m_Roll;

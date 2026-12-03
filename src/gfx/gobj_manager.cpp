@@ -64,30 +64,89 @@ inline s32 StartSlot(GobjGroup* data, const char* name, s32 state) {
 GobjFile::GobjFile(fs::ResFile::BlockTable* blocks) : m_Data(nullptr) {
     fs::ResFile* file = blocks->m_File;
     std::map<std::string, void*> modules = file->m_EmbeddedFiles;
-    const char* name = file->getName();
-    std::string path(name);
-    std::string fileName(path, path.rfind('/') + 1);
-    std::string key = std::string(fileName, 0, fileName.rfind('.') + 1);
-    key.append("grs");
+    if (modules.empty()) {
+        return;
+    }
+    std::string key(file->getName());
+    key = key.substr(key.rfind('/') + 1);
+    key = key.substr(0, key.rfind('.') + 1) + "grs";
     std::map<std::string, void*>::iterator it = modules.find(key);
     if (it != modules.end()) {
         m_Data = static_cast<const s32*>(static_cast<fs::Elf*>(it->second)->getSymbol("wld::fld::data::data"));
     }
 }
 
+static_assert(sizeof(GobjFile::PointV2) == 0x40, "");
+static_assert(sizeof(GobjFile::Point) == 0x50, "");
+static_assert(sizeof(GobjFile::GroupShape) == 0x20, "");
+static_assert(sizeof(GobjFile::Group) == 0x18, "");
+static_assert(offsetof(GobjFile::Header, m_GroupCount) == 0x30, "");
+static_assert(offsetof(GobjFile::Header, m_Groups) == 0x38, "");
+
+namespace {
+
+// The instance matrix of a record: its three rows and its position.
+nn::util::MatrixRowMajor4x3fType MakeMatrix(const f32 (&rows)[3][3], const f32 (&position)[3]) {
+    nn::util::MatrixRowMajor4x3fType matrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    matrix._m.val[0] = nn::util::neon::VectorSet(rows[0][0], rows[0][1], rows[0][2]);
+    matrix._m.val[1] = nn::util::neon::VectorSet(rows[1][0], rows[1][1], rows[1][2]);
+    matrix._m.val[2] = nn::util::neon::VectorSet(rows[2][0], rows[2][1], rows[2][2]);
+    matrix._m.val[3] = nn::util::neon::VectorSet(position[0], position[1], position[2]);
+    return matrix;
+}
+
+// The user data of an instance: the four record numbers as floats.
+nn::util::Vector4fType MakeUserData(const u32 (&user)[4]) {
+    nn::util::Vector4fType data;
+    data._v = nn::util::neon::VectorSet(static_cast<f32>(user[0]), static_cast<f32>(user[1]),
+                                        static_cast<f32>(user[2]), static_cast<f32>(user[3]));
+    return data;
+}
+
+}  // namespace
+
 // 0x7100926410
-// TODO: the instance records (0x40 bytes in version 2, 0x50 before it, with an optional colour),
-// the group's GobjGroup and the entry's state vectors are drafted from the shape of main only.
-models::BatchObj* GobjManager::createBatchObj(models::DefaultObj* model, const void* data, s32 group) {
-    models::BatchObj* batch = nullptr;
-    // TODO: batch = new models::BatchObj(*m_Manager, scene, initArg) named "GrassGroup", its
-    // model `model`, m_Radius from 0x3bc, and one addInstance per record of group `group`.
+// Makes the batched model "GrassGroup" for group `group` of `data`: one instance for every point
+// of every shape of the group. Version 2 of the data has 0x40-byte points, every other version
+// 0x50-byte ones with an optional sway vector.
+GobjManager::ModelEntry* GobjManager::createBatchObj(models::DefaultObj* model, const void* data, s32 group) {
+    const GobjFile::Header* header = static_cast<const GobjFile::Header*>(data);
+    const GobjFile::Group& groupData = header->m_Groups[group];
+    ModelObj::InitArg arg;
+    arg.m_Name = "GrassGroup";
+    models::BatchObj* batch = new models::BatchObj(*m_Manager, ::util::PtrHolder<SceneObj>{model->m_Scene}, arg);
+    batch->m_Source = model;
+    batch->m_Model = nullptr;
+    batch->m_Radius = m_BatchRadius;
+    for (u32 k = 0; k < groupData.m_ShapeCount; k++) {
+        const GobjFile::GroupShape& shape = groupData.m_Shapes[k];
+        for (u32 i = 0; i < shape.m_PointCount; i++) {
+            nn::util::Vector4fType sway = nn::util::Vector4f::ConstantUnitY;
+            if (header->m_Version == 2) {
+                const GobjFile::PointV2& point = static_cast<const GobjFile::PointV2*>(shape.m_Points)[i];
+                nn::util::MatrixRowMajor4x3fType matrix = MakeMatrix(point.m_Matrix, point.m_Position);
+                batch->addInstance(shape.m_ShapeIndex, matrix, MakeUserData(point.m_User), sway);
+            } else {
+                const GobjFile::Point& point = static_cast<const GobjFile::Point*>(shape.m_Points)[i];
+                nn::util::MatrixRowMajor4x3fType matrix = MakeMatrix(point.m_Matrix, point.m_Position);
+                nn::util::Vector4fType user = MakeUserData(point.m_User);
+                if (static_cast<s32>(point.m_SwayFlag) == 1) {
+                    sway._v = nn::util::neon::VectorSet(point.m_Sway[0], point.m_Sway[1], point.m_Sway[2]);
+                }
+                batch->addInstance(shape.m_ShapeIndex, matrix, user, sway);
+            }
+        }
+    }
     ModelEntry entry;
     entry.m_Owner = this;
     entry.m_Model = reinterpret_cast<models::DefaultObj*>(batch);
     entry.m_GroupIndex = group;
     m_Models.push_back(entry);
-    return batch;
+    // One state slot (none) and one timer per instance.
+    ModelEntry& added = m_Models.back();
+    added.m_StateSlots.resize(batch->m_Instances.size(), -1);
+    added.m_Timers.resize(batch->m_Instances.size(), 0.0f);
+    return &added;
 }
 
 // 0x7100926b34
@@ -99,10 +158,10 @@ void GobjManager::removeBatchObj(models::BatchObj* obj) {
 
 // 0x7100926e24
 void GobjManager::releaseMap() {
+#pragma clang loop unroll(full)
     for (Group& group : m_Groups) {
         if (group.m_Data != nullptr) {
-            // TODO: main calls the data's fourth virtual function here (GobjGroup is not mapped
-            // as a class with a vtable).
+            group.m_Data->finalize();
             group.m_Data = nullptr;
         }
         if (group.m_DataFile != nullptr) {
@@ -123,29 +182,29 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
         return;
     }
     s32 slot = data->m_HitSlot;
+    s32 newSlot = slot;
     if (slot == -1) {
-        slot = StartSlot(data, "C1_H_Hit_C2", GobjGroup::INSTANCE_STATE_CRUSHED);
-        data->m_HitSlot = slot;
-    } else if (slot >= 0) {
-        m_StateSlots[instance] = slot;
-        return;
+        newSlot = StartSlot(data, "C1_H_Hit_C2", GobjGroup::INSTANCE_STATE_CRUSHED);
+        data->m_HitSlot = newSlot;
     }
-    // The instances of a slot that took another state stop waiting on it.
-    s32 count = static_cast<s32>(GetBatch(this)->m_Instances.size());
-    for (s32 i = 0; i < count; i++) {
-        if (m_StateSlots[i] != slot) {
-            continue;
-        }
-        GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data;
-        if (group != nullptr && static_cast<u32>(slot) < GobjGroup::SLOT_COUNT &&
-            group->m_InstanceStates[slot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
-            m_StateSlots[i] = GobjGroup::SLOT_COUNT;
-            m_Timers[i] = 0;
-        } else if (group != nullptr && slot >= 0 && group->m_InstanceStates[slot] == GobjGroup::INSTANCE_STATE_GROWN) {
-            m_StateSlots[i] = -1;
+    if (slot < 0) {
+        // The instances of a slot that took another state stop waiting on it.
+        for (s32 i = 0; i < static_cast<s32>(GetBatch(this)->m_Instances.size()); i++) {
+            if (m_StateSlots[i] != newSlot) {
+                continue;
+            }
+            GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data;
+            if (group != nullptr && static_cast<u32>(newSlot) < GobjGroup::SLOT_COUNT &&
+                group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
+                m_StateSlots[i] = GobjGroup::SLOT_COUNT;
+                m_Timers[i] = 0;
+            } else if (group != nullptr && newSlot >= 0 &&
+                       group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_GROWN) {
+                m_StateSlots[i] = -1;
+            }
         }
     }
-    m_StateSlots[instance] = slot;
+    m_StateSlots[instance] = newSlot;
 }
 
 // 0x7100927400
@@ -155,59 +214,72 @@ void GobjManager::ModelEntry::restoreInstance(s32 instance) {
         return;
     }
     s32 slot = data->m_ReturnSlot;
+    s32 newSlot = slot;
     if (slot == -1) {
-        slot = StartSlot(data, "C2_H_Return_C1", GobjGroup::INSTANCE_STATE_GROWN);
-        data->m_ReturnSlot = slot;
-    } else if (slot >= 0) {
-        m_StateSlots[instance] = slot;
-        return;
+        newSlot = StartSlot(data, "C2_H_Return_C1", GobjGroup::INSTANCE_STATE_GROWN);
+        data->m_ReturnSlot = newSlot;
     }
-    s32 count = static_cast<s32>(GetBatch(this)->m_Instances.size());
-    for (s32 i = 0; i < count; i++) {
-        if (m_StateSlots[i] != slot) {
-            continue;
-        }
-        GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data;
-        if (group != nullptr && static_cast<u32>(slot) < GobjGroup::SLOT_COUNT &&
-            group->m_InstanceStates[slot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
-            m_StateSlots[i] = GobjGroup::SLOT_COUNT;
-            m_Timers[i] = 0;
-        } else if (group != nullptr && slot >= 0 && group->m_InstanceStates[slot] == GobjGroup::INSTANCE_STATE_GROWN) {
-            m_StateSlots[i] = -1;
+    if (slot < 0) {
+        for (s32 i = 0; i < static_cast<s32>(GetBatch(this)->m_Instances.size()); i++) {
+            if (m_StateSlots[i] != newSlot) {
+                continue;
+            }
+            GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data;
+            if (group != nullptr && static_cast<u32>(newSlot) < GobjGroup::SLOT_COUNT &&
+                group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
+                m_StateSlots[i] = GobjGroup::SLOT_COUNT;
+                m_Timers[i] = 0;
+            } else if (group != nullptr && newSlot >= 0 &&
+                       group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_GROWN) {
+                m_StateSlots[i] = -1;
+            }
         }
     }
-    m_StateSlots[instance] = slot;
+    m_StateSlots[instance] = newSlot;
 }
 
 // 0x71009275c0
 void GobjManager::enterMap() {
     for (u32 options = 0; options < 0x1000; options++) {
-        m_GrassShaders[options] = CreateGrassShader("base", options);
+        m_GrassShaders[options] = std::make_shared<Shader>("grass", "base");
+        for (s32 i = 0; i < GRASS_OPTION_COUNT; i++) {
+            m_GrassShaders[options]->addOption(GRASS_OPTIONS[i], (options >> i) & 1);
+        }
+        m_GrassShaders[options]->addOption("skin_infl_count", options >> GRASS_OPTION_COUNT);
+        if (m_GrassShaders[options]->hasProgram()) {
+            m_GrassShaders[options]->selectProgram();
+        }
     }
     for (u32 options = 0; options < 0x1000; options++) {
-        m_FitShaders[options] = CreateGrassShader("forward", options);
+        m_FitShaders[options] = std::make_shared<Shader>("grass", "forward");
+        for (s32 i = 0; i < GRASS_OPTION_COUNT; i++) {
+            m_FitShaders[options]->addOption(GRASS_OPTIONS[i], (options >> i) & 1);
+        }
+        m_FitShaders[options]->addOption("skin_infl_count", options >> GRASS_OPTION_COUNT);
+        if (m_FitShaders[options]->hasProgram()) {
+            m_FitShaders[options]->selectProgram();
+        }
     }
     for (u32 options = 0; options < 8; options++) {
-        std::shared_ptr<Shader> shader = std::make_shared<Shader>("grass", "shadow");
-        shader->addOption("use_vertex_r_as_weight", 0);
-        shader->addOption("skin_infl_count", options >> 1);
-        if (shader->hasProgram()) {
-            shader->selectProgram();
+        m_ShadowShaders[options] = std::make_shared<Shader>("grass", "shadow");
+        m_ShadowShaders[options]->addOption("use_vertex_r_as_weight", 0);
+        m_ShadowShaders[options]->addOption("skin_infl_count", options >> 1);
+        if (m_ShadowShaders[options]->hasProgram()) {
+            m_ShadowShaders[options]->selectProgram();
         }
-        m_ShadowShaders[options] = shader;
     }
 }
 
 // 0x7100927a54
 void GobjManager::exitMap() {
-    for (std::shared_ptr<Shader>& shader : m_GrassShaders) {
-        shader.reset();
+    for (size_t i = 0; i < std::size(m_GrassShaders); i++) {
+        m_GrassShaders[i].reset();
     }
-    for (std::shared_ptr<Shader>& shader : m_FitShaders) {
-        shader.reset();
+    for (size_t i = 0; i < std::size(m_FitShaders); i++) {
+        m_FitShaders[i].reset();
     }
-    for (std::shared_ptr<Shader>& shader : m_ShadowShaders) {
-        shader.reset();
+    for (size_t i = 0; i < std::size(m_ShadowShaders); i++) {
+        m_ShadowShaders[i].reset();
     }
 }
 

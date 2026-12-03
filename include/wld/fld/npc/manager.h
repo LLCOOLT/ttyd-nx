@@ -11,6 +11,9 @@
 #include "wld/fld/handles.h"
 
 namespace wld {
+namespace cam {
+class RoadData;
+}  // namespace cam
 namespace fld {
 namespace npc {
 
@@ -19,6 +22,7 @@ struct EntryData;
 
 class Manager : public chr::Manager {
 public:
+    explicit Manager(cam::RoadData* road);
     // The NPC called `name`, or null (0x7100549fe8).
     Npc* find(const char* name);
     // Makes an NPC from an entry record (0x710054a100; the npc::Entry natives).
@@ -37,7 +41,7 @@ public:
     // Moves the NPCs of the battle to the state its result asks for (0x710054ae24).
     void setBattleResult(s32 result);
 
-    u8 pad_20[0x28 - 0x20];
+    cam::RoadData* m_Road;  // 0x20
     // The NPCs' storage (slots of sizeof(Npc); remove gives them back).
     util::FastAllocLite<Npc, 0> m_Pool;  // 0x28
     u8 pad_50[0x58 - 0x50];
@@ -58,6 +62,8 @@ public:
     s32 m_BattleEncountType;  // 0x9c
     s32 m_BattleAttackMode;   // 0xa0
     s32 m_BattleAttackFlag;   // 0xa4
+    bool m_HideDisabled;      // 0xa8
+    u8 pad_a9[0xb0 - 0xa9];
 };
 
 // The NPC manager, while a field is loaded (0x7102578e78).

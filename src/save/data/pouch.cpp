@@ -170,7 +170,8 @@ inline size_t WritePouch(u8* buffer) {
 }
 
 // Reads the pouch out of the JSON in `buffer`; returns the document's version.
-inline s32 ReadPouch(const u8* buffer) {
+// FAKE: always_inline (docs/FAKES.md); main inlines ReadPouch into revert and revertTemp.
+__attribute__((always_inline)) inline s32 ReadPouch(const u8* buffer) {
     nn::nlib::MemoryInputStream stream(buffer, Pouch::BUFFER_SIZE);
     JsonReader reader(&stream);
     reader & NameValue<pouch::PouchData>(std::string(), *pouch::g_PouchData);

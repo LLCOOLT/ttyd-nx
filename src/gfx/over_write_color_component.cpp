@@ -38,11 +38,11 @@ void OverWriteColorComponent::calc() {
 }
 
 // 0x71009ec93c
-void OverWriteColorComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void OverWriteColorComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (!m_Enable) {
         return;
     }
-    if ((m_BlendType == 0 && variant != 0x18) || (m_BlendType == 1 && variant != 0x19)) {
+    if ((m_BlendType == 0 && shaderType != 0x18) || (m_BlendType == 1 && shaderType != 0x19)) {
         return;
     }
     nn::gfx::GpuAddress address;

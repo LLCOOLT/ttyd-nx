@@ -10,6 +10,7 @@
 #include "math/angle.h"
 #include "math/quat.h"
 #include "math/vector.h"
+#include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "wld/fld/manager.h"
@@ -30,7 +31,7 @@ inline s32 GetHitKind(const CollisionResult& result) {
     if (static_cast<char>(result.m_Word28) == 'c') {
         return mri::PUNI_HIT_WATER;
     }
-    return static_cast<s32>(attribute) < 0 ? mri::PUNI_HIT_UPDRAFT : mri::PUNI_HIT_OTHER;
+    return static_cast<s32>(attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;
 }
 
 // The distance between two points.
@@ -93,7 +94,7 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
         for (std::list<mri::Puni*>::iterator it = m_Leaders.begin(); it != m_Leaders.end(); ++it) {
             mri::Puni* leader = *it;
             f32 distance = Distance(puni->m_Pos, leader->m_Pos);
-            if (distance < nearest) {
+            if (nearest > distance) {
                 math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
                 CollisionSegment segment(start, start + (leader->m_Pos - puni->m_Pos));
                 CollisionResult result;
@@ -113,7 +114,7 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
     if (found == nullptr) {
         for (std::list<mri::Puni*>::iterator it = m_Leaders.begin(); it != m_Leaders.end(); ++it) {
             f32 distance = Distance(puni->m_Pos, (*it)->m_Pos);
-            if (distance < nearest) {
+            if (nearest > distance) {
                 found = *it;
                 nearest = distance;
             }
@@ -158,6 +159,8 @@ s32 Manager::checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionRes
     return GetHitKind(*result);
 }
 
+bool g_PuniSideCheck = false;
+
 // Moves `puni` by its velocity against the map; `mode` 0 keeps the speed, 1 and 2 also slide
 // along what it hits (0x7100a2e884).
 // 0x7100a2e884
@@ -175,6 +178,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     if (timeScale > 2.0f) {
         timeScale = 2.0f;
     }
+    velocity = velocity * timeScale;
     puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
     puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
     math::Vec3 dir = velocity;
@@ -190,27 +194,199 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         puni->m_Velocity = math::Vec3::Zero();
         return;
     }
-    // TODO: the rest (about 3.7 KB): the walls of STG2_20 and STG2_22 (pouch::GswEvent::CompareNo)
-    // and the quads of 0x7102608f30/0x7102608f70 (isInQuad); then the segment of the move tested
-    // at the character's two sides (checkHit with the sides turned by RotateEuler), the slide
-    // along the wall hit and the step down to the floor for modes 1 and 2.
-    (void)timeScale;
-    (void)dir;
+    if (puni->m_Mode == mri::PUNI_MODE_POINT ||
+        (puni->m_Mode == mri::PUNI_MODE_EXIT && puni->m_SubMode == 1) ||
+        (puni->m_Mode == mri::PUNI_MODE_ENTER && puni->m_SubMode == 2)) {
+        puni->m_Pos = puni->m_Pos + velocity;
+        return;
+    }
+    bool isAway = puni->m_Mode == mri::PUNI_MODE_AWAY;
+    if (mri::g_PuniMoveAreaA && isAway) {
+        // FAKE: CompareNo never reads its object and main passes none.
+        const pouch::GswEvent* event;
+        if (event->CompareNo(as::string("STG2_22").c_str()) == 0 && puni->m_Pos.get_z() > 17.0f) {
+            puni->m_Pos = puni->m_Pos + velocity;
+            return;
+        }
+    }
+    bool checkBoth;
+    if (!mri::g_PuniMoveAreaB) {
+        checkBoth = puni->m_Mode == 8;
+    } else if (!isAway) {
+        checkBoth = true;
+    } else {
+        // FAKE: CompareNo never reads its object and main passes none.
+        const pouch::GswEvent* event;
+        if (event->CompareNo(as::string("STG2_20").c_str()) == 0) {
+            puni->m_Pos = puni->m_Pos + velocity;
+            return;
+        }
+        checkBoth = true;
+    }
+    math::Vec3 step = velocity;
+    if (mode != 0) {
+        step = dir * mri::PUNI_HANKEI + velocity;
+    }
+    if ((mri::g_PuniSystem->m_MapFlags & mri::PUNIGP_FLAG_BATTLEAREA) &&
+        mri::g_PuniSystem->m_Attack == 3) {
+        bool outside = false;
+        if (mri::g_PuniTurnByCameraA) {
+            outside = isOutsideQuad(velocity, puni->m_Pos, mri::s_AreaA);
+        } else if (mri::g_PuniTurnByCameraB) {
+            outside = isOutsideQuad(velocity, puni->m_Pos, mri::s_AreaB);
+        }
+        if (!outside && puni->m_HitCount < 1) {
+            return;
+        }
+    }
+    bool side = g_PuniSideCheck;
+    bool otherSide = !side;
+    math::Vec3 start(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 1.0f, puni->m_Pos.get_z());
+    CollisionSegment segment(start, start + step);
+    CollisionResult result;
+    s32 hitKind;
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
+        s32 leftHit = mri::PUNI_HIT_NONE;
+        if (side || checkBoth) {
+            math::Vec3 leftDir = RotateEuler(dir, math::Vec3(0.0f, -45.0f, 0.0f));
+            leftHit = checkHit(start + leftDir * mri::PUNI_HANKEI, step, &result);
+        }
+        s32 rightHit = mri::PUNI_HIT_NONE;
+        if (otherSide || checkBoth) {
+            math::Vec3 rightDir = RotateEuler(dir, math::Vec3(0.0f, 45.0f, 0.0f));
+            rightHit = checkHit(start + rightDir * mri::PUNI_HANKEI, step, &result);
+        }
+        if (leftHit == mri::PUNI_HIT_NONE && rightHit == mri::PUNI_HIT_NONE) {
+            puni->m_Pos = puni->m_Pos + velocity;
+            return;
+        }
+        hitKind = leftHit != mri::PUNI_HIT_NONE ? leftHit : rightHit;
+    } else {
+        hitKind = GetHitKind(result);
+    }
+    puni->m_HitKind[0] = hitKind;
+    if (mode == 0) {
+        if (hitKind == mri::PUNI_HIT_FLOOR) {
+            puni->m_Pos = puni->m_Pos + velocity;
+        }
+        return;
+    }
+    if ((mri::g_PuniSystem->m_MapFlags & mri::PUNIGP_FLAG_BATTLEAREA) &&
+        (puni->m_Flags & mri::PUNI_FLAG_Toge) && hitKind != mri::PUNI_HIT_NONE) {
+        return;
+    }
+    math::Vec3 normal = result.m_Normal;
+    if (velocity.get_y() == 0.0f) {
+        normal.set_y(0.0f);
+    }
+    math::Vec3 slideDir = dir - normal * dir.Dot(normal);
+    f32 speed = Distance(math::Vec3::Zero(), velocity);
+    math::Vec3 slideDelta = puni->m_Velocity + (puni->m_Pos - (velocity + puni->m_Pos - slideDir * speed));
+    math::Vec3 slideNorm = slideDelta;
+    slideNorm.Normalize();
+    math::Vec3 slideStep = slideDelta + slideNorm * mri::PUNI_HANKEI;
+    CollisionSegment slideSeg(start, start + slideStep);
+    if (!g_CollisionScene->checkSegment(&result, slideSeg, nullptr, COLLISION_MASK_FLOOR)) {
+        puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
+        s32 leftHit = mri::PUNI_HIT_NONE;
+        if (side || checkBoth) {
+            math::Vec3 leftDir = RotateEuler(slideNorm, math::Vec3(0.0f, -45.0f, 0.0f));
+            leftHit = checkHit(start + leftDir * mri::PUNI_HANKEI, slideStep, &result);
+        }
+        s32 rightHit = mri::PUNI_HIT_NONE;
+        if (otherSide || checkBoth) {
+            math::Vec3 rightDir = RotateEuler(slideNorm, math::Vec3(0.0f, 45.0f, 0.0f));
+            rightHit = checkHit(start + rightDir * mri::PUNI_HANKEI, slideStep, &result);
+        }
+        if (leftHit == mri::PUNI_HIT_NONE && rightHit == mri::PUNI_HIT_NONE) {
+            puni->m_Velocity = slideDelta;
+            puni->m_Pos = puni->m_Pos + slideDelta;
+            return;
+        }
+    } else {
+        puni->m_HitKind[1] = GetHitKind(result);
+    }
+    if (static_cast<u32>(mode - 1) > 1) {
+        return;
+    }
+    f32 slideLen = Distance(math::Vec3::Zero(), slideDelta);
+    math::Vec3 leftRot = RotateEuler(slideNorm, math::Vec3(0.0f, -45.0f, 0.0f));
+    math::Vec3 leftDelta = leftRot * slideLen;
+    math::Vec3 leftStep = leftRot * mri::PUNI_HANKEI + leftDelta;
+    s32 leftSlideHit = checkHit(start, leftStep, &result);
+    if (leftSlideHit == mri::PUNI_HIT_NONE) {
+        math::Vec3 leftStepNorm = leftStep;
+        leftStepNorm.Normalize();
+        s32 lHit = mri::PUNI_HIT_NONE;
+        if (side || checkBoth) {
+            math::Vec3 lRot = RotateEuler(leftStepNorm, math::Vec3(0.0f, -45.0f, 0.0f));
+            lHit = checkHit(start + lRot * mri::PUNI_HANKEI, leftStep, &result);
+        }
+        s32 rHit = mri::PUNI_HIT_NONE;
+        if (otherSide || checkBoth) {
+            math::Vec3 rRot = RotateEuler(leftStepNorm, math::Vec3(0.0f, 45.0f, 0.0f));
+            rHit = checkHit(start + rRot * mri::PUNI_HANKEI, leftStep, &result);
+        }
+        leftSlideHit = (lHit == mri::PUNI_HIT_NONE && rHit == mri::PUNI_HIT_NONE) ? mri::PUNI_HIT_NONE
+                                                                                  : mri::PUNI_HIT_OTHER;
+    }
+    math::Vec3 rightRot = RotateEuler(slideNorm, math::Vec3(0.0f, 45.0f, 0.0f));
+    math::Vec3 rightDelta = rightRot * slideLen;
+    math::Vec3 rightStep = rightRot * mri::PUNI_HANKEI + rightDelta;
+    s32 rightSlideHit = checkHit(start, rightStep, &result);
+    if (rightSlideHit == mri::PUNI_HIT_NONE) {
+        math::Vec3 rightStepNorm = rightStep;
+        rightStepNorm.Normalize();
+        s32 lHit = mri::PUNI_HIT_NONE;
+        if (side || checkBoth) {
+            math::Vec3 lRot = RotateEuler(rightStepNorm, math::Vec3(0.0f, -45.0f, 0.0f));
+            lHit = checkHit(start + lRot * mri::PUNI_HANKEI, rightStep, &result);
+        }
+        s32 rHit = mri::PUNI_HIT_NONE;
+        if (otherSide || checkBoth) {
+            math::Vec3 rRot = RotateEuler(rightStepNorm, math::Vec3(0.0f, 45.0f, 0.0f));
+            rHit = checkHit(start + rRot * mri::PUNI_HANKEI, rightStep, &result);
+        }
+        rightSlideHit = (lHit == mri::PUNI_HIT_NONE && rHit == mri::PUNI_HIT_NONE) ? mri::PUNI_HIT_NONE
+                                                                                    : mri::PUNI_HIT_OTHER;
+    }
+    if (leftSlideHit != mri::PUNI_HIT_NONE && rightSlideHit != mri::PUNI_HIT_NONE) {
+        return;
+    }
+    math::Vec3 chosen;
+    if (leftSlideHit == mri::PUNI_HIT_NONE && rightSlideHit == mri::PUNI_HIT_NONE) {
+        if (puni->m_Leader == nullptr) {
+            return;
+        }
+        f32 d = Distance(puni->m_Pos + leftStep, puni->m_Leader->m_Pos);
+        if (std::isnan(d)) {
+            chosen = rightDelta;
+        } else {
+            chosen = leftDelta;
+        }
+    } else if (leftSlideHit == mri::PUNI_HIT_NONE) {
+        chosen = leftDelta;
+    } else {
+        chosen = rightDelta;
+    }
+    puni->m_Pos = puni->m_Pos + chosen;
+    puni->m_Velocity = chosen;
 }
 
 // Whether the point `pos` moved by `delta` stays out of the quad `quad` (four x-z corners): the
 // moved point is on the outer side of one of its edges (0x7100a2f8f0; provisional name).
 // 0x7100a2f8f0
-bool Manager::isOutsideQuad(const math::Vec2& pos, const math::Vec2& delta, const math::Vec2* quad) {
-    f32 x = pos.x;
-    f32 z = pos.y;
-    f32 nx = x + delta.x;
-    f32 nz = z + delta.y;
+bool Manager::isOutsideQuad(const math::Vec3& delta, const math::Vec3& pos, const math::Vec3* quad) {
+    f32 x = pos.get_x();
+    f32 z = pos.get_z();
+    f32 nx = x + delta.get_x();
+    f32 nz = z + delta.get_z();
     for (s32 i = 0; i < 4; i++) {
-        const math::Vec2& a = quad[i];
-        const math::Vec2& b = quad[(i + 1) % 4];
-        f32 before = (z - a.y) * (b.x - a.x) - (b.y - a.y) * (x - a.x);
-        f32 after = (nz - a.y) * (b.x - a.x) - (b.y - a.y) * (nx - a.x);
+        const math::Vec3& a = quad[i];
+        const math::Vec3& b = quad[(i + 1) % 4];
+        f32 before = (z - a.get_z()) * (b.get_x() - a.get_x()) - (b.get_z() - a.get_z()) * (x - a.get_x());
+        f32 after = (nz - a.get_z()) * (b.get_x() - a.get_x()) - (b.get_z() - a.get_z()) * (nx - a.get_x());
         if (before >= 0.0f && after < 0.0f) {
             return false;
         }
@@ -357,10 +533,15 @@ s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3
     if (attribute & 8) {
         return mri::PUNI_HIT_FLOOR;
     }
-    return static_cast<s32>(attribute) < 0 ? mri::PUNI_HIT_UPDRAFT : mri::PUNI_HIT_OTHER;
+    return static_cast<s32>(attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;
 }
 
 }  // namespace puni
 }  // namespace sentai
 }  // namespace fld
 }  // namespace wld
+
+namespace mri {
+__attribute__((visibility("hidden"))) bool g_PuniMoveAreaA = false;
+__attribute__((visibility("hidden"))) bool g_PuniMoveAreaB = false;
+}  // namespace mri

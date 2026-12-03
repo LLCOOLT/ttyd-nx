@@ -158,6 +158,8 @@ public:
     s32 m_EntryCount;  // 0x58
 };
 
+extern __attribute__((visibility("hidden"))) ModelManager* g_ModelManager;
+
 // The record of the battle model `id` in "wld::fld::data::s_modelBattle" (0x71007a3660).
 const fld::data::ModelData* FindModelBattle(const char* id);
 
@@ -165,6 +167,8 @@ class ModelHandle : public Handle<Model> {
 public:
     ModelHandle() {}
     explicit ModelHandle(Model* model) : Handle<Model>(model) {}
+    // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
+    virtual ~ModelHandle();
     // The script's ModelHandle::opAssign (0x710065a2dc, member-wise).
     // FAKE: only declared, with hidden visibility, until it is written (the registration takes
     // its address with adrp/add).

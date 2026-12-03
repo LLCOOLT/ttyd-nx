@@ -417,7 +417,7 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
     *dir = Normalized(lookAt - lookEye);
 }
 
-void View::updateMatrices() {
+__attribute__((always_inline)) void View::updateMatrices() {
     math::Vec3 eye;
     math::Vec3 up;
     math::Vec3 at;
@@ -530,9 +530,12 @@ void View::calcAim(bool ignored) {
 // 0x710023f490
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
+// 0x710023f490
 __attribute__((noinline)) void View::calcRotCam(bool ignored) {
     // The target one unit in front of the eye at the rotation, the up vector twisted by its roll.
-    math::Mtx43 rotation = math::Mtx43::MakeRotation(math::Vec3(m_RotRad));
+    m_RotRad = DegreeToRadian(m_RotDeg);
+    math::Mtx43 rotation = math::Mtx43::Identity();
+    rotation.SetRotate(math::Vec3(m_RotRad));
     math::Vec3 forward = rotation.TransformNormal(math::Vec3(0.0f, 0.0f, -1.0f));
     m_At = math::Vec3(m_Eye) + forward;
     m_Up = rotation.TransformNormal(math::Vec3(0.0f, 1.0f, 0.0f));
@@ -541,7 +544,6 @@ __attribute__((noinline)) void View::calcRotCam(bool ignored) {
     m_TargetDistance = 1.0f;
     m_TargetRotDeg = math::Vec3(-m_RotDeg.GetX(), m_RotDeg.GetY() + 180.0f, -m_RotDeg.GetZ());
     m_TargetRotRad = DegreeToRadian(m_TargetRotDeg);
-    // TODO: not checked against the disassembly (0x710023f490, 2.6 KB; it calls no sqrtf).
     updateMatrices();
 }
 
@@ -578,7 +580,8 @@ bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& wor
 }
 
 // 0x71002408ec
-bool Viewproj::calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from GetScreenToWorldPos and ScissorOffscreen.
+__attribute__((noinline)) bool Viewproj::calcWorldPos(math::Vec3* world, const math::Vec3& screen, f32 depth) {
     // Through the inverse of view * projection, divided by w.
     math::Mtx44 viewProj;
     ViewProjMtx(&viewProj, m_ViewMtx._m, m_ProjMtx._m);

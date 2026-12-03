@@ -9,6 +9,7 @@
 
 #include "gfx/command_buffer.h"
 #include "gfx/task.h"
+#include "nn/util/util_StringUtil.h"
 #include "types.h"
 
 namespace gfx {
@@ -32,6 +33,11 @@ public:
     };
 
     explicit RenderObj(Manager& manager);
+    // The same with the object's name, "<noname>" for none (inlined into the model objects'
+    // constructors).
+    RenderObj(Manager& manager, const char* name) : m_Manager(&manager) {
+        nn::util::Strlcpy(m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(m_Name)));
+    }
     virtual ~RenderObj();  // 0x71003580b8
     // Queues the object for deletion by the manager (slot 2).
     virtual bool destroy() = 0;

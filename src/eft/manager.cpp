@@ -782,7 +782,8 @@ inline bool ResourceManager::releaseOthers(s32 index) {
 }
 
 // 0x7100932658
-void ResourceManager::clear() {
+// FAKE: noinline matches orig call from eft::Manager::initialize (docs/FAKES.md)
+__attribute__((noinline)) void ResourceManager::clear() {
     if (!m_Pending.empty()) {
         return;
     }

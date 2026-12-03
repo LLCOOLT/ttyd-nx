@@ -11,42 +11,100 @@
 #include <string>
 
 #include "as/handle.h"
+#include "as/manager.h"
 #include "pouch/pouch.h"
 #include "snd/data/data.h"
 #include "snd/fnd/crc32.h"
 #include "snd/fnd/string_find.h"
+#include "snd/snd.h"
 #include "ui/hud/hud.h"
 #include "snd/battle.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/audience.h"
+#include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/battle_set_data.h"
+#include "wld/btl/camera.h"
 #include "wld/btl/command.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/event.h"
 #include "wld/btl/seq/constants.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/target.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/system.h"
+#include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/unit_fix_data.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
 #include "math/random.h"
 #include <random>
 
+#include "as/string.h"
+#include "fade/fade.h"
+#include "pouch/gsw_event.h"
+#include "snd/gogo_s.h"
+#include "snd/snd.h"
+#include "snd/voice.h"
+#include "wld/btl/break_slot.h"
+#include "wld/btl/camera.h"
+#include "wld/btl/effect.h"
+#include "wld/btl/item/item.h"
+#include "wld/btl/item/manager.h"
+#include "wld/btl/seq_command.h"
+#include "wld/btl/ui/btl_pad.h"
+#include "wld/fld/manager.h"
+#include "wld/res/res_script.h"
+
+namespace pouch {
+extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable;
+}  // namespace pouch
+
 namespace ui {
 namespace hud {
+
+struct WinMarioRank {
+    s32 level;
+    s32 rank;
+    const char* nameMsg;
+    const char* stageName;
+};
+
+extern __attribute__((visibility("hidden"))) const WinMarioRank g_WinMarioRanks[5] = {
+    {1, 0, "msg_menu_mario_name_0", "butai_01"},
+    {10, 1, "msg_menu_mario_name_1", "butai_01"},
+    {20, 2, "msg_menu_mario_name_2", "butai_02"},
+    {30, 3, "msg_menu_mario_name_3", "butai_03"},
+    {-1, 0, nullptr, nullptr},
+};
+
 // The status bar shows Mario's HP, or the partner's (0x7100968b70, 0x7100968c50).
 void StatusHpMario();
 void StatusHpParty();
+
 }  // namespace hud
 }  // namespace ui
 
 namespace wld {
 namespace btl {
+
+namespace {
+
+static item::ItemHandle s_FirstBonusCoin;        // 0x7100edcb30
+static item::ItemHandle s_LastBonusCoin;         // 0x7100edcb50
+static bool s_BonusCoinSoundLowered = false;     // 0x71025b30e0
+static bool s_LvupMarioHpRecovered = false;      // 0x71025b30e4
+static bool s_LvupMarioFpRecovered = false;      // 0x71025b30e8
+static bool s_LvupPartyHpRecovered = false;      // 0x71025b30ec
+static bool s_LvupSpRecovered = false;           // 0x71025b30f0
+
+}  // namespace
 
 using unit::BTLUNIT;
 
@@ -149,6 +207,199 @@ inline void AddAudienceTarget(AudienceWork* audience, f32 num) {
     }
 }
 
+const u32 PAD_KEY_LEFT = BTLPAD_STICK_LEFT | BTLPAD_PAD_LEFT;
+const u32 PAD_KEY_RIGHT = BTLPAD_STICK_RIGHT | BTLPAD_PAD_RIGHT;
+const u32 BTLPAD_HOLD_INTERRUPT_WAIT =
+    BTLPAD_STICK_RIGHT | BTLPAD_STICK_LEFT | BTLPAD_A | BTLPAD_PAD_RIGHT | BTLPAD_PAD_LEFT;
+const u32 BATTLEFLAG_COMMAND_SHORTCUT_DIRECT = 0x1000;
+
+inline void SetACHelpDisp(s32 state, bool closing) {
+    if (g_ACHelpDisp.m_State != state) {
+        g_ACHelpDisp.m_State = state;
+        g_ACHelpDisp.m_Closing = closing;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
+}
+
+inline void StartKeyAssign(ui::UIKeyAssign* keyAssign, s32 page) {
+    keyAssign->m_Page = page;
+    if (keyAssign->m_State != ui::KEY_ASSIGN_STATE_SHOWN) {
+        keyAssign->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+        keyAssign->m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+        keyAssign->m_Layout->show();
+        keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_On", 1, 0, 0.0f);
+        keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_L", 0, 0, 0.0f);
+        keyAssign->m_Layout->hideLocator("Num_Audience");
+        keyAssign->m_State = ui::KEY_ASSIGN_STATE_SHOWN;
+    }
+}
+
+inline void EndKeyAssign(ui::UIKeyAssign* keyAssign) {
+    if (keyAssign->m_State == ui::KEY_ASSIGN_STATE_SHOWN) {
+        keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_Off", 1, 0, 0.0f);
+        keyAssign->m_Layout->changeAnime("Command_Layout_KeyAssign_L", 0, 0, 0.0f);
+        keyAssign->m_State = ui::KEY_ASSIGN_STATE_END;
+    }
+}
+
+inline void HideAudienceAttack(ui::UIAudienceAttack* attack, s32 state) {
+    if (attack->m_State != 0 && attack->m_State != 3) {
+        attack->m_Button->hide();
+        attack->m_Button->deleteAnime(0);
+        attack->m_State = state;
+    }
+}
+
+inline void UpdateRestoreCursor() {
+    BattleWork* wp = g_BattleWork;
+    CommandWork* command = wp->m_Command;
+    if (command->m_EventStarted == 0) {
+        command->m_RestoreCursor = command->m_State;
+    } else if (command->m_RestoreCursor == command->m_State) {
+        BTLUNIT* act = wp->getUnit(wp->m_AttackUnitId);
+        if (act == nullptr || static_cast<u32>(act->m_MultiItemState - 6) >= 5) {
+            command->m_RestoreCursor = 0;
+            command->m_EventStarted = 0;
+        }
+    }
+}
+
+inline CommandCursor* GetMenuCursor(CommandWork* command, BTLUNIT* unit, s32 kind) {
+    switch (kind) {
+    case seq::ACTCLASS_JUMP:
+        return &command->m_Cursors[COMMAND_CURSOR_JUMP];
+    case seq::ACTCLASS_HAMMER:
+        return &command->m_Cursors[COMMAND_CURSOR_HAMMER];
+    case seq::ACTCLASS_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_ITEM];
+    case seq::ACTCLASS_MULTI_ITEM:
+        return &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
+    case seq::ACTCLASS_SUPER_ACTION:
+        return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
+    case seq::ACTCLASS_OPERATION:
+        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
+    case seq::ACTCLASS_PARTY_TECH:
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
+    case seq::ACTCLASS_CHANGE_PARTY:
+        return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
+    case ACTKIND_SPECIAL:
+        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
+    case ACTKIND_SELECT_ACT_CLASS:
+        return unit->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioActClass : &command->m_PartyActClass;
+    }
+    return nullptr;
+}
+
+inline bool IsShortcutActive(s32 actKind) {
+    if (actKind == seq::ACTCLASS_HAMMER) {
+        return (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_HAMMER) != 0;
+    }
+    if (actKind == seq::ACTCLASS_JUMP) {
+        return (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_JUMP) != 0;
+    }
+    return false;
+}
+
+// FAKE: always_inline helper for shared weapon target selection
+__attribute__((always_inline)) inline void BeginWeaponTargetSelect(CommandWork* command, BTLUNIT* actUnit, bool keepPinch) {
+    CommandCursor* cursor = GetMenuCursor(command, actUnit, command->m_ActKind);
+    const data::WEAPON* weapon = command->m_Weapons[cursor->m_Index].m_Weapon;
+    g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectName = weapon->m_MsgName;
+    g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectIcon = weapon->m_Icon;
+    if (weapon->m_SpCost != 0) {
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCost = weapon->m_SpCost;
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCostType = 2;
+    } else if (weapon->m_ItemValue != 0) {
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCost = weapon->m_ItemValue;
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCostType = 1;
+    } else {
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCost = 0;
+        g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->m_SelectCostType = 3;
+    }
+    command->startTargetSelect();
+    command->m_State = 0xc;
+    if (keepPinch) {
+        g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->endKeepPinch(0, 0);
+    } else {
+        g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
+        HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), 0);
+    }
+}
+
+inline void UpdateMarioDangerVoice(BTLUNIT* actUnit) {
+    static snd::VoiceHandle s_DangerSe;
+    if (actUnit == nullptr || actUnit->m_Belong != unit::BTL_BELONG_PLAYER ||
+        actUnit->m_MovePhase != seq::UNITMOVEPHASE_PLAYER) {
+        return;
+    }
+    BTLUNIT* mario = g_BattleWork->getMario();
+    if (mario == nullptr) {
+        return;
+    }
+    f32 volume;
+    if (mario->m_MoveColorLv > 96.0f && actUnit->m_KindId != unit::KIND_ID_PARTY) {
+        volume = 1.0f;
+    } else {
+        volume = 0.5f;
+    }
+    if (mario->m_Hp > 5) {
+        return;
+    }
+    unit::UNITPARTS* body = mario->getBodyParts();
+    unit::Model* model = body->m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    const char* anime = model->m_ModelLoads.m_AnimeNames[0].c_str();
+    if (std::strcmp(anime, "M_S_3") == 0 || std::strcmp(anime, "N_TiredA1") == 0) {
+        f32 frame = model->getAnimeFrame(0);
+        if (frame <= body->m_DangerSeFrame) {
+            s_DangerSe = body->playSe("V_MAR_Danger", 0.0f, volume, 0.0f);
+        }
+        body->m_DangerSeFrame = frame;
+    } else {
+        body->m_DangerSeFrame = 2.0f;
+        if (s_DangerSe.isValid()) {
+            snd::se::Stop(s_DangerSe, snd::Fade(0.0f));
+            s_DangerSe = snd::VoiceHandle();
+        }
+    }
+}
+
+inline void ResampleTargetsKeepCurrent() {
+    WeaponTargetWork* work = &g_WeaponTargetWork;
+    s32 oldOrder = work->m_Order[work->m_Current];
+    s32 oldUnitId = work->m_Targets[oldOrder].m_UnitId;
+    s32 oldPartsId = work->m_Targets[oldOrder].m_PartsId;
+    SamplingEnemy(work);
+    s32 current = 0;
+    if (work->m_TargetCount >= 1) {
+        for (s32 i = 0; i < work->m_TargetCount; i++) {
+            s32 idx = work->m_Order[i];
+            if (work->m_Targets[idx].m_UnitId == oldUnitId && work->m_Targets[idx].m_PartsId == oldPartsId) {
+                current = i;
+                break;
+            }
+        }
+    }
+    work->m_Current = current;
+}
+
+inline void StartEnemyHPGauges() {
+    ui::UIEnemyHP* enemyHp = g_BattleWork->m_UIManager->getUI<ui::UIEnemyHP>();
+    enemyHp->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    for (s32 i = 0; i < ui::ENEMY_HP_GAUGE_MAX; i++) {
+        ui::UILayer* model = enemyHp->m_Gauges[i].m_Model;
+        model->changeAnime("Gauge_EnemyHP_Decrease", 0, 0, 0.0f);
+        model->setAnimeSpeed(0.0f, 0);
+        model->setAnimeFrame(100.0f, 0);
+        model->changeAnime("Gauge_EnemyHP_Out", 1, 0, 0.0f);
+        model->setAnimeFrame(999.0f, 1);
+        model->hide();
+    }
+    enemyHp->m_State = 1;
+}
+
 }  // namespace
 
 // 0x71006b2fac
@@ -201,11 +452,443 @@ void CommandWork::startCommandInput() {
 
 // 0x71006b3194
 bool CommandWork::commandInput() {
-    // TODO: 8.8 KB, the frame of the command input (GameCube TTYD's BattleCommandInput): the
-    // states of m_State open the ring (openRing), run it (mainRing) and its lists (mainSubList,
-    // mainRingList, mainOperationList), the target selection and the partner change, and end
-    // with endCommandInput and setAttackEvent. Not written yet.
-    return false;
+    BattleWork* wp = g_BattleWork;
+    BTLUNIT* actUnit = wp->m_Units[wp->m_AttackUnitId];
+    AudienceWork* audience = wp->m_Audience;
+
+    if (audience->m_PresentItem != nullptr && static_cast<u32>(audience->m_PresentTargetId + 1) <= 0x40) {
+        const fld::item::ItemData* itemData = fld::data::GetItemData(audience->m_PresentItem);
+        if (itemData != nullptr && itemData->id != nullptr && std::strcmp(itemData->id, "ITEM_NULL") != 0) {
+            m_EventStarted = (m_State & ~1) == 0xe ? 2 : 1;
+            endCommandInput();
+            m_PrevActKind = m_ActKind;
+            m_ActKind = ACTKIND_PRESENT_ITEM;
+            m_State = 0x24;
+            SetACHelpDisp(ACHELP_STATE_HIDDEN, true);
+            wp = g_BattleWork;
+            audience = wp->m_Audience;
+        }
+    }
+
+    if (audience->m_BaseFlags & AUDIENCE_BASE_FLAG_MULTI_ITEM) {
+        m_EventStarted = (m_State & ~1) == 0xe ? 2 : 1;
+        endCommandInput();
+        m_PrevActKind = m_ActKind;
+        m_ActKind = ACTKIND_PRESENT_LOOK;
+        m_State = 0x24;
+        wp = g_BattleWork;
+    }
+
+    UpdateRestoreCursor();
+
+    if (!m_ChangeRequested) {
+        if (g_BtlPads[0].m_Hold[0] & BTLPAD_HOLD_INTERRUPT_WAIT) {
+            m_ChangeRequested = true;
+        }
+    }
+    if (m_ChangeRequested && m_ChangeTime > 0.0f) {
+        m_ChangeTime -= pouch::g_PouchData->fieldTimeStep;
+        if (m_ChangeTime <= 0.0f) {
+            snd::g_Battle->m_RequestCommand = true;
+            snd::g_Battle->m_RequestMain = false;
+        }
+    }
+
+    UpdateMarioDangerVoice(wp->getUnit(wp->m_AttackUnitId));
+
+    bool loop = false;
+    while (true) {
+        switch (m_State) {
+        case 0:
+            if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_DIRECT) {
+                g_BattleWork->m_BattleFlags &= ~BATTLEFLAG_COMMAND_SHORTCUT_DIRECT;
+                selectWeaponDecide(m_ActKind, 0);
+                BeginWeaponTargetSelect(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), false);
+                break;
+            }
+            if (m_EventStarted != 0) {
+                if (static_cast<u32>(m_ActKind - 9) <= 2) {
+                    m_ActKind = m_PrevActKind;
+                }
+                if (m_EventStarted == 2) {
+                    m_EventStarted = 0;
+                }
+            }
+            StartEnemyHPGauges();
+            m_ChangeRequested = false;
+            g_BattleWork->m_BattleFlags2 |= BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
+            actUnit->changeDefaultPose();
+            if (static_cast<u32>(actUnit->m_MultiItemState - 6) < 5) {
+                m_State = 6;
+                m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_OPERATION_LIST;
+                break;
+            }
+            openRing(0);
+            m_State = 2;
+            StartKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>(), 0);
+            break;
+
+        case 1:
+            openRing(1);
+            EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
+            m_State = 2;
+            StartKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>(), 0);
+            break;
+
+        case 2:
+            if (mainRing()) {
+                loop = true;
+            }
+            break;
+
+        case 3:
+            if (m_ActWaitTime > 0.0f) {
+                m_ActWaitTime -= pouch::g_PouchData->fieldTimeStep;
+            } else if (isCommandEventEnd()) {
+                HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), 0);
+            }
+            break;
+
+        case 4:
+            m_State = 5;
+            m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
+            // fall through
+        case 5:
+            if (!unit::IsRunningEvent(m_Event)) {
+                m_Event = as::ContextHandle();
+                m_State = 1;
+                loop = true;
+            }
+            break;
+
+        case 6:
+        case 7: {
+            StartKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>(), 1);
+            if (IsShortcutActive(m_ActKind)) {
+                selectWeaponDecide(m_ActKind, 0);
+                BeginWeaponTargetSelect(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), true);
+                break;
+            }
+            if (m_State == 6) {
+                if (m_ActKind == ACTKIND_PRESENT_ITEM && static_cast<u32>(actUnit->m_MultiItemState - 6) <= 4) {
+                    m_ActKind = seq::ACTCLASS_ITEM;
+                    openWeaponList(seq::ACTCLASS_ITEM, 0);
+                } else if (m_ActKind == seq::ACTCLASS_ITEM &&
+                           (actUnit->m_Badge2kaiItem != 0 || actUnit->m_Badge3kaiItem != 0)) {
+                    openWeaponList(seq::ACTCLASS_ITEM, actUnit->m_MultiItemState != 0 ? 0 : 1);
+                } else {
+                    openWeaponList(m_ActKind, 1);
+                }
+            } else {
+                openWeaponList(m_ActKind, 4);
+            }
+            m_State = 9;
+            UpdateRestoreCursor();
+            break;
+        }
+
+        case 8:
+            m_State = 9;
+            UpdateRestoreCursor();
+            break;
+
+        case 9:
+            if (mainOperationList(m_ActKind)) {
+                loop = true;
+            }
+            break;
+
+        case 0xa:
+            m_State = 0xb;
+            m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
+            // fall through
+        case 0xb:
+            if (!unit::IsRunningEvent(m_Event)) {
+                m_Event = as::ContextHandle();
+                m_State = 8;
+                loop = true;
+            }
+            break;
+
+        case 0xc: {
+            CommandCursor* cursor = GetMenuCursor(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), m_ActKind);
+            const data::WEAPON* weapon = m_Weapons[cursor->m_Index].m_Weapon;
+            g_ACHelpMessage = weapon->m_MsgAc;
+            SetACHelpDisp(2, true);
+            m_State = 0xd;
+            break;
+        }
+
+        case 0xd: {
+            s32 actKind = m_ActKind;
+            changeFightingPose2();
+            CommandCursor* cursor = GetMenuCursor(this, g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId), actKind);
+            ResampleTargetsKeepCurrent();
+            const data::WEAPON* weapon = m_Weapons[cursor->m_Index].m_Weapon;
+            WeaponTargetWork* work = &g_WeaponTargetWork;
+            if (weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE) {
+                if ((g_BtlPads[0].m_Repeat[0] & PAD_KEY_RIGHT) || (g_BtlPads[0].m_Trigger[0] & PAD_KEY_RIGHT)) {
+                    work->m_Current++;
+                    if (work->m_Current >= work->m_TargetCount) {
+                        work->m_Current = 0;
+                    }
+                    if (work->m_TargetCount >= 2) {
+                        snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+                if ((g_BtlPads[0].m_Repeat[0] & PAD_KEY_LEFT) || (g_BtlPads[0].m_Trigger[0] & PAD_KEY_LEFT)) {
+                    work->m_Current--;
+                    if (work->m_Current < 0) {
+                        work->m_Current = work->m_TargetCount - 1;
+                    }
+                    if (work->m_TargetCount > 1) {
+                        snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+            }
+            if (g_BtlPads[0].m_Trigger[0] & BTLPAD_B) {
+                if (IsShortcutActive(m_ActKind)) {
+                    snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
+                } else {
+                    snd::se::Play("", "SE_BTL_SYS_Enemy_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                g_BattleWork->m_Camera->setMode(0, 0);
+                m_Flags &= ~COMMAND_FLAG_SELECT_TARGET;
+                g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->end();
+                m_State = 7;
+                SetACHelpDisp(ACHELP_STATE_HIDDEN, true);
+                actUnit->changeDefaultPose();
+                if (IsShortcutActive(m_ActKind)) {
+                    m_State = 1;
+                }
+                break;
+            }
+            if (isCommandEventEnd()) {
+                m_EventStarted = 1;
+                g_BattleWork->m_Camera->setMode(0, 0);
+                m_Flags &= ~(COMMAND_FLAG_SELECT_TARGET | COMMAND_FLAG_OPENED);
+                g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->end();
+                SetACHelpDisp(ACHELP_STATE_HIDDEN, true);
+                break;
+            }
+            if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
+                if (m_ActKind == ACTKIND_PRESENT_ITEM) {
+                    break;
+                }
+                snd::se::Play("", "SE_BTL_SYS_Enemmy_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+                m_State = 0x24;
+                g_BattleWork->m_Camera->setMode(0, 0);
+                m_Flags &= ~(COMMAND_FLAG_SELECT_TARGET | COMMAND_FLAG_OPENED);
+                g_BattleWork->m_UIManager->getUI<ui::UIEnemyName>()->end();
+                if (IsShortcutActive(m_ActKind)) {
+                    g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->hidePinch();
+                } else {
+                    g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
+                }
+                HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), 0);
+                EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
+                if (actKind == seq::ACTCLASS_ITEM && actUnit->m_MultiItemState == 0) {
+                    if (m_MultiItemKind == 2) {
+                        actUnit->m_MultiItemState = 9;
+                        actUnit->payWeaponCost(data::GetWeapon(g_Weapon2kaiItem));
+                    } else if (m_MultiItemKind == 3) {
+                        actUnit->m_MultiItemState = 6;
+                        actUnit->payWeaponCost(data::GetWeapon(g_Weapon3kaiItem));
+                    }
+                }
+                SetACHelpDisp(ACHELP_STATE_SHOWN, false);
+                loop = true;
+            }
+            break;
+        }
+
+        case 0xe: {
+            m_Cursors[11].m_Index = 0;
+            m_Cursors[11].m_Top = 0;
+            m_Cursors[11].m_Num = 2;
+            m_State = 0xf;
+            m_Event = unit::RunEvent("select_msg", "btl_multi_item_cmd_msg_event", 0);
+            m_Flags &= ~COMMAND_FLAG_OPENED;
+            UpdateRestoreCursor();
+            SetACHelpDisp(ACHELP_STATE_HIDDEN, true);
+            ui::UIRingCommand* ring = g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>();
+            s32 num = ring->m_Cursor->m_Num;
+            if (num > 0) {
+                s32 index = ring->m_Cursor->m_Index;
+                for (s32 i = 0; i < num; i++) {
+                    index = (index + 1 < num) ? (index + 1) : 0;
+                }
+                ring->m_Buttons[index].m_Layer->changeAnime("Btn_Main_Out2", 0, 1, 0.0f);
+            }
+            break;
+        }
+
+        case 0xf:
+            if (waitCommandEvent()) {
+                loop = true;
+            }
+            break;
+
+        case 0x10:
+        case 0x11:
+            makeMultiItemTable();
+            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openMultiItem(m_State == 0x10);
+            m_Flags |= COMMAND_FLAG_RING_LIST;
+            m_State = 0x13;
+            UpdateRestoreCursor();
+            break;
+
+        case 0x12:
+            m_State = 0x13;
+            UpdateRestoreCursor();
+            break;
+
+        case 0x13:
+            if (mainRingList()) {
+                loop = true;
+            }
+            break;
+
+        case 0x14:
+            m_State = 0x15;
+            m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
+            // fall through
+        case 0x15:
+            if (!unit::IsRunningEvent(m_Event)) {
+                m_Event = as::ContextHandle();
+                m_State = 0x12;
+                loop = true;
+            }
+            break;
+
+        case 0x16:
+        case 0x17: {
+            StartKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>(), 1);
+            s32 back = m_State == 0x16;
+            makeOperationTable();
+            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openOperation(back);
+            m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_SUB_LIST;
+            m_State = 0x19;
+            UpdateRestoreCursor();
+            break;
+        }
+
+        case 0x18:
+            m_State = 0x19;
+            UpdateRestoreCursor();
+            break;
+
+        case 0x19:
+            if (mainSubListOverRing()) {
+                loop = true;
+            }
+            break;
+
+        case 0x1a:
+            m_State = 0x1b;
+            m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_cmd_error_msg_event", 0);
+            // fall through
+        case 0x1b:
+            if (!unit::IsRunningEvent(m_Event)) {
+                m_Event = as::ContextHandle();
+                m_State = 0x18;
+                loop = true;
+            }
+            break;
+
+        case 0x1c:
+        case 0x1d: {
+            StartKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>(), 1);
+            s32 back = m_State == 0x1c;
+            if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+                makePartyTable();
+                g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openChangePartyKeep(back);
+            } else {
+                g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openChangeParty(back);
+            }
+            m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_KEY_ASSIGN_LIST;
+            m_State = 0x1e;
+            UpdateRestoreCursor();
+            break;
+        }
+
+        case 0x1e:
+            if (mainSubList()) {
+                loop = true;
+            }
+            break;
+
+        case 0x1f: {
+            StartKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>(), 1);
+            s32 back = m_State == 0x1f;
+            makeMonosiriTable();
+            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openMonosiri(back);
+            m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_MONOSIRI_LIST;
+            m_State = 0x21;
+            UpdateRestoreCursor();
+            break;
+        }
+
+        case 0x20:
+            m_State = 0x21;
+            UpdateRestoreCursor();
+            break;
+
+        case 0x21:
+            if (mainMonosiriList()) {
+                loop = true;
+            }
+            break;
+
+        case 0x22:
+            m_State = 0x23;
+            m_Event = unit::RunEvent("_btl_cmd_error_msg_event", "btl_monosiri_cmd_error_msg_event", 0);
+            // fall through
+        case 0x23:
+            if (!unit::IsRunningEvent(m_Event)) {
+                m_Event = as::ContextHandle();
+                m_State = 0x20;
+                loop = true;
+            }
+            break;
+
+        case 0x24: {
+            setAttackEvent(actUnit, this);
+            m_Flags &= ~COMMAND_FLAG_OPENED;
+            g_BattleWork->m_BattleFlags2 &= ~(BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT);
+            if (g_ACHelpDisp.m_State >= 4 && g_ACHelpDisp.m_State <= 6) {
+                g_ACHelpMessage = nullptr;
+                g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+                g_ACHelpDisp.m_Closing = true;
+                g_ACHelpDisp.m_Speed = 10.0f;
+            }
+            snd::g_Battle->m_RequestCommand = false;
+            snd::g_Battle->m_RequestMain = true;
+            if (m_ActKind != ACTKIND_PRESENT_ITEM && m_ActKind != ACTKIND_PRESENT_LOOK &&
+                m_ActKind != seq::ACTCLASS_CHANGE_POSITION &&
+                (m_ActKind != seq::ACTCLASS_OPERATION ||
+                 (m_OperationKind != seq::ACT_OPERATION_CHANGE && m_OperationKind != seq::ACT_OPERATION_DEFEND))) {
+                AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
+                sound->m_Noize = false;
+                sound->m_NoizeCount = 0.0f;
+                if (sound->m_NoizeVoice.isValid()) {
+                    snd::se::SetVolumeEx(sound->m_NoizeVoice, 0.0f, static_cast<f32>(g_AudienceNoizeFadeTime));
+                }
+                StopCrisisVoices();
+            }
+            return true;
+        }
+        }
+
+        if (m_EventStarted == 0) {
+            if (!loop) {
+                return false;
+            }
+            loop = false;
+        } else {
+            UpdateRestoreCursor();
+        }
+    }
 }
 
 // 0x71006b5404
@@ -230,11 +913,57 @@ void CommandWork::endCommandInput() {
 
 // 0x71006b5584
 bool CommandWork::isCommandEventEnd() {
-    // TODO: an item the audience threw: when the audience may throw (0x7102557c98 bit 10) and Mario
-    // is not hidden, the first member holding a thrown item (AudienceWork's 200 members) becomes
-    // the thrower, the others drop theirs ("ITEM_TRASH_BRICK" stays marked), the ring ends and the
-    // menu goes to state 0x24 (returns true). Not written yet: AudienceWork's members are not
-    // mapped.
+    if (!(g_BtlPads[0].m_Trigger[0] & BTLPAD_X)) {
+        return false;
+    }
+    BTLUNIT* mario;
+    for (s32 i = 0;; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+            mario = unit;
+            break;
+        }
+    }
+    if (mario->m_Attribute & unit::UNITATTR_Hide) {
+        return false;
+    }
+    AudienceWork* aud = g_BattleWork->m_Audience;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        AudienceMember& member = aud->m_Members[i];
+        if ((member.m_Flags & AUDIENCE_FLAG_SEATED_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
+            member.m_ItemOnIndex != -1) {
+            AudienceItem& item = aud->m_Items[member.m_ItemOnIndex];
+            if ((item.m_Seq == 5 || item.m_Seq == 7) && (item.m_Flags & audience::BATTLE_AUDIENCEITEM_FLAG_DRAW)) {
+                aud->m_AttackAudienceNo = i;
+                aud->m_AttackAudienceX = member.m_Position.get_x();
+                aud->m_AttackAudienceY = member.m_Position.get_y();
+                aud->m_AttackAudienceZ = member.m_Position.get_z() + 3.0f;
+                member.m_Flags |= audience::BATTLE_AUDIENCE_FLAG_ATTACKED_SOON;
+                for (s32 j = 0; j < AUDIENCE_MAX; j++) {
+                    if (j == i) {
+                        continue;
+                    }
+                    AudienceMember& other = aud->m_Members[j];
+                    if ((other.m_Flags & AUDIENCE_FLAG_SEATED_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
+                        other.m_Status == audience::AUDIENCE_STATUS_ITEMON) {
+                        AudienceItem& otherItem = aud->m_Items[other.m_ItemOnIndex];
+                        if (std::strcmp(otherItem.m_ItemNo, "ITEM_TRASH_BRICK") != 0) {
+                            otherItem.m_Flags |= 8;
+                            other.m_ItemOnIndex = -1;
+                            aud->changeStatus(j, audience::AUDIENCE_STATUS_WAIT);
+                        }
+                    }
+                }
+                endRing();
+                if (m_ActKind != ACTKIND_PRESENT_LOOK) {
+                    m_PrevActKind = m_ActKind;
+                }
+                m_ActKind = ACTKIND_AUDIENCE_ATTACK;
+                m_State = 0x24;
+                return true;
+            }
+        }
+    }
     return false;
 }
 
@@ -539,7 +1268,8 @@ bool CommandWork::checkChangePositionEnable() {
 // above Mario's level, and by 5% for each turn the battle took less than a third of the group's
 // levels (twice their sum over Mario's level plus one) (name invented).
 // 0x71006b9dc0
-static void AddAudienceForEnemyLevels() {
+// FAKE: noinline (docs/FAKES.md)
+__attribute__((noinline)) static void AddAudienceForEnemyLevels() {
     const BattleSetGroup* group = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group;
     data::UNITFIXDATA* fix = data::g_UnitFixDataTable.Find(group->m_Units[0].m_Kind);
     data::UNITDATA* first = data::g_UnitDataTable.Find(fix->m_BasicParam);
@@ -568,7 +1298,8 @@ static void AddAudienceForEnemyLevels() {
 }
 
 // 0x71006ba150
-static void RunKouraDeleteEvent() {
+// FAKE: noinline (docs/FAKES.md)
+__attribute__((noinline)) static void RunKouraDeleteEvent() {
     BTLUNIT* mario = g_BattleWork->getMario();
     as::ContextHandle handle = unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_koura_delete_event", 0,
                                               "btl_win_koura_delete_event", 0);
@@ -578,7 +1309,8 @@ static void RunKouraDeleteEvent() {
 }
 
 // 0x71006ba220
-static void RunBattleEndEvents() {
+// FAKE: noinline (docs/FAKES.md)
+__attribute__((noinline)) static void RunBattleEndEvents() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr || unit->m_DataTable == nullptr) {
@@ -596,8 +1328,74 @@ static void RunBattleEndEvents() {
     }
 }
 
+// 0x71006ba334
+// FAKE: noinline (docs/FAKES.md)
+__attribute__((noinline)) static void ResetSeqEndWork(void* work) {
+    struct SeqEndWork {
+        s32 endStep;
+        f32 endTimer;
+        s32 totalStarPoint;
+        s32 resultStarPoint;
+        s32 resultBonus;
+        bool isLevelUp;
+        u8 pad_15[0x18 - 0x15];
+        s32 lvupStatusCursor;
+        s32 lvupStatusSelect;
+        s32 lvupStatusNum;
+        s32 lvupWork1DF4;
+        s32 lvupWork1DF8;
+        s32 lvupConfirmCursor;
+        s32 lvupConfirmSelect;
+        s32 lvupConfirmNum;
+        u32 lvupDispFlags;
+        u8 pad_3c[0x40 - 0x3c];
+        as::ContextHandle lvupEventContext;
+        u8 pad_58[0x60 - 0x58];
+        CommandWork::LvupObject lvupObjects[3];
+        s64 winRankWork;
+        as::ContextHandle winRankEventContext;
+        snd::Handle roomtoneSe;
+    };
+    SeqEndWork* w = static_cast<SeqEndWork*>(work);
+    w->endStep = 0;
+    w->endTimer = 0.0f;
+    w->totalStarPoint = 0;
+    w->resultStarPoint = 0;
+    w->resultBonus = 0;
+    w->isLevelUp = false;
+    w->lvupStatusCursor = 0;
+    w->lvupStatusSelect = 0;
+    w->lvupStatusNum = 0;
+    w->lvupWork1DF4 = 0;
+    w->lvupWork1DF8 = 0;
+    w->lvupConfirmCursor = 0;
+    w->lvupConfirmSelect = 0;
+    w->lvupConfirmNum = 0;
+    w->lvupDispFlags = 0;
+    w->lvupEventContext.m_Serial = 0;
+    w->lvupEventContext.m_Index = 0x2000;
+    w->lvupEventContext.m_Ptr = nullptr;
+    for (s32 i = 0; i < 3; i++) {
+        w->lvupObjects[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        w->lvupObjects[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+        w->lvupObjects[i].m_Work20 = 0;
+        w->lvupObjects[i].m_Work28 = 0;
+        w->lvupObjects[i].m_Work30 = 0;
+        w->lvupObjects[i].m_ParamDisp = 0;
+        w->lvupObjects[i].m_Work3C = 0;
+        w->lvupObjects[i].m_Work40 = 0;
+        w->lvupObjects[i].m_Work44 = false;
+    }
+    w->winRankWork = 0;
+    w->winRankEventContext.m_Serial = 0;
+    w->winRankEventContext.m_Index = 0x2000;
+    w->winRankEventContext.m_Ptr = nullptr;
+    w->roomtoneSe.clear();
+}
+
 // 0x71006ba3c0
-static bool IsNokotarou(const std::string& kind) {
+// FAKE: noinline (docs/FAKES.md)
+__attribute__((noinline)) static bool IsNokotarou(const std::string& kind) {
     return kind == "UNITKIND_PARTY_NOKOTAROU";
 }
 
@@ -849,10 +1647,10 @@ bool CommandWork::waitAllActiveEvtEndEx(bool all, bool party) {
 // objects' shake and the falling objects (those an enemy holds are not waited for).
 // 0x71006baf10
 bool CommandWork::waitAllActiveEvtEnd(bool all) {
+    StageWork* stage = g_BattleWork->m_StageWork;
     if (!waitAllActiveEvtEndEx(all, false)) {
         return false;
     }
-    StageWork* stage = g_BattleWork->m_StageWork;
     if (!stage->m_NozzleWaitsEnemy) {
         if (IsEventRunning(stage->m_NozzleTurnEvent[2]) || IsEventRunning(stage->m_NozzleTurnEvent[0]) ||
             IsEventRunning(stage->m_NozzleTurnEvent[1])) {
@@ -1005,12 +1803,1152 @@ void CommandWork::seqFirstAct() {
     // (m_SeqStage 2, m_SeqTurn 0x3000000). Not written yet.
 }
 
+// FAKE: always_inline (docs/FAKES.md): keeps seqEnd's local helpers inlined as in main under -O3 / ThinLTO.
+__attribute__((always_inline)) static inline void StartOwnedUnitEvent(unit::BTLUNIT* u, const char* eventName,
+                                                                 const char* funcName, as::ContextHandle& out) {
+    as::ContextHandle handle =
+        unit::RunUnitEvent(u->m_ScriptRes, u->m_UnitData->m_ScriptName, u->m_Id, eventName, funcName, 0);
+    if (handle.get() != nullptr) {
+        handle->m_BattleUnitId = u->m_Id;
+        out = handle;
+    }
+}
+
+__attribute__((always_inline)) static inline void RunDataEventForIndex(unit::BTLUNIT* u, s32 index,
+                                                                  const char* eventName, as::ContextHandle& out) {
+    if (u->m_DataTable == nullptr) {
+        return;
+    }
+    for (const data::BATTLEDATA* entry = u->m_DataTable; entry->m_Index != 0; entry++) {
+        if (entry->m_Index == index) {
+            if (entry->m_Data.m_Type == unit::UNITWORK_STRING) {
+                StartOwnedUnitEvent(u, eventName, entry->m_Data.m_Value.str, out);
+            }
+            break;
+        }
+    }
+}
+
+__attribute__((always_inline)) static inline void SetWinCamera(FieldBattleInfo* info) {
+    g_BattleWork->m_Camera->setMode(
+        0, (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? 0x15 : 0x14);
+    if (BattleCamera* cam = g_BattleWork->m_Camera; cam->m_PriLimit <= 0) {
+        cam->m_MoveSpeedLv = 7;
+        cam->m_ZoomSpeedLv = 7;
+    }
+    if (BattleCamera* cam = g_BattleWork->m_Camera; cam->m_PriLimit <= 0) {
+        cam->m_PosOffset = math::Vec3();
+        cam->m_Flags |= CAMERA_FLAG_POS_OFFSET;
+    }
+    if (info->m_SetData->m_Group->m_StarPointBonus != 0) {
+        snd::g_GogoS->m_Battle->SetVolume(0.7f, static_cast<f32>(snd::SND_FADE_FAST));
+    }
+}
+
+__attribute__((always_inline)) static inline void SpawnRecoveryEffect(unit::BTLUNIT* u,
+                                                                 const char* effName, const char* label,
+                                                                 const char* seName, bool isFp) {
+    math::Vec3 pos = u->m_Position * ui::g_DispScale;
+    math::Vec3 rot(0.0f, 0.0f, 0.0f);
+    effect::Entry(1.0f, g_BattleWork->m_EffectManager, effName, label, pos, rot);
+    f32 x = u->m_Position.get_x() * ui::g_DispScale;
+    f32 y = (u->m_Position.get_y() + static_cast<f32>(u->m_Height)) * ui::g_DispScale;
+    f32 z = u->m_Position.get_z() * ui::g_DispScale;
+    ui::UIDamage* dmg = g_BattleWork->m_UIManager->getUI<ui::UIDamage>();
+    if (isFp) {
+        dmg->healFP(x, y, z, 999, false);
+    } else {
+        dmg->healHP(x, y, z, 999, false);
+    }
+    u->playSe(seName, 0.0f, 1.0f, 0.0f);
+}
+
+__attribute__((always_inline)) static inline void SelectLvupStat(s32 cursor) {
+    switch (cursor) {
+    case ui::LEVEL_UP_SELECT_HP:
+        g_BattleWork->m_UIManager->getUI<ui::UILevelUp>()->selectHP();
+        break;
+    case ui::LEVEL_UP_SELECT_FP:
+        g_BattleWork->m_UIManager->getUI<ui::UILevelUp>()->selectFP();
+        break;
+    case ui::LEVEL_UP_SELECT_BP:
+        g_BattleWork->m_UIManager->getUI<ui::UILevelUp>()->selectBP();
+        break;
+    }
+}
+
+// FAKE: always_inline (docs/FAKES.md): main's ThinLTO inlines StopFeverVoice, IsRunningEvent,
+// BattleCamera::setMode(0, 0x16), and fade::Manager::runOrNext at these switch sites; under
+// LLVM 13's ColdThreshold (45) our ThinLTO keeps them out of line.
+__attribute__((always_inline)) static inline void StopFeverVoiceInline() {
+    AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
+    snd::se::Stop(sound->m_FeverVoice, snd::Fade(500.0f));
+    sound->m_FeverVoice.Invalidate();
+    snd::slot::SetVolume("SE_Voice_Audience_Fever", 1.0f, 500.0f);
+}
+
+__attribute__((always_inline)) static inline void CameraSetMode0Inline(BattleCamera* cam, s32 mode) {
+    if (cam->m_PriLimit > 0) {
+        return;
+    }
+    cam->m_Mode = mode;
+    cam->m_Zoom = 0.0f;
+    cam->m_MoveSpeedLv = 1;
+    cam->m_ModeCount = 0;
+    cam->m_ZoomSpeedLv = 1;
+    cam->m_ModeReset = true;
+    cam->m_Limit = false;
+    cam->m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+    u32 flags = cam->m_Flags;
+    if (cam->m_PriLimit < 1) {
+        flags &= ~(CAMERA_FLAG_NO_MOVE_X | CAMERA_FLAG_NO_MOVE_Y | CAMERA_FLAG_NO_MOVE_Z | CAMERA_FLAG_POS_OFFSET);
+    }
+    cam->m_Flags = flags & ~CAMERA_FLAG_POS_OFFSET;
+    cam->m_ModeStep = 0;
+}
+
+__attribute__((always_inline)) static inline bool IsRunningEventInline(const as::ContextHandle& handle) {
+    as::Context* ctx = handle.get();
+    if (ctx == nullptr) {
+        return false;
+    }
+    u32 idx = ctx->m_HandleIndex;
+    return idx != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[idx].ptr == ctx &&
+           ctx->m_State == as::Context::STATE_RUNNING;
+}
+
+__attribute__((always_inline)) static inline void FadeRunOrNextInline(s32 ch, const char* name, s32 msec) {
+    fade::Manager* mgr = fade::g_Manager;
+    if (mgr->m_HasNextRun && mgr->m_NextRunChannel == ch) {
+        mgr->run(0, mgr->m_NextRunName.c_str(), mgr->m_NextRunMsec, math::Vec3());
+        mgr->m_HasNextRun = false;
+    } else {
+        mgr->run(ch, name, msec, math::Vec3());
+    }
+}
+
 // 0x71006b60a8
 void CommandWork::seqEnd() {
-    // TODO: 15.6 KB, the end of the battle (GameCube TTYD's _btlseqEnd; BattleWork::m_SeqEnd from
-    // BTLSEQ_END_START): the units' end events (RunBattleEndEvents), the win, the shell's removal
-    // (RunKouraDeleteEvent, Koops by IsNokotarou), the star points and the level up, the escape
-    // and the game over. Not written yet.
+    FieldBattleInfo* info = g_BattleWork->m_FieldBattleInfo;
+    BattleSetData* setData = info->m_SetData;
+    pouch::CountDown& countDown = pouch::g_PouchData->countDown;
+
+    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_TIME_UP) &&
+        static_cast<u32>(g_BattleWork->m_SeqEnd - 0x7000007) <= 0xe &&
+        (countDown.flags & 3) == 3) {
+        g_BattleWork->m_SeqStage = BATTLE_STAGE_END;
+        g_BattleWork->m_SeqEnd = BTLSEQ_END_TIME_UP;
+        return;
+    }
+
+    switch (g_BattleWork->m_SeqEnd) {
+    case BTLSEQ_END_START: {
+        g_BattleWork->m_UIManager->getUI<ui::UILevelUp>()->entry();
+        g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->entry();
+        g_ACHelpMessage = nullptr;
+        if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
+            g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+            g_ACHelpDisp.m_Closing = true;
+            g_ACHelpDisp.m_Speed = 10.0f;
+        }
+        g_BattleWork->m_SeqEnd = 0x7000001;
+        break;
+    }
+    case 0x7000001: {
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_REACTION_STAR_POINT) ||
+            !g_BattleWork->m_UIManager->getUI<ui::UILevelUp>()->isReady() ||
+            !g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->isReady()) {
+            return;
+        }
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            if (g_BattleWork->m_Units[i] != nullptr) {
+                g_BattleWork->m_Units[i]->m_MoveColorLvTarget = 255.0f;
+            }
+        }
+        g_BattleWork->m_BattleFlags &= ~BATTLE_FLAG_GUARD;
+        ACWork* ac = g_BattleWork->m_AC;
+        ac->m_ResultACDefence = 0;
+        ac->m_GuardInputCount = 0;
+        ac->m_GuardInputTime = 0;
+        std::memset(&ac->m_GuardInput, 0, sizeof(ACGuardInput));
+        ac->m_GuardButtonMode = false;
+        ac->m_CounterButtonMode = false;
+
+        s32 myBelong = mario->m_Belong;
+        s32 otherBelong = (myBelong == unit::BTL_BELONG_MONSTER)
+                              ? unit::BTL_BELONG_PLAYER
+                              : (myBelong == unit::BTL_BELONG_PLAYER ? unit::BTL_BELONG_MONSTER : myBelong);
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT_DEBUG) {
+            info->m_Unk488 = 4;
+        } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT) {
+            info->m_Unk488 = 5;
+        } else if (g_BattleWork->m_Alliances[myBelong].m_Defeated) {
+            info->m_Unk488 = 3;
+        } else if (g_BattleWork->m_Alliances[otherBelong].m_Defeated) {
+            info->m_Unk488 = 1;
+            pouch::g_PouchData->escapeRate = 0;
+        } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_ESCAPE) {
+            info->m_Unk488 = 4;
+        }
+
+        switch (info->m_Unk488) {
+        case 1:
+            AddAudienceForEnemyLevels();
+            g_BattleWork->m_SeqEnd = 0x7000007;
+            RunKouraDeleteEvent();
+            ::ui::hud::StatusHpDefault();
+            break;
+        case 3:
+            g_BattleWork->m_SeqEnd = 0x7000002;
+            break;
+        case 4:
+            RunBattleEndEvents();
+            g_BattleWork->m_SeqEnd = 0x7000025;
+            g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
+            StopFeverVoice();
+            snd::g_Battle->Stop(1000.0f);
+            break;
+        default:
+            RunBattleEndEvents();
+            g_BattleWork->m_SeqEnd = 0x7000025;
+            g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
+            StopFeverVoice();
+            if (!(pouch::GswEvent().CompareNo(as::string("STG8_15").c_str()) == 0 &&
+                  std::strcmp(setData->m_Group->m_Id, "las_29_black_peach_1") == 0)) {
+                snd::g_Battle->Stop(1000.0f);
+            }
+            break;
+        }
+        ResetSeqEndWork(&m_EndStep);
+        m_LvupDispFlags = 0;
+        m_EndStep = 0;
+        m_WinRankWork = 0;
+        break;
+    }
+    case 0x7000002: {
+        if (pouch::g_PouchData->countDown.flags & 1) {
+            pouch::g_PouchData->countDown.flags |= 0x18;
+        }
+        ui::UIAudience* audienceUI = g_BattleWork->m_UIManager->getUI<ui::UIAudience>();
+        audienceUI->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+        audienceUI->m_Glow->hide();
+        audienceUI->m_State = 2;
+        EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
+        RunBattleEndEvents();
+        if (BattleCamera* cam = g_BattleWork->m_Camera; cam->m_PriLimit <= 0) {
+            cam->m_MoveSpeedLv = 2;
+            cam->m_ZoomSpeedLv = 2;
+        }
+        CameraSetMode0Inline(g_BattleWork->m_Camera, 0x16);
+        if (BattleCamera* cam = g_BattleWork->m_Camera; cam->m_PriLimit <= 0) {
+            cam->m_PosOffset = math::Vec3();
+            cam->m_Flags |= CAMERA_FLAG_POS_OFFSET;
+        }
+        if (setData->m_Flags & 0x40) {
+            fade::g_Manager->runOrNext(0, "black_out", 200, math::Vec3());
+        }
+        g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
+        StopFeverVoiceInline();
+        snd::g_Battle->Stop(snd::data::GetDefineData("SND_FADE_SLOW")->value.f);
+        u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
+        s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+                                                         pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                        ->m_Data;
+        if (pouch::GswEvent().get_no() != stg9 - 1) {
+            snd::slot::SetVolume("SE_Group", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
+            snd::slot::SetVolume("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
+        }
+        g_BattleWork->m_SeqEnd = 0x7000003;
+        break;
+    }
+    case 0x7000003: {
+        fade::Fade* fade = fade::g_Manager->m_Fades[0];
+        if (fade == nullptr || fade->isEnd()) {
+            if (g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags & 0x40) {
+                g_BattleWork->m_SeqEnd = 0x7000027;
+            } else {
+                wld::fld::g_Manager->m_RequestGameOver = true;
+                wld::fld::g_Manager->m_GameOverFrame = 1;
+            }
+        }
+        break;
+    }
+    case BTLSEQ_END_TIME_UP: {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_INTERRUPT) {
+            return;
+        }
+        fade::g_Manager->runOrNext(0, "white_out", 3000, math::Vec3());
+        snd::g_GogoS->StopAllBattleSE(3000.0f);
+        snd::se::Play("white_out", "SE_BTL_CMN_mri_Explosion", snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::slot::SetVolume("BGM", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_SLOW")->value.f);
+        if (pouch::GetGswEventNo("STG9_00", -1) != pouch::GswEvent().get_no()) {
+            snd::slot::SetVolume("SE_Group", 0.0f, 3000.0f);
+            snd::slot::SetVolume("AMB_Master", 0.0f, 3000.0f);
+        }
+        as::ContextHandle lvupEvt;
+        lvupEvt = m_LvupEventContext;
+        unit::KillEvent(lvupEvt);
+        m_LvupEventContext.reset();
+        g_BattleWork->m_BattleFlags |= BATTLE_FLAG_UNINTERRUPTIBLE;
+        g_BattleWork->m_SeqEnd = 0x7000005;
+        break;
+    }
+    case 0x7000005: {
+        fade::Fade* fade = fade::g_Manager->m_Fades[0];
+        if (fade == nullptr || fade->isEnd()) {
+            if (pouch::g_PouchData->countDown.flags & 1) {
+                pouch::g_PouchData->countDown.state = 2;
+            }
+            info->m_Unk488 = 3;
+            wld::fld::g_Manager->m_RequestGameOver = true;
+            wld::fld::g_Manager->m_GameOverFrame = 1;
+        }
+        break;
+    }
+    case 0x7000006:
+        break;
+    case 0x7000007: {
+        if (pouch::g_PouchData->majinaiUsed != 3) {
+            SetWinCamera(info);
+        }
+        if (info->m_ArenaMatch != 0 && g_BattleWork->m_FieldBattleInfo->m_ArenaMatch != 0) {
+            g_BattleWork->m_UIManager->getUI<ui::UIArena>()->m_Visible = true;
+        }
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "close_curtain_b_event", 0,
+                       "btl_win_close_curtain_b_event", 0);
+        if (party != nullptr && party->m_Hp >= 1 && (party->m_StatusFlags & unit::STATUSFLAG_TURN)) {
+            StartOwnedUnitEvent(party, "force_wakeup_event", "force_wakeup_event", party->m_AttackEventContext);
+        }
+        g_BattleWork->consumeReserveItems();
+        for (s32 i = 0; i < STATUS_NORMAL; i++) {
+            if (static_cast<u32>(i - STATUS_TERROR) < 3) {
+                continue;
+            }
+            if (party != nullptr) {
+                party->setStatus(i, 0, 0);
+            }
+            mario->setStatus(i, 0, 0);
+        }
+        if (!(mario->m_Attribute & unit::UNITATTR_Hide)) {
+            const char* seName;
+            switch (pouch::g_PouchData->starRank) {
+            case 0:
+                seName = "SE_BTL_CMN_Roomtone_Gymnasium";
+                break;
+            case 1:
+                seName = "SE_BTL_CMN_Roomtone_SmallTheater";
+                break;
+            case 2:
+                seName = "SE_BTL_CMN_Roomtone_LargeTheater";
+                break;
+            case 3:
+                seName = "SE_BTL_CMN_Roomtone_OperaHouse";
+                break;
+            }
+            m_RoomtoneSe = snd::se::Play("noise", seName, snd::Fade(0.0f), 0.0f, 1.0f);
+            g_BattleWork->m_SeqEnd = 0x7000008;
+        } else if (unit::BTLUNIT* partyHide = GetParty()) {
+            RunDataEventForIndex(partyHide, BATTLEDATAINDEX_HIDE_EVENT, "hide_event",
+                                 partyHide->m_AttackEventContext);
+        }
+        break;
+    }
+    case 0x7000008: {
+        const math::Vec3& camSpd = g_BattleWork->m_Camera->m_MoveSpeed;
+        f32 spdLen = std::sqrt(camSpd.get_x() * camSpd.get_x() + camSpd.get_y() * camSpd.get_y() +
+                               camSpd.get_z() * camSpd.get_z());
+        if (spdLen > 0.2f) {
+            break;
+        }
+        if (waitAllActiveEvtEnd(false)) {
+            unit::ChangeStayPose(g_BattleWork->getMario()->m_Id);
+            unit::BTLUNIT* party = GetParty();
+            if (party != nullptr) {
+                unit::ChangeStayPose(party->m_Id);
+            }
+            RunBattleEndEvents();
+            DecideBattleRewards(info);
+            if (!(g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER)) {
+                unit::BTLUNIT* marioUnit = g_BattleWork->getMario();
+                if (pouch::g_PouchData->majinaiUsed == 3) {
+                    g_BattleWork->m_MajinaiDone = 3;
+                    pouch::g_PouchData->majinaiCount--;
+                    pouch::g_PouchData->majinaiLeft = -1;
+                    pouch::g_PouchData->majinaiUsed = 0xff;
+                    if (pouch::g_PouchData->majinaiCount == 0) {
+                        g_BattleWork->m_BattleFlags |= BATTLEFLAG_MAJINAI_EFFECT_END;
+                    }
+                    StartOwnedUnitEvent(marioUnit, "marioAttackEvent_MajinaiExpUp",
+                                        "marioAttackEvent_MajinaiExpUp", marioUnit->m_AttackEventContext);
+                    g_BattleWork->m_SeqEnd = 0x7000009;
+                    break;
+                }
+            }
+            g_BattleWork->m_SeqEnd = 0x700000a;
+        }
+        break;
+    }
+    case 0x7000009: {
+        if (waitAllActiveEvtEnd(false)) {
+            SetWinCamera(info);
+            g_BattleWork->m_SeqEnd = 0x700000a;
+        }
+        break;
+    }
+    case 0x700000a: {
+        const math::Vec3& camSpd = g_BattleWork->m_Camera->m_MoveSpeed;
+        f32 spdLen = std::sqrt(camSpd.get_x() * camSpd.get_x() + camSpd.get_y() * camSpd.get_y() +
+                               camSpd.get_z() * camSpd.get_z());
+        if (spdLen <= 0.2f &&
+            g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->isReady()) {
+            g_BattleWork->m_StageWork->endFog();
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                unit::BTLUNIT* u = g_BattleWork->m_Units[i];
+                if (u != nullptr && !(u->m_UnitFlags & 0x80000000)) {
+                    if (u->m_Kind == "UNITKIND_ENEMY_MAGNUM_BATTENDER" ||
+                        u->m_Kind == "UNITKIND_ENEMY_MAGNUM_BATTENDER_MKII") {
+                        u->m_Attribute |= unit::UNITATTR_DispOff | unit::UNITATTR_NoShadow;
+                    }
+                    if (u->m_Kind == "UNITKIND_ENEMY_GESSO") {
+                        u->m_Attribute |= unit::UNITATTR_DispOff | unit::UNITATTR_NoShadow;
+                    }
+                    if (u->m_Kind == "UNITKIND_ENEMY_BATTEN_LEADER") {
+                        u->m_Attribute |= unit::UNITATTR_DispOff | unit::UNITATTR_NoShadow;
+                    }
+                    if (u->m_Kind == "UNITKIND_ENEMY_GONBABA") {
+                        u->m_Attribute |= unit::UNITATTR_DispOff | unit::UNITATTR_NoShadow;
+                    }
+                }
+            }
+            g_BattleWork->m_SeqEnd = 0x700000b;
+        }
+        break;
+    }
+    case 0x700000b: {
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        if (party != nullptr) {
+            s32 deadTurn, deadPow;
+            party->getStatus(STATUS_DEAD, &deadTurn, &deadPow);
+            if (deadTurn != 0) {
+                const char* func = nullptr;
+                if (party->m_DataTable != nullptr) {
+                    for (const data::BATTLEDATA* entry = party->m_DataTable; entry->m_Index != 0; entry++) {
+                        if (entry->m_Index == 0x44) {
+                            func = reinterpret_cast<const char*>(entry->m_Data.getEventFunc());
+                            break;
+                        }
+                    }
+                }
+                StartOwnedUnitEvent(party, "party_reborn_event", func, party->m_AttackEventContext);
+            }
+        }
+        if (waitAllActiveEvtEnd(false)) {
+            s32 bonus = setData->m_Group->m_StarPointBonus;
+            if (bonus != 0) {
+                m_ResultBonus = bonus < 0 ? -bonus : bonus;
+                g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->startBonus();
+            }
+            g_BattleWork->m_SeqEnd = 0x700000c;
+        }
+        break;
+    }
+    case 0x700000c: {
+        if (!waitAllActiveEvtEnd(false)) {
+            break;
+        }
+        s32 rawBonus = setData->m_Group->m_StarPointBonus;
+        if (rawBonus == 0) {
+            g_BattleWork->m_SeqEnd = 0x700000e;
+            break;
+        }
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        s32 bonus = rawBonus < 0 ? -rawBonus : rawBonus;
+        s32 remaining = bonus;
+        f32 batchF = static_cast<f32>(bonus) / 99.0f;
+        s32 batchSize = static_cast<s32>(batchF);
+        f32 frac = batchF - static_cast<f32>(batchSize);
+        f32 accum = 0.0f;
+        s32 batch = 0;
+        while (remaining > 0) {
+            accum += frac;
+            s32 count = batchSize;
+            if (accum >= 1.0f) {
+                count++;
+                accum -= 1.0f;
+            }
+            if (batchSize == 0) {
+                count = 1;
+                accum = 0.0f;
+            }
+            if (count > remaining) {
+                count = remaining;
+            }
+            remaining -= count;
+            f32 delay = static_cast<f32>(batch) * 20.0f;
+            for (s32 j = 0; j < count; j++) {
+                bool doubleCoin = false;
+                if (bonus >= 501) {
+                    if (j & 1) {
+                        continue;
+                    }
+                    doubleCoin = (j < count - 1);
+                }
+                item::Manager* itemMgr = static_cast<item::Manager*>(g_BattleWork->m_ItemManager);
+                item::ItemHandle coin =
+                    (setData->m_Group->m_StarPointBonus > 0)
+                        ? itemMgr->entryFallGet(delay, "", "ITEM_USE_COIN")
+                        : itemMgr->entryFall(delay, "", "ITEM_USE_COIN");
+                if (item::Item* c = coin.get()) {
+                    s32 rx = std::uniform_int_distribution<s32>(0, 199)(math::g_RandomEngine) - 100;
+                    s32 rz = std::uniform_int_distribution<s32>(0, 49)(math::g_RandomEngine) - 25;
+                    f32 px = mario->m_Position.get_x() + static_cast<f32>(rx);
+                    f32 py = mario->m_Position.get_y() + 150.0f;
+                    f32 pz = mario->m_Position.get_z() + static_cast<f32>(rz);
+                    c->m_Position = math::Vec3(px * ui::g_DispScale, py * ui::g_DispScale, pz * ui::g_DispScale);
+                    f32 boundY = (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? -50.0f : py;
+                    c->m_FirstBoundPos =
+                        math::Vec3(px * ui::g_DispScale, boundY * ui::g_DispScale, pz * ui::g_DispScale);
+                    if (doubleCoin) {
+                        c->m_Count = 2;
+                    }
+                }
+                if (batch == 0) {
+                    s_BonusCoinSoundLowered = false;
+                    s_FirstBonusCoin = coin;
+                }
+                s_LastBonusCoin = coin;
+            }
+            batch++;
+        }
+        m_ActWaitTime = 0.0f;
+        m_EndTimer = static_cast<f32>(remaining) + 120.0f;
+        unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "bonus_coin_event", 0,
+                       "btl_win_bonus_coin_start_event", 0);
+        g_BattleWork->m_SeqEnd = 0x700000d;
+        break;
+    }
+    case 0x700000d: {
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (!s_BonusCoinSoundLowered && s_FirstBonusCoin.get() == nullptr) {
+            s_BonusCoinSoundLowered = true;
+            snd::slot::SetVolume("SE_VolChange", 0.3f, 1000.0f);
+        }
+        if (s_LastBonusCoin.get() == nullptr && m_EndTimer <= 0.0f) {
+            snd::slot::SetVolume("SE_VolChange", 1.0f, 1000.0f);
+            g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->endBonus();
+            unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "bonus_coin_event", 0,
+                           "btl_win_bonus_coin_end_event", 0);
+            g_BattleWork->m_SeqEnd = 0x700000e;
+        }
+        break;
+    }
+    case 0x700000e: {
+        if (!g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->isReady() ||
+            !g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->m_Layout->isAnimeLoopTiming(0)) {
+            break;
+        }
+        unit::BTLUNIT* party = GetParty();
+        if (party != nullptr) {
+            s32 deadTurn, deadPow;
+            party->getStatus(STATUS_DEAD, &deadTurn, &deadPow);
+            if (!g_BattleWork->m_ContinueFieldBGM && deadTurn != 0) {
+                snd::g_Battle->PlayFanfare2();
+            }
+        } else if (!g_BattleWork->m_ContinueFieldBGM) {
+            snd::g_Battle->PlayWinFanfare();
+        }
+        if (pouch::GswEvent().CompareNo(as::string("STG8_15").c_str()) == 0 &&
+            std::strcmp(setData->m_Group->m_Id, "las_29_black_peach_2") == 0) {
+            m_TotalStarPoint = 0;
+            m_ResultStarPoint = 0;
+            m_IsLevelUp = false;
+            g_BattleWork->m_BattleFlags2 &= ~4u;
+        } else {
+            m_IsLevelUp = false;
+            s32 exp = g_BattleWork->m_StoredExp;
+            if (exp >= 100) {
+                exp = 100;
+            }
+            if (exp <= 1) {
+                exp = 1;
+            }
+            m_TotalStarPoint = exp;
+            if (!(g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) && g_BattleWork->m_MajinaiDone == 3) {
+                s32 rate = static_cast<s32>(data::GetParamData("MAJINAI_UP_EXP_RATE", 0)->m_Value);
+                m_TotalStarPoint = (m_TotalStarPoint * rate) / 100;
+            }
+            s32 total = m_TotalStarPoint;
+            if (pouch::g_PouchData->level >= 99) {
+                total = 0;
+            } else if (total >= 101) {
+                total = 100;
+            }
+            m_TotalStarPoint = total;
+            m_ResultStarPoint = total;
+            g_BattleWork->m_BattleFlags2 &= ~4u;
+            if (total >= 1) {
+                g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->startResult();
+                if (g_BattleWork->m_ContinueFieldEnv) {
+                    pouch::GswEvent event;
+                    if (static_cast<u32>(event.CompareNo(as::string("STG2_23").c_str())) < 2 &&
+                        event.CompareNo(as::string("STG2_24").c_str()) == -1) {
+                        snd::se::Play("", "SE_BTL_CMN_mri_BattleEnd", snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else {
+                        snd::se::Play("", "SE_BTL_CMN_las_BattleEnd", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+            }
+        }
+        m_EndTimer = 120.0f;
+        g_BattleWork->m_SeqEnd = 0x700000f;
+        break;
+    }
+    case 0x700000f: {
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (m_EndTimer <= 0.0f) {
+            g_BattleWork->m_SeqEnd = 0x7000010;
+        }
+        break;
+    }
+    case 0x7000010: {
+        if (m_TotalStarPoint >= 1) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            unit::BTLUNIT* party = GetParty();
+            RunDataEventForIndex(mario, BATTLEDATAINDEX_EVT_WIN_REACTION, "win",
+                                 mario->m_DamageEventContext);
+            if (party != nullptr) {
+                RunDataEventForIndex(party, BATTLEDATAINDEX_EVT_WIN_REACTION, "win",
+                                     party->m_DamageEventContext);
+            }
+            for (s32 i = 0; i < UNIT_MAX; i++) {
+                unit::BTLUNIT* u = g_BattleWork->m_Units[i];
+                if (u != nullptr && u != mario && u != party) {
+                    RunDataEventForIndex(u, BATTLEDATAINDEX_EVT_WIN_REACTION, "win", m_LvupEventContext);
+                }
+            }
+            g_BattleWork->m_SeqEnd = 0x7000011;
+        } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_MAJINAI_EFFECT_END) {
+            g_BattleWork->m_SeqEnd = 0x7000014;
+        } else {
+            g_BattleWork->m_SeqEnd = 0x7000020;
+        }
+        break;
+    }
+    case 0x7000011: {
+        if (pouch::g_PouchData->starPoint >= 100) {
+            pouch::g_PouchData->starPoint = 0;
+            m_IsLevelUp = true;
+        }
+        if (pouch::g_PouchData->level >= 98) {
+            m_ResultStarPoint = 0;
+        }
+        if (m_ResultStarPoint > 0) {
+            f32 prev = m_EndTimer;
+            m_EndTimer += pouch::g_PouchData->fieldTimeStep;
+            if (g_BtlPads[0].m_Hold[0] & (BTLPAD_A | BTLPAD_B)) {
+                if (m_EndTimer < 1000.0f) {
+                    m_EndTimer += 1000.0f;
+                }
+            }
+            if (static_cast<s32>(prev) / 4 != static_cast<s32>(m_EndTimer) / 4 || m_EndTimer >= 1000.0f) {
+                m_ResultStarPoint--;
+            }
+        } else if (!g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->m_Moving) {
+            f32 timer;
+            if (m_EndTimer >= 1000.0f) {
+                timer = 10.0f;
+            } else if (m_EndTimer >= 120.0f) {
+                timer = 20.0f;
+            } else {
+                timer = (120.0f - m_EndTimer) + 20.0f;
+            }
+            m_EndTimer = timer;
+            g_BattleWork->m_SeqEnd = 0x7000012;
+        }
+        break;
+    }
+    case 0x7000012: {
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (m_EndTimer <= 0.0f) {
+            g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->endResult();
+            g_BattleWork->m_SeqEnd = 0x7000013;
+            if (m_IsLevelUp) {
+                m_EndTimer = 60.0f;
+            } else {
+                snd::slot::SetVolume("SE_Voice_Audience", 0.0f, 1500.0f);
+                snd::slot::SetVolume("SE_Voice_Audience_Chara", 0.0f, 1500.0f);
+                m_EndTimer = 5.0f;
+            }
+        }
+        break;
+    }
+    case 0x7000013: {
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (m_EndTimer <= 0.0f) {
+            m_WinRankWork = 0;
+            g_BattleWork->m_SeqEnd = 0x7000014;
+        }
+        break;
+    }
+    case 0x7000014: {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_MAJINAI_EFFECT_END) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            as::ContextHandle handle =
+                unit::RunEvent("btl_win_event_MajinaiEnd", "btl_win_event_MajinaiEnd", 0);
+            if (handle.get() != nullptr) {
+                handle->m_BattleUnitId = mario->m_Id;
+                mario->m_AttackEventContext = handle;
+            }
+            g_BattleWork->m_SeqEnd = 0x7000015;
+        } else {
+            g_BattleWork->m_SeqEnd = 0x7000016;
+        }
+        break;
+    }
+    case 0x7000015: {
+        if (waitAllActiveEvtEnd(false)) {
+            g_BattleWork->m_SeqEnd = (m_TotalStarPoint >= 1) ? 0x7000016 : 0x7000020;
+        }
+        break;
+    }
+    case 0x7000016: {
+        if (pouch::g_PouchData->countDown.flags & 1) {
+            pouch::g_PouchData->countDown.flags |= 0x18;
+        }
+        m_LvupDispFlags &= ~1u;
+        if (!m_IsLevelUp) {
+            g_BattleWork->m_SeqEnd = 0x7000020;
+            break;
+        }
+        m_EndTimer = 0.0f;
+        m_LvupStatusCursor = 1;
+        m_LvupStatusSelect = 0;
+        m_LvupStatusNum = 3;
+        g_BattleWork->m_UIManager->getUI<ui::UIAudience>()->m_WindowVisible = false;
+        g_BreakSlotWork.m_ReelNo = 0;
+        for (s32 i = 0; i < BREAKSLOT_REEL_NUM; i++) {
+            g_BreakSlotWork.m_Reels[i].m_Flags |= BREAKSLOT_REEL_FLAG_HIDE;
+        }
+        snd::se::Stop(m_RoomtoneSe, snd::Fade(0.0f));
+        g_BattleWork->m_SeqEnd = 0x7000017;
+        break;
+    }
+    case 0x7000017: {
+        if (m_EndTimer == 0.0f) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            mario->enableSoundSignal();
+            if (unit::BTLUNIT* party = GetParty()) {
+                party->enableSoundSignal();
+            }
+            m_LvupEventContext = unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "close_curtain", 0,
+                                                "btl_win_curtain_close_event", 0);
+            g_BattleWork->m_StatusWindowEpilogue = false;
+            g_BattleWork->updateStatusWindow();
+            if (!g_BattleWork->m_ContinueFieldBGM) {
+                snd::g_Battle->Stop(100.0f);
+                snd::Battle::PlayFanfare("BGM_BTL_Level_Up");
+            } else if (snd::bgm::IsActive()) {
+                snd::bgm::Pause(100.0f);
+            }
+            g_BattleWork->m_Audience->addNum(g_BattleWork->m_Audience->m_Max);
+        }
+        m_EndTimer += pouch::g_PouchData->fieldTimeStep;
+        if (IsRunningEventInline(m_LvupEventContext)) {
+            return;
+        }
+        m_LvupEventContext = as::ContextHandle();
+        SelectLvupStat(m_LvupStatusCursor);
+        g_BattleWork->m_StatusWindowEpilogue = true;
+        g_BattleWork->updateStatusWindow();
+        g_BattleWork->m_StatusWindowLecture = true;
+        g_BattleWork->updateStatusWindow();
+        g_BattleWork->m_SeqEnd = 0x7000018;
+        break;
+    }
+    case 0x7000018: {
+        s32 prevCursor = m_LvupStatusCursor;
+        if (unit::IsEventBusy(m_LvupEventContext)) {
+            as::ContextHandle evt = m_LvupEventContext;
+            if (unit::IsRunningEvent(evt)) {
+                return;
+            }
+            m_LvupEventContext = as::ContextHandle();
+        }
+        if (!g_BattleWork->m_UIManager->getUI<ui::UILevelUp>()->m_Layout->isAnimeLooped(0)) {
+            return;
+        }
+        u32 trig = g_BtlPads[0].m_Trigger[0];
+        if (trig & (BTLPAD_PAD_RIGHT | BTLPAD_STICK_RIGHT)) {
+            if (m_LvupStatusCursor < m_LvupStatusNum - 1) {
+                m_LvupStatusCursor++;
+            }
+        }
+        if (trig & (BTLPAD_PAD_LEFT | BTLPAD_STICK_LEFT)) {
+            if (m_LvupStatusCursor >= 1) {
+                m_LvupStatusCursor--;
+            }
+        }
+        if (m_LvupStatusCursor != prevCursor) {
+            SelectLvupStat(m_LvupStatusCursor);
+        }
+        m_LvupDispFlags &= ~0x20u;
+        if (trig & BTLPAD_A) {
+            bool maxed = true;
+            switch (m_LvupStatusCursor) {
+            case ui::LEVEL_UP_SELECT_HP:
+                maxed = pouch::g_PouchData->maxHpBase >= 200;
+                break;
+            case ui::LEVEL_UP_SELECT_FP:
+                maxed = pouch::g_PouchData->maxFpBase >= 200;
+                break;
+            case ui::LEVEL_UP_SELECT_BP:
+                maxed = pouch::g_PouchData->maxBp >= 99;
+                break;
+            }
+            if (!maxed) {
+                snd::se::Play("", "SE_BTL_CMN_LvUp_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+                m_LvupConfirmCursor = 0;
+                m_LvupConfirmSelect = 0;
+                m_LvupConfirmNum = 2;
+                m_LvupDispFlags &= ~0x20u;
+                g_BattleWork->m_SeqEnd = 0x700001a;
+                m_LvupEventContext = unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(),
+                                                    "seq_end_jump_event", 0, "btl_win_jump_event", 0);
+            }
+        }
+        break;
+    }
+    case 0x7000019: {
+        u32 trig = g_BtlPads[0].m_Trigger[0];
+        if (trig & (BTLPAD_PAD_DOWN | BTLPAD_STICK_DOWN)) {
+            m_LvupConfirmCursor++;
+            if (m_LvupConfirmCursor >= m_LvupConfirmNum) {
+                m_LvupConfirmCursor = 0;
+            }
+        }
+        if (trig & (BTLPAD_PAD_UP | BTLPAD_STICK_UP)) {
+            m_LvupConfirmCursor--;
+            if (m_LvupConfirmCursor < 0) {
+                m_LvupConfirmCursor = m_LvupConfirmNum - 1;
+            }
+        }
+        if (trig & BTLPAD_B) {
+            m_LvupDispFlags &= ~0x10u;
+            g_BattleWork->m_SeqEnd = 0x7000018;
+        }
+        if (trig & BTLPAD_A) {
+            if (m_LvupConfirmCursor == 0) {
+                m_LvupDispFlags &= ~0x18u;
+                g_BattleWork->m_SeqEnd = 0x700001b;
+            } else {
+                m_LvupDispFlags &= ~0x10u;
+                g_BattleWork->m_SeqEnd = 0x7000018;
+            }
+        }
+        break;
+    }
+    case 0x700001a: {
+        if (!IsRunningEventInline(m_LvupEventContext)) {
+            m_LvupEventContext = as::ContextHandle();
+            g_BattleWork->m_SeqEnd = 0x700001b;
+        }
+        break;
+    }
+    case 0x700001b: {
+        pouch::g_PouchData->level++;
+        switch (m_LvupStatusCursor) {
+        case ui::LEVEL_UP_SELECT_HP:
+            pouch::g_PouchData->maxHpBase += 5;
+            s_LvupMarioHpRecovered = true;
+            break;
+        case ui::LEVEL_UP_SELECT_FP:
+            pouch::g_PouchData->maxFpBase += 5;
+            s_LvupMarioFpRecovered = true;
+            break;
+        case ui::LEVEL_UP_SELECT_BP:
+            pouch::g_PouchData->maxBp += 3;
+            break;
+        }
+        if (m_LvupStatusCursor != ui::LEVEL_UP_SELECT_HP) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            s_LvupMarioHpRecovered = mario->m_Hp < mario->m_MaxHp;
+        }
+        if (m_LvupStatusCursor != ui::LEVEL_UP_SELECT_FP) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            s_LvupMarioFpRecovered = mario->getFp() < mario->getMaxFp();
+        }
+        s_LvupPartyHpRecovered = false;
+        if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
+            s32 id = g_BattleWork->getPartyId(party->m_Kind);
+            if (static_cast<u32>(id - 1) <= 6) {
+                s_LvupPartyHpRecovered = party->m_Hp < party->m_MaxHp;
+            }
+        }
+        m_EndTimer = 360.0f;
+        s_LvupSpRecovered = pouch::g_PouchData->ap < pouch::g_PouchData->maxAp;
+        g_BattleWork->m_SeqEnd = 0x700001c;
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        if (mario != nullptr) {
+            SpawnRecoveryEffect(mario, "mario_hp", "Eff_CMN_BTL_Recovery_Max", "VIB_EFF_Heart_Recovery_Max",
+                                false);
+        }
+        if (party != nullptr) {
+            SpawnRecoveryEffect(party, "party_hp", "Eff_CMN_BTL_Recovery_Max", "VIB_EFF_Heart_Recovery_Max",
+                                false);
+        }
+        break;
+    }
+    case 0x700001c: {
+        f32 prev = m_EndTimer;
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (prev > 270.0f && m_EndTimer <= 270.0f) {
+            pouch::g_PouchData->reviseMarioParam();
+            pouch::g_PouchData->hp = pouch::g_PouchData->maxHp;
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            mario->m_Hp = pouch::g_PouchData->maxHp;
+            mario->reviseHpFp(false);
+            if (unit::BTLUNIT* party = GetParty()) {
+                s32 id = g_BattleWork->getPartyId(party->m_Kind);
+                if (id > 0 && id <= 7) {
+                    for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
+                        pouch::g_PouchData->party[i].hp = pouch::g_PouchData->party[i].maxHp;
+                    }
+                    party->m_Hp = pouch::g_PouchData->party[id].hp;
+                }
+            }
+        }
+        if (prev > 240.0f && m_EndTimer <= 240.0f) {
+            if (unit::BTLUNIT* mario = g_BattleWork->getMario()) {
+                SpawnRecoveryEffect(mario, "party_hp", "Eff_CMN_BTL_Flower_Max",
+                                    "VIB_EFF_Flower_Recovery_Max", true);
+            }
+        }
+        if (prev > 150.0f && m_EndTimer <= 150.0f) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            pouch::g_PouchData->fp = pouch::g_PouchData->maxFp;
+            mario->m_Fp = pouch::g_PouchData->maxFp;
+            mario->reviseHpFp(false);
+        }
+        if (prev > 120.0f && m_EndTimer <= 120.0f) {
+            g_BattleWork->m_Audience->m_UpDownPP = 800 - pouch::g_PouchData->ap;
+            if (g_BattleWork->m_Audience->m_UpDownPP < 100) {
+                g_BattleWork->m_Audience->m_UpDownPP = 100;
+            }
+            g_BattleWork->m_Audience->m_BaseFlags |= 2;
+            m_EndTimer = 121.0f;
+            g_BattleWork->m_SeqEnd = 0x700001d;
+        }
+        break;
+    }
+    case 0x700001d: {
+        ui::UIElementAP* apUI = g_BattleWork->m_UIManager->getUI<ui::UIElementAP>();
+        s32 active = 0;
+        for (s32 i = 0; i < 100; i++) {
+            active += (apUI->m_Stars[i].m_Active & 1);
+        }
+        if (active != 0) {
+            return;
+        }
+        f32 prev = m_EndTimer;
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (prev > 120.0f && m_EndTimer <= 120.0f) {
+            if (s_LvupSpRecovered) {
+                snd::se::Play("", "SE_BTL_SYS_Special_Gauge_Recovery_Full", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            ::ui::hud::StatusFlash(s_LvupMarioHpRecovered, s_LvupPartyHpRecovered, s_LvupMarioFpRecovered,
+                                   s_LvupSpRecovered);
+        } else {
+            ::ui::hud::StatusFlash(s_LvupMarioHpRecovered, s_LvupPartyHpRecovered, s_LvupMarioFpRecovered,
+                                   false);
+        }
+        if (m_EndTimer <= 0.0f) {
+            if (effect::Effect* eff = g_BattleWork->m_EffectManager->find("Eff_CMN_BTL_Levelup_Confetti")) {
+                eff->kill();
+            }
+            g_BattleWork->m_SeqEnd = 0x700001e;
+        }
+        break;
+    }
+    case 0x700001e: {
+        s32 level = pouch::g_PouchData->level;
+        const ::ui::hud::WinMarioRank* r = ::ui::hud::g_WinMarioRanks;
+        s32 i = 0;
+        for (; i < 5; i++) {
+            if (r[i].level == level) {
+                while (r->level != level) {
+                    r++;
+                }
+                pouch::g_PouchData->starRank = r->rank;
+                m_WinRankEventContext =
+                    unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "btl_win_rank_up_event", 0,
+                                   "btl_win_rank_up_event", 0);
+                ui::UILevelUp* lvupUI = g_BattleWork->m_UIManager->getUI<ui::UILevelUp>();
+                lvupUI->m_State = 3;
+                lvupUI->hide();
+                g_BattleWork->m_SeqEnd = 0x700001f;
+                break;
+            }
+        }
+        if (i == 5) {
+            snd::slot::SetVolume("SE_Voice_Audience", 0.0f, 500.0f);
+            snd::slot::SetVolume("SE_Voice_Audience_Chara", 0.0f, 500.0f);
+            g_BattleWork->m_SeqEnd = 0x7000024;
+            break;
+        }
+        [[fallthrough]];
+    }
+    case 0x700001f: {
+        if (!IsRunningEventInline(m_WinRankEventContext)) {
+            snd::slot::SetVolume("SE_Voice_Audience", 0.0f, 500.0f);
+            snd::slot::SetVolume("SE_Voice_Audience_Chara", 0.0f, 500.0f);
+            g_BattleWork->m_SeqEnd = 0x7000024;
+        }
+        break;
+    }
+    case 0x7000020: {
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        unit::BTLUNIT* party = g_BattleWork->getParty();
+        mario->getBodyParts()->m_SoundSignalDisabled = true;
+        if (party != nullptr) {
+            party->disableSoundSignal();
+        }
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            unit::BTLUNIT* u = g_BattleWork->m_Units[i];
+            if (u != nullptr) {
+                RunDataEventForIndex(u, BATTLEDATAINDEX_LECTURE_STAR_POINT, "Lecture_StarPoint",
+                                     m_LvupEventContext);
+            }
+        }
+        if (IsRunningEventInline(m_LvupEventContext)) {
+            g_BattleWork->m_SeqEnd = 0x7000023;
+            break;
+        }
+        mario->changePose("M_V_1");
+        m_EndTimer = 60.0f;
+        g_BattleWork->m_SeqEnd = 0x7000021;
+        break;
+    }
+    case 0x7000021: {
+        m_EndTimer -= pouch::g_PouchData->fieldTimeStep;
+        if (m_EndTimer <= 0.0f) {
+            g_BattleWork->getMario()->changePoseType(POSETYPE_RUN);
+            unit::BTLUNIT* party = GetParty();
+            if (party != nullptr && (!IsNokotarou(party->m_Kind) || party->m_Status.m_OverTurnCount <= 0)) {
+                GetParty()->changePoseType(POSETYPE_RUN);
+            }
+            g_BattleWork->m_SeqEnd = 0x7000022;
+        }
+        break;
+    }
+    case 0x7000022:
+        g_BattleWork->m_SeqEnd = 0x7000024;
+        break;
+    case 0x7000023: {
+        if (!IsRunningEventInline(m_LvupEventContext)) {
+            m_LvupEventContext = as::ContextHandle();
+            g_BattleWork->m_SeqEnd = 0x7000024;
+        }
+        break;
+    }
+    case 0x7000024:
+        g_BattleWork->m_SeqEnd = 0x7000025;
+        break;
+    case 0x7000025: {
+        if (pouch::g_PouchData->countDown.flags & 1) {
+            pouch::g_PouchData->countDown.flags |= 0x18;
+        }
+        snd::se::Stop(m_RoomtoneSe, snd::Fade(0.0f));
+        FadeRunOrNextInline(0, "black_out", 200);
+        g_BattleWork->m_SeqEnd = 0x7000026;
+        g_BattleWork->m_Audience->soundNoizeStop(1000.0f);
+        StopFeverVoiceInline();
+        if (!(pouch::GswEvent().CompareNo(as::string("STG8_15").c_str()) == 0 &&
+              std::strcmp(setData->m_Group->m_Id, "las_29_black_peach_1") == 0)) {
+            f32 fade = 1000.0f;
+            if (pouch::GswEvent().CompareNo(as::string("STG8_15").c_str()) == 0 &&
+                std::strcmp(setData->m_Group->m_Id, "las_29_black_peach_2") == 0) {
+                fade = snd::data::GetDefineData("SND_FADE_NORMAL")->value.f;
+            }
+            snd::g_Battle->Stop(fade);
+        }
+        snd::Voice* fanfare = snd::g_Battle->m_Fanfare.Get<snd::Voice>();
+        if (fanfare != nullptr && fanfare->IsActive()) {
+            fanfare->Stop(snd::Fade(1000.0f), false);
+        }
+        u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
+        s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
+                                                         pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                        ->m_Data;
+        if (pouch::GswEvent().get_no() != stg9 - 1) {
+            snd::slot::SetVolume("SE_Group", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
+            snd::slot::SetVolume("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
+        }
+        StopCrisisVoices();
+        break;
+    }
+    case 0x7000026: {
+        fade::Fade* fade = fade::g_Manager->m_Fades[0];
+        if (fade == nullptr || fade->isEnd()) {
+            g_BattleWork->m_SeqEnd = 0x7000027;
+        }
+        break;
+    }
+    case 0x7000027: {
+        std::string partyKind;
+        if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
+            partyKind = party->m_Kind;
+        } else {
+            partyKind = "UNITKIND_NULL";
+        }
+        g_BattleWork->getPartyId(partyKind);
+        unit::BTLUNIT* mario = g_BattleWork->getMario();
+        if (setData->m_Flags & 0x40) {
+            if (mario->m_Hp <= 0) {
+                mario->m_Hp = 1;
+            }
+        }
+        g_BattleWork->getMario()->setParamToPouch();
+        if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
+            party->setParamToPouch();
+        }
+        g_BattleWork->m_SeqStage = 4;
+        info->m_Unk4D0 = 0;
+        if (partyKind != "UNITKIND_NULL") {
+            switch (TransPartyId(partyKind)) {
+            case 0:
+                info->m_Unk4D0 = 1;
+                break;
+            case 1:
+                info->m_Unk4D0 = 2;
+                break;
+            case 2:
+                info->m_Unk4D0 = 4;
+                break;
+            case 3:
+                info->m_Unk4D0 = 5;
+                break;
+            case 4:
+                info->m_Unk4D0 = 6;
+                break;
+            case 5:
+                info->m_Unk4D0 = 3;
+                break;
+            case 6:
+                info->m_Unk4D0 = 7;
+                break;
+            default:
+                info->m_Unk4D0 = 0x11;
+                break;
+            }
+        }
+        BtlActRec_JudgeRuleKeep();
+        break;
+    }
+    }
 }
 
 // 0x71006bd260

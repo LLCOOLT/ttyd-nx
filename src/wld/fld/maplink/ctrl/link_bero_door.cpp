@@ -137,6 +137,69 @@ inline void ShowLayer(Layer& layer) {
     }
 }
 
+// Whether chapter `chapter` of the art gallery is open: the story has passed it and its
+// star pieces are all found; the specials need neither.
+inline bool IsArtChapterOpen(s32 chapter) {
+    if (chapter + 1 >= winGetGalleryChapter() && winGetChapter() != 10) {
+        return false;
+    }
+    if (chapter > 8) {
+        return true;
+    }
+    return wld::fld::data::IsStarpieceAllGot(chapter);
+}
+
+// Whether a picture of art chapter `chapter` has not been seen yet.
+inline bool ArtChapterHasNew(s32 chapter) {
+    s32 count = wld::fld::data::GetGalleryArtCount(chapter);
+    const bool* open = &pouch::g_PouchData->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE];
+    for (s32 i = 0; i < count; i++) {
+        if (!open[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Sets the explanation of chapter `chapter` of the art gallery.
+inline void ArtChapterExplainSet(WinWork* wp, s32 chapter) {
+    char label[0x20];
+    std::sprintf(label, "MainMenuLog_Gallery_Btn_%02d", chapter);
+    const char* text;
+    const char* text2;
+    if (IsArtChapterOpen(chapter)) {
+        text = "msg_menu_kiroku_artgallery_open";
+        text2 = "";
+    } else {
+        if (chapter == 0) {
+            text = "msg_menu_kiroku_artgallery_unopen_1";
+        } else if (chapter == 8) {
+            text = "msg_menu_kiroku_gallery_unopen_stg8";
+        } else {
+            text = "msg_menu_kiroku_artgallery_unopen";
+        }
+        text2 = "MainMenuMario_Info3_03";
+    }
+    winExplainSet(wp, 0, text, label, text2, -1);
+}
+
+// Puts the menu's cursor finger at `pos`, unless it is there already or not a number; a place
+// far off the screen is pulled to its edge.
+inline void CursorFingerSet(WinWork* wp, f32 x, f32 y) {
+    if (wp->cursorX == x && wp->cursorY == y) {
+        return;
+    }
+    if (std::isnan(x) || std::isnan(y)) {
+        return;
+    }
+    if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+        x = std::fmax(std::fmin(x, 1920.0f), -1920.0f);
+        y = std::fmax(std::fmin(y, 1080.0f), -1080.0f);
+    }
+    wp->cursorX = x;
+    wp->cursorY = y;
+}
+
 // The names of the memo's page animations, by page (the request tips have their own).
 inline std::vector<std::string> MemoPageAnims(bool in) {
     std::vector<std::string> names;
@@ -333,9 +396,14 @@ s32 winMemoListMain(WinWork* wp) {
 s32 winMemoDetailMain(WinWork* wp) {
     bool starPiece = wp->memoPage == 2;
     if (wp->trigger & WIN_KEY_B) {
+        wp->memoScroll = 0.0f;
+        wp->memoScrollTo = 0.0f;
         wp->memoState = 1;
-        g_WinModel.m_LogMemo.playAnim(starPiece ? "MainMenu_Log_Memo_Starpiece_Out" : "MainMenu_Log_Memo_Shine_Out", 1,
-                                      false, false, false);
+        wp->memoDetailScrollMax[0] = 0.0f;
+        wp->memoDetailScrollMax[1] = 0.0f;
+        g_WinWork.flags &= 0x7fff;
+        g_WinModel.m_LogMemo.playAnim(starPiece ? "MainMenu_Log_Memo_Starpiece_Out" : "MainMenu_Log_Memo_Shine_Out",
+                                      starPiece ? 7 : 8, false, false, false);
         PlayMenuSe(starPiece ? "SE_SYS_Menu_Memo_StarPiece_Window_Close" : "SE_SYS_Menu_Memo_Shine_Window_Close");
         if (wp->logVoice.isValid()) {
             snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
@@ -343,22 +411,104 @@ s32 winMemoDetailMain(WinWork* wp) {
         return 0;
     }
     if (wp->trigger & WIN_KEY_X) {
-        g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
-        g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
-        PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
+        if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+            PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        }
         if (wp->logVoice.isValid()) {
             snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
         }
         return -2;
     }
     f32 max = wp->memoDetailScrollMax[starPiece ? 0 : 1];
+    if (wp->repeat & WIN_KEY_STICK_UP) {
+        wp->memoScrollTo = std::max(wp->memoScrollTo - 30.0f, 0.0f);
+    } else if (wp->repeat & WIN_KEY_STICK_DOWN) {
+        wp->memoScrollTo = std::min(wp->memoScrollTo + 30.0f, max);
+    }
     if (max <= 0.0f) {
         return 0;
     }
-    // TODO: the stick's scroll of memoScrollTo within max, memoScroll following it, the text
-    // printed again at the scroll (winMemoPrintText of "MainMenuLog_Memo_Starpiece_Body" or
-    // "..._Shine_Body" from logMessage3, setPartAnimFrame of the scroll bar) and
-    // "SE_SYS_Menu_Memo_Scroll_lp" on logVoice while it moves.
+    f32 prevScroll = wp->memoScroll;
+    f32 scroll = prevScroll + (wp->memoScrollTo - prevScroll) * 0.6f;
+    wp->memoScroll = scroll;
+    if (!g_WinModel.m_LogWindow.m_Parts.empty()) {
+        g_WinModel.m_LogMemo.setAnimFrame(starPiece ? 11 : 12, static_cast<f32>(static_cast<s32>(scroll) % 70));
+    }
+
+    static const s32 s_PageHeights[4] = {490, 630, 420, 420};
+    s32 page = wp->memoPage;
+    s32 pageHeight = (static_cast<u32>(page) < 4) ? s_PageHeights[page] : 0;
+    s32 scrollToInt = static_cast<s32>(wp->memoScrollTo);
+    s32 totalHeight = static_cast<s32>(max + static_cast<f32>(pageHeight));
+    f32 posFrame = 0.0f;
+    f32 lenFrame = 100.0f;
+    if (totalHeight != 0 && scrollToInt < totalHeight) {
+        f32 lenPct = std::min(std::max((static_cast<f32>(pageHeight) * 100.0f) / static_cast<f32>(totalHeight), 0.0f),
+                              100.0f);
+        f32 posPct = std::min(
+            std::max((static_cast<f32>(scrollToInt) * 100.0f) / static_cast<f32>(totalHeight), 0.0f), 100.0f);
+        posFrame = static_cast<f32>(static_cast<s32>(posPct));
+        s32 lenInt = 100 - static_cast<s32>(posPct);
+        if (pageHeight + scrollToInt != totalHeight &&
+            static_cast<s32>(posPct) + static_cast<s32>(lenPct) < 101) {
+            lenInt = static_cast<s32>(lenPct);
+        }
+        lenFrame = static_cast<f32>(lenInt);
+    }
+
+    const char* barPart = "";
+    const char* textNode = "";
+    s32 line = static_cast<s32>(scroll / 70.0f) + 1;
+    const std::string* msg = nullptr;
+    const char* bodyStyle = "MainMenuLog_Memo_Starpiece_Body";
+    std::string emptyMsg;
+    switch (page) {
+    case 0:
+        barPart = "Lct_Scroll_Quest";
+        textNode = "Txt_Body_Quest";
+        line += 7;
+        msg = &wp->logMessage0;
+        break;
+    case 1:
+        barPart = "Lct_Scroll_Next";
+        textNode = "Txt_Body_Next";
+        line += 9;
+        msg = &wp->logMessage1;
+        break;
+    case 2:
+        barPart = "Lct_Scroll_Starpiece";
+        textNode = "Txt_Body_Starpiece";
+        line += 6;
+        msg = &wp->logMessage2;
+        break;
+    case 3:
+        barPart = "Lct_Scroll_Shine";
+        textNode = "Txt_Body_Shine";
+        line += 6;
+        msg = &wp->logMessage3;
+        bodyStyle = "MainMenuLog_Memo_Shine_Body";
+        break;
+    default:
+        msg = &emptyMsg;
+        break;
+    }
+    g_WinModel.m_LogMemo.setPartAnimFrame(barPart, 3, posFrame);
+    g_WinModel.m_LogMemo.setPartAnimFrame(barPart, 2, lenFrame);
+    if (msg != &emptyMsg) {
+        winMemoPrintText(wp, textNode, *msg, {0.0f, scroll - 70.0f}, 1, line, bodyStyle, true);
+    }
+
+    if (fabsf(wp->memoScroll - prevScroll) >= 18.0f) {
+        if (!wp->logVoice.isValid()) {
+            wp->logVoice = snd::se::Play("", "SE_SYS_Menu_Memo_Scroll_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+    } else if (wp->logVoice.isValid()) {
+        snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
+    }
     return 0;
 }
 
@@ -558,48 +708,110 @@ void winArtListOpen(WinWork* wp) {
 }
 
 // Moves the cursor of the gallery's chapter buttons (two columns) by `dx` and `dy`; only the
-// chapters the story has reached take it, unless `all`. "SE_SYS_Menu_Cursor" when it moved,
-// "SE_SYS_Menu_Cursor_NG" when it could not. The new chapter.
+// chapters the story has reached take it, wrapping around when `trigger` is true.
+// "SE_SYS_Menu_Cursor" when it moved, "SE_SYS_Menu_Cursor_NG" when it could not (and `trigger`).
 // 0x7100aadc00
-s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool all) {
+s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger) {
     s32 cursor = wp->artChapter;
     s32 row = cursor / 2;
-    s32 column = cursor % 2;
+    s32 col = cursor % 2;
     s32 chapters = winGetChapter();
-    // TODO: the clamping of the row and column to the chapters reached (the last row may hold
-    // one button) and the moves that skip a missing button.
+    s32 maxCol = chapters > 1 ? 1 : 0;
+    s32 maxRow = (chapters - 1 - col) / 2;
     s32 next = cursor;
-    if (dx != 0) {
-        s32 to = column + dx;
-        if (to >= 0 && to <= (chapters > 1 ? 1 : 0)) {
-            next = row * 2 + to;
+    do {
+        s32 prev = next;
+        if (dx != 0) {
+            col += dx;
+            if (col < 0) {
+                col = trigger ? maxCol : 0;
+            } else if (col > maxCol) {
+                col = trigger ? 0 : maxCol;
+            }
         }
-    } else if (dy != 0) {
-        s32 to = row + dy;
-        if (to >= 0 && to * 2 + column < (all ? WIN_GALLERY_BUTTON_COUNT : chapters)) {
-            next = to * 2 + column;
+        if (dy != 0) {
+            row += dy;
+            if (row < 0) {
+                row = trigger ? maxRow : 0;
+            } else if (row > maxRow) {
+                row = trigger ? 0 : maxRow;
+            }
         }
+        next = row * 2 + col;
+        if (next == prev) {
+            break;
+        }
+    } while (next >= chapters);
+    if (next == cursor) {
+        if (trigger) {
+            PlayMenuSe("SE_SYS_Menu_Cursor_NG");
+        }
+        return cursor;
     }
-    PlayMenuSe(next != cursor ? "SE_SYS_Menu_Cursor" : "SE_SYS_Menu_Cursor_NG");
+    PlayMenuSe("SE_SYS_Menu_Cursor");
     return next;
 }
 
 // The art gallery's chapter choice: the stick moves the chapter, A opens an open chapter's list,
-// B closes the log's page (-2). The chapter buttons show which chapters are open and new.
+// B closes the log's page, +/PAD_LEFT exits (-2). The chapter buttons show which chapters are open and new.
 // 0x7100aade10
 s32 winArtChapterMain(WinWork* wp) {
     s32 chapter = wp->artChapter;
+    s32 next;
     if (wp->trigger & WIN_KEY_B) {
-        g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        g_WinWork.flags |= WIN_CLOSING;
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
         PlayMenuSe("SE_SYS_Menu_Cancel");
+        wp->logState = 12;
+        g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+        PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
+        bool isNew = false;
+#pragma unroll
+        for (s32 i = 0; i < WIN_GALLERY_BUTTON_COUNT; i++) {
+            if (IsArtChapterOpen(i)) {
+                if (i < 9 ? ArtChapterHasNew(i) : !pouch::g_PouchData->isGalleryArtAllOpen(i)) {
+                    isNew = true;
+                    break;
+                }
+            }
+        }
+        g_WinModel.m_LogButtons[6].playPartAnim("Lct_New", isNew ? "Info_New_On" : "Info_New_Off", 0, false, false,
+                                                false);
+    } else if (wp->trigger & WIN_KEY_PAD_LEFT) {
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
         g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
         PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
         return -2;
-    }
-    if (wp->trigger & WIN_KEY_A) {
-        bool open = chapter < winGetGalleryChapter() || winMemoStarPieceChapterComplete(wp, chapter);
+    } else if (wp->stickRepeat & WIN_KEY_STICK_UP) {
+        next = winGalleryCursorMove(wp, 0, -1, (wp->repeat & WIN_KEY_STICK_UP) != 0);
+        goto check_move;
+    } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
+        next = winGalleryCursorMove(wp, 0, 1, (wp->repeat & WIN_KEY_STICK_DOWN) != 0);
+        goto check_move;
+    } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
+        next = winGalleryCursorMove(wp, -1, 0, (wp->repeat & WIN_KEY_STICK_LEFT) != 0);
+        goto check_move;
+    } else if (wp->stickRepeat & WIN_KEY_STICK_RIGHT) {
+        next = winGalleryCursorMove(wp, 1, 0, (wp->repeat & WIN_KEY_STICK_RIGHT) != 0);
+    check_move:
+        if (next != chapter) {
+            g_WinModel.m_GalleryButtons[next].playAnim(
+                IsArtChapterOpen(next) ? "Btn_Common_Gallery_Select" : "Btn_Common_Gallery_Disable_Select", 1, false,
+                false, false);
+            g_WinModel.m_GalleryButtons[chapter].playAnim(
+                IsArtChapterOpen(chapter) ? "Btn_Common_Gallery_Default" : "Btn_Common_Gallery_Disable_Default", 1,
+                false, false, false);
+            ArtChapterExplainSet(wp, next);
+            chapter = next;
+        }
+    } else if (wp->trigger & WIN_KEY_A) {
+        bool open = winMemoStarPieceChapterComplete(wp, chapter);
         Layer& button = g_WinModel.m_GalleryButtons[chapter];
-        button.playAnim(open ? "Btn_Common_Gallery_Push" : "Btn_Common_Gallery_Disable_Push", 0, false, false, false);
+        button.playAnim(open ? "Btn_Common_Gallery_Push" : "Btn_Common_Gallery_Disable_Push", 1, true, false, false);
         if (!open) {
             PlayMenuSe("SE_SYS_Menu_NG");
             return 0;
@@ -608,25 +820,11 @@ s32 winArtChapterMain(WinWork* wp) {
         PlayMenuSe("SE_SYS_Menu_ArtGallery_In");
         return 0;
     }
-    s32 next = winGalleryCursorMove(wp, 0, 0, false);
-    // TODO: the stick's direction into winGalleryCursorMove; on a move, the old button back to
-    // "Btn_Common_Gallery_Default" (or "..._Disable_Default") and the new one "..._Select" (or
-    // "..._Disable_Select") by whether the chapter is open (winGetChapter, winGetGalleryChapter,
-    // IsStarpieceAllGot), and the explanation ("msg_menu_kiroku_artgallery_open",
-    // "msg_menu_kiroku_gallery_unopen_stg8", "msg_menu_kiroku_artgallery_unopen",
-    // "..._unopen_1", "MainMenuMario_Info3_03" through winExplainSet).
-    wp->artChapter = next;
-    // The log's art button: new while a chapter that is open has a picture not seen yet.
-    bool isNew = false;
-    for (s32 i = 0; i < WIN_GALLERY_BUTTON_COUNT && !isNew; i++) {
-        if (i >= winGetChapter()) {
-            break;
-        }
-        if (!pouch::g_PouchData->isGalleryArtAllOpen(i) && wld::fld::data::GetGalleryArtCount(i) > 0) {
-            isNew = true;
-        }
-    }
-    g_WinModel.m_LogButtons[6].playPartAnim("Lct_New", isNew ? "Info_New_On" : "Info_New_Off", 0, false, false, false);
+    gfx::lct::Locator* lct = g_WinModel.m_GalleryButtons[chapter].findLocator("Lct_C_");
+    nn::util::Float3 pos =
+        lct != nullptr ? lct->m_WorldPos : *reinterpret_cast<const nn::util::Float3*>(&nn::util::Vector3f::ConstantZero);
+    CursorFingerSet(wp, pos.x, pos.y);
+    wp->artChapter = chapter;
     return 0;
 }
 
@@ -676,46 +874,161 @@ void winArtSeenSet(WinWork* wp) {
 // in the viewer, B goes back to the chapters and X closes the log's page (-2).
 // 0x7100aaeb90
 s32 winArtListMain(WinWork* wp) {
-    WinGalleryList& list = wp->artLists[wp->artChapter];
     if (wp->trigger & WIN_KEY_B) {
         winArtSeenSet(wp);
         PlayMenuSe("SE_SYS_Menu_ArtGallery_Out");
         PlayMenuSe("SE_SYS_Menu_ArtGallery_Out_Board");
         wp->galleryState = 0;
-        ui::g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        Explain* explain = ui::g_Manager->m_Explain;
+        explain->m_InRequested = true;
+        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        explain->m_Ending = true;
+        explain->m_Shown = true;
         g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Art_Out", 1, false, false, false);
         return 0;
     }
     if (wp->trigger & WIN_KEY_X) {
         winArtSeenSet(wp);
-        g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        if (!g_WinModel.m_Fade.m_Parts.empty()) {
+            g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+        }
         g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
         PlayMenuSe("SE_SYS_Menu_Record_Window_Out");
         return -2;
     }
     if (wp->trigger & WIN_KEY_A) {
+        g_WinWork.flags |= 0x8000;
         wp->galleryState = 3;
         wp->artZoomed = false;
-        g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Artview_In", 1, false, false, false);
+        static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
+        wp->logPos = s_Zero;
+        g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Artview_In", 2, false, false, false);
         g_WinModel.m_LogGallery.playPartAnim("Lct_Artview", "Unit_Artview_In", 0, false, false, false);
-        wp->artView = wld::fld::data::GetGalleryArt(wp->artChapter, list.cursor);
+        wp->artView = wld::fld::data::GetGalleryArt(wp->artChapter, wp->artLists[wp->artChapter].cursor);
         if (wp->artView != nullptr) {
             BindModel* view = g_WinModel.m_LogGallery.getPartModel("Lct_Artview");
             ui::g_Manager->bindTexture(view->m_Obj->getG3dModel(), "Cmn_Dummy_AM", wp->artView->texture,
                                        GetArtTextures());
-            // TODO: the picture's size from its texture (Manager::findTexture) and the zoom's
-            // start (logPos, WinWork 0x16b8) from the "Lct_Artview" locator.
+            const nn::gfx::TextureInfo* texture = static_cast<const nn::gfx::TextureInfo*>(
+                ui::g_Manager->findTexture(GetArtTextures(), wp->artView->texture));
+            f32 width = static_cast<f32>(texture->GetWidth());
+            f32 height = static_cast<f32>(texture->GetHeight());
+            f32 fit = texture->GetWidth() <= 1920 ? 1.0f : 1920.0f / width;
+            if (texture->GetHeight() > 1080) {
+                fit = std::min(fit, 1080.0f / height);
+            }
+            gfx::lct::Locator* lct = g_WinModel.m_LogGallery.findLocator("Lct_Artview");
+            lct->m_Scale->setX(fit * width);
+            lct->m_Scale->setY(fit * height);
         }
-        g_WinModel.m_SystemKey.playAnim("Info_System_Key_TypeL", 0, false, false, false);
-        g_WinModel.m_SystemKey.playAnim("Info_System_Key_In", 1, false, false, false);
+        if (gfx::lct::Locator* viewLct = g_WinModel.m_LogGallery.findLocator("Lct_Artview")) {
+            viewLct->m_Translate->set(wp->logPos);
+        }
+        if (g_WinModel.m_SystemKey.m_Model == nullptr || g_WinModel.m_SystemKey.m_Model->m_Obj->isHidden()) {
+            ShowLayer(g_WinModel.m_SystemKey);
+            if (g_WinModel.m_SystemKey.m_Model != nullptr) {
+                g_WinModel.m_SystemKey.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 131.0f, 0.0f};
+            }
+        }
+        g_WinModel.m_SystemKey.playAnim("Info_System_Key_TypeL", 1, false, false, false);
+        g_WinModel.m_SystemKey.playAnim("Info_System_Key_In", 0, false, false, false);
         PlayMenuSe("SE_SYS_Menu_ArtGallery_Art_In");
         winArtSeenSet(wp);
         return 0;
     }
-    // TODO: the stick's moves of list.cursor (a row of four, within galleryCount; each move
-    // marks the picture left as seen with winArtSeenSet, plays "SE_SYS_Menu_Cursor_S" and moves
-    // "Unit_ArtGallery_Select"), the list's scroll (winArtGalleryScroll) and the cursor finger on
-    // the unit's "Lct_C_" locator between "Lct_ArtTmb_1" and "Lct_ArtTmb_3".
+    WinGalleryList& list = wp->artLists[wp->artChapter];
+    s32 count = wp->galleryCount;
+    s32 cursor = list.cursor;
+    s32 next = cursor;
+    if (wp->stickRepeat & 0x10000) {
+        if (wp->repeat & 0x10000) {
+            winArtSeenSet(wp);
+        }
+        if (cursor <= 3) {
+            s32 last = ((count - 1 < 0 ? count + 2 : count - 1) & ~3) + cursor;
+            next = last < count ? last : count - 1;
+        } else {
+            next = cursor - 4;
+        }
+        if (!(wp->repeat & 0x10000) && next > cursor) {
+            next = cursor;
+        }
+    } else if (wp->stickRepeat & 0x20000) {
+        if (wp->repeat & 0x20000) {
+            winArtSeenSet(wp);
+        }
+        next = cursor + 4;
+        if (next >= count) {
+            s32 lastRow = (count - 1 < 0 ? count + 2 : count - 1) & ~3;
+            if (cursor >= lastRow) {
+                next %= lastRow + 4;
+            } else {
+                next = count - 1;
+            }
+        }
+        if (!(wp->repeat & 0x20000) && next < cursor) {
+            next = cursor;
+        }
+    } else if (wp->stickRepeat & 0x40000) {
+        if (wp->repeat & 0x40000) {
+            winArtSeenSet(wp);
+        }
+        s32 rowBase = cursor & ~3;
+        next = rowBase | ((cursor - 1) & 3);
+        if (next >= count) {
+            next = count - 1;
+        }
+        if (!(wp->repeat & 0x40000) && next > cursor) {
+            next = cursor;
+        }
+    } else if (wp->stickRepeat & 0x80000) {
+        if (wp->repeat & 0x80000) {
+            winArtSeenSet(wp);
+        }
+        s32 rowBase = (cursor / 4) * 4;
+        next = rowBase + (cursor + 1 < count ? (cursor + 1) % 4 : 0);
+        if (!(wp->repeat & 0x80000) && next < cursor) {
+            next = cursor;
+        }
+    }
+    if (next != cursor) {
+        PlayMenuSe("SE_SYS_Menu_Cursor_S");
+        list.cursor = next;
+        s32 unit = std::abs(list.top - list.row) < 2 ? next - list.top * 4 + 4 : -1;
+        if (static_cast<u32>(list.selected) < WIN_ART_UNIT_COUNT) {
+            g_WinModel.m_ArtUnits[list.selected].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+        }
+        if (static_cast<u32>(unit) < WIN_ART_UNIT_COUNT) {
+            g_WinModel.m_ArtUnits[unit].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
+        }
+        list.selected = unit;
+        while (list.cursor < list.row * 4) {
+            list.row--;
+        }
+        while (list.cursor > (list.row * 4 | 3)) {
+            list.row++;
+        }
+    }
+    s32 curUnit = list.cursor - list.row * 4 + 4;
+    Layer& shown = g_WinModel.m_ArtUnits[curUnit];
+    if (shown.m_Model != nullptr && !shown.m_Model->m_Obj->isHidden()) {
+        f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.x : 0.0f;
+        gfx::lct::Locator* first = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_1");
+        gfx::lct::Locator* third = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_3");
+        f32 firstY = first != nullptr ? first->m_WorldPos.y : 0.0f;
+        f32 rowHeight = (third != nullptr ? third->m_WorldPos.y : 0.0f) - firstY;
+        f32 y = firstY + (rowHeight * static_cast<f32>(curUnit / 4) - rowHeight);
+        if (wp->cursorX != x || wp->cursorY != y) {
+            if (!std::isnan(x) && !std::isnan(y)) {
+                if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+                    x = std::fmax(std::fmin(x, 1920.0f), -1920.0f);
+                    y = std::fmax(std::fmin(y, 1080.0f), -1080.0f);
+                }
+                wp->cursorX = x;
+                wp->cursorY = y;
+            }
+        }
+    }
     return 0;
 }
 

@@ -246,7 +246,9 @@ static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
     bool end = true;
     if (lights != nullptr) {
         gfx::LightAnim& anim = lights->m_Anims[light_index];
-        end = !anim.m_IsPlaying || anim.m_IsEnd;
+        bool playing = anim.m_IsPlaying;
+        bool isEnd = anim.m_IsEnd;
+        end = !playing || isEnd;
     }
     as::Context* context = as::Context::current();
     if (end) {

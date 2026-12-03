@@ -15,6 +15,8 @@ namespace player {
 
 // The script type player::Handle: wld/fld/handles.h. Its constructors:
 inline PlayerHandle::PlayerHandle(Player* player) : Handle<Player>(player) {}
+inline PlayerHandle::PlayerHandle(Player* player, typename util::Handle<Player>::DeferredTag tag)
+    : Handle<Player>(player, tag) {}
 inline PlayerHandle::PlayerHandle(const PlayerHandle& h) : Handle<Player>(h.get()) {}
 inline PlayerHandle::PlayerHandle(const chr::ChrHandle& h) : Handle<Player>(chr::DynamicCast<Player>(h.get())) {}
 

@@ -66,7 +66,8 @@ public:
     char m_Name[NAME_SIZE];
     // The collision kinds of the mesh (tested against the queries' exclude and include masks).
     u64 m_Attribute;  // 0x48
-    u8 pad_50[0x54 - 0x50];
+    // The part flags of the mesh; hit_obj copies the word into each face's part word.
+    u32 m_Flags;  // 0x50
     u32 m_VertexCount;
     u32 m_VertexMax;
     Vertex* m_Vertices;

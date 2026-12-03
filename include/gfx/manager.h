@@ -193,7 +193,7 @@ public:
         f32 m_LightScale;      // 0x40
         f32 m_LightReference;  // 0x44
         u8 pad_48[0x50 - 0x48];
-        f32 m_SunIntensity;  // 0x50: GridLightProbe::m_HasNoSunColor is set when it is 0
+        f32 m_YOffsetFlagValue;  // 0x50: 1.0 in every file but tik_05 (0.0); below FLT_EPSILON sets GridLightProbe::m_UsesGiVolumeYOffset
         u8 pad_54[0x60 - 0x54];
         // The probes (Probe, m_ProbeCount of them) follow.
     };
@@ -252,7 +252,7 @@ public:
     std::vector<fs::File*> m_LevelFiles[LEVEL_COUNT];    // 0x80
     std::vector<std::string> m_LevelNames[LEVEL_COUNT];  // 0xb0
     std::string m_LevelIds[LEVEL_COUNT];                 // 0xe0
-    bool m_HasNoSunColor;                                // 0x110: the header's +0x50 is 0
+    bool m_UsesGiVolumeYOffset;                            // 0x110: header +0x50 < FLT_EPSILON; the use_gi_volumes_yoffset shader option (only tik_05)
     // A sub probe set of the map (0x50 bytes).
     struct SubProbe {
         std::string m_Name;      // 0x00
@@ -331,30 +331,60 @@ public:
     // Looks the data up in `blocks`' archive (0x7100925e74).
     explicit GobjFile(fs::ResFile::BlockTable* blocks);
 
-    // One shape a group draws batched (0x20 bytes; the rest is not mapped).
+    // One instance record of a group's shape, version 2 (0x40 bytes). Later versions use Point.
+    struct PointV2 {
+        f32 m_Matrix[3][3];  // 0x00: the three rows of the rotation and scale
+        f32 m_Position[3];   // 0x24
+        // 0x30: unsigned numbers the batch keeps as floats in the instance's user data: the
+        // variant (GrassDrawObj::calc: the albedo texture-array layer), the sway phase, the size
+        // in percent, and a running id.
+        u32 m_User[4];
+    };
+    // One instance record of a group's shape, the layout of every version but 2 (0x50 bytes).
+    struct Point {
+        f32 m_Matrix[3][3];  // 0x00
+        f32 m_Position[3];   // 0x24
+        u32 m_User[4];       // 0x30: as in PointV2
+        // 0x40: the instance's sway vector, taken only when m_SwayFlag is 1 (else the batch uses
+        // (0, 1, 0, 0)).
+        f32 m_Sway[3];
+        f32 m_SwayFlag;  // 0x4c
+    };
+    // One run of instances of one shape (0x20 bytes; the rest is not mapped).
     struct GroupShape {
         u8 pad_0[0x8];
         u32 m_ShapeIndex;  // 0x08: of the model
-        u8 pad_c[0x20 - 0xc];
+        u8 pad_c[0x14 - 0xc];
+        u32 m_PointCount;     // 0x14
+        const void* m_Points;  // 0x18: PointV2 records in version 2, else Point
     };
     // One group of the data (0x18 bytes).
     struct Group {
-        u8 pad_0[0x8];
+        u32 m_Id;  // 0x00: the data_GobjRes group number (1.. in usu_00)
+        u8 pad_4[0x8 - 0x4];
+        // createBatchObj adds every shape of the group, so a group can hold several runs.
         const GroupShape* m_Shapes;  // 0x08
         u32 m_ShapeCount;            // 0x10
         u8 pad_14[0x18 - 0x14];
     };
-    // The header m_Data points at.
+    // The header m_Data points at ("wld::fld::data::data"); each count comes before its pointer.
     struct Header {
-        u32 m_Version;  // 0x00: 2 for the newer instance layout
-        u8 pad_4[0x30 - 0x4];
-        u32 m_GroupCount;      // 0x30
+        u32 m_Version;  // 0x00: 2 for the 0x40-byte instance record, any other for 0x50
+        u32 m_PointCount;  // 0x04
+        const void* m_Points;  // 0x08
+        u32 m_DisposCount;     // 0x10
+        u8 pad_14[0x18 - 0x14];
+        const void* m_Dispos;  // 0x18
+        u32 m_EmitterCount;    // 0x20
+        u8 pad_24[0x28 - 0x24];
+        const void* m_Emitters;  // 0x28
+        u32 m_GroupCount;        // 0x30
         u8 pad_34[0x38 - 0x34];
         const Group* m_Groups;  // 0x38
     };
     const Header* getHeader() const { return reinterpret_cast<const Header*>(m_Data); }
 
-    // Its header: the version (2 for the newer instance layout) and, at 0x30, the group count.
+    // Its header.
     const s32* m_Data;  // 0x00
 };
 
@@ -374,7 +404,11 @@ public:
     // An instance state set when a slot plays the crush.
     static const s32 INSTANCE_STATE_CRUSHED = 1;
 
-    u8 pad_0[0x650];
+    virtual ~GobjGroup();
+    virtual void vfunc2();
+    virtual void finalize();
+
+    u8 pad_8[0x650 - 8];
     Shape* m_Shape;  // 0x650
     u8 pad_658[0x958 - 0x658];
     // The animations of each slot ("C1_H_Hit_C2" crushes, "C2_H_Return_C1" grows back).
@@ -442,9 +476,7 @@ public:
     explicit GobjManager(Manager* manager) : m_Manager(manager) {}
 
     Manager* m_Manager;  // 0x00: whose renderer holds the "Grass" object (GobjInfluencerComponent::calc)
-    Group m_Groups[15];  // 0x08
-    u8 pad_350[0x370 - 0x350];
-    std::vector<void*> m_Unknown370;  // 0x370: only set up (provisional name)
+    Group m_Groups[16];  // 0x08
     std::vector<ModelEntry> m_Models;  // 0x388
     s32 m_DrawPass = 0;  // 0x3a0: set by the grass draws (0 drawGrass, 1 drawShadowCaster)
     s32 pad_3a4 = 0;     // 0x3a4: cleared by the grass draws
@@ -483,9 +515,11 @@ public:
     std::shared_ptr<Shader> m_FitShaders[0x1000];      // 0x10400
     std::shared_ptr<Shader> m_ShadowShaders[8];        // 0x20400
 
-    // Creates the batched model of group `group` of the gobj data `data` for `model`
-    // (0x7100926410; DefaultObj's constructor; provisional name).
-    models::BatchObj* createBatchObj(models::DefaultObj* model, const void* data, s32 group);
+    // Creates the batched model of group `group` of the gobj data `data` (a GobjFile::Header) for
+    // `model`, adds an instance for every point of the group's shapes, and enters it in m_Models.
+    // Returns that new entry; its m_Model is the batch (0x7100926410; DefaultObj's constructor;
+    // provisional name).
+    ModelEntry* createBatchObj(models::DefaultObj* model, const void* data, s32 group);
     // Creates the grass programs of every option set (0x71009275c0; wld::fld::Manager::enterMap).
     void enterMap();
     // Drops the grass programs (0x7100927a54; wld::fld::Manager::exitMap).
@@ -771,12 +805,14 @@ public:
     f32 m_PeraCharaDirection;           // 0x284
     f32 m_PeraCharaShadingType;         // 0x288
     s32 m_PeraCharaLightingRatio;       // 0x28c
-    u8 pad_290[0x298 - 0x290];
+    f32 m_SunSpecularScale;             // 0x290
+    f32 m_SunDiffuseScale;              // 0x294
     // The w of the environments' metal specular ambient and diffuse IBL constants (EnvObj::apply,
     // Env2dObj::apply; provisional names).
     f32 m_SpecAmbientMetalAlpha;        // 0x298
     f32 m_DiffIblAlpha;                 // 0x29c
-    u8 pad_2a0[0x2a8 - 0x2a0];
+    f32 m_PeraCharaMinAmbient;          // 0x2a0
+    f32 m_PeraCharaMaxAmbient;          // 0x2a4
     f32 m_PeraCharaProbeShadowIntensity;  // 0x2a8
     // Renderer::calc copies it to the "softness" of the characters' extra materials. Not read from chara.data.
     f32 m_PeraCharaSoftness;              // 0x2ac
@@ -978,7 +1014,7 @@ static_assert(offsetof(Renderer, m_SilhouetteDrawPass) == 0x27bc, "Renderer layo
 static_assert(sizeof(Renderer) == 0x27c0, "Renderer size");
 static_assert(offsetof(Renderer, m_LightGroups) == 0x48, "Renderer layout");
 static_assert(offsetof(GridLightProbe::Header, m_LightReference) == 0x44, "GridLightProbe::Header layout");
-static_assert(offsetof(GridLightProbe::Header, m_SunIntensity) == 0x50, "GridLightProbe::Header layout");
+static_assert(offsetof(GridLightProbe::Header, m_YOffsetFlagValue) == 0x50, "GridLightProbe::Header layout");
 static_assert(offsetof(Renderer, m_GlobalLight) == 0x60, "Renderer layout");
 static_assert(offsetof(Renderer, m_SpecularGroupIntensity) == 0x210, "Renderer layout");
 static_assert(offsetof(Renderer, m_ManualSunEnable) == 0x248, "Renderer layout");
@@ -1166,9 +1202,9 @@ public:
     // `setup` adjusts the texture before it is created and `copy` copies it (wld::GfxObj's
     // capture buffers) (0x710030bc00).
     ColorBuffer* createColorBuffer(const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
-                                   std::function<void(ColorBuffer*, s32, s32)> resize,
-                                   std::function<void(TextureInitArg&)> setup,
-                                   std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)> copy);
+                                   const std::function<void(ColorBuffer*, s32, s32)>& resize,
+                                   const std::function<void(TextureInitArg&)>& setup,
+                                   const std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>& copy);
     // The shared colour buffer called `name` ("pre_hud", "full_r11g11b10", ...) (0x710030f408).
     ColorBuffer* findColorBuffer(const char* name);
     // The shared depth buffer called `name` ("full_d24s8", ...), or null (0x710030f6b0).

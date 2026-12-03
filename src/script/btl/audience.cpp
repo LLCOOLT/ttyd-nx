@@ -964,10 +964,7 @@ static inline void SetSeatedPose(AudienceMember* member) {
             member->m_Anime = AUDIENCE_POSE_WAIT_BACK;
         }
         member->m_Timer = 0.0f;
-        member->m_AnimeWork[0] = 0.0f;
-        member->m_AnimeWork[1] = 0.0f;
-        member->m_AnimeWork[2] = 0.0f;
-        member->m_AnimeWork[3] = 0.0f;
+        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
     }
 }
 
@@ -1125,8 +1122,8 @@ static void EntryAndWait(s32 no, s32 kind) {
         as::Context::current()->wait();
         return;
     }
+    g_BattleWork->m_Audience->m_Members[no].m_Position = math::Vec3(0.0f, -200.0f, 0.0f);
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    member->m_Position = math::Vec3(0.0f, -200.0f, 0.0f);
     wld::base::Model* model = GetMemberModel(member);
     if (model == nullptr) {
         as::Context::current()->wait();
@@ -1140,10 +1137,7 @@ static void EntryAndWait(s32 no, s32 kind) {
             member->m_Anime = AUDIENCE_POSE_WAIT_BACK;
         }
         member->m_Timer = 0.0f;
-        member->m_AnimeWork[0] = 0.0f;
-        member->m_AnimeWork[1] = 0.0f;
-        member->m_AnimeWork[2] = 0.0f;
-        member->m_AnimeWork[3] = 0.0f;
+        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
     }
     as::Context::current()->done();
 }
@@ -1189,10 +1183,7 @@ static void SetAnimPose(s32 no, s32 pose, bool force) {
             member->m_Anime = pose;
         }
         member->m_Timer = 0.0f;
-        member->m_AnimeWork[0] = 0.0f;
-        member->m_AnimeWork[1] = 0.0f;
-        member->m_AnimeWork[2] = 0.0f;
-        member->m_AnimeWork[3] = 0.0f;
+        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
     }
     as::Context::current()->done();
 }
@@ -1210,10 +1201,7 @@ static void SetAnimPose(s32 no, const as::string& name) {
             member->m_Anime = -1;
         }
         member->m_Timer = 0.0f;
-        member->m_AnimeWork[0] = 0.0f;
-        member->m_AnimeWork[1] = 0.0f;
-        member->m_AnimeWork[2] = 0.0f;
-        member->m_AnimeWork[3] = 0.0f;
+        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
     }
     as::Context::current()->done();
 }
@@ -1656,9 +1644,10 @@ static inline s32 CountAcrobatAudience(AudienceWork* audience) {
 // A stylish move of the weapon `weapon` by the script's unit succeeded: the AP report takes the
 // weapon's stylish values, the waiting audience cheers, and the stylish mark is shown by the
 // unit, offset by (x, y, z).
-static inline void DeclareAcrobat(const char* weapon, f32 x, f32 y, f32 z) {
-    data::WEAPON* data = data::GetWeapon(weapon);
-    unit::BTLUNIT* unit = g_BattleWork->getUnit(as::Context::running()->m_BattleUnitId);
+static inline __attribute__((always_inline)) void DeclareAcrobat(const as::string& weapon, f32 x, f32 y, f32 z) {
+    as::Context* ctx = as::Context::running();
+    data::WEAPON* data = data::GetWeapon(weapon.c_str());
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(ctx->m_BattleUnitId);
     if (unit == nullptr) {
         return;
     }
@@ -1673,29 +1662,25 @@ static inline void DeclareAcrobat(const char* weapon, f32 x, f32 y, f32 z) {
     }
     audience->m_ActReactionNum = audience->m_ActReactionNum < 5 ? audience->m_ActReactionNum + 1 : 5;
     audience->m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD;
-    f32 markX = x + pos.get_x() + static_cast<f32>(unit->m_Width / 2);
-    f32 markY = y + pos.get_y() + static_cast<f32>(unit->m_Height);
-    f32 markZ = z + pos.get_z();
-    if (markX > 150.0f) {
-        markX = 150.0f;
+    pos.set_x(x + pos.get_x() + static_cast<f32>(unit->m_Width / 2));
+    pos.set_y(y + pos.get_y() + static_cast<f32>(unit->m_Height));
+    pos.set_z(z + pos.get_z());
+    if (pos.get_x() > 150.0f) {
+        pos.set_x(150.0f);
     }
     wld::btl::ui::UIAC* uiAC = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>();
-    // TODO: 0x71007ff454 (not named yet) shows the stylish mark of kind 9 on uiAC at (markX,
-    // markY, markZ).
-    (void)uiAC;
-    (void)markY;
-    (void)markZ;
+    uiAC->showSuccess(9, pos.get_x(), pos.get_y(), pos.get_z());
 }
 
 // 0x7100766490
 static void DeclareAcrobatSuccess(const as::string& weapon) {
-    DeclareAcrobat(weapon.c_str(), 0.0f, 0.0f, 0.0f);
-    as::Context::current()->done();
+    DeclareAcrobat(weapon, 0.0f, 0.0f, 0.0f);
+    as::Context::running()->done();
 }
 
 // 0x7100766770
 static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, f32 z) {
-    DeclareAcrobat(weapon.c_str(), x, y, z);
+    DeclareAcrobat(weapon, x, y, z);
     as::Context::current()->done();
 }
 
@@ -1920,13 +1905,17 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         member->m_MoveStartPosition = member->m_Position;
         f32 dx = ex - member->m_Position.get_x();
         f32 distance = StartMemberMove(member, ex, ey, ez);
-        member->m_MoveDirection = dx >= 0.0f ? 1 : -1;
+        if (dx >= 0.0f) {
+            member->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            member->m_MoveDirection = -1;
+        }
         f32 frame = member->m_MoveFrame;
         f32 speed;
         f32 moved;
         if (frame == 0.0f) {
             speed = member->m_MoveSpeed;
-            frame = static_cast<f32>(static_cast<s32>(distance / speed));
+            frame = distance / speed;
             member->m_MoveFrame = frame;
             moved = speed * frame;
         } else {
@@ -2027,16 +2016,14 @@ static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         } else if (dx < 0.0f) {
             member->m_MoveDirection = -1;
         }
-        if (member->m_MoveFrame == 0.0f) {
+        if (member->m_MoveFrame != 0.0f) {
+            member->m_MoveSpeed = distance / member->m_MoveFrame;
+        } else {
             f32 speed = member->m_MoveSpeed;
             f32 frame = distance / speed;
-            if (frame == 0.0f) {
-                frame = 1.0f;
-            }
+            frame = frame != 0.0f ? frame : 1.0f;
             member->m_MoveFrame = frame;
             member->m_MoveSpeed = speed + (distance - speed * frame) / frame;
-        } else {
-            member->m_MoveSpeed = distance / member->m_MoveFrame;
         }
     }
     f32 step = FrameStep();
@@ -2057,12 +2044,12 @@ static void MovePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         } while (frame > 0.0f && step > 0.0f);
     }
     member->m_Position = member->m_MovePosition;
-    if (frame > 0.0f) {
-        as::Context::current()->wait();
+    if (frame <= 0.0f) {
+        member->m_Position = member->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    member->m_Position = member->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::current()->wait();
 }
 
 // The battle's system unit (UNITKIND_NPC_SYSTEM), which the audience's attacks come from.
@@ -2180,25 +2167,7 @@ static void MovePakkunToTarget(s32 no) {
     s32 dstNo = member->m_PakkunDstNo;
     audience->removeMember(dstNo);
     AudienceMember* dst = &audience->m_Members[dstNo];
-    dst->m_Position = member->m_Position;
-    dst->m_Scale = member->m_Scale;
-    dst->m_Stretch = member->m_Stretch;
-    dst->m_Skew = member->m_Skew;
-    dst->m_Move = member->m_Move;
-    dst->m_SubMove = member->m_SubMove;
-    dst->m_Front = member->m_Front;
-    dst->m_Rotate = member->m_Rotate;
-    dst->m_RotateOffset = member->m_RotateOffset;
-    dst->m_HomePosition = member->m_HomePosition;
-    dst->m_DispPosition = member->m_DispPosition;
-    dst->m_OffsetPosition = member->m_OffsetPosition;
-    dst->m_SubOffsetPosition = member->m_SubOffsetPosition;
-    dst->m_Gravity = member->m_Gravity;
-    dst->m_Dir = member->m_Dir;
-    dst->m_Target = member->m_Target;
-    // TODO: (0x71007713b0-0x71007717b0) the words 0x150-0x1c8 (the sleep and shell turns, the work
-    // counts, the scripted move) and the head of the member (0x8-0x60: the seq, the counts and
-    // params, the status, kind, item and animations) are copied the same way.
+    *dst = *member;
     new (member) AudienceMember();
     as::Context::current()->done();
 }
@@ -2215,25 +2184,24 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
         f32 dx = ex - member->m_Position.get_x();
         f32 distance = StartMemberMove(member, ex, ey, ez);
         member->m_MoveDistance = distance;
-        member->m_MoveDirection = dx >= 0.0f ? 1 : -1;
-        f32 frame = member->m_MoveFrame;
-        if (frame == 0.0f) {
-            f32 speed = member->m_MoveSpeed;
-            if (speed == 0.0f) {
-                speed = 1.0f;
+        if (dx >= 0.0f) {
+            member->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            member->m_MoveDirection = -1;
+        }
+        if (member->m_MoveFrame == 0.0f) {
+            if (member->m_MoveSpeed == 0.0f) {
                 member->m_MoveSpeed = 1.0f;
             }
-            frame = distance / speed;
-            member->m_MoveFrame = frame;
-            if (frame == 0.0f) {
-                frame = 1.0f;
+            member->m_MoveFrame = distance / member->m_MoveSpeed;
+            if (member->m_MoveFrame == 0.0f) {
                 member->m_MoveFrame = 1.0f;
             }
         } else {
-            member->m_MoveSpeed = distance / frame;
+            member->m_MoveSpeed = distance / member->m_MoveFrame;
         }
         member->m_JumpSpeed = 0.0f;
-        member->m_FallAccel = ((ey - startY) / frame) / (frame * -0.5f);
+        member->m_FallAccel = ((ey - startY) / member->m_MoveFrame) / (member->m_MoveFrame * -0.5f);
     }
     f32 step = FrameStep();
     f32 frame = member->m_MoveFrame;

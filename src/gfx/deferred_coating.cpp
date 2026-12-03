@@ -2,7 +2,8 @@
 //
 // Lambda numbers: draw's filters and sort functions are $_0-$_5 in main's numbering of what is
 // left ($_0-$_3 are the first two passes'), four lambdas left no code ($_4-$_7), and the
-// constructor's are $_8-$_11, so the constructor comes after draw here. Draft: the third pass is not finished.
+// constructor's are $_8-$_11, so the constructor comes after draw here. The third pass (foremostCoating, whose filter
+// $_4 stays U on how the shape is taken from the owner) is written.
 
 #include "gfx/deferred_coating.h"
 
@@ -16,6 +17,7 @@
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "gfx/scene_obj.h"
+#include "gfx/shape.h"
 #include "gfx/util/state.h"
 #include "sys/time/manager.h"
 
@@ -51,11 +53,11 @@ void DeferredCoating::calc() {
     // The f32 at +0x68 of the time manager: the rate of the timer under the root (to check
     // against the Timer layout).
     f32 time = m_Time + sys::time::g_TimeManager->m_Timers[1].m_Rate * 0.0166667f;
-    Constants* constants = m_Constants.map<Constants>();
     if (time >= 60.0f) {
         time -= 60.0f;
     }
     m_Time = time;
+    Constants* constants = m_Constants.map<Constants>();
     if (constants == nullptr) {
         return;
     }
@@ -65,13 +67,12 @@ void DeferredCoating::calc() {
     constants->m_UsesSpecular = m_UsesSpecular ? 1.0f : 0.0f;
     constants->m_SpecularPower = m_SpecularPower;
     constants->m_Intensity = m_Intensity;
-    constants->m_Color[0] = m_Color._v[0];
-    constants->m_Color[1] = m_Color._v[1];
+    f32 saturation = static_cast<f32>(m_Saturation) * 0.01f;
+    std::memcpy(constants->m_Color, &m_Color, 8);
     constants->m_Color[2] = m_Color._v[2];
-    constants->m_Saturation = m_Saturation * 0.01f;
+    constants->m_Saturation = saturation;
     constants->m_UsesFresnel = m_UsesFresnel ? 1.0f : 0.0f;
-    constants->m_Fresnel[0] = m_Fresnel[0];
-    constants->m_Fresnel[1] = m_Fresnel[1];
+    std::memcpy(constants->m_Fresnel, m_Fresnel, sizeof(m_Fresnel));
     constants->m_FresnelBias = m_FresnelBias;
     m_Constants.unmap();
 }
@@ -95,8 +96,9 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
         }
         m_Manager->setScreenViewport(buffer);
         m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        nn::gfx::CommandBuffer& cmd = buffer.current();
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
         buffer.current().SetBlendState(&m_Opaque);
         buffer.current().SetDepthStencilState(&m_DepthEqual);
         m_Constants.getGpuAddress(&address);
@@ -143,8 +145,9 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
         }
         m_Manager->setScreenViewport(buffer);
         m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        nn::gfx::CommandBuffer& cmd = buffer.current();
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
         buffer.current().SetBlendState(&m_Opaque);
         buffer.current().SetDepthStencilState(&m_DepthEqual);
         m_Constants.getGpuAddress(&address);
@@ -162,27 +165,34 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
     }
 
     // The third pass: clears m_Depth, draws into it with m_DepthLessEqual.
-    // TODO: the filter, the rest of the states and the draws after 0x71003ac7e0 are not written.
-    count = elements->pickup([](const element::Element* e) { return false; },
-                             [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
+    foremostCoating(buffer);
+}
+
+void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
+    element::Manager* elements = m_Scene->m_ElementManager.get();
+    s32 count = elements->pickup(
+        [](const element::Element* e) {
+            const Shape* owner = e->m_Owner.get<Shape>();
+            return owner != nullptr && (e->m_CollectType & 0x101) != 0 && (owner->m_SpecialMask & 0x2000) != 0;
+        },
+        [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0) {
+        const nn::gfx::ColorTargetView* target = m_Manager->m_FrameBuffer->m_Colors[0]->m_Targets.get();
         nn::gfx::DepthStencilView* depth = m_Depth->m_Targets.get();
-        const nn::gfx::ColorTargetView* target;
-        {
-            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-            target = frame->m_ColorTargets[0];
-        }
         buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
         buffer.current().SetRenderTargets(1, &target, depth);
         m_Manager->setScreenViewport(buffer);
+        nn::gfx::GpuAddress address;
         m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        nn::gfx::CommandBuffer& cmd = buffer.current();
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
         buffer.current().SetBlendState(&m_Opaque);
         buffer.current().SetDepthStencilState(&m_DepthLessEqual);
         m_Constants.getGpuAddress(&address);
         buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
         m_Manager->m_Renderer->clearDrawCache();
+        elements->drawPicked(buffer, 5, 0xc);
     }
 }
 

@@ -4,10 +4,14 @@
 
 #include "wld/system.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <random>
 
+#include "fade/fade.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/models/default_obj.h"
 #include "math/angle.h"
 #include "math/interp.h"
 #include "math/random.h"
@@ -19,9 +23,18 @@
 #include "scene/manager.h"
 #include "scene/scene.h"
 #include "script/game.h"
+#include "snd/data/data.h"
+#include "snd/fade.h"
+#include "snd/snd.h"
+#include "sys/system.h"
+#include "ui/hud/items.h"
+#include "ui/manager.h"
 #include "wld/angle.h"
+#include "wld/fld/manager.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+
+extern snd::Handle g_CountDownSe;
 
 // The allocator the map scripts' natives take their work from (0x710254cb90) and the second
 // node heap after it (0x710254cbd8). The static initialiser (0x71003ffd80) constructs both.
@@ -65,8 +78,8 @@ void CountDownMain() {
     case 1:
         // Running: once it has ended, its ticking sound stops.
         if ((work.flags & pouch::COUNTDOWN_ENDED) != 0) {
-            // TODO: stops the count's sound (0x7100ecbc58) with a fade of 0 (0x71000260e0) and
-            // forgets its handle.
+            snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
+            g_CountDownSe = snd::Handle();
         }
         break;
     case 2:
@@ -76,32 +89,91 @@ void CountDownMain() {
             work.state = 3;
             work.result = 0;
             work.flags &= ~pouch::COUNTDOWN_RUNNING;
-            // TODO: stops the count's sound (0x7100ecbc58) with a fade of 0.
+            snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
         }
         break;
     }
     // The clock: counts the field time since the last frame unless stopped or paused.
+    bool active = true;
     if ((work.flags & (pouch::COUNTDOWN_STOPPED | 4)) == 0) {
         s64 step = pouch::g_PouchData->fieldTime - work.startTime;
-        // TODO: the step is not counted while the pause bits 0x18 of the game's key trigger
-        // (0x710252081c & ~0x7102520818) are set.
-        work.elapsed += step;
+        active = step != 0;
+        if ((sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_ITEMGET | sys::SYSTEM_FLAG_MENU)) == 0) {
+            work.elapsed += step;
+        }
     }
+    bool bright = fade::g_Manager->getFade(0) != nullptr ? fade::g_Manager->isBright(0) : false;
+    bool shown = (work.flags & pouch::COUNTDOWN_PAUSED) == 0;
     work.startTime = pouch::g_PouchData->fieldTime;
     s32 elapsedMsec = static_cast<s32>(nn::os::ConvertToTimeSpan(nn::os::Tick(work.elapsed)).GetMilliSeconds());
     if (work.msec <= static_cast<u32>(elapsedMsec)) {
         work.flags |= pouch::COUNTDOWN_ENDED;
     }
-    s32 remain = static_cast<s32>(work.msec) - elapsedMsec;
+    s32 remain = static_cast<s32>(work.msec) + static_cast<s32>(-nn::os::ConvertToTimeSpan(nn::os::Tick(work.elapsed)).GetMilliSeconds());
     if ((work.flags & pouch::COUNTDOWN_ENDED) != 0) {
         remain = 0;
     }
-    // TODO: hands the seconds and centiseconds to the HUD's timer (0x71009a272c on the object at
-    // +0x98 of 0x7100f0c3d8), shown unless paused, hidden or the game's event runs; then, in the
-    // "mri" area only, plays "SE_EVT_mri_Count_A/B/C/D_1/_2" and "SE_EVT_mri_CountDown" each new
-    // second while the HUD's "Info_Timer_In" animation is done, with the volume intplGetValue(0,
-    // 0.35, 1 - angle, scale, 1) under the "SND_FADE_CINEMA" fade.
-    (void)remain;
+    s32 sec = remain / 1000;
+    s32 msec = remain % 1000;
+    if (ui::g_Manager != nullptr && ui::g_Manager->m_Timer != nullptr) {
+        ui::g_Manager->m_Timer->setTime(sec, static_cast<s16>(msec) / 10,
+                                        shown && !bright && active && (work.flags & 4) == 0);
+    }
+    if ((work.flags & 5) != 1) {
+        return;
+    }
+    if (pouch::g_PouchData->courseName != "mri") {
+        return;
+    }
+    f32 volume = intplGetValue(0, 0.35f, 1.0f - work.angle, work.scale, 1.0f);
+    const snd::data::DefineData* defineData = snd::data::GetDefineData("SND_FADE_CINEMA");
+    static s32 s_PrevSec = 0;
+    static s32 s_PrevMsec = 0;
+    bool half = s_PrevMsec > 500 && msec < 501;
+    if (s_PrevSec != sec || half) {
+        ui::hud::Timer* timer = ui::g_Manager->m_Timer;
+        if (!timer->m_Layer.m_Parts.empty()) {
+            gfx::ModelAnim* anim = timer->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            if (std::strcmp(anim != nullptr ? anim->m_Name : "", "Info_Timer_In") == 0) {
+                if (anim == nullptr || anim->isEnd()) {
+                    if (sec >= 60) {
+                        if (half) {
+                            snd::se::Play("", "SE_EVT_mri_Count_A_2", snd::Fade(0.0f), 0.0f, volume);
+                        } else {
+                            snd::se::Play("", "SE_EVT_mri_Count_A_1", snd::Fade(0.0f), 0.0f, volume);
+                        }
+                    } else if (sec >= 30) {
+                        if (half) {
+                            snd::se::Play("", "SE_EVT_mri_Count_B_2", snd::Fade(0.0f), 0.0f, volume);
+                        } else {
+                            snd::se::Play("", "SE_EVT_mri_Count_B_1", snd::Fade(0.0f), 0.0f, volume);
+                        }
+                    } else if (sec >= 10) {
+                        if (half) {
+                            snd::se::Play("", "SE_EVT_mri_Count_C_2", snd::Fade(0.0f), 0.0f, volume);
+                        } else {
+                            snd::se::Play("", "SE_EVT_mri_Count_C_1", snd::Fade(0.0f), 0.0f, volume);
+                        }
+                    } else if (sec >= 0) {
+                        if (half) {
+                            snd::se::Play("", "SE_EVT_mri_Count_D_2", snd::Fade(0.0f), 0.0f, volume);
+                        } else {
+                            snd::se::Play("", "SE_EVT_mri_Count_D_1", snd::Fade(0.0f), 0.0f, volume);
+                            snd::se::Play("", "SE_EVT_mri_CountDown", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    s_PrevSec = sec;
+    s_PrevMsec = msec;
+    work.angle =
+        std::fmin(work.angle + (pouch::g_PouchData->fieldTimeStep * 1000.0f / 60.0f * 0.001f) / 100.0f, 0.3f);
+    if (pouch::g_PouchData->mapName == "mri_01" && wld::fld::g_Manager->m_CinemaIsOut) {
+        f32 step = pouch::g_PouchData->fieldTimeStep * 1000.0f / 60.0f;
+        work.scale = std::fmax(work.scale + (-1.0f / defineData->value.f) * step, 0.0f);
+    }
 }
 
 }  // namespace wld
@@ -111,46 +183,42 @@ f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) 
     if (duration == 0 || (!loop && time >= duration)) {
         return end;
     }
-    if (static_cast<u32>(type) > 14) {
-        return 0.0f;
-    }
     f32 t = static_cast<f32>(time);
     f32 total = static_cast<f32>(duration);
-    f32 range = end - start;
     switch (type) {
     case 0:
-        return start + range * t / total;
+        return start + (end - start) * t / total;
     case 1:
-        return start + range * (t * t) / (total * total);
+        return start + (end - start) * (t * t) / (total * total);
     case 2:
-        return start + range * t * t * t / (total * total * total);
+        return start + (end - start) * t * t * t / (total * total * total);
     case 3:
-        return start + range * t * t * t * t / (total * total * total * total);
+        return start + (end - start) * t * t * t * t / (total * total * total * total);
     case 4: {
         f32 left = total - t;
-        return start + range - range * left * left / (total * total);
+        return start + (end - start) - (end - start) * left * left / (total * total);
     }
     case 5: {
         f32 left = total - t;
-        return start + range - range * left * left * left / (total * total * total);
+        return start + (end - start) - (end - start) * left * left * left / (total * total * total);
     }
     case 6: {
         f32 left = total - t;
-        return start + range - range * left * left * left * left / (total * total * total * total);
+        return start + (end - start) - (end - start) * left * left * left * left / (total * total * total * total);
     }
     case 7: {
         f32 wave = nn::util::CosEst(t / total * 3.141592f * 4.0f);
         f32 left = total - t;
-        return end - left * left * range * wave / (total * total);
+        return end - left * left * (end - start) * wave / (total * total);
     }
     case 8: {
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 15.0f / 100.0f));
         f32 left = total - t;
-        return end - left * left * range * wave / (total * total);
+        return end - left * left * (end - start) * wave / (total * total);
     }
     case 9: {
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 15.0f / 100.0f));
-        return end - range * wave * t * t / (total * total);
+        return end - (end - start) * wave * t * t / (total * total);
     }
     case 10: {
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 40.0f / 100.0f));
@@ -159,25 +227,28 @@ f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) 
         if (bounce < 0.0f) {
             bounce = -bounce;
         }
-        return end - range * bounce;
+        return end - (end - start) * bounce;
     }
     case 11: {
         f32 c = nn::util::CosEst(t * 3.141592f / total);
-        return start + range * (1.0f - c) * 0.5f;
+        return start + (end - start) * (1.0f - c) * 0.5f;
     }
     case 12: {
-        // TODO: a second half-wave on top of type 11 (0.5 * pi); the exact blend is not traced.
-        f32 c = nn::util::CosEst(t * 3.141592f / total);
-        return start + range * (1.0f - c) * 0.5f;
+        f32 range = end - start;
+        f32 c1 = (1.0f - nn::util::CosEst(t * 3.141592f / total)) * 0.5f;
+        f32 c2 = (1.0f - nn::util::CosEst(c1 * 3.141592f)) * 0.5f;
+        return start + range * c2;
     }
     case 13: {
         f32 s = nn::util::SinEst(t * 1.570796f / total);
-        return start + range * s;
+        return start + (end - start) * s;
     }
-    default: {
+    case 14: {
         f32 c = nn::util::CosEst(t * 1.570796f / total);
-        return start + range * (1.0f - c);
+        return start + (end - start) * (1.0f - c);
     }
+    default:
+        return 0.0f;
     }
 }
 
@@ -218,19 +289,75 @@ s32 Irand(s32 max) {
     return dist(math::g_RandomEngine);
 }
 
+static u32 ConvertPadButtons(u32 pad) {
+    u32 out = pad & 0x3000;
+    if ((pad & 0x1) != 0) {
+        out |= 0x100;
+    }
+    if ((pad & 0x2) != 0) {
+        out |= 0x200;
+    }
+    if ((pad & 0x4) != 0) {
+        out |= 0x400;
+    }
+    if ((pad & 0x8) != 0) {
+        out |= 0x800;
+    }
+    out |= (pad >> 13) & 0x10;
+    out |= (pad >> 13) & 0x20;
+    out |= (pad >> 9) & 0x40;
+    out |= (pad >> 9) & 0x80;
+    out |= (pad << 4) & 0x4000;
+    out |= (pad << 4) & 0x8000;
+    if ((pad & 0x2c0) != 0) {
+        out |= 0x1;
+    }
+    return out;
+}
+
 // 0x71003ff880
 void MakeKey() {
-    // TODO: the hid manager (0x7100f0c3e0) and the pouch's key state (0x4a7c-0x4b20) are not
-    // mapped. What the function does:
-    // - the stick directions (hid buttons >> 3 & 0xff0000): trigger = held & ~previous; the
-    //   repeat starts after 12 frames and repeats every 3 (0x4acc held, 0x4adc trigger,
-    //   0x4aec repeat, 0x4afc counter);
-    // - the buttons, converted to the GameCube layout (A B X Y to 0x100-0x800, the
-    //   triggers to 0x10-0x80, + and - to 0x4000/0x8000, the d-pad bits 0x2c0 to 1), the same
-    //   way (0x4a7c held, 0x4a8c trigger, 0x4a9c repeat, 0x4aac counter), and the second
-    //   pad's buttons converted alike (0x4abc);
-    // - the four stick axes times 127 as bytes (0x4b0c-0x4b18) and two trigger bits as
-    //   0 / -1 (0x4b1c, 0x4b20).
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    hid::Manager* hid = hid::g_Manager;
+
+    u32 prevStick = pouch->stickHold[0];
+    u32 stick = (hid->m_PadHold >> 3) & 0xff0000;
+    u32 stickTrig = stick & ~prevStick;
+    pouch->stickTriggers[0] = stickTrig;
+    pouch->stickRepeat[0] = stickTrig;
+    if (stick != 0 && stick == prevStick) {
+        if (--pouch->stickRepeatWait[0] == 0) {
+            pouch->stickRepeat[0] = stick;
+            pouch->stickRepeatWait[0] = 3;
+        }
+    } else {
+        pouch->stickRepeatWait[0] = 12;
+    }
+    pouch->stickHold[0] = stick;
+
+    u32 btn = ConvertPadButtons(hid->m_PadHold);
+    u32 prevBtn = pouch->buttonHold[0];
+    u32 btnTrig = btn & ~prevBtn;
+    pouch->buttonTriggers[0] = btnTrig;
+    pouch->buttonRepeat[0] = btnTrig;
+    if (btn != 0 && btn == prevBtn) {
+        if (--pouch->buttonRepeatWait[0] == 0) {
+            pouch->buttonRepeat[0] = btn;
+            pouch->buttonRepeatWait[0] = 3;
+        }
+    } else {
+        pouch->buttonRepeatWait[0] = 12;
+    }
+    pouch->buttonHold[0] = btn;
+
+    pouch->buttonUp[0] = ConvertPadButtons(hid->m_PadRelease);
+
+    pouch->stickX[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 0) * 127.0f));
+    pouch->stickY[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 1) * 127.0f));
+    pouch->substickX[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 2) * 127.0f));
+    pouch->substickY[0] = static_cast<s8>(static_cast<s32>(vgetq_lane_f32(hid->m_Sticks, 3) * 127.0f));
+    pouch->triggerLeft[0] = (hid->m_PadHold & (1 << 10)) ? 0xff : 0;
+    pouch->triggerRight[0] = (hid->m_PadHold & (1 << 11)) ? 0xff : 0;
 }
 
 // 0x71003ffa90
@@ -281,7 +408,8 @@ s32 GetSeq() {
 // 0x71003ffc40
 f32 GetCamDir() {
     const gfx::cam::View* view = g_Wld->m_GfxObj->getCamera3d()->m_View;
-    return math::AngleABf(view->m_Eye.GetX(), view->m_Eye.GetZ(), view->m_At.GetX(), view->m_At.GetZ());
+    const nn::util::Vector3f eye = view->m_Eye;
+    return math::CalcDir(view->m_At.GetX() - eye.GetX(), view->m_At.GetZ() - eye.GetZ());
 }
 
 }  // namespace wld

@@ -55,6 +55,7 @@ public:
     GmapHandle() {}
     // Defined in wld/fld/gmap/gmap.h, where Gmap is complete:
     inline explicit GmapHandle(Gmap* gmap);
+    inline GmapHandle(Gmap* gmap, typename util::Handle<Gmap>::DeferredTag tag);
     inline GmapHandle(const GmapHandle& h);
     inline explicit GmapHandle(const chr::ChrHandle& h);
     virtual ~GmapHandle();
@@ -73,6 +74,7 @@ public:
     MobjHandle() {}
     // Defined in wld/fld/mobj/mobj.h, where Mobj is complete:
     inline explicit MobjHandle(Mobj* mobj);
+    inline MobjHandle(Mobj* mobj, typename util::Handle<Mobj>::DeferredTag tag);
     inline MobjHandle(const MobjHandle& h);
     inline explicit MobjHandle(const chr::ChrHandle& h);
     virtual ~MobjHandle();
@@ -91,6 +93,7 @@ public:
     ItemHandle() {}
     // Defined in wld/fld/item/item.h, where Item is complete:
     inline explicit ItemHandle(Item* item);
+    inline ItemHandle(Item* item, typename util::Handle<Item>::DeferredTag tag);
     inline ItemHandle(const ItemHandle& h);
     inline explicit ItemHandle(const chr::ChrHandle& h);
     virtual ~ItemHandle();
@@ -109,6 +112,7 @@ public:
     PlayerHandle() {}
     // Defined in wld/fld/player/handle.h, where Player is complete:
     inline explicit PlayerHandle(Player* player);
+    inline PlayerHandle(Player* player, typename util::Handle<Player>::DeferredTag tag);
     inline PlayerHandle(const PlayerHandle& h);
     inline explicit PlayerHandle(const chr::ChrHandle& h);
     virtual ~PlayerHandle();
@@ -127,6 +131,7 @@ public:
     NpcHandle() {}
     // Defined in wld/fld/npc/npc.h, where Npc is complete:
     inline explicit NpcHandle(Npc* npc);
+    inline NpcHandle(Npc* npc, typename util::Handle<Npc>::DeferredTag tag);
     inline NpcHandle(const NpcHandle& h);
     inline explicit NpcHandle(const chr::ChrHandle& h);
     virtual ~NpcHandle();
@@ -145,6 +150,7 @@ public:
     PartyHandle() {}
     // Defined in wld/fld/party/party.h, where Party is complete:
     inline explicit PartyHandle(Party* party);
+    inline PartyHandle(Party* party, typename util::Handle<Party>::DeferredTag tag);
     inline PartyHandle(const PartyHandle& h);
     inline explicit PartyHandle(const chr::ChrHandle& h);
     virtual ~PartyHandle();

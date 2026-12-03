@@ -46,7 +46,7 @@ void Bound::update(Item* item) {
             math::Vec3 pos = item->m_Position;
             f32 speedY = bound.speedY;
             do {
-                f32 step = std::min(frames, 1.0f);
+                f32 step = std::fminf(frames, 1.0f);
                 if (speedY >= 0.0f) {
                     speedY -= bound.gravity * step * 0.07f;
                 } else {
@@ -56,7 +56,7 @@ void Bound::update(Item* item) {
                 f32 y = pos.get_y() + step * speedY;
                 item->m_Position = pos;
                 item->m_Position.set_y(y);
-                if (speedY >= 0.0f || y > 0.0f) {
+                if (speedY >= 0.0f || !(y <= 0.0f)) {
                     speed = bound.speed;
                 } else {
                     // It hits the floor: it bounces back up with part of its speed.
@@ -99,8 +99,8 @@ void Bound::update(Item* item) {
         }
 
         // It has settled (or run out of time): it is got.
-        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch", item->m_Position,
-                      math::Vec3::Zero());
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
+                      math::Vec3(item->m_Position), math::Vec3(0.0f, 0.0f, 0.0f));
         if (item->m_GetOnLand) {
             const char* id = static_cast<const fld::item::ItemData*>(item->m_Data)->id;
             if (std::strcmp(id, "ITEM_USE_COIN") == 0) {

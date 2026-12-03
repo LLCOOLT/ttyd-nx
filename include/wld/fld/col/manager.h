@@ -71,8 +71,14 @@ public:
         BoundingShape* m_Shape;    // 0x48
     };
 
+    Manager() : m_Initialized(false) {}
     virtual ~Manager();  // 0x71003dae3c
 
+    void initialize() {
+        if (!m_Initialized) {
+            m_Initialized = true;
+        }
+    }
     // Drops every shape and the map's collision, once initialized (0x71003db030).
     void finalize();
     // Drops every shape (0x71003db170).

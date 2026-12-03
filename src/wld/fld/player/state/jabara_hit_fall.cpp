@@ -6,6 +6,7 @@
 #include "gfx/anim/anim_set.h"
 #include "script/game.h"
 #include "wld/base/model.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 
@@ -75,7 +76,7 @@ void JabaraGrab::update(Player* player) {
             stickDir = x >= 0.0f ? 90.0f : 270.0f;
         }
     }
-    f32 camera = WrapAngle(player->m_ModelLoads.m_Model->getCameraAngle() + 180.0f);
+    f32 camera = WrapAngle(player->m_ModelLoads.m_Model->getCamAngle() + 180.0f);
     stickDir = WrapAngle(stickDir);
     f32 view = WrapAngle(camera);
     if (std::fabs(view - stickDir) >= 180.0f) {

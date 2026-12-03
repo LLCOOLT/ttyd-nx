@@ -25,6 +25,7 @@ public:
 
     // A plane: its emission by frame (-1 past the animation), its texture and its constants.
     struct Plane {
+        Plane() : m_UniformIndex(-1) {}
         f32 m_Emission[FRAME_COUNT];          // 0x000
         nn::gfx::DescriptorSlot m_Texture;    // 0x400
         s32 m_UniformIndex;                   // 0x408: of m_Uniforms
@@ -45,7 +46,7 @@ public:
     // Writes the emission table and the frame of every plane while "C1" plays (0x71009f23a0).
     void calc() override;
     // Binds the plane's texture and constants for variant 0 (0x71009f2a14).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     // Plays "C1" and samples the planes' emission over its frames (0x71009f2b34; name invented,
     // called by DefaultObj::_createComponents).

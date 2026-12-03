@@ -97,12 +97,12 @@ inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::E
             continue;
         }
         s32 type = posData.m_Type;
-        fnd::Vec3 pos2(posData.m_X2, posData.m_Y2, posData.m_Z2);
         fnd::Vec3 pos1(posData.m_X1, posData.m_Y1, posData.m_Z1);
+        fnd::Vec3 pos2(posData.m_X2, posData.m_Y2, posData.m_Z2);
         EnvBGM::Pos* pos = envBGM->m_PosAlloc.Create();
         pos->m_Type = type;
-        pos->m_Pos2 = pos2;
         pos->m_Pos1 = pos1;
+        pos->m_Pos2 = pos2;
         element->m_Positions.emplace_back(pos);
     }
 }

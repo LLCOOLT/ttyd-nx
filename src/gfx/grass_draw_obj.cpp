@@ -252,7 +252,7 @@ void GrassDrawObj::calc() {
     }
 
     // What each instance hands the grass shader (the instance's material rows): which bone
-    // matrices to take, how its model rotates, its size and tint.
+    // matrices to take, how its model rotates and bends, its albedo layer and tint.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
         GobjGroup* data = gobj->m_Groups[entry.m_GroupIndex].m_Data;
         if (data == nullptr) {
@@ -263,8 +263,9 @@ void GrassDrawObj::calc() {
         s32 count = static_cast<s32>(batch->m_Instances.size());
         for (s32 i = 0; i < count; i++) {
             models::BatchObj::Instance& instance = batch->m_Instances[i];
-            // m_UserData: x the variant of the group's shape, y the sway phase, z a size offset
-            // in percent.
+            // m_UserData: x the variant (the albedo texture-array layer; option bit 2
+            // "albedo_pattern" means a pattern array is bound), y the sway phase, z a
+            // bend-strength offset in percent (it lowers m_BendStrength; the size is not touched).
             f32 variant = nn::util::VectorGetX(instance.m_UserData);
             s32 phase = static_cast<s32>(nn::util::VectorGetY(instance.m_UserData));
             f32 percent = nn::util::VectorGetZ(instance.m_UserData);
@@ -282,19 +283,11 @@ void GrassDrawObj::calc() {
             } else {
                 height = data->m_Shape->m_Radius * 2.0f;
             }
-            instance.m_Material[0] = static_cast<f32>(group->m_RotationFlags[1]);
-            instance.m_Material[1] = static_cast<f32>(bank);
-            instance.m_Material[2] = static_cast<f32>(group->m_RotationFlags[0]);
-            instance.m_Material[3] = std::max(0.0f, group->m_RotationScale + percent * -0.01f);
-            instance.m_Material[4] = variant;
-            instance.m_Material[5] = (group->m_Behavior & 4) != 0 ? 1.0f : 0.0f;
-            instance.m_Material[6] = height;
             // The alpha of the shape the instance's run is of (1 without a source model).
             f32 alpha = 1.0f;
             if (batch->m_Source != nullptr) {
                 alpha = batch->m_Source->getAlpha();
             }
-            instance.m_Material[7] = alpha;
             // The group's per-variant colour (zero without any) and detail layer (0 without).
             nn::util::Vector4fType tint;
             tint._v = nn::util::neon::VectorZero();
@@ -302,10 +295,18 @@ void GrassDrawObj::calc() {
                 tint = group->m_List68[static_cast<s32>(variant)];
             }
             s32 detail = group->m_DetailLayers.empty() ? 0 : group->m_DetailLayers[static_cast<s32>(variant)];
-            instance.m_Material[8] = nn::util::VectorGetX(tint);
-            instance.m_Material[9] = nn::util::VectorGetY(tint);
-            instance.m_Material[10] = nn::util::VectorGetZ(tint);
-            instance.m_Material[11] = static_cast<f32>(detail);
+            batch->m_Instances[i].m_Material[0] = static_cast<f32>(group->m_RotationFlags[1]);
+            batch->m_Instances[i].m_Material[1] = static_cast<f32>(bank);
+            batch->m_Instances[i].m_Material[2] = static_cast<f32>(group->m_RotationFlags[0]);
+            batch->m_Instances[i].m_Material[3] = std::max(0.0f, group->m_BendStrength + percent * -0.01f);
+            batch->m_Instances[i].m_Material[4] = variant;  // the albedo array layer
+            batch->m_Instances[i].m_Material[5] = (group->m_Behavior & 4) != 0 ? 1.0f : 0.0f;
+            batch->m_Instances[i].m_Material[6] = height;
+            batch->m_Instances[i].m_Material[7] = alpha;
+            batch->m_Instances[i].m_Material[8] = nn::util::VectorGetX(tint);
+            batch->m_Instances[i].m_Material[9] = nn::util::VectorGetY(tint);
+            batch->m_Instances[i].m_Material[10] = nn::util::VectorGetZ(tint);
+            batch->m_Instances[i].m_Material[11] = static_cast<f32>(detail);
         }
     }
 
@@ -321,10 +322,12 @@ void GrassDrawObj::calc() {
     // The influence pass's constants: the fill value, twice.
     {
         f32* fill = m_SceneBuffer.map<f32>();
-        f32 value = gobj->m_InfluenceMode == 1 ? gobj->m_InfluenceFill[1] : gobj->m_InfluenceFill[0];
-        fill[0] = value;
-        fill[1] = value;
-        m_SceneBuffer.unmap();
+        if (fill != nullptr) {
+            f32 value = gobj->m_InfluenceMode == 1 ? gobj->m_InfluenceFill[1] : gobj->m_InfluenceFill[0];
+            fill[0] = value;
+            fill[1] = value;
+            m_SceneBuffer.unmap();
+        }
     }
     // One constant buffer per influencer: each takes its other buffer for this frame (draw
     // writes the influencer into it).
@@ -335,14 +338,16 @@ void GrassDrawObj::calc() {
     // (the origin negated, one over its 128 units, half a texel back), the second row, and how
     // far from an influencer's height the grass still bends.
     GrassConstants* grass = m_GrassBuffer.map<GrassConstants>();
-    grass->m_MapOrigin[0] = -m_MapOrigin[0];
-    grass->m_MapOrigin[1] = -m_MapOrigin[1];
-    grass->m_MapScale = 1.0f / 128.0f;
-    grass->m_MapBias = -1.0f / 512.0f;
-    grass->m_Params[0] = m_GrassParams[0];
-    grass->m_Params[1] = m_GrassParams[1];
-    grass->m_Reach = gobj->m_InfluenceReach;
-    m_GrassBuffer.unmap();
+    if (grass != nullptr) {
+        grass->m_MapOrigin[0] = -m_MapOrigin[0];
+        grass->m_MapOrigin[1] = -m_MapOrigin[1];
+        grass->m_MapScale = 1.0f / 128.0f;
+        grass->m_MapBias = -1.0f / 512.0f;
+        grass->m_Params[0] = m_GrassParams[0];
+        grass->m_Params[1] = m_GrassParams[1];
+        grass->m_Reach = gobj->m_InfluenceReach;
+        m_GrassBuffer.unmap();
+    }
 }
 
 // 0x710037948c

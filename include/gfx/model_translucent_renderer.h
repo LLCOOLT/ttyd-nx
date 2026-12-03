@@ -32,6 +32,13 @@ class SceneObj;
 class ModelTranslucentCtrl {
 public:
     ModelTranslucentCtrl();                       // 0x7100a891b8
+    __attribute__((always_inline)) ~ModelTranslucentCtrl() {
+        if (m_Memory != nullptr) {
+            m_Finalizer.finalize();
+            m_Memory->destroy();
+            m_Memory = nullptr;
+        }
+    }
     void initialize(models::DefaultObj* model);  // 0x7100a89304
     // Adds a function that may change the opacity (0x7100a89598).
     void addAlphaModifier(const std::function<void(f32*)>& modifier);
@@ -107,7 +114,7 @@ public:
     // 0x7100a89d08).
     void calc() override;
     // Binds the opacity buffer for the shader variants 0xb and 0xc (slot 3, 0x7100a8a3cc).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Whether the model is drawn translucent this frame (0x7100a89c58).
     bool isTranslucent() const;
     // Binds the screen rectangle buffer to slot 0xb of the vertex and pixel stages (0x7100a8a4f0).

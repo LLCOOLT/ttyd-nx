@@ -10,9 +10,6 @@
 
 namespace mri {
 
-// Where a puni that has left the map is kept.
-static const math::Vec3 s_ExitedPos(0.0f, -1000.0f, 0.0f);
-
 // 0x7100850f10
 void puniModeExit(Puni* puni) {
     switch (puni->m_SubMode) {
@@ -77,8 +74,8 @@ void puniModeExit(Puni* puni) {
             puni->m_Mode = PUNI_MODE_FREE;
             puni->m_Flags &= ~PUNI_FLAG_Option;
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
-            puni->m_Pos = s_ExitedPos;
-            puni->m_PrevPos = s_ExitedPos;
+            puni->m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            puni->m_PrevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         break;
     }

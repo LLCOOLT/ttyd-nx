@@ -401,7 +401,12 @@ struct CollisionParam {
     s32 m_NearFacesDropped;  // 0x1f4
     u32 m_NearFacesFound;    // 0x1f8
     u32 m_NearFacesTested;   // 0x1fc
-    u8 pad_200[0x23c - 0x200];
+    s32 m_StuckKind15Timer;  // 0x200
+    s32 m_StuckWaterTimer;   // 0x204
+    s32 m_WallKind15Timer;   // 0x208
+    s32 m_WallWaterTimer;    // 0x20c
+    s32 m_StuckInWallsTimer; // 0x210
+    u8 pad_214[0x23c - 0x214];
     // Debug copies of the collision object's walls pass: a pass was blocked, and the frames
     // left of its extra exclusion (wld::chr::ResolveStep, ResolveWalls).
     bool m_WallsBlocked;  // 0x23c
@@ -417,8 +422,9 @@ struct CollisionParam {
     // part of the push along the face's normal across, for lists that ask for it.
     bool m_EllipseTest;      // 0x28c
     bool m_EllipseRound;     // 0x28d
-    bool m_EllipseFlatPush;  // 0x28e
-    u8 pad_28f[0x2a0 - 0x28f];
+    bool m_EllipseFlatPush;      // 0x28e
+    bool m_DisablePlayerMapHit;  // 0x28f
+    u8 pad_290[0x2a0 - 0x290];
     // The hit and the push of SortFaceHits' last ellipse push (debug copies).
     nn::util::Vector3fType m_SortHitPos;  // 0x2a0
     nn::util::Vector3fType m_SortPush;    // 0x2b0
@@ -620,7 +626,7 @@ struct FaceHitListDeleter {
 // What the segment test of CollisionWorld::checkSegmentScene finds (0x50 bytes; copied to
 // CollisionResult + 0x20).
 struct SegmentHit {
-    u64 m_Attribute = 0;   // 0x00
+    u64 m_Attribute;       // 0x00
     u32 m_Word08;          // 0x08
     u32 m_Face;            // 0x0c: in the scene's mesh
     s16 m_Mesh = -2;       // 0x10: the model's mesh, -1 for the scene's mesh, below -1 for none

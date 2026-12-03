@@ -11,6 +11,7 @@
 #include "gfx/models/default_obj.h"
 #include "math/interp.h"
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_MathEst.h"
 #include "sys/time/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/pr_base.h"
@@ -130,23 +131,25 @@ void PrBase::entry(Chr* chr) {
 
 // 0x71008e095c
 void PrBase::calc(Chr* chr) {
-    gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getObj();
+    gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
     s64 delta = nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).m_NanoSeconds / 1000;
     m_Time += static_cast<f32>(delta) / 16666.666f;
+    f32 deg = m_Speed * m_Time;
     f32 power = intplGetValue(m_Curve, 1.0f, 0.0f, m_Time, m_Duration);
     m_Ended = m_Time > 10.0f;
-    f32 angle = m_Speed * m_Time * (static_cast<f32>(M_PI) / 180.0f);
-    f32 wave = m_UseCos ? std::cos(angle) : std::sin(angle);
+    f32 angle = nn::util::DegreeToRadian(deg);
+    f32 wave1 = m_UseCos ? nn::util::CosEst(angle) : nn::util::SinEst(angle);
+    f32 wave2 = m_UseCos ? nn::util::CosEst(angle) : nn::util::SinEst(angle);
     if (std::fabs(power) < 0.01f) {
         power = 0.0f;
     }
-    f32 turnX = power * m_PowerX * wave;
-    f32 turnZ = power * m_PowerZ * wave;
+    f32 turnX = power * (m_PowerX * wave1);
+    f32 turnZ = power * (m_PowerZ * wave2);
     for (Bone& bone : m_Bones) {
         if (bone.model != model || bone.targetLocator != nullptr) {
             continue;
         }
-        u8 axis = m_OnlyX ? 2 : bone.axis;
+        s8 axis = m_OnlyX ? 2 : static_cast<s8>(bone.axis);
         gfx::SrtOrderVec3* rotate = bone.locator->m_Rotate;
         if (axis == 2) {
             rotate->setX(0.0f);
@@ -167,8 +170,15 @@ void PrBase::calc(Chr* chr) {
         if (bone.model == model && bone.targetLocator != nullptr) {
             bone.locator->update();
             bone.targetLocator->update();
-            // TODO: the bone follows its target: the target's matrix now against baseMtx gives
-            // the turn applied over ownMtx (vector table lookups in the draft; about 1.5 KB).
+            math::Mtx43 invBase = bone.baseMtx;
+            invBase.Inverse();
+            math::Mtx43 invRel = bone.ownMtx * invBase;
+            invRel.Inverse();
+            const math::Mtx43& targetMtx = reinterpret_cast<const math::Mtx43*>(
+                bone.targetLocator->m_Skeleton->GetWorldMtxArray())[bone.targetLocator->m_BoneIndex];
+            math::Mtx43 relTarget = targetMtx * invBase;
+            math::Mtx43 finalMtx = invRel * relTarget;
+            bone.locator->setWorldMatrix(finalMtx);
         }
     }
 }

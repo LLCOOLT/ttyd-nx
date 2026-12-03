@@ -4,19 +4,32 @@
 
 #include <cstring>
 
+#include "font/manager.h"
 #include "gfx/camera.h"
 #include "gfx/lct/locator.h"
+#include "gfx/models/pera_chara.h"
+#include "gfx/virtual_render_component.h"
 #include "fs/gfx_file.h"
 #include "fs/manager.h"
-#include "gfx/shapes/text_pane.h"
+#include "fs/memory.h"
 #include "gfx/shapes/text_pane.h"
 #include "gfx/srt.h"
+#include "msg/lms.h"
+#include "msg/manager.h"
 #include "msg/pm2.h"
 #include "msg/text_writer.h"
+#include "nn/settings/settings_Language.h"
+#include "pouch/pouch.h"
 #include "snd/manager.h"
 #include "snd/sound_signal.h"
+#include "ui/sound_signal_target.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+#include "wld/res/res.h"
+
+namespace sys {
+extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
+}  // namespace sys
 
 namespace ui {
 
@@ -233,11 +246,13 @@ const nn::util::Vector3f& Layer::getLocatorPos(const char* part, const char* lct
 
 // 0x71002ecf90
 const char* Layer::getPartAnimName(const char* part, s32 channel) {
+    const char* name = "";
     if (BindModel* model = findPartModel(part)) {
-        gfx::ModelAnim* anim = GetAnim(model, channel);
-        return anim != nullptr ? anim->m_Name : "";
+        if (gfx::ModelAnim* anim = GetAnim(model, channel)) {
+            name = anim->m_Name;
+        }
     }
-    return "";
+    return name;
 }
 
 void Layer::setAnimFrame(s32 channel, f32 frame) {
@@ -247,6 +262,16 @@ void Layer::setAnimFrame(s32 channel, f32 frame) {
     gfx::ModelAnim* anim = GetAnim(m_Model, channel);
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         anim->setFrame(frame);
+    }
+}
+
+void Layer::setAnimSpeed(s32 channel, f32 speed) {
+    if (m_Parts.empty()) {
+        return;
+    }
+    gfx::ModelAnim* anim = GetAnim(m_Model, channel);
+    if (anim != nullptr) {
+        anim->m_Speed = speed;
     }
 }
 
@@ -322,8 +347,8 @@ namespace {
 
 // The text locator called `node` of `model`; it must exist (the setText family does not test).
 inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
-    gfx::models::DefaultObj* obj = model->m_Obj;
     UI* ui = root->m_UIs;
+    gfx::models::DefaultObj* obj = model->m_Obj;
     if (obj == nullptr) {
         while (strcmp(ui->m_Name, node) != 0) {
             ui = ui->m_Next;
@@ -339,7 +364,7 @@ inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
 inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.operator->()->m_Writer; }
 
 // The size of the buffer a message is expanded into.
-const s32 TEXT_SIZE = 0x200;
+const s32 TEXT_SIZE = 0x100;
 
 // Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
 inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length) {
@@ -349,10 +374,12 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 }
 
 // Expands `msgLabel` with `values` and prints it on the text locator `node` of `model`.
-inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
+// FAKE: always_inline (docs/FAKES.md): main inlines SetExpandedText and SetExpandedTextAt into
+// every setText/setPartText overload.
+__attribute__((always_inline)) inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                             const msg::pm2::InsertValues& values) {
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
     msg::TextWriter* writer = GetWriter(GetTextUI(model, root, node));
     writer->resetCursor();
     writer->StartPrint();
@@ -361,10 +388,10 @@ inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node,
 }
 
 // The same, printed from (x, y).
-inline void SetExpandedTextAt(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
+__attribute__((always_inline)) inline void SetExpandedTextAt(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                               const msg::pm2::InsertValues& values, f32 x, f32 y) {
     char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE, msgLabel);
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
     msg::TextWriter* writer = GetWriter(GetTextUI(model, root, node));
     writer->StartPrint();
     writer->setOrigin(x, y);
@@ -381,12 +408,7 @@ inline BindModel* GetPartOrModel(Layer* layer, const char* part) {
 
 // 0x71002eac9c
 UI* Layer::findUI(const char* part, const char* name) {
-    BindModel* model;
-    if (part == nullptr) {
-        model = m_Model;
-    } else {
-        model = findPartModel(part);
-    }
+    BindModel* model = part == nullptr ? m_Model : findPartModel(part);
     return findUI(model, name);
 }
 
@@ -622,14 +644,17 @@ namespace {
 // The record of layout `name` in "wld::fld::data::s_uiModelData" (the field data's ELF), or
 // null.
 inline const UIModelData* FindUIModelData(const char* name) {
-    // TODO: the field data is wld::res::ResHandle::getAs<ResElf>() on the handle at
-    // *(GOT 0x7100f0bf10) + 0x1e8, its fs::Elf at +0x128 (+0x3d8 of that is the symbol table).
-    const UIModelData* data = nullptr;
+    wld::res::ResElf* resElf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    if (resElf->m_File == nullptr) {
+        return nullptr;
+    }
+    const UIModelData* data =
+        static_cast<const UIModelData*>(resElf->m_File->getSymbol("wld::fld::data::s_uiModelData"));
     if (data == nullptr) {
         return nullptr;
     }
     for (; data->m_Name != nullptr; data++) {
-        if (strcmp(data->m_Name, name) == 0) {
+        if (std::strcmp(data->m_Name, name) == 0) {
             return data;
         }
     }
@@ -677,30 +702,88 @@ void Layer::load() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool Layer::isLoaded() {
-    // TODO (1512 bytes): the same walk as load() over the layout's record, opening the part
-    // files of parts that name further layouts, until every file of m_Files is ready.
-    for (fs::File* file : m_Files) {
-        if (file == nullptr || !file->isFlag(fs::File::FLAG_READY)) {
+    if (m_Files.empty()) {
+        return false;
+    }
+    if (m_State == 0) {
+        if (!m_Files[0]->isFlag(fs::File::FLAG_READY)) {
             return false;
         }
+        const UIModelData* data = FindUIModelData(m_Name);
+        for (s32 i = 0; i < data->m_PartCount; i++) {
+            const UIModelData::Part& part = data->m_Parts[i];
+            if (part.m_Locator != nullptr && part.m_Model != nullptr) {
+                if (const UIModelData* sub = FindUIModelData(part.m_Model)) {
+                    std::string path = std::string("contents:/") + sub->m_Dir + "/" + sub->m_File + ".bfres";
+                    m_Files.push_back(fs::g_Manager->open<fs::ResFile>(path.c_str(), &fs::g_Memory));
+                }
+            }
+        }
+        if (m_Files.size() == 1) {
+            m_State = 2;
+            return true;
+        }
+        m_State++;
+        return false;
+    }
+    if (m_State == 1) {
+        for (fs::File* file : m_Files) {
+            if (!file->isFlag(fs::File::FLAG_READY)) {
+                return false;
+            }
+        }
+        m_State++;
+        return true;
     }
     return true;
 }
 
 // 0x71002e9fec
 void SetupTextUI(UI* ui, const UIModelData::Part* part) {
-    // TODO (528 bytes): picks the pane's font ("FontMario" or "FontMarioOutline", by the part's
-    // name after "Txt_"), its colour (msg::Manager::getTextColor, LMS_GetColorByLabel) and
-    // prints the part's label (msg::TextWriter::printLabel) between StartPrint and EndPrint.
-    if (ui == nullptr) {
+    if (std::strncmp(part->m_Locator, "Txt_", 4) != 0 || ui == nullptr) {
         return;
     }
     msg::TextWriter* writer = GetWriter(ui);
-    writer->StartPrint();
-    writer->resetCursor();
-    if (part->m_FontName != nullptr) {
-        writer->printLabel(part->m_FontName);
+    u32 fontId = 2;
+    if (part->m_Font != nullptr &&
+        (std::strcmp(part->m_Font, "FontMario") == 0 || std::strcmp(part->m_Font, "FontMarioOutline") == 0)) {
+        fontId = 4;
     }
+    writer->SetFont(font::g_Manager->getFont(fontId));
+    writer->SetDrawFlag(part->m_DrawFlag);
+    writer->m_BaseScaleX = part->m_Scale;
+    writer->m_BaseScaleY = -part->m_Scale;
+    f32 fontSize = writer->GetFontSize();
+    writer->SetScale(fontSize * (writer->m_WidthRatio * part->m_Scale), fontSize * -part->m_Scale);
+    writer->setOrigin(part->m_X, part->m_Y);
+    f32 baseline = -80.0f;
+    switch (sys::g_Language) {
+    case 0:
+    case 6:
+    case 7:
+    case 11:
+    case 15:
+    case 16:
+        baseline = -70.0f;
+        break;
+    default:
+        break;
+    }
+    f32 lineHeight = writer->GetFont() != nullptr ? writer->GetFont()->GetLineFeed() * writer->GetScaleY() : 0.0f;
+    writer->SetLineSpace(baseline - lineHeight);
+    writer->GetDispStringBuffer()->m_Visible = !part->m_Hide;
+    writer->m_Pane->m_NarrowStyle = part->m_NarrowStyle;
+    if (part->m_FontName == nullptr) {
+        return;
+    }
+    writer->StartPrint();
+    writer->SetTextColor(msg::g_Manager->getTextColor(part->m_FontName));
+    if (part->m_Color != nullptr) {
+        LMS_Color color;
+        LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, part->m_Color, &color);
+        writer->SetTextColor(*reinterpret_cast<const nn::util::Color4u8*>(&color));
+    }
+    writer->printLabel(part->m_FontName);
     writer->EndPrint();
 }
 
@@ -746,13 +829,57 @@ void Layer::build() {
 
 // 0x71002ea6f0
 std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
-    // TODO (944 bytes): makes a gfx::models::DefaultObj (or a gfx::models::PeraChara for a
-    // "/pera/" model, "/pera/MAR" for Mario's) from the file's first model, with a
-    // gfx::VirtualRenderComponent, adds it to m_Scene (gfx::SceneObj::addModel), creates the
-    // model's sound signal (snd::Manager::CreateSoundSignal) and keeps its locators in
-    // m_PartModels' tree.
+    const char* name = file->getName();
+    gfx::models::DefaultObj::CreateArg arg = {};
+    arg.m_File = static_cast<fs::GfxFile*>(file);
+    arg.m_MemoryPoolSet = m_Visible ? m_Scene->m_MemoryPoolSet : nullptr;
+
+    gfx::models::DefaultObj* obj;
+    if (std::strstr(name, "/pera/") != nullptr) {
+        gfx::models::PeraChara* pera = new gfx::models::PeraChara(*m_Scene->m_Manager, m_Scene, arg);
+        m_Scene->addModel(pera);
+        bool keepYFlip = pera->m_KeepsYFlipBits;
+        if (!keepYFlip) {
+            pera->m_YFlipBits[7] = true;
+        }
+        if (pouch::g_PouchData->kagemarioMode) {
+            bool isMario = std::strstr(name, "/pera/MAR") != nullptr;
+            if (!keepYFlip) {
+                if (pera->m_UsesWhiteBackValue != isMario) {
+                    pera->m_FirstCalcFlags[2] = true;
+                }
+                pera->m_UsesWhiteBackValue = isMario;
+                pera->m_WhiteBackValue = 0.0f;
+            }
+        }
+        obj = pera;
+    } else {
+        obj = new gfx::models::DefaultObj(*m_Scene->m_Manager, m_Scene, arg);
+        m_Scene->addModel(obj);
+    }
+
     std::unique_ptr<BindModel> model(new BindModel());
-    (void)file;
+    model->m_Obj = obj;
+    model->m_Translate = float32x4_t{0.0f, 0.0f, 0.0f, 0.0f};
+    model->m_Rotate = float32x4_t{0.0f, 0.0f, 0.0f, 0.0f};
+    model->m_Scale = float32x4_t{1.0f, 1.0f, 1.0f, 1.0f};
+    model->m_Visible = true;
+    model->m_Unused44 = 0;
+    obj->m_VisibilityAnimToScale = true;
+    model->m_SignalTarget = new SoundSignalTarget(model.get());
+    model->m_SoundSignal = snd::g_Manager->CreateSoundSignal(obj->m_Name, 8, 1);
+
+    if (m_ExtraSetup) {
+        auto it = model->m_Obj->m_Components.find(gfx::VirtualRenderComponent::KIND);
+        if (it == model->m_Obj->m_Components.end() || it->second == nullptr) {
+            gfx::VirtualRenderComponent* comp =
+                new (::operator new(sizeof(gfx::VirtualRenderComponent))) gfx::VirtualRenderComponent();
+            model->m_Obj->m_Components.emplace(gfx::VirtualRenderComponent::KIND, comp);
+            comp->m_Model = model->m_Obj;
+            comp->m_Name = "";
+        }
+    }
+
     return model;
 }
 
@@ -878,9 +1005,17 @@ void Layer::setText(const std::string& node, const std::string& msgLabel, s32 va
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Layer::setBillboard(const char* node) {
-    BindModel* model = node == nullptr ? m_Model : findPartModel(node);
-    if (model == nullptr) {
-        return;
+    BindModel* model;
+    if (node == nullptr) {
+        model = m_Model;
+        if (model == nullptr) {
+            return;
+        }
+    } else {
+        model = findPartModel(node);
+        if (model == nullptr) {
+            return;
+        }
     }
     gfx::Srt* srt = model->m_Obj->m_Srt;
     srt->setBillboardType(1);

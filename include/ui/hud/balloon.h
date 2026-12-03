@@ -6,9 +6,13 @@
 
 #include <string>
 
+#include "fs/file.h"
+#include "fs/manager.h"
+#include "fs/memory.h"
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
-#include "nn/font/font_TagProcessorBase.h"
+#include "msg/text_writer.h"
+#include "nn/util/util_Vector.h"
 #include "types.h"
 #include "ui/hud/item.h"
 
@@ -31,6 +35,25 @@ namespace hud {
 
 class Balloon : public Item {
 public:
+    explicit Balloon(Manager* manager)
+        : Item(manager),
+          m_Model(nullptr),
+          m_Pos0(nn::util::Vector3f::ConstantZero),
+          m_Pos1(nn::util::Vector3f::ConstantZero),
+          m_Flag90(false),
+          m_Node(nullptr),
+          m_ActionUI(nullptr),
+          m_KeyUI(nullptr),
+          m_TagProcessor(),
+          m_Unk8e8(0),
+          m_Unk8f0(false),
+          m_Unk8f4(0.0f),
+          m_Unk900(0),
+          m_Unk908(0),
+          m_Unk910(0),
+          m_State(0) {
+        m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Access.bfres", &fs::g_Memory);
+    }
     ~Balloon() override;  // 0x71006a10a4
     // Slot 2 (0x71006a18d0): follows Mario once built, builds the model until then.
     void update() override;
@@ -50,16 +73,33 @@ public:
 
     fs::File* m_File;                  // 0x60
     gfx::models::DefaultObj* m_Model;  // 0x68
-    u8 pad_70[0x98 - 0x70];
+    nn::util::Vector3f m_Pos0;         // 0x70
+    nn::util::Vector3f m_Pos1;         // 0x80
+    bool m_Flag90;                     // 0x90
+    u8 pad_91[0x98 - 0x91];
     SceneNode* m_Node;                 // 0x98
     UI* m_ActionUI;                    // 0xa0: "Txt_Action"
     UI* m_KeyUI;                       // 0xa8: "Txt_Key"
-    nn::font::TagProcessorBase<u16> m_TagProcessor;  // 0xb0
-    u8 pad_b8[0x918 - 0xb8];
+    msg::TagProcessor m_TagProcessor;  // 0xb0
+    u8 pad_e8[0x8e8 - 0xe8];
+    u64 m_Unk8e8;                      // 0x8e8
+    bool m_Unk8f0;                     // 0x8f0
+    f32 m_Unk8f4;                      // 0x8f4
+    u8 pad_8f8[0x900 - 0x8f8];
+    union {
+        math::Vec3 m_TargetPos;            // 0x900
+        struct {
+            u64 m_Unk900;                  // 0x900
+            u64 m_Unk908;                  // 0x908
+        };
+    };
+    s32 m_Unk910;                      // 0x910
     std::string m_ActionText;          // 0x918
     std::string m_KeyText;             // 0x930
     s32 m_State;  // 0x948: STATE_*
 };
+static_assert(offsetof(Balloon, m_State) == 0x948, "Balloon layout");
+static_assert(sizeof(Balloon) == 0x950, "Balloon layout");
 
 // Balloon::m_State: open, closing, waiting for its delay to show.
 const s32 BALLOON_STATE_OPEN = 0;
@@ -68,6 +108,7 @@ const s32 BALLOON_STATE_WAITING = 3;
 
 class MonosiriBalloon : public Balloon {
 public:
+    explicit MonosiriBalloon(Manager* manager) : Balloon(manager) { m_Unk8f4 = -2.0f; }
     void update() override;  // 0x71006a1994
 };
 

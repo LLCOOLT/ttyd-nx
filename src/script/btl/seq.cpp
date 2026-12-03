@@ -407,8 +407,8 @@ static as::string _get_msg() {
 // 0x71007aefd0
 static bool IsSeqCommand() {
     as::Context::current()->done();
-    // The two act steps of the command input (0x6000000 and 0x6000001).
-    return (u32)(g_BattleWork->m_SeqAct - 0x6000000) < 2;
+    // The two act steps of the command input (0x6000001 and 0x6000002).
+    return (u32)(g_BattleWork->m_SeqAct - 0x6000001) < 2;
 }
 
 // 0x71007afa10

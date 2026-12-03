@@ -3466,7 +3466,7 @@ static void StartAvoid(s32 id, s32 code) {
             f32 x = unit->m_Position.get_x();
             f32 y = unit->m_Position.get_y() + 40.0f;
             f32 z = unit->m_Position.get_z();
-            if (unit->m_KindId == KIND_ID_MARIO || unit->m_KindId == KIND_ID_PARTY) {
+            if (unit->m_KindId == KIND_ID_PARTY || unit->m_KindId == KIND_ID_MARIO) {
                 BTLUNIT* other =
                     unit->m_KindId == KIND_ID_PARTY ? g_BattleWork->getMario() : g_BattleWork->getParty();
                 if (other != nullptr && x <= other->m_Position.get_x()) {
@@ -3500,7 +3500,7 @@ static const s32 DATA_EVENT_SERIAL_MIN = 100;
 // index `unit_index`) as the event `event`, inheriting the local work of `context` (the native's),
 // and keeps its context in the native's work (an int 0 when the entry names no function). The
 // context started, if any.
-static inline as::ContextHandle StartDataEvent(BTLUNIT* unit, u32 unit_index, s32 index, const char* event,
+static inline __attribute__((always_inline)) as::ContextHandle StartDataEvent(BTLUNIT* unit, u32 unit_index, s32 index, const char* event,
                                                as::Context* context) {
     as::ContextHandle handle;
     const data::BATTLEDATA* entry = unit->m_DataTable;
@@ -3570,9 +3570,11 @@ static void RunDataEventChild(s32 id, s32 index) {
 static void RunDataEvent(s32 id, s32 index) {
     s32 unit_index = BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = g_BattleWork->getUnit(unit_index);
-    as::Context* context = as::Context::current();
-    if (unit != nullptr && context->isFirstCall()) {
-        StartDataEvent(unit, unit_index, index, "runDataEvent", context);
+    if (unit != nullptr) {
+        as::Context* context = as::Context::current();
+        if (context->isFirstCall()) {
+            StartDataEvent(unit, unit_index, index, "runDataEvent", context);
+        }
     }
     as::Context::current()->done();
 }
@@ -3787,10 +3789,10 @@ static inline void RefundItemCoins(BTLUNIT* unit, const char* item) {
     }
     f32 base = sac::GetParam("BADGE_CASHBACK_RATE_BASE");
     f32 rate = sac::GetParam("BADGE_CASHBACK_RATE");
+    f32 cashback =
+        rate * static_cast<f32>(static_cast<u32>(unit->m_BadgeCoinModoru)) + static_cast<f32>(static_cast<s32>(base));
     f32 price = wld::fld::data::GetItemData(item)->tradePrice;
-    s32 coins = static_cast<s32>(
-        ((rate * static_cast<f32>(static_cast<u32>(unit->m_BadgeCoinModoru)) + static_cast<f32>(static_cast<s32>(base))) *
-         price) / 100.0f);
+    s32 coins = static_cast<s32>((cashback * price) / 100.0f);
     if (coins > 0) {
         s16 coin = pouch::g_PouchData->coin;
         if (coin == pouch::COIN_MAX) {
@@ -3817,7 +3819,7 @@ static inline void DropPossessionItem(BTLUNIT* unit) {
 static void ConsumeItemReserve(s32 id, const as::string& item_id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if (unit->m_KindId == KIND_ID_MARIO || unit->m_KindId == KIND_ID_PARTY) {
+        if (unit->m_KindId == KIND_ID_PARTY || unit->m_KindId == KIND_ID_MARIO) {
             if (wld::fld::data::GetItemData(item_id.c_str())->consumable) {
                 for (s32 i = 0; i < 4; i++) {
                     std::string& reserve = g_BattleWork->m_ReserveItems[i];
@@ -3847,7 +3849,7 @@ static void ConsumeItemReserve(s32 id, const as::string& item_id) {
 static void ConsumeItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        if (unit->m_KindId == KIND_ID_MARIO || unit->m_KindId == KIND_ID_PARTY) {
+        if (unit->m_KindId == KIND_ID_PARTY || unit->m_KindId == KIND_ID_MARIO) {
             CommandWork* command = g_BattleWork->m_Command;
             CommandWeapon& weapon = command->m_Weapons[command->m_Cursors[COMMAND_CURSOR_ITEM].m_Index];
             s32 slot = weapon.m_ItemIndex;
@@ -4273,8 +4275,6 @@ static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
     if (unit->m_MoveDistance == 0.0f) {
         unit->m_MoveDistance = 1.0f;
     }
-    f32 phase = nn::util::SinEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
-                                 (1.0f - rest / unit->m_MoveDistance) * 180.0f);
     f32 arc_x = 0.0f;
     f32 arc_y = 0.0f;
     if (linetype != 0) {
@@ -4286,13 +4286,21 @@ static void DivePosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
         if (!forward) {
             angle += 180.0f;
         }
+        f32 phase = nn::util::SinEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
+                                     (1.0f - rest / unit->m_MoveDistance) * 180.0f);
         if (mode != 0) {
             f32 rad = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
             arc_x = phase * nn::util::CosEst(rad * (angle + 180.0f)) * static_cast<f32>(mode);
             arc_y = phase * nn::util::SinEst(rad * angle) * static_cast<f32>(mode);
         }
-    } else if (mode != 0) {
-        arc_y = phase * static_cast<f32>(mode);
+    } else {
+        f32 phase = nn::util::SinEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
+                                     (1.0f - rest / unit->m_MoveDistance) * 180.0f);
+        if (mode < 0) {
+            arc_y = -phase * static_cast<f32>(-mode);
+        } else if (mode > 0) {
+            arc_y = phase * static_cast<f32>(mode);
+        }
     }
     f32 ground = GetGroundHeight(z);
     f32 new_y = y + arc_y;

@@ -3,23 +3,30 @@
 
 #include "ui/hud/balloon.h"
 
+#include <cmath>
 #include <cstring>
 
 #include "fs/file.h"
 #include "fs/manager.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/camera.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
 #include "gfx/shapes/text_pane.h"
+#include "msg/manager.h"
 #include "msg/text_writer.h"
+#include "pouch/pouch.h"
+#include "ui/manager.h"
 #include "ui/ui.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+#include <cmath>
 
 namespace ui {
 namespace hud {
@@ -118,8 +125,10 @@ void Balloon::open(const char* button, const char* label, wld::fld::player::Play
 }
 
 inline void RemoveBalloonUI(SceneNode* node, UI* ui) {
-    if (node != nullptr && ui != nullptr) {
-        node->removeUI(ui);
+    if (node != nullptr) {
+        if (ui != nullptr) {
+            node->removeUI(ui);
+        }
     }
 }
 
@@ -139,19 +148,110 @@ Balloon::~Balloon() {
 // 0x71006a1420
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-// optnone also keeps link-time optimisation from inferring that the cut body does nothing and deleting its calls.
-__attribute__((noinline, optnone)) void Balloon::updatePosition(wld::fld::player::Player* player, const math::Vec3& offset, f32 top, f32 bottom) {
-    // TODO: 1200 bytes not drafted: projects the player's head plus `offset` to the screen, keeps
-    // it between `top` and `bottom`, and places the model there; runs the open, wait and close
-    // states.
+__attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player* player, const math::Vec3& offset, f32 top, f32 bottom) {
+    wld::fld::Manager* fldMgr = wld::fld::g_Manager;
+    if (fldMgr->m_InBattle || static_cast<s32>(fldMgr->m_NpcManager->m_BattleEntries.size()) > 0 ||
+        fldMgr->m_BattleStarting || pouch::g_PouchData->gameoverNoCheck) {
+        m_Model->setTranslate(math::Vec3(0.0f, -1000.0f, 0.0f));
+        return;
+    }
+    if (player == nullptr) {
+        return;
+    }
+    gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
+    static math::Vec3 s_Pos(0.0f, 0.0f, 0.0f);
+    math::Vec3 worldPos = m_Flag90 ? s_Pos
+                                   : math::Vec3(player->m_Position.get_x(),
+                                                player->m_Position.get_y() +
+                                                    *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(player) + 0x124),
+                                                player->m_Position.get_z());
+    worldPos = worldPos + m_Pos1 + offset;
+    s_Pos = worldPos;
+    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+    if (camera->calcScreenPos(&screen, s_Pos)) {
+        screen = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+    } else {
+        screen = math::Vec3(1920.0f, 1080.0f, 0.0f);
+    }
+    f32 x = screen.get_x() - 960.0f + 540.0f;
+    f32 y = 540.0f - screen.get_y() + m_Pos0._v[1];
+    x = std::fmin(std::fmax(x, -848.0f), 848.0f);
+    if (m_Unk8f0) {
+        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x8ec) = x;
+        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x8e8) = y;
+        m_Unk8f0 = false;
+    }
+    m_Model->m_AnimSet->play(ButtonAnimeName(m_ActionText.c_str()), 1, 0);
+    if (m_State == BALLOON_STATE_WAITING) {
+        if (--m_Unk910 < 0) {
+            m_State = BALLOON_STATE_OPEN;
+            if (prepare()) {
+                m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+            }
+        }
+    }
+    if (top != bottom && y > top && y < bottom) {
+        y = std::fabs(top - y) < std::fabs(bottom - y) ? top : bottom;
+    }
+    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(this) + 0x900) = math::Vec3(x, y, m_Unk8f4);
+    f32 scale = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(g_Wld->m_GfxObj) + 0x80);
+    m_Model->m_Matrix->m_Mtx._m.val[0] = float32x4_t{scale, 0.0f, 0.0f, 0.0f};
+    m_Model->m_Matrix->m_Mtx._m.val[1] = float32x4_t{0.0f, scale, 0.0f, 0.0f};
+    m_Model->m_Matrix->m_Mtx._m.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
+    m_Model->m_Matrix->m_Mtx._m.val[3] = float32x4_t{x, y, m_Unk8f4, 0.0f};
+    *m_Model->m_Matrix->m_OwnerDirty = true;
+    bool wasDirty = m_Model->m_Srt->m_IsDirty;
+    m_Model->m_Srt->m_IsDirty = false;
+    m_Model->m_Translate->set(math::Vec3(x, y, m_Unk8f4));
+    if (!m_Model->m_LocatorChanged && m_Model->m_Srt->m_IsDirty) {
+        m_Model->m_LocatorChanged = true;
+    }
+    m_Model->m_Srt->m_IsDirty |= wasDirty;
 }
 
 // 0x71006a1994
 void MonosiriBalloon::update() {
-    // TODO: 768 bytes not drafted: as Balloon::update, over the unit Goombella is examining.
     if (!prepare()) {
         build();
+        return;
     }
+    wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
+    if (party == nullptr) {
+        return;
+    }
+    Balloon* balloon = ui::g_Manager->m_Balloon;
+    if (balloon == nullptr) {
+        updatePosition(reinterpret_cast<wld::fld::player::Player*>(party), math::Vec3(0.0f, 0.0f, 0.0f), 0.0f, 0.0f);
+        return;
+    }
+    math::Vec3 targetPos = balloon->m_TargetPos;
+    f32 offsetX = msg::g_Manager->m_MonosiriBalloonOffsetX;
+    f32 offsetZ = msg::g_Manager->m_MonosiriBalloonOffsetZ;
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    wld::fld::party::Party* curParty = wld::fld::g_Manager->m_PartyManager->m_Following;
+    if (curParty != nullptr && mario != nullptr) {
+        gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
+        math::Vec3 screen(0.0f, 0.0f, 0.0f);
+        math::Vec3 partyPos(1920.0f, 1080.0f, 0.0f);
+        if (camera->calcScreenPos(&screen, curParty->m_Position)) {
+            partyPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+        }
+        math::Vec3 marioPos(1920.0f, 1080.0f, 0.0f);
+        if (camera->calcScreenPos(&screen, mario->m_Position)) {
+            marioPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+        }
+        if (partyPos.get_x() <= marioPos.get_x()) {
+            offsetX = -offsetX;
+        }
+    }
+    f32 angle = party->m_ModelLoads.m_Model.get()->getCameraAngle();
+    f32 rad = angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 s = sinf(rad);
+    f32 c = cosf(rad);
+    math::Vec3 offset(offsetX * c - offsetZ * s, 0.0f, offsetX * s + offsetZ * c);
+    f32 top = (balloon->m_State == BALLOON_STATE_CLOSING) ? 0.0f : targetPos.get_y() + 35.0f;
+    f32 bottom = (balloon->m_State == BALLOON_STATE_CLOSING) ? 0.0f : targetPos.get_y() - 105.0f;
+    updatePosition(reinterpret_cast<wld::fld::player::Player*>(party), offset, top, bottom);
 }
 
 bool Balloon::prepare() {

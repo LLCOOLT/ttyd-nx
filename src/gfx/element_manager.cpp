@@ -468,8 +468,8 @@ __attribute__((noinline)) Manager::~Manager() {
         nn::os::WaitLightEvent(&m_DoneEvents[0]);
         nn::os::WaitLightEvent(&m_DoneEvents[1]);
         nn::os::FinalizeLightEvent(&m_StartEvents[0]);
-        nn::os::FinalizeLightEvent(&m_StartEvents[1]);
         nn::os::FinalizeLightEvent(&m_DoneEvents[0]);
+        nn::os::FinalizeLightEvent(&m_StartEvents[1]);
         nn::os::FinalizeLightEvent(&m_DoneEvents[1]);
         nn::os::DestroyThread(&m_Threads[0]);
         nn::os::DestroyThread(&m_Threads[1]);
@@ -489,8 +489,8 @@ __attribute__((noinline)) Manager::~Manager() {
         m_DepthStencilStates[variant].Finalize(&g_Manager->m_Device);
     }
     m_ElementCount = 0;
-    m_Elements.reset();
     m_Picked.clear();
+    m_Elements.reset();
 }
 
 // 0x71002436b8
@@ -510,8 +510,10 @@ void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shade
     nn::os::SignalLightEvent(&m_StartEvents[1]);
     nn::os::WaitLightEvent(&m_DoneEvents[0]);
     nn::os::WaitLightEvent(&m_DoneEvents[1]);
-    buffer.current().CallCommandBuffer(&m_TaskBuffers[0]->current());
-    buffer.current().CallCommandBuffer(&m_TaskBuffers[1]->current());
+    for (s32 i = 0; i < TASK_COUNT; i++) {
+        CommandBuffer* taskBuffer = m_TaskBuffers[i];
+        buffer.current().CallCommandBuffer(&taskBuffer->current());
+    }
     renderer = g_Manager->m_Renderer;
     renderer->m_UsesDrawCache[2] = true;
     renderer->m_UsesDrawCache[0] = true;
@@ -526,39 +528,40 @@ void Manager::drawTask(void* arg) {
     Manager* manager = task->m_Manager;
     s32 index = task->m_Index;
     nn::os::SetTlsValue(manager->m_TaskSlot, index);
+    nn::os::LightEventType* startEvent = &manager->m_StartEvents[index];
+    nn::os::LightEventType* doneEvent = &manager->m_DoneEvents[index];
     while (manager->m_IsRunning) {
-        nn::os::WaitLightEvent(&manager->m_StartEvents[index]);
-        if (!manager->m_IsRunning) {
-            break;
-        }
-        const std::vector<const Element*>& elements =
-            manager->m_List == nullptr ? manager->m_Picked : manager->m_List->m_Elements;
-        s32 taskIndex = static_cast<s32>(nn::os::GetTlsValue(manager->m_TaskSlot));
-        // Each worker draws its half; the second also takes the element an odd count leaves.
-        s32 count = elements.size();
-        s32 half = count / 2;
-        s32 begin = half * taskIndex;
-        s32 end = begin + half;
-        if (taskIndex == 1 && end <= count) {
-            end = count;
-        }
-        CommandBuffer* buffer = manager->m_TaskBuffers[taskIndex];
-        buffer->reset();
-        buffer->current().Begin();
-        const Element* previous = nullptr;
-        for (s32 i = begin; i < end; i++) {
-            const Element* element = elements.at(i);
-            if (manager->m_DrawStep == 1 && !element->m_IsSorted) {
-                continue;
+        nn::os::WaitLightEvent(startEvent);
+        if (manager->m_IsRunning) {
+            const std::vector<const Element*>& elements =
+                manager->m_List == nullptr ? manager->m_Picked : manager->m_List->m_Elements;
+            s32 taskIndex = static_cast<s32>(nn::os::GetTlsValue(manager->m_TaskSlot));
+            // Each worker draws its half; the second also takes the element an odd count leaves.
+            s32 count = elements.size();
+            s32 half = count / 2;
+            s32 begin = half * taskIndex;
+            s32 end = begin + half;
+            if (taskIndex == 1 || end > count) {
+                end = count;
             }
-            manager->applyStates(*manager->m_TaskBuffers[taskIndex], element, previous, manager->m_TaskStateMask,
-                                 manager->m_DrawStep, taskIndex);
-            element->m_Draw(*manager->m_TaskBuffers[taskIndex],
-                            static_cast<ModelShaderType>(manager->m_TaskShaderType));
-            previous = element;
+            manager->m_TaskBuffers[taskIndex]->reset();
+            nn::gfx::CommandBuffer& cmd = manager->m_TaskBuffers[taskIndex]->current();
+            cmd.Begin();
+            const Element* previous = nullptr;
+            for (s32 i = begin; i < end; i++) {
+                const Element* element = elements.at(i);
+                if (manager->m_DrawStep == 1 && !element->m_IsSorted) {
+                    continue;
+                }
+                manager->applyStates(*manager->m_TaskBuffers[taskIndex], element, previous, manager->m_TaskStateMask,
+                                     manager->m_DrawStep, taskIndex);
+                element->m_Draw(*manager->m_TaskBuffers[taskIndex],
+                                static_cast<ModelShaderType>(manager->m_TaskShaderType));
+                previous = element;
+            }
+            cmd.End();
         }
-        buffer->current().End();
-        nn::os::SignalLightEvent(&manager->m_DoneEvents[index]);
+        nn::os::SignalLightEvent(doneEvent);
     }
 }
 

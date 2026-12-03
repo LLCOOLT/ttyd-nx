@@ -48,5 +48,19 @@ void GetNpadState(NpadFullKeyState* outValue, const NpadIdType& id);
 void GetNpadState(NpadHandheldState* outValue, const NpadIdType& id);
 void GetNpadState(NpadJoyDualState* outValue, const NpadIdType& id);
 
+struct ControllerSupportArg {
+    uint8_t playerCountMin;
+    uint8_t playerCountMax;
+    bool enableTakeOverConnection;
+    bool enableLeftJustify;
+    bool enablePermitJoyDual;
+    bool enableSingleMode;
+    uint8_t pad[0x430 - 6];
+
+    void SetDefault();
+};
+
+uint32_t ShowControllerSupport(const ControllerSupportArg& arg);
+
 }  // namespace hid
 }  // namespace nn

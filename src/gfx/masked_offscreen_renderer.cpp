@@ -225,9 +225,14 @@ MaskedOffscreenRenderer::~MaskedOffscreenRenderer() {
 // 0x7100956f30
 void MaskedOffscreenRenderer::calc() {
     SceneObjOffscreen* offscreen = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
-    if (offscreen != nullptr && offscreen->m_Camera != nullptr) {
-        m_Elements->m_ViewMode = 1;
-        m_Elements->m_Eye = offscreen->m_Camera->m_View->m_Eye;
+    if (offscreen != nullptr) {
+        Camera* camera = offscreen->m_Camera;
+        if (camera != nullptr) {
+            auto* view = camera->m_View;
+            element::Manager* elements = m_Elements.get();
+            elements->m_ViewMode = 1;
+            elements->m_Eye = view->m_Eye;
+        }
     }
 }
 

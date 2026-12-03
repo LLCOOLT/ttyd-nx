@@ -24,9 +24,13 @@
 #include "fs/elf_file.h"
 #include "fs/memory.h"
 #include "gfx/manager.h"
+#include "pouch/gsw_event.h"
+#include "pouch/pouch.h"
 #include "script/game.h"
+#include "wld/fld/data.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/npc/npc.h"
 #include "wld/res/res.h"
 
 namespace fs {
@@ -168,14 +172,56 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             // 0x7100306ab0
             loadThen(
                 [load](CacheFile* file) {
-                    // TODO: opens the module with openNow<ElfFile>, walks
-                    // "wld::fld::data::s_disposMobj" ("wld::fld::data::disposMobj_num" entries),
-                    // skips the objects of "STG0_02" outside "aaa" and the special models
-                    // ("Mobj_CloudF", "Mobj_NOKTMarker", "Mobj_ShipCRTZ", "Mobj_ShipMRK",
-                    // "Mobj_SunAndMoon"), collects the model paths, sorts and uniques them and
-                    // loads each as "contents:/<path>", then releases the module.
-                    (void)file;
-                    (void)load;
+                    ElfFile* elf = g_Manager->openNow<ElfFile>(file->m_Path.getName(), &g_Memory);
+                    const s32* numPtr =
+                        static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposMobj_num"));
+                    s32 num = numPtr != nullptr ? *numPtr : 0;
+                    std::vector<std::string> paths;
+                    for (s32 i = 0; i < num; i++) {
+                        const wld::fld::data::DisposMobj* dispos =
+                            static_cast<const wld::fld::data::DisposMobj*>(
+                                elf->getSymbol("wld::fld::data::s_disposMobj"));
+                        const wld::fld::data::DisposMobj* entry = dispos != nullptr ? &dispos[i] : nullptr;
+                        const wld::fld::data::ObjData* obj = wld::fld::data::FindMobjData(entry->kind);
+                        bool replace = false;
+                        {
+                            as::string stg("STG0_02");
+                            const char* s = stg.c_str();
+                            if (static_cast<u32>(reinterpret_cast<const pouch::GswEvent*>(s)->CompareNo(s) + 1) <= 1 &&
+                                strcmp(pouch::g_PouchData->courseName.c_str(), "aaa") == 0) {
+                                replace = true;
+                            }
+                        }
+                        if (replace) {
+                            const char* kind = entry->kind;
+                            if (strcmp(kind, "Mobj_ShipMRK") == 0 || strcmp(kind, "Mobj_ShipCRTZ") == 0 ||
+                                strcmp(kind, "Mobj_CloudF") == 0 || strcmp(kind, "Mobj_SunAndMoon") == 0) {
+                                obj = wld::fld::data::FindMobjData("Mobj_NOKTMarker");
+                            }
+                        }
+                        if (obj == nullptr) {
+                            continue;
+                        }
+                        const wld::fld::data::ModelData* model = wld::fld::data::FindModelMobj(obj->model);
+                        if (model == nullptr) {
+                            continue;
+                        }
+                        for (u32 j = 0; j < model->m_FileCount; j++) {
+                            const wld::fld::data::ModelFile& modelFile = model->m_Files[j];
+                            paths.push_back(std::string("contents:/") + modelFile.m_Directory + "/" +
+                                            modelFile.m_Name + ".bfres");
+                            paths.push_back(std::string("contents:/") + modelFile.m_Directory + "/" +
+                                            modelFile.m_Name + ".csb");
+                            paths.push_back(std::string("contents:/") + modelFile.m_Directory + "/" +
+                                            modelFile.m_Name + ".light.bfres");
+                        }
+                    }
+                    elf->m_Manager->release(elf);
+                    std::sort(paths.begin(), paths.end());
+                    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+                    for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
+                        load(it->c_str());
+                    }
                 },
                 "contents:/data/map/%s/%s.elf", map->m_MapId, module);
         } else if (strcmp(module, "data_Npc") == 0) {
@@ -183,11 +229,48 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             // 0x7100307b14
             loadThen(
                 [load](CacheFile* file) {
-                    // TODO: the same over "wld::fld::data::s_disposNpc" (0x180-byte entries,
-                    // "wld::fld::data::disposNpc_num" of them): each entry's NPC (0x71005680c0)
-                    // and its model data (0x7100567f60) give the files loaded as "contents:/...".
-                    (void)file;
-                    (void)load;
+                    bool skip = false;
+                    {
+                        as::string stg("STG0_02");
+                        const char* s = stg.c_str();
+                        if (static_cast<u32>(reinterpret_cast<const pouch::GswEvent*>(s)->CompareNo(s) + 1) <= 1 &&
+                            strcmp(pouch::g_PouchData->courseName.c_str(), "aaa") == 0) {
+                            skip = true;
+                        }
+                    }
+                    if (skip) {
+                        return;
+                    }
+                    ElfFile* elf = g_Manager->openNow<ElfFile>(file->m_Path.getName(), &g_Memory);
+                    const s32* numPtr =
+                        static_cast<const s32*>(elf->getSymbol("wld::fld::data::disposNpc_num"));
+                    s32 num = numPtr != nullptr ? *numPtr : 0;
+                    std::vector<std::string> paths;
+                    for (s32 i = 0; i < num; i++) {
+                        const wld::fld::npc::DisposNpc* dispos =
+                            static_cast<const wld::fld::npc::DisposNpc*>(
+                                elf->getSymbol("wld::fld::data::s_disposNpc"));
+                        const wld::fld::npc::DisposNpc* entry = dispos != nullptr ? &dispos[i] : nullptr;
+                        const wld::fld::npc::NpcData* npc = wld::fld::data::FindNpcData(entry->npcId);
+                        if (npc == nullptr) {
+                            continue;
+                        }
+                        const wld::fld::data::ModelData* model = wld::fld::data::FindModelNpc(npc->model);
+                        if (model == nullptr) {
+                            continue;
+                        }
+                        for (u32 j = 0; j < model->m_FileCount; j++) {
+                            const wld::fld::data::ModelFile& modelFile = model->m_Files[j];
+                            paths.push_back(std::string("contents:/") + modelFile.m_Directory + "/" +
+                                            modelFile.m_Name + ".bfres");
+                        }
+                    }
+                    elf->m_Manager->release(elf);
+                    std::sort(paths.begin(), paths.end());
+                    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+                    for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
+                        load(it->c_str());
+                    }
                 },
                 "contents:/data/map/%s/%s.elf", map->m_MapId, module);
         } else {

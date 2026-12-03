@@ -10,6 +10,24 @@
 #include "nn/g3d/g3d_ResUserData.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/util/util_Vector.h"
+
+namespace nn {
+namespace g3d {
+
+inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
+    if (m_pUserDataDic == nullptr) {
+        return nullptr;
+    }
+    int index = m_pUserDataDic->FindIndex(name);
+    if (index < 0 || m_pUserDataArray == nullptr) {
+        return nullptr;
+    }
+    return &m_pUserDataArray[index];
+}
+
+}  // namespace g3d
+}  // namespace nn
 
 namespace gfx {
 
@@ -47,13 +65,12 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     std::string_view archiveName = shader->GetShaderArchiveName();
     std::string_view modelName = shader->GetShadingModelName();
 
-    Decal decal = {};
+    Decal decal;
     decal.m_ShapeIndex = shapeIndex;
-    decal.m_ApplyRates[0] = 1.0f;
-    decal.m_ApplyRates[1] = 1.0f;
     // The box's size (DecalParams 1-3, the second and third swapped) and DecalParams 4-7.
     decal.m_Params[0] = params->GetFloat()[1];
     decal.m_Params[2] = params->GetFloat()[2];
+    decal.m_Params[3] = 0.0f;
     decal.m_Params[1] = params->GetFloat()[3];
     decal.m_Params[4] = params->GetFloat()[4];
     decal.m_Params[5] = params->GetFloat()[5];
@@ -78,11 +95,11 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
 
     // An integer user data of the bone, 0 without one.
     auto findFlag = [bone](const char* name) {
-        const nn::g3d::ResUserData* data = bone->FindUserData(name);
-        if (data == nullptr || data->GetType() != nn::g3d::ResUserData::Type_Int || data->GetCount() < 1) {
-            return 0;
+        const nn::g3d::ResUserData* data = bone->FindUserDataInline(name);
+        if (data != nullptr && data->GetType() == nn::g3d::ResUserData::Type_Int && data->GetCount() > 0) {
+            return data->GetInt()[0];
         }
-        return data->GetInt()[0];
+        return 0;
     };
     if (decal.m_Kind == Decal::KIND_EXCLUSIVE) {
         decal.m_ExcludesMap = findFlag("Decal_Exclude_Map") != 0;
@@ -120,7 +137,7 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
                                                ->GetMaterial(shape->GetResource()->GetMaterialIndex())
                                                ->GetResource();
     for (s32 i = 0; i < material->GetSamplerCount(); i++) {
-        const char* name = material->GetSamplerName(i);
+        const char* name = material->GetSamplerDic() != nullptr ? material->GetSamplerName(i) : nullptr;
         if (std::strcmp(name, "_a0") == 0) {
             decal.m_Samplers[DecalData::SAMPLER_ALPHA] = i;
         } else if (std::strcmp(name, "_n0") == 0) {
@@ -144,12 +161,12 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
         if (modelName == "dark_flame" || modelName == "occlusion" || modelName == "base") {
             decal.m_Intensity = 1.0f;
         }
-    }
-    if (archiveName == "decal" && modelName == "detail") {
-        decal.m_UsesAlbedo = hasOption("use_albedo");
-        decal.m_UsesNormal = hasOption("use_normal");
-        decal.m_UsesDetail = hasOption("use_detail");
-        decal.m_AppliesEmission = hasOption("apply_emission");
+        if (modelName == "detail") {
+            decal.m_UsesAlbedo = hasOption("use_albedo");
+            decal.m_UsesNormal = hasOption("use_normal");
+            decal.m_UsesDetail = hasOption("use_detail");
+            decal.m_AppliesEmission = hasOption("apply_emission");
+        }
     }
     // A light decal reads only the alpha and "_p0" textures.
     if (modelName == "light") {

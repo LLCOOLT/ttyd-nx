@@ -44,6 +44,8 @@ class SrtOrderVec3 : public SrtOrder {
 public:
     SrtOrderVec3(Srt* owner, float32x4_t vec)
         : SrtOrder(owner), m_Vec(vec) {}
+    // Leaves the vector to the order's own constructor, which sets it after its name.
+    explicit SrtOrderVec3(Srt* owner) : SrtOrder(owner) {}
 
     // Set one component; the owner is marked dirty only when the value changes.
     void setX(f32 x) {
@@ -92,8 +94,7 @@ public:
 // An order with a rotation (m_Vec, angles in degrees) and the axis order it is applied in.
 class SrtOrderRotateVec3 : public SrtOrderVec3 {
 public:
-    SrtOrderRotateVec3(Srt* owner, s32 axisOrder)
-        : SrtOrderVec3(owner, vdupq_n_f32(0.0f)), m_AxisOrder(axisOrder) {}
+    SrtOrderRotateVec3(Srt* owner, s32 axisOrder) : SrtOrderVec3(owner), m_AxisOrder(axisOrder) {}
 
     s32 m_AxisOrder;  // 0x50
     u8 pad_54[0x60 - 0x54];
@@ -112,8 +113,8 @@ public:
 // An order with a matrix operand.
 class SrtOrderMtx43 : public SrtOrder {
 public:
-    explicit SrtOrderMtx43(Srt* owner)
-        : SrtOrder(owner), m_Mtx(nn::util::MatrixRowMajor4x3f::ConstantIdentity) {}
+    // The matrix is left to the order's own constructor, which sets it after its name.
+    explicit SrtOrderMtx43(Srt* owner) : SrtOrder(owner) {}
 
     nn::util::MatrixRowMajor4x3fType m_Mtx;  // 0x40
 };
@@ -160,7 +161,7 @@ public:
     SrtOrderMtx43* createSrtOrder_SetMtx43();
     SrtOrderMtx43* createSrtOrder_MulMtx43(void* buffer);
     __attribute__((noinline)) SrtOrderVec3* createSrtOrder_MulScaleVec3(void* buffer);  // 0x710024d3e0
-    __attribute__((noinline)) SrtOrderRotateVec3* createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer);  // 0x710024d4dc
+    SrtOrderRotateVec3* createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer);  // 0x710024d4dc
 
     // Sets the world matrix directly; update() then keeps it (once, or for good with
     // m_KeepMatrix).
@@ -195,11 +196,14 @@ public:
     }
 
     bool isIdentity() const {
-        const float32x4x4_t& m = m_WorldMatrix._m;
-        return m.val[0][0] == 1.0f && m.val[0][1] == 0.0f && m.val[0][2] == 0.0f &&
-               m.val[1][0] == 0.0f && m.val[1][1] == 1.0f && m.val[1][2] == 0.0f &&
-               m.val[2][0] == 0.0f && m.val[2][1] == 0.0f && m.val[2][2] == 1.0f &&
-               m.val[3][0] == 0.0f && m.val[3][1] == 0.0f && m.val[3][2] == 0.0f;
+        float32x4_t r0 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[0]));
+        float32x4_t r1 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[1]));
+        float32x4_t r2 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[2]));
+        float32x4_t r3 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[3]));
+        return r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
+               r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
+               r2[0] == 0.0f && r2[1] == 0.0f && r2[2] == 1.0f &&
+               r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
     }
 
     SrtOrderList m_Orders;  // 0x08

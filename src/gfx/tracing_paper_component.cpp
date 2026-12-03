@@ -57,7 +57,7 @@ void TracingPaperComponent::addLayerBounds(models::CalcViewArg* arg) {
 
 void TracingPaperComponent::calc() {}
 
-void TracingPaperComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void TracingPaperComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     Shader* shader = m_Shader.get();
     if (shader == nullptr) {
         if (m_Mode != 1) {

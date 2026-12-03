@@ -5,15 +5,24 @@
 
 #include <functional>
 
+#include <algorithm>
 #include <cstring>
 
 #include "as/handle.h"
 #include "as/string.h"
+#include "fs/file.h"
 #include "fs/gfx_file.h"
 #include "fs/manager.h"
+#include "fs/memory.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
+#include "script/game.h"
 #include "sys/proc/proc.h"
+#include "sys/system.h"
+#include "sys/time/manager.h"
+#include "ui/hud/balloon.h"
 #include "ui/hud/item.h"
 #include "ui/hud/win_model.h"
 #include "ui/layer.h"
@@ -72,12 +81,89 @@ void Manager::clearBinds() {
 
 // 0x71006a1e90
 void Manager::main() {
-    // TODO: 780 bytes not drafted: while Mario stands still the status bar's timer m_StatusTimer
-    // counts down (180 frames after a move), and m_MapChangeTimer counts down from 120 after a
-    // map change (m_MapId); then, once every item is prepared, runs each item's update and
-    // deletes the items that ask for it.
+    wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+    if (mario != nullptr && m_StatusAuto) {
+        const u32 padMask = 0x7bc0f;
+        if ((hid::g_Manager->m_PadHold & padMask) != 0 ||
+            vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
+            vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f ||
+            vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f) {
+            if (mario->m_StopWait->stopped && mario->m_StopWait->restarting) {
+                m_StatusTimer = 0;
+            }
+        }
+        s32 coin = pouch::g_PouchData->coin;
+        if (m_MapId != coin) {
+            pad_fe = false;
+            m_MapChangeTimer = 120;
+            m_MapId = coin;
+        }
+        if (m_MapChangeTimer != 0) {
+            s32 step = static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate);
+            m_MapChangeTimer = std::max(0, m_MapChangeTimer - step);
+        }
+        if (!(sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU)) {
+            bool stopped = mario->m_StopWait->stopped && !mario->m_StopWait->restarting;
+            bool runTimer = true;
+            if (!stopped) {
+                wld::fld::player::State* state = mario->m_StateManager->m_Current;
+                if (state != nullptr && state->m_Id == 0xb && mario->m_SystemCtrl->type != 6 &&
+                    !(mario->m_StopWait->flags & 0x200) &&
+                    (mario->m_StopWait->priority < 200 || mario->m_SystemCtrl->type == 0)) {
+                    if (mario->m_StopWait->priority == 200) {
+                        runTimer = false;
+                    }
+                }
+            }
+            if (runTimer) {
+                if (!stopped && ((hid::g_Manager->m_PadHold & padMask) != 0 ||
+                                 vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
+                                 vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f ||
+                                 vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f)) {
+                    m_StatusTimer = 180;
+                }
+                if (m_StatusTimer != 0) {
+                    s32 step = static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate);
+                    m_StatusTimer = std::max(0, m_StatusTimer - step);
+                }
+            }
+        }
+    }
+    if (!m_ItemsPrepared) {
+        bool ready = true;
+        for (fs::File* file : m_FileLists[0]) {
+            if (!file->isFlag(fs::File::FLAG_READY)) {
+                ready = false;
+                break;
+            }
+        }
+        if (ready && m_Files[0] != nullptr && !m_Files[0]->isFlag(fs::File::FLAG_READY)) {
+            ready = false;
+        }
+        if (ready && m_Files[1] != nullptr && !m_Files[1]->isFlag(fs::File::FLAG_READY)) {
+            ready = false;
+        }
+        if (ready) {
+            for (ItemList::iterator it = m_Items.begin(); it != m_Items.end(); ++it) {
+                if (!it->prepare()) {
+                    ready = false;
+                    break;
+                }
+            }
+        }
+        if (ready) {
+            m_ItemsPrepared = true;
+        }
+    }
     for (ItemList::iterator it = m_Items.begin(); it != m_Items.end(); ++it) {
         it->update();
+    }
+    for (ItemList::iterator it = m_Items.begin(); it != m_Items.end();) {
+        ItemList::iterator cur = it++;
+        if (cur->m_Destroy) {
+            m_Items.erase(cur);
+            delete &(*cur);
+        }
     }
 }
 
@@ -107,17 +193,18 @@ void Manager::reset() {
 
 // 0x71006a2300
 void Manager::releaseFiles() {
-    for (s32 i = 0; i < 2; i++) {
-        for (fs::File* file : m_FileLists[i]) {
-            fs::g_Manager->release(file);
-        }
-        m_FileLists[i].clear();
-    }
     for (s32 i = 0; i < 3; i++) {
         if (m_Files[i] != nullptr) {
-            fs::g_Manager->release(m_Files[i]);
+            m_Files[i]->m_Manager->release(m_Files[i]);
             m_Files[i] = nullptr;
         }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        for (fs::File* file : m_FileLists[i]) {
+            file->m_Manager->release(file);
+        }
+        m_FileLists[i].clear();
+        m_FileLists[i].shrink_to_fit();
     }
 }
 
@@ -136,24 +223,81 @@ void Manager::loadIconFile(u32 index) {
 
 // 0x71006a251c
 void Manager::setIconTexture(void* model, const char* material, const char* sampler, const char* texture) {
-    // TODO: 548 bytes not drafted: finds `texture` in the icon archive (m_Files[0]) and sets it on
-    // the sampler `sampler` of the material `material` of `model`.
+    s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->FindTextureIndex(texture);
+    if (index == -1) {
+        return;
+    }
+    nn::gfx::ResTexture* tex = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetResTexture(index);
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = tex->GetTextureView();
+    ref.descriptorSlot = tex->GetUserDescriptorSlot();
+    nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
+    for (s32 i = 0; i < modelObj->GetMaterialCount(); i++) {
+        nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
+        const nn::g3d::ResMaterial* resMat = mat->GetResource();
+        if (std::strcmp(resMat->GetName(), material) == 0) {
+            for (s32 j = 0; j < resMat->GetTextureCount(); j++) {
+                if (std::strcmp(resMat->GetTextureName(j), sampler) == 0) {
+                    mat->SetTexture(j, ref);
+                    return;
+                }
+            }
+        }
+    }
 }
 
 // 0x71006a2740
 void Manager::setIconTexture(void* model, const char* sampler, const char* texture) {
-    // TODO: 552 bytes not drafted: as above, for every material of `model`.
+    s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->FindTextureIndex(texture);
+    if (index == -1) {
+        return;
+    }
+    nn::gfx::ResTexture* tex = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetResTexture(index);
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = tex->GetTextureView();
+    ref.descriptorSlot = tex->GetUserDescriptorSlot();
+    nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
+    for (s32 i = 0; i < modelObj->GetMaterialCount(); i++) {
+        nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
+        for (s32 j = 0; j < mat->GetResource()->GetTextureCount(); j++) {
+            if (std::strcmp(mat->GetResource()->GetTextureName(j), sampler) == 0) {
+                mat->SetTexture(j, ref);
+            }
+        }
+    }
 }
 
 // 0x71006a2968
 void* Manager::findTexture(void* file, const char* name) {
-    // TODO: 288 bytes not drafted: looks `name` up in the texture dictionary of `file`.
-    return nullptr;
+    nn::gfx::ResTextureFile* texFile = static_cast<nn::gfx::ResTextureFile*>(file);
+    s32 index = texFile->FindTextureIndex(name);
+    if (index == -1) {
+        return nullptr;
+    }
+    nn::gfx::ResTexture* tex = texFile->GetResTexture(index);
+    return tex != nullptr ? const_cast<nn::gfx::TextureInfo*>(&tex->GetTextureInfo()) : nullptr;
 }
 
 // 0x71006a2a88
-void Manager::bindTexture(void* file, const char* material, const char* sampler, void* model) {
-    // TODO: 528 bytes not drafted.
+void Manager::bindTexture(void* model, const char* sampler, const char* texture, void* file) {
+    nn::gfx::ResTextureFile* texFile = static_cast<nn::gfx::ResTextureFile*>(file);
+    s32 index = texFile->FindTextureIndex(texture);
+    if (index == -1) {
+        return;
+    }
+    nn::gfx::ResTexture* tex = texFile->GetResTexture(index);
+    nn::g3d::TextureRef ref;
+    ref.pTextureView = tex->GetTextureView();
+    ref.descriptorSlot = tex->GetUserDescriptorSlot();
+    nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
+    for (s32 i = 0; i < modelObj->GetMaterialCount(); i++) {
+        nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
+        for (s32 j = 0; j < mat->GetResource()->GetTextureCount(); j++) {
+            if (std::strcmp(mat->GetResource()->GetTextureName(j), sampler) == 0) {
+                mat->SetTexture(j, ref);
+            }
+        }
+    }
 }
 
 // 0x71006a2c98
@@ -162,22 +306,95 @@ const char* Manager::getIconTextureName(const char* icon, bool large) {
     if (large && strcmp(icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0) {
         name = "ICON_ID_EVENT_ENGAEDGE_RING";
     }
-    // TODO: the icon's index (0x710096db60) picks the name in the texture dictionary of the icon
-    // archive (m_Files[0]); the dictionary is not mapped.
-    return name;
+    s32 index = IconGetIndex(name, false);
+    nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get());
+    return file->GetTextureName(index);
 }
 
 // 0x71006a2d08
 void Manager::loadFiles() {
-    // TODO: 1876 bytes not drafted: opens contents:/ui/icon/icon.bntx and monosiri.bntx into
-    // m_Files and contents:/ui/cmn/Info_Access.bfres for the balloon, and creates the items.
+    m_Files[0] = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/icon.bntx", &fs::g_Memory);
+    m_Files[1] = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/monosiri.bntx", &fs::g_Memory);
+    m_StatusAuto = true;
+    pad_fc[0] = 0;
+    pad_fc[1] = 0;
+    if (m_Balloon == nullptr) {
+        Balloon* item = new Balloon(this);
+        m_Items.push_back(*item);
+        m_Balloon = item;
+    }
+    if (m_MonosiriBalloon == nullptr) {
+        MonosiriBalloon* item = new MonosiriBalloon(this);
+        m_Items.push_back(*item);
+        m_MonosiriBalloon = item;
+    }
+    if (m_Caption == nullptr) {
+        Caption* item = new Caption(this);
+        m_Items.push_back(*item);
+        m_Caption = item;
+    }
+    if (m_Telop == nullptr) {
+        Telop* item = new Telop(this);
+        m_Items.push_back(*item);
+        m_Telop = item;
+    }
+    if (m_Explain == nullptr) {
+        Explain* item = new Explain(this);
+        m_Items.push_back(*item);
+        m_Explain = item;
+    }
+    if (m_UseItem == nullptr) {
+        UseItem* item = new UseItem(this);
+        m_Items.push_back(*item);
+        m_UseItem = item;
+    }
+    if (m_PuniCounter == nullptr) {
+        PuniCounter* item = new PuniCounter(this);
+        m_Items.push_back(*item);
+        m_PuniCounter = item;
+    }
+    if (m_Timer == nullptr) {
+        Timer* item = new Timer(this);
+        m_Items.push_back(*item);
+        m_Timer = item;
+    }
+    if (m_KpaUI == nullptr) {
+        KpaUI* item = new KpaUI(this);
+        m_Items.push_back(*item);
+        m_KpaUI = item;
+    }
+    if (m_Status == nullptr) {
+        Status* item = new Status(this);
+        m_Items.push_back(*item);
+        m_Status = item;
+    }
+    if (m_Skip == nullptr) {
+        Skip* item = new Skip(this);
+        m_Items.push_back(*item);
+        m_Skip = item;
+    }
+    if (m_SelectWindow == nullptr) {
+        SelectWindow* item = new SelectWindow(this);
+        m_Items.push_back(*item);
+        m_SelectWindow = item;
+    }
+    if (pad_d0 == 0) {
+        PartySelect* item = new PartySelect(this);
+        m_Items.push_back(*item);
+        pad_d0 = reinterpret_cast<u64>(item);
+    }
+    if (m_MailNotice == nullptr) {
+        Incoming* item = new Incoming(this);
+        m_Items.push_back(*item);
+        m_MailNotice = reinterpret_cast<MailNotice*>(item);
+    }
 }
 
 // The page the pause menu opens on and the request to open it (0x710255ad80; read by the menu's
 // frame, winMain). Hidden: main reaches it directly.
 struct MenuOpenRequest {
-    s32 page;     // MENU_PAGE_*
-    s32 request;  // 1: open
+    s32 page;      // MENU_PAGE_*
+    bool request;  // true: open
 };
 extern __attribute__((visibility("hidden"))) MenuOpenRequest g_MenuOpenRequest;
 // The item the item page opens on (0x710255b088).
@@ -196,14 +413,14 @@ static bool RequestMenu(s32 page) {
         return false;
     }
     g_MenuOpenRequest.page = page;
-    g_MenuOpenRequest.request = 1;
+    g_MenuOpenRequest.request = true;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario == nullptr) {
         return false;
     }
     sys::SetSystemFlag(0x10, true);
     return mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true,
-                                          false);
+                                          true);
 }
 
 // 0x71006a345c

@@ -15,6 +15,8 @@
 #include "gfx/model_obj.h"
 #include "gfx/shapes/text_pane.h"
 #include "gfx/ui_gray_scale_component.h"
+#include "math/bezier.h"
+#include "math/matrix.h"
 #include "msg/manager.h"
 #include "msg/message.h"
 #include "msg/pm2.h"
@@ -31,8 +33,10 @@
 #include "ui/hud/hud.h"
 #include "ui/hud/hud_3.h"
 #include "ui/hud/win_model.h"
+#include "as/manager.h"
 #include "eft/emitter.h"
 #include "eft/manager.h"
+#include "fade/fade.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "snd/fade.h"
@@ -41,8 +45,13 @@
 #include "ui/hud/items.h"
 #include "ui/manager.h"
 #include "wld/chr/pera_calculator.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
 #include "wld/res/res.h"
+#include "wld/system.h"
 
 // FAKE: msg/message.h (which the drafts here need) declares msg::Handle<Message> extern, so
 // nothing would emit its deleting destructor; main has it among this unit's code (0x71004901d4).
@@ -1393,16 +1402,190 @@ s32 winGetGalleryChapter() {
 // the log's lists). Called on map setup and release.
 // 0x710047751c
 void winReInit(WinWork* wp) {
-    wp->flags = 0;
-    // TODO: 2.4 KB. Clears the rest of the work member by member, frees the strings and
-    // vectors it holds and sets the statics guarded at 0x710251c960.
-    wp->state = 0;
+    static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
+    std::memset(wp, 0, offsetof(WinWork, menuText));
     wp->menuText.clear();
+    wp->menuTextLine = 0;
+    wp->menuTextLines = 0;
+    wp->logWindowOffset = 160.0f;
+    wp->cursorX = 0.0f;
+    wp->cursorY = 0.0f;
+    wp->marioCursor = 0;
+    wp->sortX = 0.0f;
+    wp->sortY = 0.0f;
+    wp->sortToX = 0.0f;
+    wp->sortToY = 0.0f;
+    wp->sortCursor = 0;
+    wp->sortCount = 0;
+    wp->sortBusy = 0;
+    wp->sortDescending = 0;
+    wp->sortKind = 0;
+    for (s32 i = 0; i < 4; i++) {
+        wp->sortUsed[i] = false;
+    }
+    for (s32 i = 4; i < 8; i++) {
+        wp->sortUsed[i] = true;
+    }
+    for (s32 i = 0; i < 8; i++) {
+        wp->sortTypes[i] = 0;
+    }
+    wp->partyChanged = 0;
+    for (s32 i = 0; i < 7; i++) {
+        wp->partyIds[i] = 0;
+    }
+    wp->partyEntry = 0;
+    wp->partyCursor = 0;
+    wp->partyCount = 0;
+    wp->partyAngle = 0.0f;
+    wp->partyAngleTo = 0.0f;
+    wp->partyFront = 0;
+    wp->partyTimer = 0.0f;
+    wp->partyState = 0;
+    wp->partySkillCount = 0;
+    wp->partySkill = 0;
+    wp->itemState = 0;
+    wp->itemList = 0;
+    wp->itemCursor[0] = 0;
+    wp->itemCursor[1] = 0;
+    wp->itemTop[0] = 0;
+    wp->itemTop[1] = 0;
+    wp->itemScroll[0] = 0.0f;
+    wp->itemScroll[1] = 0.0f;
+    wp->itemScrollTo[0] = 0.0f;
+    wp->itemScrollTo[1] = 0.0f;
+    wp->mailScroll = 0;
+    wp->mailCount = 0;
+    wp->mailSelect = 0;
+    wp->mailSelected = 0;
+    wp->mailCursor = 0;
+    wp->mailTop = 0;
+    wp->mails.clear();
+    wp->mailOpenId.clear();
+    wp->mailVoice = snd::Handle();
+    std::memset(&wp->useItem, 0, offsetof(WinWork, badgeState) - offsetof(WinWork, useItem));
+    wp->badgeState = 0;
+    wp->badgeList = 0;
+    wp->badgeCursor[0] = 0;
+    wp->badgeCursor[1] = 0;
+    wp->badgeTop[0] = 0;
+    wp->badgeTop[1] = 0;
+    wp->badgeScroll[0] = 0.0f;
+    wp->badgeScroll[1] = 0.0f;
+    wp->badgeScrollTo[0] = 0.0f;
+    wp->badgeScrollTo[1] = 0.0f;
+    for (s32 i = 0; i < 200; i++) {
+        wp->badgeEntries[i].have = false;
+        wp->badgeEntries[i].slot = 0;
+        wp->badgeEntries[i].id = 0;
+    }
+    wp->badgeEntryCount = 0;
+    wp->logState = 0;
+    wp->logMenu = 0;
+    wp->logCursor = 0;
+    wp->logTextCount = 0;
+    for (s32 i = 0; i < 8; i++) {
+        wp->logTexts[i].page = 0;
+        wp->logTexts[i].text.clear();
+        wp->logTexts[i].enabled = false;
+    }
+    wp->logSubState = 0;
+    wp->logMapOpen = false;
+    wp->logEntries.clear();
+    wp->logMapScroll = s_Zero;
+    wp->logMapZoomFrom = s_Zero;
+    wp->logMapZoomTo = s_Zero;
+    wp->logMapZoomed = false;
+    wp->logMapZooming = false;
+    wp->logMapZoomTime = 0.0f;
+    wp->logMapCursor = 0;
+    wp->stoneCount = 0;
+    wp->stoneCursor = -1;
+    wp->stoneAngle = 0.0f;
+    wp->stonePhase = 0.0f;
+    for (s32 i = 0; i < 7; i++) {
+        wp->stoneScales[i] = 0.0f;
+    }
+    wp->stoneDecideVoice = snd::Handle();
+    for (s32 i = 0; i < 7; i++) {
+        wp->stoneVoices[i] = snd::Handle();
+    }
+    std::memset(&wp->logBadgeList, 0, offsetof(WinWork, logEnemies) - offsetof(WinWork, logBadgeList));
+    wp->logEnemies.clear();
+    wp->memoState = 0;
+    wp->memoPage = 0;
+    wp->memoScroll = 0.0f;
+    wp->memoScrollTo = 0.0f;
+    wp->memoScrollMax[0] = 0.0f;
+    wp->memoScrollMax[1] = 0.0f;
+    wp->memoDetailScrollMax[0] = 0.0f;
+    wp->memoDetailScrollMax[1] = 0.0f;
+    wp->memoStarPieces.clear();
+    wp->memoStarPieceIndex = 0;
+    wp->memoStarPieceCursor = 0;
+    wp->memoStarPieceTop = 0;
+    wp->memoStarPieceRow = 0;
+    wp->memoStarPieceScroll = 0.0f;
+    wp->memoShines.clear();
+    wp->memoShineIndex = 0;
+    wp->memoShineCursor = 0;
+    wp->memoShineTop = 0;
+    wp->memoShineRow = 0;
+    wp->memoShineScroll = 0.0f;
+    wp->memoTipsPage = 0;
+    wp->logMessage0.clear();
+    wp->logMessage1.clear();
+    wp->logMessage2.clear();
+    wp->logMessage3.clear();
+    wp->logVoice = snd::Handle();
+    wp->galleryState = 0;
+    wp->galleryCount = 0;
+    wp->artChapter = 0;
+    wp->artSelected = 0;
+    for (s32 i = 0; i < 10; i++) {
+        wp->artLists[i].cursor = 0;
+        wp->artLists[i].selected = 0;
+        wp->artLists[i].top = 0;
+        wp->artLists[i].row = 0;
+        wp->artLists[i].scroll = 0.0f;
+        wp->artLists[i].settled = false;
+    }
+    wp->artZoomed = false;
+    wp->artZoomTime = 0.0f;
+    wp->logPos = s_Zero;
+    wp->artView = nullptr;
+    wp->soundChapter = 0;
+    for (s32 i = 0; i < 10; i++) {
+        wp->soundLists[i].cursor = 0;
+        wp->soundLists[i].selected = 0;
+        wp->soundLists[i].top = 0;
+        wp->soundLists[i].row = 0;
+        wp->soundLists[i].scroll = 0.0f;
+        wp->soundLists[i].settled = false;
+    }
+    wp->soundArranged = false;
+    wp->soundPaused = false;
+    wp->soundPlayMode = 0;
+    wp->soundTrack = nullptr;
+    wp->soundTracks.clear();
+    wp->soundTitleScroll = 0.0f;
+    wp->settingCursor = 0;
+    wp->settingState = 0;
+    wp->settingAnswer = 0;
+    wp->settingSelector = nullptr;
+    wp->message = msg::Handle<msg::Message>();
+    wp->settingVibeOpen = 0;
+    wp->settingBrightOpen = 0;
+    wp->useWindows[0] = 0;
+    wp->useWindows[1] = 0;
+    wp->itemRowHeight = 0.0f;
+    wp->shownMenus[0] = 0;
+    wp->shownMenus[1] = 0;
 }
 
 // Fades out the menu's thin black fade, if its layout is up.
 // 0x7100477e60
-void winFadeThinOut() {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from winMarioMain.
+__attribute__((noinline)) void winFadeThinOut() {
     if (!g_WinModel.m_Fade.m_Parts.empty()) {
         g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
     }
@@ -1431,15 +1614,21 @@ bool winCanOpen() {
     if (g_WinWork.flags & WIN_HIDDEN) {
         return false;
     }
-    wld::fld::player::Manager* players = wld::fld::g_Manager->m_PlayerManager;
-    if (players != nullptr && players->find("mario") != nullptr) {
-        wld::fld::player::Player* mario = players->find("mario");
-        // TODO: the player's member at 0x1008 (busy when its 0x80 is set).
-        if (!mario->canAct()) {
+    if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
+        wld::fld::g_Manager->m_PlayerManager->find("mario") != nullptr) {
+        if (wld::fld::g_Manager->m_PlayerManager->find("mario")->m_SystemCtrl->type != 0) {
+            return false;
+        }
+        if (!wld::fld::g_Manager->m_PlayerManager->find("mario")->canAct()) {
             return false;
         }
     }
-    // TODO: the two objects at 0x7100f0c130 (slot 3 of each: whether it lets the menu open).
+    if (fade::g_Manager->m_Fades[0] != nullptr && !fade::g_Manager->m_Fades[0]->isEnd()) {
+        return false;
+    }
+    if (fade::g_Manager->m_Fades[1] != nullptr && !fade::g_Manager->m_Fades[1]->isEnd()) {
+        return false;
+    }
     return !(pouch::g_PouchData->buttonHold[0] & 0x1000);
 }
 
@@ -1448,10 +1637,198 @@ bool winCanOpen() {
 // 0x710047ec50
 void winMain() {
     WinWork* wp = &g_WinWork;
-    (void)wp;
-    // TODO: 1.7 KB. Reads the keys into the work (trigger, repeat), opens the menu on Start or
-    // a shortcut (winOpen), runs the open menu, and starts the ghost diary (rsh::evt_diary)
-    // and the party change (party::ui_party_change) scripts.
+    if ((wp->flags & WIN_OPEN_DISABLED) != 0 || wld::GetSeq() != 2) {
+        return;
+    }
+    wld::fld::Manager* fld = wld::fld::g_Manager;
+    if (fld->pad_1cd[0] != 0 || fld->m_BattleStarting || fld->m_RequestGameOver) {
+        return;
+    }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    u32 btnHold = pouch->buttonHold[0];
+    u32 btnTrig = pouch->buttonTrigger;
+    u32 btnRep = pouch->buttonRepeat[0];
+    u32 stkHold = pouch->pad_4acc[0];
+    u32 stkTrig = pouch->stickTrigger;
+    u32 stkRep = pouch->pad_4ae0[0];
+    wp->hold = btnHold;
+    wp->trigger = btnTrig;
+    wp->triggerRepeat = btnRep;
+    wp->stickHold = stkHold;
+    wp->repeat = stkTrig;
+    wp->stickRepeat = stkRep;
+    if ((btnHold & 0xf0) != 0) {
+        stkHold |= ((btnHold & 0x10) << 14) | ((btnHold & 0x20) << 14) | ((btnHold << 10) & 0x10000) |
+                   ((btnHold << 10) & 0x20000);
+        wp->stickHold = stkHold;
+    }
+    if ((btnTrig & 0xf0) != 0) {
+        stkTrig |= ((btnTrig & 0x10) << 14) | ((btnTrig & 0x20) << 14) | ((btnTrig << 10) & 0x10000) |
+                   ((btnTrig << 10) & 0x20000);
+        wp->repeat = stkTrig;
+    }
+    if ((btnRep & 0xf0) != 0) {
+        stkRep |= ((btnRep & 0x10) << 14) | ((btnRep & 0x20) << 14) | ((btnRep << 10) & 0x10000) |
+                  ((btnRep << 10) & 0x20000);
+        wp->stickRepeat = stkRep;
+    }
+    if ((btnHold & 0x30) != 0) {
+        wp->stickHold = stkHold | (btnHold & 0x30);
+    }
+    if ((btnTrig & 0x30) != 0) {
+        wp->repeat = stkTrig | (btnTrig & 0x30);
+    }
+    if ((btnRep & 0x30) != 0) {
+        wp->stickRepeat = stkRep | (btnRep & 0x30);
+    }
+    if (wp->lockCount >= 1) {
+        wp->hold = 0;
+        wp->trigger = 0;
+        wp->triggerRepeat = 0;
+        wp->stickHold = 0;
+        wp->repeat = 0;
+        wp->stickRepeat = 0;
+    }
+    if ((wp->flags & 0x1000) != 0) {
+        if ((wp->flags & 0x800) != 0) {
+            wp->hold = 0;
+            wp->trigger = 0;
+            wp->triggerRepeat = 0;
+            wp->stickHold = 0;
+            wp->repeat = 0;
+            wp->stickRepeat = 0;
+        } else if (wp->lectureStep < 3) {
+            wp->hold = 0;
+            wp->trigger = 0;
+            wp->triggerRepeat = 0;
+            wp->stickHold = 0;
+            wp->repeat &= 0xa000;
+            wp->stickRepeat = 0;
+            if (wp->repeat != 0) {
+                wp->lectureStep++;
+            }
+        } else if (wp->lectureStep == 3) {
+            wp->hold = 0;
+            wp->trigger = 0;
+            wp->triggerRepeat = 0;
+            wp->stickHold = 0;
+            wp->repeat &= 0x100;
+            wp->stickRepeat = 0;
+            if (wp->repeat != 0) {
+                wp->lectureStep = 4;
+            }
+        } else if (wp->lectureStep == 4 && wp->state >= 20) {
+            wp->lectureStep = 5;
+        }
+    }
+
+    switch (wp->openTimer) {
+    case 0:
+        if ((wp->flags & 0x1000) != 0) {
+            wp->openPage = 0;
+        } else {
+            if (!wp->openRequested) {
+                break;
+            }
+            wp->openRequested = false;
+        }
+        for (s32 i = 0; i < 4; i++) {
+            pouch->cameraShake[i] = 2;
+        }
+        wp->state = 0;
+        if (std::strncmp(pouch->mapName.c_str(), "yuu_", 4) == 0) {
+            wp->openTimer = 401;
+        } else {
+            wp->openTimer = 1;
+            winOpen();
+        }
+        break;
+    case 1: {
+        bool loaded = true;
+        for (s32 i = 0; i < WIN_PARTY_CHR_COUNT; i++) {
+            if (!g_WinModel.m_PartyChrs[1 + i].isLoaded()) {
+                loaded = false;
+                break;
+            }
+        }
+        if (!loaded || !g_WinModel.m_MarioChr.isLoaded() || !g_WinModel.m_LevelUpMarioChr.isLoaded()) {
+            break;
+        }
+        for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
+            if (!g_WinModel.m_Stones[i].isLoaded()) {
+                loaded = false;
+                break;
+            }
+        }
+        if (loaded) {
+            wp->openTimer++;
+        }
+        break;
+    }
+    case 2: {
+        StatusValues values;
+        GetStatusValues(&values);
+        g_StatusWork.shown = values;
+        winOpenFinalize();
+        wp->flags = 0;
+        wp->openTimer = 0;
+        return;
+    }
+    case 3: {
+        s32 res = winRootMain(wp);
+        if (res == -1) {
+            wp->openTimer++;
+        } else if (res == -2) {
+            wp->openTimer = 100;
+        } else if (res == -3) {
+            if (wp->useItem == wld::fld::data::GetItemIndex("ITEM_KEY_GHOST_DIARY")) {
+                wp->openTimer = 300;
+                as::g_Manager->createNamedContext(
+                    "evt_diary", fld->m_GmapManager->getGmap()->getScript(), "void rsh::evt_diary()", 0, 0x40, 2);
+                wp->openTimer++;
+            } else {
+                wp->openTimer = 200;
+            }
+        }
+        break;
+    }
+    default:
+        break;
+    }
+
+    switch (wp->openTimer) {
+    case 100:
+        wp->openTimer = 101;
+        // fall through
+    case 101: {
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(
+            "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
+        u32 id = wp->partyIds[wp->partyCursor];
+        as::string name(id <= 7 ? wld::fld::party::g_PartyNames[id] : "\xe4\xb8\x8d\xe6\x98\x8e");
+        if (as::Context* c = ctx.get()) {
+            c->m_LocalWork[0].refString() = name;
+        }
+        as::g_Manager->executeContext(ctx);
+        wp->openTimer = 3;
+        return;
+    }
+    case 200:
+        wp->openTimer = 201;
+        pouch->removeItemIndex(wld::fld::data::GetItemName(wp->useItem), wp->useItemSlot);
+        break;
+    case 300:
+        wp->openTimer = 301;
+        break;
+    case 301:
+        wp->openTimer = 3;
+        return;
+    case 400:
+        wp->openTimer = 401;
+        return;
+    }
+    if (wp->openTimer == 2) {
+        winRootDisp(0, wp);
+    }
 }
 
 // Where locator `lct` of the part `part` of menu `menu`'s layout is ("part/lct" in `part`
@@ -1549,12 +1926,33 @@ void winLogStarStoneNameSet(WinWork* wp, s32 stone, bool first) {
 // Prints message `msgLabel` with `text` for its value on node `node` ("part/node") of `layer`.
 // 0x7100483aa0
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel, const std::string& text) {
-    // TODO: 1.2 KB; as Layer::setText(node, msgLabel) (0x71002ef348) with the text as the
-    // message's value.
-    (void)layer;
-    (void)node;
-    (void)msgLabel;
-    (void)text;
+    UI* ui;
+    size_t slash = node.find('/');
+    if (slash == std::string::npos) {
+        if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
+            return;
+        }
+        ui = layer->findUI(layer->m_Model, node.c_str());
+    } else {
+        std::string part(node, 0, slash);
+        std::string name(node, slash + 1);
+        ui = layer->findUI(part.c_str(), name.c_str());
+    }
+    if (ui == nullptr) {
+        return;
+    }
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::SetTextStyle(writer, msgLabel.c_str());
+    writer->StartPrint();
+    writer->SetCursor(writer->m_OriginX, writer->m_OriginY);
+    msg::pm2::InsertValues values;
+    values.values[0] = text.c_str();
+    char16_t buf[0x200];
+    size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel.c_str());
+    nn::font::TextWriterBase<u16> printer = *writer;
+    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->EndPrint();
 }
 
 // Turns the seven crystal stars of the star page around the page's centre, `angle` degrees
@@ -1562,26 +1960,129 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
 // 0x7100484038
 void winLogStarStonePlace(f32 angle) {
     WinModel& model = g_WinModel;
-    if (model.m_LogStarStone.m_Parts.empty()) {
+    if (model.m_LogStarStone.m_Parts.empty() || !model.m_LogStarStone.isShown()) {
         return;
     }
-    (void)angle;
-    // TODO: 1.7 KB. Moves the sparkle's phase on, then puts stone i's locator (i + 1 as its
-    // name) on the ring at i * 360/7 - angle degrees (radius 500, tilted 15 degrees).
+    WinWork* wp = &g_WinWork;
+    f32 phase = wp->stonePhase + pouch::g_PouchData->fieldTimeStep * 0.006f;
+    if (phase > 1.0f) {
+        phase -= 1.0f;
+    }
+    wp->stonePhase = phase;
+
+    math::Mtx43 rotX, rotY;
+    rotX.SetRotateAxis('x', 15.0f);
+    rotY.SetRotateAxis('y', 0.0f);
+    math::Vec3 front = rotX.Transform(rotY.Transform(math::Vec3(0.0f, 0.0f, 500.0f)));
+    rotX.SetRotateAxis('x', 15.0f);
+    rotY.SetRotateAxis('y', 180.0f);
+    math::Vec3 back = rotX.Transform(rotY.Transform(math::Vec3(0.0f, 0.0f, 500.0f)));
+    f32 depth = front.get_z() - back.get_z();
+    f32 maxScale = nn::util::FloatPi * 2.0f * 10.0f;
+
+    static const f32 s_Offsets[7] = {0.0f, 0.3f, 0.9f, 0.5f, 0.1f, 0.8f, 0.6f};
+    for (s32 i = 0; i < 7; i++) {
+        Layer& stone = model.m_Stones[i];
+        if (!stone.isShown()) {
+            continue;
+        }
+        std::string name = "Lct_StarStone_" + std::to_string(i + 1);
+        gfx::lct::Locator* lct = model.m_LogStarStone.findLocator(name.c_str());
+        if (lct == nullptr) {
+            continue;
+        }
+        lct->m_IsEnabled = true;
+        f32 deg = static_cast<f32>(i) * (360.0f / 7.0f) - angle;
+        rotX.SetRotateAxis('x', 15.0f);
+        rotY.SetRotateAxis('y', deg);
+        math::Vec3 pos = rotX.Transform(rotY.Transform(math::Vec3(0.0f, 0.0f, 500.0f)));
+        f32 t = (pos.get_z() - back.get_z()) / depth;
+        if (depth != 0.0f) {
+            f32 s = t * 0.5f + 0.5f;
+            lct->m_Scale->set(math::Vec3(s, s, s));
+        }
+        pos.set_z(t * 149.9f + 0.1f);
+        if (i < wp->stoneCount) {
+            f32 p = wp->stonePhase + s_Offsets[i];
+            if (p > 1.0f) {
+                p -= 1.0f;
+            }
+            math::bezier::EasingParam ease(5, 3);
+            f32 clamped = p < 0.0f ? 0.0f : (p > 1.0f ? 1.0f : p);
+            f32 e = clamped < 0.5f ? math::bezier::Evaluate<f32>(clamped, 0.5f, ease)
+                                   : math::bezier::Evaluate<f32>(0.5f, 0.5f, ease) -
+                                         math::bezier::Evaluate<f32>(clamped - 0.5f, 0.5f, ease);
+            pos.set_y(pos.get_y() + e * 15.0f);
+            f32 scaleT = wp->stoneScales[i] + pouch::g_PouchData->fieldTimeStep * 0.004f;
+            if (scaleT > 1.0f) {
+                scaleT = 1.0f;
+            }
+            wp->stoneScales[i] = scaleT;
+            math::bezier::EasingParam ease2(1, 2);
+            f32 s2 = math::bezier::Evaluate<f32>(scaleT, 1.0f, ease2);
+            stone.m_Model->m_Rotate = float32x4_t{0.0f, maxScale * s2, 0.0f, 0.0f};
+        }
+        if (wp->stoneVoices[i].isValid()) {
+            snd::se::SetPan(wp->stoneVoices[i], pos.get_x() / 960.0f, 0.0f);
+        }
+        lct->m_Translate->set(pos);
+    }
 }
 
 // Prints message `msgLabel` on node `node` ("part/node") of `layer`.
 // 0x71004848c0
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel) {
-    // TODO: 668 bytes; the same work as Layer::setText(node, msgLabel) (0x71002ef348).
-    layer->setText(node, msgLabel);
+    UI* ui;
+    size_t slash = node.find('/');
+    if (slash == std::string::npos) {
+        if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
+            return;
+        }
+        ui = layer->findUI(layer->m_Model, node.c_str());
+    } else {
+        std::string part(node, 0, slash);
+        std::string name(node, slash + 1);
+        ui = layer->findUI(part.c_str(), name.c_str());
+    }
+    if (ui == nullptr) {
+        return;
+    }
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    writer->StartPrint();
+    writer->SetCursor(writer->m_OriginX, writer->m_OriginY);
+    msg::CalcLabelWidth(writer, msgLabel.c_str());
+    writer->EndPrint();
 }
 
 // The same with one value.
 // 0x7100484b60
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel, s32 value) {
-    // TODO: 1 KB; the same work as Layer::setText(node, msgLabel, value) (0x71002eff70).
-    layer->setText(node, msgLabel, value);
+    UI* ui;
+    size_t slash = node.find('/');
+    if (slash == std::string::npos) {
+        if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
+            return;
+        }
+        ui = layer->findUI(layer->m_Model, node.c_str());
+    } else {
+        std::string part(node, 0, slash);
+        std::string name(node, slash + 1);
+        ui = layer->findUI(part.c_str(), name.c_str());
+    }
+    if (ui == nullptr) {
+        return;
+    }
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    writer->StartPrint();
+    writer->SetCursor(writer->m_OriginX, writer->m_OriginY);
+    msg::pm2::InsertValues values;
+    values.values[0] = value;
+    char16_t buf[0x100];
+    size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel.c_str());
+    nn::font::TextWriterBase<u16> printer = *writer;
+    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer->EndPrint();
 }
 
 // Shows enemy `enemy`'s picture in the tattle log's thumbnail, or the unknown one for -1.
@@ -1601,16 +2102,80 @@ void winLogEnemyThumbSet(WinWork* wp, s32 enemy) {
     list.playPartAnim("Lct_Thumb", "List_Enemy_Thumb_Open", 0, false, false, false);
 }
 
+namespace {
+inline const wld::fld::item::ItemData* WinItemData(s32 id);
+inline void SetItemIcon(BindModel* model, const char* itemId);
+inline bool IsItemCollected(const wld::fld::item::ItemData* item);
+}  // namespace
+
 // Opens the preview of the badge (`list` 0) or recipe (1) log list's row `row`: its icon,
 // background, numbers and window sound.
 // 0x71004850f4
 void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
     (void)wp;
-    (void)list;
-    (void)row;
-    // TODO: 2.9 KB. Hides the log's pages, sets "MainMenu_Log_List_Preview_Background_Badge"
-    // or "_Cook", the icon (ICON_ID_EVENT_ENGAEDGE_RING for the ring), Txt_Num1 and Txt_Num2,
-    // the scroll ("Lct_Scroll", "Scroll_L_Type_Log") and plays SE_SYS_Menu_Record_Window_In.
+    winLogPagesHide();
+    Layer& listLayer = g_WinModel.m_LogList;
+    if (listLayer.m_Parts.empty()) {
+        return;
+    }
+    g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_In", 0, false, false, false);
+    snd::se::Play("", "SE_SYS_Menu_Record_Window_In", snd::Fade(0.0f), 0.0f, 1.0f);
+    listLayer.show();
+    listLayer.playPartAnim("Lct_Scroll", "Scroll_L_Type_Log", 0, false, false, false);
+    std::string unit = "Unit_List_Frame_";
+    const s16* ids = nullptr;
+    s32 count = 0;
+    switch (list) {
+    case 0:
+        listLayer.playAnim("MainMenu_Log_List_Preview_Background_Badge", 0, false, false, false);
+        unit += "Badge";
+        count = g_WinWork.logBadgeList.count;
+        ids = g_WinWork.logBadgeList.ids;
+        break;
+    case 1:
+        listLayer.playAnim("MainMenu_Log_List_Preview_Background_Cook", 0, false, false, false);
+        unit += "Cook";
+        count = g_WinWork.logFoodList.count;
+        ids = g_WinWork.logFoodList.ids;
+        break;
+    }
+    if (listLayer.m_Model != nullptr) {
+        listLayer.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, 121.0f, 0.0f};
+    }
+    const char* unknown = list == 0 ? "Unit_List_Icon_Unkown_Badge" : "Unit_List_Icon_Unkown";
+    for (s32 i = 0; i < WIN_LOG_LIST_UNIT_COUNT; i++) {
+        Layer& layer = g_WinModel.m_LogListUnits[i];
+        if (layer.m_Parts.empty()) {
+            continue;
+        }
+        s32 index = i - row;
+        if (index < 0) {
+            layer.hide();
+            continue;
+        }
+        layer.show();
+        std::string anim = (i & 1) == 0 ? unit + "1" : unit + "2";
+        layer.playAnim(anim.c_str(), 0, false, false, false);
+        const wld::fld::item::ItemData* item = WinItemData(ids[index]);
+        if (IsItemCollected(item)) {
+            layer.playAnim("Unit_List_Icon_Open", 1, false, false, false);
+            SetItemIcon(layer.m_Model, item->id);
+        } else {
+            layer.playAnim(unknown, 1, false, false, false);
+        }
+        layer.playAnim("Unit_List_Icon_Default", 2, false, false, false);
+    }
+    s32 collected = 0;
+    for (s32 i = 0; i < count; i++) {
+        const wld::fld::item::ItemData* item = WinItemData(ids[i]);
+        if (IsItemCollected(item)) {
+            collected++;
+        }
+    }
+    setLayerText(&listLayer, "Txt_Num1", "MainMenuLog_List03", collected);
+    setLayerText(&listLayer, "Txt_Num1_Sdw", "MainMenuLog_List03", collected);
+    setLayerText(&listLayer, "Txt_Num2", "MainMenuLog_List04", count);
+    setLayerText(&listLayer, "Txt_Num2_Sdw", "MainMenuLog_List04", count);
 }
 
 // Scrolls the badge or recipe log list `list` towards row `row` as winMailListScroll does the
@@ -1618,15 +2183,86 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
 // 0x7100485c48
 void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32 cursor, s32 count,
                       s32 visible) {
-    (void)wp;
-    (void)list;
-    (void)scroll;
-    (void)top;
-    (void)row;
-    (void)cursor;
-    (void)count;
-    (void)visible;
-    // TODO: 1.3 KB; see winMailListScroll and winLogListScrollBar.
+    WinModel& model = g_WinModel;
+    Layer& layer = model.m_LogList;
+    f32 y1 = LocatorY(layer, "Lct_Unit_List1");
+    LocatorY(layer, "Lct_Unit_List2");
+    f32 y3 = LocatorY(layer, "Lct_Unit_List3");
+    f32 stepY = std::round(y3 - y1);
+    if (std::fabs(stepY) < 1.0f) {
+        return;
+    }
+    f32 target = stepY * static_cast<f32>(row);
+    f32 prev = *scroll;
+    f32 delta = (target - prev) * 0.25f;
+    *scroll = std::fabs(delta) > 1.0f ? prev + delta : target;
+    f32 now = *scroll;
+    f32 size = std::fabs(stepY);
+    f32 rest = std::fabs(now);
+    while (rest > size) {
+        rest -= size;
+    }
+    f32 offset = now < 0.0f ? -rest : rest;
+    f32 margin = stepY * 0.5f + 10.0f;
+    f32 base = LocatorY(layer, "Lct_Unit_List1") - stepY;
+    f32 limit = base - margin;
+    f32 y = base - offset;
+    f32 back = stepY > 0.0f ? -stepY : stepY;
+    while (y >= limit) {
+        y += back;
+    }
+    s32 prevTop = static_cast<s32>((stepY + (prev - margin)) / stepY);
+    s32 newTop = static_cast<s32>((stepY + (*scroll - margin)) / stepY);
+    if (prevTop != newTop) {
+        s32 rows = 3;
+        winLogListUnitsUpdate(wp, list, newTop, visible);
+        winScrollBar(layer.findPartModel("Lct_Scroll"), row, (count - 1) / visible + 1, rows, "Scroll_L");
+        s32 distance = newTop - row;
+        if (static_cast<s32>(distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 &&
+            (g_WinWork.logState < 9 || g_WinWork.logState >= 11)) {
+            u32 oldSel = 0;
+            if (list == 0) {
+                oldSel = static_cast<u32>(g_WinWork.logBadgeList.selected);
+            } else if (list == 1) {
+                oldSel = static_cast<u32>(g_WinWork.logFoodList.selected);
+            }
+            u32 newSel = static_cast<u32>(cursor + visible - newTop * visible);
+            if (newSel < WIN_LOG_LIST_UNIT_COUNT) {
+                if (oldSel < WIN_LOG_LIST_UNIT_COUNT) {
+                    model.m_LogListUnits[oldSel].playAnim("Unit_List_Icon_Default", 2, false, false, false);
+                }
+                model.m_LogListUnits[newSel].playAnim("Unit_List_Icon_Select", 2, false, false, false);
+            } else if (oldSel < WIN_LOG_LIST_UNIT_COUNT) {
+                model.m_LogListUnits[oldSel].playAnim("Unit_List_Icon_Default", 2, false, false, false);
+            }
+            if (list == 0) {
+                g_WinWork.logBadgeList.selected = static_cast<s32>(newSel);
+            } else if (list == 1) {
+                g_WinWork.logFoodList.selected = static_cast<s32>(newSel);
+            }
+        }
+    }
+    *top = newTop;
+    gfx::lct::Locator* lct1 = layer.findLocator("Lct_Unit_List1");
+    f32 x1 = (lct1 == nullptr ? reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero)
+                              : lct1->m_WorldPos)
+                 .x;
+    gfx::lct::Locator* lct2 = layer.findLocator("Lct_Unit_List2");
+    f32 x2 = (lct2 == nullptr ? reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero)
+                              : lct2->m_WorldPos)
+                 .x;
+    layer.findLocator("Lct_Unit_List3");
+    f32 stepX = std::round(x2 - x1);
+    f32 firstY = y - base - stepY;
+    for (s32 i = 0; i < WIN_LOG_LIST_UNIT_COUNT; i++) {
+        Layer& unit = model.m_LogListUnits[i];
+        if (!unit.m_Parts.empty()) {
+            s32 r = i / visible;
+            s32 c = i % visible;
+            layer.attach("Lct_Unit_List1", &unit,
+                         math::Vec3(stepX * static_cast<f32>(c), firstY + stepY * static_cast<f32>(r), 0.0f));
+        }
+    }
 }
 
 // ---- The log's lists and memo, the badge and item units, the mail list and the open letter

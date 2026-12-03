@@ -43,12 +43,20 @@ OffscreenComponent::OffscreenComponent()
         // TODO: main also writes both stencil states (bytes 2, 1, 7 at 0x9 and 0x19).
     });
     util::InitializeDepthStencilState(&m_DepthAlways, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(true);
-        info.SetStencilReadMask(2);
         info.SetStencilWriteMask(2);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
-        // TODO: main also writes the front and back stencil operations (0x501, ref 2).
+        info.SetDepthWriteEnabled(true);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(2);
+        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+        front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+        front.SetStencilRef(2);
+        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
+        back.SetStencilRef(2);
     });
     m_TranslateRate = math::Vec2(0.0f, 0.0f);
     m_Translate = math::Vec2(0.0f, 0.0f);
@@ -155,12 +163,12 @@ static bool IsOffscreenMaterial(ModelObj* model, s32 shapeIndex, const nn::g3d::
 }
 
 // 0x71009dfa24
-void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     nn::gfx::GpuAddress address;
     m_Constants.getGpuAddress(&address);
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
-    if (variant == 0) {
+    if (shaderType == 0) {
         if (m_DepthCompType == 2) {
             buffer.current().SetDepthStencilState(&m_DepthAlways);
         } else if (m_DepthCompType == 1) {
@@ -227,19 +235,19 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelSha
     if (before == -1 && after == -1) {
         buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel,
                                               capture->m_StackBuffers[capture->m_StackIndex]->getSlot(),
-                                              capture->m_SamplerSlot);
+                                              capture->m_Sampler.m_Slot);
         buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel,
                                               capture->m_StackBuffers[1 - capture->m_StackIndex]->getSlot(),
-                                              capture->m_SamplerSlot);
+                                              capture->m_Sampler.m_Slot);
         return;
     }
     if (before != -1) {
         buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel,
-                                              capture->m_StackBuffers[before]->getSlot(), capture->m_SamplerSlot);
+                                              capture->m_StackBuffers[before]->getSlot(), capture->m_Sampler.m_Slot);
     }
     if (after != -1) {
         buffer.current().SetTextureAndSampler(8, nn::gfx::ShaderStage_Pixel,
-                                              capture->m_StackBuffers[after]->getSlot(), capture->m_SamplerSlot);
+                                              capture->m_StackBuffers[after]->getSlot(), capture->m_Sampler.m_Slot);
     }
 }
 

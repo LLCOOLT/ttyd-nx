@@ -126,7 +126,7 @@ struct MessageWindowManager {
 };
 // ReInitMessageWindows allocates 0x6e0 bytes for it.
 static_assert(sizeof(MessageWindowManager) == 0x6e0, "MessageWindowManager layout");
-extern MessageWindowManager* g_MessageWindowManager;
+extern __attribute__((visibility("hidden"))) MessageWindowManager* g_MessageWindowManager;
 
 // Makes the windows (0x710097ad00; GameCube windowInit), releases every window's work and empties
 // them (0x710097ae30; windowReInit), takes a free slot for a window of `priority`, -1 when none

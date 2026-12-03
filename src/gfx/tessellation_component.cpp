@@ -83,8 +83,8 @@ void TessellationComponent::calc() {
 }
 
 // 0x71009567c0
-void TessellationComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (!m_Enabled || (type & ~2ull) != 9) {
+void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (!m_Enabled || (collectType & ~2ull) != 9) {
         return;
     }
     if (!UsesTessellation(m_Model) || FindShapeShader(this, shapeIndex) == nullptr) {
@@ -92,7 +92,7 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 variant, Model
     }
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-    if (type == 11) {
+    if (collectType == 11) {
         m_Model->m_Materials[materialIndex]->m_Shaders[0]->load(buffer.current());
     }
     buffer.current().SetShader(static_cast<const nn::gfx::TShader<nn::gfx::DefaultApi>*>(
@@ -108,7 +108,7 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 variant, Model
         m_Constants.getGpuAddress(&address);
         buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Domain, address, sizeof(Constants));
     }
-    if ((variant & ~1ull) != 0x1a) {
+    if ((shaderType & ~1ull) != 0x1a) {
         nn::gfx::GpuAddress address;
         m_Model->m_Scene->m_Camera->m_Uniform.getGpuAddress(&address);
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Domain, address, 0x1f0);
@@ -116,8 +116,8 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 variant, Model
 }
 
 // 0x7100956a08
-void TessellationComponent::endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (!m_Enabled || (type & ~2ull) != 9) {
+void TessellationComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (!m_Enabled || (collectType & ~2ull) != 9) {
         return;
     }
     if (!UsesTessellation(m_Model) || FindShapeShader(this, shapeIndex) == nullptr) {

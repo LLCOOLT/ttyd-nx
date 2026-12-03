@@ -40,7 +40,7 @@ public:
     void calc() override;
     // Binds m_SecondConstants for type 0x12 and m_Constants for the others, for the draws with
     // variant 0x15 while m_Enable is set (0x7100965d58).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Whether the material of shape `shapeIndex` is one that fades (0x71009660c0).
     bool isChanging(s32 shapeIndex) const;
 

@@ -74,7 +74,8 @@ inline nn::gfx::DescriptorSlot FindIblTexture(TextureLibrary* library, const std
 
 // Reads or writes the text `name` of the archive through `text` (64 characters; the original
 // has this inlined at each of its four keys).
-void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40]) {
+// FAKE: always_inline to match main's inlining at all four call sites.
+inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40]) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         fs::ArchiveProperties::Value* value = property->get(name, true, false);
         if (!archive.m_IsReading) {
@@ -91,14 +92,12 @@ void ExchangeText(ParamArchive& archive, const char* name, char (&text)[0x40]) {
             return;
         }
         u32 hash = table->getHash(name);
-        for (s32 i = 0; i < ParamTable::STRING_ENTRY_COUNT; i++) {
-            if (table->m_StringEntries[i].m_Hash == hash) {
-                strncpy(text, table->m_StringEntries[i].m_Value, sizeof(text));
-                text[sizeof(text) - 1] = '\0';
-                return;
-            }
+        if (ParamTable::StringEntry* entry = table->findString(hash)) {
+            strncpy(text, entry->m_Value, sizeof(text));
+            text[sizeof(text) - 1] = '\0';
+        } else {
+            std::memset(text, 0, sizeof(text));
         }
-        std::memset(text, 0, sizeof(text));
     }
 }
 
@@ -290,26 +289,40 @@ void EnvObj::apply() {
     nn::util::Float3 gridHalfTexel = {0.5f, 0.5f, 0.5f};
     f32 probeShadow = 0.0f;
     {
-        std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        if (probes->m_Header != nullptr) {
-            const GridLightProbe::Header* header = probes->getSunHeader();
-            f32 originX = header->m_Origin[0] + probes->m_BaseOffset._v[0];
-            f32 originY = header->m_Origin[1] + probes->m_BaseOffset._v[1];
-            f32 originZ = header->m_Origin[2] + probes->m_BaseOffset._v[2];
-            bool hasTextures = probes->m_Header != nullptr && probes->m_Textures != nullptr;
+        if (std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->m_Header != nullptr) {
+            f32 originX;
+            f32 originY;
+            f32 originZ;
+            {
+                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                const GridLightProbe::Header* header = probes->getLevelHeader();
+                originX = header->m_Origin[0] + probes->m_BaseOffset._v[0];
+                originY = header->m_Origin[1] + probes->m_BaseOffset._v[1];
+                originZ = header->m_Origin[2] + probes->m_BaseOffset._v[2];
+            }
+            bool hasTextures;
+            {
+                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                hasTextures = probes->m_Header != nullptr && probes->m_Textures != nullptr;
+            }
             gridOffset = {-originX, -originZ, -originY};
-            header = probes->getSunHeader();
-            if (hasTextures) {
-                // From world position to texture coordinates over the whole grid.
-                gridScale = {1.0f / (header->m_Spacing[0] * header->m_CountX),
-                             1.0f / (header->m_Spacing[2] * header->m_CountZ),
-                             1.0f / (header->m_Spacing[1] * header->m_CountY)};
-                gridHalfTexel = {0.5f / header->m_CountX, 0.5f / header->m_CountZ, 0.5f / header->m_CountY};
-            } else {
-                gridScale = {1.0f / header->m_Spacing[0], 1.0f / header->m_Spacing[2], 1.0f / header->m_Spacing[1]};
+            {
+                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                const GridLightProbe::Header* header = probes->getLevelHeader();
+                if (hasTextures) {
+                    // From world position to texture coordinates over the whole grid.
+                    gridScale = {1.0f / (header->m_Spacing[0] * header->m_CountX),
+                                 1.0f / (header->m_Spacing[2] * header->m_CountZ),
+                                 1.0f / (header->m_Spacing[1] * header->m_CountY)};
+                    gridHalfTexel = {0.5f / header->m_CountX, 0.5f / header->m_CountZ, 0.5f / header->m_CountY};
+                } else {
+                    gridScale = {1.0f / header->m_Spacing[0], 1.0f / header->m_Spacing[2], 1.0f / header->m_Spacing[1]};
+                }
             }
             // The probes carry a baked shadow of the sun ("shadowLight").
-            probeShadow = probes->findTexture("shadowLight").IsValid() ? 1.0f : 0.0f;
+            probeShadow = std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->findTexture("shadowLight").IsValid()
+                              ? 1.0f
+                              : 0.0f;
         }
     }
 
@@ -335,13 +348,13 @@ void EnvObj::apply() {
     // found wins.
     nn::util::MatrixRowMajor4x3fType captureMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     nn::util::MatrixRowMajor4x3fType captureInverse = captureMatrix;
-    float32x4_t capturePoint = nn::util::Vector4f::ConstantZero._v;
-    capturePoint = vsetq_lane_f32(-1.0f, capturePoint, 3);
+    nn::util::Vector4fType capturePoint = nn::util::Vector4f::ConstantZero;
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     for (s32 i = 0; i < IBL_COUNT; i++) {
         m_CaptureIblNames[i] = "";
         m_CaptureIblSlots[i] = FindIblTexture(library, m_CaptureIblNames[i]);
     }
+    capturePoint._v[3] = -1.0f;
     if (ReflectionObj* reflection = m_Manager->m_Renderer->find<ReflectionObj>("ReflectionObj")) {
         SceneObj* scene = reflection->m_Scene;
         scene->waitUpdateTask();
@@ -367,7 +380,7 @@ void EnvObj::apply() {
                     continue;
                 }
                 captureMatrix = component->m_Model->getShapeMatrix(shape.m_ShapeIndex);
-                capturePoint = component->getCapturePoint(shape);
+                capturePoint._v = component->getCapturePoint(shape);
                 for (s32 i = 0; i < IBL_COUNT; i++) {
                     m_CaptureIblNames[i] = shape.m_TextureNames[i].c_str();
                     m_CaptureIblSlots[i] = FindIblTexture(m_Manager->m_TextureLibrary, m_CaptureIblNames[i]);
@@ -468,7 +481,7 @@ void EnvObj::apply() {
         constants->m_CaptureInverseMatrix[i] = {captureInverse._m.val[0][i], captureInverse._m.val[1][i],
                                                 captureInverse._m.val[2][i], captureInverse._m.val[3][i]};
     }
-    vst1q_f32(&constants->m_CapturePoint.x, capturePoint);
+    vst1q_f32(&constants->m_CapturePoint.x, capturePoint._v);
     constants->m_UsesAngleEdgeColorCorrection = m_UsesAngleEdgeColorCorrection ? 1.0f : 0.0f;
 
     // Shadow and high-luminance (emission) controls.
@@ -525,27 +538,32 @@ bool EnvObj::destroy() {
 
 // 0x710032d238
 bool EnvObj::onEvent(s32 event, const void* arg) {
+    bool ret = false;
     switch (event) {
-    case 8:
-        setIblTexture(m_IblNames[0].c_str(), 0);
-        setIblTexture(m_IblNames[1].c_str(), 1);
-        setIblTexture(m_IblNames[2].c_str(), 2);
-        return true;
-    case 13: {
-        const TextureSlotEvent* bind = static_cast<const TextureSlotEvent*>(arg);
-        s32 slot = static_cast<s32>(bind->m_Slot);
-        nn::gfx::CommandBuffer& current = bind->m_Buffer->current();
-        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, m_LightCookieSlot, m_SamplerSlot);
-        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, m_LightCookieSlot, m_SamplerSlot);
-        return true;
-    }
     case 9:
         setIblTexture("", 0);
         setIblTexture("", 1);
         setIblTexture("", 2);
-        return true;
+        ret = true;
+        break;
+    case 8:
+        setIblTexture(m_IblNames[0].c_str(), 0);
+        setIblTexture(m_IblNames[1].c_str(), 1);
+        setIblTexture(m_IblNames[2].c_str(), 2);
+        ret = true;
+        break;
+    case 13: {
+        const TextureSlotEvent* bind = static_cast<const TextureSlotEvent*>(arg);
+        s32 slot = static_cast<s32>(bind->m_Slot);
+        const nn::gfx::DescriptorSlot& tex = m_LightCookieSlot;
+        nn::gfx::CommandBuffer& current = bind->m_Buffer->current();
+        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, tex, m_SamplerSlot);
+        current.SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, tex, m_SamplerSlot);
+        ret = true;
+        break;
     }
-    return false;
+    }
+    return ret;
 }
 
 // 0x710032d378
@@ -601,7 +619,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
         m_EffectLightAmbient._v = nn::util::neon::VectorZero();
         m_SceneParams = nn::util::Vector4f::ConstantZero;
         m_GlobalExposureBias = 0.0f;
-        // TODO: the default clear colour (0x7100c35290) is not read yet.
+        clearColor._v = nn::util::neon::VectorSet(0.142f, 0.142f, 0.142f, 0.0f);
     }
 
     archive.pushPrefix("env");
@@ -645,13 +663,28 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
         m_Manager->m_ClearColor = clearColor;
     }
     // The IBL cubes, by name.
-    static const char* const IBL_KEYS[IBL_COUNT] = {"ibl", "ibl_diffuse", "ibl_metal"};
-    for (s32 i = 0; i < IBL_COUNT; i++) {
+    {
         char name[0x40];
-        snprintf(name, sizeof(name), "%s", m_IblNames[i].c_str());
-        ExchangeText(archive, IBL_KEYS[i], name);
+        snprintf(name, sizeof(name), "%s", m_IblNames[0].c_str());
+        ExchangeText(archive, "ibl", name);
         if (archive.m_IsReading) {
-            setIblTexture(name, i);
+            setIblTexture(name, 0);
+        }
+    }
+    {
+        char name[0x40];
+        snprintf(name, sizeof(name), "%s", m_IblNames[1].c_str());
+        ExchangeText(archive, "ibl_diffuse", name);
+        if (archive.m_IsReading) {
+            setIblTexture(name, 1);
+        }
+    }
+    {
+        char name[0x40];
+        snprintf(name, sizeof(name), "%s", m_IblNames[2].c_str());
+        ExchangeText(archive, "ibl_metal", name);
+        if (archive.m_IsReading) {
+            setIblTexture(name, 2);
         }
     }
     archive.pushPrefix("exposure");
@@ -691,47 +724,45 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
 
     // Hand the read values on.
     m_AppliedExposureBias = m_GlobalExposureBias;
-    renderer = m_Manager->m_Renderer;
-    renderer->m_IndirectIntensity = indirectIntensity;
-    renderer->m_IndirectSaturation = indirectSaturation;
-    renderer->m_ProbeShadowIntensity = probeShadowIntensity;
-    renderer->m_ProbeShadowIntensityAsBright = probeShadowAsBright;
-    renderer->m_ProbeShadowEnhanceLow = probeShadowLow;
-    renderer->m_ProbeShadowEnhanceHigh = probeShadowHigh;
-    renderer->m_EnablesDepthShadow = sunShadowEnable;
-    renderer->m_GlobalLight.setDirection(azimuth, altitude);
-    if (renderer->m_GlobalLight.isValid()) {
-        renderer->m_GlobalLight.m_Light->m_Color = sunColor;
+    m_Manager->m_Renderer->m_IndirectIntensity = indirectIntensity;
+    m_Manager->m_Renderer->m_IndirectSaturation = indirectSaturation;
+    m_Manager->m_Renderer->m_ProbeShadowIntensity = probeShadowIntensity;
+    m_Manager->m_Renderer->m_ProbeShadowIntensityAsBright = probeShadowAsBright;
+    m_Manager->m_Renderer->m_ProbeShadowEnhanceLow = probeShadowLow;
+    m_Manager->m_Renderer->m_ProbeShadowEnhanceHigh = probeShadowHigh;
+    m_Manager->m_Renderer->m_EnablesDepthShadow = sunShadowEnable;
+    m_Manager->m_Renderer->m_GlobalLight.setDirection(azimuth, altitude);
+    if (m_Manager->m_Renderer->m_GlobalLight.isValid()) {
+        m_Manager->m_Renderer->m_GlobalLight.m_Light->m_Color = sunColor;
     }
     m_GlobalLightAzimuth = azimuth;
     m_GlobalLightAltitude = altitude;
     m_GlobalLightDirection = CalcLightDirection(azimuth, altitude);
     m_DirtyCount = 2;
     m_GlobalLightColor = sunColor;
-    renderer = m_Manager->m_Renderer;
-    if (renderer->m_DiffuseAmbientLight.isValid()) {
-        renderer->m_DiffuseAmbientLight.m_Light->m_Color = m_GlobalLightAmbient;
+    if (m_Manager->m_Renderer->m_DiffuseAmbientLight.isValid()) {
+        m_Manager->m_Renderer->m_DiffuseAmbientLight.m_Light->m_Color = m_GlobalLightAmbient;
     }
-    if (renderer->m_SpecularIblMultiplier.isValid()) {
-        renderer->m_SpecularIblMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbient;
+    if (m_Manager->m_Renderer->m_SpecularIblMultiplier.isValid()) {
+        m_Manager->m_Renderer->m_SpecularIblMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbient;
     }
-    if (renderer->m_SpecularIblMetalMultiplier.isValid()) {
-        renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
+    if (m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.isValid()) {
+        m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
     }
-    if (renderer->m_DiffuseIblMultiplier.isValid()) {
-        renderer->m_DiffuseIblMultiplier.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
+    if (m_Manager->m_Renderer->m_DiffuseIblMultiplier.isValid()) {
+        m_Manager->m_Renderer->m_DiffuseIblMultiplier.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
     }
-    renderer->m_EffectLight.setDirection(effectAzimuth, effectAltitude);
-    if (renderer->m_EffectLight.isValid()) {
-        renderer->m_EffectLight.m_Light->m_Color = effectColor;
+    m_Manager->m_Renderer->m_EffectLight.setDirection(effectAzimuth, effectAltitude);
+    if (m_Manager->m_Renderer->m_EffectLight.isValid()) {
+        m_Manager->m_Renderer->m_EffectLight.m_Light->m_Color = effectColor;
     }
     m_EffectLightAzimuth = effectAzimuth;
     m_EffectLightAltitude = effectAltitude;
     m_EffectLightDirection = CalcLightDirection(effectAzimuth, effectAltitude);
     m_DirtyCount = 2;
     m_EffectLightColor = effectColor;
-    if (renderer->m_EffectDiffuseAmbientLight.isValid()) {
-        renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color = m_EffectLightAmbient;
+    if (m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.isValid()) {
+        m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color = m_EffectLightAmbient;
     }
     m_DirtyCount = 2;
 }

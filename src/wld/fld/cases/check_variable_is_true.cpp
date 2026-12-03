@@ -21,16 +21,15 @@ namespace cases {
 void Check_VariableIsTrue::Param::setGetter(asIScriptFunction* getter) {
     getter->AddRef();
     m_Getter = getter;
-    as::Context* caller = as::Context::current();
-    m_Script = caller->m_Script;
+    m_Script = as::Context::current()->m_Script;
     const char* decl = m_Getter->GetDeclaration(true, true, false);
     size_t size = strlen(decl) + 1;
     m_GetterContext = new u8[size];
     memcpy(m_GetterContext, decl, size);
     if (as::g_Manager->findFunction(m_Script.get(), reinterpret_cast<const char*>(m_GetterContext), nullptr, false) ==
         nullptr) {
-        asIScriptModule* module = as::Context::current()->m_ScriptContext->GetFunction(0)->GetModule();
-        m_Script = as::g_Manager->findScript(module->GetName());
+        const char* moduleName = as::Context::current()->m_ScriptContext->GetFunction(0)->GetModuleName();
+        m_Script = as::g_Manager->findScript(moduleName);
     }
 }
 

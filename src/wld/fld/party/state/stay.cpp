@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <string_view>
 
 #include "as/manager.h"
 #include "nn/util/util_MathEst.h"
@@ -29,7 +30,7 @@ void Stay::postCollision(Party* party) {
 
 // Mario rides Yoshi (his style "MarioYoshiRide"): the partner keeps its animation.
 static inline bool IsYoshiRide(player::Player* mario) {
-    return mario != nullptr && std::strcmp(mario->m_Style->m_Name, "MarioYoshiRide") == 0;
+    return mario != nullptr && mario->isYoshiRide();
 }
 
 // The squash of the model from `loop`, the scales and the speed of g_MoveWork.
@@ -96,13 +97,11 @@ void Stay::enter(Party* party) {
     }
 }
 
-// Whether the segment from the partner to Mario, both 1 up and moved by `offset`, hits the map.
-static bool HitsToMario(Party* party, player::Player* mario, f32 offsetX, f32 offsetZ) {
+// Whether the segment from the partner to Mario, both moved by `offset`, hits the map.
+static bool HitsToMario(Party* party, player::Player* mario, const math::Vec3& offset) {
     CollisionResult result;
-    math::Vec3 from(party->m_Position.get_x() + offsetX, party->m_Position.get_y() + 1.0f,
-                    party->m_Position.get_z() + offsetZ);
-    math::Vec3 to(mario->m_Position.get_x() + offsetX, mario->m_Position.get_y() + 1.0f,
-                  mario->m_Position.get_z() + offsetZ);
+    math::Vec3 from = party->m_Position + offset;
+    math::Vec3 to = mario->m_Position + offset;
     return g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), nullptr, FOLLOW_COLLISION_MASK);
 }
 
@@ -139,15 +138,20 @@ void Stay::update(Party* party) {
 
     // The lost distance fades while nothing lies between the partner and Mario.
     if (party->m_LostTime > 0.0f) {
-        bool hit0 = HitsToMario(party, mario, 0.0f, 0.0f);
+        bool hit0 = HitsToMario(party, mario, math::Vec3(0.0f, 1.0f, 0.0f));
         f32 rad = GetCamDir() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         f32 sin = std::sin(rad);
         f32 cos = std::cos(rad);
-        bool hit1 = HitsToMario(party, mario, cos * 0.0f + sin * 0.5f, sin * 0.0f - cos * 0.5f);
+        math::Vec3 offset(0.0f, 1.0f, 0.0f);
+        offset.set_x(cos * 0.0f + sin * 0.5f);
+        offset.set_z(sin * 0.0f - cos * 0.5f);
+        bool hit1 = HitsToMario(party, mario, offset);
         rad = GetCamDir() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         sin = std::sin(rad);
         cos = std::cos(rad);
-        bool hit2 = HitsToMario(party, mario, cos * 0.0f - sin * 0.5f, sin * 0.0f + cos * 0.5f);
+        offset.set_x(cos * 0.0f - sin * 0.5f);
+        offset.set_z(sin * 0.0f + cos * 0.5f);
+        bool hit2 = HitsToMario(party, mario, offset);
         if (!hit0 && !hit1 && !hit2) {
             party->m_LostTime *= 0.9f;
         }
@@ -155,22 +159,25 @@ void Stay::update(Party* party) {
 
     // Follow again once the target has gone far enough.
     fld::Manager* manager = fld::g_Manager;
-    bool canFollow = !manager->m_InBattle && manager->m_NpcManager->m_BattleEntries.size() < 1 &&
-                     !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
-    if (!noMario) {
-        canFollow = canFollow && !IsMarioBusy(mario);
+    bool canFollow;
+    if (noMario) {
+        canFollow = !manager->m_InBattle && manager->m_NpcManager->m_BattleEntries.size() <= 0 &&
+                    !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
+    } else {
+        canFollow = !manager->m_InBattle && manager->m_NpcManager->m_BattleEntries.size() <= 0 &&
+                    !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck && !IsMarioBusy(mario);
     }
     if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
         party->m_LostTime < party->m_TargetDistance) {
         f32 distance = party->m_TargetDistance;
         f32 radius = FollowRadius(party);
         if (!party->m_NearFollow) {
-            if (radius + 1.5f <= distance) {
+            if (distance >= radius + 1.5f) {
                 party->changeState(STATE_DASH, false);
-            } else if (FollowRadius(party) + 1.0f <= distance) {
+            } else if (distance >= FollowRadius(party) + 1.0f) {
                 party->changeState(STATE_WALK, false);
             }
-        } else if (radius + 0.0f <= distance) {
+        } else if (distance >= radius + 0.0f) {
             party->changeState(STATE_DASH, false);
         }
     }

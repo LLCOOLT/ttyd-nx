@@ -73,20 +73,20 @@ KeyModel::~KeyModel() {}
 
 // 0x71009ac280
 std::string Keyboard::getInputWord() {
+    std::string word("");
     // The empty slots after the last typed key are not part of the word.
     s32 trailing = 0;
     for (KeyModel* key : m_Keys) {
         trailing = key == nullptr ? trailing + 1 : 0;
     }
-    std::string word;
     u16 space = ' ';
-    for (u64 i = 0; i < m_Keys.size() - trailing; i++) {
+    for (u64 i = 0; m_Keys.size() - trailing > i; i++) {
         KeyModel* key = m_Keys.at(i);
         char utf8[0x40] = {};
-        if (key == nullptr) {
-            nn::util::ConvertStringUtf16NativeToUtf8(utf8, sizeof(utf8), &space, 1);
-        } else {
+        if (key != nullptr) {
             nn::util::ConvertStringUtf16NativeToUtf8(utf8, sizeof(utf8), key->m_Text, key->m_TextLength);
+        } else {
+            nn::util::ConvertStringUtf16NativeToUtf8(utf8, sizeof(utf8), &space, 1);
         }
         word.append(utf8);
     }
@@ -96,9 +96,9 @@ std::string Keyboard::getInputWord() {
 namespace {
 
 // Draws `model` in the off-screen pass the name entry renders to.
-inline void SetOffScreen(BindModel* model) {
-    model->m_Obj->m_DisplayType = 2;
-    model->m_Obj->m_RenderPass = 0x80;
+inline void SetOffScreen(Layer& layer) {
+    layer.m_Model->m_Obj->m_DisplayType = 2;
+    layer.m_Model->m_Obj->m_RenderPass = 0x80;
 }
 
 // The pad's buttons pressed this frame. TODO: main reads the trigger at 0x3f8 of the pad object
@@ -136,32 +136,33 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel) {
 // 0x71009ac450
 void Keyboard::setupToOffScreen() {
     if (m_Window.isLoaded()) {
-        SetOffScreen(m_Window.m_Model);
+        SetOffScreen(m_Window);
     }
     if (m_KeyboardLayer.isLoaded()) {
-        SetOffScreen(m_KeyboardLayer.m_Model);
+        SetOffScreen(m_KeyboardLayer);
     }
     if (m_KeyboardLayer.isLoaded()) {
         m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_DisplayType = 2;
         m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_RenderPass = 0x80;
     }
     if (m_Cursor.isLoaded()) {
-        SetOffScreen(m_Cursor.m_Model);
+        SetOffScreen(m_Cursor);
     }
     if (m_Window.isLoaded()) {
-        SetOffScreen(m_Window.m_Model);
+        SetOffScreen(m_Window);
     }
-    for (KeyModel* key : m_KeyModels) {
-        if (key->m_Layer.isLoaded()) {
-            SetOffScreen(key->m_Layer.m_Model);
+    for (u64 i = 0; i < m_KeyModels.size(); i++) {
+        if (m_KeyModels[i]->m_Layer.isLoaded()) {
+            SetOffScreen(m_KeyModels[i]->m_Layer);
         }
     }
     if (m_CursorKey->m_Layer.isLoaded()) {
-        SetOffScreen(m_CursorKey->m_Layer.m_Model);
+        SetOffScreen(m_CursorKey->m_Layer);
     }
     for (s32 i = 0; i < 4; i++) {
-        if (m_DecisionNext[i]->m_Layer.isLoaded()) {
-            SetOffScreen(m_DecisionNext[i]->m_Layer.m_Model);
+        KeyModel* key = m_DecisionNext[i];
+        if (key->m_Layer.isLoaded()) {
+            SetOffScreen(key->m_Layer);
         }
     }
 }
@@ -226,8 +227,8 @@ bool Keyboard::prepare() {
     if (m_Window.m_Parts.empty() || m_KeyboardLayer.m_Parts.empty() || m_Cursor.m_Parts.empty()) {
         return false;
     }
-    for (KeyModel* key : m_KeyModels) {
-        if (key->m_Layer.m_Parts.empty()) {
+    for (u64 i = 0; m_KeyModels.size() > i; i++) {
+        if (m_KeyModels[i]->m_Layer.m_Parts.empty()) {
             return false;
         }
     }

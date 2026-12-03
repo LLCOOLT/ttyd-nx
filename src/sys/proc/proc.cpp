@@ -105,7 +105,13 @@ void Manager::exec() {
 
 // 0x71002e6ca4
 TProc2* Manager::CreateFunctionChild(const char* name, u16 priority, void (*function)()) {
-    return CreateChild<TProc2>(name, priority, std::bind(function));
+    Proc* parent = m_Current;
+    m_NextName = name;
+    m_NextPriority = priority;
+    TProc2* proc = new (Alloc(sizeof(TProc2), LINK_CHILD)) TProc2(std::bind(function));
+    m_Current = parent;
+    m_Lists[1].push_back(*proc);
+    return proc;
 }
 
 // 0x71002e6e38

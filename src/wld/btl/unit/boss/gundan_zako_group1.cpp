@@ -74,14 +74,14 @@ void ZakogunDamagePoseCancel(bool isFirstCall) {
         }
         ZakoGun* zako = &zakogun[i];
         switch (zakogun_work->flag) {
-        case 2:
-            ZakogunSetPose(zako, 0, 20, 2);
+        case 0:
+            ZakogunSetPose(zako, 0x15, 1, 1);
             break;
         case 1:
             ZakogunSetPose(zako, 0x25, 4, 6);
             break;
-        case 0:
-            ZakogunSetPose(zako, 0x15, 1, 1);
+        case 2:
+            ZakogunSetPose(zako, 0, 20, 2);
             break;
         }
     }
@@ -114,18 +114,17 @@ void ZakogunExtInit1() {
 // 0x71006fb8d0
 void ZakogunExtInitCommon(fld::nannpc::MassNpc* pose, s32 i) {
     pose->flags = 9;
-    pose->mtx = math::Mtx44::Identity();
-    pose->dir = 90.0f;
+    pose->mtx = math::Mtx43::Identity();
     pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-    ZakoGun& zako = zakogun[i];
-    zako.reserved = 0;
-    zako.state = 0;
-    zako.timer = 0.0f;
-    zako.rot.set_y(0.0f);
-    zako.home = math::Vec3(0.0f, 0.0f, 0.0f);
-    zako.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-    zako.posePrev = -1;
-    zako.poseBase = 0;
+    pose->dir = 90.0f;
+    zakogun[i].reserved = 0;
+    zakogun[i].state = 0;
+    zakogun[i].timer = 0.0f;
+    zakogun[i].pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+    zakogun[i].home = math::Vec3(0.0f, 0.0f, 0.0f);
+    zakogun[i].rot.set_y(0.0f);
+    zakogun[i].poseBase = 0;
+    zakogun[i].posePrev = -1;
 }
 
 // 0x71006fba10
@@ -151,7 +150,7 @@ void ZakogunStartSukima(s32 arg) {
     // The soldiers not dead (80-89) hold still where they stand, shaking when `arg` is 1.
     for (s32 i = 0; i < 6; i++) {
         ZakoGun* zako = &zakogun[i];
-        if (static_cast<u8>(zako->state - 80) > 9) {
+        if (zako->state < 80 || zako->state >= 90) {
             if (arg == 1) {
                 zako->timer = 0.0f;
                 zako->state = 96;

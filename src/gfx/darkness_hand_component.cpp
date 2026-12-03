@@ -12,7 +12,7 @@ DarknessHandComponent::DarknessHandComponent() {
 // 0x71009f86dc
 DarknessHandComponent::~DarknessHandComponent() {}
 
-void DarknessHandComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void DarknessHandComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_IsBound) {
         m_Shader->m_Program->Load(&buffer.current());
     }

@@ -1197,13 +1197,13 @@ static void SetTraceParam(NpcHandle handle, math::Vec3 center, math::Vec3 size, 
 static void ResetViewParam(NpcHandle handle) {
     Npc* npc = handle.get();
     const wld::fld::npc::NpcData* data = npc->m_Data;
-    const f32* angle = npc->m_DisposViewAngle == 0.0f ? &data->viewAngle : &npc->m_DisposViewAngle;
-    const f32* dist = npc->m_DisposViewDist == 0.0f ? &data->viewDist : &npc->m_DisposViewDist;
+    const f32* angle = npc->m_DisposViewAngle != 0.0f ? &npc->m_DisposViewAngle : &data->viewAngle;
+    const f32* dist = npc->m_DisposViewDist != 0.0f ? &npc->m_DisposViewDist : &data->viewDist;
     npc->m_ViewAngle = *angle;
-    const f32* top = npc->m_DisposViewTop == 0.0f ? &data->viewTop : &npc->m_DisposViewTop;
+    const f32* top = npc->m_DisposViewTop != 0.0f ? &npc->m_DisposViewTop : &data->viewTop;
     npc->m_ViewDist = *dist;
     const f32* bottom =
-        npc->m_DisposViewBottom == 0.0f ? &data->viewBottom : &npc->m_DisposViewBottom;
+        npc->m_DisposViewBottom != 0.0f ? &npc->m_DisposViewBottom : &data->viewBottom;
     npc->m_ViewTop = *top;
     npc->m_ViewBottom = *bottom;
     as::Context::current()->done();
@@ -1492,10 +1492,12 @@ static void ResetRotNecessary(NpcHandle handle) {
         as::Context::running()->wait();
         return;
     }
-    if (npc->m_Direction.isPeraEnd()) {
-        as::Context::current()->done();
+    bool isEnd = npc->m_Direction.isPeraEnd();
+    as::Context* context = as::Context::current();
+    if (isEnd) {
+        context->done();
     } else {
-        as::Context::current()->wait();
+        context->wait();
     }
 }
 static void ForceFind(NpcHandle handle) {
@@ -1725,7 +1727,7 @@ static inline const math::Vec3& ProwlPoint(Npc* npc, s32 index) {
     while (index >= wld::fld::npc::PROWL_POINT_MAX) {
         index -= wld::fld::npc::PROWL_POINT_MAX;
     }
-    return npc->m_ProwlPoints[index];
+    return npc->m_ProwlPoints[static_cast<u32>(index)];
 }
 
 // 0x710062a040
@@ -1884,8 +1886,9 @@ static bool IsEnterBattleLeader(NpcHandle handle) {
 static void SetFearNpcList(NpcHandle handle, const CScriptArray& npc_list) {
     as::Context::current()->done();
     for (u32 i = 0; i < npc_list.GetSize(); i++) {
+        Npc* npc = handle.get();
         const as::string* name = static_cast<const as::string*>(npc_list.At(i));
-        handle.get()->m_FearNpcList.push_back(std::string(name->c_str()));
+        npc->m_FearNpcList.push_back(std::string(name->c_str()));
     }
 }
 
@@ -1893,8 +1896,9 @@ static void SetFearNpcList(NpcHandle handle, const CScriptArray& npc_list) {
 static void SetFearHarikoList(NpcHandle handle, const CScriptArray& hariko_list) {
     as::Context::current()->done();
     for (u32 i = 0; i < hariko_list.GetSize(); i++) {
+        Npc* npc = handle.get();
         const as::string* name = static_cast<const as::string*>(hariko_list.At(i));
-        handle.get()->m_FearHarikoList.push_back(std::string(name->c_str()));
+        npc->m_FearHarikoList.push_back(std::string(name->c_str()));
     }
 }
 

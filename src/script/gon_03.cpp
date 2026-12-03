@@ -89,25 +89,24 @@ static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
 // waiting a random time to drop in.
 // 0x7100a32510
 void gon_03::initSenkaron() {
+    wld::fld::nannpc::MassNpc* pose = wld::fld::nannpc::GetMassWork().table;
     g_Senkaron = static_cast<Senkaron*>(g_ScriptAllocator.Allocate(sizeof(Senkaron), 0x20));
     g_Karons = static_cast<Karon*>(g_ScriptAllocator.Allocate(1000 * sizeof(Karon), 0x20));
-    wld::fld::nannpc::MassWork& work = wld::fld::nannpc::GetMassWork();
-    wld::fld::nannpc::MassNpc* poses = work.table;
-    for (s32 i = work.num - 1; i >= 0; i--) {
-        wld::fld::nannpc::MassNpc& pose = poses[work.num - 1 - i];
-        pose.flags = 3;
-        pose.dir = Rand01() * 360.0f + 0.0f;
-        pose.mtx = math::Mtx44::Identity();
+    for (s32 i = wld::fld::nannpc::GetMassWork().num - 1; i >= 0; i--, pose++) {
+        pose->flags = 3;
+        pose->dir = Rand01() * 360.0f + 0.0f;
+        pose->mtx = math::Mtx43::Identity();
         f32 x = Rand01() * 760.0f - 385.0f;
-        pose.pos.set_x(s_BasePos.get_x() + x * 0.1f);
-        pose.pos.set_y(s_BasePos.get_y() + 20.0f);
+        pose->pos.set_x(s_BasePos.get_x() + x * 0.1f);
+        pose->pos.set_y(s_BasePos.get_y() + 20.0f);
         f32 z = Rand01() * 265.0f - 125.0f;
-        pose.dir = 90.0f;
-        pose.pos.set_z(s_BasePos.get_z() + z * 0.1f);
+        pose->pos.set_z(s_BasePos.get_z() + z * 0.1f);
+        pose->dir = 90.0f;
+        g_Karons[i].state = KARON_STATE_DROP;
+        f32 wait = Rand01() * 49.0f + 1.0f;
         Karon& karon = g_Karons[i];
-        karon.state = KARON_STATE_DROP;
         karon.velY = -0.5f;
-        karon.wait = Rand01() * 49.0f + 1.0f;
+        karon.wait = wait;
     }
     Senkaron* senkaron = g_Senkaron;
     senkaron->m_AttackStart = false;

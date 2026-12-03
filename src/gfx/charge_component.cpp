@@ -17,8 +17,8 @@ ChargeComponent::ChargeComponent() : m_Model(nullptr) {}
 ChargeComponent::~ChargeComponent() {}
 
 // 0x7100a8d46c
-void ChargeComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (!m_Enable || variant != 0x23) {
+void ChargeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (!m_Enable || shaderType != 0x23) {
         return;
     }
     // An empty list stands for every shape.

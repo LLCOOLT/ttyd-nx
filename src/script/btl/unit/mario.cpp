@@ -59,12 +59,14 @@ static inline f32 WrapAngle(f32 deg) {
 static void JumpParam(s32 id, f32 x, f32 y, f32 z, f32& count) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        f32 dx = x - unit->m_Position.get_x();
-        f32 dz = z - unit->m_Position.get_z();
+        math::Vec3 pos = unit->m_Position;
+        f32 pz = pos.get_z();
+        f32 dx = x - pos.get_x();
+        f32 dz = z - pz;
         f32 distance = std::sqrt(dx * dx + dz * dz);
         f32 old = count;
         f32 frames = old == 0.0f ? distance / unit->m_MoveSpeed : old;
-        f32 result = distance <= 60.0f ? frames : (distance - 60.0f) * 0.15f + frames;
+        f32 result = distance > 60.0f ? (distance - 60.0f) * 0.15f + frames : frames;
         if (old == 0.0f || result > old) {
             count = result;
         }
@@ -115,21 +117,20 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
                 as::Context::current()->done();
                 return;
             }
-            bool vertical = mode > BATTLE_MARIO_JUMP_MODE_HIGH;
+            bool normal = mode < 3;
             unit->m_JumpSpeed = 0.0f;
             unit->m_JumpY = 0.0f;
-            unit->m_JumpStep = math::Vec3(
-                (unit->m_MoveTargetPosition.get_x() - unit->m_MovePosition.get_x()) / count,
-                (unit->m_MoveTargetPosition.get_y() - unit->m_MovePosition.get_y()) / count,
-                (unit->m_MoveTargetPosition.get_z() - unit->m_MovePosition.get_z()) / count);
+            math::Vec3 delta = unit->m_MoveTargetPosition - unit->m_MovePosition;
+            unit->m_JumpStep =
+                math::Vec3(delta.get_x() / count, delta.get_y() / count, delta.get_z() / count);
             unit->m_JumpAngle = 90.0f;
             unit->m_MoveSpeed = speed + (distance - speed * count) / count;
-            s32 high = vertical ? BATTLE_MARIO_JUMP_MODE_VERTICAL_HIGH : BATTLE_MARIO_JUMP_MODE_HIGH;
+            s32 high = normal ? BATTLE_MARIO_JUMP_MODE_HIGH : BATTLE_MARIO_JUMP_MODE_VERTICAL_HIGH;
             unit->m_FallAccel = 3.1415927f / count;
             unit->m_JumpAngleSpeed = 360.0f / count;
             f32 height = (distance - 20.0f) / 6.0f + 47.0f;
-            f32 highRate = vertical ? 1.25f : 1.12f;
-            f32 wave = vertical ? 0.8f : 0.53f;
+            f32 highRate = normal ? 1.12f : 1.25f;
+            f32 wave = normal ? 0.53f : 0.8f;
             unit->m_JumpHeight = mode == high ? highRate * height : height;
             unit->m_JumpSpeed =
                 (3.1415927f / count) * (wave * nn::util::SinEst(1.5707964f) + 1.0f) + 0.0f;
@@ -144,11 +145,14 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
         if (step > 0.0f) {
             f32 angle = unit->m_JumpAngle;
             do {
-                f32 s = nn::util::SinEst(DegToRad(angle));
-                f32 t = std::fmin(step, 1.0f);
+                f32 rad = DegToRad(angle);
+                f32 t = step;
+                if (t > 1.0f) {
+                    t = 1.0f;
+                }
                 math::Vec3 pos = unit->m_MovePosition;
-                unit->m_MovePosition = math::Vec3(pos.get_x() + unit->m_JumpHeight * s / 33.0f,
-                                                  pos.get_y() - unit->m_JumpHeight * s, pos.get_z());
+                unit->m_MovePosition = math::Vec3(pos.get_x() + unit->m_JumpHeight * nn::util::SinEst(rad) / 33.0f,
+                                                  pos.get_y() - unit->m_JumpHeight * nn::util::SinEst(rad), pos.get_z());
                 angle = WrapAngle(angle + t * unit->m_JumpAngleSpeed);
                 unit->m_JumpAngle = angle;
                 step -= t;
@@ -192,7 +196,10 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
         if (step > 0.0f) {
             f32 wave = mode > BATTLE_MARIO_JUMP_MODE_HIGH ? 0.8f : 0.53f;
             do {
-                f32 t = std::fmin(step, 1.0f);
+                f32 t = step;
+                if (t > 1.0f) {
+                    t = 1.0f;
+                }
                 math::Vec3 line(unit->m_MovePosition.get_x() + t * unit->m_JumpStep.get_x(),
                                 unit->m_MovePosition.get_y() + t * unit->m_JumpStep.get_y(),
                                 unit->m_MovePosition.get_z() + t * unit->m_JumpStep.get_z());

@@ -10,10 +10,12 @@
 #include <string>
 
 #include "as/string.h"
+#include "collision/hit/shape_obj_manager.h"
 #include "nn/settings/settings_Language.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "script/game.h"
 #include "snd/fnd/crc32.h"
 #include "snd/fnd/string_find.h"
 #include "fade/fade.h"
@@ -25,6 +27,7 @@
 #include "snd/manager.h"
 #include "snd/snd.h"
 #include "ui/hud/hud.h"
+#include "ui/hud/win_model.h"
 #include "ui/manager.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
@@ -42,6 +45,8 @@
 #include "wld/fld/sentai/puni/manager.h"
 #include "wld/fld/state_exit_field.h"
 #include "wld/fld/system_event.h"
+#include "wld/manager.h"
+#include "wld/system.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
@@ -113,11 +118,51 @@ void Manager::finalize() {
 
 // 0x71003e2b4c
 void Manager::setup() {
-    // TODO: the sub-managers are made here with their constructors inline (player 0x7100521938,
-    // party 0x710055dfa0, npc 0x710054b558, mobj 0x710056aa8c, item 0x710055a384, gmap, col,
-    // cases 0x710056ce38, maplink, puni, the system event), each also stored in its g_Manager;
-    // then the field's common data. Only the order is drafted.
+    if (m_Initialized) {
+        return;
+    }
+    m_PlayerManager = player::Manager::create(m_CameraRoad);
+    m_PartyManager = new party::Manager(m_CameraRoad);
+    party::g_Manager = m_PartyManager;
+    m_NpcManager = new npc::Manager(m_CameraRoad);
+    npc::g_Manager = m_NpcManager;
+    m_MobjManager = new mobj::Manager(m_CameraRoad);
+    chr::g_Manager = m_MobjManager;
+    m_ItemManager = new item::Manager(m_CameraRoad);
+    item::g_Manager = m_ItemManager;
+    m_GmapManager = new gmap::Manager(m_CameraRoad);
+    gmap::g_Manager = m_GmapManager;
+    m_ColManager = new col::Manager();
+    col::g_Manager = m_ColManager;
+    m_ColManager->initialize();
+    m_CasesManager = new cases::Manager();
+    m_CasesManager->initialize(cases::Manager::OBJ_NUM);
+    cases::g_Manager = m_CasesManager;
+    m_MaplinkManager = new maplink::Manager();
+    maplink::g_Instance = m_MaplinkManager;
+    m_MaplinkManager->initialize();
+    m_PuniManager = new sentai::puni::Manager();
+    sentai::puni::g_Manager = m_PuniManager;
+    SystemEvent* oldSystemEvent = m_SystemEvent;
+    m_SystemEvent = new SystemEvent();
+    delete oldSystemEvent;
+    btl::Initialize();
+    ui::hud::winReInit(&ui::hud::g_WinWork);
+    pouch::CountDown& countDown = pouch::g_PouchData->countDown;
+    countDown.flags = 0;
+    countDown.elapsed = 0;
+    countDown.startTime = 0;
+    countDown.msec = 0;
+    countDown.msec2 = 0;
+    countDown.maxAngle = 0.0f;
+    countDown.minAngle = 0.0f;
+    countDown.lastTick = 0;
+    countDown.state = 0;
+    ui::hud::StatusReset();
+    m_GameOverEnd = false;
+    m_GobjItemParam = nullptr;
     m_Initialized = true;
+    m_ExitRequest = false;
 }
 
 // 0x71003e30a8
@@ -126,7 +171,8 @@ void Manager::update() {
         return;
     }
     if (m_ViewerMode) {
-        // TODO: the viewer's frame (0x1c-0x40): the camera and the map only.
+        updateFade();
+        return;
     }
     if (!m_InMap) {
         return;
@@ -134,21 +180,54 @@ void Manager::update() {
     bool inBattle = m_InBattle;
     btl::Update();
     base::extMain();
+    auto updateCollision = [&]() {
+        if (m_ColManager->m_Initialized) {
+            g_CollisionScene->update(
+                reinterpret_cast<const std::vector<chr::Chr*>&>(g_Wld->m_ShapeObjManager->m_ActiveObjects));
+            g_Wld->m_ShapeObjManager->cleanup();
+        }
+    };
+    auto updateHud = [&]() {
+        ui::hud::winMain();
+        ui::hud::StatusWindowMain();
+        if ((ui::hud::g_WinWork.flags & ui::hud::WIN_OPEN_DISABLED) ||
+            (wld::GetSeq() == 2 && !pad_1cd[0] && !m_BattleStarting && !m_RequestGameOver)) {
+            ui::hud::winModelUpdate();
+        }
+        wld::CountDownMain();
+    };
+    auto updateCases = [&]() {
+        if (player::Player* mario = m_PlayerManager->find("mario")) {
+            for (s32 i = 0; i < cases::Manager::OBJ_NUM; i++) {
+                if (cases::Obj* obj = m_CasesManager->m_Active[i]) {
+                    if (obj->checkChr(mario)) {
+                        obj->run();
+                    }
+                }
+            }
+        }
+    };
     if (!inBattle) {
-        // TODO: the frame outside battles (0x178-0x300): the HUD's window main (ui::hud::winMain,
-        // 0x7100968e30, winModelUpdate unless a sequence blocks it), wld::CountDownMain, every
-        // sub-manager's update (slot 2), the collision's update with the characters and the
-        // shape cleanup, Mario's case checks (0x710056d794, 0x710056d8f4, 0x710056c0cc), then
-        // the map links.
+        updateHud();
         m_PlayerManager->update();
         m_NpcManager->update();
         m_PartyManager->update();
         m_MobjManager->update();
         m_ItemManager->update();
         m_GmapManager->update();
+        updateCollision();
+        if (!m_CasesManager->m_IsSystemBusy) {
+            if (player::Player* mario = m_PlayerManager->find("mario")) {
+                m_CasesManager->checkPlayer(mario);
+            }
+        }
+        updateCases();
         m_MaplinkManager->update();
     } else {
-        // TODO: the frame in a battle (0x58-0x174): the HUD and the collision only.
+        updateCollision();
+        updateHud();
+        updateCollision();
+        updateCases();
     }
     updateFade();
 }
@@ -565,12 +644,61 @@ inline s32 GetIconLanguage() {
 
 // Counts the collection entries of table `tableName` in map group `area`; with `got`, only the
 // found ones.
-inline s32 CountCollect(const char* tableName, s32 area, bool got) {
-    const char* areaName = GetAreaName(area);
-    if (areaName == nullptr) {
+__attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
+    switch (area) {
+    case 0: return "gor";
+    case 1: return "tik";
+    case 2: return "hei";
+    case 3: return "nok";
+    case 4: return "stn1";
+    case 5: return "stn2";
+    case 6: return "gon";
+    case 7: return "win";
+    case 8: return "mri";
+    case 9: return "hou";
+    case 10: return "uro";
+    case 11: return "tou";
+    case 12: return "usu";
+    case 13: return "gra";
+    case 14: return "jin";
+    case 15: return "muj";
+    case 16: return "dou";
+    case 17: return "rsh";
+    case 18: return "eki";
+    case 19: return "pik";
+    case 20: return "sin";
+    case 21: return "bom1";
+    case 22: return "bom";
+    case 23: return "moo";
+    case 24: return "aji";
+    case 25: return "las";
+    default: return "";
+    }
+}
+
+__attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapter, bool special) {
+    switch (chapter) {
+    case 0: return "ゴロツキタウン";
+    case 1: return "ステージ1";
+    case 2: return "ステージ2";
+    case 3: return "ステージ3";
+    case 4: return "ステージ4";
+    case 5: return "ステージ5";
+    case 6: return "ステージ6";
+    case 7: return "ステージ7";
+    case 8: return "ステージ8";
+    case 9: return special ? "スペシャル" : "";
+    default: return "";
+    }
+}
+
+// FAKE: always_inline (docs/FAKES.md); main inlines CountCollect and IsCollectAllGot into the
+// Starpiece and Shine wrappers.
+__attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s32 area, bool got) {
+    std::string name = GetAreaNameString(area);
+    if (name.empty()) {
         return 0;
     }
-    std::string name(areaName);
     const UICollectData* entry = GetUiTable<UICollectData>(tableName);
     s32 count = 0;
     if (entry != nullptr && entry->flag != nullptr) {
@@ -585,12 +713,11 @@ inline s32 CountCollect(const char* tableName, s32 area, bool got) {
 }
 
 // Whether every collection entry of table `tableName` in chapter `chapter` is found.
-inline bool IsCollectAllGot(const char* tableName, s32 chapter) {
-    const char* chapterName = GetChapterName(chapter, false);
-    if (chapterName == nullptr) {
+__attribute__((always_inline)) inline bool IsCollectAllGot(const char* tableName, s32 chapter) {
+    std::string name = GetChapterNameString(chapter, false);
+    if (name.empty()) {
         return false;
     }
-    std::string name(chapterName);
     const UICollectData* entry = GetUiTable<UICollectData>(tableName);
     if (entry != nullptr && entry->flag != nullptr) {
         do {

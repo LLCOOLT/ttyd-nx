@@ -209,7 +209,7 @@ struct MassNpc {
     u32 flags;  // 0x00: cleared by jin_00's DispOff; 1 visible, 2 turned to the camera (extMain)
     f32 dir;    // 0x04
     u8 pad_8[0x10 - 0x8];
-    math::Mtx44 mtx;  // 0x10
+    math::Mtx43 mtx;  // 0x10
     s32 texId;  // 0x50: the entry drawn
     f32 alpha;  // 0x54: 1 after the set-up
     f32 ry;     // 0x58: cleared with reqRy by rsh_05's and rsh_06's MoamoaRYReset

@@ -14,6 +14,8 @@
 #include "gfx/camera.h"
 #include "script/game.h"
 #include "wld/chr/chr.h"
+#include "wld/fld/data.h"
+#include "wld/fld/npc/npc.h"
 #include "util/split.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
@@ -456,30 +458,102 @@ s32 Manager::getCharNum(const char* label) {
     return count;
 }
 
-// 0x710028a88c
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) const char* Manager::getVoice(const char* label) {
-    const char* holder = getHolder(label);
-    if (holder == nullptr) {
+namespace {
+
+struct VoiceEntry {
+    const char* holder;
+    const char* voice;
+    const char* dataName;
+};
+
+const VoiceEntry s_VoiceTable[20] = {
+    {"read", "SE_SYS_MSG_Letter", nullptr},
+    {"Dossun", "SE_SYS_MSG_DSN", nullptr},
+    {"MechaDossun", "SE_SYS_MSG_DSNMecha", nullptr},
+    {"Tec", "SE_SYS_MSG_TEC", nullptr},
+    {"Majin_Slit", "SE_SYS_MSG_PMJ_Box_Slit", nullptr},
+    {"Majin_Plane", "SE_SYS_MSG_PMJ_Box_Plane", nullptr},
+    {"Majin_Roll", "SE_SYS_MSG_PMJ_Box_Roll", nullptr},
+    {"Majin_Ship", "SE_SYS_MSG_PMJ_Box_Ship", nullptr},
+    {"Mail_Peach", "SE_SYS_MSG_Mail", nullptr},
+    {"Poster", "SE_SYS_MSG_TEST", nullptr},
+    {"Christine", nullptr, "\xE3\x82\xAF\xE3\x83\xAA\xE3\x82\xB9\xE3\x83\x81\xE3\x83\xBC\xE3\x83\x8C"},
+    {"Nokotaro", nullptr, "\xE3\x83\x8E\xE3\x82\xB3\xE3\x82\xBF\xE3\x83\xAD\xE3\x82\xA6"},
+    {"Cloud", nullptr, "\xE3\x82\xAF\xE3\x83\xA9\xE3\x82\xA6\xE3\x83\x80"},
+    {"Yoshi", nullptr, "\xE3\x83\x81\xE3\x83\x93\xE3\x83\xA8\xE3\x83\x83\xE3\x82\xB7\xE3\x83\xBC"},
+    {"Vivian", nullptr, "\xE3\x83\x93\xE3\x83\x93\xE3\x82\xA2\xE3\x83\xB3"},
+    {"Barrel", nullptr, "\xE3\x83\x90\xE3\x83\xAC\xE3\x83\xAB"},
+    {"Chuchulina", nullptr, "\xE3\x83\x81\xE3\x83\xA5\xE3\x83\x81\xE3\x83\xA5\xE3\x83\xAA\xE3\x83\xBC\xE3\x83\x8A"},
+    {"Koopa", "SE_SYS_MSG_KPA", nullptr},
+    {"Peach", "SE_SYS_MSG_PCH", nullptr},
+    {"System_Aji", "SE_SYS_MSG_System_aji", nullptr},
+};
+
+}  // namespace
+
+static inline const char* FindHolder(const std::vector<Manager::FileEntry>& files,
+                                     ProjectFile* project, const char* label) {
+    const TextAttr* attr = FindTextAttr(files, label);
+    if (attr == nullptr) {
         return nullptr;
     }
-    // TODO: the holder names map through a 20-entry table (0x7100ebd5e8, 0x18 bytes each):
-    // "read", "Dossun", "MechaDossun", "Tec", "Majin_Slit", "Majin_Plane", "Majin_Roll",
-    // "Majin_Ship", "Mail_Peach", "Poster", "Christine", "Nokotaro", "Cloud", "Yoshi",
-    // "Vivian", "Barrel", "Chuchulina", "Koopa", "Peach", "System_Aji". For entries 10 to 16
-    // the voice is the party member's of the entry's name (0x7100568170, at +0x68) or the
-    // NPC's (0x71005680c0, at +0xa0); the others take the table's first word.
-    return nullptr;
+    return LMS_GetAttrListItemNameByLabel(project->m_Binary, "holder", attr->holder);
 }
 
 // 0x710028acc8
 const char* Manager::getHolder(const char* label) {
-    const TextAttr* attr = FindTextAttr(m_Files, label);
-    if (attr == nullptr) {
+    return FindHolder(m_Files, m_Project, label);
+}
+
+// 0x710028a88c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) const char* Manager::getVoice(const char* label) {
+    const char* holder = FindHolder(m_Files, m_Project, label);
+    if (holder == nullptr) {
         return nullptr;
     }
-    return LMS_GetAttrListItemNameByLabel(m_Project->m_Binary, "holder", attr->holder);
+    s32 index = -1;
+    for (s32 i = 0; i < 20; i++) {
+        if (strcmp(holder, s_VoiceTable[i].holder) == 0) {
+            index = i;
+            break;
+        }
+    }
+    switch (index) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+    case 17:
+    case 18:
+    case 19:
+        return s_VoiceTable[index].voice;
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    case 16: {
+        const char* name = s_VoiceTable[index].dataName;
+        if (const wld::fld::data::PartyData* party = wld::fld::data::FindPartyData(name)) {
+            return party->voiceSE;
+        }
+        if (const wld::fld::npc::NpcData* npc = wld::fld::data::FindNpcData(name)) {
+            return npc->voiceSE;
+        }
+        return nullptr;
+    }
+    default:
+        return nullptr;
+    }
 }
 
 // 0x710028ae5c

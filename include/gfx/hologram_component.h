@@ -49,7 +49,7 @@ public:
     void calc() override;
     // Binds the shader, the texture and the constants for the draws of type 9 and 11
     // (0x7100951794).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     // Binds the component to `model` and gives it its constants; the model casts no shadow while
     // it is a hologram (inlined into DefaultObj::getComponent).

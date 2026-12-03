@@ -30,3 +30,5 @@ template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::party::Party
 template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::gmap::Gmap, wld::chr::Chr>();
 template const wld::chr::ChrType* wld::chr::StaticChrType<wld::mobj::MobjBase, wld::chr::Chr>();
 template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::mobj::Mobj, wld::mobj::MobjBase>();
+template const wld::chr::ChrType* wld::chr::StaticChrType<wld::item::ItemBase, wld::chr::Chr>();
+template const wld::chr::ChrType* wld::chr::StaticChrType<wld::fld::item::Item, wld::item::ItemBase>();

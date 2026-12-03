@@ -95,9 +95,35 @@ nn::g3d::ResShaderArchive* ShaderLibrary::find(const char* name) {
 }
 
 // The light handles' destructors are emitted with DefaultObj, which keeps lights of both kinds.
+const RuntimeTypeInfo* HandlePtr::getRuntimeTypeInfo() const {
+    return getRuntimeTypeInfoStatic();
+}
+
+PointLight::PointLight() {}
+
+PointLight::PointLight(const PointLight& other) : LightBase(other) {}
+
 PointLight::~PointLight() {}
 
+SpotLight::SpotLight() {}
+
+SpotLight::SpotLight(const SpotLight& other) : LightBase(other) {}
+
 SpotLight::~SpotLight() {}
+
+// A light of the scene's light group, or an empty handle without one.
+static inline PointLight CreatePointLight(SceneObj* scene) {
+    return scene->m_LightGroup != nullptr ? scene->m_LightGroup->createPointLight() : PointLight();
+}
+
+static inline SpotLight CreateSpotLight(SceneObj* scene) {
+    return scene->m_LightGroup != nullptr ? scene->m_LightGroup->createSpotLight() : SpotLight();
+}
+
+inline lct::Manager::Manager(ModelObj* model)
+    : m_Model(model), m_Skeleton(static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()) {
+    m_Callback.m_Manager = this;
+}
 
 inline void ChangeIblComponent::attach(models::DefaultObj* model) {
     m_Environment = g_Manager->m_Renderer->find<EnvObj>("Environment");
@@ -1477,29 +1503,6 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     }
 }
 
-// 0x71002749b8
-ShapeDraw::~ShapeDraw() {}
-
-// 0x7100274b44
-void ShapeDraw::initializeParams(MemoryPoolSet* memory) {
-    m_Params.reset(new ShapeParams());
-    m_ParamBuffer.initialize(memory, 0x20);
-    m_ParamBuffer.zero();
-}
-
-// 0x7100274a3c
-void ShapeDraw::initializeQuery(MemoryPoolSet* memory) {
-    if (m_CountsSamples) {
-        return;
-    }
-    // Query buffers: 16 bytes each, GPU-written (access flags 0x802).
-    m_VisibleSamples.initialize(memory, 0x10, 0x802);
-    m_VisibleSamples.zero();
-    m_HiddenSamples.initialize(memory, 0x10, 0x802);
-    m_HiddenSamples.zero();
-    m_CountsSamples = true;
-}
-
 // 0x7100265f54
 void DefaultObj::writeShapeParams() {
     for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
@@ -1836,7 +1839,8 @@ void DefaultObj::drawElement(CommandBuffer& buffer, ModelShaderType shaderType, 
         if (shader == nullptr) {
             return;
         }
-        shader->load(buffer.current());
+        auto* program = shader->m_Program;
+        program->Load(&buffer.current());
         bindMaterial(buffer, type, shapeIndex);
         bindTextures(buffer, type, shapeIndex);
     }
@@ -2199,10 +2203,9 @@ void DefaultObj::createLights(const LightSetting& setting) {
             // "<model>.<light>".
             std::string name(m_Name);
             name.append(std::string(".").append(record.m_Name));
-            LightGroup* group = m_Scene->m_LightGroup;
             ModelLight entry;
             if (record.m_Kind == 1) {
-                PointLight light = group != nullptr ? group->createPointLight() : PointLight();
+                PointLight light = CreatePointLight(m_Scene);
                 if (light.isValid()) {
                     snprintf(light.m_Light->m_Name, sizeof(light.m_Light->m_Name), "%s", name.c_str());
                 }
@@ -2218,7 +2221,7 @@ void DefaultObj::createLights(const LightSetting& setting) {
                 }
                 m_Lights.push_back(entry);
             } else if (record.m_Kind == 2) {
-                SpotLight light = group != nullptr ? group->createSpotLight() : SpotLight();
+                SpotLight light = CreateSpotLight(m_Scene);
                 if (light.isValid()) {
                     snprintf(light.m_Light->m_Name, sizeof(light.m_Light->m_Name), "%s", name.c_str());
                 }
@@ -2675,7 +2678,7 @@ void CalcViewArg::addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRo
 }
 
 // Hands the pools of `pools` back to their manager and deletes the set (inlined in main).
-static void DeletePools(MemoryPoolSet* pools) {
+inline void MemoryPoolSetDeleter::operator()(MemoryPoolSet* pools) const {
     for (GpuMemory* memory : pools->m_Pools) {
         memory->m_Manager->removeGpuMemory(memory);
     }
@@ -2707,14 +2710,8 @@ DefaultObj::~DefaultObj() {
         draw->m_ParamBuffer.finalize();
     }
     m_ShapeDraws.clear();
-    delete m_Locators;
-    m_Locators = nullptr;
-    delete m_AnimSet;
-    m_AnimSet = nullptr;
-    for (Shape*& shape : m_Shapes) {
-        delete shape;
-        shape = nullptr;
-    }
+    m_Locators.reset();
+    m_AnimSet.reset();
     m_Shapes.clear();
     m_ShapeBlockAddresses.clear();
     // The g3d model's GPU buffers and its work memory (heap 3).
@@ -2729,13 +2726,9 @@ DefaultObj::~DefaultObj() {
     m_Components.clear();
     // The pool set is the model's own unless the scene's was used.
     if (m_SharedPools == nullptr) {
-        MemoryPoolSet* pools = m_BufferMemory;
-        m_BufferMemory = nullptr;
-        if (pools != nullptr) {
-            DeletePools(pools);
-        }
+        m_BufferMemory.reset();
     } else {
-        m_BufferMemory = nullptr;
+        m_BufferMemory.release();
     }
     delete m_LightAnim;
     m_LightAnim = nullptr;
@@ -2768,184 +2761,185 @@ static const char* ExtraSamplerLabel(const char* name) {
     return "???";
 }
 
-// Splits "key=value" into its key and the value read as a decimal number.
-static void ParseSamplerOption(const std::string& option, std::string* key, s32* value) {
-    size_t equals = option.find('=');
-    *key = std::string(option, 0, equals);
-    *value = std::stoi(std::string(option, equals + 1));
-}
-
 // Writes `value` into the shader parameter "resolution" of `material`, when it has one.
-static void SetResolutionParam(nn::g3d::MaterialObj* material, const nn::util::Float4& value) {
+static void SetResolutionParam(nn::g3d::MaterialObj* material, const nn::util::Vector4fType& value) {
     s32 index = material->FindShaderParamIndex("resolution");
     if (index >= 0) {
-        *static_cast<nn::util::Float4*>(material->EditShaderParam(index)) = value;
+        *static_cast<nn::util::Vector4fType*>(material->EditShaderParam(index)) = value;
     }
+}
+
+// The GPU memory the draw data of one shape takes: its two sample-count buffers and its
+// constants, each double-buffered.
+static size_t ShapeDrawMemorySize() {
+    nn::gfx::BufferInfo info = {};
+    info.SetGpuAccessFlags(nn::gfx::GpuAccess_QueryBuffer | nn::gfx::GpuAccess_Write);
+    size_t queryAlignment = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, info);
+    info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
+    size_t constantAlignment = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, info);
+    return queryAlignment * 4 + constantAlignment * 2 + 0xe0;
+}
+
+// Whether the pool `pools` would take `size` bytes aligned to `alignment` from has room for
+// them: its one pool, or the third (a set with fewer pools grows by itself).
+static bool HasRoom(const MemoryPoolSet* pools, size_t size, size_t alignment) {
+    const GpuMemory* memory;
+    if (pools->m_Mode == 1) {
+        memory = pools->m_Pools[0];
+    } else {
+        if (pools->m_Pools.size() < 3) {
+            return true;
+        }
+        memory = pools->m_Pools[2];
+    }
+    return ((memory->m_Offset + alignment - 1) & -alignment) + size <= memory->m_Size;
+}
+
+// The GPU memory the components' constants of one shape take.
+static size_t ComponentMemorySize() {
+    nn::gfx::BufferInfo info = {};
+    info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
+    return nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, info) * 2 + 0x200;
 }
 
 // 0x71002596c4
-// TODO: written for behaviour. Main inlines ModelObj's constructor, the transform orders, the
-// light handles' copies and lock tests, the locator lookups, the string and hash-map code and
-// every vector growth, so the code differs throughout.
 DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
-    : ModelObj(&manager, scene, arg.m_Name) {
-    m_MaskFromGfxFilter = false;
-    m_Renderer = manager.m_Renderer;
-    // The g3d file: the archive's data, or the one the argument gives without an archive.
-    m_File = static_cast<fs::ResFile*>(const_cast<void*>(arg.m_File));
-    m_GobjGroup = nullptr;
-    if (m_File != nullptr) {
-        m_G3dFile = nn::g3d::ResFile::ResCast(m_File->getData());
-    } else {
-        m_G3dFile = static_cast<nn::g3d::ResFile*>(const_cast<void*>(arg.m_Option));
-    }
-    m_SharedPools = arg.m_MemoryPoolSet;
-    m_BufferMemory = nullptr;
-
-    // The transform: a matrix, a rotation and a translation, applied in that order.
-    m_Srt = new Srt();
-    m_Matrix = m_Srt->createSrtOrder_SetMtx43();
-    m_Rotate = m_Srt->createSrtOrder_MulRotateVec3(0, nullptr);
-    m_Translate = m_Srt->createSrtOrder_SetTranslateVec3();
-    m_UpdateOptimizeMode = 2;
-    m_LocatorChanged = false;
-    m_CalcBufferIndex = 0;
-    m_SkipsAnim = false;
-    m_BoundingType = BOUNDING_TYPE_DEFAULT;
-    m_DisplayType = 0;
-    m_RenderPass = 4;
-    m_CastShadow = false;
-    m_CastOmniShadow = false;
-    m_CastStencilShadow = false;
-    m_ReceiveStencilShadow = false;
-    m_PlayerSilhouette = 0;
-    m_FixedBounds = {};
-    m_SilhouetteVisibilitySource = false;
-    m_SilhouetteSize = {};
-    for (nn::gfx::ResTextureFile*& file : m_TextureFiles) {
-        file = nullptr;
-    }
-    m_SkipFrustumCulling = false;
-    m_HasWorldSphere = false;
-    m_WorldSphere = {};
-    m_WorldBounds = {};
-    m_WorldCenter = {};
-    m_HasViewBounds = false;
-    m_ViewBounds = {};
-    m_AnimSet = nullptr;
-    m_LightAnim = nullptr;
-    m_Locators = nullptr;
-    m_SkeletonBlockAddresses[0] = 0;
-    m_SkeletonBlockAddresses[1] = 0;
-    m_DrawFlags = 0;
-    m_LodLevel = 0;
-    m_ShadowLodLevel = 0;
-    m_LodRequest = 0;
-    m_MaxLodCount = 0;
-    m_IsOpaque = false;
-    m_DefaultShaderType = static_cast<ModelShaderType>(0);
-    // FIXME: main stores the node category of the layer change base here (0x25, after the UI).
-    m_ChangeLayerBase = reinterpret_cast<void*>(NODE_CATEGORY_AFTER_UI);
-    m_FadeType = 0;
-    m_PrevFadeType = 0;
-    m_UsesAltShadowShader = false;
-    m_CollectEnabled = true;
-    m_CollectCount = 0;
-    m_IsWorldCalculated = false;
-    m_VisibilityAnimToScale = false;
-    m_TranslucencyRenderOrder = -1;
-    m_ShapeLocatorsEnabled = true;
-    m_ReflectionFlags = 0;
-    m_MenuDrawMode = 0;
-
+    : ModelObj(manager, scene, reinterpret_cast<const ModelObj::InitArg&>(arg)),
+      m_MaskFromGfxFilter(false),
+      m_Renderer(m_Manager->m_Renderer),
+      m_File(static_cast<fs::ResFile*>(const_cast<void*>(arg.m_File))),
+      m_GobjGroup(nullptr),
+      // The g3d file: the archive's data, or the one the argument gives without an archive.
+      m_G3dFile(arg.m_File != nullptr
+                    ? nn::g3d::ResFile::ResCast(static_cast<const fs::ResFile*>(arg.m_File)->getData())
+                    : static_cast<nn::g3d::ResFile*>(const_cast<void*>(arg.m_Option))),
+      m_ResFile(nullptr),
+      m_SharedPools(arg.m_MemoryPoolSet),
+      // The transform: a matrix, a rotation and a translation, applied in that order.
+      m_Srt(new Srt()),
+      m_Matrix(m_Srt->createSrtOrder_SetMtx43()),
+      m_Rotate(m_Srt->createSrtOrder_MulRotateVec3(0, nullptr)),
+      m_Translate(m_Srt->createSrtOrder_SetTranslateVec3()),
+      m_LocatorChanged(false),
+      m_BoundingType(BOUNDING_TYPE_DEFAULT),
+      m_FixedBounds(),
+      m_BoundsKept(false),
+      m_SilhouetteVisibilitySource(false),
+      m_SilhouetteSize(),
+      m_TextureFiles(),
+      m_UpdateOptimizeMode(2),
+      m_SkipFrustumCulling(false),
+      m_HasWorldSphere(false),
+      m_WorldBounds(),
+      m_WorldCenter(),
+      m_LightAnim(nullptr),
+      m_CalcBufferIndex(0),
+      m_SkipsAnim(false),
+      m_DrawFlags(0),
+      m_LodLevel(0),
+      m_ShadowLodLevel(0),
+      m_LodRequest(0),
+      m_MaxLodCount(0),
+      m_DisplayType(0),
+      m_RenderPass(4),
+      m_CastShadow(false),
+      m_CastOmniShadow(false),
+      m_CastStencilShadow(false),
+      m_ReceiveStencilShadow(false),
+      m_PlayerSilhouette(0),
+      m_HasViewBounds(false),
+      m_ViewBounds(),
+      m_UpdatesLightAnim(false),
+      m_IsOpaque(false),
+      m_DefaultShaderType(static_cast<ModelShaderType>(0)),
+      // FIXME: main stores the node category of the layer change base here (0x25, after the UI).
+      m_ChangeLayerBase(reinterpret_cast<void*>(NODE_CATEGORY_AFTER_UI)),
+      m_FadeType(0),
+      m_PrevFadeType(0),
+      m_UsesAltShadowShader(false),
+      m_CollectEnabled(true),
+      m_StencilShadowUpright(false),
+      m_CollectCount(0),
+      m_IsWorldCalculated(false),
+      m_VisibilityAnimToScale(false),
+      m_TranslucencyRenderOrder(-1),
+      m_ShapeLocatorsEnabled(true),
+      m_ReflectionFlags(0),
+      m_MenuDrawMode(0) {
     // The resource model: model arg.m_Flags of the file. The render object is named after the
     // argument, else after the model.
-    nn::g3d::ResModel* res = static_cast<nn::g3d::ResModel*>(m_G3dFile->GetModelArray()) + arg.m_Flags;
-    m_ResFile = res;
-    nn::util::Strlcpy(m_Name, arg.m_Name != nullptr ? arg.m_Name : res->GetName(), sizeof(m_Name));
-    _createMaterials(res);
+    m_ResFile = static_cast<nn::g3d::ResModel*>(m_G3dFile->GetModelArray()) + static_cast<s32>(arg.m_Flags);
+    nn::util::Strlcpy(m_Name, arg.m_Name != nullptr ? arg.m_Name : resModel()->GetName(), sizeof(m_Name));
+    _createMaterials(resModel());
 
     // The g3d model object: double-buffered skeleton and shapes, every level of detail the
     // shapes have, and bounding volumes; its work memory comes from heap 3.
     nn::gfx::Device* device = &g_Manager->m_Device;
-    nn::g3d::ModelObj::InitializeArgument init(res);
-    s32 lodCount = 1;
-    for (s32 i = 0; i < res->GetShapeCount(); i++) {
-        lodCount = std::max(lodCount, res->GetShape(i)->GetMeshCount());
-    }
-    init.SetViewCount(2);
-    init.SetSkeletonBufferingCount(2);
-    init.SetShapeBufferingCount(2);
-    init.SetMaterialBufferingCount(1);
-    init.SetLodCount(lodCount);
-    init.SetBoundingEnabled(true);
-    init.CalculateMemorySize();
-    size_t workSize = init.GetWorkMemorySize();
-    void* work = mem::g_Manager->Alloc(workSize, 0x10, 3);
-    m_G3dModel.Initialize(init, work, workSize);
-
-    // The GPU memory the model needs: the g3d blocks, per resource shape the two sample-count
-    // buffers and the constants (each double-buffered), per g3d shape the components' constants,
-    // and the skeleton's blocks.
-    size_t blockSize = m_G3dModel.CalculateBlockBufferSize(device);
-    size_t blockAlignment = m_G3dModel.GetBlockBufferAlignment(device);
-    nn::gfx::BufferInfo info = {};
-    info.SetGpuAccessFlags(nn::gfx::GpuAccess_QueryBuffer | nn::gfx::GpuAccess_Write);
-    size_t queryAlignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-    info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
-    size_t constantAlignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-    nn::gfx::BufferInfo componentInfo = {};
-    componentInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
-    size_t componentAlignment = nn::gfx::Buffer::GetBufferAlignment(device, componentInfo);
-    size_t skeletonSize = m_G3dModel.GetSkeleton()->CalculateBlockBufferSize(device);
-    size_t memorySize = blockSize + (blockAlignment >= 0x1000 ? blockAlignment - 0x1000 : 0) +
-                        (queryAlignment * 4 + constantAlignment * 2 + 0xe0) * res->GetShapeCount() +
-                        (componentAlignment * 2 + 0x200) * m_G3dModel.GetShapeCount() + skeletonSize + 0x400;
-    // The scene's pools serve when the pool they would take it from has room; otherwise the
-    // model makes a pool of its own, named after it.
-    if (m_SharedPools != nullptr) {
-        GpuMemory* memory = nullptr;
-        if (m_SharedPools->m_Mode == 1) {
-            memory = m_SharedPools->m_Pools[0];
-        } else if (m_SharedPools->m_Pools.size() > 2) {
-            memory = m_SharedPools->m_Pools[2];
+    {
+        nn::g3d::ModelObj::InitializeArgument init(resModel());
+        for (s32 i = 0; i < resModel()->GetShapeCount(); i++) {
+            init.SetLodCount(std::max(init.GetLodCount(), resModel()->GetShape(i)->GetMeshCount()));
         }
-        if (memory != nullptr &&
-            memory->m_Size < ((memory->m_Offset + blockAlignment - 1) & -blockAlignment) + memorySize) {
+        init.SetViewCount(2);
+        init.SetSkeletonBufferingCount(2);
+        init.SetShapeBufferingCount(2);
+        init.SetMaterialBufferingCount(1);
+        init.SetBoundingEnabled(true);
+        init.CalculateMemorySize();
+        size_t workSize = init.GetWorkMemorySize();
+        void* work = mem::g_Manager->Alloc(workSize, 0x10, 3);
+        m_G3dModel.Initialize(init, work, workSize);
+
+        // The GPU memory the model needs: the g3d blocks, per resource shape the two sample-count
+        // buffers and the constants (each double-buffered), per g3d shape the components' constants,
+        // and the skeleton's blocks.
+        size_t blockSize = m_G3dModel.CalculateBlockBufferSize(device);
+        size_t blockAlignment = m_G3dModel.GetBlockBufferAlignment(device);
+        size_t shapeDrawSize = ShapeDrawMemorySize() * resModel()->GetShapeCount();
+        size_t componentSize = ComponentMemorySize() * m_G3dModel.GetShapeCount();
+        size_t skeletonSize = m_G3dModel.GetSkeleton()->CalculateBlockBufferSize(&g_Manager->m_Device);
+        size_t memorySize = blockSize + (blockAlignment < 0x1000 ? 0 : blockAlignment - 0x1000) + shapeDrawSize +
+                            componentSize + skeletonSize + 0x400;
+        // The scene's pools serve when the pool they would take it from has room; otherwise the
+        // model makes a pool of its own, named after it.
+        if (m_SharedPools != nullptr && !HasRoom(m_SharedPools, memorySize, blockAlignment)) {
             m_SharedPools = nullptr;
         }
+        if (m_SharedPools == nullptr) {
+            GpuMemory::InitArg poolArg;
+            poolArg.m_Name = m_Name;
+            poolArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+            poolArg.m_Size = memorySize;
+            m_BufferMemory.reset(new MemoryPoolSet(m_Manager));
+            m_BufferMemory->addPool(poolArg);
+        } else {
+            m_BufferMemory.reset(m_SharedPools);
+        }
+        {
+            MemoryPoolSet::Allocation block = m_BufferMemory->allocate(blockSize, blockAlignment);
+            m_G3dModel.SetupBlockBuffer(device, block.m_Pool, block.m_Offset, blockSize);
+        }
     }
-    if (m_SharedPools == nullptr) {
-        GpuMemory::InitArg poolArg;
-        poolArg.m_Name = m_Name;
-        poolArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
-        poolArg.m_Size = memorySize;
-        m_BufferMemory = new MemoryPoolSet(m_Manager);
-        m_BufferMemory->addPool(poolArg);
-    } else {
-        m_BufferMemory = m_SharedPools;
-    }
-    MemoryPoolSet::Allocation block = m_BufferMemory->allocate(blockSize, blockAlignment);
-    m_G3dModel.SetupBlockBuffer(device, block.m_Pool, block.m_Offset, blockSize);
 
     // A gfx::Shape for every shape of the resource, with its levels of detail and triangles.
+    const nn::g3d::ResModel* res = resModel();
     s32 shapeCount = res->GetShapeCount();
     m_Shapes.reserve(shapeCount);
     m_DrawFlags = 0;
     m_ShapeLodCounts.resize(shapeCount, 0);
     s32 maxLodCount = 0;
     for (s32 i = 0; i < shapeCount; i++) {
-        const nn::g3d::ResShape* shapeRes = m_G3dModel.GetShape(i)->GetResource();
-        s32 materialIndex = shapeRes->GetMaterialIndex();
-        m_DrawFlags += shapeRes->GetMesh(0)->GetIndexCount() / 3;
+        const nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(i);
+        s32 materialIndex = shapeObj->GetResource()->GetMaterialIndex();
+        m_DrawFlags += shapeObj->GetResource()->GetMesh(0)->GetIndexCount() / 3;
         Shape::CreateArg shapeArg;
         shapeArg.m_Index = i;
         shapeArg.m_Model = m_ResFile;
         shapeArg.m_Res = res->GetShape(i);
         shapeArg.m_ShapeObj = res->GetMaterial(materialIndex)->GetShaderAssign();
         shapeArg.m_Material = m_Materials[materialIndex]->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
-        m_Shapes.push_back(new Shape(this, shapeArg));
-        m_ShapeLodCounts[i] = m_G3dModel.GetShape(i)->GetResource()->GetMeshCount();
+        m_Shapes.emplace_back(new Shape(this, shapeArg));
+        m_ShapeLodCounts[i] = shapeObj->GetResource()->GetMeshCount();
         maxLodCount = std::max(maxLodCount, m_ShapeLodCounts[i]);
     }
     m_MaxLodCount = maxLodCount;
@@ -2954,31 +2948,35 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     // The GPU addresses of the g3d shapes' two shape blocks.
     m_ShapeBlockAddresses.resize(m_Shapes.size());
     for (s32 i = 0; i < shapeCount; i++) {
-        const nn::g3d::ShapeObj* shape = m_G3dModel.GetShape(i);
         for (s32 buffer = 0; buffer < 2; buffer++) {
-            nn::gfx::GpuAddress address;
+            const nn::g3d::ShapeObj* shape = m_G3dModel.GetShape(i);
             if (shape->IsBlockBufferValid()) {
+                nn::gfx::GpuAddress address;
                 shape->GetShapeBlock(buffer)->GetGpuAddress(&address);
+                m_ShapeBlockAddresses[i][buffer] = address.ToData()->value;
+            } else {
+                m_ShapeBlockAddresses[i][buffer] = 0;
             }
-            m_ShapeBlockAddresses[i][buffer] = address.ToData()->value;
         }
     }
 
     // The animations of the file, the components the shapes and materials ask for, and the
     // locators on the bones.
-    ModelAnimSet::CreateArg animArg;
-    animArg.m_Model = this;
-    animArg.m_ResFile = m_G3dFile;
-    m_AnimSet = new ModelAnimSet(animArg);
+    {
+        ModelAnimSet::CreateArg animArg;
+        animArg.m_Model = this;
+        animArg.m_ResFile = m_G3dFile;
+        m_AnimSet.reset(new ModelAnimSet(animArg));
+    }
     _createComponents();
-    m_Locators = new lct::Manager(this, static_cast<nn::g3d::ModelObj*>(getG3dModel())->GetSkeleton());
+    m_Locators.reset(new lct::Manager(this));
 
     // The draw data of every shape: its constants in the model's pools.
     m_ShapeDraws.reserve(m_Shapes.size());
     for (size_t i = 0; i < m_Shapes.size(); i++) {
-        ShapeDraw* draw = new ShapeDraw();
+        ShapeDraw* draw = new ShapeDraw;
         draw->initializeParams(m_BufferMemory);
-        m_ShapeDraws.push_back(std::unique_ptr<ShapeDraw>(draw));
+        m_ShapeDraws.emplace_back(draw);
     }
 
     // The archive's graphics objects (grass): one gfx::GobjFile per model of the archive, made by
@@ -2988,16 +2986,17 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
         m_GobjFile = nullptr;
     } else {
         fs::ResFile::BlockTable* blocks = m_File->m_Blocks;
-        GobjFile*& gobj = reinterpret_cast<GobjFile*&>(blocks->m_Blocks[arg.m_Flags]);
-        if (gobj == nullptr) {
-            gobj = new GobjFile(blocks);
+        s32 modelIndex = arg.m_Flags;
+        if (blocks->m_Blocks[modelIndex] == nullptr) {
+            blocks->m_Blocks[modelIndex] = new GobjFile(blocks);
         }
-        m_GobjFile = gobj;
+        m_GobjFile = static_cast<GobjFile*>(blocks->m_Blocks[modelIndex]);
         const GobjFile::Header* header = m_GobjFile != nullptr ? m_GobjFile->getHeader() : nullptr;
         if (header != nullptr && header->m_Version > 1) {
             for (u32 i = 0; i < header->m_GroupCount; i++) {
-                models::BatchObj* batch = manager.m_GobjManager->createBatchObj(this, header, i);
-                m_BatchObjs.push_back(batch);
+                GobjManager::ModelEntry* entry = m_Manager->m_GobjManager->createBatchObj(this, header, i);
+                // The entry's model is the batch (GobjManager::ModelEntry types it as a DefaultObj).
+                m_BatchObjs.push_back(reinterpret_cast<models::BatchObj*>(entry->m_Model));
                 const GobjFile::Group& group = header->m_Groups[i];
                 for (u32 k = 0; k < group.m_ShapeCount; k++) {
                     m_Shapes[group.m_Shapes[k].m_ShapeIndex]->m_Visible = false;
@@ -3009,107 +3008,92 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     // The lights of the bones, in a scene: a "LightType" bone ("pointLight" or "spotLight", set
     // from its "LightParams") or an old "PointLight" bone (colour and radius). Each follows its
     // bone through a locator; without a light group the handles stay empty.
-    const nn::g3d::ResSkeleton* skeleton = res->GetSkeleton();
-    if (m_Scene != nullptr) {
-        for (s32 i = 0; i < skeleton->GetBoneCount(); i++) {
-            const nn::g3d::ResBone* bone = skeleton->GetBone(i);
-            LightGroup* group = m_Scene->m_LightGroup;
-            const nn::g3d::ResUserData* type = bone->FindUserData("LightType");
-            if (type == nullptr) {
-                const nn::g3d::ResUserData* old = bone->FindUserData("PointLight");
-                if (old == nullptr) {
+    {
+        if (m_Scene != nullptr) {
+            size_t boneCount = resModel()->GetSkeleton()->GetBoneCount();
+            for (size_t i = 0; i < boneCount; i++) {
+                const nn::g3d::ResBone* bone = resModel()->GetSkeleton()->GetBone(i);
+                const nn::g3d::ResUserData* type = bone->FindUserData("LightType");
+                if (type == nullptr) {
+                    const nn::g3d::ResUserData* old = bone->FindUserData("PointLight");
+                    if (old == nullptr) {
+                        continue;
+                    }
+                    const f32* values = old->GetFloat();
+                    PointLight light = CreatePointLight(m_Scene);
+                    light.setColor({nn::util::neon::VectorSet(values[0], values[1], values[2], 0.0f)});
+                    light.setRadius(values[3], values[3]);
+                    ModelLight entry;
+                    light.m_Light->pad_d0 = false;
+                    light.m_Light->m_ScaleWithoutProbes = true;
+                    entry.m_PointLight = light;
+                    entry.m_Locator = m_Locators->add(i);
+                    m_Lights.push_back(entry);
                     continue;
                 }
-                const f32* values = old->GetFloat();
-                PointLight light = group != nullptr ? group->createPointLight() : PointLight();
-                if (light.isValid()) {
-                    light.m_Light->m_Color = {nn::util::neon::VectorSet(values[0], values[1], values[2], 0.0f)};
+                const nn::g3d::ResUserData* paramData = bone->FindUserData("LightParams");
+                const f32* params = paramData != nullptr ? paramData->GetFloat() : nullptr;
+                const char* kind = type->GetString()[0]->chars;
+                // The entry is named after the bone, without its "Lct_" prefix; the light is
+                // "<model>.<bone>".
+                std::string boneName(bone->GetName());
+                if (boneName.find("Lct_") == 0) {
+                    boneName = boneName.substr(4);
                 }
-                if (light.isValid()) {
-                    light.m_Light->m_OuterRadius = values[3];
-                    light.m_Light->m_InnerRadius = values[3];
+                std::string name(m_Name);
+                name.append("." + boneName);
+                if (strcmp(kind, "pointLight") == 0) {
+                    PointLight light = CreatePointLight(m_Scene);
+                    if (params != nullptr) {
+                        // The colour times the intensity, the radii and the shadow.
+                        light.setColor({nn::util::neon::VectorSet(params[0] * params[3], params[1] * params[3],
+                                                                  params[2] * params[3], 0.0f)});
+                        light.setInnerRadius(params[4]);
+                        light.setOuterRadius(params[5]);
+                        if (paramData->GetCount() >= 7 && static_cast<s32>(params[6]) != 0) {
+                            light.setCastShadow(true);
+                        }
+                    }
+                    light.setName(name.c_str());
+                    ModelLight entry;
+                    light.m_Light->pad_d0 = false;
+                    light.m_Light->m_ScaleWithoutProbes = true;
+                    entry.m_PointLight = light;
+                    entry.m_Locator = m_Locators->add(i);
+                    entry.m_Name = boneName;
+                    entry.m_NameHash = crc32(0, entry.m_Name.c_str(), strlen(entry.m_Name.c_str()));
+                    m_Lights.push_back(entry);
+                } else if (strcmp(kind, "spotLight") == 0) {
+                    SpotLight light = CreateSpotLight(m_Scene);
+                    if (params != nullptr) {
+                        // The colour times the intensity, the cone angles, the radii and the shadow.
+                        light.setColor({nn::util::neon::VectorSet(params[0] * params[3], params[1] * params[3],
+                                                                  params[2] * params[3], 0.0f)});
+                        light.setConeAngles(params[4], params[5]);
+                        light.setRadius(params[7], params[6]);
+                        if (paramData->GetCount() >= 9 && static_cast<s32>(params[8]) != 0) {
+                            light.setCastShadow(true);
+                        }
+                    }
+                    light.setName(name.c_str());
+                    ModelLight entry;
+                    light.m_Light->pad_d0 = false;
+                    light.m_Light->m_ScaleWithoutProbes = true;
+                    entry.m_SpotLight = light;
+                    entry.m_Locator = m_Locators->add(i);
+                    entry.m_Name = boneName;
+                    entry.m_NameHash = crc32(0, entry.m_Name.c_str(), strlen(entry.m_Name.c_str()));
+                    m_Lights.push_back(entry);
                 }
-                light.m_Light->pad_d0 = false;
-                light.m_Light->m_ScaleWithoutProbes = true;
-                ModelLight entry;
-                entry.m_PointLight = light;
-                entry.m_Locator = m_Locators->add(i);
-                m_Lights.push_back(entry);
-                continue;
             }
-            const nn::g3d::ResUserData* paramData = bone->FindUserData("LightParams");
-            const f32* params = paramData != nullptr ? paramData->GetFloat() : nullptr;
-            const char* kind = type->GetString()[0]->chars;
-            // "<model>.<bone>", without the bone's "Lct_" prefix.
-            std::string boneName(bone->GetName());
-            if (boneName.find("Lct_") == 0) {
-                boneName = std::string(boneName, 4);
-            }
-            std::string name(m_Name);
-            name.append("." + boneName);
-            ModelLight entry;
-            LightBase* light;
-            if (strcmp(kind, "pointLight") == 0) {
-                entry.m_PointLight = group != nullptr ? group->createPointLight() : PointLight();
-                light = &entry.m_PointLight;
-                if (params != nullptr) {
-                    // The colour times the intensity, the radii and the shadow.
-                    if (light->isValid()) {
-                        light->m_Light->m_Color = {nn::util::neon::VectorSet(
-                            params[0] * params[3], params[1] * params[3], params[2] * params[3], 0.0f)};
-                    }
-                    if (light->isValid()) {
-                        light->m_Light->m_InnerRadius = params[4];
-                    }
-                    if (light->isValid()) {
-                        light->m_Light->m_OuterRadius = params[5];
-                    }
-                    if (paramData->GetCount() >= 7 && static_cast<s32>(params[6]) != 0 && light->isValid()) {
-                        light->m_Light->m_CastShadow = true;
-                        light->m_Light->m_DefaultCastShadow = true;
-                    }
-                }
-            } else if (strcmp(kind, "spotLight") == 0) {
-                entry.m_SpotLight = group != nullptr ? group->createSpotLight() : SpotLight();
-                light = &entry.m_SpotLight;
-                if (params != nullptr) {
-                    // The colour times the intensity, the cone angles, the radii and the shadow.
-                    if (light->isValid()) {
-                        light->m_Light->m_Color = {nn::util::neon::VectorSet(
-                            params[0] * params[3], params[1] * params[3], params[2] * params[3], 0.0f)};
-                    }
-                    if (light->isValid()) {
-                        light->m_Light->m_InnerConeAngle = params[4];
-                        light->m_Light->m_OuterConeAngle = params[5];
-                    }
-                    if (light->isValid()) {
-                        light->m_Light->m_OuterRadius = params[7];
-                        light->m_Light->m_InnerRadius = params[6];
-                    }
-                    if (paramData->GetCount() >= 9 && static_cast<s32>(params[8]) != 0 && light->isValid()) {
-                        light->m_Light->m_CastShadow = true;
-                        light->m_Light->m_DefaultCastShadow = true;
-                    }
-                }
-            } else {
-                continue;
-            }
-            if (light->isValid()) {
-                snprintf(light->m_Light->m_Name, sizeof(light->m_Light->m_Name), "%s", name.c_str());
-            }
-            light->m_Light->pad_d0 = false;
-            light->m_Light->m_ScaleWithoutProbes = true;
-            entry.m_Locator = m_Locators->add(i);
-            entry.m_Name = name;
-            entry.m_NameHash = crc32(0, entry.m_Name.c_str(), strlen(entry.m_Name.c_str()));
-            m_Lights.push_back(entry);
         }
     }
 
     // The stencil shadows of the bones ("ShadowType" or "shadow", 2-5, with the length, darkness,
     // blur and radius of "StencilShadowParams").
-    for (s32 i = 0; i < skeleton->GetBoneCount(); i++) {
-        const nn::g3d::ResBone* bone = skeleton->GetBone(i);
+    s32 shadowBoneCount = resModel()->GetSkeleton()->GetBoneCount();
+    for (s32 i = 0; i < shadowBoneCount; i++) {
+        const nn::g3d::ResBone* bone = resModel()->GetSkeleton()->GetBone(i);
         const nn::g3d::ResUserData* type = bone->FindUserData("ShadowType");
         if (type == nullptr) {
             type = bone->FindUserData("shadow");
@@ -3117,113 +3101,126 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
         if (type == nullptr) {
             continue;
         }
-        StencilShadow shadow = {};
+        StencilShadow shadow;
         shadow.m_BoneIndex = i;
         if (const nn::g3d::ResUserData* params = bone->FindUserData("StencilShadowParams")) {
             shadow.m_Length = params->GetFloat()[0];
             shadow.m_Darkness = params->GetFloat()[1];
             shadow.m_Blur = params->GetFloat()[2];
             shadow.m_Radius = params->GetFloat()[3];
-        } else {
-            shadow.m_Length = 6.0f;
-            shadow.m_Darkness = 0.5f;
-            shadow.m_Blur = 0.5f;
-            shadow.m_Radius = 0.0f;
         }
         switch (type->GetInt()[0]) {
         case 2:
             shadow.m_Kinds[2] = true;
+            m_StencilShadows.push_back(shadow);
             break;
         case 3:
             shadow.m_Kinds[0] = true;
+            m_StencilShadows.push_back(shadow);
             break;
         case 4:
             shadow.m_Kinds[1] = true;
+            m_StencilShadows.push_back(shadow);
             break;
         case 5:
             shadow.m_Kinds[3] = true;
+            m_StencilShadows.push_back(shadow);
             break;
         default:
-            continue;
+            break;
         }
-        m_StencilShadows.push_back(shadow);
     }
 
     // The materials' extra samplers ("ExtraSampler": "key=value" options, each ended by ';'; a
     // first "enable=0" turns them off). Each sampler of the material's shading model named by an
     // option gets a SamplerEntry of the material's sampler of that name, the option's value its
     // index.
-    s32 materialCount = m_G3dModel.GetMaterialCount();
-    m_ExtraSamplers.reserve(materialCount);
-    for (s32 i = 0; i < materialCount; i++) {
-        std::unordered_map<s32, std::shared_ptr<SamplerEntry>> samplers;
-        const nn::g3d::ResMaterial* material = res->GetMaterial(i);
-        if (const nn::g3d::ResUserData* data = material->FindUserData("ExtraSampler")) {
-            std::string text(data->GetString()[0]->chars);
-            std::vector<std::string> options;
-            for (size_t start = 0;;) {
-                size_t end = text.find(";", start);
-                if (end == std::string::npos) {
-                    break;
-                }
-                options.push_back(std::string(text, start, end - start));
-                start = end + 1;
-            }
-            std::string key;
-            s32 value;
-            ParseSamplerOption(options[0], &key, &value);
-            size_t first = 0;
-            bool enabled = true;
-            if (key.size() == 6 && key.compare(0, std::string::npos, "enable", 6) == 0) {
-                enabled = value != 0;
-                first = 1;
-            }
-            if (enabled) {
-                std::unordered_map<std::string, s32> values;
-                for (size_t k = first; k < options.size(); k++) {
-                    ParseSamplerOption(options[k], &key, &value);
-                    values[key] = value;
-                }
-                const nn::g3d::ResShadingModel* shadingModel =
-                    m_Materials[i]->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
-                for (s32 sampler = 0; sampler < shadingModel->GetSamplerCount(); sampler++) {
-                    const char* name = shadingModel->GetSamplerName(sampler);
-                    auto it = values.find(std::string(name));
-                    if (it == values.end() || material->GetSamplerDic() == nullptr) {
-                        continue;
+    [this] {
+        std::string separator(";");
+        std::string key;
+        std::string enableKey;
+        std::string text("");
+        std::vector<std::string> options;
+        std::unordered_map<std::string, s32> values;
+        s32 materialCount = m_G3dModel.GetMaterialCount();
+        m_ExtraSamplers.reserve(materialCount);
+        for (s32 i = 0; i < materialCount; i++) {
+            std::unordered_map<s32, std::shared_ptr<SamplerEntry>> samplers;
+            key.clear();
+            enableKey.clear();
+            text = "";
+            options.clear();
+            values.clear();
+            const nn::g3d::ResMaterial* material = resModel()->GetMaterial(i);
+            if (const nn::g3d::ResUserData* data = material->FindUserData("ExtraSampler")) {
+                text = data->GetString()[0]->chars;
+                for (size_t start = 0;;) {
+                    size_t end = text.find(separator, start);
+                    if (end == std::string::npos) {
+                        break;
                     }
-                    s32 index = material->GetSamplerDic()->FindIndex(name);
-                    if (index < 0 || material->GetSamplerArray() == nullptr) {
-                        continue;
+                    options.push_back(text.substr(start, end - start));
+                    start = end + 1;
+                }
+                s32 value;
+                size_t equals = options[0].find("=");
+            enableKey = options[0].substr(0, equals);
+            value = std::stoi(options[0].substr(equals + 1));
+                size_t first = 0;
+                bool enabled = true;
+                if (enableKey.size() == 6 && enableKey.compare(0, std::string::npos, "enable", 6) == 0) {
+                    enabled = value != 0;
+                    first = 1;
+                }
+                if (enabled) {
+                    for (size_t k = first; k < options.size(); k++) {
+                        equals = options[k].find("=");
+                    key = options[k].substr(0, equals);
+                    value = std::stoi(options[k].substr(equals + 1));
+                        values[key] = value;
                     }
-                    const char* label = ExtraSamplerLabel(name);
-                    SamplerEntry* entry = new SamplerEntry(label, strlen(label), m_Manager,
-                                                           &material->GetSamplerArray()[index], it->second, name,
-                                                           strlen(name));
-                    samplers[sampler].reset(entry);
+                    const nn::g3d::ResShadingModel* shadingModel =
+                        m_Materials[i]->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
+                    for (s32 sampler = 0; sampler < shadingModel->GetSamplerCount(); sampler++) {
+                        const char* name = shadingModel->GetSamplerName(sampler);
+                        auto it = values.find(std::string(name));
+                        if (it == values.end() || material->GetSamplerDic() == nullptr) {
+                            continue;
+                        }
+                        s32 index = material->GetSamplerDic()->FindIndex(name);
+                        if (index < 0 || material->GetSamplerArray() == nullptr) {
+                            continue;
+                        }
+                        const char* label = ExtraSamplerLabel(name);
+                        SamplerEntry* entry = new SamplerEntry(label, strlen(label), m_Manager,
+                                                               &material->GetSamplerArray()[index], it->second, name,
+                                                               strlen(name));
+                        samplers[sampler].reset(entry);
+                    }
                 }
             }
+            m_ExtraSamplers.push_back(std::move(samplers));
         }
-        m_ExtraSamplers.push_back(std::move(samplers));
-    }
+    }();
 
     // The materials' "Thickness" (written as (0, 0, thickness, 0)) and "PeraSize" (width, height
     // and depth; written as (width, height, depth / width, 0), the depth kept as it is for a width
     // of 0.001 or less) into their shader parameter "resolution".
-    for (s32 i = 0; i < m_G3dModel.GetMaterialCount(); i++) {
+    s32 resolutionCount = m_G3dModel.GetMaterialCount();
+    for (s32 i = 0; i < resolutionCount; i++) {
         nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(i);
-        const nn::g3d::ResMaterial* material = res->GetMaterial(i);
+        const nn::g3d::ResMaterial* material = resModel()->GetMaterial(i);
         const nn::g3d::ResUserData* thickness = material->FindUserData("Thickness");
         if (thickness != nullptr && thickness->GetType() == nn::g3d::ResUserData::Type_Float &&
             thickness->GetCount() > 0) {
             f32 value = thickness->GetFloat() != nullptr ? thickness->GetFloat()[0] : 0.0f;
-            SetResolutionParam(materialObj, {0.0f, 0.0f, value, 0.0f});
+            SetResolutionParam(materialObj, {nn::util::neon::VectorSet(0.0f, 0.0f, value, 0.0f)});
         }
         const nn::g3d::ResUserData* size = material->FindUserData("PeraSize");
         if (size != nullptr && size->GetType() == nn::g3d::ResUserData::Type_Float && size->GetCount() > 2) {
             const f32* values = size->GetFloat();
             f32 depth = values[0] > 0.001f ? values[2] / values[0] : values[2];
-            SetResolutionParam(materialObj, {values[0], values[1], depth, 0.0f});
+            SetResolutionParam(materialObj, {nn::util::neon::VectorSet(values[0], values[1], depth, 0.0f)});
         }
     }
 
@@ -3928,39 +3925,11 @@ void DefaultObj::_createComponents() {
 
 }  // namespace models
 
-// 0x7100273484
-Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
-    : m_Model(model), m_Res(arg.m_Res), m_ShapeObj(arg.m_ShapeObj), m_Material(arg.m_Material) {
-    m_VertexBufferCount = 1;
-    // TODO: the vertex state and its 0x3b0 bytes of buffer state, the vertex attributes and
-    // buffers of the shape's resource matched to the material's shader, the change-IBL textures
-    // of the material's user data (DefaultObj::setChangeIbl), the render category, special mask
-    // and depth settings read from the material's render infos.
-}
-
 namespace models {
 
 // 0x710026f1d8: isBatched is defined in the header.
 
 }  // namespace models
-}  // namespace gfx
-
-namespace gfx {
-
-// 0x7100274904
-Shape::~Shape() {
-    while (!m_Drawers.empty()) {
-        ShapeDrawer& drawer = m_Drawers.front();
-        m_Drawers.erase(drawer);
-        delete &drawer;
-    }
-    void* memory = m_VertexState.GetMemory();
-    m_VertexState.Finalize(&g_Manager->m_Device);
-    if (memory != nullptr) {
-        mem::g_Manager->GetAllocator(3)->Free(memory);
-    }
-}
-
 }  // namespace gfx
 
 namespace nn {

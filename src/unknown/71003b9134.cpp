@@ -174,7 +174,7 @@ bool GridLightProbe::load(bool keepLevels, const char* name, const std::vector<s
         }
     }
     if (keepLevels) {
-        m_HasNoSunColor = m_Header->m_SunIntensity < 1.1920929e-07f;
+        m_UsesGiVolumeYOffset = m_Header->m_YOffsetFlagValue < 1.1920929e-07f;
         return true;
     }
     // The sub probe sets' textures: "<dir>/<name><sub>.probe.bntx".
@@ -188,7 +188,7 @@ bool GridLightProbe::load(bool keepLevels, const char* name, const std::vector<s
             probe.m_Textures = nn::gfx::ResTextureFile::ResCast(probe.m_TextureFile->getData());
         }
     }
-    m_HasNoSunColor = m_Header->m_SunIntensity < 1.1920929e-07f;
+    m_UsesGiVolumeYOffset = m_Header->m_YOffsetFlagValue < 1.1920929e-07f;
     push(name);
     return true;
 }

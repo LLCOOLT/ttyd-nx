@@ -23,7 +23,7 @@ public:
     // the effect parameters of every shape (0x71009ed4e8).
     void calc() override;
     // Binds the sampler to the "_vp0"/"_vr0" textures of the shape's material (0x71009ed63c).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Attaches the component to shape `shapeIndex` of `model` and reads the "TotalFrame" user
     // data of its material (0x71009ed78c; name invented).
     void attach(models::DefaultObj* model, s32 shapeIndex);

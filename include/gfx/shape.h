@@ -43,7 +43,7 @@ public:
         const void* m_Model;     // 0x08: the nn::g3d::ResModel
         const void* m_Res;       // 0x10
         const void* m_ShapeObj;  // 0x18
-        const void* m_Material;  // 0x20
+        const void* m_Material = nullptr;  // 0x20
     };
 
     // Builds the shape of `model` (0x7100273484; written in part).
@@ -129,6 +129,7 @@ public:
     // Where the shape's submesh boxes sit from the model (chr::GetBoudingBox adds it to them).
     nn::util::Vector3fType m_BoundsOffset;  // 0x6d0
     s32 m_DepthRWType;           // 0x6e0 (chr::SetDepthRWType)
+    u8 pad_6e4[0x750 - 0x6e4];
 
     // m_RenderCategory values.
     static const s32 RENDER_CATEGORY_NONE = 0;
@@ -171,3 +172,4 @@ static_assert(offsetof(gfx::Shape, m_OmniShadowSetting) == 0x69c, "Shape layout"
 static_assert(offsetof(gfx::Shape, m_PivotSortBone) == 0x6bc, "Shape layout");
 static_assert(offsetof(gfx::Shape, m_SubPriority) == 0x6c0, "Shape layout");
 static_assert(offsetof(gfx::Shape, m_DepthRWType) == 0x6e0, "Shape layout");
+static_assert(sizeof(gfx::Shape) == 0x750, "Shape size");

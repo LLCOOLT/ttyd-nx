@@ -46,10 +46,12 @@ struct ENTRYUNIT {
     // 0x4000001 or 0x4000004.
     u32 m_AttackPhase;
     math::Vec3 m_Position;
-    s32 m_UnitWork[4];
-    s32 pad_30;
-    const void* m_ItemDropTable;
+    s16 m_HitSortOffset;         // 0x20
+    s16 pad_22;                  // 0x22
+    s32 m_UnitWork[4];           // 0x24
+    const void* m_ItemDropTable; // 0x38
 };
+static_assert(sizeof(ENTRYUNIT) == 0x40, "ENTRYUNIT layout");
 
 }  // namespace data
 

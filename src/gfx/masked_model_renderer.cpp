@@ -24,8 +24,9 @@ static_assert(offsetof(MaskedModelRenderer, m_MaskClear) == 0x5f8, "");
 static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     nn::gfx::GpuAddress address;
     camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    nn::gfx::CommandBuffer& cmd = buffer.current();
+    cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
 }
 
 // Forgets what the draw thread bound last, so that the next draws bind their states again.

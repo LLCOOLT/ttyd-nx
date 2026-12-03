@@ -212,14 +212,13 @@ public:
         nn::util::FloatColumnMajor4x3 m_InvView;    // 0x030
         nn::util::FloatColumnMajor4x3 m_ShakeView;  // 0x060
         nn::util::FloatRowMajor4x4 m_Proj;          // 0x090
-        nn::util::FloatRowMajor4x4 m_ViewProj;      // 0x0d0
-        nn::util::FloatRowMajor4x4 m_InvProj;       // 0x110
-        nn::util::FloatRowMajor4x4 m_InvViewProj;   // 0x150
+        nn::util::FloatRowMajor4x4 m_InvProj;       // 0x0d0: the projection's inverse
+        nn::util::FloatRowMajor4x4 m_ViewProj;      // 0x110: world to clip
+        nn::util::FloatRowMajor4x4 m_InvViewProj;   // 0x150: clip to world
         nn::util::FloatRowMajor4x4 m_PrevViewProj;  // 0x190: last frame's (TAA)
-        nn::util::Float2 m_Jitter;                  // 0x1d0
-        f32 m_FovyScale;                            // 0x1d8
+        nn::util::Float3 m_Eye;                     // 0x1d0: the camera's world position
         u8 pad_1dc[0x1e0 - 0x1dc];
-        nn::util::Float4 m_Clip;                    // 0x1e0: near, far and the volume's sides
+        nn::util::Float4 m_Clip;                    // 0x1e0: near, far, 0, 0
     };
 
     Camera(Manager* manager, const InitArg& arg);  // 0x7100247c4c

@@ -2,6 +2,7 @@
 // comes down.
 
 #include <algorithm>
+#include <cmath>
 
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
@@ -32,36 +33,35 @@ void Get::enter(Item* item) {
 // 0x710079a82c
 void Get::update(Item* item) {
     chr::Bound& bound = item->getBound();
+    f32 frames = item->m_Owner->m_Clock->m_Frames;
     math::Vec3 pos = item->m_Position;
     f32 speedY = bound.speedY;
-    f32 frames = item->m_Owner->m_Clock->m_Frames;
     while (frames > 0.0f) {
-        if (speedY <= 0.0f) {
+        if (!(speedY > 0.0f)) {
             bound.landCount -= frames;
             break;
         }
-        f32 step = std::min(frames, 1.0f);
+        f32 step = std::fminf(frames, 1.0f);
         frames -= step;
         speedY -= step * bound.fallGravity;
         bound.speedY = speedY;
         pos.set_y(pos.get_y() + step * speedY);
     }
-    if (speedY >= 0.0f || bound.landCount >= 0.0f) {
+    if (speedY < 0.0f && bound.landCount < 0.0f) {
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
+                      math::Vec3(item->m_Position), math::Vec3(0.0f, 0.0f, 0.0f));
+        const math::Vec3& at = item->m_Position;
+        snd::se::PlayPos("", "SE_ITEM_Coin_Get", at.get_x(), at.get_y(), at.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        s16 coin = pouch::g_PouchData->coin;
+        if (coin == pouch::COIN_MAX && item->m_Count > 0) {
+            pouch::g_CoinOverflow = true;
+        }
+        s16 sum = coin + static_cast<s16>(item->m_Count);
+        pouch::g_PouchData->coin = std::min<s16>(std::max<s16>(sum, 0), pouch::COIN_MAX);
+        item->m_ExistState = 2;
+    } else {
         item->m_Position = pos;
-        return;
     }
-
-    effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch", item->m_Position,
-                  math::Vec3::Zero());
-    const math::Vec3& at = item->m_Position;
-    snd::se::PlayPos("", "SE_ITEM_Coin_Get", at.get_x(), at.get_y(), at.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-    s16 coin = pouch::g_PouchData->coin;
-    if (coin == pouch::COIN_MAX && item->m_Count > 0) {
-        pouch::g_CoinOverflow = true;
-    }
-    s16 sum = coin + static_cast<s16>(item->m_Count);
-    pouch::g_PouchData->coin = std::min<s16>(std::max<s16>(sum, 0), pouch::COIN_MAX);
-    item->m_ExistState = 2;
 }
 
 // 0x710079a9e8

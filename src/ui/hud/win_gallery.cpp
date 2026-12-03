@@ -506,7 +506,10 @@ bool winSoundIsLocked(WinWork* wp, const wld::fld::data::UIGallerySoundData* sou
     if (wp->soundArranged && sound->both) {
         return true;
     }
-    return sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag);
+    if (sound->flag != nullptr && !pouch::g_Switch->getGswf(sound->flag)) {
+        return true;
+    }
+    return false;
 }
 
 // 0x7100ab1650
@@ -538,8 +541,9 @@ void winSoundPlayModeChange(WinWork* wp) {
 // 0x7100ab1890
 void winSoundTrackPlay(const WinSoundTrack* track) {
     const char* music = track->data.music;
-    if (sys::g_Language != 0 && track->data.musicLocalized != nullptr) {
-        music = track->data.musicLocalized;
+    const char* localized = track->data.musicLocalized;
+    if (sys::g_Language != 0 && localized != nullptr) {
+        music = localized;
     }
     snd::g_GogoS->GetBGM()->PlayMusicBox(music, 0.0f);
 }
@@ -884,13 +888,16 @@ void winSoundNewClear(WinWork* wp) {
     if (sound != nullptr && winSoundIsLocked(wp, sound)) {
         return;
     }
-    bool& heard = SoundOpenFlags(wp)[chapter * GALLERY_CHAPTER_SIZE + cursor];
+    s32 idx = chapter * GALLERY_CHAPTER_SIZE + cursor;
+    bool& heard = wp->soundArranged ? pouch::g_PouchData->gallerySoundNostalgicOpen[idx]
+                                    : pouch::g_PouchData->gallerySoundOpen[idx];
     if (!heard) {
         heard = true;
         u32 button = (cursor - row) + 1;
-        if (button < SOUND_BUTTON_COUNT) {
-            g_WinModel.m_SoundButtons[button].playPartAnim("Lct_New", "Info_New_Off", 0, false, false, false);
+        if (button >= SOUND_BUTTON_COUNT) {
+            return;
         }
+        g_WinModel.m_SoundButtons[button].playPartAnim("Lct_New", "Info_New_Off", 0, false, false, false);
     }
 }
 
@@ -1174,9 +1181,13 @@ void winLogSoundOpen(WinWork* wp) {
 void winSoundGalleryScroll(WinWork* wp) {
     Layer& gallery = g_WinModel.m_LogGallery;
     gfx::lct::Locator* lct = gallery.findLocator("Lct_Btn_Sound_0");
-    f32 firstY = lct != nullptr ? lct->m_WorldPos.y : nn::util::Vector3f::ConstantZero.GetY();
+    const nn::util::Float3& pos0 =
+        lct != nullptr ? lct->m_WorldPos : reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero);
+    f32 firstY = pos0.y;
     lct = gallery.findLocator("Lct_Btn_Sound_1");
-    f32 secondY = lct != nullptr ? lct->m_WorldPos.y : nn::util::Vector3f::ConstantZero.GetY();
+    const nn::util::Float3& pos1 =
+        lct != nullptr ? lct->m_WorldPos : reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero);
+    f32 secondY = pos1.y;
     f32 rowGap = std::fabs(secondY - firstY);
     if (rowGap < 1.0f) {
         return;
@@ -1187,23 +1198,21 @@ void winSoundGalleryScroll(WinWork* wp) {
     f32 scroll = list.scroll;
     f32 target = rowHeight * row;
     f32 step = (target - scroll) * 0.25f;
-    f32 next = scroll + step;
-    if (std::fabs(step) <= 1.0f) {
-        next = target;
-    }
+    f32 next = std::fabs(step) > 1.0f ? scroll + step : target;
     f32 wrapped = std::fabs(next);
     while (wrapped > rowGap) {
         wrapped -= rowGap;
     }
     f32 base = firstY - rowHeight;
-    f32 offset = base - (next >= 0.0f ? wrapped : -wrapped);
+    f32 offset = base - (next < 0.0f ? -wrapped : wrapped);
     f32 back = rowHeight > 0.0f ? -rowHeight : rowHeight;
     f32 margin = rowHeight * 0.5f + 5.0f;
     while (offset >= base - margin) {
         offset += back;
     }
+    s32 prevTop = static_cast<s32>((rowHeight + (scroll - margin)) / rowHeight);
     s32 top = static_cast<s32>((rowHeight + (next - margin)) / rowHeight);
-    if (static_cast<s32>((rowHeight + (scroll - margin)) / rowHeight) != top) {
+    if (prevTop != top) {
         s32 cursor = list.cursor;
         winSoundButtonsUpdate(wp, top);
         winScrollBar(gallery.findPartModel("Lct_Scroll_Sound"), row, wp->galleryCount, 5, "Scroll_L");

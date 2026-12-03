@@ -4,11 +4,16 @@
 
 #include <list>
 #include <new>
+#include <string>
 
 #include "as/manager.h"
+#include "dbg/draw_manager.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/scene_obj.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
+#include "wld/fld/party/state.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 
@@ -27,6 +32,23 @@ const u32 PLAYER_ACTION_WIND = 0x200 | 0x800;
 static inline bool IsContextRunning(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
+}
+
+Manager::Manager(cam::RoadData* road)
+    : m_Road(road),
+      m_Following(nullptr),
+      m_ScriptEntry(false),
+      m_CloudWindTimeMax(1000.0f),
+      m_CloudWindTime(0.0f),
+      m_CloudWindPower(1.0f),
+      m_CloudWindPowerMax(1.0f) {
+    m_PartyAlloc.Initialize(8, 0x20);
+}
+
+// 0x710055b644
+Manager::~Manager() {
+    m_PartyAlloc.Finalize();
+    m_PartyList.clear();
 }
 
 std::list<Party*> Manager::getActivePartyList() {
@@ -54,8 +76,10 @@ static inline Party* GetBlowingParty() {
         return nullptr;
     }
     bool running = IsContextRunning(party->m_Command) || IsContextRunning(party->m_CancelAction);
-    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0 && !running) {
-        return nullptr;
+    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0) {
+        if (!running) {
+            return nullptr;
+        }
     }
     return party;
 }
@@ -125,8 +149,8 @@ void Manager::removeParty(Party* party) {
         m_Following = nullptr;
     }
     // The partner after it follows what it followed.
-    Party* next = party->m_NextFollower;
     if (party->m_Target.isSecond) {
+        Party* next = party->m_NextFollower;
         player::Player* mario = player::g_Manager->find("mario");
         mario->m_Party = next;
         mario->m_PartyNoFollowArea = false;
@@ -136,14 +160,15 @@ void Manager::removeParty(Party* party) {
             next->m_Target.second = player::g_Manager->find("mario");
         }
     } else {
+        Party* next = party->m_NextFollower;
         Party* prev = static_cast<Party*>(party->m_Target.first);
         if (prev != nullptr) {
             prev->m_NextFollower = next;
         }
         if (next != nullptr) {
-            next->m_Target.isSecond = false;
             next->m_Target.first = prev;
             next->m_Target.second = nullptr;
+            next->m_Target.isSecond = false;
         }
     }
     party->m_Target.isSecond = false;
@@ -154,12 +179,16 @@ void Manager::removeParty(Party* party) {
         as::g_Manager->stopContext(party->m_StayEvent, true);
         party->m_StayEvent.reset();
     }
-    for (auto it = m_PartyList.begin(); it != m_PartyList.end(); ++it) {
-        if (*it == party) {
+    s32 i = 0;
+    for (Party* p : m_PartyList) {
+        if (p == party) {
+            auto it = m_PartyList.begin();
+            std::advance(it, i);
             m_PartyList.erase(it);
             party->m_FollowReset.m_Current = false;
             return;
         }
+        i++;
     }
 }
 
@@ -235,17 +264,129 @@ PartyHandle Manager::create(const EntryParam& param) {
 
 // 0x710055cebc
 void Manager::entryPouchParty() {
-    // TODO: makes the partner the pouch has out (pouch party index 0-7, by the name table at
-    // 0x7100ebe850) and the follower (index 8-20, table 0x7100ebe8d0) when FindPartyData knows
-    // them, adds the first ahead of Mario and the second at the end, and hides both on a map
-    // entered in mode 2 (pouch + 0x4862).
+    static const char* const s_PartyNames[] = {
+        "なし",
+        "クリスチーヌ",
+        "ノコタロウ",
+        "バレル",
+        "チビヨッシー",
+        "クラウダ",
+        "ビビアン",
+        "チュチュリーナ",
+    };
+    static const char* const s_ExPartyNames[] = {
+        "なし",
+        "タマゴ",
+        "EXPARTY_MARCO",
+        "EXPARTY_GUIDE",
+        "フランクリ",
+        "盗賊段子分",
+        "EXPARTY_CHRISTINE",
+        "EXPARTY_NOKOTARO",
+        "EXPARTY_BARREL",
+        "EXPARTY_YOSHI",
+        "EXPARTY_CLOUD",
+        "EXPARTY_VIVIAN",
+        "EXPARTY_CHUCHULINA",
+    };
+
+    EntryParam param;
+    param.pos[0] = 0.0f;
+    param.pos[1] = 0.0f;
+    param.pos[2] = 0.0f;
+    param.first = true;
+    param.follower = false;
+
+    u32 id = static_cast<u32>(pouch::g_PouchData->followingParty);
+    const char* name = id <= 7 ? s_PartyNames[id] : "不明";
+    const data::PartyData* data = data::FindPartyData(name);
+    if (data != nullptr) {
+        param.name = name;
+        param.data = data;
+        Party* party = new (m_PartyAlloc.Alloc()) Party(this);
+        party->init(param);
+        m_ChrList.push_front(*party);
+        party->setup();
+        addParty(party, false);
+        if (pouch::g_PouchData->entryMode == 2) {
+            party->hide();
+        }
+    }
+
+    param.first = false;
+    param.follower = false;
+    param.pos[0] = 0.0f;
+    param.pos[1] = 0.0f;
+    param.pos[2] = 0.0f;
+    param.name = nullptr;
+    param.data = nullptr;
+
+    u32 exId = static_cast<u32>(pouch::g_PouchData->exParty - 8);
+    const char* exName = exId <= 12 ? s_ExPartyNames[exId] : "不明";
+    const data::PartyData* exData = data::FindPartyData(exName);
+    if (exData != nullptr) {
+        param.first = true;
+        param.name = exName;
+        param.data = exData;
+        Party* party = new (m_PartyAlloc.Alloc()) Party(this);
+        party->init(param);
+        m_ChrList.push_front(*party);
+        party->setup();
+        for (Party* p : m_PartyList) {
+            (void)p;
+        }
+        addParty(party, true);
+        if (pouch::g_PouchData->entryMode == 2) {
+            party->hide();
+        }
+    }
 }
 
 // 0x710055d1d4
 void Manager::checkCancelAction() {
-    // TODO: takes the last partner that does not float; a wind partner whose action or command
-    // runs is force-cancelled (Party::forceCancelAction, stopping its sub-command) and the
-    // others go to state 11, keeping their state before it at 0x2420 (796 bytes).
+    Party* target = nullptr;
+    for (Party* party : m_PartyList) {
+        if (party == nullptr) {
+            break;
+        }
+        bool cond = party->m_FloatState != nullptr && party->m_FloatState->independent;
+        if (cond || target == nullptr) {
+            target = party;
+        }
+    }
+    if (target == nullptr) {
+        return;
+    }
+    if (target->m_PartyMemberType == PARTY_MEMBER_WIND) {
+        bool running = IsContextRunning(target->m_Command);
+        if (IsContextRunning(target->m_CancelAction)) {
+            running = true;
+        }
+        if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) != 0 || running ||
+            IsContextRunning(target->m_SubCommand)) {
+            target->forceCancelAction();
+            if (target->m_FloatState->actionScript != nullptr && target->m_SubCommand.get() != nullptr) {
+                as::g_Manager->stopContext(target->m_SubCommand, true);
+            }
+            if (target->m_StateManager->m_Current->m_Id != STATE_COMMAND) {
+                target->m_PrevStateId = target->m_StateManager->m_Current->m_Id;
+            }
+            target->m_StateManager->change(STATE_COMMAND);
+            return;
+        }
+    }
+    bool landingEffect = target->m_LandingEffect;
+    target->m_LandingEffect = false;
+    bool landingSE = target->m_LandingSE;
+    target->m_LandingSE = false;
+    target->m_PrevStateId = target->m_StateManager->m_Current->m_Id;
+    target->m_StateManager->change(STATE_COMMAND);
+    if (landingEffect) {
+        target->m_LandingEffect = true;
+    }
+    if (landingSE) {
+        target->m_LandingSE = true;
+    }
 }
 
 // 0x710055d4f0
@@ -293,54 +434,171 @@ void Manager::addCloudWindTime(f32 time) {
     }
 }
 
-// Whether `pos` is inside the box of the wind part `wind`, scaled along its length by `scale`.
-static inline bool IsInWind(chr::HitShape::Part* wind, f32 scale, const math::Vec3& pos) {
-    if (wind->shape != nullptr && !(wind->shape->enabled && wind->shape->active)) {
+// Whether the wind partner is currently blowing wind.
+static inline bool IsBlowingWind() {
+    player::Player* mario = player::g_Manager->find("mario");
+    if (mario == nullptr) {
         return false;
     }
-    if (!wind->enabled || !wind->reactionActive || wind->group != PART_GROUP_WIND) {
+    Party* party = g_Manager->m_Following;
+    if (party == nullptr || party->m_PartyMemberType != PARTY_MEMBER_WIND) {
+        return false;
+    }
+    bool running = IsContextRunning(party->m_Command);
+    if (IsContextRunning(party->m_CancelAction)) {
+        running = true;
+    }
+    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0 && !running) {
+        return false;
+    }
+    return true;
+}
+
+// 0x710055d808
+bool Manager::isInCloudWind(const math::Vec3& pos) {
+    if (!IsBlowingWind()) {
+        return false;
+    }
+    chr::HitShape::Part* wind = g_Manager->m_Following->m_HitShape->findPart("wind_hit");
+    math::Vec3 p = pos;
+    player::Player* mario = player::g_Manager->find("mario");
+    if (wind->shape != nullptr && !wind->shape->isEnabled()) {
+        return false;
+    }
+    if (!wind->enabled || !wind->reactionActive || wind->kind != 5) {
         return false;
     }
     if (wind->shape != nullptr) {
         wind->shape->sizeRead = true;
     }
-    player::Player* mario = player::g_Manager->find("mario");
-    // TODO: the part's half size (Part + 0x30) and offset (Part + 0x70) by name.
-    math::Vec3 d = pos - mario->m_Position;
-    (void)d;
-    (void)scale;
-    return false;
-}
-
-// 0x710055d808
-bool Manager::isInCloudWind(const math::Vec3& pos) {
-    Party* party = GetBlowingParty();
-    if (party == nullptr) {
-        return false;
-    }
     f32 scale = (m_CloudWindTime / m_CloudWindTimeMax) * 0.8f + 0.2f;
-    if (m_CloudWindPowerMax < scale) {
+    if (scale > m_CloudWindPowerMax) {
         scale = m_CloudWindPowerMax;
     }
-    return IsInWind(party->m_HitShape->findPart("wind_hit"), scale, pos);
+    math::Vec3 windPos = mario->m_Position;
+    windPos.set_y(windPos.get_y() + 0.0f);
+    math::Vec3 offset = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x70);
+    offset.set_x(scale * offset.get_x());
+    math::Vec3 d = p - (windPos + offset);
+    math::Vec3 halfSize = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x30);
+    if (!(d.get_z() > halfSize.get_z()) && !(d.get_z() < -halfSize.get_z())) {
+        f32 halfX = halfSize.get_x() * scale;
+        if (!(d.get_x() > halfX) && !(d.get_x() < -halfX)) {
+            return (!(d.get_y() > halfSize.get_y())) & (!(d.get_y() < -halfSize.get_y()));
+        }
+    }
+    return false;
 }
 
 // 0x710055da54
 bool Manager::isInCloudWindFix(const math::Vec3& pos) {
-    Party* party = GetBlowingParty();
-    if (party == nullptr) {
+    if (!IsBlowingWind()) {
         return false;
     }
-    return IsInWind(party->m_HitShape->findPart("wind_hit"), m_CloudWindPower, pos);
+    chr::HitShape::Part* wind = g_Manager->m_Following->m_HitShape->findPart("wind_hit");
+    math::Vec3 p = pos;
+    player::Player* mario = player::g_Manager->find("mario");
+    if (wind->shape != nullptr && !wind->shape->isEnabled()) {
+        return false;
+    }
+    if (!wind->enabled || !wind->reactionActive || wind->kind != 5) {
+        return false;
+    }
+    if (wind->shape != nullptr) {
+        wind->shape->sizeRead = true;
+    }
+    f32 scale = m_CloudWindPower;
+    math::Vec3 offset = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x70);
+    offset.set_x(offset.get_x() * scale);
+    math::Vec3 windPos = mario->m_Position;
+    windPos.set_y(windPos.get_y() + 0.0f);
+    math::Vec3 d = p - (windPos + offset);
+    math::Vec3 halfSize = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x30);
+    if (!(d.get_z() > halfSize.get_z()) && !(d.get_z() < -halfSize.get_z())) {
+        f32 halfX = halfSize.get_x() * scale;
+        if (!(d.get_x() > halfX) && !(d.get_x() < -halfX)) {
+            return (!(d.get_y() > halfSize.get_y())) & (!(d.get_y() < -halfSize.get_y()));
+        }
+    }
+    return false;
 }
+
+static const char* s_PartyStateNames[] = {
+    "Init",
+    "Stay",
+    "Walk",
+    "Dash",
+    "Jump",
+    "JumpDir",
+    "Fall",
+    "FallDir",
+    "Landing",
+    "Return",
+    "Stop",
+    "Command",
+    "CommandHint",
+    "BeginSlitMode",
+    "EndSlitMode",
+};
 
 // 0x710055b87c
 void Manager::drawDebugName() {
     if (m_DrawDebugName <= 0) {
         return;
     }
-    // TODO: the partners' labels with their state and follow target (2544 bytes; the release
-    // build draws nothing).
+    dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
+    style->m_Mode = 0;
+    style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
+    std::list<chr::Chr*> chrs = getChrList();
+    std::list<std::list<chr::Chr*>> groups;
+    for (chr::Chr* chr : chrs) {
+        math::Vec3 pos = chr->m_Position;
+        if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
+            continue;
+        }
+        bool grouped = false;
+        for (std::list<chr::Chr*>& group : groups) {
+            math::Vec3 d = group.front()->m_Position - chr->m_Position;
+            if (d.Dot(d) <= 1.0f) {
+                group.push_back(chr);
+                grouped = true;
+                break;
+            }
+        }
+        if (!grouped) {
+            groups.push_back(std::list<chr::Chr*>{chr});
+        }
+    }
+    for (std::list<chr::Chr*>& group : groups) {
+        math::Vec3 world = group.front()->m_Position;
+        math::Vec3 screen;
+        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, world);
+        for (chr::Chr* chr : group) {
+            std::string text;
+            std::string state;
+            if (!chr->m_ModelLoads.m_Model->m_Visible) {
+                state += "Hide";
+            }
+            if (chr->isCheckToHitMapLower() && !chr->isDrawn()) {
+                if (state != "") {
+                    state += ", ";
+                }
+                state += "Fly";
+            }
+            if (state != "") {
+                state = " - " + state;
+            }
+            const char* id = chr->getId();
+            text = std::string(chr->m_Name) + (id != nullptr ? "  [" + std::string(id) + "]" : "") + state;
+            if (m_DrawDebugNameState) {
+                text += "\n";
+                text += "State[";
+                text += s_PartyStateNames[static_cast<Party*>(chr)->m_StateManager->m_Current->m_Id];
+                text += "]";
+            }
+            (void)text;
+        }
+    }
 }
 
 }  // namespace party

@@ -413,6 +413,8 @@ const s32 PUNI_SAFE_RATE = 80;
 // The display of a puni system character. Only the members the natives use are mapped.
 struct PuniModel {
     u32 m_Flags;  // PUNI_MODEL_FLAG_*
+    u8 pad_4[0x34 - 0x4];
+    bool m_Visible;  // 0x34: set from Puni::m_Chr->isVisible()
 };
 
 // m_Flags of a PuniModel.
@@ -771,6 +773,12 @@ void puniModeEnter(Puni* puni);
 void puniModeFall(Puni* puni);
 void puniModePreupdraft(Puni* puni);
 void puniModeUpdraft(Puni* puni);
+void puniModeBubbleBreak(Puni* puni);
+void puniModeBubbleFall(Puni* puni);
+void puniModeBubbleFloat(Puni* puni);
+void puniModeBubbleDrift(Puni* puni);
+void puniModeBubble(Puni* puni);
+void puniModeBubbleNpc(Puni* puni);
 // Puts `puni`, fallen out of the map, back where it can stand (0x710083f040).
 void puniPositionRecover(Puni* puni);
 // Whether the player is near enough for `puni` to join it (0x710083ed80).
@@ -850,7 +858,7 @@ struct PuniTexEntry {
 // FIXME: src/script/mri_puni.cpp declares the same global as g_PuniGroupName (const char*);
 // MakePuniTexBuf writes 0x44-byte entries through it, so one of the two is wrong.
 extern __attribute__((visibility("hidden"))) PuniTexEntry* g_PuniTexEntries;
-extern std::string g_PuniTexNames[];
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexNames[];
 // The pose of `puni` for this frame (0x7100803b90) and the sounds of the punis (0x71008062d0);
 // the GameCube game's puniAnimation and puniSound.
 void puniAnimation(Puni* puni, PuniPose* pose);
@@ -887,11 +895,20 @@ const s32 PUNI_HIT_OTHER = 4;
 struct PuniScriptWork {
     // One drawn character of the system (0x38 bytes).
     struct Entry {
-        u8 pad_00;
-        u8 m_Flags;    // 0x01: bit 2 keeps the character shown by ExtDispOff
-        u8 pad_02[0x20 - 0x02];
-        s32 m_Model;   // 0x20: the index of its model's name in m_ModelNames
-        u8 pad_24[0x38 - 0x24];
+        u32 m_Flags;            // 0x00: bit 0 visible, bit 1 smooth turn, bit 5 flipped, bit 10 ExtDispOff keep
+        f32 m_Dir;              // 0x04
+        f32 m_RotZ;             // 0x08
+        f32 m_RotY;             // 0x0c
+        f32 m_Alpha;            // 0x10
+        f32 m_Scale;            // 0x14
+        math::Mtx43* m_Matrix;  // 0x18
+        s32 m_Model;            // 0x20: the index of its model's name in m_ModelNames
+        u8 pad_24[0x28 - 0x24];
+        f32 m_DispDir;          // 0x28
+        u8 pad_2c[0x30 - 0x2c];
+        f32 m_TargetDir;        // 0x30
+        bool m_SnapDir;         // 0x34
+        u8 pad_35[0x38 - 0x35];
     };
 
     // FIXME: one member under two names (CreatePunis counts the characters in it).

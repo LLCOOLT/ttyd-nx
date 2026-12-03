@@ -8,6 +8,7 @@
 
 #include "collision/fast_alloc.h"
 #include "eft/handle.h"
+#include "math/matrix.h"
 #include "math/vector.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "types.h"
@@ -17,6 +18,12 @@
 
 namespace eft {
 class ModelEmitter;
+}
+
+namespace gfx {
+namespace lct {
+class Locator;
+}
 }
 
 namespace wld {
@@ -37,6 +44,7 @@ class Effect;
 
 // The node of an effect's class in the type tree (Effect::getType); the root has no parent.
 struct EffectType {
+    explicit EffectType(const EffectType* parent) : m_Parent(parent) {}
     const EffectType* m_Parent;
 };
 
@@ -69,6 +77,8 @@ public:
 // The name the rest of the battle code knows the manager by.
 typedef Manager EffectManager;
 
+extern __attribute__((visibility("hidden"))) Manager* g_Manager;
+
 // Effect::m_MoveMode: no move, a move of the btl::effect move natives.
 const s32 EFFECT_MOVE_MODE_NONE = 0;
 const s32 EFFECT_MOVE_MODE_MOVE = 1;
@@ -86,7 +96,7 @@ public:
     virtual const EffectType* getType();
     // The node of Effect in the type tree (a function-local static; Manager::find casts with it).
     static const EffectType* GetStaticType() {
-        static const EffectType s_Type = {nullptr};
+        static const EffectType s_Type(nullptr);
         return &s_Type;
     }
     virtual void checkEnd();
@@ -184,56 +194,69 @@ public:
     char m_Name[0x40];   // 0x760
     char m_Label[0x40];  // 0x7a0
     // Set once the effect is over (checkEnd); the manager destroys it.
-    bool m_IsEnd;    // 0x7e0
-    bool m_Visible;  // 0x7e1
-    u8 pad_7e2[0x7e8 - 0x7e2];
+    bool m_IsEnd;         // 0x7e0
+    bool m_Visible;       // 0x7e1
+    bool m_FollowHidden;  // 0x7e2: hidden because what it follows is hidden
+    u8 pad_7e3[0x7e8 - 0x7e3];
     // The eft effect itself.
     eft::Handle m_Handle;  // 0x7e8 (0x18 bytes)
     // The animation played on each channel of the model the effect shows (changeAnime).
     char m_AnimeNames[16][0x40];  // 0x800
     bool m_Hold;      // 0xc00 (setHold)
     bool m_IsBehind;  // 0xc01 (updateBehind)
-    u8 pad_c02[0xc04 - 0xc02];
+    bool m_Hidden;    // 0xc02: checked alongside m_IsBehind for follow visibility
+    u8 pad_c03[0xc04 - 0xc03];
     f32 m_BehindDepth;  // 0xc04
     bool m_CheckBehind;  // 0xc08
     bool m_NoCheckBehind;  // 0xc09
     u8 pad_c0a[0xc0c - 0xc0a];
     // The frames left before the effect fades out, when above 0.
     f32 m_LifeTime;  // 0xc0c
-    u8 pad_c10[0xc70 - 0xc10];
-    // The effect this one follows, and whether it follows it.
-    util::HandleBase m_FollowEffect;  // 0xc70
-    u8 pad_c90[0xc98 - 0xc90];
-    bool m_FollowEffectOn;  // 0xc98
-    u8 pad_c99[0xca0 - 0xc99];
+    u8 pad_c10[0xc20 - 0xc10];
+    math::Mtx43 m_FollowMtx;  // 0xc20
+    bool m_UseFollowMtx;      // 0xc60
+    u8 pad_c61[0xc70 - 0xc61];
+    // The effect this one follows, its locator, and the flags.
+    util::HandleBase m_FollowEffect;           // 0xc70
+    gfx::lct::Locator* m_FollowEffectLocator;  // 0xc90
+    bool m_FollowEffectOn;                     // 0xc98
+    bool m_FollowEffectPosOnly;                // 0xc99
+    bool m_FollowEffectIgnoreVisible;          // 0xc9a
+    u8 pad_c9b[0xca0 - 0xc9b];
     // The unit the effect follows, and whether it follows it.
     util::HandleBase m_FollowUnit;  // 0xca0
     bool m_Follow;                  // 0xcc0
-    bool m_FollowScale;             // 0xcc1
-    bool m_FollowUnitArg2;          // 0xcc2 (setFollowUnit's third argument; meaning not traced)
+    bool m_FollowScale;             // 0xcc1 (actually pos-only when true)
+    bool m_FollowUnitArg2;          // 0xcc2 (setFollowUnit's third argument; ignores visibility)
     bool m_FollowUnitArg3;          // 0xcc3
-    u8 pad_cc4[0xcc8 - 0xcc4];
+    bool m_FollowUnitDisable;       // 0xcc4
+    u8 pad_cc5[0xcc8 - 0xcc5];
     // The unit's part the effect follows, the locator of its model, and the flags.
-    util::HandleBase m_FollowParts;  // 0xcc8 (a unit::PartsHandle)
-    void* m_FollowPartsLocator;      // 0xce8: a gfx::lct::Locator
-    bool m_FollowPartsOn;            // 0xcf0
-    bool m_FollowPartsPosOnly;       // 0xcf1
-    bool m_FollowPartsArg3;          // 0xcf2
-    bool m_FollowPartsArg4;          // 0xcf3: set by the constructor
+    util::HandleBase m_FollowParts;           // 0xcc8 (a unit::PartsHandle)
+    gfx::lct::Locator* m_FollowPartsLocator;  // 0xce8: a gfx::lct::Locator
+    bool m_FollowPartsOn;                     // 0xcf0
+    bool m_FollowPartsPosOnly;                // 0xcf1
+    bool m_FollowPartsArg3;                   // 0xcf2
+    bool m_FollowPartsArg4;                   // 0xcf3: set by the constructor
     u8 pad_cf4[0xcf8 - 0xcf4];
-    // Two more followed objects checked by checkEnd (classes not traced).
-    util::HandleBase m_FollowOther0;  // 0xcf8
-    u8 pad_d18[0xd20 - 0xd18];
-    bool m_FollowOther0On;  // 0xd20
-    u8 pad_d21[0xd28 - 0xd21];
-    util::HandleBase m_FollowOther1;  // 0xd28
-    u8 pad_d48[0xd50 - 0xd48];
-    bool m_FollowOther1On;  // 0xd50
-    u8 pad_d51[0xd58 - 0xd51];
+    // Followed ui::UIModel (m_FollowOther0) and wld::chr::Chr (m_FollowOther1).
+    util::HandleBase m_FollowOther0;           // 0xcf8
+    gfx::lct::Locator* m_FollowOther0Locator;  // 0xd18
+    bool m_FollowOther0On;                     // 0xd20
+    bool m_FollowOther0PosOnly;                // 0xd21
+    bool m_FollowOther0IgnoreVisible;          // 0xd22
+    bool m_FollowOther0CalcAnim;               // 0xd23
+    u8 pad_d24[0xd28 - 0xd24];
+    util::HandleBase m_FollowOther1;           // 0xd28
+    gfx::lct::Locator* m_FollowOther1Locator;  // 0xd48
+    bool m_FollowOther1On;                     // 0xd50
+    bool m_FollowOther1PosOnly;                // 0xd51
+    bool m_FollowOther1IgnoreVisible;          // 0xd52
+    u8 pad_d53[0xd58 - 0xd53];
     // The battle item the effect follows, whether it follows it and its scale, and whether only
     // its position (the item's Init state sets them).
-    util::HandleBase m_FollowItem;  // 0xd58
-    void* m_FollowItemLocator;      // 0xd78: a gfx::lct::Locator
+    util::HandleBase m_FollowItem;           // 0xd58
+    gfx::lct::Locator* m_FollowItemLocator;  // 0xd78: a gfx::lct::Locator
     // Set to the locator's name when the item has no model yet.
     std::string m_FollowItemLocatorName;  // 0xd80
     bool m_FollowItemOn;       // 0xd98
@@ -241,13 +264,14 @@ public:
     bool m_FollowItemPosOnly;  // 0xd9a
     u8 pad_d9b[0xda0 - 0xd9b];
     // The same for a map object.
-    util::HandleBase m_FollowMobj;  // 0xda0
-    void* m_FollowMobjLocator;      // 0xdc0
+    util::HandleBase m_FollowMobj;           // 0xda0
+    gfx::lct::Locator* m_FollowMobjLocator;  // 0xdc0
     std::string m_FollowMobjLocatorName;  // 0xdc8
     bool m_FollowMobjOn;       // 0xde0
     bool m_FollowMobjScale;    // 0xde1
     bool m_FollowMobjPosOnly;  // 0xde2
-    u8 pad_de3[0xe00 - 0xde3];
+    u8 pad_de3[0xdf0 - 0xde3];
+    math::Vec3 m_FollowRotate;  // 0xdf0
     // Added to the followed place, and the scale given with it (SetFollowPos, SetFollowScale).
     math::Vec3 m_FollowPos;        // 0xe00
     math::Vec3 m_FollowScaleRate;  // 0xe10

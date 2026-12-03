@@ -1,6 +1,7 @@
 // The script namespace `chr`: a character's collision (hit size and offset, hit checks, the map
 // under and beside it, water surfaces).
 
+#include <algorithm>
 #include <vector>
 
 #include "as/context.h"
@@ -255,20 +256,15 @@ static void ForceHitMapFoot(ChrHandle handle) {
 
 // Whether a part of `shape` touches a part of `target` at hit place `place` this frame.
 static bool IsTouching(wld::chr::HitShape* shape, s32 place, Chr* target) {
-    for (std::vector<wld::chr::HitShape::Contact*>::iterator it = shape->contacts.begin(),
-                                                             end = shape->contacts.end();
-         it != end; ++it) {
-        wld::chr::HitShape::Contact* contact = *it;
-        if (contact->place != place || contact->state == wld::chr::HitShape::Contact::STATE_END ||
-            contact->other == nullptr) {
-            continue;
-        }
-        wld::chr::HitShape::Part::Shape* other = contact->other->shape;
-        if (other != nullptr && other->owner == target) {
-            return true;
-        }
-    }
-    return false;
+    return std::find_if(shape->contacts.begin(), shape->contacts.end(),
+                        [place, target](wld::chr::HitShape::Contact* contact) {
+                            if (contact->place != place || contact->state == wld::chr::HitShape::Contact::STATE_END ||
+                                contact->other == nullptr) {
+                                return false;
+                            }
+                            wld::chr::HitShape::Part::Shape* other = contact->other->shape;
+                            return other != nullptr && other->owner == target;
+                        }) != shape->contacts.end();
 }
 
 // Hit places 0x1a to 0x1f are where the player touches the character; 0x1a to 0x1d are tested
@@ -310,7 +306,8 @@ static void SetHitShape(ChrHandle handle, s32 kind) {
     if (Chr* chr = handle.get()) {
         chr->m_HitShapeKind = kind;
         collision::hit::ShapeObjManager* shapes = g_Wld->m_ShapeObjManager;
-        collision::hit::ShapeObjCtrl* ctrl = kind == -1 ? shapes->m_NoShapeCtrl : shapes->m_Ctrls[kind];
+        collision::hit::ShapeObjCtrl* ctrl =
+            kind != -1 ? shapes->m_Ctrls[static_cast<u32>(kind)] : shapes->m_NoShapeCtrl;
         // FIXME: HitObject is the shape controller (collision::hit::ShapeObjCtrl).
         chr->m_HitObject = reinterpret_cast<wld::chr::HitObject*>(ctrl);
         chr->m_HitObject->setupShape(chr->m_HitShape, chr);

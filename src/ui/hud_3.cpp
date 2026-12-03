@@ -13,6 +13,7 @@
 #include "gfx/lct/locator.h"
 #include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/models/pera_chara.h"
 #include "gfx/shapes/text_pane.h"
 #include "msg/manager.h"
 #include "msg/pm2.h"
@@ -35,6 +36,7 @@
 #include "ui/manager.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/chr/style_mode.h"
+#include "wld/fld/data/ui_data.h"
 #include "wld/fld/data/ui_mail_data.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -42,6 +44,7 @@
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
+#include "wld/res/res_texture.h"
 #include "gfx/scene_obj.h"
 
 namespace ui {
@@ -593,25 +596,148 @@ const char* const g_MarioSkillWeapons[WIN_MARIO_SKILL_COUNT] = {
 void winMarioInit(WinWork* wp) {
     // The cursor finger points at the part of the cursor's place.
     math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_MARIO, g_WinMarioCursors[wp->marioCursor].part, nullptr);
-    // TODO: the finger's move to `pos` (cursorX/cursorY, -960/-1080 while off screen), the
-    // explanation window's "Wdw_Explain_In" and the key items' checks (ITEM_KEY_BELLOWS,
-    // ITEM_KEY_BOOTS_LV1/2, ITEM_KEY_HAMMER_LV1/3, ITEM_KEY_KAITEN_HAMMER) that pick the
-    // explanation.
-    winExplainSet(wp, WIN_MENU_MARIO, g_WinMarioCursors[wp->marioCursor].explain, "", "", -1);
+    f32 x = pos.get_x();
+    f32 y = pos.get_y();
+    if (__builtin_isnan(x) || __builtin_isnan(y) || __builtin_isnan(pos.get_z())) {
+        if (wp->cursorX != -960.0f || wp->cursorY != -1080.0f) {
+            wp->cursorX = -960.0f;
+            wp->cursorY = -1080.0f;
+        }
+    } else if (wp->cursorX != x || wp->cursorY != y) {
+        if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+            if (x > 1920.0f) {
+                x = 1920.0f;
+            }
+            if (x <= -1920.0f) {
+                x = -1920.0f;
+            }
+            if (y <= -1080.0f) {
+                y = -1080.0f;
+            }
+        }
+        wp->cursorX = x;
+        wp->cursorY = y;
+    }
+
+    Explain* explain = g_Manager->m_Explain;
+    explain->m_InRequested = true;
+    explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+    explain->m_Ending = true;
+    explain->m_Shown = true;
+
+    const char* explainLabel = g_WinMarioCursors[wp->marioCursor].explain;
+    if (wp->marioCursor == 3) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        u32 lv = 0;
+        if (pouch->checkItem("ITEM_KEY_BELLOWS") != 0) {
+            lv = 3;
+        } else if (pouch->checkItem("ITEM_KEY_BOOTS_LV2") != 0) {
+            lv = 2;
+        } else if (pouch->checkItem("ITEM_KEY_BOOTS_LV1") != 0) {
+            lv = 1;
+        }
+        pouch->bootsLv = static_cast<char>(lv);
+        static const char* const s_BootsExplain[] = {"", "msg_boots_1", "msg_boots_2", "msg_boots_3"};
+        explainLabel = s_BootsExplain[lv];
+    } else if (wp->marioCursor == 2) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        u32 lv = 0;
+        if (pouch->checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
+            lv = 3;
+        } else if (pouch->checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {
+            lv = 2;
+        } else if (pouch->checkItem("ITEM_KEY_HAMMER_LV1") != 0) {
+            lv = 1;
+        }
+        pouch->hammerLv = static_cast<char>(lv);
+        static const char* const s_HammerExplain[] = {"", "msg_hammer_1", "msg_hammer_2", "msg_hammer_3"};
+        explainLabel = s_HammerExplain[lv];
+    }
+    winExplainSet(wp, WIN_MENU_MARIO, explainLabel, "", "", -1);
+    memset(&wp->pad_22c[4], 0, 12);
+
     for (s32 i = 0; i < WIN_MARIO_SKILL_COUNT; i++) {
         std::string part = MarioCursorPart(WIN_MARIO_CURSOR_SKILL + i);
         g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false,
                                                          false);
     }
     winMarioCursorMove(wp, -1, wp->marioCursor);
+
     // Mario's picture wears the texture of the emblem badges he has on.
     Layer& chr = g_WinModel.m_MarioChr;
+    chr.show();
     gfx::models::DefaultObj* obj = chr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
-    // TODO: the choice of "contents:/character/pera/MAR.WL.bntx", "MAR.W.bntx" or "MAR.L.bntx"
-    // by ITEM_BADGE_SUPER_EMBLEM_L/W (and _GOLD), loaded with
-    // wld::res::g_ResManager->loadNow<wld::res::ResTexture>(path) into m_Res0 and set with
-    // setTextureFile(0, ...); then "N_WaitA1" on the picture (as in winMarioExit).
+
+    const char* texPath = nullptr;
+    bool hasTexture = true;
+    bool needLoad = false;
+    if (pouch::g_PouchData->isLWEmblemEquipped()) {
+        texPath = "contents:/character/pera/MAR.WL.bntx";
+    } else {
+        s32 lCount = 0;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_L") {
+                lCount++;
+            }
+        }
+        if (lCount > 0) {
+            texPath = "contents:/character/pera/MAR.L.bntx";
+        } else {
+            s32 wCount = 0;
+            for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+                if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_W") {
+                    wCount++;
+                }
+            }
+            if (wCount > 0) {
+                texPath = "contents:/character/pera/MAR.W.bntx";
+            } else {
+                hasTexture = false;
+                needLoad = true;
+            }
+        }
+    }
+
+    if (wld::res::ResTexture* curTex = g_WinModel.m_Res0.getAs<wld::res::ResTexture>()) {
+        if (needLoad || strcmp(curTex->m_Name, texPath) != 0) {
+            if (g_WinModel.m_Res1.isValid()) {
+                wld::res::g_Manager->release(g_WinModel.m_Res1);
+            }
+            g_WinModel.m_Res1 = g_WinModel.m_Res0;
+            g_WinModel.m_Res0 = wld::res::ResHandle();
+            needLoad = true;
+        }
+    } else {
+        needLoad = true;
+    }
+
+    if (hasTexture && needLoad) {
+        g_WinModel.m_Res0 = wld::res::g_Manager->loadNow<wld::res::ResTexture>(texPath);
+    }
+
+    if (wld::res::ResTexture* tex = g_WinModel.m_Res0.getAs<wld::res::ResTexture>()) {
+        obj->setTextureFile(0, nn::gfx::ResTextureFile::ResCast(tex->m_File->getData()));
+    }
+
+    s32 goldCount = 0;
+    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+        if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+            goldCount++;
+        }
+    }
+    gfx::models::PeraChara* pera = static_cast<gfx::models::PeraChara*>(obj);
+    if (!pera->m_KeepsYFlipBits) {
+        pera->m_YFlipBits[6] = goldCount > 0;
+    }
+
+    if (!chr.m_Parts.empty()) {
+        if (chr.m_Model->m_SoundSignal.GetPtr() != nullptr) {
+            snd::SoundSignal::StartAnime(chr.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
+                                         chr.m_Model->m_SignalTarget, "N_WaitA1", 0);
+        }
+        chr.m_Model->m_Obj->m_AnimSet->play("N_WaitA1", 0, 0);
+    }
 }
 
 
@@ -1689,15 +1815,55 @@ void winLogInit(WinWork* wp) {
     for (s32 i = 0; i < WIN_LOG_BUTTON_COUNT; i++) {
         Layer& button = model.m_LogButtons[i];
         const WinLogText& text = wp->logTexts[i];
-        button.playAnim(i == wp->logCursor ? "Btn_Common_Log_Select" : "Btn_Common_Log_Default", 0, false, false,
-                        false);
-        button.playAnim(text.enabled ? "Btn_Common_Log_Unlock" : "Btn_Common_Log_Lock", 1, false, false, false);
-        // TODO: the title from text.text on "Txt_Btn" and "Txt_Btn_Sdw", and the new mark
-        // ("Lct_New": "Info_New_On"/"Info_New_Off") of pages with something new
-        // (0x71004b6600-0x71004b6f00).
+        button.show();
+        std::string anim = i == wp->logCursor ? "Btn_Common_Log_Select" : "Btn_Common_Log_Default";
+        button.playAnim(anim.c_str(), 0, false, false, false);
+        std::string lockAnim = text.enabled ? "Btn_Common_Log_Unlock" : "Btn_Common_Log_Lock";
+        button.playAnim(lockAnim.c_str(), 1, false, false, false);
+        std::string label = std::to_string(i + 1).insert(0, "MainMenuLog_Btn0");
+        button.setText("Txt_Btn", label.c_str());
+        button.setText("Txt_Btn_Sdw", label.c_str());
+        const char* newAnim = "Info_New_Off";
+        if (i == 6) {
+            for (s32 ch = 0; ch < 10; ch++) {
+                s32 chapter = winGetChapter();
+                s32 galleryChapter = winGetGalleryChapter();
+                if (galleryChapter > ch + 1 ||
+                    (chapter == 10 && (ch > 8 || wld::fld::data::IsStarpieceAllGot(ch)))) {
+                    s32 count = wld::fld::data::GetGalleryArtCount(ch);
+                    const bool* open = &pouch::g_PouchData->galleryArtOpen[ch * pouch::GALLERY_GROUP_SIZE];
+                    s32 j = 0;
+                    for (; j < count; j++) {
+                        if (!open[j]) {
+                            break;
+                        }
+                    }
+                    if (j < count) {
+                        newAnim = "Info_New_On";
+                        break;
+                    }
+                }
+            }
+        } else if (i == 7) {
+            for (s32 ch = 0; ch < 10; ch++) {
+                s32 chapter = winGetChapter();
+                s32 galleryChapter = winGetGalleryChapter();
+                if ((galleryChapter > ch + 1 ||
+                     (chapter == 10 && (ch > 8 || wld::fld::data::IsShineAllGot(ch)))) &&
+                    winSoundGalleryHasNew(wp, ch)) {
+                    newAnim = "Info_New_On";
+                    break;
+                }
+            }
+        }
+        button.playPartAnim("Lct_New", newAnim, 0, false, false, false);
     }
-    g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-    // TODO: the explanation of the chosen page (winExplainSet) and the cursor finger.
+    Explain* explain = g_Manager->m_Explain;
+    explain->m_InRequested = true;
+    explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+    explain->m_Ending = true;
+    explain->m_Shown = true;
+    winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
 }
 
 // 0x71004b7570
@@ -1706,9 +1872,50 @@ s32 winLogMain(WinWork* wp) {
     case 0: {
         // Choosing a page.
         s32 cursor = wp->logCursor;
-        // TODO: A opens an enabled page ("SE_SYS_Menu_Decide", its button "Btn_Common_Log_Push",
-        // state 11); B closes the log (-2); the stick moves the cursor (winLogCursorMove with
-        // the column and row steps and the fresh press).
+        g_WinWork.flags &= 0x7fff;
+        if (g_WinWork.sheets[0].timer == 100) {
+            u32 trigger = wp->trigger;
+            if ((trigger & 0x200) != 0) {
+                return -2;
+            }
+            if ((trigger & 0x5000) != 0) {
+                return -1;
+            }
+            if ((trigger & 0xa000) != 0) {
+                return 1;
+            }
+            if ((trigger & 1) != 0) {
+                return -2;
+            }
+            u32 stick = wp->stickRepeat;
+            if ((stick & (1u << 19)) != 0) {
+                winLogCursorMove(wp, 1, 0, (wp->repeat >> 19) & 1);
+            } else if ((stick & (1u << 18)) != 0) {
+                winLogCursorMove(wp, -1, 0, (wp->repeat >> 18) & 1);
+            } else if ((stick & (1u << 17)) != 0) {
+                winLogCursorMove(wp, 0, 1, (wp->repeat >> 17) & 1);
+            } else if ((stick & (1u << 16)) != 0) {
+                winLogCursorMove(wp, 0, -1, (wp->repeat >> 16) & 1);
+            } else if ((trigger & 0x100) != 0) {
+                snd::se::Play("", "SE_SYS_Menu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
+                g_WinModel.m_LogButtons[wp->logCursor].playAnim("Btn_Common_Log_Push", 0, true, false, false);
+                wp->logState = 11;
+            }
+        }
+        gfx::lct::Locator* lct = g_WinModel.m_LogButtons[wp->logCursor].findLocator("Lct_C_");
+        math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.x, lct->m_WorldPos.y, lct->m_WorldPos.z)
+                                        : math::Vec3::Zero();
+        if (wp->cursorX != pos.get_x() || wp->cursorY != pos.get_y()) {
+            if (!std::isnan(pos.get_x()) && !std::isnan(pos.get_y())) {
+                if (pos.get_x() > 3840.0f || pos.get_x() < -3840.0f ||
+                    pos.get_y() > 2160.0f || pos.get_y() < -2160.0f) {
+                    pos.set_x(std::clamp(pos.get_x(), -1920.0f, 1920.0f));
+                    pos.set_y(std::clamp(pos.get_y(), -1080.0f, 1080.0f));
+                }
+                wp->cursorX = pos.get_x();
+                wp->cursorY = pos.get_y();
+            }
+        }
         if (cursor != wp->logCursor) {
             g_WinModel.m_LogButtons[wp->logCursor].playAnim("Btn_Common_Log_Select", 0, false, false, false);
             g_WinModel.m_LogButtons[cursor].playAnim("Btn_Common_Log_Default", 0, false, false, false);
@@ -1716,24 +1923,142 @@ s32 winLogMain(WinWork* wp) {
         }
         break;
     }
-    case 10:
-        // The sort window.
-        if (!winSortCheck(wp)) {
-            wp->logState = wp->logMenu;
-            // TODO: the open list's cursor shown again (0x7100997730, 0x710099c470,
-            // winLogEnemyCursorAnim, winLogListCursorAnim).
+    case 1: {
+        s32 mapState = reinterpret_cast<const s32*>(&wp->logSubState)[1];
+        if (mapState == 1) {
+            winLogMapZoomMain(wp);
+        } else if (mapState == 0) {
+            return winLogMapMain(wp);
         }
         break;
-    default:
-        // TODO: the pages' mains by state: 1 the map (0x7100999e40, 0x7100998820), 2 the tattle
-        // log (0x710099e150), 3 the crystal stars (0x7100997fb0), 4 the badges (0x71009a03a0),
-        // 5 the memo (0x7100aaa690, 0x7100aa92d0, 0x7100aa8260), 6 the recipes (0x71009a0af0),
-        // 7 the art gallery by WinWork + 0x15a0 (0x7100aade10 .. 0x7100ab0750), 8 the sound
-        // gallery (0x7100ab3920, 0x7100ab2f40); 9 the page's window closing
-        // ("Wdw_Common_L_Out", "SE_SYS_Menu_Record_Window_Out", "Fade_Thin_Black_Out"); 11 the
-        // page opening ("Fade_Thin_Black_In", then the page's open function, 0x710099a140,
-        // 0x710099bda0, ...).
+    }
+    case 2:
+        return winLogEnemyListMain(wp);
+    case 3:
+        return winLogStarStoneMain(wp);
+    case 4:
+        return winLogBadgeListMain(wp);
+    case 5:
+        if (wp->memoState == 2) {
+            return winMemoDetailMain(wp);
+        } else if (wp->memoState == 1) {
+            return winMemoListMain(wp);
+        } else if (wp->memoState == 0) {
+            return winMemoMain(wp);
+        }
         break;
+    case 6:
+        return winLogFoodListMain(wp);
+    case 7:
+        switch (wp->galleryState) {
+        case 0:
+            return winArtChapterMain(wp);
+        case 1:
+            winArtGalleryOpen(wp);
+            break;
+        case 2:
+            return winArtListMain(wp);
+        case 3:
+            winArtViewMain(wp);
+            break;
+        case 4:
+            winArtViewZoomMain(wp);
+            break;
+        }
+        break;
+    case 8:
+        if (wp->galleryState == 1) {
+            return winSoundListMain(wp);
+        } else if (wp->galleryState == 0) {
+            return winSoundChapterMain(wp);
+        }
+        break;
+    case 9:
+    case 10:
+        if (!winSortCheck(wp)) {
+            wp->logState = wp->logMenu;
+            if (wp->logState == 2) {
+                g_Manager->m_Explain->out(1);
+                winLogEnemyInfoUpdate(wp);
+                winLogEnemyCursorAnim(wp, -1, wp->logEnemyCursor % 16);
+            } else if (wp->logState == 6) {
+                WinItemList& list = wp->logFoodList;
+                winLogListPreviewShow(wp, list.ids[list.cursor]);
+                if (list.top == list.topPrev) {
+                    winLogListCursorAnim(wp, 1, list.cursor - list.top * 7 + 7);
+                }
+            } else if (wp->logState == 4) {
+                WinItemList& list = wp->logBadgeList;
+                winLogListPreviewShow(wp, list.ids[list.cursor]);
+                if (list.top == list.topPrev) {
+                    winLogListCursorAnim(wp, 0, list.cursor - list.top * 7 + 7);
+                }
+            }
+        }
+        if ((wp->trigger & 1) != 0) {
+            winSortClose();
+            g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_Out", 0, false, false, false);
+            snd::se::Play("", "SE_SYS_Menu_Record_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+            if (!g_WinModel.m_Fade.m_Parts.empty()) {
+                g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
+            }
+            return -2;
+        }
+        break;
+    case 11: {
+        Layer& btn = g_WinModel.m_LogButtons[wp->logCursor];
+        bool done = btn.m_Parts.empty();
+        if (!done) {
+            gfx::models::DefaultObj* obj = btn.m_Model->m_Obj;
+            gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0];
+            done = anim == nullptr || anim->isEnd();
+        }
+        if (done) {
+            FadeInBehind(121.0f);
+            switch (wp->logCursor) {
+            case 0:
+                winLogMapOpen(wp);
+                break;
+            case 1:
+                winLogEnemyPageStart(wp);
+                break;
+            case 2:
+                winLogStarStoneStart(wp);
+                break;
+            case 3:
+                winLogBadgeListOpen(wp);
+                break;
+            case 4:
+                winMemoOpen(wp);
+                break;
+            case 5:
+                winLogFoodListOpen(wp);
+                break;
+            case 6:
+                winLogArtOpen(wp);
+                break;
+            case 7:
+                winLogSoundOpen(wp);
+                break;
+            }
+        }
+        break;
+    }
+    case 12: {
+        Layer& win = g_WinModel.m_LogWindow;
+        if (!win.m_Parts.empty()) {
+            gfx::ModelAnim* anim = win.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            if (anim == nullptr || anim->isEnd()) {
+                winExplainSet(wp, WIN_MENU_LOG, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
+                winLogPagesHide();
+                wp->logState = 0;
+                if (wp->logCursor == 0) {
+                    winLogMapExit(wp);
+                }
+            }
+        }
+        break;
+    }
     }
     return 0;
 }

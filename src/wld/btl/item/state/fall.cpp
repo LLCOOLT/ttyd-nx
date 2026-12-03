@@ -2,6 +2,7 @@
 // bounces on it and is got once it has settled.
 
 #include <algorithm>
+#include <cmath>
 
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
@@ -40,7 +41,7 @@ void Fall::update(Item* item) {
     f32 speedY = bound.speedY;
     if (frames > 0.0f) {
         do {
-            f32 step = std::min(frames, 1.0f);
+            f32 step = std::fminf(frames, 1.0f);
             frames -= step;
             speedY -= bound.fallGravity * step;
             pos.set_y(pos.get_y() + step * speedY);
@@ -66,8 +67,8 @@ void Fall::update(Item* item) {
 
     if (item->m_BoundCount >= 1 && speedY < 0.1f) {
         // It has settled: it is got.
-        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch", item->m_Position,
-                      math::Vec3::Zero());
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_FLD_Coin_Touch",
+                      math::Vec3(item->m_Position), math::Vec3(0.0f, 0.0f, 0.0f));
         const math::Vec3& at = item->m_Position;
         snd::se::PlayPos("", "SE_BTL_ITEM_Coin_Get", at.get_x(), at.get_y(), at.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         if (item->m_GetOnLand) {

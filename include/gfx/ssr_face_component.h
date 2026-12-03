@@ -27,7 +27,7 @@ public:
     ~SsrFaceComponent() override;  // 0x7100a7d1c8
 
     // Binds the reflection's constants of the shape's kind (0x7100a7d464).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Adds shape `shapeIndex` with the options of its material (0x7100a7d27c).
     void addShape(s32 shapeIndex);
 

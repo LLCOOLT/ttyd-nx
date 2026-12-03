@@ -10,11 +10,13 @@ namespace res {
 
 class ResModel : public Res {
 public:
+    ResModel() : m_File(nullptr) {}
     ~ResModel() override;
 
     const ResType* getType() const override;  // 0x71003fb070
-    void load(const char* path) override;
-    void loadNow(const char* path) override;
+    // FAKE: noinline (main calls these from Manager::load/loadNow<ResModel>; see res_light.h).
+    __attribute__((noinline)) void load(const char* path) override;
+    __attribute__((noinline)) void loadNow(const char* path) override;
     void unload() override;
     bool isLoaded() const override;
 

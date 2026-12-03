@@ -44,7 +44,7 @@ void MonitorComponent::calc() {
 }
 
 // 0x71009de670
-void MonitorComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void MonitorComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_ShapeIndex != shapeIndex) {
         return;
     }

@@ -18,9 +18,9 @@ void Damage::exit(Npc* npc) {}
 void Damage::enter(Npc* npc) {
     npc->m_ActionScripts.run(2, 1);
     npc->m_DamageEventStarted = true;
-    // TODO: 0x9cc = 1; m_DamageEvent takes the context handle at m_ActionScripts + 0x128 (the
-    // context the run started; unmapped), and the character handle at 0x9e8 (unmapped) the
-    // handle at 0x258 (the character that hit the NPC; unmapped).
+    npc->m_DamageEventCount = 1;
+    npc->m_DamageEvent = as::ContextHandle(npc->m_ActionScripts.m_Current.get());
+    npc->m_DamageHitChr.set(npc->m_HitChr.get());
 }
 
 void Damage::update(Npc* npc) {

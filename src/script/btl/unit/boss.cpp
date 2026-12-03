@@ -115,11 +115,10 @@ static void queen_hp_drain_1_evt() {
 }
 // 0x7100808550
 static void queen_hp_drain_2_evt() {
-    as::Context* context = as::Context::current();
-    bool isFirstCall = context->isFirstCall();
     // The native's work variable holds the count (an int, kept between calls).
-    s32 result = QueenHpDrain2Evt(isFirstCall, &context->m_NativeWork.refInt());
-    context = as::Context::current();
+    s32& work = as::Context::current()->m_NativeWork.refInt();
+    s32 result = QueenHpDrain2Evt(as::Context::running()->isFirstCall(), &work);
+    as::Context* context = as::Context::current();
     if (result == 0) {
         context->wait();
         return;
@@ -200,12 +199,12 @@ static void peach_hand1000_dark_drag_1_evt() {
 }
 // 0x7100809030
 static void evt_moamoa() {
-    MoamoaOn(as::Context::current()->m_BattleUnitId);
+    MoamoaOn(as::Context::running()->m_BattleUnitId);
     as::Context::current()->done();
 }
 // 0x7100809120
 static void moamoa_set_bodyScale() {
-    s32 result = MoamoaSetBodyScale(as::Context::current()->m_BattleUnitId);
+    s32 result = MoamoaSetBodyScale(as::Context::running()->m_BattleUnitId);
     as::Context* context = as::Context::current();
     if (result == 0) {
         context->wait();
@@ -303,7 +302,7 @@ static void zakogun_escape2() {
 // 0x7100809e00
 static void zakogun_escape3() {
     // Every member of the third formation leaves; done once all have gone.
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
             ZakoGun* zako = &zakogun[i];
             zako->state = 90;
@@ -329,7 +328,7 @@ static void zakogun_escape3() {
 // 0x7100809f90
 static void zakogun_damage_pose() {
     // The members show their damage pose: the second formation's three frames, the first's one.
-    if (as::Context::current()->isFirstCall() && zakogun != nullptr) {
+    if (as::Context::running()->isFirstCall() && zakogun != nullptr) {
         for (s32 i = 0; i < ZAKOGUN_MAX; i++) {
             ZakoGun* zako = &zakogun[i];
             if (zakogun_work->flag == 2) {
@@ -351,7 +350,7 @@ static void zakogun_start_sukima(s32 arg) {
 }
 // 0x710080a200
 static void zakogun_damage_pose_cancel() {
-    ZakogunDamagePoseCancel(as::Context::current()->isFirstCall());
+    ZakogunDamagePoseCancel(as::Context::running()->isFirstCall());
     as::Context::current()->done();
 }
 // 0x710080a300
@@ -359,7 +358,7 @@ static void zakogun_end_sukima() {
     // The soldiers not dead (80-89) take their place in line again.
     for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
         ZakoGun* zako = &zakogun[i];
-        if (static_cast<u8>(zako->state - 80) > 9) {
+        if (static_cast<u8>(zako->state) < 80 || static_cast<u8>(zako->state) >= 90) {
             zako->state = 20;
         }
     }
@@ -394,7 +393,7 @@ static void zakogun_set_target_id(s32 id) {
 // 0x710080a860
 static void zakogun_attack1() {
     // The first formation attacks; done once all six are back in line (20).
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
             zakogun[i].state = 30;
         }
@@ -432,7 +431,7 @@ static void zakogun_attack2_yusuri() {
 }
 // 0x710080ac50
 static void shake_ceil() {
-    bool isFirstCall = as::Context::current()->isFirstCall();
+    bool isFirstCall = as::Context::running()->isFirstCall();
     // The ceiling is the stage object "if_body".
     StageObject* ceil = nullptr;
     StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
@@ -467,7 +466,7 @@ static inline s32 FindKanbu3() {
     s32 found = -1;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_KANBU3") {
+        if (unit != nullptr && unit->m_KindBase == "UNITKIND_ENEMY_KANBU3") {
             found = i;
         }
     }
@@ -482,7 +481,7 @@ static s32 zakogun_get_kanbu_id_evtcmd() {
 // 0x710080afc0
 static void zakogun_attack3_1() {
     // The third formation gathers into the ball; done once all are in it (40).
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ZakoGunWork* work = zakogun_work;
         work->radius = 25.0f;
         work->angle = 0.0f;
@@ -517,7 +516,7 @@ static void zakogun_attack3_2() {
 // 0x710080b290
 static void zakogun_attack3_3() {
     // The ball breaks apart; done once every member is back (15).
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
             zakogun[i].state = 50;
         }
@@ -549,7 +548,7 @@ static const s32 s_GulliblePartyIds[4] = {1, 2, 5, 4};
 
 // 0x710080b5a0
 static void _gullible_party_init() {
-    u32 id = as::Context::current()->m_BattleUnitId;
+    u32 id = as::Context::running()->m_BattleUnitId;
     BTLUNIT* unit = id < UNIT_MAX ? g_BattleWork->m_Units[id] : nullptr;
     enemy::FakerParam* params = static_cast<enemy::FakerParam*>(g_BattleAllocator.Allocate(sizeof(enemy::FakerParam) * 4, 0x20));
     unit->m_KindWork = params;
@@ -584,15 +583,23 @@ static void _save_param(s32 data_unit_id, s32 id) {
 // 0x710080bad0
 static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) {
     // Orders the three Shadow Sirens' ids by their HP, the most first.
-    s32 hi = hp0;
-    s32 hiId = id0;
-    s32 lo = hp1;
-    s32 loId = id1;
+    s32 a = id0;
+    s32 b = id1;
+    s32 c = id2;
+    s32 hi;
+    s32 hiId;
+    s32 lo;
+    s32 loId;
     if (hp0 < hp1) {
         hi = hp1;
-        hiId = id1;
+        hiId = b;
         lo = hp0;
-        loId = id0;
+        loId = a;
+    } else {
+        hi = hp0;
+        hiId = a;
+        lo = hp1;
+        loId = b;
     }
     s32 mid;
     s32 midId;
@@ -600,10 +607,10 @@ static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) 
     if (hp2 <= lo) {
         mid = lo;
         midId = loId;
-        lastId = id2;
+        lastId = c;
     } else {
         mid = hp2;
-        midId = id2;
+        midId = c;
         lastId = loId;
     }
     if (mid <= hi) {
@@ -619,7 +626,7 @@ static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) 
 // 0x710080bbe0
 static void battenSatelliteToInside(s32 unitId, s32 num) {
     (void)num;
-    s32 result = BattenSatelliteToInside(as::Context::current()->isFirstCall(), unitId);
+    s32 result = BattenSatelliteToInside(as::Context::running()->isFirstCall(), unitId);
     as::Context* context = as::Context::current();
     if (result == 0) {
         context->wait();
@@ -629,7 +636,7 @@ static void battenSatelliteToInside(s32 unitId, s32 num) {
 }
 // 0x710080bd20
 static void battenSatelliteToOutside(s32 unitId, s32 num) {
-    s32 result = BattenSatelliteToOutside(as::Context::current()->isFirstCall(), unitId, num);
+    s32 result = BattenSatelliteToOutside(as::Context::running()->isFirstCall(), unitId, num);
     as::Context* context = as::Context::current();
     if (result == 0) {
         context->wait();

@@ -34,7 +34,7 @@ public:
     void calc() override;
     // Binds the combined texture of the shape's name at slot 7 of the pixel stage
     // (0x7100a846dc).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model;  // 0x08
     std::vector<Shape> m_Shapes;  // 0x10

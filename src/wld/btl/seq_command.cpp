@@ -471,7 +471,7 @@ void CommandWork::seqAct() {
         return;
     case 0x6000003: {
         // A unit that cannot be commanded: its own act.
-        BTLUNIT* unit = wp->m_Units[wp->m_AttackUnitId];
+        BTLUNIT* unit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
         unit->m_AttackEventMode = 1;
         s32 turn, power;
         unit->getStatus(STATUS_FREEZE, &turn, &power);
@@ -493,14 +493,14 @@ void CommandWork::seqAct() {
         if (mario->m_MoveCount == 0) {
             mario->m_MoveColorLvTarget = 96.0f;
         }
-        BTLUNIT* unit = wp->m_Units[wp->m_AttackUnitId];
+        BTLUNIT* unit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
         unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, 3);
         unit->m_AttackEventMode = 0x13;
         wp->m_SeqAct = 0x6000008;
         return;
     }
     case 0x6000005: {
-        BTLUNIT* unit = wp->m_Units[wp->m_AttackUnitId];
+        BTLUNIT* unit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
         unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, 2);
         unit->m_AttackEventMode = 3;
         wp->m_SeqAct = 0x6000008;
@@ -1150,7 +1150,8 @@ static inline void SetChargeOperation(CommandOperation* entry, BTLUNIT* act, s32
 
 // 0x71006c8298
 void CommandWork::makeOperationTable() {
-    BTLUNIT* act = GetActUnit();
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    BTLUNIT* act = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
     CommandCursor* cursor = act->m_KindId == unit::KIND_ID_MARIO ? &m_MarioOperation : &m_PartyOperation;
     u32 num = 0;
@@ -1178,7 +1179,7 @@ void CommandWork::makeOperationTable() {
         num = 1;
         entry->m_Cost = 0;
     }
-    if (pouch::g_PouchData->starStones != 0) {
+    if (pouch->starStones != 0) {
         // The appeal, once a crystal star is in hand.
         CommandOperation* entry = &m_Operations[num++];
         entry->m_Kind = seq::ACT_OPERATION_APPEAL;
@@ -1189,14 +1190,17 @@ void CommandWork::makeOperationTable() {
         std::strcpy(entry->m_Name, "btl_cmd_op_appeal");
         entry->m_Help = "btl_hlp_cmd_operation_appeal";
     }
-    bool mario = act->m_KindId == unit::KIND_ID_MARIO;
     if (act->m_BadgeCharge != 0) {
-        SetChargeOperation(&m_Operations[num++], act, seq::ACT_OPERATION_CHARGE,
-                           mario ? g_WeaponNormalCharge : g_WeaponNormalChargeP, "ICON_ID_BATTLE_CHARGE");
+        SetChargeOperation(&m_Operations[num], act, seq::ACT_OPERATION_CHARGE,
+                           act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponNormalCharge : g_WeaponNormalChargeP,
+                           "ICON_ID_BATTLE_CHARGE");
+        num++;
     }
     if (act->m_BadgeSuperCharge != 0) {
-        SetChargeOperation(&m_Operations[num++], act, seq::ACT_OPERATION_SUPER_CHARGE,
-                           mario ? g_WeaponSuperCharge : g_WeaponSuperChargeP, "ICON_ID_BATTLE_S_CHARGE");
+        SetChargeOperation(&m_Operations[num], act, seq::ACT_OPERATION_SUPER_CHARGE,
+                           act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponSuperCharge : g_WeaponSuperChargeP,
+                           "ICON_ID_BATTLE_S_CHARGE");
+        num++;
     }
     // The defence, always there.
     CommandOperation* defend = &m_Operations[num];
@@ -1233,7 +1237,7 @@ void CommandWork::makeOperationTable() {
         escape->m_Disable = OPERATION_DISABLE_NOW;
     }
     cursor->m_Num = num + 2;
-    if ((s32)(num + 2) <= cursor->m_Index) {
+    if (cursor->m_Index >= static_cast<s32>(num + 2)) {
         cursor->m_Index = last;
     }
 }
@@ -1529,28 +1533,25 @@ void CommandWork::makeActClassTable() {
 void CommandWork::makeACMasterActClassTable() {
     BattleWork* wp = g_BattleWork;
     pouch::PouchData* pouch = pouch::g_PouchData;
-    BTLUNIT* unit = GetActUnit();
-    bool mario = unit->m_KindId == unit::KIND_ID_MARIO;
-    CommandCursor* cursor = mario ? &m_MarioActClass : &m_PartyActClass;
+    BTLUNIT* unit = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)];
+    CommandCursor* cursor = unit->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass : &m_PartyActClass;
     s32 num = 0;
-    if (mario && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_JUMP)) {
+    if (unit->m_KindId == unit::KIND_ID_MARIO && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_JUMP)) {
         SetRingItem(&m_Ring[num++], seq::ACTCLASS_JUMP, "Battle_Btn_Main_01", GetJumpIcon(pouch->bootsLv));
     }
     if (unit->m_KindId == unit::KIND_ID_PARTY && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_PARTY_TECH)) {
         SetRingItem(&m_Ring[num++], seq::ACTCLASS_PARTY_TECH, "Battle_Btn_Main_06", "ICON_ID_BATTLE_WAZA");
     }
-    if (mario) {
-        if (wp->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER) {
-            SetRingItem(&m_Ring[num++], seq::ACTCLASS_HAMMER, "Battle_Btn_Main_02", GetHammerIcon(pouch->hammerLv));
-        }
-        if (wp->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION) {
-            CommandRingItem* item = &m_Ring[num++];
-            SetRingItem(item, seq::ACTCLASS_SUPER_ACTION, "Battle_Btn_Main_04", "ICON_ID_BATTLE_SAC");
-            if ((unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) ||
-                (wp->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK)) {
-                item->m_Enable = false;
-                item->m_Disable = 3;
-            }
+    if (unit->m_KindId == unit::KIND_ID_MARIO && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_HAMMER)) {
+        SetRingItem(&m_Ring[num++], seq::ACTCLASS_HAMMER, "Battle_Btn_Main_02", GetHammerIcon(pouch->hammerLv));
+    }
+    if (unit->m_KindId == unit::KIND_ID_MARIO && (wp->m_ACMasterSelectAction & ACMASTER_SELECT_SUPER_ACTION)) {
+        CommandRingItem* item = &m_Ring[num++];
+        SetRingItem(item, seq::ACTCLASS_SUPER_ACTION, "Battle_Btn_Main_04", "ICON_ID_BATTLE_SAC");
+        if ((unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) ||
+            (wp->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK)) {
+            item->m_Enable = false;
+            item->m_Disable = 3;
         }
     }
     if (wp->m_ACMasterSelectAction & ACMASTER_SELECT_GUARD) {
@@ -1564,7 +1565,7 @@ void CommandWork::makeACMasterActClassTable() {
     }
     SetRingItem(&m_Ring[num], seq::ACTCLASS_LECTURE_END, "Battle_Btn_Main_10", "ICON_ID_BATTLE_END");
     cursor->m_Num = num + 1;
-    if (num < cursor->m_Index) {
+    if (cursor->m_Index >= num + 1) {
         cursor->m_Index = num;
     }
 }
@@ -1730,11 +1731,7 @@ static bool CheckWeaponTypeAttack(const data::WEAPON* weapon) {
 }
 
 // Cleared when the ring opens (0x71025b32b0, after s_PartyCommands; meaning not traced).
-// CommandWork::m_ActKind beyond the ring's classes: the audience's attack, the present thrown
-// (it hurts or is taken) and the present looked at (names invented from their events).
-const s32 ACTKIND_AUDIENCE_ATTACK = 9;
-const s32 ACTKIND_PRESENT_ITEM = 10;
-const s32 ACTKIND_PRESENT_LOOK = 11;
+// CommandWork::m_ActKind beyond the ring's classes are declared in wld/btl/command.h.
 // BTLUNIT::m_AttackEventMode: keep the status window, skip the confusion check, the tattle list.
 const u32 ATTACK_EVENT_MODE_KEEP_STATUS = 1;
 const u32 ATTACK_EVENT_MODE_DATA = 3;

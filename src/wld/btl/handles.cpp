@@ -10,7 +10,7 @@ namespace btl {
 item::ItemHandle::~ItemHandle() {}
 mobj::MobjHandle::~MobjHandle() {}
 effect::EffectHandle::~EffectHandle() {}
-ui::UIHandle::~UIHandle() {}
+unit::ModelHandle::~ModelHandle() {}
 
 }  // namespace btl
 }  // namespace wld

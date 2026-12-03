@@ -117,7 +117,7 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
     m_HasBoundingBox = false;
     m_RotationFlags[0] = 1;
     m_RotationFlags[1] = 1;
-    m_RotationScale = 1.0f;
+    m_BendStrength = 1.0f;
     m_FitShader = 0;
 
     // The bones' user data.
@@ -137,7 +137,10 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
             const s32* values = rotation->GetInt();
             m_RotationFlags[0] = values[0];
             m_RotationFlags[1] = values[1];
-            m_RotationScale = static_cast<f32>(values[2]) / 100.0f;
+            // The third value counts only when the user data holds one (else it stays 1).
+            if (rotation->GetCount() >= 3) {
+                m_BendStrength = static_cast<f32>(values[2]) / 100.0f;
+            }
         }
         m_Behavior = ReadIntUserData(bone, "GobjBehavior", m_Behavior);
         m_FitShader = ReadIntUserData(bone, "GobjFitShader", m_FitShader);
@@ -365,6 +368,8 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
             }
             // The program's option bits.
             u32 options = (material->m_UsesAltProgram ? -0x3ff : -0x400) + res->GetVtxSkinCount() * 0x400;
+            // Option bit 2 "albedo_pattern": the albedo is a texture array (the instance's variant
+            // picks its layer).
             if (m_MaterialParams[materialIndex].m_Texture.IsValid()) {
                 options |= 2;
             }
@@ -441,10 +446,24 @@ void GrassModel::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
 // 0x710038dcac
 void GrassModel::setMaterialTextures(const void* textureFile) {
     m_TextureFile = textureFile;
-    // TODO: for each texture of the file whose name holds "Mt_", the material of that name is
-    // looked up in the resource file's material dictionary (m_ResFile + 0x48), and its
-    // MaterialParam takes the texture's descriptor slot (+0x90) and the four bytes at +0x30.
-    // The texture file's type is not mapped, so only the store is drafted.
+    for (s32 i = 0; i < static_cast<const nn::gfx::ResTextureFile*>(m_TextureFile)->GetTextureCount(); i++) {
+        const nn::gfx::ResTexture* texture =
+            static_cast<const nn::gfx::ResTextureFile*>(m_TextureFile)->GetResTexture(i);
+        const char* name = texture->GetName();
+        if (std::strstr(name, "Mt_") == nullptr) {
+            continue;
+        }
+        const nn::g3d::ResDic* dic = static_cast<const nn::g3d::ResModel*>(m_ResFile)->GetMaterialDic();
+        if (dic == nullptr) {
+            continue;
+        }
+        s32 matIndex = dic->FindIndex(name);
+        if (matIndex == -1) {
+            continue;
+        }
+        m_MaterialParams[matIndex].m_Texture = texture->GetUserDescriptorSlot();
+        m_MaterialParams[matIndex].m_Format = texture->GetTextureInfo().GetArrayLength();
+    }
 }
 
 }  // namespace grass

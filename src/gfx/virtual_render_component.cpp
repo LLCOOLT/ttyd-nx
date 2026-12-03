@@ -26,8 +26,8 @@ VirtualRenderComponent::~VirtualRenderComponent() {}
 void VirtualRenderComponent::calc() {}
 
 // 0x71009dddc0
-void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (type != 0x14 || !m_Enable) {
+void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (collectType != 0x14 || !m_Enable) {
         return;
     }
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());

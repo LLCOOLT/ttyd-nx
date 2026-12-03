@@ -8,6 +8,7 @@
 
 #include "as/register.h"
 #include "gfx/anim/anim_set.h"
+#include "gfx/charge_component.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "msg/manager.h"
@@ -694,22 +695,28 @@ void ChangeStayPose(u32 id) {
     }
 }
 
+// Mario's unit (side 0), who pays the partner's FP.
+static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
+    if (unit->m_KindId != KIND_ID_PARTY) {
+        return unit;
+    }
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* mario = g_BattleWork->m_Units[i];
+        if (mario != nullptr && mario->m_KindId == KIND_ID_MARIO && mario->m_Belong == BTL_BELONG_PLAYER) {
+            return mario;
+        }
+    }
+    return nullptr;
+}
+
 // 0x710071bef0
 s32 BTLUNIT::getFp() {
-    BTLUNIT* unit = this;
-    if (m_KindId == KIND_ID_PARTY) {
-        unit = g_BattleWork->getMario();
-    }
-    return unit->m_Fp;
+    return GetFpPayer(this)->m_Fp;
 }
 
 // 0x710071bf50
 s32 BTLUNIT::getMaxFp() {
-    BTLUNIT* unit = this;
-    if (m_KindId == KIND_ID_PARTY) {
-        unit = g_BattleWork->getMario();
-    }
-    return unit->m_MaxFp;
+    return GetFpPayer(this)->m_MaxFp;
 }
 
 void BTLUNIT::changeDefaultPose() {
@@ -1584,10 +1591,24 @@ static inline as::ScriptHandle GetScriptOf(const res::ResHandle& handle) {
 
 // The ground suffixes of a landing sound by the battle stage's ground (PouchStatus::batStageSet):
 // a unit's under and over y -25 (0x7100edf9b8, 0x7100edf9d8) and a part's (0x7100edfa88).
-// TODO: the names of each table.
-extern const char* const s_UnitLandSuffixLow[];
-extern const char* const s_UnitLandSuffixHigh[];
-extern const char* const s_PartsLandSuffix[];
+static const char* const s_UnitLandSuffixLow[] = {
+    "_AudienceGymnasium",
+    "_AudienceSmallTheater",
+    "_AudienceLargeTheater",
+    "_AudienceOperaHouse",
+};
+static const char* const s_UnitLandSuffixHigh[] = {
+    "_Gymnasium",
+    "_SmallTheater",
+    "_LargeTheater",
+    "_OperaHouse",
+};
+static const char* const s_PartsLandSuffix[] = {
+    "_Gymnasium",
+    "_SmallTheater",
+    "_LargeTheater",
+    "_OperaHouse",
+};
 
 // "<sound><suffix>" in `buffer`, or "<sound>_Plain" when the sound data has no such sound; ""
 // for no sound.
@@ -1766,15 +1787,24 @@ snd::VoiceHandle BTLUNIT::playSePos(const char* name, f32 delay, f32 volume, f32
 
 // 0x710071a430
 math::Vec3 BTLUNIT::getHitPos(UNITPARTS* parts) {
+    f32 dir = g_BattleWork->m_Alliances[m_Belong].m_FaceDirection;
     f32 x, y, z;
     parts->getPosition(&x, &y, &z);
     f32 scale = m_StatusMg;
-    f32 dir = g_BattleWork->m_Alliances[m_Belong].m_FaceDirection;
     math::Vec3 pos;
-    pos.set_x(x + parts->m_HitBaseOffset.get_x() * scale * dir + scale * parts->m_HitOffset.get_x() * dir);
-    pos.set_y(y + parts->m_HitBaseOffset.get_y() * scale + scale * parts->m_HitOffset.get_y());
-    pos.set_z(z + parts->m_HitBaseOffset.get_z() * scale + scale * parts->m_HitOffset.get_z());
+    pos.set_x(x + parts->m_HitBaseOffset.get_x() * scale * dir);
+    pos.set_y(y + parts->m_HitBaseOffset.get_y() * scale);
+    pos.set_z(z + parts->m_HitBaseOffset.get_z() * scale);
+    pos.set_x(pos.get_x() + scale * parts->m_HitOffset.get_x() * dir);
+    pos.set_y(pos.get_y() + scale * parts->m_HitOffset.get_y());
+    pos.set_z(pos.get_z() + scale * parts->m_HitOffset.get_z());
     return pos;
+}
+
+// FAKE: noinline (docs/FAKES.md): BattleSetStatusDamage calls 0x710071a430 out of line with
+// an out-parameter (x2).
+__attribute__((noinline)) void BTLUNIT::getHitPos(UNITPARTS* parts, math::Vec3* out) {
+    *out = getHitPos(parts);
 }
 
 // 0x7100724280
@@ -1816,9 +1846,19 @@ __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
         if (parts == nullptr || parts->m_Model.get() == nullptr) {
             continue;
         }
-        // TODO: turns off the status material of the part's model: the entry of key 0x3b of
-        // the std::map<u16, ...> at 0x5c0 of its current render object (its flag at 0x28 is
-        // cleared, and the pointer at 0x900 of the object at 0x8 of the entry).
+        gfx::models::DefaultObj* obj = parts->m_Model.get()->m_ModelLoads.m_Model.get()->getCurrentObj();
+        if (obj != nullptr) {
+            std::map<u16, gfx::ModelComponent*>::iterator it = obj->m_Components.find(gfx::ChargeComponent::KIND);
+            if (it != obj->m_Components.end()) {
+                gfx::ChargeComponent* charge = static_cast<gfx::ChargeComponent*>(it->second);
+                if (charge != nullptr && charge->m_Enable) {
+                    charge->m_Enable = false;
+                    if (charge->m_Model != nullptr) {
+                        charge->m_Model->m_DefaultShaderType = static_cast<gfx::ModelShaderType>(0);
+                    }
+                }
+            }
+        }
     }
     for (s32 i = 0; i < 6; i++) {
         StatusChangeInfo& info = m_StatusChangeInfo[i];
@@ -1826,7 +1866,8 @@ __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
         info.m_Strength = 0;
         info.m_Stagger = 0;
         info.m_StackOffset = 0;
-        // TODO: the eight bytes of StatusChangeInfo at 0x10 are cleared too.
+        info.pad_10[0] = 0;
+        info.pad_10[1] = 0;
     }
     m_StatusChangeSerial = 0;
     g_BattleWork->m_UIManager->getUI<ui::UIStatusIcon>()->resetIcons(this);
@@ -1834,13 +1875,29 @@ __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
 
 // 0x7100719dcc
 void BTLUNIT::setParamFromPouch() {
-    if (m_KindId == KIND_ID_PARTY) {
+    if (m_KindId == KIND_ID_MARIO) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        m_Hp = pouch->hp;
+        // Which way Mario faces in the field, for a game over in the battle.
+        if (!pouch->gameoverNoCheck) {
+            if (fld::player::g_Manager != nullptr && fld::player::g_Manager->find("mario") != nullptr) {
+                pouch->gameoverIsLeft = fld::player::g_Manager->find("mario")->m_Direction.isLeft();
+            } else {
+                pouch->gameoverIsLeft = false;
+            }
+        } else {
+            pouch->gameoverIsLeft = false;
+        }
+        m_Fp = pouch->fp;
+        reviseHpFp(false);
+    } else if (m_KindId == KIND_ID_PARTY) {
         s32 id = g_BattleWork->getPartyId(m_Kind);
         m_Hp = pouch::g_PouchData->party[id].hp;
         reviseHpFp(false);
         const BattlePartyKeep& keep = g_BattleWork->m_PartyKeep[TransPartyId(m_Kind)];
-        m_BaseStatusMg = keep.m_StatusMg;
-        m_StatusMg = keep.m_StatusMg;
+        f32 mg = keep.m_StatusMg;
+        m_BaseStatusMg = mg;
+        m_StatusMg = mg;
         m_StatusFlags = keep.m_StatusFlags;
         memcpy(&m_Status, &keep.m_Status, sizeof(m_Status));
         m_SkillDisableTurn = keep.m_SkillDisableTurn;
@@ -1848,24 +1905,16 @@ void BTLUNIT::setParamFromPouch() {
         if (m_Hp < 1) {
             m_Status.m_KoTurn = 1;
         }
-    } else if (m_KindId == KIND_ID_MARIO) {
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        m_Hp = pouch->hp;
-        // Which way Mario faces in the field, for a game over in the battle.
-        if (!pouch->gameoverNoCheck && fld::player::g_Manager != nullptr &&
-            fld::player::g_Manager->find("mario") != nullptr) {
-            pouch->gameoverIsLeft = fld::player::g_Manager->find("mario")->m_Direction.isLeft();
-        } else {
-            pouch->gameoverIsLeft = false;
-        }
-        m_Fp = pouch->fp;
-        reviseHpFp(false);
     }
 }
 
 // 0x710071bb1c
 void BTLUNIT::setParamToPouch() {
-    if (m_KindId == KIND_ID_PARTY) {
+    if (m_KindId == KIND_ID_MARIO) {
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        pouch->hp = m_Hp;
+        pouch->fp = m_Fp;
+    } else if (m_KindId == KIND_ID_PARTY) {
         s32 id = g_BattleWork->getPartyId(m_Kind);
         pouch::g_PouchData->party[id].hp = m_Hp;
         BattlePartyKeep& keep = g_BattleWork->m_PartyKeep[TransPartyId(m_Kind)];
@@ -1874,9 +1923,6 @@ void BTLUNIT::setParamToPouch() {
         memcpy(&keep.m_Status, &m_Status, sizeof(m_Status));
         keep.m_SkillDisableTurn = m_SkillDisableTurn;
         keep.m_ItemDisableTurn = m_ItemDisableTurn;
-    } else if (m_KindId == KIND_ID_MARIO) {
-        pouch::g_PouchData->hp = m_Hp;
-        pouch::g_PouchData->fp = m_Fp;
     }
 }
 
@@ -2017,20 +2063,6 @@ s32 BTLUNIT::getWeaponCost(data::WEAPON* weapon) {
         result = 999;
     }
     return result;
-}
-
-// Mario's unit (side 0), who pays the partner's FP.
-static inline BTLUNIT* GetFpPayer(BTLUNIT* unit) {
-    if (unit->m_KindId != KIND_ID_PARTY) {
-        return unit;
-    }
-    for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* mario = g_BattleWork->m_Units[i];
-        if (mario != nullptr && mario->m_KindId == KIND_ID_MARIO && mario->m_Belong == BTL_BELONG_PLAYER) {
-            return mario;
-        }
-    }
-    return nullptr;
 }
 
 // Adds `fp` to an action record's FP spent and counts the move, each up to 100.
@@ -2246,8 +2278,12 @@ void UNITPARTS::createLocator() {
 
 // The ground suffixes of a footstep of a part's model by the battle stage's ground, for a unit
 // under y -25 (0x7100edfa68); over it, s_PartsLandSuffix's.
-// TODO: the names of the table.
-extern const char* const s_PartsFootstepSuffixLow[];
+static const char* const s_PartsFootstepSuffixLow[] = {
+    "_AudienceGymnasium",
+    "_AudienceSmallTheater",
+    "_AudienceLargeTheater",
+    "_AudienceOperaHouse",
+};
 
 // 0x71007218b0
 void UNITPARTS::soundSignalMain() {
@@ -2421,7 +2457,7 @@ void KillEvent(const as::ContextHandle& handle) {
 static const u32 SUB_SCRIPT_CATEGORY = 1;
 
 // Loads the kind script `dir`/`name` into `handle`, releasing what it held.
-static inline void LoadKindScript(res::ResHandle& handle, const char* dir, const char* name) {
+__attribute__((always_inline)) static inline void LoadKindScript(res::ResHandle& handle, const char* dir, const char* name) {
     if (handle.get() != nullptr) {
         res::g_ResManager->release(res::ResHandle(handle.get()));
     }

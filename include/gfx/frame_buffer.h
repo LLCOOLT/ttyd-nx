@@ -35,6 +35,7 @@ public:
     };
 
     explicit FrameBuffer(Manager* manager) : m_Manager(manager) {}
+    __attribute__((always_inline)) ~FrameBuffer() = default;
 
     // Builds the buffers `info` describes, in `memory` if given (0x7100915844; provisional
     // parameter type).

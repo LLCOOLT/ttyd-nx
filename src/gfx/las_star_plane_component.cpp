@@ -75,8 +75,8 @@ void LasStarPlaneComponent::calc() {
 }
 
 // 0x71009f2a14
-void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (variant != 0) {
+void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (shaderType != 0) {
         return;
     }
     s32 uniformIndex = 0;
@@ -133,8 +133,6 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
         }
         Plane plane;
         m_Planes[shapeIndex] = plane;
-        m_Planes[shapeIndex].m_Texture = nn::gfx::DescriptorSlot();
-        m_Planes[shapeIndex].m_UniformIndex = -1;
         for (s32 i = 0; i < FRAME_COUNT; i++) {
             m_Planes[shapeIndex].m_Emission[i] = -1.0f;
         }

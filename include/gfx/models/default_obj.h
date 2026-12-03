@@ -249,18 +249,51 @@ public:
 };
 static_assert(sizeof(MaterialList) == 0x18, "MaterialList size");
 
+// An owning pointer of DefaultObj that its users read as a plain one (main's members are
+// std::unique_ptrs; the class adds nothing to it, and the name is invented).
+template <class T, class D = std::default_delete<T>>
+class OwnedPtr : public std::unique_ptr<T, D> {
+public:
+    using std::unique_ptr<T, D>::operator=;
+    operator T*() const { return this->get(); }
+};
+
+// DefaultObj::m_Shapes: main's std::vector<std::unique_ptr<Shape>>, read like MaterialList.
+class ShapeList : public std::vector<std::unique_ptr<Shape>> {
+public:
+    Shape* operator[](size_t index) const { return std::vector<std::unique_ptr<Shape>>::operator[](index).get(); }
+};
+
+// Hands the pools of a model's own pool set back to the manager and deletes the set.
+struct MemoryPoolSetDeleter {
+    void operator()(MemoryPoolSet* pools) const;
+};
+
+// DefaultObj::m_WorldSphere: a bounding sphere that starts at the origin with no radius (the
+// constructor writes the centre and the radius, not the padding after them; the name is invented).
+struct WorldSphere : nn::g3d::Sphere {
+    WorldSphere() {
+        center = {};
+        radius = 0.0f;
+    }
+    WorldSphere& operator=(const nn::g3d::Sphere& sphere) {
+        nn::g3d::Sphere::operator=(sphere);
+        return *this;
+    }
+};
+
 // One of the model's stencil shadows (0x1c bytes; chr::SetStencilShadow*).
 struct StencilShadow {
     // Which "ShadowType" the bone gave: 3, 4, 2 and 5 set flags 0-3 (one of them).
-    bool m_Kinds[4];  // 0x00
+    bool m_Kinds[4] = {};  // 0x00
     // The shadow is cast the other way: DefaultObj::calcView hands -m_Length on (provisional name).
-    bool m_InvertsLength;  // 0x04
+    bool m_InvertsLength = false;  // 0x04
     u8 pad_5[0x8 - 0x5];
-    s32 m_BoneIndex;  // 0x08: the bone the shadow follows
-    f32 m_Length;    // 0x0c: 0.5 to 1000
-    f32 m_Darkness;  // 0x10: 0 to 1
-    f32 m_Blur;      // 0x14: 0 to 1
-    f32 m_Radius;    // 0x18: at least 0
+    s32 m_BoneIndex;           // 0x08: the bone the shadow follows
+    f32 m_Length = 6.0f;       // 0x0c: 0.5 to 1000
+    f32 m_Darkness = 0.5f;     // 0x10: 0 to 1
+    f32 m_Blur = 0.5f;         // 0x14: 0 to 1
+    f32 m_Radius = 0.0f;       // 0x18: at least 0
 };
 
 // One of the model's lights (0x70 bytes; DefaultObj::m_Lights).
@@ -268,8 +301,9 @@ struct StencilShadow {
 struct ModelLight {
     PointLight m_PointLight;  // 0x00
     SpotLight m_SpotLight;    // 0x20
-    lct::Locator* m_Locator;  // 0x40: on the light's bone
-    // "<model>.<bone>" without the bone's "Lct_" prefix (empty for an old "PointLight" bone).
+    lct::Locator* m_Locator = nullptr;  // 0x40: on the light's bone
+    // The bone's name without its "Lct_" prefix (empty for an old "PointLight" bone); the light
+    // itself is named "<model>.<bone>".
     std::string m_Name;  // 0x48
     u32 m_NameHash = 0;  // 0x60: crc32 of m_Name (0 with no name)
     f32 m_Fade = 1.0f;     // 0x64: 0 (out) to 1 (in)
@@ -289,6 +323,20 @@ struct ShapeParams {
     // the fog range (MeshFogComponent).
     f32 m_EffectParams[3];  // 0x10
     s32 m_MaterialSlot;     // 0x1c: the material's ModelMaterial::m_SettingSlot
+    u8 pad_20[0x50 - 0x20];
+};
+
+// The shape's constants as its buffers hold them: the start of ShapeParams.
+struct ShapeParamBlock {
+    f32 m_ClipParams[4];    // 0x00
+    f32 m_EffectParams[3];  // 0x10
+    s32 m_MaterialSlot;     // 0x1c
+};
+
+// What the GPU writes into a sample-count buffer (a counter query's 16 bytes).
+struct SampleCountBlock {
+    u64 m_SampleCount;  // 0x00
+    u64 pad_08;
 };
 
 // The draw data of one of the model's shapes (DefaultObj::m_ShapeDraws; the size is not known).
@@ -484,7 +532,8 @@ public:
     // Updates the locators, the transform and the skeleton (0x710026606c; chr attach code).
     void calcLocators();
     // Places the model at `mtx` (0x710026cc58).
-    void setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx);
+    // FAKE: noinline (docs/FAKES.md): main calls it out of line from Chr::updateAttached/FollowChain/Tail::update.
+    __attribute__((noinline)) void setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx);
     // Gives the model its PeraShadowComponent, made if needed; `disable` clears its flag at 0x50
     // (0x710026cd4c).
     void enablePeraShadow(bool disable);
@@ -588,13 +637,15 @@ public:
     // The g3d file the model was built from; its name names the render object (provisional name).
     nn::g3d::ResFile* m_G3dFile;  // 0x5f0
     void* m_ResFile;  // 0x5f8: the model's resource file
+    // The same, as what it is.
+    nn::g3d::ResModel* resModel() const { return static_cast<nn::g3d::ResModel*>(m_ResFile); }
     nn::g3d::ModelObj m_G3dModel;  // 0x600
     u8 pad_g3d[0x690 - 0x600 - sizeof(nn::g3d::ModelObj)];
     // The scene's pools the model takes its GPU memory from when they have room (CreateArg).
     MemoryPoolSet* m_SharedPools;  // 0x690
     // The pools the model's GPU buffers come from (m_SharedPools, or a set of the model's own,
     // owned); the components take their uniform buffers from it.
-    MemoryPoolSet* m_BufferMemory;  // 0x698
+    OwnedPtr<MemoryPoolSet, MemoryPoolSetDeleter> m_BufferMemory;  // 0x698
     Srt* m_Srt;  // 0x6a0: the model's transform (eft::SrtBind copies its world matrix)
     SrtOrderMtx43* m_Matrix;  // 0x6a8: the transform's matrix order (eft::ModelEmitter sets it)
     SrtOrderRotateVec3* m_Rotate;  // 0x6b0: the transform's rotation order
@@ -621,17 +672,17 @@ public:
     // tests it against the reflection camera).
     bool m_HasWorldSphere;           // 0x740
     u8 pad_741[0x750 - 0x741];
-    nn::g3d::Sphere m_WorldSphere;   // 0x750
+    WorldSphere m_WorldSphere;   // 0x750
     nn::g3d::Aabb m_WorldBounds;  // 0x770: calcWorld's box around the shapes
     nn::util::Vector3fType m_WorldCenter;  // 0x790: m_WorldSphere's centre, kept by calcWorld
-    ModelAnimSet* m_AnimSet;  // 0x7a0: owned (deleted by the destructor)
+    OwnedPtr<ModelAnimSet> m_AnimSet;  // 0x7a0: owned (deleted by the destructor)
     LightAnimSet* m_LightAnim;  // 0x7a8: while set, chr::FadeInLight and FadeOutLight do nothing
-    lct::Manager* m_Locators;  // 0x7b0
+    OwnedPtr<lct::Manager> m_Locators;  // 0x7b0
     // The extra samplers of each material, by sampler index (bindTextures).
     // Per material, its "ExtraSampler" samplers by sampler index (empty without the user data).
     std::vector<std::unordered_map<s32, std::shared_ptr<SamplerEntry>>> m_ExtraSamplers;  // 0x7b8
     MaterialList m_Materials;  // 0x7d0: one per g3d material (_createMaterials fills it)
-    std::vector<Shape*> m_Shapes;  // 0x7e8: one per shape of the resource model
+    ShapeList m_Shapes;  // 0x7e8: one per shape of the resource model
     std::vector<std::unique_ptr<ShapeDraw>> m_ShapeDraws;  // 0x800: one per g3d shape
     // The GPU addresses of the skeleton's matrix palette (its two calculation buffers), and of
     // each g3d shape's two shape blocks (0 for a block not set up).
@@ -664,8 +715,10 @@ public:
     u8 pad_8bd[0x8c0 - 0x8bd];
     nn::g3d::Aabb m_ViewBounds;  // 0x8c0
     std::vector<ModelLight> m_Lights;  // 0x8e0
-    // calcAnim reads the light animation's values into the lights while it is set (provisional
-    // name; nothing sets it).
+    // calc calls updateLightAnim every frame while it is set and a light animation plays
+    // (provisional name). No setter exists in the original: a scan of the whole text for stores
+    // to +0x8f8 finds only the constructor's zeroing (a halfword with m_IsOpaque), so it is
+    // always false at run time (the housedoor path calls updateLightAnim directly).
     bool m_UpdatesLightAnim;  // 0x8f8
     bool m_IsOpaque;  // 0x8f9
     u8 pad_8fa[0x900 - 0x8fa];
@@ -753,8 +806,8 @@ inline void OverWriteColorComponent::attach(models::DefaultObj* model) {
 
 inline void ModelFadeComponent::attach(models::DefaultObj* model) {
     m_Model = model;
-    m_Constants.initialize(model->m_BufferMemory, 0x10);
-    m_Constants.zero();
+    m_Constants.initialize(model->m_BufferMemory, sizeof(nn::util::Float4));
+    m_Constants.clear<nn::util::Float4>();
 }
 
 }  // namespace gfx

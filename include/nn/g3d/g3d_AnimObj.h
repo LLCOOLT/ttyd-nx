@@ -13,11 +13,17 @@ f32 PlayPolicy_Onetime(f32 frame, f32 start, f32 end, void* userData);
 // Wraps the frame into [start, end] (0x71001e8b2c).
 f32 PlayPolicy_Loop(f32 frame, f32 start, f32 end, void* userData);
 
+class ResSkeleton;
 class SkeletonObj;
 
 // A skeletal animation bound to a skeleton (only what gfx::anim::SkeletalBlend uses).
 class SkeletalAnimObj {
 public:
+    enum BindFlag {
+        BindFlag_Enabled = 0,
+        BindFlag_Disabled = 1,
+    };
+
     virtual ~SkeletalAnimObj();
     virtual void Reserved1();
     virtual void Reserved2();
@@ -25,13 +31,19 @@ public:
     virtual void Calculate();
     // Writes the evaluated result into `skeleton` (0x71001f9574).
     void ApplyTo(SkeletonObj* skeleton) const;
+    // Enables or disables binding of the bone subtree rooted at `boneIndex` (0x71001f9454).
+    void SetBindFlag(const ResSkeleton* pSkeleton, int boneIndex, BindFlag flag);
 
     bool HasResource() const { return m_pRes != nullptr; }
 
     u8 pad_08[0x3c - 0x08];
     // Not traced: DefaultObj::calcAttachments takes a non-zero value for a pose still moving.
     s32 m_State;  // 0x3c
-    u8 pad_40[0x68 - 0x40];
+    u8 pad_40[0x58 - 0x40];
+    const u32* m_pBindTable;  // 0x58
+    u8 pad_60[0x64 - 0x60];
+    u16 m_BindCount;  // 0x64
+    u8 pad_66[0x68 - 0x66];
     const void* m_pRes;  // 0x68 (the object is 0x70 bytes)
 };
 

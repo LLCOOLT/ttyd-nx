@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include <cmath>
+#include <list>
 #include <new>
 #include <stdio.h>
 
@@ -11,9 +13,13 @@
 #include "fade/fade.h"
 #include "fs/elf_file.h"
 #include "fs/manager.h"
+#include "math/angle.h"
+#include "math/math.h"
 #include "nn/os/os_Thread.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "wld/chr/handle.h"
+#include "wld/chr/style_mode.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/gmap/state.h"
@@ -28,6 +34,8 @@
 #include "wld/fld/maplink/ctrl/link_save_block.h"
 #include "wld/fld/maplink/ctrl/link_stair_down.h"
 #include "wld/fld/maplink/ctrl/link_stair_up.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/handle.h"
@@ -862,36 +870,55 @@ void Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         return;
     }
     wld::Handle<LinkNode> handle(link);
-    const char* locate = link->m_Locate.c_str();
-    // A locate of a character ("chr:<name>") places the player at that character.
-    // TODO: the character branch (chr::GetManagerHandle) and the "*x,y,z" form, and the side
-    // offsets of the link's type (getLinkType of m_Kind) (0x7100560298-0x7100560480).
-    if (*locate == 0 || strcmp(locate, "none") == 0) {
-        x = 0.0f;
-        y = 0.0f;
-        z = 0.0f;
+    if (link->getType() == LINK_TYPE_SAVE) {
+        x = m_ArrivePos[0];
+        y = m_ArrivePos[1];
+        z = m_ArrivePos[2];
         return;
     }
-    math::Vec3 pos = g_Manager->m_ColManager->getBoundingShapePos(locate);
+    if (handle.get()->getType() == LINK_TYPE_DOOR) {
+        chr::ChrHandle ch = chr::GetManagerHandle(handle.get()->locateOrNull(), chr::ChrHandle());
+        chr::Chr* c = ch.get();
+        x = c->m_Position.get_x();
+        y = c->m_Position.get_y();
+        z = c->m_Position.get_z();
+        return;
+    }
     LinkNode* node = handle.get();
     const char* enter = node->m_EnterLocate.c_str();
-    if (*enter != 0 && strcmp(enter, "none") != 0) {
-        pos = g_Manager->m_ColManager->getBoundingShapePos(enter);
+    math::Vec3 pos = math::Vec3::Zero();
+    if (*enter == 0 || strcmp(enter, "none") == 0) {
+        const char* locate = node->locateOrNull();
+        if (strcmp(locate, "none") != 0 && *locate != 0) {
+            pos = g_Manager->m_ColManager->getBoundingShapePos(node->locateOrNull());
+            g_Manager->m_ColManager->getBoundingShapeSize(handle.get()->locateOrNull());
+        }
+    } else {
+        const char* enterPtr = *enter != 0 ? enter : nullptr;
+        pos = g_Manager->m_ColManager->getBoundingShapePos(enterPtr);
+        const char* enterPtr2 = handle.get()->m_EnterLocate.c_str();
+        g_Manager->m_ColManager->getBoundingShapeSize(*enterPtr2 != 0 ? enterPtr2 : nullptr);
     }
-    math::Vec3 size = g_Manager->m_ColManager->getBoundingShapeSize(node->locateOrNull());
+    if (std::isnan(pos.get_y())) {
+        pos = math::Vec3::Zero();
+    }
     x = pos.get_x();
-    y = pos.get_y() - size.get_y();
+    y = pos.get_y();
     z = pos.get_z();
     if (!checkGround) {
         return;
     }
-    // The player stands on the floor under the locator.
     CollisionSegment segment;
-    segment.m_Start = math::Vec3(x, y + 1.0f, z);
+    segment.m_Start = math::Vec3(x, y, z);
     segment.m_End = math::Vec3(x, y - 100.0f, z);
     CollisionResult result;
-    if (g_CollisionScene->checkFloor(segment, &result)) {
-        y = result.m_Pos.get_y();
+    u64 mask = 0x210b6e080110b1d;
+    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
+    if (mario != nullptr && mario->m_Pera->m_Type == 5) {
+        mask = mario->getCollisionMask();
+    }
+    if (g_CollisionScene->checkSegment(&result, segment, nullptr, mask)) {
+        y = result.m_Pos.get_y() - 0.0001f;
     }
 }
 
@@ -900,19 +927,65 @@ void Manager::disposPlayer() {
     if (m_EntryBeroName.empty()) {
         return;
     }
-    LinkNode* link = find(m_EntryBeroName.c_str());
-    if (link == nullptr) {
-        return;
-    }
     f32 x = 0.0f;
     f32 y = 0.0f;
     f32 z = 0.0f;
     getPos(findIndex(m_EntryBeroName.c_str()), x, y, z, true);
-    // TODO: places Mario and the partners at the link, turns them by the link's direction
-    // (LinkNode::getDirection), and gives the paper modes ("ペーパーモード") of the link's player
-    // kind to Mario's style (chr::StyleMode::update, ModelLoads::reload) (1480 bytes).
-    (void)getLinkType(link->m_Kind.c_str());
-    (void)link->getDirection();
+    LinkNode* link = find(m_EntryBeroName.c_str());
+    f32 dirX = 0.0f;
+    s32 linkType;
+    if (link != nullptr) {
+        linkType = getLinkType(link->m_Kind.c_str());
+        f32 rad = link->getDirection() * (math::PI / 180.0f);
+        f32 s = std::sin(rad);
+        f32 c = std::cos(rad);
+        math::Vec3 vec(s + c * 0.0f, 0.0f, s * 0.0f - c);
+        vec.Normalize();
+        dirX = vec.get_x();
+    } else {
+        linkType = LINK_TYPE_COUNT;
+    }
+    std::list<party::Party*> parties;
+    for (chr::Chr& chr : g_Manager->m_PartyManager->m_ChrList) {
+        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+            parties.push_back(chr::DynamicCast<party::Party>(&chr));
+        }
+    }
+    if (!parties.empty()) {
+        if (linkType == LINK_TYPE_BERO) {
+            s32 idx = 1;
+            for (party::Party* party : parties) {
+                party->setPos(x - dirX * static_cast<f32>(idx) * 2.5f, y, z);
+                if (pouch::g_PouchData->entryMode == 1) {
+                    if (party->m_ModelLoads.m_MotionSource != nullptr &&
+                        party->m_ModelLoads.m_MotionName != "ペーパーモード") {
+                        party->m_ModelLoads.m_MotionName = "ペーパーモード";
+                        party->m_ModelLoads.reload();
+                    }
+                    party->m_StyleFlags |= 0x200;
+                    if (party->m_Pera != nullptr) {
+                        party->m_Pera->update();
+                    }
+                }
+                idx++;
+            }
+        } else {
+            for (party::Party* party : parties) {
+                party->setPos(x, y, z);
+                if (pouch::g_PouchData->entryMode == 1) {
+                    if (party->m_ModelLoads.m_MotionSource != nullptr &&
+                        party->m_ModelLoads.m_MotionName != "ペーパーモード") {
+                        party->m_ModelLoads.m_MotionName = "ペーパーモード";
+                        party->m_ModelLoads.reload();
+                    }
+                    party->m_StyleFlags |= 0x200;
+                    if (party->m_Pera != nullptr) {
+                        party->m_Pera->update();
+                    }
+                }
+            }
+        }
+    }
 }
 
 void Manager::reset() {

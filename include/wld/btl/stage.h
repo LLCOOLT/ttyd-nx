@@ -10,6 +10,7 @@
 #include "as/handle.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/handle.h"
+#include "wld/res/res.h"
 #include "math/vector.h"
 #include "types.h"
 
@@ -18,6 +19,13 @@ namespace res {
 class ResScript;
 }
 namespace btl {
+
+// The stage's script module (0x7102573b28, defined in work.cpp).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
+namespace data {
+// The auto script module (0x7102573b68, defined in data.cpp).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
+}  // namespace data
 
 namespace unit {
 // Starts the function `func` of the script module `script` as the event "none" of the object
@@ -60,14 +68,22 @@ struct StageData {
     // Cleared by init (meaning not traced).
     u32 m_Flags;
     u8 pad_4[0x10 - 0x4];
-    f32 m_Width;
-    f32 m_Height;
-    f32 m_Depth;
-    u8 pad_1c[0x20 - 0x1c];
-    f32 m_AudienceAreaWidth;
-    f32 m_AudienceAreaHeight;
-    f32 m_AudienceAreaDepth;
-    u8 pad_2c[0x30 - 0x2c];
+    union {
+        math::Vec3 m_Size;
+        struct {
+            f32 m_Width;
+            f32 m_Height;
+            f32 m_Depth;
+        };
+    };
+    union {
+        math::Vec3 m_AudienceArea;
+        struct {
+            f32 m_AudienceAreaWidth;
+            f32 m_AudienceAreaHeight;
+            f32 m_AudienceAreaDepth;
+        };
+    };
     // The id of the render parameters in use and of the ones before them.
     char m_SubRenderParams[0x40];
     char m_PrevSubRenderParams[0x40];

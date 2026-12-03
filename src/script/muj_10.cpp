@@ -654,7 +654,8 @@ s32 GetBottakuruKinds() {
 }
 
 // 0x71009bb5b0
-s32 GetSpecialZaikoCount(const ItemKey& item) { return GetKind(g_Data->specialKinds, ItemIndex(item)); }
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from badgeshop::GetSpecialZaikoCount(as::string).
+__attribute__((noinline)) s32 GetSpecialZaikoCount(const ItemKey& item) { return GetKind(g_Data->specialKinds, ItemIndex(item)); }
 
 }  // namespace badgeshop
 

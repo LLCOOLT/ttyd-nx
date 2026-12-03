@@ -11,6 +11,9 @@
 #include "wld/fld/handles.h"
 
 namespace wld {
+namespace cam {
+class RoadData;
+}  // namespace cam
 namespace fld {
 namespace party {
 
@@ -19,6 +22,8 @@ struct EntryParam;
 
 class Manager : public chr::Manager {
 public:
+    explicit Manager(cam::RoadData* road);
+    ~Manager() override;  // 0x710055b644
     void startCloudWind();             // 0x710055d4f0
     void addCloudWindTime(f32 time);   // 0x710055d680
     // A copy of the partners on the field (inlined into the party natives).
@@ -50,7 +55,7 @@ public:
     // Cancels the partner's action when the field's main state asks (0x710055d1d4).
     void checkCancelAction();
 
-    u8 pad_20[0x28 - 0x20];
+    cam::RoadData* m_Road;  // 0x20
     // The pool the partners are made in (RTTI util::FastAllocLite<wld::fld::party::Party, 0>).
     util::FastAllocLite<Party, 0> m_PartyAlloc;  // 0x28
     // The partners on the field.

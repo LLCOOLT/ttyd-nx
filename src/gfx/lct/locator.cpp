@@ -158,11 +158,16 @@ Locator* Manager::find(const char* name) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton, const char* name) {
-    return skeleton->GetResource()->FindBoneIndex(name);
+    const nn::g3d::ResDic* dic = skeleton->GetResource()->GetBoneDic();
+    if (dic == nullptr) {
+        return -1;
+    }
+    return dic->FindIndex(name);
 }
 
 // 0x7100254f40
-Locator* Manager::find(s32 boneIndex) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from FindLocator.
+__attribute__((noinline)) Locator* Manager::find(s32 boneIndex) {
     return add(boneIndex);
 }
 

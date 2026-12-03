@@ -28,7 +28,7 @@ static inline bool IsTalkAccess(const chr::Access* access) {
 // 0x71005449cc
 void Block::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
-    u32 reaction = npc->m_ReactionFlags & npc->m_DrawFlags;
+    u32 reaction = npc->m_DrawFlags & npc->m_ReactionFlags;
     if (reaction != 0) {
         m_Locked = false;
         npc->startReaction(reaction, nullptr);

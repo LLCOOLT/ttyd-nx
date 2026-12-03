@@ -35,14 +35,23 @@ struct UIModelData {
     struct Part {
         const char* m_Locator;   // the bone; for a "Txt_" bone, the text locator's settings
         const char* m_Model;     // 0x08: the layout put on the locator, or null
-        const char* m_FontName;  // 0x10: looked up when m_FontSize is negative
-        u8 pad_18[0x38 - 0x18];
+        const char* m_FontName;  // 0x10: looked up when m_FontSize is negative (label)
+        u8 pad_18[0x18 - 0x18];
+        f32 m_X;                 // 0x18
+        f32 m_Y;                 // 0x1c
+        f32 m_Scale;             // 0x20
+        bool m_Hide;             // 0x24
+        bool m_NarrowStyle;      // 0x25
+        u8 pad_26[0x28 - 0x26];
+        const char* m_Color;     // 0x28
+        const char* m_Font;      // 0x30
         s32 m_FontSize;          // 0x38: 0: the default (0x20)
-        u8 pad_3c[0x40 - 0x3c];
+        u32 m_DrawFlag;          // 0x3c
     };
 
     const char* m_Name;  // the layout
-    u8 pad_08[0x18 - 0x08];
+    const char* m_Dir;   // 0x08
+    const char* m_File;  // 0x10
     Part* m_Parts;       // 0x18
     s32 m_PartCount;     // 0x20
     u8 pad_24[0x28 - 0x24];

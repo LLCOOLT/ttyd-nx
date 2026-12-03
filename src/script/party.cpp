@@ -664,17 +664,17 @@ static inline bool IsStopped(Party* party) {
 }
 
 // Stops every active partner and waits until all have stopped; they then stand still.
-static inline void StopWaitAll(bool wait_ground, bool no_move, bool force_reset_follow,
-                               const char* name) {
+static __attribute__((always_inline)) inline void StopWaitAll(bool wait_ground, bool no_move,
+                                                              bool force_reset_follow, const char* name) {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
-    if (as::Context::running()->isFirstCall()) {
+    if (as::Context::current()->isFirstCall()) {
         for (Party* party : list) {
             StopParty(party, wait_ground, no_move, force_reset_follow, name);
         }
     }
     for (Party* party : list) {
         if (!IsStopped(party)) {
-            as::Context::running()->wait();
+            as::Context::current()->wait();
             return;
         }
     }
@@ -687,14 +687,18 @@ static inline void StopWaitAll(bool wait_ground, bool no_move, bool force_reset_
 }
 
 // The same for one partner.
-static inline void StopWaitOne(PartyHandle& handle, bool wait_ground, bool no_move,
-                               bool force_reset_follow, const char* name) {
+static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handle, bool wait_ground, bool no_move,
+                                                              bool force_reset_follow, const char* name) {
     Party* party = handle.get();
-    if (as::Context::running()->isFirstCall()) {
+    if (party == nullptr) {
+        as::Context::current()->done();
+        return;
+    }
+    if (as::Context::current()->isFirstCall()) {
         StopParty(party, wait_ground, no_move, force_reset_follow, name);
     }
     if (!IsStopped(party)) {
-        as::Context::running()->wait();
+        as::Context::current()->wait();
         return;
     }
     if (!party->m_FixAnime) {
@@ -1155,10 +1159,14 @@ enum CancelStep {
     CANCEL_STEP_WAIT = 1,
 };
 
+static bool s_SavedDisableMoveStickXSys;
+static bool s_SavedDisableMoveStickYSys;
+static bool s_SavedDisableMenuBy1;
+static bool s_SavedDisableShortcutBy;
+
 // Cancels the following partner's action, then waits until its scripts and Mario allow going on.
-// `force` cancels the running action first; `independent` also cancels the actions the partner
-// runs on its own.
-static inline void CancelFollowingAction(bool force, bool independent) {
+// `force` cancels the running action first.
+__attribute__((always_inline)) static inline void CancelFollowingAction(bool force) {
     as::Context* context = as::Context::current();
     if (as::Context::running()->isFirstCall()) {
         context->m_NativeWork.setInt(CANCEL_STEP_START);
@@ -1181,7 +1189,7 @@ static inline void CancelFollowingAction(bool force, bool independent) {
             } else {
                 party->cancelAction();
             }
-        } else if (IsRunning(party->m_SubCommand)) {
+        } else if (!force && IsRunning(party->m_SubCommand)) {
             if (party->m_FloatState->actionScript != nullptr) {
                 as::g_Manager->stopContext(party->m_SubCommand, true);
             }
@@ -1189,9 +1197,6 @@ static inline void CancelFollowingAction(bool force, bool independent) {
             as::Context::current()->done();
             return;
         }
-        // TODO: with `independent`, a std::function (the lambda $_4, which puts back four flags
-        // of Mario at 0xf42-0xf4f) is swapped in before the cancel (0x7100638f80-0x710063915c).
-        (void)independent;
         step = CANCEL_STEP_WAIT;
     } else if (step != CANCEL_STEP_WAIT) {
         as::Context::current()->wait();
@@ -1209,17 +1214,65 @@ static inline void CancelFollowingAction(bool force, bool independent) {
 
 // 0x7100638790
 static void CancelAction() {
-    CancelFollowingAction(false, false);
+    CancelFollowingAction(false);
 }
 
 // 0x7100638d30
 static void CancelActionWithIndependentlyAction() {
-    CancelFollowingAction(false, true);
+    as::Context* context = as::Context::current();
+    if (as::Context::running()->isFirstCall()) {
+        context->m_NativeWork.setInt(CANCEL_STEP_START);
+        context->m_NativeWork2.setHandle(as::ContextHandle());
+    }
+    s32& step = context->m_NativeWork.refInt();
+    if (step == CANCEL_STEP_START) {
+        wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+        Party* party = wld::fld::party::g_Manager->m_Following;
+        if (party == nullptr) {
+            as::Context::current()->done();
+            return;
+        }
+        if (IsRunning(party->m_CancelAction) ||
+            std::strcmp(mario->m_Style->m_Name, "MarioYoshiRide") == 0 ||
+            (mario->m_Flags->action & 0xb800) != 0) {
+            s_SavedDisableMoveStickXSys = mario->m_DisableMoveStickXSys;
+            s_SavedDisableMoveStickYSys = mario->m_DisableMoveStickYSys;
+            s_SavedDisableMenuBy1 = mario->m_DisableMenuBy[1];
+            s_SavedDisableShortcutBy = mario->m_DisableShortcutBy;
+            mario->m_DisableMoveStickXSys = true;
+            mario->m_DisableMoveStickYSys = true;
+            mario->m_DisableMenuBy[1] = true;
+            std::function<void()> onAbort = [mario]() {
+                mario->m_DisableMoveStickXSys = s_SavedDisableMoveStickXSys;
+                mario->m_DisableMoveStickYSys = s_SavedDisableMoveStickYSys;
+                mario->m_DisableMenuBy[1] = s_SavedDisableMenuBy1;
+                mario->m_DisableShortcutBy = s_SavedDisableShortcutBy;
+            };
+            onAbort.swap(as::Context::current()->m_AbortHandler);
+            party->cancelAction();
+            step = CANCEL_STEP_WAIT;
+        } else {
+            as::Context::current()->done();
+            return;
+        }
+    } else if (step != CANCEL_STEP_WAIT) {
+        as::Context::current()->wait();
+        return;
+    }
+    wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+    if (IsRunning(wld::fld::party::g_Manager->m_Following->m_CancelAction)) {
+        as::Context::current()->wait();
+    } else {
+        mario->m_DisableMoveStickXSys = s_SavedDisableMoveStickXSys;
+        mario->m_DisableMoveStickYSys = s_SavedDisableMoveStickYSys;
+        mario->m_DisableMenuBy[1] = s_SavedDisableShortcutBy;
+        as::Context::current()->done();
+    }
 }
 
 // 0x71006392c0
 static void ForceCancelAction() {
-    CancelFollowingAction(true, false);
+    CancelFollowingAction(true);
 }
 // 0x710063a100
 static void ResetDestination() {

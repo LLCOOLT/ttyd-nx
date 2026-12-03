@@ -205,8 +205,6 @@ void UIGaugeTiming::start() {
         m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
         m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
         m_Stick->show();
-        UILayer* check_parent;
-        const char* check_locator;
         if (ac->m_Params[2] == 1) {
             // The long push: the second gauge carries the stick and the check.
             m_Gauge2->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
@@ -219,8 +217,7 @@ void UIGaugeTiming::start() {
             m_Gauge2->setFollow("Lct_Input", m_Stick, false);
             m_Gauge->clearFollow(m_Stick);
             m_Star->clearFollow(m_Check);
-            check_parent = m_Gauge2;
-            check_locator = "Redstar";
+            m_Gauge2->setFollow("Redstar", m_Check, false);
         } else {
             m_Gauge->changeAnime("AC_NOKT1_Meter", 0, 0, 0.0f);
             m_Gauge->setAnimeFrame(0.0f, 0);
@@ -233,10 +230,8 @@ void UIGaugeTiming::start() {
             m_Gauge->setFollow("Lct_Stick", m_Stick, false);
             m_Gauge2->clearFollow(m_Stick);
             m_Gauge2->clearFollow(m_Check);
-            check_parent = m_Star;
-            check_locator = "Export";
+            m_Star->setFollow("Export", m_Check, false);
         }
-        check_parent->setFollow(check_locator, m_Check, false);
         m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
         m_Check->hide();
         m_Stick->show();

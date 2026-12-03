@@ -13,6 +13,8 @@
 #include "math/bezier.h"
 #include "math/rounded_nonuniform_spline.h"
 #include "gfx/camera.h"
+#include "gfx/scene_obj.h"
+#include "math/angle.h"
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "types.h"
@@ -540,4 +542,16 @@ inline Manager* GetManager() {
 }
 
 }  // namespace cam
+
+namespace base {
+
+inline f32 Model::getCamAngle() const {
+    if (m_CamManager != nullptr) {
+        return -m_CamManager->current()->m_ViewAngleY;
+    }
+    const gfx::cam::View* view = m_Scene->m_Camera->m_View;
+    return math::AngleABf(view->m_Eye.GetX(), view->m_Eye.GetZ(), view->m_At.GetX(), view->m_At.GetZ());
+}
+
+}  // namespace base
 }  // namespace wld

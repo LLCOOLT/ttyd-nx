@@ -48,7 +48,7 @@ void UseCombineAlbedoComponent::calc() {
 }
 
 // 0x7100a846dc
-void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type,
+void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                            s32 shapeIndex) {
     CombineAlbedoScene* scene = g_Manager->m_Renderer->find<CombineAlbedoScene>("combineAlbedoScene");
     if (scene == nullptr) {
@@ -66,7 +66,7 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 variant, M
         if (env == nullptr) {
             return;
         }
-        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, core->m_Result,
+        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, core->m_Sampler.m_Slot,
                                               env->m_RainbowSampler.m_Slot);
         return;
     }

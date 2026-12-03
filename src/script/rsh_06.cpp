@@ -305,11 +305,11 @@ static inline void FuseParts() {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     rsh_06::MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    math::Mtx43 rot;
+    rot.SetRotateAxis('y', -45.0f);
     for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
         npc->flags |= 4;
         part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_HOLD;
-        math::Mtx43 rot;
-        rot.SetRotateAxis('y', -45.0f);
         npc->mtx = npc->mtx * rot;
         part->m_State = rsh_06::MOAMOA_PART_STATE_FUSED;
         SetPartKindAnim(part, "N_WaitA1");
@@ -353,6 +353,9 @@ static void MoamoaFusionSkip() {
         rsh_06::MoamoaPart* part = moamoa->m_Parts;
         wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
         for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
+            npc->pos.set_x(moamoa->m_BasePos.get_x());
+            npc->pos.set_y(moamoa->m_BasePos.get_y());
+            npc->pos.set_z(moamoa->m_BasePos.get_z());
             npc->scale = math::Vec3(1.0f, 1.0f, 1.0f);
             part->m_ReturnState = rsh_06::MOAMOA_PART_STATE_FUSE;
             part->m_State = rsh_06::MOAMOA_PART_STATE_FUSE;
@@ -449,7 +452,7 @@ void rsh_06::prepareCrowd() {
         part->m_AnimChanged = true;
         npc->setRotate = true;
         npc->flags |= 7;
-        npc->mtx = math::Mtx44::Identity();
+        npc->mtx = math::Mtx43::Identity();
         f32 x = RandRange(130.0f, 250.0f);
         f32 z = RandRange(-2.5f, 7.5f);
         npc->pos = math::Vec3(x, 7.54f, z);

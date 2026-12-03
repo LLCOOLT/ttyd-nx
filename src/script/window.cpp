@@ -520,7 +520,7 @@ static void CoinOff(as::Variable& work) {
     if (counter != nullptr) {
         s32 target = CounterTargetOrZero(counter);
         if (counter->value != target) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
         s32 index = counter->entry;

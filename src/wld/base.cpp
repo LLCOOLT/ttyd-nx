@@ -164,7 +164,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
     for (s32 i = 0; i < count; i++) {
         MassNpc& pose = table[i];
         memset(&pose, 0, sizeof(pose));
-        pose.mtx = math::Mtx44::Identity();
+        pose.mtx = math::Mtx43::Identity();
         pose.alpha = 1.0f;
         pose.pos = math::Vec3(0.0f, 0.0f, 0.0f);
         pose.scale = math::Vec3(1.0f, 1.0f, 1.0f);
@@ -299,7 +299,7 @@ void extMain() {
         MassNpc& pose = work->table[i];
         gfx::models::ExtObj* model = work->models.find(std::string(work->entries[pose.texId].chr))->second;
         gfx::models::ExtObj::Instance& instance = model->m_Instances[model->m_InstanceCount++];
-        instance.m_Mtx = pose.mtx;
+        instance.m_Mtx = math::Mtx43::ToMatrix4x4f(pose.mtx);
         instance.m_Set = work->entrySets[pose.texId];
         instance.m_Visible = work->disp ? (pose.flags & 1) != 0 : false;
         instance.m_Alpha = pose.alpha;

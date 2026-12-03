@@ -10,6 +10,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
@@ -77,9 +78,9 @@ public:
     bool load();
     // Releases the data file (0x7100928ccc).
     ~DataTable();
-    // The entry called `name` through m_Cache, or g_DefaultEffectData (with `orDefault`) or
+    // The entry range called `name` through m_Cache, or g_DefaultEffectData (with `orDefault`) or
     // null (0x7100927e84; wld::chr::Chr::playMaterialEffect).
-    const EffectData* findCached(const char* name, bool orDefault);
+    std::pair<const EffectData*, const EffectData*> findCached(const char* name, bool orDefault);
 
     // The entry called `name`, or `notFound` (a binary search: the table is sorted by name).
     const EffectData* search(const char* name, const EffectData* notFound) const;
@@ -95,7 +96,7 @@ public:
     const void* m_Categories;   // 0x18: eft::data::s_category
     u32 m_CategoryCount;        // 0x20: eft::data::s_categoryCount
     // Entries already looked up by name; emptied when the tables are read again.
-    std::unordered_map<std::string, const EffectData*> m_Cache;  // 0x28
+    std::unordered_map<std::string, std::pair<const EffectData*, const EffectData*>> m_Cache;  // 0x28
 };
 
 inline const EffectData* DataTable::search(const char* name, const EffectData* notFound) const {

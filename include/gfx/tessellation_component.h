@@ -31,9 +31,9 @@ public:
     void calc() override;
     // Binds the material's tessellation shader, the patch and levels and the constants for the
     // draws of type 9 and 11 (slot 3, 0x71009567c0).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     // Unbinds the hull and domain shaders again (slot 4, 0x7100956a08).
-    void endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     bool m_Enabled;                                  // 0x08
     u8 pad_9[0x10 - 0x9];

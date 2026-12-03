@@ -28,7 +28,7 @@ public:
     List() : List(0) {}
 
     ListNode<T>* GetNode(T* item) const {
-        return reinterpret_cast<ListNode<T>*>(reinterpret_cast<u8*>(item) + m_Offset);
+        return reinterpret_cast<ListNode<T>*>(m_Offset + reinterpret_cast<uintptr_t>(item));
     }
 
     T* Front() const { return *m_HeadRef; }

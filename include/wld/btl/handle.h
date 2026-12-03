@@ -70,8 +70,6 @@ public:
     UIHandle() {}
     // Names `object` (defined inline where UIBase is complete).
     explicit UIHandle(UIBase* object);
-    // FAKE: out of line (src/wld/btl/handles.cpp) so that the vtable is reached through the GOT.
-    virtual ~UIHandle();
     // The script's UIHandle::opAssign (0x710065a37c, member-wise).
     UIHandle& operator=(const UIHandle& other) = default;
 };

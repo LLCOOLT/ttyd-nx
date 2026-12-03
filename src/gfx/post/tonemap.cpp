@@ -192,7 +192,8 @@ s32 CCollisionScene::FaceLists::GetCellIndex(const u8* code) const {
 }
 
 // 0x7100914e04
-CCollisionScene::FaceLists::Cell CCollisionScene::FaceLists::GetCell(const u8* code) const {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from CollisionStep::checkMeshes and FaceLists::GetEntries.
+__attribute__((noinline)) CCollisionScene::FaceLists::Cell CCollisionScene::FaceLists::GetCell(const u8* code) const {
     u32 low = MortonCode(code[0], code[2]);
     u32 high = MortonCode(code[1], code[3]);
     Cell cell;

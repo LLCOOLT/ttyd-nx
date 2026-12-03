@@ -77,6 +77,8 @@ void UIMessage::release() {
     m_Layout = nullptr;
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_State = 0;
+    }
+    for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer = nullptr;
     }
 }
@@ -215,7 +217,7 @@ void UIMessage::announce() {
     m_Layout->show();
     m_Layout->hideLocator("Num_Audience");
     m_Layout->changeAnime("Command_Layout_Wdw_Audience_Out", 0, 0, 0.0f);
-    m_Layout->setAnimeFrame(ANIME_END_FRAME, 0);
+    m_Layout->setAnimeFrame(999.0f, 0);
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         Manager::Work& work = m_Manager->m_Works[i];
         Explain& explain = m_Explains[i];
@@ -227,7 +229,7 @@ void UIMessage::announce() {
         s32 helpState = help->m_State;
         explain.m_Layer->changeAnime("Command_Explain_In", 0, 0, 0.0f);
         if (helpState == HELP_AC_STATE_SHOWN) {
-            explain.m_Layer->setAnimeFrame(ANIME_END_FRAME, 0);
+            explain.m_Layer->setAnimeFrame(999.0f, 0);
             help->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         } else if (work.m_Message.m_Delay > 0.0f) {
             explain.m_Layer->setAnimeSpeed(0.0f, 0);

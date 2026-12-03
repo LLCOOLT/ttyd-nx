@@ -586,11 +586,23 @@ struct PouchData : PouchEventName, PouchStatus {
     };
     // The buttons repeating and let go of on each controller.
     u32 buttonRepeat[4];  // 0x4a9c
-    u8 pad_4aac[0x4abc - 0x4aac];
-    u32 buttonUp[4];  // 0x4abc
-    u8 pad_4acc[0x4adc - 0x4acc];
-    u32 stickTrigger;
-    u8 pad_4ae0[0x4b0c - 0x4ae0];
+    u32 buttonRepeatWait[4];  // 0x4aac
+    u32 buttonUp[4];          // 0x4abc
+    union {
+        u8 pad_4acc[0x4adc - 0x4acc];
+        u32 stickHold[4];  // 0x4acc
+    };
+    union {
+        struct {
+            u32 stickTrigger;
+            u8 pad_4ae0[0x4b0c - 0x4ae0];
+        };
+        struct {
+            u32 stickTriggers[4];    // 0x4adc
+            u32 stickRepeat[4];      // 0x4aec
+            u32 stickRepeatWait[4];  // 0x4afc
+        };
+    };
     // The sticks and triggers of each controller.
     s8 stickX[4];          // 0x4b0c
     s8 stickY[4];          // 0x4b10
@@ -606,7 +618,7 @@ struct PouchData : PouchEventName, PouchStatus {
     // them; what the words hold is not known.
     util::HandleBase encountHandle;  // 0x4b30
     s32 encountType;
-    u8 pad_4b54[0x4b58 - 0x4b54];
+    s32 encountAttackMode;  // 0x4b54
     s32 encountNo;  // 0x4b58
     u8 pad_4b5c[0x4b60 - 0x4b5c];
     s32 encountKind;  // 0x4b60

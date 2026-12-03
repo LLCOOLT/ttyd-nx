@@ -75,7 +75,7 @@ struct ItemData {
     // bounces (btl::item::state::Bound).
     const char* btlEffect;  // 0x78
     const char* boundSE;    // 0x80
-    u8 pad_88[0x90 - 0x88];
+    const char* initFunc;   // 0x88: the init function run in Item::setup
     const char* getEvent;   // 0x90: the get event a new item takes (Item::setup)
     u8 pad_98[0xa0 - 0x98];
 };
@@ -94,8 +94,8 @@ std::string GetCollectedFlag(const as::string& id);
 // and of the item called `id` (0x7100559230).
 s32 GetCollectState(const ItemData* data);
 s32 GetType(const char* id);
-// The save flag of a map's placed item: "GSWF_" plus the map's name in capitals, "_" and the
-// item's name (0x71005586f0).
+// The save flag of a map's placed item: "GSWF_" plus the map's name in capitals, "_$$ITEM_"
+// and the item's name (0x71005586f0).
 std::string MakeDisposGetFlag(const std::string& map, const std::string& name);
 
 // An item lot: an entry of the table the field data module exports as "wld::fld::data::s_data"

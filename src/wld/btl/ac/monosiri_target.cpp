@@ -113,9 +113,9 @@ s32 MonosiriTargetMain() {
         return 1;
     }
     case 1004:
-        // TODO: also clears the eight bytes at 0x30 (ACWork::pad_30).
         ac->m_MainFunc = nullptr;
         ac->m_ResultFunc = nullptr;
+        ac->m_DispFunc = nullptr;
         ac->m_StopFunc = nullptr;
         return 0;
     default:

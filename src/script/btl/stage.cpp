@@ -674,10 +674,14 @@ static inline gfx::ModelAnim* GetMobjAnime(mobj::Mobj* object, s32 index) {
 }
 
 // Plays `name` on the map object of stage object `index` if its model has it.
-static inline void ChangeMobjAnime(s32 index, const as::string& name, f32 blend, s32 ch, bool force) {
-    mobj::Mobj* object = GetMobj(index);
-    if (object != nullptr && object->m_ModelLoads.hasAnime(name.c_str(), object->m_ModelLoads.m_ModelStyle, true)) {
-        GetMobj(index)->changeAnime(name.c_str(), blend, ch, force, false);
+__attribute__((always_inline)) static inline void ChangeMobjAnime(s32 index, const as::string& name, f32 blend, s32 ch, bool force) {
+    StageObject& object = g_BattleWork->m_StageWork->m_Objects[index];
+    mobj::Mobj* mobj = object.m_Mobj.get();
+    if (mobj != nullptr) {
+        const char* str = name.c_str();
+        if (mobj->m_ModelLoads.hasAnime(str, mobj->m_ModelLoads.m_ModelStyle, true)) {
+            object.m_Mobj.get()->changeAnime(name.c_str(), blend, ch, force, false);
+        }
     }
     as::Context::current()->done();
 }
@@ -887,7 +891,7 @@ static void WaitObjectLoopedLightAnime(s32 index) {
 static void WaitReadyObject(s32 index) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr && !object->m_StateReady) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();
@@ -1121,55 +1125,54 @@ static void _bgset_audience_bgset_access() {
 // 0x710074e5d0
 static void _mobj_destroy(s32 belong) {
     using namespace wld::btl::stage;
-    StageWork* stage = g_BattleWork->m_StageWork;
     switch (belong) {
     case BTLBGSETBELONG_A1:
     case BTLBGSETBELONG_A1PE:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A1P;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A1E;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A1;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1P;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1E;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1;
         break;
     case BTLBGSETBELONG_A1P:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A1P;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1P;
         break;
     case BTLBGSETBELONG_A1E:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A1E;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A1E;
         break;
     case BTLBGSETBELONG_A2:
     case BTLBGSETBELONG_A2PE:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2P;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2E;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2;
-        break;
-    case BTLBGSETBELONG_A2P:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2P;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2P;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2E;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2;
         break;
     case BTLBGSETBELONG_A2E:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2E;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2E;
         break;
     case BTLBGSETBELONG_A2R:
     case BTLBGSETBELONG_A2RPE:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2RP;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2RE;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2R;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RP;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RE;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2R;
         break;
     case BTLBGSETBELONG_A2RP:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2RP;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RP;
         break;
     case BTLBGSETBELONG_A2RE:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_A2RE;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2RE;
         break;
     case BTLBGSETBELONG_B:
     case BTLBGSETBELONG_BPE:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_BP;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_BE;
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_B;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BP;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BE;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_B;
         break;
     case BTLBGSETBELONG_BP:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_BP;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BP;
         break;
     case BTLBGSETBELONG_BE:
-        stage->m_Flags |= STAGE_FLAG_DESTROYED_BE;
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_BE;
+        break;
+    case BTLBGSETBELONG_A2P:
+        g_BattleWork->m_StageWork->m_Flags |= STAGE_FLAG_DESTROYED_A2P;
         break;
     }
     as::Context::current()->done();
@@ -1231,7 +1234,7 @@ static void _fall_frame_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!AreUnitEventsDone() || CheckEventRunning(stage->m_FogEvent) ||
         CheckEventRunning(stage->m_NozzleTurnEvent[2])) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     as::Context::current()->end(as::NATIVE_SUSPEND);
@@ -1333,26 +1336,36 @@ static s32 _object_fall_lots_type() {
     const StageFallData* fall = g_BattleWork->m_StageWork->m_FallData;
     const BattleSetData* set = g_BattleWork->m_FieldBattleInfo->m_SetData;
     s32 kind = wld::btl::stage::BTLFALLOBJECT_KIND_WATER;
-    for (s32 tries = 1000; tries != 0; tries--) {
+    s32 tries = 1000;
+    while (true) {
         s32 sum = 0;
         for (s32 i = 0; i < 9; i++) {
             sum += fall->m_KindRates[i];
         }
-        s32 r = StageRand(sum);
+        u32 r = StageRand(sum);
         s32 i = 0;
-        while (i < 8 && (r -= fall->m_KindRates[i]) >= 0) {
-            i++;
+        for (; i < 8; i++) {
+            r -= fall->m_KindRates[i];
+            if ((s32)r < 0) {
+                break;
+            }
         }
         if (i == wld::btl::stage::BTLFALLOBJECT_KIND_WATER) {
             break;
         }
         if (i == wld::btl::stage::BTLFALLOBJECT_KIND_STATUE) {
             if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
+                if (--tries == 0) {
+                    break;
+                }
                 continue;
             }
         }
         if (i == wld::btl::stage::BTLFALLOBJECT_KIND_STATUE || i == wld::btl::stage::BTLFALLOBJECT_KIND_METEORITE) {
             if (set->m_Flags & BATTLESET_FLAG_OBJECT_FALL_NO_BIG) {
+                if (--tries == 0) {
+                    break;
+                }
                 continue;
             }
         }

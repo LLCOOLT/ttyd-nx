@@ -13,6 +13,7 @@
 #include "snd/snd.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/stage.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/boss/boss.h"
@@ -41,12 +42,12 @@ static inline StageObject* FindStageObject(const char* name) {
 // The ceiling's height on its move from the work's start to its end; true once the move is over,
 // with the ceiling at the end.
 static inline bool MoveCeil(StageObject* body) {
-    ZakoGunWork* work = zakogun_work;
-    body->m_Position.set_y(IntplValue(work->start.get_y(), work->end.get_y(), 4,
-                                      (s32)(work->steps - work->timer2), (s32)work->steps, false));
-    work->timer2 -= pouch::g_PouchData->fieldTimeStep;
-    if (work->timer2 < 0.0f) {
-        body->m_Position.set_y(work->end.get_y());
+    body->m_Position.set_y(IntplValue(zakogun_work->start.get_y(), zakogun_work->end.get_y(), 4,
+                                      (s32)(zakogun_work->steps - zakogun_work->timer2), (s32)zakogun_work->steps,
+                                      false));
+    zakogun_work->timer2 -= pouch::g_PouchData->fieldTimeStep;
+    if (zakogun_work->timer2 < 0.0f) {
+        body->m_Position.set_y(zakogun_work->end.get_y());
         return true;
     }
     return false;
@@ -66,12 +67,16 @@ s32 DownCeil(bool isFirstCall) {
         work->steps = 120.0f;
         stage->m_Flags &= ~STAGE_FLAG_IRON_FRAME_OFF;
         BTLUNIT* unit = FindZakoGroup();
-        f32 scale = btl::ui::g_DispScale;
+        f32 x = unit->m_Position.get_x();
+        f32 y = unit->m_Position.get_y();
+        f32 z = unit->m_Position.get_z();
         const char* name = "SE_BTL_GDNN_Ceiling_Appear";
+        f32 scale = btl::ui::g_DispScale;
+        x = scale * x;
+        y = scale * y;
+        z = scale * z;
         std::string signal = GetSoundSignalName(unit, name);
-        snd::se::PlayPos(name, signal.c_str(), unit->m_Position.get_x() * scale,
-                         unit->m_Position.get_y() * scale, unit->m_Position.get_z() * scale, snd::Fade(0.0f),
-                         0.0f, 1.0f);
+        snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
     }
     if (MoveCeil(body)) {
         return 2;
@@ -285,8 +290,7 @@ void ZakogunExtMain2() {
                 zako.state = 48;
                 SetPose(zako, 0x24, 1, 1);
                 zako.rot.set_y(0.0f);
-                zako.vel.set_x(-5.0f);
-                zako.vel.set_y(3.0f);
+                zako.vel = math::Vec3(-5.0f, 3.0f, 0.0f);
             }
             break;
         case 48:
@@ -412,16 +416,16 @@ void ZakogunExtMain2() {
                 zako.timer = 48.0f;
             }
             break;
-        case 88:
-            // TODO: check the spin's step against the disassembly (it compares the timer with the
-            // step first).
-            zako.rot.set_y(zako.rot.get_y() - 15.0f * std::fmin(zako.timer, step));
+        case 88: {
+            f32 spin = zako.timer > step ? step : zako.timer;
+            zako.rot.set_y(zako.rot.get_y() + spin * -15.0f);
             zako.timer -= step;
             if (zako.timer <= 0.0f) {
                 zako.rot.set_y(0.0f);
                 zako.state = 89;
             }
             break;
+        }
         case 89:
             zako.rot.set_x(zako.rot.get_x() + step * 3.0f);
             if (zako.rot.get_x() >= 90.0f) {
@@ -435,13 +439,25 @@ void ZakogunExtMain2() {
             break;
         }
 
-        pose->mtx = math::Mtx44::Identity();
+        pose->mtx = math::Mtx43::Identity();
         math::Mtx43 rot;
         rot.SetRotateAxis('x', zako.rot.get_x());
         pose->mtx = pose->mtx * rot;
         rot.SetRotateAxis('y', zako.rot.get_y());
         pose->mtx = pose->mtx * rot;
-        math::Vec3 offset = unit->m_DispOffset;
+        f32 ox;
+        f32 oy;
+        f32 oz;
+        if (ox != static_cast<f32>(Same)) {
+            ox = unit->m_DispOffset.get_x();
+        }
+        if (oy != static_cast<f32>(Same)) {
+            oy = unit->m_DispOffset.get_y();
+        }
+        if (oz != static_cast<f32>(Same)) {
+            oz = unit->m_DispOffset.get_z();
+        }
+        math::Vec3 offset(ox, oy, oz);
         // Members standing high sway with their distance from the middle.
         f32 sway = 0.0f;
         if (zako.state < 80 && zako.pos.get_y() > 50.0f) {

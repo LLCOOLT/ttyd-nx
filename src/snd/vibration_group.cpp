@@ -251,18 +251,71 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
                    data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
                    const PlayParam& param, const Handle& listener, f32 x, f32 y, f32 z)
-    : Voice(owner, name, param, listener) {
-    m_VibInfo = info;
-    // TODO: (900 bytes) as the constructor above, with its own actor placed at (x, y, z) (the
-    // actor's primary-vtable slot 8) and m_Positional set.
-    (void)slot;
-    (void)vibration;
-    (void)data;
-    (void)subName;
-    (void)x;
-    (void)y;
-    (void)z;
-    m_Positional = true;
+    : Voice(owner, name, param, listener),
+      m_SlotSubNode(),
+      m_Buffer(nullptr),
+      m_VibInfo(info),
+      m_File(),
+      m_FileData(nullptr),
+      m_FileSize(0),
+      m_Player(nullptr),
+      m_StartDelay(0),
+      m_StopDelay(0) {
+    data::VibrationBuffer* buf = m_Owner->m_VibrationBuffers.Create();
+    m_Buffer = buf;
+    if (vibration->name != nullptr) {
+        strcpy(buf->m_Name, vibration->name);
+    } else {
+        buf->m_Name[0] = '\0';
+    }
+    buf->m_Value = vibration->value;
+    if (vibration->fileName != nullptr) {
+        strcpy(buf->m_FileName, vibration->fileName);
+    } else {
+        buf->m_FileName[0] = '\0';
+    }
+    if (data != nullptr) {
+        m_Data->SetLabels(data);
+    }
+    if (subName != nullptr) {
+        m_Data->Merge(reinterpret_cast<const data::VoiceBuffer*>(subName));
+    }
+    {
+        Handle slotHandle;
+        if (slot != nullptr) {
+            slotHandle.Set(slot);
+        }
+        m_Slot = slotHandle;
+    }
+    SetName(name);
+    m_DataName = buf->m_Name;
+    m_SubLabel = buf->m_Name;
+    f32 distance = 0.0f;
+    if (!m_Invalid) {
+        f32 ratio = g_Proxy->GetOutputMode() == 1 ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];
+        if (ratio == 1.0f) {
+            distance = 999999.0f;
+        } else {
+            data::SurroundData surround = m_Owner->GetDummySurround();
+            f32 dec = 1.0f - ratio;
+            f32 level = 1.0f;
+            f32 maxDist = surround.maxVolumeDistance;
+            f32 unitDist = surround.unitDistance;
+            do {
+                level -= dec;
+                distance = unitDist + distance;
+            } while (!(level < 0.01f));
+            distance = maxDist + distance;
+        }
+    }
+    m_Length = distance;
+    m_Player = reinterpret_cast<VibrationPlayer*>(g_Proxy->CreateVibration(m_Owner, param.m_Flags));
+    SetPos(x, y, z);
+    m_Actor = m_Owner->GetActorHandle(nullptr, 0, -1);
+    if (Actor* actor = m_Actor.Get<Actor>()) {
+        actor->SetPos(x, y, z);
+        m_OwnsActor = true;
+    }
     Setup(param.m_Volume, param.m_Delay, param.m_Fade);
 }
 

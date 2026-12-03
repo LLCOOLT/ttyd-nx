@@ -53,7 +53,7 @@ void UpdateRanking();
 s32 GetPlayerRank();
 // How far the story of the arena is: 4 after the reentry of chapter 5, 3 after the return from
 // Glitzville's end, 2 from the event STG3_32 on, 1 from STG3_04 on, else 0.
-u8 GetArenaPhase();
+u32 GetArenaPhase();
 // The fighter `index` of the member selection list (`exhibition`: the exhibition list) and its
 // name, its name in the window, and its index in the fighter table (-1: none).
 const char* GetListFighterName(s32 index, bool exhibition);
@@ -181,7 +181,7 @@ static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
     if (!fighter.inactive) {
         return !fighter.excluded;
     }
-    u8 phase = tou_main::GetArenaPhase();
+    u32 phase = tou_main::GetArenaPhase();
     return phase > 3 || phase == 1;
 }
 
@@ -245,7 +245,7 @@ s32 tou_main::GetListFighterNo(s32 index) {
 }
 
 // 0x7100a37b70
-u8 tou_main::GetArenaPhase() {
+u32 tou_main::GetArenaPhase() {
     if (pouch::g_Switch->getGswf("GSWF_TOU_05_RE_REENTRY")) {
         return 4;
     }
@@ -257,7 +257,8 @@ u8 tou_main::GetArenaPhase() {
     if (static_cast<u32>(event->CompareNo(as::string("STG3_32").c_str())) < 2) {
         return 2;
     }
-    return static_cast<u32>(event->CompareNo(as::string("STG3_04").c_str())) < 2;
+    s32 cmp = event->CompareNo(as::string("STG3_04").c_str());
+    return static_cast<u32>(cmp) < 2;
 }
 
 // Fills the ranking from the save: each fighter's last result and points, and who takes part
@@ -300,7 +301,7 @@ static void rankingInit() {
     }
     pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", true);
 
-    u8 phase = tou_main::GetArenaPhase();
+    u32 phase = tou_main::GetArenaPhase();
     tou_main::Fighter* fighters = tou_main::g_Ranking.fighters;
     // The Koopinator, Shellshock and the exhibition fighter join later.
     fighters[21].excluded = true;

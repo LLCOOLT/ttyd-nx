@@ -3,6 +3,7 @@
 #include "gfx/anim/anim_set.h"
 #include "math/interp.h"
 #include "wld/base/model.h"
+#include "wld/cam/manager.h"
 #include "wld/chr/pera_calculator.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/data.h"
@@ -95,7 +96,7 @@ void EndSlitMode::exit(Party* party) {
     }
     // Facing the camera's side it faced as the state started, at once.
     bool left = m_FacingLeft;
-    f32 camera = party->m_ModelLoads.m_Model->getCameraAngle();
+    f32 camera = party->m_ModelLoads.m_Model->getCamAngle();
     party->m_Dir = (left ? 270.0f : 90.0f) + camera;
     chr::PeraCalculator* pera = party->m_Direction.m_Pera.get();
     if (pera != nullptr) {

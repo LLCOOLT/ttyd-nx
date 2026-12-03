@@ -57,7 +57,7 @@ void ReflectionMapComponent::calc() {
     }
 }
 
-// The value after "key=" in `entry`, split as the material's "ReflectionMap" values are.
+// The value after "key=" in `entry`, split as the bone's "ReflectionMap" user data values are.
 static inline void SplitValue(const std::string& entry, std::string& key, std::string& value) {
     std::string* part = &key;
     for (char c : entry) {

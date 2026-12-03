@@ -93,14 +93,13 @@ static const char* const s_ItemsRing[] = {"ITEM_KEY_WEDDING_RING", ""};
 static const char* const s_ItemsMagazine[] = {"ITEM_KEY_PROWRES_MAGAZINE", ""};
 static const char* const s_ItemsOtodoke[] = {"ITEM_KEY_IRAI_OTODOKEMONO", ""};
 static const char* const s_ItemsPresent[] = {"ITEM_KEY_PRESENT", ""};
-// FIXME: entry 0 points at the empty string itself in main, not at a list.
-static const char* const* const s_IraiItems[gor_Irai::IRAI_MAX + 1] = {
-    s_ItemsNone,     s_ItemsHouseKey, s_ItemsButsu,     s_ItemsNone,     s_ItemsNone,   s_ItemsNone,
-    s_ItemsNone,     s_ItemsNone,     s_ItemsNone,      s_ItemsNone,     s_ItemsNone,   s_ItemsNone,
-    s_ItemsNone,     s_ItemsPants,    s_ItemsNone,      s_ItemsNone,     s_ItemsPikkyoro, s_ItemsKairanban,
-    s_ItemsNone,     s_ItemsRing,     s_ItemsNone,      s_ItemsNone,     s_ItemsNone,   s_ItemsMagazine,
-    s_ItemsNone,     s_ItemsOtodoke,  s_ItemsNone,      s_ItemsNone,     s_ItemsNone,   s_ItemsPresent,
-    s_ItemsNone,
+static const char* const* const s_IraiItems[gor_Irai::IRAI_MAX] = {
+    s_ItemsHouseKey, s_ItemsButsu,     s_ItemsNone,     s_ItemsNone,     s_ItemsNone,
+    s_ItemsNone,     s_ItemsNone,     s_ItemsNone,     s_ItemsNone,     s_ItemsNone,
+    s_ItemsNone,     s_ItemsNone,     s_ItemsPants,    s_ItemsNone,     s_ItemsNone,
+    s_ItemsPikkyoro, s_ItemsKairanban, s_ItemsNone,     s_ItemsRing,     s_ItemsNone,
+    s_ItemsNone,     s_ItemsNone,     s_ItemsMagazine, s_ItemsNone,     s_ItemsOtodoke,
+    s_ItemsNone,     s_ItemsNone,     s_ItemsNone,     s_ItemsPresent,  s_ItemsNone,
 };
 
 // The hint flags of request 29 by the present Mario has to buy (0x7100f014c0).
@@ -111,9 +110,22 @@ static const char* const s_PresentHintFlags[4] = {
     "GSWF_IRI_29_BUY_HINT_SHISSHI",
 };
 
+static inline const char* GetIraiStr(const wld::btl::unit::UnitWork& w) {
+    if (w.m_Type == wld::btl::unit::UNITWORK_STRING) {
+        return w.m_Value.str;
+    }
+    if (w.m_Type == wld::btl::unit::UNITWORK_POINTER) {
+        return reinterpret_cast<const char*>(w.m_Value.pointer);
+    }
+    if (w.m_Type == wld::btl::unit::UNITWORK_INT) {
+        return reinterpret_cast<const char*>(w.m_Value.i);
+    }
+    return nullptr;
+}
+
 // 0x7100a4ccf0
 const char* gor_Irai::GetIraiClient(s32 no) {
-    return reinterpret_cast<const char*>(s_IraiClients[no - 1].getPointer());
+    return GetIraiStr(s_IraiClients[no - 1]);
 }
 
 // The hint message of each request (GSW_IRI_NUM) at each hint level from 1.
@@ -168,17 +180,20 @@ static void irai_start_func() {
 // 0x7100a4ce80
 static void irai_cancel_func(s32 num) {
     gor_Irai::StartIrai();
-    for (const char* const* item = s_IraiItems[num]; **item != '\0'; item++) {
-        while (pouch::g_PouchData->checkItem(*item) > 0) {
-            pouch::g_PouchData->removeItem(*item);
+    const char* const* items = s_IraiItems[num - 1];
+    const char* item = *items;
+    while (*item != '\0') {
+        while (pouch::g_PouchData->checkItem(item) > 0) {
+            pouch::g_PouchData->removeItem(item);
         }
+        item = *++items;
     }
     as::Context::current()->done();
 }
 
 // Copies the text of message `label` (a string value, or none) into `out` (`size` bytes) as UTF-8.
 static void CopyIraiText(char* out, s32 size, const wld::btl::unit::UnitWork& label) {
-    const char* name = reinterpret_cast<const char*>(label.getPointer());
+    const char* name = GetIraiStr(label);
     if (name != nullptr) {
         u16 text[0x400];
         msg::g_Manager->copyLabelText(text, 0x800, name, false, false, false);
@@ -269,7 +284,7 @@ static void irai_check_func() {
     if (gor_Irai::g_Wrk00 == -1) {
         gor_Irai::g_Wrk12 = nullptr;
     } else {
-        gor_Irai::g_Wrk12 = reinterpret_cast<const char*>(s_IraiTitles[gor_Irai::g_Wrk00 - 1].getPointer());
+        gor_Irai::g_Wrk12 = GetIraiStr(s_IraiTitles[gor_Irai::g_Wrk00 - 1]);
     }
     gor_Irai::g_Wrk11 = gor_Irai::g_Wrk00;
     as::Context::current()->done();
@@ -354,33 +369,34 @@ static s32 get_irai_wrk11() {
 // set (2 to 5), or puts it back to 1.
 // 0x7100a4e590
 void gor_Irai::PrepareHintLevel() {
-    pouch::Switch* sw = pouch::g_Switch;
-    if (sw->getGsw("GSW_IRI_NUM") != 29) {
+    if (pouch::g_Switch->getGsw("GSW_IRI_NUM") != 29) {
         return;
     }
-    u32 present;
-    if (sw->getGswf("GSWF_IRI_29_NARIKINMAMA")) {
+    s32 present;
+    if (pouch::g_Switch->getGswf("GSWF_IRI_29_NARIKINMAMA")) {
         present = -3;
     } else if (pouch::g_PouchData->checkItem("ITEM_KEY_PRESENT") != 0) {
         present = 4;
-    } else if (!sw->getGswf("GSWF_IRI_29_KONARIKIN")) {
+    } else if (!pouch::g_Switch->getGswf("GSWF_IRI_29_KONARIKIN")) {
         present = -1;
     } else {
-        s32 kind = sw->getGsw("GSW_IRI_29_PRESENT");
+        s32 kind = pouch::g_Switch->getGsw("GSW_IRI_29_PRESENT");
         if (kind == 1) {
             present = 2;
         } else if (kind == 0) {
-            present = !sw->getGswf("GSWF_IRI_COMP_18");
+            present = !pouch::g_Switch->getGswf("GSWF_IRI_COMP_18");
         } else {
             present = 3;
         }
     }
-    if (sw->getGsw("GSW_IRI_HINT_LEVEL") != 0 && present < 4) {
-        s32 level = present + 2;
-        if (!sw->getGswf(s_PresentHintFlags[static_cast<s32>(present)])) {
-            level = 1;
+    if (pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL") != 0 && static_cast<u32>(present) < 4) {
+        const char* flag = s_PresentHintFlags[present];
+        present += 2;
+        if (pouch::g_Switch->getGswf(flag)) {
+            pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", present);
+        } else {
+            pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", 1);
         }
-        sw->setGsw("GSW_IRI_HINT_LEVEL", level);
     }
 }
 
@@ -388,9 +404,8 @@ void gor_Irai::PrepareHintLevel() {
 // once it is done (no hint), 0 for none.
 // 0x7100a4e6c0
 s32 gor_Irai::GetProgressHintLevel() {
-    pouch::Switch* sw = pouch::g_Switch;
     const char* flag;
-    switch (sw->getGsw("GSW_IRI_NUM")) {
+    switch (pouch::g_Switch->getGsw("GSW_IRI_NUM")) {
     case 1:
         if (pouch::g_PouchData->checkItem("ITEM_KEY_IRAI_HOUSE_KEY") != 0) {
             return -1;
@@ -398,7 +413,7 @@ s32 gor_Irai::GetProgressHintLevel() {
         flag = "GSWF_IRI_FLAG_01_00";
         break;
     case 2:
-        return sw->getGswf("GSWF_IRI_FLAG_02_01") ? -1 : 1;
+        return pouch::g_Switch->getGswf("GSWF_IRI_FLAG_02_01") ? -1 : 1;
     case 3:
     case 5:
     case 6:
@@ -413,10 +428,10 @@ s32 gor_Irai::GetProgressHintLevel() {
     case 28:
         return 1;
     case 4:
-        if (sw->getGswf("GSWF_IRI_FLAG_04_02")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_FLAG_04_02")) {
             return 4;
         }
-        if (sw->getGswf("GSWF_IRI_FLAG_04_01")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_FLAG_04_01")) {
             return 3;
         }
         flag = "GSWF_IRI_FLAG_04_00";
@@ -425,33 +440,33 @@ s32 gor_Irai::GetProgressHintLevel() {
         flag = "GSWF_IRI_09_TALK";
         break;
     case 13:
-        if (!sw->getGswf("GSWF_IRI_13_RENRAKU")) {
+        if (!pouch::g_Switch->getGswf("GSWF_IRI_13_RENRAKU")) {
             return 1;
         }
         return pouch::g_PouchData->checkItem("ITEM_KEY_SENSYU_PANTS") != 0 ? 2 : -1;
     case 14:
-        if (sw->getGswf("GSWF_IRI_14_MADOWASE")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_14_MADOWASE")) {
             return 3;
         }
         flag = "GSWF_IRI_14_TALK_KINOBESU";
         break;
     case 15:
-        if (sw->getGswf("GSWF_IRI_15_HOTDOG2")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_15_HOTDOG2")) {
             return 3;
         }
         flag = "GSWF_IRI_15_TALK";
         break;
     case 16:
-        if (sw->getGswf("GSWF_IRI_16_BADGE")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_16_BADGE")) {
             return -1;
         }
         flag = "GSWF_IRI_16_TALK";
         break;
     case 17:
-        if (sw->getGswf("GSWF_IRI_17_NOK")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_17_NOK")) {
             return 4;
         }
-        if (sw->getGswf("GSWF_IRI_17_MRI")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_17_MRI")) {
             return 3;
         }
         flag = "GSWF_IRI_17_USU";
@@ -463,13 +478,13 @@ s32 gor_Irai::GetProgressHintLevel() {
         flag = "GSWF_IRI_18_TALK";
         break;
     case 19:
-        if (sw->getGswf("GSWF_IRI_19_RING")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_19_RING")) {
             return -1;
         }
         flag = "GSWF_IRI_19_TALK";
         break;
     case 20:
-        return sw->getGswf("GSWF_IRI_20_MASTER") ? -1 : 1;
+        return pouch::g_Switch->getGswf("GSWF_IRI_20_MASTER") ? -1 : 1;
     case 21:
         flag = "GSWF_IRI_21_TALK";
         break;
@@ -477,19 +492,19 @@ s32 gor_Irai::GetProgressHintLevel() {
         flag = "GSWF_IRI_24_TALK";
         break;
     case 25:
-        if (sw->getGswf("GSWF_IRI_25_WHITE_OTODOKE")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_25_WHITE_OTODOKE")) {
             return -1;
         }
-        if (sw->getGswf("GSWF_IRI_25_NARIKINPAPA")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_25_NARIKINPAPA")) {
             return 6;
         }
-        if (sw->getGswf("GSWF_IRI_25_TOU_MASTER")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_25_TOU_MASTER")) {
             return 5;
         }
-        if (sw->getGswf("GSWF_IRI_25_DEALE")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_25_DEALE")) {
             return 4;
         }
-        if (sw->getGswf("GSWF_IRI_25_BOMHEI")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_25_BOMHEI")) {
             return 3;
         }
         flag = "GSWF_IRI_25_OTODOKEMONO";
@@ -498,28 +513,28 @@ s32 gor_Irai::GetProgressHintLevel() {
         flag = "GSWF_IRI_27_TALK";
         break;
     case 29:
-        if (sw->getGswf("GSWF_IRI_29_NARIKINMAMA")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_29_NARIKINMAMA")) {
             return -1;
         }
         if (pouch::g_PouchData->checkItem("ITEM_KEY_PRESENT") != 0) {
             return 6;
         }
-        if (!sw->getGswf("GSWF_IRI_29_KONARIKIN")) {
+        if (!pouch::g_Switch->getGswf("GSWF_IRI_29_KONARIKIN")) {
             return 1;
         }
-        switch (sw->getGsw("GSW_IRI_29_PRESENT")) {
+        switch (pouch::g_Switch->getGsw("GSW_IRI_29_PRESENT")) {
         case 1:
             return 4;
         case 0:
-            return sw->getGswf("GSWF_IRI_COMP_18") ? 2 : 3;
+            return pouch::g_Switch->getGswf("GSWF_IRI_COMP_18") ? 2 : 3;
         default:
             return 5;
         }
     case 30:
-        if (sw->getGswf("GSWF_IRI_30_BOMB_RAKUGAKI")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_30_BOMB_RAKUGAKI")) {
             return -1;
         }
-        if (sw->getGswf("GSWF_IRI_30_RAKUGAKI_TOUCH")) {
+        if (pouch::g_Switch->getGswf("GSWF_IRI_30_RAKUGAKI_TOUCH")) {
             return 2;
         }
         flag = "GSWF_IRI_30_TALK";
@@ -527,92 +542,94 @@ s32 gor_Irai::GetProgressHintLevel() {
     default:
         return 0;
     }
-    return sw->getGswf(flag) ? 2 : 1;
+    return pouch::g_Switch->getGswf(flag) ? 2 : 1;
 }
 
 // Clears every request's flags and values, for a new request.
 // 0x7100a4ea90
 void gor_Irai::StartIrai() {
-    pouch::Switch* sw = pouch::g_Switch;
-    sw->setGswf("GSWF_IRI_ITEM_01_HOUSE_KEY", false);
-    sw->setGswf("GSWF_IRI_FLAG_01_00", false);
-    sw->setGswf("GSWF_IRI_FLAG_02_00", false);
-    sw->setGswf("GSWF_IRI_FLAG_02_01", false);
-    sw->setGswf("GSWF_IRI_FLAG_04_00", false);
-    sw->setGswf("GSWF_IRI_FLAG_04_01", false);
-    sw->setGswf("GSWF_IRI_FLAG_04_02", false);
-    sw->setGswf("GSWF_IRI_FLAG_04_03", false);
-    sw->setGswf("GSWF_IRI_FLAG_05_00", false);
-    sw->setGswf("GSWF_IRI_FLAG_06_00", false);
-    sw->setGswf("GSWF_IRI_09_TALK", false);
-    sw->setGsw("GSW_IRI_09_FLOWER", 0);
-    sw->setGswf("GSWF_IRI_12_TALK_KINO", false);
-    sw->setGswf("GSWF_IRI_12_TALK_MAKKINO", false);
-    sw->setGswf("GSWF_IRI_12_MAKKINO_RETURN", false);
-    sw->setGswf("GSWF_IRI_13_TALK_KINOSIKOWA", false);
-    sw->setGswf("GSWF_IRI_13_RENRAKU", false);
-    sw->setGswf("GSWF_IRI_13_TALK_KURIDO", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_00", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_01", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_02", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_03", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_04", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_05", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_06", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_07", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_08", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_09", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_10", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_11", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_12", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_13", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_14", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_15", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_16", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_17", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_18", false);
-    sw->setGswf("GSWF_IRI_13_PANTS_19", false);
-    sw->setGswf("GSWF_IRI_14_TALK_KINOBESU", false);
-    sw->setGswf("GSWF_IRI_14_MADOWASE", false);
-    sw->setGswf("GSWF_IRI_15_TALK", false);
-    sw->setGswf("GSWF_IRI_15_HOTDOG1", false);
-    sw->setGswf("GSWF_IRI_15_HOTDOG2", false);
-    sw->setGswf("GSWF_IRI_16_TALK", false);
-    sw->setGswf("GSWF_IRI_16_CLOUD", false);
-    sw->setGswf("GSWF_IRI_16_BADGE", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_ITEM_01_HOUSE_KEY", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_01_00", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_02_00", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_02_01", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_04_00", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_04_01", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_04_02", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_04_03", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_05_00", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_FLAG_06_00", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_09_TALK", false);
+    pouch::g_Switch->setGsw("GSW_IRI_09_FLOWER", 0);
+    pouch::g_Switch->setGswf("GSWF_IRI_12_TALK_KINO", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_12_TALK_MAKKINO", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_12_MAKKINO_RETURN", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_TALK_KINOSIKOWA", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_RENRAKU", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_TALK_KURIDO", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_00", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_01", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_02", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_03", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_04", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_05", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_06", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_07", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_08", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_09", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_10", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_11", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_12", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_13", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_14", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_15", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_16", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_17", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_18", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_13_PANTS_19", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_14_TALK_KINOBESU", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_14_MADOWASE", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_15_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_15_HOTDOG1", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_15_HOTDOG2", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_16_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_16_CLOUD", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_16_BADGE", false);
     // The pikkyoro's collected flag, so that it can be found again.
-    sw->setGswf(wld::fld::item::GetCollectedFlag("ITEM_KEY_PIKKYORO_B2").c_str(), false);
-    sw->setGswf("GSWF_IRI_17_USU", false);
-    sw->setGswf("GSWF_IRI_17_MRI", false);
-    sw->setGswf("GSWF_IRI_17_NOK", false);
-    sw->setGswf("GSWF_IRI_18_TALK", false);
-    sw->setGswf("GSWF_IRI_19_TALK", false);
-    sw->setGswf("GSWF_IRI_19_RING", false);
-    sw->setGswf("GSWF_IRI_20_TALK", false);
-    sw->setGswf("GSWF_IRI_20_MASTER", false);
-    sw->setGswf("GSWF_IRI_21_TALK", false);
-    sw->setGswf("GSWF_IRI_22_TALK", false);
-    sw->setGsw("GSW_IRI_22_SYOKUZAI", 0);
-    sw->setGswf("GSWF_IRI_24_TALK", false);
-    sw->setGswf("GSWF_IRI_25_OTODOKEMONO", false);
-    sw->setGswf("GSWF_IRI_25_BOMHEI", false);
-    sw->setGswf("GSWF_IRI_25_DEALE", false);
-    sw->setGswf("GSWF_IRI_25_TOU_MASTER", false);
-    sw->setGswf("GSWF_IRI_25_NARIKINPAPA", false);
-    sw->setGswf("GSWF_IRI_25_WHITE_OKOSU", false);
-    sw->setGswf("GSWF_IRI_25_WHITE_OTODOKE", false);
-    sw->setGswf("GSWF_IRI_27_TALK", false);
-    sw->setGswf("GSWF_IRI_28_TALK", false);
-    sw->setGsw("GSW_IRI_28_DEAD", 0);
-    sw->setGswf("GSWF_IRI_29_KONARIKIN", false);
-    sw->setGswf("GSWF_IRI_29_NARIKINMAMA", false);
-    sw->setGswf("GSWF_IRI_29_BUY_HINT_MAKE_CAKE", false);
-    sw->setGswf("GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE", false);
-    sw->setGswf("GSWF_IRI_29_BUY_HINT_MANGO", false);
-    sw->setGswf("GSWF_IRI_29_BUY_HINT_SHISSHI", false);
-    sw->setGsw("GSW_IRI_29_PRESENT", 0);
-    sw->setGswf("GSWF_IRI_30_TALK", false);
-    sw->setGsw("GSW_IRI_HINT_LEVEL", 0);
+    // FAKE: lambda defers loading `pouch::g_Switch` until after `GetCollectedFlag` returns,
+    // matching `main` where ThinLTO did not hoist the load across the call.
+    ([](const char* f) { pouch::g_Switch->setGswf(f, false); })(
+        wld::fld::item::GetCollectedFlag("ITEM_KEY_PIKKYORO_B2").c_str());
+    pouch::g_Switch->setGswf("GSWF_IRI_17_USU", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_17_MRI", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_17_NOK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_18_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_19_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_19_RING", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_20_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_20_MASTER", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_21_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_22_TALK", false);
+    pouch::g_Switch->setGsw("GSW_IRI_22_SYOKUZAI", 0);
+    pouch::g_Switch->setGswf("GSWF_IRI_24_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_25_OTODOKEMONO", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_25_BOMHEI", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_25_DEALE", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_25_TOU_MASTER", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_25_NARIKINPAPA", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_25_WHITE_OKOSU", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_25_WHITE_OTODOKE", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_27_TALK", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_28_TALK", false);
+    pouch::g_Switch->setGsw("GSW_IRI_28_DEAD", 0);
+    pouch::g_Switch->setGswf("GSWF_IRI_29_KONARIKIN", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_29_NARIKINMAMA", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_MAKE_CAKE", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_MANGO", false);
+    pouch::g_Switch->setGswf("GSWF_IRI_29_BUY_HINT_SHISSHI", false);
+    pouch::g_Switch->setGsw("GSW_IRI_29_PRESENT", 0);
+    pouch::g_Switch->setGswf("GSWF_IRI_30_TALK", false);
+    pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", 0);
 }
 
 

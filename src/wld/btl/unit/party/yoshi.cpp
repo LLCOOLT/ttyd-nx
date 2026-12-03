@@ -44,9 +44,10 @@ const s32 YOSHI_YOROYORO_JUMP_FRAMES = 180;
 // btl_yoshi_yoroyoro_jump_calc_param).
 // 0x7100715ab0
 s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* moveCount) {
+    f32 spd = *speed;
     BTLUNIT* unit = g_BattleWork->getUnit(id);
-    if (*speed > 0.0f) {
-        unit->m_MoveSpeed = *speed;
+    if (spd > 0.0f) {
+        unit->m_MoveSpeed = spd;
     }
     if (unit->m_MoveSpeed <= 0.0f) {
         unit->m_MoveSpeed = 1.0f;
@@ -86,31 +87,34 @@ s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* mov
 // count here is the field clock's 20-frame wrap the draft reads, not traced further.
 // 0x7100715df0
 s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 speed, f32 moveCount) {
-    as::Context* context = as::Context::current();
-    as::Variable& timer = context->m_NativeWork2;
-    as::Variable& sweat = context->m_NativeWorks[0];
+    f32& timer = as::Context::current()->m_NativeWork2.refFloat();
+    void*& sweat = as::Context::current()->m_NativeWorks[0].refPointer();
     BTLUNIT* unit = g_BattleWork->getUnit(id);
     if (isFirstCall) {
         unit->m_MoveMode = MOVEMODE_MOVE;
-        timer.setVariable(as::Variable(20.0f));
-        sweat.setVariable(as::Variable(static_cast<void*>(nullptr)));
+        timer = 20.0f;
+        sweat = nullptr;
     }
-    f32 step = unit->m_MoveSpeed;
+    f32 step = unit->m_MoveSpeed * pouch::g_PouchData->fieldTimeStep;
     f32 cx = unit->m_MovePosition.get_x();
     f32 tx = unit->m_MoveTargetPosition.get_x();
     if (cx != tx) {
-        if (std::fabs(tx - cx) >= step) {
-            tx = cx + step * unit->m_MoveDirection;
+        if (std::fabs(tx - cx) < step) {
+            unit->m_MovePosition.set_x(tx);
+        } else {
+            unit->m_MovePosition.set_x(cx + step * unit->m_MoveDirection);
         }
-        unit->m_MovePosition.set_x(tx);
     }
     f32 cz = unit->m_MovePosition.get_z();
     f32 tz = unit->m_MoveTargetPosition.get_z();
     if (cz != tz) {
-        if (std::fabs(tz - cz) >= step) {
-            tz = tz - unit->m_MoveStartPosition.get_z() > 0.0f ? cz + step : cz - step;
+        if (std::fabs(tz - cz) < step) {
+            unit->m_MovePosition.set_z(tz);
+        } else if (tz - unit->m_MoveStartPosition.get_z() > 0.0f) {
+            unit->m_MovePosition.set_z(cz + step);
+        } else {
+            unit->m_MovePosition.set_z(cz - step);
         }
-        unit->m_MovePosition.set_z(tz);
     }
     f32 total = unit->m_MoveTotalFrame;
     f32 phase = (total - static_cast<s32>(unit->m_MoveFrame) % 90) * 360.0f / 90.0f;
@@ -119,19 +123,20 @@ s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 spe
                                (total - unit->m_MoveFrame) * (unit->m_MoveTargetPosition.get_y() - sy) / total);
     unit->m_JumpSpeed = math::SinDeg(phase + 180.0f) * 10.0f;
     unit->m_UnitWork[YOSHI_WORK_STEP_PITCH_SCALE] = UnitWork(static_cast<s32>(math::SinDeg(phase) * -25.0f + 75.0f));
-    unit->m_Position = unit->m_MovePosition;
-    f32 frame = pouch::g_PouchData->fieldTimeStep + timer.getFloat();
+    unit->m_Position = math::Vec3(unit->m_MovePosition.get_x(), unit->m_MovePosition.get_y(),
+                                  unit->m_MovePosition.get_z());
+    f32 frame = pouch::g_PouchData->fieldTimeStep + timer;
     if (frame > 20.0f) {
         frame = 0.0f;
     }
-    timer.setVariable(as::Variable(frame));
-    unit->m_MoveFrame = frame;
-    if (frame > 0.0f) {
-        return 0;
+    timer = frame;
+    unit->m_MoveFrame -= pouch::g_PouchData->fieldTimeStep;
+    if (unit->m_MoveFrame <= 0.0f) {
+        unit->m_MoveFrame = 0.0f;
+        unit->m_Position = unit->m_MoveTargetPosition;
+        return 2;
     }
-    unit->m_MoveFrame = 0.0f;
-    unit->m_Position = unit->m_MoveTargetPosition;
-    return 2;
+    return 0;
 }
 
 data::BATTLEDATA yoshi_data_table[] = {

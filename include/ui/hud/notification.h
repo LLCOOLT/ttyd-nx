@@ -59,7 +59,6 @@ public:
     s32 m_State;               // 0xa10: NOTIFICATION_STATE_*
     u8 pad_a14[0xa18 - 0xa14];
     msg::pm2::InsertValues m_Values;  // 0xa18: the item's name
-    u8 pad_b58[0xb60 - 0xb58];
     std::string m_Label;   // 0xb60: the message
     std::string m_ItemId;  // 0xb78
     std::string m_SE;      // 0xb90: played as the window opens
@@ -138,7 +137,6 @@ public:
     s32 m_Row;      // 0xa48: the newer notices opened below it
     s32 m_State;    // 0xa4c: 0 load, 1 show, 2 open, 3 wait, 4 leave, NEWS_STATE_CLOSING, 6 done
     msg::pm2::InsertValues m_Values;  // 0xa50: the item's name
-    u8 pad_b90[0xb98 - 0xb90];
     std::string m_Label;   // 0xb98
     std::string m_ItemId;  // 0xbb0
     std::string m_Text2;   // 0xbc8: freed by the destructor; nothing seen sets it

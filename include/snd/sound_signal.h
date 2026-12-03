@@ -42,7 +42,14 @@ public:
         const data::SoundSignalEntryData* data;
         SoundSignalEffectEmitter* emitter;
         Handle voice;
-        u64 frame;
+        union {
+            u64 frame;
+            f32 range;
+            struct {
+                f32 range_;
+                s32 particleCount;
+            };
+        };
         bool played;
         bool looped;
         Handle effect;
@@ -91,7 +98,11 @@ public:
     void Release() override;
     void Update() override;
     // The data a signal without its own uses: none (0x7100055e70).
-    virtual const data::SoundSignalData* const* GetDefaultData();
+    virtual const data::SoundSignalData* const* GetDefaultData() {
+        static const data::SoundSignalData* s_DefaultData = DefaultData();
+        return &s_DefaultData;
+    }
+    static const data::SoundSignalData* DefaultData() { return nullptr; }
 
     // Takes the default actor, once (0x7100052e94). The game calls these three on the result of a
     // handle's GetPtr() and keeps the cast's null test, so they are static: a member call would let

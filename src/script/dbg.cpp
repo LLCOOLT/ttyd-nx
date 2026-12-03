@@ -107,8 +107,8 @@ inline void SetArg(asIScriptContext* context, f32 value) {
     context->SetArgFloat(0, value);
 }
 
-inline void SetArg(asIScriptContext* context, math::Vec3 value) {
-    context->SetArgObject(0, &value);
+inline void SetArg(asIScriptContext* context, const math::Vec3& value) {
+    context->SetArgObject(0, const_cast<math::Vec3*>(&value));
 }
 
 // Runs `setter` with `value` in a new context of `script` until the context ends (S is the
@@ -262,13 +262,28 @@ void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, Deb
 }
 
 ChildWindow::ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
-                         ui::ColorType displayColorType, DebugWindow* window)
+                         ui::ColorType displayColorType, DebugWindow* window, u32 windowId)
     : m_Func(func), m_Arg(arg), m_DestructorCallback(destructorCallback), m_DisplayColorType(displayColorType),
-      m_Window(window), m_WindowId(0) {
+      m_Window(window), m_WindowId(windowId) {
     m_Name = "";
     m_Func->AddRef();
     if (m_Arg != nullptr) {
         m_Arg->AddRef();
+    }
+    if (m_DestructorCallback != nullptr) {
+        m_DestructorCallback->AddRef();
+    }
+    m_Window->AddRef();
+}
+
+ChildWindow::ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
+                         ui::ColorType displayColorType, DebugWindow* window, const as::string& name, u32 windowId)
+    : m_Func(func), m_Arg(arg), m_DestructorCallback(destructorCallback), m_DisplayColorType(displayColorType),
+      m_Window(window), m_WindowId(windowId) {
+    m_Name = name;
+    m_Func->AddRef();
+    if (arg != nullptr) {
+        arg->AddRef();
     }
     if (m_DestructorCallback != nullptr) {
         m_DestructorCallback->AddRef();
@@ -1960,19 +1975,20 @@ static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 sc
 // Adds an entry of the calling script to the system root menu: a new script root window of the
 // script, held by a child window entry that runs `func` with `funcArg`. The entries of the script
 // "dbg_common" go to their own list.
-static inline void AddSystemRootEntry(const char* name, const as::string* buttonName, asIScriptFunction* func,
-                                      CScriptAny* funcArg, dbg::ui::ColorType displayColorType) {
+__attribute__((always_inline)) static inline void AddSystemRootEntry(
+    const char* name, const as::string* buttonName, asIScriptFunction* func, CScriptAny* funcArg,
+    dbg::ui::ColorType displayColorType, u32 windowId) {
     as::Context* context = as::g_Manager->getCurrentContext();
-    // TODO: the calling context's AngelScript context gets a call at vtable offset 0x1c8 with 1,
-    // and the std::function the context keeps at 0xa30 is cleared; neither is declared yet.
-    (void)context;
+    context->done();
     dbg::DebugWindow* window = new dbg::DebugWindow();
     window->m_Script = as::g_Manager->getCurrentContext()->m_Script;
     window->m_IsCommon = strcmp(as::g_Manager->getCurrentContext()->m_Script.get()->m_Name, "dbg_common") == 0;
-    dbg::ChildWindow* entry = new dbg::ChildWindow(func, funcArg, nullptr, displayColorType, window);
-    if (buttonName != nullptr) {
-        entry->m_Name = *buttonName;
-    } else {
+    window->GetScriptRoot();
+    dbg::ChildWindow* entry =
+        buttonName != nullptr
+            ? new dbg::ChildWindow(func, funcArg, nullptr, displayColorType, window, *buttonName, windowId)
+            : new dbg::ChildWindow(func, funcArg, nullptr, displayColorType, window, windowId);
+    if (buttonName == nullptr && name != nullptr) {
         entry->m_Name = name;
     }
     if (window->GetScriptRoot()->m_IsCommon) {
@@ -1989,19 +2005,19 @@ static inline void AddSystemRootEntry(const char* name, const as::string* button
 
 // 0x7100884660
 static void EntryWindow(asIScriptFunction* func, CScriptAny* funcArg) {
-    AddSystemRootEntry("", nullptr, func, funcArg, dbg::ui::COLOR_TYPE_NUM);
+    AddSystemRootEntry(nullptr, nullptr, func, funcArg, dbg::ui::COLOR_TYPE_NUM, 0);
 }
 
 // 0x7100884a00
 static void EntryButton(const as::string& buttonName, asIScriptFunction* func, CScriptAny* funcArg,
                         dbg::ui::ColorType displayColorType) {
-    AddSystemRootEntry(nullptr, &buttonName, func, funcArg, displayColorType);
+    AddSystemRootEntry(nullptr, &buttonName, func, funcArg, displayColorType, 1);
 }
 
 // 0x7100884db0
 static void EntrySimpleButton(const as::string& buttonName, asIScriptFunction* simpleFunc,
                               dbg::ui::ColorType displayColorType) {
-    AddSystemRootEntry(nullptr, &buttonName, simpleFunc, nullptr, displayColorType);
+    AddSystemRootEntry(nullptr, &buttonName, simpleFunc, nullptr, displayColorType, 2);
 }
 
 static bool IsShowSystemRootMenu() {

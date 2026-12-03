@@ -20,8 +20,11 @@ public:
     int FindMaterialIndex(const char* name) const;
     int GetShapeCount() const { return m_ShapeCount; }
     const ResSkeleton* GetSkeleton() const { return m_pSkeleton; }
+    ResSkeleton* GetSkeleton() { return m_pSkeleton; }
     const ResShape* GetShape(int shapeIndex) const { return &m_pShapeArray[shapeIndex]; }
     const ResMaterial* GetMaterial(int materialIndex) const { return &m_pMaterialArray[materialIndex]; }
+    const void* GetUserDataArray() const { return m_pUserDataArray; }
+    const ResDic* GetUserDataDic() const { return m_pUserDataDic; }
 
     // The model's name (its characters follow a 16-bit length).
     const char* GetName() const { return m_pName->chars; }
@@ -30,14 +33,16 @@ private:
     u8 pad_0[0x8];
     const nn::util::BinString* m_pName;  // 0x08
     u8 pad_10[0x18 - 0x10];
-    const ResSkeleton* m_pSkeleton;  // 0x18
+    ResSkeleton* m_pSkeleton;  // 0x18
     u8 pad_20[0x28 - 0x20];
     ResShape* m_pShapeArray;  // 0x28
     u8 pad_30[0x38 - 0x30];
     ResMaterial* m_pMaterialArray;  // 0x38
     u8 pad_40[0x48 - 0x40];
     const ResDic* m_pMaterialDic;  // 0x48
-    u8 pad_50[0x6a - 0x50];
+    const void* m_pUserDataArray;  // 0x50
+    const ResDic* m_pUserDataDic;  // 0x58
+    u8 pad_60[0x6a - 0x60];
     u16 m_ShapeCount;  // 0x6a
     u16 m_MaterialCount;  // 0x6c
     u8 pad_6e[0x78 - 0x6e];
@@ -69,6 +74,7 @@ public:
         void SetShapeBufferingCount(int count) { m_ShapeBufferingCount = count; }
         void SetMaterialBufferingCount(int count) { m_MaterialBufferingCount = count; }
         void SetLodCount(int count) { m_LodCount = count; }
+        int GetLodCount() const { return m_LodCount; }
         void SetBoundingEnabled(bool enabled) { m_IsBoundingEnabled = enabled; }
         // Lays out the work memory of the object (0x71001eb4f4).
         void CalculateMemorySize();
@@ -110,6 +116,7 @@ public:
     // The sphere around the shapes' bounding spheres, as the shapes' calculation leaves it.
     Sphere* GetBounding() const { return m_pBounding; }
     MaterialObj* GetMaterial(int materialIndex) { return &m_pMaterialArray[materialIndex]; }
+    const MaterialObj* GetMaterial(int materialIndex) const { return &m_pMaterialArray[materialIndex]; }
     // The material called `name`, or null (0x7100253390; out of line in the game's code).
     MaterialObj* FindMaterial(const char* name);
     // Whether material `materialIndex` is visible (one bit per material).
@@ -125,6 +132,8 @@ public:
     void CalculateMaterial(int bufferIndex);
     void CalculateShape(int bufferIndex);
     void CalculateView(int viewIndex, const nn::util::MatrixRowMajor4x3fType& cameraMtx, int bufferIndex);
+    void ClearBoneVisibility();  // 0x71001ebe4c
+    void ClearMatVisibility();   // 0x71001ebf00
     // Whether bone `boneIndex` is visible (one bit per bone).
     bool IsBoneVisible(int boneIndex) const { return (m_pBoneVisArray[boneIndex >> 5] >> (boneIndex & 0x1f)) & 1; }
     // Shows or hides bone `boneIndex`; the callback hears of a change.
@@ -134,7 +143,17 @@ public:
         bool wasVisible = (word & bit) != 0;
         word = (word & ~bit) | (static_cast<u32>(visible) << boneIndex);
         if (m_pBoneVisibilityCallback != nullptr && wasVisible != visible) {
-            m_pBoneVisibilityCallback(this, boneIndex, visible);
+            m_pBoneVisibilityCallback(this, boneIndex);
+        }
+    }
+    // Shows or hides material `materialIndex`; the callback hears of a change.
+    void SetMatVisibility(int materialIndex, bool visible) {
+        u32& word = m_pMatVisArray[materialIndex >> 5];
+        u32 bit = 1u << materialIndex;
+        bool wasVisible = (word & bit) != 0;
+        word = (word & ~bit) | (static_cast<u32>(visible) << materialIndex);
+        if (m_pMatVisibilityCallback != nullptr && wasVisible != visible) {
+            m_pMatVisibilityCallback(this, materialIndex, visible);
         }
     }
 
@@ -142,7 +161,14 @@ private:
     const ResModel* m_pRes;  // 0x0
     u32* m_pBoneVisArray;    // 0x8
     u32* m_pMatVisArray;     // 0x10
-    u8 pad_18[0x30 - 0x18];
+    // What Initialize keeps of its argument and its state (zeroed by the constructor;
+    // provisional names).
+    u8 m_MaterialBufferingCount;  // 0x18
+    u8 m_ViewCount;               // 0x19
+    u16 m_Flags;                  // 0x1a
+    u8 pad_1c[0x20 - 0x1c];
+    void* m_pViewBlockArray;      // 0x20
+    void* m_pShapeUserArea;       // 0x28
     u16 m_ShapeCount;     // 0x30
     u16 m_MaterialCount;  // 0x32
     u8 pad_34[0x38 - 0x34];
@@ -150,12 +176,30 @@ private:
     ShapeObj* m_pShapeArray;        // 0x40
     MaterialObj* m_pMaterialArray;  // 0x48
     Sphere* m_pBounding;  // 0x50
-    u8 pad_58[0x60 - 0x58];
+    void* m_pUserPtr;    // 0x58
     void* m_pBufferPtr;  // 0x60: the work memory
-    u8 pad_68[0x78 - 0x68];
+    // Where SetupBlockBuffer placed the GPU buffers.
+    nn::gfx::MemoryPool* m_pMemoryPool;  // 0x68
+    ptrdiff_t m_MemoryPoolOffset;        // 0x70
     // Called when a bone is shown or hidden.
-    void (*m_pBoneVisibilityCallback)(ModelObj* model, int boneIndex, bool visible);  // 0x78
+    void (*m_pBoneVisibilityCallback)(ModelObj* model, int boneIndex);  // 0x78
+    // Called when a material is shown or hidden.
+    void (*m_pMatVisibilityCallback)(ModelObj* model, int materialIndex, bool visible);  // 0x80
+    bool m_IsBlockBufferValid;  // 0x88 (provisional name)
+    u8 pad_89[0x8c - 0x89];
+    int m_LodCount;  // 0x8c: InitializeArgument's
+
+public:
+    // An empty object, until Initialize (inlined into the constructors of its holders).
+    ModelObj()
+        : m_pRes(nullptr), m_pBoneVisArray(nullptr), m_pMatVisArray(nullptr), m_MaterialBufferingCount(0),
+          m_ViewCount(0), m_Flags(0), m_pViewBlockArray(nullptr), m_pShapeUserArea(nullptr), m_ShapeCount(0),
+          m_MaterialCount(0), m_pSkeleton(nullptr), m_pShapeArray(nullptr), m_pMaterialArray(nullptr),
+          m_pBounding(nullptr), m_pUserPtr(nullptr), m_pBufferPtr(nullptr), m_pMemoryPool(nullptr),
+          m_MemoryPoolOffset(0), m_pBoneVisibilityCallback(nullptr), m_pMatVisibilityCallback(nullptr),
+          m_IsBlockBufferValid(false), m_LodCount(0) {}
 };
+static_assert(sizeof(ModelObj) == 0x90, "ModelObj size");
 
 }  // namespace g3d
 }  // namespace nn

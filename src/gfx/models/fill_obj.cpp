@@ -37,16 +37,96 @@ bool FillObj::collect(element::Manager& manager, CollectType type) const {
 // 0x7100271618
 FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
     : ModelObj(manager, scene, name != nullptr ? name : "<noname>") {
-    // TODO: the GPU memory "Pool_FillObj", the "final" archive's "fill" shader, the vertex state
-    // (position and colour, stride 0x1c), the blend, depth and rasterizer states, the two
-    // constant buffers of 0x70 bytes and the index buffer of the quad.
+    m_Color = nn::util::Color4f::ConstantBlack;
+    m_Shader = nullptr;
+    m_Memory = nullptr;
+
+    GpuMemory::InitArg memoryArg;
+    memoryArg.m_Name = "Pool_FillObj";
+    memoryArg.m_PoolProperty = 0x22;
+    memoryArg.m_Size = 0x1000;
+    m_Memory = new GpuMemory(m_Manager, memoryArg);
+    m_Manager->addGpuMemory(m_Memory);
+
+    {
+        nn::gfx::BlendStateInfo info;
+        info.SetDefault();
+        nn::gfx::BlendTargetStateInfo target;
+        target.SetDefault();
+        target.SetChannelMask(nn::gfx::ChannelMask_All);
+        target.SetBlendEnabled(true);
+        target.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
+        target.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
+        info.SetBlendTargetStateInfoArray(&target, 1);
+        m_BlendState.SetMemory(m_BlendStateMemory, nn::gfx::BlendState::GetRequiredMemorySize(info));
+        m_BlendState.Initialize(&m_Manager->m_Device, info);
+    }
+    {
+        nn::gfx::DepthStencilStateInfo info;
+        info.SetDefault();
+        info.SetDepthTestEnabled(false);
+        info.SetDepthWriteEnabled(false);
+        m_DepthStencilState.Initialize(&m_Manager->m_Device, info);
+    }
+    {
+        nn::gfx::RasterizerStateInfo info;
+        info.SetDefault();
+        info.SetCullMode(nn::gfx::CullMode_None);
+        info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetScissorEnabled(true);
+        info.SetDepthClipEnabled(false);
+        m_RasterizerState.Initialize(&m_Manager->m_Device, info);
+    }
+
+    m_ConstantBuffer.initialize(m_Memory, 0x70, nn::gfx::GpuAccess_VertexBuffer);
+    {
+        nn::gfx::BufferInfo info;
+        info.SetDefault();
+        info.SetSize(0x10);
+        info.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(&m_Manager->m_Device, info);
+        ptrdiff_t offset = (m_Memory->m_Offset + align - 1) & ~(align - 1);
+        m_Memory->m_Offset = offset + 0x10;
+        m_IndexBuffer.Initialize(&m_Manager->m_Device, info, &m_Memory->m_Pool, offset, 0x10);
+        u32* indices = static_cast<u32*>(m_IndexBuffer.Map());
+        indices[0] = 0;
+        indices[1] = 1;
+        indices[2] = 2;
+        indices[3] = 3;
+        m_IndexBuffer.Unmap();
+    }
+    {
+        nn::gfx::VertexStateInfo info;
+        info.SetDefault();
+        nn::gfx::VertexAttributeStateInfo attributes[2];
+        attributes[0].SetDefault();
+        attributes[0].SetShaderSlot(0);
+        attributes[0].SetBufferIndex(0);
+        attributes[0].SetFormat(nn::gfx::AttributeFormat_32_32_32_Float);
+        attributes[0].SetOffset(0);
+        attributes[1].SetDefault();
+        attributes[1].SetShaderSlot(1);
+        attributes[1].SetBufferIndex(0);
+        attributes[1].SetFormat(nn::gfx::AttributeFormat_32_32_32_32_Float);
+        attributes[1].SetOffset(0x0c);
+        nn::gfx::VertexBufferStateInfo buffer;
+        buffer.SetDefault();
+        buffer.SetStride(0x1c);
+        info.SetVertexAttributeStateInfoArray(attributes, 2);
+        info.SetVertexBufferStateInfoArray(&buffer, 1);
+        m_VertexState.SetMemory(m_VertexStateMemory, nn::gfx::VertexState::GetRequiredMemorySize(info));
+        m_VertexState.Initialize(&m_Manager->m_Device, info, nullptr);
+    }
+
+    m_Shader = std::make_shared<Shader>("final", "fill");
+    m_Shader->selectProgram();
 }
 
 // 0x7100271eb8
 void FillObj::draw(CommandBuffer& buffer) {
     buffer.current().SetVertexState(&m_VertexState);
-    Shader* shader = m_Shader.get();
-    shader->load(buffer.current());
+    auto* program = m_Shader->m_Program;
+    program->Load(&buffer.current());
     // The full-screen quad as a strip, each vertex in the fill colour.
     struct Vertex {
         f32 m_Pos[3];

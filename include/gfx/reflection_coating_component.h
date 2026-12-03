@@ -33,7 +33,7 @@ public:
     // "Coating" value (0x7100a7f7fc).
     void addCoating(models::DefaultObj* model, s32 shapeIndex, s32 subIndex);
     // Binds the shape's coating texture at slot 2 of the pixel stage (0x7100a7fca4).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08: the first model a coating was added for
     std::vector<Coating> m_Coatings;        // 0x10

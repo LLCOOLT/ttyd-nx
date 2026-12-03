@@ -279,7 +279,7 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
 
 static_assert(offsetof(Movie, m_Extractor) == 0x68, "");
 static_assert(offsetof(Movie, m_SeHandle) == 0xb0, "");
-static_assert(offsetof(Movie, m_VideoDecoderEvents) == 0xe0, "");
+static_assert(offsetof(Movie, m_VideoDecoderEvent0) == 0xe0, "");
 static_assert(offsetof(Movie, m_QuitEvent) == 0x240, "");
 
 // 0x7100952dc4
@@ -442,9 +442,7 @@ void Movie::play(const char* path, const PlayParam& param) {
     m_Flag6 = param.m_Loop;
     m_Background = param.m_Background;
     m_Paused = param.m_Flag8;
-    if (&m_RenderingTargets != &param.m_RenderingTargets) {
-        m_RenderingTargets.assign(param.m_RenderingTargets.begin(), param.m_RenderingTargets.end());
-    }
+    m_RenderingTargets = param.m_RenderingTargets;
     m_Target = param.m_Target;
     m_TargetTexture = param.m_TargetTexture;
     m_IsEnded = false;
@@ -458,14 +456,14 @@ void Movie::play(const char* path, const PlayParam& param) {
         strstr(path, ".mp4") != nullptr ? movie::ContainerType_Mpeg4 : movie::ContainerType_WebM;
     m_Extractor.reset(new movie::Extractor(container, movie::CacheSize_Default));
     m_Extractor->SetDataSource(m_File->getData(), m_File->getSize());
-    m_VideoEvents.m_InputAvailableEvent = &m_VideoDecoderEvents[0].m_Event;
-    m_VideoEvents.m_OutputAvailableEvent = &m_VideoDecoderEvents[1].m_Event;
-    m_VideoEvents.m_FormatChangedEvent = &m_VideoDecoderEvents[2].m_Event;
-    m_VideoEvents.m_ErrorEvent = &m_VideoDecoderEvents[3].m_Event;
-    m_AudioEvents.m_InputAvailableEvent = &m_AudioDecoderEvents[0].m_Event;
-    m_AudioEvents.m_OutputAvailableEvent = &m_AudioDecoderEvents[1].m_Event;
-    m_AudioEvents.m_FormatChangedEvent = &m_AudioDecoderEvents[2].m_Event;
-    m_AudioEvents.m_ErrorEvent = &m_AudioDecoderEvents[3].m_Event;
+    m_VideoEvents.m_InputAvailableEvent = &m_VideoDecoderEvent0.m_Event;
+    m_VideoEvents.m_OutputAvailableEvent = &m_VideoDecoderEvent1.m_Event;
+    m_VideoEvents.m_FormatChangedEvent = &m_VideoDecoderEvent2.m_Event;
+    m_VideoEvents.m_ErrorEvent = &m_VideoDecoderEvent3.m_Event;
+    m_AudioEvents.m_InputAvailableEvent = &m_AudioDecoderEvent0.m_Event;
+    m_AudioEvents.m_OutputAvailableEvent = &m_AudioDecoderEvent1.m_Event;
+    m_AudioEvents.m_FormatChangedEvent = &m_AudioDecoderEvent2.m_Event;
+    m_AudioEvents.m_ErrorEvent = &m_AudioDecoderEvent3.m_Event;
 
     s32 trackCount;
     m_Extractor->GetTrackCount(&trackCount);
@@ -545,8 +543,9 @@ static void SendEndOfStream(movie::Decoder* decoder, MovieQueue& inputs) {
 // The body of an extractor thread (inlined into both): on each read command, copies the next
 // sample of `track` into a free input buffer of `decoder`; a sample of the other track wakes the
 // other thread once its decoder has a free buffer.
-static void RunExtractor(Movie* movie, MovieQueue& commands, s32 track, movie::Decoder* decoder,
-                         MovieQueue& inputs, MovieQueue& otherInputs, MovieQueue& otherCommands) {
+static inline __attribute__((always_inline)) void RunExtractor(Movie* movie, MovieQueue& commands, s32 track,
+                                                            movie::Decoder* decoder, MovieQueue& inputs,
+                                                            MovieQueue& otherInputs, MovieQueue& otherCommands) {
     for (;;) {
         uintptr_t command;
         nn::os::ReceiveLightMessageQueue(&command, &commands.m_Queue);
@@ -648,10 +647,10 @@ void Movie::eventThread(void* arg) {
     static const s32 QUIT = 8;
     for (;;) {
         nn::os::EventType* events[HOLDER_COUNT] = {
-            &movie->m_VideoDecoderEvents[0].m_Event, &movie->m_VideoDecoderEvents[1].m_Event,
-            &movie->m_VideoDecoderEvents[2].m_Event, &movie->m_VideoDecoderEvents[3].m_Event,
-            &movie->m_AudioDecoderEvents[0].m_Event, &movie->m_AudioDecoderEvents[1].m_Event,
-            &movie->m_AudioDecoderEvents[2].m_Event, &movie->m_AudioDecoderEvents[3].m_Event,
+            &movie->m_VideoDecoderEvent0.m_Event, &movie->m_VideoDecoderEvent1.m_Event,
+            &movie->m_VideoDecoderEvent2.m_Event, &movie->m_VideoDecoderEvent3.m_Event,
+            &movie->m_AudioDecoderEvent0.m_Event, &movie->m_AudioDecoderEvent1.m_Event,
+            &movie->m_AudioDecoderEvent2.m_Event, &movie->m_AudioDecoderEvent3.m_Event,
             &movie->m_QuitEvent.m_Event,
         };
         nn::os::MultiWaitType multiWait;

@@ -91,6 +91,9 @@ public:
 
     // Names `object` (nothing when it is null or has no slot).
     void set(HandlePtr* object);
+    // FAKE: out-of-line copy selected via DeferredTag so ThinLTO inlines it at link time after
+    // storing the intermediate Handle<T> vtable instead of dead-store eliminating it (docs/FAKES.md).
+    void setLink(HandlePtr* object);
 
     // Names nothing again.
     void reset() {
@@ -123,13 +126,18 @@ class Handle : public HandleBase {
 public:
     Handle() {}
     explicit Handle(T* object) { set(object); }
+
+public:
+    // FAKE: tag selecting out-of-line setLink() for ThinLTO late-inlining callers.
+    struct DeferredTag {};
+    Handle(T* object, DeferredTag) { setLink(object); }
 };
 
 // The object's own fields are read after the handle is cleared: the two may alias.
 inline void HandleBase::set(HandlePtr* object) {
-    m_Serial = 0;
     m_Index = HANDLE_INDEX_NONE;
     m_Type = HANDLE_TYPE_NONE;
+    m_Serial = 0;
     m_Object = nullptr;
     if (object != nullptr) {
         u32 index = object->m_Index;

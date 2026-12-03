@@ -387,17 +387,15 @@ static void PlayEmotionSE(const math::Vec3& p, const char* flagName) {
 
 static void ShowBikkuri(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
     Chr::bikkuri(handle.get(), view, frame);
-    math::Vec3 pos = handle.get()->m_Position;
     if (!no_sound) {
-        PlayEmotionSE(pos, "SE_SYS_Exclamation");
+        PlayEmotionSE(handle.get()->m_Position, "SE_SYS_Exclamation");
     }
 }
 
 static void ShowHatena(ChrHandle handle, wld::chr::EmotionBalloonViewType view, f32 frame, bool no_sound) {
     Chr::hatena(handle.get(), view, frame);
-    math::Vec3 pos = handle.get()->m_Position;
     if (!no_sound) {
-        PlayEmotionSE(pos, "SE_SYS_Question");
+        PlayEmotionSE(handle.get()->m_Position, "SE_SYS_Question");
     }
 }
 

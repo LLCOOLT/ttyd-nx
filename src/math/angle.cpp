@@ -78,7 +78,11 @@ f32 CalcDir(f32 x, f32 z) {
     return 360.0f - angle;
 }
 
-f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) { return CalcDir(bx - ax, bz - az); }
+// FAKE: noinline (docs/FAKES.md): main calls 0x7100286920 out of line at all 56 callers;
+// without it ThinLTO imports and inlines AngleABf(f32 x4) (68 IR insts) across TUs.
+__attribute__((noinline)) f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) {
+    return CalcDir(bx - ax, bz - az);
+}
 
 void RotateDir(f32& x, f32& z, f32 dir) {
     f32 radian = nn::util::DegreeToRadian(dir);

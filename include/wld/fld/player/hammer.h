@@ -46,7 +46,9 @@ struct hammerHitResult {
     f32 to[3];      // 0x30
     u8 pad_3c[0x40 - 0x3c];
     f32 frame;      // 0x40: the swing frame of the hit
-    u8 pad_44[0x47 - 0x44];
+    u8 pad_44;
+    bool isDamage;  // 0x45
+    bool isShake;   // 0x46
     bool passes;    // 0x47: the shape does not stop the swing
 };
 
@@ -82,7 +84,10 @@ public:
     f32 m_Frame;              // 0x4: the swing's frame
     f32 m_PrevFrame;          // 0x8
     f32 m_EndFrame;           // 0xc
-    u8 pad_10[0x1c - 0x10];
+    u8 pad_10[0x14 - 0x10];
+    bool m_Swinging;          // 0x14
+    u8 pad_15[0x18 - 0x15];
+    s32 m_SwingCount;         // 0x18
     f32 m_HitFrame;           // 0x1c: the frame the head met something
     u8 pad_20[0x24 - 0x20];
     s32 m_HitKind;            // 0x24 (HammerHitKind)
@@ -95,12 +100,13 @@ public:
     math::Vec3 m_HitTo;       // 0x80
     u8 pad_90[0x92 - 0x90];
     bool m_Silent;            // 0x92: no shake, impact or effects
-    u8 pad_93;
+    bool m_AnimeStarted;      // 0x93
     bool m_SilentStarted;     // 0x94
     u8 pad_95[0xd0 - 0x95];
     s32 m_HitStep;            // 0xd0
     f32 m_SwingTime;          // 0xd4: positive while the hammer swings (hit::IsHammerSwingAny)
-    u8 pad_d8[0xe4 - 0xd8];
+    u8 pad_d8[0xe0 - 0xd8];
+    f32 m_DamageTime;         // 0xe0
     bool m_HitThrough;        // 0xe4: bit 31 of the mesh the swing passed
     bool m_HitThroughDone;    // 0xe5
     bool m_Kept;              // 0xe6: left out when its state ended (STOP_KEEP_HAMMER)

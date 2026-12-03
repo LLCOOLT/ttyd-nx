@@ -91,13 +91,15 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
     updateAttached();
     if (!fld::g_Manager->m_ViewerMode) {
-        std::string csbPath = std::string("contents:/") + dir + "/" + model + ".csb";
-        std::string ctbPath = std::string("contents:/") + dir + "/" + model + ".ctb";
-        fs::File* csb = fs::g_Manager->openNow<fs::File>(csbPath.c_str(), &fs::g_Memory);
-        fs::File* ctb = fs::g_Manager->openNow<fs::File>(ctbPath.c_str(), &fs::g_Memory);
-        m_MapMesh = collision::mesh::MeshData::Create(*csb, *ctb, nullptr);
-        fs::g_Manager->release(ctb);
-        fs::g_Manager->release(csb);
+        {
+            std::string csbPath = std::string("contents:/") + dir + "/" + model + ".csb";
+            std::string ctbPath = std::string("contents:/") + dir + "/" + model + ".ctb";
+            fs::File* csb = fs::g_Manager->openNow<fs::File>(csbPath.c_str(), &fs::g_Memory);
+            fs::File* ctb = fs::g_Manager->openNow<fs::File>(ctbPath.c_str(), &fs::g_Memory);
+            m_MapMesh = collision::mesh::MeshData::Create(*csb, *ctb, nullptr);
+            fs::g_Manager->release(ctb);
+            fs::g_Manager->release(csb);
+        }
         bool isBattle = false;
         if (m_MapMesh == nullptr) {
             if (std::string("map/battle") == dir) {

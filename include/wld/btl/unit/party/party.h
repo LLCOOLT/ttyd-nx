@@ -29,13 +29,12 @@ inline s32 GetPartyWeaponLevel() {
 // Adds the weapon called `name` to the command menu's list at entry `*num` (no item; the name's
 // message and the icon from the weapon) and counts it (the partners' MakeWeaponTable).
 inline void AddPartyWeapon(CommandWork* work, s32* num, const char* name) {
-    CommandWeapon& entry = work->m_Weapons[*num];
-    entry.m_ItemIndex = -1;
-    strcpy(entry.m_ItemId, "ITEM_NULL");
-    entry.m_Weapon = data::g_WeaponTable.Find(name);
-    entry.m_Enable = false;
-    entry.m_Icon = entry.m_Weapon->m_Icon;
-    strcpy(entry.m_Name, entry.m_Weapon->m_MsgName);
+    work->m_Weapons[*num].m_ItemIndex = -1;
+    strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
+    work->m_Weapons[*num].m_Weapon = data::g_WeaponTable.Find(name);
+    work->m_Weapons[*num].m_Enable = false;
+    work->m_Weapons[*num].m_Icon = work->m_Weapons[*num].m_Weapon->m_Icon;
+    strcpy(work->m_Weapons[*num].m_Name, work->m_Weapons[*num].m_Weapon->m_MsgName);
     (*num)++;
 }
 

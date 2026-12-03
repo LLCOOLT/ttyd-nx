@@ -36,6 +36,10 @@ public:
         u8 pad_18[0x38 - 0x18];
         std::string m_Texts[2];  // 0x38
         s32 m_Index;  // 0x68: the index getChoiceIndex reports for the cell
+        u8 pad_6c[0x83 - 0x6c];
+        bool m_Enabled;  // 0x83
+        u8 pad_84;
+        bool m_CanX;     // 0x85
     };
 
     // One row of choices the message offers: its text, and the coins or Monte its View button
@@ -126,7 +130,11 @@ public:
     s32 m_RowCount;  // 0x720
     s32 m_DisabledChoice = -1;  // 0x724: the choice shown disabled, -1 for none
     s32 m_CursorRow;  // 0x728: the row the cursor is on (the cursor tag sets the first)
-    u8 pad_72c[0x738 - 0x72c];
+    u8 pad_72c[4];
+    s32 pad_730;
+    bool pad_734;
+    bool pad_735;
+    u8 pad_736[2];
     // The sounds of closing, of a decision and of cancelling; empty for the defaults.
     std::string m_CloseSE;   // 0x738
     std::string m_DecideSE;  // 0x750

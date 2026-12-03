@@ -323,7 +323,7 @@ void ZakogunExtMain3() {
         if ((u8)(zako.state - 35) < 6) {
             // On the ball: turned on it, then with the ball's turn, at its place on the ball.
             ZakoGunWork* ball = zakogun_work;
-            pose->mtx = math::Mtx44::Identity();
+            pose->mtx = math::Mtx43::Identity();
             math::Mtx43 rot;
             rot.SetRotateAxis('z', zako.rot.get_z());
             pose->mtx = pose->mtx * rot;
@@ -337,7 +337,7 @@ void ZakogunExtMain3() {
                                    pose->pos.get_z() + scale * (offset.get_z() + ball->pos.get_z()));
             zako.pos = math::Vec3(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
         } else {
-            pose->mtx = math::Mtx44::Identity();
+            pose->mtx = math::Mtx43::Identity();
             math::Mtx43 rot;
             rot.SetRotateAxis('x', zako.rot.get_x());
             pose->mtx = pose->mtx * rot;

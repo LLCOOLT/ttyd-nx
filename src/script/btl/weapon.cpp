@@ -241,8 +241,9 @@ static bool CheckWeaponCost(s32 id, const as::string& weapon) {
         data::WEAPON* data = FindWeapon(weapon);
         unit::BTLUNIT* owner = unit->m_KindId == unit::KIND_ID_PARTY ? g_BattleWork->getMario() : unit;
         s32 fp = owner->m_Fp;
-        if (unit->getWeaponCost(data) <= fp) {
-            enough = data->m_SpCost * 100 <= pouch::g_PouchData->ap;
+        if (fp >= unit->getWeaponCost(data)) {
+            s32 ap = pouch::g_PouchData->ap;
+            enough = data->m_SpCost * 100 <= ap;
         }
     }
     as::Context::current()->done();

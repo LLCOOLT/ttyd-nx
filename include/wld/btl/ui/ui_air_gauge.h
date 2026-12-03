@@ -41,7 +41,8 @@ public:
     u8 pad_210[0x230 - 0x210];
     // Cleared by draw.
     s32 m_Step;  // 0x230
-    u8 pad_234[0x238 - 0x234];
+    // Cleared when the display opens.
+    f32 m_PrevGauge;  // 0x234
     // Frames the key stays up after a press.
     f32 m_PressTimer;  // 0x238
     u8 pad_23c[0x240 - 0x23c];

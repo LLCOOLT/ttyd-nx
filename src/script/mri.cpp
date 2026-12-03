@@ -19,7 +19,8 @@ static void FollowLeader(Puni* puni) {
         puni->m_Speed = 0.3f;
         math::Vec3 dir = diff;
         dir.Normalize();
-        puni->m_Velocity = puni->m_Velocity + dir.XZ() * 0.1f;
+        dir.set_y(0.0f);
+        puni->m_Velocity = puni->m_Velocity + dir * 0.1f;
     }
 }
 
@@ -60,14 +61,18 @@ static void WinJump(Puni* puni) {
 // Hides every jabbi that is out.
 // 0x7100a50ea0
 static void TogeEnterInit() {
-    for (s32 i = mri::TEKI_NUM; i <= mri::TEKI_END; i++) {
-        Puni& toge = mri::g_Punis[i];
+    size_t offset = sizeof(Puni) * mri::TEKI_NUM;
+    s64 i = 0;
+    while (i < mri::TEKI_KAZU) {
+        Puni& toge = mri::PuniAt(offset);
         if (toge.m_Flags & mri::PUNI_FLAG_Active) {
             toge.m_Mode = 0x21;
             toge.m_Anim = 0;
             toge.m_Flags &= ~mri::PUNI_FLAG_Option;
             toge.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
+        offset += sizeof(Puni);
+        i++;
     }
     as::Context::current()->done();
 }
@@ -75,10 +80,10 @@ static void TogeEnterInit() {
 // Lines the jabbis child_start to child_end up behind the jabbi `parent`, at `pos`.
 // 0x7100a50fb0
 static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s32 child_end) {
+    math::Vec3 at = pos;
     s16 parentIndex = parent;
     s16 start = child_start;
     s16 end = child_end;
-    math::Vec3 at = pos;
     Puni& leader = mri::g_Punis[parentIndex];
     leader.m_StateFunc = nullptr;
     leader.m_MoveFunc = nullptr;
@@ -86,7 +91,8 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     leader.m_Side = leader.m_Random;
     leader.m_Anim = 2;
     leader.m_Flags |= mri::PUNI_FLAG_Parent;
-    for (s16 i = start; i <= end; i++) {
+    if (start <= end) {
+        for (s32 i = start; i <= end; i++) {
         Puni& child = mri::g_Punis[i];
         child.m_Anim = 2;
         child.m_StateFunc = FollowLeader;
@@ -112,6 +118,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
             last->m_Follower = &child;
         }
     }
+    }
     as::Context::current()->done();
 }
 
@@ -135,8 +142,10 @@ static void TogeRetsuStop(s32 parent, s32 child_start, s32 child_end) {
 // Heals the punis; those still standing take the victory pose.
 // 0x7100a512d0
 static void PuniWinInit() {
-    for (s32 i = 1; i <= mri::MIKATA_END; i++) {
-        Puni& puni = mri::g_Punis[i];
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    s64 i = 0;
+    while (i < mri::MIKATA_KAZU) {
+        Puni& puni = mri::PuniAt(offset);
         if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             if (puni.m_Hp > 0) {
                 puni.m_Mode = 7;
@@ -149,6 +158,8 @@ static void PuniWinInit() {
             puni.m_RollSpeed = 0.0f;
             puni.m_Flags2 &= ~mri::PUNI_FLAG2_HPUP;
         }
+        offset += sizeof(Puni);
+        i++;
     }
     as::Context::current()->done();
 }
@@ -162,8 +173,10 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     system->m_WinStartSpeed = 0.1f;
     system->m_WinEnd = end;
     system->m_WinEndSpeed = 0.1f;
-    for (s32 i = 1; i <= mri::MIKATA_END; i++) {
-        Puni& puni = mri::g_Punis[i];
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    s64 i = 0;
+    while (i < mri::MIKATA_KAZU) {
+        Puni& puni = mri::PuniAt(offset);
         if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             mri::ResetPuni(&puni);
             puni.m_Anim = 3;
@@ -177,6 +190,8 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
                 puni.m_Mode = 0x1c;
             }
         }
+        offset += sizeof(Puni);
+        i++;
     }
     as::Context::current()->done();
 }

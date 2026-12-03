@@ -119,19 +119,64 @@ public:
         virtual const char* GetName() const;   // 0x71003dae18: ""
         virtual const char* GetGroup() const;  // 0x71003dae24: ""
 
-        u8 pad_8[0x24 - 0x8];
-        f32 m_CameraBlend = 0.6f;       // 0x24: the camera blend's target while the plane flies
-        f32 m_CameraBlendRate = 0.08f;  // 0x28: its step, as a part of the target
-        u8 pad_2c[0x94 - 0x2c];
+        f32 m_SePitchMin = -1.0f;           // 0x08
+        f32 m_SePitchMax = 1.0f;            // 0x0c
+        f32 m_SePitchDownStep = -0.03f;     // 0x10
+        f32 m_SePitchUpStep = 0.02f;        // 0x14
+        f32 m_SeVolumeMin = 0.5f;           // 0x18
+        f32 m_SeVolumeMax = 1.0f;           // 0x1c
+        bool m_UseSubWork = true;           // 0x20
+        bool m_Unused21 = true;             // 0x21
+        bool m_Unused22 = false;            // 0x22
+        u8 pad_23 = 0;
+        f32 m_CameraBlend = 0.6f;           // 0x24: the camera blend's target while the plane flies
+        f32 m_CameraBlendRate = 0.08f;      // 0x28: its step, as a part of the target
+        f32 m_CameraBlendEndRate = 0.03f;   // 0x2c
+        bool m_EndToJump = true;            // 0x30
+        bool m_SkipCancelAnime = false;     // 0x31
+        bool m_PlayEndAnime = true;         // 0x32
+        bool m_UseStickAngle = true;        // 0x33
+        bool m_InvertStickX = false;        // 0x34
+        bool m_UseStickLevel = true;        // 0x35
+        u8 pad_36[0x38 - 0x36];
+        f32 m_StickDeadZone = 0.15f;        // 0x38
+        f32 m_MaxRotate = 25.0f;            // 0x3c
+        f32 m_LiftBaseAngle = -30.0f;       // 0x40
+        f32 m_DiveAngle = -45.0f;           // 0x44
+        f32 m_MinRotate = -60.0f;           // 0x48
+        f32 m_StickUpSpeed = 5.0f;          // 0x4c
+        f32 m_StickDownSpeed = -5.0f;       // 0x50
+        f32 m_IdleUpReturn = -4.0f;         // 0x54
+        f32 m_IdleDownReturn = -2.0f;       // 0x58
+        f32 m_DiveRecoverMid = 0.15f;       // 0x5c
+        f32 m_DiveRecoverMax = 0.45f;       // 0x60
+        f32 m_DiveRecoverAngleMid = -30.0f; // 0x64
+        f32 m_DiveRecoverAngleMax = -60.0f; // 0x68
+        f32 m_SpeedNormal = 5.0f;           // 0x6c
+        f32 m_SpeedPullUp = 5.0f;           // 0x70
+        f32 m_SpeedDeepDive = 7.0f;         // 0x74
+        f32 m_SpeedReturnRate = 0.1f;       // 0x78
+        f32 m_GlideUpScale = 0.9f;          // 0x7c
+        f32 m_GlideDownScale = 0.9f;        // 0x80
+        f32 m_Unused84 = 0.1f;              // 0x84
+        f32 m_Unused88 = -1.0f;             // 0x88
+        f32 m_LiftCapScale = 6.0f;          // 0x8c
+        bool m_UseLift = false;             // 0x90
+        u8 pad_91[0x94 - 0x91];
         f32 m_WallAngle = 95.0f;        // 0x94: degrees; postCollision ends the plane at walls facing it more
-        u8 pad_98[0xd0 - 0x98];
+        f32 m_RollDamping = -0.02f;         // 0x98
+        f32 m_PullUpDamping = -0.0044f;     // 0x9c
+        f32 m_Monitor[11] = {};             // 0xa0..0xc8
+        f32 m_FixedRotateRate = 0.5f;       // 0xcc
     };
     // The tuning (0x7102546270, built by a guarded initialiser in each file that includes it:
     // 0x71003d89e0, 0x71008e7d90). Defined after the class: Params's default member
     // initialisers can't be used inside PlaneMode.
     static Params s_Params;
     // Two lists enter empties (0x7102546230, 0x7102546250; guarded initialisers 0x71003d8900,
-    // 0x71003d8970, 0x71008e7cb0, 0x71008e7d20). FIXME: what they hold is not traced.
+    // 0x71003d8970, 0x71008e7cb0, 0x71008e7d20). Element type is math::Vec3 in PlaneMode::update
+    // (16-byte stride); kept as std::vector<void*> here (FAKE: see docs/FAKES.md) because
+    // 0x71003daa5c and 0x71008e89c8 are promoted O in data/functions.csv as vector<void*>::~vector.
     static inline std::vector<void*> s_Touched;
     static inline std::vector<void*> s_TouchedPrev;
 
@@ -149,13 +194,16 @@ public:
         f32 to = 1.0f;        // 0x0c
         f32 duration = 2.0f;  // 0x10
         f32 rate = 0.0f;      // 0x14: tested between 0 and 1 by update
-        u8 pad_18[0x20 - 0x18];
+        f32 pull = 0.0f;      // 0x18
+        f32 unused1c = 0.0f;  // 0x1c
     };
     struct Roll {
         f32 rotate = 0.0f;  // 0x00: the plane's rotation (player::GetPlaneModeRotate)
         f32 speed = 0.0f;   // 0x04
         f32 scale = 1.0f;   // 0x08
-        u8 pad_c[0x18 - 0xc];
+        f32 lift = 0.0f;    // 0x0c
+        f32 minRotate = 0.0f; // 0x10
+        f32 maxScale = 0.0f;  // 0x14
     };
     std::unique_ptr<Glide> m_Work;  // 0x60
     std::unique_ptr<Roll> m_SubWork;  // 0x68
@@ -163,9 +211,9 @@ public:
     bool m_SkipChecks = false;  // 0x71: cleared by enter; while clear update may stop before its end
     u8 pad_72[0x78 - 0x72];
     snd::Handle m_Se;            // 0x78: stopped by exit
-    s32 m_Unused88;             // 0x88: cleared by enter (the constructor leaves it)
-    u8 pad_8c[0x90 - 0x8c];
-    s32 m_Unused90 = 0;         // 0x90: cleared by enter, read nowhere
+    f32 m_SeStep;                // 0x88: cleared by enter and step 6
+    f32 m_SePitch;               // 0x8c: cleared by step 6 (uninitialized by constructor)
+    f32 m_StepTime = 0.0f;       // 0x90: cleared by enter and step 8
     // 0x94: the rotation is held at m_FixedRotate (player::FixPlaneModeRotate); update keeps its
     // speed while set.
     bool m_KeepSpeed = false;

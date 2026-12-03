@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "as/string.h"
 #include "mem/manager.h"
 #include "pouch/pouch.h"
@@ -100,32 +102,29 @@ void ForEachVoice(Func func) {
 // Runs `func` on every active sound signal.
 template <typename Func>
 void ForEachSignal(Func func) {
-    for (SoundSignal* signal = g_Manager->m_ActiveSignals.Front(); signal != nullptr;
+    for (SoundSignal* signal = g_Manager->m_ReleasedSignals.Front(); signal != nullptr;
          signal = signal->m_Node.next) {
         func(signal);
     }
 }
 
-// Moves a ramp by `frames` frames; true while it has not reached its target.
-bool AdvanceRamp(GogoS::Ramp& ramp, f32 frames) {
-    if (ramp.m_Step == 0.0f) {
-        return false;
+// Moves a ramp by `frames` frames.
+void AdvanceRamp(GogoS::Ramp& ramp, f32 frames) {
+    if (ramp.m_Step != 0.0f) {
+        ramp.m_Value += frames * ramp.m_Step;
+        if (ramp.m_Step < 0.0f ? ramp.m_Value < ramp.m_Target : ramp.m_Value > ramp.m_Target) {
+            ramp.m_Value = ramp.m_Target;
+            ramp.m_Step = 0.0f;
+        }
     }
-    ramp.m_Value += frames * ramp.m_Step;
-    if (ramp.m_Step >= 0.0f ? ramp.m_Value > ramp.m_Target : ramp.m_Value < ramp.m_Target) {
-        ramp.m_Value = ramp.m_Target;
-        ramp.m_Step = 0.0f;
-        return false;
-    }
-    return true;
 }
 
 // Moves the three ramps of a silence; it ends once none moves.
 void AdvanceSilent(GogoS::Silent& silent, f32 frames) {
-    bool bgm = AdvanceRamp(silent.m_BGM, frames);
-    bool amb = AdvanceRamp(silent.m_Amb, frames);
-    bool se = AdvanceRamp(silent.m_SE, frames);
-    if (!bgm && !amb && !se) {
+    AdvanceRamp(silent.m_BGM, frames);
+    AdvanceRamp(silent.m_Amb, frames);
+    AdvanceRamp(silent.m_SE, frames);
+    if (silent.m_BGM.m_Step == 0.0f && silent.m_Amb.m_Step == 0.0f && silent.m_SE.m_Step == 0.0f) {
         silent.m_Active = false;
     }
 }
@@ -347,7 +346,8 @@ void GogoS::UpdateEnv() {
     }
     Game::UpdateEnv();
     if (m_SilentPause.m_Active) {
-        if (!AdvanceRamp(m_SilentPause.m_BGM, GetPlaySpeed())) {
+        AdvanceRamp(m_SilentPause.m_BGM, GetPlaySpeed());
+        if (m_SilentPause.m_BGM.m_Step == 0.0f) {
             m_SilentPause.m_Active = false;
         }
     }
@@ -365,61 +365,122 @@ void GogoS::UpdateEnv() {
     }
 
     wld::fld::Manager* field = wld::fld::g_Manager;
-    bool inField = !field->m_InBattle && field->m_NpcManager->m_BattleEntries.size() == 0 &&
+    bool inField = !field->m_InBattle && static_cast<s32>(field->m_NpcManager->m_BattleEntries.size()) <= 0 &&
                    !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
     if (inField) {
         // In the field the quietest of the talk, the cinematic, the house and the pause rules.
-        f32 bgm = fminf(fminf(fminf(fminf(m_SilentTalkField.m_BGM.m_Value, 1.0f),
-                                    m_SilentCinema.m_BGM.m_Value),
-                              m_SilentHouse.m_BGM.m_Value),
-                        m_SilentPause.m_BGM.m_Value);
+        f32 bgm = fminf(m_SilentTalkField.m_BGM.m_Value, 1.0f);
+        bgm = (bgm > m_SilentCinema.m_BGM.m_Value) ? m_SilentCinema.m_BGM.m_Value : bgm;
+        bgm = (bgm > m_SilentHouse.m_BGM.m_Value) ? m_SilentHouse.m_BGM.m_Value : bgm;
+        bgm = (bgm > m_SilentPause.m_BGM.m_Value) ? m_SilentPause.m_BGM.m_Value : bgm;
         m_BGMVolume = bgm;
-        f32 amb = fminf(fminf(fminf(m_SilentTalkField.m_Amb.m_Value, 1.0f), m_SilentCinema.m_Amb.m_Value),
-                        m_SilentHouse.m_Amb.m_Value);
-        f32 se = fminf(fminf(fminf(m_SilentTalkField.m_SE.m_Value, 1.0f), m_SilentCinema.m_SE.m_Value),
-                       m_SilentHouse.m_SE.m_Value);
-        bool pauseRules = m_SilentPause.m_BGM.m_Value <= m_BGMVolume;
-        ForEachVoice([&](Voice* voice) {
-            // FIXME: the plain voices' branch while the pause is the quietest is approximated;
-            // the sequence and vibration voices follow the code below exactly.
-            bool music = voice->IsFlags(1);
-            if (pauseRules && music) {
-                if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") != 0) {
-                    voice->ApplyPauseVolume(m_SilentPause.m_BGM.m_Value, 0.0f);
+        f32 amb = fminf(m_SilentTalkField.m_Amb.m_Value, 1.0f);
+        amb = (amb > m_SilentCinema.m_Amb.m_Value) ? m_SilentCinema.m_Amb.m_Value : amb;
+        amb = (amb > m_SilentHouse.m_Amb.m_Value) ? m_SilentHouse.m_Amb.m_Value : amb;
+        f32 se = fminf(m_SilentTalkField.m_SE.m_Value, 1.0f);
+        se = (se > m_SilentCinema.m_SE.m_Value) ? m_SilentCinema.m_SE.m_Value : se;
+        se = (se > m_SilentHouse.m_SE.m_Value) ? m_SilentHouse.m_SE.m_Value : se;
+        for (Slot* slot = g_Manager->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+            for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
+                if (m_SilentPause.m_BGM.m_Value <= m_BGMVolume) {
+                    if (voice->IsFlags(1)) {
+                        if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") != 0) {
+                            voice->ApplyPauseVolume(m_SilentPause.m_BGM.m_Value, 0.0f);
+                        }
+                        continue;
+                    }
+                    if (!voice->IsOption(0xc)) {
+                        continue;
+                    }
+                    f32 volume;
+                    if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                        volume = amb;
+                    } else if (!voice->IsFlags(1) || !m_SilentTalkDisableBGM) {
+                        if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
+                            continue;
+                        }
+                        volume = se;
+                    } else {
+                        continue;
+                    }
+                    voice->ApplyPauseVolume(volume, 0.0f);
+                } else {
+                    bool opt = voice->IsOption(0xc);
+                    bool music = voice->IsFlags(1);
+                    if (!opt) {
+                        if (music && strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") != 0) {
+                            voice->ApplyPauseVolume(m_SilentPause.m_BGM.m_Value, 0.0f);
+                        }
+                        continue;
+                    }
+                    f32 volume;
+                    if (music) {
+                        if (m_SilentTalkDisableBGM ||
+                            strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
+                            continue;
+                        }
+                        volume = bgm;
+                    } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                        volume = amb;
+                    } else {
+                        volume = se;
+                    }
+                    voice->ApplyPauseVolume(volume, 0.0f);
                 }
-                return;
             }
-            if (!voice->IsOption(0xc)) {
-                return;
-            }
-            f32 volume;
-            if (music) {
-                if (m_SilentTalkDisableBGM ||
-                    strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
-                    return;
+            for (SeqVoice* voice = slot->m_SeqVoices.Front(); voice != nullptr;
+                 voice = voice->m_SlotSubNode.next) {
+                if (!voice->IsOption(0xc)) {
+                    continue;
                 }
-                volume = bgm;
-            } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
-                volume = amb;
-            } else {
-                volume = se;
+                f32 volume;
+                if (voice->IsFlags(1)) {
+                    if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
+                        continue;
+                    }
+                    volume = bgm;
+                } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                    volume = amb;
+                } else {
+                    volume = se;
+                }
+                voice->ApplyPauseVolume(volume, 0.0f);
             }
-            voice->ApplyPauseVolume(volume, 0.0f);
-        });
+            for (VibVoice* voice = slot->m_VibVoices.Front(); voice != nullptr;
+                 voice = voice->m_SlotSubNode.next) {
+                if (!voice->IsOption(0xc)) {
+                    continue;
+                }
+                f32 volume;
+                if (voice->IsFlags(1)) {
+                    if (strcmp(voice->m_Slot.Get<Slot>()->GetName(), "BGM_Special") == 0) {
+                        continue;
+                    }
+                    volume = bgm;
+                } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
+                    volume = amb;
+                } else {
+                    volume = se;
+                }
+                voice->ApplyPauseVolume(volume, 0.0f);
+            }
+        }
     } else {
         // In a battle only the battle's voices (flag 4) take the battle's talk.
-        Silent& talk = m_SilentTalkBattle;
+        f32 bgm = m_SilentTalkBattle.m_BGM.m_Value;
+        f32 amb = m_SilentTalkBattle.m_Amb.m_Value;
+        f32 se = m_SilentTalkBattle.m_SE.m_Value;
         ForEachVoice([&](Voice* voice) {
             if (!voice->IsOption(0xc) || !voice->IsFlags(4)) {
                 return;
             }
             f32 volume;
             if (voice->IsFlags(1)) {
-                volume = talk.m_BGM.m_Value;
+                volume = bgm;
             } else if (voice->IsFlags(8) || voice->IsFlags(0x10)) {
-                volume = talk.m_Amb.m_Value;
+                volume = amb;
             } else {
-                volume = talk.m_SE.m_Value;
+                volume = se;
             }
             voice->ApplyPauseVolume(volume, 0.0f);
         });
@@ -450,7 +511,8 @@ void GogoS::ReleaseMap() {
 }
 
 // 0x71003c3304
-void GogoS::Reset() {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from wld::fld::Manager::exitMap.
+__attribute__((noinline)) void GogoS::Reset() {
     for (GogoSWork::Entry& entry : m_Work->m_Entries) {
         entry.m_State = 0;
     }
@@ -981,10 +1043,26 @@ const char* Game::GetSESlotName() { return "SE_Master"; }
 const char* Game::GetAmbSlotName() { return "AMB_Master"; }
 
 // 0x71003c2384
-fx::FxMS* GogoS::GetFxMS(Handle& handle) { return handle.DynamicCast<fx::FxMS>(); }
+fx::FxMS* GogoS::GetFxMS(Handle& handle) {
+    if (handle.GetPtr() == nullptr) {
+        return nullptr;
+    }
+    if (!handle.Get<fx::FxMS>()->GetRuntimeTypeInfo()->IsDerivedFrom(fx::FxMS::GetRuntimeTypeInfoStatic())) {
+        return nullptr;
+    }
+    return handle.Get<fx::FxMS>();
+}
 
 // 0x71003c2490
-fx::FxMSEQ* GogoS::GetFxMSEQ(Handle& handle) { return handle.DynamicCast<fx::FxMSEQ>(); }
+fx::FxMSEQ* GogoS::GetFxMSEQ(Handle& handle) {
+    if (handle.GetPtr() == nullptr) {
+        return nullptr;
+    }
+    if (!handle.Get<fx::FxMSEQ>()->GetRuntimeTypeInfo()->IsDerivedFrom(fx::FxMSEQ::GetRuntimeTypeInfoStatic())) {
+        return nullptr;
+    }
+    return handle.Get<fx::FxMSEQ>();
+}
 
 // 0x71003c30a8
 f32 GogoS::GetPlaySpeed() { return sys::time::g_TimeManager->m_Timers[1].m_Rate; }

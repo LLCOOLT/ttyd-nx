@@ -207,7 +207,7 @@ void UIMuki::draw() {
             if (static_cast<u32>(ac->m_MukiCursorStep - 2) > 4) {
                 m_Cursor->hide();
             } else {
-                math::Vec4 pos = ac->m_MukiCursorPos;
+                math::Vec3 pos = ac->m_MukiCursorPos;
                 m_Cursor->m_Position = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z() + 5.0f);
                 m_Cursor->show();
                 m_Button->show();

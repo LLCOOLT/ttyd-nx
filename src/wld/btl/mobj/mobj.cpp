@@ -13,6 +13,10 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/util/model.h"
 #include "math/matrix.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "nn/g3d/g3d_ResFile.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "snd/data/data.h"
 #include "snd/fade.h"
 #include "snd/manager.h"
@@ -145,12 +149,10 @@ void Mobj::setup() {
 
 // 0x710079ef9c
 math::Vec3 Mobj::getLocatorWorldPos(const char* node) {
-    base::Model* model = m_ModelLoads.m_Model.get();
-    if (gfx::models::DefaultObj* obj = model->getCurrentObj()) {
+    if (gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj()) {
         gfx::lct::Manager* locators = obj->m_Locators;
         if (gfx::lct::Locator* locator = locators->findLocator(node)) {
-            const nn::util::Float3& pos = locator->m_WorldPos;
-            return math::Vec3(pos.x, pos.y, pos.z);
+            return *reinterpret_cast<const math::Vec3*>(&locator->m_WorldPos);
         }
     }
     static const math::Vec3 s_Zero = math::Vec3::Zero();
@@ -159,8 +161,7 @@ math::Vec3 Mobj::getLocatorWorldPos(const char* node) {
 
 // 0x710079f1c8
 void Mobj::setModelFadeModeToOriginalOpacity() {
-    base::Model* model = m_ModelLoads.m_Model.get();
-    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         return;
     }
@@ -171,16 +172,14 @@ void Mobj::setModelFadeModeToOriginalOpacity() {
 
 // 0x710079f494
 void Mobj::setBakeFade(const char* material, f32 rate) {
-    base::Model* model = m_ModelLoads.m_Model.get();
-    if (gfx::models::DefaultObj* obj = model->getCurrentObj()) {
+    if (gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj()) {
         obj->setBakeFade(material, rate);
     }
 }
 
 // 0x710079f4e0
 void Mobj::setBakeFadeSrcTexture(const char* material, const char* texture) {
-    base::Model* model = m_ModelLoads.m_Model.get();
-    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         return;
     }
@@ -189,8 +188,7 @@ void Mobj::setBakeFadeSrcTexture(const char* material, const char* texture) {
 
 // 0x710079f6d0
 void Mobj::setBakeFadeDstTexture(const char* material, const char* texture) {
-    base::Model* model = m_ModelLoads.m_Model.get();
-    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         return;
     }
@@ -200,21 +198,60 @@ void Mobj::setBakeFadeDstTexture(const char* material, const char* texture) {
 namespace {
 
 // Puts `texture` of the model's own "<file>.bntx" on every "_MM" sampler of `material`: the
-// source texture (`dst` false) or the destination (true).
-inline void SetBakeFadeTextureFromRes(Mobj* mobj, const char* material, const char* texture, bool dst) {
+// source texture (`dst` false) or the destination (true, "_MM2").
+// FAKE: always_inline (docs/FAKES.md): main inlines it into both setBakeFadeSrcTextureFromRes
+// and setBakeFadeDstTextureFromRes.
+__attribute__((always_inline)) inline void SetBakeFadeTextureFromRes(Mobj* mobj, const char* material,
+                                                                     const char* texture, bool dst) {
     base::Model* model = mobj->m_ModelLoads.m_Model.get();
     gfx::models::DefaultObj* obj = model->getCurrentObj();
     if (obj == nullptr) {
         return;
     }
-    // TODO: the texture `texture` of the model's "<file>.bntx" external file goes on every sampler
-    // of `material` whose name ends in "_MM" (its view and descriptor slot); the destination form
-    // writes the material's second texture table (0x710079fb44); both call the material's
-    // texture-changed callback when it changed. Missing: ResExternalFile's data, the
-    // MaterialObj sampler accessors and DefaultObj's g3d model accessor.
-    (void)material;
-    (void)texture;
-    (void)dst;
+    nn::g3d::ResFile* resFile = obj->m_G3dFile;
+    if (resFile == nullptr) {
+        return;
+    }
+    char bntxName[0x40];
+    sprintf(bntxName, "%s.bntx", resFile->GetName());
+    nn::g3d::ResExternalFile* extFile = resFile->FindExternalFile(bntxName);
+    if (extFile == nullptr) {
+        return;
+    }
+    nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(extFile->pData);
+    int texIdx = texFile->FindTextureIndex(texture);
+    if (texIdx < 0) {
+        return;
+    }
+    nn::gfx::ResTexture* resTex = texFile->GetResTexture(texIdx);
+    nn::g3d::TextureRef texRef;
+    texRef.pTextureView = resTex->GetTextureView();
+    texRef.descriptorSlot = resTex->GetUserDescriptorSlot();
+
+    nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+    if (g3dModel == nullptr) {
+        return;
+    }
+    nn::g3d::MaterialObj* matObj = g3dModel->FindMaterial(material);
+    if (matObj == nullptr) {
+        return;
+    }
+    const nn::g3d::ResMaterial* resMat = matObj->GetResource();
+    s32 count = resMat->GetTextureCount();
+    for (s32 i = 0; i < count; i++) {
+        const char* texName = resMat->GetTextureName(i);
+        size_t len = strlen(texName);
+        if (dst) {
+            if (len < 4 || memcmp(texName + len - 4, "_MM2", 4) != 0) {
+                continue;
+            }
+        } else {
+            if (len < 3 || memcmp(texName + len - 3, "_MM", 3) != 0) {
+                continue;
+            }
+        }
+        matObj->SetTexture(i, texRef);
+    }
 }
 
 }  // namespace
@@ -234,7 +271,7 @@ void Mobj::addOpenSound(snd::Handle& sound) {
     if (strcmp(m_ModelLoads.m_AnimeNames[0].c_str(), "展開") != 0) {
         return;
     }
-    const snd::data::DefineData* rate = snd::data::GetDefineData("SND_MOBJ_OPEN_VOLUME_RATE");
+    f32 rate = snd::data::GetDefineData("SND_MOBJ_OPEN_VOLUME_RATE")->value.f;
     for (size_t i = 0; i < s_OpenSounds.size(); i++) {
         snd::HandlePtr* ptr = s_OpenSounds[i].GetPtr();
         if (ptr == nullptr) {
@@ -246,12 +283,11 @@ void Mobj::addOpenSound(snd::Handle& sound) {
         } else {
             // The voice holds its HandlePtr at +0x878; the volume is its Param's.
             snd::Param* voice = static_cast<snd::Voice*>(ptr);
-            voice->SetVolume(rate->value.f * voice->GetVolume(), snd::Fade(0.0f));
+            voice->SetVolume(rate * voice->GetVolume(), snd::Fade(0.0f));
         }
     }
     if (sound.isValid()) {
         s_OpenSounds.push_back(sound);
-        sound.Invalidate();
     }
 }
 

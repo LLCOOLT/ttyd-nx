@@ -2,6 +2,7 @@
 
 // What several of a partner's states do alike (inlined into each in main).
 
+#include <cstring>
 #include "gfx/anim/anim_set.h"
 #include "gfx/models/default_obj.h"
 #include "pouch/pouch.h"
@@ -30,13 +31,14 @@ inline void ApplyMoonAnimeSpeed(Party* party) {
 // A partner of the party (not an extra one) with under 6 HP that may show it moves tired, unless
 // Mario is stopped.
 inline bool IsTired(Party* party) {
+    bool stop = player::GetMario()->m_StopWait->isStop();
     bool tired;
     if (party->m_PartyMemberType < 9 && !(party->m_StatusFlags & chr::STATUS_NO_PINCH)) {
         tired = pouch::g_PouchData->party[party->m_PartyMemberType].hp < 6;
     } else {
         tired = false;
     }
-    return tired & !player::GetMario()->m_StopWait->isStop();
+    return tired & !stop;
 }
 
 // Mario is busy with something the partner does not follow him through: a damage reaction or
@@ -61,9 +63,7 @@ const u64 FOLLOW_COLLISION_MASK = 0x0213b6e080318b0dULL;
 // The jump state of the character (Chr + 0x9a0) back to rest.
 inline void ResetJump(Party* party) {
     party->m_JumpFrame = 0;
-    for (s32 i = 0; i < 4; i++) {
-        party->m_JumpParams[i] = 0.0f;
-    }
+    std::memset(party->m_JumpParams, 0, sizeof(party->m_JumpParams));
     party->m_Culled = false;  // FIXME: chr::Jump::falling (the member at 0x9a0)
     party->m_JumpStarted = false;
 }

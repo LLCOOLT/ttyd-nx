@@ -6,8 +6,10 @@
 
 #define _LIBCPP_ABI_VERSION 1
 #define _LIBCPP_ABI_NAMESPACE __1
-// The SDK's C library is musl based (main imports __nnmusl_init_dso).
+// The SDK's C library is musl based (main imports __nnmusl_init_dso),
+// but its imported ctype<char> facet uses GLIBC's 16-bit mask layout (see tools/libcxx/__locale).
 #define _LIBCPP_HAS_MUSL_LIBC
+#define _LIBCPP_TTYD_GLIBC_CTYPE_BASE
 // main imports pthread_mutex_lock, pthread_cond_broadcast, pthread_getspecific, ...
 #define _LIBCPP_HAS_THREAD_API_PTHREAD
 #define _LIBCPP_HAS_NO_VENDOR_AVAILABILITY_ANNOTATIONS

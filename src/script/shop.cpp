@@ -14,10 +14,20 @@
 #include "shop/constants.h"
 #include "shop/shop.h"
 #include "ui/layer.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "wld/base/model.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/manager.h"
 #include "ui/manager.h"
+#include "ui/hud/hud.h"
 #include "ui/hud/items.h"
+#include "gfx/shapes/text_pane.h"
 #include "msg/manager.h"
+#include "msg/pm2.h"
+#include "msg/text_writer.h"
 #include "nn/util/util_CharacterEncoding.h"
 #include "pouch/switch.h"
 #include "snd/fnd/string_find.h"
@@ -42,20 +52,20 @@ namespace shop {
 // Shows or hides the price of the goods (the layers Unit_Price0 to Unit_Price9).
 // 0x7100683f10
 void DispUnitPrice(bool show) {
-    if (!show) {
+    if (show) {
         for (s32 i = 0; i < 10; i++) {
-            std::string name = std::to_string(i).insert(0, "Unit_Price");
+            std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
             ui::Layer* layer = ui::g_Manager->findBind(name.c_str());
             if (layer != nullptr) {
-                layer->refresh();
+                layer->show();
             }
         }
     } else {
         for (s32 i = 0; i < 10; i++) {
-            std::string name = std::to_string(i).insert(0, "Unit_Price");
+            std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
             ui::Layer* layer = ui::g_Manager->findBind(name.c_str());
             if (layer != nullptr) {
-                layer->show();
+                layer->refresh();
             }
         }
     }
@@ -154,15 +164,19 @@ void UpdateShopInfo2() {
             free++;
         }
     }
+    s32 max = have + free;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
-    if (layer != nullptr) {
-        // TODO: the title is expanded by hand (msg::SetTextStyle on the pane Txt_Title) rather
-        // than through setPartText.
-        layer->setPartText("Lct_Info_Shop_02", "Txt_Title", "Shop_Info_01");
+    if (layer != nullptr && !layer->m_Parts.empty()) {
+        ui::UI* ui = layer->findUI("Lct_Info_Shop_02", "Txt_Title");
+        msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+        writer.StartPrint();
+        writer.resetCursor();
+        msg::CalcLabelWidth(&writer, "Shop_Info_01");
+        writer.EndPrint();
         layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Top", "Shop_Info_Num_Top", have, 0, 0, 0);
         layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Top_Sdw", "Shop_Info_Num_Top", have, 0, 0, 0);
-        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Bottom", "Shop_Info_Num_Bottom", free + have, 0, 0, 0);
-        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", free + have, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Bottom", "Shop_Info_Num_Bottom", max, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_02", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", max, 0, 0, 0);
         layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Type_Item", 1, false, false, false);
     }
 }
@@ -185,36 +199,51 @@ void UpdateShopInfo3() {
             free++;
         }
     }
+    s32 max = kept + free;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
     if (layer != nullptr && !layer->m_Parts.empty()) {
-        // TODO: the title is expanded by hand (msg::CalcLabelWidth on a copy of the pane
-        // Txt_Title's writer) rather than through setPartText.
-        layer->setPartText("Lct_Info_Shop_03", "Txt_Title", "Shop_Info_03");
+        ui::UI* ui = layer->findUI("Lct_Info_Shop_03", "Txt_Title");
+        msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+        writer.StartPrint();
+        writer.resetCursor();
+        msg::CalcLabelWidth(&writer, "Shop_Info_03");
+        writer.EndPrint();
         layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Top", "Shop_Info_Num_Top", kept, 0, 0, 0);
         layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Top_Sdw", "Shop_Info_Num_Top", kept, 0, 0, 0);
-        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Bottom", "Shop_Info_Num_Bottom", free + kept, 0, 0, 0);
-        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", free + kept, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Bottom", "Shop_Info_Num_Bottom", max, 0, 0, 0);
+        layer->setPartText("Lct_Info_Shop_03", "Txt_Num_Bottom_Sdw", "Shop_Info_Num_Bottom", max, 0, 0, 0);
         layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Type_Deposit", 1, false, false, false);
     }
 }
 
+static const wld::fld::item::ItemData* FindItemData(const char* id);
+
 // The goods panel (Lct_Info_Shop_01): the shop points ("Info_Shop_Type_Point") and whether the
 // goods the cursor is on is in stock ("Info_Shop_Stock_Present" or "_None").
 // 0x7100682810
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void UpdateShopInfo1() {
+void UpdateShopInfo1() {
+    s16 point = pouch::g_PouchData->shopPoint;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
-    if (layer == nullptr) {
-        return;
+    if (layer != nullptr && !layer->m_Parts.empty()) {
+        layer->setText(std::string("Lct_Info_Shop_01/Txt_Title"), std::string("Shop_Info_00"));
+        layer->setText(std::string("Lct_Info_Shop_01/Txt_Num"), std::string("Shop_Info_Num0"), point);
+        layer->setText(std::string("Lct_Info_Shop_01/Txt_Num_Sdw"), std::string("Shop_Info_Num0"), point);
+        layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Type_Point", 1, false, false, false);
+        std::string id;
+        for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++) {
+            pouch::PouchData* pouch = pouch::g_PouchData;
+            s32 idx = static_cast<s32>(item - shop::g_ShopPointItems);
+            if (item->m_Point <= pouch->shopPoint && ((pouch->shopPointExchanged >> idx) & 1) == 0) {
+                const as::basic_string& itemId = item->m_ItemId;
+                id.assign(itemId.data(), itemId.size());
+                std::string name;
+                name.assign(FindItemData(id.c_str())->labelName);
+                layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Stock_Present", 2, false, false, false);
+                return;
+            }
+        }
+        layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Stock_None", 2, false, false, false);
     }
-    // TODO (1172 bytes): the texts of "Lct_Info_Shop_01/Txt_Title", "/Txt_Num" and
-    // "/Txt_Num_Sdw" (the shop points).
-    layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Type_Point", 0, false, false, false);
-    bool inStock = shop::g_ShopWork.m_CurrentGoods >= 0 &&
-                   !shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_SoldOut;
-    layer->playPartAnim("Lct_Info_Shop_01", inStock ? "Info_Shop_Stock_Present" : "Info_Shop_Stock_None", 1, false,
-                        false, false);
 }
 
 }  // namespace shop
@@ -625,9 +654,28 @@ static void ShopList() {
 // "ItemLctMain").
 // 0x710067f9d0
 static void ItemLctMain() {
-    // TODO (440 bytes): for each object of the shop, finds its item "shp%d"; while the item is
-    // shown, places it at the locator of its map object (the house's when the shop has one) given
-    // by the goods' ObjIndex.
+    for (s32 i = 0; i < shop::g_ShopWork.m_GoodsCount; i++) {
+        char name[0x20];
+        std::sprintf(name, "shp%d", i);
+        wld::fld::item::Item* item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle()).get();
+        if (item == nullptr || !item->isVisible()) {
+            continue;
+        }
+        wld::base::Model* model =
+            (shop::g_ShopWork.m_ShopperNpc != nullptr)
+                ? reinterpret_cast<wld::chr::Chr*>(shop::g_ShopWork.m_ShopperNpc)->m_ModelLoads.m_Model.get()
+                : wld::fld::g_Manager->m_GmapManager->getGmap()->m_ModelLoads.m_Model.get();
+        gfx::models::DefaultObj* obj = model->getCurrentObj();
+        if (obj == nullptr) {
+            continue;
+        }
+        s32 objIndex = shop::g_ShopWork.m_Goods[i].m_ObjIndex;
+        if (objIndex < 0) {
+            continue;
+        }
+        item->m_Position = math::Vec3(obj->m_Locators->m_Skeleton->GetWorldMtxArray()[objIndex]._m.val[3]);
+        item->updateRide();
+    }
 }
 
 // The shop's process while its layout is open (the process "ShopMain").
@@ -664,7 +712,19 @@ static void name_disp_all() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void UIStartLayout(bool usu) {
-    // TODO (472 bytes): shows "Shop_Normal" as badgeshop's UIStart does, then name_disp_all.
+    if (pouch::g_PouchData->side == 0) {
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x8) | 0x404;
+        ui::hud::g_StatusWork.stayFrames = 1.0f;
+    }
+    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+    if (layer != nullptr) {
+        layer->show();
+        layer->playAnim("Shop_Normal_Name_Hide", 0, false, false, false);
+        layer->playAnim("Shop_Normal_Layout_TokenOff", 1, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_In", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_In", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
+    }
     shop::name_disp_all();
     sys::proc::g_Manager->CreateFunctionChild("ShopMain", 0, ShopMain);
     if (!usu) {
@@ -675,16 +735,33 @@ __attribute__((noinline)) void UIStartLayout(bool usu) {
 // Ends the shop's layout and its processes.
 // 0x71006819b0
 void UIEndLayout(bool usu) {
-    // FAKE: `usu` stays live, or the link-time optimiser drops it from the callers (the original
-    // passes 1 from UIEnd_usu).
-    asm volatile("" : : "r"(usu));
-    // TODO (1164 bytes): hides the price units "Unit_Price0".. ("Unit_Price_Out") and the
-    // layout as badgeshop's UIEnd does, then releases "ShopMain" and "ItemLctMain".
-    if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ShopMain")) {
-        sys::proc::g_Manager->release(proc);
+    if (pouch::g_PouchData->side == 0) {
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x404) | 0x8;
     }
-    if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ItemLctMain")) {
-        sys::proc::g_Manager->release(proc);
+    if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
+        layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Out", 0, false, false, false);
+        layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_Out", 0, false, false, false);
+        const char* anim = layer->getPartAnimName("Lct_Info_Shop_03", 0);
+        if (strcmp(anim, "Info_Shop_Hide") != 0 && strcmp(anim, "Info_Shop_Out") != 0) {
+            layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Out", 0, false, false, false);
+        }
+        for (s32 i = 0; i < 10; i++) {
+            std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
+            ui::Layer* price = ui::g_Manager->findBind(name.c_str());
+            if (price != nullptr && !price->m_Parts.empty()) {
+                price->playAnim("Unit_Price_Out", 0, false, false, false);
+            }
+        }
+    }
+    if (sys::proc::g_Manager->find("ShopMain") != nullptr) {
+        if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ShopMain")) {
+            sys::proc::g_Manager->release(proc);
+        }
+    }
+    if (!usu) {
+        if (sys::proc::Proc* proc = sys::proc::g_Manager->find("ItemLctMain")) {
+            sys::proc::g_Manager->release(proc);
+        }
     }
 }
 
@@ -787,8 +864,19 @@ namespace shop {
 // badgeshop's).
 // 0x7100683670
 static void SetPriceText(ui::Layer* layer, s32 price) {
-    // TODO (660 bytes): msg::pm2::ExpandText of "Shop_00" with `price`, then the text drawn into
-    // the pane "Txt_Price" with the style "Shop_00".
+    msg::pm2::InsertValues values;
+    values.values[0] = price;
+    char16_t buf[0x80];
+    size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
+    ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
+    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+    writer.StartPrint();
+    writer.resetCursor();
+    msg::SetTextStyle(&writer, "Shop_00");
+    nn::font::TextWriterBase<u16> printer(writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
+    writer.SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    writer.EndPrint();
 }
 
 }  // namespace shop

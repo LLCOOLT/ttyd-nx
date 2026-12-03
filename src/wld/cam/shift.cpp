@@ -24,10 +24,10 @@ void Shift::reset() {
 // 0x71003d7264
 f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, const math::Mtx43* viewMtx) {
     // A shift that is off, or told to reset, runs back towards zero.
-    bool stopped = !m_Use;
+    bool stopped = !m_Use || reset;
     f32 move = 0.0f;
     f32 limit;
-    if (stopped || reset) {
+    if (stopped) {
         m_Speed = 0.0f;
         m_Rate = 1.0f;
         m_Moving = 1.0f;
@@ -35,13 +35,17 @@ f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, 
     }
     {
         // The target's two offsets, the other way round for an inverted shift.
-        f32 offset = m_Inverted ? target->getOffsetZ() : target->getOffsetY();
-        f32 other = m_Inverted ? target->getOffsetY() : target->getOffsetZ();
+        bool inverted = m_Inverted;
+        f32 offset = inverted ? target->getOffsetZ() : target->getOffsetY();
+        f32 other = inverted ? target->getOffsetY() : target->getOffsetZ();
         f32 drive = offset * (1.0f - fabsf(other));
         f32 wanted = drive * 100.0f;
         move = 25.0f;
         if (wanted < 25.0f) {
-            move = wanted < -25.0f ? -25.0f : wanted;
+            move = wanted;
+            if (wanted < -25.0f) {
+                move = -25.0f;
+            }
         }
         if (m_AutoCentering && (target->getOffsetY() != 0.0f || target->getOffsetZ() != 0.0f) &&
             drive < 0.2f && drive > -0.2f) {
@@ -118,30 +122,53 @@ moved:
             m_Rate = 1.0f;
         }
     }
-    f32 speed = m_Speed * m_Rate;
-    if (speed == 0.0f) {
+    f32 diff = m_Speed - m_Value;
+    f32 stepSpeed = 0.0f;
+    if (diff == 0.0f) {
         m_Rate = 0.0f;
         m_Moving = 0.0f;
+    } else {
+        stepSpeed = diff * m_Rate;
+        if (diff > 0.0f) {
+            if (diff < 0.0001f) {
+                stepSpeed = diff;
+            }
+            if (stepSpeed > m_Max) {
+                stepSpeed = m_Max;
+            }
+        } else {
+            if (diff > -0.0001f) {
+                stepSpeed = diff;
+            }
+            if (stepSpeed < -m_Max) {
+                stepSpeed = -m_Max;
+            }
+        }
     }
-    limit = m_Max;
-    if (fabsf(m_Value) > limit) {
-        // Back inside the limit, a tenth of the way a frame.
-        f32 back = m_Value < 0.0f ? m_Value + ((0.5f - limit) - m_Value) * 0.1f
-                                  : m_Value + ((limit - 0.5f) - m_Value) * 0.1f;
-        m_Value = m_Value < 0.0f ? (back <= -limit ? back : -limit) : (back >= limit ? back : limit);
+    f32 speedAbs = fabsf(m_Speed);
+    if (fabsf(m_Value) > speedAbs) {
+        // Back inside the speed limit, a tenth of the way a frame.
+        f32 back = m_Value < 0.0f ? m_Value + ((0.5f - speedAbs) - m_Value) * 0.1f
+                                  : m_Value + ((speedAbs - 0.5f) - m_Value) * 0.1f;
+        m_Value = m_Value < 0.0f ? (back <= -speedAbs ? back : -speedAbs)
+                                 : (back >= speedAbs ? back : speedAbs);
         move = 0.0f;
     }
-    if (move != 0.0f || stopped || reset) {
-        m_Value += speed * step;
-        if (m_Value > limit) {
-            m_Value = limit;
-        } else if (m_Value < -limit) {
-            m_Value = -limit;
+    if (move != 0.0f || stopped) {
+        m_Value += stepSpeed * step;
+        if (m_Speed >= 0.0f) {
+            if (m_Value > m_Speed) {
+                m_Value = m_Speed;
+            }
+        } else {
+            if (m_Value < m_Speed) {
+                m_Value = m_Speed;
+            }
         }
     } else {
         m_Rate = 0.0f;
     }
-    return m_Value;
+    return m_Value / maxSpeed;
 }
 
 // 0x71003d7824

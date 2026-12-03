@@ -20,11 +20,11 @@ LodChangeComponent::~LodChangeComponent() {
 }
 
 // 0x7100965d58
-void LodChangeComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (variant != 0x15 || !m_Enable) {
+void LodChangeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (shaderType != 0x15 || !m_Enable) {
         return;
     }
-    const nn::gfx::Buffer& constants = type != 0x12 ? m_Constants.m_Buffers[m_Constants.m_Current]
+    const nn::gfx::Buffer& constants = collectType != 0x12 ? m_Constants.m_Buffers[m_Constants.m_Current]
                                                     : m_SecondConstants.m_Buffers[m_SecondConstants.m_Current];
     nn::gfx::GpuAddress address;
     constants.GetGpuAddress(&address);

@@ -127,7 +127,7 @@ static void SetPos(ChrHandle handle, const math::Vec3& pos) {
 
 // 0x71005d43d0
 static void SetPosX(ChrHandle handle, f32 x) {
-    Chr* chr = handle.operator->();
+    Chr* chr = handle.unchecked();
     chr->m_SetPosPrev.set_x(x);
     chr->m_SetPos.set_x(x);
     chr->m_Position.set_x(x);
@@ -142,7 +142,7 @@ static void SetPosX(ChrHandle handle, f32 x) {
 
 // 0x71005d4500
 static void SetPosY(ChrHandle handle, f32 y) {
-    Chr* chr = handle.operator->();
+    Chr* chr = handle.unchecked();
     chr->m_SetPosPrev.set_y(y);
     chr->m_SetPos.set_y(y);
     chr->m_Position.set_y(y);

@@ -80,27 +80,54 @@ void UseItem::open(bool fromMenu) {
 
 // The full-body picture of the party member `party`.
 static const char* FullbodyTexture(s32 party) {
+    const char* tex = "Fullbody_KURS";
     switch (party) {
     case 2:
-        return "Fullbody_NOKT";
+        tex = "Fullbody_NOKT";
+        break;
     case 3:
-        return "Fullbody_BOMB";
+        tex = "Fullbody_BOMB";
+        break;
     case pouch::PARTY_YOSHI: {
         // The Yoshi's picture follows its colour.
-        static const char* const yoshi[] = {"Fullbody_YOSB02", "Fullbody_YOSB03", "Fullbody_YOSB04",
-                                            "Fullbody_YOSB05", "Fullbody_YOSB06", "Fullbody_YOSB07"};
         u32 color = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color - 1;
-        return color < 6 ? yoshi[(s8)color] : "Fullbody_YOSB01";
+        switch (static_cast<s8>(color)) {
+        case 0:
+            tex = "Fullbody_YOSB02";
+            break;
+        case 1:
+            tex = "Fullbody_YOSB03";
+            break;
+        case 2:
+            tex = "Fullbody_YOSB04";
+            break;
+        case 3:
+            tex = "Fullbody_YOSB05";
+            break;
+        case 4:
+            tex = "Fullbody_YOSB06";
+            break;
+        case 5:
+            tex = "Fullbody_YOSB07";
+            break;
+        case 6:
+        default:
+            tex = "Fullbody_YOSB01";
+            break;
+        }
+        break;
     }
     case 5:
-        return "Fullbody_CLDA";
+        tex = "Fullbody_CLDA";
+        break;
     case 6:
-        return "Fullbody_VVA";
+        tex = "Fullbody_VVA";
+        break;
     case 7:
-        return "Fullbody_TYUR";
-    default:
-        return "Fullbody_KURS";
+        tex = "Fullbody_TYUR";
+        break;
     }
+    return tex;
 }
 
 // 0x71009b3928
@@ -119,9 +146,10 @@ void UseItem::setPartyStatus(s32 slot, const UseItemParty* party) {
         m_Layer.setPartText(lct.c_str(), "Txt_Hp_Num2", "Wdw_Select_UseItem_05", maxHp, 0, 0, 0);
         playSlotAnim(slot, hp < maxHp && hp <= 5 ? "Hp_Pinch" : "Hp_Default", 1, false);
         const char* texture = FullbodyTexture(party->party);
+        const char* lctName = lct.c_str();
         for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_Layer.m_PartModels.begin();
              it != m_Layer.m_PartModels.end(); ++it) {
-            if (std::strcmp(lct.c_str(), it->first->m_Name) == 0) {
+            if (std::strcmp(lctName, it->first->m_Name) == 0) {
                 if (it->second != nullptr) {
                     ui::g_Manager->setIconTexture(it->second->m_Obj->getG3dModel(), "Cmn_Dummy_AM", texture);
                 }
@@ -172,6 +200,16 @@ void UseItem::update() {
     // refreshed while the window is open.
 }
 
+static std::string SlotLocator(s32 slot);
+
+// 0x71009b5990
+void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) {
+    std::string lct = SlotLocator(slot);
+    std::string name;
+    name = std::string(slot == 0 ? "Btn_Select_UseItemMAR_" : "Btn_Select_UseItem_") + std::string(anim);
+    m_Layer.playPartAnim(lct.c_str(), name.c_str(), channel, force, false, false);
+}
+
 // The locator of the window's slot `slot`: Mario's, or partner `slot`'s.
 // 0x71009b5870
 static std::string SlotLocator(s32 slot) {
@@ -179,14 +217,6 @@ static std::string SlotLocator(s32 slot) {
         return "Lct_MAR";
     }
     return "Lct_Party" + std::to_string(slot);
-}
-
-// 0x71009b5990
-void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) {
-    std::string lct = SlotLocator(slot);
-    std::string name;
-    name = (slot == 0 ? std::string("Btn_Select_UseItemMAR_") : std::string("Btn_Select_UseItem_")) + std::string(anim);
-    m_Layer.playPartAnim(lct.c_str(), name.c_str(), channel, force, false, false);
 }
 
 }  // namespace hud

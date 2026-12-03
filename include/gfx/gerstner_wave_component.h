@@ -74,7 +74,7 @@ public:
     void calc() override;
     // Binds the shape's constants and the scene's depth for the draws of type 9 (slot 3,
     // 0x7100955e4c).
-    void beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) override;
+    void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     s32 m_WaveCount = WAVE_COUNT;           // 0x10

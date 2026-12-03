@@ -507,23 +507,23 @@ public:
 
     // The window's state: 0 building the rows, 1 filling them in, 2 opening, 3 choosing, 4 to 6
     // the chosen fighter's question, 7 closing, 8 opening again, 9 closed.
-    s32 m_State;  // 0x60
+    s32 m_State = 0;  // 0x60
     u8 pad_64[0x68 - 0x64];
-    SceneNode* m_Node;  // 0x68: "TouRanking"
+    SceneNode* m_Node = nullptr;  // 0x68: "TouRanking"
     Layer m_Window;  // 0x70: Wdw_Common
     Layer m_Layer;   // 0x1d0: Wdw_Select_Arena
     Layer m_Cursor;  // 0x330: Cursor_Finger
     // The rows of the ranking, Unit_Select_Arena or Btn_Select_Arena by the kind of list.
     Layer m_Units[21];  // 0x490
-    s32 m_Type;  // 0x2170: Ranking or Exhibition (BeginTouRanking)
+    s32 m_Type = 0;  // 0x2170: Ranking or Exhibition (BeginTouRanking)
     // Set once the player has left the ranking.
-    bool m_Finished;  // 0x2174
+    bool m_Finished = false;  // 0x2174
     u8 pad_2175[0x2178 - 0x2175];
-    s32 m_Choice;  // 0x2178: the row chosen
-    s32 m_Count;   // 0x217c: the rows shown (21 at most)
-    s32 m_Result;  // 0x2180
-    f32 m_Scroll;  // 0x2184: eases half way to the first row shown each frame
-    s32 m_Top;     // 0x2188: the first of the seven rows shown
+    s32 m_Choice = 0;  // 0x2178: the row chosen
+    s32 m_Count = 0;   // 0x217c: the rows shown (21 at most)
+    s32 m_Result = 0;  // 0x2180
+    f32 m_Scroll = 0.0f;  // 0x2184: eases half way to the first row shown each frame
+    s32 m_Top = 0;     // 0x2188: the first of the seven rows shown
 };
 
 // A HUD layout that a script shows (script handle ui::model, unit 0x710097fb58; RTTI

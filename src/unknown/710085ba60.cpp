@@ -52,7 +52,7 @@ static inline bool IsFightable(const Puni& other) {
 // The nearest character of the other side on the XZ plane, searched for one character in four each
 // frame (by its number); the others keep the last one.
 static inline Puni* SearchOpponent(Puni* puni) {
-    if (((puni->m_Random ^ static_cast<s32>(g_PuniRetraceCount)) & 3) != 0) {
+    if (((puni->m_Random ^ static_cast<u32>(g_PuniRetraceCount)) & 3) != 0) {
         return puni->m_Opponent;
     }
     f32 nearest = PUNI_BATTLE_SEARCH_MAX;
@@ -360,12 +360,12 @@ void puniModePiyori(Puni* puni) {
     case 5:
         // Back to what it did before, or away when it is weak.
         if (puni->m_PrevMode == PUNI_MODE_PIYORI) {
-            if (puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE) {
-                puni->m_Mode = PUNI_MODE_NORMAL;
-                puni->m_Anim = POSE_NOM2_NUM;
-            } else {
+            if (puni->m_Hp * 100 / puni->m_MaxHp <= PUNI_DANGER_RATE) {
                 puni->m_Mode = PUNI_MODE_ESCAPE;
                 puni->m_Anim = POSE_RUN2_NUM;
+            } else {
+                puni->m_Mode = PUNI_MODE_NORMAL;
+                puni->m_Anim = POSE_NOM2_NUM;
             }
         } else {
             puni->m_Mode = puni->m_PrevMode;
@@ -390,26 +390,34 @@ void puniModeEscape(Puni* puni) {
         StartWind(puni);
         return;
     }
-    if (HpRate(puni) < PUNI_SAFE_RATE) {
-        Puni* opponent = SearchOpponent(puni);
-        if (opponent == nullptr) {
-            return;
-        }
-        math::Vec3 offset = opponent->m_Pos - puni->m_Pos;
-        if ((math::Vec3::Zero() - offset).Length() < PUNI_ESCAPE_END_DIST) {
-            math::Vec3 dir = offset;
-            if (offset.Length() == 0.0f) {
-                dir = math::Vec3(0.0f, 0.0f, 0.0f);
-            } else {
-                dir.Normalize();
-            }
-            puni->m_Speed = PUNI_AWAY_MAX_SPEED;
-            puni->m_Velocity = puni->m_Velocity - math::Vec3(dir.get_x() * PUNI_AWAY_SPEED, 0.0f,
-                                                             dir.get_z() * PUNI_AWAY_SPEED);
-            return;
-        }
-        puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+    if (puni->m_Hp * 100 / puni->m_MaxHp >= PUNI_SAFE_RATE) {
+        puni->m_Mode = PUNI_MODE_NORMAL;
+        puni->m_SubMode = 0;
+        puni->m_Anim = POSE_NOM2_NUM;
+        return;
     }
+    Puni* opponent = SearchOpponent(puni);
+    if (opponent == nullptr) {
+        return;
+    }
+    math::Vec3 offset = opponent->m_Pos - puni->m_Pos;
+    f32 dist = (math::Vec3::Zero() - offset).Length();
+    if (std::isnan(dist)) {
+        dist = 0.0f;
+    }
+    if (dist < PUNI_ESCAPE_END_DIST) {
+        math::Vec3 dir = offset;
+        if (dist != 0.0f) {
+            math::Normalize(dir, &dir);
+        } else {
+            dir = math::Vec3(0.0f, 0.0f, 0.0f);
+        }
+        puni->m_Speed = PUNI_AWAY_MAX_SPEED;
+        dir.set_y(0.0f);
+        puni->m_Velocity = puni->m_Velocity - dir * PUNI_AWAY_SPEED;
+        return;
+    }
+    puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
     puni->m_Mode = PUNI_MODE_NORMAL;
     puni->m_SubMode = 0;
     puni->m_Anim = POSE_NOM2_NUM;

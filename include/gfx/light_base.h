@@ -149,6 +149,17 @@ public:
         }
     }
 
+    // The setters of a model's bone lights. Main has no copies of them: each is inlined into
+    // DefaultObj's constructor, with its argument values computed before the validity test, as
+    // functions of another file are (src/gfx/light_base.cpp).
+    void setColor(const nn::util::Vector3fType& color);
+    void setRadius(f32 outer, f32 inner);
+    void setInnerRadius(f32 radius);
+    void setOuterRadius(f32 radius);
+    void setConeAngles(f32 inner, f32 outer);
+    void setCastShadow(bool cast);
+    void setName(const char* name);
+
     std::weak_ptr<LightData> m_Data;  // 0x08
     LightData* m_Light;               // 0x18: what m_Data refers to
 };
@@ -156,6 +167,10 @@ public:
 // The script type gfx::PointLight (0x20 bytes).
 class PointLight : public LightBase {
 public:
+    // Out of line with the destructor, so that the vtable stays local to its file.
+    PointLight();
+    PointLight(const PointLight& other);
+    PointLight& operator=(const PointLight& other) = default;
     ~PointLight() override;  // complete 0x7100375104 (LightBase's), deleting 0x710026f270
 
     void setVisible(bool visible) {
@@ -168,6 +183,10 @@ public:
 // The script type gfx::SpotLight (0x20 bytes).
 class SpotLight : public LightBase {
 public:
+    // Out of line with the destructor, so that the vtable stays local to its file.
+    SpotLight();
+    SpotLight(const SpotLight& other);
+    SpotLight& operator=(const SpotLight& other) = default;
     ~SpotLight() override;  // complete 0x7100375104 (LightBase's), deleting 0x710026f2dc
 
     void setVisible(bool visible) {

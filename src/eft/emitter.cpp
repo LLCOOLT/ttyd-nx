@@ -17,6 +17,8 @@
 
 #include "nn/g3d/g3d_AnimObj.h"
 #include "nn/util/util_MathEst.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace eft {
 
@@ -798,39 +800,100 @@ static bool OnParticleRemoveLight(nn::vfx::ParticleRemoveArg& arg) {
 }
 
 // 0x710092a180
-// Keeps a particle's point light at the particle (its position through the vfx calculation
-// routines 0x71001cf9d8 and 0x71001cffa4).
-// TODO: main's 0x67c bytes are drafted from their shape only.
+// Keeps a particle's point light at the particle (its position, scale, and color through the
+// vfx calculation routines 0x71001cf9d8 and 0x71001cffa4).
+// TODO: main's 0x67c bytes are drafted from their shape only (particle position/scale/color
+// use unlinked nn::vfx routines).
 static bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
         return true;
     }
+    const EmitterLightParam* param = GetLightParam(arg.pEmitter);
+    if (param == nullptr) {
+        return true;
+    }
     u64 id = reinterpret_cast<u64>(arg.pUserData);
-    for (EmitterLight& light : emitter->m_Lights) {
-        if (light.m_Id == id) {
-            // TODO: the particle's world position and colour into the light.
+    EmitterLight light;
+    bool found = false;
+    for (const EmitterLight& entry : emitter->m_Lights) {
+        if (entry.m_Id == id) {
+            light = entry;
+            found = true;
             break;
         }
     }
+    if (!found || !light.m_PointLight.isValid()) {
+        return true;
+    }
+    gfx::LightInfo* info = light.m_PointLight.m_Light;
+    // TODO: compute particle world position from arg.pEmitter particle arrays.
+    float32x4_t position = arg.pEmitter->m_WorldPosition;
+    info->m_Position._v = position;
+    if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
+        // TODO: multiply by particle scale from 0x71001cf9d8.
+        f32 scale = AxisScale(arg.pEmitter->m_WorldAxes[0]);
+        info->m_InnerRadius = std::max(param->m_InnerRadius * scale, 1.0f);
+        info->m_OuterRadius = std::max(param->m_OuterRadius * scale, 1.0f);
+    }
+    // TODO: compute particle color/alpha via 0x71001cffa4.
+    if (param->m_Flags & EmitterLightParam::FLAG_PARTICLE_COLOR) {
+        info->m_Color._v = float32x4_t{param->m_Color.x, param->m_Color.y, param->m_Color.z, 0.0f};
+    }
+    if (param->m_Flags & EmitterLightParam::FLAG_FOLLOW_BRIGHTNESS) {
+        info->m_AnimIntensity = EmitterBrightness(arg.pEmitter);
+    }
+    info->m_Visible = IsEmitterLightShown(emitter);
     return true;
 }
 
 // 0x710092a860
 // The same for a spot light, pointed by SetSpotLightTarget.
-// TODO: main's 0x8c4 bytes are drafted from their shape only.
+// TODO: the three nn::vfx particle calculation routines (0x71001d16b4, 0x71001cf9d8, 0x71001cffa4)
+// are not linked yet; uses emitter axes and param color/brightness until they are available.
 static bool OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
         return true;
     }
+    const EmitterLightParam* param = GetLightParam(arg.pEmitter);
+    if (param == nullptr) {
+        return true;
+    }
     u64 id = reinterpret_cast<u64>(arg.pUserData);
-    for (EmitterLight& light : emitter->m_Lights) {
+    EmitterLight found;
+    bool hasLight = false;
+    for (const EmitterLight& light : emitter->m_Lights) {
         if (light.m_Id == id) {
-            // TODO: the particle's world position, then SetSpotLightTarget.
+            found = light;
+            hasLight = true;
             break;
         }
     }
+    if (!hasLight || !found.m_SpotLight.isValid()) {
+        return true;
+    }
+    gfx::LightInfo* info = found.m_SpotLight.m_Light;
+    float32x4_t axes[4] = {arg.pEmitter->m_WorldAxes[0], arg.pEmitter->m_WorldAxes[1],
+                           arg.pEmitter->m_WorldAxes[2], arg.pEmitter->m_WorldPosition};
+    info->m_Position._v = axes[3];
+    SetSpotLightTarget(&found.m_SpotLight, axes, param->m_TargetRotation.x, param->m_TargetRotation.y,
+                       param->m_TargetRotation.z);
+    if (param->m_Flags & EmitterLightParam::FLAG_SCALE_RADII) {
+        f32 coneScale = AxisScale(axes[0]);
+        info->m_OuterConeAngle = std::max(param->m_OuterCone * coneScale, 1.0f);
+        info->m_InnerConeAngle = std::max(param->m_InnerCone * coneScale, 1.0f);
+        f32 radiusScale = AxisScale(axes[2]);
+        info->m_InnerRadius = std::max(radiusScale * param->m_InnerRadius, 1.0f);
+        info->m_OuterRadius = std::max(radiusScale * param->m_OuterRadius, 1.0f);
+    }
+    if (param->m_Flags & EmitterLightParam::FLAG_PARTICLE_COLOR) {
+        info->m_Color = math::Vec3(param->m_Color.x, param->m_Color.y, param->m_Color.z);
+    }
+    if (param->m_Flags & EmitterLightParam::FLAG_FOLLOW_BRIGHTNESS) {
+        info->m_AnimIntensity = EmitterBrightness(arg.pEmitter);
+    }
+    info->m_Visible = IsEmitterLightShown(emitter);
     return true;
 }
 
@@ -847,11 +910,46 @@ static bool OnDrawPathRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
 // 0x710092bf10
 // The custom field of a calculation type 7 emitter: moves its particles by the emitter's work
 // buffer (EmitterWork).
-// TODO: main's 0x410 bytes (the particles wrap around a box) are not drafted.
 static bool OnCustomFieldCalc(nn::vfx::CustomFieldArg& arg) {
-    if (arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam == nullptr || arg.pEmitter->m_pUserData == nullptr) {
+    const f32* param = static_cast<const f32*>(arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam);
+    EmitterWork* work = static_cast<EmitterWork*>(arg.pEmitter->m_pUserData);
+    if (param == nullptr || work == nullptr) {
         return false;
     }
+
+    wld::GfxObj* gfx = g_Wld->m_GfxObj;
+    gfx::Camera* cam = gfx->m_Scenes[gfx->m_SceneIndex == 0 ? 0 : 1].m_Camera3d;
+    const nn::util::Vector3f& camPos = cam->m_View->m_Eye;
+    f32 dx = camPos.GetX() - work->m_PrevCamPos.x;
+    f32 dy = camPos.GetY() - work->m_PrevCamPos.y;
+    f32 dz = camPos.GetZ() - work->m_PrevCamPos.z;
+    f32 dist = std::fabs(std::sqrt(dx * dx + dy * dy + dz * dz));
+
+    f32 prevOffset[6];
+    for (s32 i = 0; i < 6; i++) {
+        prevOffset[i] = work->m_Offset[i];
+        work->m_Offset[i] += param[i] * dist;
+    }
+
+    f32 scale = param[6];
+    for (s32 i = 0; i < 6; i++) {
+        f32 prevWrap = work->m_Wrap[i];
+        f32 nextWrap = prevWrap + (work->m_Offset[i] - prevOffset[i]) * scale;
+        f32 a = work->m_Offset[i] - std::floor(work->m_Offset[i]);
+        f32 b = nextWrap - std::floor(nextWrap);
+        work->m_Wrap[i] = a;
+        if (nextWrap >= work->m_Offset[i]) {
+            if (b < a) {
+                work->m_Wrap[i] = b + 1.0f;
+            }
+        } else if (b >= a) {
+            work->m_Wrap[i] = b;
+        } else {
+            work->m_Wrap[i] = b + 1.0f;
+        }
+    }
+
+    work->m_PrevCamPos = nn::util::Float3{camPos.GetX(), camPos.GetY(), camPos.GetZ()};
     return true;
 }
 
@@ -882,12 +980,11 @@ void SetUpVfxCallbacks(nn::vfx::System* system) {
     system->SetCallback(nn::vfx::CallbackId_CustomAction5, spotLightParticle);
     CallbackSet drawPath;
     drawPath.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader2, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader3, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader4, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader5, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader6, drawPath);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader7, drawPath);
+    // FAKE: pragma loop unroll(disable) keeps SetUpVfxCallbacks <= 100 IR insts for ThinLTO import (docs/FAKES.md)
+#pragma clang loop unroll(disable)
+    for (s32 id = nn::vfx::CallbackId_CustomShader2; id <= nn::vfx::CallbackId_CustomShader7; id++) {
+        system->SetCallback(static_cast<CallbackId>(id), drawPath);
+    }
     CallbackSet customField;
     customField.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomFieldCalc);
     system->SetCallback(nn::vfx::CallbackId_CustomShader8, customField);

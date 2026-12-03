@@ -7,6 +7,7 @@
 #include <string>
 
 #include "as/context.h"
+#include "collision/fast_alloc.h"
 #include "types.h"
 #include "wld/fld/handles.h"
 #include "wld/btl/unit/btlunit.h"
@@ -176,6 +177,7 @@ struct BattleSetGroup {
     // Mario's HP and FP.
     const char* m_HpCoinTable;  // 0x48
     const char* m_FpCoinTable;  // 0x50
+    s32 m_StarPointBonus;       // 0x58: bonus star points/coins at battle end
 };
 
 // One row of a coin drop table, for a share of Mario's HP or FP up to m_Percent (a row with
@@ -205,11 +207,13 @@ struct BattlePartyKeep {
 const s32 PARTY_KEEP_MAX = 7;
 
 struct FieldBattleInfo {
-    u8 pad_0[0x20];
+    s32 m_Unk00;              // 0x0
+    std::string m_PartyKind;  // 0x8
     s32 m_FirstAttack;  // nonzero: the battle starts with a first strike
     u8 pad_24[0x28 - 0x24];
     BattleSetData* m_SetData;
-    u8 pad_30[0x48c - 0x30];
+    BattleSetData m_BattleSetData;  // 0x30
+    s32 m_Unk488;                   // 0x488
     s32 m_StoredCoin;
     // Nonzero for a Glitz Pit match: the status window natives show and hide the arena's UI
     // with the status window.
@@ -220,7 +224,11 @@ struct FieldBattleInfo {
     u32 m_RuleParam;       // 0x498
     u32 m_RuleParam2;      // 0x49c
     std::string m_StageModelName;  // 0x4a0
+    std::string m_Unk4B8;          // 0x4b8
+    s32 m_Unk4D0;                  // 0x4d0
+    u8 pad_4d4[0x4d8 - 0x4d4];
 };
+static_assert(sizeof(FieldBattleInfo) == 0x4d8, "FieldBattleInfo layout");
 
 // Rolls what the battle `info` sets up drops: the coins for Mario's HP and FP and the item
 // (BattleSetData::m_HpCoin, m_FpCoin, m_SetItems[1]; 0x7100791180).
@@ -312,7 +320,7 @@ public:
     bool m_Running;  // 0x1
     // The field's music keeps playing in the battle (btl::SetContinueFieldBGM).
     bool m_ContinueFieldBGM;
-    u8 pad_3[0x4 - 0x3];
+    bool m_ContinueFieldEnv;  // 0x3
     s32 m_Turn;
     u8 pad_8[0xc - 0x8];
     // BATTLE_STAGE_*: the battle's top-level step (GameCube TTYD's SEQ_UNKNOWN).
@@ -357,7 +365,8 @@ public:
     s32 m_SeqEnd;       // 0x570
     u8 pad_574[0x578 - 0x574];
     FieldBattleInfo* m_FieldBattleInfo;
-    u8 pad_580[0x18e4 - 0x580];
+    FieldBattleInfo m_FieldBattleInfos[4];  // 0x580
+    s32 m_FieldBattleInfoIndex;             // 0x18e0
     // What keeps the status window up (updateStatusWindow): the epilogue, a lecture, the system,
     // the script (btl::ui::StatusWindowOn/Off); and whether it shows the AP recovery.
     bool m_StatusWindowEpilogue;
@@ -495,7 +504,7 @@ public:
     // Takes the reserved items out of the pouch (0x710044c5b4, BattleConsumeReserveItem).
     void consumeReserveItems();
     // Whether the charm (majinai) of the turn takes effect, and its effect (0x710044c78c).
-    bool checkMajinai();
+    u8 checkMajinai();
     // The coins and items the battle drops for `npc` (btl::Drop; 0x710044ce8c).
     void drop(fld::npc::NpcHandle npc);
 };
@@ -523,6 +532,8 @@ bool UnitSetup();
 
 // The battle (0x7100ece680).
 extern BattleWork* g_BattleWork;
+extern util::FastAllocLite<unit::BTLUNIT, 0> g_UnitPool;
+extern util::FastAllocLite<unit::UNITPARTS, 0> g_PartsPool;
 
 // The index of the unit a script means by `id`: a unit index, or one of the unit::BTLID_* values
 // resolved for the script running in `context` (0x7100451730).

@@ -23,7 +23,8 @@ const char* const s_GaugeSe[DEKA_GAUGE_SE_MAX] = {
 }  // namespace
 
 // 0x71008268d8
-UIDeka::UIDeka(Manager* manager) : UIBase(manager), m_Base(nullptr) {}
+UIDeka::UIDeka(Manager* manager)
+    : UIBase(manager), m_Base(nullptr), m_DispStep(0), m_Plate(0), m_GaugeSeLv(0), m_State(DEKA_STATE_NONE) {}
 
 UIDeka::~UIDeka() {}
 

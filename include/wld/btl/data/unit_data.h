@@ -14,7 +14,11 @@ namespace fld {
 namespace data {
 // The item data (RTTI wld::fld::data::ItemData); include/wld/fld/item/data.h maps the members
 // the item natives use.
-struct ItemData;
+struct ItemData {
+    const char* m_Name;
+    u8 pad_8[0xa0 - 0x8];
+};
+static_assert(sizeof(ItemData) == 0xa0, "fld::data::ItemData layout");
 }  // namespace data
 }  // namespace fld
 
@@ -27,13 +31,14 @@ struct UNITDATA {
     // The kind's name ("ENEMY_KURIBOO_BASIC_PARAM"); the table has the kind under it and under
     // m_ScriptName (SetupTables).
     const char* m_Name;
-    u8 pad_8[0x10 - 0x8];
+    s32 m_KindId;  // 0x08: KIND_ID_*
+    u8 pad_c[0x10 - 0xc];
     // The name the unit's event contexts are called by ("<name>_<unit index>_<event>").
     const char* m_ScriptName;
-    u8 pad_18[0x20 - 0x18];
+    const char* m_UnitName;  // 0x18: the unit's message name suffix ("kuriboo")
     // The HP its tattle shows (fld::data::GetMessageValue).
     s32 m_MaxHp;  // 0x20
-    u8 pad_24[0x28 - 0x24];
+    s32 m_MaxFp;  // 0x24
     // At this HP or less the unit is in danger (btl::BattlePreCheckDamage's Pinch de Lucky).
     s32 m_DangerHp;  // 0x28
     // At this HP or less the unit has STATUSFLAG_DANGER (BTLUNIT::checkPinchStatus; m_DangerHp
@@ -41,7 +46,7 @@ struct UNITDATA {
     s32 m_PinchHp;  // 0x2c
     // The kind's level (AudienceWork::requestTurnEvents weighs the enemies' levels with it).
     s32 m_Level;  // 0x30
-    u8 pad_34[0x38 - 0x34];
+    s32 m_FirstStrikeLevel;  // 0x34
     // The star points the unit gives at Mario's level (btl::unit::GetExp).
     s32 m_Exp;
     // The coins a defeated unit drops: m_CoinBase, plus one per roll of m_CoinRolls that
@@ -52,24 +57,49 @@ struct UNITDATA {
     // The chance of escaping from a battle with the unit, in percent (100: always; btl::_get_escape_rate).
     s32 m_EscapeRate;  // 0x48
     s32 m_RenzokuCount;
-    u8 pad_50[0xa0 - 0x50];
+    s32 m_Width;              // 0x50
+    s32 m_Height;             // 0x54
+    s32 m_StatusIconOffsetX;  // 0x58
+    s32 m_StatusIconOffsetY;  // 0x5c
+    math::Vec3 m_RotateOffsetCenter;  // 0x60
+    s32 m_HpGaugeOffsetX;             // 0x70
+    s32 m_HpGaugeOffsetY;             // 0x74
+    u8 pad_78[0x90 - 0x78];
+    math::Vec3 m_PositionItemBaseOffset;  // 0x90
     // Where the burn flames sit on the body, scaled by the unit's status size
     // (BattleStatusEffectMain).
     math::Vec3 m_FireEffectOffset;  // 0xa0
-    u8 pad_b0[0xc0 - 0xb0];
+    math::Vec3 m_StatusEffectOffset;  // 0xb0
     f32 m_KageNukeOffsetX;
     f32 m_KageNukeOffsetY;
-    u8 pad_c8[0x108 - 0xc8];
+    u8 pad_c8[0xd0 - 0xc8];
+    math::Vec3 m_BintaHitOffset;  // 0xd0
+    math::Vec3 m_KissHitOffset;   // 0xe0
+    math::Vec3 m_CutBaseOffset;   // 0xf0
+    f32 m_CutWidth;               // 0x100
+    f32 m_CutHeight;              // 0x104
     // The unit's move priority each turn: this, plus or minus half the variance at random
     // (CommandWork::startTurn; GameCube TTYD's turn_order and turn_order_variance).
     s32 m_TurnOrder;          // 0x108
     s32 m_TurnOrderVariance;  // 0x10c
-    u8 pad_110[0x11c - 0x110];
+    s32 m_SwallowParam;       // 0x110
+    s32 m_SwallowAttribute;   // 0x114
+    // Blow-away chance rate in BattleCheckDamage (`Rand100() < m_BlowRate`).
+    s32 m_BlowRate;           // 0x118
     s32 m_ItemStealSuccessGaugeWidth;
     math::Vec3 m_StarPointDispOffset;
-    u8 pad_130[0x158 - 0x130];
-    const char* m_DeadSound;
-    u8 pad_160[0x200 - 0x160];
+    const char* m_JumpSound;      // 0x130
+    const char* m_LandSound;      // 0x138
+    const char* m_DamageSound;    // 0x140
+    const char* m_NoDamageSound;  // 0x148
+    // Sound played when this unit superguards an attack (BattleCheckDamage).
+    const char* m_SuperGuardSound;  // 0x150
+    const char* m_DeadSound;        // 0x158
+    const char* m_TogeSound;        // 0x160
+    const char* m_TalkSound;        // 0x168
+    u8 pad_170[0x1f0 - 0x170];
+    const char* m_ScriptDir;        // 0x1f0
+    const char* m_ScriptFile;       // 0x1f8
 };
 static_assert(sizeof(UNITDATA) == 0x200, "UNITDATA layout");
 
@@ -88,9 +118,8 @@ struct UNITPARTSFIXDATA {
     math::Vec3 m_HitCursorOffset;
     s32 m_JumpOffset;
     s32 m_HammerOffset;
-    // The GameCube release's shadowSize, hitHeight and baseAlpha.
-    s32 m_ShadowSize;  // 0x58
-    s32 m_HitHeight;   // 0x5c
+    s32 m_Width;       // 0x58
+    s32 m_Height;      // 0x5c
     s32 m_BaseAlpha;   // 0x60
     u8 pad_64[0x68 - 0x64];
     // The names of the part's entries in g_DefenceTable, g_DefenceAttrTable and g_PoseTable.
@@ -143,7 +172,8 @@ struct WEAPON {
     // The weapon's raw powers (btl::weapon::GetWeaponRawPower): the damage function's
     // parameters, such as the power by action command level.
     s64 m_RawPower[8];
-    u8 pad_98[0xa0 - 0x98];
+    // The name of the function that works out the FP damage, or null (BattleCheckDamage).
+    const char* m_FPDamageFunction;  // 0x98
     // The FP the weapon takes (weaponGetFPPowerDefault).
     s64 m_FPRawPower;
     u8 pad_a8[0xc0 - 0xa8];
@@ -153,7 +183,8 @@ struct WEAPON {
     u32 m_AttackFlags;
     // The weapon's element (btl::BattleCheckCounter: 1, 3 and 4 meet the electric counter).
     u32 m_Element;  // 0xc8
-    u8 pad_cc[0xd0 - 0xcc];
+    // The weapon's damage pattern (BattleCheckDamage, BattleDamageDirect).
+    s32 m_DamagePattern;  // 0xcc
     // Nonzero when the target can counter (superguard) it (BattleActionCommandCheckDefence).
     s32 m_CounterAllowed;  // 0xd0
     // What the weapon ignores or does (btl::BattlePreCheckDamage: 4 marks the attacker, 8
@@ -224,7 +255,29 @@ struct WEAPON {
     s32 m_BlowRate;
     u8 pad_208[0x20c - 0x208];
     s32 m_BombCounterTurn;
-    u8 pad_210[0x278 - 0x210];
+    u8 pad_210[0x228 - 0x210];
+    // Charm / status cure rates checked by BattleCheckDamage and BattleSetStatusDamageFromWeapon.
+    s32 m_MajinaiPowerUpRate;    // 0x228
+    s32 m_MajinaiDefenseUpRate;  // 0x22c
+    s32 m_CureSleepRate;         // 0x230
+    s32 m_CureStopRate;          // 0x234
+    s32 m_CureGuruguruRate;      // 0x238
+    s32 m_CurePoisonRate;        // 0x23c
+    s32 m_CureKonranRate;        // 0x240
+    s32 m_CureFireRate;          // 0x244
+    s32 m_CureFreezeRate;        // 0x248
+    s32 m_CureBigRate;           // 0x24c
+    s32 m_CureSmallRate;         // 0x250
+    s32 m_CureTuyotuyoRate;      // 0x254
+    s32 m_CureYowayowaRate;      // 0x258
+    s32 m_CureHardRate;          // 0x25c
+    s32 m_CureSoftRate;          // 0x260
+    s32 m_CureAllergyRate;       // 0x264
+    s32 m_CureSlowRate;          // 0x268
+    s32 m_CureBiribiriRate;      // 0x26c
+    // Chance to wake a sleeping target when taking damage.
+    s32 m_WakeupRate;  // 0x270
+    u8 pad_274[0x278 - 0x274];
     // The sub script an item's weapon borrows its attack event from (unit::LoadSubScript's
     // directory and name; null for none).
     const char* m_SubScript;      // 0x278
@@ -269,7 +322,10 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITPARTSFIXDA
 
 // Tables whose entries no decompiled code reads yet (class names from RTTI).
 struct UNITFIXDATA;
-struct BtlUnitItemList;
+struct BtlUnitItemList {
+    const char* itemName;
+    s32 weight;
+};
 // An action command's parameters (by weapon; btl::weapon GetACParam and the like).
 struct WeaponAC {
     const char* m_Name;

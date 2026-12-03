@@ -46,7 +46,7 @@ struct UnitWork {
         void* pointer;
     } m_Value;
 
-    UnitWork() = default;
+    UnitWork() : m_Type(UNITWORK_INT) { m_Value.i = 0; }
     // The values of the units' data tables (wld/btl/unit/<kind>/<name>.cpp): an event function's
     // name, a number.
     UnitWork(const char* str) {
@@ -108,6 +108,7 @@ class BTLUNIT;
 
 class UNITPARTS : public HandlePtr {
 public:
+    UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD) {}
     virtual ~UNITPARTS();
 
     // The part's id, from its fixed data.
@@ -209,7 +210,9 @@ public:
     s32 m_FaceDirection;
     // The direction the part's model is turned, in degrees.
     f32 m_RotDir;
-    u8 pad_128[0x150 - 0x128];
+    u8 pad_128[0x130 - 0x128];
+    math::Vec3 m_Vec130;  // 0x130
+    u8 pad_140[0x150 - 0x140];
     // 1 once a move native has started (MOVEMODE_*).
     s32 m_MoveMode;  // 0x150
     u8 pad_154[0x160 - 0x154];
@@ -230,7 +233,8 @@ public:
     math::Vec3 m_HitCursorOffset;
     s32 m_HitSortOffset;
     s32 m_Width;
-    u8 pad_438[0x440 - 0x438];
+    s32 m_Height;  // 0x438
+    f32 m_FloatTimer;  // 0x43c
     // PARTSATTR_*
     u32 m_Attribute;
     // PARTSATTRCOUNTER_*
@@ -249,11 +253,12 @@ public:
     f32 m_MotionSpeed;
     f32 m_MotionFrame;
     f32 m_PoseBlend;
-    u8 pad_4d0[0x4d4 - 0x4d0];
+    s32 m_Unknown4d0;
     // How the part's model is drawn: 1 normally, 7 see-through (STATUS_TRANS, drawn at half
     // alpha), 4 and 0 in other states (the part's update; btl::unit::AnimeChangePoseDirect).
     s32 m_DispMode;  // 0x4d4
-    u8 pad_4d8[0x4e0 - 0x4d8];
+    u8 pad_4d8[0x4dc - 0x4d8];
+    u8 m_DrawColor[4];  // 0x4dc: RGBA passed into blur history
     // Bit 0: a frame whose previous blur entry is drawn is not drawn (PartsBlurControl; GameCube
     // TTYD's PART_BLUR_SKIP_FRAME).
     u32 m_BlurFlags;  // 0x4e0
@@ -282,26 +287,53 @@ public:
     ModelHandle m_BlurModels[5];  // 0x900
     // The part's model; empty while the part has none.
     ModelHandle m_Model;
-    u8 pad_9c0[0x9d0 - 0x9c0];
+    union {
+        struct {
+            f32 m_DamageFlashTimer;  // 0x9c0
+            u8 pad_9c4[0x9d0 - 0x9c4];
+        };
+        u8 pad_9c0[0x9d0 - 0x9c0];
+    };
     // Set to -1 when the part is deleted (what it indexes is not known).
     s32 m_EntryIndex;  // 0x9d0
     u8 pad_9d4[0x9d8 - 0x9d4];
     // The unit the part belongs to.
     BTLUNIT* m_Unit;
-    u8 pad_9e0[0x9e3 - 0x9e0];
-    u8 m_Alpha;
-    u8 m_Red;
-    u8 m_Green;
-    u8 m_Blue;
-    u8 pad_9e7[0x9ed - 0x9e7];
+    u8 m_BaseRed;    // 0x9e0
+    u8 m_BaseGreen;  // 0x9e1
+    u8 m_BaseBlue;   // 0x9e2
+    u8 m_Alpha;      // 0x9e3
+    u8 m_Red;        // 0x9e4
+    u8 m_Green;      // 0x9e5
+    u8 m_Blue;       // 0x9e6
+    union {
+        struct {
+            u8 m_DrawAlpha;  // 0x9e7
+            u8 pad_9e8[0x9ec - 0x9e8];
+        };
+        u8 pad_9e7[0x9ec - 0x9e7];
+    };
+    bool m_FirstDisp;  // 0x9ec
     bool m_SoundSignalDisabled;
-    u8 pad_9ee[0x9f4 - 0x9ee];
+    u8 pad_9ee[0x9f0 - 0x9ee];
+    union {
+        s32 m_Unknown9f0;
+        // Last animation frame at which Mario's danger voice played (CommandWork::commandInput).
+        f32 m_DangerSeFrame;
+    };
     f32 m_BarrelBombHitLeft;
     f32 m_BarrelBombHitRight;
     // Set once isSetupReady has found the models set up.
     bool m_SetupReady;  // 0x9fc
     u8 pad_9fd[0xa00 - 0x9fd];
+
+    void clear();
 };
+static_assert(sizeof(UNITPARTS) == 0xa00, "UNITPARTS layout");
+static_assert(offsetof(UNITPARTS, m_FloatTimer) == 0x43c, "UNITPARTS::m_FloatTimer layout");
+static_assert(offsetof(UNITPARTS, m_DrawColor) == 0x4dc, "UNITPARTS::m_DrawColor layout");
+static_assert(offsetof(UNITPARTS, m_DamageFlashTimer) == 0x9c0, "UNITPARTS::m_DamageFlashTimer layout");
+static_assert(offsetof(UNITPARTS, m_DrawAlpha) == 0x9e7, "UNITPARTS::m_DrawAlpha layout");
 
 // Stops the part's character following another (btl::unit::ClearFollow; 0x71007a7178).
 void ClearFollowTarget(UNITPARTS* parts);

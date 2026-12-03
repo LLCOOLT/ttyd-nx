@@ -114,6 +114,7 @@ FileStreamManager::File* FileStreamManager::AddFile(const char* name) {
         }
     }
     File* file = nullptr;
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < FILE_COUNT; i++) {
         if (m_Files[i].m_RefCount == 0 && !m_Files[i].m_Handle.isValid()) {
             file = &m_Files[i];

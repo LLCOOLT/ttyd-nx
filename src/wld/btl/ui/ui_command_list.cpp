@@ -107,7 +107,7 @@ static inline void ShowList(UICommandList* list, s32 num) {
             break;
         }
     }
-    list->m_Ready = true;
+    list->m_Visible = true;
 }
 
 // 0x71007d00ac
@@ -181,9 +181,7 @@ void UICommandList::entry() {
 
 // 0x71007d0bc0
 void UICommandList::release() {
-    if (isEntried()) {
-        UIBase::release();
-    }
+    UIBase::release();
     m_ScrollArrow = nullptr;
     for (s32 i = 1; i < COMMAND_LIST_BUTTON_MAX; i++) {
         m_Buttons[i].m_Layout = nullptr;
@@ -282,7 +280,8 @@ void UICommandList::hide() {
 }
 
 // 0x71007d1d6c
-void UICommandList::open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from CommandWork::openWeaponList.
+__attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode) {
     CommandWork* command = g_BattleWork->m_Command;
     m_Entries = cursor;
     command->m_RingTurning = false;
@@ -620,10 +619,13 @@ void UICommandList::setup() {
     m_Layout->createLocator("Lct_Btn_Sub2");
     m_Layout->createLocator("Num_Audience");
     m_Layout->createLocator("Lct_ScrollArrow");
+    m_Layout->hide();
+    m_Cursor->hide();
+    m_ScrollArrow->hide();
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         m_Buttons[i].m_Layout->createLocator("Lct_C_");
+        m_Buttons[i].m_Layout->hide();
     }
-    hide();
     m_Ready = true;
 }
 

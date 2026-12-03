@@ -32,9 +32,10 @@ struct ItemBaseNode {
 // Puts the model where it is not seen (the reflection of a hidden item), and has its locators
 // recomputed if it moved.
 inline void HideModel(gfx::models::DefaultObj* model) {
-    model->m_Translate->setX(0.0f);
-    model->m_Translate->setY(-1000.0f);
-    model->m_Translate->setZ(0.0f);
+    auto* translate = model->m_Translate;
+    translate->setX(0.0f);
+    translate->setY(-1000.0f);
+    translate->setZ(0.0f);
     if (!model->m_LocatorChanged && model->m_Srt->m_IsDirty) {
         model->m_LocatorChanged = true;
     }
@@ -54,7 +55,7 @@ void Item::updateVisibility() {
     if (m_UpdateEnabled) {
         Chr::updateVisibility();
     }
-    m_StateManager.postCollision();
+    m_StateManager.update();
 }
 
 // 0x710079b090

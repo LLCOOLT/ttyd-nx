@@ -10,6 +10,8 @@ namespace wld {
 namespace btl {
 namespace map {
 
+__attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
+
 namespace {
 
 // The stage's props by the pouch's stage set (PouchData::batStageSet, 0 to 3; tables at
@@ -81,8 +83,7 @@ void Manager::updateBefore() {
         return;
     }
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
-        chr::Chr& chr = *it;
-        ++it;
+        chr::Chr& chr = *it++;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
             chr.attach();
         }
@@ -114,13 +115,13 @@ void Manager::entryStageMobjs(const BgSetAttackData* data) {
         Mobjs()->entry("lighting", LIGHTING_MODELS[set]);
     }
     // The level-up screen's lights and panels wait out of sight.
-    EntryHidden("lvup_light_mar", "Mobj_StgLvUpSpotLightMAR_btl");
-    EntryHidden("lvup_light_select_hp", "Mobj_StgLvUpSpotLightSelect_btl");
-    EntryHidden("lvup_light_select_fp", "Mobj_StgLvUpSpotLightSelect_btl");
-    EntryHidden("lvup_light_select_bp", "Mobj_StgLvUpSpotLightSelect_btl");
-    EntryHidden("lvup_panel_hp", "Mobj_StgLvUpPlateA_btl");
-    EntryHidden("lvup_panel_fp", "Mobj_StgLvUpPlateB_btl");
-    EntryHidden("lvup_panel_bp", "Mobj_StgLvUpPlateC_btl");
+    Mobjs()->entry("lvup_light_mar", "Mobj_StgLvUpSpotLightMAR_btl").get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    Mobjs()->entry("lvup_light_select_hp", "Mobj_StgLvUpSpotLightSelect_btl").get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    Mobjs()->entry("lvup_light_select_fp", "Mobj_StgLvUpSpotLightSelect_btl").get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    Mobjs()->entry("lvup_light_select_bp", "Mobj_StgLvUpSpotLightSelect_btl").get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    Mobjs()->entry("lvup_panel_hp", "Mobj_StgLvUpPlateA_btl").get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    Mobjs()->entry("lvup_panel_fp", "Mobj_StgLvUpPlateB_btl").get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    Mobjs()->entry("lvup_panel_bp", "Mobj_StgLvUpPlateC_btl").get()->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
 }
 
 }  // namespace map

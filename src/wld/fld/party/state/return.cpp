@@ -54,14 +54,15 @@ void Return::update(Party* party) {
     if (count <= limit) {
         f32 dx = dest.get_x() - pos.get_x();
         f32 dz = dest.get_z() - pos.get_z();
-        if (speed <= std::sqrt(dx * dx + dz * dz)) {
+        if (!(std::sqrt(dx * dx + dz * dz) < speed)) {
             f32 dir = math::AngleABf(pos.get_x(), pos.get_z(), dest.get_x(), dest.get_z());
             party->m_Dir = dir;
             f32 x = pos.get_x();
             f32 z = pos.get_z();
             math::MoveDir(x, z, speed, dir);
-            party->m_Position.set_z(z);
-            party->m_Position.set_x(x);
+            pos.set_x(x);
+            pos.set_z(z);
+            party->m_Position = pos;
             if (party->m_TargetDistance > 3.0f) {
                 party->changeState(STATE_WALK);
             }
@@ -88,9 +89,11 @@ void Return::exit(Party* party) {
         party->m_SlitModel->setAnime("静止", true);
     }
     math::Vec3 pos = party->m_Position;
+    pos.set_y(0.0f);
     chr::Chr* target = party->m_Target.get();
     if (target != nullptr) {
         math::Vec3 targetPos = target->m_Position;
+        targetPos.set_y(0.0f);
         f32 dir = math::AngleABf(pos, targetPos);
         dir = std::fmod(dir, 360.0f);
         dir = std::fmod(dir + 360.0f, 360.0f);

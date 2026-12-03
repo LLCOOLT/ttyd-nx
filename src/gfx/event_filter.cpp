@@ -6,8 +6,11 @@
 // that gives these numbers is not checked.
 
 #include <cmath>
+#include <cstring>
 
+#include "gfx/camera.h"
 #include "gfx/element.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/model_component.h"
 #include "gfx/models/default_obj.h"
@@ -15,6 +18,7 @@
 #include "gfx/script_targets.h"
 #include "gfx/shape.h"
 #include "gfx/util/state.h"
+#include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
 
@@ -44,44 +48,173 @@ s32 FindStencilLayer(const element::Element* e) {
 
 // The element manager's depth-stencil setup while the layer masks are drawn: each element writes
 // its layer.
-// TODO: main stores the layer into the state's stencil reference words (the NVN state at 0x10 and
-// 0x14); TDepthStencilState's storage is not mapped.
 auto s_LayerStencilSetup = [](s32 pass, nn::gfx::DepthStencilState& state, const element::Element* e,
                               const element::Element* previous, bool first) {
     s32 layer = FindStencilLayer(e);
-    (void)layer;
-    (void)state;
+    state.ToData()->nvnStencilBackRef = layer;
+    state.ToData()->nvnStencilFrontRef = layer;
 };
+
+// Binds the depth-stencil target alone: the mask passes write only the stencil.
+void BindDepthOnly(CommandBuffer& buffer, nn::gfx::DepthStencilView* depth) {
+    if (depth != nullptr) {
+        nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
+                                         depth->ToData()->pNvnTextureView);
+    }
+}
 
 }  // namespace
 
-// Incomplete: the element passes are written; the layers' fills (the four fill types and the
-// "CaptureImage" copy of type 3) and the dark frame's draw are only outlined (the function stays U).
 // 0x7100398a08
 void EventFilter::drawCore(CommandBuffer& buffer) {
+    s32 layerCount = m_LayerCount;
+    // The masks bind only the lit buffer's depth-stencil target.
+    BindDepthOnly(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget());
     m_Manager->setScreenViewport(buffer);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
     element::Manager* elements = m_Scene->m_ElementManager.get();
     // The masking elements (shader 0x1e) are drawn into the stencil first.
-    if (elements->pickup([](const element::Element* e) { return e->m_ShaderType == 0x1e; }, 0) != 0) {
+    auto isMask = [](const element::Element* e) { return e->m_ShaderType == 0x1e; };
+    s32 maskCount = elements->pickup(isMask, 0);
+    if (maskCount > 0) {
         _writeStencilOnDrawMask(buffer);
     }
-    if (m_PassMode == 2) {
-        for (s32 layer = 0; layer < m_LayerCount; layer++) {
-            _writeStencilOnLayerMask(buffer, layer);
+    if (m_MaskCallback != nullptr && m_MaskCallback()) {
+        if (m_DrawMaskCallback != nullptr) {
+            m_DrawMaskCallback(buffer);
         }
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+    } else if (maskCount > 0) {
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+    }
+    if (layerCount != 1) {
+        std::shared_ptr<FrameBuffer> fb = m_PassMode == 2 ? m_Manager->m_SharedFrameBuffer : m_Manager->m_FrameBuffer;
+        BindDepthOnly(buffer, fb->getDepthTarget());
+        m_Manager->setScreenViewport(buffer);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
+        // Once, for every layer: the elements pick by whether their model has the component, and
+        // each writes its own layer id.
+        _writeStencilOnLayerMask(buffer, 0);
     }
     bool masks = m_MaskMode == 1;
-    (void)masks;
-    // TODO: the dark frame (m_UsesSpecialDarkFrame): m_DarknessFrameShader with m_DarkFrameBuffer
-    // as constant buffer 4 and the scene's constants as 2, m_AlphaBlend and the base states;
-    // then for each layer by m_FillType: 0 m_BrightnessShader, 1 m_ColorShader, 2 the elements of
-    // shader 0x1e drawn with model shader 4 and the layer's extras and alpha (constant buffers 2
-    // and 11), 3 m_GrayscaleShader over a copy of "CaptureImage"; each with m_LayerParams as
-    // constant buffer 4, m_MaskTest when masking, and a full-screen triangle.
+    if (m_UsesSpecialDarkFrame) {
+        std::shared_ptr<FrameBuffer> fb = m_PassMode == 2 ? m_Manager->m_SharedFrameBuffer : m_Manager->m_FrameBuffer;
+        const nn::gfx::ColorTargetView* colorTarget = fb->m_Colors[0]->m_Targets.get();
+        buffer.current().SetRenderTargets(1, &colorTarget, nullptr);
+        m_DarknessFrameShader->load(buffer.current());
+        m_Camera->setConstantBuffer(buffer, true, true, false, false);
+        {
+            nn::gfx::GpuAddress address;
+            m_DarkFrameBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_DarkFrameBuffer.m_Size);
+        }
+        nn::gfx::DescriptorSlot depthSlot =
+            (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
+                             : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
+                ->getDepthBuffer()
+                ->getSlot();
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_SamplerSlot);
+        buffer.current().SetBlendState(&m_AlphaBlend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, 3, 0);
+    }
+    for (s32 i = 0; i < m_LayerCount; i++) {
+        nn::gfx::DepthStencilState* state;
+        if (layerCount == 1) {
+            nvnDepthStencilStateSetStencilFunc(m_DepthStencil.GetNvnDepthStencilState(), NVN_FACE_FRONT, 2);
+            nvnDepthStencilStateSetStencilFunc(m_DepthStencil.GetNvnDepthStencilState(), NVN_FACE_BACK, 2);
+            m_DepthStencil.ToData()->nvnStencilBackRef = masks;
+            m_DepthStencil.ToData()->nvnStencilFrontRef = masks;
+            state = &m_DepthStencil;
+        } else {
+            u32 ref = (masks ? 1 : 0) | (i << 1);
+            s32 func = (i == m_LayerCount - 1) ? 2 : 1;
+            nvnDepthStencilStateSetStencilFunc(m_MaskTest.GetNvnDepthStencilState(), NVN_FACE_FRONT, func);
+            nvnDepthStencilStateSetStencilFunc(m_MaskTest.GetNvnDepthStencilState(), NVN_FACE_BACK, func);
+            m_MaskTest.ToData()->nvnStencilBackRef = ref;
+            m_MaskTest.ToData()->nvnStencilFrontRef = ref;
+            state = &m_MaskTest;
+        }
+        if (m_Layers[i].m_FillType <= FILL_MONO) {
+            std::shared_ptr<FrameBuffer> fb =
+                m_PassMode == 2 ? m_Manager->m_SharedFrameBuffer : m_Manager->m_FrameBuffer;
+            if (m_Layers[i].m_FillType == FILL_NONE) {
+                const nn::gfx::ColorTargetView* colorTarget = fb->m_Colors[0]->m_Targets.get();
+                buffer.current().SetRenderTargets(1, &colorTarget, fb->getDepthTarget());
+            } else {
+                buffer.current().SetRenderTargets(fb->m_ColorCount, fb->m_ColorTargets, fb->getDepthTarget());
+            }
+        }
+        switch (m_Layers[i].m_FillType) {
+        case FILL_NONE:
+            m_BrightnessShader->load(buffer.current());
+            buffer.current().SetBlendState(&m_Blend);
+            break;
+        case FILL_COLOR:
+            m_ColorShader->load(buffer.current());
+            buffer.current().SetBlendState(&m_AlphaBlend);
+            break;
+        case FILL_BG:
+            if (elements->pickup(isMask, 0) > 0) {
+                m_Camera->setConstantBuffer(buffer, true, true, false, false);
+                buffer.current().SetDepthStencilState(state);
+                {
+                    nn::gfx::GpuAddress address;
+                    m_LayerAlphas[i].getGpuAddress(&address);
+                    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, m_LayerAlphas[i].m_Size);
+                }
+                m_Manager->m_Renderer->clearDrawCache();
+                elements->drawPicked(buffer, 4, 0x25);
+            }
+            continue;
+        case FILL_MONO: {
+            m_GrayscaleShader->load(buffer.current());
+            buffer.current().SetBlendState(&m_AlphaBlend);
+            CaptureImage* capture = m_Manager->m_Renderer->find<CaptureImage>("CaptureImage");
+            if (m_Layers[i].m_FillTypeChanged) {
+                nn::gfx::TextureSubresource dstSub;
+                dstSub.SetDefault();
+                nn::gfx::TextureCopyRegion region;
+                region.SetDefault();
+                region.SetWidth(
+                    (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
+                                     : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
+                        ->m_Width);
+                region.SetHeight(
+                    (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
+                                     : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
+                        ->m_Height);
+                buffer.current().CopyImage(
+                    capture->m_StackBuffers[0]->m_Texture.get(), dstSub, 0, 0, 0,
+                    (m_PassMode == 2 ? std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)
+                                     : std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer))
+                        ->m_Colors[0]
+                        ->m_Texture.get(),
+                    region);
+                nvnCommandBufferBarrier(buffer.currentNvn(),
+                                        NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+                m_Layers[i].m_FillTypeChanged = false;
+            }
+            nn::gfx::DescriptorSlot slot = capture->m_StackBuffers[0]->getSlot();
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
+            break;
+        }
+        default:
+            continue;
+        }
+        {
+            nn::gfx::GpuAddress address;
+            m_LayerParams[i].getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_LayerParams[i].m_Size);
+        }
+        buffer.current().SetDepthStencilState(state);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, 3, 0);
+    }
 }
 
-// Incomplete (inlined into drawCore): the element query, the states and the draw are written; the
-// scene constants (2) bound before are only named.
+// Inlined into drawCore.
 void EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
     element::Manager* elements = m_Scene->m_ElementManager.get();
     elements->pickup(
@@ -94,29 +227,47 @@ void EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
             return e->m_ShaderType == 0xd && drawn;
         },
         0);
+    m_Camera->setConstantBuffer(buffer, true, true, false, false);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_MaskWrite);
+    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    m_Manager->m_Renderer->clearDrawCache();
     elements->drawPicked(buffer, 5, 0x25);
 }
 
-// Incomplete (inlined into drawCore): the element query and the setup swap are written.
+// Inlined into drawCore.
+// The layer argument is not used: the pick takes every element whose model has an EventFilterComponent.
 void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
     element::Manager* elements = m_Scene->m_ElementManager.get();
     s32 count = elements->pickup(
-        [layer](const element::Element* e) {
-            // The opaque and cut-out shader types (the mask 0x631083e8015) of a model in `layer`.
+        [](const element::Element* e) {
+            // The opaque and cut-out shader types (the mask 0x631083e8015) that have an EventFilterComponent.
             u32 type = e->m_ShaderType;
-            if (type >= 0x2b || ((1ULL << type) & 0x631083e8015ULL) == 0) {
+            bool ok = type < 0x2b && ((1ULL << type) & 0x631083e8015ULL) != 0;
+            if (!ok) {
                 return false;
             }
-            return FindStencilLayer(e) == layer << 1;
+            Shape* shape = e->m_Owner.get<Shape>();
+            if (shape == nullptr) {
+                return false;
+            }
+            const std::map<u16, ModelComponent*>& components =
+                static_cast<const models::DefaultObj*>(shape->m_Model)->m_Components;
+            std::map<u16, ModelComponent*>::const_iterator it = components.find(EventFilterComponent::KIND);
+            if (it == components.end() || it->second == nullptr) {
+                return false;
+            }
+            return true;
         },
         0);
     if (count == 0) {
         return;
     }
+    m_Camera->setConstantBuffer(buffer, true, true, false, false);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_LayerMaskWrite);
+    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    m_Manager->m_Renderer->clearDrawCache();
     elements->m_DepthStencilOverride = m_NoDepthTestWhenMask ? &m_LayerMaskWriteNoDepth : &m_LayerMaskWrite;
     std::function<void(s32, nn::gfx::DepthStencilState&, const element::Element*, const element::Element*, bool)>
         setup = s_LayerStencilSetup;
@@ -245,41 +396,91 @@ EventFilter::~EventFilter() {
     // the buffers and the shaders.
 }
 
-// Incomplete: the layers' brightness, colour and alpha are written; the extras' 0x1f0 bytes (the
-// vectorised part) and the dark frame's packing are not decompiled yet (the function stays U).
+static inline f32 SrgbToLinear(f32 c) {
+    if (c <= 0.04045f) {
+        return c / 12.92f;
+    }
+    return std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
 // 0x710039813c
 void EventFilter::calc() {
     ScreenSpaceObj::calc();
     for (s32 i = 0; i < m_LayerCount; i++) {
+        m_LayerParams[i].m_Current ^= 1;
+        m_LayerAlphas[i].m_Current ^= 1;
+        m_LayerExtras[i].m_Current ^= 1;
         const Layer& layer = m_Layers[i];
         switch (layer.m_FillType) {
         case FILL_NONE:
-            if (f32* params = m_LayerParams[i].map<f32>()) {
-                params[0] = std::exp2(layer.m_Brightness);
+            if (f32* params = static_cast<f32*>(m_LayerParams[i].m_Buffers[m_LayerParams[i].m_Current].Map())) {
+                params[3] = std::exp2(layer.m_Brightness);
                 m_LayerParams[i].unmap();
             }
             break;
         case FILL_COLOR:
             if (f32* params = m_LayerParams[i].map<f32>()) {
-                params[0] = nn::util::VectorGetX(layer.m_Color);
-                params[1] = nn::util::VectorGetY(layer.m_Color);
-                params[2] = nn::util::VectorGetZ(layer.m_Color);
+                params[0] = SrgbToLinear(nn::util::VectorGetX(layer.m_Color));
+                params[1] = SrgbToLinear(nn::util::VectorGetY(layer.m_Color));
+                params[2] = SrgbToLinear(nn::util::VectorGetZ(layer.m_Color));
                 params[3] = layer.m_Alpha;
                 m_LayerParams[i].unmap();
             }
-            if (f32* alpha = m_LayerAlphas[i].map<f32>()) {
-                *alpha = layer.m_Alpha;
-                m_LayerAlphas[i].unmap();
+            if (Camera::Uniform* extra = m_LayerExtras[i].map<Camera::Uniform>()) {
+                math::Mtx43 view = m_Camera->m_ViewMtx;
+                math::Vec3 eye(m_Camera->m_View->m_Eye);
+                math::Vec3 trans = math::Vec3Static::Transform(eye, view);
+                view.set_axis_w(trans);
+                math::Mtx43 invView(view);
+                invView.Inverse();
+                math::Mtx44 viewProj = view * m_Camera->m_ProjMtx;
+                math::Mtx44 invProj(m_Camera->m_ProjMtx);
+                invProj.Inverse();
+                math::Mtx44 invViewProj(viewProj);
+                invViewProj.Inverse();
+                nn::util::MatrixStore(&extra->m_View, view);
+                nn::util::MatrixStore(&extra->m_InvView, invView);
+                nn::util::MatrixStore(&extra->m_ShakeView, view);
+                nn::util::MatrixStore(&extra->m_Proj, m_Camera->m_ProjMtx);
+                nn::util::MatrixStore(&extra->m_ViewProj, viewProj);
+                nn::util::MatrixStore(&extra->m_InvProj, invProj);
+                nn::util::MatrixStore(&extra->m_InvViewProj, invViewProj);
+                m_LayerExtras[i].unmap();
             }
-            // TODO: the extras (m_LayerExtras[i]).
+            break;
+        case FILL_BG:
+            if (f32* params = m_LayerParams[i].map<f32>()) {
+                params[3] = layer.m_FillStrength;
+                m_LayerParams[i].unmap();
+            }
+            break;
+        case FILL_MONO:
+            if (f32* params = m_LayerParams[i].map<f32>()) {
+                params[2] = layer.m_FillStrength;
+                params[3] = layer.m_Alpha;
+                m_LayerParams[i].unmap();
+            }
             break;
         default:
-            // TODO: the other fill types' constants (the value at 0x24 goes to params[3]).
             break;
         }
     }
-    // TODO: the dark frame: the special colour and alpha, then the frames up to
-    // m_DarkFrameCount, into m_DarkFrameBuffer.
+    if (m_UsesSpecialDarkFrame) {
+        if (u8* buf = m_DarkFrameBuffer.map<u8>()) {
+            f32* color = reinterpret_cast<f32*>(buf);
+            color[0] = nn::util::VectorGetX(m_SpecialDarkColor);
+            color[1] = nn::util::VectorGetY(m_SpecialDarkColor);
+            color[2] = nn::util::VectorGetZ(m_SpecialDarkColor);
+            color[3] = m_SpecialDarkAlpha;
+            s32 count = m_DarkFrameCount + 1;
+            DarkFrame* frames = reinterpret_cast<DarkFrame*>(buf + 0x10);
+            for (s32 i = 0; i < count; i++) {
+                frames[i] = m_DarkFrames[i];
+            }
+            *reinterpret_cast<s32*>(buf + 0x410) = count;
+            m_DarkFrameBuffer.unmap();
+        }
+    }
 }
 
 // 0x71003989e8

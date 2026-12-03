@@ -30,11 +30,13 @@ void CtrlBase::setupExit(as::ContextHandle context, LinkNode* link) {
 
 // 0x7100579718
 void ExitByCase(cases::Obj* obj) {
-    g_Instance->exit(obj->m_Name, true);
+    const char* name = obj->m_Name;
+    g_Instance->exit(name, true);
+    as::ContextHandle* running = &obj->m_Running;
     Manager* manager = g_Instance;
-    manager->m_ExitContext = as::ContextHandle(obj->m_Running.get());
-    LinkNode* link = manager->find(obj->m_Name);
-    g_Manager->m_MaplinkManager->startExit(&obj->m_Running, link);
+    manager->m_ExitContext = as::ContextHandle(running->get());
+    LinkNode* link = manager->find(name);
+    g_Manager->m_MaplinkManager->startExit(running, link);
 }
 
 }  // namespace ctrl

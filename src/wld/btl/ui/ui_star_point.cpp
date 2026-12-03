@@ -156,7 +156,7 @@ void UIStarPoint::draw() {
     for (; slot < ones; slot++) {
         UILayer* star = m_Stars[slot].m_Layer;
         star->m_Position = math::Vec3(small1.get_x() + (small2.get_x() - small1.get_x()) * slot, small1.get_y(),
-                                      slot + slot + 40.0f);
+                                      slot * 2.0f + 40.0f);
         star->m_Scale = math::Vec3(0.35f, 0.35f, 1.0f);
         star->changeAnime("Sp_StarRotate", 0, 0, 0.0f);
         star->show();

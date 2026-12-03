@@ -121,7 +121,9 @@ struct ChildWindow {
 
     // Takes a reference to each script object and to the window.
     ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
-                ui::ColorType displayColorType, DebugWindow* window);
+                ui::ColorType displayColorType, DebugWindow* window, u32 windowId = 0);
+    ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
+                ui::ColorType displayColorType, DebugWindow* window, const as::string& name, u32 windowId = 0);
     // Releases the references (0x7100880b44).
     ~ChildWindow();
 

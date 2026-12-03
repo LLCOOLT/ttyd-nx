@@ -196,8 +196,13 @@ public:
 // The work buffer a vfx emitter of calculation type 7 gets (nn::vfx::Emitter::m_pUserData; read
 // by the custom field callback, 0x710092bf10). Only its size is known here.
 struct EmitterWork {
-    u8 pad_00[0x4c];
+    f32 m_Wrap[6];
+    u8 pad_18[0x20 - 0x18];
+    f32 m_Offset[6];
+    u8 pad_38[0x40 - 0x38];
+    nn::util::Float3 m_PrevCamPos;
 };
+static_assert(sizeof(EmitterWork) == 0x4c, "EmitterWork layout");
 
 class NormalEmitter : public EffectEmitter {
 public:

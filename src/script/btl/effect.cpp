@@ -7,6 +7,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "eft/manager.h"
+#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "wld/angle.h"
 #include "wld/btl/battle.h"
@@ -26,7 +27,7 @@ namespace {
 // The floor under a move of the effect: the audience area's height behind the stage, else 0.
 inline f32 GetFloorY(f32 z) {
     StageData* stage = g_BattleWork->m_StageData;
-    return z > stage->m_Depth ? stage->m_AudienceAreaHeight : 0.0f;
+    return z <= stage->m_Depth ? 0.0f : stage->m_AudienceAreaHeight;
 }
 
 }  // namespace
@@ -434,9 +435,16 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
         effect->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
         f32 distance = std::sqrt(dx * dx + dz * dz);
         effect->m_MoveDistance = distance;
-        effect->m_MoveDirection = dx >= 0.0f ? 1 : -1;
+        if (dx >= 0.0f) {
+            effect->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            effect->m_MoveDirection = -1;
+        }
+        f32 dy = ey - pos.get_y();
         f32 frame = effect->m_MoveFrame;
-        if (frame == 0.0f) {
+        if (frame != 0.0f) {
+            effect->m_MoveSpeed = distance / frame;
+        } else {
             if (effect->m_MoveSpeed == 0.0f) {
                 effect->m_MoveSpeed = 1.0f;
             }
@@ -446,39 +454,37 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
                 frame = 1.0f;
                 effect->m_MoveFrame = 1.0f;
             }
-        } else {
-            effect->m_MoveSpeed = distance / frame;
         }
         effect->m_JumpSpeed = 0.0f;
-        effect->m_FallAccel = ((ey - pos.get_y()) / frame) / (frame * -0.5f);
+        effect->m_FallAccel = (dy / frame) / (frame * -0.5f);
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    f32 frame = effect->m_MoveFrame;
-    while (step > 0.0f) {
-        f32 t = std::fmin(step, 1.0f);
-        f32 speed = effect->m_JumpSpeed;
-        math::Vec3 pos = effect->m_MovePosition;
-        effect->m_JumpSpeed = speed - t * effect->m_FallAccel;
-        f32 x = pos.get_x();
-        f32 z = pos.get_z();
-        effect->m_MovePosition = math::Vec3(x, pos.get_y() + speed * t, z);
-        // FIXME: main moves by the whole speed here, not by t of it.
-        MovePos(effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
-        frame = effect->m_MoveFrame - t;
-        effect->m_MoveFrame = frame;
-        effect->m_MovePosition = math::Vec3(x, effect->m_MovePosition.get_y(), z);
-        if (frame <= 0.0f) {
-            break;
-        }
-        step -= t;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speed = effect->m_JumpSpeed;
+            effect->m_MovePosition.set_y(effect->m_MovePosition.get_y() + speed * t);
+            effect->m_JumpSpeed = speed - t * effect->m_FallAccel;
+            f32 x = effect->m_MovePosition.get_x();
+            f32 z = effect->m_MovePosition.get_z();
+            // FIXME: main moves by the whole speed here, not by t of it.
+            MovePos(effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
+            effect->m_MovePosition.set_x(x);
+            effect->m_MovePosition.set_z(z);
+            effect->m_MoveFrame -= t;
+            if (effect->m_MoveFrame <= 0.0f) {
+                break;
+            }
+            step -= t;
+        } while (step > 0.0f);
     }
     effect->m_Position = effect->m_MovePosition;
-    if (frame > 0.0f) {
-        as::Context::current()->wait();
+    if (effect->m_MoveFrame <= 0.0f) {
+        effect->m_Position = effect->m_MoveTarget;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    effect->m_Position = effect->m_MoveTarget;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // Slides the effect along the ground to (ex, ey, ez) in `count` frames (0: at its move speed).
@@ -506,40 +512,39 @@ static void MovePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
         } else if (dx < 0.0f) {
             effect->m_MoveDirection = -1;
         }
-        if (effect->m_MoveFrame == 0.0f) {
+        if (effect->m_MoveFrame != 0.0f) {
+            effect->m_MoveSpeed = distance / effect->m_MoveFrame;
+        } else {
             f32 speed = effect->m_MoveSpeed;
             f32 frame = distance / speed;
-            if (frame == 0.0f) {
-                frame = 1.0f;
-            }
+            frame = frame != 0.0f ? frame : 1.0f;
             effect->m_MoveFrame = frame;
             effect->m_MoveSpeed = speed + (distance - speed * frame) / frame;
-        } else {
-            effect->m_MoveSpeed = distance / effect->m_MoveFrame;
         }
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    f32 frame = effect->m_MoveFrame;
-    while (step > 0.0f) {
-        f32 t = std::fmin(step, 1.0f);
-        f32 x = effect->m_MovePosition.get_x();
-        f32 z = effect->m_MovePosition.get_z();
-        MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
-        frame = effect->m_MoveFrame - t;
-        effect->m_MoveFrame = frame;
-        effect->m_MovePosition = math::Vec3(x, effect->m_MovePosition.get_y(), z);
-        if (frame <= 0.0f) {
-            break;
-        }
-        step -= t;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            f32 x = effect->m_MovePosition.get_x();
+            f32 z = effect->m_MovePosition.get_z();
+            MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
+            effect->m_MovePosition.set_x(x);
+            effect->m_MovePosition.set_z(z);
+            effect->m_MoveFrame -= t;
+            if (effect->m_MoveFrame <= 0.0f) {
+                break;
+            }
+            step -= t;
+        } while (step > 0.0f);
     }
     effect->m_Position = effect->m_MovePosition;
-    if (frame > 0.0f) {
-        as::Context::current()->wait();
+    if (effect->m_MoveFrame <= 0.0f) {
+        effect->m_Position = effect->m_MoveTarget;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    effect->m_Position = effect->m_MoveTarget;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::running()->wait();
 }
 
 // Moves the effect to (ex, ey, ez) in `count` frames (0: at its move speed) along the curve
@@ -553,17 +558,17 @@ static void DivePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
         as::Context::current()->done();
         return;
     }
-    s32 curve = mode >= 100 ? mode - 100 : mode;
-    as::Context* context = as::Context::current();
+    s32 curve = type < 100 ? type : type - 100;
+    as::Context* context = as::Context::running();
     if (context->isFirstCall()) {
         math::Vec3 pos = effect->m_Position;
         effect->m_MoveFrame = count;
         effect->m_MoveMode = effect::EFFECT_MOVE_MODE_MOVE;
+        f32 dx = pos.get_x() - ex;
+        f32 dy = pos.get_y() - ey;
         effect->m_MoveStart = pos;
         effect->m_MovePosition = pos;
         effect->m_MoveTarget = math::Vec3(ex, ey, ez);
-        f32 dx = pos.get_x() - ex;
-        f32 dy = pos.get_y() - ey;
         f32 dz = pos.get_z() - ez;
         f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
         effect->m_MoveDistance = distance;
@@ -578,46 +583,81 @@ static void DivePosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
             as::Context::current()->done();
             return;
         }
+        f32 toX = ex - pos.get_x();
         effect->m_MoveCount = 0.0f;
         effect->m_MoveAngle = 0.0f;
-        f32 side = ex - pos.get_x();
-        if (side > 0.0f) {
+        if (toX > 0.0f) {
             effect->m_MoveDirection = 1;
-        } else if (side < 0.0f) {
+        } else if (toX < 0.0f) {
             effect->m_MoveDirection = -1;
         }
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    while (step > 0.0f) {
-        s32 cur = static_cast<s32>(effect->m_MoveCount);
-        s32 steps = static_cast<s32>(effect->m_MoveFrame);
-        f32 x = IntplSub(curve, effect->m_MoveStart.get_x(), effect->m_MoveTarget.get_x(), cur, steps);
-        f32 y = IntplSub(curve, effect->m_MoveStart.get_y(), effect->m_MoveTarget.get_y(), cur, steps);
-        f32 z = IntplSub(curve, effect->m_MoveStart.get_z(), effect->m_MoveTarget.get_z(), cur, steps);
-        effect->m_MovePosition = math::Vec3(x, y, z);
-        if (mode >= 100) {
-            f32 floor = GetFloorY(z);
-            if (y < floor) {
-                effect->m_MoveCount = effect->m_MoveFrame;
-                effect->m_MoveTarget = math::Vec3(x, floor, z);
+    if (step > 0.0f) {
+        f32 height = static_cast<f32>(mode);
+        do {
+            s32 cur = static_cast<s32>(effect->m_MoveCount);
+            s32 steps = static_cast<s32>(effect->m_MoveFrame);
+            const math::Vec3& start = effect->m_MoveStart;
+            effect->m_MovePosition.set_x(IntplSub(curve, start.get_x(), effect->m_MoveTarget.get_x(), cur, steps));
+            effect->m_MovePosition.set_y(IntplSub(curve, start.get_y(), effect->m_MoveTarget.get_y(), cur, steps));
+            effect->m_MovePosition.set_z(IntplSub(curve, start.get_z(), effect->m_MoveTarget.get_z(), cur, steps));
+            math::Vec3 curPos = effect->m_MovePosition;
+            if (type >= 100) {
+                f32 floor = GetFloorY(curPos.get_z());
+                if (curPos.get_y() < floor) {
+                    effect->m_MoveCount = effect->m_MoveFrame;
+                    effect->m_MoveTarget = math::Vec3(curPos.get_x(), floor, curPos.get_z());
+                }
             }
-        }
-        f32 t = std::fmin(step, 1.0f);
-        effect->m_MoveCount += t;
-        if (effect->m_MoveCount > effect->m_MoveFrame) {
-            effect->m_Position = effect->m_MoveTarget;
-            as::Context::current()->end(as::NATIVE_SUSPEND);
-            return;
-        }
-        // TODO: the sway (0x71008384c8-0x7100838790): the remaining distance to the target over
-        // m_MoveDistance gives a half sine wave of `type`; with `linetype` it is applied across the
-        // direction of the move (wld::Atan2 of its x and y), without it as a vertical lift.
-        effect->m_Position = effect->m_MovePosition;
-        (void)type;
-        (void)linetype;
-        step -= t;
+            f32 t = std::fmin(step, 1.0f);
+            effect->m_MoveCount += t;
+            if (effect->m_MoveCount > effect->m_MoveFrame) {
+                effect->m_Position = effect->m_MoveTarget;
+                as::Context::current()->done();
+                return;
+            }
+            const math::Vec3& target = effect->m_MoveTarget;
+            f32 rx = target.get_x() - curPos.get_x();
+            f32 ry = target.get_y() - curPos.get_y();
+            f32 rz = target.get_z() - curPos.get_z();
+            f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
+            if (rest == 0.0f) {
+                rest = 1.0f;
+            }
+            if (effect->m_MoveDistance == 0.0f) {
+                effect->m_MoveDistance = 1.0f;
+            }
+            f32 phase = nn::util::DegreeToRadian((1.0f - rest / effect->m_MoveDistance) * 180.0f);
+            f32 x = effect->m_MovePosition.get_x();
+            f32 y = effect->m_MovePosition.get_y();
+            f32 offsetX = 0.0f;
+            f32 offsetY;
+            if (linetype != 0) {
+                f32 wave = nn::util::SinEst(phase);
+                f32 lx = target.get_x() - start.get_x();
+                f32 ly = target.get_y() - start.get_y();
+                f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
+                                       std::fabs(lx) < 0.0001f ? 0.0001f : lx) * 360.0f / 6.2831855f;
+                if (lx <= 0.0f && (lx < 0.0f || ly < 0.0f)) {
+                    angle += 180.0f;
+                }
+                f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
+                f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
+                offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                offsetY = mode != 0 ? wave * sin * height : 0.0f;
+            } else {
+                f32 wave = mode != 0 ? nn::util::SinEst(phase) : 0.0f;
+                offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+                if (mode >= 1) {
+                    offsetY = offsetY * height;
+                }
+            }
+            step -= t;
+            effect->m_Position = math::Vec3(x + offsetX, y + offsetY, effect->m_MovePosition.get_z());
+        } while (step > 0.0f);
     }
-    as::Context::current()->wait();
+    as::Context::running()->wait();
 }
 
 static as::RegisterNamespace s_Namespace("btl::effect");

@@ -376,8 +376,8 @@ void FadeSubModel::kill() {
 }
 
 
-// Where GetMarioScreenPos puts a point the camera cannot project (0x7100c36b50): behind it.
-static const math::Vec3 c_OffScreenPos(0.0f, 0.0f, 1.0f);
+// Where GetMarioScreenPos puts a point the camera cannot project (0x7100c36b50): off-screen.
+static const math::Vec3 c_OffScreenPos(1920.0f, 1080.0f, 1.0f);
 
 namespace {
 
@@ -398,22 +398,22 @@ inline const math::Vec3& UnitYVec3() {
 inline __attribute__((always_inline)) math::Vec3 GetMarioScreenPos(wld::fld::player::Player* mario) {
     math::Vec3 pos = ZeroVec3();
     if (mario->isVisible()) {
-        math::Vec3 head = mario->m_Position;
-        head += UnitYVec3() * mario->m_HitHeight * 0.75f;
+        nn::util::Vector3fType screen;
+        math::Vec3 marioPos = mario->m_Position;
+        math::Vec3 head = marioPos + UnitYVec3() * mario->m_HitHeight * 0.75f;
         gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
-        math::Vec3 screen;
         math::Vec3 pixel;
-        if (camera->calcScreenPos(&screen, head)) {
-            pixel = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+        if (camera->calcScreenPos(static_cast<math::Vec3*>(&screen), head)) {
+            pixel = math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f);
         } else {
             pixel = c_OffScreenPos;
         }
-        if (pixel.get_z() <= 0.0f) {
-            f32 x = std::fmin(std::max(pixel.get_x(), 100.0f), 1820.0f);
-            f32 y = std::fmin(std::max(pixel.get_y(), 100.0f), 980.0f);
-            pos = math::Vec3(static_cast<s32>(x - 960.0f), static_cast<s32>(540.0f - y), 0.0f);
-        } else {
+        if (pixel.get_z() > 0.0f) {
             pos = ZeroVec3();
+        } else {
+            f32 x = std::fmin(std::fmax(pixel.get_x(), 100.0f), 1820.0f);
+            f32 y = std::fmin(std::fmax(pixel.get_y(), 100.0f), 980.0f);
+            pos = math::Vec3(static_cast<s32>(x - 960.0f), static_cast<s32>(540.0f - y), 0.0f);
         }
     }
     return pos;
@@ -421,9 +421,10 @@ inline __attribute__((always_inline)) math::Vec3 GetMarioScreenPos(wld::fld::pla
 
 // Places the model at `x`, `y`, `z` (its translation, one component at a time).
 inline void SetModelTranslate(gfx::models::DefaultObj* model, f32 x, f32 y, f32 z) {
-    model->m_Translate->setX(x);
-    model->m_Translate->setY(y);
-    model->m_Translate->setZ(z);
+    auto* translate = model->m_Translate;
+    translate->setX(x);
+    translate->setY(y);
+    translate->setZ(z);
 }
 
 // A moved model has its locators recomputed.
@@ -486,11 +487,11 @@ Manager::Manager()
     for (s32 i = 0; i < 3; i++) {
         pfnc_nvnDepthStencilStateSetDepthTestEnable(scene->m_ElementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
     }
-    scene->m_UsesSharedTarget = true;
-    scene->m_DrawsAlone = false;
-    scene->m_ClipDepthMax = 100.0f;
-    scene->m_ClipDepthMin = -300.0f;
-    scene->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
+    m_Scene->m_UsesSharedTarget = true;
+    m_Scene->m_DrawsAlone = false;
+    m_Scene->m_ClipDepthMax = 100.0f;
+    m_Scene->m_ClipDepthMin = -300.0f;
+    m_Scene->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
 
     renderer = gfx::g_Manager->m_Renderer;
     gfx::SceneObjOrthoClipZ* sceneNear = new gfx::SceneObjOrthoClipZ(*renderer->m_Manager);
@@ -670,15 +671,16 @@ void FadeSubModel::start(const FadeData* data, s32 msec, math::Vec3 center) {
     m_Flag = data->m_Flag;
     m_Center = center;
     if (!m_Flag) {
-        SetModelTranslate(m_Model, 0.0f, 0.0f, 0.0f);
-        MarkLocatorChanged(m_Model);
+        gfx::models::DefaultObj* model = m_Model;
+        SetModelTranslate(model, 0.0f, 0.0f, 0.0f);
+        MarkLocatorChanged(model);
     } else {
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
         if (mario != nullptr) {
             math::Vec3 pos = GetMarioScreenPos(mario);
-            m_Model->m_Translate->setX(pos.get_x());
-            m_Model->m_Translate->setY(pos.get_y());
-            MarkLocatorChanged(m_Model);
+            gfx::models::DefaultObj* model = m_Model;
+            SetModelTranslate(model, pos.get_x(), pos.get_y(), pos.get_z());
+            MarkLocatorChanged(model);
         }
     }
     m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
@@ -786,18 +788,22 @@ void FadeSubModel::initModel() {
 
 // 0x7100231e7c
 void FadeSubModel::updateModel() {
+    gfx::models::DefaultObj* model;
     if (!m_Flag) {
         // The curtain fades sit at their own depths; the others at 0.
         if (strcmp(m_Name, "OFF_d_maku_down") == 0) {
-            SetModelTranslate(m_Model, 0.0f, 0.0f, 80.0f);
+            model = m_Model;
+            SetModelTranslate(model, 0.0f, 0.0f, 80.0f);
         } else if (strcmp(m_Name, "OFF_d_maku_up") != 0 && strncmp(m_Name, "OFF_d_maku", 10) == 0) {
+            model = m_Model;
             if (m_Channel < 2) {
-                SetModelTranslate(m_Model, 0.0f, 0.0f, 160.0f);
+                SetModelTranslate(model, 0.0f, 0.0f, 160.0f);
             } else {
-                SetModelTranslate(m_Model, 0.0f, 0.0f, -40.0f);
+                SetModelTranslate(model, 0.0f, 0.0f, -40.0f);
             }
         } else {
-            SetModelTranslate(m_Model, 0.0f, 0.0f, 0.0f);
+            model = m_Model;
+            SetModelTranslate(model, 0.0f, 0.0f, 0.0f);
         }
     } else {
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -805,10 +811,10 @@ void FadeSubModel::updateModel() {
             return;
         }
         math::Vec3 pos = GetMarioScreenPos(mario);
-        m_Model->m_Translate->setX(pos.get_x());
-        m_Model->m_Translate->setY(pos.get_y());
+        model = m_Model;
+        SetModelTranslate(model, pos.get_x(), pos.get_y(), pos.get_z());
     }
-    MarkLocatorChanged(m_Model);
+    MarkLocatorChanged(model);
 }
 
 }  // namespace fade

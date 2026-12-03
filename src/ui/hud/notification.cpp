@@ -242,11 +242,11 @@ void NotificationItem::setMessage(const char* label, const char* itemId) {
     m_ItemId = itemId;
     if (itemId != nullptr) {
         const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
-        const char* name = itemId;
         if (item != nullptr && item->labelName != nullptr) {
-            name = item->labelName;
+            m_Values.values[0] = item->labelName;
+        } else {
+            m_Values.values[0] = itemId;
         }
-        m_Values.values[0] = name;
     }
 }
 
@@ -449,8 +449,8 @@ void NotificationNews::draw() {
     if (row > 1) {
         m_Timer = 0;
     }
-    m_TargetPos.set_z(m_TargetPos.get_z() - (1.0f));
     m_TargetPos.set_y(m_TargetPos.get_y() + (90.0f));
+    m_TargetPos.set_z(m_TargetPos.get_z() - (1.0f));
 }
 
 // 0x71006b1610
@@ -460,11 +460,11 @@ void NotificationNews::setMessage(const char* label, const char* itemId, bool fl
     m_Flag = flag;
     if (itemId != nullptr) {
         const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
-        const char* name = itemId;
         if (item != nullptr && item->labelName != nullptr) {
-            name = item->labelName;
+            m_Values.values[0] = item->labelName;
+        } else {
+            m_Values.values[0] = itemId;
         }
-        m_Values.values[0] = name;
     }
 }
 

@@ -1,6 +1,7 @@
 // gfx::EventRadialBlurFilter.
 
 #include "gfx/event_filters.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 
@@ -44,17 +45,61 @@ void EventRadialBlurFilter::calc() {
 }
 
 // 0x71009493dc
-EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager) : ScreenSpaceObj(manager, {}) {
-    // TODO: 0x71009493dc: the shaders ("filter"/"event_radialblur", "filter"/"copy"), the
-    // sampler and its descriptor slot, the blend state, the uniform buffer (sizeof(Params)) and
-    // m_Target = the manager's "full_r11g11b10" color buffer; then resetParams().
+EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager)
+    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_LessEqual, false}),
+      m_Target(nullptr) {
     resetParams();
+    m_Shader = std::make_shared<Shader>("filter", "event_radialblur");
+    m_Shader->selectProgram();
+    m_CopyShader = std::make_shared<Shader>("filter", "copy");
+    m_CopyShader->selectProgram();
+    nn::gfx::SamplerInfo info = {};
+    info.SetDefault();
+    m_Sampler.Initialize(&m_Manager->m_Device, info);
+    m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+    m_Target = m_Manager->findColorBuffer("full_r11g11b10");
+    m_UniformBuffer.initialize(m_Manager->m_BufferMemory, sizeof(Params));
+    m_UniformBuffer.zero();
 }
 
 // 0x7100949964
 void EventRadialBlurFilter::draw(CommandBuffer& buffer) {
-    // TODO: 0x7100949964: binds m_Target's texture with m_Sampler, draws a full-screen quad with
-    // m_Shader and the constants, then copies the result back with m_CopyShader and m_Blend.
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    const nn::gfx::DepthStencilView* depthTarget = nullptr;
+    {
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+        DepthBuffer* depth = frame->m_Depth.get();
+        if (frame->m_SharedDepth != nullptr) {
+            depth = frame->m_SharedDepth;
+        }
+        depthTarget = depth->m_Targets.get();
+    }
+    const nn::gfx::ColorTargetView* colorTarget = m_Target->m_Targets.get();
+    buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
+    m_Manager->setScreenViewport(buffer);
+    m_CopyShader->load(buffer.current());
+    nn::gfx::DescriptorSlot sourceSlot =
+        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sourceSlot, m_SamplerSlot);
+    buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
+    m_Manager->setScreenViewport(buffer);
+    m_Shader->load(buffer.current());
+    nn::gfx::DescriptorSlot targetSlot = m_Target->getSlot();
+    nn::gfx::GpuAddress address = m_UniformBuffer.gpuAddress();
+    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_UniformBuffer.m_Size);
+    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, targetSlot, m_SamplerSlot);
+    buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    buffer.current().SetRasterizerState(&m_Rasterizer);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
 }  // namespace gfx

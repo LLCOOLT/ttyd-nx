@@ -46,8 +46,8 @@ s32 TimingWideMain() {
         g_BattleWork->m_UIManager->getUI<ui::UITimingWide>()->start();
         ac->m_TimingWideTime = 0.0f;
         ac->m_ResultAC = 0;
-        u32 kind = ac->m_Params[0];
-        if (kind < 6) {
+        s32 kind = ac->m_Params[0];
+        if (static_cast<u32>(kind) < 6) {
             ac->m_TimingWideKey = s_TimingWideKeys[kind];
             ac->m_TimingWideKeyMode = s_TimingWideKeyModes[kind];
         } else {
@@ -169,7 +169,7 @@ s32 TimingWideMain() {
     // fall through
     case 1005:
         ac->m_TimingWideEndWait -= pouch::g_PouchData->fieldTimeStep;
-        if (ac->m_TimingWideEndWait > 0.0f) {
+        if (!(ac->m_TimingWideEndWait <= 0.0f)) {
             return 1;
         }
         ac->m_Timer = 1006;
@@ -178,6 +178,7 @@ s32 TimingWideMain() {
     case 1006:
         ac->m_MainFunc = nullptr;
         ac->m_ResultFunc = nullptr;
+        ac->m_DispFunc = nullptr;
         ac->m_StopFunc = nullptr;
         return 0;
     default:

@@ -156,8 +156,8 @@ void GerstnerWaveComponent::calc() {
 }
 
 // 0x7100955e4c
-void GerstnerWaveComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (type != 9) {
+void GerstnerWaveComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (collectType != 9) {
         return;
     }
     auto it = m_Shapes.begin();

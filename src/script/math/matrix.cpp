@@ -74,21 +74,6 @@ namespace math {
 
 void Mtx43::Transpose() { nn::util::neon::MatrixTranspose4x3(&_m, _m.val[0], _m.val[1], _m.val[2]); }
 
-// 0x71002dfe34
-bool Mtx43::Inverse() {
-    f32 determinant;
-    _m = nn::util::neon::MatrixInverse4x3(&determinant, _m);
-    return determinant != 0.0f;
-}
-
-// 0x71002dff94
-bool Mtx43::InverseTranspose() {
-    f32 determinant;
-    float32x4x4_t inverse = nn::util::neon::MatrixInverse4x3(&determinant, _m);
-    nn::util::neon::MatrixTranspose4x3(&_m, inverse.val[0], inverse.val[1], inverse.val[2]);
-    return determinant != 0.0f;
-}
-
 // 0x71002e03b0
 Mtx43 Mtx43::MakeRotation(const Quat& value) { return Mtx43(nn::util::neon::MatrixFromQuaternion(value._v)); }
 
@@ -100,17 +85,93 @@ Mtx43 Mtx43::MakeTranspose(const Mtx43& value) {
 
 void Mtx44::Transpose() { _m = nn::util::neon::MatrixTranspose4x4(_m); }
 
+namespace {
+
+__attribute__((always_inline)) inline float32x4x4_t MatrixInverse4x4Neon(float* pOutDeterminant,
+                                                                        const float32x4x4_t& m) {
+    float32x4_t r0 = m.val[0];
+    float32x4_t r1 = m.val[1];
+    float32x4_t r2 = m.val[2];
+    float32x4_t r3 = m.val[3];
+
+    float32x4x2_t xz0 = vzipq_f32(r0, r2);
+    float32x4x2_t yw0 = vzipq_f32(r1, r3);
+    float32x4_t c0 = vzip1q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c1 = vzip2q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
+    float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
+
+    auto shuf1000 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 1, 0, 0, 0); };
+    auto shuf2211 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 2, 2, 1, 1); };
+    auto shuf3332 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 3, 3, 3, 2); };
+
+    float32x4_t c2_1000 = shuf1000(c2);
+    float32x4_t c2_2211 = shuf2211(c2);
+    float32x4_t c2_3332 = shuf3332(c2);
+    float32x4_t c3_1000 = shuf1000(c3);
+    float32x4_t c3_2211 = shuf2211(c3);
+    float32x4_t c3_3332 = shuf3332(c3);
+    float32x4_t c1_1000 = shuf1000(c1);
+    float32x4_t c1_2211 = shuf2211(c1);
+    float32x4_t c1_3332 = shuf3332(c1);
+    float32x4_t c0_1000 = shuf1000(c0);
+    float32x4_t c0_2211 = shuf2211(c0);
+    float32x4_t c0_3332 = shuf3332(c0);
+
+    float32x4_t p23_1 = vsubq_f32(vmulq_f32(c2_2211, c3_3332), vmulq_f32(c3_2211, c2_3332));
+    float32x4_t p23_2 = vsubq_f32(vmulq_f32(c2_1000, c3_3332), vmulq_f32(c3_1000, c2_3332));
+    float32x4_t p23_3 = vsubq_f32(vmulq_f32(c2_1000, c3_2211), vmulq_f32(c3_1000, c2_2211));
+
+    float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
+    float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
+    float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
+
+    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
+    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
+
+    float32x4_t cof0 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
+    float32x4_t cof1 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
+    float32x4_t cof2 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
+    float32x4_t cof3 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
+
+    float32x4_t prod = vmulq_f32(c0, cof0);
+    float32x2_t sum = vadd_f32(vget_low_f32(prod), vget_high_f32(prod));
+    float32x2_t detPair = vpadd_f32(sum, sum);
+    float det = vget_lane_f32(detPair, 0);
+    float32x4_t det4 = vcombine_f32(detPair, detPair);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+
+    // FAKE: (docs/FAKES.md): mask rcp before scaling the cofactor columns so Mtx44::Inverse fits under ThinLTO's 100-inst import cap.
+    rcp = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(rcp), isZero));
+    float32x4x4_t inv;
+    inv.val[0] = vmulq_f32(rcp, cof0);
+    inv.val[1] = vmulq_f32(rcp, cof1);
+    inv.val[2] = vmulq_f32(rcp, cof2);
+    inv.val[3] = vmulq_f32(rcp, cof3);
+    *pOutDeterminant = det;
+    return inv;
+}
+
+}  // namespace
+
 // 0x71002e07a4
 bool Mtx44::Inverse() {
     f32 determinant;
-    _m = nn::util::neon::MatrixInverse4x4(&determinant, _m);
+    _m = MatrixInverse4x4Neon(&determinant, _m);
     return determinant != 0.0f;
 }
 
 // 0x71002e0970
 bool Mtx44::InverseTranspose() {
     f32 determinant;
-    _m = nn::util::neon::MatrixTranspose4x4(nn::util::neon::MatrixInverse4x4(&determinant, _m));
+    _m = MatrixInverse4x4Neon(&determinant, _m);
+    if (determinant != 0.0f) {
+        _m = nn::util::neon::MatrixTranspose4x4(_m);
+    }
     return determinant != 0.0f;
 }
 

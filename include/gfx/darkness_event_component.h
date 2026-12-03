@@ -35,7 +35,8 @@ public:
 };
 
 inline void DarknessEventComponent::attach(models::DefaultObj* model) {
-    m_MaskTypes.resize(static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShapeCount());
+    s32 count = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetShapeCount();
+    m_MaskTypes.resize(count);
 }
 
 }  // namespace gfx

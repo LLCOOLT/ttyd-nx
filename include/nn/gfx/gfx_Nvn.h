@@ -81,7 +81,9 @@ inline void nvnCommandBufferInsertDebugMarker(NVNcommandBuffer* commandBuffer, c
 // taken from what the arguments do, not checked against the SDK's table.
 struct NVNpolygonState;
 typedef unsigned char NVNboolean;
-struct NVNdepthStencilState;
+struct NVNdepthStencilState {
+    char reserved[8];
+};
 
 enum NVNpolygonMode {
     NVN_POLYGON_MODE_FILL = 2,
@@ -95,6 +97,7 @@ enum NVNdepthFunc {
 enum NVNface {
     NVN_FACE_FRONT = 1,
     NVN_FACE_BACK = 2,
+    NVN_FACE_FRONT_AND_BACK = 3,
 };
 
 enum NVNstencilOp {
@@ -367,5 +370,43 @@ inline void nvnDeviceSetFastClearColor(NVNdevice* device, const float* color, in
     pfnc_nvnDeviceSetFastClearColor(device, color, format);
 }
 inline void nvnDeviceSetFastClearDepth(NVNdevice* device, float depth) { pfnc_nvnDeviceSetFastClearDepth(device, depth); }
+
+struct NVNbuffer;
+typedef unsigned long long NVNbufferAddress;
+extern int nvnPrivate0;
+extern NVNbufferAddress (*pfnc_nvnBufferGetAddress)(const NVNbuffer* buffer);  // 0x71025017a0
+extern void (*pfnc_nvnCommandBufferBindUniformBuffer)(NVNcommandBuffer* commandBuffer, int stage, int index,
+                                                      NVNbufferAddress buffer, unsigned long size);  // 0x7102501f50
+extern void (*pfnc_nvnDepthStencilStateSetDefaults)(NVNdepthStencilState* state);  // 0x7102501da8
+extern void (*pfnc_nvnCommandBufferBindDepthStencilState)(NVNcommandBuffer* commandBuffer,
+                                                          const NVNdepthStencilState* state);  // 0x7102501f20
+extern void (*pfnc_nvnCommandBufferSetStencilValueMask)(NVNcommandBuffer* commandBuffer, NVNface faces,
+                                                        int mask);  // 0x7102502100
+extern void (*pfnc_nvnCommandBufferSetStencilMask)(NVNcommandBuffer* commandBuffer, NVNface faces,
+                                                   int mask);  // 0x7102502108
+extern void (*pfnc_nvnCommandBufferSetStencilRef)(NVNcommandBuffer* commandBuffer, NVNface faces,
+                                                  int ref);  // 0x7102502110
+
+inline NVNbufferAddress nvnBufferGetAddress(const NVNbuffer* buffer) { return pfnc_nvnBufferGetAddress(buffer); }
+inline void nvnCommandBufferBindUniformBuffer(NVNcommandBuffer* commandBuffer, int stage, int index,
+                                              NVNbufferAddress buffer, unsigned long size) {
+    pfnc_nvnCommandBufferBindUniformBuffer(commandBuffer, stage, index, buffer, size);
+}
+inline void nvnDepthStencilStateSetDefaults(NVNdepthStencilState* state) {
+    pfnc_nvnDepthStencilStateSetDefaults(state);
+}
+inline void nvnCommandBufferBindDepthStencilState(NVNcommandBuffer* commandBuffer,
+                                                 const NVNdepthStencilState* state) {
+    pfnc_nvnCommandBufferBindDepthStencilState(commandBuffer, state);
+}
+inline void nvnCommandBufferSetStencilValueMask(NVNcommandBuffer* commandBuffer, NVNface faces, int mask) {
+    pfnc_nvnCommandBufferSetStencilValueMask(commandBuffer, faces, mask);
+}
+inline void nvnCommandBufferSetStencilMask(NVNcommandBuffer* commandBuffer, NVNface faces, int mask) {
+    pfnc_nvnCommandBufferSetStencilMask(commandBuffer, faces, mask);
+}
+inline void nvnCommandBufferSetStencilRef(NVNcommandBuffer* commandBuffer, NVNface faces, int ref) {
+    pfnc_nvnCommandBufferSetStencilRef(commandBuffer, faces, ref);
+}
 
 }  // extern "C"

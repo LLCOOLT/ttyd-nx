@@ -9,6 +9,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "gfx/models/default_obj.h"
+#include "math/angle.h"
 #include "math/bezier.h"
 #include "math/interp.h"
 #include "math/quat.h"
@@ -562,13 +563,13 @@ static inline void ClearViewExt(gfx::cam::View* view) {
 // are not read.
 // 0x71002bb990
 static void SetMayaParam(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, f32 fovy, f32 near, f32 far) {
+    math::Vec3 pos(x, y, z);
     f32 distance = GetManager()->current()->m_View->m_TargetDistance;
-    math::Quat rot = math::Quat::FromEulerianAngle(math::Vec3(
-        nn::util::DegreeToRadian(rx), nn::util::DegreeToRadian(ry), nn::util::DegreeToRadian(rz)));
+    math::Quat rot = math::Quat::FromEulerianAngle(math::Vec3(rx, ry, rz) * (math::PI / 180.0f));
     math::Vec3 ahead = rot.Rotate(math::Vec3(0.0f, 0.0f, -distance));
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_TargetDistance = distance;
-    view->m_At = math::Vec3(x, y, z) + ahead;
+    view->m_At = pos + ahead;
     view->m_TargetRotDeg = math::Vec3(-rx, ry, -rz);
     view->m_TargetRotRad = DegreeToRadian(view->m_TargetRotDeg);
     view->calcTarget();
@@ -733,7 +734,8 @@ static void SetModeDefaultAlwaysHomingPlayer(bool v) {
 static void MoveListener(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1, f32 ms, s32 type) {
     if (as::Context::current()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(0);
-        as::Context::current()->m_NativeWork2.setInt(static_cast<s32>(ms / 16.666666f));
+        f32 frames = ms / 16.666666f;
+        as::Context::current()->m_NativeWork2.setInt(static_cast<s32>(frames));
     }
     s32 count = as::Context::current()->m_NativeWork.getInt();
     s32 frames = as::Context::current()->m_NativeWork2.getInt();
@@ -746,12 +748,13 @@ static void MoveListener(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1, f32 ms,
     listener.m_Param[1] = y;
     listener.m_Param[2] = z;
     listener.m_SmoothMove = false;
-    count += static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate);
+    count += static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate);
+    as::Context* ctx = as::Context::current();
     if (count >= frames) {
-        as::Context::current()->done();
+        ctx->done();
         return;
     }
-    as::Context::current()->m_NativeWork.setInt(count);
+    ctx->m_NativeWork.setInt(count);
     as::Context::current()->wait();
 }
 
@@ -1903,11 +1906,17 @@ static void WaitChangeState() {
 
 // How far apart two angles in degrees are (0 to 180).
 static inline f32 AngleDistance(f32 a, f32 b) {
-    f32 d = __builtin_fabsf(a - b);
+    f32 d = a - b;
+    if (d < 0.0f) {
+        d = -d;
+    }
     if (d > 180.0f) {
         d -= 360.0f;
     }
-    return __builtin_fabsf(d);
+    if (d < 0.0f) {
+        d = -d;
+    }
+    return d;
 }
 
 // Frames the camera must stay still for, after the first one, before the wait ends.
@@ -1943,9 +1952,10 @@ static void WaitChangeMove() {
         s32 stillFrames = as::Context::current()->m_NativeWorks[5].getInt();
         f32 moved = (eye - math::Vec3(lastEyeX, lastEyeY, lastEyeZ)).Length();
         s32 count = 0;
-        if (AngleDistance(fovy, lastFovy) <= 0.01f && AngleDistance(rot.get_z(), lastRotZ) <= 0.01f &&
-            AngleDistance(rot.get_y(), lastRotY) <= 0.01f && AngleDistance(rot.get_x(), lastRotX) <= 0.01f &&
-            moved <= 0.01f) {
+        bool ok = moved <= 0.01f && AngleDistance(rot.get_x(), lastRotX) <= 0.01f &&
+                  AngleDistance(rot.get_y(), lastRotY) <= 0.01f;
+        if (ok && AngleDistance(rot.get_z(), lastRotZ) <= 0.01f &&
+            AngleDistance(fovy, lastFovy) <= 0.01f) {
             if (stillFrames >= CHANGE_MOVE_STILL_FRAMES) {
                 as::Context::current()->done();
                 return;
@@ -1999,39 +2009,39 @@ static f32 GetAngleXZ(f32 dx, f32 dz) {
     f32 az = __builtin_fabsf(dz);
     f32 angle;
     f32 base;
-    if (ax <= az) {
-        if (dz == 0.0f) {
-            return 0.0f;
-        }
-        angle = (ax / az) * 45.0f;
+    if (ax > az) {
+        angle = (az / ax) * 45.0f;
         f32 t = angle + angle;
         s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
         angle *= g_AtanOctantTable[index];
-        if (dz < 0.0f) {
-            if (dx >= 0.0f) {
-                return angle;
+        if (dx >= 0.0f) {
+            base = 90.0f;
+            if (dz < 0.0f) {
+                return base - angle;
             }
-            return 360.0f - angle;
+            return angle + base;
         }
-        base = 180.0f;
-        if (dx < 0.0f) {
+        base = 270.0f;
+        if (dz < 0.0f) {
             return angle + base;
         }
         return base - angle;
     }
-    angle = (az / ax) * 45.0f;
+    if (dz == 0.0f) {
+        return 0.0f;
+    }
+    angle = (ax / az) * 45.0f;
     f32 t = angle + angle;
     s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
     angle *= g_AtanOctantTable[index];
-    if (dx >= 0.0f) {
-        base = 90.0f;
-        if (dz < 0.0f) {
-            return base - angle;
-        }
-        return angle + base;
-    }
-    base = 270.0f;
     if (dz < 0.0f) {
+        if (dx >= 0.0f) {
+            return angle;
+        }
+        return 360.0f - angle;
+    }
+    base = 180.0f;
+    if (dx < 0.0f) {
         return angle + base;
     }
     return base - angle;
@@ -2061,7 +2071,7 @@ static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_wh
     }
     f32 diagonal = 0.0f;
     if (diagonal_dir >= 0.0f) {
-        diagonal = diagonal_dir / 90.0f;
+        diagonal = std::fmin(diagonal_dir, 90.0f) / 90.0f;
     }
     f32 angle = std::fmod(180.0f - GetAngleXZ(look.get_x(), look.get_z()) + dir, 360.0f);
     angle = std::fmod(angle + 360.0f, 360.0f);
@@ -2069,9 +2079,7 @@ static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_wh
     u32 index = static_cast<u32>(octant);
     f32 width = (index & 1) ? diagonal : 1.0f - diagonal;
     width *= 45.0f;
-    if (width <= 0.0f) {
-        index++;
-    } else if (width < 45.0f && width < angle - static_cast<s32>(octant) * 45.0f) {
+    if (width < 45.0f && angle - static_cast<s32>(octant) * 45.0f > width) {
         index++;
     }
     return (index & 7) + 1;

@@ -48,11 +48,12 @@ static void UpdateMapLink(const as::string& id, const as::string& enterEvt, cons
                     u64 serial = util::g_HandleSlots[type][index].serial;
                     if (as::string(obj->m_Locate) == as::string(link->locateOrNull())) {
                         util::HandleSlot& slot = util::g_HandleSlots[type][index];
-                        wld::fld::cases::Obj* target = nullptr;
-                        if (slot.object != nullptr && slot.serial == serial) {
-                            target = static_cast<wld::fld::cases::Obj*>(slot.object);
-                        }
-                        strcpy(target->m_Func, exitEvt.c_str());
+                        wld::fld::cases::Obj* target =
+                            (slot.object != nullptr && slot.serial == serial)
+                                ? static_cast<wld::fld::cases::Obj*>(slot.object)
+                                : nullptr;
+                        const char* func = exitEvt.c_str();
+                        strcpy(target->m_Func, func);
                     }
                 }
                 break;

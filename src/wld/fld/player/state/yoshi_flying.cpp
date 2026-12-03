@@ -25,8 +25,8 @@ namespace fld {
 namespace player {
 
 // FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
-extern u32 g_KeyLockRelease;
-extern u32 g_KeyLock;
+__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
+__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 
 namespace state {
 
@@ -36,8 +36,8 @@ static const u32 PAD_JUMP = 0x1;
 // Every emitter of `effect`.
 template <typename F>
 static void ForEachEmitter(eft::Effect* effect, F func) {
-    for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
-        if (static_cast<s32>(i) < effect->m_EmitterCount && effect->m_Emitters[i] != nullptr) {
+    for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+        if (i < effect->m_EmitterCount && effect->m_Emitters[i] != nullptr) {
             func(effect->m_Emitters[i]);
         }
     }
@@ -71,22 +71,21 @@ void YoshiFlying::enter(Player* player) {
 
 // 0x71008e382c
 void YoshiFlying::update(Player* player) {
-    f32 rate = player->m_Owner->m_Clock->m_Frames;
-    m_Time += rate;
+    m_Time += player->m_Owner->m_Clock->m_Frames;
     f32 height;
-    if (m_SwingAngle >= 360.0f) {
+    if (!(m_SwingAngle < 360.0f)) {
         height = m_SwingHeight;
     } else {
         // The flight swings up and down once (lower in its second half).
+        f32 rate = player->m_Owner->m_Clock->m_Frames;
         f32 sine = std::sin(m_SwingAngle * 0.017453292f);
-        height = m_SwingHeight + rate * sine * (m_SwingAngle > 180.0f ? 0.37f : 0.5f);
+        height = m_SwingHeight + rate * (sine * (m_SwingAngle <= 180.0f ? 0.5f : 0.37f));
         m_SwingAngle = std::min(rate * 7.0f + m_SwingAngle, 360.0f);
         m_SwingHeight = height;
     }
-    SystemCtrl* ctrl = player->m_SystemCtrl;
-    ctrl->dispOffsetPos = math::Vec3(0.0f, height * 0.1f - 0.2f, 0.0f);
-    ctrl->dispOffsetMove = math::Vec3::Zero();
-    ctrl->dispOffsetTime = 0.0f;
+    player->m_SystemCtrl->dispOffsetPos = math::Vec3(0.0f, height * 0.1f - 0.2f, 0.0f);
+    player->m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
+    player->m_SystemCtrl->dispOffsetTime = 0.0f;
     // The flight ends without control, under a key lock, in a stop, with the jump button let go
     // or after a second.
     StopWait* stop = player->m_StopWait;
@@ -101,8 +100,9 @@ void YoshiFlying::update(Player* player) {
     }
     player->m_StateManager->updateStickMove();
     if (m_Effect.isValid()) {
+        eft::Effect* effect = m_Effect.m_Effect;
         f32 camDir = GetCamDir();
-        ForEachEmitter(m_Effect.m_Effect, [camDir](eft::Emitter* emitter) { emitter->m_Rotate->setY(-camDir); });
+        ForEachEmitter(effect, [camDir](eft::Emitter* emitter) { emitter->m_Rotate->setY(-camDir); });
         f32 side = player->m_Direction.isLeft() ? -1.0f : 1.0f;
         ForEachEmitter(m_Effect.m_Effect, [side](eft::Emitter* emitter) { emitter->m_Scale->setX(side); });
     }
@@ -144,10 +144,9 @@ void YoshiFlying::postCollision(Player* player) {
 
 // 0x71008e3e8c
 void YoshiFlying::exit(Player* player) {
-    SystemCtrl* ctrl = player->m_SystemCtrl;
-    ctrl->dispOffsetPos = math::Vec3(0.0f, 0.0f, 0.0f);
-    ctrl->dispOffsetMove = math::Vec3::Zero();
-    ctrl->dispOffsetTime = 0.0f;
+    player->m_SystemCtrl->dispOffsetPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    player->m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
+    player->m_SystemCtrl->dispOffsetTime = 0.0f;
     if (m_Se.isValid()) {
         m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
     }

@@ -74,13 +74,12 @@ struct ResultHitPlace {
 };
 
 // Two shapes in contact and what the test found (0x30 bytes).
-struct ResultPair {
+struct alignas(16) ResultPair {
     hit::ShapeObj* m_Self;   // 0x00
     hit::ShapeObj* m_Other;  // 0x08
     u64 m_Word10;            // 0x10
     u64 m_Word18;            // 0x18
     std::unique_ptr<util::DynamicTuple::DynamicTupleBase> m_Result;  // 0x20
-    u8 pad_28[0x30 - 0x28];
 };
 
 }  // namespace result

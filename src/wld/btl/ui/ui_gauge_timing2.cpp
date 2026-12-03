@@ -191,7 +191,11 @@ void UIGaugeTiming2::start() {
         m_Gauge->setAnimeSpeed(0.0f, 1);
         m_Gauge->show();
         // Three keys or four (m_Params[2]).
-        m_Gauge->changeAnime(ac->m_Params[2] == 3 ? "AC_YOSB3_3key" : "AC_YOSB3_4key", 0, 0, 0.0f);
+        if (ac->m_Params[2] == 3) {
+            m_Gauge->changeAnime("AC_YOSB3_3key", 0, 0, 0.0f);
+        } else {
+            m_Gauge->changeAnime("AC_YOSB3_4key", 0, 0, 0.0f);
+        }
         for (s32 i = 0; i < 4; i++) {
             m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
             m_Keys[i].m_Button->setAnimeFrame(0.0f, 0);

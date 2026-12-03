@@ -8,6 +8,7 @@
 
 #include "collision/dbg/debug_flag.h"
 #include "fs/crc32.h"
+#include "nn/util/util_MathEst.h"
 
 #include <string.h>
 
@@ -265,7 +266,51 @@ CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const ma
 
 // ---- the debug settings ------------------------------------------------------------------------
 
-// 0x710021ed30: the static initialiser constructs it (the member defaults are not mapped yet).
+// 0x710021ed30: the static initialiser constructs it.
+collision::dbg::DebugFlag::DebugFlag() {
+    m_084 = nn::util::CosEst(nn::util::DegreeToRadian(m_1d4));
+    m_088 = nn::util::CosEst(nn::util::DegreeToRadian(m_0e0));
+    m_08c = nn::util::CosEst(nn::util::DegreeToRadian(m_0b8));
+    m_0b4 = true;
+    m_0b8 = 114.0f;
+    m_0bc = true;
+    m_0c8 = 60.0f;
+    m_0cc = false;
+    m_0cd = false;
+    m_0d0 = 0;
+    m_0d4 = 1.25f;
+    m_0d8 = false;
+    m_0da = true;
+    m_0db = true;
+    m_0dd = false;
+    m_0e0 = 56.0f;
+    m_0e5 = false;
+    m_0e6 = false;
+    m_0f4 = 4;
+    m_0f8 = 3.0f;
+    m_11c = -1.0f;
+    m_123 = false;
+    m_124 = 0.01f;
+    m_128 = true;
+    m_12c = 0.4f;
+    m_SlideInertia = 0.038f;
+    m_138 = 1.0f;
+    m_160 = 0.05f;
+    m_165 = true;
+    m_IceSpeedFrameScale = 6.0f;
+    m_SlideFriction = 6.0f;
+    m_SlideFrictionFast = 14.0f;
+    m_174 = 3;
+    m_SlideFastSpeed = 0.1f;
+    m_IceSpeedCurve = 0;
+    m_MoveHistoryMax = 6;
+    m_184 = 30.0f;
+    m_188 = 0.25f;
+    m_18c = true;
+    m_1b8 = 40.0f;
+    m_090 = nn::util::CosEst(nn::util::DegreeToRadian(m_31c));
+}
+
 collision::dbg::DebugFlag collision::dbg::g_DebugFlag;
 
 // 0x710021ed18

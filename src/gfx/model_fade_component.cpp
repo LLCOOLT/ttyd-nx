@@ -81,8 +81,8 @@ void ModelFadeComponent::calcFade(f32 frameRate) {
 }
 
 // 0x71003aa404
-void ModelFadeComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
-    if (variant != 0xb && variant != 0xc) {
+void ModelFadeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
+    if (shaderType != 0xb && shaderType != 0xc) {
         return;
     }
     nn::gfx::GpuAddress address;

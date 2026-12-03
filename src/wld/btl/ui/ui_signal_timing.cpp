@@ -305,8 +305,6 @@ void UISignalTiming::start() {
         m_Base->m_Position = math::Vec3();
         m_Base->changeAnime("AC_Layout_Gauge_In", 0, 0, 0.0f);
         m_Base->show();
-        UILayer* last;
-        UILayer* lastCheck;
         s32 type = ac->m_Params[4];
         if (type == SIGNAL_TIMING_TYPE_KEYS) {
             for (s32 i = 0; i < 3; i++) {
@@ -335,8 +333,7 @@ void UISignalTiming::start() {
             m_Bomb->setFollow("Lct_Smalllight_2", m_Signals[1].m_Layer, false);
             m_Keys[0].m_Button->setFollow("Lct_Check", m_Keys[0].m_Check, false);
             m_Keys[1].m_Button->setFollow("Lct_Check", m_Keys[1].m_Check, false);
-            last = m_Keys[2].m_Button;
-            lastCheck = m_Keys[2].m_Check;
+            m_Keys[2].m_Button->setFollow("Lct_Check", m_Keys[2].m_Check, false);
         } else if (type == SIGNAL_TIMING_TYPE_STICK) {
             for (s32 i = 0; i < 3; i++) {
                 m_Keys[i].m_Stick->changeAnime("AC_Parts_Stick_Dark", 0, 0, 0.0f);
@@ -355,8 +352,7 @@ void UISignalTiming::start() {
             m_Clda->setFollow("Lct_Smalllight_2", m_Signals[1].m_Layer, false);
             m_Keys[0].m_Stick->setFollow("Lct_Check", m_Keys[0].m_Check, false);
             m_Keys[1].m_Stick->setFollow("Lct_Check", m_Keys[1].m_Check, false);
-            last = m_Keys[2].m_Stick;
-            lastCheck = m_Keys[2].m_Check;
+            m_Keys[2].m_Stick->setFollow("Lct_Check", m_Keys[2].m_Check, false);
         } else {
             m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
             m_Button->setAnimeFrame(6.0f, 0);
@@ -370,10 +366,8 @@ void UISignalTiming::start() {
             m_Plate->setFollow("Lct_Smalllight_1", m_Signals[0].m_Layer, false);
             m_Plate->setFollow("Lct_Smalllight_2", m_Signals[1].m_Layer, false);
             m_Plate->setFollow("Lct_Smalllight_3", m_Signals[2].m_Layer, false);
-            last = m_Button;
-            lastCheck = m_Check;
+            m_Button->setFollow("Lct_Check", m_Check, false);
         }
-        last->setFollow("Lct_Check", lastCheck, false);
     }
     m_PrevTime = 0.0f;
     m_State = SIGNAL_TIMING_STATE_SHOWN;

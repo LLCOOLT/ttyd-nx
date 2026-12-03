@@ -351,7 +351,8 @@ UIAC::Text* UIAC::getAttackText() {
             m_TextDepth = 20.0f;
             for (s32 i = 0; i < AC_ATTACK_TEXT_NUM; i++) {
                 if (m_Texts[i].m_Kind != AC_TEXT_NONE) {
-                    m_Texts[i].m_Layer->m_Position.set_z(m_TextDepth);
+                    math::Vec3 pos = m_Texts[i].m_Layer->m_Position;
+                    m_Texts[i].m_Layer->m_Position = math::Vec3(pos.get_x(), pos.get_y(), m_TextDepth);
                     m_TextDepth += 1.0f;
                 }
             }
@@ -367,7 +368,7 @@ UIAC::Text* UIAC::getAttackText() {
     Text* oldest = nullptr;
     u32 serial = 0xffffffff;
     for (s32 i = 0; i < AC_ATTACK_TEXT_NUM; i++) {
-        if (m_Texts[i].m_Kind != AC_TEXT_NONE && m_Texts[i].m_Serial < serial) {
+        if (m_Texts[i].m_Kind != AC_TEXT_NONE && serial > m_Texts[i].m_Serial) {
             serial = m_Texts[i].m_Serial;
             oldest = &m_Texts[i];
         }

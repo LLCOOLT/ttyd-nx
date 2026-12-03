@@ -175,15 +175,13 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
                                         scale * unit->m_FreezeEffectScale.get_z());
         snd::se::PlayPos("", "SE_EFF_Ice_Break", x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale,
                          snd::Fade(0.0f), 0.0f, 1.0f);
-        if ((unit->m_Status.m_KindId | 2) == unit::KIND_ID_PARTY) {
+        if (unit->m_Status.m_KindId == unit::KIND_ID_MARIO || unit->m_Status.m_KindId == unit::KIND_ID_PARTY) {
             snd::se::PlayPos("", "VIB_EFF_Ice_Break", x * ui::g_DispScale, y * ui::g_DispScale,
                              z * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
         }
     }
-    if (unit->m_FreezeEffect.get() != nullptr) {
-        DeleteEffect(unit->m_FreezeEffect, false);
-        unit->m_FreezeBreak = false;
-    }
+    DeleteEffect(unit->m_FreezeEffect, false);
+    unit->m_FreezeBreak = false;
     unit->m_FreezeStarted = false;
 }
 
@@ -566,7 +564,7 @@ void BattleStatusChangeMsgSetAnnouce(BTLUNIT* unit, s32 index, s32 changed, s32 
     } else {
         flag = STATUS_CHANGE_MSG_OTHER;
     }
-    g_BattleWork->m_StatusChangeMsgs[index].m_Flags |= flag;
+    msg->m_Flags |= flag;
 }
 
 // 0x71004be860
@@ -647,10 +645,21 @@ bool BattleStatusChangeMsgMain() {
         strcpy(wp->m_StatusChangeText, s_StatusChangeMsgText);
         msg->m_Timer = data::GetParamData("SYS_MSG_STATUS_CHANGE_DISP_FRAME", 0)->m_Value;
         if (label != nullptr) {
-            // TODO: fills the explanation request of g_BattleWork->m_UIManager (0x28-0x17c: four
-            // colours 0xff676980, the strength as the value, the time m_Timer and the label),
-            // adds 6 frames to m_Timer, then opens it with UIMessage 0x710078aa38.
+            ui::Manager::Work& work = wp->m_UIManager->m_Works[0];
+            work.m_Id = 0;
+            for (s32 i = 0; i < 4; i++) {
+                work.m_Values[i].m_Type = unit::UNITWORK_INT;
+                work.m_Values[i].m_Value = 0;
+            }
+            memset(work.m_Data, 0, sizeof(work.m_Data));
+            work.m_Place.m_Window = 0;
+            if (msg->m_Strength >= 1) {
+                work.m_Values[0].m_Value = msg->m_Strength;
+            }
+            work.m_Message.m_Frames = msg->m_Timer;
+            strcpy(work.m_Message.m_Text, label);
             msg->m_Timer += 6.0f;
+            wp->m_UIManager->getUI<ui::UIMessage>()->announce();
         }
     } else {
         f32 timer = msg->m_Timer - pouch::g_PouchData->fieldTimeStep;

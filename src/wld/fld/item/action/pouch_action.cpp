@@ -82,12 +82,12 @@ void PouchAction::onGetFailed(Item* item) {
     item->m_ItemFlags |= ITEM_FLAG_GET_SE;
     item->m_GetEventName.assign("");
     bool noWait = (item->m_ItemFlags & ITEM_FLAG_NO_GET_WAIT) != 0;
-    item->m_NoGetCounter = noWait ? 0 : NO_GET_FRAMES;
     if (noWait) {
         item->m_StatusFlags &= ~ITEM_STATUS_NO_TOUCH;
     } else {
         item->m_StatusFlags |= ITEM_STATUS_NO_TOUCH;
     }
+    item->m_NoGetCounter = noWait ? 0 : NO_GET_FRAMES;
     if (item->m_Dispos == nullptr) {
         StartVanish(item);
     }

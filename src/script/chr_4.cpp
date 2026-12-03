@@ -325,8 +325,11 @@ static void FixPeraDir(ChrHandle handle, bool is_fix, bool reset_internal_dir) {
         chr->m_Dir = dir;
         chr->applyDir(true, false);
     }
-    chr->m_Direction.m_Flags = (chr->m_Direction.m_Flags & ~wld::chr::DIRECTION_FIX_PERA_DIR) |
-                               (is_fix ? wld::chr::DIRECTION_FIX_PERA_DIR : 0);
+    if (is_fix) {
+        chr->m_Direction.m_Flags |= wld::chr::DIRECTION_FIX_PERA_DIR;
+    } else {
+        chr->m_Direction.m_Flags &= ~wld::chr::DIRECTION_FIX_PERA_DIR;
+    }
     as::Context::current()->done();
 }
 
@@ -423,8 +426,9 @@ HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRot
 
 // 0x71005a3f60
 static void Look(ChrHandle handle, s32 dir, bool flag) {
-    if (handle.get() != nullptr) {
-        LookCore(handle.get(), 0.0f, dir, flag, false);
+    Chr* chr = handle.get();
+    if (chr != nullptr) {
+        LookCore(chr, 0.0f, dir, flag, false);
     }
     as::Context::current()->done();
 }
@@ -471,10 +475,11 @@ static void LookToAround(ChrHandle handle, ChrHandle target, bool direct) {
 // A paper character turns only to the side of the camera that `pos` lies on: 150 degrees off
 // the camera's angle to the right, 210 to the left.
 static inline void LookToSide(Chr* chr, const math::Vec3& pos, bool direct) {
-    math::Vec3 toPos = pos - chr->m_Position;
+    math::Vec3 chrPos = chr->m_Position;
+    math::Vec3 toPos = pos - chrPos;
     toPos.XZ_Normalize();
     math::Vec3 right = wld::cam::GetDirRight();
-    f32 offset = toPos.Dot(right) < 0.0f ? 210.0f : 150.0f;
+    f32 offset = !(toPos.Dot(right) >= 0.0f) ? 210.0f : 150.0f;
     f32 camAngle = chr->m_ModelLoads.m_Model.operator->()->getCameraAngle();
     chr->m_Direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;
     chr->m_Dir = offset + camAngle;
@@ -483,14 +488,14 @@ static inline void LookToSide(Chr* chr, const math::Vec3& pos, bool direct) {
 
 // 0x71005a4940
 static void LookTo(ChrHandle handle, const math::Vec3& target_pos, bool direct) {
-    LookToSide(handle.operator->(), target_pos, direct);
+    LookToSide(LookupSerialFirst(handle), target_pos, direct);
     as::Context::current()->done();
 }
 
 // 0x71005a4b10
 static void LookTo(ChrHandle handle, ChrHandle target, bool direct) {
-    const math::Vec3& pos = target.operator->()->m_Position;
-    LookToSide(handle.operator->(), pos, direct);
+    const math::Vec3& pos = LookupSerialFirst(target)->m_Position;
+    LookToSide(LookupSerialFirst(handle), pos, direct);
     as::Context::current()->done();
 }
 
@@ -501,16 +506,26 @@ static void LookToByCamDir(ChrHandle handle, ChrHandle target, bool direct) {
     Chr* chr = handle.get();
     Chr* targetChr = target.get();
     math::Vec3 eye = wld::cam::GetCamera()->m_View->m_Eye;
-    math::Vec3 chrPos = chr->m_Position;
-    f32 chrAngle = math::AngleABf(chrPos, eye);
-    math::Vec3 targetPos = targetChr->m_Position;
-    f32 targetAngle = math::AngleABf(targetPos, eye);
+    f32 chrAngle;
+    {
+        math::Vec3 pos = chr->m_Position;
+        chrAngle = math::AngleABf(pos, eye);
+    }
+    f32 targetAngle;
+    {
+        math::Vec3 pos = targetChr->m_Position;
+        targetAngle = math::AngleABf(pos, eye);
+    }
     chrAngle = wld::chr::WrapDeg(chrAngle);
     targetAngle = wld::chr::WrapDeg(targetAngle);
     if (std::fabs(targetAngle - chrAngle) >= 180.0f) {
-        targetAngle += targetAngle < chrAngle ? 360.0f : -360.0f;
+        if (targetAngle < chrAngle) {
+            targetAngle += 360.0f;
+        } else {
+            targetAngle -= 360.0f;
+        }
     }
-    f32 offset = targetAngle - chrAngle < 0.0f ? 210.0f : 150.0f;
+    f32 offset = !(targetAngle - chrAngle >= 0.0f) ? 210.0f : 150.0f;
     f32 camAngle = chr->m_ModelLoads.m_Model.operator->()->getCameraAngle();
     chr->m_Direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;
     chr->m_Dir = offset + camAngle;
@@ -750,12 +765,13 @@ static void SetUseFootNormal(ChrHandle handle, bool use) {
 // 0x71005a8930
 static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
     if (as::Context::running()->isFirstCall()) {
-        Chr* chr = handle.operator->();
+        Chr* chr = LookupSerialFirst(handle);
         f32 startRotY = chr->m_Rot.get_y();
+        f32 endRotY = spin * 360.0f + startRotY;
         as::Context::current()->m_NativeWork.setPointer(chr);
         as::Context::current()->m_NativeWork2.setInt(chr->m_Direction.m_PeraType);
         as::Context::current()->m_NativeWorks[0].setFloat(startRotY);
-        as::Context::current()->m_NativeWorks[1].setFloat(spin * 360.0f + startRotY);
+        as::Context::current()->m_NativeWorks[1].setFloat(endRotY);
         as::Context::current()->m_NativeWorks[2].setInt(0);
         as::Context::current()->m_NativeWorks[3].setInt(type);
         chr->m_Direction.setPeraType(wld::chr::PeraType_Nothing);
@@ -768,13 +784,15 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
     count += 1.0f;
     as::Context::current()->m_NativeWorks[2].setFloat(count);
     chr->m_Rot.set_y(::intplGetValue(interpType, startRotY, endRotY, count, frame));
-    if (count < frame) {
-        as::Context::current()->wait();
+    as::Context* ctx = as::Context::current();
+    if (count >= frame) {
+        s32 peraType = ctx->m_NativeWork2.getInt();
+        chr->m_Direction.setPeraType(peraType);
+        chr->m_Dir = wld::chr::WrapDeg(270.0f - endRotY);
+        as::Context::current()->done();
         return;
     }
-    chr->m_Direction.setPeraType(as::Context::current()->m_NativeWork2.getInt());
-    chr->m_Dir = wld::chr::WrapDeg(270.0f - endRotY);
-    as::Context::current()->done();
+    ctx->wait();
 }
 // The spin landing behind SpinLandMSec and SpinLandFrame, timed in frames: over `spin_frame` frames
 // of the field timer the character's rotation turns from its own to stand on the up vector at
@@ -925,10 +943,12 @@ static void Chase(ChrHandle handle, ChrHandle t_handle) {
         as::Context::running()->wait();
         return;
     }
-    if (ChaseLoopCore(chr, target)) {
-        as::Context::current()->wait();
+    bool chasing = ChaseLoopCore(chr, target);
+    as::Context* ctx = as::Context::current();
+    if (chasing) {
+        ctx->wait();
     } else {
-        as::Context::current()->done();
+        ctx->done();
     }
 }
 // FIXME: the hit result bit (Chr::m_HitResultFlags) that ends the chase natives; its script name
@@ -989,10 +1009,9 @@ static void ChaseHeight(ChrHandle handle, ChrHandle t_handle, f32 y_offset) {
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         math::Vec3 pos = chr->m_Position;
         for (;;) {
-            f32 tz = target->m_Position.get_z();
             f32 dx = target->m_Position.get_x() - pos.get_x();
             f32 dy = target->m_Position.get_y() - pos.get_y();
-            f32 dz = tz - pos.get_z();
+            f32 dz = target->m_Position.get_z() - pos.get_z();
             dy += y_offset;
             f32 dist = std::sqrt(dx * dx + dy * dy + dz * dz);
             if (dist == 0.0f) {
@@ -1056,15 +1075,15 @@ static void ChaseForward(ChrHandle handle, ChrHandle t_handle, f32 dist, f32 ran
             f32 tx = target->m_Position.get_x() - pos.get_x();
             f32 tz = target->m_Position.get_z() - pos.get_z();
             f32 rate = ::intplGetValue(0, 0.0f, 1.0f, std::sqrt(tx * tx + tz * tz), range);
+            rate = std::fmin(std::fmax(rate, 0.0f), 1.0f);
+            math::Vec3 targetPos = target->m_Position;
             f32 rad = nn::util::DegreeToRadian(targetDir);
             f32 sinVal = nn::util::SinEst(rad);
+            f32 destX = targetPos.get_x() + rate * (sinVal * dist);
             f32 cosVal = nn::util::CosEst(rad);
-            rate = std::fmin(rate, 1.0f);
-            if (rate <= 0.0f) {
-                rate = 0.0f;
-            }
-            f32 dx = target->m_Position.get_x() + rate * sinVal * dist - pos.get_x();
-            f32 dz = target->m_Position.get_z() - rate * cosVal * dist - pos.get_z();
+            f32 destZ = targetPos.get_z() - rate * (cosVal * dist);
+            f32 dx = destX - pos.get_x();
+            f32 dz = destZ - pos.get_z();
             f32 len = std::sqrt(dx * dx + dz * dz);
             if (len == 0.0f) {
                 goto done;
@@ -1116,9 +1135,11 @@ HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target) {
     as::Context::current();
     f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     f32 dist;
-    do {
-        f32 dx = target->m_Position.get_x() - chr->m_Position.get_x();
-        f32 dz = target->m_Position.get_z() - chr->m_Position.get_z();
+    for (;;) {
+        math::Vec3 pos = chr->m_Position;
+        math::Vec3 diff = target->m_Position - pos;
+        f32 dx = diff.get_x();
+        f32 dz = diff.get_z();
         dist = std::sqrt(dx * dx + dz * dz);
         if (dist == 0.0f) {
             break;
@@ -1133,9 +1154,12 @@ HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target) {
         }
         frames -= 1.0f;
         chr->m_Dir = angle;
-        chr->m_Position.set_x(chr->m_Position.get_x() + vx * chr->m_MoveSpeed);
-        chr->m_Position.set_z(chr->m_Position.get_z() + vz * chr->m_MoveSpeed);
-    } while (frames > 0.0f);
+        chr->m_Position.set_x(pos.get_x() + vx * chr->m_MoveSpeed);
+        chr->m_Position.set_z(pos.get_z() + vz * chr->m_MoveSpeed);
+        if (frames <= 0.0f) {
+            break;
+        }
+    }
     return dist != 0.0f;
 }
 
@@ -1184,9 +1208,11 @@ static void RunAway(ChrHandle handle, ChrHandle t_handle, s32 interval_min, s32 
         }
     }
     {
+        // FAKE: main looks the running context up here and drops it.
+        as::Context::current();
+        f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         f32 x = chr->m_Position.get_x();
         f32 z = chr->m_Position.get_z();
-        f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         for (;;) {
             math::MoveDir(x, z, chr->m_MoveSpeed, chr->m_Dir);
             frames -= 1.0f;

@@ -106,7 +106,7 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
         arg.m_Height = 250;
         arg.m_Size = math::Vec2(5.0f, 5.8f);
         arg.m_Center = math::Vec2(0.0f, 2.9f);
-        arg.m_Priority = 1;
+        arg.m_MipCount = 1;
         component->setup(obj, nullptr, arg);
     }
     // The reflection model: every file, one component per render object, sharing the first one's
@@ -133,7 +133,7 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
         arg.m_Height = 250;
         arg.m_Size = math::Vec2(5.0f, 5.8f);
         arg.m_Center = math::Vec2(0.0f, 2.9f);
-        arg.m_Priority = 4;
+        arg.m_MipCount = 4;
         arg.m_Flip = true;
         arg.m_FollowModel = true;
         component->setup(obj, first, arg);

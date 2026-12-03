@@ -51,7 +51,7 @@ const u16 NFLAG_SEPARATE = 4;    // takes part in the separation
 static math::Vec3 GroundDir(const math::Vec3& v) {
     math::Vec3 dir = v.XZ();
     if (dir.Length() == 0.0f) {
-        dir = math::Vec3(1.0f, 0.0f, 0.0f);
+        dir = math::Vec3::UnitX();
     }
     dir.Normalize();
     return dir;
@@ -157,17 +157,21 @@ void UpdateWithAnime() {
         } else {
             // Each NPC steps through its table with its own phase (the square of its index).
             u32 frame = pouch::g_PouchData->vCount + i * i;
-            anime = npc.animeTable[npc.animeNum != 0 ? frame % (u32)npc.animeNum : frame];
+            s32 idx = frame % npc.animeNum;
+            anime = npc.animeTable[idx];
             npc.anime = anime;
         }
-        Paper* paper = npc.paper;
-        paper->texId = anime;
-        paper->dir = -npc.dir;
+        npc.paper->texId = anime;
+        npc.paper->dir = -npc.dir;
         if (npc.flags & 2) {
             // Hidden: out of sight below the map.
-            paper->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            npc.paper->pos.set_x(0.0f);
+            npc.paper->pos.set_y(-1000.0f);
+            npc.paper->pos.set_z(0.0f);
         } else {
-            paper->pos = npc.pos;
+            npc.paper->pos.set_x(npc.pos.get_x());
+            npc.paper->pos.set_y(npc.pos.get_y());
+            npc.paper->pos.set_z(npc.pos.get_z());
         }
     }
 }
@@ -224,12 +228,13 @@ void Sort() {
     if (!(g_Work.flags & 1)) {
         return;
     }
-    s32 num = GetMassWork().num;
-    for (s32 i = num - 1; i >= 0; i--) {
-        g_Work.sortTable[i].index = i;
-        g_Work.sortTable[i].depth = g_Work.table[i].pos.get_z();
+    for (s32 i = GetMassWork().num - 1; i >= 0; i--) {
+        NanNpc& npc = g_Work.table[i];
+        SortEntry& entry = g_Work.sortTable[i];
+        entry.index = i;
+        entry.depth = npc.pos.get_z();
     }
-    qqsort(g_Work.sortTable, g_Work.tableSize, sizeof(SortEntry), CompareSort);
+    qqsort(g_Work.sortTable, static_cast<u32>(g_Work.tableSize), sizeof(SortEntry), CompareSort);
 }
 
 // 0x710045ca00
@@ -238,7 +243,7 @@ void InitPoses() {
     for (s32 i = 0; i < work.num; i++) {
         MassNpc& pose = work.table[i];
         pose.flags = 3;
-        pose.mtx = math::Mtx44::Identity();
+        pose.mtx = math::Mtx43::Identity();
         pose.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
     }
 }
@@ -360,7 +365,7 @@ s32 CompareSort(const void* a, const void* b) {
     if (depthA < depthB) {
         return 1;
     }
-    return depthB < depthA ? -1 : 0;
+    return depthA > depthB ? -1 : 0;
 }
 
 }  // namespace nannpc

@@ -21,8 +21,9 @@ namespace pm2 {
 
 // The values and whether the native set them.
 struct PrintValues {
+    PrintValues() : values() {}
+
     InsertValues values;
-    bool set;
 };
 
 // What a message calls when it closes (the Print*Callback natives), with the MSGCB_TYPE_* of the
@@ -36,7 +37,7 @@ const s32 PRINT_BATTLE = 2;
 // Opens the message `label` the first time, then tells whether it has closed (0x710096de30).
 // `result`, `state` and `toge` are the native's work variables, `pos` where the tail points.
 // FIXME: a battle message (PRINT_BATTLE) passes the speaking unit's index in `speaker`.
-bool PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const math::Vec3* pos, s32 kind,
+s32 PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const math::Vec3* pos, s32 kind,
                const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
                PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan);
 
@@ -46,8 +47,7 @@ struct WindowParam {
     const char* label = nullptr;  // 0x000
     s32 reserved0 = 0;            // 0x008
     s32 reserved1 = -1;           // 0x00c
-    InsertValues values;          // 0x010
-    u8 pad_150[0x158 - 0x150];
+    PrintValues values;           // 0x010
     bool selectable[8] = {true, true, true, true, true, true, true, true};  // 0x158: the choices offered
     s32 coins[8] = {};            // 0x160: the coins shown by each choice (SettingSelectCoin)
     s32 monte[8] = {};            // 0x180: the star points (SettingSelectMonte)
@@ -60,12 +60,12 @@ struct WindowParam {
 // Adds the text `label` to the message open in `*window` the first time, then tells whether it is
 // done (0x710096fb90), and the same with insert values (0x71009700a0).
 // FIXME: the third argument is always null; its type is not traced.
-bool AddCore(bool first, s32* window, const void* reserved, const char* label);
-bool AddInsertCore(bool first, s32* window, const void* reserved, const char* label, const WindowParam* param);
+s32 AddCore(bool first, s32* window, const void* reserved, const char* label);
+s32 AddInsertCore(bool first, s32* window, const void* reserved, const char* label, const WindowParam* param);
 // Opens the selection `label` in a message window the first time, then tells whether a choice
 // was made (`*result`; 0x71009702a0).
-bool SelectCore(bool first, s32* window, s32* result, const void* reserved, const char* label, s32 cursor,
-                const WindowParam* param, const math::Vec3* pos);
+s32 SelectCore(bool first, s32* window, s32* result, const void* reserved, const char* label, s32 cursor,
+               const WindowParam* param, const math::Vec3* pos);
 
 }  // namespace pm2
 }  // namespace msg

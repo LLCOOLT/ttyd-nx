@@ -81,6 +81,8 @@ public:
     // The Y angle the model faces the camera at: the camera manager's, or the angle of the
     // scene camera's line of sight on the ground (0x71003c8cdc).
     f32 getCameraAngle();
+    // Inline counterpart using math::AngleABf instead of GetAngleXZ (defined in wld/cam/manager.h).
+    inline f32 getCamAngle() const;
 
     // The node of Model in the graphics library's type tree, under gfx::HandlePtr's.
     static const gfx::RuntimeTypeInfo* getRuntimeTypeInfoStatic() {

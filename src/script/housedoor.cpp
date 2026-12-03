@@ -60,9 +60,11 @@ void lightSetting(const as::string& houseId, const as::string& lightName, f32 in
 
 // The map objects that are set up and not removed (the natives build the list each time).
 static inline std::list<wld::fld::mobj::Mobj*> GetMobjList() {
+    auto& chrList = wld::fld::g_Manager->m_MobjManager->m_ChrList;
     std::list<wld::fld::mobj::Mobj*> list;
-    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_MobjManager->m_ChrList) {
-        if (chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+    for (wld::chr::Chr& chr : chrList) {
+        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
             list.push_back(wld::chr::DynamicCast<wld::fld::mobj::Mobj>(&chr));
         }
     }
@@ -71,9 +73,11 @@ static inline std::list<wld::fld::mobj::Mobj*> GetMobjList() {
 
 // The items that are set up and not removed.
 static inline std::list<wld::fld::item::Item*> GetItemList() {
+    auto& chrList = wld::fld::g_Manager->m_ItemManager->m_ChrList;
     std::list<wld::fld::item::Item*> list;
-    for (wld::chr::Chr& chr : wld::fld::g_Manager->m_ItemManager->m_ChrList) {
-        if (chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+    for (wld::chr::Chr& chr : chrList) {
+        bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
             list.push_back(wld::chr::DynamicCast<wld::fld::item::Item>(&chr));
         }
     }
@@ -91,21 +95,14 @@ static inline gfx::models::DefaultObj* GetCurrentObj(wld::chr::Chr* chr) {
     return chr->m_ModelLoads.m_Model->getCurrentObj();
 }
 
-// Whether map object `mobj` follows the character called `root` and, unless `group` is empty,
-// has `group` in its dispos name.
-static inline bool IsHouseFollower(wld::fld::mobj::Mobj* mobj, const as::string& root, const as::string& group) {
-    dbg::mobj::ObjectKey* dispos = mobj->m_Dispos;
-    if (dispos == nullptr || dispos->followName == nullptr) {
-        return false;
+#define SKIP_UNLESS_FOLLOWER(mobj, rootName, group)                                                         \
+    dbg::mobj::ObjectKey* dispos = (mobj)->m_Dispos;                                                        \
+    if (dispos == nullptr || dispos->followName == nullptr || (rootName) != dispos->followName) {           \
+        continue;                                                                                           \
+    }                                                                                                       \
+    if (!(group).empty() && as::string(dispos->disposId).find(group) == as::string::npos) {                 \
+        continue;                                                                                           \
     }
-    if (std::string(root.c_str()) != dispos->followName) {
-        return false;
-    }
-    if (!group.empty() && as::string(dispos->disposId).find(group) == as::string::npos) {
-        return false;
-    }
-    return true;
-}
 
 // One more hide of `chr` by a house door.
 static inline void HideByHouse(wld::chr::Chr* chr) {
@@ -137,9 +134,7 @@ static void MaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, const 
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
-        if (!IsHouseFollower(mobj, rootName, group)) {
-            continue;
-        }
+        SKIP_UNLESS_FOLLOWER(mobj, rootName, group);
         if (gfx::models::DefaultObj* model = GetCurrentObj(mobj)) {
             model->m_MaskFromGfxFilter = true;
         }
@@ -152,9 +147,7 @@ static void UnmaskFromGfxFilterHouseFollow(wld::fld::mobj::MobjHandle root, cons
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
-        if (!IsHouseFollower(mobj, rootName, group)) {
-            continue;
-        }
+        SKIP_UNLESS_FOLLOWER(mobj, rootName, group);
         if (gfx::models::DefaultObj* model = GetCurrentObj(mobj)) {
             model->m_MaskFromGfxFilter = false;
         }
@@ -337,9 +330,7 @@ static void HideHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
-        if (!IsHouseFollower(mobj, rootName, group)) {
-            continue;
-        }
+        SKIP_UNLESS_FOLLOWER(mobj, rootName, group);
         if (mobj->isVisible()) {
             if (mobj->m_Ride != nullptr) {
                 mobj->m_Ride->ignoreVisible = true;
@@ -356,10 +347,24 @@ static void ShowHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::string rootName(root.get()->m_Name);
     std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
     for (wld::fld::mobj::Mobj* mobj : mobjs) {
-        if (!IsHouseFollower(mobj, rootName, group)) {
+        dbg::mobj::ObjectKey* dispos = mobj->m_Dispos;
+        if (dispos == nullptr || dispos->followName == nullptr) {
             continue;
         }
-        ShowByHouse(mobj);
+        if (rootName != dispos->followName) {
+            continue;
+        }
+        if (!group.empty() && as::string(dispos->disposId).find(group) == as::string::npos) {
+            continue;
+        }
+        s32 count = mobj->m_HouseDoorRefCnt--;
+        if (count - 1 == 0 || count < 1) {
+            mobj->setHouseOut();
+            mobj->m_HouseDoorRefCnt = 0;
+            if (mobj->m_Ride != nullptr) {
+                mobj->m_Ride->ignoreVisible = false;
+            }
+        }
     }
     as::Context::current()->done();
 }

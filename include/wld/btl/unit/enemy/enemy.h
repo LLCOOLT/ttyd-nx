@@ -32,7 +32,7 @@ const s32 BARRIERN_WORK_SATELLITE_SPLINE = 10;  // the move in progress of each 
 const s32 BARRIERN_SATELLITE_MAX = 4;
 // The part work slot (UNITPARTS::m_PartsWork of part 1) of a satellite that names the path it
 // flew out along.
-const s32 BARRIERN_SATELLITE_PARTS_WORK_PATH = 3;
+const s32 BARRIERN_SATELLITE_PARTS_WORK_PATH = 2;
 // The frames of a satellite's move.
 const s32 BARRIERN_SATELLITE_MOVE_FRAMES = 60;
 
@@ -42,7 +42,7 @@ struct SatelliteSpline {
     math::Vec3* m_Points;     // 0x08: the path (barriern_path*)
     f32 m_Times[5];           // 0x10: SplineMakeTable's times of the points
     math::Vec3 m_Table[5];    // 0x30: and its second derivatives
-    s32 m_Frame;              // 0x80: 0..60
+    f32 m_Frame;              // 0x80: 0..60
 };
 
 // Starts satellite `n`'s move along `path` (false when the slot is empty; 0x7100708990), and

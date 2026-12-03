@@ -2,8 +2,14 @@
 
 #include <string.h>
 
+#include "snd/fnd/crc32.h"
 #include "snd/snd.h"
+#include "wld/btl/audience.h"
+#include "wld/btl/battle.h"
+#include "wld/btl/data/unit_data.h"
 #include "wld/btl/ui/ui.h"
+#include "wld/fld/data/item_data.h"
+#include "wld/fld/item/data.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
@@ -40,15 +46,32 @@ void UIAudienceAttack::draw() {
     if (m_State != 1) {
         return;
     }
-    // TODO: the search of 0x710086bb8c over the 200 audience members of the battle's audience
-    // work (wld::btl's work at 0x2570, members of 0xd0 bytes from 0x450): the first member whose
-    // flags & 0x103 are 1, whose unit kind (the unit table at 0x29b50, 0xe0 bytes each) is below 5
-    // or 7, and whose unit has bit 1 of its flags. Its index and position (y + 3) are written to
-    // the work at 0x2f648, and the thrown item's data (looked up by name and CRC in the item
-    // data) gives `bad`. None of these are declared yet.
+    AudienceWork* audience = g_BattleWork->m_Audience;
     bool found = false;
     math::Vec3 memberPos(0.0f, 0.0f, 0.0f);
     bool bad = false;
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        const AudienceMember& member = audience->m_Members[i];
+        if ((member.m_Flags & 0x103) != 1 || member.m_ItemOnIndex == -1) {
+            continue;
+        }
+        const AudienceItem& item = audience->m_Items[member.m_ItemOnIndex];
+        if ((item.m_Seq >= 5 && item.m_Seq != 7) || !(item.m_Flags & 2)) {
+            continue;
+        }
+        audience->m_AttackAudienceNo = i;
+        audience->m_AttackAudienceX = member.m_Position.get_x();
+        audience->m_AttackAudienceY = member.m_Position.get_y();
+        audience->m_AttackAudienceZ = member.m_Position.get_z() + 3.0f;
+        memberPos = member.m_Position;
+        found = true;
+
+        const fld::item::ItemData* itemData = fld::data::GetItemData(item.m_ItemNo);
+        if (itemData != nullptr && itemData->kind == 12) {
+            bad = true;
+        }
+        break;
+    }
     if (!found) {
         m_Button->hide();
         return;

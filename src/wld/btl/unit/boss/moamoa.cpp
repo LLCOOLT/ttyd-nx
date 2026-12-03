@@ -178,6 +178,7 @@ static const char* const s_MoamoaChainBones[EXT_MOAMOA_CHAIN_NUM][2] = {
 static inline bool IsGone(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
+        return (s32)work.m_Value.i == -1;
     case UNITWORK_STRING:
         return work.m_Value.i == -1;
     case UNITWORK_INT:
@@ -212,6 +213,7 @@ static inline bool IsOwnerThere(const ExtMoamoa& elem) {
 static inline bool IsThere(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_POINTER:
+        return (s32)work.m_Value.i != -1;
     case UNITWORK_STRING:
         return work.m_Value.i != -1;
     case Same:
@@ -230,15 +232,6 @@ static inline BTLUNIT* WorkUnit(const UnitWork& work) {
     return g_BattleWork->getUnit(work.getInt());
 }
 
-// The part of `unit` with id 1, else its last part.
-static inline UNITPARTS* FindPartOne(BTLUNIT* unit) {
-    UNITPARTS* parts = unit->m_Parts;
-    while (parts->m_Next != nullptr && parts->getId() != 1) {
-        parts = parts->m_Next;
-    }
-    return parts;
-}
-
 // Copies the handle fields of `model` into `slot` when `model` names a model (the vtable
 // pointer is not copied: the swarm's work is allocated raw).
 static inline void SetChainModel(ModelHandle& slot, const ModelHandle& model) {
@@ -255,9 +248,10 @@ static inline void HidePartModel(UNITPARTS* parts) {
     if (model == nullptr) {
         return;
     }
+    s32 boneNum = model->m_BoneNum;
     math::Vec3* pos = *model->m_BoneWorldPos;
-    for (s32 i = 0; i < model->m_BoneNum; i++) {
-        pos[i] = math::Vec3(0.0f, -1000.0f, 0.0f);
+    for (s32 i = 0; i < boneNum; i++, pos++) {
+        *pos = math::Vec3(0.0f, -1000.0f, 0.0f);
     }
 }
 
@@ -324,7 +318,9 @@ void MoamoaGuruguru() {
             continue;
         }
         f32 scale = btl::ui::g_DispScale;
-        elem->vel = math::Vec3(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
+        elem->vel.set_x(pose->pos.get_x() / scale);
+        elem->vel.set_y(pose->pos.get_y() / scale);
+        elem->vel.set_z(pose->pos.get_z() / scale);
         elem->pos2 = math::Vec3(0.0f, 1.0f, 0.0f);
         math::Mtx43 rot;
         rot.SetRotateAxis('Z', angle);
@@ -362,12 +358,12 @@ s32 MoamoaBomb(bool isFirstCall) {
                 continue;
             }
             elem->flags |= EXT_MOAMOA_FLAG_DRIVEN;
-            f32 vx = MoamoaRandf(0.0f, 60.0f) - 30.0f;
-            f32 vy = MoamoaRandf(0.0f, 35.0f);
-            f32 vz = MoamoaRandf(0.0f, 30.0f) + 60.0f;
-            elem->vel = math::Vec3(vx, vy, vz);
-            f32 scale = btl::ui::g_DispScale;
-            elem->pos2 = math::Vec3(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
+            elem->vel.set_x(MoamoaRandf(0.0f, 60.0f) - 30.0f);
+            elem->vel.set_y(MoamoaRandf(0.0f, 35.0f));
+            elem->vel.set_z(MoamoaRandf(0.0f, 30.0f) + 60.0f);
+            elem->pos2.set_x(pose->pos.get_x() / btl::ui::g_DispScale);
+            elem->pos2.set_y(pose->pos.get_y() / btl::ui::g_DispScale);
+            elem->pos2.set_z(pose->pos.get_z() / btl::ui::g_DispScale);
             if (launched > 8) {
                 break;
             }
@@ -387,12 +383,15 @@ s32 MoamoaBomb(bool isFirstCall) {
             for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
                 f32 dt = std::fmin(step, 1.0f);
                 if (elem->pos2.get_y() >= -500.0f) {
-                    elem->pos2 = elem->pos2 + elem->vel;
+                    elem->pos2 = math::Vec3(elem->pos2.get_x() + elem->vel.get_x(), elem->pos2.get_y() + elem->vel.get_y(),
+                                            elem->pos2.get_z() + elem->vel.get_z());
                     elem->vel.set_y(elem->vel.get_y() - dt);
                 }
                 step -= dt;
             }
-            pose->pos = math::Vec3(scale * elem->pos2.get_x(), scale * elem->pos2.get_y(), scale * elem->pos2.get_z());
+            pose->pos.set_x(scale * elem->pos2.get_x());
+            pose->pos.set_y(scale * elem->pos2.get_y());
+            pose->pos.set_z(scale * elem->pos2.get_z());
         }
         u32 above = 0;
         pose = fld::nannpc::GetMassWork().table;
@@ -424,7 +423,7 @@ void Moamoa1On() {
     for (s32 i = 1; i <= 3; i++) {
         // Slots 1-3 are the units of unit works 3-5 (tentacles C, B and A).
         BTLUNIT* unit = WorkUnit(body->m_UnitWork[i + 2]);
-        UNITPARTS* parts = unit != nullptr ? FindPartOne(unit) : nullptr;
+        UNITPARTS* parts = unit != nullptr ? unit->getParts(1) : nullptr;
         SetChainModel(moamoa_work->chainModels[i], parts->m_Model);
         HidePartModel(parts);
     }
@@ -458,28 +457,28 @@ void Moamoa2On() {
     work->stage = 2;
     BTLUNIT* body = WorkUnit(work->bodyWork);
     BTLUNIT* mouth = WorkUnit(body->m_UnitWork[6]);
-    UNITPARTS* parts = mouth != nullptr ? FindPartOne(mouth) : nullptr;
+    UNITPARTS* parts = mouth != nullptr ? mouth->getParts(1) : nullptr;
     SetChainModel(work->chainModels[EXT_MOAMOA_MODEL_MOUTH], parts->m_Model);
     HidePartModel(parts);
     work = moamoa_work;
     ExtMoamoa* elem = work->elems;
     for (s32 i = 0; i < work->count; i++, elem++) {
-        const ModelHandle* model = &work->chainModels[EXT_MOAMOA_MODEL_BODY];
-        const UnitWork* owner;
         if (elem->chain < 6) {
-            owner = &body->m_UnitWork[5];
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_BODY];
+            elem->owner = &body->m_UnitWork[5];
         } else if (elem->chain < 12) {
-            owner = &body->m_UnitWork[4];
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_BODY];
+            elem->owner = &body->m_UnitWork[4];
         } else if (elem->chain < 18) {
-            owner = &body->m_UnitWork[3];
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_BODY];
+            elem->owner = &body->m_UnitWork[3];
         } else if (elem->chain < 36) {
-            model = &work->chainModels[EXT_MOAMOA_MODEL_MOUTH];
-            owner = &body->m_UnitWork[6];
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_MOUTH];
+            elem->owner = &body->m_UnitWork[6];
         } else {
-            owner = &work->bodyWork;
+            static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_BODY];
+            elem->owner = &work->bodyWork;
         }
-        static_cast<util::HandleBase&>(elem->model) = *model;
-        elem->owner = owner;
     }
 }
 
@@ -567,7 +566,7 @@ void MoamoaOn(s32 unitId) {
     work->bodyWork.m_Type = UNITWORK_INT;
     work->bodyWork.m_Value.i = unitId;
     BTLUNIT* body = WorkUnit(work->bodyWork);
-    UNITPARTS* parts = body != nullptr ? FindPartOne(body) : nullptr;
+    UNITPARTS* parts = body != nullptr ? body->getParts(1) : nullptr;
     SetChainModel(work->chainModels[EXT_MOAMOA_MODEL_BODY], parts->m_Model);
     HidePartModel(parts);
     work = moamoa_work;
@@ -653,23 +652,19 @@ void MoamoaOn(s32 unitId) {
 // moamoa_pose).
 // 0x7100703f00
 void MoamoaExtInit() {
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
     ExtMoamoaWork* work = moamoa_work;
+    ExtMoamoa* elem = work->elems;
     work->targetScale = 1.0f;
     work->scale = 1.0f;
-    if (work->count <= 0) {
-        return;
-    }
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
-    ExtMoamoa* elem = work->elems;
     for (s32 i = 0; i < moamoa_work->count; i++, pose++, elem++) {
         pose->flags |= 5;
-        pose->mtx = math::Mtx44::Identity();
-        work = moamoa_work;
+        pose->mtx = math::Mtx43::Identity();
         const char* anim = s_MoamoaGroups[elem->type][0];
         const char* motion = s_MoamoaGroups[elem->type][1];
-        for (s32 j = 0; j < work->numGroups; j++) {
-            ExtMoamoaGroup& group = work->groups[j];
-            if (std::strcmp(group.anim, anim) == 0 && std::strcmp(group.pose, motion) == 0) {
+        ExtMoamoaGroup* group = moamoa_work->groups;
+        for (s32 j = 0; j < moamoa_work->numGroups; j++, group++) {
+            if (std::strcmp(group->anim, anim) == 0 && std::strcmp(group->pose, motion) == 0) {
                 if (elem->group != j) {
                     elem->group = j;
                     elem->time = pouch::g_PouchData->fieldTime;

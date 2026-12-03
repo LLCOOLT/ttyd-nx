@@ -10,7 +10,7 @@ namespace btl {
 namespace ui {
 
 // 0x710086c094
-UIUpDown::UIUpDown(Manager* manager) : UIBase(manager) {
+UIUpDown::UIUpDown(Manager* manager) : UIBase(manager), m_TextBuffer() {
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
         mark.m_Layer = nullptr;
@@ -124,6 +124,11 @@ void UIUpDown::entryMark(math::Vec3 pos, s32 kind, s32 value) {
     mark.m_State = 1;
 }
 
+// FAKE: LTO ArgumentPromotion scalar-Vec3 ABI wrapper for callers of 0x710086cc28.
+__attribute__((noinline)) void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
+    entryMark(math::Vec3(x, y, z), kind, value);
+}
+
 // Once every mark's layer is loaded, hides them and starts following the units.
 // 0x710086d314
 void UIUpDown::setup() {
@@ -198,7 +203,12 @@ void InitMoveWork() {
     work.jumpFallSpeed = -0.1f;
     work.shellTime = 20.0f;
     work.jumpPower = 1.0f;
+    work.jumpPowerSub = 0.07f;
+    work.jumpPowerSubYoshi = 0.1f;
+    work.jabaraSpinMin = 0.5f;
+    work.jabaraSpinDefault = 0.3f;
     work.hipAttackLandWait = 300.0f;
+    work.yoshiTurnKeepsSpeed = true;
     work.moonSpeedScale = 0.6f;
     work.hipAttackSpeedMax = 0.6f;
     work.hipAttackSpeedMin = -0.25f;
@@ -212,8 +222,70 @@ void InitMoveWork() {
     work.kaitenCameraBlend[3] = 0.3f;
     work.kaitenCameraRate = 0.08f;
     work.kaitenCameraEndStep = 0.08f;
-    // TODO: the rest of 0x710086d810: the unnamed words from 0x0 to 0x1f4 (about 90 stores, see
-    // the draft), among them hammerLevel, slitDepth, the bounce values and fallCount = 0.
+    work.kaitenSwingTime[0] = 700.0f;
+    work.kaitenSwingTime[1] = 500.0f;
+    work.kaitenSwingTime[2] = 1000.0f;
+    work.kaitenSwingTurns[0] = 1.0f;
+    work.kaitenSwingTurns[1] = 1.0f;
+    work.kaitenSwingTurns[2] = 5.0f;
+    work.kaitenEndWait = 150.0f;
+    work.kaitenLv3EndWait = 500.0f;
+    work.hammerLevel = 0;
+    work.breathLen = 0.3f;
+    work.breathHeight = 0.3f;
+    work.breathTime = 500.0f;
+    work.rollFlagA8 = true;
+    work.rollFlagA9 = true;
+    work.rollFloatAC = 0.035f;
+    work.rollFloatB0 = 0.7f;
+    work.slitBeginCancelFrame = 12.0f;
+    work.jumpPowerNow = 0.0f;
+    work.fallStartPos = math::Vec3::Zero();
+    work.waterBaseY = 0.0f;
+    work.waterRange = 0.0f;
+    work.outerMoveX = 0.0f;
+    work.outerMoveZ = 0.0f;
+    work.slitDepth = 0;
+    work.heightDamping = 0.0f;
+    work.collideSilhouette = false;
+    work.silhouetteFade = 0.0f;
+    work.groundMoveScale = 0.0f;
+    work.slitToggle = false;
+    work.slitToggleOn = false;
+    work.slitStopCount = 0;
+    work.fixedSlitMode = false;
+    work.rollByButton = false;
+    work.koopaWaterCheckScale = 1.2f;
+    work.moonGravity = false;
+    work.walkBounceLoop = true;
+    work.walkBounceScaleX = 13.0f;
+    work.walkBounceScaleY = 20.0f;
+    work.walkBounceSpeed = 1.5f;
+    work.dashBounceLoop = true;
+    work.dashBounceScaleX = 23.0f;
+    work.dashBounceScaleY = 20.0f;
+    work.dashBounceSpeed = 2.5f;
+    work.landBounceLoop = true;
+    work.landBounceScaleX = 23.0f;
+    work.landBounceScaleY = 30.0f;
+    work.landBounceSpeed = 2.5f;
+    work.noWaterDownReset = false;
+    work.waterUpEndTime = 200.0f;
+    work.waterUpAnimeTime = 500.0f;
+    work.kaitenResizesHit = false;
+    work.fallCount = 0;
+    work.groundSpeedScale = 1.0f;
+    work.edgeSideAngle = 30.0f;
+    work.edgeFrontOffset = -0.2f;
+    work.edgeSideOffset = 0.2f;
+    work.edgeFrontNear = 1.0f;
+    work.edgeFrontFar = 0.5f;
+    work.edgeSideNear = 0.5f;
+    work.edgeSideFar = 0.5f;
+    work.edgeDropHeight = -1.0f;
+    work.edgeWaitRate = 0.3f;
+    work.edgeWait = 0;
+    work.groundMoveLimit = 0.0f;
 }
 
 }  // namespace player

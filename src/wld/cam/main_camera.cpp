@@ -425,7 +425,7 @@ void UpdateAnim(MainCamera* camera) {
     if (index >= slot->m_CameraAnimCount) {
         return;
     }
-    model->calcAnimOnce();
+    model->calcAnim();
     const CameraAnimObj& anim = slot->m_CameraAnims[index];
     const CameraAnimResult* result = anim.m_Result;
     const CameraAnimRes* res = anim.m_Res;
@@ -575,7 +575,7 @@ void MainCamera::update(f32 step) {
             z -= along * c;
         }
         m_View->m_At._v = nn::util::neon::VectorSet(x, pos.get_y() + 4.0f, z);
-        m_View->calcTargetDeg();
+        m_View->calcTarget();
         m_Listener.update(m_View);
         return;
     }

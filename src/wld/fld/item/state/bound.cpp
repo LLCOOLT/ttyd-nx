@@ -33,9 +33,9 @@ void Bound::enter(Item* item) {
     item->setBoundJump();
     // Once the bound has slowed to half the speed it came with, it gets the jump's extra push.
     if (-speed < item->m_JumpParams[0] * 0.5f && !item->m_JumpStarted) {
-        item->m_JumpStarted = true;
         f32 next = item->m_JumpParams[0] + item->m_JumpData->boundAdd;
-        if (next <= 0.0f) {
+        item->m_JumpStarted = true;
+        if (next < 0.0f) {
             next = 0.0f;
         }
         item->m_JumpParams[0] = next;

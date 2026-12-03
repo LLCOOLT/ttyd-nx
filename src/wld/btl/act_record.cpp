@@ -37,37 +37,7 @@ inline u32 PartyActions(BattleWork* wp) {
            wp->m_PartySuperCharges + wp->m_PartyEscapes;
 }
 
-}  // namespace
-
-// Judges the turn conditions at the start of a turn: the party must not have acted before turn
-// m_RuleParam2, and must have by turn m_RuleParam.
-// 0x710046e170
-void BtlActRec_JudgeTurnRuleKeep() {
-    BattleWork* wp = g_BattleWork;
-    FieldBattleInfo* rec = wp->m_FieldBattleInfo;
-    u32 count;
-    switch (rec->m_ArenaMatch) {
-    case RULE_WAIT_MARIO_ACT:
-        count = MarioActions(wp);
-        break;
-    case RULE_WAIT_PARTY_ACT:
-        count = PartyActions(wp);
-        break;
-    case RULE_WAIT_ALL_ACT:
-        count = MarioActions(wp) + PartyActions(wp);
-        break;
-    case RULE_WAIT_MARIO_ATTACK:
-        count = wp->m_MarioFireDamageCount;
-        break;
-    case RULE_WAIT_PARTY_ATTACK:
-        count = wp->m_PartyFireDamageCount;
-        break;
-    case RULE_WAIT_ALL_ATTACK:
-        count = wp->m_MarioFireDamageCount + wp->m_PartyFireDamageCount;
-        break;
-    default:
-        return;
-    }
+inline void CheckWaitRule(BattleWork* wp, FieldBattleInfo* rec, u32 count) {
     if (wp->m_TurnCount <= rec->m_RuleParam2 || rec->m_RuleParam2 >= RULE_PARAM_NONE) {
         rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_LOOSE : RULE_KEEP_BROKEN;
     }
@@ -80,22 +50,285 @@ void BtlActRec_JudgeTurnRuleKeep() {
     }
 }
 
+inline void CheckNoUse(FieldBattleInfo* rec, u32 count) {
+    if (count < rec->m_RuleParam) {
+        rec->m_RuleKeepResult = RULE_KEEP_KEPT;
+    } else if (count < rec->m_RuleParam2) {
+        rec->m_RuleKeepResult = RULE_KEEP_LOOSE;
+    } else {
+        rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+    }
+}
+
+inline void CheckUse(FieldBattleInfo* rec, u32 count) {
+    if (count >= rec->m_RuleParam) {
+        rec->m_RuleKeepResult = RULE_KEEP_KEPT;
+    } else if (count >= rec->m_RuleParam2) {
+        rec->m_RuleKeepResult = RULE_KEEP_LOOSE;
+    } else {
+        rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+    }
+}
+
+}  // namespace
+
+// Judges the turn conditions at the start of a turn: the party must not have acted before turn
+// m_RuleParam2, and must have by turn m_RuleParam.
+// 0x710046e170
+void BtlActRec_JudgeTurnRuleKeep() {
+    BattleWork* wp = g_BattleWork;
+    FieldBattleInfo* rec = wp->m_FieldBattleInfo;
+    switch (rec->m_ArenaMatch) {
+    case RULE_WAIT_MARIO_ACT:
+        CheckWaitRule(wp, rec, MarioActions(wp));
+        break;
+    case RULE_WAIT_PARTY_ACT:
+        CheckWaitRule(wp, rec, PartyActions(wp));
+        break;
+    case RULE_WAIT_ALL_ACT:
+        CheckWaitRule(wp, rec, MarioActions(wp) + PartyActions(wp));
+        break;
+    case RULE_WAIT_MARIO_ATTACK:
+        CheckWaitRule(wp, rec, wp->m_MarioFireDamageCount);
+        break;
+    case RULE_WAIT_PARTY_ATTACK:
+        CheckWaitRule(wp, rec, wp->m_PartyFireDamageCount);
+        break;
+    case RULE_WAIT_ALL_ATTACK:
+        CheckWaitRule(wp, rec, wp->m_MarioFireDamageCount + wp->m_PartyFireDamageCount);
+        break;
+    }
+}
+
 // Judges the match's condition from the action record when the battle ends.
 // 0x710046e360
 void BtlActRec_JudgeRuleKeep() {
     BattleWork* wp = g_BattleWork;
     FieldBattleInfo* rec = wp->m_FieldBattleInfo;
-    // The HP conditions read Mario.
     unit::BTLUNIT* mario = wp->getMario();
-    (void)mario;
     switch (rec->m_ArenaMatch) {
     case 0:
         rec->m_RuleKeepResult = RULE_KEEP_KEPT;
         break;
-    default:
-        // TODO: 1.3 KB. Conditions 1-0x3b and 0x42-0x43 as GameCube TTYD's: an odd condition
-        // ("less") checks the count against m_RuleParam and m_RuleParam2 as _check_no_use, an
-        // even one ("more") as _check_use (the shared tails at 0x710046e5fc and 0x710046e858).
+    case 1:
+        CheckNoUse(rec, wp->m_MarioJumpMoves);
+        break;
+    case 2:
+        CheckUse(rec, wp->m_MarioJumpMoves);
+        break;
+    case 3:
+        CheckNoUse(rec, wp->m_MarioHammerMoves);
+        break;
+    case 4:
+        CheckUse(rec, wp->m_MarioHammerMoves);
+        break;
+    case 5:
+        CheckNoUse(rec, wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports);
+        break;
+    case 6:
+        CheckUse(rec, wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports);
+        break;
+    case 7:
+        CheckNoUse(rec, wp->m_MarioDamageTaken);
+        break;
+    case 8:
+        CheckUse(rec, wp->m_MarioDamageTaken);
+        break;
+    case 9:
+        CheckNoUse(rec, wp->m_PartyDamageTaken);
+        break;
+    case 10:
+        CheckUse(rec, wp->m_PartyDamageTaken);
+        break;
+    case 11:
+        CheckNoUse(rec, wp->m_MarioDamageTaken + wp->m_PartyDamageTaken);
+        break;
+    case 12:
+        CheckUse(rec, wp->m_MarioDamageTaken + wp->m_PartyDamageTaken);
+        break;
+    case 13:
+        CheckNoUse(rec, wp->m_MarioHitsTaken);
+        break;
+    case 14:
+        CheckUse(rec, wp->m_MarioHitsTaken);
+        break;
+    case 15:
+        CheckNoUse(rec, wp->m_PartyHitsTaken);
+        break;
+    case 16:
+        CheckUse(rec, wp->m_PartyHitsTaken);
+        break;
+    case 17:
+        CheckNoUse(rec, wp->m_MarioHitsTaken + wp->m_PartyHitsTaken);
+        break;
+    case 18:
+        CheckUse(rec, wp->m_MarioHitsTaken + wp->m_PartyHitsTaken);
+        break;
+    case 19:
+        if (mario == nullptr) {
+            rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+        } else {
+            CheckUse(rec, mario->m_Hp);
+        }
+        break;
+    case 20:
+        if (mario == nullptr) {
+            rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+        } else {
+            CheckNoUse(rec, mario->m_Hp);
+        }
+        break;
+    case 21:
+        CheckUse(rec, wp->m_RenzokuJumpCount);
+        break;
+    case 22:
+        CheckNoUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount);
+        break;
+    case 23:
+        CheckUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount);
+        break;
+    case 24:
+        CheckNoUse(rec, wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount);
+        break;
+    case 25:
+        CheckUse(rec, wp->m_PartyAtItemUseCount + wp->m_PartySpItemUseCount);
+        break;
+    case 26:
+        CheckNoUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_PartyAtItemUseCount +
+                            wp->m_PartySpItemUseCount);
+        break;
+    case 27:
+        CheckUse(rec, wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_PartyAtItemUseCount +
+                          wp->m_PartySpItemUseCount);
+        break;
+    case 28:
+        CheckNoUse(rec, wp->m_MarioPartyChanges);
+        break;
+    case 29:
+        CheckUse(rec, wp->m_MarioPartyChanges);
+        break;
+    case 30:
+        CheckNoUse(rec, wp->m_PartyPartyChanges);
+        break;
+    case 31:
+        CheckUse(rec, wp->m_PartyPartyChanges);
+        break;
+    case 32:
+        CheckNoUse(rec, wp->m_MarioPartyChanges + wp->m_PartyPartyChanges);
+        break;
+    case 33:
+        CheckUse(rec, wp->m_MarioPartyChanges + wp->m_PartyPartyChanges);
+        break;
+    case 34:
+        CheckNoUse(rec, wp->m_MarioAudienceAttacks);
+        break;
+    case 35:
+        CheckUse(rec, wp->m_MarioAudienceAttacks);
+        break;
+    case 36:
+        CheckNoUse(rec, wp->m_PartyAudienceAttacks);
+        break;
+    case 37:
+        CheckUse(rec, wp->m_PartyAudienceAttacks);
+        break;
+    case 38:
+        CheckNoUse(rec, wp->m_MarioAppeals);
+        break;
+    case 39:
+        CheckUse(rec, wp->m_MarioAppeals);
+        break;
+    case 40:
+        CheckNoUse(rec, wp->m_PartyAppeals);
+        break;
+    case 41:
+        CheckUse(rec, wp->m_PartyAppeals);
+        break;
+    case 42:
+        CheckNoUse(rec, wp->m_MarioAppeals + wp->m_PartyAppeals);
+        break;
+    case 43:
+        CheckUse(rec, wp->m_MarioAppeals + wp->m_PartyAppeals);
+        break;
+    case 44:
+        CheckNoUse(rec, wp->m_MarioFpSpent);
+        break;
+    case 45:
+        CheckUse(rec, wp->m_MarioFpSpent);
+        break;
+    case 46:
+        CheckNoUse(rec, wp->m_PartyFpSpent);
+        break;
+    case 47:
+        CheckUse(rec, wp->m_PartyFpSpent);
+        break;
+    case 48:
+    case 54:
+        CheckNoUse(rec, wp->m_MarioFpSpent + wp->m_PartyFpSpent);
+        break;
+    case 49:
+    case 55:
+        CheckUse(rec, wp->m_MarioFpSpent + wp->m_PartyFpSpent);
+        break;
+    case 50:
+        CheckNoUse(rec, wp->m_MarioFpMoves);
+        break;
+    case 51:
+        CheckUse(rec, wp->m_MarioFpMoves);
+        break;
+    case 52:
+        CheckNoUse(rec, wp->m_PartyFpMoves);
+        break;
+    case 53:
+        CheckUse(rec, wp->m_PartyFpMoves);
+        break;
+    case 56:
+        CheckNoUse(rec, wp->m_MarioFpMoves + wp->m_PartyFpMoves);
+        break;
+    case 57:
+        CheckUse(rec, wp->m_MarioFpMoves + wp->m_PartyFpMoves);
+        break;
+    case 58:
+        if (wp->m_TurnCount > rec->m_RuleParam) {
+            rec->m_RuleKeepResult = RULE_KEEP_KEPT;
+        } else if (wp->m_TurnCount <= rec->m_RuleParam2) {
+            rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+        } else {
+            rec->m_RuleKeepResult = RULE_KEEP_LOOSE;
+        }
+        break;
+    case 59:
+        if (wp->m_TurnCount <= rec->m_RuleParam) {
+            rec->m_RuleKeepResult = RULE_KEEP_KEPT;
+        } else if (wp->m_TurnCount > rec->m_RuleParam2) {
+            rec->m_RuleKeepResult = RULE_KEEP_BROKEN;
+        } else {
+            rec->m_RuleKeepResult = RULE_KEEP_LOOSE;
+        }
+        break;
+    case RULE_WAIT_MARIO_ACT:
+    case RULE_WAIT_PARTY_ACT:
+    case RULE_WAIT_ALL_ACT:
+    case RULE_WAIT_MARIO_ATTACK:
+    case RULE_WAIT_PARTY_ATTACK:
+    case RULE_WAIT_ALL_ATTACK:
+        BtlActRec_JudgeTurnRuleKeep();
+        break;
+    case 66: {
+        u32 count = wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
+                    wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
+                    wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_MarioEscapes;
+        rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_KEPT : RULE_KEEP_BROKEN;
+        break;
+    }
+    case 67: {
+        u32 count = wp->m_MarioJumpMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
+                    wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +
+                    wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_MarioEscapes;
+        rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_KEPT : RULE_KEEP_BROKEN;
+        break;
+    }
+    case 68:
+        CheckUse(rec, wp->m_PartyAttackMoves + wp->m_PartySupportMoves);
         break;
     }
 }

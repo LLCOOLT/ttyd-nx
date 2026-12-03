@@ -23,7 +23,7 @@ void LdrCorrectionComponent::calc() {}
 // 0x7100958800
 // TODO: stays U: main keeps the command buffer in x19 and loads the shader before its index; ours
 // swaps the two registers (same instructions otherwise, one more saved pair).
-void LdrCorrectionComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type, s32 shapeIndex) {
+void LdrCorrectionComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_ShapeIndex != shapeIndex) {
         return;
     }

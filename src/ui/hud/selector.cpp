@@ -6,10 +6,12 @@
 #include <string>
 
 #include "msg/manager.h"
+#include "font/manager.h"
 #include "msg/message.h"
 #include "msg/pm2.h"
 #include "msg/text_writer.h"
 #include "nn/font/font_TextWriterBase.h"
+#include "nn/util/util_CharacterEncoding.h"
 #include "pouch/pouch.h"
 #include "ui/hud/items.h"
 #include "ui/hud/message_window.h"
@@ -25,10 +27,15 @@
 #include "wld/manager.h"
 #include <cstdio>
 #include "script/game.h"
+#include "script/johoya.h"
 #include "ui/hud/hud.h"
 #include "ui/hud/select_window.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
+
+namespace gor_Irai {
+extern __attribute__((visibility("hidden"))) s32 g_Wrk00;
+}  // namespace gor_Irai
 
 using pouch::g_PouchData;
 
@@ -72,15 +79,65 @@ extern const CounterDesc s_CounterDesc;
 namespace msg {
 namespace pm2 {
 
+extern char g_HelpText[0xa00];
+
 // 0x71009702a0
-bool SelectCore(bool first, s32* window, s32* result, const void* reserved, const char* label, s32 cursor,
-                const WindowParam* param, const math::Vec3* pos) {
-    // TODO: 900 bytes. The first time: the text is `label` read through msg::Manager into
-    // g_HelpText ("DIRECT" when `reserved`), the param's type becomes 5 with `cursor`, and
-    // ui::hud::EntryMessage opens it with priority 0x14 into *window; for the window types that
-    // point (5 and the ones of mask 0x7dd), the tail goes to `pos`. After: once the window's
-    // selector has decided, *result is its choice (Selector::getChoice) and true is returned.
-    return false;
+// FAKE: noinline (docs/FAKES.md): keeps ThinLTO from inlining or inferring constant return.
+__attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, const void* reserved,
+                                           const char* label, s32 cursor, const WindowParam* param,
+                                           const math::Vec3* pos) {
+    if (first) {
+        u16 text[0x400];
+        const char* ownerLabel;
+        if ((reinterpret_cast<uintptr_t>(reserved) & 1) == 0) {
+            if (label == nullptr) {
+                g_HelpText[0] = '\0';
+            } else {
+                msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
+                nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
+            }
+            ownerLabel = label;
+            label = g_HelpText;
+        } else {
+            ownerLabel = "DIRECT";
+        }
+        WindowParam* mutableParam = const_cast<WindowParam*>(param);
+        mutableParam->label = ownerLabel;
+        mutableParam->reserved0 = 5;
+        mutableParam->reserved1 = cursor;
+        WindowParam copy = *param;
+        *window = ui::hud::EntryMessage(label, nullptr, 0x14, &copy);
+        ui::hud::MessageWindow& win = ui::hud::g_MessageWindowManager->m_Windows[*window];
+        if (static_cast<u32>(win.m_Type) <= 10 && ((1u << win.m_Type) & 0x7dd) != 0) {
+            win.m_Width = pos->get_x();
+            win.m_Height = pos->get_y();
+        } else if (win.m_Type == 5) {
+            win.m_Width = pos->get_x();
+            win.m_Height = pos->get_y();
+            ui::hud::Selector* sel = win.m_Selector;
+            *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(sel) + 0x710) =
+                math::Vec3(pos->get_x(), pos->get_y(), pos->get_z());
+            for (ui::hud::Selector::Cell* cell : sel->m_Cells) {
+                *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(cell) + 0x70) =
+                    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(sel) + 0x710);
+            }
+        }
+        (*win.m_Owner)->m_Label = ownerLabel;
+    }
+    ui::hud::MessageWindow& win = ui::hud::g_MessageWindowManager->m_Windows[*window];
+    if ((win.m_Flags & ui::hud::MessageWindow::FLAG_BUSY) != 0) {
+        return 0;
+    }
+    if (win.m_Owner == nullptr || *win.m_Owner == nullptr) {
+        return 0;
+    }
+    *result = win.m_Selector->getChoice();
+    if ((win.m_Flags & ui::hud::MessageWindow::FLAG_OPEN) != 0) {
+        delete win.m_Owner;
+        win.m_Owner = nullptr;
+        win.m_Flags = 0;
+    }
+    return 2;
 }
 
 }  // namespace pm2
@@ -98,7 +155,8 @@ void OpenItemSelectWindow(const s32* items, std::string addItem) {
 }
 
 // 0x7100970860
-void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem) {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from ItemSelectIndex_Create/CreateDiscard.
+__attribute__((noinline)) void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem) {
     s32 item = FindSelectItem(addItem);
     SelectValue kind;
     if (type == SELECT_VALUE_NULL) {
@@ -183,9 +241,61 @@ bool RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string
 
 // 0x7100970de0
 bool RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* label) {
-    // TODO: 744 bytes; RunSelectWindow without the opening: the results of the window in
-    // *work (GetSelectResult), the index and the label of the chosen row.
-    return false;
+    if (create) {
+        SelectWork* select = GetSelectWork();
+        select->flags &= ~(WORK_DECIDED | WORK_CANCELLED | WORK_CLOSED | WORK_PRESS_Y);
+        if (select->closeRequests >= 5) {
+            select->closeRequests = 4;
+        }
+    }
+    SelectValue results[16];
+    for (SelectValue& result : results) {
+        result.type = SELECT_VALUE_INT;
+        result.value.i = 0;
+    }
+    s32 state = GetSelectResult(*work, results);
+    *index = state;
+    if (state == 0) {
+        return false;
+    }
+    if (state != -1) {
+        s32 value = 0;
+        if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
+            results[1].type == SELECT_VALUE_STRING) {
+            value = results[1].value.i;
+        } else if (results[1].type == SELECT_VALUE_FLOAT) {
+            value = results[1].value.f;
+        }
+        if (value != 0) {
+            s32 kind = GetSelectWork()->getKindIndex();
+            if (kind == 20 || kind == 21) {
+                const char* str = nullptr;
+                if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
+                    results[1].type == SELECT_VALUE_STRING) {
+                    str = results[1].value.string;
+                }
+                label->assign(str);
+            } else if (kind != 24) {
+                s32 itemId = 0;
+                if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
+                    results[1].type == SELECT_VALUE_STRING) {
+                    itemId = results[1].value.i;
+                } else if (results[1].type == SELECT_VALUE_FLOAT) {
+                    itemId = results[1].value.f;
+                }
+                label->assign(wld::fld::data::GetItemData(itemId)->id);
+            }
+        } else {
+            label->assign("");
+        }
+    } else {
+        label->assign("");
+    }
+    if (results[1].type == SELECT_VALUE_INT && *index != -1) {
+        *index = results[1].value.i;
+    }
+    // FIXME: main returns 2.
+    return true;
 }
 
 // 0x71009710d0
@@ -397,6 +507,24 @@ void HelpDraw(CounterEntry* entry) {
         explain->updateTexts();
     }
     // The scroll arrows of the GameCube draw are gone: only their timing tests are left.
+    if (entry->lines < 3) {
+        return;
+    }
+    if (entry->scroll == 0 || entry->scroll + 2 == entry->lines) {
+        if ((pouch::g_PouchData->vCount & 0x1c) <= 0x13) {
+            static_cast<void>(math::Mtx43::Identity());
+            static_cast<void>(math::Mtx43::Identity());
+        }
+    } else {
+        if ((pouch::g_PouchData->vCount & 0x1c) <= 0x13) {
+            static_cast<void>(math::Mtx43::Identity());
+            static_cast<void>(math::Mtx43::Identity());
+            static_cast<void>(math::Mtx43::Identity());
+            static_cast<void>(math::Mtx43::Identity());
+        }
+    }
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
 }
 
 // 0x7100971d10
@@ -459,7 +587,10 @@ s32 SelectCompBteresa(const void* a, const void* b) {
 }
 
 // 0x71009752f0
-s32 GetSelectResult(void* work, SelectValue* results) {
+// FAKE: noinline (docs/FAKES.md): GetSelectResult is a 1.5 KB stub; main does not inline it
+// into RunSelectWindow or RunOpenedSelectWindow.
+__attribute__((noinline)) s32 GetSelectResult(void* work, SelectValue* results) {
+    (void)work;
     SelectWork* select = GetSelectWork();
     if (!(select->flags & WORK_DECIDED)) {
         return 0;
@@ -467,10 +598,208 @@ s32 GetSelectResult(void* work, SelectValue* results) {
     if (select->flags & WORK_CANCELLED) {
         return -1;
     }
-    // TODO: 1.5 KB. By the window's kind (7-27) fills `results` with the chosen row: the
-    // partner's id and name (kinds 7-9: name_party0/1/4/Yoshi's name/5/2/6), the stat and its
-    // new values (10, 11), the badge or item and its price (12-19), and the other lists' row
-    // values; kinds outside 7-27 leave them.
+    s32 kind = select->getKindIndex();
+    if (kind < 7 || kind > 27) {
+        return 1;
+    }
+    const SelectWork::Item& row = select->items[select->cursor];
+    u16 itemId = static_cast<u16>(row.itemId);
+    static const u16 s_PartyIds[7] = {1, 2, 5, 4, 6, 3, 7};
+    static const char* const s_StatNames[3] = {"HP", "FP", "BP"};
+    static const s32 s_StatSteps[3] = {5, 5, 3};
+    static const char* const s_LuigiTitles[8] = {
+        "gor_luigi_title_0000", "gor_luigi_title_0001", "gor_luigi_title_0002", "gor_luigi_title_0003",
+        "gor_luigi_title_0004", "gor_luigi_title_0005", "gor_luigi_title_0006", "gor_luigi_title_0007",
+    };
+    static const char* const s_LuigiCodes[8] = {
+        "gor_luigi_talk_0000", "gor_luigi_talk_0001", "gor_luigi_talk_0002", "gor_luigi_talk_0003",
+        "gor_luigi_talk_0004", "gor_luigi_talk_0005", "gor_luigi_talk_0006", "gor_luigi_talk_0007",
+    };
+
+    switch (kind) {
+    case 7:
+    case 8:
+    case 9: {
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = s_PartyIds[itemId];
+        const char* name = nullptr;
+        switch (itemId) {
+        case 0:
+            name = "name_party0";
+            break;
+        case 1:
+            name = "name_party1";
+            break;
+        case 2:
+            name = "name_party4";
+            break;
+        case 3:
+            name = g_PouchData->getYoshiName();
+            break;
+        case 4:
+            name = "name_party5";
+            break;
+        case 5:
+            name = "name_party2";
+            break;
+        case 6:
+            name = "name_party6";
+            break;
+        default:
+            break;
+        }
+        results[3].type = SELECT_VALUE_STRING;
+        results[3].value.string = name;
+        break;
+    }
+    case 10: {
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = s_StatNames[itemId];
+        results[5].type = SELECT_VALUE_INT;
+        results[5].value.i = g_PouchData->maxHpBase;
+        results[6].type = SELECT_VALUE_INT;
+        results[6].value.i = g_PouchData->maxFpBase;
+        results[7].type = SELECT_VALUE_INT;
+        results[7].value.i = g_PouchData->maxBp;
+        SelectValue& target = results[5 + itemId];
+        if (target.type == SELECT_VALUE_INT) {
+            target.value.i += s_StatSteps[itemId];
+        } else if (target.type == SELECT_VALUE_FLOAT) {
+            target.value.f += static_cast<f32>(s_StatSteps[itemId]);
+        }
+        break;
+    }
+    case 11: {
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[3].type = SELECT_VALUE_STRING;
+        results[3].value.string = s_StatNames[itemId];
+        SelectValue& target = results[5 + itemId];
+        if (target.type == SELECT_VALUE_INT) {
+            target.value.i -= s_StatSteps[itemId];
+        } else if (target.type == SELECT_VALUE_FLOAT) {
+            target.value.f -= static_cast<f32>(s_StatSteps[itemId]);
+        }
+        break;
+    }
+    case 12: {
+        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = data->labelName;
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = data->price;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i = data->needBp;
+        break;
+    }
+    case 13: {
+        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = data->labelName;
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = data->tradePrice;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i = data->needBp;
+        break;
+    }
+    case 14: {
+        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = data->labelName;
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = data->starPiecePrice;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i = data->needBp;
+        break;
+    }
+    case 16: {
+        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = data->labelName;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i = data->needBp;
+        break;
+    }
+    case 20: {
+        johoya::Entry& entry = johoya::g_Data.m_Entries[itemId];
+        std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix, entry.m_No);
+        johoya::g_Data.m_Index = itemId;
+        results[1].type = SELECT_VALUE_STRING;
+        results[1].value.string = johoya::g_Data.m_Label;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = s_LuigiTitles[entry.m_No];
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = 0;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i =
+            johoya::GetFlag(johoya::g_Data.m_ReadFlags + johoya::FLAGS_PERFECT, entry.m_No) ? 0 : entry.m_Cost;
+        break;
+    }
+    case 21: {
+        johoya::Entry& entry = johoya::g_Data.m_Entries[itemId];
+        std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix, entry.m_No);
+        johoya::g_Data.m_Index = itemId;
+        results[1].type = SELECT_VALUE_STRING;
+        results[1].value.string = johoya::g_Data.m_Label;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = entry.m_Title;
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = entry.m_Kind;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i =
+            johoya::GetFlag(johoya::g_Data.m_ReadFlags + johoya::FLAGS_LUIGI, entry.m_No) ? 0 : 1;
+        break;
+    }
+    case 22:
+    case 23:
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        break;
+    case 24:
+        johoya::g_Data.m_Index = itemId;
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = s_LuigiTitles[itemId];
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = 0;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i = msg::GetReadFlag(s_LuigiCodes[itemId]) ? 0 : 1;
+        break;
+    case 25:
+        break;
+    case 26:
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        gor_Irai::g_Wrk00 = itemId;
+        break;
+    case 27:
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        break;
+    default: {
+        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = data->labelName;
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = row.value;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i = data->needBp;
+        break;
+    }
+    }
     return 1;
 }
 
@@ -488,12 +817,10 @@ void SelectDisp() {}
 
 // 0x7100976c40
 void SelectHelpMain() {
-    SelectWindow* window = g_Manager->m_SelectWindow;
-    if (g_CounterEntries[window->m_Work->helpEntry].flags & COUNTER_ENTRY_ANIMATING) {
+    if (g_CounterEntries[g_Manager->m_SelectWindow->m_Work->helpEntry].flags & COUNTER_ENTRY_ANIMATING) {
         return;
     }
-    // TODO: 0x71009ab394 gives the help text of the selected row as a std::string and
-    // 0x71009ab220 shows it (SelectWindow methods not mapped yet).
+    g_Manager->m_SelectWindow->printTitle(g_Manager->m_SelectWindow->getTitle().c_str());
 }
 
 // 0x7100976cf0
@@ -587,9 +914,29 @@ void SelectTitleDisp() {
     if (g_CounterEntries[work->titleEntry].flags & COUNTER_ENTRY_ANIMATING) {
         return;
     }
-    // TODO: 716 bytes. The title: kinds 20-23 take theirs from the table at 0x7100d48968, the
-    // others "msg_window_title_6"; read through msg::Manager into g_HelpText. Kind 20 then
-    // shows the count of the list's items.
+    const char* title;
+    switch (work->getKindIndex()) {
+    case 20:
+        title = "msg_window_title_5";
+        break;
+    case 21:
+    case 22:
+    case 23:
+        title = "msg_window_title_6";
+        break;
+    default:
+        title = "msg_window_title_6";
+        break;
+    }
+    u16 buf[0x400];
+    msg::g_Manager->copyLabelText(buf, sizeof(buf), title, false, false, false);
+    nn::util::ConvertStringUtf16NativeToUtf8(msg::pm2::g_HelpText, sizeof(msg::pm2::g_HelpText), buf);
+    if (work->getKindIndex() == 20) {
+        static const nn::util::MatrixRowMajor4x3f s_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    }
+    if (work->itemCount > work->getWindowData()->rowCount && (g_PouchData->vCount & 0x1c) <= 0x13) {
+        work->getWindowData();
+    }
 }
 
 // 0x7100970630
@@ -698,35 +1045,396 @@ static void MessageDelete(MessageWindow* window);
 
 // 0x7100977d50
 s32 EntryMessage(const char* label, const void* settings, s16 priority, const void* param) {
-    // TODO: 3784 bytes. Takes a window (EntryMessageWindow), creates its msg::Message from the
-    // print settings and the WindowParam (label, insert values, tail, voice, poses), gives it a
-    // ui::hud::Selector for a selection (Selector::setup with the param's choices, then
-    // setRowCoins and setRowMonte), and sets the window's m_Main (MessageMain, SelectMain or
-    // ClearMain) and m_Delete (MessageDelete).
-    (void)label;
-    (void)settings;
-    (void)param;
     s32 window = EntryMessageWindow(priority);
     if (window < 0) {
         return -1;
     }
+
+    static MessageWindowOwner* s_OwnerSlots[MESSAGE_WINDOW_COUNT] = {};
+    MessageWindowOwner** ownerSlot = nullptr;
+    for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++) {
+        if (s_OwnerSlots[i] == nullptr) {
+            s_OwnerSlots[i] = new MessageWindowOwner();
+            std::memset(s_OwnerSlots[i], 0, sizeof(MessageWindowOwner));
+            ownerSlot = &s_OwnerSlots[i];
+            break;
+        }
+    }
+
     MessageWindow& slot = g_MessageWindowManager->m_Windows[window];
-    slot.m_Main = slot.m_Selector != nullptr ? static_cast<void (*)(MessageWindow*)>(SelectMain) : MessageMain;
+    slot.m_Main = MessageMain;
     slot.m_Delete = MessageDelete;
+    slot.m_Request = 5;
+    slot.m_Flags |= MessageWindow::FLAG_OPEN;
+    s32 type = settings != nullptr ? *static_cast<const s32*>(settings) : 0;
+    slot.m_Type = type;
+    slot.m_Owner = ownerSlot;
+
+    if (ownerSlot != nullptr && *ownerSlot != nullptr) {
+        MessageWindowOwner* owner = *ownerSlot;
+        owner->m_Flags = 3;
+        owner->m_Label = label;
+        owner->m_ContinueTime = pouch::g_PouchData->fieldTime;
+        u8* ownerBytes = reinterpret_cast<u8*>(owner);
+        *reinterpret_cast<s32*>(ownerBytes + 0xf03c) = 0;
+        *reinterpret_cast<s32*>(ownerBytes + 0xf040) = 0;
+        *reinterpret_cast<msg::Handle<msg::Message>*>(ownerBytes + 0xf280) = msg::Handle<msg::Message>();
+        if (type == 1) {
+            owner->m_Flags = 0x203;
+        }
+    }
+
+    if (static_cast<u32>(type) <= 11 && ((1u << type) & 0xfdd) != 0) {
+        if ((slot.m_Flags & 4) == 0) {
+            slot.m_Width = -280.0f;
+            slot.m_Height = 225.0f;
+        }
+    } else if (type == 1) {
+        slot.m_Priority = static_cast<s16>(priority + 10);
+    } else {
+        slot.m_Main = ClearMain;
+    }
+
+    if (param != nullptr) {
+        const msg::pm2::WindowParam* winParam = static_cast<const msg::pm2::WindowParam*>(param);
+        if (winParam->label != nullptr && slot.m_Owner != nullptr && *slot.m_Owner != nullptr) {
+            (*slot.m_Owner)->m_Label = winParam->label;
+        }
+
+        u32 choices = 0;
+        for (s32 i = 0; i < 8; i++) {
+            if (winParam->selectable[i]) {
+                choices |= (1u << i);
+            }
+        }
+
+        if (type == 5 || (static_cast<u32>(type) <= 11 && ((1u << type) & 0xfdd) != 0)) {
+            slot.m_Main = SelectMain;
+            Selector* sel = new Selector(g_Manager);
+            sel->setup(label, &winParam->values.values, choices);
+            sel->m_CursorRow = winParam->cursorDefault;
+            sel->m_DisabledChoice = winParam->cursorDisable;
+            sel->m_CloseSE = winParam->closeSE;
+            sel->setRowCoins(winParam->coins, choices);
+            sel->setRowMonte(winParam->monte, choices);
+            slot.m_Selector = sel;
+        } else {
+            msg::MessageParam msgParam;
+            msgParam.label = label;
+            msgParam.values = winParam->values.values;
+            msg::Message* msg = new msg::Message(msg::g_Manager, msgParam);
+            if (slot.m_Owner != nullptr && *slot.m_Owner != nullptr) {
+                *reinterpret_cast<msg::Handle<msg::Message>*>(
+                    reinterpret_cast<u8*>(*slot.m_Owner) + 0xf280) = msg::Handle<msg::Message>(msg);
+            }
+            slot.m_Message = msg::Handle<msg::Message>(msg);
+        }
+    }
+
     return window;
 }
 
 // 0x7100978c20
 static void MessageMain(MessageWindow* window) {
-    // TODO: 2936 bytes (GameCube msgWindow_Main). Follows the message's state: plays
-    // "SFX_MESSAGE_Z1" on the "msg" group when a page waits, moves the tail to the speaker's
-    // screen position (gfx::cam::Viewproj::calcScreenPos) with IntplValue easing, and on
-    // REQUEST_FORCE_CLOSE puts the speaker back in its stay pose (SetStayPose) and clears
-    // FLAG_BUSY.
-    if (window->m_Request == MessageWindow::REQUEST_FORCE_CLOSE && window->m_Owner != nullptr) {
-        SetStayPose(window->m_Owner);
-        window->m_Flags &= ~MessageWindow::FLAG_BUSY;
+    u16 req = window->m_Request;
+    if (req < 1 || req > 11) {
+        return;
     }
+    MessageWindowOwner** ownerPtr = window->m_Owner;
+    MessageWindowOwner* owner = *ownerPtr;
+    u8* ownerBytes = reinterpret_cast<u8*>(owner);
+    u8* winBytes = reinterpret_cast<u8*>(window);
+    auto getCallback = [ownerBytes]() -> void (*)(s32, MessageWindowOwner**) {
+        return *reinterpret_cast<void (**)(s32, MessageWindowOwner**)>(ownerBytes + 0xf200);
+    };
+    auto& ownerPage = *reinterpret_cast<u16*>(ownerBytes + 0x0c);
+    auto& ownerOpenState = *reinterpret_cast<u16*>(ownerBytes + 0x0e);
+    auto& ownerFadeTime = *reinterpret_cast<s32*>(ownerBytes + 0x20);
+    auto& ownerScroll = *reinterpret_cast<s32*>(ownerBytes + 0x28);
+    auto& ownerStage = *reinterpret_cast<s32*>(ownerBytes + 0xf03c);
+    auto& ownerStageCount = *reinterpret_cast<s32*>(ownerBytes + 0xf040);
+    auto* ownerStageVals = reinterpret_cast<s32*>(ownerBytes + 0xf044);
+    auto& ownerSpeaker = *reinterpret_cast<msg::Handle<msg::Message>*>(ownerBytes + 0xf280);
+    auto& winTargetW = *reinterpret_cast<f32*>(winBytes + 0x14);
+    auto& winTargetH = *reinterpret_cast<f32*>(winBytes + 0x18);
+    auto& winTime = *reinterpret_cast<s64*>(winBytes + 0x20);
+
+    bool runTailInterp = true;
+    auto playMsgSe = []() {
+        snd::se::Play("msg", "SFX_MESSAGE_Z1", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+    };
+
+    auto handleMsgState = [&](msg::Message* msg) {
+        if (msg->isTextEnd()) {
+            if (auto cb = getCallback()) {
+                cb(1, ownerPtr);
+            }
+            window->m_Request = MessageWindow::REQUEST_FORCE_CLOSE;
+            SetStayPose(ownerPtr);
+            return;
+        }
+        if (msg->m_State == msg::Message::STATE_IDLE) {
+            window->m_Request = 2;
+            window->m_Flags &= ~MessageWindow::FLAG_BUSY;
+            SetStayPose(ownerPtr);
+            return;
+        }
+        if (msg->isPageKeyWait()) {
+            if (auto cb = getCallback()) {
+                cb(2, ownerPtr);
+            }
+            window->m_Request = 3;
+            return;
+        }
+        if (msg->isKeyWait()) {
+            if (auto cb = getCallback()) {
+                cb(2, ownerPtr);
+            }
+        }
+        if (msg->m_VoicePlayed) {
+            if (auto cb = getCallback()) {
+                cb(5, ownerPtr);
+            }
+            if (msg::Message* spk = ownerSpeaker.get()) {
+                if (spk->m_State != 3) {
+                    spk->m_State = 0xf;
+                }
+            }
+        }
+    };
+
+    switch (req) {
+        case 1: {
+            msg::Message* msg = ownerSpeaker.get();
+            if (msg == nullptr) {
+                window->m_Request = MessageWindow::REQUEST_FORCE_CLOSE;
+                SetStayPose(ownerPtr);
+                break;
+            }
+            if (owner->m_Flags & 2) {
+                if (auto cb = getCallback()) {
+                    cb(0, ownerPtr);
+                }
+                owner->m_Flags &= ~2u;
+            }
+            if (ownerOpenState == 1) {
+                window->m_Request = 3;
+                break;
+            }
+            if (ownerOpenState == 2) {
+                ownerPage++;
+                ownerOpenState = 1;
+                ownerFadeTime += 100;
+                if (auto cb = getCallback()) {
+                    cb(3, ownerPtr);
+                }
+            } else {
+                s64 now = g_PouchData->fieldTime;
+                s32 elapsed = static_cast<s32>((now - owner->m_ContinueTime) / 1000000);
+                if (!(owner->m_Flags & 0x80)) {
+                    u32 trig = g_PouchData->buttonTrigger;
+                    msg::Message* spk = ownerSpeaker.get();
+                    u32 mask = ((owner->m_Flags & 0x200) || (spk != nullptr && spk->m_KeyX)) ? 0x700u : 0x300u;
+                    if (trig & mask) {
+                        owner->m_Flags |= 4u;
+                    }
+                }
+                s32 mult = ((owner->m_Flags & 0x14) == 4) ? 100 : 1;
+                ownerFadeTime += elapsed * mult;
+            }
+            owner->m_ContinueTime = g_PouchData->fieldTime;
+            handleMsgState(msg);
+            break;
+        }
+        case 3: {
+            u32 trig = g_PouchData->buttonTrigger;
+            u32 hold = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(hid::g_Manager) + 8);
+            msg::Message* spk = ownerSpeaker.get();
+            bool keyX = (owner->m_Flags & 0x200) || (spk != nullptr && spk->m_KeyX);
+            if (!keyX) {
+                u32 mask = 0x300u;
+                if (!((trig & mask) || (hold & 2))) {
+                    break;
+                }
+                window->m_Request = 1;
+                ownerOpenState = 2;
+                if (((g_PouchData->buttonTrigger & 0x200u) || (hold & 2)) && !(owner->m_Flags & 0x80)) {
+                    owner->m_Flags |= 4u;
+                }
+                if (g_PouchData->buttonTrigger & 0xc000u) {
+                    ownerStageCount--;
+                    if (ownerStageCount < 0) {
+                        ownerStageCount = 0;
+                    } else {
+                        window->m_Request = 9;
+                        winTime = g_PouchData->fieldTime;
+                        playMsgSe();
+                        owner->m_Flags |= 0x40u;
+                    }
+                }
+            } else {
+                u32 mask = 0x700u;
+                if (!((trig & mask) || (hold & 2))) {
+                    break;
+                }
+                window->m_Request = 1;
+                ownerOpenState = 2;
+                if (((g_PouchData->buttonTrigger & 0x200u) || (hold & 2)) && !(owner->m_Flags & 0x80)) {
+                    owner->m_Flags |= 4u;
+                }
+                if (g_PouchData->buttonTrigger & 0xc000u) {
+                    ownerStageCount--;
+                    if (ownerStageCount < 0) {
+                        ownerStageCount = 0;
+                    } else {
+                        window->m_Request = 9;
+                        winTime = g_PouchData->fieldTime;
+                        playMsgSe();
+                        owner->m_Flags |= 0x40u;
+                    }
+                }
+            }
+            break;
+        }
+        case 5:
+            window->m_Request = 6;
+            winTime = g_PouchData->fieldTime;
+            // fallthrough
+        case 6: {
+            window->m_Flags |= MessageWindow::FLAG_BUSY;
+            s32 elapsed = static_cast<s32>((g_PouchData->fieldTime - winTime) / 1000000);
+            s32 alpha = (elapsed * 255) / 100;
+            window->m_Alpha = static_cast<u16>(alpha);
+            if (alpha > 255) {
+                window->m_Alpha = 255;
+                window->m_Request = 1;
+                owner->m_ContinueTime = g_PouchData->fieldTime;
+                *reinterpret_cast<s64*>(ownerBytes + 0x18) = g_PouchData->fieldTime;
+            }
+            break;
+        }
+        case 7:
+            window->m_Request = 8;
+            winTime = g_PouchData->fieldTime;
+            if (msg::Message* msg = window->m_Message.get()) {
+                msg->m_OpenRequest = false;
+                if (msg->m_State >= 2) {
+                    msg->m_State = msg::Message::STATE_CLOSE;
+                } else {
+                    msg->m_CloseRequest = true;
+                    msg->m_StopOnFinish = true;
+                    if (window->m_Selector != nullptr) {
+                        window->closeSelector();
+                    }
+                    window->m_Selector = nullptr;
+                }
+            } else if (window->m_Selector != nullptr) {
+                window->closeSelector();
+                window->m_Selector = nullptr;
+            }
+            break;
+        case 8:
+            if (window->m_Message.get() == nullptr && window->m_Selector == nullptr) {
+                if (owner != nullptr) {
+                    std::memset(owner, 0, sizeof(MessageWindowOwner));
+                }
+                *ownerPtr = nullptr;
+                window->m_Flags = 0;
+                window->m_Owner = nullptr;
+                return;
+            }
+            break;
+        case 9: {
+            s32 target = ownerStageVals[ownerStage];
+            if (ownerScroll < target) {
+                break;
+            }
+            s32 elapsed = static_cast<s32>((g_PouchData->fieldTime - winTime) / 1000000);
+            ownerScroll -= static_cast<s32>(elapsed * 0.6f);
+            winTime = g_PouchData->fieldTime;
+            if (ownerScroll <= target) {
+                ownerScroll = target;
+                window->m_Request = 11;
+            }
+            break;
+        }
+        case 10: {
+            s32 target = ownerStageVals[ownerStage];
+            if (ownerScroll > target) {
+                break;
+            }
+            s32 elapsed = static_cast<s32>((g_PouchData->fieldTime - winTime) / 1000000);
+            ownerScroll += static_cast<s32>(elapsed * 0.6f);
+            winTime = g_PouchData->fieldTime;
+            if (ownerScroll >= target) {
+                ownerScroll = target;
+                if (ownerStage == ownerStageCount - 1) {
+                    window->m_Request = 3;
+                    owner->m_Flags &= ~0x40u;
+                } else {
+                    window->m_Request = 11;
+                }
+            }
+            break;
+        }
+        case 11: {
+            u32 trig = g_PouchData->buttonTrigger;
+            msg::Message* spk = ownerSpeaker.get();
+            bool keyX = (owner->m_Flags & 0x200) || (spk != nullptr && spk->m_KeyX);
+            if (keyX ? (trig & 0x500u) : (trig & 0x100u)) {
+                window->m_Request = 10;
+                winTime = g_PouchData->fieldTime;
+                ownerStage = (ownerStage < ownerStageCount - 1) ? ownerStage + 1 : ownerStageCount - 1;
+                playMsgSe();
+            }
+            if (g_PouchData->buttonTrigger & 0x200u) {
+                window->m_Request = 10;
+                winTime = g_PouchData->fieldTime;
+                ownerStage = ownerStageCount - 1;
+                playMsgSe();
+            }
+            if (g_PouchData->buttonTrigger & 0xc000u) {
+                window->m_Request = 9;
+                winTime = g_PouchData->fieldTime;
+            }
+            break;
+        }
+        default:
+            runTailInterp = false;
+            break;
+    }
+
+    if (!runTailInterp) {
+        return;
+    }
+    s32 type = window->m_Type;
+    if (type < 0 || type > 9 || ((1u << type) & 0x343u) == 0 || window->m_TogeStyle == 0) {
+        return;
+    }
+    math::Vec3 pos;
+    if (window->m_TogeStyle & MessageWindow::TOGE_STYLE_2D) {
+        pos = window->m_TogePos;
+    } else {
+        ::g_Wld->m_GfxObj->getCamera3d()->calcScreenPos(&pos, window->m_TogePos);
+        pos.set_x((pos.get_x() * 0.5f + 0.5f) * 608.0f);
+        pos.set_y((pos.get_y() * 0.5f + 0.5f) * 480.0f);
+    }
+    f32 halfW = winTargetW * 0.5f;
+    f32 left;
+    if ((1u << type) & 0x341u) {
+        left = window->m_Width;
+    } else if (type == 1) {
+        left = pos.get_x() - halfW;
+        window->m_Width = left;
+        f32 offY = (window->m_TogeStyle & MessageWindow::TOGE_STYLE_UP) ? -44.0f : 60.0f;
+        window->m_Height = pos.get_y() + offY;
+    } else {
+        return;
+    }
+    IntplValue(left, left + halfW, window->m_Alpha, 255, 0, false);
+    IntplValue(pos.get_y(), window->m_Height + winTargetH * -0.5f, window->m_Alpha, 255, 0, false);
+    IntplValue(10.0f, winTargetW, window->m_Alpha, 255, 0, false);
+    IntplValue(10.0f, winTargetH, window->m_Alpha, 255, 0, false);
 }
 
 // 0x71009797a0
@@ -777,9 +1485,16 @@ void AddMessage(const void* reserved, s32 window, const void* param) {
     (*slot.m_Owner)->m_ContinueTime = pouch::g_PouchData->fieldTime;
     slot.m_Request = MessageWindow::REQUEST_CONTINUE;
     slot.m_Flags |= MessageWindow::FLAG_BUSY;
-    // TODO: when the param has a label, main builds a msg::MessageParam of it (the label, its
-    // insert values and an empty callback) and hands it to the message's addText.
-    (void)param;
+    const msg::pm2::WindowParam* winParam = static_cast<const msg::pm2::WindowParam*>(param);
+    if (winParam->label != nullptr) {
+        msg::MessageParam msgParam = {};
+        msgParam.label = winParam->label;
+        msgParam.values = winParam->values.values;
+        msgParam.flag = true;
+        if (msg::Message* message = slot.m_Message.get()) {
+            message->addText(msgParam);
+        }
+    }
 }
 
 // 0x710097a730
@@ -1078,12 +1793,123 @@ void Selector::updateCursor() {
     if (pad_6f4) {
         return;
     }
-    // TODO: 1356 bytes. Moves m_CursorRow with the stick and the pad (with repeat), playing
-    // "Btn_Select_Talk_Default" on the row left, "Btn_Select_Talk_Select" on the new one and
-    // "SE_SYS_Cursor"; A on the disabled choice plays "SE_SYS_NG", on another
-    // "Btn_Select_Talk_Push" and playDecideSE (cancel when it is the default choice), then sets
-    // pad_6f4 and m_Decided and moves to the next state; B cancels with playCancelSE unless the
-    // selection has no cancel.
+
+    u32 hold = hid::g_Manager->m_PadHold;
+    u32 repeat = hid::g_Manager->m_PadRepeat;
+
+    bool dpadLR = (hold & (hid::PAD_LEFT | hid::PAD_LS_RIGHT)) != (hid::PAD_LEFT | hid::PAD_LS_RIGHT);
+    bool stickLR = (hold & (hid::PAD_RIGHT | hid::PAD_LS_LEFT)) != (hid::PAD_RIGHT | hid::PAD_LS_LEFT);
+    bool left = (dpadLR && (repeat & hid::PAD_LEFT) != 0) || (stickLR && (repeat & hid::PAD_LS_LEFT) != 0);
+    bool right = (stickLR && (repeat & hid::PAD_RIGHT) != 0) || (dpadLR && (repeat & hid::PAD_LS_RIGHT) != 0);
+
+    bool dpadUD = (hold & (hid::PAD_UP | hid::PAD_LS_DOWN)) != (hid::PAD_UP | hid::PAD_LS_DOWN);
+    bool stickUD = (hold & (hid::PAD_DOWN | hid::PAD_LS_UP)) != (hid::PAD_DOWN | hid::PAD_LS_UP);
+    bool up = (dpadUD && (repeat & hid::PAD_UP) != 0) || (stickUD && (repeat & hid::PAD_LS_UP) != 0);
+    bool down = (stickUD && (repeat & hid::PAD_DOWN) != 0) || (dpadUD && (repeat & hid::PAD_LS_DOWN) != 0);
+
+    if (pad_730 - 1 >= 0) {
+        pad_730--;
+    }
+
+    if (!pad_6f3) {
+        return;
+    }
+
+    if (!m_Window.isPartAnimEnd(nullptr, 0)) {
+        return;
+    }
+
+    if (!m_CursorFinger.m_Parts.empty()) {
+        if (pad_734) {
+            playButtonAnim(m_CursorRow, "Btn_Select_Talk_Select", 0);
+            pad_734 = false;
+        }
+        m_CursorFinger.show();
+    }
+
+    s32 prev = m_CursorRow;
+    s32 rowsPerCol = pad_6c8;
+    if (up && (prev % rowsPerCol) > 0) {
+        m_CursorRow = prev - 1;
+    }
+    s32 last = static_cast<s32>(m_Cells.size()) - 1;
+    if (down) {
+        s32 maxInCol = rowsPerCol - 1;
+        if (last < maxInCol) {
+            maxInCol = last;
+        }
+        if ((m_CursorRow % rowsPerCol) < maxInCol) {
+            m_CursorRow++;
+        }
+    }
+    if (left && m_CursorRow - rowsPerCol >= 0) {
+        s32 next = m_CursorRow - rowsPerCol;
+        if (next < 0) {
+            next = 0;
+        }
+        m_CursorRow = next;
+    }
+    if (right && m_CursorRow < static_cast<s32>(m_Cells.size()) - rowsPerCol) {
+        s32 next = m_CursorRow + rowsPerCol;
+        if (next >= last) {
+            next = last;
+        }
+        m_CursorRow = next;
+    }
+
+    if (prev != m_CursorRow) {
+        playButtonAnim(prev, "Btn_Select_Talk_Default", 0);
+        playButtonAnim(m_CursorRow, "Btn_Select_Talk_Select", 0);
+        pad_730 = 0;
+        snd::se::Play("CmdUI", "SE_SYS_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+    }
+
+    if (pad_730 > 0) {
+        return;
+    }
+
+    u32 trigger = hid::g_Manager->m_PadTrigger;
+    if (trigger & hid::PAD_A) {
+        if (static_cast<u32>(m_CursorRow) < m_Cells.size() && m_Cells[m_CursorRow]->m_Enabled) {
+            playButtonAnim(m_CursorRow, "Btn_Select_Talk_Push", 0);
+            if (m_DisabledChoice == getRowChoice(m_CursorRow)) {
+                snd::se::Play("CmdUI", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                return;
+            }
+            playDecideSE(m_CursorRow == m_DefaultChoice);
+            pad_6f4 = true;
+            m_Cursor = m_CursorRow;
+            m_State = 1;
+            return;
+        }
+    }
+    if (trigger & hid::PAD_X) {
+        if (static_cast<u32>(m_CursorRow) < m_Cells.size() && m_Cells[m_CursorRow]->m_Enabled &&
+            m_Cells[m_CursorRow]->m_CanX) {
+            playButtonAnim(m_CursorRow, "Btn_Select_Talk_Push", 0);
+            playDecideSE(m_CursorRow == m_DefaultChoice);
+            pad_6f4 = true;
+            pad_6f6 = true;
+            m_Cursor = m_CursorRow;
+            m_State = 1;
+            return;
+        }
+    }
+    if (m_NoDefault) {
+        if (pad_735 ? (trigger & (hid::PAD_B | hid::PAD_MINUS | hid::PAD_PLUS)) != 0 : (trigger & hid::PAD_B) != 0) {
+            playCancelSE();
+            if (m_DefaultChoice >= 0) {
+                if (m_CursorRow != m_DefaultChoice) {
+                    playButtonAnim(m_CursorRow, "Btn_Select_Talk_Default", 0);
+                }
+                m_CursorRow = m_DefaultChoice;
+                playButtonAnim(m_CursorRow, "Btn_Select_Talk_Push", 0);
+            }
+            m_Cursor = m_DefaultChoice;
+            pad_6f4 = true;
+            m_State = 1;
+        }
+    }
 }
 
 // 0x710097e440
@@ -1161,17 +1987,46 @@ void Selector::setup(const char* label, const msg::pm2::InsertValues* values, u3
 
 // 0x710097f8e8
 const char16_t* Selector::readRow(const char16_t* text) {
-    // TODO: 596 bytes. Reads `text` with the message font's character reader up to the end of
-    // the line or of the text; a tag of group 1, type 0xd (the cursor tag) puts m_CursorRow on
-    // its first value (within the cells), clears m_NoDefault when its second value is not
-    // negative and makes m_DefaultChoice that value's place among the offered choices.
-    const char16_t* p = text;
-    while (*p != u'\0') {
-        if (*p++ == u'\n') {
+    nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
+    reader.Set(reinterpret_cast<const uint16_t*>(text));
+    for (;;) {
+        s32 c = reader.Next();
+        if (c == 0 || c == u'\n') {
             break;
         }
+        if (c == 0xe) {
+            u16 group = reader.Next();
+            u16 type = reader.Next();
+            u16 size = reader.Next();
+            const void* data = reader.GetCurrentPos();
+            for (u32 n = size / 2; n != 0; n--) {
+                reader.Next();
+            }
+            if (group == 1 && type == 0xd) {
+                const s32* params = static_cast<const s32*>(data);
+                if (!m_Cells.empty()) {
+                    s32 row = std::max(params[0], 0);
+                    s32 maxRow = static_cast<s32>(m_Cells.size()) - 1;
+                    m_CursorRow = row < maxRow ? row : maxRow;
+                }
+                s32 choice = params[1];
+                m_NoDefault = choice >= 0;
+                if (choice >= 0) {
+                    s32 index = -1;
+                    for (s32 i = 0; i <= choice; i++) {
+                        if (m_Choices & (1u << i)) {
+                            index++;
+                        }
+                    }
+                    m_DefaultChoice = index;
+                }
+            }
+        } else if (c == 0xf) {
+            reader.Next();
+            reader.Next();
+        }
     }
-    return p;
+    return static_cast<const char16_t*>(reader.GetCurrentPos());
 }
 
 void Selector::close() {

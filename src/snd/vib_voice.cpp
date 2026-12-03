@@ -5,12 +5,16 @@
 
 #include "snd/actor.h"
 #include "snd/data/voice_data.h"
+#include "snd/evt/evt.h"
+#include "snd/evt/trigger.h"
 #include "snd/file_manager.h"
+#include "snd/game.h"
 #include "snd/listener.h"
 #include "snd/manager.h"
 #include "snd/proxy.h"
 #include "snd/seq_voice.h"
 #include "snd/slot.h"
+#include "snd/sound_signal.h"
 #include "snd/target/base.h"
 #include "snd/vibration_group.h"
 #include "snd/target/base_nx.h"
@@ -726,12 +730,114 @@ void Voice::Initialize(const PlayParam& param) {
         target::g_Target->LoadData(m_SoundId, m_ArchiveId);
     }
     m_Distance = CalcMaxDistance();
-    // TODO: the rest (from 0x71000591f8): the random ranges and swings of the data into the
-    // params (Param slots 0x140-0x178), the fade-in from `param` and the volume, pan, span, delay
-    // (param.m_Delay + the data's m_Delay), priority and envelope; the effect signal and the
-    // event named by the data (unless param.m_NoSlot / param.m_NoActor), linked to this voice;
-    // the switches of m_Options[0] and [1] (m_Switches[n - 1].m_On / m_Fixed, m_Switch4); and
-    // the remaining options, filter, sends and 3D parameters.
+
+    SetRandomVolume(m_Data->m_RandomVolume[0], m_Data->m_RandomVolume[1]);
+    SetRandomPan(m_Data->m_RandomPan[0], m_Data->m_RandomPan[1]);
+    SetRandomSpan(m_Data->m_RandomSpan[0], m_Data->m_RandomSpan[1]);
+    SetRandomPitch(m_Data->m_RandomPitch[0], m_Data->m_RandomPitch[1]);
+    SetRandomDelay(m_Data->m_RandomDelay[0], m_Data->m_RandomDelay[1]);
+    SetVolumeSwing(m_Data->m_VolumeSwing[0], m_Data->m_VolumeSwing[1], m_Data->m_VolumeSwing[2],
+                   m_Data->m_VolumeSwing[3]);
+    SetPitchSwing(m_Data->m_PitchSwing[0], m_Data->m_PitchSwing[1], m_Data->m_PitchSwing[2],
+                  m_Data->m_PitchSwing[3]);
+    SetSpanSwing(m_Data->m_SpanSwing[0], m_Data->m_SpanSwing[1], m_Data->m_SpanSwing[2],
+                 m_Data->m_SpanSwing[3]);
+
+    SetFadeVolume(0.0f, Fade(0.0f));
+    SetBaseVolume(param.m_Volume + m_RandomVolume);
+    SetFadeVolume(1.0f, param.m_Fade);
+    SetPan(m_RandomPan, 0.0f);
+    SetSpan(m_RandomSpan, 0.0f);
+    SetPitch(m_RandomPitch, Fade(0.0f));
+    SetDelay(param.m_Delay + m_Data->m_Delay + m_RandomDelay);
+    SetPriority(m_Data->m_Priority);
+    SetEnvelope(m_Data->m_Envelope[0], m_Data->m_Envelope[1], m_Data->m_Envelope[2],
+                m_Data->m_Envelope[3], m_Data->m_Envelope[4]);
+
+    if (m_Data->m_EffectSignalName[0] != '\0' && !param.m_NoSlot) {
+        m_EffectSignal = m_Owner->m_TriggerManager->CreateTriggerSet(m_Data->m_EffectSignalName, GetName());
+        if (m_EffectSignal.isValid()) {
+            evt::TriggerSet* set = m_EffectSignal.Get<evt::TriggerSet>();
+            Handle self(this);
+            set->SetVibVoice(self);
+        }
+    }
+    if (m_Data->m_EventName[0] != '\0' && !param.m_NoActor) {
+        m_Event = m_Owner->m_ActionManager->CreateActionSet(m_Data->m_EventName, GetName());
+        if (m_Event.isValid()) {
+            evt::ActionSet* set = m_Event.Get<evt::ActionSet>();
+            Handle self(this);
+            set->SetVoice(self);
+        }
+    }
+
+    if (m_Data->m_Options[0] >= 1 && m_Data->m_Options[0] <= 5) {
+        reinterpret_cast<u8*>(this)[0x989 + (m_Data->m_Options[0] - 1) * 2] = 1;
+    }
+    if (m_Data->m_Options[1] >= 1 && m_Data->m_Options[1] <= 5) {
+        reinterpret_cast<u8*>(this)[0x98a + (m_Data->m_Options[1] - 1) * 2] = 1;
+    }
+
+    if (!m_Slot.isValid() && m_Data->m_SlotName[0] != '\0') {
+        m_Slot = Handle(m_Owner->FindSlot(m_Data->m_SlotName));
+    }
+    if (!m_Slot.isValid()) {
+        m_Slot = m_Owner->m_SystemSlot;
+    }
+    if (Slot* slot = m_Slot.Get<Slot>()) {
+        slot->AddVoice(this);
+    }
+    if (m_Data->m_SubSlotName[0] != '\0') {
+        m_SubSlot = Handle(m_Owner->FindSlot(m_Data->m_SubSlotName));
+    }
+    if (m_Data->m_SubSlot2Name[0] != '\0') {
+        m_SubSlot2 = Handle(m_Owner->FindSlot(m_Data->m_SubSlot2Name));
+    }
+
+    if (!m_OwnsActor) {
+        Actor* actor = m_Actor.Get<Actor>();
+        if (actor != nullptr && actor->m_Target != nullptr &&
+            *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(actor->m_Target) + 0xc) != m_ArchiveId) {
+            Handle newActor = m_Owner->GetActorHandle(nullptr, m_ArchiveId, -1);
+            if (Actor* a = newActor.Get<Actor>()) {
+                a->m_Parent = m_Actor;
+                m_Actor = newActor;
+                m_OwnsActor = true;
+                m_ForcePosition = true;
+            }
+        }
+    }
+    if (m_OwnsActor) {
+        if (Actor* actor = m_Actor.Get<Actor>()) {
+            actor->m_ScaleXZ = m_Data->m_ActorParamA;
+            actor->m_ScaleY = m_Data->m_ActorParamB;
+            if (m_OwnsActor) {
+                actor->UpdateActor(0.0f);
+            }
+        }
+    }
+
+    m_BiquadType = m_Data->m_BiquadType;
+    if (m_Data->m_Options[11] >= 1) {
+        m_Signal = m_Owner->CreateSoundSignal(GetName(), 1, 1);
+        if (SoundSignal* sig = m_Signal.Get<SoundSignal>()) {
+            SoundSignal::SetVoiceAnime(sig, this, m_Data->m_LabelName);
+        }
+    }
+
+    if (Handle flag = evt::Manager::GetInstance()->GetFlag(m_Data->m_EventFlagName); flag.isValid()) {
+        s32* val = &flag.Get<evt::EventFlag>()->m_Value;
+        if (m_Data->m_EventCountMode == 0) {
+            *val = m_Data->m_EventValue;
+        } else if (m_Data->m_EventCountMode == 1) {
+            *val += m_Data->m_EventValue;
+        } else if (m_Data->m_EventCountMode == 2) {
+            *val -= m_Data->m_EventValue;
+        }
+    }
+
+    g_VoicePlayCount++;
+    m_PlayCount = g_VoicePlayCount;
 }
 
 // 0x7100059b3c

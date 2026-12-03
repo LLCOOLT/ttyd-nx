@@ -136,15 +136,12 @@ void UIShot::start() {
         m_InputBase->setAnimeFrame(0.0f, 0);
         m_InputBase->setAnimeSpeed(0.0f, 0);
         m_InputBase->show();
-        // The layout is drawn from behind when the partner throwing stands behind Mario.
+        // The layout is drawn from behind when the partner throwing stands in front/behind Mario.
         unit::BTLUNIT* mario = g_BattleWork->getMario();
         unit::BTLUNIT* party = g_BattleWork->getParty();
-        bool back = false;
         if (party != nullptr && mario != nullptr &&
-            g_BattleWork->m_Units[g_BattleWork->m_AttackUnitId]->m_KindId != unit::KIND_ID_MARIO) {
-            back = party->m_Position.get_z() < mario->m_Position.get_z();
-        }
-        if (back) {
+            g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId != unit::KIND_ID_MARIO &&
+            party->m_Position.get_x() < mario->m_Position.get_x()) {
             m_Base->changeAnime("AC_BOMB2_Layout_Back", 0, 0, 0.0f);
             m_Base->setFollow("Lct_Arrow_Back", m_Arrow, false);
             m_Base->setFollow("Lct_Key_Back", m_InputBase, false);

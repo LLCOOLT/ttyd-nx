@@ -40,16 +40,16 @@ DepthWriteTranslucentComponent::~DepthWriteTranslucentComponent() {
 void DepthWriteTranslucentComponent::calc() {}
 
 // 0x710095d778
-void DepthWriteTranslucentComponent::beginShape(CommandBuffer& buffer, u64 variant, ModelShaderType type,
+void DepthWriteTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                                 s32 shapeIndex) {
-    if (variant != 0) {
+    if (shaderType != 0) {
         return;
     }
-    if (type == 0x18) {
+    if (collectType == 0x18) {
         // The depth-only pass: write depth into the frame buffer's depth target alone.
         buffer.current().SetDepthStencilState(&m_WriteState);
         std::shared_ptr<FrameBuffer>(g_Manager->m_FrameBuffer)->setDepthTarget(buffer);
-    } else if (type == 9) {
+    } else if (collectType == 9) {
         // The translucent pass: only the shapes marked for depth writes test against them.
         if ((m_Model->m_Shapes[static_cast<u32>(shapeIndex)]->m_SpecialMask &
              Shape::SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT) != 0) {
@@ -59,16 +59,16 @@ void DepthWriteTranslucentComponent::beginShape(CommandBuffer& buffer, u64 varia
 }
 
 // 0x710095d900
-void DepthWriteTranslucentComponent::endShape(CommandBuffer& buffer, u64 variant, ModelShaderType type,
+void DepthWriteTranslucentComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                               s32 shapeIndex) {
-    if (variant != 0) {
+    if (shaderType != 0) {
         return;
     }
-    if (type == 0x18) {
+    if (collectType == 0x18) {
         // Back to the frame buffer's colour targets.
         buffer.current().SetDepthStencilState(&m_TestState);
         std::shared_ptr<FrameBuffer>(g_Manager->m_FrameBuffer)->setRenderTargets(buffer);
-    } else if (type == 9) {
+    } else if (collectType == 9) {
         if ((m_Model->m_Shapes[static_cast<u32>(shapeIndex)]->m_SpecialMask &
              Shape::SPECIAL_MASK_DEPTH_WRITE_TRANSLUCENT) != 0) {
             buffer.current().SetDepthStencilState(&m_LessState);

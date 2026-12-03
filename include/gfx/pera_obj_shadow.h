@@ -51,11 +51,13 @@ public:
         bool m_IsMainKind = true;               // 0x219: the component's kind is 0 or 2, not the NPC kind
         u8 pad_21a[0x21c - 0x21a];
         s32 m_Kind;                             // 0x21c: the component's kind (PeraShadowComponent::m_Kind)
-        bool m_HasShapes;                       // 0x220: calcShadowMtxs found shapes that cast
+        // 0x220: what calcShadowMtxs returned, a skinned (non-rigid) shape cast (picks the larger
+        // map; calcShadowMtxsFromBounds' result for a mass-instanced model)
+        bool m_HasSkinnedShape;
         u8 pad_221[0x224 - 0x221];
         s32 m_Channel;                          // 0x224: the channel's settings the shadow uses
         bool m_Flag228;                         // 0x228: the component's byte 0x75
-        bool m_Flag229;                         // 0x229: the component's byte 0x76
+        bool m_UsesDarknessFade;                // 0x229: PeraShadowComponent::m_UsesDarknessFade
         bool m_IsMassInstanced;                 // 0x22a: the model's name holds "ExtObj"
         u8 pad_22b[0x230 - 0x22b];
     };
@@ -143,8 +145,8 @@ public:
     f32 m_BlurIntensity;                    // 0x1094
     f32 m_BlurBias;                         // 0x1098: the variance of the blur's Gaussian
     s32 m_MaxCasterCount;                   // 0x109c: MAX_CASTERS, reset by calc
-    // m_DrawConstants' layout (0xc0 bytes; names invented).
-    struct DrawConstants {
+    // m_ReceiveConstants' layout (0xc0 bytes; names invented).
+    struct ReceiveConstants {
         nn::util::FloatColumnMajor4x4 m_ViewProj;         // 0x00
         nn::util::FloatColumnMajor4x4 m_InverseViewProj;  // 0x40
         f32 m_LightKept;        // 0x80: 1 - darkness / 100
@@ -158,12 +160,12 @@ public:
         f32 m_LightDir[4];      // 0xa0
         f32 m_Mapping[4];       // 0xb0: the channel's first four values (shadow mapping near, darkness mapping min)
     };
-    // m_ReceiveConstants' layout (0x6c bytes; names invented).
-    struct ReceiveConstants {
+    // m_CasterConstants' layout (0x6c bytes; names invented).
+    struct CasterConstants {
         nn::util::FloatColumnMajor4x4 m_ViewProj;  // 0x00
         f32 m_Mapping[4];        // 0x40: the channel's first three values, then 0
         f32 m_LightDir[4];       // 0x50
-        nn::util::Float3 m_Center;  // 0x60: the shadow volume's centre
+        nn::util::Float3 m_Center;  // 0x60: the shadow camera's eye (the centre of its near plane)
     };
     // What m_SlotConstants' buffers hold (gfx::Volume::Data; 0x60 bytes): the world matrix of the
     // caster's shadow volume (a cube mesh's placement) and its inverse, each as 3 columns of 4.
@@ -172,10 +174,11 @@ public:
         nn::util::FloatColumnMajor4x3 m_Inverse;  // 0x30
     };
     static_assert(sizeof(VolumeConstants) == 0x60);
-    // Per caster slot: the shadow views, the fade and blur settings and the light direction of
-    // the draw; the same views for the receivers; and the blur scale.
-    UniformBuffer m_DrawConstants[MAX_CASTERS];       // 0x10a0
-    UniformBuffer m_ReceiveConstants[MAX_CASTERS];    // 0x38a0
+    // Per caster slot: for the full-screen receive draw (slot 4), the shadow view and its inverse,
+    // the fade and blur settings and the light direction; for the casters' draw into the map
+    // (slot 11, 0x6c bytes), the view-projection with the mapping values; and the blur scale.
+    UniformBuffer m_ReceiveConstants[MAX_CASTERS];    // 0x10a0
+    UniformBuffer m_CasterConstants[MAX_CASTERS];     // 0x38a0
     UniformBuffer m_BlurScaleConstants[MAX_CASTERS];  // 0x60a0
     Texture* m_ShadowTexture;               // 0x88a0 (provisional name)
     u8 pad_88a8[0x8908 - 0x88a8];
@@ -185,11 +188,14 @@ public:
     u8 pad_8914[0x8920 - 0x8914];
     static const s32 CHANNEL_COUNT = 2;
     Channel m_Channels[CHANNEL_COUNT];      // 0x8920
-    u8 pad_8a00[0x8a04 - 0x8a00];
-    // How far the shadow camera's near plane is moved, and how far its far plane is, from the shadow
-    // volume (calcShadowMtxs' offset and depth).
-    f32 m_NearOffset;                       // 0x8a04
-    f32 m_FarDepth;                         // 0x8a08
+    // Set by the constructor; nothing is known to read it (the same 0.8 as calcShadowMtxs' circle
+    // fit, which uses its own constant; name a guess).
+    f32 m_CircleScale = 0.8f;               // 0x8a00
+    // How far before the box (toward the light) the shadow camera's near plane is, and how far past
+    // it its far plane is, in world units (calcShadowMtxs' offset and depth). Set only by the
+    // constructor: no parameter key reads them.
+    f32 m_NearOffset = 0.5f;                // 0x8a04
+    f32 m_FarDepth = 0.0f;                  // 0x8a08
     // The sun shadow's "to occlusion" percentage (ShadowReceiver's, scaled by the channel's).
     s32 m_SunShadowToOcclusion;             // 0x8a0c
     u8 pad_8a10[0x8a12 - 0x8a10];

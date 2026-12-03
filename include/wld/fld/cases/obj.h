@@ -97,8 +97,8 @@ public:
     // The object, which is a T. The release build keeps the type() call of the check.
     template <class T>
     T* get() {
-        static_cast<void>(m_Ptr->type() == typeid(T));
-        return static_cast<any_ptr<T>*>(m_Ptr)->m_Ptr;
+        const std::type_info& type = m_Ptr != nullptr ? m_Ptr->type() : typeid(void);
+        return type == typeid(T) ? static_cast<any_ptr<T>*>(m_Ptr)->m_Ptr : nullptr;
     }
 
     any_base* m_Ptr;

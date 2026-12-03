@@ -23,7 +23,14 @@ class SyncBones {
 public:
     // A body of the attached resource (0x1d0 bytes there; only these members are read).
     struct Body {
-        u8 pad_0[0x48];
+        virtual ~Body();
+        virtual void vfunc2();
+        virtual void vfunc3();
+        virtual void vfunc4();
+        virtual void vfunc5();
+        virtual const char* getName() const;
+
+        u8 pad_8[0x48 - 8];
         s32 m_State;  // 0x48: negative while the body sleeps
         u8 pad_4c[0x19c - 0x4c];
         u32 m_Flags;  // 0x19c: bit 1 hides the body; zero while it follows its bone
@@ -57,7 +64,8 @@ public:
         u8 pad_1f;
         math::Mtx43 m_Matrix;          // 0x20: identity from the constructor
         math::Mtx43 m_PrevMatrix;      // 0x60
-        u8 pad_a0[0x120 - 0xa0];
+        math::Mtx43 m_PrevInvMatrix;   // 0xa0
+        math::Mtx43 m_MtxE0;           // 0xe0
     };
 
     // Pairs the bodies of `source` with the "Sync_<n>" bones of `model` (0x71003d7ec4).

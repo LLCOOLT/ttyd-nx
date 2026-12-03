@@ -6,10 +6,12 @@
 #include <cstring>
 #include <functional>
 #include <string>
+#include <string_view>
 
 #include "angelscript.h"
 #include "as/manager.h"
 #include "as/variable.h"
+#include "gfx/combine_albedo_scene.h"
 #include "gfx/model_component.h"
 #include "gfx/models/default_obj.h"
 #include "math/angle.h"
@@ -20,6 +22,7 @@
 #include "wld/chr/handle.h"
 #include "wld/chr/manager.h"
 #include "wld/chr/script_func.h"
+#include "wld/fld/data.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/item/manager.h"
@@ -174,17 +177,36 @@ void ActionScripts::start(s32 mode) {
 // 0x710050fbcc
 void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, const as::Variable& arg1,
                             const as::Variable& arg2) {
+    ScriptFunc* target = nullptr;
     if (m_Last != nullptr && !force) {
-        ScriptFunc& pending = *m_Last;
-        if (pending.m_Arg != nullptr) {
-            // TODO: 0x710050fc4c-0x710050fe28: the pending function takes an argument object: the
-            // three arguments are handed to it (its type's method) instead of replacing it.
-            return;
-        }
-    } else if (m_Funcs != nullptr && m_Funcs[type].m_Arg != nullptr) {
-        // TODO: the same hand-over when the requested function takes an argument object.
+        target = m_Last;
+    } else if (m_Funcs != nullptr) {
+        target = &m_Funcs[type];
     }
-    if (m_Last == nullptr || force) {
+
+    if (target != nullptr && target->m_Arg != nullptr) {
+        asITypeInfo* typeInfo = as::g_Engine->GetTypeInfoById(target->m_Arg->GetTypeId());
+        typeInfo->GetNamespace();
+        typeInfo->GetName();
+        void* obj = target->m_Arg != nullptr ? target->m_Arg->GetValueObject() : nullptr;
+
+        as::Variable vars[3];
+        vars[0].setVariable(arg0);
+        vars[1].setVariable(arg1);
+        vars[2].setVariable(arg2);
+
+        if (m_Last == nullptr || force) {
+            m_Last = &m_Funcs[type];
+            m_Last->m_Started = true;
+            m_LastType = type;
+            SetRunFlag(*this, type);
+            m_Args[0].setVariable(vars[0]);
+            m_Args[1].setVariable(vars[1]);
+            m_Args[2].setVariable(vars[2]);
+        }
+        m_Pending = as::ContextHandle();
+        *reinterpret_cast<void**>(&m_Pending) = obj;
+    } else if (m_Last == nullptr || force) {
         m_Last = &m_Funcs[type];
         m_Last->m_Started = true;
         m_LastType = type;
@@ -192,8 +214,8 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
         m_Args[0].setVariable(arg0);
         m_Args[1].setVariable(arg1);
         m_Args[2].setVariable(arg2);
+        m_Pending = as::ContextHandle();
     }
-    m_Pending = as::ContextHandle();
 }
 
 // 0x710050ff38
@@ -325,19 +347,55 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
     if (FindComponent<gfx::AfterReflectionComponent>(first) != nullptr) {
         return;
     }
-    for (s32 i = 0; i < (s32)model->m_Objs.size(); i++) {
+
+    gfx::CombineAlbedoComponent* firstCombine = nullptr;
+    gfx::AfterReflectionComponent* firstReflect = nullptr;
+    for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
         gfx::models::DefaultObj* obj = model->m_Objs[i]->obj;
         if (obj == nullptr) {
             continue;
         }
-        // TODO: getComponent<gfx::AfterReflectionComponent>() (its attach takes the source
-        // component and an InitArg); 0x7100511174-0x71005114a8: the component's setting (category, flags, priority),
-        // the texture "<model>_FrontReflectionImage" found in the model's textures (0x7100a838d0),
-        // and the shapes registered with the reflection (0x7100a8ce1c).
-        (void)kind;
-        (void)category;
-        (void)flags;
-        (void)priority;
+
+        gfx::AfterReflectionComponent* reflect =
+            new (::operator new(sizeof(gfx::AfterReflectionComponent))) gfx::AfterReflectionComponent;
+        obj->m_Components.emplace(gfx::AfterReflectionComponent::KIND, reflect);
+        gfx::CombineAlbedoComponent* combine = nullptr;
+        if (priority >= 1) {
+            combine = new (::operator new(sizeof(gfx::CombineAlbedoComponent))) gfx::CombineAlbedoComponent;
+            obj->m_Components.emplace(0x2f, combine);
+            gfx::CombineAlbedoCore::InitArg combineArg = {};
+            std::string texName = std::string(chr->m_Name) + "_FrontReflectionImage";
+            combineArg.m_Name = texName.c_str();
+            combineArg.m_Width = priority;
+            combineArg.m_Height = priority;
+            combineArg.m_Size = math::Vec2(5.0f, 5.8f);
+            combineArg.m_Center = math::Vec2(0.0f, 2.9f);
+            combineArg.m_MipCount = 4;
+            combineArg.m_FitBounds = true;
+            combineArg.m_Flip = true;
+            combineArg.m_FollowModel = true;
+            combineArg.m_Unk2f = true;
+            combine->setup(obj, firstCombine, combineArg);
+            if (firstCombine == nullptr) {
+                firstCombine = combine;
+                combine->m_Core->m_IsDrawn = true;
+            }
+        }
+
+        gfx::AfterReflectionCore::InitArg reflectArg = {};
+        reflectArg.m_Link = reinterpret_cast<gfx::AfterReflectionCore::Link*>(combine);
+        reflectArg.m_Flag = true;
+        reflectArg.m_Kind = std::string_view(kind, category);
+        reflectArg.m_Flags = flags;
+        reflectArg.m_Priority = chr->m_RenderHeight;
+        reflect->attach(obj, firstReflect, reflectArg);
+        if (firstReflect == nullptr) {
+            firstReflect = reflect;
+            reflect->m_Setting->m_Enable = true;
+            if (reflect->m_Setting->m_Link != nullptr && reflect->m_Setting->m_Link->m_Target != nullptr) {
+                reflect->m_Setting->m_Link->m_Target->m_Enable = true;
+            }
+        }
     }
 }
 
@@ -355,6 +413,9 @@ void SetupItemAfterReflection(Chr* chr) {
 }
 
 // 0x71005115c0
+// Gives every model of the character a field-kind pera shadow on channel 1, unless the first one
+// has one already. `castShadow` turns on the darkness-fade variant of its receive draw
+// (PeraShadowComponent::m_UsesDarknessFade).
 void EnablePeraShadow(Chr* chr, bool castShadow) {
     base::Model* model = chr->m_ModelLoads.m_Model.get();
     gfx::models::DefaultObj* first = model->getObj();
@@ -366,12 +427,17 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
         if (obj == nullptr) {
             continue;
         }
-        gfx::PeraShadowComponent* component = obj->getComponent<gfx::PeraShadowComponent>();
+        // A new component each time: when the model has one already the map keeps the old one, and
+        // the new one is set up but not kept.
+        gfx::PeraShadowComponent* component = new gfx::PeraShadowComponent;
+        obj->m_Components.emplace(gfx::PeraShadowComponent::KIND, component);
         component->m_CastShadow = true;
-        component->m_Disabled = 1;
-        // TODO: 0x71005117e0: the component's model, its kind 2 at 0x50 and the flags at 0x74
-        // (0x100) and 0x76 (`castShadow`).
-        (void)castShadow;
+        component->m_Channel = 1;
+        component->m_UsesDarknessFade = castShadow;
+        component->m_Model = obj;
+        component->m_Disabled = 2;
+        component->m_FitsCircle = false;
+        component->m_Flag75 = true;
     }
 }
 
@@ -427,11 +493,11 @@ void MobjBase::setupModel(const char* name, const char* group, const char* model
         return;
     }
     std::strcpy(m_Name, name);
-    // TODO: the model data (0x7100567dc0, not named) is loaded into m_ModelLoads
-    // (0x7100505a84, not named) with an empty std::function, and its files are set up for the
-    // model (0x710050a65c, not named).
     (void)group;
-    (void)modelId;
+    const fld::data::ModelData* data = fld::data::FindModelMobj(modelId);
+    chr::SetupParam param = {};
+    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(data), true, nullptr, false, &param);
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
     m_UpdateEnabled = true;
 }
 

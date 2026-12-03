@@ -125,20 +125,19 @@ void Gmap::init(const char* name, const MapData* data) {
     // The map's script, or the dummy map script when it has none, and the action table of its
     // functions (the viewer loads none).
     if (!fld::g_Manager->m_ViewerMode) {
-        char path[0x100];
+        char path[0x80];
         std::sprintf(path, "contents:/script/wld/fld/map/%s.bin", m_Data->m_ScriptName);
         if (!fs::g_Manager->exists(path)) {
-            std::strcpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin");
+            std::strncpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin", sizeof(path));
         }
         m_ScriptRes = res::g_ResManager->load<res::ResScript>(path);
         as::ScriptHandle script = m_ScriptRes.getAs<res::ResScript>()->getScript();
         // Each function takes its own copy of the script's handle; "exit" only when the script
         // has it (looked up even without a script).
-        m_ActionFuncs[GMAP_ACTION_PREPARE].set("prepare", "prepare", as::ScriptHandle(script.get()), true, false,
-                                               nullptr);
-        m_ActionFuncs[GMAP_ACTION_START].set("start", "start", as::ScriptHandle(script.get()), true, false, nullptr);
+        m_ActionFuncs[GMAP_ACTION_PREPARE].set("prepare", "prepare", as::ScriptHandle(script), true, false, nullptr);
+        m_ActionFuncs[GMAP_ACTION_START].set("start", "start", as::ScriptHandle(script), true, false, nullptr);
         if (as::g_Manager->findFunction(script.get(), "void exit(void)", nullptr, false) != nullptr) {
-            m_ActionFuncs[GMAP_ACTION_EXIT].set("exit", "exit", as::ScriptHandle(script.get()), true, false, nullptr);
+            m_ActionFuncs[GMAP_ACTION_EXIT].set("exit", "exit", as::ScriptHandle(script), true, false, nullptr);
         }
 
         // The action table is the map's three functions, none running.
@@ -283,12 +282,13 @@ math::Vec3 Gmap::getNodeWorldPos(const char* name) {
 
 // 0x710051501c
 nn::util::MatrixRowMajor4x3fType Gmap::getNodeWorldMtx(const char* name) {
+    static const nn::util::MatrixRowMajor4x3fType identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    nn::util::MatrixRowMajor4x3fType mtx = identity;
     gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
-    if (locator == nullptr) {
-        // TODO: the identity from the function-local static (guard 0x710251c9..).
-        return nn::util::MatrixRowMajor4x3fType();
+    if (locator != nullptr) {
+        mtx = locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
     }
-    return locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+    return mtx;
 }
 
 // 0x71005151b0

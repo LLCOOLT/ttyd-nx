@@ -167,16 +167,19 @@ static bom_01::BomWork* AllocWork() {
 // 0x7100a484f0
 static void bom_fall(const math::Vec3& vPosA, const math::Vec3& vPosB) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
-    for (s32 i = 0; i < work->m_Num; i++) {
-        work->m_Boms[i].m_State = bom_01::BOM_STATE_FALL;
-        wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
-        f32 x = math::Randf(vPosA.get_x(), vPosB.get_x());
-        f32 y = math::Randf(vPosA.get_y(), vPosB.get_y());
-        f32 z = math::Randf(vPosA.get_z(), vPosB.get_z());
-        npc.rotY = 0.0f;
-        npc.pos = math::Vec3(x, y, z);
-        npc.dir = math::Randf(1000.0f) >= 500.0f ? 270.0f : 90.0f;
-        SetRandomAnime(npc, "N_WaitB1");
+    if (work->m_Num > 0) {
+        wld::fld::nannpc::MassNpc* npcs = wld::fld::nannpc::GetMassWork().table;
+        for (s32 i = 0; i < work->m_Num; i++) {
+            work->m_Boms[i].m_State = bom_01::BOM_STATE_FALL;
+            wld::fld::nannpc::MassNpc& npc = npcs[i];
+            f32 x = math::Randf(vPosA.get_x(), vPosB.get_x());
+            f32 y = math::Randf(vPosA.get_y(), vPosB.get_y());
+            f32 z = math::Randf(vPosA.get_z(), vPosB.get_z());
+            npc.rotY = 0.0f;
+            npc.pos = math::Vec3(x, y, z);
+            npc.dir = math::Randf(1000.0f) >= 500.0f ? 270.0f : 90.0f;
+            SetRandomAnime(npc, "N_WaitB1");
+        }
     }
     as::Context::current()->done();
 }
@@ -252,10 +255,14 @@ static void bom1000_jump() {
 // 0x7100a49120
 static void bom1000_all_jump(const s32& nDivide, const s32& nNumber) {
     bom_01::BomWork* work = bom_01::g_Bom->m_Disp;
-    for (s32 i = nNumber; i < work->m_Num; i += nDivide) {
-        if (work->m_Boms[i].m_State != bom_01::BOM_STATE_JUMP) {
-            bom_01::Hop(i);
-        }
+    if (work->m_Num > nNumber) {
+        s32 i = nNumber;
+        do {
+            if (work->m_Boms[i].m_State != bom_01::BOM_STATE_JUMP) {
+                bom_01::Hop(i);
+            }
+            i += nDivide;
+        } while (i < work->m_Num);
     }
     as::Context::current()->done();
 }
@@ -291,7 +298,7 @@ void bom_01::prepareCrowd() {
         bom.m_Gravity = 0.0f;
         bom.m_State = 0;
         npc.flags |= 7;
-        npc.mtx = math::Mtx44::Identity();
+        npc.mtx = math::Mtx43::Identity();
         bom.m_State = BOM_STATE_WALK;
         bom.m_Wait = RandStep(0.0f, 133.33333f);
 
@@ -444,7 +451,7 @@ void bom_01::prepareStayCrowd() {
         bom.m_Gravity = 0.0f;
         bom.m_State = BOM_STATE_STAY;
         npc.flags |= 3;
-        npc.mtx = math::Mtx44::Identity();
+        npc.mtx = math::Mtx43::Identity();
         f32 dx;
         f32 dz;
         bool free;

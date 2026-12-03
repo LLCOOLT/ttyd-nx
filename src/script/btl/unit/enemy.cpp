@@ -21,19 +21,21 @@ using namespace wld::btl::unit;
 // 0x71007c8390
 static void kanbu_get_id(s32& unitId, s32& partsId) {
     s32 parts = 0;
+    BTLUNIT* found = nullptr;
     s32 i;
     for (i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && unit->m_KindBase == "UNITKIND_ENEMY_KANBU3") {
+            found = unit;
             break;
         }
     }
-    if (i == UNIT_MAX) {
+    if (found == nullptr) {
         unitId = -1;
     } else {
         unitId = i;
         parts = -1;
-        for (UNITPARTS* p = g_BattleWork->m_Units[i]->m_Parts; p != nullptr; p = p->m_Next) {
+        for (UNITPARTS* p = found->m_Parts; p != nullptr; p = p->m_Next) {
             if (p->m_Attribute & PARTSATTR_Body) {
                 parts = p->getId();
                 break;
@@ -47,8 +49,11 @@ static void kanbu_get_id(s32& unitId, s32& partsId) {
 // The HP (up to the new unit's maximum) and the size change of a split unit pass to its copy,
 // and the copy's HP gauge shows the HP at once.
 static inline void CopyHpAndSize(BTLUNIT* src, BTLUNIT* dst) {
+    s32 hp = src->m_Hp;
     s32 maxHp = dst->m_MaxHp;
-    s32 hp = src->m_Hp <= maxHp ? src->m_Hp : maxHp;
+    if (hp > maxHp) {
+        hp = maxHp;
+    }
     dst->m_Hp = hp;
     dst->m_Status.m_SizeTurn = src->m_Status.m_SizeTurn;
     dst->m_Status.m_SizePower = src->m_Status.m_SizePower;
@@ -295,8 +300,9 @@ static void target_id_set(s32 unitId, s32 partsId) {
 // The first eight small Boos start the startle.
 // 0x71007c9de0
 static void teresa_appear_bikkuri() {
+    auto* t = enemy::teresa;
     for (s32 i = 0; i < enemy::ATM_TERESA_BIKKURI_NUM; i++) {
-        enemy::teresa[i].state = enemy::ATM_TERESA_STATE_BIKKURI;
+        t[i].state = enemy::ATM_TERESA_STATE_BIKKURI;
     }
     as::Context::current()->done();
 }

@@ -2,17 +2,25 @@
 // field's cases offer, the Y button's access and the access balloon. They follow the bar grab's
 // state in the executable.
 
+#include <cmath>
 #include <cstring>
 #include <list>
 #include <string_view>
 
 #include "collision/hit/relay_point.h"
+#include "collision/object/obj_root.h"
+#include "collision/shape/shape.h"
+#include "math/angle.h"
 #include "pouch/pouch.h"
+#include "ui/hud/balloon.h"
+#include "ui/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/cases/check_hit.h"
 #include "wld/fld/handles.h"
 #include "wld/fld/mobj/mobj.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/manager.h"
@@ -103,19 +111,141 @@ void PlayerParam::reset() {
 // access's balloon follows, and the access waited for is taken.
 // 0x71008f2c40
 void PlayerParam::update() {
-    // TODO (2.3 KB): the walk over m_AccessList (the ended entries freed), the choice of the
-    // nearest access (updateYAccess, requestYAccess, cancelYAccess) and the strings it copies
-    // into m_SEVariant and m_YAccessName.
+    for (AccessEntry& entry : m_AccessList) {
+        if (entry.isNew) {
+            bool taken;
+            if (entry.chr != nullptr) {
+                taken = updateYAccess(entry.chr);
+            } else {
+                taken = requestYAccess(entry.locate, entry.balloon, &entry.pos);
+                m_YAccessPosSet = entry.posSet;
+                m_BalloonFollow = entry.balloonFollow;
+                m_BalloonPos = entry.balloonPos;
+                m_YAccessName = entry.text;
+            }
+            entry.isNew = false;
+            if (!taken) {
+                entry.active = false;
+                continue;
+            }
+        }
+        if (!entry.ended && canAccess(entry.balloon)) {
+            continue;
+        }
+        if (entry.chr != nullptr) {
+            cancelYAccess(entry.chr);
+        } else {
+            if (m_YAccess != 0 && m_SEVariant == entry.locate.c_str()) {
+                m_SEVariant = "";
+                m_YAccess = 0;
+                if (m_AccessWaiting) {
+                    m_YAccessBalloon = 0;
+                    static const math::Vec3 s_Zero = math::Vec3::Zero();
+                    m_YAccessPos = s_Zero;
+                    m_YAccessPosSet = false;
+                    m_BalloonFollow = false;
+                    m_BalloonPos = s_Zero;
+                    m_YAccessName = "";
+                    m_YAccessKeep = true;
+                }
+                m_YAccessName = "";
+            }
+        }
+        entry.ended = false;
+        entry.active = false;
+    }
+
+    for (auto it = m_AccessList.begin(); it != m_AccessList.end();) {
+        if (!it->active) {
+            it = m_AccessList.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    if (m_AccessWaiting && g_MoveWork.shellTime > 0.0f) {
+        if (m_BalloonFollow) {
+            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
+            balloon->m_Flag90 = true;
+            balloon->m_Pos1 = m_BalloonPos;
+        } else if (m_YAccessPosSet) {
+            if (chr::Chr* target = m_AccessWait.get()) {
+                math::Vec3 diff = target->m_Position - m_Player->m_Position;
+                diff.set_y(0.0f);
+                math::Vec3 pos = diff * g_MoveWork.shellTime + target->m_AccessOffsetPos;
+                f32 height = target->m_Access != nullptr ? target->m_Access->offset.get_y() : 0.0f;
+                pos.set_y(pos.get_y() + height);
+                ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
+                balloon->m_Flag90 = true;
+                balloon->m_Pos1 = pos;
+            }
+        }
+    }
+
+    bool keepMonosiri = false;
+    if (canAccess(0) && canAccess(0)) {
+        party::Party* party = m_Player->m_Party;
+        if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
+            if (as::Context* ctx = party->m_DamageEvent.get()) {
+                if (ctx->m_State == 1) {
+                    keepMonosiri = true;
+                }
+            }
+        }
+    }
+    if (!keepMonosiri) {
+        m_YAccessName = "";
+    }
+
+    if (m_Unk20.get() != m_Unk40.get() || m_CaseMonoshiriLabel != m_YAccessName) {
+        if (m_Unk40.get() != nullptr || !m_YAccessName.empty()) {
+            m_Unk20 = chr::ChrHandle(m_Unk40.get());
+            m_CaseMonoshiriLabel = m_YAccessName;
+            math::Vec3 offset(0.0f, -40.0f, 0.0f);
+            ui::g_Manager->m_MonosiriBalloon->open("Balloon_X", "", m_Player, &offset);
+        } else {
+            m_Unk20 = chr::ChrHandle();
+            m_CaseMonoshiriLabel = "";
+            ui::g_Manager->m_MonosiriBalloon->close();
+        }
+    }
+
+    if (m_ShellTime > 0.0f) {
+        m_ShellTime -= m_Player->m_Owner->m_Clock->m_Frames;
+    }
 }
 
 // Follows the Y access offered by `chr`: whether it is still offered.
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from entryAccess while this is a stub.
 // 0x71008f3584
 bool PlayerParam::updateYAccess(chr::Chr* chr) {
-    // TODO: while m_YAccess is set and m_AccessWait is valid, the access's position is moved
-    // by math::MoveDir from the character; out of range cancelYAccess(chr), else
-    // requestYAccess again.
-    static_cast<void>(chr);
-    return false;
+    if (m_YAccess) {
+        chr::Chr* waitChr = m_AccessWait.get();
+        if (waitChr != nullptr) {
+            f32 dy = (chr->m_Position - waitChr->m_Position).get_y();
+            if (dy >= 2.0f) {
+                cancelYAccess(m_AccessWait.get());
+            } else if (std::fabs(dy) < 2.0f) {
+                Player* player = m_Player;
+                f32 x = player->m_Position.get_x();
+                f32 z = player->m_Position.get_z();
+                math::MoveDir(x, z, player->m_HitWidth * 0.5f, player->m_SystemCtrl->moveDir);
+                math::Vec3 base(x, 0.0f, z);
+                f32 waitDist = (waitChr->m_Position - base).XZ_LengthSquared();
+                f32 chrDist = (chr->m_Position - base).XZ_LengthSquared();
+                if (waitDist > chrDist) {
+                    cancelYAccess(m_AccessWait.get());
+                }
+            }
+        }
+    }
+    math::Vec3 offset = chr->m_Access != nullptr ? chr->m_Access->offset : math::Vec3Static::Zero();
+    s32 balloon = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
+    bool taken = requestYAccess(chr->m_Name, balloon, &offset);
+    if (taken) {
+        m_AccessWait = chr::ChrHandle(chr);
+    }
+    return taken;
 }
 
 // Offers the Y access `name` with the balloon `balloon` at `pos`; false when it cannot be taken
@@ -238,13 +368,30 @@ void PlayerParam::updateAccessWait() {
 // Whether the action balloon of the access `name` is shown: the Y access named so and hit.
 // 0x71008f412c
 bool PlayerParam::isActionBalloon(std::string_view name) {
-    if (!m_YAccess || m_AccessWait.get() == nullptr) {
+    if (!m_YAccess) {
         return false;
     }
-    if (!isAccessHit(m_Player, m_AccessWait.get())) {
+    const chr::ActionBalloonData* data = FindActionBalloon(m_YAccessType);
+    if (data->subType == 4) {
         return false;
     }
-    return m_SEVariant == name;
+    u32 flags = FindActionBalloon(m_YAccessType)->flags;
+    if ((m_Player->m_DisabledButtons & flags) != 0) {
+        return false;
+    }
+    if (m_AccessWait.get() == nullptr || !isAccessHit(m_Player, m_AccessWait.get())) {
+        return false;
+    }
+    if ((m_Player->m_Buttons & flags) == 0 || (m_Player->m_Flags->action & 0x4) != 0) {
+        return false;
+    }
+    std::string text(name);
+    if (m_SEVariant != text) {
+        return false;
+    }
+    m_BalloonAccess = true;
+    m_Player->m_DisabledButtons |= 0xf1e5;
+    return true;
 }
 
 // Whether the access `name` is the one offered.
@@ -286,52 +433,212 @@ PlayerHandle PlayerParam::getFrontMobj() {
 // access ("Balloon_Y", or "Balloon_A") opens over the player ("Info_Access_Out" closes it).
 // 0x71008f46fc
 void PlayerParam::updateBalloon() {
-    if (!m_BalloonWait) {
-        return;
+    if (m_BalloonWait) {
+        s32 time = m_BalloonTime++;
+        if (time >= m_BalloonDelay) {
+            m_BalloonWait = false;
+            ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
+            if (balloon != nullptr) {
+                if (m_BalloonAccess) {
+                    if (balloon->m_State == ui::hud::BALLOON_STATE_WAITING ||
+                        balloon->m_State == ui::hud::BALLOON_STATE_OPEN) {
+                        if (balloon->prepare()) {
+                            balloon->m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+                        }
+                        balloon->m_Model->m_AnimSet->play("Info_Access_Out", 2, 0);
+                        balloon->m_State = 1;
+                    } else {
+                        if (balloon->prepare()) {
+                            balloon->m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+                        }
+                    }
+                } else {
+                    balloon->close();
+                }
+            }
+            m_BalloonAccess = false;
+            m_Unk13c = false;
+        }
     }
-    s32 time = m_BalloonTime++;
-    if (time < m_BalloonDelay) {
-        return;
+    if (m_YAccessKeep) {
+        m_BalloonTime = 0;
+        m_YAccessKeep = false;
+        m_BalloonWait = true;
+        m_AccessWaiting = false;
     }
-    m_BalloonWait = false;
-    // TODO: the HUD's balloon (the object at the HUD's 0x60): closed when !m_BalloonAccess,
-    // else (in its states 0 or 3) ui::hud::Balloon::open with "Balloon_Y" or "Balloon_A" from
-    // the action balloon table, at m_YAccessPos; the model's "Info_Access_Out" animation.
+    if (m_YAccessSub) {
+        m_BalloonWait = false;
+        const char* label = FindActionBalloon(m_YAccessBalloon)->label;
+        const chr::ActionBalloonData* data = FindActionBalloon(m_YAccessBalloon);
+        if (label != nullptr && label[0] != '\0') {
+            math::Vec3 zero(0.0f, 0.0f, 0.0f);
+            const char* button = (data->flags & 0xa00) ? "Balloon_Y" : "Balloon_A";
+            ui::g_Manager->m_Balloon->open(button, label, m_Player, &m_YAccessPos);
+        }
+        m_YAccessSub = 0;
+        m_AccessWaiting = true;
+        m_Unk13c = true;
+        m_YAccessType = m_YAccessBalloon;
+    }
+    if (!m_YAccess && !m_BalloonWait && m_AccessWaiting) {
+        m_YAccessBalloon = 0;
+        m_YAccessPosSet = false;
+        m_BalloonFollow = false;
+        static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
+        m_YAccessPos = s_Zero;
+        m_BalloonPos = s_Zero;
+        m_YAccessName = "";
+        m_YAccessKeep = true;
+    }
 }
 
 // Whether `player` hits the access shape of `chr` ("access", else its "." shape) and faces it.
 // 0x71008f4b0c
 bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
-    if (!canAccess(0)) {
+    collision::object::ObjRoot* chrObj = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape);
+    collision::object::ObjRoot* playerObj = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    collision::hit::ShapeObj* chrAccess = chrObj->FindShape("access");
+    collision::hit::ShapeObj* playerDot = playerObj->FindShape(".");
+
+    bool hasAccessBox = false;
+    if (chrAccess->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+        chrAccess->MarkChanged();
+        hasAccessBox = chr->m_AccessDirType != 12;
+    }
+
+    s32 balloonType = chr->m_Access != nullptr ? chr->m_Access->balloonType : 0;
+    if (chrAccess->m_Name == "access" && playerDot->m_Name == "." && hasAccessBox) {
+        if (!IsTurnToAccess(chr)) {
+            return false;
+        }
+        bool hasLimit = chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f;
+        s32 dirType = hasLimit ? 2 : chr->m_AccessDirType;
+        if ((dirType == 0 || dirType == 13) && !chrObj->m_Shapes.empty()) {
+            collision::hit::ShapeObj* baseShape = chrObj->m_Shapes[0].get();
+            if (baseShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+                baseShape->MarkChanged();
+                const collision::shape::YAOBB& box = baseShape->GetShape<collision::shape::YAOBB>();
+                if (player->m_Position.get_y() >=
+                    chr->m_Position.get_y() + box.GetCenter().get_y() + box.extent.get_y() * 0.9f) {
+                    return canAccess(balloonType);
+                }
+            }
+        }
+        // TODO: pass the dirType-selected access shape indices into IsInAccessShape once its
+        // 2.6 KB vector math is implemented.
+        return IsInAccessShape(player, chr) && canAccess(balloonType);
+    }
+
+    if (playerDot->m_Name != "." || hasAccessBox) {
         return false;
     }
     if (!IsTurnToAccess(chr)) {
         return false;
     }
-    // TODO (1.9 KB): the shapes "access" and "." of chr's collision object
-    // (collision::object::ObjRoot::FindShape), math::MoveDir from the player's direction and
-    // the angle limits of chr's Access.
-    return IsInAccessShape(player, chr);
+
+    bool hit = true;
+    if (chr->m_Access != nullptr && chr->m_Access->limitMax > 0.0f) {
+        f32 limitMax = chr->m_Access->limitMax;
+        math::Vec3 diff = player->m_Position - chr->m_Position;
+        if (diff.get_x() != 0.0f || diff.get_z() != 0.0f) {
+            f32 dx = 0.0f;
+            f32 dz = 0.0f;
+            math::MoveDir(dx, dz, 1.0f, player->m_Dir);
+            f32 lenSq = diff.get_x() * diff.get_x() + diff.get_y() * diff.get_y() + diff.get_z() * diff.get_z();
+            f32 invLen = lenSq != 0.0f ? 1.0f / std::sqrtf(lenSq) : 0.0f;
+            f32 nx = diff.get_x() * invLen;
+            f32 nz = diff.get_z() * invLen;
+            f32 cosHalf = 0.0f;
+            if (limitMax != 180.0f) {
+                cosHalf = std::cosf(limitMax * 0.5f * (nn::util::FloatPi / 180.0f));
+            }
+            hit = (dx * nx + dz * nz) >= cosHalf;
+        }
+    }
+    return hit && canAccess(balloonType);
 }
 
 // Offers the access of the case `name` at its locator `locate`.
 // 0x71008f527c
 bool PlayerParam::requestAccess(std::string_view name, std::string_view locate, s32 balloon,
                                 const math::Vec3* pos, const math::Vec3* prevPos, const char* text) {
-    // TODO (820 bytes): updateYAccess, requestYAccess and cancelYAccess on the case's
-    // character; the text goes to m_YAccessName.
-    static_cast<void>(locate);
-    static_cast<void>(prevPos);
-    static_cast<void>(text);
-    return requestYAccess(name, balloon, pos);
+    AccessEntry entry;
+    entry.active = true;
+    entry.chr = nullptr;
+    entry.locate.assign(locate);
+    entry.name.assign(name);
+    entry.balloon = balloon;
+    entry.pos = *pos;
+    entry.posSet = false;
+    entry.balloonFollow = prevPos != nullptr;
+    entry.balloonPos = prevPos != nullptr ? *prevPos : math::Vec3Static::Zero();
+    entry.text.assign(text != nullptr ? text : "");
+    entry.isNew = true;
+    m_AccessList.push_back(entry);
+    AccessEntry& back = m_AccessList.back();
+    bool taken;
+    if (back.chr != nullptr) {
+        taken = updateYAccess(back.chr);
+    } else {
+        taken = requestYAccess(back.locate, back.balloon, &back.pos);
+    }
+    m_YAccessPosSet = back.posSet;
+    m_BalloonFollow = back.balloonFollow;
+    m_BalloonPos = back.balloonPos;
+    m_YAccessName = text != nullptr ? text : "";
+    back.isNew = false;
+    if (!taken) {
+        back.active = false;
+    }
+    return taken;
 }
 
 // Offers the access of `chr` (chr::Access::update).
 // 0x71008f55b0
 bool PlayerParam::entryAccess(chr::Chr* chr) {
-    // TODO (1 KB): a new AccessEntry for chr in m_AccessList (its locator and name copied),
-    // then updateYAccess or requestYAccess with the character's balloon and position.
-    return updateYAccess(chr);
+    bool isNpc = chr::DynamicCast<npc::Npc>(chr) != nullptr;
+
+    AccessEntry entry;
+    entry.active = true;
+    entry.chr = chr;
+    entry.locate = chr->m_Name;
+    entry.name = chr->m_Name;
+    const math::Vec3* posPtr;
+    if (chr->m_Access != nullptr) {
+        entry.balloon = chr->m_Access->balloonType;
+        posPtr = &chr->m_Access->offset;
+    } else {
+        entry.balloon = 0;
+        static const math::Vec3 s_Zero = math::Vec3::Zero();
+        posPtr = &s_Zero;
+    }
+    entry.pos = *posPtr;
+    entry.posSet = isNpc;
+    entry.balloonFollow = false;
+    static const math::Vec3 s_BalloonZero = math::Vec3::Zero();
+    entry.balloonPos = s_BalloonZero;
+    entry.isNew = true;
+    entry.ended = false;
+
+    m_AccessList.push_back(entry);
+    AccessEntry& added = m_AccessList.back();
+
+    bool ok;
+    if (added.chr != nullptr) {
+        ok = updateYAccess(added.chr);
+    } else {
+        ok = requestYAccess(added.locate, added.balloon, &added.pos);
+    }
+
+    m_YAccessPosSet = added.posSet;
+    m_BalloonFollow = added.balloonFollow;
+    m_BalloonPos = added.balloonPos;
+    m_YAccessName = "";
+    added.isNew = false;
+    if (!ok) {
+        added.active = false;
+    }
+    return ok;
 }
 
 // Takes back the access a case `name` at `locate` offered: its entries end.

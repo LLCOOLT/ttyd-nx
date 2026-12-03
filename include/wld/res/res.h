@@ -95,8 +95,9 @@ public:
     ~ResElf() override;  // 0x71003f9f98
 
     const ResType* getType() const override;  // 0x71003fb1a0
-    void load(const char* path) override;
-    void loadNow(const char* path) override;
+    // FAKE: noinline (main calls these from Manager::load/loadNow<ResElf>; see res_light.h).
+    __attribute__((noinline)) void load(const char* path) override;
+    __attribute__((noinline)) void loadNow(const char* path) override;
     void unload() override;
     bool isLoaded() const override;
 
@@ -110,6 +111,8 @@ class ResHandle : public Handle<Res> {
 public:
     ResHandle() {}
     explicit ResHandle(Res* res) : Handle<Res>(res) {}
+    // FAKE: tag selecting HandleBase::setLink() for Manager::load/loadNow existing-hit returns.
+    ResHandle(Res* res, util::Handle<Res>::DeferredTag tag) : Handle<Res>(res, tag) {}
     // FAKE: out of line (src/wld/manager.cpp) so that the vtable is emitted there, where main
     // has it with the handle's deleting destructor (0x71002f2dac); the resource manager reaches
     // it through the GOT.

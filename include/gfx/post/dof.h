@@ -24,16 +24,16 @@ namespace post {
 // std::shared_ptr<gfx::post::DofBuffer>; wld::GfxObj builds it and hands it to both Dof objects).
 // Member names are invented.
 struct DofBuffer {
-    // Made by wld::GfxObj::initialize (std::make_shared), which then creates m_Blur.
-    explicit DofBuffer(Manager* manager) : m_Manager(manager), m_Work(nullptr) {}
+    // Made by wld::GfxObj::initialize (std::make_shared); creates the targets (inlined there).
+    explicit DofBuffer(Manager* manager);
     ~DofBuffer() {
-        m_Blur->finalize();
-        m_Blur.reset();
+        m_Coc->finalize();
+        m_Coc.reset();
     }
 
     Manager* m_Manager;                   // 0x00
-    std::unique_ptr<ColorBuffer> m_Blur;  // 0x08: the first blur's target
-    ColorBuffer* m_Work;                  // 0x10: the second blur's target (provisional)
+    std::unique_ptr<ColorBuffer> m_Coc;   // 0x08: the CoC pass's target (R16G16 float: depth key, coc)
+    ColorBuffer* m_Blur1;                  // 0x10: the first blur's target ("full_r11g11b10")
 };
 
 class Dof : public ScreenSpaceObj {
@@ -71,14 +71,14 @@ public:
     // Event 0 (the screen size changed): resizes the blur buffer (0x71009135dc).
     bool onEvent(s32 event, const void* arg) override;
 
-    // The shaders of the passes: the far-only stencil mask, the two blurs and the composite
-    // (provisional names).
+    // The shaders of the passes ("posteft/dof" phases 0 to 3): the far-only stencil mask, the CoC
+    // pass, the first blur and the second blur, which also writes the frame.
     static const s32 SHADER_COUNT = 4;
     enum {
         SHADER_MASK,
-        SHADER_BLUR_X,
-        SHADER_BLUR_Y,
-        SHADER_COMPOSITE,
+        SHADER_COC,
+        SHADER_BLUR1,
+        SHADER_BLUR2,
     };
 
     u8 pad_614[0x618 - 0x614];

@@ -44,28 +44,28 @@ enum MovePosMode {
 // (work 6: a math::MOVE_TYPE_* or the curve; work 7: the power).
 
 // On the first call: the target, from x, y and z or the end of `rnsPos`.
-static inline void SetMovePosTarget(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x,
+__attribute__((always_inline)) static inline void SetMovePosTarget(s32 mode, ChrHandle handle, math::RoundedNonuniformSpline* rnsPos, f32 x,
                                     f32 y, f32 z) {
     if (rnsPos != nullptr) {
         if (mode == MOVE_POS_XZ) {
             FlattenPath(handle, *rnsPos);
         }
-        math::Vec3 end = rnsPos->getPosition(rnsPos->getDistance());
-        x = end.get_x();
-        y = end.get_y();
-        z = end.get_z();
+        math::Vec3 end = rnsPos->getPosition(1.0f);
+        as::Context::current()->m_NativeWorks[3].setFloat(end.get_x());
+        as::Context::current()->m_NativeWorks[4].setFloat(end.get_y());
+        as::Context::current()->m_NativeWorks[5].setFloat(end.get_z());
+    } else {
+        as::Context::current()->m_NativeWorks[3].setFloat(x);
+        as::Context::current()->m_NativeWorks[4].setFloat(y);
+        as::Context::current()->m_NativeWorks[5].setFloat(z);
     }
-    as::Context::current()->m_NativeWorks[3].setFloat(x);
-    as::Context::current()->m_NativeWorks[4].setFloat(y);
-    as::Context::current()->m_NativeWorks[5].setFloat(z);
 }
 
 // On the first call: the duration and the start; false for a move of no time, which is done at once.
 // FAKE: always_inline (docs/FAKES.md): with plain inline clang delays it ("increases the cost of
 // inlining") and keeps an out-of-line as::Variable::setInt here, which makes the copy next to the
 // variable registrations lose dso_local; their initialiser then takes its address through the GOT.
-__attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, f32 msec) {
-    s32 duration = static_cast<s32>(msec);
+__attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, s32 duration) {
     if (duration == 0) {
         return false;
     }
@@ -78,7 +78,7 @@ __attribute__((always_inline)) static inline bool SetMovePosStart(Chr* chr, f32 
 }
 
 // The target kept, relative to `target` when it names a character.
-static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
+__attribute__((always_inline)) static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
     math::Vec3 pos(as::Context::current()->m_NativeWorks[3].getFloat(),
                    as::Context::current()->m_NativeWorks[4].getFloat(),
                    as::Context::current()->m_NativeWorks[5].getFloat());
@@ -88,7 +88,7 @@ static inline math::Vec3 GetMovePosTarget(ChrHandle& target) {
     return pos;
 }
 
-static inline math::Vec3 GetMovePosStart() {
+__attribute__((always_inline)) static inline math::Vec3 GetMovePosStart() {
     return math::Vec3(as::Context::current()->m_NativeWorks[0].getFloat(),
                       as::Context::current()->m_NativeWorks[1].getFloat(),
                       as::Context::current()->m_NativeWorks[2].getFloat());
@@ -96,38 +96,35 @@ static inline math::Vec3 GetMovePosStart() {
 
 // Puts the character `rate` of the way from `start` to `target` (or along `rnsPos`) on the axes
 // of `mode`, then waits for the next frame.
-static inline void ApplyMovePos(s32 mode, Chr* chr, math::RoundedNonuniformSpline* rnsPos, const math::Vec3& start,
+__attribute__((always_inline)) static inline void ApplyMovePos(s32 mode, Chr* chr, math::RoundedNonuniformSpline* rnsPos, const math::Vec3& start,
                                 const math::Vec3& target, f32 rate) {
-    f32 rest = 1.0f - rate;
     switch (mode) {
     case MOVE_POS_XYZ:
-    case MOVE_POS_XZ: {
-        math::Vec3 pos;
         if (rnsPos == nullptr) {
-            pos = math::Vec3(target.get_x() * rate + start.get_x() * rest, target.get_y() * rate + start.get_y() * rest,
-                             target.get_z() * rate + start.get_z() * rest);
+            chr->m_Position = start * (1.0f - rate) + target * rate;
         } else {
-            f32 clamped = std::fmin(rate, 1.0f);
-            if (clamped <= 0.0f) {
-                clamped = 0.0f;
-            }
-            pos = rnsPos->getPosition(clamped * rnsPos->getDistance());
+            chr->m_Position = rnsPos->getPosition(rate);
         }
-        chr->m_Position.set_x(pos.get_x());
-        if (mode == MOVE_POS_XYZ) {
-            chr->m_Position.set_y(pos.get_y());
-        }
-        chr->m_Position.set_z(pos.get_z());
         break;
-    }
+    case MOVE_POS_XZ:
+        if (rnsPos == nullptr) {
+            f32 rest = 1.0f - rate;
+            chr->m_Position.set_x(rate * target.get_x() + start.get_x() * rest);
+            chr->m_Position.set_z(rate * target.get_z() + start.get_z() * rest);
+        } else {
+            math::Vec3 pos = rnsPos->getPosition(rate);
+            chr->m_Position.set_x(pos.get_x());
+            chr->m_Position.set_z(pos.get_z());
+        }
+        break;
     case MOVE_POS_X:
-        chr->m_Position.set_x(rate * target.get_x() + start.get_x() * rest);
+        chr->m_Position.set_x(rate * target.get_x() + start.get_x() * (1.0f - rate));
         break;
     case MOVE_POS_Y:
-        chr->m_Position.set_y(rate * target.get_y() + start.get_y() * rest);
+        chr->m_Position.set_y(rate * target.get_y() + start.get_y() * (1.0f - rate));
         break;
     default:
-        chr->m_Position.set_z(rate * target.get_z() + start.get_z() * rest);
+        chr->m_Position.set_z(rate * target.get_z() + start.get_z() * (1.0f - rate));
         break;
     }
     chr->updateAttached();
@@ -135,7 +132,7 @@ static inline void ApplyMovePos(s32 mode, Chr* chr, math::RoundedNonuniformSplin
 }
 
 // Puts the character on the target on the axes of `mode`; the move is done.
-static inline void FinishMovePos(s32 mode, Chr* chr, const math::Vec3& target) {
+__attribute__((always_inline)) static inline void FinishMovePos(s32 mode, Chr* chr, const math::Vec3& target) {
     switch (mode) {
     case MOVE_POS_XYZ:
         chr->m_Position = target;
@@ -159,7 +156,7 @@ static inline void FinishMovePos(s32 mode, Chr* chr, const math::Vec3& target) {
 }
 
 // The milliseconds the move has run, kept for the next call; the first call starts at 0.
-static inline s32 StepMovePosTime() {
+__attribute__((always_inline)) static inline s32 StepMovePosTime() {
     return as::Context::current()->m_NativeWork.getInt() +
            static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * FRAME_TO_MSEC);
 }
@@ -173,8 +170,9 @@ HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpl
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
+        s32 duration = static_cast<s32>(msec);
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
-        timed = SetMovePosStart(chr, msec);
+        timed = SetMovePosStart(chr, duration);
         if (timed) {
             as::Context::current()->m_NativeWorks[6].setInt(type);
             as::Context::current()->m_NativeWorks[7].setFloat(pow);
@@ -192,13 +190,13 @@ HIDDEN void MovePosByType(s32 mode, ChrHandle handle, math::RoundedNonuniformSpl
             f32 power = as::Context::current()->m_NativeWorks[7].getFloat();
             f32 time = static_cast<f32>(elapsed);
             f32 total = static_cast<f32>(duration);
-            f32 linear = duration != 0 && time < total ? time / total : 1.0f;
             f32 rate;
             if (power <= 0.0f) {
-                rate = linear;
+                rate = duration != 0 && time < total ? time / total : 1.0f;
             } else {
                 rate = ::intplGetValue(interpType, 0.0f, 1.0f, time, total);
                 if (power < 1.0f) {
+                    f32 linear = duration != 0 && time < total ? time / total : 1.0f;
                     rate = power * rate + (1.0f - power) * linear;
                 }
             }
@@ -218,8 +216,9 @@ HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformS
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
+        s32 duration = static_cast<s32>(msec);
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
-        timed = SetMovePosStart(chr, msec);
+        timed = SetMovePosStart(chr, duration);
         if (timed) {
             as::Context::current()->m_NativeWorks[6].setPointer(&rns);
         }
@@ -235,16 +234,12 @@ HIDDEN void MovePosBySpline(s32 mode, ChrHandle handle, math::RoundedNonuniformS
             math::RoundedNonuniformSpline* curve =
                 static_cast<math::RoundedNonuniformSpline*>(as::Context::current()->m_NativeWorks[6].getPointer());
             f32 time = static_cast<f32>(elapsed) / static_cast<f32>(duration);
-            math::Vec3 first = curve->getPosition(curve->getDistance() * 0.0f);
-            math::Vec3 last = curve->getPosition(curve->getDistance());
+            math::Vec3 first = curve->getPosition(0.0f);
+            math::Vec3 last = curve->getPosition(1.0f);
             f32 length = (last - first).Length();
             f32 rate = 0.0f;
             if (length != 0.0f) {
-                time = std::fmin(time, 1.0f);
-                if (time <= 0.0f) {
-                    time = 0.0f;
-                }
-                math::Vec3 now = curve->getPosition(time * curve->getDistance());
+                math::Vec3 now = curve->getPosition(time);
                 rate = (now - first).Length() / length;
             }
             ApplyMovePos(mode, chr, rnsPos, start, targetPos, rate);
@@ -262,8 +257,9 @@ HIDDEN void MovePosByEasingList(s32 mode, ChrHandle handle, math::RoundedNonunif
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
+        s32 duration = static_cast<s32>(msec);
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
-        timed = SetMovePosStart(chr, msec);
+        timed = SetMovePosStart(chr, duration);
         if (timed) {
             as::Context::current()->m_NativeWorks[6].setPointer(&bezierArray);
         }
@@ -294,8 +290,9 @@ HIDDEN void MovePosByEasing(s32 mode, ChrHandle handle, math::RoundedNonuniformS
     bool timed = true;
     s32 elapsed = 0;
     if (as::Context::running()->isFirstCall()) {
+        s32 duration = static_cast<s32>(msec);
         SetMovePosTarget(mode, handle, rnsPos, x, y, z);
-        timed = SetMovePosStart(chr, msec);
+        timed = SetMovePosStart(chr, duration);
         if (timed) {
             as::Context::current()->m_NativeWorks[6].setPointer(&bezier);
         }
@@ -594,7 +591,7 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
                 if (dist != 0.0f) {
                     dir = diff;
                     dir.Normalize();
-                    chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                    chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
                 }
             } else {
                 dist = diff.Length();
@@ -603,19 +600,21 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
                     dir.Normalize();
                 }
                 if (diff.XZ_Length() != 0.0f) {
-                    chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                    chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
                 }
             }
         } else {
             if (!height) {
                 FlattenPath(handle, *rnsPos);
+                dist = rnsPos->getLength(14);
+            } else {
+                dist = rnsPos->getLength(14);
             }
-            dist = rnsPos->getLength(14);
-            dir = rnsPos->getVelocity(rnsPos->getDistance() * 0.0f);
+            dir = rnsPos->getVelocity(0.0f);
             dir.Normalize();
-            chr->m_Dir = math::Atan2Deg(dir.get_x(), dir.get_z());
+            chr->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
             // The walk ends at the path's end.
-            target = rnsPos->getPosition(rnsPos->getDistance());
+            target = rnsPos->getPosition(1.0f);
         }
     }
     WalkMain(handle, target, rnsPos, dir, height, alwaysWalk, walkAnime, runAnime, 0.0f, dist);
@@ -642,7 +641,7 @@ __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, const math:
                     dir = diff;
                     dir.Normalize();
                     if (!fixDir) {
-                        chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                        chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
                     }
                 }
             } else {
@@ -652,20 +651,22 @@ __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, const math:
                     dir.Normalize();
                 }
                 if (diff.XZ_Length() != 0.0f && !fixDir) {
-                    chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+                    chr->m_Dir = math::CalcDir(diff.get_x(), diff.get_z());
                 }
             }
         } else {
             if (!height) {
                 FlattenPath(handle, *rnsPos);
+                dist = rnsPos->getLength(14);
+            } else {
+                dist = rnsPos->getLength(14);
             }
-            dist = rnsPos->getLength(14);
-            dir = rnsPos->getVelocity(rnsPos->getDistance() * 0.0f);
+            dir = rnsPos->getVelocity(0.0f);
             dir.Normalize();
             if (!fixDir) {
-                chr->m_Dir = math::Atan2Deg(dir.get_x(), dir.get_z());
+                chr->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
             }
-            target = rnsPos->getPosition(rnsPos->getDistance());
+            target = rnsPos->getPosition(1.0f);
         }
     }
     WalkMain(handle, target, rnsPos, dir, height, alwaysWalk, walkAnime, runAnime, msec, dist);
@@ -683,39 +684,53 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
                      bool height, bool alwaysWalk, const char* walkAnime,
                      const char* runAnime, f32 msec, f32 dist) {
     Chr* chr = LookupSerialFirst(handle);
-    math::Vec3 chrPos = chr->m_Position;
+    f32 posX = chr->m_Position.get_x();
+    f32 posY = chr->m_Position.get_y();
+    f32 posZ = chr->m_Position.get_z();
     if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWorks[3].setFloat(pos.get_x());
         as::Context::current()->m_NativeWorks[4].setFloat(pos.get_y());
         as::Context::current()->m_NativeWorks[5].setFloat(pos.get_z());
+        // FAKE: shared tail Variable* (docs/FAKES.md): keeps the final `setFloat` cleanup merged
+        // across `rnsPos == nullptr` (`m_NativeWorks[0]`) and `rnsPos != nullptr` (`m_NativeWork`),
+        // matching main's 10 `FreeString`/`Release` calls instead of duplicating it to 11.
+        as::Variable* dirWork;
+        f32 dirVal;
         if (rnsPos == nullptr) {
             as::Context::current()->m_NativeWork.setFloat(dir.get_x());
             as::Context::current()->m_NativeWork2.setFloat(dir.get_y());
-            as::Context::current()->m_NativeWorks[0].setFloat(dir.get_z());
+            dirWork = &as::Context::current()->m_NativeWorks[0];
+            dirVal = dir.get_z();
         } else {
             // A path keeps its length instead.
-            as::Context::current()->m_NativeWork.setFloat(dist);
+            dirWork = &as::Context::current()->m_NativeWork;
+            dirVal = dist;
         }
+        dirWork->setFloat(dirVal);
         as::Context::current()->m_NativeWorks[1].setFloat(dist);
         // An empty walk name plays no motion at all.
         bool noAnime = walkAnime != nullptr && walkAnime[0] == '\0';
         f32 speed = msec > 0.0f ? dist / (msec / FRAME_TO_MSEC) : chr->m_MoveSpeed;
         as::Context::current()->m_NativeWorks[2].setFloat(speed);
         if (!chr->m_FixAnime && !noAnime) {
-            const char* anime;
-            if (!alwaysWalk && chr->m_RunSpeed <= (speed >= 0.0f ? speed : chr->m_MoveSpeed)) {
-                anime = runAnime;
+            if (alwaysWalk || (speed >= 0.0f ? speed : chr->m_MoveSpeed) < chr->m_RunSpeed) {
+                const char* anime = walkAnime;
                 if (anime == nullptr) {
-                    anime = chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true) ? "走り" : nullptr;
+                    if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
+                        chr->changeAnime("歩き", 0.0f, 0, false, false);
+                    }
+                } else {
+                    chr->changeAnime(anime, 0.0f, 0, false, false);
                 }
             } else {
-                anime = walkAnime;
+                const char* anime = runAnime;
                 if (anime == nullptr) {
-                    anime = chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true) ? "歩き" : nullptr;
+                    if (chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
+                        chr->changeAnime("走り", 0.0f, 0, false, false);
+                    }
+                } else {
+                    chr->changeAnime(anime, 0.0f, 0, false, false);
                 }
-            }
-            if (anime != nullptr) {
-                chr->changeAnime(anime, 0.0f, 0, false, false);
             }
         }
     }
@@ -741,11 +756,7 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
     math::Vec3 pathPos(0.0f, 0.0f, 0.0f);
     if (rnsPos != nullptr) {
         f32 left = as::Context::current()->m_NativeWorks[1].getFloat();
-        f32 rate = std::fmin((length - left) / length, 1.0f);
-        if (rate <= 0.0f) {
-            rate = 0.0f;
-        }
-        pathPos = rnsPos->getPosition(rnsPos->getDistance() * rate);
+        pathPos = rnsPos->getPosition((length - left) / length);
     }
     while (frames > 0.0f) {
         f32 left = as::Context::current()->m_NativeWorks[1].getFloat();
@@ -765,33 +776,31 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
         if (rnsPos == nullptr) {
             move = math::Vec3(dirX * step, dirY * step, dirZ * step);
         } else {
-            f32 rate = std::fmin((length - rest) / length, 1.0f);
-            if (rate <= 0.0f) {
-                rate = 0.0f;
-            }
-            math::Vec3 next = rnsPos->getPosition(rate * rnsPos->getDistance());
+            math::Vec3 next = rnsPos->getPosition((length - rest) / length);
             move = next - pathPos;
             pathPos = next;
             if (move.XZ_LengthSquared() > 0.0f) {
-                chr->m_Dir = math::Atan2Deg(move.get_x(), move.get_z());
+                chr->m_Dir = math::CalcDir(move.get_x(), move.get_z());
             }
         }
-        chrPos = chrPos + move;
+        posX += move.get_x();
+        posY += move.get_y();
+        posZ += move.get_z();
         if (!height) {
             // On the ground the height is the character's own.
-            chr->m_Position.set_x(chrPos.get_x());
-            chr->m_Position.set_z(chrPos.get_z());
+            chr->m_Position.set_x(posX);
+            chr->m_Position.set_z(posZ);
         } else {
-            f32 rise = chrPos.get_y() - chr->m_Position.get_y();
+            f32 rise = posY - chr->m_Position.get_y();
             if (rise > 0.0f) {
                 chr->m_RiseHeight += rise;
             }
-            chr->m_Position = chrPos;
+            chr->m_Position = math::Vec3(posX, posY, posZ);
         }
         if (rest <= 0.0f || step <= 0.0f) {
-            f32 dx = targetX - chrPos.get_x();
-            f32 dz = targetZ - chrPos.get_z();
-            f32 dy = height ? targetY - chrPos.get_y() : 0.0f;
+            f32 dx = targetX - posX;
+            f32 dz = targetZ - posZ;
+            f32 dy = height ? targetY - posY : 0.0f;
             if (std::sqrt(dx * dx + dz * dz + dy * dy) < step + 0.005f) {
                 // Close enough: put it on the target.
                 chr->m_Position.set_x(targetX);
@@ -1977,8 +1986,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
 
         f32 riseDy = param.m_ControlPos.get_y() - param.m_StartPos.get_y();
         f32 fallDy = param.m_ControlPos.get_y() - param.m_EndPos.get_y();
-        math::bezier::EasingParam ease;
-        ease.SetParam(math::bezier::CurveType_Circular, math::bezier::EaseType_EaseOut);
+        math::bezier::EasingParam ease(math::bezier::CurveType_Circular, math::bezier::EaseType_EaseOut);
         f32 r1 = 0.0f;
         if (riseDy > 0.0f) {
             f32 t = std::min(halfDist / riseDy * 0.5f, 1.0f);
@@ -2097,8 +2105,8 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
             f32 ry = std::sqrt(riseDy * 0.25f);
             f32 fy = std::sqrt(fallDy * 0.25f);
             f32 qd = halfDist * 0.25f;
-            f32 rd = std::sqrt(qd * qd + 0.0f + ry * ry + 0.0f);
-            f32 fd = std::sqrt(qd * qd + 0.0f + fy * fy + 0.0f);
+            f32 rd = math::Vec3(qd, ry, 0.0f).Length();
+            f32 fd = math::Vec3(qd, fy, 0.0f).Length();
             if (rd + fd > 0.0f) {
                 f32 s1 = rd > 0.0f ? (param.m_RiseDist * 0.5f * 0.25f) / rd : 0.0f;
                 f32 s2 = fd > 0.0f ? (param.m_FallDist * 0.5f * 0.25f) / fd : 0.0f;
@@ -2140,11 +2148,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
         f32 e1 = math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_StartMove);
         f32 e2 = math::bezier::Evaluate<float>(param.m_Elapsed, param.m_HalfRiseTime, param.m_HeightCurve);
         f32 rate = (e1 * param.m_StartRate + e2 * (1.0f - param.m_StartRate)) * 0.5f;
-        rate = std::min(rate, 1.0f);
-        if (rate <= 0.0f) {
-            rate = 0.0f;
-        }
-        pos = param.m_RisePath.getPosition(param.m_RisePath.getDistance() * rate);
+        pos = param.m_RisePath.getPosition(rate);
     } else {
     fall:
         if (!param.m_FallStarted) {
@@ -2160,11 +2164,7 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
         f32 e2 = math::bezier::Evaluate<float>(param.m_Elapsed - param.m_HalfFallTime,
                                                param.m_FallTime - param.m_HalfFallTime, param.m_HeightCurve);
         f32 rate = (e1 * param.m_EndRate + e2 * (1.0f - param.m_EndRate)) * 0.5f + 0.5f;
-        rate = std::min(rate, 1.0f);
-        if (rate <= 0.0f) {
-            rate = 0.0f;
-        }
-        pos = param.m_FallPath.getPosition(param.m_FallPath.getDistance() * rate);
+        pos = param.m_FallPath.getPosition(rate);
     }
     chr->m_Position = pos;
     if (param.m_Elapsed < param.m_FallTime) {

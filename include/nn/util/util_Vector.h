@@ -407,24 +407,45 @@ inline float32x4x4_t MatrixTranspose4x4(const float32x4x4_t& m) {
     return vld4q_f32(reinterpret_cast<const float*>(m.val));
 }
 
-// The inverse of a 4x3 matrix; zero when the determinant is 0. `*pOutDeterminant` receives it.
+// The inverse of a 4x3 matrix (two Newton steps on the reciprocal estimate); zero when the
+// determinant is 0. `*pOutDeterminant` receives it.
 inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
-    float32x4_t c0 = VectorCross(m.val[1], m.val[2]);
-    float32x4_t c1 = VectorCross(m.val[2], m.val[0]);
-    float32x4_t c2 = VectorCross(m.val[0], m.val[1]);
-    float determinant = vget_lane_f32(VectorDot(m.val[0], c0), 0);
+    float32x4_t r1_yzxw = VectorSwizzle(m.val[1], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t r2_zxyw = VectorSwizzle(m.val[2], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
+    float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
+    float32x4_t p1 = vmulq_f32(vmulq_f32(m.val[0], r1_zxyw), r2_yzxw);
+    float32x4_t detTerm = vsubq_f32(p0, p1);
+    float32x2_t detPair = vpadd_f32(vget_low_f32(detTerm), vget_high_f32(detTerm));
+    float32x2_t det2 = vadd_f32(detPair, vdup_lane_f32(detPair, 1));
+    float32x4_t det4 = vdupq_lane_f32(det2, 0);
+
+    float32x4x4_t t;
+    MatrixTranspose4x3(&t, m.val[0], m.val[1], m.val[2]);
+    float32x4_t c0 = VectorCross(t.val[1], t.val[2]);
+    float32x4_t c1 = VectorCross(t.val[2], t.val[0]);
+    float32x4_t c2 = VectorCross(t.val[0], t.val[1]);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+
+    float32x4_t row0 = vmulq_f32(rcp, c0);
+    float32x4_t row1 = vmulq_f32(rcp, c1);
+    float32x4_t row2 = vmulq_f32(rcp, c2);
+    float32x4_t tr = m.val[3];
+    float32x4_t row3 = VectorNegate(vmulq_laneq_f32(row0, tr, 0));
+    row3 = vfmsq_laneq_f32(row3, row1, tr, 1);
+    row3 = vfmsq_laneq_f32(row3, row2, tr, 2);
+
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
     float32x4x4_t inverse;
-    MatrixTranspose4x3(&inverse, c0, c1, c2);
-    float32x4_t rcp = vdupq_n_f32(determinant == 0.0f ? 0.0f : 1.0f / determinant);
-    inverse.val[0] = vmulq_f32(inverse.val[0], rcp);
-    inverse.val[1] = vmulq_f32(inverse.val[1], rcp);
-    inverse.val[2] = vmulq_f32(inverse.val[2], rcp);
-    float32x4_t t = m.val[3];
-    float32x4_t translate = vmulq_laneq_f32(inverse.val[0], t, 0);
-    translate = vfmaq_laneq_f32(translate, inverse.val[1], t, 1);
-    translate = vfmaq_laneq_f32(translate, inverse.val[2], t, 2);
-    inverse.val[3] = VectorNegate(translate);
-    *pOutDeterminant = determinant;
+    inverse.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row0), isZero));
+    inverse.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row1), isZero));
+    inverse.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row2), isZero));
+    inverse.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero));
+    *pOutDeterminant = vget_lane_f32(vpadd_f32(detPair, detPair), 0);
     return inverse;
 }
 

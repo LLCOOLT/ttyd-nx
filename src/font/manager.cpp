@@ -45,8 +45,7 @@ inline void PairWithHangul(nn::font::PairFont& pair, FontFile* base, FontFile* f
 }  // namespace
 
 // 0x7100232398
-Manager::Manager() {
-    memset(m_Files, 0, sizeof(m_Files));
+Manager::Manager() : m_Files{} {
     m_IsReady = false;
     m_IsExtraReady = false;
     m_ExtraMode = -1;

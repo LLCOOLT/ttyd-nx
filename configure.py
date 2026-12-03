@@ -57,7 +57,9 @@ AS_ORIGINAL_ROOT = "D:/NX/GogoS_New/common/inside/program/library/angelscript2_3
 # memcmp but no bcmp, so clang must not turn equality-only memcmp calls into bcmp.
 # -fno-finite-loops, as for AngelScript: Renderer::_addImpl keeps the scan loop of an inlined
 # nn::util::Strlcpy whose result is unused.
-GAME_FLAGS = ["--target=aarch64-linux-musl", "-fno-builtin-bcmp", "-std=gnu++17", "-fno-finite-loops", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
+# -fsigned-char: main.elf uses signed char in src/ (<regex>, toupper callers, SetReadFlag/ClearSkipFlag, g3d_SkeletonObj),
+# whereas lib/angelscript/ (--target=aarch64-linux-gnu) keeps unsigned char.
+GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp", "-std=gnu++17", "-fno-finite-loops", "-DNN_NINTENDO_SDK", "-Iinclude", "-Ilib/angelscript/include", "-DNDEBUG"]
 
 # The sound library (namespace snd, 0x7100016de8-0x71000b4ee0) was linked from a library built
 # without LTO: it calls operator new/delete instead of inlining them and reaches its own vtables
@@ -165,7 +167,7 @@ def main():
         for src, extra, lto in units:
             stem = os.path.splitext(src)[0]
             # -MMD leaves system headers out of the depfiles, so name the libc++ configuration explicitly.
-            implicit = ["tools/libcxx/__config_site", "tools/libcxx/__config"] if "tools/libcxx" in extra else []
+            implicit = ["tools/libcxx/__config_site", "tools/libcxx/__config", "tools/libcxx/__locale"] if "tools/libcxx" in extra else []
             if lto:
                 out = "build/bc/" + stem + ".bc"
                 n.build(out, "cc", src, implicit=implicit, variables={"extra": " ".join(extra + [LTO_FLAG])})

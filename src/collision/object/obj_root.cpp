@@ -129,7 +129,8 @@ hit::ShapeObj* ObjRoot::AddShape(std::unique_ptr<hit::ShapeObj>&& shape) {
 }
 
 // 0x71008cbe5c
-hit::ShapeObj* ObjRoot::GetShape(std::string_view name) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from its cross-TU callers.
+__attribute__((noinline)) hit::ShapeObj* ObjRoot::GetShape(std::string_view name) {
     auto it = FindByName(m_Shapes.begin(), m_Shapes.end(), name);
     if (it == m_Shapes.end()) {
         return nullptr;

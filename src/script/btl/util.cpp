@@ -140,26 +140,22 @@ static const StealPriority s_StealPriorities[] = {
 // A badge Mario has of steal priority `pri`, "ITEM_NULL" for none: the badges are shuffled, and
 // from a random one on the first of that priority is taken. A badge not in the table ends the
 // search.
-static inline std::string StealBadge(s32 pri) {
+// FAKE: inline StealBadge so _steal_pri0..2 inline it as in the original.
+__attribute__((always_inline)) static inline std::string StealBadge(s32 pri) {
     std::string result = "ITEM_NULL";
     std::vector<std::string> badges;
-    s32 count = 0;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
         if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
-            count++;
+            badges.push_back(pouch::g_PouchData->haveBadges[i]);
         }
     }
+    s32 count = static_cast<s32>(badges.size());
     if (count > 0) {
-        for (s32 i = 0; i < count; i++) {
-            badges.push_back(std::string(pouch::g_PouchData->haveBadges[i]));
-        }
         s32 max = (count < 0 ? -count : count) - 1;
         for (s32 n = count; n != 0; n--) {
             s32 a = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
             s32 b = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
-            std::string tmp = badges[a];
-            badges[a] = badges[b];
-            badges[b] = tmp;
+            std::swap(badges[a], badges[b]);
         }
         s32 index = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
         s32 tries = count < 2 ? 1 : count;

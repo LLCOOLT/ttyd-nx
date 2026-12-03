@@ -10,8 +10,9 @@
 #include "nn/os/os_Tick.h"
 #include "pouch/serialize.h"
 #include "pouch/switch.h"
-#include "wld/fld/player/manager.h"
 #include "script/game.h"
+#include "script/johoya.h"
+#include "wld/fld/player/manager.h"
 #include "sys/qqsort.h"
 #include "wld/fld/data/ui_mail_data.h"
 #include "wld/fld/item/data.h"
@@ -1194,8 +1195,16 @@ void PouchData::initStatus() {
         mailLook[i] = false;
     }
     // The gallery, the shop points and the majinai fields.
-    // TODO: 0x5e6 bytes from galleryArtOpen, through majinaiUsed.
-    std::memset(galleryArtOpen, 0, 0x5e6);
+    for (s32 i = 0; i < GALLERY_COUNT; i++) {
+        galleryArtOpen[i] = false;
+        gallerySoundOpen[i] = false;
+        gallerySoundNostalgicOpen[i] = false;
+    }
+    shopPoint = 0;
+    shopPointExchanged = 0;
+    majinaiCount = 0;
+    majinaiLeft = 0;
+    majinaiUsed = 0;
     // Main clears the item lists a second time, the new-badge marks with the badges.
     for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
         keyItems[i] = ITEM_NULL;
@@ -1256,9 +1265,8 @@ void PouchData::initGame(const char* gswEvent, bool flag) {
     fieldTime = 0;
     fieldTimeCounted = 0;
     statusBlinkTime = 60;
-    // TODO: main then stores &g_PouchData->johoyaSaveData at 0x7102607e70 + 0x60 (the
-    // information shop's work, not mapped).
     InitJohoya();
+    johoya::g_Data.m_ReadFlags = reinterpret_cast<johoya::Flags*>(&g_PouchData->johoyaSaveData);
     PouchData* pouch = g_PouchData;
     pouch->johoyaSaveData = JohoyaSaveData();
     pouch->countDown.flags = 0;
@@ -1295,8 +1303,10 @@ void PouchData::initGame(const char* gswEvent, bool flag) {
     s16 oldHp = hp;
     hp = maxHp;
     if (oldHp > 0 && maxHp < 1) {
-        if (!gameoverNoCheck && wld::fld::player::g_Manager != nullptr &&
-            wld::fld::player::g_Manager->find("mario") != nullptr) {
+        if (gameoverNoCheck) {
+            gameoverIsLeft = false;
+        } else if (wld::fld::player::g_Manager != nullptr &&
+                   wld::fld::player::g_Manager->find("mario") != nullptr) {
             gameoverIsLeft = wld::fld::player::g_Manager->find("mario")->m_Direction.isLeft();
         } else {
             gameoverIsLeft = false;

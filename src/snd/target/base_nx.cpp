@@ -812,8 +812,8 @@ void BaseNX::Start() {
     if (g_Proxy->IsAudioOutEnabled() && !m_AudioOutFailed) {
         // Three buffers of one frame of six channels of 16-bit samples, silent to begin with.
         s32 frameSamples = AudioSystem::GetInstance()->GetFrameSampleCount();
-        size_t dataSize = frameSamples * 12;
-        size_t bufferSize = static_cast<s32>((frameSamples * 12 + 0xfff) & 0xfffff000);
+        s32 dataSize = frameSamples * 12;
+        s32 bufferSize = (dataSize + 0xfff) & ~0xfff;
         for (s32 i = 0; i < 3; i++) {
             void* data = AllocFxBuffer(bufferSize, 0x1000);
             memset(data, 0, bufferSize);
@@ -2269,9 +2269,8 @@ void BaseNX::RemoveFinalMixEffect(fx::FxBase* fx) {
 
 // 0x710006da20
 void BaseNX::SetBiquadFilterCallback(s32 type, void* filter) {
-    // TODO: the original passes the toolkit callback 0x1410 bytes into `filter`; its type is not
-    // declared yet.
-    AudioSystem::GetInstance()->SetBiquadFilterCallback(type, filter);
+    void* cb = static_cast<u8*>(filter) + 0x1410;
+    AudioSystem::GetInstance()->SetBiquadFilterCallback(type, cb);
 }
 
 // 0x710006da50
@@ -2363,10 +2362,7 @@ bool BaseNX::IsSubArchive(const char* name) {
     if (m_Archives[0].m_IsOpen && strcmp(m_Archives[0].m_Name, label) == 0) {
         return false;
     }
-    if (!m_Archives[1].m_IsOpen) {
-        return false;
-    }
-    if (strcmp(m_Archives[1].m_Name, label) == 0) {
+    if (m_Archives[1].m_IsOpen && strcmp(m_Archives[1].m_Name, label) == 0) {
         return true;
     }
     return false;

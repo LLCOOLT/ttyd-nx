@@ -123,10 +123,9 @@ void ZakogunDamagePoseCancel(bool isFirstCall);
 // Sets member `zako`'s texture animation to `num` textures from `base`, `div` frames each, unless
 // it shows it already (the GameCube release's zakogun_set_pose).
 inline void ZakogunSetPose(ZakoGun* zako, s32 base, s32 num, s32 div) {
-    s32 prev = zako->poseBase;
-    if (zako->posePrev == base || prev != base) {
+    if (zako->posePrev == base || zako->poseBase != base) {
+        zako->posePrev = zako->poseBase;
         zako->poseBase = base;
-        zako->posePrev = prev;
         zako->poseNum = num;
         zako->poseDiv = div;
         zako->poseCount = 0;

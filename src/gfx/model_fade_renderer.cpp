@@ -54,7 +54,7 @@ bool ModelFadeRenderer::_drawOpaque(CommandBuffer& buffer) {
     return true;
 }
 
-void ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) {
+s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) {
     // 0x710095ee48 (the filter)
     // 0x710095ef34 (the sort, by blend rank, then back to front)
     s32 count = m_Scene->m_ElementManager->pickup(
@@ -68,7 +68,7 @@ void ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet)
             return a->m_Depth > b->m_Depth;
         });
     if (count == 0) {
-        return;
+        return 0;
     }
     if (!targetSet) {
         bindTarget(buffer);
@@ -77,6 +77,7 @@ void ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet)
     buffer.current().SetDepthStencilState(&m_TranslucentDepth);
     m_Scene->m_ElementManager->drawPicked(buffer, 5, 0xb);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    return count;
 }
 
 // 0x710095dd18
@@ -153,7 +154,12 @@ void ModelFadeRenderer::calc() {
 void ModelFadeRenderer::draw(CommandBuffer& buffer) {
     m_Renderer->clearDrawCache();
     bool targetSet = _drawOpaque(buffer);
-    _drawTranslucency(buffer, targetSet);
+    s32 translucentCount = _drawTranslucency(buffer, targetSet);
+
+    // Nothing was drawn into the target: leave the frame buffer alone.
+    if (!targetSet && translucentCount == 0) {
+        return;
+    }
 
     // Resolve the texture onto the frame buffer.
     {

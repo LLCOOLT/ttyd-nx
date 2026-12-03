@@ -10,6 +10,7 @@
 #include "as/register.h"
 #include "math/vector.h"
 #include "wld/base/model.h"
+#include "wld/cam/manager.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
@@ -129,8 +130,8 @@ static void WaitStartPlaneMode() {
 // 0x71008ec5a0
 static void ToShipMode(const math::Vec3& toPos, f32 dir) {
     Player* mario = GetMario();
-    PlayerStateManager* manager = mario->m_StateManager;
     if (as::Context::running()->isFirstCall()) {
+        PlayerStateManager* manager = mario->m_StateManager;
         state::BeginShipMode* begin =
             static_cast<state::BeginShipMode*>(manager->m_States[STATE_SHIP_MODE_START].get());
         begin->m_Pos = toPos;
@@ -139,7 +140,7 @@ static void ToShipMode(const math::Vec3& toPos, f32 dir) {
         as::Context::running()->wait();
         return;
     }
-    State* current = manager->m_Current;
+    State* current = mario->m_StateManager->m_Current;
     if (current != nullptr && current->m_Id == STATE_SHIP_MODE_START) {
         as::Context::running()->wait();
         return;
@@ -237,14 +238,13 @@ static void ToNormalMode() {
         return;
     }
     s32 type = mario->m_Pera->m_Type;
-    PlayerStateManager* manager = mario->m_StateManager;
     if (type == wld::chr::PERA_ROLL) {
-        manager->change(STATE_ROLL_MODE_END);
+        mario->m_StateManager->change(STATE_ROLL_MODE_END);
         mario->m_MoveSpeed = 0.0f;
         mario->m_SystemCtrl->shipModeEnded = true;
     } else if (type == wld::chr::PERA_SLIT) {
         if (!mario->isSlitNarrowArea()) {
-            manager->change(STATE_SLIT_MODE_END);
+            mario->m_StateManager->change(STATE_SLIT_MODE_END);
             mario->m_MoveSpeed = 0.0f;
             for (wld::fld::party::Party* party : wld::fld::party::g_Manager->getPartyList()) {
                 if (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) {
@@ -252,9 +252,9 @@ static void ToNormalMode() {
                 }
             }
         }
-        mario->m_SystemCtrl->shipModeEnded = false;
         return;
     } else {
+        PlayerStateManager* manager = mario->m_StateManager;
         State* current = manager->m_Current;
         if (current != nullptr && current->m_Id == STATE_PLANE_MODE) {
             Player* player = manager->m_Player;
@@ -273,20 +273,19 @@ static void ToNormalMode() {
             mario->m_MoveSpeed = 0.0f;
         } else if (current != nullptr &&
                    (current->m_Id == STATE_JABARA_GRAB ||
+                    (current->m_Id == STATE_STOP && mario->isPrevState(STATE_JABARA_GRAB)) ||
                     (current->m_Id == STATE_STYLE_CHANGE &&
-                     static_cast<StyleChangeState*>(current)->getNextId() == STATE_JABARA_GRAB) ||
-                    (current->m_Id == STATE_STOP && mario->isPrevState(STATE_JABARA_GRAB)))) {
+                     static_cast<StyleChangeState*>(current)->getNextId() == STATE_JABARA_GRAB))) {
             manager->endJabaraGrabImmediate();
             mario->m_MoveSpeed = 0.0f;
         } else {
-            mario->m_SystemCtrl->shipModeEnded = false;
             return;
         }
     }
     if (mario->m_SystemCtrl->shipModeEnded) {
         mario->startPartyHello();
+        mario->m_SystemCtrl->shipModeEnded = false;
     }
-    mario->m_SystemCtrl->shipModeEnded = false;
 }
 
 // Waits while a mode change, the style change or the plane runs, or a partner is in the slit
@@ -423,7 +422,7 @@ static void CancelPartyHello() {
 static bool CheckLeftForEndRollMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    f32 camera = std::fmod(mario->m_ModelLoads.m_Model->getCameraAngle() + 180.0f, 360.0f);
+    f32 camera = std::fmod(mario->m_ModelLoads.m_Model->getCamAngle() + 180.0f, 360.0f);
     camera = std::fmod(camera + 360.0f, 360.0f) + 0.0f;
     f32 dir = std::fmod(mario->m_ModelDir, 360.0f);
     dir = std::fmod(dir + 360.0f, 360.0f) + 0.0f;

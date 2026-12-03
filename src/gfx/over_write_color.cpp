@@ -46,8 +46,9 @@ void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
     m_Manager->setScreenViewport(buffer);
     nn::gfx::GpuAddress address;
     m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
     buffer.current().SetDepthStencilState(&m_DepthEqual);
     buffer.current().SetBlendState(&m_CoreBlend);
     m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x18);
@@ -101,8 +102,9 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
     buffer.current().SetBlendState(&m_ExBlend);
     nn::gfx::GpuAddress address;
     m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
     m_UniformBuffer.getGpuAddress(&address);
     buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
     buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));

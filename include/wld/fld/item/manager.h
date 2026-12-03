@@ -12,6 +12,9 @@
 #include "wld/fld/handles.h"
 
 namespace wld {
+namespace cam {
+class RoadData;
+}  // namespace cam
 namespace fld {
 namespace item {
 
@@ -26,14 +29,23 @@ struct DisposData {
     const char* name;  // 0x08
     const char* item;  // 0x10: the item's id
     f32 pos[3];        // 0x18
-    u8 pad_24[0x28 - 0x24];
+    f32 rotX;          // 0x24
     f32 dir;           // 0x28
-    u8 pad_2c[0x38 - 0x2c];
+    f32 rotZ;          // 0x2c
+    bool firstInvisible;  // 0x30
+    u8 pad_31[0x38 - 0x31];
     const char* getFlag;  // 0x38: the save flag of the item, or null
-    u8 pad_40[0x60 - 0x40];
+    const char* distEraseParent;  // 0x40
+    u8 pad_48[0x50 - 0x48];
+    f32 stencilLength;    // 0x50
+    f32 stencilDarkness;  // 0x54
+    bool noShadow;        // 0x58
+    u8 pad_59[0x60 - 0x59];
     // The flag that keeps the item from being made (SetupParam::getFlag; fld::Manager::disposMap).
     const char* entryFlag;  // 0x60
-    u8 pad_68[0x98 - 0x68];
+    u8 pad_68[0x8c - 0x68];
+    f32 distanceHideLength;  // 0x8c
+    u8 pad_90[0x98 - 0x90];
 };
 static_assert(sizeof(DisposData) == 0x98 && offsetof(DisposData, entryFlag) == 0x60, "item DisposData layout");
 
@@ -43,6 +55,8 @@ void UseItem(ItemHandle item, const std::string& id);
 
 class Manager : public chr::Manager {
 public:
+    explicit Manager(cam::RoadData* road);
+    ~Manager() override;  // 0x7100557830
     // An item whose use runs a script function instead of the default (item::SetUseEvent).
     struct UseEvent {
         as::string itemId;
@@ -66,7 +80,7 @@ public:
     bool isDisposGot(const DisposData* dispos);
 
     // The pool the items are made in (RTTI util::FastAllocLite<wld::fld::item::Item, 0>).
-    u8 pad_20[0x28 - 0x20];
+    cam::RoadData* m_Road;  // 0x20
     util::FastAllocLite<Item, 0> m_ItemAlloc;  // 0x28
 
     s32 m_DropItemMax;           // 0x50 (item::SetItemMax)

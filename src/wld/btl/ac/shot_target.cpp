@@ -57,25 +57,15 @@ inline math::Vec3 GetHitPos(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
                       z + parts->m_HitBaseOffset.get_z() * size + size * parts->m_HitOffset.get_z());
 }
 
-// The sine of `deg` degrees.
-inline f32 SinDeg(f32 deg) { return nn::util::SinEst(nn::util::DegreeToRadian(deg)); }
-
 // Draws a new swing of the cursor's sway on one axis: 120 to 239 frames, 25 either way scaled by
 // `rate`.
 inline void NewSway(f32& period, f32& frame, f32& amp, f32 rate) {
-    std::uniform_int_distribution<s32> length(0, 119);
-    s32 r = length(math::g_RandomEngine);
+    s32 r = std::uniform_int_distribution<s32>(0, 119)(math::g_RandomEngine);
     amp = 25.0f;
     period = static_cast<f32>(r + 120);
     frame = static_cast<f32>(r + 120) - 1.0f;
-    std::uniform_int_distribution<s32> side(0, 99);
-    f32 a = side(math::g_RandomEngine) > 49 ? amp : -amp;
+    f32 a = std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < 50 ? -amp : amp;
     amp = rate * a * 0.6f;
-}
-
-// The change of a swing's offset over `step` frames from `frame` (it runs backwards).
-inline f32 SwayStep(f32 frame, f32 step, f32 period, f32 amp) {
-    return step * amp * SinDeg(frame * 180.0f / period) - step * amp * SinDeg((step + frame) * 180.0f / period);
 }
 
 }  // namespace
@@ -100,7 +90,8 @@ s32 ShotTargetMain() {
             ac->m_ShotOnTarget = false;
             ac->m_ShotAngle2 = 0.0f;
             ac->m_ShotTargetPos = math::Vec4(pos.get_x(), pos.get_y(), pos.get_z(), 0.0f);
-            ac->m_ShotCursorPos = math::Vec4(pos.get_x() - 40.0f, pos.get_y() + 40.0f, pos.get_z() + 0.0f, 0.0f);
+            ac->m_ShotCursorPos = ac->m_ShotTargetPos + math::Vec4(-40.0f, 40.0f, 0.0f, 0.0f);
+            ac->m_ShotCursorPos.set_w(0.0f);
             f32 rate = static_cast<f32>(sway) / 100.0f;
             NewSway(ac->m_ShotSwayPeriodX, ac->m_ShotSwayFrameX, ac->m_ShotSwayAmpX, rate);
             NewSway(ac->m_ShotSwayPeriodY, ac->m_ShotSwayFrameY, ac->m_ShotSwayAmpY, rate);
@@ -140,16 +131,26 @@ s32 ShotTargetMain() {
                     if (ac->m_ShotSwayFrameX < 0.0f) {
                         NewSway(ac->m_ShotSwayPeriodX, ac->m_ShotSwayFrameX, ac->m_ShotSwayAmpX, rate);
                     }
-                    ac->m_ShotCursorPos.set_x(ac->m_ShotCursorPos.get_x() +
-                                              SwayStep(ac->m_ShotSwayFrameX, sub, ac->m_ShotSwayPeriodX,
-                                                       ac->m_ShotSwayAmpX));
+                    ac->m_ShotCursorPos.set_x(
+                        ac->m_ShotCursorPos.get_x() +
+                        (sub * ac->m_ShotSwayAmpX *
+                             nn::util::SinEst(nn::util::DegreeToRadian(ac->m_ShotSwayFrameX * 180.0f /
+                                                                        ac->m_ShotSwayPeriodX)) -
+                         sub * ac->m_ShotSwayAmpX *
+                             nn::util::SinEst(nn::util::DegreeToRadian((sub + ac->m_ShotSwayFrameX) * 180.0f /
+                                                                        ac->m_ShotSwayPeriodX))));
                     ac->m_ShotSwayFrameY -= sub;
                     if (ac->m_ShotSwayFrameY < 0.0f) {
                         NewSway(ac->m_ShotSwayPeriodY, ac->m_ShotSwayFrameY, ac->m_ShotSwayAmpY, rate);
                     }
-                    ac->m_ShotCursorPos.set_y(ac->m_ShotCursorPos.get_y() +
-                                              SwayStep(ac->m_ShotSwayFrameY, sub, ac->m_ShotSwayPeriodY,
-                                                       ac->m_ShotSwayAmpY));
+                    ac->m_ShotCursorPos.set_y(
+                        ac->m_ShotCursorPos.get_y() +
+                        (sub * ac->m_ShotSwayAmpY *
+                             nn::util::SinEst(nn::util::DegreeToRadian(ac->m_ShotSwayFrameY * 180.0f /
+                                                                        ac->m_ShotSwayPeriodY)) -
+                         sub * ac->m_ShotSwayAmpY *
+                             nn::util::SinEst(nn::util::DegreeToRadian((sub + ac->m_ShotSwayFrameY) * 180.0f /
+                                                                        ac->m_ShotSwayPeriodY))));
                     done += sub;
                     f32 stickX = IntplValue(static_cast<f32>(prevX), static_cast<f32>(nowX), 0,
                                             static_cast<s32>(done * 1000.0f), total, false);
@@ -171,11 +172,11 @@ s32 ShotTargetMain() {
             f32 left = ac->m_ShotTimeLeft - time;
             ac->m_ShotTimeLeft = left;
             if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-                std::uniform_int_distribution<s32> dist(0, 99);
-                if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
+                if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
                     ac->m_ResultCountAC++;
                     ac->m_Result = AC_RESULT_SUCCESS;
                 } else {
+                    ac->m_ResultAC = 0;
                     ac->m_Result = AC_RESULT_MISS;
                 }
             } else {
@@ -219,9 +220,9 @@ s32 ShotTargetMain() {
             return 1;
         }
         case 1005:
-            // TODO: also clears the eight bytes at 0x30 (ACWork::pad_30).
             ac->m_MainFunc = nullptr;
             ac->m_ResultFunc = nullptr;
+            ac->m_DispFunc = nullptr;
             ac->m_StopFunc = nullptr;
             return 1;
         default:

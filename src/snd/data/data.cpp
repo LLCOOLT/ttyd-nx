@@ -396,9 +396,41 @@ void InitializeSeqVoiceData() {
         return;
     }
     InitializeCategoryData();
+    s32 count = 0;
+    for (s32 archive = 0; archive < 2; archive++) {
+        if (!g_Target->IsArchiveOpen(archive)) {
+            continue;
+        }
+        const void* id = g_Target->GetArchiveName(archive);
+        for (s32 lang = 0; lang < g_Proxy->GetListenerNameCount(); lang++) {
+            if (!g_Target->IsAddonArchiveOpen(archive, lang)) {
+                continue;
+            }
+            const void* langId = g_Target->GetAddonArchiveName(archive, lang);
+            for (s32 i = 0; i < s_CategoryDataNum; i++) {
+                const DataList<SeqVoiceData>* list = static_cast<const DataList<SeqVoiceData>*>(
+                    g_Target->FindDataList("snd::data::s_seqVoiceDataList", id, langId, s_CategoryData[i]));
+                if (list != nullptr) {
+                    count += list->num;
+                }
+            }
+        }
+        for (s32 i = 0; i < s_CategoryDataNum; i++) {
+            const DataList<SeqVoiceData>* list = static_cast<const DataList<SeqVoiceData>*>(
+                g_Target->FindDataList("snd::data::s_seqVoiceDataList", id, nullptr, s_CategoryData[i]));
+            if (list != nullptr) {
+                count += list->num;
+            }
+        }
+    }
+    memset(s_SeqVoiceInfo, 0, sizeof(SeqVoiceInfo) * count);
+    s_SeqVoiceFind = CreateFind<SeqVoiceFind>(count);
     // TODO: counts and indexes "snd::data::s_seqVoiceDataList" the way InitializeVoiceData does the
     // voice lists (both archives, every language, every category), calling SetupSeqVoiceInfo on
     // each entry's s_SeqVoiceInfo with the running element count, then sorts the index.
+    if (s_SeqVoiceFind->m_Sorted != nullptr) {
+        s_SeqVoiceFind->Sort();
+    }
 }
 
 // 0x710001a9b0

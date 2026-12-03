@@ -68,6 +68,8 @@ public:
     Map* m_Sub;     // 0x38: "sub", or null
 };
 
+extern __attribute__((visibility("hidden"))) Manager* g_Manager;
+
 class Map : public wld::map::MapBase {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Map, wld::map::MapBase>(); }

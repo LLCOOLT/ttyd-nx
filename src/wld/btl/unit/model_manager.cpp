@@ -13,6 +13,8 @@ namespace wld {
 namespace btl {
 namespace unit {
 
+__attribute__((visibility("hidden"))) ModelManager* g_ModelManager = nullptr;
+
 // Inlined into ModelManager::entry.
 inline Model::Model(ModelManager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_StateManager(this) {
     m_Group = manager->m_Group;
@@ -37,7 +39,9 @@ inline Model::Model(ModelManager* manager) : Chr(reinterpret_cast<chr::Owner*>(m
 }
 
 // 0x71007a244c
-ModelManager::~ModelManager() {}
+ModelManager::~ModelManager() {
+    m_ModelAlloc.Finalize();
+}
 
 // 0x71007a266c
 void ModelManager::update() {

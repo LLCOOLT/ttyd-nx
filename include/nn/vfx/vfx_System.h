@@ -181,8 +181,77 @@ public:
 struct ViewParam {
     // The view, projection and view-projection matrices, the eye and the near and far planes
     void Set(const nn::util::MatrixRowMajor4x3fType& viewMatrix, const nn::util::MatrixRowMajor4x4fType& projMatrix,
-             const nn::util::Vector3fType& eyePos, f32 nearZ, f32 farZ);
-    u8 storage[0x130];
+             const nn::util::Vector3fType& eyePos, f32 nearZ, f32 farZ) {
+        float32x4_t r0 = vsetq_lane_f32(0.0f, viewMatrix._m.val[0], 3);
+        float32x4_t r1 = vsetq_lane_f32(0.0f, viewMatrix._m.val[1], 3);
+        float32x4_t r2 = vsetq_lane_f32(0.0f, viewMatrix._m.val[2], 3);
+        float32x4_t r3 = vsetq_lane_f32(1.0f, viewMatrix._m.val[3], 3);
+
+        float32x4x2_t xz = vzipq_f32(r0, r2);
+        float32x4x2_t yw = vzipq_f32(r1, r3);
+        float32x4x2_t c01 = vzipq_f32(xz.val[0], yw.val[0]);
+        float32x4x2_t c23 = vzipq_f32(xz.val[1], yw.val[1]);
+
+        m_ViewMtxCol._m.val[0] = c01.val[0];
+        m_ViewMtxCol._m.val[1] = c01.val[1];
+        m_ViewMtxCol._m.val[2] = c23.val[0];
+        m_ViewMtxCol._m.val[3] = c23.val[1];
+
+        float32x4x2_t pxz = vzipq_f32(projMatrix._m.val[0], projMatrix._m.val[2]);
+        float32x4x2_t pyw = vzipq_f32(projMatrix._m.val[1], projMatrix._m.val[3]);
+        float32x2x2_t pc0 = {{vget_low_f32(pxz.val[0]), vget_low_f32(pyw.val[0])}};
+        float32x2x2_t pc1 = {{vget_high_f32(pxz.val[0]), vget_high_f32(pyw.val[0])}};
+        float32x2x2_t pc2 = {{vget_low_f32(pxz.val[1]), vget_low_f32(pyw.val[1])}};
+        float32x2x2_t pc3 = {{vget_high_f32(pxz.val[1]), vget_high_f32(pyw.val[1])}};
+        vst2_f32(m_ProjMtxCol.m[0], pc0);
+        vst2_f32(m_ProjMtxCol.m[1], pc1);
+        vst2_f32(m_ProjMtxCol.m[2], pc2);
+        vst2_f32(m_ProjMtxCol.m[3], pc3);
+
+        float32x4x4_t projCol = {{
+            vcombine_f32(pc0.val[0], pc0.val[1]),
+            vcombine_f32(pc1.val[0], pc1.val[1]),
+            vcombine_f32(pc2.val[0], pc2.val[1]),
+            vcombine_f32(pc3.val[0], pc3.val[1]),
+        }};
+        m_ViewProjMtxCol._m = nn::util::neon::MatrixMultiply4x4(projCol, m_ViewMtxCol._m);
+
+        m_ViewMtx._m.val[0] = viewMatrix._m.val[0];
+        m_ViewMtx._m.val[1] = viewMatrix._m.val[1];
+        m_ViewMtx._m.val[2] = r2;
+        m_ViewMtx._m.val[3] = {0.0f, 0.0f, 0.0f, 1.0f};
+
+        m_LookAt.x = vgetq_lane_f32(viewMatrix._m.val[0], 2);
+        m_LookAt.y = vgetq_lane_f32(viewMatrix._m.val[1], 2);
+        m_LookAt.z = vgetq_lane_f32(viewMatrix._m.val[2], 2);
+        m_LookAt.w = 0.0f;
+
+        nn::util::VectorStore(reinterpret_cast<nn::util::Float3*>(&m_EyePos), eyePos);
+        m_EyePos.w = 0.0f;
+
+        m_NearZ = nearZ;
+        m_FarZ = farZ;
+        m_NearFarProduct = nearZ * farZ;
+        m_FarMinusNear = farZ - nearZ;
+        m_Unk130 = 1.0f;
+        m_Unk134 = 1.0f;
+        m_Unk138 = 0.0001f;
+    }
+
+    nn::util::MatrixRowMajor4x4fType m_ViewMtxCol;      // 0x00
+    nn::util::FloatColumnMajor4x4 m_ProjMtxCol;         // 0x40
+    nn::util::MatrixRowMajor4x4fType m_ViewProjMtxCol;  // 0x80
+    nn::util::MatrixRowMajor4x4fType m_ViewMtx;         // 0xc0
+    nn::util::Float4 m_LookAt;                          // 0x100
+    nn::util::Float4 m_EyePos;                          // 0x110
+    f32 m_NearZ;                                        // 0x120
+    f32 m_FarZ;                                         // 0x124
+    f32 m_NearFarProduct;                               // 0x128
+    f32 m_FarMinusNear;                                 // 0x12c
+    f32 m_Unk130;                                       // 0x130
+    f32 m_Unk134;                                       // 0x134
+    f32 m_Unk138;                                       // 0x138
+    u32 m_Unk13c;                                       // 0x13c
 };
 
 // What the emitter culling callback is given.

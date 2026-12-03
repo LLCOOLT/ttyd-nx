@@ -119,7 +119,8 @@ struct ShopWork {
     std::vector<Goods> m_Goods;
     ShopperInfo* m_Shopper;
     std::vector<TradeGoods> m_TradeGoods;
-    u8 pad_58[0x68 - 0x58];
+    u8 pad_58[0x64 - 0x58];
+    s32 m_GoodsCount;
     wld::fld::npc::Npc* m_ShopperNpc = nullptr;
     // The shop's main event (shop::main_evt) and the event it runs.
     as::Handle<as::Context> m_MainEvt;

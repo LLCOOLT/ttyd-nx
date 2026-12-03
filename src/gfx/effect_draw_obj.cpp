@@ -16,6 +16,7 @@
 #include "gfx/manager.h"
 #include "gfx/scene_obj.h"
 #include "gfx/util/state.h"
+#include "nn/gfx/gfx_Nvn.h"
 #include "nn/vfx/vfx_Emitter.h"
 
 namespace gfx {
@@ -75,6 +76,15 @@ void EffectDrawObj::drawHidden(CommandBuffer& buffer) {
     }
 }
 
+static inline void RebindCamera(Camera* camera, Renderer* renderer, CommandBuffer& buffer) {
+    nn::gfx::GpuAddress address;
+    camera->m_Uniform.getGpuAddress(&address);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    renderer->clearDrawCache();
+}
+
 // Draws the effects of this object's draw paths into its frame buffer, after the scene.
 //  1. Does nothing while the manager is hidden or none of the object's draw paths has an emitter.
 //  2. Hands the effects the camera, binds the frame buffer (with the replacement depth target when
@@ -90,9 +100,6 @@ void EffectDrawObj::drawHidden(CommandBuffer& buffer) {
 //     effects are then drawn only where the stencil is 1 (m_MaskedDrawState), and the stencil is
 //     cleared by drawing the mask elements again (m_MaskClearState). Effects are not drawn at
 //     all there when no element has that shader type.
-// TODO: steps 2 to 4 are not written: the render target and viewport calls, the two copies (an
-// nn::gfx command buffer copy into the textures at 0x5d0 and 0x5d8), the renderer event and the
-// camera constant buffer rebind that the mask passes make. Main's frame is 0xd0 bytes.
 // 0x7100256cf0
 void EffectDrawObj::draw(CommandBuffer& buffer) {
     eft::Manager* manager = eft::g_Manager;
@@ -105,39 +112,105 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
     }
     manager->setCamera(m_Camera->m_ViewMtx, m_Camera->m_ProjMtx, m_Camera->m_View, m_Camera->m_Projection->m_Near,
                        m_Camera->m_Projection->m_Far);
-    // TODO: bind the frame buffer m_FrameBuffer with the depth target m_ReplacementDepth, set its
-    // viewport, copy the colour and depth into m_ColorCapture and m_DepthCapture and publish their
-    // slots in manager->m_DrawUserParam0 and manager->m_DrawUserParam1.
+
+    DepthBuffer* prevDepth = nullptr;
+    if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
+        if (m_ReplacementDepth != nullptr) {
+            prevDepth = fb->m_SharedDepth;
+            fb->m_SharedDepth = static_cast<DepthBuffer*>(m_ReplacementDepth);
+        }
+        fb->setRenderTargets(buffer);
+        fb->setViewport(buffer);
+    }
+
+    s64 depthSlot = -1;
+    if (m_DepthCapture != nullptr && manager->m_System->IsHasCustomActionEmitter(groupId, m_DrawFlags)) {
+        DepthBuffer* capture = static_cast<DepthBuffer*>(m_DepthCapture);
+        nn::gfx::TextureSubresource dstSubresource;
+        dstSubresource.SetDefault();
+        nn::gfx::TextureCopyRegion region;
+        region.SetDefault();
+        region.SetWidth(capture->m_Info->GetWidth());
+        region.SetHeight(capture->m_Info->GetHeight());
+        DepthBuffer* source = nullptr;
+        if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
+            source = fb->getDepthBuffer();
+        }
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+        buffer.current().CopyImage(capture->m_Texture.get(), dstSubresource, 0, 0, 0, source->m_Texture.get(),
+                                   region);
+        depthSlot = static_cast<s64>(capture->getSlot().ToData()->value);
+    }
+    manager->m_DrawUserParam1 = depthSlot;
+
+    s64 colorSlot = -1;
+    if (m_ColorCapture != nullptr && manager->m_System->IsHasCustomShaderEmitter(groupId, m_DrawFlags)) {
+        ColorBuffer* capture = static_cast<ColorBuffer*>(m_ColorCapture);
+        nn::gfx::TextureSubresource dstSubresource;
+        dstSubresource.SetDefault();
+        nn::gfx::TextureCopyRegion region;
+        region.SetDefault();
+        region.SetWidth(capture->m_Info->GetWidth());
+        region.SetHeight(capture->m_Info->GetHeight());
+        ColorBuffer* source = nullptr;
+        if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
+            source = fb->m_Colors[0].get();
+        }
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+        buffer.current().CopyImage(capture->m_Texture.get(), dstSubresource, 0, 0, 0, source->m_Texture.get(),
+                                   region);
+        colorSlot = static_cast<s64>(capture->getSlot().ToData()->value);
+    }
+    manager->m_DrawUserParam0 = colorSlot;
+
     if ((m_DrawFlags & 0x1908) != 0) {
-        // TODO: renderer event 12 (a request for the effects' pass); its answer is logged.
+        SceneDrawEvent event;
+        event.m_Buffer = &buffer;
+        m_Manager->m_Renderer->sendEvent(12, &event);
     }
     if (manager->m_HasStreamOut) {
         manager->m_System->DispatchStreamOutEmitters(&buffer.current(), nullptr, 0xffffffff);
         manager->m_HasStreamOut = false;
     }
+
     if (m_MeshMaskFlag == 0) {
         m_IsMeshMaskEmpty = false;
         manager->draw(&buffer.current(), m_DrawFlags, m_SortsEmitters, this);
-        return;
+    } else {
+        s32 count = m_Scene->m_ElementManager->pickup(
+            element::MakeFilter([this](const element::Element* e) { return m_MeshMaskFlag == e->m_ShaderType; }),
+            element::MakeCompare(
+                [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
+        if (count < 1) {
+            m_IsMeshMaskEmpty = true;
+            manager->draw(&buffer.current(), m_DrawFlags, m_SortsEmitters, this);
+        } else {
+            // The mask: its elements write 1 into the stencil.
+            m_IsMeshMaskEmpty = false;
+            if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
+                fb->setDepthTarget(buffer);
+            }
+            RebindCamera(m_Camera, m_Manager->m_Renderer, buffer);
+            buffer.current().SetDepthStencilState(&m_MaskWriteState);
+            m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+            nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+            if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
+                fb->setRenderTargets(buffer);
+            }
+            // The effects, only where the stencil is 1 (getDrawDepthStencilState gives m_MaskedDrawState).
+            manager->draw(&buffer.current(), m_DrawFlags, m_SortsEmitters, this);
+            // Clearing the stencil.
+            RebindCamera(m_Camera, m_Manager->m_Renderer, buffer);
+            buffer.current().SetDepthStencilState(&m_MaskClearState);
+            m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+        }
     }
-    s32 count = m_Scene->m_ElementManager->pickup(
-        element::MakeFilter([this](const element::Element* e) { return m_MeshMaskFlag == e->m_ShaderType; }),
-        element::MakeCompare(
-            [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
-    if (count < 1) {
-        m_IsMeshMaskEmpty = true;
-        manager->draw(&buffer.current(), m_DrawFlags, m_SortsEmitters, this);
-        return;
+
+    if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
+        if (m_ReplacementDepth != nullptr) {
+            fb->m_SharedDepth = prevDepth;
+        }
     }
-    // The mask: its elements write 1 into the stencil.
-    m_IsMeshMaskEmpty = false;
-    buffer.current().SetDepthStencilState(&m_MaskWriteState);
-    m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
-    // The effects, only where the stencil is 1 (getDrawDepthStencilState gives m_MaskedDrawState).
-    manager->draw(&buffer.current(), m_DrawFlags, m_SortsEmitters, this);
-    // Clearing the stencil.
-    buffer.current().SetDepthStencilState(&m_MaskClearState);
-    m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
 }
 
 void EffectDrawObj::setupMeshMask(SpecialMaskFlag flag) {
@@ -414,13 +487,11 @@ void EffectDrawObjFakeShadow::drawHidden(CommandBuffer& buffer) {
 //     test equal to 1 (m_EffectsState, set by the draw-path callback), with the
 //     renderer's own frame buffer bound.
 //  4. The stencil is cleared by drawing the picked elements again with m_StencilClearState.
-// TODO: the frame buffer binds (the renderer's shared frame buffer's colour and depth), the camera
-// constant buffer binds at slot 2 and the renderer pass bookkeeping around each pass are not written.
 // 0x710025815c
 void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
+    eft::g_Manager->setCamera(m_Camera->m_ViewMtx, m_Camera->m_ProjMtx, m_Camera->m_View,
+                              m_Camera->m_Projection->m_Near, m_Camera->m_Projection->m_Far);
     eft::Manager* manager = eft::g_Manager;
-    manager->setCamera(m_Camera->m_ViewMtx, m_Camera->m_ProjMtx, m_Camera->m_View, m_Camera->m_Projection->m_Near,
-                       m_Camera->m_Projection->m_Far);
     if (manager->m_HasStreamOut) {
         manager->m_System->DispatchStreamOutEmitters(&buffer.current(), nullptr, 0xffffffff);
         manager->m_HasStreamOut = false;
@@ -429,14 +500,36 @@ void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
         element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x10; }),
         element::MakeCompare(
             [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
-    if (count < 1) {
-        return;
+    if (count >= 1) {
+        std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
+        {
+            nn::gfx::GpuAddress viewAddress;
+            m_Camera->m_Uniform.getGpuAddress(&viewAddress);
+            nn::gfx::CommandBuffer& cmd = buffer.current();
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, viewAddress, 0x1f0);
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, viewAddress, 0x1f0);
+        }
+        m_Manager->m_Renderer->clearDrawCache();
+        buffer.current().SetDepthStencilState(&m_StencilWriteState);
+        m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
     }
-    buffer.current().SetDepthStencilState(&m_StencilWriteState);
-    m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+    std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTarget(buffer, 2);
     manager->draw(&buffer.current(), 1 << 9, true, this);
-    buffer.current().SetDepthStencilState(&m_StencilClearState);
-    m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+    if (count >= 1) {
+        nvnCommandBufferBarrier(buffer.currentNvn(), 1);
+        std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
+        {
+            nn::gfx::GpuAddress viewAddress;
+            m_Camera->m_Uniform.getGpuAddress(&viewAddress);
+            nn::gfx::CommandBuffer& cmd = buffer.current();
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, viewAddress, 0x1f0);
+            cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, viewAddress, 0x1f0);
+        }
+        m_Manager->m_Renderer->clearDrawCache();
+        buffer.current().SetDepthStencilState(&m_StencilClearState);
+        m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
+    }
 }
 
 // 0x71002587e0

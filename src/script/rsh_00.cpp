@@ -188,7 +188,7 @@ static inline void SetMoamoaAnim(rsh_00::Moamoa* moamoa, const char* chr, const 
 
 // Hides crowd NPC `npc` under the map and sets moamoa `moamoa` waiting with its animation.
 static inline void ResetMoamoa(wld::fld::nannpc::MassNpc* npc, rsh_00::Moamoa* moamoa) {
-    npc->mtx = math::Mtx44::Identity();
+    npc->mtx = math::Mtx43::Identity();
     npc->flags |= 5;
     npc->setRotate = true;
     moamoa->m_Flags = 0;

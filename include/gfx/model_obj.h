@@ -87,7 +87,11 @@ public:
 
     // Registers the handle, names the render object and enters `scene` (inlined into every
     // subclass's constructor).
-    ModelObj(Manager* manager, SceneObj* scene, const char* name);
+    ModelObj(Manager* manager, SceneObj* scene, const char* name)
+        : HandlePtr(0), RenderObj(*manager, name), m_Scene(scene), m_ElementDepth(0.0f) {}
+    // The same from the model's description (inlined into DefaultObj's constructor).
+    ModelObj(Manager& manager, SceneObj* scene, const InitArg& arg)
+        : HandlePtr(0), RenderObj(manager, arg.m_Name), m_Scene(scene), m_ElementDepth(0.0f) {}
     ~ModelObj() override;  // 0x7100358778
     // Leaves the scene the model is in, or queues the model for deletion (slot 3, 0x71003588e4).
     bool destroy() override;

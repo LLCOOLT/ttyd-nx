@@ -48,7 +48,8 @@ struct PartyData {
     const char* landingSE;  // 0x40
     u8 pad_48[0x50 - 0x48];
     const char* jumpSE;     // 0x50
-    u8 pad_58[0x70 - 0x58];
+    u8 pad_58[0x68 - 0x58];
+    const char* voiceSE;    // 0x68
     const char* inSE;              // 0x70
     const char* outSE;             // 0x78
     const char* loopSE;            // 0x80
@@ -89,7 +90,15 @@ struct ModelData {
     s16 m_HitCorrect;  // 0x18
     u8 pad_1a[0x1c - 0x1a];
     nn::util::Float3 m_HitOffset;  // 0x1c
-    u8 pad_28[0x6c - 0x28];
+    bool m_HasAccess;              // 0x28
+    u8 pad_29[0x34 - 0x29];
+    s32 m_AccessType;              // 0x34
+    f32 m_AccessSize[3];           // 0x38
+    f32 m_AccessOffset[3];         // 0x44
+    bool m_HasHammerHit;                 // 0x50
+    u8 pad_51[0x54 - 0x51];
+    nn::util::Float3 m_HammerHitSize;    // 0x54
+    nn::util::Float3 m_HammerHitOffset;  // 0x60
     f32 m_RenderWidth;   // 0x6c
     f32 m_RenderHeight;  // 0x70
     f32 m_RenderDepth;   // 0x74

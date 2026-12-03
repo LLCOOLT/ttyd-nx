@@ -188,9 +188,7 @@ void UIRingCommand::entry() {
 // 0x71007cc228
 void UIRingCommand::release() {
     m_CenterShiftSet = false;
-    if (isEntried()) {
-        UIBase::release();
-    }
+    UIBase::release();
     m_Layout = nullptr;
     for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
         m_Buttons[i].m_Layer = nullptr;
@@ -206,10 +204,10 @@ void UIRingCommand::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State == RING_COMMAND_STATE_CLOSE) {
-        updateClose();
-    } else if (m_State == RING_COMMAND_STATE_OPEN) {
+    if (m_State == RING_COMMAND_STATE_OPEN) {
         updateOpen();
+    } else if (m_State == RING_COMMAND_STATE_CLOSE) {
+        updateClose();
     }
 }
 
@@ -801,7 +799,7 @@ static inline void PlayCursorOut(UIRingCommand* ring, bool iconOff) {
     for (s32 i = 0; i < num; i++) {
         index = index + 1 < num ? index + 1 : 0;
     }
-    ring->m_Buttons[index].m_Layer->changeAnime(iconOff ? "Btn_Main_Out2_Iconoff" : "Btn_Main_Out2", 0, 0, 1.0f);
+    ring->m_Buttons[index].m_Layer->changeAnime(iconOff ? "Btn_Main_Out2_Iconoff" : "Btn_Main_Out2", 0, 1, 0.0f);
 }
 
 // 0x71007cf59c
@@ -809,13 +807,13 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    if (!(mode & 1)) {
+    if (mode & 1) {
+        PlayCursorOut(this, wait & 1);
+    } else {
         m_Layout->hide();
         for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
             m_Buttons[i].m_Layer->hide();
         }
-    } else {
-        PlayCursorOut(this, wait & 1);
     }
     m_ChangeButton->hide();
     m_ChangeButton->deleteAnime(0);
@@ -833,13 +831,13 @@ void UIRingCommand::endKeepPinch(s32 mode, s32 wait) {
     if (m_State == RING_COMMAND_STATE_NONE || m_State == RING_COMMAND_STATE_END) {
         return;
     }
-    if (!(mode & 1)) {
+    if (mode & 1) {
+        PlayCursorOut(this, wait & 1);
+    } else {
         m_Layout->hide();
         for (s32 i = 0; i < RING_COMMAND_BUTTON_MAX; i++) {
             m_Buttons[i].m_Layer->hide();
         }
-    } else {
-        PlayCursorOut(this, wait & 1);
     }
     m_ChangeButton->hide();
     m_ChangeButton->deleteAnime(0);

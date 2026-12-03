@@ -94,9 +94,7 @@ void WaterUp::enter(Player* player) {
         player->m_Culled = false;       // FIXME: chr::Jump::falling (0x9a0)
         player->m_JumpStarted = false;  // 0x9a1
         player->m_JumpFrame = 0;
-        for (s32 i = 0; i < 4; i++) {
-            player->m_JumpParams[i] = data->params[i];
-        }
+        std::memcpy(player->m_JumpParams, data->params, sizeof(player->m_JumpParams));
         player->updateHitShape();
     }
 }

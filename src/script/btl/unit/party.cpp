@@ -2,6 +2,7 @@
 // Tattle and hustle, Yoshi's wobbling jump, Vivian's hiding, Bobbery's fake explosion and
 // Ms. Mowz's monochrome).
 
+#include <cmath>
 #include <string>
 
 #include "as/context.h"
@@ -26,7 +27,7 @@ using namespace wld::btl::unit::party;
 // The tattle message of the unit `unit_id`; the part is not used.
 // 0x71007eeb70
 static as::string btlevtcmd_get_monosiri_msg_no(s32 unit_id, s32 parts_id) {
-    u32 id = BattleTransID(as::Context::running(), unit_id);
+    u32 id = BattleTransID(as::Context::current(), unit_id);
     as::Context::current()->done();
     return ChristineGetTattle(id);
 }
@@ -34,7 +35,7 @@ static as::string btlevtcmd_get_monosiri_msg_no(s32 unit_id, s32 parts_id) {
 // Marks the unit's kind as tattled in the tattle log.
 // 0x71007eec80
 static void _monosiri_flag_on(s32 unit_id) {
-    u32 id = BattleTransID(as::Context::running(), unit_id);
+    u32 id = BattleTransID(as::Context::current(), unit_id);
     std::string kind;
     kind = g_BattleWork->getUnit(id)->m_Kind;
     ::ui::hud::SetMonosiriFlag(kind);
@@ -54,7 +55,7 @@ static void _dictionary(s32 targetId, s32 targetPartsId) {
 // the hustle status for its next turn.
 // 0x71007eef20
 static void _set_hustle(s32 unit_id) {
-    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(as::Context::running(), unit_id));
+    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(as::Context::current(), unit_id));
     if (unit != nullptr) {
         if (unit->m_MoveCount <= 0) {
             unit->m_MultiItemState = 0;
@@ -79,7 +80,7 @@ static void _set_hustle(s32 unit_id) {
 // 0x71007ef0c0
 static void btl_yoshi_yoroyoro_jump_calc_param(s32 id, f32 ex, f32 ey, f32 ez, f32& speed_reg,
                                                f32& move_count_reg) {
-    u32 unit = BattleTransID(as::Context::running(), id);
+    u32 unit = BattleTransID(as::Context::current(), id);
     s32 result = YoshiYoroyoroJumpCalcParam(unit, ex, ey, ez, &speed_reg, &move_count_reg);
     as::Context* context = as::Context::current();
     if (result == 0) {
@@ -91,7 +92,7 @@ static void btl_yoshi_yoroyoro_jump_calc_param(s32 id, f32 ex, f32 ey, f32 ez, f
 
 // 0x71007ef230
 static void btl_yoshi_yoroyoro_jump_move(s32 id, f32 ex, f32 ey, f32 ez, f32 spd, f32 move_count) {
-    u32 unit = BattleTransID(as::Context::running(), id);
+    u32 unit = BattleTransID(as::Context::current(), id);
     s32 result =
         YoshiYoroyoroJumpMove(as::Context::running()->isFirstCall(), unit, ex, ey, ez, spd, move_count);
     as::Context* context = as::Context::current();
@@ -116,7 +117,7 @@ static void vivian_hide_start() {
 
 // 0x71007ef570
 static void _shot_move(s32 id, s32 angle, s32 power, f32& x, f32& y, f32& z, f32& spd) {
-    u32 unit = BattleTransID(as::Context::running(), id);
+    u32 unit = BattleTransID(as::Context::current(), id);
     s32 result = ShotMove(as::Context::running()->isFirstCall(), unit, angle, power, &x, &y, &z, &spd);
     as::Context* context = as::Context::current();
     if (result == 0) {
@@ -129,7 +130,7 @@ static void _shot_move(s32 id, s32 angle, s32 power, f32& x, f32& y, f32& z, f32
 // Bobbery's bomb-shaped decoy goes off: its fake explosion event runs on it.
 // 0x71007ef730
 static void _bomzou_explosion(s32 bomzou_id) {
-    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(as::Context::running(), bomzou_id));
+    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(as::Context::current(), bomzou_id));
     if (unit != nullptr) {
         as::ContextHandle handle = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id,
                                                 "bomzou_fake_explosion", "fake_explosition_evt", 0);
@@ -148,16 +149,11 @@ static void mono_capture_event() {
 // ends.
 // 0x71007ef9a0
 static void mono_main() {
+    as::Context::current();
     gfx::EventFilter::Layer& layer = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
-    f32 strength = chuchurina_mono_alpha / 255.0f;
-    if (strength <= 0.0f) {
-        strength = 0.0f;
-    }
+    f32 strength = std::fmin(std::fmax(chuchurina_mono_alpha / 255.0f, 0.0f), 1.0f);
     layer.m_FillTypeChanged = layer.m_FillType != gfx::EventFilter::FILL_MONO;
     layer.m_FillType = gfx::EventFilter::FILL_MONO;
-    if (strength > 1.0f) {
-        strength = 1.0f;
-    }
     layer.m_FillStrength = strength;
     as::Context::current()->wait();
 }
@@ -171,13 +167,13 @@ static void mono_on() {
         alpha = chuchurina_mono_alpha;
     }
     alpha += pouch::g_PouchData->fieldTimeStep * 10.0f;
-    chuchurina_mono_alpha = alpha;
+    chuchurina_mono_alpha = alpha > 255.0f ? 255.0f : alpha;
     as::Context* context = as::Context::current();
-    if (alpha <= 255.0f) {
-        context->wait();
+    if (alpha > 255.0f) {
+        context->done();
         return;
     }
-    context->done();
+    context->wait();
 }
 
 // 0x71007efc00

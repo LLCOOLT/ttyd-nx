@@ -17,6 +17,7 @@
 #include "eft/handle.h"
 #include "global/c_collision_scene.h"
 #include "math/matrix.h"
+#include "math/quat.h"
 #include "math/vector.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "snd/handle_ptr.h"
@@ -24,6 +25,7 @@
 #include "types.h"
 #include "wld/chr/model.h"
 #include "wld/chr/pera_calculator.h"
+#include "wld/chr/pr_base.h"
 #include "wld/chr/script_func.h"
 #include "wld/chr/style_mode.h"
 #include "wld/chr/talk_anim.h"
@@ -272,6 +274,9 @@ const s32 PERA_TYPE_NOTHING = 0;
 // offsets are the character's (Param starts at 0x20). Where it ends is not known: it reaches at
 // least m_HitChrs (Param::addHitChr), so the members up to 0x290 are placed here; the battle
 // effect's own members start at 0x6a8, so it may run that far.
+struct HitObj;
+struct GroundInfo;
+
 class Param {
 public:
     Param();   // 0x710040fb44
@@ -285,7 +290,7 @@ public:
     math::Vec3 m_FirstPos;  // 0x20: where the character was placed
     math::Vec3 m_Position;  // 0x30
     math::Vec3 m_DispOffsetPos;  // 0x40: where the model is drawn, from the position
-    u8 pad_50[0x60 - 0x50];
+    math::Vec3 m_SubOffsetPos;   // 0x50: cleared in party::state::Command::postCollision
     math::Vec3 m_SetPos;      // 0x60: the position as last set from outside
     math::Vec3 m_SetPosPrev;  // 0x70
     u8 pad_80[0x90 - 0x80];
@@ -300,7 +305,7 @@ public:
     math::Vec3 m_Rot;        // 0xe0
     math::Vec3 m_2ndRot;     // 0xf0
     math::Vec3 m_RotCenter;  // 0x100
-    u8 pad_110[0x120 - 0x110];
+    math::Quat m_FootNormalQuat;  // 0x110
     f32 m_AccessRangePlus;  // 0x120
     f32 m_HitHeight;  // 0x124
     f32 m_HitWidth;   // 0x128
@@ -354,6 +359,101 @@ public:
     Handle<Chr> m_HitChr;  // 0x258: the character hit last (chr::GetHitChr, IsHitChrPlayer)
     // The characters hit this frame (addHitChr).
     std::vector<ChrHandle> m_HitChrs;  // 0x278
+
+    // The map object the character stands on (set on Mario by Mobj::updateBefore).
+    Handle<Chr> m_StandMobj;       // 0x290
+    u8 pad_2b0[0x2d8 - 0x2b0];
+    u64 m_HitFootFlag;             // 0x2d8
+    u32 m_HitFootMaterials[2];     // 0x2e0 (chr::GetFootCollisionMaterial)
+    std::string m_ModelName;       // 0x2e8
+    // The height the walks have carried the character up (the script walks that keep their
+    // height add each upward step; what reads it is not traced).
+    f32 m_RiseHeight;  // 0x300
+    // The model leans to the floor's normal under its feet (chr::SetUseFootNormal; turning it off
+    // clears m_2ndRot).
+    bool m_UseFootNormal;          // 0x304
+    u8 pad_305[0x310 - 0x305];
+    math::Vec3 m_FootNormal;       // 0x310
+    bool m_CheckMapWaterSurface;   // 0x320 (setCheckMapWaterSurface)
+    bool m_SurfaceFound;           // 0x321 (chr::IsInWaterSurface)
+    bool m_OnSurface;              // 0x322: also places effects at m_SurfaceHeight
+    u8 pad_323;
+    f32 m_SurfaceHeight;           // 0x324
+    s32 m_SurfaceMaterial;         // 0x328 (SURFACE_*)
+    u8 pad_32c[0x330 - 0x32c];
+    math::Vec3 m_SurfaceMove;      // 0x330
+    bool m_CheckMapAdhere;         // 0x340 (setCheckMapAdhere)
+    u8 pad_341[0x344 - 0x341];
+    s32 m_HitObjMode;              // 0x344: 1 once the partner's setup made its collision objects
+    HitObj* m_HitObj;          // 0x348
+    GroundInfo* m_GroundInfo;  // 0x350
+    u8 pad_358[0x35c - 0x358];
+    bool m_FixAnime;           // 0x35c (chr::FixAnime, IsFixAnime)
+    u8 pad_35d[0x364 - 0x35d];
+    // Sound and effect switches and labels (EnableSE, SetLandingSE, EnableEffect, ...).
+    bool m_SE;                    // 0x364
+    bool m_FootstepSE;            // 0x365
+    bool m_FootstepSESub;         // 0x366: set and cleared with m_FootstepSE
+    u8 pad_367;
+    f32 m_FootstepSEVolume;       // 0x368
+    f32 m_FootstepSELpf;          // 0x36c
+    char m_LandingSELabel[0x40];  // 0x370
+    bool m_LandingSE;             // 0x3b0
+    char m_JumpSELabel[0x40];     // 0x3b1: played as a partner's jump starts (with m_JumpSE)
+    bool m_JumpSE;                // 0x3f1
+    char m_HammerSELabel[0x40];   // 0x3f2
+    bool m_HammerSE;              // 0x432 (player::EnableHammerSE)
+    // The hammer's hit effects (Player::playHammerHitEffect; the second for its other hit).
+    char m_HammerHitEffectLabel[0x40];   // 0x433
+    char m_HammerHitEffectLabel2[0x40];  // 0x473
+    bool m_HammerEffect;          // 0x4b3 (player::EnableHammerEffect)
+    f32 m_HammerEffectScale;      // 0x4b4
+    u8 pad_4b8;
+    char m_HammerEffectLabel[0x40];  // 0x4b9 (party::ChangeEffectSESet)
+    u8 pad_4f9[0x520 - 0x4f9];
+    char m_LandingEffectLabel[0x40];  // 0x520
+    u8 pad_560[0x564 - 0x560];
+    bool m_FootstepEffect;        // 0x564
+    u8 pad_565;
+    bool m_LandingEffect;         // 0x566
+    bool m_JumpEffect;            // 0x567
+    bool m_MainLoopEffect;        // 0x568
+    bool m_InSE;                  // 0x569
+    bool m_OutSE;                 // 0x56a
+    bool m_LoopSE;                // 0x56b
+    u8 pad_56c[0x570 - 0x56c];
+    std::string m_InSELabel;      // 0x570
+    std::string m_OutSELabel;     // 0x588
+    std::string m_LoopSELabel;    // 0x5a0
+    bool m_InEffect;              // 0x5b8
+    bool m_OutEffect;             // 0x5b9
+    bool m_LoopEffect;            // 0x5ba
+    bool m_LoopEffectSub;         // 0x5bb: set and cleared with m_LoopEffect
+    u8 pad_5bc[0x5c0 - 0x5bc];
+    std::string m_InEffectLabel;        // 0x5c0
+    std::string m_OutEffectLabel;       // 0x5d8
+    std::string m_LoopEffectLabel;      // 0x5f0
+    std::string m_LoopStopEffectLabel;  // 0x608
+    s32 m_GroundHitIndex;  // 0x620
+    u8 pad_624[0x628 - 0x624];
+    f32 m_CameraFadeNear;  // 0x628
+    u8 pad_62c[0x630 - 0x62c];
+    s32 m_SystemFlag;  // 0x630 (chr::SetSystemFlag)
+    f32 m_DistanceHideLength;  // 0x634
+    f32 m_LOD1Dist;  // 0x638 (chr::SetLOD1)
+    f32 m_LOD2Dist;  // 0x63c (chr::SetLOD2)
+    s32 m_HouseDoorRefCnt;  // 0x640
+    u8 pad_644[0x648 - 0x644];
+    std::string m_HouseId;          // 0x648
+    std::string m_HelpLabel;        // 0x660
+    bool m_DisableUseDistErase;     // 0x678
+    u8 pad_679[0x680 - 0x679];
+    std::string m_DistEraseParent;  // 0x680
+    bool m_CorrectOverlapPlayer;    // 0x698
+    bool m_CorrectOverlapParty;     // 0x699
+    u8 pad_69a[0x6a0 - 0x69a];
+    s32 m_SlitFrame;  // 0x6a0: cleared when the player's stop state starts
+    u8 pad_6a4[0x6a8 - 0x6a4];
 };
 
 // What the collision object's ground and ceiling tests return (include/wld/chr/hit_obj_walk.h).
@@ -812,6 +912,9 @@ public:
     // Slot 4: sets the box of `part` (size, then offset from the character).
     virtual void resizePart(HitShape::Part* part, f32 sizeX, f32 sizeY, f32 sizeZ, f32 offsetX,
                             f32 offsetY, f32 offsetZ);
+    virtual void slot5();
+    // Slot 6: updates `shape` when the character follows its hit shape (Chr::updatePosition).
+    virtual void updateShape(HitShape* shape, Chr* chr);
 };
 
 // The tail a character can trail (the object at 0xae8; the class is not mapped).
@@ -924,7 +1027,9 @@ struct Access {
 
 // An entry of the table the executable exports as "wld::chr::s_actionballoonData" (0x18 bytes).
 struct ActionBalloonData {
-    u8 pad_0[0x10];
+    u32 flags;    // 0x00
+    u8 pad_4[4];
+    const char* label;  // 0x08
     s32 subType;  // 0x10: the default of Access::balloonSubType
     u8 pad_14[0x18 - 0x14];
 };
@@ -970,7 +1075,7 @@ struct JumpData {
     f32 riseLimit;  // 0x34
     // Copied into the player's HitObj (HitObj::jumpParam); Jump::calcHeight's fall limit.
     f32 hitObjParam;  // 0x38
-    u8 pad_3c[0x40 - 0x3c];
+    s32 groundFrames; // 0x3c
     bool slow;  // 0x40: the jump steps two frames for each one, at half the height
     u8 pad_41[0x48 - 0x41];
 };
@@ -1104,7 +1209,7 @@ public:
     void setFlip(bool flip);
     // Takes the animations of the motion and model style again (0x7100507b4c; after either
     // changed).
-    void reload();
+    void reload(bool = false);
     // Makes `name` the motion, removing every channel's animation (0x7100507d68).
     bool setMotion(const char* name, bool check);
     // Sets the number of animation channels to `num` (0x7100507e78; chr::ResizeCh).
@@ -1316,7 +1421,20 @@ struct Jump {
 };
 
 struct GroundInfo {
-    bool isResolved;
+    bool isResolved;        // 0x00
+    bool moving;            // 0x01
+    u8 pad_02[2];
+    union {
+        u32 partId;         // 0x04
+        s32 part;           // 0x04
+    };
+    u8 pad_08[0x10 - 0x08];
+    nn::util::Vector3fType origin;          // 0x10
+    u8 pad_20[0x30 - 0x20];
+    bool hasTransform;                      // 0x30
+    u8 pad_31[0x40 - 0x31];
+    nn::util::MatrixRowMajor4x3fType invMatrix;  // 0x40
+    u8 pad_80[0xa0 - 0x80];
 };
 
 // The per-player action counts read by GetPlayerDirCount, GetPlayerHammerCount and
@@ -1750,99 +1868,7 @@ public:
     void correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, bool half, bool force);
     void correctOverlapParty(f32 range, f32 push, bool a, bool b, bool c, bool checkMode);
 
-    // The members from 0x200 to 0x290 are Param's (Param::addHitChr fills m_HitChrs).
-    // The map object the character stands on (set on Mario by Mobj::updateBefore).
-    Handle<Chr> m_StandMobj;       // 0x290
-    u8 pad_2b0[0x2d8 - 0x2b0];
-    u64 m_HitFootFlag;             // 0x2d8
-    u32 m_HitFootMaterials[2];     // 0x2e0 (chr::GetFootCollisionMaterial)
-    u8 pad_2e8[0x300 - 0x2e8];
-    // The height the walks have carried the character up (the script walks that keep their
-    // height add each upward step; what reads it is not traced).
-    f32 m_RiseHeight;  // 0x300
-    // The model leans to the floor's normal under its feet (chr::SetUseFootNormal; turning it off
-    // clears m_2ndRot).
-    bool m_UseFootNormal;          // 0x304
-    u8 pad_305[0x320 - 0x305];
-    bool m_CheckMapWaterSurface;   // 0x320 (setCheckMapWaterSurface)
-    bool m_SurfaceFound;           // 0x321 (chr::IsInWaterSurface)
-    bool m_OnSurface;              // 0x322: also places effects at m_SurfaceHeight
-    u8 pad_323;
-    f32 m_SurfaceHeight;           // 0x324
-    s32 m_SurfaceMaterial;         // 0x328 (SURFACE_*)
-    u8 pad_32c[0x340 - 0x32c];
-    bool m_CheckMapAdhere;         // 0x340 (setCheckMapAdhere)
-    u8 pad_341[0x344 - 0x341];
-    s32 m_HitObjMode;              // 0x344: 1 once the partner's setup made its collision objects
-    HitObj* m_HitObj;          // 0x348
-    GroundInfo* m_GroundInfo;  // 0x350
-    u8 pad_358[0x35c - 0x358];
-    bool m_FixAnime;           // 0x35c (chr::FixAnime, IsFixAnime)
-    u8 pad_35d[0x364 - 0x35d];
-    // Sound and effect switches and labels (EnableSE, SetLandingSE, EnableEffect, ...).
-    bool m_SE;                    // 0x364
-    bool m_FootstepSE;            // 0x365
-    bool m_FootstepSESub;         // 0x366: set and cleared with m_FootstepSE
-    u8 pad_367;
-    f32 m_FootstepSEVolume;       // 0x368
-    f32 m_FootstepSELpf;          // 0x36c
-    char m_LandingSELabel[0x40];  // 0x370
-    bool m_LandingSE;             // 0x3b0
-    char m_JumpSELabel[0x40];     // 0x3b1: played as a partner's jump starts (with m_JumpSE)
-    bool m_JumpSE;                // 0x3f1
-    char m_HammerSELabel[0x40];   // 0x3f2
-    bool m_HammerSE;              // 0x432 (player::EnableHammerSE)
-    // The hammer's hit effects (Player::playHammerHitEffect; the second for its other hit).
-    char m_HammerHitEffectLabel[0x40];   // 0x433
-    char m_HammerHitEffectLabel2[0x40];  // 0x473
-    bool m_HammerEffect;          // 0x4b3 (player::EnableHammerEffect)
-    f32 m_HammerEffectScale;      // 0x4b4
-    u8 pad_4b8;
-    char m_HammerEffectLabel[0x40];  // 0x4b9 (party::ChangeEffectSESet)
-    u8 pad_4f9[0x520 - 0x4f9];
-    char m_LandingEffectLabel[0x40];  // 0x520
-    u8 pad_560[0x564 - 0x560];
-    bool m_FootstepEffect;        // 0x564
-    u8 pad_565;
-    bool m_LandingEffect;         // 0x566
-    bool m_JumpEffect;            // 0x567
-    bool m_MainLoopEffect;        // 0x568
-    bool m_InSE;                  // 0x569
-    bool m_OutSE;                 // 0x56a
-    bool m_LoopSE;                // 0x56b
-    u8 pad_56c[0x570 - 0x56c];
-    std::string m_InSELabel;      // 0x570
-    std::string m_OutSELabel;     // 0x588
-    std::string m_LoopSELabel;    // 0x5a0
-    bool m_InEffect;              // 0x5b8
-    bool m_OutEffect;             // 0x5b9
-    bool m_LoopEffect;            // 0x5ba
-    bool m_LoopEffectSub;         // 0x5bb: set and cleared with m_LoopEffect
-    u8 pad_5bc[0x5c0 - 0x5bc];
-    std::string m_InEffectLabel;        // 0x5c0
-    std::string m_OutEffectLabel;       // 0x5d8
-    std::string m_LoopEffectLabel;      // 0x5f0
-    std::string m_LoopStopEffectLabel;  // 0x608
-    s32 m_GroundHitIndex;  // 0x620
-    u8 pad_624[0x628 - 0x624];
-    f32 m_CameraFadeNear;  // 0x628
-    u8 pad_62c[0x630 - 0x62c];
-    s32 m_SystemFlag;  // 0x630 (chr::SetSystemFlag)
-    f32 m_DistanceHideLength;  // 0x634
-    f32 m_LOD1Dist;  // 0x638 (chr::SetLOD1)
-    f32 m_LOD2Dist;  // 0x63c (chr::SetLOD2)
-    s32 m_HouseDoorRefCnt;  // 0x640
-    u8 pad_644[0x648 - 0x644];
-    std::string m_HouseId;          // 0x648
-    std::string m_HelpLabel;        // 0x660
-    bool m_DisableUseDistErase;     // 0x678
-    u8 pad_679[0x680 - 0x679];
-    std::string m_DistEraseParent;  // 0x680
-    bool m_CorrectOverlapPlayer;    // 0x698
-    bool m_CorrectOverlapParty;     // 0x699
-    u8 pad_69a[0x6a0 - 0x69a];
-    s32 m_SlitFrame;  // 0x6a0: cleared when the player's stop state starts
-    u8 pad_6a4[0x6a8 - 0x6a4];
+    // Param members (0x20..0x6a8) live in Param above.
     Owner* m_Owner;  // 0x6a8: what the character belongs to (attach() forwards to it)
     bool m_UpdateEnabled;  // 0x6b0: the NPC runs the base updateBefore and updateChildren
     u8 pad_6b1[0x6b8 - 0x6b1];
@@ -1860,6 +1886,7 @@ public:
     ModelLoads m_ModelLoads;  // 0x740
     Direction m_Direction;  // 0x8a0
     u8 pad_928[0x958 - 0x928];
+    PrBase& getPrBase() { return *reinterpret_cast<PrBase*>(pad_928); }
     // The squash of the model as the character lands (set by updateBefore and the partner's
     // Landing and Stay states from player::g_MoveWork; the names are ours).
     f32 m_BounceTime;     // 0x958
@@ -1871,7 +1898,9 @@ public:
     bool m_Bouncing;      // 0x970
     bool m_BounceLoop;    // 0x971
     bool m_BounceEnabled; // 0x972
-    u8 pad_973[0x984 - 0x973];
+    u8 pad_973[0x978 - 0x973];
+    bool m_WasPeraEnd;    // 0x978
+    u8 pad_979[0x984 - 0x979];
     u32 m_StatusFlags;  // 0x984 (chr::STATUS_*)
     u32 m_StyleFlags;   // 0x988 (STYLE_*)
     u32 m_AttributeFlags;  // 0x98c (chr::ATTR_*)
@@ -1885,14 +1914,16 @@ public:
     u8 pad_9a2[0x9a4 - 0x9a2];
     // The jump in progress: JumpData::params, the frames it has run and its gravity scale.
     f32 m_JumpParams[4];  // 0x9a4
-    s32 m_JumpFrame;      // 0x9b4
+    f32 m_JumpFrame;      // 0x9b4
     const JumpData* m_JumpData;  // 0x9b8: an entry of wld::chr::s_jumpData (player::ChangeJumpParamOnce)
     f32 m_JumpGravity;  // 0x9c0
     u8 pad_9c4[0x9c8 - 0x9c4];
     bool m_DamageEventStarted;  // 0x9c8: a damage reaction was started (the party damage* functions)
-    u8 pad_9c9[0x9d0 - 0x9c9];
+    u8 pad_9c9[0x9cc - 0x9c9];
+    s32 m_DamageEventCount;     // 0x9cc
     as::ContextHandle m_DamageEvent;  // 0x9d0: the damage event script (party::SetDamageEvent)
-    u8 pad_9e8[0xa10 - 0x9e8];
+    Handle<Chr> m_DamageHitChr;       // 0x9e8
+    u8 pad_a08[0xa10 - 0xa08];
     // The bound lives in a buffer of 8-byte words (0xa10) and is reached through a cast: main
     // addresses its members at odd multiples of 4 from the buffer's start and the others from
     // the character.
@@ -1901,7 +1932,11 @@ public:
     bool m_GetPlayerAction;  // 0xab0
     u8 pad_ab1[0xab4 - 0xab1];
     s32 m_PlayerActionCounts[PLAYER_ACTION_COUNT_MAX];  // 0xab4
-    u8 pad_ad8[0xae0 - 0xad8];
+    f32 m_PlayerActionLastDir;                          // 0xad8
+    bool m_PlayerActionHammerHeld;                      // 0xadc
+    bool m_PlayerActionJumpHeld;                        // 0xadd
+    bool m_PlayerActionDirHeld;                         // 0xade
+    u8 pad_adf;
     Target* m_CamTarget;  // 0xae0: what the camera follows (cam::SetRoadTargetChr)
     Tail* m_Tail;          // 0xae8 (party::VivianTailOn)
     HitShape* m_HitShape;  // 0xaf0
@@ -1914,10 +1949,11 @@ public:
     u8 pad_b14[0xb18 - 0xb14];
     ActionScripts m_ActionScripts;  // 0xb18
     as::Variable** m_Works;  // 0xc58: PRIV_WORK_COUNT private variables, then the script's
-    u8 pad_c60[0xc68 - 0xc60];
+    s32 m_WorkCount;         // 0xc60
+    u8 pad_c64[0xc68 - 0xc64];
     snd::Handle m_SoundActor;    // 0xc68: the sound actor its voices play from (chr::PlaySE)
     bool m_HidingSE;             // 0xc78 (chr::EnableHidingSE, DisableHidingSE)
-    u8 pad_c79;
+    bool m_ForceDir;             // 0xc79
     bool m_HitMapDisabled;       // 0xc7a: no collision with the map at all
     bool m_StateReady;           // 0xc7b: state changes run at once (else an NPC keeps the request)
     bool m_Visible;              // 0xc7c (show, hide, isHidden)
@@ -1925,10 +1961,16 @@ public:
     bool m_ForceShowEffect;      // 0xc7e
     bool m_DisableDistanceHide;  // 0xc7f
     bool m_DistanceHidden;       // 0xc80: hidden by its distance from the camera
-    u8 pad_c81[0xc88 - 0xc81];
+    u8 pad_c81;
+    bool m_DistErased;           // 0xc82
+    bool m_FollowHidden;         // 0xc83
+    u8 pad_c84[0xc88 - 0xc84];
     std::unique_ptr<Wind> m_Wind;  // 0xc88
     StyleMode* m_Pera;  // 0xc90 (owned; freed by the destructor)
-    u8 pad_c98[0xcb0 - 0xc98];
+    std::unique_ptr<Footprints> m_Footprints;  // 0xc98
+    u8 pad_ca0[0xcac - 0xca0];
+    bool m_UnkCAC;  // 0xcac: cleared in Npc::entry; tested in Chr::updateHit
+    u8 pad_cad[0xcb0 - 0xcad];
     snd::Handle m_SoundTrigger;  // 0xcb0 (chr::SoundTriggerSetString)
     // The sound action set it takes (snd::GogoS::PrepareField gives Mario his map's).
     snd::Handle m_SoundAction;  // 0xcc0
@@ -1943,7 +1985,8 @@ public:
     math::Mtx43 m_EffectMtx;      // 0xd60: where the footstep effect is placed (entryFootstepEffect)
     u8 pad_da0[0xdb8 - 0xda0];
     std::string m_EffectLctName;  // 0xdb8
-    u8 pad_dd0[0xdd8 - 0xdd0];
+    f32 m_BlendFrame;             // 0xdd0
+    f32 m_BlendDuration;          // 0xdd4
     s32 m_BlendCh;                // 0xdd8 (chr::SetBlendCh)
     u8 pad_ddc;
     bool m_OverrideMaterialSet;   // 0xddd
@@ -1951,13 +1994,20 @@ public:
     Ride* m_Ride;  // 0xde0: what the character rides on, or null
     u8 pad_de8;
     bool m_Ridden;  // 0xde9: a character rides this one (Ride::attach, detach)
-    u8 pad_dea[0xdf0 - 0xdea];
+    union {
+        bool m_FollowUpdated;  // 0xdea
+        bool m_RideMoved;      // 0xdea
+    };
+    bool m_RideFadeOut;  // 0xdeb
+    u8 pad_dec[0xdf0 - 0xdec];
     // The rides of the characters riding this one.
     Ride* m_Riders[32];  // 0xdf0
     std::unique_ptr<TalkAnim> m_TalkAnim;  // 0xef0 (chr::SetupTalk*)
     s32 m_HitMoveReaction;        // 0xef8 (chr::HIT_MOVE_REACTION_*)
     bool m_BomBreath;             // 0xefc
-    u8 pad_efd[0xf08 - 0xefd];
+    u8 pad_efd[0xf00 - 0xefd];
+    f32 m_BomBreathTimer;         // 0xf00
+    u8 pad_f04[0xf08 - 0xf04];
     eft::Handle m_BomBreathEffect;  // 0xf08
 };
 

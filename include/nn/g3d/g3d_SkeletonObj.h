@@ -148,9 +148,14 @@ private:
 
 public:
     u32 GetFlag() const { return m_Flag; }
+    void SetFlag(u32 flag) { m_Flag = flag; }
+    bool IsVisible() const { return (m_Flag & 1) != 0; }
     const nn::util::Float3& GetScale() const { return m_Scale; }
     const nn::util::Float4& GetRotate() const { return m_Rotate; }
     const nn::util::Float3& GetTranslate() const { return m_Translate; }
+    void SetScale(const nn::util::Float3& scale) { m_Scale = scale; }
+    void SetRotate(const nn::util::Float4& rotate) { m_Rotate = rotate; }
+    void SetTranslate(const nn::util::Float3& translate) { m_Translate = translate; }
 };
 
 // A skeleton resource.
@@ -163,6 +168,7 @@ public:
     // The index of the bone called `name`, or -1 (0x7100252280).
     int FindBoneIndex(const char* name) const;
     const ResBone* GetBone(int boneIndex) const { return &m_pBoneArray[boneIndex]; }
+    ResBone* GetBone(int boneIndex) { return &m_pBoneArray[boneIndex]; }
 
 private:
     u8 pad_0[0x8];

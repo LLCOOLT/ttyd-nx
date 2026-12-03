@@ -68,7 +68,8 @@ s32 FontSizeOf(const UIModelData* data, const char* name) {
 }  // namespace
 
 // 0x71002e83b8
-UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line in SceneNode::addUIs.
+__attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
     : gfx::lct::Locator(manager, boneIndex),
       m_Callbacks(),
       m_Unknown208(),
@@ -88,11 +89,9 @@ UI::UI(SceneNode* node, gfx::lct::Manager* manager, s32 boneIndex, u8 priority)
 UI::~UI() {}
 
 // 0x71002e8468
-void UI::createTextPane(s32 fontSize) {
-    gfx::Shape* shape = nullptr;
-    if (m_ShapeIndex >= 0) {
-        shape = m_Owner->m_Shapes[m_ShapeIndex];
-    }
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line in SceneNode::addUIs.
+__attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
+    gfx::Shape* shape = m_ShapeIndex >= 0 ? m_Owner->m_Shapes[m_ShapeIndex] : nullptr;
     gfx::shapes::TextPane* pane = new gfx::shapes::TextPane(shape, m_Owner, this, fontSize);
     shape->m_Drawers.push_back(*pane);
     m_TextPane.set(pane);

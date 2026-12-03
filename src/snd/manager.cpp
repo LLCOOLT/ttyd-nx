@@ -3,6 +3,7 @@
 #include <new>
 #include <string.h>
 
+#include "nn/util/util_MathEst.h"
 #include "snd/actor.h"
 #include "snd/data/data.h"
 #include "snd/effect_signal.h"
@@ -12,6 +13,7 @@
 #include "snd/fnd/crc32.h"
 #include "snd/fnd/crc32_list.h"
 #include "snd/fnd/fast_alloc.h"
+#include "snd/fnd/math.h"
 #include "snd/fx/fx_base.h"
 #include "snd/fx/fx_compressor.h"
 #include "snd/fx/fx_cpu_delay.h"
@@ -73,7 +75,7 @@ template class FastAlloc<Slot, 0>;
 }  // namespace fnd
 
 Manager* Manager::s_Instance;
-Manager* Manager::s_Created;
+static Manager* s_Created;
 
 // The data of the slot that every voice without one plays through, made by Initialize and again
 // by RemoveArchive (0x71024f47b0, 0x71024f4818).
@@ -1235,8 +1237,89 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
 VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const char* flag_name,
                                    const data::VoiceInfo* info, const Handle& actor, const PlayParam& param,
                                    const Handle& listener) {
-    // TODO: 2264 bytes. As PlayVoice, for the voice data the sound signals hand over.
-    return VoiceHandle();
+    if (m_Finalized) {
+        VoiceHandle handle;
+        return handle;
+    }
+    s_Created->m_Mutex.Lock();
+    CheckVoicePools();
+    const data::VoiceBuffer* buf = reinterpret_cast<const data::VoiceBuffer*>(flag_name);
+    const data::VoiceData* voiceData = reinterpret_cast<const data::VoiceData*>(flag_name);
+    u32 id = FindData(buf->m_SoundLabel, buf->m_PlayType);
+    Voice* voice = nullptr;
+    if (id == static_cast<u32>(-1)) {
+        if (buf->m_StreamType != 0) {
+            voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, buf->m_SoundLabel,
+                                       buf->m_PlayType, flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                       const_cast<Handle&>(listener).Get<VoiceBase>());
+        } else {
+            voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+                                       const_cast<Handle&>(actor).Get<Actor>(), param,
+                                       const_cast<Handle&>(listener).Get<VoiceBase>());
+        }
+    } else if ((id & 0x02000000) != 0) {
+        data::SeqVoiceInfo* seqInfo = nullptr;
+        const data::SeqVoiceData* seqData = data::GetSeqVoiceData(id, &seqInfo, false);
+        if (buf->m_StreamType != 0) {
+            voice = m_SeqVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, seqData, seqInfo, buf,
+                                          const_cast<Handle&>(actor).Get<Actor>(), param,
+                                          const_cast<Handle&>(listener).Get<Listener>());
+        } else {
+            voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+                                       const_cast<Handle&>(actor).Get<Actor>(), param,
+                                       const_cast<Handle&>(listener).Get<VoiceBase>());
+        }
+    } else if ((id & 0x08000000) != 0) {
+        data::VibrationInfo* vibInfo = nullptr;
+        const data::VibrationData* vibData = data::GetVibrationData(id, &vibInfo, false);
+        voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
+                                      flag_name, const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+    } else if ((id & 0x01000000) != 0) {
+        if (buf->m_StreamType != 0) {
+            const_cast<PlayParam&>(param).m_Count++;
+            VoiceHandle handle =
+                PlayVoice(owner, name, buf->m_SoundLabel, buf->m_PlayType, flag_name, actor, param, listener);
+            s_Created->m_Mutex.Unlock();
+            return handle;
+        }
+        data::VibrationInfo* vibInfo = nullptr;
+        const data::VibrationData* vibData = data::FindVibrationData(buf->m_SoundLabel, &vibInfo);
+        if (vibData != nullptr) {
+            voice = new (m_VibVoicePool.m_List.Take())
+                VibVoice(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr, flag_name,
+                         const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+        } else {
+            voice = new (m_VoicePool.m_List.Take())
+                Voice(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+                      const_cast<Handle&>(actor).Get<Actor>(), param,
+                      const_cast<Handle&>(listener).Get<VoiceBase>());
+        }
+    } else {
+        voice = m_VoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
+                                   const_cast<Handle&>(actor).Get<Actor>(), param,
+                                   const_cast<Handle&>(listener).Get<VoiceBase>());
+    }
+    if (voice != nullptr) {
+        if (param.m_Prepare) {
+            voice->WaitStart();
+        }
+        if (!voice->UpdateVoice(true)) {
+            m_DefaultLength = voice->CalcDistance();
+            if (!voice->m_Invalid) {
+                voice->Release();
+                s_Created->m_Mutex.Unlock();
+                VoiceHandle handle;
+                return handle;
+            }
+        }
+        VoiceHandle handle;
+        handle.Set(voice);
+        s_Created->m_Mutex.Unlock();
+        return handle;
+    }
+    s_Created->m_Mutex.Unlock();
+    VoiceHandle handle;
+    return handle;
 }
 
 // 0x710003697c
@@ -2192,8 +2275,65 @@ void Manager::ReleaseEffectSignal(EffectSignal* signal) {
 
 // 0x710003b13c
 void Manager::CalcListenerParam(Listener* listener, Voice* voice) {
-    // TODO: 1028 bytes. Measures the voice's position against the listener's (with the offset of
-    // m_ListenerParams and the dummy surround's distances) and sets its distance volume and filter.
+    (void)listener;
+    const data::VoiceBuffer* data = voice->m_Data;
+    s_Created->m_PlayMutex.Lock();
+    fnd::Vec3 listenerPos(m_ListenerParams[m_ListenerIndex].scale, m_ListenerParams[m_ListenerIndex].offsetY,
+                          m_ListenerParams[m_ListenerIndex].offsetZ);
+    s_Created->m_PlayMutex.Unlock();
+
+    fnd::Vec3 voicePos = static_cast<Param*>(voice)->GetPos();
+    voicePos.x -= listenerPos.x;
+    voicePos.y -= listenerPos.y;
+    voicePos.z -= listenerPos.z;
+    listenerPos.x = 0.0f;
+    listenerPos.y = 0.0f;
+    listenerPos.z = 0.0f;
+
+    f32 distVolume = 1.0f;
+    if (data->m_3DVolume != 0) {
+        f32 ratio = g_Proxy->GetOutputMode() == 1 ? data->m_3DDecayRatios[0] : data->m_3DDecayRatios[1];
+        f32 dist = fnd::Distance(listenerPos, voicePos);
+        if (dist >= m_DummySurround.maxVolumeDistance) {
+            distVolume = 1.0f - (1.0f - ratio) * ((dist - m_DummySurround.maxVolumeDistance) / m_DummySurround.unitDistance);
+            if (distVolume < 0.01f) {
+                distVolume = 0.0f;
+            }
+        }
+    }
+
+    f32 pan = 0.0f;
+    if (data->m_3DPan != 0) {
+        f32 angle = fnd::Angle(listenerPos, voicePos);
+        if (angle >= 180.0f) {
+            angle += -360.0f;
+        }
+        f32 val;
+        if (angle >= 0.0f) {
+            val = (90.0f / m_DummySurround.unused) * nn::util::SinEst(angle * 3.1415927f / 180.0f);
+            if (val > 1.0f) {
+                val = 1.0f;
+            }
+        } else if (angle <= -90.0f) {
+            val = (90.0f / m_DummySurround.unused) * -nn::util::SinEst((angle + 180.0f) * 3.1415927f / 180.0f);
+            if (val < -1.0f) {
+                val = -1.0f;
+            }
+        } else {
+            val = (90.0f / m_DummySurround.unused) * -nn::util::SinEst(angle * -3.1415927f / 180.0f);
+            if (val < -1.0f) {
+                val = -1.0f;
+            }
+        }
+        f32 dist = fnd::Distance(listenerPos, voicePos);
+        if (dist > m_DummySurround.interiorSize) {
+            dist = m_DummySurround.interiorSize;
+        }
+        pan = val * (dist / m_DummySurround.interiorSize);
+    }
+
+    static_cast<Param*>(voice)->SetPan(pan, 0.0f);
+    static_cast<Param*>(voice)->SetDistanceVolume(distVolume);
 }
 
 // 0x710003b540

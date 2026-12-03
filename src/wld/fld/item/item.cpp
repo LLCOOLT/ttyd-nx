@@ -6,29 +6,60 @@
 #include <cstring>
 #include <string>
 
+#include "as/context.h"
 #include "as/manager.h"
+#include "collision/hit/shape_obj_manager.h"
 #include "dbg/mobj_key.h"
+#include "eft/effect.h"
+#include "eft/emitter.h"
+#include "eft/manager.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
+#include "script/badgeshop.h"
+#include "script/game.h"
 #include "sys/system.h"
 #include "sys/time/manager.h"
+#include "wld/fld/data.h"
+#include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/item/state.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 #include "wld/manager.h"
 #include "math/math.h"
+#include "math/random.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "fs/gfx_file.h"
+#include "snd/manager.h"
+#include "ui/hud/hud.h"
 #include "wld/res/res.h"
 #include "wld/res/res_script.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/camera.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
 
+namespace ui {
+namespace hud {
+s32 IconGetIndex(const char* name, bool is3d);
+}  // namespace hud
+}  // namespace ui
+
 namespace wld {
+namespace chr {
+void SetupItemAfterReflection(Chr* chr);
+}  // namespace chr
+
 namespace fld {
 namespace item {
+
+extern const s32 s_KindTypes[20];
 
 namespace {
 
@@ -46,28 +77,22 @@ inline const chr::JumpData* FindJumpData(const char* name) {
     const chr::JumpData* data = static_cast<const chr::JumpData*>(
         g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
     if (data != nullptr) {
-        for (;; data++) {
-            if (data->name == nullptr) {
-                return nullptr;
-            }
+        for (; data->name != nullptr; data++) {
             if (std::strcmp(data->name, name) == 0) {
-                break;
+                return data;
             }
         }
     }
-    return data;
+    return nullptr;
 }
 
 // Starts the jump `data` from its first frame.
 inline void StartJump(Item* item, const chr::JumpData* data) {
     item->m_JumpData = data;
+    std::memcpy(item->m_JumpParams, data->params, sizeof(item->m_JumpParams));
     item->m_Culled = false;
     item->m_JumpStarted = false;
     item->m_JumpFrame = 0;
-    item->m_JumpParams[0] = data->params[0];
-    item->m_JumpParams[1] = data->params[1];
-    item->m_JumpParams[2] = data->params[2];
-    item->m_JumpParams[3] = data->params[3];
 }
 
 // The direction (degrees, 0 along -Z, 90 along +X) of the vector (dx, dz) on the XZ plane, by
@@ -91,6 +116,15 @@ inline f32 AngleXZ(f32 dx, f32 dz) {
         return dz < 0.0f ? 90.0f - angle : angle + 90.0f;
     }
     return dz >= 0.0f ? 270.0f - angle : angle + 270.0f;
+}
+
+inline std::string VoidFuncDecl(const char* name) {
+    if (name == nullptr) {
+        return std::string();
+    }
+    char buf[256];
+    std::sprintf(buf, "void %s(void)", name);
+    return std::string(buf);
 }
 
 }  // namespace
@@ -126,12 +160,46 @@ Item::Item(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullp
 
 // 0x71004575c8
 Item::~Item() {
-    // TODO: write the body (the draft in da205d98 did not compile: cannot initialize a member subobject of type 'const char *' with an rvalue of type 'int').
+    if (!m_GetItem && m_EntryKind == 3 &&
+        static_cast<u32>(m_Data->kind - ITEM_KIND_BADGE_JUMP) < 6) {
+        badgeshop::ItemKey key = {badgeshop::ITEM_KEY_STRING, m_Data->id};
+        badgeshop::ThrowInc(key);
+    }
+    ItemStateManager* stateManager = m_StateManager;
+    m_StateManager = nullptr;
+    if (stateManager != nullptr) {
+        delete stateManager;
+    }
 }
 
 // 0x71004577a8
 void Item::updateVisibility() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_Camera3d' in 'gfx::SceneObj'; did you mean 'm_Camera'?).
+    if (!m_UpdateEnabled) {
+        return;
+    }
+    m_DistanceHidden = false;
+    if (m_Dispos != nullptr && m_DistanceHideLength > 0.0f) {
+        const math::Vec3& camPos =
+            *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Scene->m_Camera->m_View->m_Eye);
+        f32 distSq = (camPos - m_Position).LengthSquared();
+        if (std::isnan(distSq)) {
+            distSq = 0.0f;
+        }
+        if (m_DistanceHideLength * m_DistanceHideLength < distSq) {
+            m_DistanceHidden = true;
+        }
+    }
+    if (IsFieldTimeRunning()) {
+        m_EntryStopped = false;
+    }
+    Chr::updateVisibility();
+    if (IsFieldTimeRunning() && m_NoGetCounter > 0 && !m_ItemGetFlagTaken &&
+        sys::GetActiveSystemFlags() == 0) {
+        if (--m_NoGetCounter == 0) {
+            m_StatusFlags &= ~STATUS_NO_TOUCH;
+        }
+    }
+    m_StateManager->update();
 }
 
 // 0x71004578f4
@@ -202,23 +270,367 @@ void Item::changeState(ItemStateId id) {
 
 // 0x7100457b44
 void Item::setup(const SetupParam* param) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 's_KindTypes').
+    m_AttributeFlags |= 0x40;
+    m_ReactionFlags |= 0x123ec3f;
+    std::strcpy(m_Name, param->name);
+    setPos(param->pos.get_x(), param->pos.get_y(), param->pos.get_z());
+    m_Direction.setPeraType(3);
+    m_MoveSpeed = param->moveSpeed;
+    m_JumpGravity = param->speed;
+    m_UnkF50 = param->unk_68;
+    if (m_GroundInfo == nullptr) {
+        m_GroundInfo = static_cast<chr::GroundInfo*>(mem::g_Manager->Alloc(0xa0, 0x10, 0));
+        std::memset(m_GroundInfo, 0, 0xa0);
+    }
+    if (m_HitObj != nullptr) {
+        mem::g_Manager->Free(m_HitObj);
+        m_HitObj = nullptr;
+    }
+    setupHitObj();
+    m_HitObjMode = 3;
+    m_HitCheckFlags |= 0xe01;
+    m_SystemFlag = 0x10;
+    m_CorrectOverlapPlayer = true;
+
+    m_Data = GetData(param->itemId);
+    if (m_Data == nullptr) {
+        m_Data = GetData("IC_COIN");
+    }
+    m_Mobj = param->mobj;
+
+    const data::ModelData* modelData = data::FindModelItem(m_Data->model);
+    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, nullptr, false,
+                       nullptr);
+    std::string modelName(m_Name);
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), modelName.c_str(), 0);
+    gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
+
+    if (m_Data->icon != nullptr) {
+        s32 index = ui::hud::IconGetIndex(m_Data->icon, true);
+        if (index >= 0) {
+            nn::gfx::ResTextureFile* texFile =
+                nn::gfx::ResTextureFile::ResCast(g_Icon3dFile->getData());
+            const nn::gfx::ResTexture* texture = texFile->GetResTexture(index);
+            nn::g3d::TextureRef ref;
+            ref.pTextureView = texture->GetTextureView();
+            ref.descriptorSlot = texture->GetUserDescriptorSlot();
+            nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
+            for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
+                nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
+                if (std::strcmp(material->GetResource()->GetName(), "Mt_Item") == 0) {
+                    material->SetTexture(0, ref);
+                    break;
+                }
+            }
+        }
+    }
+    chr::SetupItemAfterReflection(this);
+
+    const DisposData* dispos = static_cast<const DisposData*>(param->dispos);
+    if (dispos == nullptr) {
+        if (model->m_StencilShadows.empty()) {
+            model->m_CastStencilShadow = false;
+            model->m_CastShadow = true;
+        } else {
+            model->m_CastShadow = false;
+            model->m_CastStencilShadow = true;
+            for (auto& shadow : model->m_StencilShadows) {
+                shadow.m_Length = 2.0f;
+            }
+            for (auto& shadow : model->m_StencilShadows) {
+                shadow.m_InvertsLength = true;
+            }
+        }
+    } else if (!dispos->noShadow) {
+        if (model->m_StencilShadows.empty()) {
+            model->m_CastStencilShadow = false;
+            model->m_CastShadow = true;
+        } else {
+            model->m_CastShadow = false;
+            model->m_CastStencilShadow = true;
+            f32 len = dispos->stencilLength;
+            if (len == 0.0f) {
+                for (auto& shadow : model->m_StencilShadows) {
+                    shadow.m_Length = 2.0f;
+                }
+                for (auto& shadow : model->m_StencilShadows) {
+                    shadow.m_InvertsLength = true;
+                }
+            } else {
+                if (len <= 0.5f) {
+                    len = 0.5f;
+                }
+                if (len > 1000.0f) {
+                    len = 1000.0f;
+                }
+                for (auto& shadow : model->m_StencilShadows) {
+                    shadow.m_Length = len;
+                }
+            }
+            f32 darkness = dispos->stencilDarkness;
+            if (darkness >= 0.0f) {
+                if (darkness <= 0.0f) {
+                    darkness = 0.0f;
+                }
+                if (darkness > 1.0f) {
+                    darkness = 1.0f;
+                }
+                for (auto& shadow : model->m_StencilShadows) {
+                    shadow.m_Darkness = darkness;
+                }
+            }
+        }
+    } else {
+        model->m_CastShadow = false;
+        model->m_CastStencilShadow = false;
+        m_FollowFlags |= 0x14;
+    }
+
+    m_FollowFlags |= 2;
+    if (m_Data->kind == ITEM_KIND_IMMEDIATELY) {
+        m_GetEventType = 0;
+        if (model != nullptr) {
+            model->m_CastStencilShadow = false;
+            model->m_CastShadow = false;
+        }
+        m_HitShape->enabled = false;
+        setCheckToHitMap(false);
+    } else {
+        m_GetEventType = 1;
+    }
+
+    u32 kindIndex = static_cast<u32>(m_Data->kind - 1);
+    m_Type = kindIndex < 20 ? s_KindTypes[kindIndex] : 0;
+    m_TypeHandler = g_Manager->getAction(m_Type);
+    m_Dir = param->dir;
+    m_FirstDir = param->dir;
+    m_EntryKind = param->entryKind;
+    m_VanishState =
+        (kindIndex < 18 && ((0x3f00fU >> (kindIndex & 0x1f)) & 1) != 0) ? 0 : param->vanishState;
+    m_GetItem = false;
+    m_GetEventName.assign(m_Data->getEvent != nullptr ? m_Data->getEvent : "");
+    if (m_Data->getEvent != nullptr) {
+        m_GetEventType = 1;
+    }
+    m_Dispos = param->dispos;
+
+    if (param->outSideControl) {
+        m_StateManager->change(ITEM_STATE_OUT_SIDE_CONTROL);
+        hide();
+    } else if (param->noEntry != 0) {
+        m_EntryWaitFrames = param->noEntry;
+        m_StateManager->change(ITEM_STATE_ENTRY_WAIT);
+    } else if (param->noTypeSetup) {
+        m_StateManager->change(ITEM_STATE_WAIT);
+        m_StatusFlags &= ~STATUS_NO_TOUCH;
+    } else {
+        m_TypeHandler->onEntry(this);
+        if (m_GetEventName.empty() && m_Data->getEvent == nullptr && GetCollectState(m_Data) == 1) {
+            m_GetEventType = 0;
+        } else {
+            m_GetEventType = 1;
+        }
+    }
+
+    if (param->noHitBox) {
+        m_ItemFlags |= 0x2000;
+    }
+
+    m_HitShapeKind = 3;
+    m_HitObject = reinterpret_cast<chr::HitObject*>(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitObject->setupShape(m_HitShape, this);
+    refreshHitShape();
+
+    for (auto* part : m_HitShape->parts) {
+        if (part->shape != nullptr) {
+            part->shape->dirty = true;
+        }
+        part->group = 0x10;
+    }
+    m_HitShape->group = 0x10;
+    for (auto* part : m_HitShape->parts) {
+        if (part->shape != nullptr) {
+            part->shape->dirty = true;
+        }
+        part->collideMask = 0x1021;
+    }
+    m_HitShape->collideMask = 0x1021;
+
+    m_Weight = static_cast<f32>(modelData->m_Weight);
+    m_HitCorrect = modelData->m_HitCorrect;
+    f32 hitWidth = modelData->m_HitWidth;
+    f32 hitHeight = modelData->m_HitHeight;
+    m_HitHeight = hitHeight;
+    m_HitWidth = hitWidth;
+    m_HitDepth = modelData->m_HitDepth;
+    refreshHitShape();
+    m_StatusFlags = (m_StatusFlags & ~0x3fffu) | (m_StatusFlags & 0x1fffu) |
+                    (hitWidth * hitHeight == 0.0f ? 0x2000u : 0u);
+
+    m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
+                                modelData->m_HitOffset.z);
+    m_HitShapeKind = modelData->m_HitObjType;
+    m_HitObject = reinterpret_cast<chr::HitObject*>(
+        (m_HitShapeKind != -1) ? g_Wld->m_ShapeObjManager->m_Ctrls[m_HitShapeKind]
+                               : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
+    m_HitObject->setupShape(m_HitShape, this);
+    refreshHitShape();
+
+    m_RenderWidth = modelData->m_RenderWidth;
+    m_RenderHeight = modelData->m_RenderHeight;
+    m_RenderDepth = modelData->m_RenderDepth;
+    refreshHitShape();
+
+    m_HitShape->name.assign(param->name);
+    m_HitShape->findPart(".")->reaction = 0;
+
+    if (!modelData->m_HasAccess) {
+        m_HitShape->removePart("access");
+    } else {
+        chr::AccessShape accessShape;
+        if (modelData->m_AccessSize[0] != 0 || modelData->m_AccessType != 0) {
+            accessShape.type = modelData->m_AccessType;
+            std::memcpy(accessShape.size, modelData->m_AccessSize, sizeof(accessShape.size));
+            std::memcpy(accessShape.offset, modelData->m_AccessOffset, sizeof(accessShape.offset));
+        } else {
+            f32 size = m_HitDepth <= m_HitWidth ? m_HitWidth : m_HitDepth;
+            f32 r = size > 0.0f ? size + 1.5f : 0.0f;
+            accessShape.type = 0;
+            accessShape.size[0] = r;
+            accessShape.size[1] = m_HitHeight;
+            accessShape.size[2] = r;
+            accessShape.offset[0] = m_HitOffsetPos.get_x();
+            accessShape.offset[1] = m_HitOffsetPos.get_y();
+            accessShape.offset[2] = m_HitOffsetPos.get_z();
+        }
+        setupAccessShape(accessShape, false);
+    }
+
+    if (m_Dispos != nullptr) {
+        m_HitShape->name.assign(static_cast<const DisposData*>(m_Dispos)->name);
+    }
+    m_TypeHandler->setupStatus(this);
+
+    if (m_Dispos != nullptr) {
+        const DisposData* disp = static_cast<const DisposData*>(m_Dispos);
+        if (m_RotOrder == 0) {
+            m_Rot = math::Vec3(disp->rotX, disp->dir, disp->rotZ);
+        }
+        if (disp->firstInvisible) {
+            m_FirstInvisible = true;
+            hide();
+            m_HitShape->enabled = false;
+            setCheckToHitMap(false);
+        }
+    }
+
+    if (!m_SoundActor.isValid()) {
+        m_SoundActor = snd::Manager::s_Instance->GetActorHandle(m_Name, 0, -1);
+    }
+
+    if (m_ModelLoads.m_AnimeNames[0] != "取得" &&
+        m_ModelLoads.hasAnime("静止", m_ModelLoads.m_ModelStyle, true)) {
+        changeAnime("静止", 0.0f, 0, false, false);
+        f32 endFrame = 0.0f;
+        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+            if (anim->m_FrameCtrl != nullptr) {
+                endFrame = anim->m_FrameCtrl->m_EndFrame;
+            }
+        }
+        std::uniform_int_distribution<s32> dist(0, static_cast<s32>(endFrame));
+        m_ModelLoads.m_Model->setAnimeFrame(static_cast<f32>(dist(math::g_RandomEngine)), 0);
+    }
+
+    if (m_Data->initFunc != nullptr) {
+        gmap::GmapHandle gmap(fld::g_Manager->m_GmapManager->getGmap());
+        as::ScriptHandle itemDefault = as::g_Manager->findScript("item_default");
+        char ctxName[256];
+        std::sprintf(ctxName, "%s_%s", m_Name, "init");
+        std::string decl = VoidFuncDecl(m_Data->initFunc);
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(
+            as::string(ctxName).c_str(), itemDefault, decl.c_str(), 0, 0x10, 2);
+        if (as::Context* pCtx = ctx.get()) {
+            pCtx->m_Item = ItemHandle(this);
+            pCtx->m_Gmap = gmap;
+            if (pCtx->m_State == as::Context::STATE_RUNNING) {
+                as::g_Manager->executeContext(pCtx, false, nullptr, false);
+            }
+            as::g_Manager->executeInherited();
+        }
+    }
+
+    if (m_Dispos != nullptr) {
+        m_DistanceHideLength = static_cast<const DisposData*>(m_Dispos)->distanceHideLength;
+    }
+
+    if (m_Data->btlEffect != nullptr) {
+        if (m_StayEffect.isValid()) {
+            eft::g_Manager->killEffect(m_StayEffect.m_Effect);
+        }
+        static const math::Vec3 s_Zero = math::Vec3Static::Zero();
+        m_StayEffect = entryEffect(m_Data->btlEffect, s_Zero);
+    }
+
+    if (m_Dispos != nullptr) {
+        const DisposData* disp = static_cast<const DisposData*>(m_Dispos);
+        if (disp->distEraseParent != nullptr) {
+            m_DistEraseParent = disp->distEraseParent;
+        }
+    }
+
+    if (m_Data->boundSE != nullptr) {
+        m_BoundSE.assign(m_Data->boundSE);
+    }
+
+    updateAttached();
+    m_StateReady = true;
+    m_UpdateEnabled = true;
 }
 
 // 0x7100458d84
 void Item::runGetEvent(const char* name, bool async) {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'm_Script' in 'wld::fld::gmap::Gmap').
+    if (m_GetEvent.get() != nullptr) {
+        return;
+    }
+    gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
+    getId();
+    if (async && !(m_ItemFlags & ITEM_FLAG_CHECK_GET)) {
+        m_ItemGetFlagTaken = true;
+        sys::SetSystemFlag(sys::SYSTEM_FLAG_ITEMGET, true);
+    }
+    char ctxName[256];
+    std::sprintf(ctxName, "%s_%s", m_Name, "get");
+    as::ScriptHandle script = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
+    std::string decl = VoidFuncDecl(name);
+    m_GetEvent = as::g_Manager->createNamedContext(as::string(ctxName).c_str(), script, decl.c_str(), 0,
+                                                   0x40, 2);
+    if (m_GetEvent.get() != nullptr) {
+        m_GetEvent.get()->m_Item = ItemHandle(this);
+        as::g_Manager->executeContext(m_GetEvent);
+    }
+    changeState(ITEM_STATE_GET_ACTION);
 }
 
 // 0x71004591d0
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Item::runGetFuncForMobj() {
-    // TODO: runs the get function of the map object m_Mobj ("%s_%s", "void %s(void)") in the
-    // map's script with the map object as its owner, as runGetEvent does for the item.
+    if (m_GetFuncForMobjEvent.get() != nullptr) {
+        return;
+    }
     mobj::Mobj* mobj = static_cast<mobj::Mobj*>(m_Mobj);
     if (mobj == nullptr) {
         return;
+    }
+    char ctxName[256];
+    std::sprintf(ctxName, "%s_%s", m_Name, "get_mobj");
+    std::string decl = VoidFuncDecl("item_get_func_mobj");
+    m_GetFuncForMobjEvent = as::g_Manager->createNamedContext(
+        as::string(ctxName).c_str(), mobj->m_Script, decl.c_str(), 0, 0x40, 2);
+    if (m_GetFuncForMobjEvent.get() != nullptr) {
+        m_GetFuncForMobjEvent.get()->m_Item = ItemHandle(this);
+        m_GetFuncForMobjEvent.get()->m_Mobj = mobj::MobjHandle(static_cast<mobj::Mobj*>(m_Mobj));
+        as::g_Manager->executeContext(m_GetFuncForMobjEvent);
     }
 }
 
@@ -258,8 +670,17 @@ bool Item::getItem(bool useEffect, bool useSe) {
     }
     // The get function runs in the map's script as "get_async".
     if (!m_GetFunc.empty()) {
-        // TODO: creates the context "%s_%s" of "get_async" for m_GetFunc with the item as its
-        // owner (0x71004597e4-0x7100459aa4).
+        gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
+        char ctxName[256];
+        std::sprintf(ctxName, "%s_%s", m_Name, "get_async");
+        as::ScriptHandle script = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
+        std::string decl = VoidFuncDecl(m_GetFunc.c_str());
+        as::ContextHandle ctx = as::g_Manager->createNamedContext(
+            as::string(ctxName).c_str(), script, decl.c_str(), 0, 0x40, 2);
+        if (ctx.get() != nullptr) {
+            ctx.get()->m_Item = ItemHandle(this);
+            as::g_Manager->executeContext(ctx);
+        }
     }
     return m_GetItem;
 }
@@ -268,21 +689,56 @@ bool Item::getItem(bool useEffect, bool useSe) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'handle'; did you mean 'Handle'?).
+    if (useEffect) {
+        player::Player* mario = player::GetMario();
+        const char* effect = m_GettableEffect.empty() ? m_Data->getEffect : m_GettableEffect.c_str();
+        f32 y = m_HitHeight * 0.5f;
+        y += (mario != nullptr && mario->m_Pera->m_Type == chr::PERA_BACKGROUND) ? -1.5f : 0.0f;
+        eft::Handle handle = entryEffect(effect, math::Vec3(0.0f, y, 0.0f));
+        math::Vec3 rot = m_Rot;
+        for (s32 i = 0; i < handle.m_Effect->m_EmitterCount; i++) {
+            eft::Emitter* emitter = handle.m_Effect->getEmitter(i);
+            if (emitter != nullptr) {
+                eft::SetOrderX(reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate), rot.get_x());
+                eft::SetOrderY(reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate), rot.get_y());
+                eft::SetOrderZ(reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate), rot.get_z());
+            }
+        }
+    }
+    if (useSe) {
+        playSE(m_Data->getSE, 1.0f, 0.0f);
+    }
 }
 
 // 0x7100459c70
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Item::getItemManual() {
-    // TODO: write the body (the draft in da205d98 returned a bool; the header declares void).
+    bool canGet;
+    if (!(m_ItemFlags & ITEM_FLAG_CHECK_GET)) {
+        canGet = true;
+    } else {
+        canGet = m_TypeHandler->canGet(m_Data, this);
+    }
+    m_GetItem = canGet;
+    if (!m_GetFlag.empty()) {
+        pouch::g_Switch->setGswf(m_GetFlag.c_str(), true);
+    }
+    if (m_GetItem) {
+        m_StatusFlags |= STATUS_NO_TOUCH | chr::STATUS_NO_HIT_MAP;
+        if (m_Dispos != nullptr) {
+            dbg::mobj::g_CollectedManager->collect(static_cast<const dbg::mobj::CollectKey*>(m_Dispos));
+        }
+        m_HouseOut = true;
+    }
+    m_ItemFlags |= ITEM_FLAG_GOT;
 }
 
 // 0x7100459d48
 void Item::setEntryJump() {
     const char* name = std::strcmp(pouch::g_PouchData->courseName.c_str(), "moo") == 0 ? "coin_entry_moon" : "coin_entry";
     StartJump(this, FindJumpData(name));
-    m_JumpGravity = Item::m_JumpGravity;
+    chr::Chr::m_JumpGravity = m_JumpGravity;
     m_StatusFlags = (m_StatusFlags & ~7u) | 6;
 }
 
@@ -290,12 +746,37 @@ void Item::setEntryJump() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Item::moveForward() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'UpdateJump' in namespace 'wld::chr').
+    if (!isActive()) {
+        return;
+    }
+    if (m_StatusFlags & chr::STATUS_FALL) {
+        m_Position.set_y(reinterpret_cast<chr::Jump*>(&m_Culled)->calcHeight(m_Position.get_y(), this,
+                                                                               false, false));
+    }
+    f32 step = m_Owner->m_Clock->m_Frames * 0.5f * m_MoveSpeed;
+    m_Position.set_x(m_Position.get_x() + math::SinDeg(m_Dir) * step);
+    m_Position.set_z(m_Position.get_z() + math::CosDeg(m_Dir) * step);
+    f32 remain = m_EntryVector.get_z();
+    if (remain != 0.0f) {
+        f32 next = remain * 0.75f;
+        if (next < 0.5f) {
+            next = 0.0f;
+        }
+        m_EntryVector.set_z(next);
+        m_Position.set_x(m_Position.get_x() + (remain - next) * m_EntryVector.get_x());
+        m_Position.set_z(m_Position.get_z() + (remain - next) * m_EntryVector.get_y());
+    }
 }
 
 // 0x710045a05c
 void Item::moveEscapeBound() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'UpdateJump' in namespace 'wld::chr').
+    if (m_StatusFlags & chr::STATUS_FALL) {
+        m_Position.set_y(reinterpret_cast<chr::Jump*>(&m_Culled)->calcHeight(m_Position.get_y(), this,
+                                                                               false, false));
+    }
+    f32 step = m_Owner->m_Clock->m_Frames * 0.5f * m_MoveSpeed;
+    m_Position.set_x(m_Position.get_x() + math::SinDeg(m_Dir) * step);
+    m_Position.set_z(m_Position.get_z() + math::CosDeg(m_Dir) * step);
 }
 
 // 0x710045a234
@@ -317,7 +798,8 @@ void Item::setEscapeJump() {
 }
 
 // 0x710045a4f0
-void Item::setDirAwayFromPlayer() {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from EscapeBound::postCollision.
+__attribute__((noinline)) void Item::setDirAwayFromPlayer() {
     player::Player* mario = player::GetMario();
     m_Dir = AngleXZ(m_Position.get_x() - mario->m_Position.get_x(),
                     m_Position.get_z() - mario->m_Position.get_z());

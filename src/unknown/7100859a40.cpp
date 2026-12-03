@@ -19,7 +19,8 @@ namespace mri {
 // The height of a jump `time` ms long; true once it has landed. Past halfway it counts as coming
 // down (m_RouteEnd).
 static inline bool UpdateJump(Puni* puni, s32 time) {
-    s32 msec = FieldMsecSince(puni->m_StartTime);
+    nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - puni->m_StartTime)};
+    s32 msec = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
     if (msec > time / 2) {
         if (puni->m_RouteEnd == 0) {
             puni->m_JumpFrame = 0;
@@ -55,21 +56,26 @@ void puniModeAwayjump(Puni* puni) {
     } else if (puni->m_SubMode != 1) {
         return;
     }
-    s32 msec = FieldMsecSince(puni->m_StartTime);
+    nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - puni->m_StartTime)};
+    s32 msec = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
     if (msec > 100) {
         if (puni->m_RouteEnd == 0) {
             puni->m_JumpFrame = 0;
             puni->m_RouteEnd = 1;
             puni->m_Anim = POSE_RUN2_NUM;
         }
-        if (msec > static_cast<s32>(PUNI_AWAY_JUMP_TIME) - 1) {
-            puni->m_Mode = PUNI_MODE_AWAY;
-            puni->m_Anim = POSE_RUN2_NUM;
-            puni->m_SubMode = 0;
-            puni->m_Pos.set_y(puni->m_JumpBaseY);
-            puni->m_Flags &= ~PUNI_FLAG_PoseCount;
+        if (msec <= static_cast<s32>(PUNI_AWAY_JUMP_TIME) - 1) {
+            f32 t = msec / PUNI_AWAY_JUMP_TIME;
+            f32 dy = t * (t * puni->m_JumpA + puni->m_JumpB);
+            puni->m_Pos.set_y(puni->m_JumpBaseY + dy);
             return;
         }
+        puni->m_Mode = PUNI_MODE_AWAY;
+        puni->m_Anim = POSE_RUN2_NUM;
+        puni->m_Pos.set_y(puni->m_JumpBaseY);
+        puni->m_Flags &= ~PUNI_FLAG_PoseCount;
+        puni->m_SubMode = 0;
+        return;
     }
     f32 t = msec / PUNI_AWAY_JUMP_TIME;
     f32 dy = t * (t * puni->m_JumpA + puni->m_JumpB);
@@ -183,9 +189,9 @@ void puniModeHop(Puni* puni) {
         f32 radian = nn::util::DegreeToRadian(angle(math::g_RandomEngine));
         f32 s = std::sin(radian);
         f32 c = std::cos(radian);
-        puni->m_Flags |= PUNI_FLAG_PoseCount;
         puni->m_Velocity = math::Vec3(c * 0.0f - s * (0.6f * 0.1f), 0.0f,
                                       s * 0.0f + c * (0.6f * 0.1f));
+        puni->m_Flags |= PUNI_FLAG_PoseCount;
     } else if (puni->m_SubMode != 1) {
         return;
     }
@@ -193,9 +199,9 @@ void puniModeHop(Puni* puni) {
         puni->m_SearchDistance = PUNI_NONE_PARAM - 1.0f;
         puni->m_Mode = PUNI_MODE_PARENT;
         puni->m_Anim = POSE_RUN_NUM;
-        puni->m_SubMode = 0;
         puni->m_Pos.set_y(puni->m_JumpBaseY);
         puni->m_Flags &= ~PUNI_FLAG_PoseCount;
+        puni->m_SubMode = 0;
     }
 }
 
@@ -203,8 +209,8 @@ void puniModeHop(Puni* puni) {
 void puniModeJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         StartJump(puni, 1.0f, POSE_RUN_NUM);
-        puni->m_Flags |= PUNI_FLAG_PoseCount;
         puni->m_Velocity = math::Vec3::Zero();
+        puni->m_Flags |= PUNI_FLAG_PoseCount;
     } else if (puni->m_SubMode != 1) {
         return;
     }
@@ -212,9 +218,9 @@ void puniModeJump(Puni* puni) {
         puni->m_SearchDistance = PUNI_NONE_PARAM - 1.0f;
         puni->m_Mode = PUNI_MODE_PARENT;
         puni->m_Anim = POSE_RUN_NUM;
-        puni->m_SubMode = 0;
         puni->m_Pos.set_y(puni->m_JumpBaseY);
         puni->m_Flags &= ~PUNI_FLAG_PoseCount;
+        puni->m_SubMode = 0;
     }
 }
 
@@ -222,8 +228,8 @@ void puniModeJump(Puni* puni) {
 void puniModeHighJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
         StartJump(puni, 1.5f, POSE_RUN_NUM);
-        puni->m_Flags |= PUNI_FLAG_PoseCount;
         puni->m_Velocity = math::Vec3::Zero();
+        puni->m_Flags |= PUNI_FLAG_PoseCount;
     } else if (puni->m_SubMode != 1) {
         return;
     }
@@ -231,9 +237,9 @@ void puniModeHighJump(Puni* puni) {
         puni->m_SearchDistance = PUNI_NONE_PARAM - 1.0f;
         puni->m_Mode = PUNI_MODE_PARENT;
         puni->m_Anim = POSE_RUN_NUM;
-        puni->m_SubMode = 0;
         puni->m_Pos.set_y(puni->m_JumpBaseY);
         puni->m_Flags &= ~PUNI_FLAG_PoseCount;
+        puni->m_SubMode = 0;
     }
 }
 

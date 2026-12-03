@@ -97,8 +97,9 @@ static void PrepareBackground(const as::string& webm) {
 // 0x710086a2b0
 static void Start(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    mov::Manager* manager = mov::g_Manager;
     const char* name = path.c_str();
-    for (std::unique_ptr<mov::Movie>& movie : mov::g_Manager->m_Movies) {
+    for (std::unique_ptr<mov::Movie>& movie : manager->m_Movies) {
         if (movie->m_Path.compare(name) == 0) {
             movie->m_Held = false;
         }
@@ -129,8 +130,9 @@ static void StartAndPause(const as::string& webm) {
 // 0x710086a9e0
 static void Restart(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    mov::Manager* manager = mov::g_Manager;
     const char* name = path.c_str();
-    for (std::unique_ptr<mov::Movie>& movie : mov::g_Manager->m_Movies) {
+    for (std::unique_ptr<mov::Movie>& movie : manager->m_Movies) {
         if (movie->m_Path.compare(name) == 0) {
             movie->m_Paused = false;
         }

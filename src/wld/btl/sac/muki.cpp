@@ -1,10 +1,25 @@
 // The Muki (Power Lift) special move (unit ui/hud_3): the GameCube release's sac_muki.c.
 
-#include "wld/btl/ui/ui_muki.h"
-#include "wld/btl/unit/btlunit.h"
+#include <stdlib.h>
+#include <string.h>
+#include <random>
+
+#include "as/variable.h"
+#include "math/random.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/snd.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
+#include "wld/btl/effect.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/ui/btl_pad.h"
+#include "wld/btl/ui/ui.h"
+#include "wld/btl/ui/ui_muki.h"
+#include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/model.h"
+#include "wld/btl/unit/parts.h"
 
 namespace wld {
 namespace btl {
@@ -19,21 +34,731 @@ UIMuki* Manager::getUI<UIMuki>() {
 
 namespace sac {
 
+namespace {
+
+inline s32 MukiRandi(s32 max) {
+    if (max == 0) {
+        return 0;
+    }
+    return std::uniform_int_distribution<s32>(0, abs(max) - 1)(math::g_RandomEngine);
+}
+
+inline void StepMukiDisp(f32& disp, f32 target) {
+    f32 diff = target - disp;
+    if (diff != 0.0f) {
+        bool snap = false;
+        if (diff > 0.0f) {
+            f32 step = diff * 0.1f;
+            if (step < 0.1f) {
+                step = 0.1f;
+            }
+            disp += step * pouch::g_PouchData->fieldTimeStep;
+            if (target - disp < 0.0f) {
+                snap = true;
+            }
+        } else {
+            f32 step = diff * 0.1f;
+            if (step > -0.1f) {
+                step = 0.1f;
+            } else {
+                step = -diff * 0.1f;
+            }
+            disp -= step * pouch::g_PouchData->fieldTimeStep;
+            if (target - disp > 0.0f) {
+                snap = true;
+            }
+        }
+        if (snap) {
+            disp = target;
+        }
+    }
+}
+
+// MainMuki static sub-stages
+
+void MukiBase() {
+    ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    unit::UNITPARTS* body = mario->findBodyParts();
+    if (ac->m_MukiPowBlink > 0.0f) {
+        ac->m_MukiPowBlink -= pouch::g_PouchData->fieldTimeStep;
+    }
+    if (ac->m_MukiDefBlink > 0.0f) {
+        ac->m_MukiDefBlink -= pouch::g_PouchData->fieldTimeStep;
+    }
+
+    switch (ac->m_MukiStep) {
+    case 1:
+        ac->m_MukiStep = 2;
+        ac->m_MukiPow = 0.0f;
+        ac->m_MukiPowDisp = 0.0f;
+        ac->m_MukiDef = 0.0f;
+        ac->m_MukiDefDisp = 0.0f;
+        ac->m_MukiBaseX = -400.0f;
+        ac->m_MukiBaseY = 90.0f;
+        ac->m_MukiTimeLeft = GetParam("SAC_MUKI_PLAY_TIME") - pouch::g_PouchData->fieldTimeStep;
+        ac->m_MukiNoPoisonCount = 0;
+        for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
+            ac->m_MukiHits[i].m_State = 1;
+        }
+        ac->m_MukiPowerLeft = static_cast<s32>(GetParam("SAC_MUKI_POWER_APPEAR_MAX"));
+        ac->m_MukiDefenseLeft = static_cast<s32>(GetParam("SAC_MUKI_DEFFENCE_APPEAR_MAX"));
+        ac->m_MukiPoisonLeft = static_cast<s32>(GetParam("SAC_MUKI_DOKU_KINOKO_APPEAR_MAX"));
+        g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->start();
+        // fall through
+    case 2:
+        if (ac->m_MukiHits[0].m_State == 4 && ac->m_MukiHits[1].m_State == 4 && ac->m_MukiHits[2].m_State == 4 &&
+            ac->m_MukiHits[3].m_State == 4 && ac->m_MukiHits[4].m_State == 4 && ac->m_MukiHits[5].m_State == 4 &&
+            ac->m_MukiHits[6].m_State == 4 && ac->m_MukiHits[7].m_State == 4 && ac->m_MukiHits[8].m_State == 4) {
+            ac->m_MukiStep = 3;
+            ac->m_MukiTimer = 0.0f;
+        }
+        break;
+    case 3:
+        ac->m_MukiTimer += pouch::g_PouchData->fieldTimeStep;
+        ac->m_MukiBaseX = IntplValue(-400.0f, -120.0f, 4, static_cast<s32>(ac->m_MukiTimer), 30, false);
+        if (static_cast<s32>(ac->m_MukiTimer) >= 30) {
+            ac->m_MukiStep = 4;
+            ac->m_MukiTimer = 0.0f;
+            ac->m_MukiCursorStep = 1;
+            s32 oneRate = static_cast<s32>(GetParam("SAC_MUKI_ONE_APPEAR_RATE"));
+            f32 twoRate = GetParam("SAC_MUKI_TWO_APPEAR_RATE");
+            s32 r = std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine);
+            s32 count = 2;
+            if (r >= oneRate + static_cast<s32>(twoRate)) {
+                count = 3;
+            }
+            if (r < oneRate) {
+                count = 1;
+            }
+            s32 n = 0;
+            while (true) {
+                s32 idx = std::uniform_int_distribution<s32>(0, 8)(math::g_RandomEngine);
+                if (ac->m_MukiHits[idx].m_State != 5) {
+                    n++;
+                    ac->m_MukiHits[idx].m_State = 5;
+                    if (n == count) {
+                        break;
+                    }
+                }
+            }
+            for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
+                if (ac->m_MukiHits[i].m_State != 5) {
+                    ac->m_MukiHits[i].m_State = 6;
+                }
+            }
+        }
+        break;
+    case 4: {
+        if (ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK) {
+            f32 prev = ac->m_MukiPoisonTimer;
+            ac->m_MukiPoisonTimer += pouch::g_PouchData->fieldTimeStep;
+            if (static_cast<s32>(prev) < 30 && static_cast<s32>(ac->m_MukiPoisonTimer) >= 30) {
+                unit::ChangePose(body, "M_X_1", 0.0f, 3, true);
+            }
+        }
+        s32 readyCount = 0;
+        for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
+            if (ac->m_MukiHits[i].m_State == 4) {
+                readyCount++;
+            }
+        }
+        if (readyCount != 0) {
+            s32 pick = std::uniform_int_distribution<s32>(0, readyCount - 1)(math::g_RandomEngine);
+            s32 cur = 0;
+            for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
+                if (ac->m_MukiHits[i].m_State == 4) {
+                    if (pick <= cur) {
+                        ac->m_MukiHits[i].m_State = 7;
+                        break;
+                    }
+                    cur++;
+                }
+            }
+        }
+        ac->m_MukiTimeLeft -= pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(ac->m_MukiTimeLeft) <= 0 ||
+            ac->m_MukiPowerLeft + ac->m_MukiDefenseLeft * 2 + ac->m_MukiPoisonLeft <= 0) {
+            ac->m_MukiStep = 5;
+            ac->m_MukiTimer = 0.0f;
+            ac->m_MukiCursorStep = 7;
+            unit::ChangePose(body, "M_S_1", 0.0f, 3, true);
+            for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
+                ac->m_MukiHits[i].m_State = 8;
+            }
+            for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
+                ac->m_MukiPanels[i].m_State = 9;
+            }
+            g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->end();
+            s32 total = static_cast<s32>(ac->m_MukiPow + ac->m_MukiDef);
+            if (total > 0) {
+                s32 nice = 6;
+                if (static_cast<u32>(total - 1) < 4) {
+                    nice = total + 1;
+                }
+                unit::RunEvent("nice_event_pow", "sac_nice_event_pow", 0).getLW_Var(0).setInt(nice);
+            }
+        }
+        break;
+    }
+    case 5:
+        if (ac->m_MukiHits[0].m_State == 10 && ac->m_MukiHits[1].m_State == 10 && ac->m_MukiHits[2].m_State == 10 &&
+            ac->m_MukiHits[3].m_State == 10 && ac->m_MukiHits[4].m_State == 10 && ac->m_MukiHits[5].m_State == 10 &&
+            ac->m_MukiHits[6].m_State == 10 && ac->m_MukiHits[7].m_State == 10 && ac->m_MukiHits[8].m_State == 10) {
+            ui::UIMuki* ui = g_BattleWork->m_UIManager->getUI<ui::UIMuki>();
+            ui->m_Base->changeAnime("AC_SpSkill4_Layout_Gauge_Out", 1, 0, 0.0f);
+            ui->m_State = ui::MUKI_STATE_CLOSING;
+            ac->m_MukiStep = 6;
+            ac->m_MukiTimer = 0.0f;
+        }
+        break;
+    case 6:
+        ac->m_MukiTimer += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(ac->m_MukiTimer) >= 30) {
+            ac->m_MukiStep = 7;
+            ac->m_MukiTimer = 0.0f;
+        }
+        break;
+    }
+
+    StepMukiDisp(ac->m_MukiPowDisp, ac->m_MukiPow);
+    StepMukiDisp(ac->m_MukiDefDisp, ac->m_MukiDef);
+}
+
+void MukiCursor() {
+    ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    unit::UNITPARTS* body = mario->findBodyParts();
+
+    switch (ac->m_MukiCursorStep) {
+    case 1:
+        if (ac->m_MukiHits[4].m_State < 5) {
+            break;
+        }
+        ac->m_MukiCursorStep = 2;
+        ac->m_MukiCursorTimer = 0.0f;
+        ac->m_MukiCursorHit = 4;
+        ac->m_MukiCursorPressed = false;
+        ac->m_MukiCursorPos = ac->m_MukiHits[4].m_Pos;
+        ac->m_MukiCursorScale = math::Vec3(0.5f, 0.5f, 1.0f);
+        ac->m_MukiCursorPos.set_z(ac->m_MukiCursorPos.get_z() + 5.0f);
+        // fall through
+    case 2:
+        ac->m_MukiCursorColor = 0xffffffff;
+        if (GetParam("SAC_MUKI_DOKU_KINOKO_TIME") <= static_cast<f32>(static_cast<s32>(ac->m_MukiPoisonTimer))) {
+            unit::ChangePose(body, "M_I_Y", 0.0f, 3, true);
+            ac->m_MukiPoisonTimer = 0.0f;
+            ac->m_MukiFlags &= ~SAC_MUKI_FLAG_WEAK;
+        }
+        if ((g_BtlPads[0].m_Trigger[0] & BTLPAD_A) || ac->m_MukiCursorPressed) {
+            ac->m_MukiCursorPressed = false;
+            ac->m_MukiCursorStep = 5;
+            SacMukiPanel* panel = ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel;
+            if (panel != nullptr) {
+                panel->m_State = 5;
+                effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou_2D", panel->m_Pos,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                s32 kind = panel->m_Kind;
+                if (kind == 0) {
+                    f32 oldVal = ac->m_MukiPow;
+                    ac->m_MukiPowerLeft--;
+                    f32 newVal = GetParam("SAC_MUKI_POWER_UP_VALUE") + ac->m_MukiPow;
+                    if (newVal > 9.0f) {
+                        newVal = 9.0f;
+                    }
+                    ac->m_MukiPow = newVal;
+                    if (oldVal != newVal) {
+                        switch (static_cast<s32>(newVal * 4.0f) % 4) {
+                        case 0:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Red_Lv4", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        case 1:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Red_Lv1", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        case 2:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Red_Lv2", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        case 3:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Red_Lv3", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        }
+                    }
+                    if (static_cast<s32>(ac->m_MukiPow) <= static_cast<s32>(oldVal)) {
+                        break;
+                    }
+                    ac->m_MukiPowBlink = 60.0f;
+                } else if (kind == 1) {
+                    f32 oldVal = ac->m_MukiDef;
+                    ac->m_MukiDefenseLeft--;
+                    f32 newVal = GetParam("SAC_MUKI_DEFENSE_UP_VALUE") + ac->m_MukiDef;
+                    if (newVal > 9.0f) {
+                        newVal = 9.0f;
+                    }
+                    ac->m_MukiDef = newVal;
+                    if (oldVal != newVal) {
+                        switch (static_cast<s32>(newVal * 4.0f) % 4) {
+                        case 0:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Blue_Lv4", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        case 1:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Blue_Lv1", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        case 2:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Blue_Lv2", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        case 3:
+                            snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Meter_Blue_Lv3", snd::Fade(0.0f), 0.0f, 1.0f);
+                            break;
+                        }
+                    }
+                    if (static_cast<s32>(ac->m_MukiDef) <= static_cast<s32>(oldVal)) {
+                        break;
+                    }
+                    ac->m_MukiDefBlink = 60.0f;
+                } else if (kind == 2) {
+                    unit::ChangePose(body, "M_D_1", 0.0f, 3, true);
+                    ac->m_MukiPoisonTimer = 0.0f;
+                    ac->m_MukiFlags |= SAC_MUKI_FLAG_WEAK;
+                    effect::Entry(1.0f, g_BattleWork->m_EffectManager, "poison_genki", "Eff_CMN_BTL_Genki_Poison_2D",
+                                  panel->m_Pos, math::Vec3(0.0f, 0.0f, 0.0f));
+                    snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Poison", snd::Fade(0.0f), 0.0f, 1.0f);
+                    ac->m_AttackAC = 0x20;
+                    ac->m_ResultAC = 4;
+                    break;
+                } else {
+                    break;
+                }
+                snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Hit", snd::Fade(0.0f), 0.0f, 1.0f);
+                ac->m_AttackAC = 0x20;
+                ac->m_ResultAC = 3;
+            } else {
+                snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Miss", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            break;
+        }
+        if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_STICK_RIGHT | BTLPAD_PAD_RIGHT)) {
+            if (ac->m_MukiCursorHit % 3 != 2) {
+                ac->m_MukiCursorHit++;
+                ac->m_MukiCursorStep = 3;
+            }
+        } else if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_STICK_LEFT | BTLPAD_PAD_LEFT)) {
+            if (ac->m_MukiCursorHit % 3 != 0) {
+                ac->m_MukiCursorHit--;
+                ac->m_MukiCursorStep = 3;
+            }
+        } else if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_STICK_UP | BTLPAD_PAD_UP)) {
+            if (ac->m_MukiCursorHit / 3 != 0) {
+                ac->m_MukiCursorHit -= 3;
+                ac->m_MukiCursorStep = 3;
+            }
+        } else if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN)) {
+            if (ac->m_MukiCursorHit / 3 != 2) {
+                ac->m_MukiCursorHit += 3;
+                ac->m_MukiCursorStep = 3;
+            }
+        }
+        break;
+    case 5:
+        ac->m_MukiCursorColor = 0xff0000ff;
+        ac->m_MukiCursorStep = 2;
+        ac->m_MukiCursorTimer = 0.0f;
+        break;
+    case 6:
+        ac->m_MukiCursorColor = 0xff0000ff;
+        ac->m_MukiCursorTimer += 1.0f;
+        if (ac->m_MukiCursorTimer >= 1.0f) {
+            ac->m_MukiCursorStep = 2;
+            ac->m_MukiCursorTimer = 0.0f;
+        }
+        break;
+    }
+
+    switch (ac->m_MukiCursorStep) {
+    case 3:
+        ac->m_MukiCursorStart = ac->m_MukiCursorPos;
+        ac->m_MukiCursorEnd = ac->m_MukiHits[ac->m_MukiCursorHit].m_Pos;
+        ac->m_MukiCursorStep = 4;
+        ac->m_MukiCursorTimer = 0.0f;
+        snd::se::Play("", "SE_BTL_CMN_Sp_Mukimuki_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+        // fall through
+    case 4: {
+        ac->m_MukiCursorColor = 0xffff0000;
+        ac->m_MukiCursorTimer += pouch::g_PouchData->fieldTimeStep;
+        s32 decelType = static_cast<s32>(GetParam("SAC_MUKI_CURSOR_MOVE_DECEL_TYPE"));
+        f32 moveFrame;
+        if (!(ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK)) {
+            moveFrame = GetParam("SAC_MUKI_NORMAL_CURSOR_MOVE_FRAME");
+        } else {
+            moveFrame = GetParam("SAC_MUKI_DOKU_CURSOR_MOVE_FRAME");
+        }
+        if (ac->m_MukiCursorTimer > moveFrame) {
+            ac->m_MukiCursorTimer = moveFrame;
+        }
+        ac->m_MukiCursorPos.set_x(IntplValue(ac->m_MukiCursorStart.get_x(), ac->m_MukiCursorEnd.get_x(),
+                                             decelType + 4, static_cast<s32>(ac->m_MukiCursorTimer),
+                                             static_cast<s32>(moveFrame), false));
+        ac->m_MukiCursorPos.set_y(IntplValue(ac->m_MukiCursorStart.get_y(), ac->m_MukiCursorEnd.get_y(),
+                                             decelType + 4, static_cast<s32>(ac->m_MukiCursorTimer),
+                                             static_cast<s32>(moveFrame), false));
+        if (static_cast<f32>(static_cast<s32>(ac->m_MukiCursorTimer)) >= moveFrame) {
+            ac->m_MukiCursorStep = 2;
+        }
+        if (ac->m_MukiCursorTimer >= moveFrame - GetParam("SAC_MUKI_CURSOR_MOVE_INPUT_FRAME") &&
+            (g_BtlPads[0].m_Trigger[0] & BTLPAD_A)) {
+            ac->m_MukiCursorPressed = true;
+        }
+        break;
+    }
+    }
+}
+
+void MukiPoint() {
+    for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++) {
+        ACWork::MukiHit& hit = g_BattleWork->m_AC->m_MukiHits[i];
+        switch (hit.m_State) {
+        case 1: {
+            hit.m_State = 2;
+            s32 frame = 30 + std::uniform_int_distribution<s32>(0, 29)(math::g_RandomEngine);
+            hit.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            hit.m_Panel = nullptr;
+            hit.m_Scale = math::Vec3(0.0f, 0.0f, 1.0f);
+            hit.m_Timer = static_cast<f32>(frame);
+        }
+            // fall through
+        case 2:
+            hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
+            if (static_cast<s32>(hit.m_Timer) <= 30) {
+                f32 s = IntplValue(0.0f, 0.5f, 0, 30 - static_cast<s32>(hit.m_Timer), 30, false);
+                hit.m_Scale.set_x(s);
+                hit.m_Scale.set_y(s);
+                if (static_cast<s32>(hit.m_Timer) <= 0) {
+                    hit.m_Timer = 0.0f;
+                    hit.m_State = 3;
+                }
+            }
+            break;
+        case 3:
+            if (g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->m_Base->isAnimeLooped(2)) {
+                hit.m_Timer = 0.0f;
+                hit.m_State = 4;
+                hit.m_Scale = math::Vec3(0.5f, 0.5f, 1.0f);
+                hit.m_Pos = math::Vec3(g_BattleWork->m_UIManager->getUI<ui::UIMuki>()->m_TargetPoints[i]);
+            }
+            break;
+        case 5:
+            if (hit.m_Timer <= 0.0f) {
+                s32 max = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MAX_INITIAL"));
+                s32 min = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MIN_INITIAL"));
+                hit.m_Timer = static_cast<f32>(MukiRandi(max - min + 1) + min);
+            }
+            hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
+            if (hit.m_Timer <= 0.0f) {
+                hit.m_State = 4;
+                hit.m_Timer = 0.0f;
+            }
+            break;
+        case 6:
+            if (hit.m_Timer <= 0.0f) {
+                s32 max = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MAX"));
+                s32 min = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MIN"));
+                hit.m_Timer = static_cast<f32>(MukiRandi(max - min + 1) + min);
+            }
+            hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
+            if (hit.m_Timer <= 0.0f) {
+                hit.m_State = 4;
+                hit.m_Timer = 0.0f;
+            }
+            break;
+        case 7:
+            if (hit.m_Panel == nullptr) {
+                ACWork* work = g_BattleWork->m_AC;
+                for (s32 j = 0; j < SAC_MUKI_PANEL_MAX; j++) {
+                    if (work->m_MukiPanels[j].m_State == 0) {
+                        SacMukiPanel& p = work->m_MukiPanels[j];
+                        p.m_State = 1;
+                        p.m_Point = i;
+                        p.m_Pos.set_x(hit.m_Pos.get_x());
+                        p.m_Pos.set_y(hit.m_Pos.get_y());
+                        p.m_Pos.set_z(0.0f);
+                        hit.m_Panel = &p;
+                        break;
+                    }
+                }
+            } else if (hit.m_Panel->m_State == 0) {
+                hit.m_Panel = nullptr;
+                hit.m_State = 6;
+            }
+            break;
+        case 8: {
+            hit.m_State = 9;
+            s32 frame = 30 + std::uniform_int_distribution<s32>(0, 29)(math::g_RandomEngine);
+            hit.m_Panel = nullptr;
+            hit.m_Timer = static_cast<f32>(frame);
+        }
+            // fall through
+        case 9:
+            hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
+            if (static_cast<s32>(hit.m_Timer) <= 30) {
+                f32 s = IntplValue(0.5f, 0.0f, 0, 30 - static_cast<s32>(hit.m_Timer), 30, false);
+                hit.m_Scale.set_x(s);
+                hit.m_Scale.set_y(s);
+                if (static_cast<s32>(hit.m_Timer) <= 0) {
+                    hit.m_Timer = 0.0f;
+                    hit.m_State = 10;
+                }
+            }
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+void MukiIcon() {
+    for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
+        ACWork* work = g_BattleWork->m_AC;
+        SacMukiPanel& panel = work->m_MukiPanels[i];
+        switch (panel.m_State) {
+        case 0:
+            panel.m_Alpha = 0xff;
+            panel.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+            panel.m_DispPanel = i;
+            break;
+        case 1: {
+            panel.m_State = 2;
+            panel.m_Timer = 0.0f;
+            s32 powerRate = work->m_MukiPowerLeft > 0 ? static_cast<s32>(GetParam("SAC_MUKI_POWER_APPEAR_RATE")) : 0;
+            s32 defenseRate =
+                work->m_MukiDefenseLeft > 0 ? static_cast<s32>(GetParam("SAC_MUKI_DEFFENCE_APPEAR_RATE")) : 0;
+            s32 poisonRate =
+                work->m_MukiPoisonLeft > 0 ? static_cast<s32>(GetParam("SAC_MUKI_DOKU_KINOKO_APPEAR_RATE")) : 0;
+            s32 roll = MukiRandi(poisonRate + defenseRate + powerRate);
+            s32 kind = -1;
+            if (roll < powerRate && work->m_MukiPowerLeft > 0) {
+                kind = 0;
+            } else if (roll < defenseRate + powerRate && work->m_MukiDefenseLeft > 0) {
+                kind = 1;
+            }
+            if (kind >= 0) {
+                panel.m_Kind = kind;
+                work->m_MukiNoPoisonCount++;
+            } else if (work->m_MukiPoisonLeft <= 0) {
+                panel.m_State = 0;
+                panel.m_Kind = -1;
+                break;
+            } else {
+                panel.m_Kind = 2;
+                work->m_MukiNoPoisonCount = 0;
+            }
+            if (work->m_MukiNoPoisonCount >= static_cast<s32>(GetParam("SAC_MUKI_DOKU_KINOKO_NOT_APPEAR"))) {
+                work->m_MukiNoPoisonCount = 0;
+                if (work->m_MukiPoisonLeft > 0) {
+                    panel.m_Kind = 2;
+                }
+            }
+            if (panel.m_Kind == 2) {
+                work->m_MukiPoisonLeft--;
+            }
+            panel.m_Rot.set_y(0.0f);
+            panel.m_Scale = math::Vec3(0.3f, 0.3f, 0.3f);
+        }
+            // fall through
+        case 2: {
+            panel.m_Timer += pouch::g_PouchData->fieldTimeStep;
+            s32 appearFrame = static_cast<s32>(GetParam("SAC_MUKI_PANEL_APPEAR_FRAME"));
+            if (panel.m_Timer > static_cast<f32>(appearFrame)) {
+                panel.m_Timer = static_cast<f32>(appearFrame);
+            }
+            panel.m_Rot.set_y(
+                IntplValue(180.0f, 1080.0f, 4, static_cast<s32>(panel.m_Timer), appearFrame, false));
+            panel.m_Alpha =
+                static_cast<u8>(IntplValue(0.0f, 255.0f, 0, static_cast<s32>(panel.m_Timer), appearFrame, false));
+            if (static_cast<s32>(panel.m_Timer) >= appearFrame) {
+                panel.m_State = 7;
+            }
+            break;
+        }
+        case 3:
+            panel.m_State = 4;
+            panel.m_Timer = 0.0f;
+            panel.m_Rot.set_y(0.0f);
+            // fall through
+        case 4: {
+            panel.m_Timer += pouch::g_PouchData->fieldTimeStep;
+            s32 goodbyFrame = static_cast<s32>(GetParam("SAC_MUKI_PANEL_GOODBY_FRAME"));
+            panel.m_Rot.set_y(
+                IntplValue(0.0f, 900.0f, 1, static_cast<s32>(panel.m_Timer), goodbyFrame, false));
+            panel.m_Alpha =
+                static_cast<u8>(IntplValue(255.0f, 0.0f, 0, static_cast<s32>(panel.m_Timer), goodbyFrame, false));
+            if (static_cast<s32>(panel.m_Timer) >= goodbyFrame) {
+                panel.m_State = 0;
+            }
+            break;
+        }
+        default:
+            panel.m_State = 0;
+            break;
+        case 7:
+            panel.m_State = 8;
+            panel.m_Timer = 0.0f;
+            panel.m_Rot.set_y(0.0f);
+            break;
+        case 8:
+            panel.m_Alpha = 0xff;
+            panel.m_Timer += pouch::g_PouchData->fieldTimeStep;
+            if (static_cast<s32>(panel.m_Timer) >= static_cast<s32>(GetParam("SAC_MUKI_PANEL_ACTIVE_FRAME"))) {
+                panel.m_State = 3;
+            }
+            break;
+        case 9:
+            if (panel.m_Alpha >= 8) {
+                panel.m_Alpha -= 8;
+            } else {
+                panel.m_Alpha = 0;
+            }
+            break;
+        }
+    }
+}
+
+void MukiStar() {
+    ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* starMario = g_BattleWork->getMario();
+    switch (ac->m_MukiStarStoneStep) {
+    case 1:
+        ac->m_MukiStarStoneStep = 2;
+        ac->m_MukiStarStoneFrame = 0.0f;
+        ac->m_MukiObject = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 2, false);
+        ac->m_MukiStarStonePos.set_x(starMario->m_Position.get_x());
+        ac->m_MukiStarStonePos.set_y(starMario->m_Position.get_y());
+        ac->m_MukiStarStonePos.set_z(starMario->m_Position.get_z());
+        ac->m_MukiStarStoneScale = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiStarStoneRot = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiStarStonePos.set_y(ac->m_MukiStarStonePos.get_y() +
+                                     (starMario->m_StatusMg * starMario->m_Height + 37.0f));
+        ac->m_MukiStarStoneEnd = math::Vec3(ac->m_MukiStarStonePos.get_x() + 0.0f,
+                                            ac->m_MukiStarStonePos.get_y() + 50.0f,
+                                            ac->m_MukiStarStonePos.get_z() - 1.0f);
+        ac->m_MukiStarStoneStart = ac->m_MukiStarStonePos;
+        // fall through
+    case 2:
+        ac->m_MukiStarStoneFrame += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(ac->m_MukiStarStoneFrame) <= 100) {
+            ac->m_MukiStarStonePos.set_x(IntplValue(ac->m_MukiStarStoneStart.get_x(), ac->m_MukiStarStoneEnd.get_x(),
+                                                    0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
+            ac->m_MukiStarStonePos.set_y(IntplValue(ac->m_MukiStarStoneStart.get_y(), ac->m_MukiStarStoneEnd.get_y(),
+                                                    0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
+            ac->m_MukiStarStonePos.set_z(IntplValue(ac->m_MukiStarStoneStart.get_z(), ac->m_MukiStarStoneEnd.get_z(),
+                                                    0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false));
+            f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(ac->m_MukiStarStoneFrame), 100, false);
+            ac->m_MukiStarStoneScale = math::Vec3(s, s, s);
+        } else {
+            ac->m_MukiStarStonePos = ac->m_MukiStarStoneEnd;
+            ac->m_MukiStarStoneScale = math::Vec3(2.0f, 2.0f, 2.0f);
+        }
+        ac->m_MukiStarStoneRot.set_y(
+            IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(ac->m_MukiStarStoneFrame), 120, false));
+        if (static_cast<s32>(ac->m_MukiStarStoneFrame) >= 120) {
+            ac->m_MukiStarStoneStep = 3;
+            ac->m_MukiStarStoneFrame = 0.0f;
+            ac->m_MukiStarStoneEnd.set_y(300.0f);
+            ac->m_MukiStarStoneStart = ac->m_MukiStarStonePos;
+        }
+        break;
+    case 3:
+        ac->m_MukiStarStoneFrame += pouch::g_PouchData->fieldTimeStep;
+        ac->m_MukiStarStonePos.set_y(IntplValue(ac->m_MukiStarStoneStart.get_y(), ac->m_MukiStarStoneEnd.get_y(), 1,
+                                                static_cast<s32>(ac->m_MukiStarStoneFrame), 60, false));
+        if (static_cast<s32>(ac->m_MukiStarStoneFrame) >= 60) {
+            ac->m_MukiStarStoneStep = 5;
+            ac->m_MukiStarStoneFrame = 0.0f;
+        }
+        break;
+    default:
+        break;
+    }
+
+    if (unit::Model* star = ac->m_MukiObject.get()) {
+        star->m_Position = ac->m_MukiStarStonePos * ui::g_DispScale;
+        star->m_2ndRot = ac->m_MukiStarStoneRot;
+        f32 size = ac->m_MukiStarStoneScale.get_x() * 1.5f;
+        star->m_Scale = math::Vec3(size, size, size);
+    }
+}
+
+}  // namespace
+
 // 0x71004d0890
 s32 MainMuki(bool first, s32 arg) {
     ACWork* ac = g_BattleWork->m_AC;
     if (first) {
-        // TODO: the clearing of the work (0x2e90 to 0x3888: its model handles at 0x3530 and
-        // 0x35d0 cleared, 0x2a0 bytes from 0x35e8).
+        ac->m_MukiFlags = 0;
+        ac->m_MukiStep = 0;
+        ac->m_MukiTimer = 0.0f;
+        ac->m_MukiTimeLeft = 0.0f;
+        ac->m_MukiArg = 0;
+        ac->m_MukiPow = 0.0f;
+        ac->m_MukiPowDisp = 0.0f;
+        ac->m_MukiDef = 0.0f;
+        ac->m_MukiDefDisp = 0.0f;
+        ac->m_MukiPowBlink = 0.0f;
+        ac->m_MukiDefBlink = 0.0f;
+        ac->m_MukiBaseX = 0.0f;
+        ac->m_MukiBaseY = 0.0f;
+        ac->m_MukiPoisonTimer = 0.0f;
+        ac->m_MukiCursorStep = 0;
+        ac->m_MukiCursorTimer = 0.0f;
+        ac->m_MukiCursorHit = 0;
+        ac->m_MukiCursorPos = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursorStart = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursorEnd = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursorScale = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiCursorColor = 0;
+        ac->m_MukiCursorPressed = false;
+        ACWork::MukiHit* hit = ac->m_MukiHits;
+        SacMukiPanel* panel = ac->m_MukiPanels;
+        for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++, hit++, panel++) {
+            hit->m_State = 0;
+            hit->m_Timer = 0.0f;
+            hit->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            hit->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+            hit->m_Panel = nullptr;
+            panel->m_State = 0;
+            panel->m_Timer = 0.0f;
+            panel->m_Kind = 0;
+            panel->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
+            panel->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+            panel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+            panel->m_Model.reset();
+            panel->m_Alpha = 0;
+            panel->m_DispPanel = 0;
+            panel->m_Point = 0;
+        }
+        ac->m_MukiStarStoneStep = 0;
+        ac->m_MukiStarStoneFrame = 0.0f;
+        ac->m_MukiStarStonePos = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiStarStoneStart = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiStarStoneEnd = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiStarStoneVel = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiStarStoneScale = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiStarStoneRot = math::Vec3(0.0f, 0.0f, 0.0f);
+        ac->m_MukiObject.reset();
+        memset(ac->m_MukiWork, 0, sizeof(ac->m_MukiWork));
+        ac->m_MukiNoPoisonCount = 0;
+        ac->m_MukiPowerLeft = 0;
+        ac->m_MukiDefenseLeft = 0;
+        ac->m_MukiPoisonLeft = 0;
+
         ac->m_MukiArg = arg;
         ac->m_ResultAC = 0;
     }
-    unit::BTLUNIT* mario = g_BattleWork->getMario();
-    unit::UNITPARTS* body = mario->getBodyParts();
-    (void)body;
-    // TODO: the rest of the step (0x71004d0b70 to 0x71004d35f4): the GameCube release's
-    // main_base, main_cursor, main_point, main_icon and main_star; m_MukiPow and m_MukiDef are
-    // its results.
+
+    MukiBase();
+    MukiCursor();
+    MukiPoint();
+    MukiIcon();
+    MukiStar();
+
     return 0;
 }
 
