@@ -23,8 +23,9 @@ void UniformBuffer::initialize(GpuMemory* memory, size_t size, s32 gpuAccessFlag
     info.SetGpuAccessFlags(gpuAccessFlags);
     nn::gfx::Device* device = &g_Manager->m_Device;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-        ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
+        ptrdiff_t offset = memory->allocate(alignment, blockSize);
         m_Buffers[i].Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
     }
 }
@@ -37,8 +38,9 @@ void UniformBuffer::initialize(GpuMemory* memory, size_t size) {
     info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
     nn::gfx::Device* device = &g_Manager->m_Device;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-        ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
+        ptrdiff_t offset = memory->allocate(alignment, blockSize);
         m_Buffers[i].Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
     }
 }
@@ -52,8 +54,9 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
     info.SetGpuAccessFlags(gpuAccessFlags);
     nn::gfx::Device* device = &g_Manager->m_Device;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-        MemoryPoolSet::Allocation block = pools->allocate(info.GetSize(), alignment);
+        MemoryPoolSet::Allocation block = pools->allocate(blockSize, alignment);
         m_Buffers[i].Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
     }
 }
@@ -67,8 +70,9 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
     info.SetGpuAccessFlags(nn::gfx::GpuAccess_ConstantBuffer);
     nn::gfx::Device* device = &g_Manager->m_Device;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
+        size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-        MemoryPoolSet::Allocation block = pools->allocate(info.GetSize(), alignment);
+        MemoryPoolSet::Allocation block = pools->allocate(blockSize, alignment);
         m_Buffers[i].Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
     }
 }

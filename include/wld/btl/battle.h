@@ -7,6 +7,8 @@
 #include <string>
 
 #include "as/context.h"
+#include "as/handle.h"
+#include "snd/handle_ptr.h"
 #include "collision/fast_alloc.h"
 #include "types.h"
 #include "wld/fld/handles.h"
@@ -445,11 +447,15 @@ public:
     // What Mario's status display shows for STATUS_NO_JUMP and STATUS_NO_HAMMER.
     s32 m_MarioJumpDisableDisp;
     s32 m_MarioHammerDisableDisp;
-    u8 pad_24b8[0x24d8 - 0x24b8];
+    u8 pad_24b8[0x24c0 - 0x24b8];
+    // The event the nanika luck runs (the turn's lucky event of the stage).
+    // Made from null: main's static initializer stores the index before the serial.
+    as::ContextHandle m_NanikaLuckEvent{nullptr};  // 0x24c0
     // The items set aside to be used, "ITEM_NULL" for none; consumeReserveItems takes them out
     // of the pouch.
     std::string m_ReserveItems[4];  // 0x24d8
-    u8 pad_2538[0x2548 - 0x2538];
+    // The sound of the first strike.
+    snd::VoiceHandle m_FirstActSe;  // 0x2538
     // Nonzero when the action command of Frankly's lecture succeeded (CheckSacFrankliACResult).
     s32 m_SacFrankliACResult;
     u32 m_LectureFlags;
@@ -458,7 +464,7 @@ public:
     s32 m_ACMasterSelectAction;
     s32 m_ACMasterMode;
     // The unit models set up so far this frame (the models' Init state sets up at most 100).
-    s32 m_ModelSetupCount;  // 0x255c
+    s32 m_ModelSetupCount = 0;  // 0x255c
     f32 m_GameSpeed;
     u8 pad_2564[0x2568 - 0x2564];
     CommandWork* m_Command;
@@ -486,7 +492,7 @@ public:
 
     // Shows or hides the status window by the m_StatusWindow* flags, and lowers the music while
     // something talks (0x710044cd10).
-    void updateStatusWindow();
+    bool updateStatusWindow();
 
     // The battle's set-up from the field's info (0x7100446024, BattleInit), the first turn's
     // set-up (0x7100449e14) and the end of the battle (0x710044a508, BattleEnd).

@@ -8,63 +8,95 @@ namespace collision {
 namespace hit {
 
 void SegmentCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, chr.m_HitOffsetPos.get_x(),
-           chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
 void SegmentCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Move(obj, chr.m_HitOffsetPos.get_x(), chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Move(obj, off[0], off[1], off[2]);
 }
 
 void SphereCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, chr.m_HitOffsetPos.get_x(),
-           chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
 void AABBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, chr.m_HitOffsetPos.get_x(),
-           chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
 void AABBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Move(obj, chr.m_HitOffsetPos.get_x(), chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Move(obj, off[0], off[1], off[2]);
 }
 
 void AACylinderCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, chr.m_HitOffsetPos.get_x(),
-           chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
 void AACylinderCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Move(obj, chr.m_HitOffsetPos.get_x(), chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Move(obj, off[0], off[1], off[2]);
 }
 
 void YAOBBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Move(obj, chr.m_HitOffsetPos.get_x(), chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Move(obj, off[0], off[1], off[2]);
 }
 
 void OBBCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, chr.m_HitOffsetPos.get_x(),
-           chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
 void OBBCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Move(obj, chr.m_HitOffsetPos.get_x(), chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Move(obj, off[0], off[1], off[2]);
 }
 
 void AAEllipseCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, chr.m_HitOffsetPos.get_x(),
-           chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
 void AAEllipseCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Move(obj, chr.m_HitOffsetPos.get_x(), chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Move(obj, off[0], off[1], off[2]);
 }
 
 // The hammer's shape is made elsewhere; only its position follows the character.
 void HammerCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
-    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, chr.m_HitOffsetPos.get_x(),
-           chr.m_HitOffsetPos.get_y(), chr.m_HitOffsetPos.get_z());
+    // FAKE (docs/FAKES.md): the assume keeps the vector load and its lane extracts.
+    float32x4_t off = chr.m_HitOffsetPos._v;
+    __builtin_assume(obj != nullptr);
+    Attach(obj, chr.m_HitWidth, chr.m_HitHeight, chr.m_HitDepth, off[0], off[1], off[2]);
 }
 
 void HammerCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,

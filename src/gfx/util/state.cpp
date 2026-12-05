@@ -12,11 +12,9 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                           bool independentBlend,
                           const std::function<void(nn::gfx::BlendTargetStateInfo&, int)>& setup) {
     using namespace nn::gfx;
-    BlendStateInfo info;
+    BlendStateInfo info = {};
     info.SetDefault();
-    BlendTargetStateInfo* targets = static_cast<BlendTargetStateInfo*>(
-        mem::g_Manager->Alloc(sizeof(BlendTargetStateInfo) * targetCount, 0x10, 0));
-    std::memset(targets, 0, sizeof(BlendTargetStateInfo) * targetCount);
+    BlendTargetStateInfo* targets = new BlendTargetStateInfo[targetCount]();
     if (mode == 6 || mode == 9 || independentBlend) {
         info.SetIndependentBlendEnabled(true);
     }
@@ -175,9 +173,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
     size_t size = BlendState::GetRequiredMemorySize(info);
     state->SetMemory(mem::g_Manager->Alloc(size, 8, Manager::HEAP), size);
     state->Initialize(&g_Manager->m_Device, info);
-    if (targets != nullptr) {
-        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(targets);
-    }
+    delete[] targets;
 }
 
 // 0x7100251714

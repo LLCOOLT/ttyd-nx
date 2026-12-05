@@ -18,6 +18,8 @@ namespace state {
 
 BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id), m_Finished(false) {}
 
+BeginSlitMode::~BeginSlitMode() {}
+
 // The first animation of the partner's model has played to its end (or there is none).
 static bool IsModelAnimeEnd(Party* party) {
     gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
@@ -41,7 +43,7 @@ static inline __attribute__((always_inline)) void ChangeMotion(Party* party, con
 // 0x71008f84b4
 void BeginSlitMode::enter(Party* party) {
     party->setDirFromCamera(true);
-    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
+    player::Player* mario = player::g_Manager->find("mario");
     if (mario != nullptr && !mario->isState(player::STATE_SLIT_MODE_START) &&
         mario->m_Pera->m_Type == chr::PERA_SLIT) {
         party->playSE("SE_CMN_Party_Thin_Mode", 1.0f, 0.0f);
@@ -80,7 +82,7 @@ void BeginSlitMode::update(Party* party) {
     } else if (party->m_MoveSpeed == 0.0f) {
         party->m_SlitModel->setAnime("静止");
     }
-    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
+    player::Player* mario = player::g_Manager->find("mario");
     if (IsModelAnimeEnd(party)) {
         m_Finished = true;
         party->m_StateManager->change(STATE_STAY);

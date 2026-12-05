@@ -19,6 +19,11 @@
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/manager.h"
+#include "wld/gfx_obj.h"
+#include "gfx/camera.h"
+#include "gfx/manager.h"
+#include "gfx/srt.h"
+#include "math/matrix.h"
 #include "wld/res/res_script.h"
 #include "ui/layer.h"
 #include "gfx/lct/locator.h"
@@ -59,19 +64,14 @@ namespace shop {
 // Shows or hides the price of the goods (the layers Unit_Price0 to Unit_Price9).
 // 0x7100683f10
 void DispUnitPrice(bool show) {
-    if (show) {
-        for (s32 i = 0; i < 10; i++) {
-            std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
-            ui::Layer* layer = ui::g_Manager->findBind(name.c_str());
-            if (layer != nullptr) {
+    for (s32 i = 0; i < 10; i++) {
+        std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
+        ui::Layer* layer = ui::g_Manager->findBind(name.c_str());
+        // A layer without parts is left alone.
+        if (layer != nullptr && !layer->m_Parts.empty()) {
+            if (show) {
                 layer->show();
-            }
-        }
-    } else {
-        for (s32 i = 0; i < 10; i++) {
-            std::string name = std::move(std::to_string(i).insert(0, "Unit_Price"));
-            ui::Layer* layer = ui::g_Manager->findBind(name.c_str());
-            if (layer != nullptr) {
+            } else {
                 layer->refresh();
             }
         }
@@ -418,8 +418,11 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
     wld::fld::npc::NpcHandle npcHandle = wld::fld::npc::GetHandle(work.m_Shopper->m_Name.c_str(), wld::fld::npc::NpcHandle());
     if (npcHandle.get() != nullptr) {
         as::ScriptHandle scriptHandle;
-        npcHandle.get()->setTalkEvent(work.m_Mri07 ? "mri_07::custom_shop::shopper_talk_evt" : "shop::shopper_talk_evt",
-                                      scriptHandle);
+        if (work.m_Mri07) {
+            npcHandle.get()->setTalkEvent("mri_07::custom_shop::shopper_talk_evt", scriptHandle);
+        } else {
+            npcHandle.get()->setTalkEvent("shop::shopper_talk_evt", scriptHandle);
+        }
     }
 
     work.m_MainEvt = as::g_Manager->createNamedContext(
@@ -622,9 +625,8 @@ static const wld::fld::item::ItemData* FindItemData(const char* id) {
 // The name label, id and price of the goods the cursor is on.
 // 0x710067dbd0
 static void GetValue(as::string& namemsglabel, as::string& item_no, s32& sell_price) {
-    shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
-    namemsglabel = FindItemData(goods.m_ItemNo.c_str())->labelName;
-    item_no = goods.m_ItemNo;
+    namemsglabel = FindItemData(shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_ItemNo.c_str())->labelName;
+    item_no = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_ItemNo;
     sell_price = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods].m_SellPrice;
     as::Context::current()->done();
 }
@@ -692,7 +694,7 @@ static bool CheckShopPoint(as::string& item_id, as::string& item_name) {
 // The id and name label of the reward for `point` shop points (both empty when none).
 // 0x710067e500
 static void ShopPointItem(s32 point, as::string& item_id, as::string& item_name) {
-    item_id = "";
+    item_id = "ITEM_NONE";
     item_name = "";
     for (shop::ShopPointItem* item = shop::g_ShopPointItems; item->m_Point != -1; item++) {
         if (item->m_Point == point) {
@@ -762,13 +764,14 @@ static void ResetShopPoint() {
 // 0x710067eb90
 static void ArrangeDatabase() {
     std::vector<shop::TradeGoods>& goods = shop::g_ShopWork.m_TradeGoods;
-    for (shop::TradeGoods* trade = goods.data(); trade != goods.data() + goods.size(); trade++) {
+    shop::TradeGoods* trade = goods.data();
+    shop::TradeGoods* end = trade + goods.size();
+    for (; trade != end; trade++) {
         if (static_cast<const as::basic_string&>(trade->m_ItemNo).empty()) {
             continue;
         }
-        s32 price = trade->m_TradePrice;
         trade->m_OriginalTradePrice = FindItemData(trade->m_ItemNo.c_str())->tradePrice;
-        const_cast<wld::fld::item::ItemData*>(FindItemData(trade->m_ItemNo.c_str()))->tradePrice = price;
+        const_cast<wld::fld::item::ItemData*>(FindItemData(trade->m_ItemNo.c_str()))->tradePrice = trade->m_TradePrice;
     }
     as::Context::current()->done();
 }
@@ -777,7 +780,9 @@ static void ArrangeDatabase() {
 // 0x710067ed20
 static void RestoreDatabase() {
     std::vector<shop::TradeGoods>& goods = shop::g_ShopWork.m_TradeGoods;
-    for (shop::TradeGoods* trade = goods.data(); trade != goods.data() + goods.size(); trade++) {
+    shop::TradeGoods* trade = goods.data();
+    shop::TradeGoods* end = trade + goods.size();
+    for (; trade != end; trade++) {
         if (static_cast<const as::basic_string&>(trade->m_ItemNo).empty()) {
             continue;
         }
@@ -841,6 +846,94 @@ static void Close() {
     as::Context::running()->wait();
 }
 
+namespace shop {
+
+static void SetPriceText(ui::Layer* layer, s32 price);
+
+// Shows the price unit "Unit_Price<i>" over each goods, bound to its item "shp<i>": a unit not
+// bound yet is set up in the scene "fldScene3d" under "root" and shown once it is built ($_1).
+// 0x7100680bc0
+// FAKE: noinline (docs/FAKES.md): ShopMain, its other caller in main, is not written yet, so the
+// one call left would be inlined.
+__attribute__((noinline)) static void name_disp_all() {
+    for (s32 i = 0; i < g_ShopWork.m_GoodsCount; i++) {
+        u8 show = (g_ShopWork.m_GoodsFlags[i] & GOODS_FLAG_GONE) == 0 ? g_ShopWork.m_PriceVisible : false;
+        char priceText[0x40];
+        char name[0x20];
+        std::sprintf(name, "shp%d", i);
+        wld::fld::item::Item* item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle()).get();
+        math::Vec3 pos;
+        if (item != nullptr) {
+            pos = item->m_Position;
+        }
+        gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
+        math::Mtx43 view = camera->m_ViewMtx;
+        math::Mtx44 proj = camera->m_ProjMtx;
+        std::sprintf(priceText, "%d", g_ShopWork.m_Goods[i].m_SellPrice);
+        math::Mtx43 world = math::Mtx43::Identity();
+        s32 price = g_ShopWork.m_Goods[i].m_SellPrice;
+        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
+        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
+        std::string unit = std::move(std::to_string(i).insert(0, "Unit_Price"));
+        ui::Layer* layer = ui::g_Manager->findBind(unit.c_str());
+        if (layer != nullptr) {
+            if (!layer->m_Parts.empty()) {
+                if (show) {
+                    layer->show();
+                } else {
+                    layer->hide();
+                }
+                if (item != nullptr && layer->m_Model != nullptr) {
+                    layer->m_Model->m_Translate = (item->m_Position + math::Vec3(0.0f, 2.0f, 0.0f))._v;
+                }
+                layer->playAnim("Unit_Price_In", 0, false, false, false);
+                SetPriceText(layer, price);
+            }
+            continue;
+        }
+        layer = ui::g_Manager->addBind(unit.c_str());
+        ui::SceneNode* root = ui::g_SceneNodes->m_First;
+        while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
+            root = root->m_Next;
+        }
+        gfx::SceneObj* scene = dynamic_cast<gfx::SceneObj*>(gfx::g_Manager->m_Renderer->findObj("fldScene3d"));
+        layer->setup("Unit_Price", root, scene);
+        // Draws the unit in the field's layer pass, turned to the camera, over its item.
+        std::function<void()> onLoaded = [layer, screen, price, item, i, show]() {
+            // 0x71006839fc
+            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+                part->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+            }
+            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+                part->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_LDR;
+            }
+            if (show) {
+                layer->show();
+            } else {
+                layer->hide();
+            }
+            if (ui::BindModel* model = layer->m_Model) {
+                model->m_Obj->m_Srt->setBillboardType(1);
+                model->m_Obj->m_Srt->setBillboard(::g_Wld->m_GfxObj->getCamera3d());
+            }
+            math::Vec3 itemPos;
+            if (item != nullptr) {
+                itemPos = item->m_Position;
+            }
+            if (layer->m_Model != nullptr) {
+                layer->m_Model->m_Translate = itemPos._v;
+            }
+            float32x4_t scale = {0.0225f, 0.0225f, 0.0225f, 0.0f};
+            layer->m_Model->m_Scale = scale;
+            layer->playAnim("Unit_Price_In", 0, false, false, false);
+            SetPriceText(layer, price);
+        };
+        layer->setOnLoaded(onLoaded);
+    }
+}
+
+}  // namespace shop
+
 static void SetupShopPointWindow(ui::Layer* layer);
 
 // Opens (on the first call) and then holds the shop point window "Wdw_ShopPoint" until the
@@ -850,24 +943,34 @@ static void ShopList() {
     if (as::Context::running()->isFirstCall()) {
         ui::Layer* layer = ui::g_Manager->findBind("Wdw_ShopPoint");
         if (layer == nullptr) {
-            // TODO: binds a new layer "Wdw_ShopPoint" under the node "root" of the scene
-            // "fldScene2d" and gives it the hook $_2 (set up when it is built).
+            // A new layer under the node "root" of the scene "fldScene2d", set up once it is built.
+            layer = ui::g_Manager->addBind("Wdw_ShopPoint");
+            ui::SceneNode* root = ui::g_SceneNodes->m_First;
+            while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
+                root = root->m_Next;
+            }
+            gfx::SceneObj* scene = dynamic_cast<gfx::SceneObj*>(gfx::g_Manager->m_Renderer->findObj("fldScene2d"));
+            layer->setup("Wdw_ShopPoint", root, scene);
             std::function<void()> onBuilt = [layer]() {
                 // 0x71006834dc
                 SetupShopPointWindow(layer);
             };
+            layer->setOnLoaded(onBuilt);
         } else {
             SetupShopPointWindow(layer);
         }
-        // The context's exit hook $_3 closes the window if the script is stopped.
-        std::function<void()> onExit = []() {
-            // 0x71006835b8
-            ui::Layer* window = ui::g_Manager->findBind("Wdw_ShopPoint");
-            window->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
-            snd::se::Play("SE_SYS_Window_ShopGift_Close", "", snd::Fade(0.0f), 0.0f, 1.0f);
-        };
-        // TODO: stores onExit as the context's abort handler (Context + 0xa30).
-        snd::se::Play("SE_SYS_Window_ShopGift_Open", "", snd::Fade(0.0f), 0.0f, 1.0f);
+        {
+            as::Context* context = as::Context::current();
+            // The context's exit hook $_3 closes the window if the script is stopped.
+            std::function<void()> onExit = []() {
+                // 0x71006835b8
+                ui::Layer* window = ui::g_Manager->findBind("Wdw_ShopPoint");
+                window->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
+                snd::se::Play("", "SE_SYS_Window_ShopGift_Close", snd::Fade(0.0f), 0.0f, 1.0f);
+            };
+            context->m_AbortHandler = onExit;
+        }
+        snd::se::Play("", "SE_SYS_Window_ShopGift_Open", snd::Fade(0.0f), 0.0f, 1.0f);
     }
     // The window stays until the cancel button (bit 9 of the buttons pressed).
     if ((pouch::g_PouchData->buttonTrigger & 0x200) == 0) {
@@ -875,7 +978,7 @@ static void ShopList() {
         return;
     }
     ui::g_Manager->findBind("Wdw_ShopPoint")->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
-    snd::se::Play("SE_SYS_Window_ShopGift_Close", "", snd::Fade(0.0f), 0.0f, 1.0f);
+    snd::se::Play("", "SE_SYS_Window_ShopGift_Close", snd::Fade(0.0f), 0.0f, 1.0f);
     as::Context::current()->done();
 }
 
@@ -917,23 +1020,6 @@ static void ShopMain() {
     // in "evt_shop"; it updates the info panels (UpdateShopInfo2) and the price units.
 }
 
-namespace shop {
-
-static void SetPriceText(ui::Layer* layer, s32 price);
-
-// Shows the price unit "Unit_Price<i>" over each goods not sold, bound to its item "shp<i>".
-// 0x7100680bc0
-static void name_disp_all() {
-    // TODO (1672 bytes): as badgeshop's name_disp_all for the goods "shp%d" of g_ShopWork:
-    // binds the unit to the scene "fldScene3d" with the hook $_1 when it is not there yet, then
-    // plays "Unit_Price_In" and writes the price (SetPriceText).
-    std::function<void()> follow = []() {
-        // 0x71006839fc
-        // TODO: keeps the unit over its item while the item is shown.
-    };
-}
-
-}  // namespace shop
 
 // Starts the shop's layout: the info panels, the price units and the processes "ShopMain" and,
 // for a shop with goods on map objects (`usu` false), "ItemLctMain".
@@ -953,8 +1039,8 @@ __attribute__((noinline)) void UIStartLayout(bool usu) {
         layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_In", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Shop_02", "Info_Shop_In", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
+        shop::name_disp_all();
     }
-    shop::name_disp_all();
     sys::proc::g_Manager->CreateFunctionChild("ShopMain", 0, ShopMain);
     if (!usu) {
         sys::proc::g_Manager->CreateFunctionChild("ItemLctMain", 0x27, ItemLctMain);
@@ -1082,7 +1168,9 @@ static void PointWinDisp(shop::WinEntry* win) {
 // they are taken or reached), their names ("Txt_Name") and points ("Txt_Point"), the windows
 // "Wdw_ShopPoint_01"/"_02", then plays "Wdw_ShopPoint_In".
 // 0x7100682cb0
-static void SetupShopPointWindow(ui::Layer* layer) {
+// FAKE: noinline (docs/FAKES.md): this draft is far smaller than main's 1904 bytes, which the
+// callers call out of line.
+__attribute__((noinline)) static void SetupShopPointWindow(ui::Layer* layer) {
     // TODO (1904 bytes): the rewards' rows.
     layer->playAnim("Wdw_ShopPoint_In", 0, false, false, false);
 }

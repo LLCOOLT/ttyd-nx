@@ -2252,13 +2252,15 @@ static s32 GetBelong(s32 id) {
 // 0x710073ef70
 static s32 GetEnemyBelong(s32 id) {
     BTLUNIT* unit = GetUnit(id);
-    s32 belong;
-    if (unit == nullptr || unit->m_Belong == BTL_BELONG_MONSTER) {
-        belong = BTL_BELONG_PLAYER;
-    } else if (unit->m_Belong == BTL_BELONG_PLAYER) {
+    // No unit counts as a monster's.
+    s32 belong = unit != nullptr ? unit->m_Belong : BTL_BELONG_MONSTER;
+    switch (belong) {
+    case BTL_BELONG_PLAYER:
         belong = BTL_BELONG_MONSTER;
-    } else {
-        belong = unit->m_Belong;
+        break;
+    case BTL_BELONG_MONSTER:
+        belong = BTL_BELONG_PLAYER;
+        break;
     }
     as::Context::current()->done();
     return belong;

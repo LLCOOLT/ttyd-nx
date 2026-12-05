@@ -116,7 +116,7 @@ public:
     MovieStatus finalize();
     // Takes the audio of `decoder` (`sampleRate`, `channelCount`; bit 0 of `flags` asks for 48
     // chunks) and opens the audio output (0x7100846b7c).
-    MovieStatus open(movie::Decoder* decoder, s32 sampleRate, s32 channelCount, u64 flags,
+    MovieStatus open(movie::Decoder* decoder, s32 sampleRate, s32 channelCount, u32 flags,
                      s32 channelLayout);
     // Starts the audio output and the thread (0x7100846f78), stops it (0x7100847674) and closes
     // it (0x7100847758).

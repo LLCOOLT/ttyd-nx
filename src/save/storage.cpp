@@ -60,6 +60,8 @@ const size_t HEADER_SIZE = 0x30;
 // 0x710093b514
 Storage::Storage() : m_UserHandle(), m_User(), m_Tasks(new StorageTasks()), m_Current(nullptr) {
     m_Result = nn::Result();
+    m_File.handle = nullptr;
+    m_FileTail = 0;
     m_MountName = nullptr;
     m_MountNameLength = 0;
     m_Commit = false;
@@ -106,11 +108,13 @@ nn::Result Storage::read(void* buffer, size_t size, size_t* readSize) {
         size_t decrypted = nn::crypto::DecryptAes256Gcm(buffer, size, mac, MAC_SIZE, SAVE_KEY, sizeof(SAVE_KEY) - 1,
                                                         file, IV_SIZE, file + HEADER_SIZE,
                                                         *readSize - HEADER_SIZE, nullptr, 0);
-        const u64* stored = reinterpret_cast<const u64*>(file + MAC_OFFSET);
-        if (decrypted != *readSize - HEADER_SIZE || stored[0] != mac[0] || stored[1] != mac[1]) {
-            decrypted = 0;
+        size_t result = 0;
+        if (decrypted == *readSize - HEADER_SIZE) {
+            if (std::memcmp(file + MAC_OFFSET, mac, sizeof(mac)) == 0) {
+                result = decrypted;
+            }
         }
-        *readSize = decrypted;
+        *readSize = result;
     }
     delete[] file;
     return m_Result;

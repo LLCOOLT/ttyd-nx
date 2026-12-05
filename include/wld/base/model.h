@@ -45,7 +45,8 @@ class Node {
 public:
     // Builds a gfx::models::DefaultObj (a PeraChara for `type` 1) called `name` from `res` in the
     // model's scene and adds it to the scene (0x71003c91dc).
-    Node(Model* model, const char* name, res::ResModel* res, s32 type);
+    // `option` is not read (see Model::addObj).
+    Node(Model* model, const char* name, res::ResModel* res, s32 type, const s32& option);
 
     gfx::models::DefaultObj* obj;
     // The graphics type node of the object built (DefaultObj's or PeraChara's).
@@ -73,9 +74,11 @@ public:
     // light animations (0x71003c8404).
     void updateShow();
     // Adds a render object called `name` built from `res` (0x71003c871c).
-    void addObj(const char* name, res::ResModel* res, s32 type);
+    // `option` is only passed on to Node's constructor, which does not read it; every caller
+    // passes a temporary (2 from the direct callers, 1 through chr::ModelSet::build).
+    void addObj(const char* name, res::ResModel* res, s32 type, const s32& option = 2);
     // Plays animation `name` in slot `index`, the signals first (0x71003c8890).
-    void changeAnime(const char* name, s32 index, u32 flags);
+    void changeAnime(const char* name, s32 index, u64 flags);
     // Removes the animations of every slot (0x71003c8a34).
     void destroyAllAnime();
     // The Y angle the model faces the camera at: the camera manager's, or the angle of the

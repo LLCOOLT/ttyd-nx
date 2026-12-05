@@ -85,13 +85,6 @@ inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
     return &m_Cells[index];
 }
 
-// 0x7100838e3c
-Gobj::~Gobj() {
-    if (m_Enabled) {
-        m_Enabled = false;
-    }
-}
-
 // 0x710083904c
 void Gobj::Update() {
     for (std::vector<Entry*>::iterator it = m_Crushed.begin(); it != m_Crushed.end();) {

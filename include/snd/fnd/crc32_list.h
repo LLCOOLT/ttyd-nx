@@ -16,9 +16,12 @@ public:
     // The table's storage.
     class List {
     public:
-        List() : m_Hashes(nullptr), m_Count(0), m_Capacity(0) {}
+        List() : m_Hashes(nullptr), m_Count(0), m_Capacity(0) { nn::os::InitializeMutex(&m_Mutex, true, 0); }
         // Frees the table and finalizes the mutex (0x710003b7dc, 0x710003b830).
-        virtual ~List();
+        virtual ~List() {
+            Destroy();
+            nn::os::FinalizeMutex(&m_Mutex);
+        }
 
         void Destroy() {
             if (m_Hashes != nullptr) {
@@ -37,9 +40,30 @@ public:
     // (0x710002da74, 0x710003b71c)
     virtual ~Crc32List();
 
+    // Sets up room for `count` entries of 0x84 bytes, none used (snd::Manager's constructor).
+    void Initialize(u32 count) {
+        m_List.Destroy();
+        m_List.m_Hashes = static_cast<u32*>(snd::Alloc(count * 0x84, 0x20));
+        m_List.m_Count = 0;
+        m_List.m_Capacity = count;
+        m_Initialized = true;
+    }
+
+    // Frees the table, as snd::Manager's destructor does before the members go.
+    void Finalize() {
+        m_List.Destroy();
+        m_Initialized = false;
+    }
+
     List m_List;          // 0x08
     bool m_Initialized;   // 0x40
 };
 
 }  // namespace fnd
+
+// The flag names the sound data refers to: snd::Manager's constructor sizes it from the proxy at
+// 0x84 bytes an entry, and InitializeTriggerData and SetupSeqVoiceInfo replace the names in the
+// data with their positions in it. Defined with snd::g_Target in src/snd/fnd/Crc32List/list.cpp,
+// whose static initializer is 0x710003d040.
+extern fnd::Crc32List g_FlagNames;
 }  // namespace snd

@@ -1,5 +1,7 @@
 // A partner's JumpDir state (wld::fld::party::state::JumpDir).
 
+#include <cstring>
+
 #include <cmath>
 
 #include "nn/util/util_MathEst.h"
@@ -22,12 +24,17 @@ void JumpDir::enter(Party* party) {
     party->m_Dir = dir;
     // FIXME: main copies the collision object and resets the copy (as Fall::enter).
     chr::HitObj hitObj(*party->m_HitObj);
+    hitObj.isResolved = false;
+    hitObj.m_Rising = true;
+    hitObj.m_Airborne = false;
+    for (s32 i = 0; i < 5; i++) {
+        hitObj.pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
+    }
+    hitObj.pushCount = 0;
     const chr::JumpData* data = party->m_JumpData;
     party->m_Culled = false;  // FIXME: chr::Jump::falling (0x9a0)
     party->m_JumpStarted = false;
-    for (s32 i = 0; i < 4; i++) {
-        party->m_JumpParams[i] = data->params[i];
-    }
+    std::memcpy(party->m_JumpParams, data->params, sizeof(party->m_JumpParams));
     party->m_JumpFrame = 0;
     party->m_AirTime = 0;
     party->m_Following = true;

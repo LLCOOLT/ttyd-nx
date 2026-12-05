@@ -53,19 +53,21 @@ void UIResultStarPoint::update() {
 
 // 0x71007de28c
 void UIResultStarPoint::updateState() {
-    if (m_State == RESULT_STAR_POINT_STATE_OUT) {
-        updateEnd();
-        return;
-    }
-    if (m_State == RESULT_STAR_POINT_STATE_BONUS) {
-        if (std::strcmp(m_Layout->getAnimeName(0), "Bonus_In1") == 0 && m_Layout->isAnimeLoopTiming(0)) {
-            m_Layout->changeAnime("Bonus_In2", 1, 0, 0.0f);
-        }
-    } else if (m_State == RESULT_STAR_POINT_STATE_RESULT) {
+    switch (m_State) {
+    case RESULT_STAR_POINT_STATE_RESULT:
         if (std::strcmp(m_Layout->getAnimeName(0), "Result_In1") == 0 && m_Layout->isAnimeLoopTiming(0)) {
             m_Layout->changeAnime("Result_In2", 1, 0, 0.0f);
         }
         updateStars();
+        break;
+    case RESULT_STAR_POINT_STATE_BONUS:
+        if (std::strcmp(m_Layout->getAnimeName(0), "Bonus_In1") == 0 && m_Layout->isAnimeLoopTiming(0)) {
+            m_Layout->changeAnime("Bonus_In2", 1, 0, 0.0f);
+        }
+        break;
+    case RESULT_STAR_POINT_STATE_OUT:
+        updateEnd();
+        break;
     }
 }
 

@@ -1266,10 +1266,9 @@ namespace {
 // The height of locator `name` of the layout, 0 when there is none.
 inline f32 LocatorY(Layer& layer, const char* name) {
     gfx::lct::Locator* locator = layer.findLocator(name);
-    const nn::util::Float3& pos = locator == nullptr
-                                      ? reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero)
-                                      : locator->m_WorldPos;
-    return pos.y;
+    const nn::util::Vector3f& pos =
+        locator == nullptr ? nn::util::Vector3f::ConstantZero : locator->m_WorldPos;
+    return pos.GetY();
 }
 
 }  // namespace
@@ -2022,8 +2021,8 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
 
 // Turns the seven crystal stars of the star page around the page's centre, `angle` degrees
 // from the first, while the page is shown.
-// 0x7100484038
-void winLogStarStonePlace(f32 angle) {
+// 0x7100484038 (the callers pass the work, which it does not use: it reads g_WinWork)
+void winLogStarStonePlace(WinWork*, f32 angle) {
     WinModel& model = g_WinModel;
     if (model.m_LogStarStone.m_Parts.empty() || !model.m_LogStarStone.isShown()) {
         return;
@@ -2309,13 +2308,9 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
     }
     *top = newTop;
     gfx::lct::Locator* lct1 = layer.findLocator("Lct_Unit_List1");
-    f32 x1 = (lct1 == nullptr ? reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero)
-                              : lct1->m_WorldPos)
-                 .x;
+    f32 x1 = (lct1 == nullptr ? nn::util::Vector3f::ConstantZero : lct1->m_WorldPos).GetX();
     gfx::lct::Locator* lct2 = layer.findLocator("Lct_Unit_List2");
-    f32 x2 = (lct2 == nullptr ? reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero)
-                              : lct2->m_WorldPos)
-                 .x;
+    f32 x2 = (lct2 == nullptr ? nn::util::Vector3f::ConstantZero : lct2->m_WorldPos).GetX();
     layer.findLocator("Lct_Unit_List3");
     f32 stepX = std::round(x2 - x1);
     f32 firstY = y - base - stepY;
@@ -2632,10 +2627,9 @@ namespace {
 // The height of locator `name` of the memo, 0 when there is none.
 inline f32 MemoLocatorY(const char* name) {
     gfx::lct::Locator* locator = g_WinModel.m_LogMemo.findLocator(name);
-    const nn::util::Float3& pos = locator == nullptr
-                                      ? reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero)
-                                      : locator->m_WorldPos;
-    return pos.y;
+    const nn::util::Vector3f& pos =
+        locator == nullptr ? nn::util::Vector3f::ConstantZero : locator->m_WorldPos;
+    return pos.GetY();
 }
 
 // Scrolls one of the memo's lists (`buttons`, under locator `first`) a quarter of the way towards
@@ -2738,26 +2732,26 @@ void winMemoShineListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cur
 bool winMemoStarPieceChapterComplete(WinWork* wp, s32 chapter) {
     s32 current = winGetChapter();
     s32 gallery = winGetGalleryChapter();
-    if (chapter + 1 < gallery || current == 10) {
-        if (chapter < 9) {
-            return wld::fld::data::IsStarpieceAllGot(chapter);
-        }
+    if (chapter + 1 >= gallery && current != 10) {
+        return false;
+    }
+    if (chapter > 8) {
         return true;
     }
-    return false;
+    return wld::fld::data::IsStarpieceAllGot(chapter);
 }
 
 // 0x710048966c
 bool winMemoShineChapterComplete(WinWork* wp, s32 chapter) {
     s32 current = winGetChapter();
     s32 gallery = winGetGalleryChapter();
-    if (chapter + 1 < gallery || current == 10) {
-        if (chapter < 9) {
-            return wld::fld::data::IsShineAllGot(chapter);
-        }
+    if (chapter + 1 >= gallery && current != 10) {
+        return false;
+    }
+    if (chapter > 8) {
         return true;
     }
-    return false;
+    return wld::fld::data::IsShineAllGot(chapter);
 }
 
 // 0x71004896cc
@@ -3118,9 +3112,11 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
             window.playAnim("MainMenu_Mail_OpenWdw_Sender_Off", 5, false, false, false);
         } else {
             window.playAnim("MainMenu_Mail_OpenWdw_Sender_On", 5, false, false, false);
-            setLayerText(&window, "Txt_Sender",
-                         (mail->flags & wld::fld::data::UI_MAIL_NAZO) ? "msg_mail_nazo_stg3_name_00_from"
-                                                                       : mail->title);
+            if ((mail->flags & wld::fld::data::UI_MAIL_NAZO)) {
+                setLayerText(&window, "Txt_Sender", "msg_mail_nazo_stg3_name_00_from");
+            } else {
+                setLayerText(&window, "Txt_Sender", mail->title);
+            }
         }
     } else {
         window.playAnim("MainMenu_Mail_OpenWdw_IconSender_On", 0, false, false, false);

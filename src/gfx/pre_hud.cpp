@@ -2,6 +2,8 @@
 
 #include "gfx/pre_hud.h"
 
+#include <algorithm>
+
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
@@ -102,17 +104,12 @@ void PreHUD::calc() {
         params->m_Contrast = m_Contrast;
         f32 curve;
         if (m_Brightness >= 1.0f) {
-            f32 t = m_Brightness - 1.0f;
-            if (t <= 0.0f) {
-                t = 0.0f;
-            }
+            f32 t = std::max(m_Brightness - 1.0f, 0.0f);
             curve = t + (t * (2.0f - t) - t) * 0.7f;
         } else {
-            f32 t = 1.0f - m_Brightness;
-            if (t <= 0.0f) {
-                t = 0.0f;
-            }
-            curve = (3.0f - (t + t)) * t * t;
+            f32 t = std::max(1.0f - m_Brightness, 0.0f);
+            f32 square = t * t;
+            curve = (3.0 - 2.0 * t) * square;
             curve = curve + curve;
         }
         params->m_Curve = curve;
@@ -322,11 +319,11 @@ bool PreHUD::onEvent(s32 event, const void* arg) {
     const f32* args = static_cast<const f32*>(arg);
     switch (event) {
     case 0: {
-        s32 width = 3840;
-        s32 height = 2160;
-        if (!Is4K(m_Manager)) {
-            width = m_Manager->m_IsDocked ? 1920 : 1280;
-            height = m_Manager->m_IsDocked ? 1080 : 720;
+        s32 width = m_Manager->m_IsDocked ? 1920 : 1280;
+        s32 height = m_Manager->m_IsDocked ? 1080 : 720;
+        if (Is4K(m_Manager)) {
+            width = 3840;
+            height = 2160;
         }
         for (s32 i = 0; i < 2; i++) {
             util::TextureSet& texture = m_BlurTextures[i];

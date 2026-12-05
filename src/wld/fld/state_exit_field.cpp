@@ -93,9 +93,9 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEven
 namespace ui {
 namespace hud {
 bool OpenPartyMenu();
-bool OpenItemMenu();
+void OpenItemMenu();
 bool OpenBadgeMenu();
-bool OpenJournalMenu();
+void OpenJournalMenu();
 }  // namespace hud
 }  // namespace ui
 
@@ -103,6 +103,16 @@ namespace wld {
 namespace fld {
 
 namespace {
+sys::fiber::Fiber* NoFiber() { return nullptr; }
+}  // namespace
+
+// FAKE: the original clears the pointer in the static initializer (a dynamic store), which a
+// constant initializer would put in .bss instead.
+sys::fiber::Fiber* g_ExitFiber = NoFiber();
+
+namespace {
+// Built by the static initializer (0x710054d7e0) and read by nothing that remains.
+npc::NpcHandle s_BattleNpcHandles[64];
 as::ContextHandle s_MajinaiContext;
 s32 s_BattleNpcCount = 0;
 const char* s_BattleNpcNames[64];
@@ -1701,7 +1711,11 @@ void StateBattle::update() {
             }
         }
         if (pouchData->battleResult == 1) {
-            m_Field->m_NpcManager->setBattleResult(s_HasStolenItem ? 4 : 1);
+            if (s_HasStolenItem) {
+                m_Field->m_NpcManager->setBattleResult(4);
+            } else {
+                m_Field->m_NpcManager->setBattleResult(1);
+            }
         } else if (pouchData->battleResult == 4) {
             m_Field->m_NpcManager->setBattleResult(4);
         }

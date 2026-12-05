@@ -84,22 +84,26 @@ void TargetVibration::SetLoop(bool loop) {
 
 // 0x71003c16b4
 void TargetVibration::Play() {
-    m_LeftPlayer->m_Player.SetCurrentPosition(0);
-    m_LeftPlayer->m_Player.Play();
-    m_RightPlayer->m_Player.SetCurrentPosition(0);
-    m_RightPlayer->m_Player.Play();
+    auto& left = m_LeftPlayer->m_Player;
+    left.SetCurrentPosition(0);
+    left.Play();
+    auto& right = m_RightPlayer->m_Player;
+    right.SetCurrentPosition(0);
+    right.Play();
 }
 
 // 0x71003c1704
 void TargetVibration::PlayLeft() {
-    m_LeftPlayer->m_Player.SetCurrentPosition(0);
-    m_LeftPlayer->m_Player.Play();
+    auto& left = m_LeftPlayer->m_Player;
+    left.SetCurrentPosition(0);
+    left.Play();
 }
 
 // 0x71003c1734
 void TargetVibration::PlayRight() {
-    m_RightPlayer->m_Player.SetCurrentPosition(0);
-    m_RightPlayer->m_Player.Play();
+    auto& right = m_RightPlayer->m_Player;
+    right.SetCurrentPosition(0);
+    right.Play();
 }
 
 // 0x71003c1764

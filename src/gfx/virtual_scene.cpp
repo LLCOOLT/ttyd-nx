@@ -91,43 +91,6 @@ VirtualScene::VirtualScene(Manager& manager) : SceneObj(manager) {
         &m_Finalizer);
 }
 
-// Inlined into the constructor.
-void VirtualScene::_initializeResource() {
-    m_Eye = {0.0f, 0.0f, -1.0f};
-    m_At = {0.0f, 0.0f, 0.0f};
-    m_Up = {0.0f, 1.0f, 0.0f};
-    m_Fovy = nn::util::FloatPi / nn::util::detail::FloatDegree180 * 25.0f;
-    m_CameraAspect = 16.0f / 9.0f;
-    m_Near = 1.0f;
-    m_Far = 10000.0f;
-    m_OrthoLeft = -960.0f;
-    m_OrthoTop = 540.0f;
-    m_OrthoBottom = -540.0f;
-    m_OrthoRight = 960.0f;
-    m_ResolutionType = 2;
-    m_Constants.m_Current ^= 1;
-    for (s32 i = 0; i < MONITOR_COUNT; i++) {
-        m_Monitors[i].initialize(0x400, 0x400, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr, nullptr,
-                                 [](nn::gfx::SamplerInfo& info) {
-                                     info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
-                                     info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
-                                 });
-    }
-    TextureInitArg arg;
-    arg.m_Width = 0x400;
-    arg.m_Height = 0x400;
-    arg.m_Depth = 1;
-    arg.m_ArrayLength = 1;
-    arg.m_Format = static_cast<nn::gfx::ImageFormat>(0xa07);  // FIXME: the depth format's enum name
-    arg.m_GpuAccessFlags = 0x120;
-    arg.m_MemoryIndex = 2;
-    arg.m_TileMode = 2;
-    arg.m_MultisampleCount = 1;
-    m_MonitorDepth.reset(new DepthBuffer(m_Manager));
-    m_MonitorDepth->initialize(arg);
-    m_MonitorDepth->createTargets(arg.m_ArrayLength);
-}
-
 // 0x71009dc8dc
 VirtualScene::~VirtualScene() {}
 
@@ -415,24 +378,24 @@ void VirtualScene::draw(CommandBuffer& buffer) {
         s32 picked;
         if (m_CameraType == CAMERA_ORTHO) {
             picked = m_ElementManager->pickup(
-                [this, i](const element::Element* e) {
+                element::MakeFilter([this, i](const element::Element* e) {
                     VirtualRenderComponent* component = e->m_Owner.get<VirtualRenderComponent>();
                     if (component == nullptr) {
                         return false;
                     }
                     return (m_CollectMask & e->m_CollectType) != 0 && component->m_TargetMonitorId == i;
-                },
+                }),
                 1);
         } else {
             picked = m_ElementManager->pickup(
-                [this, i](const element::Element* e) {
+                element::MakeFilter([this, i](const element::Element* e) {
                     VirtualRenderComponent* component = e->m_Owner.get<VirtualRenderComponent>();
                     if (component == nullptr) {
                         return false;
                     }
                     return (m_CollectMask & e->m_CollectType) != 0 && component->m_TargetMonitorId == i;
-                },
-                [](const element::Element* a, const element::Element* b) {
+                }),
+                element::MakeCompare([](const element::Element* a, const element::Element* b) {
                     // The opaque elements first, front to back, then the blended ones back to
                     // front.
                     u32 rankA = a->getBlendRank();
@@ -447,7 +410,7 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                         return a->m_Depth < b->m_Depth;
                     }
                     return a->m_Depth > b->m_Depth;
-                });
+                }));
         }
         if (picked <= 0) {
             continue;
@@ -499,6 +462,43 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                              });
     }
     m_ElementManager->m_ElementCount = 0;
+}
+
+// Inlined into the constructor.
+void VirtualScene::_initializeResource() {
+    m_Eye = {0.0f, 0.0f, -1.0f};
+    m_At = {0.0f, 0.0f, 0.0f};
+    m_Up = {0.0f, 1.0f, 0.0f};
+    m_Fovy = nn::util::FloatPi / nn::util::detail::FloatDegree180 * 25.0f;
+    m_CameraAspect = 16.0f / 9.0f;
+    m_Near = 1.0f;
+    m_Far = 10000.0f;
+    m_OrthoLeft = -960.0f;
+    m_OrthoTop = 540.0f;
+    m_OrthoBottom = -540.0f;
+    m_OrthoRight = 960.0f;
+    m_ResolutionType = 2;
+    m_Constants.m_Current ^= 1;
+    for (s32 i = 0; i < MONITOR_COUNT; i++) {
+        m_Monitors[i].initialize(0x400, 0x400, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr, nullptr,
+                                 [](nn::gfx::SamplerInfo& info) {
+                                     info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
+                                     info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
+                                 });
+    }
+    TextureInitArg arg;
+    arg.m_Width = 0x400;
+    arg.m_Height = 0x400;
+    arg.m_Depth = 1;
+    arg.m_ArrayLength = 1;
+    arg.m_Format = static_cast<nn::gfx::ImageFormat>(0xa07);  // FIXME: the depth format's enum name
+    arg.m_GpuAccessFlags = 0x120;
+    arg.m_MemoryIndex = 2;
+    arg.m_TileMode = 2;
+    arg.m_MultisampleCount = 1;
+    m_MonitorDepth.reset(new DepthBuffer(m_Manager));
+    m_MonitorDepth->initialize(arg);
+    m_MonitorDepth->createTargets(arg.m_ArrayLength);
 }
 
 // 0x71009dc15c

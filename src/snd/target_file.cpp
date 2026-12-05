@@ -1,5 +1,7 @@
 #include "snd/target_file.h"
 
+#include <stdio.h>
+
 #include "fs/file.h"
 #include "fs/manager.h"
 #include "snd/fnd/fast_alloc.h"
@@ -18,14 +20,14 @@ TargetFile::~TargetFile() {
 // 0x71003c0c74
 void TargetFile::Load() {
     char path[0x80];
-    Sprintf(path, sizeof(path), "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
+    sprintf(path, "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
     m_File = fs::g_Manager->open<fs::File>(path, &m_Memory);
 }
 
 // 0x71003c0ce4
 void TargetFile::LoadNow() {
     char path[0x80];
-    Sprintf(path, sizeof(path), "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
+    sprintf(path, "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
     m_File = fs::g_Manager->openNow<fs::File>(path, &m_Memory);
 }
 

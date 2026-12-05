@@ -282,6 +282,8 @@ class Script : public Name, private HandlePtr {
 public:
     // (0x710008f57c)
     Script(Manager* manager = nullptr, const char* name = nullptr);
+    // (0x710008f620)
+    ~Script() override;
 
     // Parses the script text into steps, line by line (0x710008f814).
     void Parse(const char* text);
@@ -394,7 +396,7 @@ public:
 // "print_msg text" and "print_val arg": debug output, empty in the game.
 class ScriptFuncPrintMsg : public ScriptFuncBase {
 public:
-    explicit ScriptFuncPrintMsg(Script* owner) : ScriptFuncBase(owner), m_Message("") {}
+    explicit ScriptFuncPrintMsg(Script* owner) : ScriptFuncBase(owner) { m_Message = ""; }
     Result Execute(bool first) override;
 
     std::string m_Message;

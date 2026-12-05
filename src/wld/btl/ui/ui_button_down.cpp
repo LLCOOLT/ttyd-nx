@@ -201,7 +201,11 @@ void UIButtonDown::start() {
         m_Base->show();
         // An enemy's command (m_Params[3] -4) shows the plate's other face.
         m_Plate->changeAnime("AC_Input_Key_Type", 0, 0, 0.0f);
-        m_Plate->setAnimeFrame(ac->m_Params[3] != -4 ? 2.0f : 0.0f, 0);
+        if (ac->m_Params[3] != -4) {
+            m_Plate->setAnimeFrame(2.0f, 0);
+        } else {
+            m_Plate->setAnimeFrame(0.0f, 0);
+        }
         m_Plate->setAnimeSpeed(0.0f, 0);
         m_Plate->show();
         for (s32 i = 0; i < 7; i++) {

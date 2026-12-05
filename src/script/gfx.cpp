@@ -51,6 +51,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/gfx_obj.h"
+#include "wld/gfx_obj_event.h"
 #include "wld/manager.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
@@ -608,7 +609,9 @@ static void DisableDof() {
 static void Dof_SetEnableIgnoreTranslucent(bool enable) {
     // The lambda
     // 0x71005ee6bc
-    g_Wld->m_GfxObj->applyEventDof([enable](gfx::post::EventDof& dof) { dof.m_IgnoresTranslucent = enable; });
+    // The closure keeps the flag as the byte the script engine passed.
+    u8 flag = enable;
+    g_Wld->m_GfxObj->applyEventDof([flag](gfx::post::EventDof& dof) { dof.m_IgnoresTranslucent = flag; });
     as::Context::current()->done();
 }
 
@@ -641,24 +644,6 @@ static void DisableBloom() {
     as::Context::current()->done();
 }
 
-// The argument of the renderer's events 4 (the static object shadows) and 0xe (the stop blur);
-// 0x50 bytes, only the stop blur's members are named (after RequestStopBlurFilter's parameters).
-struct RenderEventArg {
-    f32 m_Rate = 0.0f;       // 0x00
-    f32 m_BlurLevel = 0.0f;  // 0x04
-    f32 m_Frame = 0.0f;      // 0x08
-    f32 m_Fade = 0.0f;       // 0x0c: 1 when the blur fades
-    f32 m_AlphaTo = 0.0f;    // 0x10
-    u8 pad_14[0x28 - 0x14] = {};
-    s32 m_Type = 0;          // 0x28
-    u8 pad_2c[0x38 - 0x2c] = {};
-    std::string m_Name;      // 0x38
-};
-
-// The renderer's events these natives send (provisional names).
-static const s32 EVENT_UPDATE_STATIC_OBJ_SHADOW = 4;
-static const s32 EVENT_STOP_BLUR = 0xe;
-
 // 0x71005e06f0
 static void SetExEmissionParam(wld::fld::mobj::MobjHandle handle, f32 colorBlend, f32 emission) {
     gfx::models::DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
@@ -674,8 +659,7 @@ static void SetExEmissionParam(wld::fld::mobj::MobjHandle handle, f32 colorBlend
 
 // 0x71005e0860
 static void UpdateStaticObjShadow() {
-    RenderEventArg arg;
-    gfx::g_Manager->m_Renderer->sendEvent(EVENT_UPDATE_STATIC_OBJ_SHADOW, &arg);
+    g_Wld->m_GfxObj->updateStaticObjShadow();
     as::Context::current()->done();
 }
 
@@ -703,32 +687,13 @@ static void SetWaterAlbedoFilterLut(const as::string& name) {
 // Freezes the screen into a blur: the early 2D scenes are hidden while it shows.
 // 0x71005e0c00
 static void RequestStopBlurFilter(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo) {
-    if (blurLevel != 0 && frame != 0) {
-        wld::GfxObj* gfx = g_Wld->m_GfxObj;
-        RenderEventArg arg;
-        arg.m_BlurLevel = static_cast<f32>(static_cast<u32>(blurLevel));
-        arg.m_Frame = static_cast<f32>(static_cast<u32>(frame));
-        arg.m_Fade = enableFade ? 1.0f : 0.0f;
-        arg.m_AlphaTo = alphaTo;
-        gfx->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
-        gfx->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
-        arg.m_Rate = 1.0f;
-        arg.m_Type = 6;
-        gfx::g_Manager->m_Renderer->sendEvent(EVENT_STOP_BLUR, &arg);
-    }
+    g_Wld->m_GfxObj->requestStopBlur(blurLevel, frame, enableFade, alphaTo);
     as::Context::current()->done();
 }
 
 // 0x71005e0d90
 static void ReleaseStopBlurFilter() {
-    wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    {
-        RenderEventArg arg;
-        gfx::g_Manager->m_Renderer->sendEvent(EVENT_STOP_BLUR, &arg);
-    }
-    // Only the early 2D scene of the scene in use shows again.
-    gfx->m_Scenes[0].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex);
-    gfx->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex ^ 1);
+    g_Wld->m_GfxObj->releaseStopBlur();
     as::Context::current()->done();
 }
 
@@ -1441,9 +1406,11 @@ static void SetEventMonitorFilterHdrPass(bool enable) {
     gfx::g_Manager->m_Renderer->setDrawPriority("EventMonitorFilter", enable ? 142 : 233);
     // The lambda
     // 0x71005ef8b8
-    g_Wld->m_GfxObj->applyMonitorFilter([enable](gfx::EventMonitorFilter& filter) {
-        filter.m_IsHdrPass = enable;
-        filter.m_Source = filter.m_Manager->findColorBuffer(enable ? "full_r11g11b10" : "pre_hud");
+    u8 flag = enable;
+    g_Wld->m_GfxObj->applyMonitorFilter([flag](gfx::EventMonitorFilter& filter) {
+        bool hdr = flag;
+        filter.m_IsHdrPass = hdr;
+        filter.m_Source = filter.m_Manager->findColorBuffer(hdr ? "full_r11g11b10" : "pre_hud");
     });
     as::Context::current()->done();
 }
@@ -1922,8 +1889,9 @@ static void StartDarknessFilter() {
 // 0x71005ec520
 static void SetFillMode_DarknssFilter(bool enable) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
+        s32 mode = enable ? 7 : 3;
         gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer;
-        filter->m_Applied.m_Mode = enable ? 7 : 3;
+        filter->m_Applied.m_Mode = mode;
         if (static_cast<s32>(player->m_Events.size()) != 0) {
             for (s32 i = 0; i < 1000; i++) {
                 player->play(nullptr, nullptr);
@@ -2068,8 +2036,9 @@ static s32 AddDarkFrameData(const math::Vec3& pos, f32 initRadius) {
     s32 index = -1;
     if (gfx::EventFilter* filter = FindRenderObj<gfx::EventFilter>("EventFilter")) {
         gfx::EventFilter::DarkFrame& frame = filter->m_DarkFrames[++filter->m_DarkFrameCount];
-        nn::util::VectorStore(&frame.m_Position, pos);
-        frame.m_Radius = initRadius;
+        // The position and the radius are stored as one vector.
+        nn::util::VectorStore(reinterpret_cast<nn::util::Float4*>(&frame),
+                              math::Vec4(pos.get_x(), pos.get_y(), pos.get_z(), initRadius));
         index = filter->m_DarkFrameCount;
     }
     as::Context::current()->done();

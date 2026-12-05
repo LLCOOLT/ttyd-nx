@@ -46,15 +46,6 @@ s32 FindStencilLayer(const element::Element* e) {
     return static_cast<EventFilterComponent*>(it->second)->m_LayerId << 1;
 }
 
-// The element manager's depth-stencil setup while the layer masks are drawn: each element writes
-// its layer.
-auto s_LayerStencilSetup = [](s32 pass, nn::gfx::DepthStencilState& state, const element::Element* e,
-                              const element::Element* previous, bool first) {
-    s32 layer = FindStencilLayer(e);
-    state.ToData()->nvnStencilBackRef = layer;
-    state.ToData()->nvnStencilFrontRef = layer;
-};
-
 // Binds the depth-stencil target alone: the mask passes write only the stencil.
 void BindDepthOnly(CommandBuffer& buffer, nn::gfx::DepthStencilView* depth) {
     if (depth != nullptr) {
@@ -74,7 +65,7 @@ void EventFilter::drawCore(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
     element::Manager* elements = m_Scene->m_ElementManager.get();
     // The masking elements (shader 0x1e) are drawn into the stencil first.
-    auto isMask = [](const element::Element* e) { return e->m_ShaderType == 0x1e; };
+    auto isMask = element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x1e; });
     s32 maskCount = elements->pickup(isMask, 0);
     if (maskCount > 0) {
         _writeStencilOnDrawMask(buffer);
@@ -218,14 +209,14 @@ void EventFilter::drawCore(CommandBuffer& buffer) {
 void EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
     element::Manager* elements = m_Scene->m_ElementManager.get();
     elements->pickup(
-        [this](const element::Element* e) {
+        element::MakeFilter([this](const element::Element* e) {
             bool drawn = true;
             if (m_PassMode == 1) {
                 s32 layer = e->m_BlendType;
                 drawn = m_DrawStage == 2 ? static_cast<u32>(layer - 1) < 3 : (m_DrawStage != 1 || layer == 0);
             }
             return e->m_ShaderType == 0xd && drawn;
-        },
+        }),
         0);
     m_Camera->setConstantBuffer(buffer, true, true, false, false);
     buffer.current().SetBlendState(&m_Blend);
@@ -235,53 +226,28 @@ void EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
     elements->drawPicked(buffer, 5, 0x25);
 }
 
-// Inlined into drawCore.
-// The layer argument is not used: the pick takes every element whose model has an EventFilterComponent.
-void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
-    element::Manager* elements = m_Scene->m_ElementManager.get();
-    s32 count = elements->pickup(
-        [](const element::Element* e) {
-            // The opaque and cut-out shader types (the mask 0x631083e8015) that have an EventFilterComponent.
-            u32 type = e->m_ShaderType;
-            bool ok = type < 0x2b && ((1ULL << type) & 0x631083e8015ULL) != 0;
-            if (!ok) {
-                return false;
-            }
-            Shape* shape = e->m_Owner.get<Shape>();
-            if (shape == nullptr) {
-                return false;
-            }
-            const std::map<u16, ModelComponent*>& components =
-                static_cast<const models::DefaultObj*>(shape->m_Model)->m_Components;
-            std::map<u16, ModelComponent*>::const_iterator it = components.find(EventFilterComponent::KIND);
-            if (it == components.end() || it->second == nullptr) {
-                return false;
-            }
-            return true;
-        },
-        0);
-    if (count == 0) {
-        return;
-    }
-    m_Camera->setConstantBuffer(buffer, true, true, false, false);
-    buffer.current().SetBlendState(&m_Blend);
-    buffer.current().SetDepthStencilState(&m_LayerMaskWrite);
-    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
-    m_Manager->m_Renderer->clearDrawCache();
-    elements->m_DepthStencilOverride = m_NoDepthTestWhenMask ? &m_LayerMaskWriteNoDepth : &m_LayerMaskWrite;
-    std::function<void(s32, nn::gfx::DepthStencilState&, const element::Element*, const element::Element*, bool)>
-        setup = s_LayerStencilSetup;
-    setup.swap(elements->m_DepthStencilSetup);
-    elements->drawPicked(buffer, 1, 1);
-    elements->m_DepthStencilOverride = nullptr;
-    setup.swap(elements->m_DepthStencilSetup);
+namespace {
+
+// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
+    ScreenSpaceObj::InitArg arg = {};
+    arg.m_BlendMode = mode;
+    arg.m_Stencil.m_StencilTest = test;
+    arg.m_Stencil.m_StencilRef = ref;
+    arg.m_Stencil.m_StencilReadMask = readMask;
+    arg.m_Stencil.m_StencilWriteMask = writeMask;
+    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
+    arg.m_Stencil.m_ClearsStencil = clears;
+    return arg;
 }
+
+}  // namespace
 
 // Incomplete: the shaders, constant buffers, states and sampler are written; the rest of the
 // members' defaults are those onEvent(1) resets (the function stays U).
 // 0x7100396d30
 EventFilter::EventFilter(Manager& manager)
-    : ScreenSpaceObj(manager, {3, true, 0, 7, 7, nn::gfx::ComparisonFunction_Equal, false}) {
+    : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)) {
     m_BrightnessShader = std::make_shared<Shader>("filter", "brightness");
     m_BrightnessShader->selectProgram();
     m_ColorShader = std::make_shared<Shader>("filter", "event_color");
@@ -307,58 +273,60 @@ EventFilter::EventFilter(Manager& manager)
     util::InitializeBlendState(&m_Blend, 0, 1, nn::gfx::ChannelMask_All, false);
     util::InitializeBlendState(&m_AlphaBlend, 1, 2, nn::gfx::ChannelMask_All, true);
     util::InitializeDepthStencilState(&m_MaskWrite, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        info.SetStencilReadMask(7);
         info.SetStencilWriteMask(7);
         info.SetDepthWriteEnabled(false);
-        info.SetDepthTestEnabled(true);
         info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(7);
         info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        info.EditFrontStencilStateInfo().SetStencilRef(1);
         info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-        info.EditFrontStencilStateInfo().SetStencilRef(1);
         info.EditBackStencilStateInfo().SetStencilRef(1);
     });
     util::InitializeDepthStencilState(&m_LayerMaskWrite, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.EditFrontStencilStateInfo().SetStencilRef(0);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        info.SetStencilReadMask(6);
         info.SetStencilWriteMask(6);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(6);
         info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        info.EditFrontStencilStateInfo().SetStencilRef(0);
         info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         info.EditBackStencilStateInfo().SetStencilRef(0);
-        info.SetDepthWriteEnabled(false);
-        info.SetDepthTestEnabled(true);
-        info.SetStencilTestEnabled(true);
     });
     util::InitializeDepthStencilState(&m_LayerMaskWriteNoDepth, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.EditFrontStencilStateInfo().SetStencilRef(0);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        info.SetStencilReadMask(6);
         info.SetStencilWriteMask(6);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        info.SetDepthTestEnabled(false);
+        info.SetStencilReadMask(6);
+        info.EditFrontStencilStateInfo().SetStencilRef(0);
         info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         info.EditBackStencilStateInfo().SetStencilRef(0);
-        info.SetDepthWriteEnabled(false);
-        info.SetDepthTestEnabled(false);
-        info.SetStencilTestEnabled(true);
     });
     util::InitializeDepthStencilState(&m_MaskTest, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         info.SetDepthWriteEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         info.SetDepthTestEnabled(false);
         info.SetStencilTestEnabled(true);
         info.SetStencilReadMask(7);
         info.SetStencilWriteMask(7);
         info.EditFrontStencilStateInfo().SetDefault();
         info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+        info.EditFrontStencilStateInfo().SetStencilRef(0);
         info.EditBackStencilStateInfo().SetDefault();
         info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+        info.EditBackStencilStateInfo().SetStencilRef(0);
     });
     {
         nn::gfx::SamplerInfo info;
@@ -401,6 +369,57 @@ static inline f32 SrgbToLinear(f32 c) {
         return c / 12.92f;
     }
     return std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+// Inlined into drawCore.
+// The layer argument is not used: the pick takes every element whose model has an EventFilterComponent.
+void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
+    element::Manager* elements = m_Scene->m_ElementManager.get();
+    s32 count = elements->pickup(
+        element::MakeFilter([](const element::Element* e) {
+            // The opaque and cut-out shader types (the mask 0x631083e8015) that have an EventFilterComponent.
+            switch (e->m_ShaderType) {
+            case 0: case 2: case 4: case 15: case 17: case 18: case 19: case 20:
+            case 21: case 27: case 32: case 36: case 37: case 41: case 42:
+                break;
+            default:
+                return false;
+            }
+            Shape* shape = e->m_Owner.get<Shape>();
+            if (shape == nullptr) {
+                return false;
+            }
+            const std::map<u16, ModelComponent*>& components =
+                static_cast<const models::DefaultObj*>(shape->m_Model)->m_Components;
+            std::map<u16, ModelComponent*>::const_iterator it = components.find(EventFilterComponent::KIND);
+            if (it != components.end() && it->second != nullptr) {
+                return true;
+            }
+            return false;
+        }),
+        0);
+    if (count == 0) {
+        return;
+    }
+    m_Camera->setConstantBuffer(buffer, true, true, false, false);
+    buffer.current().SetBlendState(&m_Blend);
+    buffer.current().SetDepthStencilState(&m_LayerMaskWrite);
+    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    m_Manager->m_Renderer->clearDrawCache();
+    elements->m_DepthStencilOverride = m_NoDepthTestWhenMask ? &m_LayerMaskWriteNoDepth : &m_LayerMaskWrite;
+    std::function<void(s32, nn::gfx::DepthStencilState&, const element::Element*, const element::Element*, bool)>
+        // The element manager's depth-stencil setup while the layer masks are drawn: each element writes
+        // its layer.
+        setup = [](s32 pass, nn::gfx::DepthStencilState& state, const element::Element* e,
+                   const element::Element* previous, bool first) {
+            s32 layer = FindStencilLayer(e);
+            state.ToData()->nvnStencilBackRef = layer;
+            state.ToData()->nvnStencilFrontRef = layer;
+        };
+    setup.swap(elements->m_DepthStencilSetup);
+    elements->drawPicked(buffer, 1, 1);
+    elements->m_DepthStencilOverride = nullptr;
+    setup.swap(elements->m_DepthStencilSetup);
 }
 
 // 0x710039813c

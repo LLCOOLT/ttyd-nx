@@ -306,13 +306,14 @@ static as::string GetLctName(ChrHandle handle, s32 index) {
 
 // 0x71005bf940
 static bool IsValidLct(ChrHandle handle, const as::string& lct_name) {
-    bool valid = false;
-    if (Chr* chr = GetObject(handle)) {
-        if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
-            if (model->m_Locators->findBoneIndex(lct_name.c_str()) >= 0) {
-                valid = true;
-            }
-        }
+    bool valid;
+    Chr* chr = GetObject(handle);
+    DefaultObj* model;
+    if (chr != nullptr && (model = chr->m_ModelLoads.m_Model->getCurrentObj()) != nullptr &&
+        model->m_Locators->findBoneIndex(lct_name.c_str()) >= 0) {
+        valid = true;
+    } else {
+        valid = false;
     }
     as::Context::current()->done();
     return valid;
@@ -717,7 +718,11 @@ static void SetLightVisibleAll(ChrHandle handle, bool visible) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             // The lambda
             // 0x71005ce5e0
-            model->forEachLight([visible](const std::string& light, gfx::LightInfo& info) { info.m_Visible = visible; });
+            // FAKE: main converts the captured flag to bool again inside the lambda; a byte capture
+            // gives the conversion.
+            model->forEachLight([shown = static_cast<u8>(visible)](const std::string& light, gfx::LightInfo& info) {
+                info.m_Visible = shown;
+            });
         }
     }
     as::Context::current()->done();

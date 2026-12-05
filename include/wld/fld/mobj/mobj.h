@@ -23,6 +23,9 @@
 
 namespace wld {
 namespace fld {
+namespace gmap {
+class Gmap;
+}  // namespace gmap
 namespace mobj {
 
 class Manager;
@@ -59,7 +62,9 @@ struct MobjItemSet {
 // mapped).
 struct MobjData {
     const char* id;  // 0x00: what the map object is known by (Mobj::getId)
-    u8 pad_08[0x20 - 0x08];
+    u8 pad_08[0x10 - 0x08];
+    const char* model;  // 0x10: the kind's model (data::FindModelMobj)
+    u8 pad_18[0x20 - 0x18];
     MobjItemSet itemSets[3];  // 0x20: the kind's item set (Mobj::getItemSet)
     // The kind's script ("default/mobj_default_rsh", "mobj_Locker", ...), or null.
     const char* script;  // 0x50
@@ -67,7 +72,13 @@ struct MobjData {
     const char* funcInit;  // 0x58
     const char* funcMain;  // 0x60
     const char* funcAction;  // 0x68: the script function of its action (mobj::GetFuncAction), or null
-    u8 pad_70[0xa8 - 0x70];
+    u8 pad_70[0x80 - 0x70];
+    bool noSoundActor;  // 0x80: init gives the object no sound actor of its name
+    bool inactive;      // 0x81 (provisional; init stores its negation in Mobj::m_KindActive)
+    u8 pad_82[0x90 - 0x82];
+    const char* helpLabel;     // 0x90: Chr::m_HelpLabel
+    const char* soundTrigger;  // 0x98: unless the dispos record names one
+    const char* soundAction;   // 0xa0: the same
 };
 
 // What a map object is set up from (built by mobj::Entry and the map's loader; the class is not
@@ -77,7 +88,8 @@ struct EntryParam {
     const char* kind;  // 0x08: the MobjData id
     f32 pos[3];        // 0x10
     f32 rot[3];        // 0x1c
-    u8 pad_28[0x30 - 0x28];
+    // Two words init keeps in Mobj::m_EntryWords; their readers are not traced.
+    u32 words[2];      // 0x28
     s32 index;         // 0x30: -1 unless the loader gives one
     u8 pad_34[0x38 - 0x34];
     // The placement's word at 0x98 (data::DisposMobj::extra; fld::Manager::disposMap), 0 from
@@ -186,12 +198,17 @@ public:
     f32 m_ItemDir;       // 0xf30
     f32 m_ItemDirRange;  // 0xf34
     f32 m_ItemSpd;       // 0xf38
-    u8 pad_f3c[0xf48 - 0xf3c];
+    u8 pad_f3c[0xf40 - 0xf3c];
+    gmap::Gmap* m_Gmap;  // 0xf40: the field's map at init (its script holds the dispos functions)
     MobjData* m_Data;  // 0xf48
     MobjData* m_NextData;  // 0xf50: the record the Zombie state changes to, instead of ending
     // The map object's dispos record, which also keys its flag and switch (mobj::CheckFlag).
     dbg::mobj::ObjectKey* m_Dispos;  // 0xf58
-    u8 pad_f60[0xf70 - 0xf60];
+    // The dispos record's camera fade distance (Chr::m_CameraFadeNear takes it with the fade
+    // component).
+    f32 m_DisposCameraFadeNear;  // 0xf60
+    u32 m_EntryWords[2];  // 0xf64: EntryParam::words
+    u8 pad_f6c[0xf70 - 0xf6c];
     as::ScriptHandle m_Script;  // 0xf70: the script the kind's functions are looked up in
     as::ScriptHandle m_OwnScript;  // 0xf88: a script of the map object's own, released with it
     as::ContextHandle m_InitContext;  // 0xfa0: the "init" script (runInit)
@@ -209,7 +226,8 @@ public:
     // The item set is looked up in "wld::fld::data::s_data" by its first entry's id.
     bool m_ItemSetFromData;  // 0x1268
     bool m_ReactionPlayable;  // 0x1269 (mobj::SetReactionPlayable)
-    u8 pad_126a[0x126b - 0x126a];
+    // !MobjData::inactive (provisional; the reader is not traced).
+    bool m_KindActive;  // 0x126a
     bool m_Hidden;  // 0x126b: set by hide, cleared by show
     u8 pad_126c[0x1270 - 0x126c];
     MobjStateManager* m_StateManager;  // 0x1270

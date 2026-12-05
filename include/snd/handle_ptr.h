@@ -31,8 +31,8 @@ private:
 
 class Handle {
 public:
-    Handle() : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {}
-    Handle(const Handle& handle) : m_Serial(handle.m_Serial), m_Index(handle.m_Index) {}
+    constexpr Handle() : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {}
+    Handle(const Handle& handle) : Handle() { *this = handle; }
     // A handle to `ptr`, empty for null.
     explicit Handle(const HandlePtr* ptr) : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {
         if (ptr != nullptr) {

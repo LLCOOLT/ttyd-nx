@@ -78,7 +78,7 @@ public:
     void ResumePauseFrom(f32 fade, Actor* actor) override;
     void ResumePause(f32 fade) override;
     void Pause2From(f32 fade, Actor* actor) override;
-    void Pause2(f32 fade) override;
+    void Pause2(f32 fade, bool force) override;
     void ResumePause2From(f32 fade, Actor* actor) override;
     void ResumePause2(f32 fade) override;
     bool IsActiveFrom(Actor* actor) override;

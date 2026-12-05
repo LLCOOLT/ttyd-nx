@@ -41,11 +41,10 @@ void UIACEffect::update() {
         if (static_cast<u32>(effect.m_Kind) >= AC_EFFECT_KIND_NONE) {
             continue;
         }
-        if (effect.m_State == AC_EFFECT_STATE_OUT) {
+        if (effect.m_State == AC_EFFECT_STATE_IN) {
             if (effect.m_Layer->isAnimeLooped(1)) {
-                effect.m_Layer->hide();
-                effect.m_State = AC_EFFECT_STATE_NONE;
-                effect.m_Kind = AC_EFFECT_KIND_NONE;
+                effect.m_Layer->changeAnime("Effect_AC_Loop", 1, 0, 0.0f);
+                effect.m_State = AC_EFFECT_STATE_LOOP;
             }
         } else if (effect.m_State == AC_EFFECT_STATE_LOOP) {
             effect.m_Timer -= sys::time::g_TimeManager->m_Timers[1].m_Rate;
@@ -53,10 +52,11 @@ void UIACEffect::update() {
                 effect.m_Layer->changeAnime("Effect_AC_Out", 1, 0, 0.0f);
                 effect.m_State = AC_EFFECT_STATE_OUT;
             }
-        } else if (effect.m_State == AC_EFFECT_STATE_IN) {
+        } else if (effect.m_State == AC_EFFECT_STATE_OUT) {
             if (effect.m_Layer->isAnimeLooped(1)) {
-                effect.m_Layer->changeAnime("Effect_AC_Loop", 1, 0, 0.0f);
-                effect.m_State = AC_EFFECT_STATE_LOOP;
+                effect.m_Layer->hide();
+                effect.m_State = AC_EFFECT_STATE_NONE;
+                effect.m_Kind = AC_EFFECT_KIND_NONE;
             }
         }
     }

@@ -58,8 +58,9 @@ static void* TakeBlock(FastAlloc<T, 0>& pool) {
 }
 
 // Gives `ptr` back to `pool` if it is one of its blocks.
+// always_inline: main inlines all six pools into PoolFree; clang keeps the last one a call.
 template <class T>
-static bool GiveBlock(FastAlloc<T, 0>& pool, void* ptr) {
+__attribute__((always_inline)) static bool GiveBlock(FastAlloc<T, 0>& pool, void* ptr) {
     u32 index = static_cast<u32>((reinterpret_cast<uintptr_t>(ptr) -
                                   reinterpret_cast<uintptr_t>(pool.m_List.m_Buffer)) /
                                  sizeof(T));

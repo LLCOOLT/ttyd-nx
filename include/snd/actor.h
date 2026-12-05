@@ -38,7 +38,7 @@ public:
     virtual void SetPos(const fnd::Vec3& pos);
     virtual void Slot6();
     virtual void ResetPos();
-    virtual void Sync();
+    virtual void SetUserParam(s32 param);
 
     s32 m_Index;
     // The listener whose scales apply.
@@ -92,7 +92,7 @@ public:
     void ApplyScale(f32& x, f32& y, f32& z);
     // Passes a new position to the back end (0x7100028640) and applies it there (0x7100028c20).
     void UpdateTarget();
-    void SyncTarget();
+    void SetUserParam(s32 param);
     // Leaves the manager's lists, to be released once its voices are done (0x71000286c4).
     void Detach();
     // Sets the position to move to over the next frames (0x7100028840), or to jump to

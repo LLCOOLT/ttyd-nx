@@ -14,7 +14,7 @@ const s32 MARIO_WORK_DICTIONARY = 9;
 
 // Tattles the unit with index `targetId` for the unit with index `unitId`
 // (btl::unit::mario::_dictionary; 0x7100712e70).
-void MarioDictionary(u32 unitId, u32 targetId);
+void MarioDictionary(u32 unitId, u32 targetId, u32 targetPartsId);
 
 }  // namespace mario
 }  // namespace unit

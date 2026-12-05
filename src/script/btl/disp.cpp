@@ -41,16 +41,23 @@ static void ConvertToDispPosition(math::Vec3& pos) {
 
 // 0x710075c750
 static void ConvertFromDispPosition(f32& x, f32& y, f32& z) {
-    x = x / wld::btl::ui::g_DispScale;
-    y = y / wld::btl::ui::g_DispScale;
-    z = z / wld::btl::ui::g_DispScale;
+    x /= wld::btl::ui::g_DispScale;
+    y /= wld::btl::ui::g_DispScale;
+    z /= wld::btl::ui::g_DispScale;
     as::Context::current()->done();
 }
 
 // 0x710075c840
 static void ConvertFromDispPosition(math::Vec3& pos) {
-    pos *= 1.0f / wld::btl::ui::g_DispScale;
+    pos /= wld::btl::ui::g_DispScale;
     as::Context::current()->done();
+}
+
+// An object that is set up and not being removed (read through a reference, so both fields are
+// loaded before the test).
+template <class T>
+static bool IsLive(const T& object) {
+    return object.m_ExistState != wld::chr::EXIST_STATE_REMOVED && object.m_StateReady;
 }
 
 // Shows the icon of item `itemId` at the battle position (x, y, z) for `frame` frames (of the
@@ -75,7 +82,7 @@ static void DispItemIcon(f32 x, f32 y, f32 z, const as::string& itemId, f32 fram
     // Time is up: the icon goes.
     for (wld::chr::Chr& chr : g_BattleWork->m_ItemManager->m_ChrList) {
         item::Item* object = wld::chr::DynamicCast<item::Item>(&chr);
-        if (object->m_ExistState != wld::chr::EXIST_STATE_REMOVED && object->m_StateReady &&
+        if (IsLive(*object) &&
             std::strcmp(object->m_Name, "DispItemIcon") == 0) {
             // Slot 2: the item's owner takes it off.
             object->attach();

@@ -91,7 +91,9 @@ struct ModelData {
     u8 pad_1a[0x1c - 0x1a];
     nn::util::Float3 m_HitOffset;  // 0x1c
     bool m_HasAccess;              // 0x28
-    u8 pad_29[0x34 - 0x29];
+    u8 pad_29[0x2c - 0x29];
+    s32 m_AccessDirType;           // 0x2c: Chr::m_AccessDirType (Mobj::init)
+    u8 pad_30[0x34 - 0x30];
     s32 m_AccessType;              // 0x34
     f32 m_AccessSize[3];           // 0x38
     f32 m_AccessOffset[3];         // 0x44
@@ -257,7 +259,9 @@ const ObjData* FindAobjData(const char* id);
 // s_modelMobj 0x7100567dc0 (the map's own model modules first), s_modelPlayer 0x7100568010).
 const ModelData* FindModelGobj(const char* id);
 const ModelData* FindModelItem(const char* id);
-const ModelData* FindModelMobj(const char* id);
+// FindModelMobj's second argument is not read: the callers pass whether the object is an
+// animated one (EntryParam::isAobj; fld::Manager::loadModels passes 1 for the Aobj table).
+const ModelData* FindModelMobj(const char* id, bool isAobj);
 const ModelData* FindModelPlayer(const char* id);
 // The number of entries of the table "wld::fld::data::s_data" of `file` (0x71005678e0).
 s32 GetDataNum(fs::ElfFile* file);

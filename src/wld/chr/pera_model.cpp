@@ -60,6 +60,18 @@ void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::Per
     set->currentObj = saved;
 }
 
+void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable) {
+    ForEachPeraChara(ctrl, [type, enable](gfx::models::PeraChara* chara) {
+        if (!chara->m_KeepsYFlipBits) {
+            chara->m_YFlipBits[type] = enable;
+        }
+    });
+}
+
+void SetEffectParam(ModelCtrl* ctrl, f32 param) {
+    ForEachPeraChara(ctrl, [param](gfx::models::PeraChara* chara) { chara->m_Param0f = param; });
+}
+
 }  // namespace pera_model
 }  // namespace chr
 }  // namespace wld

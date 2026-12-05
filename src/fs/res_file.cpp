@@ -25,6 +25,9 @@ public:
 
 namespace fs {
 
+ResFile::ResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
+    : GfxFile(manager, name, memory), m_Blocks(nullptr), m_Bindings(nullptr) {}
+
 // 0x710023779c (deleting: 0x71002379f0)
 ResFile::~ResFile() {
     if (getData() != nullptr) {

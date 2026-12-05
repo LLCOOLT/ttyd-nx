@@ -1496,32 +1496,34 @@ void BTLUNIT::unequipItem(u32 flags, const char* item) {
     }
     UnequipItem(this, flags, item);
     g_BattleWork->m_PoseStayFlags = 0;
-    std::string id;
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-        id = pouch->equipBadges[i];
-        if (id == "ITEM_BADGE_QUICK_CHANGE") {
-            g_BattleWork->m_PoseStayFlags |= 0x1;
-        } else if (id == "ITEM_BADGE_HP_MIERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x2;
-        } else if (id == "ITEM_BADGE_TIMING_OSHIEERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x4;
-        } else if (id == "ITEM_BADGE_HEART_DERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x8;
-        } else if (id == "ITEM_BADGE_FLOWER_DERU") {
-            g_BattleWork->m_PoseStayFlags |= 0x10;
-        } else if (id == "ITEM_BADGE_COIN_COIN") {
-            g_BattleWork->m_PoseStayFlags |= 0x80;
-        } else if (id == "ITEM_BADGE_PIKKYORO_R") {
-            g_BattleWork->m_PoseStayFlags |= 0x100;
-        } else if (id == "ITEM_BADGE_PIKKYORO_B") {
-            g_BattleWork->m_PoseStayFlags |= 0x400;
-        } else if (id == "ITEM_BADGE_PIKKYORO_G") {
-            g_BattleWork->m_PoseStayFlags |= 0x800;
-        } else if (id == "ITEM_BADGE_PIKKYORO_Y") {
-            g_BattleWork->m_PoseStayFlags |= 0x200;
-        } else if (id == "ITEM_BADGE_PIKKYORO_P") {
-            g_BattleWork->m_PoseStayFlags |= 0x1000;
+    {
+        std::string id;
+        pouch::PouchData* pouch = pouch::g_PouchData;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            id = pouch->equipBadges[i];
+            if (id == "ITEM_BADGE_QUICK_CHANGE") {
+                g_BattleWork->m_PoseStayFlags |= 0x1;
+            } else if (id == "ITEM_BADGE_HP_MIERU") {
+                g_BattleWork->m_PoseStayFlags |= 0x2;
+            } else if (id == "ITEM_BADGE_TIMING_OSHIEERU") {
+                g_BattleWork->m_PoseStayFlags |= 0x4;
+            } else if (id == "ITEM_BADGE_HEART_DERU") {
+                g_BattleWork->m_PoseStayFlags |= 0x8;
+            } else if (id == "ITEM_BADGE_FLOWER_DERU") {
+                g_BattleWork->m_PoseStayFlags |= 0x10;
+            } else if (id == "ITEM_BADGE_COIN_COIN") {
+                g_BattleWork->m_PoseStayFlags |= 0x80;
+            } else if (id == "ITEM_BADGE_PIKKYORO_R") {
+                g_BattleWork->m_PoseStayFlags |= 0x100;
+            } else if (id == "ITEM_BADGE_PIKKYORO_B") {
+                g_BattleWork->m_PoseStayFlags |= 0x400;
+            } else if (id == "ITEM_BADGE_PIKKYORO_G") {
+                g_BattleWork->m_PoseStayFlags |= 0x800;
+            } else if (id == "ITEM_BADGE_PIKKYORO_Y") {
+                g_BattleWork->m_PoseStayFlags |= 0x200;
+            } else if (id == "ITEM_BADGE_PIKKYORO_P") {
+                g_BattleWork->m_PoseStayFlags |= 0x1000;
+            }
         }
     }
     reviseHpFp(false);

@@ -97,7 +97,7 @@ public:
 
     // An archive's textures (0x30 bytes).
     struct Entry {
-        fs::BntxFile* m_File;            // 0x00
+        fs::BntxFile* m_File = nullptr;  // 0x00
         nn::gfx::ResTextureFile* m_Archive = nullptr;  // 0x08: set by update once the file is ready
         std::string m_Path;              // 0x10
         s32 m_Group;                     // 0x28: what findTexture is asked for (8: the defaults)
@@ -620,8 +620,8 @@ public:
     std::shared_ptr<LightGroup> createLightGroup(const char* name);
     void destroyLightGroup(const std::shared_ptr<LightGroup>& group);  // 0x710034d720
     // Whether `sphere` (and `aabb`) can be seen from pass `pass` (0x710034d8d4, 0x710034d928).
-    bool isVisible(s32 pass, const nn::g3d::Sphere& sphere) const;
-    bool isVisible(s32 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sphere& sphere) const;
+    bool isVisible(u64 pass, const nn::g3d::Sphere& sphere) const;
+    bool isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sphere& sphere) const;
     // Binds the uniform block of `material` unless the draw thread bound it last (0x710034d9f8).
     void bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, s32 bufferIndex);
     // Reads the depth prepass flags of `id` from the "optimization" archive (0x710034db24).

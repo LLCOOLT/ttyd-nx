@@ -56,16 +56,16 @@ public:
     // Takes the renderer out of use (slot 5).
     virtual void deactivate();  // 0x7100392484
 
-    bool m_IsActive;  // 0x08: set by setLight
+    bool m_IsActive = false;  // 0x08: set by setLight
     u8 pad_09[0x10 - 0x09];
     // The elements the renderer draws (0xd20 bytes, its own manager).
     std::unique_ptr<element::Manager> m_Elements;  // 0x10
     u8 pad_18[0x20 - 0x18];
     nn::util::Vector4fType m_Position;  // 0x20
     s32 m_Type;                         // 0x30: the light's
-    f32 m_Near;                         // 0x34
-    f32 m_Far;                          // 0x38
-    s32 m_Layer;                        // 0x3c: the first layer of the shadow map, -1 for none
+    f32 m_Near = 0.0f;                  // 0x34
+    f32 m_Far = 0.0f;                   // 0x38
+    s32 m_Layer = -1;                   // 0x3c: the first layer of the shadow map, -1 for none
     // The light's view matrix (a point light's first face).
     nn::util::MatrixRowMajor4x3fType m_ViewMatrix;  // 0x40
 };
@@ -102,9 +102,9 @@ public:
     UniformBuffer m_Shadows[2];     // 0xc0: a ShadowBlock per face
     UniformBuffer m_FrontBlurs[2];  // 0x200: across, down (BlurBlock)
     UniformBuffer m_BackBlurs[2];   // 0x340
-    s32 m_FaceLayers[2];            // 0x480: -1, -1
+    s32 m_FaceLayers[2] = {-1, -1};  // 0x480
     // The square of this is the least depth an element is drawn at (ShadowLightInfo::m_ClipDistance).
-    f32 m_ClipDistance;             // 0x488
+    f32 m_ClipDistance = 0.0f;      // 0x488
 };
 
 class SpotLightShadowRenderer : public OmniShadowRendererBase {
@@ -131,8 +131,8 @@ public:
     UniformBuffer m_Blurs[2];  // 0x120: across, down (PointLightShadowRenderer::BlurBlock)
     // Near, 1 / (far - near) and 1 / sin of half of each cone angle.
     nn::util::Vector4fType m_Projection;  // 0x260
-    f32 m_Angles[2];   // 0x270: azimuth, altitude
-    f32 m_Cones[2];    // 0x278: across, down (90, 90)
+    f32 m_Angles[2] = {0.0f, 0.0f};   // 0x270: azimuth, altitude
+    f32 m_Cones[2] = {90.0f, 90.0f};  // 0x278: across, down (the constructor then sets 45, 45)
 };
 
 // The lights whose depth is drawn this frame (0xd0 bytes).

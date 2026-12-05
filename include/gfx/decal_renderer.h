@@ -223,7 +223,9 @@ public:
     s32 m_BoxVertexCount;             // 0xd88: 8
     s32 m_BoxIndexCount;              // 0xd8c: 36
     DecalShader m_DecalShader;  // 0xd90: "base" (provisional name)
-    u8 pad_dc0[0xde0 - 0xdc0];
+    // Two more shaders the destructor releases (after the kind shaders, in reverse); their use is
+    // not traced yet.
+    std::shared_ptr<Shader> m_ExtraShaders[2];  // 0xdc0
     // The shaders of the other kinds of decal, by KindShader (provisional name).
     DecalShader m_KindShaders[KIND_SHADER_COUNT];  // 0xde0
     // "fill", by paste type, screen quad (2) and for-forward (4) option.
@@ -247,13 +249,16 @@ public:
     // The "kururin" states (provisional names). drawEx draws with the first two when it uses the
     // receive mask, marks the mask with the third, and clears it with the last three and
     // m_MaskClearShader.
-    nn::gfx::RasterizerState m_KururinRasterizer;     // 0xd640
-    nn::gfx::DepthStencilState m_KururinMaskWrite;    // 0xd670
-    nn::gfx::DepthStencilState m_KururinMaskTest;     // 0xd68c
-    nn::gfx::BlendState m_KururinBlend;               // 0xd6a8
-    nn::gfx::RasterizerState m_KururinDrawRasterizer;  // 0xd6d0
-    nn::gfx::DepthStencilState m_KururinDraw;         // 0xd700
-    u8 pad_d71c[0xd720 - 0xd71c];
+    // They are one sub-object: the destructor takes the address of its start before the
+    // states go, and its size (0xe0) pads it to 0xd720.
+    struct {
+        nn::gfx::RasterizerState m_KururinRasterizer;     // 0xd640
+        nn::gfx::DepthStencilState m_KururinMaskWrite;    // 0xd670
+        nn::gfx::DepthStencilState m_KururinMaskTest;     // 0xd68c
+        nn::gfx::BlendState m_KururinBlend;               // 0xd6a8
+        nn::gfx::RasterizerState m_KururinDrawRasterizer;  // 0xd6d0
+        nn::gfx::DepthStencilState m_KururinDraw;         // 0xd700
+    };
     // The shader of the screen triangle that clears the receive mask (provisional name).
     std::shared_ptr<Shader> m_MaskClearShader;  // 0xd720
     f32 m_KururinEdgeColor;        // 0xd730: "kururin/EdgeColor"

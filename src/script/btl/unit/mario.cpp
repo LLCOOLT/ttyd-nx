@@ -242,12 +242,12 @@ static void JumpPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
     }
 }
 
-// Mario tattles the unit `targetId`; the part is not used.
+// Mario tattles the unit `targetId`; the part is handed on, but the step does not read it.
 // 0x71007657d0
 static void _dictionary(s32 targetId, s32 targetPartsId) {
     as::Context* context = as::Context::running();
     u32 self = context->m_BattleUnitId;
-    MarioDictionary(self, BattleTransID(context, targetId));
+    MarioDictionary(self, BattleTransID(context, targetId), targetPartsId);
     as::Context::current()->done();
 }
 

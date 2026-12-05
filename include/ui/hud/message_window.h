@@ -83,6 +83,29 @@ struct MessageWindow {
             closeSelector();
         }
     }
+    // Empties every field the window has up to its tail settings (the Select natives' abort handlers).
+    void clearAll() {
+        m_Request = REQUEST_NONE;
+        m_Flags = 0;
+        m_Priority = 0;
+        m_Alpha = 0;
+        m_Type = 0;
+        m_Width = 0.0f;
+        m_Height = 0.0f;
+        m_Reserved14 = 0;
+        m_Time = 0;
+        m_Reserved20 = 0;
+        m_Owner = nullptr;
+        m_TogeStyle = 0;
+        m_TogePos = math::Vec3(0.0f, 0.0f, 0.0f);
+        m_Main = nullptr;
+        m_Delete = nullptr;
+        m_Message = msg::Handle<msg::Message>();
+        m_Speaker = msg::Handle<msg::Message>();
+        if (m_Selector != nullptr) {
+            closeSelector();
+        }
+    }
     // Asks the window's selector to close and forgets it.
     void closeSelector();
 
@@ -93,9 +116,10 @@ struct MessageWindow {
     s32 m_Type;       // 0x08
     f32 m_Width;      // 0x0c
     f32 m_Height;     // 0x10
-    u8 pad_14[0x18 - 0x14];
-    s64 m_Time;       // 0x18
-    u8 pad_20[0x28 - 0x20];
+    u32 m_Reserved14; // 0x14
+    s32 m_Time;       // 0x18
+    u8 pad_1c[0x20 - 0x1c];
+    s64 m_Reserved20; // 0x20
     MessageWindowOwner** m_Owner;  // 0x28
     u16 m_TogeStyle;               // 0x30: TOGE_STYLE_*
     u8 pad_32[0x40 - 0x32];

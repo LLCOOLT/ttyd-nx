@@ -113,7 +113,8 @@ inline void PrintText(msg::TextWriter* writer, const char* msgLabel, const char1
 }
 
 // The locators of the coin counter's digits, the highest first.
-const char* const s_CoinDigitLocators[] = {"Lct_01", "Lct_02", "Lct_03", "Lct_04", "Lct_05", "Lct_06"};
+// FAKE: used keeps the absolute pointers.
+__attribute__((used)) static const char* s_CoinDigitLocators[] = {"Lct_01", "Lct_02", "Lct_03", "Lct_04", "Lct_05", "Lct_06"};
 const s32 COIN_DIGIT_COUNT = 6;
 
 }  // namespace
@@ -197,8 +198,8 @@ math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
     BindModel* part = m_Layer.getPartModel(lct);
     gfx::lct::Locator* locator = part->m_Obj->m_Locators->findLocator(node);
     if (locator != nullptr) {
-        const nn::util::Float3& pos = locator->m_WorldPos;
-        return math::Vec3(pos.x, pos.y, pos.z);
+        const math::Vec3& pos = locator->m_WorldPos;
+        return math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
     }
     static const math::Vec3 s_Zero = math::Vec3Static::Zero();
     return s_Zero;
@@ -317,18 +318,24 @@ void Model::setCoinDigit(s32 digit, s32 value) {
             anims->play("Count", 0, 0);
             anim = part->m_Obj->m_AnimSet->m_Anims[0];
         }
+        // A digit not shown is moved out of sight.
+        const float32x4_t hidden = {0.0f, 0.0f, -10000.0f, 0.0f};
+        const float32x4_t shown = {0.0f, 0.0f, 0.0f, 0.0f};
+        float32x4_t translate;
         if (anim != nullptr) {
             anim->m_Speed = 0.0f;
             anim = part->m_Obj->m_AnimSet->m_Anims[0];
-            f32 frame = value < 0 ? 0.0f : static_cast<f32>(value);
+            translate = value >= 0 ? shown : hidden;
+            f32 frame = value >= 0 ? static_cast<f32>(value) : 0.0f;
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 anim->setFrame(frame);
                 anim->m_IsEnded = false;
                 anim->m_IsLooped = false;
             }
+        } else {
+            translate = value >= 0 ? shown : hidden;
         }
-        // A digit not shown is moved out of sight.
-        part->m_Translate = float32x4_t{0.0f, 0.0f, value < 0 ? -10000.0f : 0.0f, 0.0f};
+        part->m_Translate = translate;
         return;
     }
 }
@@ -401,10 +408,12 @@ inline ui::hud::Model* NewModel() {
 }
 
 // Starts loading layout `modelID` of `model` into `scene`, as the CreateTo* natives do.
-inline void SetupModel(ui::hud::Model* model, const as::string& modelID, gfx::SceneObj* scene) {
+// `scene` returns the scene; it is read after the name is set.
+template <class Scene>
+inline void SetupModel(ui::hud::Model* model, const as::string& modelID, Scene scene) {
     const char* name = modelID.c_str();
     model->m_Name = name;
-    model->m_Layer.setup(name, model->m_Node, scene, true);
+    model->m_Layer.setup(name, model->m_Node, scene(), true);
     model->m_Loading = true;
 }
 
@@ -438,9 +447,9 @@ struct SoftwareKeyboardResult {
 };
 // Shows the system keyboard for a word of up to `maxLength` characters (0x710093d280; not
 // decompiled yet, name invented). FIXME: the meaning of `mode` is not traced.
-void ShowSoftwareKeyboard(SoftwareKeyboardResult* result, s32 mode, s32 maxLength);
+SoftwareKeyboardResult ShowSoftwareKeyboard(s32 mode, s32 maxLength);
 // The language Yoshi's name is typed in (0x710251c740; who sets it is not traced).
-extern s32 s_KeyboardLanguage;
+extern __attribute__((visibility("hidden"))) s32 s_KeyboardLanguage;
 
 static bool IsCompleteMonosiri() {
     as::Context::current()->done();
@@ -869,11 +878,12 @@ static s32 GetLectureWait() {
 
 // 0x71009849d0
 static as::string ShowKeyboard() {
-    pouch::g_Switch->setGsw("GSW_YOSHI_NAME_LANGUAGE", s_KeyboardLanguage);
+    s32 language = s_KeyboardLanguage;
+    pouch::g_Switch->setGsw("GSW_YOSHI_NAME_LANGUAGE", language);
     SoftwareKeyboardResult result;
     // The system keyboard is shown again until a name is decided.
     do {
-        ShowSoftwareKeyboard(&result, 0, 8);
+        result = ShowSoftwareKeyboard(0, 8);
     } while (!result.decided);
     as::Context::current()->done();
     return as::string(result.text.c_str());
@@ -1067,7 +1077,7 @@ static void Create(u64& work, const as::string& modelID, bool priority) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         model->setup(modelID.c_str(), priority);
-        as::Context::current()->m_NativeWork.setPointer(model);
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
@@ -1077,7 +1087,7 @@ static u64 Create(const as::string& modelID, bool priority) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         model->setup(modelID.c_str(), priority);
-        as::Context::current()->m_NativeWork.setPointer(model);
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     ui::hud::Model* model = static_cast<ui::hud::Model*>(as::Context::running()->m_NativeWork.getPointer());
     if (!model->prepare()) {
@@ -1092,8 +1102,8 @@ static u64 Create(const as::string& modelID, bool priority) {
 static void CreateToEarlyScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
-        SetupModel(model, modelID, g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly);
-        as::Context::current()->m_NativeWork.setPointer(model);
+        SetupModel(model, modelID, [] { return g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly; });
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
@@ -1103,8 +1113,8 @@ static void CreateToMonitorScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         // FIXME: GfxObj + 0x340 is mapped as the provisional m_MapObj; here it is the monitor's scene.
-        SetupModel(model, modelID, static_cast<gfx::SceneObj*>(g_Wld->m_GfxObj->m_MapObj));
-        as::Context::current()->m_NativeWork.setPointer(model);
+        SetupModel(model, modelID, [] { return static_cast<gfx::SceneObj*>(g_Wld->m_GfxObj->m_MapObj); });
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
@@ -1113,8 +1123,8 @@ static void CreateToMonitorScene(u64& work, const as::string& modelID) {
 static void CreateTo3DScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
-        SetupModel(model, modelID, g_Wld->m_GfxObj->getSceneObj());
-        as::Context::current()->m_NativeWork.setPointer(model);
+        SetupModel(model, modelID, [] { return g_Wld->m_GfxObj->getSceneObj(); });
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
@@ -1123,8 +1133,8 @@ static void CreateTo3DScene(u64& work, const as::string& modelID) {
 static void CreateToOffScreenScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
-        SetupModel(model, modelID, g_Wld->m_GfxObj->m_OffscreenScene);
-        as::Context::current()->m_NativeWork.setPointer(model);
+        SetupModel(model, modelID, [] { return g_Wld->m_GfxObj->m_OffscreenScene; });
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
@@ -1139,7 +1149,7 @@ static void CreateToFadeScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
         model->setupToFadeScene(modelID.c_str());
-        as::Context::current()->m_NativeWork.setPointer(model);
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
@@ -1148,9 +1158,15 @@ static void CreateToFadeScene(u64& work, const as::string& modelID) {
 static void CreateToVirtualScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
-        // TODO: 20 bytes more than the other CreateTo natives; the difference is not traced.
-        SetupModel(model, modelID, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d);
-        as::Context::current()->m_NativeWork.setPointer(model);
+        // SetupModel's steps with the name set twice; the layout makes its second pass over the
+        // model.
+        const char* name = modelID.c_str();
+        model->m_Name = name;
+        model->m_Name = name;
+        model->m_Layer.setup(name, model->m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
+        model->m_Loading = true;
+        model->m_Layer.m_ExtraSetup = true;
+        as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
 }
@@ -1671,8 +1687,8 @@ static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node) {
     as::Context::current()->done();
     gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(node.c_str());
     if (locator != nullptr) {
-        const nn::util::Float3& pos = locator->m_WorldPos;
-        return math::Vec3(pos.x, pos.y, pos.z);
+        const math::Vec3& pos = locator->m_WorldPos;
+        return math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
     }
     return s_Zero;
 }
@@ -1711,14 +1727,14 @@ static void SetLocatorRotate(u64& work, const as::string& node, const math::Vec3
     if (model->prepare()) {
         gfx::lct::Locator* locator = model->m_Layer.m_Model->findLocator(node.c_str());
         if (locator == nullptr) {
-            locator = model->m_Layer.m_Model->createLocator(node.c_str());
+            // The locator list's find, without createLocator's enabling (done below).
+            ui::BindModel* bind = model->m_Layer.m_Model;
+            const char* name = node.c_str();
+            locator = bind->m_Obj->m_Locators->find(name);
         }
         if (locator != nullptr) {
             locator->m_IsEnabled = true;
-            gfx::SrtOrderVec3* order = locator->m_Rotate;
-            order->setX(rot.get_x());
-            order->setY(rot.get_y());
-            order->setZ(rot.get_z());
+            locator->m_Rotate->set(rot);
         }
     }
     as::Context::current()->done();
@@ -1917,7 +1933,7 @@ static void OffscreenSetModelScale(u64& work, math::Vec2 mulUvScale) {
         as::Context::running()->wait();
         return;
     }
-    part->m_ModelScale = mulUvScale;
+    part->m_ModelScale.Set(mulUvScale.get_x(), mulUvScale.get_y());
     as::Context::current()->done();
 }
 
@@ -1938,7 +1954,7 @@ static void OffscreenSettingSize(u64& work, math::Vec2 offscreenSize) {
         as::Context::running()->wait();
         return;
     }
-    part->m_SettingSize = offscreenSize;
+    part->m_SettingSize.Set(offscreenSize.get_x(), offscreenSize.get_y());
     part->m_SettingCenter = math::Vec2(960.0f, 540.0f);
     as::Context::current()->done();
 }

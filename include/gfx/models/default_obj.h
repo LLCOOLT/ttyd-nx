@@ -256,6 +256,7 @@ static_assert(sizeof(MaterialList) == 0x18, "MaterialList size");
 template <class T, class D = std::default_delete<T>>
 class OwnedPtr : public std::unique_ptr<T, D> {
 public:
+    using std::unique_ptr<T, D>::unique_ptr;
     using std::unique_ptr<T, D>::operator=;
     operator T*() const { return this->get(); }
 };
@@ -674,7 +675,7 @@ public:
     // The pools the model's GPU buffers come from (m_SharedPools, or a set of the model's own,
     // owned); the components take their uniform buffers from it.
     OwnedPtr<MemoryPoolSet, MemoryPoolSetDeleter> m_BufferMemory;  // 0x698
-    Srt* m_Srt;  // 0x6a0: the model's transform (eft::SrtBind copies its world matrix)
+    OwnedPtr<Srt> m_Srt;  // 0x6a0: the model's transform (eft::SrtBind copies its world matrix)
     SrtOrderMtx43* m_Matrix;  // 0x6a8: the transform's matrix order (eft::ModelEmitter sets it)
     SrtOrderRotateVec3* m_Rotate;  // 0x6b0: the transform's rotation order
     SrtOrderVec3* m_Translate;  // 0x6b8: the transform's translation order
@@ -704,7 +705,7 @@ public:
     nn::g3d::Aabb m_WorldBounds;  // 0x770: calcWorld's box around the shapes
     nn::util::Vector3fType m_WorldCenter;  // 0x790: m_WorldSphere's centre, kept by calcWorld
     OwnedPtr<ModelAnimSet> m_AnimSet;  // 0x7a0: owned (deleted by the destructor)
-    LightAnimSet* m_LightAnim;  // 0x7a8: while set, chr::FadeInLight and FadeOutLight do nothing
+    OwnedPtr<LightAnimSet> m_LightAnim;  // 0x7a8: while set, chr::FadeInLight and FadeOutLight do nothing
     OwnedPtr<lct::Manager> m_Locators;  // 0x7b0
     // The extra samplers of each material, by sampler index (bindTextures).
     // Per material, its "ExtraSampler" samplers by sampler index (empty without the user data).

@@ -54,11 +54,13 @@ s32 KeepLeftMain() {
     bool changed = step != ac->m_KeepLeftPrevStep;
     ac->m_KeepLeftPrevStep = step;
     ac->m_KeepLeftStepChanged = changed;
-    if (paused) {
-        return 1;
-    }
 
+    // A step that moves on to another runs that one in the same frame, unless the command is
+    // paused (ACWork::m_Params[3]).
     for (;;) {
+        if (paused) {
+            return 1;
+        }
         switch (step) {
         case 0: {
             ac->m_KeepLeftLights = 0;
@@ -79,6 +81,7 @@ s32 KeepLeftMain() {
         }
         case 100:
             ac->m_KeepLeftTime = 120.0f;
+            ac->m_KeepLeftStarTime = 0.0f;
             ac->m_Timer = 1000;
             // fallthrough
         case 1000: {
@@ -106,21 +109,23 @@ s32 KeepLeftMain() {
                 return 1;
             }
             ac->m_KeepLeftTime -= FrameStep();
-            if (ac->m_KeepLeftTime > 0.0f) {
+            if (!(ac->m_KeepLeftTime <= 0.0f)) {
                 return 1;
             }
             // The stick was never held.
             ac->m_Result = AC_RESULT_MISS;
             ac->m_ResultAC = 2;
             ac->m_Timer = 1003;
+            changed = true;
             ac->m_KeepLeftStepChanged = true;
             ac->m_KeepLeftPrevStep = 1003;
             step = 1003;
             continue;
         }
         case 1001: {
-            if (ac->m_AutoSuccessCount > 0) {
-                ac->m_AutoSuccessCount--;
+            s32 autoCount = ac->m_AutoSuccessCount;
+            if (autoCount > 0) {
+                ac->m_AutoSuccessCount = autoCount - 1;
                 ac->m_Result = AC_RESULT_SUCCESS;
                 ac->m_Timer = 1003;
                 ac->m_ResultAC = 3;
@@ -131,56 +136,55 @@ s32 KeepLeftMain() {
             } else {
                 ac->m_KeepLeftTime -= FrameStep();
                 ac->m_KeepLeftStarTime += FrameStep();
-                if (ac->m_KeepLeftTime < 0.0f) {
-                    // The next light.
-                    s32 lit = ac->m_KeepLeftLights;
-                    ac->m_OutputParams[1]++;
-                    ac->m_KeepLeftLights = lit + 1;
-                    if (lit > ac->m_Params[0]) {
-                        // Held past the star.
-                        ac->m_Timer = 1003;
-                        ac->m_OutputParams[2] = 2;
-                        ac->m_ResultAC = 2;
-                        ac->m_Result &= ~1;
-                        if (ac->m_Flag & 2) {
-                            ac->m_Result = (ac->m_Result & ~3) | 2;
-                        }
-                        next = true;
-                    } else {
-                        bool playing = ac->m_KeepLeftSounds[lit - 1].isValid();
-                        if (lit >= ac->m_Params[0] && !playing) {
-                            ac->m_Params[4] = 1;
-                        }
-                        ac->m_KeepLeftStarTime = 0.0f;
-                        f32 wait = static_cast<f32>(ac->m_Params[1]);
-                        ac->m_KeepLeftTime = wait;
-                        if (ac->m_KeepLeftLights > ac->m_Params[0]) {
-                            f32 extra = static_cast<f32>(ac->m_Params[5]) - wait;
-                            if (extra > 0.0f) {
-                                ac->m_KeepLeftTime = extra + wait;
-                            }
+            }
+            if (ac->m_KeepLeftTime < 0.0f) {
+                // The next light.
+                s32 lit = ac->m_KeepLeftLights;
+                ac->m_OutputParams[1]++;
+                ac->m_KeepLeftLights = lit + 1;
+                if (lit > ac->m_Params[0]) {
+                    // Held past the star.
+                    ac->m_Timer = 1003;
+                    ac->m_OutputParams[2] = 2;
+                    ac->m_ResultAC = 2;
+                    ac->m_Result &= ~1;
+                    if (ac->m_Flag & 2) {
+                        ac->m_Result = (ac->m_Result & ~3) | 2;
+                    }
+                    next = true;
+                } else {
+                    bool playing = ac->m_KeepLeftSounds[lit - 1].isValid();
+                    if (lit >= ac->m_Params[0] && !playing) {
+                        ac->m_Params[4] = 1;
+                    }
+                    ac->m_KeepLeftStarTime = 0.0f;
+                    f32 wait = static_cast<f32>(ac->m_Params[1]);
+                    ac->m_KeepLeftTime = wait;
+                    if (ac->m_KeepLeftLights > ac->m_Params[0]) {
+                        f32 extra = static_cast<f32>(ac->m_Params[5]) - wait;
+                        if (extra > 0.0f) {
+                            ac->m_KeepLeftTime = extra + wait;
                         }
                     }
                 }
-            }
-            if (!next && !(g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT)) {
+            } else if (!(g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT)) {
                 // Let go: on the star, or too early.
                 s32 result;
                 if (ac->m_KeepLeftLights == ac->m_Params[0] + 1) {
                     if (!(ac->m_Flag & 2) && static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f) {
+                        // Let go after the star's window closed.
                         result = 2;
-                        ac->m_OutputParams[2] = result;
-                        ac->m_ResultAC = result;
-                        ac->m_Result &= ~1;
-                    } else {
-                        ac->m_OutputParams[2] = 3;
-                        ac->m_ResultAC = 3;
-                        ac->m_Result = (ac->m_Result & ~3) | 2;
+                        goto lost;
                     }
+                    ac->m_OutputParams[2] = 3;
+                    ac->m_ResultAC = 3;
+                    ac->m_Result = (ac->m_Result & ~3) | 2;
                     ac->m_Timer = 1003;
                     next = true;
                 } else if (!(ac->m_Flag & 2)) {
+                    // Let go before the star.
                     result = 1;
+                lost:
                     ac->m_OutputParams[2] = result;
                     ac->m_ResultAC = result;
                     ac->m_Result &= ~1;
@@ -188,17 +192,10 @@ s32 KeepLeftMain() {
                     next = true;
                 }
             }
-            if (!next && step < 1) {
+            if (!next && autoCount <= 0) {
                 return 1;
             }
-            step = ac->m_Timer;
-            changed = step != ac->m_KeepLeftPrevStep;
-            ac->m_KeepLeftPrevStep = step;
-            ac->m_KeepLeftStepChanged = changed;
-            if (ac->m_Params[3] != 0) {
-                return 1;
-            }
-            continue;
+            break;
         }
         case 1003:
             ac->m_Timer = 1004;
@@ -228,6 +225,11 @@ s32 KeepLeftMain() {
             // 1002, 1004 and the steps the scripts wait in.
             return 1;
         }
+        step = ac->m_Timer;
+        changed = step != ac->m_KeepLeftPrevStep;
+        ac->m_KeepLeftPrevStep = step;
+        ac->m_KeepLeftStepChanged = changed;
+        paused = ac->m_Params[3] != 0;
     }
 }
 

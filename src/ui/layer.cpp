@@ -1090,12 +1090,12 @@ void Layer::update() {
         } else {
             m_ScissorTop->m_Flags |= OBJECT_DIRTY;
         }
-        const nn::util::Float3& topPos = m_ScissorTopLocator->m_WorldPos;
-        const nn::util::Float3& bottomPos = m_ScissorBottomLocator->m_WorldPos;
-        f32 x = topPos.x + 960.0f;
-        f32 y = bottomPos.y + 540.0f;
-        f32 w = bottomPos.x - topPos.x;
-        f32 h = topPos.y - bottomPos.y;
+        const math::Vec3& topPos = m_ScissorTopLocator->m_WorldPos;
+        const math::Vec3& bottomPos = m_ScissorBottomLocator->m_WorldPos;
+        f32 x = topPos.get_x() + 960.0f;
+        f32 y = bottomPos.get_y() + 540.0f;
+        f32 w = bottomPos.get_x() - topPos.get_x();
+        f32 h = topPos.get_y() - bottomPos.get_y();
         if (x < 0.0f) {
             w += x;
             x = 0.0f;
@@ -1113,17 +1113,17 @@ void Layer::update() {
         topObj->m_Scissor[2] = static_cast<s32>(w);
         topObj->m_Scissor[3] = static_cast<s32>(h);
 
-        bool flat = (bottomPos.z == 0.0f && topPos.z == 0.0f);
+        bool flat = (bottomPos.get_z() == 0.0f && topPos.get_z() == 0.0f);
         auto calcDepth = [](gfx::Camera* cam, f32 px, f32 py, f32 pz) -> f32 {
             math::Mtx44 view(cam->m_ViewMtx._m);
             math::Mtx44 vp = view * cam->m_ProjMtx;
             return px * vp.get_axis_x().get_z() + py * vp.get_axis_y().get_z() +
                    pz * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
         };
-        topObj->m_ElementDepth = calcDepth(topObj->m_Scene->m_Camera, bottomPos.x, bottomPos.y,
-                                           flat ? -1001.0f : bottomPos.z);
-        bottomObj->m_ElementDepth = calcDepth(bottomObj->m_Scene->m_Camera, topPos.x, topPos.y,
-                                              flat ? -1000.0f : topPos.z);
+        topObj->m_ElementDepth = calcDepth(topObj->m_Scene->m_Camera, bottomPos.get_x(), bottomPos.get_y(),
+                                           flat ? -1001.0f : bottomPos.get_z());
+        bottomObj->m_ElementDepth = calcDepth(bottomObj->m_Scene->m_Camera, topPos.get_x(), topPos.get_y(),
+                                              flat ? -1000.0f : topPos.get_z());
     }
 }
 

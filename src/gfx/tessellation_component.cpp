@@ -22,9 +22,9 @@ static_assert(offsetof(TessellationComponent, m_Factor) == 0xd8, "");
 static const s32 TESSELLATION_STAGE_BITS = 6;
 
 // The yflip bit the tessellation follows on a paper model (bit 4).
-static bool UsesTessellation(models::DefaultObj* model) {
-    if (model->isBatched()) {
-        return static_cast<models::PeraChara*>(model)->m_YFlipBits[4];
+static bool UsesTessellation(TessellationComponent* component) {
+    if (component->m_Model->isBatched()) {
+        return static_cast<models::PeraChara*>(component->m_Model)->m_YFlipBits[4];
     }
     return true;
 }
@@ -63,6 +63,13 @@ void TessellationComponent::setup(models::DefaultObj* model) {
     m_Constants.zero();
 }
 
+// The program of the tessellation shader of shape `shapeIndex`'s material (the material has one).
+static nn::g3d::ResShaderProgram* FindShapeProgram(TessellationComponent* component, s32 shapeIndex) {
+    nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
+    s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+    return component->m_Shaders[materialIndex]->m_Program;
+}
+
 // 0x71009566cc
 void TessellationComponent::calc() {
     Constants* constants = m_Constants.map<Constants>();
@@ -87,7 +94,7 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     if (!m_Enabled || (collectType & ~2ull) != 9) {
         return;
     }
-    if (!UsesTessellation(m_Model) || FindShapeShader(this, shapeIndex) == nullptr) {
+    if (!UsesTessellation(this) || FindShapeShader(this, shapeIndex) == nullptr) {
         return;
     }
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
@@ -120,7 +127,7 @@ void TessellationComponent::endShape(CommandBuffer& buffer, u64 shaderType, Mode
     if (!m_Enabled || (collectType & ~2ull) != 9) {
         return;
     }
-    if (!UsesTessellation(m_Model) || FindShapeShader(this, shapeIndex) == nullptr) {
+    if (!UsesTessellation(this) || FindShapeProgram(this, shapeIndex) == nullptr) {
         return;
     }
     buffer.current().SetShader(nullptr, TESSELLATION_STAGE_BITS);

@@ -43,6 +43,92 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
 }
 
 }  // namespace
+// 0x710095f9b8
+void MonitorScene::draw(CommandBuffer& buffer) {
+    if (!m_Enable) {
+        return;
+    }
+    if (m_ModelScene == nullptr) {
+        setRendererView();
+        util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(m_Pass), true);
+    }
+    if ((m_CollectMask & 6) != 0) {
+        {
+            SceneDrawEvent event;
+            event.m_Buffer = &buffer;
+            m_Renderer->sendEvent(12, &event);
+        }
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+        nn::gfx::GpuAddress address;
+        materials->m_Buffer.getGpuAddress(&address);
+        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
+    }
+    {
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
+    {
+        const nn::gfx::ColorTargetView* target = m_Target.m_Texture->m_Targets.get();
+        buffer.current().ClearColor(m_Target.m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        buffer.current().SetRenderTargets(1, &target, nullptr);
+    }
+    m_Manager->setViewport(buffer, static_cast<f32>(m_Target.m_Width), static_cast<f32>(m_Target.m_Height));
+
+    element::Manager* elements = m_ElementManager.get();
+    if (m_Pass == 10) {
+        // 0x71009605e0
+        elements->pickup([this](const element::Element* e) { return (e->m_CollectType & m_CollectMask) != 0; }, 1);
+    } else {
+        elements->pickup(
+            // The shader types 0, 2, 4, 0xf, 0x11-0x15, 0x1b, 0x20, 0x24, 0x25, 0x29 and 0x2a.
+            // 0x71009606e0
+            [this](const element::Element* e) {
+                return (e->m_CollectType & m_CollectMask) != 0 && static_cast<u32>(e->m_ShaderType) <= 0x2a &&
+                       ((0x631083e8015ull >> e->m_ShaderType) & 1) != 0;
+            },
+            // 0x71009607ec (by blend rank, the opaque front to back and the blended back to front)
+            [](const element::Element* a, const element::Element* b) {
+                u32 rankA = a->getBlendRank();
+                u32 rankB = b->getBlendRank();
+                if (rankA != rankB) {
+                    return rankA < rankB;
+                }
+                if (rankA == 0) {
+                    return a->m_Depth < b->m_Depth;
+                }
+                return a->m_Depth > b->m_Depth;
+            });
+    }
+
+    if (drawsDepthFirst()) {
+        setDepthTarget(buffer);
+        m_DrawStep = 1;
+        m_Renderer->clearDrawCache();
+        element::Manager* sub = m_SubElementManager.get();
+        sub->setDrawStep(m_DrawStep);
+        // FIXME: the picked list is handed over as a list.
+        sub->m_List = reinterpret_cast<const element::List*>(&elements->m_Picked);
+        sub->drawPickedParallel(buffer, 0, 0x25);
+        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
+        m_DrawStep = 2;
+        setRenderTargets(buffer);
+    }
+    m_Renderer->clearDrawCache();
+    if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & 0x10) != 0) {
+        elements->setDrawStep(m_DrawStep);
+        elements->drawPickedParallel(buffer, 0, 0x25);
+        if (m_DrawStep == 2) {
+            m_DrawStep = 0;
+            elements->setDrawStep(0);
+        }
+    } else {
+        elements->drawPicked(buffer, 0, 0x25);
+    }
+}
+
 
 void MonitorScene::update() {
     if (!m_Enable) {
@@ -136,91 +222,6 @@ void MonitorScene::calc() {
 // 0x710095f9b4
 void MonitorScene::prepareDraw() {}
 
-// 0x710095f9b8
-void MonitorScene::draw(CommandBuffer& buffer) {
-    if (!m_Enable) {
-        return;
-    }
-    if (m_ModelScene == nullptr) {
-        setRendererView();
-        util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(m_Pass), true);
-    }
-    if ((m_CollectMask & 6) != 0) {
-        {
-            SceneDrawEvent event;
-            event.m_Buffer = &buffer;
-            m_Renderer->sendEvent(12, &event);
-        }
-        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
-        nn::gfx::GpuAddress address;
-        materials->m_Buffer.getGpuAddress(&address);
-        buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
-    }
-    {
-        nn::gfx::GpuAddress address;
-        m_Camera->m_Uniform.getGpuAddress(&address);
-        nn::gfx::CommandBuffer& current = buffer.current();
-        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-    }
-    {
-        const nn::gfx::ColorTargetView* target = m_Target.m_Texture->m_Targets.get();
-        buffer.current().ClearColor(m_Target.m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-        buffer.current().SetRenderTargets(1, &target, nullptr);
-    }
-    m_Manager->setViewport(buffer, static_cast<f32>(m_Target.m_Width), static_cast<f32>(m_Target.m_Height));
-
-    element::Manager* elements = m_ElementManager.get();
-    if (m_Pass == 10) {
-        // 0x71009605e0
-        elements->pickup([this](const element::Element* e) { return (e->m_CollectType & m_CollectMask) != 0; }, 1);
-    } else {
-        elements->pickup(
-            // The shader types 0, 2, 4, 0xf, 0x11-0x15, 0x1b, 0x20, 0x24, 0x25, 0x29 and 0x2a.
-            // 0x71009606e0
-            [this](const element::Element* e) {
-                return (e->m_CollectType & m_CollectMask) != 0 && static_cast<u32>(e->m_ShaderType) <= 0x2a &&
-                       ((0x631083e8015ull >> e->m_ShaderType) & 1) != 0;
-            },
-            // 0x71009607ec (by blend rank, the opaque front to back and the blended back to front)
-            [](const element::Element* a, const element::Element* b) {
-                u32 rankA = a->getBlendRank();
-                u32 rankB = b->getBlendRank();
-                if (rankA != rankB) {
-                    return rankA < rankB;
-                }
-                if (rankA == 0) {
-                    return a->m_Depth < b->m_Depth;
-                }
-                return a->m_Depth > b->m_Depth;
-            });
-    }
-
-    if (drawsDepthFirst()) {
-        setDepthTarget(buffer);
-        m_DrawStep = 1;
-        m_Renderer->clearDrawCache();
-        element::Manager* sub = m_SubElementManager.get();
-        sub->setDrawStep(m_DrawStep);
-        // FIXME: the picked list is handed over as a list.
-        sub->m_List = reinterpret_cast<const element::List*>(&elements->m_Picked);
-        sub->drawPickedParallel(buffer, 0, 0x25);
-        nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-        m_DrawStep = 2;
-        setRenderTargets(buffer);
-    }
-    m_Renderer->clearDrawCache();
-    if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & 0x10) != 0) {
-        elements->setDrawStep(m_DrawStep);
-        elements->drawPickedParallel(buffer, 0, 0x25);
-        if (m_DrawStep == 2) {
-            m_DrawStep = 0;
-            elements->setDrawStep(0);
-        }
-    } else {
-        elements->drawPicked(buffer, 0, 0x25);
-    }
-}
 
 // 0x7100960000
 f32 MonitorScene::getWidth() const {

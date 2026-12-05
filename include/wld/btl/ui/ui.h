@@ -2089,6 +2089,9 @@ UIUpDown* Manager::getUI<UIUpDown>();  // 0x710046d4c8 (src/wld/btl/damage.cpp)
 template <>
 UIMessage* Manager::getUI<UIMessage>();  // 0x71004bf20c
 
+// The sound of a level-up stat object landing (the script's _lvup_object_decide_bound).
+void PlayLevelUpObjectBound();
+
 }  // namespace ui
 }  // namespace btl
 }  // namespace wld

@@ -469,7 +469,11 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
             SetDefault(button.m_Layer);
             button.m_Layer->changeAnime("Btn_Main_In", 0, 0, 0.0f);
         }
-        button.m_Layer->changeAnime(m_Items[i].m_Enable ? "Btn_Main_Enable" : "Btn_Main_Disable", 3, 0, 0.0f);
+        if (m_Items[i].m_Enable) {
+            button.m_Layer->changeAnime("Btn_Main_Enable", 3, 0, 0.0f);
+        } else {
+            button.m_Layer->changeAnime("Btn_Main_Disable", 3, 0, 0.0f);
+        }
         button.m_TextSet = false;
     }
     if (!back) {

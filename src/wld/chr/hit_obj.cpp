@@ -118,16 +118,16 @@ HitObj::HitObj() {
     groundRingRadius = 0.0f;
     slopeTime = 0.0f;
     slopeSet = false;
-    faceBuffer = faceStorage;
-    faceBufferMax = 0x300;
-    faces = nullptr;
-    faceMax = 0;
+    faceBuffer.data = faceStorage;
+    faceBuffer.size = 0x300;
+    faces.data = nullptr;
+    faces.size = 0;
     faceCount = 0;
     firstFaceFound = 0;
     faceLeftOut = 0;
     firstFaceLeftOut = 0;
     moveResult = 0;
-    // FIXME: main also clears the byte at 0x122d0 (in pad_12244).
+    pad_122d0 = false;
     groundContactOnly = false;
     // The probes: a ring of four (updateProbes places them) at 0.1 of the radius, the head
     // probes at 0.7.
@@ -147,8 +147,8 @@ HitObj::HitObj() {
     groundHistory = 0;
     stayTime = 0.0f;
     prevMoveResult = 0;
-    nearInfoList = nullptr;
-    nearInfoCount = 0;
+    nearInfoList.data = nullptr;
+    nearInfoList.size = 0;
     wallTouched = false;
     // The contact lists over their buffers, the records of no mesh.
     for (s32 i = 0; i < 8; i++) {
@@ -581,8 +581,8 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
 
     firstFaceFound = 0;
     firstFaceLeftOut = 0;
-    nearInfoList = nullptr;
-    nearInfoCount = 0;
+    nearInfoList.data = nullptr;
+    nearInfoList.size = 0;
     g_CollisionParam.m_NearFacesTested = 0;
 
     // Up to three gatherings: with the grown box, then, when they find more faces than
@@ -614,19 +614,19 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
         collect.m_Count = 0;
         collect.m_LeftOut = 0;
         CFaceList list;
-        list.m_Faces = faceBuffer;
-        list.m_Count = faceBufferMax;
+        list.m_Faces = faceBuffer.data;
+        list.m_Count = faceBuffer.size;
         CollectSceneFaces(&collect, &list, &bounds);
         CollectModelFaces(&collect, &list, &bounds);
         found = collect.m_Count;
         // A normal x of 2 ends the list.
-        if (found < faceBufferMax) {
-            CFaceHitQuery::Face& end = faceBuffer[found];
+        if (found < faceBuffer.size) {
+            CFaceHitQuery::Face& end = faceBuffer.data[found];
             end.m_Normal._v = vsetq_lane_f32(2.0f, end.m_Normal._v, 0);
             end.m_Info.m_Mesh = -2;
         }
-        kept = static_cast<s32>(found) < static_cast<s32>(faceBufferMax) ? static_cast<s32>(found)
-                                                                            : static_cast<s32>(faceBufferMax);
+        kept = static_cast<s32>(found) < static_cast<s32>(faceBuffer.size) ? static_cast<s32>(found)
+                                                                            : static_cast<s32>(faceBuffer.size);
         if (first) {
             firstFaceFound = found;
             firstFaceLeftOut = collect.m_LeftOut;
@@ -636,9 +636,9 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
             g_CollisionParam.m_NearFacesDropped = found - counted;
         }
         faceCount = kept;
-        faceMax = kept > 1 ? kept : 1;
+        faces.size = kept > 1 ? kept : 1;
         faceLeftOut = collect.m_LeftOut;
-        faces = faceBuffer;
+        faces.data = faceBuffer.data;
     };
     collectPass(queryHalf, true);
     if (static_cast<s32>(found) > g_CollisionParam.m_NearFaceLimit) {
@@ -669,8 +669,8 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
         math::Vec3(radius * 0.1f + boxHalf.get_x(), reach * 1.01f * 0.2f + boxHalf.get_y(),
                    radius * 0.1f + boxHalf.get_z());
     s32 count = 0;
-    const CFaceHitQuery::Face* face = faces;
-    for (s32 i = faceMax; i != 0; i--, face++) {
+    const CFaceHitQuery::Face* face = faces.data;
+    for (s32 i = faces.size; i != 0; i--, face++) {
         if (vgetq_lane_f32(face->m_Normal._v, 0) == 2.0f || (face->m_Info.m_Attribute & exclude)) {
             continue;
         }
@@ -692,8 +692,8 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
         }
     }
     if (count != 0) {
-        nearInfoList = nearInfos;
-        nearInfoCount = count;
+        nearInfoList.data = nearInfos;
+        nearInfoList.size = count;
     }
     return true;
 }
@@ -725,7 +725,7 @@ static void SetFaceHit(FaceHit* hit, const FaceHit& query) {
 // The faces of `obj`'s list that face down (ceilings), are not of `exclude` and not of a
 // switched-off part of `scene`; -1 after the last.
 static inline void SelectCeilings(const HitObj* obj, const CCollisionScene& scene, u64 exclude, s32* indices) {
-    const CFaceHitQuery::Face* faces = obj->faces;
+    const CFaceHitQuery::Face* faces = obj->faces.data;
     u32 faceCount = obj->faceCount;
     s32 count = 0;
     for (s32 i = 0; i < faceCount; i++) {
@@ -839,7 +839,7 @@ bool HitObj::resolveGround(f32 dy, const CTreeWiiU* tree, const CCollisionSceneW
     // the feet), twice the step height on the ground (the step down a walk follows).
     f32 upY = std::max(-dy, 0.0f);
     f32 length = baseSize.get_y() + (air ? offsetY : offsetY + offsetY) + 0.0001f;
-    CFaceList list = {faces, faceMax};
+    CFaceList list = {faces.data, faces.size};
     f32 best = 1e7f;
     u64 attribute = 0;
     math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
@@ -932,7 +932,7 @@ bool HitObj::checkHead(const CCollisionScene* scene, u64 exclude, FaceHit* out) 
     math::Vec3 end(pos);
     end.set_y(offsetY + (baseSize.get_y() + baseSize.get_y()) + end.get_y());
     FaceHit query;
-    CFaceList list = {faces, faceMax};
+    CFaceList list = {faces.data, faces.size};
     if (!HitSegmentFaces(start, end, reinterpret_cast<CFaceHitQuery*>(&query), &list, nullptr, indices, 0, 0) ||
         !(query.m_Time < 1e7f)) {
         return false;
@@ -971,7 +971,7 @@ s32 HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSce
         if (!(startY < end.get_y())) {
             continue;
         }
-        CFaceList list = {faces, faceMax};
+        CFaceList list = {faces.data, faces.size};
         FaceHit query;
         if (HitSegmentFaces(start, end, reinterpret_cast<CFaceHitQuery*>(&query), &list, nullptr, indices, 0, 0) &&
             query.m_Time < best) {
@@ -1201,7 +1201,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
         bool found = false;
         bool slope = false;
         f32 down = dy > 0.0f ? 0.0f : dy;
-        CFaceList list = {faces, faceMax};
+        CFaceList list = {faces.data, faces.size};
         for (s32 i = 0; i < contactCount; i++) {
             math::Vec3 base = pos + contacts[i].offset;
             math::Vec3 start(base.get_x(), base.get_y() + 0.001f, base.get_z());
@@ -1435,14 +1435,14 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
     m_Count = 0;
     m_HasWater = false;
     m_Obj = obj;
-    m_Faces = obj->faces;
-    m_FaceMax = obj->faceMax;
+    m_Faces = obj->faces.data;
+    m_FaceMax = obj->faces.size;
     f32 floorY = g_CollisionParam.m_FloorNormalY;
     f32 wallMinY = g_CollisionParam.m_WallMinNormalY;
     bool useWallMin = g_CollisionParam.m_UseWallMinNormalY;
     for (s32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
-        const CFaceHitQuery::Face& face = obj->faces[i];
+        const CFaceHitQuery::Face& face = obj->faces.data[i];
         if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f) {
             continue;
         }
@@ -1485,12 +1485,12 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
     m_Count = 0;
     m_HasWater = false;
     m_Obj = obj;
-    m_Faces = obj->faces;
-    m_FaceMax = obj->faceMax;
+    m_Faces = obj->faces.data;
+    m_FaceMax = obj->faces.size;
     f32 floorY = g_CollisionParam.m_WalkFloorNormalY;
     for (s32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
-        const CFaceHitQuery::Face& face = obj->faces[i];
+        const CFaceHitQuery::Face& face = obj->faces.data[i];
         if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f || (face.m_Info.m_Attribute & exclude) ||
             !(vgetq_lane_f32(face.m_Normal._v, 1) >= floorY)) {
             continue;

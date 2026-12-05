@@ -24,21 +24,49 @@ namespace fld {
 namespace player {
 namespace state {
 
+namespace {
+
+// The first animation of the player's model has reached its end (or there is none).
+bool IsAnimeAtEnd(Player* player) {
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
+        return true;
+    }
+    return anim->m_FrameCtrl->m_EndFrame == anim->m_FrameCtrl->m_Frame;
+}
+
+// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined).
+inline __attribute__((always_inline)) void ChangeMotion(Player* player, const char* name) {
+    if (player->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(player->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    player->m_ModelLoads.m_MotionName.assign(name);
+    player->m_ModelLoads.reload();
+}
+
+}  // namespace
+
+StyleChange::StyleChange(const char* name, s32 id) : StyleChangeState(name, id) {}
+
 // 0x71008df4ac
 StyleChange::~StyleChange() {}
 
 // 0x71008df6a0
 void StyleChange::enter(Player* player) {
-    player->changeMotion(m_StartStyle.c_str());
+    ChangeMotion(player, m_StartStyle.c_str());
     player->changeAnime(m_Anime.c_str(), 0.0f, 0, false, false);
 }
 
 // 0x71008df748
 void StyleChange::update(Player* player) {
-    if (!player->isAnimeEnd(0)) {
+    if (!IsAnimeAtEnd(player)) {
         return;
     }
-    player->changeMotion(m_EndStyle.c_str());
+    ChangeMotion(player, m_EndStyle.c_str());
     m_OnEnd();
     player->changeAnime("静止", 0.0f, 0, false, false);
     player->m_StateManager->change(static_cast<PlayerStateId>(getNextId()));

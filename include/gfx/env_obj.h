@@ -190,8 +190,8 @@ public:
     std::string m_LightCookieName;              // 0x910
     std::string m_LightCookieTexture;           // 0x928
     // Frames apply still writes the constants for (set to 2 on a change).
-    s32 m_DirtyCount;  // 0x940
-    f32 m_AppliedExposureBias;  // 0x944: m_GlobalExposureBias as apply last took it
+    s32 m_DirtyCount = 0;  // 0x940
+    f32 m_AppliedExposureBias = 0.0f;  // 0x944: m_GlobalExposureBias as apply last took it
     f32 m_GlobalExposureBias = 0.0f;   // 0x948: "exposure/bias" (EV)
     u8 pad_94c[0x950 - 0x94c];
     nn::util::Vector4fType m_Reserved950;  // 0x950: zero (provisional name)

@@ -37,6 +37,7 @@ class Balloon : public Item {
 public:
     explicit Balloon(Manager* manager)
         : Item(manager),
+          m_File(nullptr),
           m_Model(nullptr),
           m_Pos0(nn::util::Vector3f::ConstantZero),
           m_Pos1(nn::util::Vector3f::ConstantZero),
@@ -45,13 +46,13 @@ public:
           m_ActionUI(nullptr),
           m_KeyUI(nullptr),
           m_TagProcessor(),
-          m_Unk8e8(0),
-          m_Unk8f0(false),
           m_Unk8f4(0.0f),
           m_Unk900(0),
           m_Unk908(0),
           m_Unk910(0),
           m_State(0) {
+        m_Unk8e8 = 0;
+        m_Unk8f0 = false;
         m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Access.bfres", &fs::g_Memory);
     }
     ~Balloon() override;  // 0x71006a10a4

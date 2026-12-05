@@ -11,6 +11,8 @@
 #include "wld/btl/constants.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "gfx/camera.h"
+#include "gfx/models/default_obj.h"
+#include "wld/base/model.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
 #include "wld/gfx_obj.h"
@@ -174,8 +176,8 @@ const char* const s_GaugeSe[4] = {
 
 // Where the battle's origin is on the 1920x1080 screen, zero when it is behind the camera.
 inline math::Vec3 GetOriginScreenPos() {
-    math::Vec3 world(0.0f, 0.0f, 0.0f);
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
+    math::Vec3 world(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
         return math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
     }
@@ -188,7 +190,11 @@ inline math::Vec3 GetOriginScreenPos() {
 void UIZubastar::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         ACWork* ac = g_BattleWork->m_AC;
-        m_Button->changeAnime(m_PressTimer <= 0.0f ? "AC_Parts_Key_Glow_Off" : "AC_Parts_Key_Glow", 10, 0, 0.0f);
+        if (m_PressTimer <= 0.0f) {
+            m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+        } else {
+            m_Button->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+        }
         f32 rate = ac->m_ZubaStarGauge / 100.0f;
         if (rate > 0.0f && m_State == ZUBASTAR_STATE_SHOWN) {
             if (!m_Sound.isValid()) {
@@ -208,8 +214,11 @@ void UIZubastar::draw() {
             m_Gauge->deleteAnime(8);
             m_Gauge->deleteAnime(9);
         } else {
-            m_Gauge->changeAnime(m_PressTimer <= 0.0f ? "AC_Gauge_Meter_Glow_Off" : "AC_Gauge_Meter_Glow", 10, 0,
-                                 0.0f);
+            if (m_PressTimer <= 0.0f) {
+                m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
+            } else {
+                m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
+            }
             m_Gauge->setAnimeFrame(rate * 100.0f, 6);
             m_Gauge->setAnimeFrame(0.0f, 11);
         }
@@ -261,8 +270,11 @@ void UIZubastar::start() {
     m_Gauge->changeAnime("AC_Gauge_Meter_Type_Glow", 11, 0, 0.0f);
     m_Gauge->setAnimeFrame(0.0f, 11);
     m_Gauge->setAnimeSpeed(0.0f, 11);
-    // TODO: once the gauge's model exists (m_ModelCreated), main sets a flag of its model
-    // object (byte 0x921, through UIModel::m_Model).
+    // Once the gauge's model exists, its visibility animations scale the parts.
+    if (m_Gauge->m_ModelCreated) {
+        base::Model* model = m_Gauge->m_Model.operator->();
+        model->m_Objs.data()[model->m_CurrentObj]->obj->m_VisibilityAnimToScale = true;
+    }
     static const char* const s_Anims[7] = {"AC_Gauge_Meter_Point1", "AC_Gauge_Meter_Point2", "AC_Gauge_Meter_Point3",
                                            "AC_Gauge_Meter_Up0",    "AC_Gauge_Meter_Up1",    "AC_Gauge_Meter_Up2",
                                            "AC_Gauge_Meter_Up3"};

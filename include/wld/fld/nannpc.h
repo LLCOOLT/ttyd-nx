@@ -175,9 +175,9 @@ void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate);
 void SetAnimeTable(const Id& id, const s16* table, f32 rate);
 // Sets (`clear` 0) or clears the NanNpc::flags `flag` of the NPC `id` (0x710045d250; not
 // decompiled yet).
-void SetNFlag(const Id& id, s32 clear, u32 flag);
+void SetNFlag(__attribute__((noescape)) const Id& id, s32 clear, u32 flag);
 // Sets NanNpc::height and width of the NPC `id` (0x710045cd20; not decompiled yet).
-void SetSize(const Id& id, f32 height, f32 width);
+void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width);
 
 // The draw order of a crowd NPC (Work::sortTable): its index and depth.
 struct SortEntry {

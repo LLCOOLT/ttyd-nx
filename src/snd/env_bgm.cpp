@@ -210,7 +210,7 @@ __attribute__((always_inline)) inline void ApplyLayerMix(EnvBGM::Element*& eleme
 
 // 0x710007b244
 EnvBGM::EnvBGM() : m_Current(nullptr), m_Last(nullptr) {
-    m_PosAlloc.Initialize(256);
+    m_PosAlloc.Setup(256);
     m_ElementAlloc.Initialize(64);
     m_GroupAlloc.Initialize(4);
 }
@@ -1337,8 +1337,8 @@ void ResetBGM(f32 fade) {
 // 0x71000825c4
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) Wind::Wind() : m_Current(nullptr), m_Last(nullptr), m_SpeedScale(1.0f) {
-    m_PosAlloc.Initialize(128);
+__attribute__((noinline)) Wind::Wind() : m_Current(nullptr), m_Last(nullptr), m_SpeedScale(1.0f), m_Paused(false) {
+    m_PosAlloc.Setup(128);
     m_ElementAlloc.Initialize(64);
     m_GroupAlloc.Initialize(4);
 }

@@ -522,8 +522,7 @@ static PartyHandle Entry(const as::string& party_id) {
 }
 // Keeps the pouch's partners in step with the field's: the one following Mario, and the first
 // extra partner.
-static inline void UpdatePouchParty() {
-    wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
+static inline void UpdatePouchParty(wld::fld::party::Manager* manager) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->followingParty = 0;
     pouch->exParty = 0;
@@ -552,24 +551,27 @@ static inline void UpdatePouchParty() {
 
 // 0x7100630c70
 static void AddParty(PartyHandle handle) {
-    wld::fld::party::g_Manager->addParty(handle.get(), false);
+    wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
+    manager->addParty(handle.get(), false);
     handle.get()->resetFollow(true);
-    UpdatePouchParty();
+    UpdatePouchParty(manager);
     as::Context::current()->done();
 }
 
 // 0x7100630e40
 static void AddExParty(PartyHandle handle) {
-    wld::fld::party::g_Manager->addParty(handle.get(), true);
+    wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
+    manager->addParty(handle.get(), true);
     handle.get()->resetFollow(true);
-    UpdatePouchParty();
+    UpdatePouchParty(manager);
     as::Context::current()->done();
 }
 
 // 0x7100631120
 static void RemoveParty(PartyHandle handle) {
-    wld::fld::party::g_Manager->removeParty(handle.get());
-    UpdatePouchParty();
+    wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
+    manager->removeParty(handle.get());
+    UpdatePouchParty(manager);
     as::Context::current()->done();
 }
 
@@ -577,7 +579,7 @@ static void RemoveParty(PartyHandle handle) {
 static void Delete(PartyHandle handle) {
     wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
     manager->removeParty(handle.get());
-    UpdatePouchParty();
+    UpdatePouchParty(manager);
     manager->remove(handle.get());
     as::Context::current()->done();
 }
@@ -593,17 +595,20 @@ static inline void ResetDestinationParty(Party* party) {
     }
     wld::chr::Chr* target = party->m_Target.get();
     if (target != nullptr) {
-        party->m_FollowDest = target->m_Position;
+        party->m_FollowDest =
+            math::Vec3(target->m_Position.get_x(), target->m_Position.get_y(), target->m_Position.get_z());
     }
-    s32 count = 0;
-    for (wld::fld::party::FollowPoint& point : party->m_FollowPath) {
-        (void)point;
-        count++;
-    }
-    for (; count != 0; count--) {
-        wld::fld::party::FollowPoint& point = party->m_FollowPath.front();
-        party->m_FollowPath.pop_front();
-        party->m_FollowFree.push_back(point);
+    if (!party->m_FollowPath.empty()) {
+        s32 count = 0;
+        for (wld::fld::party::FollowPointList::iterator it = party->m_FollowPath.begin();
+             it != party->m_FollowPath.end(); ++it) {
+            count++;
+        }
+        do {
+            wld::fld::party::FollowPoint& point = party->m_FollowPath.back();
+            party->m_FollowPath.erase(point);
+            party->m_FollowFree.push_front(point);
+        } while (--count != 0);
     }
 }
 
@@ -836,10 +841,7 @@ static void StopHammerHitScript(PartyHandle handle) {
 
 // 0x7100635470
 static void WarpFollow(PartyHandle handle) {
-    Party* party = handle.get();
-    if (party->m_FollowReset.get()) {
-        party->startAction(ACTION_WARP_FOLLOW, true, false);
-    }
+    handle.get()->startWarpFollow();
     as::Context::current()->done();
 }
 
@@ -1446,11 +1448,25 @@ static bool IsPinchAnim(PartyHandle handle) {
 // The partner's speed in the slit mode, of its normal one.
 static const f32 SLIT_MODE_SPEED_RATE = 0.45f;
 
+// Sets the character's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined, as main has it here).
+// FAKE: always_inline (Chr::changeMotion is noinline for its other callers).
+__attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::Chr* chr, const char* name) {
+    if (chr->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    chr->m_ModelLoads.m_MotionName.assign(name);
+    chr->m_ModelLoads.reload();
+}
+
 // Ends the partner's slit mode at once: it stands, takes its normal motion and model style.
 static inline void EndSlitMode(Party* party) {
     party->m_FixAnime = false;
     party->changeAnime("静止", 0.0f, 0, false, false);
-    party->changeMotion("通常");
+    ChangeMotionInline(party, "通常");
     party->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
     if (wld::chr::StyleMode* pera = party->m_Pera) {
         pera->update();
@@ -1507,7 +1523,7 @@ static void ToSlitModeImmediate(PartyHandle handle) {
             party->m_StatusFlags |= 1;
             party->m_MoveSpeed *= SLIT_MODE_SPEED_RATE;
             party->m_BaseSpeed *= SLIT_MODE_SPEED_RATE;
-            party->changeMotion("ペーパーモード");
+            ChangeMotionInline(party, "ペーパーモード");
             party->changeAnime("静止", 0.0f, 0, false, false);
         }
     }

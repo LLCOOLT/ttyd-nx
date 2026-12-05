@@ -94,7 +94,8 @@ void GaussianFilter::updateParams(f32 width, f32 height) {
 // pointer, ours before it (the first four instructions and the frame offsets follow from it).
 void GaussianFilter::blur(CommandBuffer& buffer, s32 type, nn::gfx::DescriptorSlot source,
                           nn::gfx::DescriptorSlot sourceB) {
-    m_Passes[2].m_Shaders[static_cast<u32>(type)]->load(buffer.m_Buffers[buffer.m_Current]);
+    nn::g3d::ResShaderProgram* program = m_Passes[2].m_Shaders[static_cast<u32>(type)]->m_Program;
+    program->Load(&buffer.m_Buffers[buffer.m_Current]);
     nn::gfx::DescriptorSlot image = m_Work.m_Texture->getImageSlot(0);
     buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute, image);
     nn::gfx::DescriptorSlot sampler = m_Work.m_SamplerSlot;

@@ -108,10 +108,29 @@ Handle ActionManager::CreateAction(const char* name) { return CreateAction(data:
 // 0x710008a948
 Handle ActionManager::CreateAction(const data::ActionData* data) {
     if (data != nullptr && !m_ActionPool.m_List.IsFull()) {
-        Action* action = new (m_ActionPool.m_List.Take()) Action(this, nullptr);
+        // The pool's Create, inlined here.
+        fnd::FastAlloc<Action, 0>::List& list = m_ActionPool.m_List;
+        nn::os::LockMutex(&list.m_Mutex);
+        nn::os::LockMutex(&list.m_Mutex);
+        u16 used = list.m_Used;
+        u16 capacity = list.m_Capacity;
+        nn::os::UnlockMutex(&list.m_Mutex);
+        if (used >= capacity) {
+            fnd::AbortFull(&list.m_Mutex);
+            nn::diag::detail::AbortImpl();
+        }
+        u16 index = list.m_Indices[list.m_Used];
+        list.m_Indices[list.m_Used++] = 0xffff;
+        Action* slot = reinterpret_cast<Action*>(reinterpret_cast<u8*>(list.m_Buffer) +
+                                                 static_cast<size_t>(index) * sizeof(Action));
+        nn::os::UnlockMutex(&list.m_Mutex);
+        Action* action = new (slot) Action(this, nullptr);
         action->SetData(data);
         m_Actions.PushBack(action);
-        return Handle(action->GetHandlePtr());
+        Handle handle;
+        handle.Invalidate();
+        handle.Set(action->GetHandlePtr());
+        return handle;
     }
     return Handle();
 }
@@ -205,7 +224,8 @@ void ActionManager::ReleaseAction(Action* action) { DestroyAction(action); }
 void ActionManager::ReleaseActionSet(ActionSet* set) { DestroyActionSet(set); }
 
 // 0x710008b24c
-Action::Action(ActionManager* manager, const char* name)
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from CreateAction, its only caller.
+__attribute__((noinline)) Action::Action(ActionManager* manager, const char* name)
     : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), m_Tag(0), m_Executed(false) {}
 
 }  // namespace evt

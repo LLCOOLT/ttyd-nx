@@ -214,8 +214,7 @@ void LightGroup::addLightAnim(models::DefaultObj* model, LightSetting* setting) 
 void LightGroup::removeLightAnim(models::DefaultObj* model) {
     LightAnimSet* anims = model->m_LightAnim;
     fs::File* file = anims->m_File;
-    model->m_LightAnim = nullptr;
-    delete anims;
+    model->m_LightAnim.reset();
     m_LightAnims.erase(std::remove_if(m_LightAnims.begin(), m_LightAnims.end(),
                                       [model](const std::pair<models::DefaultObj*, LightSetting*>& entry) {
                                           return entry.first == model;

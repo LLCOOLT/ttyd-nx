@@ -48,6 +48,22 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
 
     // The casters (0x30) into the target, then each receiver (0x31) after a caster into the frame
     // buffer, reading the target.
+    // The receiver (0x31) is drawn into the frame buffer, reading the target; the caster (0x30) into the target.
+    auto drawReceiver = [&](const element::Element* e) {
+        buffer.current().SetBlendState(&m_ReceiverBlend);
+        buffer.current().SetDepthStencilState(&m_DepthEqual);
+        m_FrameBuffer->setRenderTargets(buffer);
+        m_Manager->setSceneViewport(buffer);
+        e->m_Draw(buffer, static_cast<ModelShaderType>(0x22));
+    };
+    auto drawCaster = [&](const element::Element* e) {
+        buffer.current().SetBlendState(&m_CasterBlend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        const nn::gfx::ColorTargetView* target = &m_Target->m_Targets[0];
+        buffer.current().SetRenderTargets(1, &target, nullptr);
+        m_Manager->setScreenViewport(buffer);
+        e->m_Draw(buffer, static_cast<ModelShaderType>(0x25));
+    };
     s32 casters = 0;
     for (const element::Element* e : m_Elements->m_Picked) {
         s32 type = e->m_ShaderType;
@@ -55,18 +71,9 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
             casters++;
         }
         if (type == 0x31 && casters != 0) {
-            buffer.current().SetBlendState(&m_ReceiverBlend);
-            buffer.current().SetDepthStencilState(&m_DepthEqual);
-            m_FrameBuffer->setRenderTargets(buffer);
-            m_Manager->setSceneViewport(buffer);
-            e->m_Draw(buffer, static_cast<ModelShaderType>(0x22));
+            drawReceiver(e);
         } else if (type == 0x30) {
-            buffer.current().SetBlendState(&m_CasterBlend);
-            buffer.current().SetDepthStencilState(&m_DepthStencil);
-            const nn::gfx::ColorTargetView* target = &m_Target->m_Targets[0];
-            buffer.current().SetRenderTargets(1, &target, nullptr);
-            m_Manager->setScreenViewport(buffer);
-            e->m_Draw(buffer, static_cast<ModelShaderType>(0x25));
+            drawCaster(e);
         } else {
             continue;
         }

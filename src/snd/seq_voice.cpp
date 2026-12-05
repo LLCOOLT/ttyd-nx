@@ -429,7 +429,7 @@ bool SeqVoice::UpdateVoice(bool force) {
     if (EffectSignal* signal = m_EffectSignal.Get<EffectSignal>()) {
         signal->SetPos(GetPos());
     }
-    evt::Event* event = m_Event.Get<evt::Event>();
+    evt::ActionSet* event = m_Event.Get<evt::ActionSet>();
     if (event != nullptr) {
         event->SetPos(GetPos());
     }
@@ -502,12 +502,12 @@ bool SeqVoice::UpdateVoice(bool force) {
         }
         if (event != nullptr) {
             for (s32 i = 0; i < 4; i++) {
-                s32 ch = event->GetChannelVoice(i);
+                s32 ch = event->GetGroupOwner(i);
                 if (ch >= 0) {
                     if (Voice* child = GetChildHandle(ch).Get<Voice>()) {
-                        child->SetVolume(event->GetChannelVolume(i), Fade(0.0f));
-                        child->SetLpf(event->GetChannelLpf(i), 0.0f);
-                        child->SetSendAuxA(event->GetChannelSendAuxA(i), 0.0f);
+                        child->SetVolume(event->GetVolume(i), Fade(0.0f));
+                        child->SetLpf(event->GetLpf(i), 0.0f);
+                        child->SetSendAuxA(event->GetSendAuxA(i), 0.0f);
                     }
                 }
             }
@@ -1182,12 +1182,12 @@ void SeqVoice::Pause2From(f32 fade, Actor* actor) {
 }
 
 // 0x7100047744
-void SeqVoice::Pause2(f32 fade) {
+void SeqVoice::Pause2(f32 fade, bool force) {
     if (m_Stopped || m_State == STATE_NONE || m_Paused2) {
         return;
     }
     m_Paused2 = true;
-    ForEachChild([fade](Voice* child) { child->Pause2(fade); });
+    ForEachChild([fade, force](Voice* child) { child->Pause2(fade, force); });
 }
 
 // 0x71000479e8

@@ -44,18 +44,24 @@ EffectSignal::~EffectSignal() {
     for (s32 i = 0; i < m_ChannelNum; i++) {
         StopAnime(this, i, false);
     }
+    Channel* channels = m_Channels;
     m_Target = nullptr;
     m_ActiveChannels = 0;
-    if (m_Channels != nullptr) {
-        Free(m_Channels);
+    m_Channels = nullptr;
+    if (channels != nullptr) {
+        Free(channels);
+        channels = m_Channels;
         m_Channels = nullptr;
+        if (channels != nullptr) {
+            Free(channels);
+        }
     }
 }
 
 // 0x710002a56c
 void EffectSignal::Release() {
     if (m_Owner != nullptr) {
-        m_Owner->FreeEffectSignal(this);
+        m_Owner->DestroyStoppedEffectSignal(this);
     }
 }
 

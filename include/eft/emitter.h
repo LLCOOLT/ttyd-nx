@@ -45,6 +45,9 @@ struct EmitterLight {
     std::string m_Name;            // 0x48
 
     EmitterLight() : m_Id(0) {}
+    // The id is set by the caller (the creating helpers number it right after).
+    struct NoId {};
+    explicit EmitterLight(NoId) {}
 };
 
 // The custom action parameters of an emitter that makes a light (type 100: a point light, 101:

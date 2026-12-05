@@ -19,14 +19,16 @@ static bool CheckThroughPosition(s32 id, f32 check_x, f32 x1, f32 x2) {
     wld::btl::unit::BTLUNIT* unit = wld::btl::GetUnit(id);
     bool result = false;
     if (unit != nullptr) {
-        f32 lo = x1 <= x2 ? x1 : x2;
-        f32 hi = x1 <= x2 ? x2 : x1;
+        f32 hi = x1 > x2 ? x1 : x2;
+        f32 lo = x1 > x2 ? x2 : x1;
         if (check_x >= lo && check_x <= hi) {
             result = true;
         } else if (unit->m_FaceDirection < 0) {
-            result = check_x < lo;
-        } else {
-            result = check_x > hi;
+            if (check_x < lo) {
+                result = true;
+            }
+        } else if (check_x > hi) {
+            result = true;
         }
     }
     as::Context::current()->done();

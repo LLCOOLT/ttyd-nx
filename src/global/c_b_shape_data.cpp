@@ -11,6 +11,10 @@
 #include "global/c_tree_wii_u.h"
 #include "math/vec3.h"
 
+// The unit normal of the triangle a, b, c (0x710020b930; returned in memory). The declaration in
+// global/c_collision_scene.h with an out pointer is an older guess at the signature.
+math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c);
+
 CBShapeData* CBShapeDataWiiU::GetDefault() {
     static CBShapeDataWiiU s_Default;
     return &s_Default;
@@ -342,14 +346,16 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     u32 found = 0;
 
     u32 count = data.CountAabbs();
-    for (u64 i = 0; i < count; i++) {
+    for (u32 i = 0; i < count; i++) {
         CBShapeData::Shape shape = data.GetAabb(i);
         if (*shape.m_Mark != 0xff) {
             continue;
         }
         const CBShapeData::Aabb* aabb = shape.m_Aabb;
-        math::Vec3 center(aabb->m_Center.x, aabb->m_Center.y, aabb->m_Center.z);
-        if ((center - pos).LengthSquared() < aabb->m_Radius * aabb->m_Radius) {
+        math::Vec3 diff(aabb->m_Center.x - vgetq_lane_f32(pos._v, 0),
+                        aabb->m_Center.y - vgetq_lane_f32(pos._v, 1),
+                        aabb->m_Center.z - vgetq_lane_f32(pos._v, 2));
+        if (diff.LengthSquared() < aabb->m_Radius * aabb->m_Radius) {
             if (found >= max) {
                 return max;
             }
@@ -362,7 +368,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     }
 
     count = data.CountObbs();
-    for (u64 i = 0; i < count; i++) {
+    for (u32 i = 0; i < count; i++) {
         CBShapeData::Shape shape = data.GetObb(i);
         if (*shape.m_Mark != 0xff) {
             continue;
@@ -377,9 +383,9 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
         f32 z = vgetq_lane_f32(local, 2);
         f32 x = vgetq_lane_f32(local, 0);
         f32 y = vgetq_lane_f32(local, 1);
-        if (z <= vgetq_lane_f32(half, 2) && z >= -vgetq_lane_f32(half, 2) &&
-            x <= vgetq_lane_f32(half, 0) && x >= -vgetq_lane_f32(half, 0) &&
-            y <= vgetq_lane_f32(half, 1) && y >= -vgetq_lane_f32(half, 1)) {
+        if (!(z > vgetq_lane_f32(half, 2) || z < -vgetq_lane_f32(half, 2) ||
+              x > vgetq_lane_f32(half, 0) || x < -vgetq_lane_f32(half, 0) ||
+              y > vgetq_lane_f32(half, 1) || y < -vgetq_lane_f32(half, 1))) {
             if (found >= max) {
                 return max;
             }
@@ -394,7 +400,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     }
 
     count = data.CountHulls();
-    for (u64 i = 0; i < count; i++) {
+    for (u32 i = 0; i < count; i++) {
         CBShapeData::Shape shape = data.GetHull(i);
         if (*shape.m_Mark != 0xff) {
             continue;
@@ -541,7 +547,7 @@ bool HitSegmentMeshes(const math::Vec3& start, const math::Vec3& end, CFaceHitQu
                     math::Vec3 wa = mesh->m_Matrix.Transform(va);
                     math::Vec3 wb = mesh->m_Matrix.Transform(vb);
                     math::Vec3 wc = mesh->m_Matrix.Transform(vc);
-                    CalcTriangleNormal(&worldNormal, wa, wb, wc);
+                    worldNormal = CalcTriangleNormal(wa, wb, wc);
                 } else if (mesh->m_IsTransformed) {
                     worldNormal = mesh->m_InvMatrix.TransformNormal(normal);
                 }
@@ -744,12 +750,14 @@ bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta, 
 static const math::Vec3 s_DefaultNormal(0.0f, 1.0f, 0.0f);
 
 // 0x710020b930
-void CalcTriangleNormal(math::Vec3* out, const math::Vec3& a, const math::Vec3& b, const math::Vec3& c) {
+math::Vec3 CalcTriangleNormal(const math::Vec3& a, const math::Vec3& b, const math::Vec3& c) {
     math::Vec3 normal = (b - a).Cross(c - a);
     if (!normal.Normalize()) {
         normal = s_DefaultNormal;
     }
-    *out = normal;
+    // FAKE: main clears w after the select (set_z does); a Vec3 built from x, y and z shuffles.
+    normal.set_z(normal.get_z());
+    return normal;
 }
 
 // 0x710020ba00
@@ -810,7 +818,8 @@ __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const ma
                      const CFaceList* faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;
-    math::Vec3 hitStart = start;
+    math::Vec3 hitStart;
+    math::Vec3 from = start;
     f32 t = 0.0f;
     for (s32 index = *indices; index != -1; index = *++indices) {
         const CFaceHitQuery::Face& face = faces->m_Faces[index];
@@ -818,9 +827,9 @@ __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const ma
         if (((attribute & exclude) != 0) | ((mask != 0) & ((attribute & mask) == 0))) {
             continue;
         }
-        math::Vec3 from = start;
+        from = start;
         if (HitSegmentTriangle(&from, end, face.m_Vertices[0], face.m_Vertices[1], face.m_Vertices[2],
-                               face.m_Normal, &t, (attribute >> 5) & 1) &&
+                               face.m_Normal, &t, (face.m_Info.m_Attribute >> 5) & 1) &&
             t < nearest && t > 0.0f) {
             nearest = t;
             hit = &face;
@@ -836,7 +845,10 @@ __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const ma
     result->m_Normal._v = vsetq_lane_f32(vgetq_lane_f32(hit->m_Normal._v, 2), result->m_Normal._v, 2);
     result->m_Normal._v = vsetq_lane_f32(0.0f, result->m_Normal._v, 3);
     result->m_Pos._v = vsetq_lane_f32(0.0f, (hitStart + (end - hitStart) * nearest)._v, 3);
-    memcpy(result->m_Work, &hitStart, sizeof(result->m_Work));
+    // The start the hit test moved, assigned as a Vec3 (w cleared) into the untyped work area.
+    math::Vec3 work;
+    work = hitStart;
+    memcpy(result->m_Work, &work, sizeof(result->m_Work));
     result->m_Info = hit->m_Info;
     return true;
 }
@@ -963,6 +975,11 @@ bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSce
     }
 }
 
+// Whether `v` lies within `size` of `center`.
+static inline bool IsInSpan(f32 v, f32 center, f32 size) {
+    return center - size <= v && v <= center + size;
+}
+
 // 0x710020dd20
 void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** leaf) {
     if (*leaf != nullptr) {
@@ -975,28 +992,25 @@ void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** l
             continue;
         }
         f32 size = child->m_Size;
-        if (plane == 0) {
-            if (x < child->m_Center.get_x() - size || x > child->m_Center.get_x() + size ||
-                z < child->m_Center.get_z() - size || z > child->m_Center.get_z() + size) {
+        const math::Vec3& center = child->m_Center;
+        if (plane == 2) {
+            if (!IsInSpan(z, center.get_z(), size) || !IsInSpan(y, center.get_y(), size)) {
                 hasChild = true;
                 continue;
             }
         } else if (plane == 1) {
-            if (x < child->m_Center.get_x() - size || x > child->m_Center.get_x() + size ||
-                y < child->m_Center.get_y() - size || y > child->m_Center.get_y() + size) {
+            if (!IsInSpan(x, center.get_x(), size) || !IsInSpan(y, center.get_y(), size)) {
                 hasChild = true;
                 continue;
             }
-        } else if (plane == 2) {
-            if (z < child->m_Center.get_z() - size || z > child->m_Center.get_z() + size ||
-                y < child->m_Center.get_y() - size || y > child->m_Center.get_y() + size) {
+        } else if (plane == 0) {
+            if (!IsInSpan(x, center.get_x(), size) || !IsInSpan(z, center.get_z(), size)) {
                 hasChild = true;
                 continue;
             }
         } else {
-            if (x < child->m_Center.get_x() - size || x > child->m_Center.get_x() + size ||
-                y < child->m_Center.get_y() - size || y > child->m_Center.get_y() + size ||
-                z < child->m_Center.get_z() - size || z > child->m_Center.get_z() + size) {
+            if (!IsInSpan(x, center.get_x(), size) || !IsInSpan(y, center.get_y(), size) ||
+                !IsInSpan(z, center.get_z(), size)) {
                 hasChild = true;
                 continue;
             }

@@ -244,7 +244,7 @@ public:
 
     // A capture's texture view and its descriptor slot.
     struct StackTexture {
-        const nn::gfx::TextureView* m_View;  // 0x00
+        const nn::gfx::TextureView* m_View = nullptr;  // 0x00
         nn::gfx::DescriptorSlot m_Slot;      // 0x08
     };
 
@@ -313,7 +313,8 @@ public:
     // provisional name).
     bool m_HoldsCapture;        // 0x87a
     u8 pad_87b[0x880 - 0x87b];
-    math::Vec4 m_Viewport;      // 0x880: x, y, width, height
+    // A plain vector: the constructor does not clear it before setting it.
+    nn::util::Vector4f m_Viewport;  // 0x880: x, y, width, height
     // The screen size m_Viewport is given in (1600 x 900).
     f32 m_ViewportScreen[2];    // 0x890
     u8 pad_898[0x8a0 - 0x898];

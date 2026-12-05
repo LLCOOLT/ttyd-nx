@@ -1,5 +1,7 @@
 #include "snd/target_file.h"
 
+#include <cstdio>
+
 #include "fs/file.h"
 #include "fs/manager.h"
 #include "snd/fnd/elf_loader.h"
@@ -22,14 +24,14 @@ TargetElfFile::~TargetElfFile() {
 // 0x71003c0e94
 void TargetElfFile::Load() {
     char path[0x80];
-    Sprintf(path, sizeof(path), "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
+    sprintf(path, "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
     m_File = fs::g_Manager->open<fs::File>(path, &m_Memory);
 }
 
 // 0x71003c0f04
 void TargetElfFile::LoadNow() {
     char path[0x80];
-    Sprintf(path, sizeof(path), "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
+    sprintf(path, "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
     m_File = fs::g_Manager->openNow<fs::File>(path, &m_Memory);
 }
 

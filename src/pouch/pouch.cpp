@@ -1332,8 +1332,8 @@ void BattleSetData::clear() {
     m_IsSet = false;
     m_BgSetAttack = nullptr;
     m_Flags = 0;
-    m_SetItems[0] = pouch::ITEM_NULL;
-    m_SetItems[1] = pouch::ITEM_NULL;
+    m_SetItem0 = pouch::ITEM_NULL;
+    m_SetItem1 = pouch::ITEM_NULL;
     m_SetWork = 0;
     m_Group = nullptr;
     for (s32 i = 0; i < 8; i++) {

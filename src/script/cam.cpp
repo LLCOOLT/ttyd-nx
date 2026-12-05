@@ -214,9 +214,12 @@ static void UseRoad(bool use) {
 
 // 0x71002b8b30
 static void SetRoadTargetChr(ChrHandle chr) {
-    if (wld::chr::Chr* c = chr.get()) {
-        GetManager()->current()->m_Target.set(c->m_CamTarget);
+    wld::chr::Chr* c = chr.get();
+    // A handle to nothing returns without finishing the call.
+    if (c == nullptr) {
+        return;
     }
+    GetManager()->current()->m_Target.set(c->m_CamTarget);
     as::Context::current()->done();
 }
 
@@ -2198,8 +2201,9 @@ static f32 GetResultProjectionFar() {
 
 
 // 0x71002ca3a0
-static math::Vec3 GetScreenPos(const math::Vec3& world, bool& result) {
-    return ScreenPos(world, &result);
+// The script's `bool& result` arrives as a pointer the native does not assume set.
+static math::Vec3 GetScreenPos(const math::Vec3& world, bool* result) {
+    return ScreenPos(world, result);
 }
 
 
@@ -2209,8 +2213,8 @@ static math::Vec3 GetScreenPos(const math::Vec3& world) {
 
 
 // 0x71002ca5b0
-static math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool& result) {
-    return ScreenPosNoEft(world, &result);
+static math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool* result) {
+    return ScreenPosNoEft(world, result);
 }
 
 
@@ -2533,9 +2537,9 @@ static as::RegisterGlobalFunction s_GetResultProjectionFovyDeg("cam", asFUNCTION
 static as::RegisterGlobalFunction s_GetResultProjectionFovyRad("cam", asFUNCTION(GetResultProjectionFovyRad), "as_f32 GetResultProjectionFovyRad()");
 static as::RegisterGlobalFunction s_GetResultProjectionNear("cam", asFUNCTION(GetResultProjectionNear), "as_f32 GetResultProjectionNear()");
 static as::RegisterGlobalFunction s_GetResultProjectionFar("cam", asFUNCTION(GetResultProjectionFar), "as_f32 GetResultProjectionFar()");
-static as::RegisterGlobalFunction s_GetScreenPos("cam", asFUNCTIONPR(GetScreenPos, (const math::Vec3&, bool&), math::Vec3), "math::Vec3 GetScreenPos(const math::Vec3& world, bool& result)");
+static as::RegisterGlobalFunction s_GetScreenPos("cam", asFUNCTIONPR(GetScreenPos, (const math::Vec3&, bool*), math::Vec3), "math::Vec3 GetScreenPos(const math::Vec3& world, bool& result)");
 static as::RegisterGlobalFunction s_GetScreenPos2("cam", asFUNCTIONPR(GetScreenPos, (const math::Vec3&), math::Vec3), "math::Vec3 GetScreenPos(const math::Vec3& world)");
-static as::RegisterGlobalFunction s_GetScreenPosNoEft("cam", asFUNCTIONPR(GetScreenPosNoEft, (const math::Vec3&, bool&), math::Vec3), "math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool& result)");
+static as::RegisterGlobalFunction s_GetScreenPosNoEft("cam", asFUNCTIONPR(GetScreenPosNoEft, (const math::Vec3&, bool*), math::Vec3), "math::Vec3 GetScreenPosNoEft(const math::Vec3& world, bool& result)");
 static as::RegisterGlobalFunction s_GetScreenPosNoEft2("cam", asFUNCTIONPR(GetScreenPosNoEft, (const math::Vec3&), math::Vec3), "math::Vec3 GetScreenPosNoEft(const math::Vec3& world)");
 static as::RegisterGlobalFunction s_IsScreenPos("cam", asFUNCTION(IsScreenPos), "bool IsScreenPos(const math::Vec3& world)");
 static as::RegisterGlobalFunction s_IsScreenPosNoEft("cam", asFUNCTION(IsScreenPosNoEft), "bool IsScreenPosNoEft(const math::Vec3& world)");

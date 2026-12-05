@@ -480,7 +480,7 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
     case 20: {
         npc->hpos = npc->pos;
         f32 dx = (static_cast<f32>(math::Randi(0, 49)) + 520.0f) * 0.1f;
-        npc->hpos.set_x(npc->hpos.get_x() + (s_SuifuBasePos.get_x() + dx));
+        npc->hpos.set_x(npc->hpos.get_x() + (dx + s_SuifuBasePos.get_x()));
         npc->dir = 90.0f;
         wld::fld::nannpc::SetAnimeTable(npc, s_SuifuAwayRunAnime, -1.0f);
         npc->frameNum = 30;
@@ -511,12 +511,15 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->frameNum = 60;
         npc->mode = 100;
         break;
-    case 60:
-        npc->hpos.Set(npc->pos.get_x(), npc->pos.get_y(), npc->pos.get_z() + (s_SuifuBasePos.get_z() + -10.0f));
+    case 60: {
+        math::Vec3 pos = npc->pos;
+        pos.set_z(pos.get_z() + (s_SuifuBasePos.get_z() + -10.0f));
+        npc->hpos = pos;
         npc->dir = 270.0f;
         npc->frameNum = 99;
         npc->mode = 100;
         break;
+    }
     case 99:
         npc->pos.Set(0.0f, -1000.0f, 0.0f);
         break;
@@ -525,8 +528,9 @@ void gor_00::updateSuifuAwayNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->prevPos = npc->pos;
         npc->mode = 101;
     case 101: {
-        math::Vec3 delta = npc->hpos - npc->prevPos;
-        f32 dist = math::Vec3Static::Distance(delta, math::Vec3::Zero());
+        math::Vec3 delta;
+        delta = npc->hpos - npc->prevPos;
+        f32 dist = math::Vec3Static::Distance(math::Vec3::Zero(), delta);
         f32 duration = dist * 1000.0f / npc->speed;
         s32 dur = static_cast<s32>(duration);
         nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - npc->startTime)};

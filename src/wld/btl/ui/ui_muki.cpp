@@ -211,9 +211,11 @@ void UIMuki::draw() {
                 m_Cursor->m_Position = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z() + 5.0f);
                 m_Cursor->show();
                 m_Button->show();
-                m_Cursor->changeAnime((ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK) ? "AC_SpSkill4_Cursor_Weak"
-                                                                             : "AC_SpSkill4_Cursor_Default",
-                                      2, 0, 0.0f);
+                if ((ac->m_MukiFlags & SAC_MUKI_FLAG_WEAK)) {
+                    m_Cursor->changeAnime("AC_SpSkill4_Cursor_Weak", 2, 0, 0.0f);
+                } else {
+                    m_Cursor->changeAnime("AC_SpSkill4_Cursor_Default", 2, 0, 0.0f);
+                }
                 s32 step = ac->m_MukiCursorStep;
                 SacMukiPanel* hit = ac->m_MukiHits[ac->m_MukiCursorHit].m_Panel;
                 if (step == 5 && hit != nullptr) {

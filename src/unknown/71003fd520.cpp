@@ -34,7 +34,6 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-extern snd::Handle g_CountDownSe;
 
 // The allocator the map scripts' natives take their work from (0x710254cb90) and the second
 // node heap after it (0x710254cbd8). The static initialiser (0x71003ffd80) constructs both.
@@ -43,6 +42,9 @@ nn::mem::StandardAllocator g_ScriptAllocator;
 namespace wld {
 
 namespace {
+
+// The count-down's ticking sound (0x7100ecbc58).
+snd::Handle g_CountDownSe;
 
 // The second node heap (0x710254cbd8).
 nn::mem::StandardAllocator s_NodeAllocator;
@@ -60,6 +62,11 @@ void* s_NodeHeap;
 }  // namespace
 
 WorkBlock g_WorkBlocks[WORK_BLOCK_NUM];
+
+// Stops the count-down's ticking sound (inlined into sub::StopCountDown).
+void StopCountDownSe() {
+    snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
+}
 
 // 0x71003fd520
 void CountDownMain() {
@@ -189,49 +196,53 @@ f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) 
     case 0:
         return start + (end - start) * t / total;
     case 1:
-        return start + (end - start) * (t * t) / (total * total);
+        return start + (t * t) * (end - start) / (total * total);
     case 2:
-        return start + (end - start) * t * t * t / (total * total * total);
+        return start + (end - start) * (t * t * t) / (total * total * total);
     case 3:
-        return start + (end - start) * t * t * t * t / (total * total * total * total);
+        return start + (end - start) * (t * t * t * t) / (total * total * total * total);
     case 4: {
         f32 left = total - t;
-        return start + (end - start) - (end - start) * left * left / (total * total);
+        return start + (end - start) - (end - start) * (left * left) / (total * total);
     }
     case 5: {
         f32 left = total - t;
-        return start + (end - start) - (end - start) * left * left * left / (total * total * total);
+        return start + (end - start) - (end - start) * (left * (left * left)) / (total * total * total);
     }
     case 6: {
         f32 left = total - t;
-        return start + (end - start) - (end - start) * left * left * left * left / (total * total * total * total);
+        return start + (end - start) - (end - start) * (left * (left * (left * left))) / (total * total * total * total);
     }
     case 7: {
+        f32 range = end - start;
         f32 wave = nn::util::CosEst(t / total * 3.141592f * 4.0f);
         f32 left = total - t;
-        return end - left * left * (end - start) * wave / (total * total);
+        return end - left * (left * (range * wave)) / (total * total);
     }
     case 8: {
+        f32 range = end - start;
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 15.0f / 100.0f));
         f32 left = total - t;
-        return end - left * left * (end - start) * wave / (total * total);
+        return end - left * (left * (range * wave)) / (total * total);
     }
     case 9: {
+        f32 range = end - start;
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 15.0f / 100.0f));
-        return end - (end - start) * wave * t * t / (total * total);
+        return end - range * wave * t * t / (total * total);
     }
     case 10: {
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 40.0f / 100.0f));
         f32 left = total - t;
-        f32 bounce = left * left * wave / (total * total);
+        f32 bounce = left * (left * wave) / (total * total);
         if (bounce < 0.0f) {
             bounce = -bounce;
         }
         return end - (end - start) * bounce;
     }
     case 11: {
+        f32 range = end - start;
         f32 c = nn::util::CosEst(t * 3.141592f / total);
-        return start + (end - start) * (1.0f - c) * 0.5f;
+        return start + range * (1.0f - c) * 0.5f;
     }
     case 12: {
         f32 range = end - start;
@@ -240,12 +251,14 @@ f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) 
         return start + range * c2;
     }
     case 13: {
+        f32 range = end - start;
         f32 s = nn::util::SinEst(t * 1.570796f / total);
-        return start + (end - start) * s;
+        return start + range * s;
     }
     case 14: {
+        f32 range = end - start;
         f32 c = nn::util::CosEst(t * 1.570796f / total);
-        return start + (end - start) * (1.0f - c);
+        return start + range * (1.0f - c);
     }
     default:
         return 0.0f;

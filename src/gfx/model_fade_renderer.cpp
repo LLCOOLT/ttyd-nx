@@ -62,8 +62,11 @@ s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) 
         [](const element::Element* a, const element::Element* b) {
             u32 rankA = a->getBlendRank();
             u32 rankB = b->getBlendRank();
-            if (rankA != rankB) {
-                return rankA < rankB;
+            if (rankA < rankB) {
+                return true;
+            }
+            if (rankA > rankB) {
+                return false;
             }
             return a->m_Depth > b->m_Depth;
         });
@@ -82,7 +85,7 @@ s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) 
 
 // 0x710095dd18
 ModelFadeRenderer::ModelFadeRenderer(Manager& manager)
-    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+    : ScreenSpaceObj(manager, InitArg(1)),
       m_Renderer(m_Manager->m_Renderer) {
     // 0x710095eba0
     m_Target.initialize(1600, 900, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr, nullptr,
@@ -114,9 +117,9 @@ void ModelFadeRenderer::_initializeState() {
     util::InitializeBlendState(&m_TranslucentBlend, 1, 1, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int) {
         info.SetDefault();
         info.SetBlendEnabled(true);
-        info.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
         info.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
         info.SetColorBlendFunction(nn::gfx::BlendFunction_Add);
+        info.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
         info.SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_One);
         info.SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_One);
         info.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);

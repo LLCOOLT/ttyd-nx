@@ -12,7 +12,13 @@ namespace cases {
 bool Check_CallParty::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.
-    static_cast<void>(chr::DynamicCast<player::Player>(chr));
+    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+    const chr::ChrType* target = player::Player::GetStaticType();
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+    }
     if (player->m_StopWait->request) {
         return false;
     }

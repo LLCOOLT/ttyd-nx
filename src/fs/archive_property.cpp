@@ -7,11 +7,11 @@ namespace fs {
 
 // 0x7100234564
 ArchiveProperties::Value* ArchiveProperties::Property::add(const char* name, size_t) {
-    std::unique_ptr<Value> value(new Value());
+    Value* value = new Value();
     value->m_Name.assign(name);
-    Value* result = value.get();
-    m_Named.emplace(std::string(name), std::move(value));
-    return result;
+    // The key is copied into the table: the pair's first is const, so moving the pair copies it.
+    m_Named.insert(std::pair<const std::string, std::unique_ptr<Value> >(name, std::unique_ptr<Value>(value)));
+    return value;
 }
 
 }  // namespace fs

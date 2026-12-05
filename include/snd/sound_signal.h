@@ -58,15 +58,18 @@ public:
     // One anime the signal follows: its data, the entries' state, the anime's name and frame, a
     // voice played without data, and the trigger and action sets it started.
     struct Channel {
-        Channel() : frame(-1.0f), active(false), surround(false) {
+        Channel() : frame(-1.0f) {
+            voice.Invalidate();
+            active = false;
+            surround = false;
             name[0] = '\0';
             data = nullptr;
             entries = nullptr;
             range = 0.0f;
             entryCount = 0;
             stopOnDestroy = false;
-            triggerSet.clear();
-            actionSet.clear();
+            triggerSet.Invalidate();
+            actionSet.Invalidate();
         }
 
         const data::SoundSignalData* data;

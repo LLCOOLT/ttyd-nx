@@ -159,6 +159,8 @@ void HammerKaiten::exit(Player* player) {
     snd::se::Stop(m_Se, snd::Fade(0.0f));
 }
 
+HammerKaiten::HammerKaiten(const char* name, s32 id) : State(name, id) {}
+
 }  // namespace state
 }  // namespace player
 }  // namespace fld

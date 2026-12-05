@@ -56,9 +56,7 @@ Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
     }
     nn::gfx::SamplerInfo info = {};
     info.SetDefault();
-    std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
-        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
-    };
+    std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo&) {};
     if (setup) {
         setup(info);
     }
@@ -163,17 +161,21 @@ void Env2dObj::apply(s32 index, const Env& env) {
 
 // 0x71009effec
 void Env2dObj::draw(CommandBuffer& buffer) {
-    nn::gfx::GpuAddress address;
-    m_Uniforms[0].getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Compute, address, sizeof(Constants));
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Domain, address, sizeof(Constants));
+    bindConstants(buffer, 0);
     setTextures(buffer, m_Envs[0]);
     if (m_PreDfgSlot.IsValid()) {
         buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Pixel, m_PreDfgSlot, m_SamplerSlot);
         buffer.current().SetTextureAndSampler(31, nn::gfx::ShaderStage_Compute, m_PreDfgSlot, m_SamplerSlot);
     }
+}
+
+void Env2dObj::bindConstants(CommandBuffer& buffer, s32 index) const {
+    nn::gfx::GpuAddress address;
+    m_Uniforms[index].getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Compute, address, sizeof(Constants));
+    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Domain, address, sizeof(Constants));
 }
 
 // 0x71009f011c

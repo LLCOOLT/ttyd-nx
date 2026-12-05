@@ -143,10 +143,11 @@ void UIPowerGaugeLv2::draw() {
                 edge2 = 100;
             }
             if (ac->m_PowerLv2Active && ac->m_PowerLv2Held) {
-                m_Gauge->changeAnime(std::strcmp(m_Gauge->getAnimeName(8), "AC_Gauge_Meter_Max") == 0
-                                         ? "AC_Gauge_Meter_Glow_Off"
-                                         : "AC_Gauge_Meter_Glow",
-                                     9, 0, 0.0f);
+                if (std::strcmp(m_Gauge->getAnimeName(8), "AC_Gauge_Meter_Max") == 0) {
+                    m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 9, 0, 0.0f);
+                } else {
+                    m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 9, 0, 0.0f);
+                }
             } else {
                 m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 9, 0, 0.0f);
             }

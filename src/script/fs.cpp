@@ -197,15 +197,12 @@ void Config::save(const char* path) {
 }
 
 // 0x7100959f70
-JsonWriter::~JsonWriter() {
-    m_Generator->Close();
-    // FIXME: main frees the generator after m_Stack, as a std::unique_ptr member declared first.
-    delete m_Generator;
-}
+JsonWriter::~JsonWriter() { m_Generator->Close(); }
 
 // 0x710095a158
 void Config::remove() {
-    char file[0x100] = "save:/cf.bin";
+    char file[0x100];
+    std::strcpy(file, "save:/cf.bin");
     g_Manager->m_Storage->remove(file);
     ResetConfig(pouch::g_PouchData);
 }

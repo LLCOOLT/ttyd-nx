@@ -59,23 +59,24 @@ inline __attribute__((always_inline)) bool StartsWith(const char* str, const cha
 
 // 0x7100388aec
 BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const ModelObj::InitArg& arg)
-    : ModelObj(&manager, scene.get(), arg.m_Name != nullptr ? arg.m_Name : "<noname>") {
-    m_Memory = nullptr;
-    m_Source = nullptr;
-    m_Model = nullptr;
-    m_Radius = 1.0f;
-    m_InstanceCount = 0;
+    : ModelObj(manager, scene.get(), arg),
+      m_Reserved(false), m_Memory(nullptr), m_Source(nullptr), m_Model(nullptr), m_Radius(1.0f),
+      m_InstanceCount(0) {
     m_TiltsBySway = false;
     m_SwayScale = 0.01f;
-    m_Offset._v = vdupq_n_f32(0.0f);
     m_CollectType = 1;
+    m_Offset._v = vdupq_n_f32(0.0f);
 
-    GpuMemory::InitArg memoryArg;
-    memoryArg.m_Name = "Pool_BatchObj";
-    memoryArg.m_Property = 0x22;
-    memoryArg.m_Size = 0x24000;
-    m_Memory = new GpuMemory(m_Manager, memoryArg);
-    m_Manager->addGpuMemory(m_Memory);
+    {
+        GpuMemory::InitArg memoryArg;
+        memoryArg.m_Name = "Pool_BatchObj";
+        memoryArg.m_Property = 0x22;
+        memoryArg.m_Size = 0x24000;
+        Manager* gfxManager = m_Manager;
+        GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);
+        gfxManager->addGpuMemory(memory);
+        m_Memory = memory;
+    }
 
     m_Matrices.initialize(m_Memory, sizeof(MatricesBlock));
     m_Matrices.fill<MatricesBlock>([](MatricesBlock* block) {

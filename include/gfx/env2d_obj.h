@@ -61,6 +61,9 @@ public:
     // Binds the IBL textures of `env` to slots 13, 30 and 28 (0x71009f011c; also
     // Env2dComponent's).
     void setTextures(CommandBuffer& buffer, const Env& env);
+    // Binds the constants of environment `index` at slot 0 of every stage (inlined everywhere;
+    // Env2dComponent's copies are inlined at link time, after their tail calls were marked).
+    void bindConstants(CommandBuffer& buffer, s32 index) const;
     // Looks IBL texture `index` of `env` up by its name; an empty name takes the specular one's,
     // the diffuse one with "Diffuse-CC" for "Specular-CC" (0x71009f0320; as
     // EnvObj::setIblTexture).

@@ -55,27 +55,27 @@ s32 PowerGaugeMain() {
         ac->m_Timer = 99;
         switch (ac->m_Params[0]) {
         case 0:
-            ac->m_OutputParams[0] = 1;
             ac->m_PowerKeys = BTLPAD_TRIGGERLEFT | BTLPAD_TRIGGERRIGHT;
-            ac->m_PowerStep = 1;
-            ac->m_PowerHoldMode = 1;
-            break;
-        case 1:
-            ac->m_PowerKeys = BTLPAD_A;
             ac->m_PowerStep = 1;
             ac->m_PowerHoldMode = 1;
             ac->m_OutputParams[0] = 1;
             break;
         case 2:
+            // Press and release: nothing is shown as held until the key goes down.
             ac->m_PowerKeys = BTLPAD_A;
             ac->m_PowerStep = 0;
             ac->m_PowerHoldMode = 0;
-            ac->m_OutputParams[0] = 1;
             break;
         case 3:
             ac->m_PowerKeys = BTLPAD_TRIGGERRIGHT;
             ac->m_PowerStep = 0;
             ac->m_PowerHoldMode = 0;
+            break;
+        case 1:
+        default:
+            ac->m_PowerKeys = BTLPAD_A;
+            ac->m_PowerStep = 1;
+            ac->m_PowerHoldMode = 1;
             ac->m_OutputParams[0] = 1;
             break;
         }
@@ -95,7 +95,20 @@ s32 PowerGaugeMain() {
     case 1000:
     case 1001: {
         ac->m_PowerTime += FrameStep();
-        if (ac->m_PowerStep == 1) {
+        switch (ac->m_PowerStep) {
+        case 0:
+            // Waiting for a press-and-release command's key to go down.
+            if (ac->m_PowerHoldMode != 0) {
+                break;
+            }
+            if (g_BtlPads[0].m_Hold[0] & ac->m_PowerKeys) {
+                ac->m_PowerTime = 0.0f;
+                ac->m_PowerStep = 1;
+                ac->m_Timer = 1001;
+                ac->m_OutputParams[0] = 1;
+            }
+            break;
+        case 1:
             if (ac->m_PowerHoldMode != 0) {
                 if ((g_BtlPads[0].m_Hold[0] & ac->m_PowerKeys) && (g_BtlPads[0].m_Trigger[0] & ac->m_PowerKeys)) {
                     ac->m_PowerStep = 2;
@@ -105,54 +118,49 @@ s32 PowerGaugeMain() {
                     ac->m_PowerStep = 2;
                 }
             }
-        } else if (ac->m_PowerStep == 0 && ac->m_PowerHoldMode == 0) {
-            if (g_BtlPads[0].m_Hold[0] & ac->m_PowerKeys) {
-                ac->m_PowerTime = 0.0f;
-                ac->m_PowerStep = 1;
-                ac->m_Timer = 1001;
-                ac->m_OutputParams[0] = 1;
-            }
+            break;
         }
-        if (!(ac->m_Flag & 1) || ac->m_PowerStep != 1) {
-            ac->m_PowerFillTime += (static_cast<f32>(ac->m_Params[4]) / 100.0f) * FrameStep();
-            if (ac->m_Timer == 1000) {
-                if (ac->m_PowerTime > 120.0f) {
-                    ac->m_PowerTime = 0.0f;
-                    ac->m_Result = AC_RESULT_MISS;
-                    ac->m_ResultAC = 2;
-                    ac->m_Timer = 1003;
-                    ac->m_OutputParams[0] = 2;
-                    return 1;
-                }
-                if (ac->m_PowerTime <= static_cast<f32>(ac->m_Params[1])) {
-                    ac->m_PowerGauge = IntplValue(0.0f, 100.0f, 0, static_cast<s32>(ac->m_PowerFillTime),
-                                                  ac->m_Params[2], false);
-                    if (ac->m_PowerGauge > 100.0f) {
-                        ac->m_PowerGauge = 100.0f;
-                    }
-                }
-            } else {
-                if (static_cast<s32>(ac->m_PowerTime) > ac->m_PowerMaxFrames) {
-                    ac->m_PowerTime = 0.0f;
-                    ac->m_PowerGauge = 101.0f;
-                    ac->m_Result = AC_RESULT_MISS;
-                    ac->m_ResultAC = 2;
-                    ac->m_Timer = 1003;
-                    return 1;
-                }
-                if (ac->m_PowerTime <= static_cast<f32>(ac->m_Params[1])) {
-                    ac->m_PowerGauge = IntplValue(0.0f, 100.0f, 0, static_cast<s32>(ac->m_PowerFillTime),
-                                                  ac->m_Params[2], false);
-                    if (ac->m_PowerGauge > 100.0f) {
-                        ac->m_PowerGauge = 100.0f;
-                    }
-                } else {
+        if (!(ac->m_Flag & 1) || ac->m_PowerStep == 1) {
+            ac->m_PowerFillTime += (static_cast<f32>(ac->m_Params[5]) / 100.0f) * FrameStep();
+        }
+        if (ac->m_Timer == 1000) {
+            if (ac->m_PowerTime > 120.0f) {
+                ac->m_PowerTime = 0.0f;
+                ac->m_PowerGauge = 0.0f;
+                ac->m_Result = AC_RESULT_MISS;
+                ac->m_ResultAC = 2;
+                ac->m_Timer = 1003;
+                ac->m_OutputParams[0] = 2;
+                return 1;
+            }
+            if (ac->m_PowerTime <= static_cast<f32>(ac->m_Params[1])) {
+                ac->m_PowerGauge = IntplValue(0.0f, 100.0f, ac->m_Params[3],
+                                              static_cast<s32>(ac->m_PowerFillTime), ac->m_Params[1], false);
+                if (ac->m_PowerGauge > 100.0f) {
                     ac->m_PowerGauge = 100.0f;
                 }
             }
+        } else {
+            if (static_cast<s32>(ac->m_PowerTime) > ac->m_PowerMaxFrames) {
+                ac->m_PowerTime = 0.0f;
+                ac->m_PowerGauge = 101.0f;
+                ac->m_Result = AC_RESULT_MISS;
+                ac->m_ResultAC = 2;
+                ac->m_Timer = 1003;
+                return 1;
+            }
+            if (ac->m_PowerTime <= static_cast<f32>(ac->m_Params[1])) {
+                ac->m_PowerGauge = IntplValue(0.0f, 100.0f, ac->m_Params[3],
+                                              static_cast<s32>(ac->m_PowerFillTime), ac->m_Params[1], false);
+                if (ac->m_PowerGauge > 100.0f) {
+                    ac->m_PowerGauge = 100.0f;
+                }
+            } else {
+                ac->m_PowerGauge = 100.0f;
+            }
         }
         if (ac->m_PowerStep == 2) {
-            if (ac->m_PowerGauge >= static_cast<f32>(ac->m_Params[3])) {
+            if (ac->m_PowerGauge >= static_cast<f32>(ac->m_Params[4])) {
                 ac->m_Result = AC_RESULT_SUCCESS;
                 ac->m_ResultAC = 3;
                 ac->m_ResultCountAC++;
@@ -197,7 +205,7 @@ s32 PowerGaugeMain() {
         // fallthrough
     case 1005:
         ac->m_PowerEndWait -= FrameStep();
-        if (ac->m_PowerEndWait > 0.0f) {
+        if (!(ac->m_PowerEndWait <= 0.0f)) {
             return 1;
         }
         {

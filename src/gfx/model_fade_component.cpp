@@ -1,5 +1,6 @@
 // gfx::ModelFadeComponent.
 
+#include <algorithm>
 #include <cmath>
 
 #include "gfx/model_component.h"
@@ -23,13 +24,13 @@ void ModelFadeComponent::calcFade(f32 frameRate) {
     }
     m_IsFadeType4 = type == 4;
     bool ended = true;
-    if (type == 2) {
+    if (type == 1) {
+        m_Rate = frameRate * 0.01666f + m_Rate;
+    } else if (type == 2) {
         m_Rate += frameRate * -0.01666f;
         if (m_OnFadeOutEnd) {
             m_OnFadeOutEnd(m_Model);
         }
-    } else if (type == 1) {
-        m_Rate = frameRate * 0.01666f + m_Rate;
     } else if (type == 0 || type == 4) {
         ended = false;
     }
@@ -53,16 +54,10 @@ void ModelFadeComponent::calcFade(f32 frameRate) {
     if (now == 0) {
         value = m_Model->m_DisplayType != models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE ? 1.0f : 0.0f;
     } else {
-        if (m_Step <= 1.1920929e-07f) {
-            value = 1.0f;
+        if (m_Step > 1.1920929e-07f) {
+            value = std::min(std::max(m_Rate / m_Step, 0.0f), 1.0f);
         } else {
-            value = m_Rate / m_Step;
-            if (value <= 0.0f) {
-                value = 0.0f;
-            }
-            if (value > 1.0f) {
-                value = 1.0f;
-            }
+            value = 1.0f;
         }
         if (now == 2) {
             value = 1.0f - powf(1.0f - value, 2.2f);

@@ -182,7 +182,15 @@ std::list<Npc*> Manager::getNpcList() {
 Npc* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         if (std::strcmp(chr.m_Name, name) == 0) {
-            return chr::DynamicCast<Npc>(&chr);
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* target = Npc::GetStaticType();
+            if (type != target) {
+                do {
+                    type = type->m_Parent;
+                } while (type != nullptr && type != target);
+                return type == nullptr ? nullptr : static_cast<Npc*>(&chr);
+            }
+            return static_cast<Npc*>(&chr);
         }
     }
     return nullptr;
@@ -363,19 +371,18 @@ bool IsBlocked(const Npc* npc, const player::Player* player) {
     if (const_cast<player::Player*>(player)->isLowPriorityStop()) {
         return false;
     }
-    if (npc->m_BlockDisabled) {
-        return false;
+    if (!npc->m_BlockDisabled) {
+        const collision::object::ObjRoot* obj =
+            reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
+        const collision::hit::HitInfo* hit = obj->m_HitInfos.find(
+            [player](const collision::hit::HitInfo& info) {
+                return GetShapeOwner(info.m_Other) == player && ((1u << (info.m_Group & 0x1f)) & 0xc) != 0;
+            });
+        if (hit != nullptr) {
+            return true;
+        }
     }
-    const collision::object::ObjRoot* obj =
-        reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
-    const collision::hit::HitInfo* hit = obj->m_HitInfos.find(
-        [player](const collision::hit::HitInfo& info) {
-            return GetShapeOwner(info.m_Other) == player && ((1u << (info.m_Group & 0x1f)) & 0xc) != 0;
-        });
-    if (hit == nullptr) {
-        return false;
-    }
-    return true;
+    return false;
 }
 
 // 0x710054b870
@@ -392,20 +399,28 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
     const collision::object::ObjRoot* obj =
         reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
     const collision::hit::ShapeObj* access = obj->FindShape("access");
-    for (std::vector<collision::hit::HitInfoUnit*>::const_iterator it = obj->m_HitInfos.m_Units.begin();
-         it != obj->m_HitInfos.m_Units.end(); ++it) {
-        if ((*it)->m_Self == access && (*it)->m_State != 3) {
-            return GetShapeOwner((*it)->m_Other) == player;
+    auto isAccess = [access](const collision::hit::HitInfo& info) {
+        return info.m_Self == access && info.m_State != 3;
+    };
+    const std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
+    std::vector<collision::hit::HitInfoUnit*>::const_iterator it = units.begin();
+    for (; it != units.end(); ++it) {
+        if (isAccess(**it)) {
+            break;
         }
     }
-    return false;
+    const collision::hit::HitInfo* hit = it != units.end() ? *it : nullptr;
+    if (hit == nullptr) {
+        return false;
+    }
+    return GetShapeOwner(hit->m_Other) == player;
 }
 
 // The player's "." part (its body), or a default shape when it has none.
 static const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {
     static collision::hit::ShapeObj s_DefaultPart;
     collision::hit::ShapeObj* part =
-        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->GetShape(".");
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->m_Shapes.GetShape(".");
     return part != nullptr ? part : &s_DefaultPart;
 }
 

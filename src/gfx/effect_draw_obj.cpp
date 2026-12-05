@@ -19,6 +19,22 @@
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/vfx/vfx_Emitter.h"
 
+// NVN entry points the blend callbacks call (gfx_Nvn.h has no declarations for them yet).
+struct NVNblendState;
+struct NVNcolorState {
+    char reserved[4];
+};
+extern void (*pfnc_nvnCommandBufferBindBlendState)(NVNcommandBuffer* commandBuffer,
+                                                   const NVNblendState* state);  // 0x7102501ef8
+extern void (*pfnc_nvnCommandBufferBindColorState)(NVNcommandBuffer* commandBuffer,
+                                                   const NVNcolorState* state);  // 0x7102501f08
+inline void nvnCommandBufferBindBlendState(NVNcommandBuffer* commandBuffer, const NVNblendState* state) {
+    pfnc_nvnCommandBufferBindBlendState(commandBuffer, state);
+}
+inline void nvnCommandBufferBindColorState(NVNcommandBuffer* commandBuffer, const NVNcolorState* state) {
+    pfnc_nvnCommandBufferBindColorState(commandBuffer, state);
+}
+
 namespace gfx {
 
 static_assert(offsetof(EffectDrawObj, m_DrawState) == 0x5e0, "");
@@ -326,11 +342,11 @@ void EffectDrawObj::_createDepthStencilStates() {
     m_Finalizer += util::InitializeDepthStencilState(
         &m_StencilMarkState,
         [](nn::gfx::DepthStencilStateInfo& info) {
-            info.SetStencilWriteMask(6);
             info.SetDepthWriteEnabled(true);
             info.SetStencilTestEnabled(true);
             info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
             info.SetDepthTestEnabled(true);
+            info.SetStencilWriteMask(6);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
             front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
@@ -361,6 +377,23 @@ bool EffectDrawObj::onEvent(s32 event, const void* arg) {
     return event == 0;
 }
 
+// The NVN side of a blend state (the SDK's data behind nn::gfx::BlendState, as
+// TCommandBuffer::SetBlendState reads it): the target states, the colour state and the channel
+// mask. The effect callbacks bind them by hand, for the one target the state is built with and
+// without the blend constant.
+struct BlendStateData {
+    const NVNblendState* pTargetStates;     // 0x0
+    NVNcolorState colorState;               // 0x8
+    NVNchannelMaskState channelMaskState;   // 0xc
+};
+
+static inline void BindSingleTargetBlendState(nn::gfx::CommandBuffer* buffer, const nn::gfx::BlendState* state) {
+    const BlendStateData* data = reinterpret_cast<const BlendStateData*>(state);
+    nvnCommandBufferBindBlendState(buffer->GetNvnCommandBuffer(), data->pTargetStates);
+    nvnCommandBufferBindChannelMaskState(buffer->GetNvnCommandBuffer(), &data->channelMaskState);
+    nvnCommandBufferBindColorState(buffer->GetNvnCommandBuffer(), &data->colorState);
+}
+
 // 0x7100256000
 void EffectDrawObj::SetDepthStencilStateCallback(nn::vfx::RenderStateSetArg& arg) {
     EffectDrawObj* obj = static_cast<EffectDrawObj*>(arg.pUserParam);
@@ -372,7 +405,7 @@ void EffectDrawObj::SetRenderStateCallback(nn::vfx::RenderStateSetArg& arg) {
     EffectDrawObj* obj = static_cast<EffectDrawObj*>(arg.pUserParam);
     arg.pCommandBuffer->SetDepthStencilState(obj->getDrawDepthStencilState());
     if (arg.pEmitter->m_pEmitterResource->m_UsesDrawObjBlend) {
-        arg.pCommandBuffer->SetBlendState(&obj->m_BlendState);
+        BindSingleTargetBlendState(arg.pCommandBuffer, &obj->m_BlendState);
     }
 }
 
@@ -380,7 +413,7 @@ void EffectDrawObj::SetRenderStateCallback(nn::vfx::RenderStateSetArg& arg) {
 void EffectDrawObj::SetBlendStateCallback(nn::vfx::RenderStateSetArg& arg) {
     if (arg.pEmitter->m_pEmitterResource->m_UsesDrawObjBlend) {
         EffectDrawObj* obj = static_cast<EffectDrawObj*>(arg.pUserParam);
-        arg.pCommandBuffer->SetBlendState(&obj->m_BlendState);
+        BindSingleTargetBlendState(arg.pCommandBuffer, &obj->m_BlendState);
     }
 }
 
@@ -538,7 +571,7 @@ void EffectDrawObjFakeShadow::draw(CommandBuffer& buffer) {
         nvnCommandBufferBarrier(buffer.currentNvn(), 1);
     }
     std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTarget(buffer, 2);
-    manager->draw(&buffer.current(), 1 << 9, true, this);
+    eft::g_Manager->draw(&buffer.current(), 1 << 9, true, this);
     if (count >= 1) {
         nvnCommandBufferBarrier(buffer.currentNvn(), 1);
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);

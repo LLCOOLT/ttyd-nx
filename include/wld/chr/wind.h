@@ -13,6 +13,8 @@ namespace chr {
 
 // The offsets of one rotation type (the values of the unit's table map).
 struct WindTable {
+    WindTable() : table(nullptr), size(0) {}
+
     const math::Vec3* table;
     s32 size;
 };
@@ -26,9 +28,8 @@ public:
     };
 
     explicit Wind(const char* rotType)
-        : m_Enabled(false), m_State(STATE_ON), m_Paused(false), m_Table(nullptr), m_TableSize(0),
-          m_Phase(0.0f) {
-        m_Offset = nn::util::Vector3fType();
+        : m_Enabled(false), m_State(STATE_ON), m_Paused(false), m_Phase(0.0f) {
+        clearOffset();
         m_RotScale = 1.0f;
         m_RotSpeed = 1.0f;
         m_FadeTime = 0.0f;
@@ -42,20 +43,23 @@ public:
     // (0x7100421b38).
     void update();
 
+    // Zeroes the offset as a plain 16-byte value (two zero stores; Vec3's assignment would go
+    // lane by lane).
+    void clearOffset() { static_cast<nn::util::Vector3fType&>(m_Offset) = nn::util::Vector3fType(); }
+
     // The offset of the current phase, scaled by the fade.
     void updateOffset() {
-        if (m_Enabled && m_TableSize != 0) {
+        if (m_Enabled && m_Table.size != 0) {
             f32 fade = m_State != STATE_ON ? m_FadeTime / m_FadeMsec : 1.0f;
-            m_Offset = m_Table[static_cast<s32>(m_Phase)] * (fade * m_RotScale);
+            m_Offset = m_Table.table[static_cast<s32>(m_Phase)] * (fade * m_RotScale);
         }
     }
 
     bool m_Enabled;   // 0x0
     s32 m_State;      // 0x4
     bool m_Paused;    // 0x8
-    const math::Vec3* m_Table;  // 0x10
-    s32 m_TableSize;  // 0x18
-    nn::util::Vector3fType m_Offset;  // 0x20
+    WindTable m_Table;  // 0x10: the offsets of the rotation type
+    math::Vec3 m_Offset;  // 0x20
     f32 m_Phase;      // 0x30: index into the table
     f32 m_RotScale;   // 0x34
     f32 m_RotSpeed;   // 0x38

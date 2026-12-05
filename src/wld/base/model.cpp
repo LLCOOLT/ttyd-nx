@@ -288,13 +288,14 @@ __attribute__((noinline)) void Model::updateShow() {
 }
 
 // 0x71003c871c
-void Model::addObj(const char* name, res::ResModel* res, s32 type) {
-    Node* node = new (g_Wld->m_NodeAlloc.Alloc()) Node(this, name, res, type);
+void Model::addObj(const char* name, res::ResModel* res, s32 type, const s32& option) {
+    Node* node = new (g_Wld->m_NodeAlloc.Alloc()) Node(this, name, res, type, option);
     m_Objs.push_back(node);
 }
 
 // 0x71003c91dc
-Node::Node(Model* model, const char* name, res::ResModel* res, s32 type) {
+Node::Node(Model* model, const char* name, res::ResModel* res, s32 type, const s32& option) {
+    (void)option;
     obj = nullptr;
     gfx::SceneObj* scene = model->m_Scene;
     gfx::models::DefaultObj::CreateArg arg;
@@ -318,14 +319,15 @@ Node::Node(Model* model, const char* name, res::ResModel* res, s32 type) {
 }
 
 // 0x71003c8890
-void Model::changeAnime(const char* name, s32 index, u32 flags) {
+void Model::changeAnime(const char* name, s32 index, u64 flags) {
     if (m_SoundSignal.isValid()) {
         snd::SoundSignal::StartAnime(m_SoundSignal.Get<snd::SoundSignal>(), m_SoundSignalTarget, name, index);
     }
     if (m_EffectSignal.isValid()) {
         snd::EffectSignal::StartAnime(m_EffectSignal.Get<snd::EffectSignal>(), m_SoundSignalTarget, name, index);
     }
-    getObj()->m_AnimSet->play(name, index, flags);
+    // Only the low word of the flags reaches the animation set.
+    getObj()->m_AnimSet->play(name, index, static_cast<u32>(flags));
 }
 
 // 0x71003c8950
@@ -498,8 +500,8 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
     if (locator == nullptr) {
         return snd::fnd::Vec3();
     }
-    const nn::util::Float3& pos = locator->m_WorldPos;
-    return snd::fnd::Vec3(pos.x, pos.y, pos.z);
+    const math::Vec3& pos = locator->m_WorldPos;
+    return snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
 }
 
 // 0x71003c95e4

@@ -119,15 +119,19 @@ void UIPendulumCraneTiming::start() {
         m_Button->show();
         m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
         m_Check->hide();
-        // The gauge goes behind when the partner stands behind Mario.
+        // The gauge goes behind when the partner stands left of Mario.
         unit::BTLUNIT* mario = g_BattleWork->getMario();
         unit::BTLUNIT* party = g_BattleWork->getParty();
         bool back = false;
         if (party != nullptr && mario != nullptr &&
-            g_BattleWork->m_Units[g_BattleWork->m_AttackUnitId]->m_KindId != unit::KIND_ID_MARIO) {
-            back = party->m_Position.get_z() < mario->m_Position.get_z();
+            g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId != unit::KIND_ID_MARIO) {
+            back = party->m_Position.get_x() < mario->m_Position.get_x();
         }
-        m_Base->setFollow(back ? "Lct_NOKT3_Back" : "Lct_NOKT3_Front", m_Gauge, false);
+        if (back) {
+            m_Base->setFollow("Lct_NOKT3_Back", m_Gauge, false);
+        } else {
+            m_Base->setFollow("Lct_NOKT3_Front", m_Gauge, false);
+        }
         m_Gauge->setFollow("Lct_Key", m_Button, false);
         m_Button->setFollow("Lct_Check", m_Check, false);
     }

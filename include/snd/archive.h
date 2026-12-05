@@ -61,7 +61,7 @@ public:
     void Open(const char* name, const char* path, bool add);
 
     // The instance (0x71024f4880).
-    static Archive* s_Instance;
+    static __attribute__((visibility("hidden"))) Archive* s_Instance;
 
     Group m_Groups[GROUP_COUNT];
     Manager* m_Manager;

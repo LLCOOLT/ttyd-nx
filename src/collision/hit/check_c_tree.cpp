@@ -3,10 +3,12 @@
 
 #include "collision/hit/check_c_tree.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cfloat>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -37,6 +39,17 @@ template class std::__1::__shared_ptr_emplace<collision::hit::CheckCTree, std::a
 // FAKE: CheckCTree's area hits (not decompiled yet) are stored in these tuples; until they are, an
 // explicit instantiation emits the members.
 template class util::DynamicTuple::DynamicTupleCore<collision::hit::ResultAreaHit>;
+
+// FAKE: the same for the mesh hits' tuples (every member of the instance has an out-of-line copy in main).
+template class util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit, collision::result::ResultHitPlace>;
+template void* util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit,
+                                                    collision::result::ResultHitPlace>::Find<0>(const std::type_info&);
+template void* util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit,
+                                                    collision::result::ResultHitPlace>::Find<1>(const std::type_info&);
+template const void* util::DynamicTuple::DynamicTupleCore<
+    collision::result::ResultMeshHit, collision::result::ResultHitPlace>::Find<0>(const std::type_info&) const;
+template const void* util::DynamicTuple::DynamicTupleCore<
+    collision::result::ResultMeshHit, collision::result::ResultHitPlace>::Find<1>(const std::type_info&) const;
 
 namespace collision {
 
@@ -92,22 +105,21 @@ static const char* GetContactName(const CCollisionScene* scene, const walker::Hi
     return scene->GetMesh(contact.m_Mesh)->GetName();
 }
 
-// The object whose shape "mesh" holds `data`, or null.
-static object::ObjRoot* FindMeshObj(const mesh::MeshData* data) {
-    std::vector<object::ObjRoot*>& objects = ::g_Wld->m_ShapeObjManager->m_Objects;
-    for (std::vector<object::ObjRoot*>::iterator it = objects.begin(); it != objects.end(); ++it) {
-        ShapeObj* shape = (*it)->FindShape("mesh");
-        if (shape->m_ShapeKind != 0) {
-            continue;
-        }
-        ShapeObj* meshShape = (*it)->FindShape("mesh");
-        meshShape->MarkChanged();
-        std::shared_ptr<mesh::MeshData> held = meshShape->GetShape<SMesh>().data.lock();
-        if (held.get() == data) {
-            return *it;
-        }
+// Whether the "mesh" shape of `obj` is a SMesh that holds `data`.
+static bool HoldsMeshData(object::ObjRoot* obj, const std::shared_ptr<mesh::MeshData>& data) {
+    ShapeObj* shape = obj->FindShape("mesh");
+    if (shape->m_ShapeKind != 0) {
+        return false;
     }
-    return nullptr;
+    ShapeObj* meshShape = obj->FindShape("mesh");
+    meshShape->MarkChanged();
+    std::shared_ptr<mesh::MeshData> held = meshShape->GetShape<SMesh>().data.lock();
+    return held == data;
+}
+
+// The object name of a model mesh (the std::string at CMeshWiiU + 0x1b0, not mapped in its header).
+static const std::string& GetMeshObjectName(const CMeshWiiU* mesh) {
+    return *reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0);
 }
 
 // 0x710021f864
@@ -140,24 +152,44 @@ void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const c
 void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList& contacts,
                                        std::function<HitPlace(const walker::HitContactData&)> place,
                                        std::vector<result::ResultPair>& results) const {
-    for (u32 i = 0; i < contacts.m_Count; i++) {
-        const walker::HitContactData& contact = contacts.m_Data[i];
+    std::vector<object::ObjRoot*>& objects = ::g_Wld->m_ShapeObjManager->m_Objects;
+    for (const walker::HitContactData* it = contacts.begin(); it != contacts.end(); ++it) {
+        const walker::HitContactData& contact = *it;
         HitPlace hitPlace = place(contact);
-        const CCollisionScene* scene = m_MeshData->m_Scene.get();
-        object::ObjRoot* obj = nullptr;
-        if (contact.m_Mesh < 0) {
-            obj = FindMeshObj(m_MeshData.get());
+        // FAKE: stands in for the fourth lambda main numbers before the single-contact overload's $_4
+        // (the lookups below take three); what it is in the original is unknown. See docs/FAKES.md.
+        auto enter = [&](object::ObjRoot* obj, const char* name) {
+            entryMeshHit(chr, obj, name, hitPlace, contact.m_Attribute, contact.m_Word08, contact.m_Pos,
+                         contact.m_Normal, results);
+        };
+        std::vector<object::ObjRoot*>::iterator found;
+        if (contact.m_Mesh >= 0) {
+            // A model mesh with an object name is entered for the object of that name.
+            CMeshWiiU* mesh = m_MeshData->m_Scene->GetMesh(contact.m_Mesh);
+            const char* objectName = GetMeshObjectName(mesh).c_str();
+            const char* meshName = mesh->GetName();
+            if (*objectName != '\0') {
+                found = std::find_if(objects.begin(), objects.end(), [objectName](object::ObjRoot* obj) {
+                    return obj->m_Name == objectName;
+                });
+                if (found != objects.end()) {
+                    enter(*found, meshName);
+                }
+                continue;
+            }
+            // One without, for the object that holds this mesh data.
+            found = std::find_if(objects.begin(), objects.end(), [this](object::ObjRoot* obj) {
+                return HoldsMeshData(obj, m_MeshData);
+            });
         } else {
-            // TODO: a model mesh with an object name (the std::string at CMeshWiiU + 0x1b0, not
-            // mapped yet) is entered for the object of that name; one without, for the object
-            // that holds this mesh data.
-            obj = FindMeshObj(m_MeshData.get());
+            found = std::find_if(objects.begin(), objects.end(), [this](object::ObjRoot* obj) {
+                return HoldsMeshData(obj, m_MeshData);
+            });
         }
-        if (obj == nullptr) {
+        if (found == objects.end()) {
             continue;
         }
-        entryMeshHit(chr, obj, GetContactName(scene, contact), hitPlace, contact.m_Attribute, contact.m_Word08,
-                     contact.m_Pos, contact.m_Normal, results);
+        enter(*found, GetContactName(m_MeshData->m_Scene.get(), contact));
     }
 }
 
@@ -309,10 +341,14 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
             chr->m_HitFootMaterials[1] = contactData.m_Word08;
 
             const CCollisionScene* scene = m_MeshData->m_Scene.get();
-            object::ObjRoot* obj = FindMeshObj(m_MeshData.get());
-            if (obj != nullptr) {
-                entryMeshHit(chr, obj, GetContactName(scene, contactData), HIT_PLACE_FLOOR, contactData.m_Attribute,
-                             contactData.m_Word08, contactData.m_Pos, contactData.m_Normal, results);
+            std::vector<object::ObjRoot*>& objects = ::g_Wld->m_ShapeObjManager->m_Objects;
+            std::vector<object::ObjRoot*>::iterator found = std::find_if(
+                objects.begin(), objects.end(),
+                [this](object::ObjRoot* obj) { return HoldsMeshData(obj, m_MeshData); });
+            if (found != objects.end()) {
+                entryMeshHit(chr, *found, GetContactName(scene, contactData), HIT_PLACE_FLOOR,
+                             contactData.m_Attribute, contactData.m_Word08, contactData.m_Pos,
+                             contactData.m_Normal, results);
             }
         }
     } else {
@@ -349,8 +385,13 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
                             }
                             const auto* hipAttack = static_cast<const wld::fld::player::state::HipAttack*>(
                                 stateMgr->m_States[wld::fld::player::STATE_HIP_ATTACK].get());
-                            if (hipAttack->m_Step == 1 || hipAttack->m_Step == 2 ||
-                                (hipAttack->m_Step == 3 && hipAttack->m_Time <= 50)) {
+                            if (hipAttack->m_Step == 1 || hipAttack->m_Step == 2) {
+                                return static_cast<HitPlace>(0x15);
+                            }
+                            if (hipAttack->m_Step != 3) {
+                                return static_cast<HitPlace>(0);
+                            }
+                            if (hipAttack->m_Time <= 50) {
                                 return static_cast<HitPlace>(0x15);
                             }
                             return static_cast<HitPlace>(0);
@@ -371,7 +412,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
 
         HitContactList wallsList;
         wallsList.m_Data = reinterpret_cast<const walker::HitContactData*>(hitObj->walls.data);
-        wallsList.m_Count = static_cast<u32>(hitObj->walls.count);
+        wallsList.m_Count = static_cast<s32>(hitObj->walls.count);
         searchAndEntryMeshHit(
             chr, wallsList, [](const walker::HitContactData&) -> HitPlace { return static_cast<HitPlace>(2); },
             results);
@@ -386,7 +427,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
 
         HitContactList ceilingsList;
         ceilingsList.m_Data = reinterpret_cast<const walker::HitContactData*>(hitObj->ceilings.data);
-        ceilingsList.m_Count = static_cast<u32>(hitObj->ceilings.count);
+        ceilingsList.m_Count = static_cast<s32>(hitObj->ceilings.count);
         searchAndEntryMeshHit(
             chr, ceilingsList,
             [chr](const walker::HitContactData&) -> HitPlace {

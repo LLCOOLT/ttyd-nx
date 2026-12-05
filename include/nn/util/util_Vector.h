@@ -116,6 +116,13 @@ const uint8x8_t SwizzleYW = {4, 5, 6, 7, 12, 13, 14, 15};
 const uint8x8_t SwizzleZX = {8, 9, 10, 11, 0, 1, 2, 3};
 const uint8x8_t SwizzleWX = {12, 13, 14, 15, 0, 1, 2, 3};
 const uint8x8_t SwizzleWW = {12, 13, 14, 15, 12, 13, 14, 15};
+// Byte indices for vtbl4_u8 over two vectors a and b (b's lanes at 16..31).
+const uint8x8_t PermuteAXAX = {0, 1, 2, 3, 0, 1, 2, 3};
+const uint8x8_t PermuteAYBZ = {4, 5, 6, 7, 24, 25, 26, 27};
+const uint8x8_t PermuteAZBY = {8, 9, 10, 11, 20, 21, 22, 23};
+const uint8x8_t PermuteAXBX = {0, 1, 2, 3, 16, 17, 18, 19};
+const uint8x8_t PermuteBZBY = {24, 25, 26, 27, 20, 21, 22, 23};
+const uint8x8_t PermuteBXAX = {16, 17, 18, 19, 0, 1, 2, 3};
 }  // namespace detail
 
 // Two lanes of `v`, picked by a byte-index table.
@@ -126,6 +133,17 @@ inline float32x2_t VectorSwizzle2(float32x4_t v, uint8x8_t index) {
 
 inline float32x4_t VectorSwizzle(float32x4_t v, uint8x8_t low, uint8x8_t high) {
     return vcombine_f32(VectorSwizzle2(v, low), VectorSwizzle2(v, high));
+}
+
+// Two lanes picked from the lanes of `a` and `b` by a byte-index table.
+inline float32x2_t VectorPermute2(float32x4_t a, float32x4_t b, uint8x8_t index) {
+    uint8x8x4_t table = {{vreinterpret_u8_f32(vget_low_f32(a)), vreinterpret_u8_f32(vget_high_f32(a)),
+                          vreinterpret_u8_f32(vget_low_f32(b)), vreinterpret_u8_f32(vget_high_f32(b))}};
+    return vreinterpret_f32_u8(vtbl4_u8(table, index));
+}
+
+inline float32x4_t VectorPermute(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
+    return vcombine_f32(VectorPermute2(a, b, low), VectorPermute2(a, b, high));
 }
 
 inline float32x4_t VectorZero() { return vdupq_n_f32(0.0f); }
@@ -354,38 +372,42 @@ inline float32x4_t QuaternionMakeVectorRotation(float32x4_t from, float32x4_t to
 // the four candidate solutions is built from the diagonal and the sums and differences of the
 // off-diagonal elements; the one with the largest leading term wins.
 inline float32x4_t QuaternionFromMatrix(float32x4x4_t m) {
-    float m00 = vgetq_lane_f32(m.val[0], 0);
-    float m01 = vgetq_lane_f32(m.val[0], 1);
-    float m02 = vgetq_lane_f32(m.val[0], 2);
-    float m10 = vgetq_lane_f32(m.val[1], 0);
-    float m11 = vgetq_lane_f32(m.val[1], 1);
-    float m12 = vgetq_lane_f32(m.val[1], 2);
-    float m20 = vgetq_lane_f32(m.val[2], 0);
-    float m21 = vgetq_lane_f32(m.val[2], 1);
-    float m22 = vgetq_lane_f32(m.val[2], 2);
-    float tx = m00 - m11 - m22 + 1.0f;
-    float ty = -m00 + m11 - m22 + 1.0f;
-    float tz = -m00 - m11 + m22 + 1.0f;
-    float tw = m00 + m11 + m22 + 1.0f;
-    float sumXY = m01 + m10;
-    float sumZX = m20 + m02;
-    float sumYZ = m12 + m21;
-    float diffXY = m01 - m10;
-    float diffZX = m20 - m02;
-    float diffYZ = m12 - m21;
-    float32x4_t q = VectorSet(tx, sumXY, sumZX, diffYZ);
-    float largest = tx;
-    if (largest <= ty) {
-        q = VectorSet(sumXY, ty, sumYZ, diffZX);
-        largest = ty;
-    }
-    if (largest <= tz) {
-        q = VectorSet(sumZX, sumYZ, tz, diffXY);
-        largest = tz;
-    }
-    if (largest <= tw) {
-        q = VectorSet(diffYZ, diffZX, diffXY, tw);
-    }
+    const float32x4_t signX = {1.0f, -1.0f, -1.0f, 1.0f};
+    const float32x4_t signY = {-1.0f, 1.0f, -1.0f, 1.0f};
+    const float32x4_t signZ = {-1.0f, -1.0f, 1.0f, 1.0f};
+    // The four leading terms: (tx, ty, tz, tw).
+    float32x4_t t = vmulq_laneq_f32(signX, m.val[0], 0);
+    t = vfmaq_laneq_f32(t, signY, m.val[1], 1);
+    t = vfmaq_laneq_f32(t, signZ, m.val[2], 2);
+    t = vaddq_f32(t, vdupq_n_f32(1.0f));
+    // (m01, m20, m12, 0) and (m10, m02, m21, 0).
+    float32x4_t upper = vcombine_f32(vext_f32(vget_low_f32(m.val[0]), vget_low_f32(m.val[2]), 1),
+                                     vset_lane_f32(vgetq_lane_f32(m.val[1], 2), vdup_n_f32(0.0f), 0));
+    float32x4_t lower = vcombine_f32(vzip1_f32(vget_low_f32(m.val[1]), vget_high_f32(m.val[0])),
+                                     vset_lane_f32(vgetq_lane_f32(m.val[2], 1), vdup_n_f32(0.0f), 0));
+    // (m01 + m10, m20 + m02, m12 + m21) and the differences.
+    float32x4_t sum = vaddq_f32(upper, lower);
+    float32x4_t diff = vsubq_f32(upper, lower);
+    // The four candidates, each with its leading term in place.
+    float32x4_t qx = VectorPermute(sum, diff, detail::PermuteAXAX, detail::PermuteAYBZ);
+    qx = vsetq_lane_f32(vgetq_lane_f32(t, 0), qx, 0);
+    float32x4_t qy = VectorPermute(sum, diff, detail::PermuteAXAX, detail::PermuteAZBY);
+    qy = vsetq_lane_f32(vgetq_lane_f32(t, 1), qy, 1);
+    float32x4_t qz = VectorPermute(sum, diff, detail::SwizzleYZ, detail::PermuteAXBX);
+    qz = vsetq_lane_f32(vgetq_lane_f32(t, 2), qz, 2);
+    float32x4_t qw = VectorPermute(sum, diff, detail::PermuteBZBY, detail::PermuteBXAX);
+    qw = vsetq_lane_f32(vgetq_lane_f32(t, 3), qw, 3);
+    float32x4_t largest = vdupq_laneq_f32(t, 0);
+    float32x4_t ty = vdupq_laneq_f32(t, 1);
+    uint32x4_t useY = vcgeq_f32(ty, largest);
+    largest = vbslq_f32(useY, ty, largest);
+    float32x4_t q = vbslq_f32(useY, qy, qx);
+    float32x4_t tz = vdupq_laneq_f32(t, 2);
+    uint32x4_t useZ = vcgeq_f32(tz, largest);
+    largest = vbslq_f32(useZ, tz, largest);
+    q = vbslq_f32(useZ, qz, q);
+    uint32x4_t useW = vcgeq_f32(vdupq_laneq_f32(t, 3), largest);
+    q = vbslq_f32(useW, qw, q);
     float lengthSquared;
     return VectorNormalize(&lengthSquared, q);
 }

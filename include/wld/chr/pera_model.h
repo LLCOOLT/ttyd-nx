@@ -24,25 +24,16 @@ namespace pera_model {
 void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::PeraChara*)>& func);
 
 // Switches effect `type` of the paper models on or off, except on the models that keep their
-// yflip bits (inlined; the lambda is 0x7100a800a4).
-// TODO: main names the lambdas of these two functions $_1 and $_2 (no unit of ours builds their
-// std::function methods under those names; the rows 0x7100a7ffec-0x7100a801dc stay U).
-inline void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable) {
-    ForEachPeraChara(ctrl, [type, enable](gfx::models::PeraChara* chara) {
-        if (!chara->m_KeepsYFlipBits) {
-            chara->m_YFlipBits[type] = enable;
-        }
-    });
-}
+// yflip bits (the lambda is 0x7100a800a4; main
+// reaches it through the callers, which ThinLTO inlines it into).
+void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable);
 inline void SetEffectEnable(ModelLoads* loads, gfx::models::PeraChara::EffectType type, bool enable) {
     SetEffectEnable(reinterpret_cast<ModelCtrl*>(loads), type, enable);
 }
 
-// Sets the effect parameter (param_0f) of the paper models (inlined; the lambda is
+// Sets the effect parameter (param_0f) of the paper models (the lambda is
 // 0x7100a801b0).
-inline void SetEffectParam(ModelCtrl* ctrl, f32 param) {
-    ForEachPeraChara(ctrl, [param](gfx::models::PeraChara* chara) { chara->m_Param0f = param; });
-}
+void SetEffectParam(ModelCtrl* ctrl, f32 param);
 inline void SetEffectParam(ModelLoads* loads, f32 param) {
     SetEffectParam(reinterpret_cast<ModelCtrl*>(loads), param);
 }

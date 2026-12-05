@@ -145,6 +145,8 @@ void WaterUp::postCollision(Player* player) {
     }
 }
 
+WaterUp::WaterUp(const char* name, s32 id) : State(name, id) {}
+
 }  // namespace state
 }  // namespace player
 }  // namespace fld

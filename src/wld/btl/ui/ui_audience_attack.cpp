@@ -84,8 +84,11 @@ void UIAudienceAttack::draw() {
     }
     m_Button->m_Position = pos;
     if (strcmp(m_Button->getAnimeName(0), "Action_XY_Xin") != 0) {
-        snd::se::Play("", bad ? "SE_BTL_SYS_Caution_Throw_Bad" : "SE_BTL_SYS_Caution_Throw_Good", snd::Fade(0.0f),
-                      0.0f, 1.0f);
+        if (bad) {
+            snd::se::Play("", "SE_BTL_SYS_Caution_Throw_Bad", snd::Fade(0.0f), 0.0f, 1.0f);
+        } else {
+            snd::se::Play("", "SE_BTL_SYS_Caution_Throw_Good", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
         m_Button->changeAnime("Action_XY_Xon", 1, 0, 0.0f);
     }
     m_Button->changeAnime("Action_XY_Xin", 0, 0, 0.0f);

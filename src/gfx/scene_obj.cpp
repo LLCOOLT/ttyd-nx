@@ -1059,7 +1059,8 @@ void SceneObjAfterPP2D::_setup() {
 
 s32 SceneObjAfterPP2D::_pickupCore(const element::Manager* manager) {
     return manager->pickup(m_Elements.get(), element::MakeFilter([this](const element::Element* e) {
-                               return (e->m_ShaderType != 0x25) & ((m_CollectMask & e->m_CollectType) != 0);
+                               s32 shaderType = e->m_ShaderType;
+                               return (m_CollectMask & e->m_CollectType) != 0 && shaderType != 0x25;
                            }));
 }
 
@@ -1891,7 +1892,11 @@ void SceneObjAfterPP::calc() {
                 continue;
             }
             bool scalesColor = (hasSunHeader || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes;
-            AddLight(m_Constants, *light, renderer->m_PlayerPosition, scalesColor ? colorScale : 1.0f);
+            if (scalesColor) {
+                AddLight(m_Constants, *light, renderer->m_PlayerPosition, colorScale);
+            } else {
+                AddLight(m_Constants, *light, renderer->m_PlayerPosition, 1.0f);
+            }
         }
     }
     f32* data = static_cast<f32*>(m_Uniform.m_Buffers[m_Uniform.m_Current].Map());

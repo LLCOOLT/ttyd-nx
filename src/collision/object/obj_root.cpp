@@ -11,12 +11,14 @@ namespace collision {
 namespace object {
 
 // The entry the searches return when there is no shape of the name: m_Active is false.
+static hit::ShapeObj MakeEmptyShape() {
+    hit::ShapeObj empty;
+    empty.m_Active = false;
+    return empty;
+}
+
 static hit::ShapeObj& EmptyShape() {
-    static hit::ShapeObj s_Empty = [] {
-        hit::ShapeObj empty;
-        empty.m_Active = false;
-        return empty;
-    }();
+    static hit::ShapeObj s_Empty = MakeEmptyShape();
     return s_Empty;
 }
 
@@ -123,28 +125,28 @@ void ObjRoot::updateBounds() {
 }
 
 // 0x71008cbc90
-hit::ShapeObj* ObjRoot::AddShape(std::unique_ptr<hit::ShapeObj>&& shape) {
-    m_Shapes.push_back(std::move(shape));
-    return m_Shapes.back().get();
+hit::ShapeObj* ShapeList::AddShape(std::unique_ptr<hit::ShapeObj>&& shape) {
+    m_Items.push_back(std::move(shape));
+    return m_Items.back().get();
 }
 
 // 0x71008cbe5c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from its cross-TU callers.
-__attribute__((noinline)) hit::ShapeObj* ObjRoot::GetShape(std::string_view name) {
-    auto it = FindByName(m_Shapes.begin(), m_Shapes.end(), name);
-    if (it == m_Shapes.end()) {
+__attribute__((noinline)) hit::ShapeObj* ShapeList::GetShape(std::string_view name) {
+    auto it = FindByName(m_Items.begin(), m_Items.end(), name);
+    if (it == m_Items.end()) {
         return nullptr;
     }
     return it->get();
 }
 
 // 0x71008cbf20
-bool ObjRoot::RemoveShape(std::string_view name) {
-    auto it = FindByName(m_Shapes.begin(), m_Shapes.end(), name);
-    if (it == m_Shapes.end()) {
+bool ShapeList::RemoveShape(std::string_view name) {
+    auto it = FindByName(m_Items.begin(), m_Items.end(), name);
+    if (it == m_Items.end()) {
         return false;
     }
-    m_Shapes.erase(it);
+    m_Items.erase(it);
     return true;
 }
 

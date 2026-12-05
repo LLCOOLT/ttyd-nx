@@ -284,7 +284,7 @@ struct MoveWork {
     bool rollByButton;
     u8 pad_146[0x160 - 0x146];
     f32 koopaWaterCheckScale;  // 0x160: how high above Bowser's feet the water is looked for
-    bool moonGravity;   // 0x164: the moon's gravity outside the moo_* maps too (IsMoonGravity)
+    bool moonGravity;   // 0x164: the moon's gravity outside the moo_* maps too (isMoonGravity)
     // The squashes a partner's Stay state gives it after walking and after dashing
     // (Chr::m_Bounce*).
     bool walkBounceLoop;    // 0x165
@@ -946,6 +946,8 @@ public:
     // In the jabara grab state, changing style towards it, or stopped out of it (0x7100531eb8).
     bool isJabaraGrabAll();
     s32 damageOnlyHP(s32 damage, bool hpLimit1);   // 0x7100535700: returns the HP left
+    // The moon's gravity holds (MoveWork::moonGravity or a moo_* map); does not read the player.
+    bool isMoonGravity();                          // 0x71005390d8
     f32 getWalkSpeed();                            // 0x7100535eec
     f32 getRunSpeed();                             // 0x71005391f8
     void playStampSE();                            // 0x7100530318
@@ -1214,8 +1216,6 @@ public:
 
 // 0x71008e763c: the roll's top speed and acceleration now (RollWork::updateSpeed; name invented).
 void GetRollSpeedParams(Player* player, f32* speed, f32* accel);
-// 0x71005390d8: the moon's gravity holds (MoveWork::moonGravity or a moo_* map).
-bool IsMoonGravity();
 // 0x7100530cc4: plays one of the sounds of the equipped Attack FX badges (ITEM_BADGE_PIKKYORO_*)
 // at `pos`, picked at random. `played` is not read.
 void PlayAttackFxSE(bool played, const math::Vec3& pos);

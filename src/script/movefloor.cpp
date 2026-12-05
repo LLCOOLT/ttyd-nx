@@ -479,7 +479,7 @@ static math::Vec3 Main(as::Variable& work) {
 // Starts timing the move from the context's clock.
 static void Main2(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
-    w->startTick = as::Context::current()->m_InheritData;
+    w->startTick = as::Context::running()->m_InheritData;
     as::Context::current()->done();
 }
 

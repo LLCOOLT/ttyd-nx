@@ -135,6 +135,10 @@ public:
     // (name invented).
     const class ResUserData* FindUserDataInline(const char* name) const;
     const char* GetName() const { return m_pName->chars; }
+    // The index of the user data called `name` in the dictionary (no check that the bone has one).
+    int FindUserDataIndex(const char* name) const { return m_pUserDataDic->FindIndex(name); }
+    // The user data at `index` (unchecked; defined in g3d_ResUserData.h).
+    const class ResUserData* GetUserData(int index) const;
 
 private:
     const util::BinString* m_pName;             // 0x00

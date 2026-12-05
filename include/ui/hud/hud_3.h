@@ -315,7 +315,7 @@ s32 winLogMain(WinWork* wp);
 void winLogMain2(WinWork* wp);
 // Places the crystal star page's stars turned to `angle` (0x7100484038), and scrolls a log list
 // (0x7100485c48; src/ui/hud.cpp).
-void winLogStarStonePlace(f32 angle);
+void winLogStarStonePlace(WinWork* wp, f32 angle);
 void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 topPrev, s32 cursor, s32 count,
                       s32 visible, s32 columns);
 

@@ -276,15 +276,13 @@ static std::unordered_map<std::string, WindTable> s_WindTables;
 
 // 0x71004219b0
 void Wind::setRotType(const char* rotType) {
-    WindTable& table = s_WindTables[std::string(rotType)];
-    m_Table = table.table;
-    m_TableSize = table.size;
-    if (m_TableSize == 0) {
+    m_Table = s_WindTables[std::string(rotType)];
+    if (m_Table.size == 0) {
         m_Phase = 0.0f;
-        return;
+    } else {
+        std::uniform_int_distribution<s32> dist(0, m_Table.size - 1);
+        m_Phase = static_cast<f32>(dist(math::g_RandomEngine));
     }
-    std::uniform_int_distribution<s32> dist(0, m_TableSize - 1);
-    m_Phase = static_cast<f32>(dist(math::g_RandomEngine));
     updateOffset();
 }
 
@@ -297,8 +295,8 @@ void Wind::update() {
     if (m_State == STATE_ON) {
         full = true;
     } else {
-        auto* tm = sys::time::g_TimeManager;
-        f32 rate = m_Paused ? tm->m_Timers[3].m_Rate : tm->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        f32 rate = m_Paused ? sys::time::g_TimeManager->m_Timers[3].m_Rate
+                            : sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         f32 msec = rate * (1000.0f / 60.0f);
         full = false;
         switch (m_State) {
@@ -326,9 +324,10 @@ void Wind::update() {
         }
     }
     if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0) {
-        f32 delta = sys::time::g_TimeManager->m_Timers[m_Paused ? 3 : sys::time::TIMER_FIELD].m_Rate;
+        f32 delta = m_Paused ? sys::time::g_TimeManager->m_Timers[3].m_Rate
+                             : sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         m_Phase += delta * m_RotSpeed;
-        f32 size = static_cast<f32>(m_TableSize);
+        f32 size = static_cast<f32>(m_Table.size);
         while (size <= m_Phase) {
             m_Phase -= size;
         }
@@ -336,11 +335,11 @@ void Wind::update() {
             m_Phase = 0.0f;
         }
     }
-    if (m_TableSize == 0) {
+    if (m_Table.size == 0) {
         return;
     }
     f32 fade = full ? 1.0f : m_FadeTime / m_FadeMsec;
-    m_Offset = m_Table[static_cast<s32>(m_Phase)] * (fade * m_RotScale);
+    m_Offset = m_Table.table[static_cast<s32>(m_Phase)] * (fade * m_RotScale);
 }
 
 }  // namespace chr

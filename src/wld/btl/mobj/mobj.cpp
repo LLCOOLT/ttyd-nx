@@ -92,7 +92,7 @@ void Mobj::init(const char* name, const char* modelId) {
     strcpy(m_Name, name);
     // TODO: the model loads run inside the allocation scope of the object 0x7100f0c7b8 points at
     // (a node pushed on its list at +0xd0 with its mode, the mode set to 1, popped after).
-    m_ModelData = fld::data::FindModelMobj(modelId);
+    m_ModelData = fld::data::FindModelMobj(modelId, false);
     // The first file's texture is left out of the load and put back after it.
     const char* texture = m_ModelData->m_Files->m_Texture;
     const_cast<fld::data::ModelFile*>(m_ModelData->m_Files)->m_Texture = nullptr;
@@ -152,7 +152,7 @@ math::Vec3 Mobj::getLocatorWorldPos(const char* node) {
     if (gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj()) {
         gfx::lct::Manager* locators = obj->m_Locators;
         if (gfx::lct::Locator* locator = locators->findLocator(node)) {
-            return *reinterpret_cast<const math::Vec3*>(&locator->m_WorldPos);
+            return locator->m_WorldPos;
         }
     }
     static const math::Vec3 s_Zero = math::Vec3::Zero();

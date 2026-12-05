@@ -63,11 +63,13 @@ public:
         }
         // The value is the target, with no offset (or the offset a held value starts from).
         void reset() {
+            bool hold = m_Hold;
             float32x4_t target = m_Target._v;
-            float32x4_t held = vsetq_lane_f32(0.0f, target, 3);
             float32x4_t moved = vaddq_f32(target, vdupq_n_f32(0.0f));
-            m_Value._v = m_Hold ? held : moved;
-            m_Offset._v = m_Hold ? nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f) : vdupq_n_f32(0.0f);
+            float32x4_t held = vsetq_lane_f32(0.0f, target, 3);
+            float32x4_t value = hold ? held : moved;
+            m_Offset._v = hold ? nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f) : vdupq_n_f32(0.0f);
+            m_Value._v = value;
         }
         // The value from the target, offset and extra.
         void compose() { m_Value._v = vaddq_f32(vaddq_f32(m_Target._v, m_Offset._v), m_Extra._v); }
@@ -105,8 +107,10 @@ public:
         }
         void reset() {
             f32 target = m_Target;
-            m_Adjust = m_Hold ? 1.0f : 0.0f;
-            m_Value = m_Hold ? target : target + 0.0f;
+            f32 moved = target + 0.0f;
+            bool hold = m_Hold;
+            m_Adjust = hold ? 1.0f : 0.0f;
+            m_Value = hold ? target : moved;
         }
 
         f32 m_Target;  // 0x00

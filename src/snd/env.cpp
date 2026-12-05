@@ -10,6 +10,7 @@
 #include "snd/voice.h"
 #include "snd/evt/trigger.h"
 #include "snd/actor.h"
+#include "snd/fnd/math.h"
 #include "snd/listener.h"
 
 namespace snd {
@@ -86,7 +87,7 @@ inline void PlaceElementSets(Env::Element* element, const fnd::Vec3& listener) {
     if (evt::TriggerSet* triggers = element->m_TriggerSet.Get<evt::TriggerSet>()) {
         triggers->SetHeight(minY, maxY);
         if (pos->m_Type == Env::POS_CIRCLE) {
-            triggers->SetRange(fnd::CalcDistance2D(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
+            triggers->SetRange(fnd::Distance(pos->m_Pos1.x, pos->m_Pos1.z, pos->m_Pos2.x, pos->m_Pos2.z));
         }
         f32 y = listener.y;
         if (banded) {
@@ -116,7 +117,7 @@ inline void PlaceElementSets(Env::Element* element, const fnd::Vec3& listener) {
 // 0x7100076a5c
 Env::Env()
     : m_Current(nullptr), m_CurrentSub(nullptr), m_Last(nullptr), m_LastSub(nullptr), m_ForceStop(false) {
-    m_PosAlloc.Initialize(256);
+    m_PosAlloc.Setup(256);
     m_ElementAlloc.Initialize(64);
     m_GroupAlloc.Initialize(4);
 }
@@ -928,14 +929,14 @@ void Env::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& ou
     f32 x2 = pos->m_Pos2.x;
     f32 y2 = pos->m_Pos2.y;
     f32 z2 = pos->m_Pos2.z;
-    f32 distance = fnd::CalcDistance2D(x, z, listener.x, listener.z);
-    f32 radius = fnd::CalcDistance2D(x, z, x2, z2);
+    f32 distance = fnd::Distance(x, z, listener.x, listener.z);
+    f32 radius = fnd::Distance(x, z, x2, z2);
     if (!(distance < radius)) {
         // Outside: the circle's edge towards the listener.
-        f32 angle = fnd::CalcAngle(x, z, listener.x, listener.z);
+        f32 angle = fnd::Angle(x, z, listener.x, listener.z);
         out.x = x;
         out.z = z;
-        fnd::MovePos(radius, angle, &out.x, &out.z);
+        fnd::AddPolar(radius, angle, &out.x, &out.z);
     } else {
         out.x = listener.x;
         out.z = listener.z;

@@ -8,7 +8,9 @@
 // member function pointers (0x7100ebdc58), one per State.
 
 #include <functional>
+#include <new>
 #include <string>
+#include <stddef.h>
 #include <string.h>
 #include <typeinfo>
 
@@ -159,6 +161,19 @@ struct Value {
         strcpy(buffer, value);
         text = buffer;
     }
+    Value(const Value&) = default;
+    Value(Value&&) = default;
+    Value& operator=(const Value&) = default;
+    // FAKE: main's string move assignment zeroes the whole moved-from string (the older libc++
+    // `__str.__zero()`), so `values[n] = x` clears the slot's text as one byte and a 23-byte run;
+    // the newer one clears two bytes. Destroying the text and move-constructing it is the same.
+    Value& operator=(Value&& other) {
+        // The type and the union, copied as the implicit assignment copies them.
+        memcpy(this, &other, offsetof(Value, text));
+        text.~basic_string();
+        new (&text) std::string(std::move(other.text));
+        return *this;
+    }
 
     const std::type_info* type;
     union {
@@ -170,10 +185,11 @@ struct Value {
 
 namespace pm2 {
 
-// The values a message's text inserts (Message::m_Values), as the Print natives pass them on.
-// The destructor is out of line in main (0x710029a3dc).
+// The values a message's text inserts (Message::m_Values, MessageParam::values), as the Print
+// natives pass them on. The destructor is out of line in main (0x710029a3dc): MessageParam's
+// destructor and InsertValues' call it.
 struct InsertValuesBase {
-    __attribute__((always_inline)) ~InsertValuesBase() = default;
+    ~InsertValuesBase();
 
     Value& operator[](s32 index) { return values[index]; }
     const Value& operator[](s32 index) const { return values[index]; }
@@ -184,7 +200,6 @@ struct InsertValuesBase {
 struct InsertValues : InsertValuesBase {
     InsertValues() : InsertValuesBase() {}
     explicit InsertValues(const InsertValuesBase& base) : InsertValuesBase(base) {}
-    ~InsertValues();
 
     bool set = false;
 };
@@ -729,6 +744,10 @@ struct MessageParam {
     wld::chr::ChrHandle speaker;       // 0x180: the character the tail points at (msg::PrintStart)
     wld::btl::unit::UnitHandle unit;   // 0x1a0: the battle unit the tail points at
     bool flag;                         // 0x1c0: copied to the window's 0x29e0
+
+    // FAKE: always_inline (docs/FAKES.md): main inlines it in every caller, the values'
+    // destructor staying a call.
+    __attribute__((always_inline)) ~MessageParam() = default;
 };
 
 // Where the line through `from` and `to` meets the plane y = -`height` (0x71002a43a8).

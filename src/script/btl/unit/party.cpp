@@ -36,18 +36,16 @@ static as::string btlevtcmd_get_monosiri_msg_no(s32 unit_id, s32 parts_id) {
 // 0x71007eec80
 static void _monosiri_flag_on(s32 unit_id) {
     u32 id = BattleTransID(as::Context::current(), unit_id);
-    std::string kind;
-    kind = g_BattleWork->getUnit(id)->m_Kind;
-    ::ui::hud::SetMonosiriFlag(kind);
+    ChristineSetTattleFlag(id);
     as::Context::current()->done();
 }
 
-// Goombella tattles the unit `targetId`; the part is not used.
+// Goombella tattles the unit `targetId`; the part is handed on, but the step does not read it.
 // 0x71007eee00
 static void _dictionary(s32 targetId, s32 targetPartsId) {
     as::Context* context = as::Context::running();
     u32 self = context->m_BattleUnitId;
-    ChristineDictionary(self, BattleTransID(context, targetId));
+    ChristineDictionary(self, BattleTransID(context, targetId), targetPartsId);
     as::Context::current()->done();
 }
 

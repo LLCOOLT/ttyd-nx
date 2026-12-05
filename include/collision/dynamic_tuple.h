@@ -44,10 +44,8 @@ public:
     explicit DynamicTupleCore(const Ts&... values) : m_Values(values...) {}
     virtual ~DynamicTupleCore() {}
 
-    virtual void* Get(const std::type_info& type) { return Find<0>(type); }
-    virtual const void* Get(const std::type_info& type) const {
-        return const_cast<DynamicTupleCore*>(this)->Find<0>(type);
-    }
+    virtual void* Get(const std::type_info& type) { return Search<0>(type); }
+    virtual const void* Get(const std::type_info& type) const { return Search<0>(type); }
     virtual std::unique_ptr<DynamicTupleBase> Clone() const {
         return std::unique_ptr<DynamicTupleBase>(new DynamicTupleCore(*this));
     }
@@ -56,20 +54,42 @@ public:
         const DynamicTupleCore* core = dynamic_cast<const DynamicTupleCore*>(other);
         return core != nullptr && m_Values == core->m_Values;
     }
-    virtual u32 GetCount() const { return sizeof...(Ts); }
+    virtual u32 GetCount() const { return 1; }
 
     std::tuple<Ts...> m_Values;
 
-private:
+    // The value in slot I (the instances are 8 bytes in main: the type is not read).
     template <size_t I>
-    void* Find(const std::type_info& type) {
+    void* Find(const std::type_info&) {
+        return &std::get<I>(m_Values);
+    }
+    template <size_t I>
+    const void* Find(const std::type_info&) const {
+        return &std::get<I>(m_Values);
+    }
+
+private:
+    // The first value of type `type` from slot I on.
+    template <size_t I>
+    void* Search(const std::type_info& type) {
         if constexpr (I == sizeof...(Ts)) {
             return nullptr;
         } else {
             if (type == typeid(typename std::tuple_element<I, std::tuple<Ts...> >::type)) {
-                return &std::get<I>(m_Values);
+                return Find<I>(type);
             }
-            return Find<I + 1>(type);
+            return Search<I + 1>(type);
+        }
+    }
+    template <size_t I>
+    const void* Search(const std::type_info& type) const {
+        if constexpr (I == sizeof...(Ts)) {
+            return nullptr;
+        } else {
+            if (type == typeid(typename std::tuple_element<I, std::tuple<Ts...> >::type)) {
+                return Find<I>(type);
+            }
+            return Search<I + 1>(type);
         }
     }
 };

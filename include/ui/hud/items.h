@@ -199,8 +199,10 @@ public:
     u8 pad_4b9[0x4c0 - 0x4b9];
     // Added to the item's position for the window's model.
     math::Vec3 m_WindowOffset = math::Vec3Static::Zero();  // 0x4c0
+    u8 pad_4d0[0x520 - 0x4d0];
 };
 static_assert(offsetof(UseItem, m_WindowOffset) == 0x4c0, "UseItem layout");
+static_assert(sizeof(UseItem) == 0x520, "UseItem layout");
 
 // The key and button guides of the HUD (0x71009a3218).
 class KpaUI : public Item {

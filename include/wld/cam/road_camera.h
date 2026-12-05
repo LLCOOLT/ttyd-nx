@@ -83,7 +83,6 @@ public:
     // For ROAD_BLEND_PLAY_MODEL: how far the target moved last frame, times 2.3 (at most 1).
     f32 m_MoveFactor = 0.0f;     // 0xdc
     f32 m_MoveFactorLast = 0.0f; // 0xe0
-    u8 pad_e4[0xf0 - 0xe4];
     math::Vec3 m_LastTarget;   // 0xf0
     // For ROAD_BLEND_PLAY_MODEL: where the target was when the blend started, and the farthest
     // it has been from there since.
@@ -153,7 +152,6 @@ public:
     u8 pad_1317;
     f32* m_StepLimits;    // 0x1318: g_RoadStepLimits
     f32* m_BlendWeights;  // 0x1320: g_RoadBlendWeights
-    u8 pad_1328[0x1330 - 0x1328];
     // The target and probe of the last frame that found no curve.
     math::Vec3 m_NoCurveTarget;  // 0x1330
     math::Vec3 m_NoCurveProbe;   // 0x1340

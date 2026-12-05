@@ -304,10 +304,27 @@ void HouseDoorFilter::hideMapShapeNotCaptureMask() {
     }
 }
 
+namespace {
+
+// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
+    ScreenSpaceObj::InitArg arg = {};
+    arg.m_BlendMode = mode;
+    arg.m_Stencil.m_StencilTest = test;
+    arg.m_Stencil.m_StencilRef = ref;
+    arg.m_Stencil.m_StencilReadMask = readMask;
+    arg.m_Stencil.m_StencilWriteMask = writeMask;
+    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
+    arg.m_Stencil.m_ClearsStencil = clears;
+    return arg;
+}
+
+}  // namespace
+
 // Incomplete: the parameters set up before the states are not mapped.
 // 0x7100a794b4
 HouseDoorFilter::HouseDoorFilter(Manager& manager)
-    : ScreenSpaceObj(manager, {3, false, 0, 7, 7, nn::gfx::ComparisonFunction_Equal, true}) {
+    : ScreenSpaceObj(manager, MakeStencilInitArg(3, false, 0, 7, 7, true)) {
     m_Shader = std::make_shared<Shader>("housedoor", "blend_capture");
     m_Shader->selectProgram();
     util::InitializeBlendState(&m_Blend, 1, 1, 0xf, false);

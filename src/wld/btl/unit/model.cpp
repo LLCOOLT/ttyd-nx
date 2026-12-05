@@ -18,6 +18,7 @@
 #include "snd/snd.h"
 #include "wld/base/model.h"
 #include "wld/btl/stage.h"
+#include "wld/cam/manager.h"
 #include "wld/chr/color.h"
 #include "wld/chr/handle.h"
 #include "wld/chr/pera_model.h"
@@ -44,29 +45,34 @@ extern const char* const s_FootstepSuffixHigh[];
 
 }  // namespace
 
-// 0x71007a06a0
-Model::~Model() {}
-
 // 0x71007a08d8
 void Model::updateVisibility() {
     m_ForceDir = false;
     if (m_Ridden) {
-        // A model ridden by another turns as its model's back face says.
-        // TODO: the back-face flag of the model's paper model (not mapped); false here.
-        applyDir(false, false);
+        // A model ridden by another turns at once while the field camera forces its paper
+        // models to update.
+        cam::Manager* camera = m_ModelLoads.m_Model.get()->m_CamManager;
+        applyDir(camera != nullptr ? camera->m_ForceUpdatePera : false, false);
         m_ForceDir = true;
         updateRide();
     }
     Chr::updateVisibility();
     m_StateManager.update();
     // The bones that are animated give their world positions to m_BoneWorldPos.
+    math::Vec3* positions = *m_BoneWorldPos;
     for (s32 i = 0; i < m_BoneNum; i++) {
-        math::Vec3* positions = *m_BoneWorldPos;
-        gfx::models::DefaultObj* obj = GetObj(this);
-        nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
+        nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(GetObj(this)->getG3dModel());
         if (model->IsBoneVisible(i)) {
-            const nn::util::Float3& pos = obj->m_Locators->findLocator(i)->m_WorldPos;
-            positions[i] = math::Vec3(pos.x, pos.y, pos.z);
+            // The locator is not looked for past the end: every animated bone has one.
+            gfx::lct::LocatorList& locators = GetObj(this)->m_Locators->m_Locators;
+            gfx::lct::LocatorList::iterator it = locators.begin();
+            for (; it != locators.end(); ++it) {
+                if (it->m_BoneIndex == i) {
+                    break;
+                }
+            }
+            const math::Vec3& pos = it->m_WorldPos;
+            positions[i] = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
         }
     }
 }

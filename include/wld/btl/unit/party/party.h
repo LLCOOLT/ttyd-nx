@@ -60,9 +60,11 @@ const s32 CHRISTINE_WORK_DICTIONARY = 0;
 
 // One step of the Tattle window that Goombella's _dictionary drives for the unit `id` and its
 // target `targetId` (0x7100713530; the steps as mario::MarioDictionary's).
-void ChristineDictionary(u32 id, u32 targetId);
+void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId);
 // The message of the tattle of the unit with index `id` (0x7100713430).
 as::string ChristineGetTattle(u32 id);
+// Marks the kind of the unit `id` as tattled in the tattle log (the native _monosiri_flag_on).
+void ChristineSetTattleFlag(u32 id);
 
 // The bodies of vivian_hide_start and vivian_hide_end (0x7100715320, 0x7100715220).
 void VivianHideStart();

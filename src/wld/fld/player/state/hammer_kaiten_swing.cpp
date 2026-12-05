@@ -141,7 +141,7 @@ void HammerKaitenSwing::enter(Player* player) {
 
     // The swing's shape, in place of an old one.
     collision::object::ObjRoot* root = GetShapeRoot(player);
-    if (root->RemoveShape(sKaitenShapeName)) {
+    if (root->m_Shapes.RemoveShape(sKaitenShapeName)) {
         root->m_Changed = true;
     }
     // FIXME: main reads the direction and does not use it.
@@ -151,7 +151,7 @@ void HammerKaitenSwing::enter(Player* player) {
     user::HammerKaitenShape& kaiten = shape->SetShape<user::HammerKaitenShape>();
     kaiten.m_Pos = player->m_Position;
     kaiten.m_Level = m_Level;
-    collision::hit::ShapeObj* added = root->AddShape(std::move(shape));
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
     root->m_Changed = true;
     added->m_Name = name;
     added->m_Owner = root;
@@ -363,6 +363,8 @@ void HammerKaitenSwing::exit(Player* player) {
         m_Effect.m_Id = 0;
     }
 }
+
+HammerKaitenSwing::HammerKaitenSwing(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

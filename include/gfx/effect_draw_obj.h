@@ -53,16 +53,16 @@ public:
         if (m_DrawsFromHook) {
             return &m_DepthFailState;
         }
-        switch (m_DrawFlags) {
-        case 0x800:
-            return &m_StencilEqualState;
-        case 0x8000:
-            return &m_DrawState;
+        if (m_DrawFlags != 0x800) {
+            if (m_DrawFlags == 0x8000) {
+                return &m_DrawState;
+            }
+            if (m_MeshMaskFlag == 0 || m_IsMeshMaskEmpty) {
+                return &m_DrawState;
+            }
+            return &m_MaskedDrawState;
         }
-        if (m_MeshMaskFlag == 0 || m_IsMeshMaskEmpty) {
-            return &m_DrawState;
-        }
-        return &m_MaskedDrawState;
+        return &m_StencilEqualState;
     }
 
     Camera* m_Camera;  // 0x5b0: the view the effects are drawn from

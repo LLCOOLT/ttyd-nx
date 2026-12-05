@@ -32,9 +32,9 @@ const s32 s_ShadowViewSizes[2] = {180, 720};
 // No blending; the stencil test is off, its masks are 0xff and its function is Equal.
 ScreenSpaceObj::InitArg MakeShadowInitArg() {
     ScreenSpaceObj::InitArg arg = {};
-    arg.m_StencilReadMask = 0xff;
-    arg.m_StencilWriteMask = 0xff;
-    arg.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
+    arg.m_Stencil.m_StencilReadMask = 0xff;
+    arg.m_Stencil.m_StencilWriteMask = 0xff;
+    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
     return arg;
 }
 
@@ -66,12 +66,157 @@ f32 FindPlayDepth(SceneObj* scene) {
             continue;
         }
         lct::Locator* locator = target->m_Locators->findLocator("Lct_Play");
-        depth = locator != nullptr ? locator->m_WorldPos.z : 0.0f;
+        depth = locator != nullptr ? locator->m_WorldPos.get_z() : 0.0f;
     }
     return depth;
 }
 
 }  // namespace
+
+// 0x71009d8a74
+void OffScreenShadowObj::draw(CommandBuffer& buffer) {
+    SceneObjOffscreen* scene = m_Scene;
+    scene->waitUpdateTask();
+    util::Collect(scene->m_Models, m_ElementManager.get(), static_cast<CollectType>(0x13), true);
+    m_PickedCount = m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType != 0xd; }, 0);
+    if (m_PickedCount == 0) {
+        return;
+    }
+
+    // Clear the shadow view: colour 0 to black, colour 1 to white, the depth to 1.
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    FrameBuffer* shadow = m_ShadowBuffers[m_BufferIndex].get();
+    buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(shadow->m_ColorTargets[0]), 0.0f, 0.0f, 0.0f,
+                                1.0f, nullptr);
+    buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(shadow->m_ColorTargets[1]), 1.0f, 1.0f, 1.0f,
+                                1.0f, nullptr);
+    if (nn::gfx::DepthStencilView* depth = shadow->getDepthTarget()) {
+        buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+    }
+
+    SceneObjOffscreen* offscreen =
+        dynamic_cast<SceneObjOffscreen*>(g_Manager->m_Renderer->findObj("offScreenScene"));
+    offscreen->drawCaptureImage(buffer);
+    offscreen->overWriteAlpha(buffer);
+    offscreen->writeStencilMask(buffer, true, false);
+    {
+        nn::gfx::GpuAddress address;
+        m_Constants.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(12, nn::gfx::ShaderStage_Vertex, address, 0x30);
+        buffer.current().SetConstantBuffer(12, nn::gfx::ShaderStage_Pixel, address, 0x30);
+    }
+
+    if (m_IsEnabled) {
+        // The casters, into colour 1 of the shadow view.
+        const nn::gfx::ColorTargetView* target = shadow->m_ColorTargets[1];
+        buffer.current().SetRenderTargets(1, &target, shadow->getDepthTarget());
+        shadow->setViewport(buffer);
+        Camera* camera = m_Scene->m_Cameras[m_Scene->m_CameraIndex];
+        nn::gfx::GpuAddress address;
+        camera->m_Uniform.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_CasterDepthStencil);
+        buffer.current().SetRasterizerState(&m_CasterRasterizer);
+        m_ElementManager->drawPicked(buffer, 5, 0x25);
+
+        nn::gfx::DescriptorSlot imageA = m_BlurImagesA[m_BufferIndex]->m_Colors[0]->getSlot();
+        nn::gfx::DescriptorSlot imageB = m_BlurImagesB[m_BufferIndex]->m_Colors[0]->getSlot();
+        nn::gfx::DescriptorSlot imageSampler = m_ImageSampler.m_Slot;
+        GaussianFilter* filter = m_GaussianFilter.get();
+        if (m_Params.m_UsesRangeCheck) {
+            // The compute blur: the shadow depth through both passes, then the filter's own.
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Compute, shadow->getDepthBuffer()->getSlot(),
+                                                  m_BlurSampler.m_Slot);
+            buffer.current().SetImage(1, nn::gfx::ShaderStage_Compute,
+                                      m_BlurBuffers[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
+            filter->m_Passes[0].m_Shaders[5]->load(buffer.current());
+            buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
+                                      m_BlurImagesA[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
+            filter->m_ParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_ParamBuffer.m_Size);
+            filter->m_ParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address, filter->m_ParamBuffer.m_Size);
+            buffer.current().Dispatch(1, 1, 1);
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+
+            filter->m_Passes[1].m_Shaders[5]->load(buffer.current());
+            buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
+                                      m_BlurImagesB[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
+            buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Compute, imageA, imageSampler);
+            filter->m_LateParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
+                                               filter->m_LateParamBuffer.m_Size);
+            filter->m_LateParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
+                                               filter->m_LateParamBuffer.m_Size);
+            buffer.current().Dispatch(1, 1, 1);
+            nvnCommandBufferBarrier(buffer.currentNvn(),
+                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+            filter->blur(buffer, 5, imageA, imageB);
+        }
+
+        if (!m_SkipsBlur) {
+            // The two pixel passes: the shadow view into the blur buffer and back.
+            buffer.current().SetDepthStencilState(&m_BlurDepthStencil);
+            buffer.current().SetRasterizerState(&m_Rasterizer);
+            s32 options[5] = {5, 0, m_Params.m_UsesRangeCheck, m_FrameParams.m_UsesDistanceFade, 1};
+            filter->m_Selector.find(options, 5)->load(buffer.current());
+            filter->m_ParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_ParamBuffer.m_Size);
+            filter->m_ParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address, filter->m_ParamBuffer.m_Size);
+            buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, imageA, imageSampler);
+            _drawBlurPass(buffer, m_ShadowBuffers[m_BufferIndex].get(), m_BlurBuffers[m_BufferIndex].get(),
+                          m_BlurSampler, m_Params.m_UsesRangeCheck, true, m_Params.m_UsesHalfBlur);
+
+            options[1] = 1;
+            filter->m_Selector.find(options, 5)->load(buffer.current());
+            filter->m_LateParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
+                                               filter->m_LateParamBuffer.m_Size);
+            filter->m_LateParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
+                                               filter->m_LateParamBuffer.m_Size);
+            buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, imageB, imageSampler);
+            _drawBlurPass(buffer, m_BlurBuffers[m_BufferIndex].get(), m_ShadowBuffers[m_BufferIndex].get(),
+                          m_BlurSampler, m_Params.m_UsesRangeCheck, false, false);
+        }
+    }
+
+    // The shadow view for the receivers.
+    shadow = m_ShadowBuffers[m_BufferIndex].get();
+    buffer.current().SetTextureAndSampler(0x18, nn::gfx::ShaderStage_Pixel, shadow->m_Colors[0]->getSlot(),
+                                          m_ShadowSampler.m_Slot);
+    buffer.current().SetTextureAndSampler(0x19, nn::gfx::ShaderStage_Pixel, shadow->m_Colors[1]->getSlot(),
+                                          m_ShadowSampler2.m_Slot);
+    if (m_FrameParams.m_EnablesFrameBufferShadow) {
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+            const nn::gfx::ColorTargetView* target = frame->m_Colors[0]->m_Targets.get();
+            buffer.current().SetRenderTargets(1, &target, nullptr);
+        }
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+            buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets, frame->getDepthTarget());
+        }
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+            frame->setViewport(buffer);
+        }
+        buffer.current().SetDepthStencilState(&m_ReceiverDepthStencil);
+        buffer.current().SetRasterizerState(&m_Rasterizer);
+        buffer.current().SetBlendState(&m_ReceiverBlend);
+        const std::shared_ptr<Shader>& shader =
+            m_FrameParams.m_UsesDistanceFade ? m_ReceiverFadeShader : m_ReceiverShader;
+        shader->load(buffer.current());
+        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    }
+}
 
 // The parameters' defaults are Params' initialisers; the stores of all three copies come first.
 // 0x71009d663c
@@ -413,151 +558,6 @@ bool OffScreenShadowObj::onEvent(s32 event, const void* arg) {
         m_OverwritesParams = false;
     }
     return event == 0;
-}
-
-// 0x71009d8a74
-void OffScreenShadowObj::draw(CommandBuffer& buffer) {
-    SceneObjOffscreen* scene = m_Scene;
-    scene->waitUpdateTask();
-    util::Collect(scene->m_Models, m_ElementManager.get(), static_cast<CollectType>(0x13), true);
-    m_PickedCount = m_ElementManager->pickup([](const element::Element* e) { return e->m_ShaderType != 0xd; }, 0);
-    if (m_PickedCount == 0) {
-        return;
-    }
-
-    // Clear the shadow view: colour 0 to black, colour 1 to white, the depth to 1.
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    FrameBuffer* shadow = m_ShadowBuffers[m_BufferIndex].get();
-    buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(shadow->m_ColorTargets[0]), 0.0f, 0.0f, 0.0f,
-                                1.0f, nullptr);
-    buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(shadow->m_ColorTargets[1]), 1.0f, 1.0f, 1.0f,
-                                1.0f, nullptr);
-    if (nn::gfx::DepthStencilView* depth = shadow->getDepthTarget()) {
-        buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
-    }
-
-    SceneObjOffscreen* offscreen =
-        dynamic_cast<SceneObjOffscreen*>(g_Manager->m_Renderer->findObj("offScreenScene"));
-    offscreen->drawCaptureImage(buffer);
-    offscreen->overWriteAlpha(buffer);
-    offscreen->writeStencilMask(buffer, true, false);
-    {
-        nn::gfx::GpuAddress address;
-        m_Constants.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(12, nn::gfx::ShaderStage_Vertex, address, 0x30);
-        buffer.current().SetConstantBuffer(12, nn::gfx::ShaderStage_Pixel, address, 0x30);
-    }
-
-    if (m_IsEnabled) {
-        // The casters, into colour 1 of the shadow view.
-        const nn::gfx::ColorTargetView* target = shadow->m_ColorTargets[1];
-        buffer.current().SetRenderTargets(1, &target, shadow->getDepthTarget());
-        shadow->setViewport(buffer);
-        Camera* camera = m_Scene->m_Cameras[m_Scene->m_CameraIndex];
-        nn::gfx::GpuAddress address;
-        camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-        buffer.current().SetBlendState(&m_Blend);
-        buffer.current().SetDepthStencilState(&m_CasterDepthStencil);
-        buffer.current().SetRasterizerState(&m_CasterRasterizer);
-        m_ElementManager->drawPicked(buffer, 5, 0x25);
-
-        nn::gfx::DescriptorSlot imageA = m_BlurImagesA[m_BufferIndex]->m_Colors[0]->getSlot();
-        nn::gfx::DescriptorSlot imageB = m_BlurImagesB[m_BufferIndex]->m_Colors[0]->getSlot();
-        nn::gfx::DescriptorSlot imageSampler = m_ImageSampler.m_Slot;
-        GaussianFilter* filter = m_GaussianFilter.get();
-        if (m_Params.m_UsesRangeCheck) {
-            // The compute blur: the shadow depth through both passes, then the filter's own.
-            nvnCommandBufferBarrier(buffer.currentNvn(),
-                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Compute, shadow->getDepthBuffer()->getSlot(),
-                                                  m_BlurSampler.m_Slot);
-            buffer.current().SetImage(1, nn::gfx::ShaderStage_Compute,
-                                      m_BlurBuffers[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
-            filter->m_Passes[0].m_Shaders[5]->load(buffer.current());
-            buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
-                                      m_BlurImagesA[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
-            filter->m_ParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_ParamBuffer.m_Size);
-            filter->m_ParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address, filter->m_ParamBuffer.m_Size);
-            buffer.current().Dispatch(1, 1, 1);
-            nvnCommandBufferBarrier(buffer.currentNvn(),
-                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-
-            filter->m_Passes[1].m_Shaders[5]->load(buffer.current());
-            buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
-                                      m_BlurImagesB[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
-            buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Compute, imageA, imageSampler);
-            filter->m_LateParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
-                                               filter->m_LateParamBuffer.m_Size);
-            filter->m_LateParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
-                                               filter->m_LateParamBuffer.m_Size);
-            buffer.current().Dispatch(1, 1, 1);
-            nvnCommandBufferBarrier(buffer.currentNvn(),
-                                    NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-            filter->blur(buffer, 5, imageA, imageB);
-        }
-
-        if (!m_SkipsBlur) {
-            // The two pixel passes: the shadow view into the blur buffer and back.
-            buffer.current().SetDepthStencilState(&m_BlurDepthStencil);
-            buffer.current().SetRasterizerState(&m_Rasterizer);
-            s32 options[5] = {5, 0, m_Params.m_UsesRangeCheck, m_FrameParams.m_UsesDistanceFade, 1};
-            filter->m_Selector.find(options, 5)->load(buffer.current());
-            filter->m_ParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_ParamBuffer.m_Size);
-            filter->m_ParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address, filter->m_ParamBuffer.m_Size);
-            buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, imageA, imageSampler);
-            _drawBlurPass(buffer, m_ShadowBuffers[m_BufferIndex].get(), m_BlurBuffers[m_BufferIndex].get(),
-                          m_BlurSampler, m_Params.m_UsesRangeCheck, true, m_Params.m_UsesHalfBlur);
-
-            options[1] = 1;
-            filter->m_Selector.find(options, 5)->load(buffer.current());
-            filter->m_LateParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
-                                               filter->m_LateParamBuffer.m_Size);
-            filter->m_LateParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
-                                               filter->m_LateParamBuffer.m_Size);
-            buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, imageB, imageSampler);
-            _drawBlurPass(buffer, m_BlurBuffers[m_BufferIndex].get(), m_ShadowBuffers[m_BufferIndex].get(),
-                          m_BlurSampler, m_Params.m_UsesRangeCheck, false, false);
-        }
-    }
-
-    // The shadow view for the receivers.
-    shadow = m_ShadowBuffers[m_BufferIndex].get();
-    buffer.current().SetTextureAndSampler(0x18, nn::gfx::ShaderStage_Pixel, shadow->m_Colors[0]->getSlot(),
-                                          m_ShadowSampler.m_Slot);
-    buffer.current().SetTextureAndSampler(0x19, nn::gfx::ShaderStage_Pixel, shadow->m_Colors[1]->getSlot(),
-                                          m_ShadowSampler2.m_Slot);
-    if (m_FrameParams.m_EnablesFrameBufferShadow) {
-        {
-            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-            const nn::gfx::ColorTargetView* target = frame->m_Colors[0]->m_Targets.get();
-            buffer.current().SetRenderTargets(1, &target, nullptr);
-        }
-        {
-            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-            buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets, frame->getDepthTarget());
-        }
-        {
-            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-            frame->setViewport(buffer);
-        }
-        buffer.current().SetDepthStencilState(&m_ReceiverDepthStencil);
-        buffer.current().SetRasterizerState(&m_Rasterizer);
-        buffer.current().SetBlendState(&m_ReceiverBlend);
-        const std::shared_ptr<Shader>& shader =
-            m_FrameParams.m_UsesDistanceFade ? m_ReceiverFadeShader : m_ReceiverShader;
-        shader->load(buffer.current());
-        nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-    }
 }
 
 // 0x71009d98e0

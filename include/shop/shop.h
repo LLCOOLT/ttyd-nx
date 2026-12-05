@@ -112,6 +112,11 @@ struct TradeGoods {
 const u16 SHOP_FLAG_DISPLAY = 0x1;
 const u16 SHOP_FLAG_SELECT_MSG = 0x4000;
 
+// ShopWork::m_GoodsFlags: the goods is not on sale (taken, sold out, or a key item the pouch has),
+// and it was sold out.
+const u16 GOODS_FLAG_GONE = 0x1;
+const u16 GOODS_FLAG_SOLD_OUT = 0x2;
+
 // The shop in use (0x71025adf48).
 struct ShopWork {
     u16 m_Flags;
@@ -119,7 +124,8 @@ struct ShopWork {
     std::vector<Goods> m_Goods;
     ShopperInfo* m_Shopper;
     std::vector<TradeGoods> m_TradeGoods;
-    u8 pad_58[0x64 - 0x58];
+    // GOODS_FLAG_* of each goods (Setup clears them).
+    u16 m_GoodsFlags[6];  // 0x58
     s32 m_GoodsCount;
     wld::fld::npc::Npc* m_ShopperNpc = nullptr;
     // The shop's main event (shop::main_evt) and the event it runs.
@@ -135,7 +141,8 @@ struct ShopWork {
     u8 pad_d0[0x144 - 0xd0];
     s32 m_Unknown144;
     as::string m_BuyItem;
-    bool m_PriceVisible;
+    // The price units are shown (read as a byte, not a bool: name_disp_all selects it unconverted).
+    u8 m_PriceVisible;
     bool m_Mri07;
     // Set by Close before its wait.
     bool m_Closing;  // 0x162

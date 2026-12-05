@@ -1006,8 +1006,7 @@ static snd::VoiceHandle SoundPlay(s32 no, s32 type, f32 wait) {
 // 0x7100767210
 static snd::VoiceHandle SoundPlay(s32 no, const as::string& name) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    snd::VoiceHandle handle =
-        snd::se::Play("", name.c_str(), audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f), 0.0f, 1.0f);
+    snd::VoiceHandle handle = audience->playSound(&audience->m_Members[no], name.c_str(), 0.0f);
     as::Context::current()->done();
     return handle;
 }
@@ -1015,8 +1014,7 @@ static snd::VoiceHandle SoundPlay(s32 no, const as::string& name) {
 // 0x7100767350
 static snd::VoiceHandle SoundPlay(s32 no, const as::string& name, f32 wait) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    snd::VoiceHandle handle =
-        snd::se::Play("", name.c_str(), audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
+    snd::VoiceHandle handle = audience->playSound(&audience->m_Members[no], name.c_str(), wait);
     as::Context::current()->done();
     return handle;
 }
@@ -1032,7 +1030,7 @@ static snd::VoiceHandle SoundPlayAddAttr(s32 no, const as::string& name) {
 
 // 0x7100767670
 static void SoundEnterStop() {
-    snd::se::Stop(g_BattleWork->m_Audience->m_Sound->m_Enter, snd::Fade(500.0f));
+    StopEnterVoice();
     as::Context::current()->done();
 }
 
@@ -1355,9 +1353,10 @@ static void AbnormalNaturalAll(s32 rate) {
 // Every free member that waits gives a small jump (status 7).
 // 0x7100770420
 static void SmallJumpAll() {
+    AudienceWork* audience = g_BattleWork->m_Audience;
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
         AudienceMember* member = &g_BattleWork->m_Audience->m_Members[i];
-        if (IsFreeMember(member) && static_cast<u32>(member->m_Status) <= AUDIENCE_STATUS_WAIT_JUMP) {
+        if (IsFreeMember(member) && static_cast<u32>(audience->m_Members[i].m_Status) <= AUDIENCE_STATUS_WAIT_JUMP) {
             g_BattleWork->m_Audience->changeStatus(i, AUDIENCE_STATUS_SMALL_JUMP);
         }
     }
@@ -1482,7 +1481,7 @@ static s32 GetAudienceNoFromOffset(s32 no, s32 off_x, s32 off_y) {
     if (static_cast<u32>(no % AUDIENCE_ROW_SEATS + off_x) >= AUDIENCE_ROW_SEATS) {
         return -1;
     }
-    u32 seat = off_x + no - off_y * AUDIENCE_ROW_SEATS;
+    u32 seat = off_y * -AUDIENCE_ROW_SEATS + (off_x + no);
     if (seat >= AUDIENCE_MAX) {
         return -1;
     }

@@ -27,6 +27,12 @@ using namespace wld::btl;
 using namespace wld::btl::unit;
 using namespace wld::btl::unit::boss;
 
+// FAKE: hidden redeclarations: main reaches the set-up's callbacks with adrp/add (docs/FAKES.md).
+namespace wld::btl::unit::boss {
+__attribute__((visibility("hidden"))) void ZakogunExtInit();
+__attribute__((visibility("hidden"))) void ZakogunExtMain();
+}  // namespace wld::btl::unit::boss
+
 // FIXME: the swarm of small hands and its work are file-local to
 // src/wld/btl/unit/boss/black_peach.cpp (QueenHand, QueenHandWork, s_QueenHand at 0x71025b4840);
 // queen_hand_small_1000hand_set_offset_evt needs them from a shared header.

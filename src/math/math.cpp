@@ -24,7 +24,8 @@ f32 AtanDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AtanEst(x)); }
 f32 SinRad(f32 radian) { return nn::util::SinEst(radian); }
 f32 CosRad(f32 radian) { return nn::util::CosEst(radian); }
 // 0x71002d10a0
-f32 TanRad(f32 radian) { return nn::util::TanEst(radian); }
+// The inline hint lets link-time optimisation inline it as main does (calcCamRoad).
+__attribute__((used)) inline f32 TanRad(f32 radian) { return nn::util::TanEst(radian); }
 
 // 0x71002d11c0
 void TanRad(f32& pOutSin, f32& pOutCos, f32 radian) { nn::util::SinCosEst(&pOutSin, &pOutCos, radian); }

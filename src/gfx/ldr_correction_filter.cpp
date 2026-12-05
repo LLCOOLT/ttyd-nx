@@ -60,7 +60,7 @@ inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const LdrCo
 
 // 0x71003aebc8
 LdrCorrectionFilter::LdrCorrectionFilter(Manager& manager)
-    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    : ScreenSpaceObj(manager, InitArg(1)) {
     m_PreHud = m_Manager->findColorBuffer("pre_hud");
     m_CorrectShader = std::make_shared<Shader>("filter", "correct");
     m_CorrectShader->selectProgram();

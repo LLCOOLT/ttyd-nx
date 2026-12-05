@@ -79,7 +79,7 @@ ItemHandle Manager::entry(const SetupParam* param) {
     }
     Item* item = new (m_ItemAlloc.Alloc()) Item(this);
     item->setup(param);
-    m_ChrList.push_front(*item);
+    m_ChrList.push_back(*item);
     return ItemHandle(item);
 }
 
@@ -358,7 +358,8 @@ bool SetCollected(const as::string& id) {
 
 // 0x710055a070
 bool IsCollected(const as::string& id) {
-    return pouch::g_Switch->getGswf(GetCollectedFlag(id).c_str());
+    std::string flag = GetCollectedFlag(id);
+    return pouch::g_Switch->getGswf(flag.c_str());
 }
 
 // 0x710055b420
@@ -374,17 +375,16 @@ namespace data {
 // 0x710055e160
 const ObjData* FindMobjData(const char* id) {
     // The map's own and the common map objects first, then the field's.
-    fld::Manager* manager = fld::g_Manager;
-    if (manager->m_MapModelElfs[1] != nullptr && manager->m_MapModelElfs[1]->m_File != nullptr) {
+    if (fld::g_Manager->m_MapModelElfs[1] != nullptr && fld::g_Manager->m_MapModelElfs[1]->m_File != nullptr) {
         const ObjData* data =
-            manager->m_MapModelElfs[1]->m_File->findRecord<ObjData>("wld::fld::data::s_mobjData", id);
+            fld::g_Manager->m_MapModelElfs[1]->m_File->findRecord<ObjData>("wld::fld::data::s_mobjData", id);
         if (data != nullptr) {
             return data;
         }
     }
-    if (manager->m_TestMobjElf != nullptr && manager->m_TestMobjElf->m_File != nullptr) {
+    if (fld::g_Manager->m_TestMobjElf != nullptr && fld::g_Manager->m_TestMobjElf->m_File != nullptr) {
         const ObjData* data =
-            manager->m_TestMobjElf->m_File->findRecord<ObjData>("wld::fld::data::s_mobjData", id);
+            fld::g_Manager->m_TestMobjElf->m_File->findRecord<ObjData>("wld::fld::data::s_mobjData", id);
         if (data != nullptr) {
             return data;
         }

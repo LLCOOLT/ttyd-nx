@@ -138,3 +138,26 @@ ItemHandle Manager::entryFall(f32 time, const char* name, const char* id) {
 }  // namespace item
 }  // namespace btl
 }  // namespace wld
+
+namespace wld {
+namespace chr {
+// 0x710079bf30
+template <>
+btl::item::Item* DynamicCast<btl::item::Item>(Chr* chr) {
+    if (chr == nullptr) {
+        return nullptr;
+    }
+    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* target = btl::item::Item::GetStaticType();
+    for (; type != nullptr; type = type->m_Parent) {
+        if (type == target) {
+            return static_cast<btl::item::Item*>(chr);
+        }
+    }
+    return nullptr;
+}
+}  // namespace chr
+}  // namespace wld
+
+// The manager's pool set-up, out of line here; BattleWork::init calls it (0x710079d2fc).
+template void util::FastAllocBase<wld::btl::item::Item, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);

@@ -1,6 +1,7 @@
 // The script namespace `player`: changing Mario's paper mode, rides and partner abilities.
 
 #include <cmath>
+#include <cstring>
 #include <list>
 #include <string_view>
 
@@ -308,6 +309,20 @@ static void WaitToNormalMode() {
     as::Context::current()->done();
 }
 
+// Sets the character's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined, as main has it here).
+// FAKE: always_inline (Chr::changeMotion is noinline for its other callers).
+__attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::Chr* chr, const char* name) {
+    if (chr->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    chr->m_ModelLoads.m_MotionName.assign(name);
+    chr->m_ModelLoads.reload();
+}
+
 // Ends the paper mode, the plane, the ship, the jabara and the spin hammer at once; without
 // `noPartyHello` the partner says hello at once when the mode asked for it.
 // 0x71008edb70
@@ -325,7 +340,7 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
         manager->endSlitModeImmediate();
         if (party != nullptr && (party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE)) {
             party->changeAnime("静止", 0.0f, 0, false, false);
-            party->changeMotion("通常");
+            ChangeMotionInline(party, "通常");
             party->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
             if (party->m_Pera != nullptr) {
                 party->m_Pera->update();

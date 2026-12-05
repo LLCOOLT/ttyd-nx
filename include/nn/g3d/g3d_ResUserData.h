@@ -33,5 +33,9 @@ private:
     u8 pad_15[0x40 - 0x15];
 };
 
+inline const ResUserData* ResBone::GetUserData(int index) const {
+    return &m_pUserDataArray[index];
+}
+
 }  // namespace g3d
 }  // namespace nn

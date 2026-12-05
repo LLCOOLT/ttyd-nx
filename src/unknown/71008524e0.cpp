@@ -120,13 +120,16 @@ void puniModeChangeAway() {
 
 // 0x7100852b40
 void puniFukki(Puni* puni) {
-    Puni* other = &g_Punis[MIKATA_NUM - 1];
-    for (s32 i = 0; i < MIKATA_KAZU; i++) {
+    Puni* other = &g_Punis[MIKATA_NUM];
+    s32 i = 0;
+    while (i < MIKATA_KAZU) {
+        Puni* cur = other;
         other++;
-        if (!(other->m_Flags & PUNI_FLAG_Active) || other->m_Mode != PUNI_MODE_HAGURE) {
+        i++;
+        if (!(cur->m_Flags & PUNI_FLAG_Active) || cur->m_Mode != PUNI_MODE_HAGURE) {
             continue;
         }
-        math::Vec3 offset = puni->m_Pos - other->m_Pos;
+        math::Vec3 offset = puni->m_Pos - cur->m_Pos;
         if (std::fabs(offset.get_y()) > PUNI_FUKKI_SAME_HIGH) {
             continue;
         }
@@ -135,9 +138,9 @@ void puniFukki(Puni* puni) {
             distSq = 0.0f;
         }
         if (distSq < PUNI_FUKKI_RENSA_DIST * PUNI_FUKKI_RENSA_DIST) {
-            other->m_Mode = PUNI_MODE_PARENT;
-            puniFukki(other);
-            StartPuniMode(other);
+            cur->m_Mode = PUNI_MODE_PARENT;
+            puniFukki(cur);
+            StartPuniMode(cur);
         }
     }
 }

@@ -98,7 +98,7 @@ public:
     void Change(s32 mode, const data::BusData* data);
 
     // (0x71024f6d30)
-    static Bus* s_Instance;
+    static __attribute__((visibility("hidden"))) Bus* s_Instance;
 
     struct Mode {
         inline __attribute__((always_inline)) Mode() : m_Data(nullptr), m_PrevData(nullptr) {}
@@ -185,7 +185,7 @@ public:
     void ReleaseFx(u32 channel, s32 bus);
 
     // The library's instance (0x71024d41e8).
-    static Effect* s_Instance;
+    static __attribute__((visibility("hidden"))) Effect* s_Instance;
 
     // FIXME: CreateEffect and RemoveEffect (0x7100029d38, 0x710002a270) were also declared; they
     // are CreateFx and ReleaseFx. Change(s32, const data::EffectData*) (0x71000293ac) is SetData.
@@ -211,9 +211,8 @@ static_assert(sizeof(Effect::Bus) == 0xd0, "Effect::Bus size");
 // snd::se functions (`mode`, `flags`, `id`) and whether it is only prepared. The fade is copied
 // member by member (the plain assignment), not with Fade::Assign.
 struct PlayParam {
-    PlayParam()
-        : m_Fade(0.0f), m_Delay(0.0f), m_Volume(1.0f), m_Restart(false), m_Mode(0), m_Flags(0x10001), m_Id(0),
-          m_NoSlot(false), m_NoActor(false), m_Prepare(false), m_Count(0) {}
+    // Not user-provided: PlayParam() zeroes the whole object before the member initialisers run.
+    PlayParam() = default;
     // (0x7100055da8)
     PlayParam(f32 fade, f32 delay, f32 volume, bool restart, s32 mode, u32 flags, s32 id);
     PlayParam(Fade fade, f32 delay, f32 volume, s32 mode, u32 flags, s32 id) : m_Fade(0.0f) {
@@ -230,18 +229,18 @@ struct PlayParam {
         m_Id = id;
     }
 
-    Fade m_Fade;
-    f32 m_Delay;
-    f32 m_Volume;
-    bool m_Restart;
-    s32 m_Mode;
-    u32 m_Flags;
-    s32 m_Id;
-    bool m_NoSlot;
-    bool m_NoActor;
-    bool m_Prepare;
+    Fade m_Fade{0.0f};
+    f32 m_Delay = 0.0f;
+    f32 m_Volume = 1.0f;
+    bool m_Restart = false;
+    s32 m_Mode = 0;
+    u32 m_Flags = 0x10001;
+    s32 m_Id = 0;
+    bool m_NoSlot = false;
+    bool m_NoActor = false;
+    bool m_Prepare = false;
     // Counted up by the manager while it plays the voice.
-    s32 m_Count;
+    s32 m_Count = 0;
 };
 
 class Manager {
@@ -296,9 +295,8 @@ public:
     static Manager* GetInstance();
     // Sets up and takes down the library (0x7100030a98, 0x7100030d30).
     void Initialize();
-    void Finalize();
     // Whether the back end runs without sound (0x7100030d1c).
-    static bool IsDisabled();
+    bool IsDisabled();
     // The frame's work: the objects' Update (0x7100030f38), the slots' back-end update
     // (0x71000311fc), the parameters by `frames` (0x7100031230) and applying them (0x7100031588).
     void UpdateObjects();
@@ -331,10 +329,8 @@ public:
     // The master volume (0x7100033434, 0x7100033450); resets the back end (0x7100033458).
     void SetMasterVolume(f32 volume);
     f32 GetMasterVolume() const;
-    static void ResetTarget();
-    // FIXME: 0x7100033458 forwards its arguments to the back end's slot 43; snd::SetupThread
-    // calls it with a 3D engine, a 3D manager index and an archive, so ResetTarget is likely this.
-    void SetSound3DEngine(target::Sound3DEngineNX* engine, s32 index, s32 archive);
+    // Hands the engine to the back end (0x7100033458).
+    void SetSound3DEngine(target::Sound3DEngineNX* engine, s32 archive, s32 index);
     // The play functions behind PlayVoice and PlayVoicePos (0x710003350c, 0x710003582c,
     // 0x71000360a4, 0x7100036a1c, 0x710003729c).
     VoiceHandle PlayVoice(const Handle& owner, const char* name, const char* flag_name, u32 flag_hash,
@@ -409,9 +405,10 @@ public:
     Handle CreateFxWaveform(const char* name, s32 bus, s32 ch, bool detached);
     Handle CreateFxSpeaker(const char* name, s32 bus, s32 ch, bool detached);
     Handle CreateFxMultiBridge(const char* name, s32 bus, s32 ch, s32 count, bool detached);
-    Handle CreateAuxFxMultiBridge(const char* name, s32 bus, s32 ch, s32 count, bool detached);
-    Handle AddFx(Handle& fx, s32 bus, s32 ch);
-    Handle AddAuxFx(Handle& fx, s32 bus, s32 ch);
+    Handle CreateAuxFxMultiBridge(const char* name, s32 type, s32 bus, s32 ch, s32 option, s32 count);
+    // Puts `fx` on a bus (not in the back end's list when `detached`) and registers it.
+    Handle AddFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached);
+    Handle AddAuxFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached);
     Handle CreateFinalMixFx(const char* name, bool detached);
     Handle CreateFinalMixSimpleLimiter(const char* name, bool detached);
     Handle CreateFinalMixMultiBridge(const char* name, s32 count, bool detached);
@@ -501,6 +498,8 @@ public:
     Handle CreateFxMS(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxFFT(const char* name, Handle eq, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
+    Handle CreateFxMSEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
+    Handle CreateFxSpeaker(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     // A handle to the actor `name` (0x71000379a4); the sound signals take the default one.
     Handle GetActorHandle(const char* name, s32 group, s32 index);
     // Whether a fixed listener position replaces the listener's own, and that position
@@ -514,7 +513,6 @@ public:
     void ReleaseSoundSignal(Handle& signal);
     // Destroys a sound signal (0x7100032514); takes back one whose sounds have ended
     // (0x710003a9d4); marks one as idle once nothing of it plays (0x710003ac68).
-    void DeleteSoundSignal(SoundSignal* signal);
     void FreeSoundSignal(SoundSignal* signal);
     void DeactivateSoundSignal(SoundSignal* signal);
     // The id of the data called `name`, or -1: an id with ID_SIGNAL_DATA set names signal data
@@ -556,32 +554,19 @@ public:
     // ones take the listener's index, -1 for m_ListenerIndex: they release it from and hold it to
     // its position (0x71000376ac, 0x7100037744), set its position (0x71000377dc) and its front
     // (0x71000378a4), and return it (0x7100031c14, 0x7100037684).
-    void ResumeListener(s32 index);
-    void HoldListener(s32 index);
     // The player's position and the surround set-up (0x7100037964, 0x710003a83c, 0x710003a70c).
-    void SetPlayerPos(f32 x, f32 y, f32 z);
     void SetSurroundCenter(const fnd::Vec3& pos, f32 angle, s32 index);
-    void SetSurround(const data::SurroundData* data);
     // The volume stages, low-pass and aux A send of every slot but the master's (0x7100037d84,
     // 0x7100037e2c, 0x7100037ec0, 0x7100037f54, 0x7100037fe8).
-    void SetVolumeAll(f32 vol, f32 fade);
-    void SetLPFAll(f32 lpf, f32 fade);
-    void SetSendAuxAAll(f32 send, f32 fade);
-    void SetVolumeExAll(f32 vol, f32 fade);
-    void SetVolumeExExAll(f32 vol, f32 fade);
     // The effect signals: back to the pool (0x7100032924), released at the end of the frame
     // (0x710003ad88), into and out of the update list (0x710003af14, 0x710003b028).
-    void FreeEffectSignal(EffectSignal* signal);
     void DeactivateEffectSignal(EffectSignal* signal);
     // The id of the effect signal data for animation `name` of `target`, -1 if none (0x710003a53c,
     // which looks up the name 0x710003a6ac builds).
     s32 GetEffectSignalId(SoundSignalTarget* target, const char* name);
     // Gives an actor back to its pool (0x7100032b44) and takes it out of the update lists
     // (0x710003a8ec).
-    void FreeActor(Actor* actor);
-    void UnlinkActor(Actor* actor);
     // The id of the label `label` in the sound data, -1 if there is none (0x710003a4cc).
-    s32 GetLabelId(const char* label);
 
     // Plays an element of a sequence voice as `parent`'s child (0x71000360a4).
     VoiceHandle PlayVoice(const Handle& slot, const char* name, const data::VoiceBuffer* data,
@@ -612,7 +597,6 @@ public:
     void Update();
     // Whether the back end flags the library as suspended: the group loads are not waited for
     // (0x7100030d1c).
-    bool IsSuspended() const;
     // Makes the effect `name` of `type` and `option` (0x7100039cac).
     Handle CreateFx(const char* name, s32 type, s32 option, bool noList);
 
@@ -727,8 +711,7 @@ static_assert(sizeof(Manager) == 0x1250, "Manager size");
 // The manager, as kept with the game's other start-up objects (0x7102525000).
 extern Manager* g_Manager;
 
-// The library's manager (0x7100030a8c, reading 0x71024f47a8); the environment sounds ask it for
-// the listener.
-Manager* GetManager();
+// The library's manager, through Manager::GetInstance (0x7100030a8c).
+inline Manager* GetManager() { return Manager::GetInstance(); }
 
 }  // namespace snd

@@ -79,7 +79,7 @@ public:
     bool IsReadyCache();
 
     // The instance (0x71024f4888).
-    static FileStreamManager* s_Instance;
+    static __attribute__((visibility("hidden"))) FileStreamManager* s_Instance;
 
     File m_Files[FILE_COUNT];
     Stream m_Streams[STREAM_COUNT];

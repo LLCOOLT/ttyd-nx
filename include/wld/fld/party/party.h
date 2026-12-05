@@ -185,6 +185,9 @@ public:
     // Runs the action `action` of the partner's action script (m_ActionFunc with the partner's
     // name); `wait` steps it at once (0x710042ce3c).
     as::ContextHandle startAction(s32 action, bool wait, bool flag);
+    // Starts the action that warps the partner to its target when it has a follow reset (the native
+    // WarpFollow).
+    void startWarpFollow();
     // 0x710042b4ec: neither of the partner's scripts runs and Mario's action flags let it be
     // called. Not decompiled.
     bool canBeCalled();

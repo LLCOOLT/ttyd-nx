@@ -1,8 +1,11 @@
 // gfx::OverWriteColor.
 //
-// Lambda numbers: _drawCore's filter and sort function are $_0-$_1, _drawCoreExBlend's $_2-$_3,
-// the constructor's states $_6-$_11 and _drawCoreExBlend's decal filter $_12. $_4-$_5 are not found.
+// Lambda numbers (main's, from its typeinfo names): the element filters and compares are made at parse
+// time through element::MakeFilter/MakeCompare: _drawCore $_0-$_1, _drawCoreExBlend $_2-$_3 and two more
+// ($_4-$_5, PickupHidden below, FAKE). Then the std::function lambdas in function order: the constructor
+// $_6-$_11 (so it is defined first), then _drawCoreExBlend's decal filter $_12.
 
+#include "nn/util/util_VectorApi.h"
 #include <string>
 
 #include "gfx/camera.h"
@@ -23,103 +26,31 @@ static_assert(offsetof(OverWriteColor, m_BlendExShaders) == 0x708, "");
 static_assert(offsetof(OverWriteColor, m_DecalBlend) == 0x788, "");
 static_assert(offsetof(OverWriteColor, m_LinearSampler) == 0x860, "");
 
-// 0x71009eb8ec
-void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
-    s32 collectType = afterReflection ? 0x100 : 1;
-    s32 count = m_Scene->m_ElementManager->pickup(
-        [collectType](const element::Element* e) {
-            // The owner of an over-written element is its blend type (provisional reading).
-            return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
-                   *static_cast<const s32*>(e->m_Owner.m_Object) == 0;
-        },
-        [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
-    if (count == 0) {
-        return;
-    }
-    // FIXME: the command buffer function of GOT entry 0x7100f0afe8, read as the NVN barrier.
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
-    m_Manager->m_Renderer->clearDrawCache();
-    {
-        std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
-        gbuffer->setRenderTargets(buffer);
-    }
-    m_Manager->setScreenViewport(buffer);
-    nn::gfx::GpuAddress address;
-    m_Camera->m_Uniform.getGpuAddress(&address);
-    nn::gfx::CommandBuffer& current = buffer.current();
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-    buffer.current().SetDepthStencilState(&m_DepthEqual);
-    buffer.current().SetBlendState(&m_CoreBlend);
-    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x18);
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+namespace {
+
+// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
+    ScreenSpaceObj::InitArg arg = {};
+    arg.m_BlendMode = mode;
+    arg.m_Stencil.m_StencilTest = test;
+    arg.m_Stencil.m_StencilRef = ref;
+    arg.m_Stencil.m_StencilReadMask = readMask;
+    arg.m_Stencil.m_StencilWriteMask = writeMask;
+    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
+    arg.m_Stencil.m_ClearsStencil = clears;
+    return arg;
 }
 
-// Inlined into draw.
-void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflection) {
-    s32 collectType = afterReflection ? 0x100 : 1;
-    element::List list;
-    s32 count = m_Scene->m_ElementManager->pickup(
-        &list,
-        [collectType](const element::Element* e) {
-            const s32* blendType = e->m_Owner.get<s32>();
-            if (blendType == nullptr) {
-                return false;
-            }
-            return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
-                   static_cast<u32>(*blendType - 1) < 2;
-        },
-        [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
-    if (count == 0) {
-        return;
-    }
-    buffer.current().ClearColor(&m_LdrBuffer->m_Targets[0], 1.0f, 1.0f, 1.0f, 0.0f, nullptr);
-    if (!m_IsFillMode && m_EnablesBlendTexture) {
-        DecalRenderer* decal = dynamic_cast<DecalRenderer*>(m_Manager->m_Renderer->findObj("DeferredDecal"));
-        // The decals whose kinds include "owc_mask".
-        std::function<bool(const DecalRenderer::LocalData&)> filter = [](const DecalRenderer::LocalData& data) {
-            for (std::string kind : data.m_Kinds) {
-                if (kind == "owc_mask") {
-                    return true;
-                }
-            }
-            return false;
-        };
-        if ((decal->m_HideFlags & 7) == 0) {
-            decal->m_OverrideTarget = m_LdrBuffer;
-            decal->m_OverrideBlend = &m_DecalBlend;
-            decal->drawEx(buffer, static_cast<DecalRenderer::DrawPass>(7), false, false, filter);
-            decal->m_OverrideTarget = nullptr;
-            decal->m_OverrideBlend = nullptr;
-        }
-    }
-    {
-        std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
-        gbuffer->setRenderTarget(buffer, 0);
-    }
-    m_Manager->setScreenViewport(buffer);
-    buffer.current().SetDepthStencilState(&m_DepthEqual);
-    buffer.current().SetBlendState(&m_ExBlend);
-    nn::gfx::GpuAddress address;
-    m_Camera->m_Uniform.getGpuAddress(&address);
-    nn::gfx::CommandBuffer& current = buffer.current();
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-    m_UniformBuffer.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
-    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
-    buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, m_LdrBuffer->getSlot(), m_LinearSampler.m_Slot);
-    list.draw(buffer, 0, 5, 0x19);
-}
+}  // namespace
 
 // 0x71009ea934
 OverWriteColor::OverWriteColor(Manager& manager)
-    : ScreenSpaceObj(manager, {3, true, 0, 7, 7, nn::gfx::ComparisonFunction_Equal, true}),
+    : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)),
       m_Scene(nullptr),
       m_Camera(nullptr),
       m_LdrBuffer(nullptr),
       m_CaptureBuffer(nullptr),
-      m_Position(),
+      m_Position(nn::util::MakeVector3fType(0.0f, 0.0f, 0.0f)),
       m_Azimuth(180.0f),
       m_Altitude(0.0f),
       m_BlendWidth(0.0f),
@@ -205,6 +136,97 @@ OverWriteColor::OverWriteColor(Manager& manager)
         &m_Finalizer);
 }
 
+// 0x71009eb8ec
+void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
+    s32 collectType = afterReflection ? 0x100 : 1;
+    s32 count = m_Scene->m_ElementManager->pickup(
+        element::MakeFilter([collectType](const element::Element* e) {
+            // The owner of an over-written element is its blend type (provisional reading).
+            return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
+                   *static_cast<const s32*>(e->m_Owner.m_Object) == 0;
+        }),
+        element::MakeCompare(
+            [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));
+    if (count == 0) {
+        return;
+    }
+    // FIXME: the command buffer function of GOT entry 0x7100f0afe8, read as the NVN barrier.
+    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+    m_Manager->m_Renderer->clearDrawCache();
+    {
+        std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
+        gbuffer->setRenderTargets(buffer);
+    }
+    m_Manager->setScreenViewport(buffer);
+    nn::gfx::GpuAddress address;
+    m_Camera->m_Uniform.getGpuAddress(&address);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    buffer.current().SetDepthStencilState(&m_DepthEqual);
+    buffer.current().SetBlendState(&m_CoreBlend);
+    m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x18);
+    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+}
+
+// Inlined into draw.
+void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflection) {
+    s32 collectType = afterReflection ? 0x100 : 1;
+    element::List list;
+    s32 count = m_Scene->m_ElementManager->pickup(
+        &list,
+        element::MakeFilter([collectType](const element::Element* e) {
+            const s32* blendType = e->m_Owner.get<s32>();
+            if (blendType == nullptr) {
+                return false;
+            }
+            return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
+                   static_cast<u32>(*blendType - 1) < 2;
+        }),
+        element::MakeCompare(
+            [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));
+    if (count == 0) {
+        return;
+    }
+    buffer.current().ClearColor(&m_LdrBuffer->m_Targets[0], 1.0f, 1.0f, 1.0f, 0.0f, nullptr);
+    if (!m_IsFillMode && m_EnablesBlendTexture) {
+        DecalRenderer* decal = dynamic_cast<DecalRenderer*>(m_Manager->m_Renderer->findObj("DeferredDecal"));
+        // The decals whose kinds include "owc_mask".
+        std::function<bool(const DecalRenderer::LocalData&)> filter = [](const DecalRenderer::LocalData& data) {
+            for (std::string kind : data.m_Kinds) {
+                if (kind == "owc_mask") {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if ((decal->m_HideFlags & 7) == 0) {
+            decal->m_OverrideTarget = m_LdrBuffer;
+            decal->m_OverrideBlend = &m_DecalBlend;
+            decal->drawEx(buffer, static_cast<DecalRenderer::DrawPass>(7), false, false, filter);
+            decal->m_OverrideTarget = nullptr;
+            decal->m_OverrideBlend = nullptr;
+        }
+    }
+    {
+        std::shared_ptr<FrameBuffer> gbuffer = m_Manager->m_GBuffer;
+        gbuffer->setRenderTarget(buffer, 0);
+    }
+    m_Manager->setScreenViewport(buffer);
+    buffer.current().SetDepthStencilState(&m_DepthEqual);
+    buffer.current().SetBlendState(&m_ExBlend);
+    nn::gfx::GpuAddress address;
+    m_Camera->m_Uniform.getGpuAddress(&address);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    m_UniformBuffer.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
+    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
+    buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, m_LdrBuffer->getSlot(), m_LinearSampler.m_Slot);
+    list.draw(buffer, 0, 5, 0x19);
+}
+
 // 0x71009eb0a4
 OverWriteColor::~OverWriteColor() {
     m_Finalizer.finalize();
@@ -231,6 +253,14 @@ void OverWriteColor::calc() {
     params->m_AxisZBlend = m_EnablesAxisZBlend ? 1.0f : 0.0f;
     params->m_FillMode = m_IsFillMode ? 1.0f : 0.0f;
     m_UniformBuffer.unmap();
+}
+
+// FAKE: main numbers two more parse-time element lambdas ($_4-$_5, a filter and a compare) here, in a
+// function that LTO dropped; what it is is unknown. Nothing calls this (docs/FAKES.md).
+[[maybe_unused]] static s32 PickupHidden(element::Manager* elements, element::List* list) {
+    return elements->pickup(
+        list, element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x28; }),
+        element::MakeCompare([](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));
 }
 
 // 0x71009eb430

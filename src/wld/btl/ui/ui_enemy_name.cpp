@@ -83,16 +83,16 @@ void UIEnemyName::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State == ENEMY_NAME_STATE_END) {
-        if (m_Layout->isAnimeLooped(0)) {
-            hide();
-            m_State = ENEMY_NAME_STATE_NONE;
-        }
-    } else if (m_State == ENEMY_NAME_STATE_SHOWN) {
+    if (m_State == ENEMY_NAME_STATE_SHOWN) {
         if (!g_BattleWork->m_UIManager->getUI<UICommandList>()->isShow()) {
             m_Layout->changeAnime("Command_Layout_SelectSkill_In", 0, 0, 0.0f);
             m_Layout->show();
             m_Button->show();
+        }
+    } else if (m_State == ENEMY_NAME_STATE_END) {
+        if (m_Layout->isAnimeLooped(0)) {
+            hide();
+            m_State = ENEMY_NAME_STATE_NONE;
         }
     }
 }
@@ -170,9 +170,11 @@ void UIEnemyName::draw() {
                 UILayer* finger = m_Cursors[i].m_Layer;
                 finger->m_Position = GetTargetScreenPos(target);
                 if (!finger->isShow()) {
-                    finger->changeAnime((unit->m_Attribute & unit::UNITATTR_Ceil) ? "Cursor_Finger3_Loop"
-                                                                            : "Cursor_Finger2_Loop",
-                                        0, 1, 0.0f);
+                    if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
+                        finger->changeAnime("Cursor_Finger3_Loop", 0, 1, 0.0f);
+                    } else {
+                        finger->changeAnime("Cursor_Finger2_Loop", 0, 1, 0.0f);
+                    }
                 }
                 finger->show();
                 const char* name = GetTargetName(unit, parts);
@@ -213,8 +215,11 @@ void UIEnemyName::draw() {
             unit::UNITPARTS* parts = unit->getParts(target.m_PartsId);
             UILayer* finger = m_Cursors[0].m_Layer;
             finger->m_Position = GetTargetScreenPos(target);
-            finger->changeAnime((unit->m_Attribute & unit::UNITATTR_Ceil) ? "Cursor_Finger3_Loop" : "Cursor_Finger2_Loop",
-                                0, 0, 0.0f);
+            if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
+                finger->changeAnime("Cursor_Finger3_Loop", 0, 0, 0.0f);
+            } else {
+                finger->changeAnime("Cursor_Finger2_Loop", 0, 0, 0.0f);
+            }
             finger->show();
             m_Names[0].m_Name = GetTargetName(unit, parts);
             m_Names[0].m_Count = 1;
@@ -253,8 +258,11 @@ void UIEnemyName::draw() {
                     plate.m_Layer->setText("Battle_TargetName_Multiple", plate.m_Name, plate.m_Count, plate.m_Text,
                                            0x100, "Txt_TargetName", 0x20004, 1.0f);
                 }
-                plate.m_Layer->changeAnime(plate.m_IsEnemy ? "TargetName_Type_Enemy" : "TargetName_Type_Party", 0,
-                                           0, 0.0f);
+                if (plate.m_IsEnemy) {
+                    plate.m_Layer->changeAnime("TargetName_Type_Enemy", 0, 0, 0.0f);
+                } else {
+                    plate.m_Layer->changeAnime("TargetName_Type_Party", 0, 0, 0.0f);
+                }
             }
         }
 

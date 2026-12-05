@@ -441,8 +441,8 @@ static bool RequestMenu(s32 page) {
 }
 
 // 0x71006a345c
-bool Manager::openMenu(s32 page) {
-    return RequestMenu(page);
+void Manager::openMenu(s32 page) {
+    RequestMenu(page);
 }
 
 // 0x71006a3514
@@ -462,15 +462,15 @@ bool OpenPartyMenu() {
 }
 
 // 0x71006a3674
-bool OpenItemMenu() {
-    return RequestMenu(MENU_PAGE_ITEM);
+void OpenItemMenu() {
+    RequestMenu(MENU_PAGE_ITEM);
 }
 
 // 0x71006a372c
 // The item page on the item `item`.
-bool Manager::openItemMenu(const as::string& item) {
-    g_MenuOpenItem = item.c_str();
-    return RequestMenu(MENU_PAGE_ITEM);
+void Manager::openItemMenu(const as::string& item) {
+    g_MenuOpenItem = item;
+    RequestMenu(MENU_PAGE_ITEM);
 }
 
 // 0x71006a37f0
@@ -494,8 +494,8 @@ bool OpenBadgeMenu() {
 }
 
 // 0x71006a3998
-bool OpenJournalMenu() {
-    return RequestMenu(MENU_PAGE_JOURNAL);
+void OpenJournalMenu() {
+    RequestMenu(MENU_PAGE_JOURNAL);
 }
 
 }  // namespace hud

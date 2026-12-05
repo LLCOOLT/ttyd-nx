@@ -97,7 +97,11 @@ void UIRepeatDly::drawAC() {
                     if (ac->m_MashKey == ac->m_MashKeys[0]) {
                         m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                        m_Key->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
+                        if (m_PressTimer > 0.0f) {
+                            m_Key->changeAnime("AC_Parts_Key_Glow", 0, 0, 0.0f);
+                        } else {
+                            m_Key->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+                        }
                     } else {
                         m_Key->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
                         m_Mash->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
@@ -108,7 +112,11 @@ void UIRepeatDly::drawAC() {
                     if (ac->m_MashKey == ac->m_MashKeys[1]) {
                         m_Key2->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash2->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                        m_Key2->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Type", 0, 0, 0.0f);
+                        if (m_PressTimer > 0.0f) {
+                            m_Key2->changeAnime("AC_Parts_Key_Glow", 0, 0, 0.0f);
+                        } else {
+                            m_Key2->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
+                        }
                     } else {
                         m_Key2->changeAnime("AC_Parts_Key_Dark", 1, 0, 0.0f);
                         m_Mash2->changeAnime("AC_Parts_Mash_Off", 1, 0, 0.0f);
@@ -158,7 +166,11 @@ void UIRepeatDly::drawAC() {
                 }
                 m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                 m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
-                m_Key->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                if (m_PressTimer > 0.0f) {
+                    m_Key->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                } else {
+                    m_Key->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                }
                 m_Key->show();
                 m_Mash->show();
             }
@@ -176,7 +188,11 @@ void UIRepeatDly::drawAC() {
                 }
                 m_Escape2->setAnimeFrame(gauge, 2);
                 m_Escape2->setAnimeFrame(goal, 1);
-                m_Escape2->changeAnime(m_PressTimer > 0.0f ? "AC_KURS4_Glow" : "AC_KURS4_Glow_Off", 3, 0, 0.0f);
+                if (m_PressTimer > 0.0f) {
+                    m_Escape2->changeAnime("AC_KURS4_Glow", 3, 0, 0.0f);
+                } else {
+                    m_Escape2->changeAnime("AC_KURS4_Glow_Off", 3, 0, 0.0f);
+                }
                 m_Escape2->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
                 m_Escape2->show();
                 if (gauge <= 0.0f || ac->m_Result != 1) {
@@ -194,11 +210,19 @@ void UIRepeatDly::drawAC() {
             } else {
                 m_Escape->setAnimeFrame(goal, 2);
                 m_Escape->setAnimeFrame(gauge, 1);
-                m_Escape->changeAnime(m_PressTimer > 0.0f ? "AC_Escape_Glow" : "AC_Escape_Glow_Off", 3, 0, 0.0f);
+                if (m_PressTimer > 0.0f) {
+                    m_Escape->changeAnime("AC_Escape_Glow", 3, 0, 0.0f);
+                } else {
+                    m_Escape->changeAnime("AC_Escape_Glow_Off", 3, 0, 0.0f);
+                }
                 m_Escape->show();
                 m_Escape->setText("AC_Escape_OK", "Txt_OK", 0x10004, 1.0f);
                 m_Escape->setText("AC_Escape_NG", "Txt_NG", 0x10004, 1.0f);
-                m_Escape->changeAnime(gauge >= goal ? "AC_Escape_OK" : "AC_Escape_NG", 0, 0, 0.0f);
+                if (gauge >= goal) {
+                    m_Escape->changeAnime("AC_Escape_OK", 0, 0, 0.0f);
+                } else {
+                    m_Escape->changeAnime("AC_Escape_NG", 0, 0, 0.0f);
+                }
                 if (gauge <= 0.0f || ac->m_Result != 1) {
                     if (m_Sound.isValid()) {
                         snd::se::Stop(m_Sound, snd::Fade(0.0f));

@@ -35,7 +35,16 @@ data::UNITFIXDATA unit_mario("MARIO_MARIO_BASIC_PARAM", 0x2040000, "MARIO_MARIO_
 // MARIO_WORK_DICTIONARY of `id`: 1 opens the notes of the unit `targetId`'s kind (then 2), 2
 // waits a frame (3), 4 closes the window (5), 5 waits until it is closed (6).
 // 0x7100712e70
-void MarioDictionary(u32 id, u32 targetId) {
+// Slides the Tattle window out. A helper of its own: inlined, its fade temporary gets a lifetime
+// and shares its stack slot with the unit table's lookup key.
+static void CloseMonosiriView() {
+    ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
+    view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);
+    snd::se::Play("window_out", "SE_BTL_KURS_Learning_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
+    view->m_State = ui::MONOSIRI_VIEW_STATE_END;
+}
+
+void MarioDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     BTLUNIT* unit = g_BattleWork->m_Units[id];
     UnitWork& work = unit->m_UnitWork[MARIO_WORK_DICTIONARY];
     s32 step = work.getInt();
@@ -50,14 +59,10 @@ void MarioDictionary(u32 id, u32 targetId) {
     case 2:
         step = 3;
         break;
-    case 4: {
-        ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
-        view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);
-        snd::se::Play("window_out", "SE_BTL_KURS_Learning_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-        view->m_State = ui::MONOSIRI_VIEW_STATE_END;
+    case 4:
+        CloseMonosiriView();
         step = 5;
         break;
-    }
     case 5: {
         ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
         step = view->m_State == ui::MONOSIRI_VIEW_STATE_NONE ? 6 : 5;

@@ -46,7 +46,7 @@ void EventRadialBlurFilter::calc() {
 
 // 0x71009493dc
 EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager)
-    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_LessEqual, false}),
+    : ScreenSpaceObj(manager, InitArg(1)),
       m_Target(nullptr) {
     resetParams();
     m_Shader = std::make_shared<Shader>("filter", "event_radialblur");
@@ -80,7 +80,7 @@ void EventRadialBlurFilter::draw(CommandBuffer& buffer) {
     m_Manager->setScreenViewport(buffer);
     m_CopyShader->load(buffer.current());
     nn::gfx::DescriptorSlot sourceSlot =
-        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sourceSlot, m_SamplerSlot);
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);

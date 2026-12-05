@@ -1244,7 +1244,11 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
         m_Manager->m_Renderer->m_Views[9] = m_Camera->m_RenderView;
         m_Manager->m_Renderer->clearDrawCache();
-        m_Scene->m_ElementManager->drawPicked(buffer, 5, m_UsesSingleDepth ? 0x1f : 0x1e);
+        if (m_UsesSingleDepth) {
+            m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x1f);
+        } else {
+            m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x1e);
+        }
         ColorTargetPair(buffer).set(buffer, frameDepthTarget);
         m_Manager->setScreenViewport(buffer);
         buffer.current().SetDepthStencilState(&m_StencilState10);

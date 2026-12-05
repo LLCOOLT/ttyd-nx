@@ -363,7 +363,11 @@ void Manager::updateThreaded() {
     }
     m_ScriptMutex.Lock();
     bool full = m_FullGarbageCollect;
-    g_Engine->GarbageCollect(full ? asGC_FULL_CYCLE : asGC_ONE_STEP, 1);
+    if (full) {
+        g_Engine->GarbageCollect(asGC_FULL_CYCLE, 1);
+    } else {
+        g_Engine->GarbageCollect(asGC_ONE_STEP, 1);
+    }
     m_ScriptMutex.Unlock();
 }
 

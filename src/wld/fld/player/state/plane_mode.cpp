@@ -46,6 +46,8 @@ static inline std::vector<math::Vec3>& TouchedPrevVec() {
     return reinterpret_cast<std::vector<math::Vec3>&>(PlaneMode::s_TouchedPrev);
 }
 
+PlaneMode::PlaneMode(const char* name, s32 id) : State(name, id) {}
+
 // 0x71008dc58c
 PlaneMode::~PlaneMode() {}
 
@@ -857,12 +859,11 @@ void PlaneMode::exit(Player* player) {
     }
     m_KeepPos = false;
     PlayerStyle* style = player->m_Style;
-    f32 width = style->m_HitSize.get_x() + style->m_HitSize.get_x();
-    player->setHitSize(math::Vec3(width, style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y(),
-                                  width));
-    chr::HitObj* hit = player->m_HitObj;
-    hit->offsetY = player->m_Style->m_HitOffsetY;
+    f32 width = style->m_HitSize.get_x() * 2.0f;
+    player->setHitSize(math::Vec3(width, style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f, width));
+    player->m_HitObj->offsetY = player->m_Style->m_HitOffsetY;
     math::Vec3 size = player->m_Style->m_HitSize;
+    chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
     f32 z = size.get_z();
     hit->maxRadius = x < z ? z : x;
@@ -870,7 +871,7 @@ void PlaneMode::exit(Player* player) {
     hit->size = size;
     hit->minRadius = z < x ? z : x;
     player->m_SystemCtrl->shipModeEnded = true;
-    player->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    player->m_Scale.set_z(1.0f);
 }
 
 }  // namespace state

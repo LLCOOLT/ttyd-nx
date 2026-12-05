@@ -86,7 +86,9 @@ s32 GetItemIndex(const char* id) {
     if (found == nullptr) {
         return -1;
     }
-    return static_cast<s32>(*found - g_ItemFind.m_SearchData);
+    const char* base = reinterpret_cast<const char*>(g_ItemFind.m_SearchData);
+    const char* entry = reinterpret_cast<const char*>(*found);
+    return static_cast<s32>(static_cast<u64>(entry - base) / sizeof(ItemFind::SearchData));
 }
 
 // 0x7100400180

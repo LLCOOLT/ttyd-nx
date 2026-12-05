@@ -1605,8 +1605,8 @@ void SelectMain() {
         if (!win->m_WindowLayer.m_Parts.empty()) {
             gfx::lct::Locator* pos1 = win->m_WindowLayer.findLocator("Lct_Pos_01");
             gfx::lct::Locator* pos2 = win->m_WindowLayer.findLocator("Lct_Pos_02");
-            work->basePos = *reinterpret_cast<const math::Vec3*>(&pos1->m_WorldPos);
-            work->rowPos = *reinterpret_cast<const math::Vec3*>(&pos2->m_WorldPos);
+            work->basePos = pos1->m_WorldPos;
+            work->rowPos = pos2->m_WorldPos;
         } else {
             work->basePos = math::Vec3::Zero();
             work->rowPos = math::Vec3::Zero();
@@ -1759,8 +1759,8 @@ void SelectMain() {
         if (!win->m_WindowLayer.m_Parts.empty()) {
             gfx::lct::Locator* pos1 = win->m_WindowLayer.findLocator("Lct_Pos_01");
             gfx::lct::Locator* pos2 = win->m_WindowLayer.findLocator("Lct_Pos_02");
-            work->basePos = *reinterpret_cast<const math::Vec3*>(&pos1->m_WorldPos);
-            work->rowPos = *reinterpret_cast<const math::Vec3*>(&pos2->m_WorldPos);
+            work->basePos = pos1->m_WorldPos;
+            work->rowPos = pos2->m_WorldPos;
         } else {
             work->basePos = math::Vec3::Zero();
             work->rowPos = math::Vec3::Zero();
@@ -3048,7 +3048,7 @@ void Selector::update() {
         m_Window.update();
         m_CursorFinger.update();
         if (m_Decided) {
-            s32& wait = *reinterpret_cast<s32*>(pad_72c);
+            s32& wait = m_DecideWait;
             if (--wait >= 0) {
                 if (wait != 0) {
                     return;
@@ -3121,11 +3121,11 @@ void Selector::update() {
         m_Layer.refresh();
         if (m_Window.m_Model != nullptr) {
             m_Window.m_Model->m_Translate = vaddq_f32(
-                *reinterpret_cast<const float32x4_t*>(pad_708 + 8),
+                m_CellPos._v,
                 math::Vec3(0.0f, static_cast<f32>(m_RowCount * -24 - 42), 20.0f)._v);
         }
         m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
-        if (pad_703 != 0 && !m_Window.m_Parts.empty()) {
+        if (m_SkipOpenAnim && !m_Window.m_Parts.empty()) {
             gfx::ModelAnim* winAnim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0];
             if (winAnim != nullptr && winAnim->m_FrameCtrl != nullptr) {
                 winAnim->setFrame(winAnim->m_FrameCtrl->m_EndFrame);
@@ -3137,7 +3137,7 @@ void Selector::update() {
             if (btnModel == nullptr) {
                 continue;
             }
-            playButtonAnim(i, (i == m_CursorRow && *reinterpret_cast<s32*>(pad_72c) < 1)
+            playButtonAnim(i, (i == m_CursorRow && m_DecideWait < 1)
                                   ? "Btn_Select_Talk_Select"
                                   : "Btn_Select_Talk_Default",
                            0);

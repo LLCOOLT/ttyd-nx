@@ -375,11 +375,11 @@ s32 winArtViewMain(WinWork* wp) {
     if (shown.m_Model == nullptr || shown.m_Model->m_Obj->isHidden()) {
         return 0;
     }
-    f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.x : 0.0f;
+    f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.get_x() : 0.0f;
     gfx::lct::Locator* first = gallery.findLocator("Lct_ArtTmb_1");
     gfx::lct::Locator* third = gallery.findLocator("Lct_ArtTmb_3");
-    f32 firstY = first != nullptr ? first->m_WorldPos.y : 0.0f;
-    f32 rowHeight = (third != nullptr ? third->m_WorldPos.y : 0.0f) - firstY;
+    f32 firstY = first != nullptr ? first->m_WorldPos.get_y() : 0.0f;
+    f32 rowHeight = (third != nullptr ? third->m_WorldPos.get_y() : 0.0f) - firstY;
     f32 y = firstY + (rowHeight * static_cast<f32>(unit / ART_COLUMN_COUNT) - rowHeight);
     CursorFingerSet(wp, x, y);
     return 0;
@@ -440,17 +440,17 @@ s32 winArtViewZoomMain(WinWork* wp) {
 void winArtGalleryScroll(WinWork* wp) {
     Layer& gallery = g_WinModel.m_LogGallery;
     gfx::lct::Locator* lct = gallery.findLocator("Lct_ArtTmb_1");
-    nn::util::Float3 first = lct != nullptr ? lct->m_WorldPos : nn::util::Float3{0.0f, 0.0f, 0.0f};
+    math::Vec3 first = lct != nullptr ? lct->m_WorldPos : math::Vec3(0.0f, 0.0f, 0.0f);
     lct = gallery.findLocator("Lct_ArtTmb_2");
-    f32 secondX = lct != nullptr ? lct->m_WorldPos.x : nn::util::Vector3f::ConstantZero.GetX();
+    f32 secondX = lct != nullptr ? lct->m_WorldPos.get_x() : nn::util::Vector3f::ConstantZero.GetX();
     lct = gallery.findLocator("Lct_ArtTmb_3");
-    f32 thirdY = lct != nullptr ? lct->m_WorldPos.y : nn::util::Vector3f::ConstantZero.GetY();
+    f32 thirdY = lct != nullptr ? lct->m_WorldPos.get_y() : nn::util::Vector3f::ConstantZero.GetY();
     // The height of a row, from the first and the next row's units.
-    f32 rowGap = std::fabs(thirdY - first.y);
+    f32 rowGap = std::fabs(thirdY - first.get_y());
     if (rowGap < 1.0f) {
         return;
     }
-    f32 rowHeight = thirdY - first.y;
+    f32 rowHeight = thirdY - first.get_y();
     WinGalleryList& list = wp->artLists[wp->artChapter];
     s32 row = list.row;
     f32 scroll = list.scroll;
@@ -464,7 +464,7 @@ void winArtGalleryScroll(WinWork* wp) {
     while (wrapped > rowGap) {
         wrapped -= rowGap;
     }
-    f32 base = first.y - rowHeight;
+    f32 base = first.get_y() - rowHeight;
     f32 offset = base - (next >= 0.0f ? wrapped : -wrapped);
     f32 back = rowHeight > 0.0f ? -rowHeight : rowHeight;
     f32 margin = rowHeight * 0.5f + 10.0f;
@@ -492,7 +492,7 @@ void winArtGalleryScroll(WinWork* wp) {
     for (u32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
         Layer& unit = g_WinModel.m_ArtUnits[i];
         if (!unit.m_Parts.empty()) {
-            math::Vec3 pos((secondX - first.x) * static_cast<f32>(i % ART_COLUMN_COUNT),
+            math::Vec3 pos((secondX - first.get_x()) * static_cast<f32>(i % ART_COLUMN_COUNT),
                            ((offset - base) - rowHeight) + rowHeight * static_cast<f32>(i / ART_COLUMN_COUNT), 0.0f);
             gallery.attach("Lct_ArtTmb_1", &unit, pos);
         }
@@ -871,8 +871,8 @@ s32 winSoundChapterMain(WinWork* wp) {
     }
     // The cursor finger on the chosen chapter.
     gfx::lct::Locator* lct = g_WinModel.m_GalleryButtons[chapter].findLocator("Lct_C_");
-    const nn::util::Float3& pos = lct != nullptr ? lct->m_WorldPos : nn::util::Float3{0.0f, 0.0f, 0.0f};
-    CursorFingerSet(wp, pos.x, pos.y);
+    const math::Vec3& pos = lct != nullptr ? lct->m_WorldPos : math::Vec3(0.0f, 0.0f, 0.0f);
+    CursorFingerSet(wp, pos.get_x(), pos.get_y());
     wp->soundChapter = chapter;
     return 0;
 }
@@ -1181,13 +1181,11 @@ void winLogSoundOpen(WinWork* wp) {
 void winSoundGalleryScroll(WinWork* wp) {
     Layer& gallery = g_WinModel.m_LogGallery;
     gfx::lct::Locator* lct = gallery.findLocator("Lct_Btn_Sound_0");
-    const nn::util::Float3& pos0 =
-        lct != nullptr ? lct->m_WorldPos : reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero);
-    f32 firstY = pos0.y;
+    const nn::util::Vector3f& pos0 = lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero;
+    f32 firstY = pos0.GetY();
     lct = gallery.findLocator("Lct_Btn_Sound_1");
-    const nn::util::Float3& pos1 =
-        lct != nullptr ? lct->m_WorldPos : reinterpret_cast<const nn::util::Float3&>(nn::util::Vector3f::ConstantZero);
-    f32 secondY = pos1.y;
+    const nn::util::Vector3f& pos1 = lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero;
+    f32 secondY = pos1.GetY();
     f32 rowGap = std::fabs(secondY - firstY);
     if (rowGap < 1.0f) {
         return;

@@ -92,15 +92,15 @@ f32 SND_SILHOUETTE_LPF_RATE = 0.5f;
 
 // 0x71003bf1e0
 void Setup() {
-    // Advances the random sequence by the low byte of the time.
-    u64 count = nn::os::ConvertToTimeSpan(nn::os::GetSystemTick()).GetMilliSeconds() & 0xff;
+    // Advances the random sequence by the low byte of the time in nanoseconds.
+    u64 count = nn::os::ConvertToTimeSpan(nn::os::GetSystemTick()).GetNanoSeconds() & 0xff;
     for (; count != 0; count--) {
         rand();
     }
     s_ProxyMem = new (mem::g_Manager->Alloc(sizeof(ProxyMemSnd), 0x10, 0)) ProxyMemSnd;
     SetProxyMem(s_ProxyMem);
-    s_FilePool.Initialize(0x200);
-    s_VibrationPool.Initialize(0x80);
+    s_FilePool.Setup(0x200);
+    s_VibrationPool.Setup(0x80);
     Manager* manager = Manager::Create();
     g_Manager = manager;
     s_Proxy = new (mem::g_Manager->Alloc(sizeof(ProxySnd), 0x10, 0)) ProxySnd(manager);

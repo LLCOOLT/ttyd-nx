@@ -52,9 +52,14 @@ s32 GetMonosiriPlaceIndex(const char* kind);
 // Marks the unit kind `kind` as tattled in the log (0x7100790560).
 void SetMonosiriFlag(const std::string& kind);
 
-// The maps that count for another area in the tattle log: the area of each (0x7100ee0670; the
-// code of each entry is read).
-extern __attribute__((visibility("hidden"))) const MonosiriPlace g_MonosiriMapAreas[];
+// A map that counts for another area in the tattle log, and the code of that area.
+struct MonosiriMapArea {
+    const char* map;
+    const char* code;
+};
+
+// The maps that count for another area in the tattle log (0x7100ee0668).
+extern __attribute__((visibility("hidden"))) const MonosiriMapArea g_MonosiriMapAreas[];
 
 // The index of the tattle data of the unit kind, or 0 (0x71007901b0).
 s32 GetMonosiriDataIndex(const char* kind);

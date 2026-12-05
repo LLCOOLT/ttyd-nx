@@ -187,6 +187,30 @@ inline void RunKindEvent(const char* kind, const char* event, const char* func, 
 
 }  // namespace
 
+void RunEnemySlideEvent(const char* event, const char* func) {
+    for (s32 i = 0; i < 64; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC) &&
+            unit->m_Belong == unit::BTL_BELONG_MONSTER) {
+            as::ContextHandle handle = unit::RunUnitEvent(unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0);
+            handle.get()->m_BattleUnitId = unit->m_Id;
+        }
+    }
+}
+
+void RunKouraEvent(const char* event, const char* func) {
+    BTLUNIT** units = g_BattleWork->m_Units;
+    while (*units == nullptr || (*units)->m_KindId != unit::KIND_ID_MARIO ||
+           (*units)->m_Belong != unit::BTL_BELONG_PLAYER) {
+        units++;
+    }
+    BTLUNIT* koura = (*units)->getGuardKoura();
+    if (koura != nullptr) {
+        as::ContextHandle handle = unit::RunUnitEvent(koura->m_UnitData->m_ScriptName, koura->m_Id, event, func, 0);
+        handle.get()->m_BattleUnitId = koura->m_Id;
+    }
+}
+
 // 0x71004c1120
 void BomzouHide() {
     RunKindEvent("UNITKIND_NPC_BOMZOU", "bomzou_hide", "bomzou_hide_evt", true, false);

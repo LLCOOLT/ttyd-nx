@@ -15,6 +15,8 @@ namespace gfx {
 
 static_assert(offsetof(ModelReflectionComponent, m_Ctrl) == 0x20, "");
 
+ModelReflectionComponent::ModelReflectionComponent() = default;
+
 ModelReflectionComponent::~ModelReflectionComponent() {
     m_Finalizer.finalize();
     m_Ctrl->m_Finalizer.finalize();
@@ -28,7 +30,8 @@ void ModelReflectionComponent::attach(models::DefaultObj* model, const ModelRefl
     }
     if (source == nullptr) {
         m_Ctrl = std::make_shared<ModelReflectionCtrl>();
-        m_Ctrl->m_Source = arg.m_Source;
+        ModelReflectionCtrl* ctrl = m_Ctrl.get();
+        ctrl->m_Source = arg.m_Source;
     } else {
         m_Ctrl = source->m_Ctrl;
     }

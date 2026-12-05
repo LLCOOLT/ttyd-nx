@@ -6,6 +6,7 @@
 
 #include "gfx/chara_env_obj.h"
 #include "gfx/manager.h"
+#include "gfx/model_translucent_renderer.h"
 #include "gfx/shape.h"
 #include "gfx/util/texture.h"
 
@@ -181,6 +182,17 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
     if (m_YFlipBits[6] && env->m_GoldTexture.IsValid()) {
         buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, env->m_GoldTexture,
                                               env->m_RainbowSampler.m_Slot);
+    }
+}
+
+void PeraChara::postAddComponent() {
+    auto it = m_Components.find(ModelTranslucentComponent::KIND);
+    if (it != m_Components.end() && it->second != nullptr) {
+        static_cast<ModelTranslucentComponent*>(it->second)->m_Ctrl->addAlphaModifier([this](f32* alpha) {
+            if (!isHidden() && m_YFlipBits[5]) {
+                *alpha = 0.5f;
+            }
+        });
     }
 }
 

@@ -15,6 +15,7 @@
 #include "gfx/manager.h"
 #include "gfx/task.h"
 #include "mov/manager.h"
+#include "mem/manager.h"
 #include "msg/manager.h"
 #include "nn/oe/oe_ApplicationApi.h"
 #include "nn/oe/oe_PerformanceApi.h"
@@ -77,6 +78,63 @@ void InitializeHandles();
 // FIXME: the pointer at 0x71024f4d08 was typed here as a HandheldState* g_HandheldState with a
 // flag at 0x74; it is snd::Game::s_Instance, and 0x74 is Game::m_FinalMixEnabled (the final
 // mix's filter is on only for the built-in speakers).
+
+// The start-up unit's objects: it creates the managers, so it defines the pointers to them
+// (0x7102525000 onward; main reaches them directly from here and through the GOT elsewhere).
+namespace snd {
+Manager* g_Manager;
+}  // namespace snd
+namespace save {
+Manager* g_Manager;
+}  // namespace save
+namespace sys {
+namespace proc {
+Manager* g_Manager;
+}  // namespace proc
+}  // namespace sys
+namespace scene {
+Manager* g_Manager;
+}  // namespace scene
+wld::Manager* g_Wld;
+namespace pouch {
+PouchData* g_PouchData;
+}  // namespace pouch
+namespace msg {
+Manager* g_Manager;
+}  // namespace msg
+namespace ui {
+SceneNodes* g_SceneNodes;  // 0x7102520578
+Manager* g_Manager;
+}  // namespace ui
+namespace hid {
+Manager* g_Manager;
+}  // namespace hid
+namespace fade {
+Manager* g_Manager;
+}  // namespace fade
+namespace fs {
+Manager* g_Manager;
+}  // namespace fs
+namespace eft {
+Manager* g_Manager;
+}  // namespace eft
+CollisionWorld* g_CollisionScene;
+namespace font {
+Manager* g_Manager;
+}  // namespace font
+namespace mov {
+Manager* g_Manager;
+}  // namespace mov
+namespace wld {
+namespace fld {
+Manager* g_Manager;
+}  // namespace fld
+}  // namespace wld
+
+namespace mem {
+// The memory manager (0x71025250a8): defined by the start-up unit, reached directly from it.
+Manager* g_Manager;
+}  // namespace mem
 
 namespace sys {
 
@@ -157,20 +215,24 @@ void NotificationMessage() {
     if (!g_OperationModeEvent.TryWait()) {
         return;
     }
-    nn::oe::OperationMode mode = nn::oe::GetOperationMode();
-    if (mode == nn::oe::OperationMode_Console) {
+    switch (nn::oe::GetOperationMode()) {
+    case nn::oe::OperationMode_Handheld:
+        gfx::g_Manager->changeToHandheld();
+        if (snd::Game::s_Instance != nullptr) {
+            snd::Game::s_Instance->m_FinalMixEnabled = true;
+        }
+        g_IsHandheld = true;
+        break;
+    case nn::oe::OperationMode_Console:
         gfx::g_Manager->changeToConsole();
         if (snd::Game::s_Instance != nullptr) {
             snd::Game::s_Instance->m_FinalMixEnabled = false;
         }
         g_IsHandheld = false;
         hid::g_Manager->m_IsConsoleMode = true;
-    } else if (mode == nn::oe::OperationMode_Handheld) {
-        gfx::g_Manager->changeToHandheld();
-        if (snd::Game::s_Instance != nullptr) {
-            snd::Game::s_Instance->m_FinalMixEnabled = true;
-        }
-        g_IsHandheld = true;
+        break;
+    default:
+        break;
     }
 }
 

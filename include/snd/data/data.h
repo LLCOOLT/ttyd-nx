@@ -158,7 +158,11 @@ public:
 // index until LinkVoiceInfo) and the entry.
 class VoiceInfo {
 public:
-    u8 pad_00[0xc];
+    // How often the entry has played and the play its random selection picked (Voice::Initialize,
+    // for data whose base volume is a count; provisional names).
+    s32 m_PlayCount;   // 0x00
+    s32 m_PlayTarget;  // 0x04
+    u8 pad_08[0xc - 0x8];
     f32 m_DecimationVolume;  // 0x0c
     // FIXME: the names below share their offsets; which reading is right is not settled.
     union {
@@ -511,7 +515,7 @@ struct DataList {
 
 // A data module that snd::FileManager loaded: a target::ElfFile, whose FindFunction finds an
 // exported object by its qualified name.
-typedef target::ElfFile DataFile;
+class DataFile : public target::ElfFile {};
 
 // The file loaders of the two signal data modules ("data/data_sndSignal.elf",
 // "data/data_eftSignal.elf") (0x71000183e0, 0x7100018450).

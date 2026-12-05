@@ -8,6 +8,7 @@
 #include "eft/manager.h"
 #include "math/random.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -206,7 +207,7 @@ void puniModeBubbleDrift(Puni* puni) {
         next = 1;
         if (g_PuniFallCheckA) {
             math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
-            CollisionSegment segment(start, start + math::Vec3(0.0f, -0.3f, 0.0f));
+            CollisionSegment segment(start, math::Vec3(nn::util::neon::VectorZeroW((start + math::Vec3(0.0f, -0.3f, 0.0f))._v)));
             CollisionResult result;
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
                 !(result.m_Attribute & 8) && static_cast<char>(result.m_Word28) != 'c' &&

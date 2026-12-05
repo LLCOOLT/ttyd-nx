@@ -36,6 +36,10 @@ const BattleData* data::GetBattleData(const char* name) {
 
 // 0x71007ea2a0
 Battle::~Battle() {
+    StopAll();
+}
+
+void Battle::StopAll() {
     Stop(0.0f);
     if (Voice* voice = m_Fanfare.Get<Voice>()) {
         if (voice->IsActive()) {
@@ -257,10 +261,26 @@ void Battle::Play(const char* flag_name, s32 start) {
         if (data->fanfare2 != nullptr) {
             strcpy(m_Fanfare2, data->fanfare2);
         }
-        strcpy(m_StageSuffix[0], data->stageSuffix[0] != nullptr ? data->stageSuffix[0] : "_S");
-        strcpy(m_StageSuffix[1], data->stageSuffix[1] != nullptr ? data->stageSuffix[1] : "_M");
-        strcpy(m_StageSuffix[2], data->stageSuffix[2] != nullptr ? data->stageSuffix[2] : "_L");
-        strcpy(m_StageSuffix[3], data->stageSuffix[3] != nullptr ? data->stageSuffix[3] : "_Max");
+        if (data->stageSuffix[0] != nullptr) {
+            strcpy(m_StageSuffix[0], data->stageSuffix[0]);
+        } else {
+            strcpy(m_StageSuffix[0], "_S");
+        }
+        if (data->stageSuffix[1] != nullptr) {
+            strcpy(m_StageSuffix[1], data->stageSuffix[1]);
+        } else {
+            strcpy(m_StageSuffix[1], "_M");
+        }
+        if (data->stageSuffix[2] != nullptr) {
+            strcpy(m_StageSuffix[2], data->stageSuffix[2]);
+        } else {
+            strcpy(m_StageSuffix[2], "_L");
+        }
+        if (data->stageSuffix[3] != nullptr) {
+            strcpy(m_StageSuffix[3], data->stageSuffix[3]);
+        } else {
+            strcpy(m_StageSuffix[3], "_Max");
+        }
         f32 cross_fade = data::GetDefineData("BTL_BGM_CROSSFADE_TIME")->value.f;
         m_VolumeEx = 1.0f;
         m_VolumeExTarget = 1.0f;
@@ -288,9 +308,19 @@ void Battle::SetVolume(f32 vol, f32 fade) {
 // 0x71007eafac
 Handle Battle::PlayVariant(const char* slot, const char* name) {
     char variant[0x40];
-    u16 size = pouch::g_PouchData->batStageSet;
-    if (size < 4) {
-        sprintf(variant, "%s_%s", name, m_StageSuffix[size]);
+    switch (static_cast<u16>(pouch::g_PouchData->batStageSet)) {
+    case 0:
+        sprintf(variant, "%s_%s", name, m_StageSuffix[0]);
+        break;
+    case 1:
+        sprintf(variant, "%s_%s", name, m_StageSuffix[1]);
+        break;
+    case 2:
+        sprintf(variant, "%s_%s", name, m_StageSuffix[2]);
+        break;
+    case 3:
+        sprintf(variant, "%s_%s", name, m_StageSuffix[3]);
+        break;
     }
     if (g_Manager->FindData(variant) == 0xffffffff) {
         return se::Play(slot, name, Fade(0.0f), 0.0f, 1.0f);

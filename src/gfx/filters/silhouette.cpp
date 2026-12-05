@@ -218,10 +218,27 @@ void Silhouette::draw(CommandBuffer& buffer) {
     }
 }
 
+namespace {
+
+// The arguments as main builds them for a stencil-tested filter: cleared as a whole, then set.
+ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, bool clears) {
+    ScreenSpaceObj::InitArg arg = {};
+    arg.m_BlendMode = mode;
+    arg.m_Stencil.m_StencilTest = test;
+    arg.m_Stencil.m_StencilRef = ref;
+    arg.m_Stencil.m_StencilReadMask = readMask;
+    arg.m_Stencil.m_StencilWriteMask = writeMask;
+    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
+    arg.m_Stencil.m_ClearsStencil = clears;
+    return arg;
+}
+
+}  // namespace
+
 // 0x7100368318
 Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFlag maskFlag,
                        SpecialMaskFlag hiddenMaskFlag, s32 stencilMask, bool drawsFill)
-    : ScreenSpaceObj(manager, {1, true, 0x03, 0x07, 0x07, nn::gfx::ComparisonFunction_Equal, true}) {
+    : ScreenSpaceObj(manager, MakeStencilInitArg(1, true, 0x03, 0x07, 0x07, true)) {
     m_MaskFlag = maskFlag;
     m_FadeAlpha = 1.0f;
     m_FadeTime = 1.0f;
@@ -269,12 +286,12 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     // 0x710036a16c
     // Marks the visible fragments with 1.
     util::InitializeDepthStencilState(&m_MaskWrite, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        info.SetStencilReadMask(1);
         info.SetStencilWriteMask(1);
-        info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(1);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
@@ -287,10 +304,11 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     // 0x710036a2a4
     // Marks with 3 the fragments that fail the depth test (the hidden parts).
     util::InitializeDepthStencilState(&m_MaskTest, [this](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        info.SetDepthTestEnabled(true);
+        u8 mask = m_HiddenMaskFlag == 0 ? 3 : 2;
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
         front.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
@@ -299,19 +317,19 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         front.SetStencilRef(3);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         back.SetStencilRef(3);
-        u8 mask = m_HiddenMaskFlag == 0 ? 3 : 2;
         info.SetStencilReadMask(mask);
         info.SetStencilWriteMask(mask);
     });
     // 0x710036a3d4
     // The fragments behind a surface; with a stencil mask, only behind surfaces without its bits.
     util::InitializeDepthStencilState(&m_StencilTest, [stencilMask](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
-        info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        info.SetDepthTestEnabled(true);
         if (stencilMask != 0) {
             info.SetStencilTestEnabled(true);
+            info.SetStencilReadMask(stencilMask);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
             nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
@@ -320,7 +338,6 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             back.SetStencilRef(0);
             back.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
-            info.SetStencilReadMask(stencilMask);
         }
     });
 
@@ -331,7 +348,7 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
         // 0x710036a4e8
         // Built but not used by the sampler below.
         std::function<void(nn::gfx::SamplerInfo&)> samplerSetup = [](nn::gfx::SamplerInfo& info) {
-            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
         };
         nn::gfx::SamplerInfo info = {};
         info.SetDefault();

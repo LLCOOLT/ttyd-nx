@@ -427,19 +427,17 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
 void GrassModel::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     models::DefaultObj::bindTextures(buffer, type, shapeIndex);
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+    // Both textures take the sampler of the material's first sampler. FAKE: each call takes a copy of
+    // it (main keeps the slot in a register and stores it for each call).
+    nn::gfx::DescriptorSlot sampler = m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
     const MaterialParam& param = m_MaterialParams[materialIndex];
     if (param.m_Texture.IsValid()) {
-        // With the sampler of the material's first sampler.
-        nn::gfx::DescriptorSlot sampler =
-            m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, param.m_Texture, sampler);
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, param.m_Texture,
+                                              nn::gfx::DescriptorSlot(sampler));
     }
-    if (!m_DetailLayers.empty()) {
-        // TODO: the sampler the detail texture is bound with is not traced.
+    if (m_DetailLayers.size() != 0) {
         nn::gfx::DescriptorSlot detail = m_Manager->m_TextureLibrary->findTexture(2, "detail");
-        nn::gfx::DescriptorSlot sampler =
-            m_G3dModel.GetMaterial(materialIndex)->GetResource()->GetSamplerSlot(0);
-        buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, detail, sampler);
+        buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, detail, nn::gfx::DescriptorSlot(sampler));
     }
 }
 

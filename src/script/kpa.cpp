@@ -33,7 +33,7 @@ public:
 
     // 0x7100ab7630
     void apply() override {
-        wld::chr::Chr* chr = m_Chr.get();
+        wld::chr::Chr* chr = m_Chr->get();
         if (chr == nullptr) {
             return;
         }
@@ -42,7 +42,7 @@ public:
             chr->m_Position.set_x(vgetq_lane_f32(eye, 0));
         }
         if (std::fabs(m_AnimSpeed) > 1.1920929e-07f) {
-            wld::base::Model* model = m_Chr.get()->m_ModelLoads.m_Model.get();
+            wld::base::Model* model = m_Chr->get()->m_ModelLoads.m_Model.get();
             f32 length = 0.0f;
             gfx::ModelAnim* anim = model->getObj()->m_AnimSet->m_Anims[0];
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -60,7 +60,8 @@ public:
         *m_OwnerDirty = true;
     }
 
-    ChrHandle m_Chr;   // 0x40: the background's character
+    // FAKE: never destroyed (see util::Unowned).
+    util::Unowned<ChrHandle> m_Chr;  // 0x40: the background's character
     f32 m_AnimSpeed;   // 0x60: animation frames per unit of the camera's X; 0 leaves the frame
     bool m_IsFollowX;  // 0x64
 };
@@ -73,7 +74,7 @@ static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
     kpa::SortOrderCameraBind* order = new kpa::SortOrderCameraBind(&model->m_Srt);
     model->m_Srt.m_Orders.push_back(*order);
-    order->m_Chr = ChrHandle(handle.get());
+    *order->m_Chr = ChrHandle(handle.get());
     order->m_AnimSpeed = animSpeed;
     order->m_IsFollowX = isFollowX;
     as::Context::current()->done();

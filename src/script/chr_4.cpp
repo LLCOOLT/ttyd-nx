@@ -994,6 +994,36 @@ static inline bool LimitTurn(Chr* chr, f32& angle) {
     return limited;
 }
 
+// FAKE: LimitTurn with the limit read between the two wrap loops, as RunAway does in main; the
+// chase natives need the limit read after them (docs/FAKES.md).
+static inline bool LimitTurnAway(Chr* chr, f32& angle) {
+    f32 dir = chr->m_Dir;
+    f32 diff = angle - dir;
+    while (diff > 180.0f) {
+        diff -= 360.0f;
+    }
+    f32 max = chr->m_Direction.m_CorrectAngleMax;
+    while (diff < -180.0f) {
+        diff += 360.0f;
+    }
+    bool limited;
+    if (diff < -max) {
+        angle = dir - max;
+        limited = true;
+    } else if (diff > max) {
+        angle = dir + max;
+        limited = true;
+    } else {
+        limited = false;
+    }
+    if (angle < 0.0f) {
+        angle += 360.0f;
+    } else if (angle >= 360.0f) {
+        angle -= 360.0f;
+    }
+    return limited;
+}
+
 // Flies after `t_handle` (aiming `y_offset` above it) at the move speed, turning at most
 // m_CorrectAngleMax a frame, one step per frame of the field timer; until the distance is 0 or
 // the chase is stopped by a hit.
@@ -1196,13 +1226,14 @@ static void RunAway(ChrHandle handle, ChrHandle t_handle, s32 interval_min, s32 
         f32 dist2 = std::sqrt(dx * dx + dz * dz);
         if (dist2 != 0.0f) {
             f32 angle = nn::util::RadianToDegree(nn::util::Atan2Est(dx / dist2, -dz / dist2)) + 180.0f;
-            if (LimitTurn(chr, angle)) {
+            if (LimitTurnAway(chr, angle)) {
                 chr->m_Dir = angle;
             }
         }
     } else {
         s32 count = as::Context::current()->m_NativeWork.refInt();
-        as::Context::current()->m_NativeWork.setInt(count < 1 ? 0 : count - 1);
+        count = count < 1 ? 0 : count - 1;
+        as::Context::current()->m_NativeWork.setInt(count);
         if ((chr->m_HitResultFlags & HIT_RESULT_CHASE_STOP) != 0) {
             goto done;
         }
@@ -1211,9 +1242,9 @@ static void RunAway(ChrHandle handle, ChrHandle t_handle, s32 interval_min, s32 
         // FAKE: main looks the running context up here and drops it.
         as::Context::current();
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-        f32 x = chr->m_Position.get_x();
-        f32 z = chr->m_Position.get_z();
         for (;;) {
+            f32 x = chr->m_Position.get_x();
+            f32 z = chr->m_Position.get_z();
             math::MoveDir(x, z, chr->m_MoveSpeed, chr->m_Dir);
             frames -= 1.0f;
             chr->m_Position.set_x(x);

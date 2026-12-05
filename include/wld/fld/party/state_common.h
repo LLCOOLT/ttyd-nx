@@ -19,8 +19,7 @@ namespace state {
 
 // Under the moon's gravity the partner's animation plays at the moon's speed scale.
 inline void ApplyMoonAnimeSpeed(Party* party) {
-    player::GetMario();
-    if (player::IsMoonGravity()) {
+    if (player::GetMario()->isMoonGravity()) {
         gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
         if (anim != nullptr) {
             anim->m_Speed = player::g_MoveWork.moonSpeedScale;

@@ -12,6 +12,9 @@ void RegisterTextureFile(nn::gfx::ResTextureFile* file);
 
 namespace fs {
 
+BntxFile::BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory)
+    : GfxFile(manager, name, memory) {}
+
 // 0x7100233e94 (deleting: 0x7100233f7c)
 BntxFile::~BntxFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {

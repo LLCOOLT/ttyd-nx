@@ -17,6 +17,8 @@ void Idle::postCollision(Model* model) {}
 
 void Idle::exit(Model* model) {}
 
+Idle::~Idle() {}
+
 }  // namespace state
 }  // namespace unit
 }  // namespace btl

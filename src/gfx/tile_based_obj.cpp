@@ -11,6 +11,7 @@
 #include "gfx/light_base.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
+#include "mem/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "scene/startup_data.h"
 
@@ -49,6 +50,13 @@ typedef LmtxCaustics TileParams;
 struct OutLightIndices {
     u8 m_Data[0x10];
 };
+const size_t LIGHT_INDEX_BYTES = 0xff0000;  // the tiles' lists (m_LightIndexBuffer)
+
+// The SDK's logic operation that ors the source into the target; the image format of one 32-bit
+// unsigned integer per tile (the enums of gfx_Enum.h lack both).
+const s32 LogicOperation_Or = 7;
+const s32 GpuAccess_UnorderedAccessBuffer = 1 << 6;  // the storage buffers' access flag
+const nn::gfx::ImageFormat ImageFormat_R32_Uint = static_cast<nn::gfx::ImageFormat>(0x1403);
 
 // One lamp of m_LightListBuffer (0x70 bytes), as calcPost writes it.
 struct LightRecord {
@@ -78,6 +86,17 @@ struct LightRecord {
 };
 static_assert(sizeof(LightRecord) == 0x70, "LightRecord layout");
 
+// m_LightListBuffer (0xe000 bytes, storage buffer 0).
+struct LightList {
+    LightRecord m_Lights[TileBasedObj::MAX_LIGHTS];
+};
+
+// m_PrimitiveBuffer (0x600 bytes): the 3x4 instance matrices of the spot cones.
+struct PrimitiveMatrices {
+    nn::util::Float4 m_Matrices[TileBasedObj::MAX_PRIMITIVES][3];
+};
+static_assert(sizeof(LightList) == 0xe000 && sizeof(PrimitiveMatrices) == 0x600, "buffer layouts");
+
 // m_LightBuffer (0xa0 bytes, constant slot 4 of the tile pass).
 struct TileConstants {
     s32 m_LightCount;           // 0x00
@@ -104,36 +123,153 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     m_Shaders[3].initialize("lighting", 8, "tile_based_darkflame_after_reflection");
 
     GpuMemory* memory = m_Manager->m_BufferMemory;
-    m_LightBuffer.initialize(memory, 0xa0);
-    m_LightBuffer.zero();
-    m_ParamBuffer.initialize(memory, 0xf0);
-    m_ParamBuffer.zero();
-    // TODO: main fills m_ParamBuffer through lambda $_1 (0x710037f09c: four identity matrices,
-    // the caustics direction (0, 1, 0)), zeroes the 0xe000-byte lamp list and fills the
-    // 0xff0000-byte index lists with 0xff through $_2 (0x710037f1cc); the storage buffers' sizes
-    // and flags here are stand-ins.
-    m_LightListBuffer.initialize(memory, sizeof(LmtxCaustics), 0x40);
-    m_LightListBuffer.fill<LmtxCaustics>([](LmtxCaustics* caustics) { *caustics = LmtxCaustics(); });
-    m_LightIndexBuffer.initialize(memory, sizeof(OutLightIndices), 0x40);
-    m_LightIndexBuffer.fill<OutLightIndices>([](OutLightIndices* indices) { *indices = OutLightIndices(); });
+    m_LightBuffer.initialize(memory, sizeof(TileConstants));
+    m_LightBuffer.clear<TileConstants>();
+    m_ParamBuffer.initialize(memory, sizeof(LmtxCaustics));
+    m_ParamBuffer.fill<LmtxCaustics>([](LmtxCaustics* params) {
+        for (s32 i = 0; i < 4; i++) {
+            nn::util::MatrixStore(reinterpret_cast<nn::util::FloatColumnMajor4x3*>(&params->m_LightMatrices[i]),
+                                  nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+        }
+        params->m_Caustics.m_SeaY = 0.0f;
+        params->m_Caustics.m_InvTenthLightDist = 0.0f;
+        params->m_Caustics.m_InvLodMaxDist = 0.0f;
+        params->m_Caustics.m_Intensity = 0.0f;
+        params->m_Caustics.m_Direction.x = 0.0f;
+        params->m_Caustics.m_Direction.y = 1.0f;
+        params->m_Caustics.m_Direction.z = 0.0f;
+        params->m_Caustics.m_LightDist = 0.0f;
+    });
+    m_LightListBuffer.initialize(memory, sizeof(LightList), GpuAccess_UnorderedAccessBuffer);
+    m_LightListBuffer.clear<LightList>();
+    m_LightIndexBuffer.initialize(memory, LIGHT_INDEX_BYTES, GpuAccess_UnorderedAccessBuffer);
+    m_LightIndexBuffer.fill<OutLightIndices>(
+        [](OutLightIndices* indices) { std::memset(indices, 0xff, LIGHT_INDEX_BYTES); });
 
     m_CausticsSampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
         info.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
     });
 
+    _initializeLightPrimitive();
+    _initializeAfterReflection();
+}
+
+void TileBasedObj::_initializeLightPrimitive() {
+    m_PrimitiveCount = 0;
+    m_Primitives.reset(new nn::gfx::util::ConeShape(nn::gfx::util::PrimitiveShapeFormat_Pos,
+                                                    nn::gfx::PrimitiveTopology_TriangleList, 16));
     m_PrimitiveShader = std::make_shared<Shader>("lighting", "tile_primitive");
     m_PrimitiveShader->selectProgram();
-    // TODO: the vertex and index buffers of the light primitive (0x710037b060-0x710037b3c0),
-    // then its vertex layout, blend, depth-stencil and rasterizer states (_initializeLightPrimitive's
-    // lambdas $_0 and $_4) and those of _initializeAfterReflection ($_5, $_6).
-    m_TileTexture.initialize((m_Manager->m_Width + 15) / 16, (m_Manager->m_Height + 15) / 16,
-                             nn::gfx::ImageFormat_R32_G32_Float, nullptr);
+
+    GpuMemory* memory = m_Manager->m_BufferMemory;
+    m_PrimitiveBuffer.initialize(memory, sizeof(PrimitiveMatrices));
+    m_PrimitiveBuffer.clear<PrimitiveMatrices>();
+    m_TileTexture.initialize(
+        100, 57, ImageFormat_R32_Uint, nullptr, nullptr,
+        [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
+
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    {
+        nn::gfx::BufferInfo bufferInfo = {};
+        bufferInfo.SetDefault();
+        size_t size = m_Primitives->GetVertexBufferSize();
+        bufferInfo.SetSize(size);
+        bufferInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+        size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, bufferInfo);
+        ptrdiff_t offset = memory->allocate(alignment, size);
+        m_VertexBuffer.Initialize(device, bufferInfo, &memory->m_Pool, offset, bufferInfo.GetSize());
+    }
+    {
+        nn::gfx::BufferInfo bufferInfo = {};
+        bufferInfo.SetDefault();
+        size_t size = m_Primitives->GetIndexBufferSize();
+        bufferInfo.SetSize(size);
+        bufferInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
+        size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, bufferInfo);
+        ptrdiff_t offset = memory->allocate(alignment, size);
+        m_IndexBuffer.Initialize(device, bufferInfo, &memory->m_Pool, offset, bufferInfo.GetSize());
+    }
+    void* vertices = m_VertexBuffer.Map();
+    void* indices = m_IndexBuffer.Map();
+    m_Primitives->Calculate(vertices, m_Primitives->GetVertexBufferSize(), indices, m_Primitives->GetIndexBufferSize());
+    m_VertexBuffer.FlushMappedRange(0, m_Primitives->GetVertexBufferSize());
+    m_IndexBuffer.FlushMappedRange(0, m_Primitives->GetIndexBufferSize());
+    m_VertexBuffer.Unmap();
+    m_IndexBuffer.Unmap();
+
+    // The cones set the bits of the tiles they cover: a logic operation instead of blending.
+    {
+        nn::gfx::BlendStateInfo blendInfo = {};
+        blendInfo.SetDefault();
+        blendInfo.SetLogicOperation(LogicOperation_Or);
+        blendInfo.SetLogicOperationEnabled(true);
+        nn::gfx::BlendTargetStateInfo target = {};
+        target.SetDefault();
+        blendInfo.SetBlendTargetStateInfoArray(&target, 1);
+        size_t blendSize = nn::gfx::BlendState::GetRequiredMemorySize(blendInfo);
+        m_Blend.SetMemory(mem::g_Manager->Alloc(blendSize, 8, 3), blendSize);
+        m_Blend.Initialize(device, blendInfo);
+    }
+
     m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_Float);
-    m_VertexLayout.initialize(sizeof(f32) * 3);
-    util::InitializeBlendState(&m_PrimitiveBlend, 1, 1, 0xf, false, &m_Finalizer);
+    m_VertexLayout.initialize(m_Primitives->GetVertexStride());
+
+    util::InitializeDepthStencilState(&m_DepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(false);
+        info.SetDepthWriteEnabled(false);
+    });
+    {
+        nn::gfx::RasterizerStateInfo rasterizerInfo = {};
+        rasterizerInfo.SetDefault();
+        rasterizerInfo.SetFillMode(nn::gfx::FillMode_Solid);
+        rasterizerInfo.SetCullMode(nn::gfx::CullMode_Back);
+        rasterizerInfo.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        rasterizerInfo.SetDepthClipEnabled(false);
+        rasterizerInfo.SetScissorEnabled(true);
+        m_Rasterizer.Initialize(device, rasterizerInfo);
+    }
+}
+
+void TileBasedObj::_initializeAfterReflection() {
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    util::InitializeBlendState(&m_PrimitiveBlend, 0, 1, 0xf, false, &m_Finalizer);
+    util::InitializeDepthStencilState(
+        &m_PrimitiveDepthStencil,
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Keep);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Never);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilReadMask(8);
+            info.SetStencilWriteMask(8);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Keep);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+            info.SetStencilTestEnabled(true);
+            front.SetStencilRef(8);
+        },
+        &m_Finalizer);
+    {
+        nn::gfx::RasterizerStateInfo rasterizerInfo = {};
+        rasterizerInfo.SetDefault();
+        rasterizerInfo.SetFillMode(nn::gfx::FillMode_Solid);
+        rasterizerInfo.SetCullMode(nn::gfx::CullMode_Back);
+        rasterizerInfo.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        rasterizerInfo.SetDepthClipEnabled(false);
+        rasterizerInfo.SetScissorEnabled(true);
+        m_PrimitiveRasterizer.Initialize(device, rasterizerInfo);
+        m_Finalizer += &m_PrimitiveRasterizer;
+    }
     m_PointSampler.initialize(
-        [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); },
+        [](nn::gfx::SamplerInfo& info) {
+            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
+            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
+            info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
+            info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
+        },
         &m_Finalizer);
 }
 

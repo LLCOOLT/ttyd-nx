@@ -9,6 +9,7 @@
 #include <string>
 
 #include "math/vector.h"
+#include "msg/handle.h"
 #include "pouch/pouch.h"
 #include "scene/scene.h"
 #include "types.h"
@@ -66,15 +67,55 @@ public:
 
     // The states of exec (m_LoadStep).
     enum LoadStep : s32 {
-        LOAD_STEP_CREATE = 0,      // loads the script and the layers
-        LOAD_STEP_WAIT_LAYERS = 1, // waits for them, then starts "void load::start()"
-        LOAD_STEP_WAIT_SCRIPT = 2, // waits for that thread
-        LOAD_STEP_WAIT_MSG = 3,    // waits for the messages, then reads slot 0
-        LOAD_STEP_READ_SLOT = 4,   // reads slot m_Cursor
-        LOAD_STEP_WAIT_SLOT = 5,   // waits for the read and takes the pouch
+        LOAD_STEP_CREATE = 0,       // loads the script and the layers
+        LOAD_STEP_WAIT_LAYERS = 1,  // waits for them, then starts "void load::start()"
+        LOAD_STEP_WAIT_SCRIPT = 2,  // waits for that thread
+        LOAD_STEP_WAIT_SAVE = 3,    // waits for the save thread, then reads slot 0
+        LOAD_STEP_READ_SLOT = 4,    // reads slot m_Cursor
+        LOAD_STEP_WAIT_SLOT = 5,    // waits for the read and takes the pouch
         LOAD_STEP_OPENED = 6,
-        LOAD_STEP_SELECT = 7,      // the slot window runs
-        LOAD_STEP_END = 8,
+        LOAD_STEP_SELECT = 7,       // the slot window runs (m_Mode)
+        LOAD_STEP_START = 8,        // a slot was picked to play: the window leaves
+        LOAD_STEP_WAIT_OUT = 9,     // waits for it, reads the slot, runs "void load::gamestart()"
+        LOAD_STEP_WAIT_START = 10,  // waits for that thread and the read
+        LOAD_STEP_FADE = 11,        // then waits for the delayed graphics work and goes on
+        LOAD_STEP_WAIT_FADE = 12,   // to m_NextStep
+        LOAD_STEP_NEW_GAME = 13,    // no file: the new game looks for a file in slots 0 to 3
+        LOAD_STEP_CHECK_0 = 14,
+        LOAD_STEP_CHECK_1 = 15,
+        LOAD_STEP_CHECK_2 = 16,
+        LOAD_STEP_CHECK_3 = 17,
+        LOAD_STEP_CONTINUE = 18,    // the slot's game goes on
+        LOAD_STEP_TO_BOOT = 19,     // back to the boot menu
+        LOAD_STEP_TO_TITLE = 20,    // back to the title
+    };
+
+    // The steps of the slot window (m_Mode).
+    enum Mode : s32 {
+        MODE_MOVE = 1,               // the slots move to their places, then m_NextMode
+        MODE_SELECT = MODE_KEY_TYPE_L,
+        MODE_PLAY_DECIDE = 3,
+        MODE_PLAY_ASK = 4,           // opens "SaveSlot_Select_Start"
+        MODE_PLAY_WAIT = 5,
+        MODE_PLAY = 6,
+        MODE_COPY_SELECT = MODE_KEY_TYPE_M,
+        MODE_COPY_DECIDE = 8,
+        MODE_COPY_ASK = 9,           // opens "SaveSlot_Select_Copy" once the message is up
+        MODE_COPY_WAIT = 10,
+        MODE_COPY_DONE = 11,
+        MODE_COPY_DONE_WAIT = 12,
+        MODE_DELETE_DECIDE = 13,
+        MODE_DELETE_ASK = 14,        // opens "SaveSlot_Select_Delete" once the message is up
+        MODE_DELETE_WAIT = 15,
+        MODE_DELETE_ASK2 = 16,       // and asks again
+        MODE_DELETE_WAIT2 = 17,
+        MODE_DELETE_DONE = 18,       // then checks slots 0 to 3 for a file (19 to 22) and
+        MODE_DELETE_CHECK_0 = 19,    // deletes the settings when none is left
+        MODE_DELETE_CHECK_1 = 20,
+        MODE_DELETE_CHECK_2 = 21,
+        MODE_DELETE_CHECK_3 = 22,
+        MODE_DELETE_DONE_WAIT = 23,
+        MODE_BACK = 24,              // the window closes: back to the title
     };
 
     pouch::PouchData m_Pouches[POUCH_COUNT];  // 0x68
@@ -83,7 +124,7 @@ public:
     u8 pad_2127c[0x21280 - 0x2127c];
     s32 m_Cursor;  // 0x21280: the slot under the cursor, negative while there is none
     s32 m_LoadStep;  // 0x21284: LOAD_STEP_*
-    u8 pad_21288[0x21290 - 0x21288];
+    s32 m_NextStep;  // 0x21288: the step after LOAD_STEP_WAIT_FADE
     ScriptThread m_Thread;  // 0x21290: "void load::start()"
     u8 pad_212a8[0x212b0 - 0x212a8];
     ui::Layer m_BaseLayer;                         // 0x212b0
@@ -104,9 +145,8 @@ public:
     u8 pad_21cec[0x21cf0 - 0x21cec];
     std::string m_WindowText;  // 0x21cf0: the message label of the window's Txt_Wdw
     ui::hud::Selector* m_Selector;  // 0x21d08: the yes/no question, while one is open
-    // A handle (vtable 0x7100f0e100; serial, index 0x4000 when empty, group 5) the destructor
-    // releases. FIXME: its type is not mapped.
-    u8 pad_21d10[0x21d30 - 0x21d10];
+    // The message window of the copy and delete questions.
+    msg::Handle<msg::Message> m_Message;  // 0x21d10
 };
 static_assert(sizeof(C_Load) == 0x21d30, "C_Load layout");
 

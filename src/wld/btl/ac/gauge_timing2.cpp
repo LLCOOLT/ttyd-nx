@@ -54,20 +54,22 @@ s32 GaugeTiming2Main() {
         if (!(ac->m_Delay < 0.0f)) {
             return 1;
         }
+        s32 hits;
         if (ac->m_TimingAutoSuccess != 0) {
             ac->m_Result = AC_RESULT_SUCCESS;
             ac->m_ResultCountAC++;
             s32 count = ac->m_Params[2];
             if (count == 0) {
-                ac->m_OutputParams[0] = 1;
+                hits = 1;
             } else {
                 std::uniform_int_distribution<s32> dist(0, abs(count) - 1);
-                ac->m_OutputParams[0] = dist(math::g_RandomEngine) + 1;
+                hits = dist(math::g_RandomEngine) + 1;
             }
         } else {
             ac->m_Result = AC_RESULT_MISS;
-            ac->m_OutputParams[0] = 0;
+            hits = 0;
         }
+        ac->m_OutputParams[0] = hits;
         ac->m_DispFlags |= 1;
         return 0;
     case 1002:
@@ -124,11 +126,10 @@ s32 GaugeTiming2Main() {
     case 1000: {
         s32 count = ac->m_Params[2];
         ac->m_TimingFrame += FrameStep();
-        u32 pressed = 0;
+        u32 pressed = g_BtlPads[0].m_Trigger[0] & ac->m_TimingKey;
         bool open = false;
         for (s32 i = 0; i < count; i++) {
             if (ac->m_TimingKeyResult[i] == 0) {
-                pressed = g_BtlPads[0].m_Trigger[0] & ac->m_TimingKey;
                 open = true;
                 break;
             }
@@ -150,7 +151,7 @@ s32 GaugeTiming2Main() {
         // The marks the gauge has passed are missed.
         for (s32 i = 0; i < count; i++) {
             if (ac->m_TimingKeyResult[i] == 0 &&
-                ac->m_TimingKeyPos[i] + static_cast<f32>(ac->m_Params[4]) * 0.1f < gauge) {
+                gauge > ac->m_TimingKeyPos[i] + static_cast<f32>(ac->m_Params[4]) * 0.1f) {
                 ac->m_TimingKeyResult[i] = -1;
                 if (ac->m_TimingKeyMissed[i] == 0) {
                     ac->m_ResultAC = 2;
@@ -159,9 +160,8 @@ s32 GaugeTiming2Main() {
         }
         ac->m_TimingInWindow = false;
         for (s32 i = 0; i < count; i++) {
-            f32 pos = ac->m_TimingKeyPos[i];
-            if (ac->m_TimingKeyResult[i] == 0 && pos <= gauge &&
-                fabsf(gauge - pos) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
+            if (ac->m_TimingKeyResult[i] == 0 && gauge >= ac->m_TimingKeyPos[i] &&
+                fabsf(gauge - ac->m_TimingKeyPos[i]) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
                 ac->m_TimingInWindow = true;
             }
         }
@@ -185,16 +185,19 @@ s32 GaugeTiming2Main() {
                     ac->m_TimingKeyResult[i] = -1;
                     done = true;
                 }
-            } else if (pos > gauge &&
-                       fabsf(ac->m_TimingKeyPos[1] - ac->m_TimingKeyPos[0]) > fabsf(gauge - pos) &&
+            } else if (gauge < pos &&
+                       fabsf(gauge - pos) < fabsf(ac->m_TimingKeyPos[1] - ac->m_TimingKeyPos[0]) &&
                        ac->m_TimingKeyMissed[i] == 0) {
                 // Pressed early: the mark is spoiled; the last one is lost.
                 ac->m_TimingKeyMissed[i] = 1;
                 if (i == count - 1) {
-                    done = true;
                     ac->m_TimingKeyResult[i] = -1;
+                    ac->m_ResultAC = 1;
+                    done = true;
+                } else {
+                    ac->m_ResultAC = 1;
+                    done = false;
                 }
-                ac->m_ResultAC = 1;
             } else {
                 done = false;
             }

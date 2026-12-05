@@ -80,7 +80,8 @@ const ModelData* FindModelItem(const char* id) {
 // The map's own model modules come first (the map model's, then the test model's), then the
 // common table.
 // 0x7100567dc0
-const ModelData* FindModelMobj(const char* id) {
+const ModelData* FindModelMobj(const char* id, bool isAobj) {
+    (void)isAobj;
     Manager* field = g_Manager;
     res::ResElf* elf = field->m_MapModelElfs[0].get();
     if (elf != nullptr && elf->m_File != nullptr) {

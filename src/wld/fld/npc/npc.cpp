@@ -535,8 +535,9 @@ void Npc::updateVisibility() {
     if (npc::g_Manager->m_HideDisabled) {
         m_DistanceHidden = false;
     } else {
+        bool disabled = m_DisableDistanceHide;
         m_DistanceHidden = false;
-        if (!m_DisableDistanceHide && m_DistanceHideLength > 0.0f) {
+        if (!disabled && m_DistanceHideLength > 0.0f) {
             math::Vec3 camPos =
                 *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Model->m_Scene->m_Camera->m_View->m_Eye);
             f32 distSq = math::Vec3Static::DistanceSquared(camPos, m_Position);
@@ -553,33 +554,37 @@ void Npc::updateVisibility() {
             math::Vec3 camPos =
                 *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
             player::Player* mario = player::g_Manager->find("mario");
-            std::string parentName = m_DistEraseParent;
             mobj::Mobj* parentMobj = nullptr;
             bool hide = false;
-            if (parentName.empty()) {
-                if (isHouseOut()) {
-                    hide = math::Vec3Static::DistanceSquared(
-                               math::Vec3(camPos.get_x(), 0.0f, camPos.get_z()),
-                               math::Vec3(m_Position.get_x(), 0.0f, m_Position.get_z())) <
-                           m_CameraFadeNear * m_CameraFadeNear;
-                }
-            } else {
-                for (chr::Chr& c : mobj::g_Manager->m_ChrList) {
-                    if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
-                        parentMobj = chr::DynamicCast<mobj::Mobj>(&c);
-                        if (parentMobj != nullptr) {
-                            gfx::models::DefaultObj* parentObj = parentMobj->m_ModelLoads.m_Model->getObj();
-                            if (parentObj->m_DisplayType != 1) {
-                                hide = false;
+            {
+                std::string parentName = m_DistEraseParent;
+                if (parentName.empty()) {
+                    if (isVisible()) {
+                        f32 nearSq = m_CameraFadeNear * m_CameraFadeNear;
+                        hide = math::Vec3Static::DistanceSquared(
+                                   math::Vec3(camPos.get_x(), 0.0f, camPos.get_z()),
+                                   math::Vec3(m_Position.get_x(), 0.0f, m_Position.get_z())) < nearSq;
+                    }
+                } else {
+                    fld::Manager* manager = fld::g_Manager;
+                    for (chr::Chr& c : manager->m_MobjManager->m_ChrList) {
+                        if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
+                            parentMobj = chr::DynamicCast<mobj::Mobj>(&c);
+                            if (parentMobj != nullptr) {
+                                gfx::models::DefaultObj* parentObj = parentMobj->m_ModelLoads.m_Model->getObj();
+                                if (parentObj->m_DisplayType != 1) {
+                                    hide = false;
+                                    goto after_house_check;
+                                }
+                                hide = parentObj->m_FadeType != 1;
                                 goto after_house_check;
                             }
-                            hide = parentObj->m_FadeType != 1;
-                            goto after_house_check;
+                            break;
                         }
-                        break;
                     }
+                    hide = manager->m_ColManager->isContainBoundingBox(parentName.c_str(),
+                                                                       math::Vec3(mario->m_Position), 0.0f);
                 }
-                hide = col::g_Manager->isContainBoundingBox(parentName.c_str(), math::Vec3(mario->m_Position), 0.0f);
             }
         after_house_check:
             if (m_DistErased != hide) {
@@ -1017,7 +1022,7 @@ void Npc::entry(const EntryData* data) {
 
     if (!modelData->m_HasAccess) {
         collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
-        if (root->RemoveShape("access")) {
+        if (root->m_Shapes.RemoveShape("access")) {
             root->m_Changed = true;
         }
     } else {
@@ -1536,8 +1541,8 @@ void Npc::setBattleGroup(const btl::data::BattleGroupData* group) {
         }
     }
     m_BattleSetData.m_Flags = group->flags;
-    m_BattleSetData.m_SetItems[0] = "";
-    m_BattleSetData.m_SetItems[1] = "";
+    m_BattleSetData.m_SetItem0 = "";
+    m_BattleSetData.m_SetItem1 = "";
     m_BattleSetData.m_SetWork = 0;
     m_BattleSetData.m_Group = reinterpret_cast<const btl::BattleSetGroup*>(group);
     m_BattleBgm = group->bgm;
@@ -2077,7 +2082,7 @@ void AddHammerHitPart(const T& src, Npc* const* npc) {
     std::string name("hammerhit");
     std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj);
     shape->SetShape<T>() = src;
-    collision::hit::ShapeObj* added = root->AddShape(std::move(shape));
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
     root->m_Changed = true;
     added->m_Name = name;
     added->m_Owner = root;
@@ -2127,7 +2132,7 @@ void Npc::setSeparateHammerHit(bool enable) {
             shape->m_Owner->m_Dirty = true;
         }
         shape->m_CollideMask = mask;
-        if (root->RemoveShape("hammerhit")) {
+        if (root->m_Shapes.RemoveShape("hammerhit")) {
             root->m_Changed = true;
         }
     }

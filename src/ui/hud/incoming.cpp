@@ -301,8 +301,7 @@ bool Incoming::isBlocked() {
                                           : nullptr;
     if (mario != nullptr) {
         wld::fld::player::StopWait* stop = mario->m_StopWait;
-        bool ok = stop->stopped && stop->restarting;
-        if (!ok || stop->request) {
+        if (stop->isStop() || stop->request) {
             return true;
         }
     }
@@ -310,13 +309,12 @@ bool Incoming::isBlocked() {
         wld::fld::player::g_Manager->find("mario")->m_MinigameMode) {
         return true;
     }
-    if (g_StatusWork.flags & STATUS_COIN_HOLD) {
-        return true;
+    if (!(g_StatusWork.flags & STATUS_COIN_HOLD)) {
+        if (g_Manager->m_Status->m_TokenState == 0) {
+            return false;
+        }
     }
-    if (g_Manager->m_Status != nullptr && g_Manager->m_Status->m_TokenState != 0) {
-        return true;
-    }
-    return false;
+    return true;
 }
 
 // 0x71009b2b88

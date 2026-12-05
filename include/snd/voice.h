@@ -288,7 +288,7 @@ public:
     virtual void ResumePauseFrom(f32 fade, Actor* actor);
     virtual void ResumePause(f32 fade);
     virtual void Pause2From(f32 fade, Actor* actor);
-    virtual void Pause2(f32 fade);
+    virtual void Pause2(f32 fade, bool force);
     virtual void ResumePause2From(f32 fade, Actor* actor);
     virtual void ResumePause2(f32 fade);
     virtual bool IsActiveFrom(Actor* actor);

@@ -4,6 +4,7 @@
 // data/lto_symbols.txt gives them stand-ins: the registration records take their addresses with
 // adrp/add, as from this file.
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -878,21 +879,41 @@ static bool IsShowNode(const as::string& name) {
     return shown;
 }
 
+// The bone of `model`'s skeleton called `name`, or -1.
+static s32 FindModelBone(gfx::models::DefaultObj* model, const char* name) {
+    return gfx::lct::FindBoneIndex(model->m_Locators->m_Skeleton, name);
+}
+
+// The locator on bone `bone` of `model`, or null.
+static gfx::lct::Locator* FindBoneLocator(gfx::models::DefaultObj* model, s32 bone) {
+    gfx::lct::LocatorList& list = model->m_Locators->m_Locators;
+    gfx::lct::LocatorList::iterator it =
+        std::find_if(list.begin(), list.end(), [bone](const gfx::lct::Locator& l) { return l.m_BoneIndex == bone; });
+    return it == list.end() ? nullptr : &*it;
+}
+
+// The locator on bone `bone` (called `name`) of `model`, made when there is none.
+static gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* model, s32 bone, const char* name) {
+    gfx::lct::Locator* locator = FindBoneLocator(model, bone);
+    if (locator == nullptr) {
+        locator = model->m_Locators->find(name);
+    }
+    return locator;
+}
+
 // The locator of the map model's node `name`, created and enabled; null without such a bone.
-__attribute__((always_inline)) inline gfx::lct::Locator* GetNodeLocator(const as::string& name) {
+inline gfx::lct::Locator* GetNodeLocator(const as::string& name) {
     Gmap* gmap = GetFieldGmap();
     if (gmap == nullptr) {
         return nullptr;
     }
     const char* node = name.c_str();
     gfx::models::DefaultObj* model = gmap->m_ModelLoads.m_Model->getCurrentObj();
-    if (model->m_Locators->findBoneIndex(node) < 0) {
+    s32 boneIndex = FindModelBone(model, node);
+    if (boneIndex < 0) {
         return nullptr;
     }
-    gfx::lct::Locator* locator = model->m_Locators->findLocator(node);
-    if (locator == nullptr) {
-        locator = model->m_Locators->find(node);
-    }
+    gfx::lct::Locator* locator = GetBoneLocator(model, boneIndex, node);
     locator->m_IsEnabled = true;
     return locator;
 }
@@ -900,9 +921,7 @@ __attribute__((always_inline)) inline gfx::lct::Locator* GetNodeLocator(const as
 // 0x71005fae60
 static void TranslateNode(const as::string& name, const math::Vec3& pos) {
     if (gfx::lct::Locator* locator = GetNodeLocator(name)) {
-        locator->m_Translate->setX(pos.get_x());
-        locator->m_Translate->setY(pos.get_y());
-        locator->m_Translate->setZ(pos.get_z());
+        locator->m_Translate->set(pos);
     }
     as::Context::current()->done();
 }
@@ -930,9 +949,7 @@ static math::Mtx43 GetWorldMtxNode(const as::string& name) {
 // 0x71005fb340
 static void ScaleNode(const as::string& name, const math::Vec3& scale) {
     if (gfx::lct::Locator* locator = GetNodeLocator(name)) {
-        locator->m_Scale->setX(scale.get_x());
-        locator->m_Scale->setY(scale.get_y());
-        locator->m_Scale->setZ(scale.get_z());
+        locator->m_Scale->set(scale);
     }
     as::Context::current()->done();
 }
@@ -940,9 +957,7 @@ static void ScaleNode(const as::string& name, const math::Vec3& scale) {
 // 0x71005fb570
 static void RotateNode(const as::string& name, const math::Vec3& rot) {
     if (gfx::lct::Locator* locator = GetNodeLocator(name)) {
-        locator->m_Rotate->setX(rot.get_x());
-        locator->m_Rotate->setY(rot.get_y());
-        locator->m_Rotate->setZ(rot.get_z());
+        locator->m_Rotate->set(rot);
     }
     as::Context::current()->done();
 }

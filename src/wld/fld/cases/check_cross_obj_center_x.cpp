@@ -86,7 +86,9 @@ bool Check_CrossObjCenterX::check(Obj* obj, chr::Chr* chr) {
 // 0x71008b7b5c
 void Check_CrossObjCenterX::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Side = 0;
-    ObjCheck::run(obj, chr);
+    // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it
+    chr::Chr* unspecified;
+    ObjCheck::run(obj, unspecified);
 }
 
 }  // namespace cases

@@ -457,7 +457,7 @@ static void PrintAdd(const as::string& msg) {
         TakeVoice(window);
         s_TogeFlags = 0;
     }
-    s32 closed = msg::pm2::AddCore(as::Context::running()->isFirstCall(), &window, nullptr, label);
+    s32 closed = msg::pm2::AddCore(as::Context::running()->isFirstCall(), &window, 0, label);
     EndPrint(closed);
 }
 
@@ -527,7 +527,7 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
         s_TogeFlags = 0;
         SetInsertValues(param.values.values, num, arg0, arg1, arg2, arg3);
     }
-    s32 closed = msg::pm2::AddInsertCore(first, &window, nullptr, label, &param);
+    s32 closed = msg::pm2::AddInsertCore(first, &window, 0, label, &param);
     EndPrint(closed);
 }
 
@@ -610,7 +610,7 @@ static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, 
         // 0x7100693c64
         as::Context::current()->m_AbortHandler = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
-                ui::hud::g_MessageWindowManager->m_Windows[window].clear();
+                ui::hud::g_MessageWindowManager->m_Windows[window].clearAll();
             }
         };
     }
@@ -635,7 +635,7 @@ static s32 Select(const as::string& msg, const math::Vec3& pos) {
         // 0x7100693dc8
         as::Context::current()->m_AbortHandler = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
-                ui::hud::g_MessageWindowManager->m_Windows[window].clear();
+                ui::hud::g_MessageWindowManager->m_Windows[window].clearAll();
             }
         };
     }
@@ -659,7 +659,7 @@ static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
         // 0x7100693f28
         as::Context::current()->m_AbortHandler = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
-                ui::hud::g_MessageWindowManager->m_Windows[window].clear();
+                ui::hud::g_MessageWindowManager->m_Windows[window].clearAll();
             }
         };
     }
@@ -781,7 +781,7 @@ static inline __attribute__((always_inline)) void PrintPartner(const as::string&
         pan);
     if (!exParty || callbackFunc == nullptr) {
         if (!closed) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
         s_TogeFlags = 0;

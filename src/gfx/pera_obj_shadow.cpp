@@ -12,6 +12,7 @@
 #include "gfx/element.h"
 #include "gfx/gaussian_filter.h"
 #include "gfx/light_base.h"
+#include "gfx/make_function.h"
 #include "gfx/manager.h"
 #include "gfx/model_component.h"
 #include "gfx/model_obj.h"
@@ -20,20 +21,15 @@
 #include "gfx/scene_obj.h"
 #include "gfx/shadow_receiver.h"
 #include "gfx/util/model.h"
+#include "gfx/util/state.h"
 #include "gfx/util/texture.h"
 #include "nn/gfx/gfx_Nvn.h"
 
 namespace gfx {
 
-namespace {
-void InitShadowSampler(nn::gfx::SamplerInfo& info) {
-    info.SetDefault();
-    info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipPoint);
-    info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
-    info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
-    info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
-}
-}  // namespace
+// Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (the sun shadow masks' filters test
+// the word, which the back end narrows to a byte load and a shift).
+static const u32 ELEMENT_FLAG_NO_SUN_SHADOW = static_cast<u32>(element::Element::FILTER_FLAG_NO_SUN_SHADOW) << 8;
 
 // 0x71009e1e9c
 PeraObjShadow::PeraObjShadow(Manager& manager)
@@ -67,8 +63,7 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     m_ElementManager = new element::Manager(elemArg);
 
     for (s32 i = 0; i < MAX_CASTERS; i++) {
-        m_SlotConstants[i] = new UniformBuffer();
-        m_SlotConstants[i]->initialize(manager.m_BufferMemory, sizeof(VolumeConstants));
+        m_SlotConstants[i] = new Volume(manager);
         m_ReceiveConstants[i].initialize(manager.m_BufferMemory, sizeof(ReceiveConstants));
         m_CasterConstants[i].initialize(manager.m_BufferMemory, sizeof(CasterConstants));
         m_BlurScaleConstants[i].initialize(manager.m_BufferMemory, sizeof(f32) * 4);
@@ -90,7 +85,45 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     m_Gaussian256.reset(new GaussianFilter(manager));
     m_Gaussian512.reset(new GaussianFilter(manager));
 
-    m_ShadowSampler.initialize(InitShadowSampler);
+    util::InitializeBlendState(&m_Blend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_MaskBlend, 10, 1, nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Alpha, false,
+                               &m_Finalizer);
+    _initializeDepthStencilState();
+
+    util::InitializeRasterizerState(&m_Rasterizer, nullptr, &m_Finalizer);
+    // 0x71009e94ac
+    util::InitializeRasterizerState(
+        &m_ScissorRasterizer,
+        [](nn::gfx::RasterizerStateInfo& info) {
+            info.SetDefault();
+            info.SetFillMode(nn::gfx::FillMode_Solid);
+            info.SetCullMode(nn::gfx::CullMode_Back);
+            info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+            info.SetDepthClipEnabled(true);
+            info.SetScissorEnabled(true);
+        },
+        &m_Finalizer);
+
+    // 0x71009e95b4, 0x71009e9684 and 0x71009e9764
+    m_ShadowSampler.initialize(
+        [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
+        &m_Finalizer);
+    m_BorderLinearSampler.initialize(
+        [](nn::gfx::SamplerInfo& info) {
+            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+            info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
+            info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        },
+        &m_Finalizer);
+    m_BorderPointSampler.initialize(
+        [](nn::gfx::SamplerInfo& info) {
+            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+            info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
+            info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
+            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
+        },
+        &m_Finalizer);
 }
 
 // 0x71009e3b30
@@ -353,17 +386,12 @@ void PeraObjShadow::calc() {
             f32 worldDeterminant;
             float32x4x4_t projectionInverse = nn::util::neon::MatrixInverse4x4(&projectionDeterminant, proj._m);
             float32x4x4_t viewInverse = nn::util::neon::MatrixInverse4x3(&viewDeterminant, view._m);
-            nn::util::MatrixRowMajor4x3fType world;
+            nn::util::MatrixRowMajor4x3f world;
             world._m = nn::util::neon::MatrixMultiply4x3(
                 nn::util::neon::MatrixMultiply4x4(VOLUME_MESH_TO_CLIP, projectionInverse), viewInverse);
-            nn::util::MatrixRowMajor4x3fType worldInverse;
+            nn::util::MatrixRowMajor4x3f worldInverse;
             worldInverse._m = nn::util::neon::MatrixInverse4x3(&worldDeterminant, world._m);
-            UniformBuffer& buffer = *m_SlotConstants[caster.m_Slot];
-            buffer.m_Current ^= 1;
-            VolumeConstants* constants = static_cast<VolumeConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
-            nn::util::MatrixStore(&constants->m_World, world);
-            nn::util::MatrixStore(&constants->m_Inverse, worldInverse);
-            buffer.unmap();
+            m_SlotConstants[caster.m_Slot]->update(world, worldInverse);
         }
 
         // The channel's darkness is the sun shadow's unless it has its own; the percentage the
@@ -473,6 +501,43 @@ bool PeraObjShadow::drawMain(CommandBuffer& buffer, int taskIndex) {
     return true;
 }
 
+// Draws the elements with the no-sun-shadow flag into the depth buffer's stencil (inlined into
+// _drawCore).
+void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afterReflection) {
+    // 0x71009e97e4
+    s32 picked = m_CasterScene->m_ElementManager->pickup(
+        element::MakeFilter([afterReflection](const element::Element* elem) {
+            if (afterReflection) {
+                if (elem->m_CollectType != 0x100) {
+                    return false;
+                }
+            } else if (elem->m_CollectType != 1) {
+                return false;
+            }
+            return (elem->m_Flags & ELEMENT_FLAG_NO_SUN_SHADOW) != 0;
+        }),
+        0);
+    if (picked > 0) {
+        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+        nn::gfx::DepthStencilView* depth =
+            FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
+        if (depth != nullptr) {
+            nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr,
+                                             depth->ToData()->pNvnTexture,
+                                             depth->ToData()->pNvnTextureView);
+        }
+        m_Manager->setScreenViewport(buffer);
+        nn::gfx::GpuAddress camAddr;
+        static_cast<Camera*>(m_Camera)->m_Uniform.getGpuAddress(&camAddr);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
+        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
+        buffer.current().SetDepthStencilState(&m_DepthStencil[3]);
+        buffer.current().SetBlendState(&m_Blend);
+        m_Manager->m_Renderer->clearDrawCache();
+        m_CasterScene->m_ElementManager->drawPicked(buffer, 5, 1);
+    }
+}
+
 // 0x71009e6f10
 __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection) {
     struct SizeGroup {
@@ -487,36 +552,13 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
     if (activeCount > 0) {
         ShadowReceiver* receiver = m_Manager->m_Renderer->find<ShadowReceiver>("ShadowReceiver");
         if (receiver->m_UsesDisableSunShadowMask) {
-            s32 picked = m_CasterScene->m_ElementManager->pickup(
-                [afterReflection](const element::Element* elem) { return afterReflection; }, 0);
-            if (picked > 0) {
-                std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-                nn::gfx::DepthStencilView* depth =
-                    FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-                if (depth != nullptr) {
-                    nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr,
-                                                     depth->ToData()->pNvnTexture,
-                                                     depth->ToData()->pNvnTextureView);
-                }
-                m_Manager->setScreenViewport(buffer);
-                nn::gfx::GpuAddress camAddr;
-                static_cast<Camera*>(m_Camera)->m_Uniform.getGpuAddress(&camAddr);
-                buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
-                buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
-                buffer.current().SetDepthStencilState(
-                    reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) + 0xe24));
-                buffer.current().SetBlendState(
-                    reinterpret_cast<const nn::gfx::BlendState*>(reinterpret_cast<const u8*>(this) + 0xd80));
-                m_Manager->m_Renderer->clearDrawCache();
-                m_CasterScene->m_ElementManager->drawPicked(buffer, 5, 1);
-            }
+            _createDisableSunShadowMask(buffer, afterReflection);
         }
         nn::gfx::GpuAddress camAddr;
         static_cast<Camera*>(m_Camera)->m_Uniform.getGpuAddress(&camAddr);
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, camAddr, 0x1f0);
         buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, camAddr, 0x1f0);
-        buffer.current().SetRasterizerState(
-            reinterpret_cast<const nn::gfx::RasterizerState*>(reinterpret_cast<const u8*>(this) + 0xeb0));
+        buffer.current().SetRasterizerState(&m_Rasterizer);
         std::shared_ptr<FrameBuffer> gBuf = m_Manager->m_GBuffer;
         nn::gfx::DescriptorSlot gBufDepth = gBuf->m_Colors[1]->getSlot();
         buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, gBufDepth, m_ShadowSampler.m_Slot);
@@ -530,16 +572,10 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
 
     s32 drawnCount = 0;
     // The receive draw's depth-stencil states (the last caster's differs), and the stencil marking
-    // state of the volume cube (the four are built through ctor lambdas, not decoded).
-    const nn::gfx::DepthStencilState* receiveDs =
-        reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
-                                                            (afterReflection ? 0x1c : 0) + 0xe40);
-    const nn::gfx::DepthStencilState* lastReceiveDs =
-        reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
-                                                            (afterReflection ? 0x1c : 0) + 0xe78);
-    const nn::gfx::DepthStencilState* volumeMaskDs =
-        reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
-                                                            (afterReflection ? 0x1c : 0) + 0xdec);
+    // state of the volume cube (built in _initializeDepthStencilState).
+    const nn::gfx::DepthStencilState* receiveDs = &m_DepthStencil[afterReflection ? 5 : 4];
+    const nn::gfx::DepthStencilState* lastReceiveDs = &m_DepthStencil[afterReflection ? 7 : 6];
+    const nn::gfx::DepthStencilState* volumeMaskDs = &m_DepthStencil[afterReflection ? 2 : 1];
 
     SizeGroup* sizeGroups = reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880);
 
@@ -575,9 +611,10 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
         m_Manager->m_Renderer->clearDrawCache();
 
         element::List picked;
-        std::function<bool(const element::Element*)> filter = [&casterName](const element::Element* elem) {
-            return std::string(elem->m_Name) == casterName;
-        };
+        std::function<bool(const element::Element*)> filter =
+            element::MakeFilter([it](const element::Element* elem) {
+                return std::string(elem->m_Name) == it->first;
+            });
         for (s32 i = 0; i < m_ElementManager->m_ElementCount; i++) {
             const element::Element* elem = &m_ElementManager->m_Elements[i];
             if (filter(elem)) {
@@ -611,7 +648,7 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
             m_Mesh->m_Buffers[0].GetGpuAddress(&meshVtxAddr);
             buffer.current().SetVertexBuffer(0, meshVtxAddr, 0x10, 0);
 
-            UniformBuffer* slotConst = m_SlotConstants[caster.m_Slot];
+            UniformBuffer* slotConst = &m_SlotConstants[caster.m_Slot]->m_Buffer;
             nn::gfx::GpuAddress slotAddr;
             slotConst->getGpuAddress(&slotAddr);
             buffer.current().SetConstantBuffer(7, nn::gfx::ShaderStage_Vertex, slotAddr, slotConst->m_Size);
@@ -667,19 +704,19 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
             if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x8a10)) {
                 bool useBlurTarget = *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x8a14);
                 const util::Sampler& blurSampler =
-                    useBlurTarget ? *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0xf90)
-                                  : *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0x1010);
+                    useBlurTarget ? m_BorderLinearSampler : m_BorderPointSampler;
+                // The value the map is cleared to around the blur (1, lit), captured by the clears.
+                f32 lit = 1.0f;
 
                 util::DrawFullScreen(
                     buffer, group.m_Frame->m_Colors[0].get(), group.m_TexA.m_Texture.get(), blurSampler,
-                    [this](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
-                        buf.current().ClearColor(view, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+                    [this, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
+                        buf.current().ClearColor(view, lit, lit, lit, lit, nullptr);
                         std::shared_ptr<Shader>& owShader =
                             *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88e8);
-                        owShader->load(buf.current());
-                        buf.current().SetDepthStencilState(
-                            reinterpret_cast<const nn::gfx::DepthStencilState*>(reinterpret_cast<const u8*>(this) +
-                                                                                0xdd0));
+                        // Shader::load with the program read before the command buffer.
+                        owShader->m_Program->Load(&buf.current());
+                        buf.current().SetDepthStencilState(&m_DepthStencil[0]);
                     });
 
                 nn::gfx::GpuAddress blurScaleAddr;
@@ -721,11 +758,12 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
 
                 util::DrawFullScreen(
                     buffer, group.m_TexA.m_Texture.get(), group.m_Frame->m_Colors[0].get(), blurSampler,
-                    [this](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
-                        buf.current().ClearColor(view, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+                    [this, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
+                        buf.current().ClearColor(view, lit, lit, lit, lit, nullptr);
                         std::shared_ptr<Shader>& owShader =
                             *reinterpret_cast<std::shared_ptr<Shader>*>(reinterpret_cast<u8*>(this) + 0x88e8);
-                        owShader->load(buf.current());
+                        // Shader::load with the program read before the command buffer.
+                        owShader->m_Program->Load(&buf.current());
                     });
             }
 
@@ -749,14 +787,13 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
             buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot2, m_ShadowSampler.m_Slot);
             const util::Sampler& mapSampler =
                 *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x8a13)
-                    ? *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0x1010)
-                    : *reinterpret_cast<const util::Sampler*>(reinterpret_cast<const u8*>(this) + 0xf90);
+                    ? m_BorderPointSampler
+                    : m_BorderLinearSampler;
             buffer.current().SetTextureAndSampler(3, nn::gfx::ShaderStage_Pixel, shadowMapSlot, mapSampler.m_Slot);
 
             drawnCount++;
             buffer.current().SetDepthStencilState(drawnCount == activeCount ? lastReceiveDs : receiveDs);
-            buffer.current().SetRasterizerState(
-                reinterpret_cast<const nn::gfx::RasterizerState*>(reinterpret_cast<const u8*>(this) + 0xeb0));
+            buffer.current().SetRasterizerState(&m_Rasterizer);
 
             nn::gfx::GpuAddress recvAddr;
             m_ReceiveConstants[casterIdx].getGpuAddress(&recvAddr);
@@ -774,13 +811,143 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
                     ? frameDepth->m_Targets.get()
                     : nullptr;
             const nn::gfx::ColorTargetView* outColor = static_cast<ColorBuffer*>(m_ShadowTexture)->m_Targets.get();
-            buffer.current().SetBlendState(
-                reinterpret_cast<const nn::gfx::BlendState*>(reinterpret_cast<const u8*>(this) + 0xda8));
+            buffer.current().SetBlendState(&m_MaskBlend);
             buffer.current().SetRenderTargets(1, &outColor, outDepth);
             m_Manager->setScreenViewport(buffer);
             nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
         }
     }
+}
+
+// 0x71009e8dec (the identity fill; its lambda is $_2)
+Volume::Volume(Manager& manager) {
+    m_Buffer.initialize(manager.m_BufferMemory, sizeof(Data));
+    m_Buffer.fill<Data>(MakeFunction<void(Data*)>([](Data* data) {
+        nn::util::MatrixStore(&data->m_World, nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+        nn::util::MatrixStore(&data->m_Inverse, nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+    }));
+}
+
+// 0x71009e8f30 (the lambda is $_3)
+void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::MatrixRowMajor4x3f& inverse) {
+    std::function<void(Data*)> setup = MakeFunction<void(Data*)>([world, inverse](Data* data) {
+        nn::util::MatrixStore(&data->m_World, world);
+        nn::util::MatrixStore(&data->m_Inverse, inverse);
+    });
+    setup(m_Buffer.map<Data>());
+    m_Buffer.unmap();
+}
+
+// The states are built by the constructor in main (inlined there).
+// Eight depth-stencil states over the stencil buffer's bits. The first six come in pairs, for the
+// passes before and after the reflection (the second of each pair also takes the bit 8):
+// [1], [2] mark the shadow volume's cube, [4], [5] and [6], [7] are the two receive draws; [3] and
+// [0] are the unpaired ones.
+void PeraObjShadow::_initializeDepthStencilState() {
+    static const u8 AFTER_REFLECTION_BIT[2] = {0, 8};
+    static const u8 NOT_AFTER_REFLECTION_BIT[2] = {2, 0};
+    for (s32 i = 0; i < 2; i++) {
+        u8 receiverBit = 2;
+        u8 shadowBit = 1;
+        u8 maskBit = 0x40;
+        u8 reflectionBit = AFTER_REFLECTION_BIT[i];
+        // 0x71009ea424 (the volume's cube: written where it is in front of the depth)
+        util::InitializeDepthStencilState(
+            &m_DepthStencil[1 + i],
+            [receiverBit, shadowBit, maskBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
+                u8 stencilRef = shadowBit | reflectionBit;
+                info.SetDepthTestEnabled(true);
+                info.SetDepthWriteEnabled(false);
+                info.SetStencilTestEnabled(true);
+                info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+                info.SetStencilReadMask(receiverBit | maskBit | reflectionBit);
+                info.SetStencilWriteMask(shadowBit);
+                nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+                front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+                front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+                front.SetStencilRef(stencilRef);
+                nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+                back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+                back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+                back.SetStencilRef(stencilRef);
+            },
+            &m_Finalizer);
+        // 0x71009ea564
+        util::InitializeDepthStencilState(
+            &m_DepthStencil[4 + i],
+            [shadowBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
+                info.SetDepthTestEnabled(false);
+                info.SetDepthWriteEnabled(false);
+                info.SetStencilTestEnabled(true);
+                info.SetStencilReadMask(shadowBit);
+                info.SetStencilWriteMask(shadowBit);
+                nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+                front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+                front.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+                front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+                front.SetStencilRef(shadowBit | reflectionBit);
+                nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+                back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+                back.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+                back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+                back.SetStencilRef(shadowBit | reflectionBit);
+            },
+            &m_Finalizer);
+        u8 clearBit = NOT_AFTER_REFLECTION_BIT[i];
+        // 0x71009ea6b0
+        util::InitializeDepthStencilState(
+            &m_DepthStencil[6 + i],
+            [shadowBit, clearBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
+                info.SetDepthTestEnabled(false);
+                info.SetDepthWriteEnabled(false);
+                info.SetStencilTestEnabled(true);
+                info.SetStencilReadMask(shadowBit);
+                info.SetStencilWriteMask(shadowBit | clearBit);
+                nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+                front.SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+                front.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+                front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+                front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+                front.SetStencilRef(shadowBit | reflectionBit);
+                nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+                back.SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+                back.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+                back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+                back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+                back.SetStencilRef(shadowBit | reflectionBit);
+            },
+            &m_Finalizer);
+    }
+    // 0x71009ea7ec
+    u8 receiverBit = 2;
+    util::InitializeDepthStencilState(
+        &m_DepthStencil[3],
+        [receiverBit](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetDepthTestEnabled(true);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetStencilReadMask(receiverBit);
+            info.SetStencilWriteMask(receiverBit);
+            nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+            front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(receiverBit);
+            nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+            back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+            back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            back.SetStencilRef(receiverBit);
+        },
+        &m_Finalizer);
+    // 0x71009ea8fc
+    util::InitializeDepthStencilState(
+        &m_DepthStencil[0],
+        [](nn::gfx::DepthStencilStateInfo& info) {
+            info.SetDepthTestEnabled(false);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(false);
+        },
+        &m_Finalizer);
 }
 
 // 0x71009e806c

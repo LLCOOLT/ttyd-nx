@@ -90,9 +90,9 @@ void JoyVibration::setNpad(s32 npadId, s32 style) {
 
 // 0x71002770dc
 void JoyVibration::setStrength(s32 level) {
-    u32 index = level + 2;
-    const f32* low = index < 4 ? &STRENGTH_GAINS[index] : &m_Modulation.gainLow;
-    const f32* high = index < 4 ? &STRENGTH_GAINS[index] : &m_Modulation.gainHigh;
+    s32 index = level + 2;
+    const f32* high = index >= 0 && index < 4 ? &STRENGTH_GAINS[index] : &m_Modulation.gainHigh;
+    const f32* low = index >= 0 && index < 4 ? &STRENGTH_GAINS[index] : &m_Modulation.gainLow;
     m_Modulation.gainLow = *low;
     m_Modulation.gainHigh = *high;
     m_Left.m_Connection.SetModulation(m_Modulation);

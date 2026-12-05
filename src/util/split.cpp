@@ -24,6 +24,20 @@ void Split(std::vector<std::string>& out, const std::string& str, char separator
 
 }  // namespace util
 
-// TODO: this unit's static initialiser builds five std::string constants (the debug
-// window's help lines, "L/R : タブ切り替え", "Y + ←→ : 対象ウィンドウ切り替え  /  L/R : ..." and three
-// longer ones); its array destructor frees them at exit. Their owner is not known yet.
+namespace util {
+
+namespace {
+
+// The debug window's help lines (0x7102504d00): built by the static initializer (0x710022a570)
+// and freed by the array destructor (0x710022a430); nothing reads them.
+const std::string s_DebugWindowHelp[] = {
+    "L/R : タブ切り替え",
+    "Y + ←→ : 対象ウィンドウ切り替え  /  L/R : タブ切り替え",
+    "Y + ↑ : 別ウィンドウで開く  （フロート化）  /  L/R : タブ切り替え",
+    "Y + ↑ : 別ウィンドウで開く  （フロート化）  /  Y + ←→ : 対象ウィンドウ切り替え  /  L/R : タブ切り替え",
+    "Y + ↑ : ウィンドウを閉じる（フロート解除）  /  Y + ←→ : 対象ウィンドウ切り替え  /  左スティック : ウィンドウ移動",
+};
+
+}  // namespace
+
+}  // namespace util

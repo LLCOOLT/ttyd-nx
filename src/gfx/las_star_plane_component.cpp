@@ -21,23 +21,15 @@ static_assert(sizeof(LasStarPlaneComponent::Constants) == 0x414, "");
 
 // 0x71009f1fd4
 LasStarPlaneComponent::LasStarPlaneComponent() : m_MinEmission(FLT_MAX), m_MaxEmission(-FLT_MAX) {
-    m_SamplerSlot = nn::gfx::DescriptorSlot();
-    nn::gfx::SamplerInfo info = {};
-    info.SetDefault();
-    std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
-        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
-    };
-    if (setup) {
-        setup(info);
-    }
-    m_Sampler.Initialize(&g_Manager->m_Device, info);
-    m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
+    m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
+        info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
+        info.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
+    });
 }
 
 // 0x71009f21c0
 LasStarPlaneComponent::~LasStarPlaneComponent() {
-    nn::gfx::Device* device = &g_Manager->m_Device;
-    m_Sampler.Finalize(device);
+    m_Sampler.finalize();
     for (s32 i = 0; i < m_UniformCount; i++) {
         m_Uniforms[i].finalize();
     }
@@ -86,12 +78,13 @@ void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
             return;
         }
         uniformIndex = it->second.m_UniformIndex;
-        buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, it->second.m_Texture, m_SamplerSlot);
+        buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, it->second.m_Texture, m_Sampler.m_Slot);
     }
     nn::gfx::GpuAddress address;
+    nn::gfx::CommandBuffer& commands = buffer.current();
     m_Uniforms[uniformIndex].getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+    commands.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+    commands.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
 }
 
 // 0x71009f2b34

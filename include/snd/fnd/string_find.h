@@ -43,10 +43,11 @@ public:
             m_SearchData = new SearchData[capacity];
             m_Sorted = new SearchData*[capacity];
             for (s32 i = 0; i < m_Capacity; i++) {
-                m_SearchData[i].m_Hash = 0;
-                m_SearchData[i].m_Name = nullptr;
-                m_SearchData[i].m_Data = nullptr;
-                m_SearchData[i].m_Info = nullptr;
+                SearchData& entry = m_SearchData[i];
+                entry.m_Hash = 0;
+                entry.m_Name = nullptr;
+                entry.m_Data = nullptr;
+                entry.m_Info = nullptr;
                 m_Sorted[i] = nullptr;
             }
         }

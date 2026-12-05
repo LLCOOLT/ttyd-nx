@@ -300,7 +300,7 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
 extern const char* const g_WinStoneNames[WIN_STONE_COUNT];
 void winLogStarStoneNameSet(WinWork* wp, s32 stone, bool first);
 // Turns the star page's crystal stars to `angle` (0x7100484038).
-void winLogStarStonePlace(f32 angle);
+void winLogStarStonePlace(WinWork* wp, f32 angle);
 // Prints a message on node `node` ("part/node") of `layer`: alone (0x71004848c0), with a value
 // (0x7100484b60) or with a text (0x7100483aa0).
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel);

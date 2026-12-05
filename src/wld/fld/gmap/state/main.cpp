@@ -30,7 +30,16 @@ void Prepare::enter(Gmap* gmap) {
     std::vector<chr::ModelSet::Load>& loads = gmap->m_ModelLoads.m_Set->loads;
     for (chr::ModelSet::Load& load : loads) {
         if (load.extra.loadNow) {
-            load.extra.handle = res::g_ResManager->load<res::ResModel>(load.extra.name.c_str());
+            // The fields are read before any is stored (the assignment operator interleaves them).
+            res::ResHandle handle = res::g_ResManager->load<res::ResModel>(load.extra.name.c_str());
+            u64 serial = handle.m_Serial;
+            u32 index = handle.m_Index;
+            u32 type = handle.m_Type;
+            util::HandlePtr* object = handle.m_Object;
+            load.extra.handle.m_Serial = serial;
+            load.extra.handle.m_Index = index;
+            load.extra.handle.m_Type = type;
+            load.extra.handle.m_Object = object;
         }
     }
 }

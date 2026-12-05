@@ -40,6 +40,10 @@ public:
     // Slot 20 (0x71003709b4).
     bool isBatched() const override { return true; }
     void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;  // 0x71003704f8
+    // Once the model's components are added: its translucent pass, if any, draws it at half
+    // opacity while it is shown with yflip bit 5 set (inlined into Party::init and Player::init;
+    // the lambda's function object is at 0x7100370c00).
+    void postAddComponent();
 
     // Members from 0x934, in DefaultObj's tail padding. calc writes them to the materials'
     // shader parameters (Param).

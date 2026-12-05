@@ -146,7 +146,8 @@ Manager::~Manager() {
 
 // The layout scenes of the field's 2D and of the fade, which the credits hide.
 // 0x71008bb204
-void Manager::setCreditVisible(bool visible) {
+// Inline hint: main inlines it into the destructor.
+__attribute__((used)) inline void Manager::setCreditVisible(bool visible) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     gfx::SceneObj* fade = renderer->find<gfx::SceneObj>("fade_scene");
     gfx::SceneObj* scene2d = renderer->find<gfx::SceneObj>("fldScene2d");

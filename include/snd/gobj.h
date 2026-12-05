@@ -15,7 +15,12 @@ namespace snd {
 // the instances are kept in a grid of cells.
 class Gobj {
 public:
-    virtual ~Gobj();  // 0x7100838e3c
+    // Inline, so that every user of the vtable has a local copy (0x7100838e3c).
+    virtual ~Gobj() {
+        if (m_Enabled) {
+            m_Enabled = false;
+        }
+    }
     // Updated each frame while on (0x710083904c), and cleared when the map is released
     // (0x7100839c54).
     void Update();
@@ -54,7 +59,7 @@ public:
         math::Vec3 m_Min;  // 0x00
         math::Vec3 m_Max;  // 0x10
         std::vector<Entry> m_Entries;  // 0x20
-        u8 pad_38[0x40 - 0x38];
+        // 0x38: the 16-byte alignment of the vectors pads the cell to 0x40 bytes (not copied).
     };
 
     // A character walking through the objects (0x30 bytes): Mario, then his partner.

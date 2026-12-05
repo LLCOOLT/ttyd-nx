@@ -2277,19 +2277,21 @@ HIDDEN void JumpSubFirst(ChrHandle handle) {
     Chr* chr = handle.get();
     ChangeJumpAnime(chr, "ジャンプ");
     chr->updateHitShape();
-    as::Context::running()->done();
+    as::Context::current()->done();
 }
 
 // 0x7100599620
 HIDDEN void JumpSubTop(ChrHandle handle) {
     ChangeJumpAnime(handle.get(), "ジャンプ下り");
-    as::Context::running()->done();
+    as::Context::current()->done();
 }
 
 // 0x7100599760
 HIDDEN void JumpSubLanding(ChrHandle handle) {
-    ChangeJumpAnime(handle.get(), "静止");
-    as::Context::running()->done();
+    Chr* chr = handle.get();
+    ChangeJumpAnime(chr, "静止");
+    chr->updateDispModel(true);
+    as::Context::current()->done();
 }
 
 // A flight of the character to `tpos` at the speed `spd` (or over `ms` milliseconds when the speed

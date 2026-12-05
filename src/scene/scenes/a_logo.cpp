@@ -73,25 +73,27 @@ A_Logo::A_Logo(Manager* manager)
     : Scene(manager), m_Timer(0.0f), m_LoadStartTick(0), m_IsDemo(false), m_Started(false), m_Scene(nullptr),
       m_Camera(nullptr), m_LogoFiles(), m_Logos() {
     // The camera the logos are drawn with, 200 in front of the origin.
-    gfx::Camera::InitArg cameraArg;
-    cameraArg.m_Name = "logo_camera";
-    cameraArg.m_IsOrtho = true;
-    cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
-    cameraArg.m_Aspect = 16.0f / 9.0f;
-    cameraArg.m_Near = 0.0f;
-    cameraArg.m_Far = 500.0f;
-    cameraArg.m_Left = -960.0f;
-    cameraArg.m_Right = 960.0f;
-    cameraArg.m_Bottom = -540.0f;
-    cameraArg.m_Top = 540.0f;
-    cameraArg.m_Unk2c = 0.0f;
-    cameraArg.m_Scale = 1.0f;
-    cameraArg.m_Memory = nullptr;
-    gfx::Manager* gfxManager = gfx::g_Manager;
-    gfx::Camera* camera = new gfx::Camera(gfxManager, cameraArg);
-    gfxManager->addCamera(camera);
-    m_Camera = camera;
-    gfx::cam::View* view = camera->m_View;
+    {
+        gfx::Camera::InitArg cameraArg;
+        cameraArg.m_Name = "logo_camera";
+        cameraArg.m_IsOrtho = true;
+        cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
+        cameraArg.m_Aspect = 16.0f / 9.0f;
+        cameraArg.m_Left = -960.0f;
+        cameraArg.m_Right = 960.0f;
+        cameraArg.m_Near = 0.0f;
+        cameraArg.m_Far = 500.0f;
+        cameraArg.m_Bottom = -540.0f;
+        cameraArg.m_Top = 540.0f;
+        cameraArg.m_Unk2c = 0.0f;
+        cameraArg.m_Scale = 1.0f;
+        cameraArg.m_Memory = nullptr;
+        gfx::Manager* gfxManager = gfx::g_Manager;
+        gfx::Camera* camera = new gfx::Camera(gfxManager, cameraArg);
+        gfxManager->addCamera(camera);
+        m_Camera = camera;
+    }
+    gfx::cam::View* view = m_Camera->m_View;
     view->m_Eye = math::Vec3(0.0f, 0.0f, 200.0f);
     view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
     view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
@@ -116,8 +118,11 @@ A_Logo::A_Logo(Manager* manager)
     for (s32 i = 0; i < 3; i++) {
         pfnc_nvnDepthStencilStateSetDepthTestEnable(elementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
     }
-    m_Scene->m_UsesSharedTarget = true;
-    m_Scene->m_DrawsAlone = false;
+    {
+        gfx::SceneObj* target = m_Scene;
+        target->m_UsesSharedTarget = true;
+        target->m_DrawsAlone = false;
+    }
     gfx::SceneObjOrthoClipZ* clipScene = static_cast<gfx::SceneObjOrthoClipZ*>(m_Scene);
     clipScene->m_ClipDepthMax = 100.0f;
     clipScene->m_ClipDepthMin = -300.0f;

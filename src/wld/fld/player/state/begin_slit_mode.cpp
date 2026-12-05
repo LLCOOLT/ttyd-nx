@@ -54,18 +54,32 @@ void SetHitSize(Player* player, const math::Vec3& size) {
     hit->minRadius = z >= x ? x : z;
 }
 
+// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined).
+inline __attribute__((always_inline)) void ChangeMotion(Player* player, const char* name) {
+    if (player->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(player->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    player->m_ModelLoads.m_MotionName.assign(name);
+    player->m_ModelLoads.reload();
+}
+
 }  // namespace
 
 // 0x71008f72dc
 void BeginSlitMode::enter(Player* player) {
     player->setDirFromCamera(true);
-    player->changeMotion("ペーパーモード");
+    ChangeMotion(player, "ペーパーモード");
     player->changeAnime("ペーパー変身", 0.0f, 0, false, false);
     player->m_SubModel->setMode(0);
-    player->m_SubModel->setAnime("静止");
+    player->m_SubModel->setAnime("静止", true);
     player->playSE("SE_MAR_Thin_Mode", 1.0f, 0.0f);
     if (!player->m_LectureMode) {
-        snd::g_GogoS->SetMonoPeraEffectParam(0.5f, 0.0f, snd::data::GetDefineData("SND_FADE_PERAMODE_IN")->value.f);
+        f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_IN")->value.f;
+        snd::g_GogoS->SetMonoPeraEffectParam(0.5f, 0.0f, fade);
     }
     player->m_StyleFlags = (player->m_StyleFlags & ~(chr::STYLE_SLIT_MODE | chr::STYLE_SLIT_NARROW)) |
                            chr::STYLE_SLIT_MODE;
@@ -174,6 +188,8 @@ void BeginSlitMode::exit(Player* player) {
     player->changeAnime("静止", 0.0f, 0, false, false);
     g_MoveWork.slitStopCount = 2;
 }
+
+BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

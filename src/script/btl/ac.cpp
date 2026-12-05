@@ -703,15 +703,17 @@ static const u8 DAMAGE_CODE_NO_DAMAGE = 0x20;
 // BTLID_SYSTEM mean no unit.
 // 0x710077b680
 static s32 GetResultPrizeLv(s32 id, s32 offset) {
+    as::Context* context = as::Context::current();
     unit::BTLUNIT* unit = nullptr;
     if (id != unit::BTLID_INVALID && id != unit::BTLID_SYSTEM) {
-        unit = GetUnit(id);
+        unit = GetUnit(context, id);
     }
     as::Context::current()->done();
+    ACWork* ac = g_BattleWork->m_AC;
     if (unit != nullptr && static_cast<u8>(unit->m_DamageCode) == DAMAGE_CODE_NO_DAMAGE) {
         return -1;
     }
-    return ClampDifficulty(offset + g_BattleWork->m_AC->m_Difficulty - 1);
+    return ClampDifficulty(offset + (ac->m_Difficulty - 1));
 }
 
 // Sets the help display's message.

@@ -27,16 +27,6 @@ Env2dObj* GetEnv2dObj() {
     return static_cast<Env2dObj*>(g_Manager->m_Renderer->m_EventTarget);
 }
 
-// Binds the constants of environment `index` of `obj` at slot 0 of every stage.
-void BindEnvConstants(CommandBuffer& buffer, const Env2dObj* obj, s32 index) {
-    nn::gfx::GpuAddress address;
-    obj->m_Uniforms[index].getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Vertex, address, sizeof(Env2dObj::Constants));
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Pixel, address, sizeof(Env2dObj::Constants));
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Compute, address, sizeof(Env2dObj::Constants));
-    buffer.current().SetConstantBuffer(0, nn::gfx::ShaderStage_Domain, address, sizeof(Env2dObj::Constants));
-}
-
 }  // namespace
 
 // 0x71009f3b8c
@@ -52,7 +42,7 @@ void Env2dComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShad
     if (obj == nullptr) {
         return;
     }
-    BindEnvConstants(buffer, obj, it->second);
+    obj->bindConstants(buffer, it->second);
     obj->setTextures(buffer, obj->m_Envs[it->second]);
 }
 
@@ -69,7 +59,7 @@ void Env2dComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShader
         return;
     }
     obj->setTextures(buffer, obj->m_Envs[0]);
-    BindEnvConstants(buffer, obj, 0);
+    obj->bindConstants(buffer, 0);
 }
 
 }  // namespace gfx

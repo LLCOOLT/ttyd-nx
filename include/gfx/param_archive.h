@@ -48,7 +48,8 @@ public:
     // The 3-vector entry of `hash`, or null (0x7100967508).
     Vector3Entry* findVector3(u32 hash);
     // Sets the text of `name` to `value`, adding an entry while there is room (0x71009678ec).
-    void setString(const char* name, const char* value);
+    // The callers pass the size of their buffer, which the copy does not use.
+    void setString(const char* name, const char* value, size_t size);
 
     Entry* find(u32 hash) {
         for (s32 i = 0; i < ENTRY_COUNT; i++) {

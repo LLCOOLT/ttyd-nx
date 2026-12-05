@@ -297,7 +297,7 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
 // 0x710045cd20
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void SetSize(const Id& id, f32 height, f32 width) {
+__attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width) {
     // The NPC is assumed to exist: the search has no end.
     NanNpc* npc = g_Work.table;
     if (id.kind == ID_INDEX) {
@@ -349,7 +349,7 @@ void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
 // 0x710045d250
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void SetNFlag(const Id& id, s32 clear, u32 flag) {
+__attribute__((noinline)) void SetNFlag(__attribute__((noescape)) const Id& id, s32 clear, u32 flag) {
     NanNpc* npc = FindNpc(id);
     if (clear == 0) {
         npc->flags |= flag;

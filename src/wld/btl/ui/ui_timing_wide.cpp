@@ -151,8 +151,11 @@ void UITimingWide::draw() {
                 if (static_cast<s32>(ac->m_TimingWideTime) < ac->m_Params[2] - ac->m_Params[5]) {
                     if (ac->m_Timer <= 1000) {
                         m_StickTime += pouch::g_PouchData->fieldTimeStep;
-                        m_Stick->changeAnime(m_StickTime <= 45.0f ? "AC_Parts_Stick_Default" : "AC_Parts_Stick_Left",
-                                             1, 0, 0.0f);
+                        if (m_StickTime <= 45.0f) {
+                            m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
+                        } else {
+                            m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
+                        }
                         m_Stick->changeAnime("AC_Parts_Stick_Glow_off", 3, 0, 0.0f);
                     } else if (ac->m_Timer == 1001) {
                         m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
@@ -163,8 +166,11 @@ void UITimingWide::draw() {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow_off", 3, 0, 0.0f);
                 }
                 if (ac->m_Timer != 1001) {
-                    m_Stick->changeAnime(ac->m_Result == 2 ? "AC_Parts_Stick_Glow" : "AC_Parts_Stick_Glow_off", 3, 0,
-                                         0.0f);
+                    if (ac->m_Result == 2) {
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow", 3, 0, 0.0f);
+                    } else {
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow_off", 3, 0, 0.0f);
+                    }
                 }
             }
         }

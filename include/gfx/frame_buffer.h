@@ -93,6 +93,9 @@ public:
     }
     // The descriptor slot of colour buffer `index`. Only copies inlined at link time exist.
     nn::gfx::DescriptorSlot getColorSlot(s32 index) const;
+    // The descriptor slot of the depth buffer the frame buffer is drawn with. Only copies inlined
+    // at link time exist.
+    nn::gfx::DescriptorSlot getDepthSlot() const;
     // Makes the first colour buffer's target, if it has one, and `depth` the render targets. Only
     // copies inlined at link time exist.
     void setColorTarget(CommandBuffer& buffer, const nn::gfx::DepthStencilView* depth) const;

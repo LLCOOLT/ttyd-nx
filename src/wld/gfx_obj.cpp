@@ -2,6 +2,7 @@
 
 #include "nn/util/util_MathEst.h"
 #include "wld/gfx_obj.h"
+#include "wld/gfx_obj_event.h"
 
 #include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
@@ -188,10 +189,10 @@ __attribute__((always_inline)) static inline T* AddRenderObj(const char* name, s
 __attribute__((always_inline)) static inline gfx::ScreenSpaceObj::InitArg MakeCaptureArg() {
     gfx::ScreenSpaceObj::InitArg arg = {};
     arg.m_BlendMode = 0xb;
-    arg.m_StencilReadMask = 0xff;
-    arg.m_StencilWriteMask = 0xff;
-    arg.m_StencilFunction = static_cast<nn::gfx::ComparisonFunction>(2);
-    arg.m_ClearsStencil = false;
+    arg.m_Stencil.m_StencilReadMask = 0xff;
+    arg.m_Stencil.m_StencilWriteMask = 0xff;
+    arg.m_Stencil.m_StencilFunction = static_cast<nn::gfx::ComparisonFunction>(2);
+    arg.m_Stencil.m_ClearsStencil = false;
     return arg;
 }
 
@@ -356,8 +357,10 @@ static inline bool GetMapCollisionBox(nn::util::Vector3f& min, nn::util::Vector3
         return false;
     }
     const CMeshWiiU& mesh = g_CollisionScene->m_Scene->m_Tree->m_MeshData->m_Scene->m_Mesh;
-    min = mesh.m_Min;
-    max = mesh.m_Max;
+    float32x4_t lo = mesh.m_Min._v;
+    float32x4_t hi = mesh.m_Max._v;
+    min._v = lo;
+    max._v = hi;
     return true;
 }
 
@@ -1485,12 +1488,13 @@ __attribute__((noinline)) void GfxObj::endFilter() {
         eft::g_Manager->popCategory();
         m_PushedEftCategory = false;
     }
-    if (fade::Fade* fade = fade::g_Manager->m_Fades[4]) {
-        if (fade->getSub() != nullptr) {
-            sys::proc::g_Manager->kill(fade->getSub(), 0, 0);
+    fade::Manager* fadeManager = fade::g_Manager;
+    if (fadeManager->m_Fades[4]) {
+        if (fadeManager->m_Fades[4]->getSub() != nullptr) {
+            sys::proc::g_Manager->kill(fadeManager->m_Fades[4]->getSub(), 0, 0);
         }
-        sys::proc::g_Manager->release(fade);
-        fade::g_Manager->m_Fades[4] = nullptr;
+        sys::proc::g_Manager->release(fadeManager->m_Fades[4]);
+        fadeManager->m_Fades[4] = nullptr;
     }
     m_EventFilter->setHiddenByScript(true);
     gfx::SceneObj* scene = m_SceneIndex ? m_Scenes[1].m_SceneObj : m_Scenes[0].m_SceneObj;
@@ -1691,6 +1695,35 @@ void GfxObj::finalize() {
     gfx::g_Manager->destroyColorBuffer("capture_r10g10b10a2-1");
     gfx::g_Manager->destroyColorBuffer("pre_hud");
     gfx::g_Manager->popMemoryOffsets();
+}
+
+// Freezes the screen into a blur: the early 2D scenes are hidden while it shows.
+void GfxObj::requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo) {
+    if (blurLevel != 0 && frame != 0) {
+        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+        gfx_obj_event::RenderEventArg arg;
+        arg.m_BlurLevel = static_cast<f32>(static_cast<u32>(blurLevel));
+        arg.m_Frame = static_cast<f32>(static_cast<u32>(frame));
+        arg.m_Fade = enableFade ? 1.0f : 0.0f;
+        arg.m_AlphaTo = alphaTo;
+        m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        arg.m_Rate = 1.0f;
+        arg.m_Type = 6;
+        renderer->sendEvent(gfx_obj_event::EVENT_STOP_BLUR, &arg);
+    }
+}
+
+void GfxObj::releaseStopBlur() {
+    {
+        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+        gfx_obj_event::RenderEventArg arg;
+        arg.m_Type = 1;
+        renderer->sendEvent(gfx_obj_event::EVENT_STOP_BLUR, &arg);
+    }
+    // Only the early 2D scene of the scene in use shows again.
+    m_Scenes[0].m_Scene2dEarly->setHiddenByScript(m_SceneIndex);
+    m_Scenes[1].m_Scene2dEarly->setHiddenByScript(m_SceneIndex ^ 1);
 }
 
 }  // namespace wld

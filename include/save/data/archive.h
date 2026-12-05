@@ -259,10 +259,20 @@ public:
     static void write(Generator& generator, f32 value) { generator.Float(value); }
     static void write(Generator& generator, const std::string& value) { generator.String(value.c_str()); }
 
-    JsonWriter() : m_Generator(nullptr) {}
+    JsonWriter() {}
     ~JsonWriter();  // _ZN4save4data10JsonWriterD2Ev
 
-    Generator* m_Generator;   // 0x00
+    // Owns the generator; declared first so that it is released after m_Stack. Takes a plain
+    // assignment of a new generator.
+    class GeneratorPtr : public std::unique_ptr<Generator> {
+    public:
+        GeneratorPtr() {}
+        GeneratorPtr& operator=(Generator* generator) {
+            reset(generator);
+            return *this;
+        }
+    };
+    GeneratorPtr m_Generator;  // 0x00
     std::stack<bool> m_Stack;  // 0x08: one entry per open array or map; true for a map
 };
 

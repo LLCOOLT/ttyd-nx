@@ -30,7 +30,8 @@ struct BattleSetData {
     // BATTLESET_FLAG_*
     u32 m_Flags;
     // Two more item strings of the setup (what they hold is not known).
-    std::string m_SetItems[2];
+    std::string m_SetItem0;
+    std::string m_SetItem1;
     union {
         u64 m_SetWork;
         // The coins the battle drops for Mario's HP and FP (DecideBattleRewards).

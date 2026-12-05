@@ -17,6 +17,16 @@
 using namespace wld::btl;
 using namespace wld::btl::unit;
 
+// FAKE: hidden redeclarations: main reaches the nannpc set-ups' callbacks and tables with adrp/add (docs/FAKES.md).
+namespace wld::btl::unit::enemy {
+__attribute__((visibility("hidden"))) void ChorogunExtInit();
+__attribute__((visibility("hidden"))) void ChorogunExtMain();
+__attribute__((visibility("hidden"))) void TeresaExtInit();
+__attribute__((visibility("hidden"))) void TeresaExtMain();
+__attribute__((visibility("hidden"))) extern const fld::nannpc::Entry chorogun_ext_entries[];
+__attribute__((visibility("hidden"))) extern const fld::nannpc::Entry teresa_ext_entries[];
+}  // namespace wld::btl::unit::enemy
+
 // The Bonetail's (KANBU3) unit and the part of its body: -1 and 0 when it is not in the battle.
 // 0x71007c8390
 static void kanbu_get_id(s32& unitId, s32& partsId) {
@@ -337,8 +347,9 @@ static void teresa_wait_bikkuri2() {
         }
     }
     if (!waiting) {
+        auto* t = enemy::teresa;
         for (s32 i = 0; i < enemy::ATM_TERESA_BIKKURI_NUM; i++) {
-            enemy::teresa[i].state = enemy::ATM_TERESA_STATE_SHRINK;
+            t[i].state = enemy::ATM_TERESA_STATE_SHRINK;
         }
         enemy::atmic_teresa_scale = 1.0f;
     }

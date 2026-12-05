@@ -235,6 +235,8 @@ void UICommandList::update() {
         if (!m_Layout->isAnimeLoopTiming(0)) {
             return;
         }
+        // FAKE: unroll(disable) (docs/FAKES.md): main keeps the loop.
+#pragma clang loop unroll(disable)
         for (s64 i = 0; i < entries->m_Num; i++) {
             if (!m_Buttons[i].m_Layout->isAnimeLoopTiming(2)) {
                 return;
@@ -250,9 +252,14 @@ void UICommandList::update() {
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
             m_Buttons[i].m_Layout->hide();
         }
-        // TODO: sets bit 0 of the flags (+0x68) of the layout's two scissor objects
-        // (gfx::models::ScissorObj is not mapped).
-        m_Ready = false;
+        UILayer* layout = m_Layout;
+        if (layout->m_Scissor != nullptr) {
+            layout->m_Scissor->setHiddenByScript(true);
+        }
+        if (layout->m_ScissorOff != nullptr) {
+            layout->m_ScissorOff->setHiddenByScript(true);
+        }
+        m_Visible = false;
         m_State = COMMAND_LIST_STATE_END;
         break;
     }
@@ -394,7 +401,11 @@ void UICommandList::draw() {
             }
         } else {
             btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
-            btn.m_Layout->setAnimeFrame(btn.m_Cost >= 1 ? 1.0f : 3.0f, 0);
+            if (btn.m_Cost >= 1) {
+                btn.m_Layout->setAnimeFrame(1.0f, 0);
+            } else {
+                btn.m_Layout->setAnimeFrame(3.0f, 0);
+            }
             btn.m_Layout->setAnimeSpeed(0.0f, 0);
             if (btn.m_Cost >= 1) {
                 bool null = (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) != 0;
@@ -421,7 +432,11 @@ void UICommandList::draw() {
         }
         if (base::Model* model = btn.m_Layout->getModel()) {
             if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(model->getObj())) {
-                gray->setMaterialRate(btn.m_Enable ? 0.0f : 1.0f, "Mt_Icon");
+                if (btn.m_Enable) {
+                    gray->setMaterialRate(0.0f, "Mt_Icon");
+                } else {
+                    gray->setMaterialRate(1.0f, "Mt_Icon");
+                }
             }
         }
         btn.m_Layout->show();
@@ -857,9 +872,17 @@ void UICommandList::end(s32 mode) {
     for (s64 i = 0; i < entries->m_Num; i++) {
         UILayer* layout = m_Buttons[i].m_Layout;
         if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
-            layout->changeAnime(push ? "Btn_Sub_Push" : "Btn_Sub_Out", 2, 0, 0.0f);
+            if (push) {
+                layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
+            } else {
+                layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
+            }
         } else if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
-            layout->changeAnime(push ? "Btn_Sub_DisablePush" : "Btn_Sub_Out", 2, 0, 0.0f);
+            if (push) {
+                layout->changeAnime("Btn_Sub_DisablePush", 2, 0, 0.0f);
+            } else {
+                layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
+            }
         }
         if (i > 5) {
             break;
@@ -1045,7 +1068,11 @@ void UICommandList::updateButtons() {
                 IntplValue(90.0f, 0.0f, 0, (s32)m_ButtonTimer[i], GetStepFrames(), false);
                 m_ButtonFlags[i] |= COMMAND_LIST_BUTTON_FLAG_DRAW;
                 button.m_Layout->changeAnime("Btn_Sub_In", 2, 0, 0.0f);
-                button.m_Layout->changeAnime(button.m_Enable ? "Btn_Sub_Default" : "Btn_Sub_Disable", 1, 0, 0.0f);
+                if (button.m_Enable) {
+                    button.m_Layout->changeAnime("Btn_Sub_Default", 1, 0, 0.0f);
+                } else {
+                    button.m_Layout->changeAnime("Btn_Sub_Disable", 1, 0, 0.0f);
+                }
                 button.m_Layout->show();
             }
             m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
@@ -1090,8 +1117,11 @@ void UICommandList::updateButtons() {
             if (!button.m_Enable) {
                 button.m_Layout->changeAnime("Btn_Sub_Disable", 1, 0, 0.0f);
             } else {
-                button.m_Layout->changeAnime(i + (s32)m_Scroll == cursor->m_Index ? "Btn_Sub_Select" : "Btn_Sub_Default",
-                                             1, 0, 0.0f);
+                if (i + (s32)m_Scroll == cursor->m_Index) {
+                    button.m_Layout->changeAnime("Btn_Sub_Select", 1, 0, 0.0f);
+                } else {
+                    button.m_Layout->changeAnime("Btn_Sub_Default", 1, 0, 0.0f);
+                }
             }
             if ((f32)frames < m_ButtonTimer[i]) {
                 m_ButtonState[i] = COMMAND_LIST_BUTTON_SHOWN;

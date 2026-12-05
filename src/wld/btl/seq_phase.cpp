@@ -150,7 +150,7 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 
 // The weapons of the first strikes, by kind 1-8 (0x7100edcbf0; name invented): each entry points
 // at the weapon's name.
-extern const char* const* const s_FirstAttackWeapons[8];
+__attribute__((visibility("hidden"))) extern const char* const* const s_FirstAttackWeapons[8];
 
 // BattleWork::m_SeqInit's steps (GameCube TTYD's SEQ_INIT values).
 const s32 BTLSEQ_INIT_START = 0x1000000;
@@ -1065,7 +1065,8 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit) {
         m_MultiItemKind = 0;
     }
     s32 picks[21];
-    bool actingMario = g_BattleWork->m_Units[g_BattleWork->m_AttackUnitId]->m_KindId == unit::KIND_ID_MARIO;
+    bool actingMario =
+        g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]->m_KindId == unit::KIND_ID_MARIO;
 
     // The menu class: neither the items nor the special moves.
     makeActClassTable();
@@ -1096,8 +1097,9 @@ unit::UnitWork CommandWork::chooseConfuseAct(BTLUNIT* unit) {
     case seq::ACTCLASS_PARTY_TECH: {
         // A weapon of the class that hits one target and allows it.
         makeSelectWeaponTable(m_ActKind);
-        BTLUNIT* actor = g_BattleWork->m_AttackUnitId < UNIT_MAX ? g_BattleWork->m_Units[g_BattleWork->m_AttackUnitId]
-                                                                 : nullptr;
+        BTLUNIT* actor = g_BattleWork->m_AttackUnitId < UNIT_MAX
+                             ? g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)]
+                             : nullptr;
         CommandCursor* cursor = nullptr;
         switch (m_ActKind) {
         case seq::ACTCLASS_JUMP:

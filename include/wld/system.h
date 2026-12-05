@@ -22,6 +22,8 @@ const s32 SEQ_BOOT = 7;       // A_Boot
 // Steps the count-down of the sub natives: its slide in and out, its clock and display, and in
 // the mri area the count's sounds (0x71003fd520).
 void CountDownMain();
+// Stops the count-down's ticking sound.
+void StopCountDownSe();
 // The cosine of `radian` (nn::util::CosEst; 0x71003fe8f0).
 f32 CosRad(f32 radian);
 // The sine and cosine of `degree` (0x71003feaf0).

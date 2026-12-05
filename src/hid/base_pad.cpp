@@ -20,6 +20,7 @@ void BasePad::update() {
     m_Release = released;
     m_Hold = hold;
     m_Repeat[0] = pressed;
+    sys::time::Manager* timeManager = sys::time::g_TimeManager;
     for (s32 i = 0; i < BUTTON_COUNT; i++) {
         u32 bit = 1u << i;
         if ((hold & bit) == 0) {
@@ -32,9 +33,9 @@ void BasePad::update() {
                 m_Repeat[(i >> 5) & 7] |= bit;
                 m_RepeatFrames[i] -= REPEAT_INTERVAL;
             }
-            m_RepeatFrames[i] += sys::time::g_TimeManager->m_Timers[0].m_Rate;
+            m_RepeatFrames[i] += timeManager->m_Timers[0].m_Rate;
         }
-        m_HoldFrames[i] += sys::time::g_TimeManager->m_Timers[0].m_Rate;
+        m_HoldFrames[i] += timeManager->m_Timers[0].m_Rate;
     }
 }
 

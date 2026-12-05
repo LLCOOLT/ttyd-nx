@@ -304,7 +304,7 @@ static void _lvup_object_select_move() {
 static void _lvup_object_decide_bound() {
     // The first-call flag is read and not used.
     as::Context::running()->isFirstCall();
-    snd::se::Play("", "SE_MOBJ_CMN_Floor_Float", snd::Fade(0.0f), 0.0f, 1.0f);
+    wld::btl::ui::PlayLevelUpObjectBound();
     as::Context::current()->done();
 }
 

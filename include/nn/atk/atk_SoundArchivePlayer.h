@@ -70,6 +70,16 @@ public:
     SoundArchiveParametersHook* m_ParametersHook;  // 0x10
 };
 
+namespace detail {
+struct SoundArchiveFile {
+    struct FileHeader {
+        uint32_t GetHeaderSize() const;
+        uint32_t GetStringBlockSize() const;
+        uint8_t pad_00[8];
+    };
+};
+}  // namespace detail
+
 // A sound archive read from a file. Open (0x710017d764) takes a path; LoadHeader and
 // LoadLabelStringData (0x710017da00, 0x710017dad8) read those parts into buffers of the sizes
 // the reader gives (0x7100189a88, 0x7100189a54); Close (0x710017d700).
@@ -79,10 +89,13 @@ public:
     void Close();
     bool LoadHeader(void* buffer, size_t size);
     bool LoadLabelStringData(void* buffer, size_t size);
-    size_t GetHeaderSize() const;
-    size_t GetLabelStringDataSize() const;
+    // The sizes the file header gives (0x7100189a88, 0x7100189a54), inline in AddArchive.
+    uint32_t GetHeaderSize() const { return m_FileHeader.GetHeaderSize(); }
+    uint32_t GetLabelStringDataSize() const { return m_FileHeader.GetStringBlockSize(); }
 
-    uint8_t pad_18[0x369 - 0x18];
+    uint8_t pad_18[0x2a0 - 0x18];
+    detail::SoundArchiveFile::FileHeader m_FileHeader;  // 0x2a0
+    uint8_t pad_2a8[0x369 - 0x2a8];
     // Whether the path is read through the user files rather than the content (AddArchive's
     // `content` cleared).
     bool m_IsUserFile;  // 0x369
@@ -117,27 +130,30 @@ static_assert(sizeof(AddonSoundArchive) == 0x2f0, "AddonSoundArchive size");
 class SoundArchivePlayer {
 public:
     struct InitializeParam {
-        const SoundArchive* soundArchive;
-        const void* soundDataManager;
-        void* setupBuffer;
-        size_t setupBufferSize;
-        void* streamBuffer;
-        size_t streamBufferSize;
-        void* sound3DManager;
-        void* cacheBuffer;
-        bool isEnableCache;
-        void* userParamBuffer;
-        size_t userParamBufferSize;
-        void* addonBuffer;
-        int32_t addonSoundArchiveCount;
+        const SoundArchive* soundArchive = nullptr;
+        const void* soundDataManager = nullptr;
+        void* setupBuffer = nullptr;
+        size_t setupBufferSize = 0;
+        void* streamBuffer = nullptr;
+        size_t streamBufferSize = 0;
+        void* streamCacheBuffer = nullptr;
+        size_t streamCacheBufferSize = 0;
+        bool isEnableCache = true;
+        void* userParamBuffer = nullptr;
+        size_t userParamBufferSize = 0;
+        void* addonBuffer = nullptr;
+        int32_t addonSoundArchiveCount = 0;
     };
 
     void Update();
-    size_t GetRequiredMemSize(const SoundArchive* archive);
-    int32_t GetRequiredStreamCount(const SoundArchive* archive);
+    // 0x7100180b7c, 0x7100180b74: the streams the archive plays at once, and a stream's buffer.
+    int32_t GetRequiredStreamBufferTimes(const SoundArchive* archive) const;
     size_t GetRequiredStreamBufferSize(const SoundArchive* archive);
-    size_t GetRequiredStreamCacheSize(const SoundArchive* archive);
-    size_t GetRequiredWorkSize(const InitializeParam& param);
+    // 0x7100180b84, 0x7100180b38: the stream cache (the archive's streams times `size`) and the
+    // user parameter buffers.
+    static size_t GetRequiredStreamCacheSize(const SoundArchive* archive, size_t size);
+    static size_t GetRequiredUserParamSize(const SoundArchive* archive);
+    static size_t GetRequiredWorkSize(const InitializeParam& param);
     bool Initialize(const SoundArchive* archive, void* buffer, size_t size);
     bool Initialize(const InitializeParam& param);
     void Finalize();

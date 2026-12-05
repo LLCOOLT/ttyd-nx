@@ -32,9 +32,15 @@ inline u32 ContactStayMask(const Obj* obj, const collision::hit::RelayPoint* poi
     return collision::hit::RELAY_FLAG_FIRST_STAY;
 }
 
+// True when the contact has every flag ContactStayMask asks for.
+inline bool ContactStays(u32 flags, u32 mask) { return (mask & ~flags) == 0; }
+
+// True when the contact has all of the flags `mask` asks for.
+inline bool ContactHasAll(u32 flags, u32 mask) { return (mask & flags) == mask; }
+
 // Keeps the character of the contact in the case.
 inline void KeepContactChr(Obj* obj, const collision::hit::RelayPoint* point) {
-    obj->m_Chr = chr::ChrHandle(ContactChr(point));
+    obj->m_Chr.set(ContactChr(point));
 }
 
 }  // namespace cases

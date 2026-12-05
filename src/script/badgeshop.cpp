@@ -141,14 +141,16 @@ using badgeshop::s_Work;
 
 // 0x71006751a0
 static void ThrowInc(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::ThrowInc(key);
     as::Context::current()->done();
 }
 
 // 0x7100675280
 static void ThrowDec(as::string item_id) {
-    ItemKey key = {badgeshop::ITEM_KEY_STRING, item_id.c_str()};
+    const char* name = item_id.c_str();
+    ItemKey key = {badgeshop::ITEM_KEY_STRING, name};
     badgeshop::ThrowDec(key);
     as::Context::current()->done();
 }

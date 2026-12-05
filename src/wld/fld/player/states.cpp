@@ -49,29 +49,17 @@ KnockBack::KnockBack(const char* name, s32 id) : State(name, id) {}
 
 Ototo::Ototo(const char* name, s32 id) : State(name, id) {}
 
-PlaneMode::PlaneMode(const char* name, s32 id) : State(name, id) {}
 
-JabaraJump::JabaraJump(const char* name, s32 id) : State(name, id) {}
 
-BeginShipMode::BeginShipMode(const char* name, s32 id) : State(name, id) {}
 
-BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id) {}
 
-EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id) {}
 
-BeginRollMode::BeginRollMode(const char* name, s32 id) : State(name, id) {}
 
-EndRollMode::EndRollMode(const char* name, s32 id) : State(name, id) {}
 
-HammerKaiten::HammerKaiten(const char* name, s32 id) : State(name, id) {}
 
-WaterDown::WaterDown(const char* name, s32 id) : State(name, id) {}
-
-WaterUp::WaterUp(const char* name, s32 id) : State(name, id) {}
 
 AirDown::AirDown(const char* name, s32 id) : State(name, id) {}
 
-EndShipMode::EndShipMode(const char* name, s32 id) : State(name, id) {}
 
 Stay::Stay(const char* name, s32 id) : State(name, id) {}
 
@@ -83,21 +71,13 @@ Stop::Stop(const char* name, s32 id) : State(name, id) {}
 
 Walk::Walk(const char* name, s32 id) : State(name, id) {}
 
-StyleChange::StyleChange(const char* name, s32 id) : StyleChangeState(name, id) {}
 
-HipAttack::HipAttack(const char* name, s32 id) : State(name, id) {}
 
-PartyAbility::PartyAbility(const char* name, s32 id) : State(name, id) {}
-
-JabaraHitFall::JabaraHitFall(const char* name, s32 id) : State(name, id) {}
 
 JabaraGrab::JabaraGrab(const char* name, s32 id) : State(name, id) {}
 
-KoopaBreath::KoopaBreath(const char* name, s32 id) : State(name, id) {}
 
-YoshiFlying::YoshiFlying(const char* name, s32 id) : State(name, id) {}
 
-HammerKaitenSwing::HammerKaitenSwing(const char* name, s32 id) : State(name, id) {}
 
 void AirDown::exit(Player* player) {
     player->m_FallFromWalk = false;
@@ -545,7 +525,7 @@ void Walk::update(Player* player) {
     if (!player->m_UsePushAnime) {
         SetWalkAnime(player);
     }
-    if (IsMoonGravity()) {
+    if (player->isMoonGravity()) {
         if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
             anim->m_Speed = g_MoveWork.moonSpeedScale;
         }

@@ -88,8 +88,11 @@ namespace hit {
 
 // A run of contacts (passed by reference to searchAndEntryMeshHit).
 struct HitContactList {
+    const walker::HitContactData* begin() const { return m_Data; }
+    const walker::HitContactData* end() const { return m_Data + m_Count; }
+
     const walker::HitContactData* m_Data;
-    u32 m_Count;
+    s32 m_Count;
 };
 
 class CheckCTree {

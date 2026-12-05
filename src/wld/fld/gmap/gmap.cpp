@@ -2,6 +2,7 @@
 
 #include "wld/fld/gmap/gmap.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -53,19 +54,24 @@ nn::g3d::ModelObj* GetG3dModel(gfx::models::DefaultObj* obj) {
     return static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
 }
 
-// The locator on the node called `name` of `obj`, made when there is none (its animation part
-// is then run again).
-gfx::lct::Locator* FindNodeLocator(gfx::models::DefaultObj* obj, const char* name) {
-    gfx::lct::Manager* locators = obj->m_Locators;
-    s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
-    if (bone < 0) {
-        return nullptr;
-    }
-    gfx::lct::Locator* locator = locators->findLocator(bone);
+// The bone of `obj`'s skeleton called `name`, or -1.
+s32 FindNodeBone(gfx::models::DefaultObj* obj, const char* name) {
+    return gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, name);
+}
+
+// The locator on bone `bone` of `obj`, or null.
+gfx::lct::Locator* FindBoneLocator(gfx::models::DefaultObj* obj, s32 bone) {
+    gfx::lct::LocatorList& list = obj->m_Locators->m_Locators;
+    gfx::lct::LocatorList::iterator it =
+        std::find_if(list.begin(), list.end(), [bone](const gfx::lct::Locator& l) { return l.m_BoneIndex == bone; });
+    return it == list.end() ? nullptr : &*it;
+}
+
+// The locator on bone `bone` (called `name`) of `obj`, made when there is none.
+gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const char* name) {
+    gfx::lct::Locator* locator = FindBoneLocator(obj, bone);
     if (locator == nullptr) {
-        locator = locators->find(name);
-        obj->calcAnim();
-        obj->m_SkipsAnim = true;
+        locator = obj->m_Locators->find(name);
     }
     return locator;
 }
@@ -192,7 +198,7 @@ as::ScriptHandle Gmap::getScript() {
 // 0x7100514940
 void Gmap::hideNode(const char* name, bool copyToChildren) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getObj();
-    s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, name);
+    s32 bone = FindNodeBone(obj, name);
     if (bone >= 0) {
         GetG3dModel(obj)->SetBoneVisibility(bone, false);
         if (copyToChildren && m_NodeLinks[bone].child >= 0) {
@@ -219,7 +225,7 @@ void Gmap::hideNodeTree(s32 index, bool withSiblings) {
 // 0x7100514b28
 void Gmap::showNode(const char* name, bool copyToChildren) {
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getObj();
-    s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, name);
+    s32 bone = FindNodeBone(obj, name);
     if (bone >= 0) {
         GetG3dModel(obj)->SetBoneVisibility(bone, true);
         if (copyToChildren && m_NodeLinks[bone].child >= 0) {
@@ -245,43 +251,65 @@ void Gmap::showNodeTree(s32 index, bool withSiblings) {
 
 // 0x7100514d10
 bool Gmap::isHideNode(const char* name) {
-    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
-    if (locator == nullptr) {
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
+    s32 bone = FindNodeBone(obj, name);
+    if (bone < 0) {
         return true;
     }
+    gfx::lct::Locator* locator = GetBoneLocator(obj, bone, name);
     nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(
         static_cast<gfx::models::DefaultObj*>(locator->m_Manager->m_Model)->getG3dModel());
-    return !model->IsBoneVisible(locator->m_BoneIndex) || !locator->m_HidesByScale;
+    bool visible = model->IsBoneVisible(locator->m_BoneIndex);
+    bool hidesByScale = locator->m_HidesByScale;
+    return !visible || !hidesByScale;
 }
 
 // 0x7100514e20
 bool Gmap::isShowNode(const char* name) {
-    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
-    if (locator == nullptr) {
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
+    s32 bone = FindNodeBone(obj, name);
+    if (bone < 0) {
         return false;
     }
+    gfx::lct::Locator* locator = GetBoneLocator(obj, bone, name);
     nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(
         static_cast<gfx::models::DefaultObj*>(locator->m_Manager->m_Model)->getG3dModel());
-    return model->IsBoneVisible(locator->m_BoneIndex) && locator->m_HidesByScale;
+    bool visible = model->IsBoneVisible(locator->m_BoneIndex);
+    bool hidesByScale = locator->m_HidesByScale;
+    return visible && hidesByScale;
 }
 
 // 0x7100514f28
 math::Vec3 Gmap::getNodeWorldPos(const char* name) {
-    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
-    if (locator == nullptr) {
-        return math::Vec3(0.0f, 0.0f, 0.0f);
+    math::Vec3 pos(0.0f, 0.0f, 0.0f);
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
+    s32 bone = FindNodeBone(obj, name);
+    if (bone < 0) {
+        return pos;
     }
-    return math::Vec3(locator->m_WorldPos.x, locator->m_WorldPos.y, locator->m_WorldPos.z);
+    // A locator made now has no world position yet: the animation part is run again.
+    gfx::lct::Locator* locator = FindBoneLocator(obj, bone);
+    if (locator == nullptr) {
+        locator = obj->m_Locators->find(name);
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
+    }
+    math::Vec3 worldPos = locator->m_WorldPos;
+    pos = worldPos;
+    return pos;
 }
 
 // 0x710051501c
 nn::util::MatrixRowMajor4x3fType Gmap::getNodeWorldMtx(const char* name) {
     static const nn::util::MatrixRowMajor4x3fType identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     nn::util::MatrixRowMajor4x3fType mtx = identity;
-    gfx::lct::Locator* locator = FindNodeLocator(m_ModelLoads.m_Model.get()->getCurrentObj(), name);
-    if (locator != nullptr) {
-        mtx = locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
+    s32 bone = FindNodeBone(obj, name);
+    if (bone < 0) {
+        return mtx;
     }
+    gfx::lct::Locator* locator = GetBoneLocator(obj, bone, name);
+    mtx = locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
     return mtx;
 }
 

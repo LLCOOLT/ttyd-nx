@@ -696,7 +696,7 @@ static inline void WaitMobjAnime(s32 index, s32 ch) {
         gfx::ModelAnim* anim = GetMobjAnime(object, ch);
         if (anim != nullptr && anim->m_FrameCtrl != nullptr && anim->m_FrameCtrl->m_EndFrame > 0.0f &&
             !anim->m_IsLooped) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
     }
@@ -874,14 +874,20 @@ static void ChangeObjectLightAnime(s32 index, const as::string& name) {
     as::Context::current()->done();
 }
 
+// A light animation that plays and has not looped yet. (Taking the animation by reference
+// lets main read both flags before it tests either.)
+static inline bool IsLightAnimRunning(const gfx::LightAnim& anim) {
+    return anim.m_IsPlaying && !anim.m_IsLooped;
+}
+
 // Waits until the light animation of stage object `index` has looped once.
 // 0x71007584e0
 static void WaitObjectLoopedLightAnime(s32 index) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
         gfx::LightAnimSet* light = object->m_ModelLoads.m_Model->getObj()->m_LightAnim;
-        if (light != nullptr && light->m_Anims[0].m_IsPlaying && !light->m_Anims[0].m_IsLooped) {
-            as::Context::current()->wait();
+        if (light != nullptr && IsLightAnimRunning(light->m_Anims[0])) {
+            as::Context::running()->wait();
             return;
         }
     }
@@ -978,12 +984,16 @@ public:
         eft::Effect* effect = m_Effect.m_Effect;
         math::Vec3 pos = m_Offset + math::Vec3(4.0f, 4.0f, -8.5f);
         for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
-            if (static_cast<s32>(i) < effect->m_EmitterCount && effect->m_Emitters[i] != nullptr) {
-                effect->m_Emitters[i]->m_Translate->set(pos);
+            s32 index = i;
+            if (effect->m_EmitterCount > index && effect->m_Emitters[index] != nullptr) {
+                effect->m_Emitters[index]->m_Translate->set(pos);
             }
         }
         *m_OwnerDirty = true;
-        if (g_BattleWork->m_SeqEnd > 0x7000016 && m_Effect.isValid()) {
+        if (g_BattleWork->m_SeqEnd < 0x7000017) {
+            return;
+        }
+        if (m_Effect.isValid()) {
             eft::g_Manager->killEffect(m_Effect.m_Effect);
         }
     }

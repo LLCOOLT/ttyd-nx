@@ -29,6 +29,7 @@ namespace state {
 class Idle : public ModelState {
 public:
     Idle(const char* name, s32 id);
+    ~Idle() override;                           // 0x71007a31ac: empty
     void enter(Model* model) override;          // 0x71007a3174: empty
     void update(Model* model) override;         // 0x71007a3178: empty
     void postCollision(Model* model) override;  // 0x71007a317c: empty

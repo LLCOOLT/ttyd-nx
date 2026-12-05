@@ -18,6 +18,29 @@
 namespace collision {
 namespace object {
 
+// The shapes of an object (ObjRoot::m_Shapes, 0x18 bytes). main calls AddShape, GetShape and
+// RemoveShape with the list itself, which starts with the vector.
+class ShapeList {
+public:
+    using Container = std::vector<std::unique_ptr<hit::ShapeObj>>;
+
+    // Appends `shape` and returns it (0x71008cbc90).
+    hit::ShapeObj* AddShape(std::unique_ptr<hit::ShapeObj>&& shape);
+    // The shape called `name`, or null (0x71008cbe5c).
+    hit::ShapeObj* GetShape(std::string_view name);
+    // Deletes the shape called `name`; false when there is none (0x71008cbf20).
+    bool RemoveShape(std::string_view name);
+
+    Container::iterator begin() { return m_Items.begin(); }
+    Container::iterator end() { return m_Items.end(); }
+    Container::const_iterator begin() const { return m_Items.begin(); }
+    Container::const_iterator end() const { return m_Items.end(); }
+    bool empty() const { return m_Items.empty(); }
+    std::unique_ptr<hit::ShapeObj>& operator[](size_t i) { return m_Items[i]; }
+
+    Container m_Items;  // 0x00
+};
+
 class ObjRoot {
 public:
     ObjRoot()
@@ -29,23 +52,15 @@ public:
     // The shape called `name`, or an empty entry whose m_Active is false (0x71008cb710, the
     // function wld::chr::HitShape::findPart declares).
     hit::ShapeObj* FindShape(std::string_view name);
-    // Appends `shape` and returns it (0x71008cbc90).
-    hit::ShapeObj* AddShape(std::unique_ptr<hit::ShapeObj>&& shape);
     // The same search for a const object (0x71008cb85c).
     const hit::ShapeObj* FindShape(std::string_view name) const;
-    // The shape called `name`, or null (0x71008cbe5c).
-    hit::ShapeObj* GetShape(std::string_view name);
-    // Deletes the shape called `name`; false when there is none (0x71008cbf20).
-    bool RemoveShape(std::string_view name);
     // The bounding spheres of the shapes and of the object, in its space and in the world
     // (0x71008cb9a8; wld::chr::Chr::updateHitShapeMtx).
     void updateBounds();
-    // FIXME: main passes the shape list itself (m_Shapes) as the object of FindShape, GetShape,
-    // AddShape and RemoveShape, so they may belong to a class of the list rather than to ObjRoot.
 
     std::string m_Name;  // 0x00
     void* m_User;  // 0x18: cleared when the object is removed (ShapeObjManager::removeObj)
-    std::vector<std::unique_ptr<hit::ShapeObj>> m_Shapes;  // 0x20
+    ShapeList m_Shapes;  // 0x20
     hit::HitInfoList m_HitInfos;                            // 0x38
     u8 pad_78[0x80 - 0x78];
     math::Mtx43 m_Matrix;           // 0x80

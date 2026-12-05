@@ -10,6 +10,7 @@
 #include "math/angle.h"
 #include "math/quat.h"
 #include "math/vector.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -24,7 +25,7 @@ namespace {
 // What a hit of the punis' collision tests touched (Puni::m_HitKind): a floor, an updraft (the
 // sign bit of the attribute), water (the material 'c') or anything else.
 inline s32 GetHitKind(const CollisionResult& result) {
-    u32 attribute = static_cast<u32>(result.m_Attribute);
+    u64 attribute = result.m_Attribute;
     if (attribute & 8) {
         return mri::PUNI_HIT_FLOOR;
     }
@@ -96,7 +97,8 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
             f32 distance = Distance(puni->m_Pos, leader->m_Pos);
             if (nearest > distance) {
                 math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
-                CollisionSegment segment(start, start + (leader->m_Pos - puni->m_Pos));
+                math::Vec3 end = start + (leader->m_Pos - puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f));
+                CollisionSegment segment(start, math::Vec3(nn::util::neon::VectorZeroW(end._v)));
                 CollisionResult result;
                 if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
                     found = leader;
@@ -152,7 +154,7 @@ mri::Puni* Manager::findLevel(mri::Puni* puni, mri::Puni* other) {
 // result goes to `result` (0x7100a2e764; provisional name).
 // 0x7100a2e764
 s32 Manager::checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionResult* result) {
-    CollisionSegment segment(pos, pos + dir);
+    CollisionSegment segment(pos, math::Vec3(nn::util::neon::VectorZeroW((pos + dir)._v)));
     if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         return mri::PUNI_HIT_NONE;
     }
@@ -242,7 +244,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     bool side = g_PuniSideCheck;
     bool otherSide = !side;
     math::Vec3 start(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 1.0f, puni->m_Pos.get_z());
-    CollisionSegment segment(start, start + step);
+    CollisionSegment segment(start, math::Vec3(nn::util::neon::VectorZeroW((start + step)._v)));
     CollisionResult result;
     s32 hitKind;
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
@@ -286,7 +288,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     math::Vec3 slideNorm = slideDelta;
     slideNorm.Normalize();
     math::Vec3 slideStep = slideDelta + slideNorm * mri::PUNI_HANKEI;
-    CollisionSegment slideSeg(start, start + slideStep);
+    CollisionSegment slideSeg(start, math::Vec3(nn::util::neon::VectorZeroW((start + slideStep)._v)));
     if (!g_CollisionScene->checkSegment(&result, slideSeg, nullptr, COLLISION_MASK_FLOOR)) {
         puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
         s32 leftHit = mri::PUNI_HIT_NONE;
@@ -523,13 +525,13 @@ void Manager::turn(mri::Puni* puni) {
 
 // 0x7100a3026c
 s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3* hit, f32 distance) {
-    CollisionSegment segment(pos, pos + dir * distance);
+    CollisionSegment segment(pos, math::Vec3(nn::util::neon::VectorZeroW((pos + dir * distance)._v)));
     CollisionResult result;
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         return mri::PUNI_HIT_NONE;
     }
     *hit = result.m_Pos;
-    u32 attribute = static_cast<u32>(result.m_Attribute);
+    u64 attribute = result.m_Attribute;
     if (attribute & 8) {
         return mri::PUNI_HIT_FLOOR;
     }

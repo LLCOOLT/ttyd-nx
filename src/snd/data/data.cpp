@@ -91,7 +91,8 @@ inline const T* FindByName(const DataList<T>* list, const char* name) {
 // The id of a found entry: its position in the sorted index, or -1.
 template <typename Find>
 inline s32 IndexOf(const Find* find, typename Find::SearchData** found) {
-    return found != nullptr ? static_cast<s32>(found - find->m_Sorted) : -1;
+    s32 position = static_cast<s32>(found - find->m_Sorted);
+    return found != nullptr ? position : -1;
 }
 
 // A random integer in [0, count).
@@ -397,7 +398,7 @@ VoiceData* FindVoiceData(const char* name, u32 hash, VoiceInfo** info) {
 
 // 0x7100019ed0
 s32 GetVoiceDataIndex(const char* name, u32 hash) {
-    if (s_VoiceFind == nullptr) {
+    if (__builtin_expect(s_VoiceFind == nullptr, 0)) {
         InitializeVoiceData();
     }
     if (s_VoiceFind->m_Sorted == nullptr) {
@@ -502,7 +503,7 @@ void FinalizeSeqVoiceData() { DestroyFind(s_SeqVoiceFind); }
 
 // 0x710001b040
 s32 GetSeqVoiceDataIndex(const char* name, u32 hash) {
-    if (s_SeqVoiceFind == nullptr) {
+    if (__builtin_expect(s_SeqVoiceFind == nullptr, 0)) {
         InitializeSeqVoiceData();
     }
     if (s_SeqVoiceFind->m_Sorted == nullptr) {
@@ -530,22 +531,58 @@ void ResetSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info) { ShuffleOr
 
 // 0x710001b430
 const SurroundData* GetSurroundData(const char* name) {
-    return FindByName(FindList<SurroundData>("snd::data::s_surroundDataList"), name);
+    const DataList<SurroundData>* list = FindList<SurroundData>("snd::data::s_surroundDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x710001b4d0
 const EffectData* GetEffectData(const char* name) {
-    return FindByName(FindList<EffectData>("snd::data::s_effectDataList"), name);
+    const DataList<EffectData>* list = FindList<EffectData>("snd::data::s_effectDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x710001b570
 const BusData* GetAuxBusData(const char* name) {
-    return FindByName(FindList<BusData>("snd::data::s_auxBusDataList"), name);
+    const DataList<BusData>* list = FindList<BusData>("snd::data::s_auxBusDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x710001b610
 const FadeData* GetFadeData(const char* name) {
-    return FindByName(FindList<FadeData>("snd::data::s_fadeDataList"), name);
+    const DataList<FadeData>* list = FindList<FadeData>("snd::data::s_fadeDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x710001b6b0
@@ -583,7 +620,7 @@ void FinalizeSoundSignalData() { DestroyFind(s_SoundSignalFind); }
 
 // 0x710001b9e0
 s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
-    if (s_SoundSignalFind == nullptr) {
+    if (__builtin_expect(s_SoundSignalFind == nullptr, 0)) {
         InitializeSoundSignalData();
     }
     if (s_SoundSignalFind->m_Sorted == nullptr) {
@@ -644,7 +681,7 @@ void FinalizeEffectSignalData() { DestroyFind(s_EffectSignalFind); }
 
 // 0x710001be60
 s32 GetEffectSignalDataIndex(const char* name, u32 hash) {
-    if (s_EffectSignalFind == nullptr) {
+    if (__builtin_expect(s_EffectSignalFind == nullptr, 0)) {
         InitializeEffectSignalData();
     }
     if (s_EffectSignalFind->m_Sorted == nullptr) {
@@ -672,7 +709,16 @@ EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
 
 // 0x710001bfa0
 const FinalMixData* FindFinalMixData(const char* name) {
-    return FindByName(FindList<FinalMixData>("snd::data::s_finalMixDataList"), name);
+    const DataList<FinalMixData>* list = FindList<FinalMixData>("snd::data::s_finalMixDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x710001c040
@@ -730,16 +776,20 @@ VibrationData* FindVibrationData(const char* name, VibrationInfo** info) {
 
 // 0x710001c4d0
 s32 GetVibrationDataIndex(const char* name, u32 hash) {
-    if (s_VibrationFind == nullptr) {
+    auto* find = s_VibrationFind;
+    if (find == nullptr) {
         InitializeVibrationData();
-        if (s_VibrationFind == nullptr) {
+        find = s_VibrationFind;
+        if (find == nullptr) {
             return -1;
         }
     }
-    if (s_VibrationFind->m_Sorted == nullptr) {
+    if (find->m_Sorted == nullptr) {
         return -1;
     }
-    return IndexOf(s_VibrationFind, s_VibrationFind->SearchHash(name, hash));
+    auto** found = find->SearchHash(name, hash);
+    s32 index = static_cast<s32>(found - find->m_Sorted);
+    return found != nullptr ? index : -1;
 }
 
 // 0x710001c570
@@ -853,7 +903,16 @@ s32 GetEventFlagDataNum() {
 
 // 0x710001ce40
 const EventData* GetEventData(const char* name) {
-    return FindByName(FindList<EventData>("snd::data::s_eventDataList"), name);
+    const DataList<EventData>* list = FindList<EventData>("snd::data::s_eventDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x710001cee0

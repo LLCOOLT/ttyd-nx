@@ -28,11 +28,17 @@ as::string ChristineGetTattle(u32 id) {
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
 }
 
+void ChristineSetTattleFlag(u32 id) {
+    std::string kind;
+    kind = g_BattleWork->getUnit(id)->m_Kind;
+    ::ui::hud::SetMonosiriFlag(kind);
+}
+
 // One step of the Tattle window that Goombella's _dictionary drives, by the step in her unit
 // work CHRISTINE_WORK_DICTIONARY: 1 opens the notes of the unit `targetId`'s kind (then 2), 2
 // waits a frame (3), 4 closes the window (5), 5 waits until it is closed (6).
 // 0x7100713530
-void ChristineDictionary(u32 id, u32 targetId) {
+void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     BTLUNIT* unit = g_BattleWork->getUnit(id);
     UnitWork& work = unit->m_UnitWork[CHRISTINE_WORK_DICTIONARY];
     s32 step = work.getInt();

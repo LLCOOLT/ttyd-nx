@@ -25,6 +25,7 @@ namespace state {
 class BeginSlitMode : public base::State<Party> {
 public:
     BeginSlitMode(const char* name, s32 id);
+    ~BeginSlitMode() override;  // 0x71008f8488: empty
     void enter(Party* party) override;  // 0x71008f84b4
     void update(Party* party) override;  // 0x71008f861c
     void postCollision(Party* party) override;  // 0x71008f8958
@@ -68,6 +69,7 @@ public:
 class EndSlitMode : public base::State<Party> {
 public:
     EndSlitMode(const char* name, s32 id);
+    ~EndSlitMode() override;  // 0x71008f8c08: empty
     void postCollision(Party* party) override;  // 0x71008f9008
     void enter(Party* party) override;  // 0x71008f8c34
     void update(Party* party) override;  // 0x71008f8cfc

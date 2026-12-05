@@ -25,6 +25,26 @@ class GaussianFilter;
 class ModelObj;
 class SceneObj;
 
+// gfx::Volume (RTTI names, from its lambdas): the placing of a caster's shadow volume, a cube mesh
+// put on the light's view volume, in a constant buffer.
+class Volume {
+public:
+    // What the buffers hold (0x60 bytes): the world matrix of the volume's cube and its inverse,
+    // each as 3 columns of 4.
+    struct Data {
+        nn::util::FloatColumnMajor4x3 m_World;    // 0x00
+        nn::util::FloatColumnMajor4x3 m_Inverse;  // 0x30
+    };
+    static_assert(sizeof(Data) == 0x60);
+
+    // Both buffers start as the identity (inlined into PeraObjShadow's constructor).
+    explicit Volume(Manager& manager);
+    // Writes the other buffer (inlined into PeraObjShadow::calc).
+    void update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::MatrixRowMajor4x3f& inverse);
+
+    UniformBuffer m_Buffer;  // 0x00
+};
+
 class PeraObjShadow : public RenderObj, private UtilMixin {
 public:
     // The full-screen quad the shadows are resolved with: two buffers and its vertex state
@@ -81,6 +101,10 @@ public:
     void exchangeParams(ParamArchive& archive) override;
     // Draws the shadows (0x71009e6f10; name from its lambdas, the flag is not traced).
     void _drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
+    // Writes the stencil mask of the elements that take no sun shadow (inlined into _drawCore).
+    void _createDisableSunShadowMask(CommandBuffer& buffer, bool afterReflection);
+    // Builds the eight depth-stencil states of the passes (inlined into the constructor in main).
+    void _initializeDepthStencilState();
 
     // The shadow settings of one channel (the pera shadow natives' `channel`).
     struct Channel {
@@ -121,7 +145,7 @@ public:
 
     std::unique_ptr<Mesh> m_Mesh;           // 0x5b0
     // One constant buffer per caster slot, bound while the slot's shadow map is drawn.
-    UniformBuffer* m_SlotConstants[MAX_CASTERS];  // 0x5b8
+    Volume* m_SlotConstants[MAX_CASTERS];  // 0x5b8
     element::Manager* m_ElementManager;     // 0x7b8: the elements of the casters' models
     std::map<std::string, Caster> m_Casters;  // 0x7c0
     // The scene whose models cast (waitUpdateTask is called before the models are read).
@@ -138,9 +162,16 @@ public:
     std::unique_ptr<GaussianFilter> m_Gaussian256;  // 0xc38
     u8 pad_c40[0xd78 - 0xc40];
     std::unique_ptr<GaussianFilter> m_Gaussian512;  // 0xd78
-    u8 pad_d80[0xf10 - 0xd80];
+    // The blend and depth-stencil states and the rasterizers of the shadow passes (names invented).
+    nn::gfx::BlendState m_Blend;            // 0xd80: blend mode 0
+    nn::gfx::BlendState m_MaskBlend;        // 0xda8: blend mode 10, red and alpha written
+    static const s32 DEPTH_STENCIL_COUNT = 8;
+    nn::gfx::DepthStencilState m_DepthStencil[DEPTH_STENCIL_COUNT];  // 0xdd0 (_initializeDepthStencilState)
+    nn::gfx::RasterizerState m_Rasterizer;        // 0xeb0
+    nn::gfx::RasterizerState m_ScissorRasterizer;  // 0xee0
     util::Sampler m_ShadowSampler;          // 0xf10 (provisional name)
-    u8 pad_f90[0x1090 - 0xf90];
+    util::Sampler m_BorderLinearSampler;    // 0xf90: clamped to a white border, linear
+    util::Sampler m_BorderPointSampler;     // 0x1010: clamped to a white border, point
     s32 m_BlurSamplingCount;                // 0x1090
     f32 m_BlurIntensity;                    // 0x1094
     f32 m_BlurBias;                         // 0x1098: the variance of the blur's Gaussian
@@ -167,13 +198,6 @@ public:
         f32 m_LightDir[4];       // 0x50
         nn::util::Float3 m_Center;  // 0x60: the shadow camera's eye (the centre of its near plane)
     };
-    // What m_SlotConstants' buffers hold (gfx::Volume::Data; 0x60 bytes): the world matrix of the
-    // caster's shadow volume (a cube mesh's placement) and its inverse, each as 3 columns of 4.
-    struct VolumeConstants {
-        nn::util::FloatColumnMajor4x3 m_World;    // 0x00
-        nn::util::FloatColumnMajor4x3 m_Inverse;  // 0x30
-    };
-    static_assert(sizeof(VolumeConstants) == 0x60);
     // Per caster slot: for the full-screen receive draw (slot 4), the shadow view and its inverse,
     // the fade and blur settings and the light direction; for the casters' draw into the map
     // (slot 11, 0x6c bytes), the view-projection with the mapping values; and the blur scale.

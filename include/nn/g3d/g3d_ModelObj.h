@@ -138,9 +138,9 @@ public:
     bool IsBoneVisible(int boneIndex) const { return (m_pBoneVisArray[boneIndex >> 5] >> (boneIndex & 0x1f)) & 1; }
     // Shows or hides bone `boneIndex`; the callback hears of a change.
     void SetBoneVisibility(int boneIndex, bool visible) {
+        bool wasVisible = IsBoneVisible(boneIndex);
         u32& word = m_pBoneVisArray[boneIndex >> 5];
         u32 bit = 1u << boneIndex;
-        bool wasVisible = (word & bit) != 0;
         word = (word & ~bit) | (static_cast<u32>(visible) << boneIndex);
         if (m_pBoneVisibilityCallback != nullptr && wasVisible != visible) {
             m_pBoneVisibilityCallback(this, boneIndex);

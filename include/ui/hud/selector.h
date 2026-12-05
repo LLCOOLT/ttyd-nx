@@ -36,7 +36,9 @@ public:
         u8 pad_18[0x38 - 0x18];
         std::string m_Texts[2];  // 0x38
         s32 m_Index;  // 0x68: the index getChoiceIndex reports for the cell
-        u8 pad_6c[0x83 - 0x6c];
+        u8 pad_6c[0x70 - 0x6c];
+        math::Vec3 m_Pos;  // 0x70: the selector's m_CellPos when it opened
+        u8 pad_80[0x83 - 0x80];
         bool m_Enabled;  // 0x83
         u8 pad_84;
         bool m_CanX;     // 0x85
@@ -124,13 +126,14 @@ public:
     s32 m_Cursor;  // 0x6fc: the cell the cursor is on, negative off the list
     u8 pad_700[0x702 - 0x700];
     bool m_ShowsExplain;  // 0x702: the explanation window shows the choices' texts
-    u8 pad_703;
+    bool m_SkipOpenAnim;  // 0x703: the window opens at the end of its in animation
     u32 m_Choices;  // 0x704: bit n set when choice n is offered
-    u8 pad_708[0x720 - 0x708];
+    u8 pad_708[0x710 - 0x708];
+    math::Vec3 m_CellPos;  // 0x710: where the cells open (each cell's m_Pos)
     s32 m_RowCount;  // 0x720
     s32 m_DisabledChoice = -1;  // 0x724: the choice shown disabled, -1 for none
     s32 m_CursorRow;  // 0x728: the row the cursor is on (the cursor tag sets the first)
-    u8 pad_72c[4];
+    s32 m_DecideWait;  // 0x72c: frames update() waits once decided (the cursor shows from 0)
     s32 pad_730;
     bool pad_734;
     bool pad_735;

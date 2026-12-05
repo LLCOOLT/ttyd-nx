@@ -112,90 +112,342 @@ const UIType* UICaption::getType() {
 // s_Position5 for mri_09 and s_Position8 for mri_16; mri_17's are absolute.
 namespace mri {
 
-// The cell index of `v` among the upper bounds `bounds` (cells 1 to count), -1 outside.
-static inline s32 FindCell(f32 v, f32 origin, f32 lower, const f32* bounds, s32 count) {
-    if (v <= origin + lower) {
-        return -1;
-    }
-    for (s32 i = 0; i < count; i++) {
-        if (v <= origin + bounds[i]) {
-            return i + 1;
-        }
-    }
-    return -1;
+// The bounds from an origin lie one part in 2^26 beyond the edges of the cells.
+static constexpr f64 Edge(f64 v) {
+    return v * (1.0 + 0x1p-26);
 }
-
-static const f32 s_Mri06BoundX[11] = {-35.0f, -25.0f, -20.0f, -10.0f, -5.0f, 5.0f,
-                                      10.0f,  20.0f,  25.0f,  35.0f,  40.0f};
-static const f32 s_Mri06BoundZ[3] = {-5.0f, 11.0f, 16.2f};
-static const f32 s_Mri09BoundX[5] = {-20.0f, -9.0f, 9.0f, 20.0f, 32.0f};
-static const f32 s_Mri09BoundZ[4] = {-10.0f, 10.0f, 12.0f, 20.0f};
-static const f32 s_Mri16BoundX[9] = {-20.0f, -15.0f, -10.0f, -5.0f, 0.0f, 5.0f, 10.0f, 15.0f, 35.0f};
-static const f32 s_Mri16BoundZ[7] = {-8.0f, -1.0f, 6.0f, 9.0f, 12.0f, 15.0f, 18.0f};
-static const f32 s_Mri17BoundX[3] = {11.0f, 20.0f, 40.0f};
-static const f32 s_Mri17BoundZ[3] = {-9.5f, 6.0f, 15.0f};
-
-// The centres of the cells, from the same origins.
-static const f32 s_Mri06CentreX[11] = {-37.5f, -30.0f, -22.5f, -15.0f, -7.5f, 0.0f,
-                                       7.5f,   15.0f,  22.5f,  30.0f,  37.5f};
-static const f32 s_Mri06CentreZ[3] = {-10.0f, 3.0f, 13.5f};
-static const f32 s_Mri09CentreX[5] = {-25.0f, -14.5f, 0.0f, 14.5f, 26.0f};
-static const f32 s_Mri09CentreZ[4] = {-12.0f, 0.0f, 10.5f, 16.0f};
-static const f32 s_Mri16CentreX[9] = {-22.0f, -17.5f, -12.5f, -7.5f, -2.5f, 2.5f, 7.5f, 12.5f, 17.0f};
-static const f32 s_Mri16CentreZ[7] = {-12.0f, -4.5f, 2.5f, 7.5f, 10.5f, 13.5f, 16.5f};
-static const f32 s_Mri17CentreX[3] = {5.0f, 5.0f, 33.0f};
-static const f32 s_Mri17CentreZ[3] = {-12.0f, 12.0f, 12.0f};
 
 // 0x71008013d0
 void puniMapPos2Blk(f32 x, f32 z, s32* bx, s32* bz) {
     switch (g_PuniSystem->m_MazeMode) {
     case PUNI_MAZEMODE_MRI_06:
-        *bx = FindCell(x, s_Position4.get_x(), -42.0f, s_Mri06BoundX, 11);
-        *bz = FindCell(z, s_Position4.get_z(), -15.0f, s_Mri06BoundZ, 3);
+        if (x <= s_Position4.get_x() + Edge(-42.0)) {
+            *bx = -1;
+        } else if (x <= s_Position4.get_x() + Edge(-35.0)) {
+            *bx = 1;
+        } else if (x <= s_Position4.get_x() + Edge(-25.0)) {
+            *bx = 2;
+        } else if (x <= s_Position4.get_x() + Edge(-20.0)) {
+            *bx = 3;
+        } else if (x <= s_Position4.get_x() + Edge(-10.0)) {
+            *bx = 4;
+        } else if (x <= s_Position4.get_x() + Edge(-5.0)) {
+            *bx = 5;
+        } else if (x <= s_Position4.get_x() + Edge(5.0)) {
+            *bx = 6;
+        } else if (x <= s_Position4.get_x() + Edge(10.0)) {
+            *bx = 7;
+        } else if (x <= s_Position4.get_x() + Edge(20.0)) {
+            *bx = 8;
+        } else if (x <= s_Position4.get_x() + Edge(25.0)) {
+            *bx = 9;
+        } else if (x <= s_Position4.get_x() + Edge(35.0)) {
+            *bx = 10;
+        } else if (x <= s_Position4.get_x() + Edge(40.0)) {
+            *bx = 11;
+        } else {
+            *bx = -1;
+        }
+        if (z <= s_Position4.get_z() + Edge(-15.0)) {
+            *bz = -1;
+        } else if (z <= s_Position4.get_z() + Edge(-5.0)) {
+            *bz = 1;
+        } else if (z <= s_Position4.get_z() + Edge(11.0)) {
+            *bz = 2;
+        } else if (z <= s_Position4.get_z() + Edge(16.2)) {
+            *bz = 3;
+        } else {
+            *bz = -1;
+        }
         break;
     case PUNI_MAZEMODE_MRI_09:
-        *bx = FindCell(x, s_Position5.get_x(), -30.0f, s_Mri09BoundX, 5);
-        *bz = FindCell(z, s_Position5.get_z(), -15.0f, s_Mri09BoundZ, 4);
+        if (x <= s_Position5.get_x() + Edge(-30.0)) {
+            *bx = -1;
+        } else if (x <= s_Position5.get_x() + Edge(-20.0)) {
+            *bx = 1;
+        } else if (x <= s_Position5.get_x() + Edge(-9.0)) {
+            *bx = 2;
+        } else if (x <= s_Position5.get_x() + Edge(9.0)) {
+            *bx = 3;
+        } else if (x <= s_Position5.get_x() + Edge(20.0)) {
+            *bx = 4;
+        } else if (x <= s_Position5.get_x() + Edge(32.0)) {
+            *bx = 5;
+        } else {
+            *bx = -1;
+        }
+        if (z <= s_Position5.get_z() + Edge(-15.0)) {
+            *bz = -1;
+        } else if (z <= s_Position5.get_z() + Edge(-10.0)) {
+            *bz = 1;
+        } else if (z <= s_Position5.get_z() + Edge(10.0)) {
+            *bz = 2;
+        } else if (z <= s_Position5.get_z() + Edge(12.0)) {
+            *bz = 3;
+        } else if (z <= s_Position5.get_z() + Edge(20.0)) {
+            *bz = 4;
+        } else {
+            *bz = -1;
+        }
         break;
     case PUNI_MAZEMODE_MRI_16:
-        *bx = FindCell(x, s_Position8.get_x(), -35.0f, s_Mri16BoundX, 9);
-        *bz = FindCell(z, s_Position8.get_z(), -15.0f, s_Mri16BoundZ, 7);
+        if (x <= s_Position8.get_x() + Edge(-35.0)) {
+            *bx = -1;
+        } else if (x <= s_Position8.get_x() + Edge(-20.0)) {
+            *bx = 1;
+        } else if (x <= s_Position8.get_x() + Edge(-15.0)) {
+            *bx = 2;
+        } else if (x <= s_Position8.get_x() + Edge(-10.0)) {
+            *bx = 3;
+        } else if (x <= s_Position8.get_x() + Edge(-5.0)) {
+            *bx = 4;
+        } else if (x <= s_Position8.get_x() + Edge(0.0)) {
+            *bx = 5;
+        } else if (x <= s_Position8.get_x() + Edge(5.0)) {
+            *bx = 6;
+        } else if (x <= s_Position8.get_x() + Edge(10.0)) {
+            *bx = 7;
+        } else if (x <= s_Position8.get_x() + Edge(15.0)) {
+            *bx = 8;
+        } else if (x <= s_Position8.get_x() + Edge(35.0)) {
+            *bx = 9;
+        } else {
+            *bx = -1;
+        }
+        if (z <= s_Position8.get_z() + Edge(-15.0)) {
+            *bz = -1;
+        } else if (z <= s_Position8.get_z() + Edge(-8.0)) {
+            *bz = 1;
+        } else if (z <= s_Position8.get_z() + Edge(-1.0)) {
+            *bz = 2;
+        } else if (z <= s_Position8.get_z() + Edge(6.0)) {
+            *bz = 3;
+        } else if (z <= s_Position8.get_z() + Edge(9.0)) {
+            *bz = 4;
+        } else if (z <= s_Position8.get_z() + Edge(12.0)) {
+            *bz = 5;
+        } else if (z <= s_Position8.get_z() + Edge(15.0)) {
+            *bz = 6;
+        } else if (z <= s_Position8.get_z() + Edge(18.0)) {
+            *bz = 7;
+        } else {
+            *bz = -1;
+        }
         break;
     case PUNI_MAZEMODE_MRI_17:
-        *bx = FindCell(x, 0.0f, 0.0f, s_Mri17BoundX, 3);
-        *bz = FindCell(z, 0.0f, -15.0f, s_Mri17BoundZ, 3);
+        if (x <= 0.0f) {
+            *bx = -1;
+        } else if (x <= 11.0f) {
+            *bx = 1;
+        } else if (x <= 20.0f) {
+            *bx = 2;
+        } else if (x <= 40.0f) {
+            *bx = 3;
+        } else {
+            *bx = -1;
+        }
+        if (z <= -15.0f) {
+            *bz = -1;
+        } else if (z <= -9.5f) {
+            *bz = 1;
+        } else if (z <= 6.0f) {
+            *bz = 2;
+        } else if (z <= 15.0f) {
+            *bz = 3;
+        } else {
+            *bz = -1;
+        }
         break;
     default:
         break;
     }
 }
 
-// The centre of cell `index` (from 1) of `count` from `origin`, `none` outside.
-static inline f32 CellCentre(s32 index, f32 origin, const f32* centres, s32 count, f32 none) {
-    if (index < 1 || index > count) {
-        return none;
-    }
-    return origin + centres[index - 1];
-}
-
 // 0x7100801a40
 void puniMapBlk2Pos(s32 bx, s32 bz, f32* x, f32* z) {
     switch (g_PuniSystem->m_MazeMode) {
     case PUNI_MAZEMODE_MRI_06:
-        *x = CellCentre(bx, s_Position4.get_x(), s_Mri06CentreX, 11, -1000.0f);
-        *z = CellCentre(bz, s_Position4.get_z(), s_Mri06CentreZ, 3, -1000.0f);
+        switch (bx) {
+        case 1:
+            *x = s_Position4.get_x() + -37.5f;
+            break;
+        case 2:
+            *x = s_Position4.get_x() + -30.0f;
+            break;
+        case 3:
+            *x = s_Position4.get_x() + -22.5f;
+            break;
+        case 4:
+            *x = s_Position4.get_x() + -15.0f;
+            break;
+        case 5:
+            *x = s_Position4.get_x() + -7.5f;
+            break;
+        case 6:
+            *x = s_Position4.get_x();
+            break;
+        case 7:
+            *x = s_Position4.get_x() + 7.5f;
+            break;
+        case 8:
+            *x = s_Position4.get_x() + 15.0f;
+            break;
+        case 9:
+            *x = s_Position4.get_x() + 22.5f;
+            break;
+        case 10:
+            *x = s_Position4.get_x() + 30.0f;
+            break;
+        case 11:
+            *x = s_Position4.get_x() + 37.5f;
+            break;
+        default:
+            *x = -1000.0f;
+            break;
+        }
+        switch (bz) {
+        case 1:
+            *z = s_Position4.get_z() + -10.0f;
+            break;
+        case 2:
+            *z = s_Position4.get_z() + 3.0f;
+            break;
+        case 3:
+            *z = s_Position4.get_z() + 13.5f;
+            break;
+        default:
+            *z = -1000.0f;
+            break;
+        }
         break;
     case PUNI_MAZEMODE_MRI_09:
-        *x = CellCentre(bx, s_Position5.get_x(), s_Mri09CentreX, 5, -1000.0f);
-        *z = CellCentre(bz, s_Position5.get_z(), s_Mri09CentreZ, 4, -1000.0f);
+        switch (bx) {
+        case 1:
+            *x = s_Position5.get_x() + -25.0f;
+            break;
+        case 2:
+            *x = s_Position5.get_x() + -14.5f;
+            break;
+        case 3:
+            *x = s_Position5.get_x() + 0.0f;
+            break;
+        case 4:
+            *x = s_Position5.get_x() + 14.5f;
+            break;
+        case 5:
+            *x = s_Position5.get_x() + 26.0f;
+            break;
+        default:
+            *x = -1000.0f;
+            break;
+        }
+        switch (bz) {
+        case 1:
+            *z = s_Position5.get_z() + -12.0f;
+            break;
+        case 2:
+            *z = s_Position5.get_z() + 0.0f;
+            break;
+        case 3:
+            *z = s_Position5.get_z() + 10.5f;
+            break;
+        case 4:
+            *z = s_Position5.get_z() + 16.0f;
+            break;
+        default:
+            *z = -1000.0f;
+            break;
+        }
         break;
     case PUNI_MAZEMODE_MRI_16:
-        *x = CellCentre(bx, s_Position8.get_x(), s_Mri16CentreX, 9, -1000.0f);
-        *z = CellCentre(bz, s_Position8.get_z(), s_Mri16CentreZ, 7, -1000.0f);
+        switch (bx) {
+        case 1:
+            *x = s_Position8.get_x() + -22.0f;
+            break;
+        case 2:
+            *x = s_Position8.get_x() + -17.5f;
+            break;
+        case 3:
+            *x = s_Position8.get_x() + -12.5f;
+            break;
+        case 4:
+            *x = s_Position8.get_x() + -7.5f;
+            break;
+        case 5:
+            *x = s_Position8.get_x() + -2.5f;
+            break;
+        case 6:
+            *x = s_Position8.get_x() + 2.5f;
+            break;
+        case 7:
+            *x = s_Position8.get_x() + 7.5f;
+            break;
+        case 8:
+            *x = s_Position8.get_x() + 12.5f;
+            break;
+        case 9:
+            *x = s_Position8.get_x() + 17.0f;
+            break;
+        default:
+            *x = -1000.0f;
+            break;
+        }
+        switch (bz) {
+        case 1:
+            *z = s_Position8.get_z() + -12.0f;
+            break;
+        case 2:
+            *z = s_Position8.get_z() + -4.5f;
+            break;
+        case 3:
+            *z = s_Position8.get_z() + 2.5f;
+            break;
+        case 4:
+            *z = s_Position8.get_z() + 7.5f;
+            break;
+        case 5:
+            *z = s_Position8.get_z() + 10.5f;
+            break;
+        case 6:
+            *z = s_Position8.get_z() + 13.5f;
+            break;
+        case 7:
+            *z = s_Position8.get_z() + 16.5f;
+            break;
+        default:
+            *z = -1000.0f;
+            break;
+        }
         break;
     case PUNI_MAZEMODE_MRI_17:
-        *x = CellCentre(bx, 0.0f, s_Mri17CentreX, 3, -100.0f);
-        *z = CellCentre(bz, 0.0f, s_Mri17CentreZ, 3, -100.0f);
+        switch (bx) {
+        case 1:
+            *x = 5.0f;
+            break;
+        case 2:
+            *x = 5.0f;
+            break;
+        case 3:
+            *x = 33.0f;
+            break;
+        default:
+            *x = -100.0f;
+            break;
+        }
+        switch (bz) {
+        case 1:
+            *z = -12.0f;
+            break;
+        case 2:
+            *z = 12.0f;
+            break;
+        case 3:
+            *z = 12.0f;
+            break;
+        default:
+            *z = -100.0f;
+            break;
+        }
         break;
     default:
         break;

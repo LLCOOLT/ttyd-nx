@@ -41,9 +41,9 @@ static void SetHitObjSize(Player* player, const char* name) {
     chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
     f32 z = size.get_z();
-    hit->maxRadius = x < z ? z : x;
     hit->baseSize = size;
     hit->size = size;
+    hit->maxRadius = x < z ? z : x;
     hit->minRadius = z < x ? z : x;
 }
 
@@ -67,9 +67,9 @@ void PartyAbility::enter(Player* player) {
     }
     player->m_Direction.m_CorrectAngle = 0.0f;
     m_Anime = "";
-    m_Time = 0.0f;
     // The hit size, given back by exit.
     m_StartPos = math::Vec3(player->m_HitWidth, player->m_HitHeight, player->m_HitDepth);
+    m_Time = 0.0f;
 }
 
 // 0x71008e2350
@@ -140,6 +140,8 @@ void PartyAbility::exit(Player* player) {
     SetHitObjSize(player, "NormalMario");
     player->setHitSize(m_StartPos);
 }
+
+PartyAbility::PartyAbility(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

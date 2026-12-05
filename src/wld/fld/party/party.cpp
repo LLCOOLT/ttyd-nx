@@ -11,10 +11,12 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 
 #include "as/manager.h"
 #include "as/string.h"
 #include "collision/hit/shape_obj.h"
+#include "collision/hit/shape_obj_manager.h"
 #include "collision/object/obj_root.h"
 #include "global/c_collision_scene.h"
 #include "dbg/draw_manager.h"
@@ -22,6 +24,8 @@
 #include "gfx/grass_draw_obj.h"
 #include "gfx/manager.h"
 #include "gfx/model_component.h"
+#include "gfx/model_reflection_component.h"
+#include "gfx/model_translucent_renderer.h"
 #include "gfx/models/pera_chara.h"
 #include "math/angle.h"
 #include "nn/util/util_Color.h"
@@ -29,11 +33,13 @@
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/fade.h"
+#include "snd/manager.h"
 #include "snd/snd.h"
 #include "snd/voice.h"
 #include "sys/system.h"
 #include "ui/hud/hud.h"
 #include "wld/cam/manager.h"
+#include "wld/chr/color.h"
 #include "wld/chr/manager.h"
 #include "wld/chr/pera_model.h"
 #include "wld/chr/script_func.h"
@@ -47,6 +53,7 @@
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/party/manager.h"
+#include "wld/res/manager.h"
 #include "wld/res/res.h"
 #include "wld/res/res_script.h"
 #include "wld/fld/party/party.h"
@@ -606,27 +613,30 @@ void Party::resetFollow(bool reset) {
     if (!reset) {
         return;
     }
+    FollowPointList& free = m_FollowFree;
     while (!m_FollowPath.empty()) {
         m_FollowPath.erase(m_FollowPath.begin());
     }
-    while (!m_FollowFree.empty()) {
-        m_FollowFree.erase(m_FollowFree.begin());
+    while (!free.empty()) {
+        free.erase(free.begin());
     }
     for (s32 i = 0; i < FOLLOW_POINT_COUNT; i++) {
-        m_FollowFree.push_back(m_FollowPoints[i]);
+        free.push_back(m_FollowPoints[i]);
     }
     m_FollowPointCount = 0;
     m_FollowPathFull = false;
-    FollowPoint& point = m_FollowFree.front();
-    m_FollowFree.erase(point);
-    point.pos = m_Position;
+    FollowPoint& point = free.front();
+    point.link.Unlink();
+    point.pos._v = m_Position._v;
     if (isDrawn()) {
         point.mode = 0;
+    } else if (isCulled()) {
+        point.mode = 2;
     } else {
-        point.mode = isCulled() ? 2 : 1;
+        point.mode = 1;
     }
-    m_FollowPath.push_back(point);
-    m_FollowDest = m_Position;
+    m_FollowPath.push_front(point);
+    m_FollowDest = math::Vec3(m_Position.get_x(), m_Position.get_y(), m_Position.get_z());
 }
 
 // 0x710042e7dc
@@ -640,7 +650,7 @@ void Party::restart(std::string stopName) {
     m_StopWaitGround.m_Request = false;
     if (m_FollowReset.get()) {
         if (chr::Chr* target = m_Target.get()) {
-            m_FollowDest = target->m_Position;
+            m_FollowDest = math::Vec3(target->m_Position.get_x(), target->m_Position.get_y(), target->m_Position.get_z());
         }
         if (!m_FollowPath.empty()) {
             s32 count = 0;
@@ -716,7 +726,8 @@ __attribute__((noinline)) void Party::returnToTarget() {
     }
     if (m_Target.get() != nullptr) {
         startAction(2, true, false);
-        m_FollowDest = m_Target.get()->m_Position;
+        const math::Vec3& pos = m_Target.get()->m_Position;
+        m_FollowDest = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
     }
 }
 
@@ -785,7 +796,11 @@ void Party::onAnimeEvent(s32 event) {
     if (event != 0) {
         return;
     }
-    m_Direction.setPeraType(m_ModelLoads.m_ModelKind == 1 &&m_ModelLoads.hasBackModel() ? 2 : 1);
+    if (m_ModelLoads.m_ModelKind == 1 &&m_ModelLoads.hasBackModel()) {
+        m_Direction.setPeraType(2);
+    } else {
+        m_Direction.setPeraType(1);
+    }
     m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
     m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
     m_Direction.m_Flags = (m_Direction.m_Flags & ~chr::DIRECTION_KEEP_SIDE) | chr::DIRECTION_RESET_PERA;
@@ -793,7 +808,11 @@ void Party::onAnimeEvent(s32 event) {
         if (m_FloatState->fixedPera) {
             m_Direction.setPeraType(1);
         } else {
-            m_Direction.setPeraType(m_ModelLoads.m_ModelKind == 1 &&m_ModelLoads.hasBackModel() ? 2 : 1);
+            if (m_ModelLoads.m_ModelKind == 1 &&m_ModelLoads.hasBackModel()) {
+                m_Direction.setPeraType(2);
+            } else {
+                m_Direction.setPeraType(1);
+            }
             m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
             m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
         }
@@ -825,7 +844,8 @@ void Party::onAnimeEvent(s32 event) {
 // 0x7100436fb0
 void Party::startTalk(const char* name) {
     if (m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        m_SlitModel->setAnime(name, true);
+        std::string_view anime = name;
+        m_SlitModel->setAnime(anime, true);
         return;
     }
     if (m_TalkAnim != nullptr) {
@@ -838,7 +858,8 @@ void Party::startTalk(const char* name) {
 // 0x7100437030
 void Party::startTalkLoop(const char* name) {
     if (m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        m_SlitModel->setAnime(name, true);
+        std::string_view anime = name;
+        m_SlitModel->setAnime(anime, true);
         return;
     }
     if (m_TalkAnim != nullptr) {
@@ -972,27 +993,161 @@ Party::Party(Manager* manager) : chr::Chr(reinterpret_cast<chr::Owner*>(manager)
 // 0x71004236fc
 Party::~Party() {}
 
+// Yoshi's model files by his colour (pouch configYoshiColor): the body, the back and the dots.
+static const char* const s_YoshiColorFiles[7][3] = {
+    {"YOSB", "YOSB_Back", "YOSB_Dot"},       {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
+    {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},    {"YOSBO", "YOSBO_Back", "YOSBO_Dot"},
+    {"YOSBP", "YOSBP_Back", "YOSBP_Dot"},    {"YOSBBL", "YOSBBL_Back", "YOSBBL_Dot"},
+    {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
+};
+
+static inline chr::HitShape::Part* FindPart(collision::object::ObjRoot* root, std::string_view name) {
+    return reinterpret_cast<chr::HitShape::Part*>(root->FindShape(name));
+}
+
+// FIXME: record fields and Party members that party.h and data.h do not map yet (both headers
+// are wide; the members are queued): the record's texture variant (+0x10) and hammer sound
+// (+0x58); the functions of "party_action" (0xf60, three), the partner's own event functions
+// (0x10c8: InitializeParty, then m_CommandFunc, m_CancelFunc and m_StayFunc), the follower flag
+// (0x269e) and the height its followers aim at (0x137c).
+static inline const char* RecordTexture(const FloatState* record) {
+    return *reinterpret_cast<const char* const*>(record->pad_10);
+}
+static inline const char* RecordHammerSE(const data::PartyData* data) {
+    return *reinterpret_cast<const char* const*>(reinterpret_cast<const u8*>(data) + 0x58);
+}
+static inline chr::ScriptFunc* ActionFuncs(Party* party) {
+    return reinterpret_cast<chr::ScriptFunc*>(party->pad_f60);
+}
+static inline chr::ScriptFunc* EventFuncs(Party* party) {
+    return reinterpret_cast<chr::ScriptFunc*>(party->pad_f60 + (0x10c8 - 0xf60));
+}
+static inline bool& IsFollower(Party* party) {
+    return *reinterpret_cast<bool*>(party->pad_2694 + (0x269e - 0x2694));
+}
+static inline f32& FollowHeight(Party* party) {
+    return *reinterpret_cast<f32*>(party->pad_1370 + (0x137c - 0x1370));
+}
+
+// Points the character's action scripts at `funcs` (`num` of them) with nothing running.
+static inline void ResetActionScripts(Party* party, chr::ScriptFunc* funcs, u32 num) {
+    chr::ActionScripts& scripts = party->m_ActionScripts;
+    scripts.m_Owner = chr::ChrHandle(party);
+    scripts.m_Funcs = funcs;
+    scripts.m_Num = num;
+    scripts.m_Last = nullptr;
+    scripts.m_LastType = 0;
+    scripts.m_Stopped = as::ContextHandle();
+    scripts.m_Current = as::ContextHandle();
+    for (u32 i = 0; i < 3; i++) {
+        funcs[i].m_Context = as::ContextHandle();
+        funcs[i].m_Started = false;
+    }
+    for (u32 i = 3; i < scripts.m_Num; i++) {
+        scripts.m_Funcs[i].m_Context = as::ContextHandle();
+        scripts.m_Funcs[i].m_Started = false;
+    }
+    for (u32 i = 0; i < 16; i++) {
+        scripts.m_RunWords[i] = 0;
+    }
+}
+
 // 0x7100423e90
 void Party::init(const EntryParam& param) {
+    m_AttributeFlags |= 0xc0;
+    strcpy(m_Name, param.name);
+    m_FloatState = reinterpret_cast<FloatState*>(const_cast<data::PartyData*>(param.data));
     s32 partyId = pouch::GetPartyId(param.name);
+    bool exParty = partyId == 0;
     if (partyId == 0) {
         partyId = pouch::GetExPartyId(param.name);
         if (partyId == 0) {
             return;
         }
     }
+    m_PartyMemberType = partyId;
+    const data::ModelData* model = data::FindModelNpc(m_FloatState->dataName);
+    // Yoshi's files follow his colour.
+    if (partyId == 4) {
+        const char* const* colour = s_YoshiColorFiles[pouch::g_PouchData->configYoshiColor];
+        for (s32 i = 0; i < static_cast<s32>(model->m_FileCount); i++) {
+            data::ModelFile& file = const_cast<data::ModelFile&>(model->m_Files[i]);
+            const char* name = file.m_Name;
+            if (strncmp(name, "YOSB", 4) == 0) {
+                const char* const* to = &colour[1];
+                if (strstr(name, "_Back") == nullptr) {
+                    to = strstr(name, "_Dot") != nullptr ? &colour[2] : &colour[0];
+                }
+                file.m_Name = *to;
+            }
+        }
+    }
+
+    // The hit shape: the partner's hit object first, then the model's.
+    m_HitShapeKind = 3;
+    m_HitObject = reinterpret_cast<chr::HitObject*>(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
+    u32 group = exParty ? 0x400 : 0x40;
+    for (auto* part : m_HitShape->parts) {
+        part->setGroup(group);
+    }
+    m_HitShape->group = group;
+    for (auto* part : m_HitShape->parts) {
+        part->setCollideMask(0x461);
+    }
+    m_HitShape->collideMask = 0x461;
+    m_Weight = static_cast<f32>(model->m_Weight);
+    m_HitCorrect = model->m_HitCorrect;
+    f32 hitWidth = model->m_HitWidth;
+    f32 hitHeight = model->m_HitHeight;
+    m_HitHeight = hitHeight;
+    m_HitWidth = hitWidth;
+    m_HitDepth = model->m_HitDepth;
+    refreshHitShape();
+    m_StatusFlags = (m_StatusFlags & ~0x2000u) | (hitWidth * hitHeight == 0.0f ? 0x2000u : 0u);
+    m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
+    m_HitShapeKind = model->m_HitObjType;
+    m_HitObject = reinterpret_cast<chr::HitObject*>(
+        m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[m_HitShapeKind]
+                             : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
+    m_HitObject->setupShape(m_HitShape, this);
+    refreshHitShape();
+    m_RenderWidth = model->m_RenderWidth;
+    m_RenderHeight = model->m_RenderHeight;
+    m_RenderDepth = model->m_RenderDepth;
+    refreshHitShape();
+    m_HitShape->name = std::string_view(param.name);
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
+    FindPart(root, ".")->reaction = 0;
+    // The access box: the record's, or a square around the hit box.
+    const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&model->m_AccessType);
+    chr::AccessShape accessBox;
+    if (static_cast<u8>(model->m_AccessType) == 0) {
+        f32 size = m_HitDepth > m_HitWidth ? m_HitDepth : m_HitWidth;
+        size = size > 0.0f ? size + 1.5f : 0.0f;
+        accessBox.size[0] = size;
+        accessBox.size[1] = m_HitHeight;
+        accessBox.size[2] = size;
+        accessBox.offset[0] = m_HitOffsetPos.get_x();
+        accessBox.offset[1] = m_HitOffsetPos.get_y();
+        accessBox.offset[2] = m_HitOffsetPos.get_z();
+        access = &accessBox;
+    }
+    setupAccessShape(*access, false);
+
+    // The hammer's hit box and the partners' own boxes.
     chr::HitShape::Box box;
-    f32 halfDepth = m_HitDepth * 0.5f;
-    box.halfSize = math::Vec3(m_HitWidth * 0.5f, halfDepth, 0.5f);
+    f32 halfHeight = m_HitHeight * 0.5f;
+    box.halfSize = math::Vec3(m_HitWidth * 0.5f, halfHeight, 0.5f);
     box.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
     box.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
     box.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
-    box.offset = math::Vec3(0.0f, halfDepth, 0.0f);
+    box.offset = math::Vec3(0.0f, halfHeight, 0.0f);
     m_HitShape->addBox("thin_hammerhit", box, 0x40000, 0x1020);
-    m_HitShape->findPart("thin_hammerhit")->reaction = 0;
+    FindPart(root, "thin_hammerhit")->reaction = 0;
 
-    if (std::strcmp(param.name, "ノコタロウ") == 0) {
+    if (std::string_view(param.name) == "ノコタロウ") {
         chr::HitShape::Box kouraBox;
         f32 r = m_HitWidth * 0.5f * 0.9f;
         kouraBox.halfSize = math::Vec3(r, 1.0f, r);
@@ -1001,30 +1156,285 @@ void Party::init(const EntryParam& param) {
         kouraBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         kouraBox.offset = math::Vec3(0.0f, 0.0f, 0.0f);
         m_HitShape->addBox("koura_hit", kouraBox, 0x10000, 0x411a);
-        m_HitShape->findPart("koura_hit")->reaction = 0;
-        m_HitShape->findPart("koura_hit")->enabled = false;
+        FindPart(root, "koura_hit")->reaction = 0;
+        FindPart(root, "koura_hit")->enabled = false;
     }
-    if (std::strcmp(param.name, "クラウダ") == 0) {
+    if (std::string_view(param.name) == "クラウダ") {
         chr::HitShape::Box windBox;
-        windBox.halfSize = math::Vec3(15.0f, 15.0f, 15.0f);
+        windBox.halfSize = math::Vec3(6.0f, 2.25f, 3.0f);
         windBox.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
         windBox.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
         windBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
-        windBox.offset = math::Vec3(0.0f, 0.0f, 0.0f);
+        windBox.offset = math::Vec3(6.5f, 1.25f, 0.0f);
         m_HitShape->addBox("wind_hit", windBox, 0x10000, 0x411a);
-        m_HitShape->findPart("wind_hit")->reaction = 0;
-        m_HitShape->findPart("wind_hit")->enabled = false;
+        FindPart(root, "wind_hit")->reaction = 0;
+        FindPart(root, "wind_hit")->enabled = false;
     }
-    if (std::strcmp(param.name, "バレル") == 0) {
+    if (std::string_view(param.name) == "バレル") {
         chr::HitShape::Box blastBox;
-        blastBox.halfSize = math::Vec3(15.0f, 15.0f, 15.0f);
+        blastBox.halfSize = math::Vec3(4.0f, 4.0f, 4.0f);
         blastBox.rows[0] = math::Vec3(1.0f, 0.0f, 0.0f);
         blastBox.rows[1] = math::Vec3(0.0f, 1.0f, 0.0f);
         blastBox.rows[2] = math::Vec3(0.0f, 0.0f, 1.0f);
         blastBox.offset = math::Vec3(0.0f, 0.0f, 0.0f);
         m_HitShape->addBox("blast_hit", blastBox, 0x10000, 0x411a);
-        m_HitShape->findPart("blast_hit")->reaction = 0;
-        m_HitShape->findPart("blast_hit")->enabled = false;
+        FindPart(root, "blast_hit")->reaction = 0;
+        FindPart(root, "blast_hit")->enabled = false;
+    }
+    if (m_GroundInfo == nullptr) {
+        m_GroundInfo = new chr::GroundInfo();
+    }
+    if (m_HitObj == nullptr) {
+        m_HitObj = new chr::HitObj();
+    }
+    setupHitObj();
+    m_HitObjMode = 1;
+    setCheckMapWaterSurface(true);
+    setPos(0.0f, 0.0f, 0.0f);
+    m_Dir = 0.0f;
+    m_FirstDir = 0.0f;
+    m_SetPosPrev = m_SetPos;
+    m_SetPos = m_Position;
+    if (m_HitObj != nullptr) {
+        m_HitObj->setPos(m_Position);
+    }
+    if (m_GroundInfo != nullptr) {
+        m_GroundInfo->isResolved = false;
+    }
+
+    // The partner's sound and effect labels.
+    const data::PartyData* data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    if (data->landingSE != nullptr) {
+        strcpy(m_LandingSELabel, data->landingSE);
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->jumpSE != nullptr) {
+        strcpy(m_JumpSELabel, data->jumpSE);
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->hammerEffect != nullptr) {
+        strcpy(m_HammerEffectLabel, data->hammerEffect);
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->landingEffect != nullptr) {
+        strcpy(m_LandingEffectLabel, data->landingEffect);
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    // FIXME: the record's hammer sound (+0x58) is not mapped in data::PartyData (queued).
+    if (const char* hammerSE = RecordHammerSE(data)) {
+        strcpy(m_HammerSELabel, hammerSE);
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    m_LandingSE = false;
+    if (data->inSE != nullptr) {
+        m_InSELabel = data->inSE;
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->outSE != nullptr) {
+        m_OutSELabel = data->outSE;
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->loopSE != nullptr) {
+        m_LoopSELabel = data->loopSE;
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->inEffect != nullptr) {
+        m_InEffectLabel = data->inEffect;
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->outEffect != nullptr) {
+        m_OutEffectLabel = data->outEffect;
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->loopEffect != nullptr) {
+        m_LoopEffectLabel = data->loopEffect;
+        data = reinterpret_cast<const data::PartyData*>(m_FloatState);
+    }
+    if (data->loopStopEffect != nullptr) {
+        m_LoopStopEffectLabel = data->loopStopEffect;
+    }
+    m_MainLoopEffect = true;
+    setupHitObj();
+    m_CorrectOverlapPlayer = true;
+    m_SystemFlag = 0x10;
+    m_ReactionFlags |= 0x8000;
+    m_HitCheckFlags |= 0x205;
+    // The model: the record's texture variant goes to the files of a paper partner, else it
+    // replaces the albedo once the set is built.
+    const char* texture = RecordTexture(m_FloatState);
+    {
+        chr::SetupParam setupParam;
+        const char* textureSuffix =
+            (texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) ? texture : nullptr;
+        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), true, textureSuffix, false,
+                           &setupParam);
+    }
+    m_ModelLoads.m_ModelKind = static_cast<u32>(m_Direction.m_PeraType - 1) < 4;
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, m_ModelLoads.m_ModelKind);
+    texture = RecordTexture(m_FloatState);
+    if (texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) >= 4) {
+        m_ModelLoads.m_Model->getObj()->replaceTexture("Main_Albedo", texture);
+    }
+    if (model->m_Files->m_Kind == 1) {
+        m_Direction.setPeraType(chr::PeraType_3D);
+    } else if (model->m_Files->m_Kind == 0) {
+        if (m_FloatState->fixedPera) {
+            m_Direction.setPeraType(chr::PeraType_Normal);
+        } else {
+            if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
+                m_Direction.setPeraType(chr::PeraType_HaveBackModel);
+            } else {
+                m_Direction.setPeraType(chr::PeraType_Normal);
+            }
+            m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
+            m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
+        }
+    }
+    m_SlitModel->initialize(model, m_Name);
+    chr::color::SetBadgeColor(chr::ChrHandle(this));
+
+    // The components of each paper model: a fade, a translucent pass shared by the models, a
+    // reflection shared the same way, and the alpha the paper model adds.
+    if (static_cast<u32>(m_Direction.m_PeraType - 1) <= 3) {
+        gfx::ModelTranslucentComponent* firstTranslucent = nullptr;
+        gfx::ModelReflectionComponent* firstReflection = nullptr;
+        for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
+            m_ModelLoads.m_Model->m_CurrentObj = i;
+            base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
+                                        ? nullptr
+                                        : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
+            if (unit == nullptr) {
+                continue;
+            }
+            const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+            gfx::models::PeraChara* pera =
+                *type == typeid(gfx::models::PeraChara) ? static_cast<gfx::models::PeraChara*>(unit->obj) : nullptr;
+            for (size_t j = 0; j < static_cast<u16>(pera->m_G3dModel.GetShapeCount()); j++) {
+                pera->m_Shapes[j]->m_UsesSceneShader = false;
+            }
+            pera->getComponent<gfx::ModelFadeComponent>();
+            auto it = pera->m_Components.find(gfx::ModelTranslucentComponent::KIND);
+            if (it == pera->m_Components.end() || it->second == nullptr) {
+                gfx::ModelTranslucentComponent* translucent = new gfx::ModelTranslucentComponent();
+                pera->m_Components.emplace(gfx::ModelTranslucentComponent::KIND, translucent);
+                translucent->attach(pera, firstTranslucent);
+                firstTranslucent = translucent;
+            }
+            gfx::models::DefaultObj* obj = unit->obj;
+            gfx::ModelReflectionComponent* reflection = new gfx::ModelReflectionComponent();
+            obj->m_Components.emplace(gfx::ModelReflectionComponent::KIND, reflection);
+            gfx::ModelReflectionCtrl::InitArg arg;
+            arg.m_Counts[0] = 1;
+            arg.m_Counts[1] = 1;
+            arg.m_Scale[0] = 1.0f;
+            arg.m_Scale[1] = 1.0f;
+            arg.m_Target = nullptr;
+            // FIXME: the slit model's reflection component is the source (the two types are not tied).
+            arg.m_Source = reinterpret_cast<const gfx::ModelReflectionSource*>(m_SlitModel->m_ReflectionAlbedo);
+            reflection->attach(pera, firstReflection, arg);
+            if (firstReflection == nullptr) {
+                firstReflection = reflection;
+            }
+            reflection->m_Ctrl->m_Enable = true;
+            pera->postAddComponent();
+        }
+        m_ModelLoads.m_Model->m_CurrentObj = 0;
+        chr::SetupAfterReflection(this, "player", 6, 0x100, -1);
+    }
+
+    // The functions of the partners' shared script, then the partner's own.
+    m_Script = FindScript(as::g_Manager, "party_action");
+    chr::ScriptFunc* actionFuncs = ActionFuncs(this);
+    SetScriptFunc(&actionFuncs[0], "party_return", "void return_home(string)", "void return_home(string)",
+                  as::ScriptHandle(m_Script.get()));
+    SetScriptFunc(&actionFuncs[1], "party_hammer", "void hammer_hit(string)", "void hammer_hit(string)",
+                  as::ScriptHandle(m_Script.get()));
+    SetScriptFunc(&actionFuncs[2], "party_resetFollow", "void reset_follow(string)", "void reset_follow(string)",
+                  as::ScriptHandle(m_Script.get()));
+    ResetActionScripts(this, actionFuncs, 3);
+    if (m_FloatState->actionScript != nullptr) {
+        {
+            char path[0x80] = {};
+            sprintf(path, "contents:/script/wld/fld/party/%s.bin", m_FloatState->actionScript);
+            m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
+        }
+        chr::ScriptFunc* eventFuncs = EventFuncs(this);
+        SetScriptFunc(&eventFuncs[0], "InitializeParty", "void init_party(void)", "void init_party(void)",
+                      m_ScriptRes.getAs<res::ResScript>()->getScript());
+        SetScriptFunc(&m_CommandFunc, "CallParty", "void call_party(void)", "void call_party(void)",
+                      m_ScriptRes.getAs<res::ResScript>()->getScript());
+        SetScriptFunc(&m_CancelFunc, "CancelAction", "void cancel_action(void)", "void cancel_action(void)",
+                      m_ScriptRes.getAs<res::ResScript>()->getScript());
+        SetScriptFunc(&m_StayFunc, "StayEvent", "void stay_event(void)", "void stay_event(void)",
+                      m_ScriptRes.getAs<res::ResScript>()->getScript());
+        ResetActionScripts(this, eventFuncs, 4);
+    }
+    changeState(STATE_INIT, false);
+    if (!m_SoundActor.isValid()) {
+        m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
+    }
+
+    // Every model casts the shadows and has the view bounds of the record's hit box.
+    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
+        m_ModelLoads.m_Model->m_CurrentObj = i;
+        base::ModelUnit* unit = m_ModelLoads.m_Model->m_Objs.empty()
+                                    ? nullptr
+                                    : m_ModelLoads.m_Model->m_Objs[m_ModelLoads.m_Model->m_CurrentObj];
+        if (unit == nullptr) {
+            continue;
+        }
+        unit->obj->enablePeraShadow(true);
+        unit->obj->m_CastOmniShadow = true;
+        unit->obj->m_PlayerSilhouette = 0xff;
+        f32 width = model->m_HitWidth;
+        f32 depth = model->m_HitDepth;
+        gfx::models::DefaultObj* obj = unit->obj;
+        obj->m_HasViewBounds = true;
+        obj->m_ViewBounds.min._v = float32x4_t{width * -0.5f, 0.0f, depth * -0.5f, 0.0f};
+        obj->m_ViewBounds.max._v = float32x4_t{width * 0.5f, model->m_HitHeight, depth * 0.5f, 0.0f};
+    }
+    m_ModelLoads.m_Model->m_CurrentObj = 0;
+    updateAttached();
+    m_StateReady = true;
+    m_NextFollower = nullptr;
+    IsFollower(this) = param.follower;
+    changeAnime("静止", 0.0f, 0, false, false);
+    FollowHeight(this) = m_HitHeight * 0.5f + 1.0f;
+
+    // The partner's own "void <namespace>::init_party(void)" runs at once.
+    if (m_FloatState->actionScript != nullptr) {
+        std::string decl;
+        decl = "void " + std::string(m_FloatState->actionNamespace) + "::" + "init_party(void)";
+        as::string name = ActionContextName(m_Name, "init");
+        chr::ScriptFunc* eventFuncs = EventFuncs(this);
+        if (as::g_Manager->findFunction(eventFuncs[0].m_Script.get(), decl.c_str(), nullptr, false) != nullptr) {
+            m_Command = as::g_Manager->createNamedContext(name.c_str(), eventFuncs[0].m_Script, decl.c_str(), 0,
+                                                          0x10, 2);
+        }
+    }
+
+    chr::StyleMode* oldPera = m_Pera;
+    m_Pera = new chr::StyleMode{this, 0};
+    delete oldPera;
+    switch (partyId) {
+    case 1:
+        m_Footprints->init(3);
+        break;
+    case 2:
+        m_Footprints->init(1);
+        break;
+    case 3:
+        m_Footprints->init(4);
+        break;
+    case 4:
+        m_Footprints->init(2);
+        break;
+    case 7:
+        m_Footprints->init(5);
+        break;
+    }
+    if (strcmp(pouch::g_PouchData->courseName.c_str(), "bom") == 0) {
+        m_BomBreath = true;
     }
 }
 
@@ -2510,6 +2920,12 @@ void Party::notifyEvent(const std::function<void(chr::ModelLoads&)>& func) {
     }
 }
 
+void Party::startWarpFollow() {
+    if (m_FollowReset.get()) {
+        startAction(2, true, false);
+    }
+}
+
 // 0x710042ce3c
 as::ContextHandle Party::startAction(s32 action, bool wait, bool flag) {
     m_ActionId = action;
@@ -2558,7 +2974,7 @@ HitShape::Part* HitShape::addBox(std::string_view name, const Box& box, u32 grou
     shape->m_ShapeKind = collision::hit::SHAPE_KIND_YAOBB;
     shape->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::YAOBB>::s_Instance;
     collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
-    collision::hit::ShapeObj* part = root->AddShape(std::move(shape));
+    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
     root->m_Changed = true;
     part->m_Name.assign(partName.c_str(), partName.size());
     part->m_Owner = root;

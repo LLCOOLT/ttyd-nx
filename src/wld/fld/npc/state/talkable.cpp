@@ -79,11 +79,16 @@ void Talkable::update(Npc* npc) {
 
 // Whether the NPC can still be talked to: its access offers a talk, or the player touches it
 // (DRAW flags 0x9004 with the status bit 3) and no reaction takes it.
-static inline bool IsStillTalkable(Npc* npc) {
+// FAKE: always_inline; main inlines both uses (docs/FAKES.md).
+__attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
     const chr::Access* access = npc->m_Access;
-    if (access != nullptr && ((access->flags_c & 0xff) != 0 || (access->flags_c >> 8) != 0) &&
-        access->balloonSubType == 2) {
-        return true;
+    if (access != nullptr) {
+        // FIXME: main reads the two bytes of flags_c on their own (two fields, not mapped in
+        // include/wld/chr/chr.h); it ORs them the other way round.
+        const u8* flags = reinterpret_cast<const u8*>(&access->flags_c);
+        if ((flags[0] | flags[1]) != 0 && access->balloonSubType == 2) {
+            return true;
+        }
     }
     u32 touch = npc->m_DrawFlags & 0x9004;
     return touch != 0 && (npc->m_StatusFlags & 8) != 0 && (npc->m_ReactionFlags & touch) == 0;
@@ -112,12 +117,16 @@ void Talkable::postCollision(Npc* npc) {
     if (!npc->m_Direction.isPeraEnd()) {
         return;
     }
-    if (npc->m_TalkablePhase == 2) {
+    if (npc->m_TalkablePhase == 0) {
+        if (IsStillTalkable(npc)) {
+            return;
+        }
+    } else if (npc->m_TalkablePhase == 2) {
         if (IsStillTalkable(npc)) {
             npc->m_TalkablePhase = 0;
             return;
         }
-    } else if (npc->m_TalkablePhase != 0 || IsStillTalkable(npc)) {
+    } else {
         return;
     }
     m_Locked = false;

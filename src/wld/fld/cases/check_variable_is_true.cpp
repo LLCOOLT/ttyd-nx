@@ -93,7 +93,9 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
 // 0x7100571eb8
 void Check_VariableIsTrue::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Done = true;
-    ObjCheck::run(obj, chr);
+    // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it
+    chr::Chr* unspecified;
+    ObjCheck::run(obj, unspecified);
 }
 
 }  // namespace cases

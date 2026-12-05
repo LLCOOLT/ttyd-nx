@@ -62,6 +62,15 @@
 namespace nn {
 namespace g3d {
 
+// FAKE: a relaxed atomic load (a plain ldr) of an array pointer member. In main the SDK accessors
+// (ResMaterial, ResBone, ResShaderArchive) are empty types over their data, so the compiler does not
+// know `this` is dereferenceable there and keeps the load behind the index test; with our members it
+// hoists the load and drops a zero-length compare.
+template <class T>
+inline T LoadMember(const T& field) {
+    return __atomic_load_n(&field, __ATOMIC_RELAXED);
+}
+
 // 0x710026cb58
 // 0x710024fdc8
 ResShadingModel* ResShaderArchive::FindShadingModel(const char* name) {
@@ -72,7 +81,7 @@ ResShadingModel* ResShaderArchive::FindShadingModel(const char* name) {
     if (index == -1) {
         return nullptr;
     }
-    return &m_pShadingModelArray[index];
+    return &LoadMember(m_pShadingModelArray)[index];
 }
 
 int MaterialObj::FindShaderParamIndex(const char* name) const {
@@ -1279,18 +1288,20 @@ nn::g3d::Aabb GetShapeAabb(const nn::g3d::ShapeObj* shapes, s32 index) {
     if (shape.IsRigidBody()) {
         // The submesh boxes of the first mesh, merged.
         const nn::g3d::Aabb* boxes = shape.GetSubMeshBoundingArray();
-        box = boxes[0];
+        box.min = boxes[0].min;
+        box.max = boxes[0].max;
         for (s32 i = 1; i < shape.GetResource()->GetSubMeshCount(); i++) {
             box.Merge(box, boxes[i]);
         }
     } else {
         // The box around the bounding sphere.
         const nn::g3d::Sphere* sphere = shape.GetBounding();
-        f32 radius = sphere->radius;
-        box.min = nn::util::MakeVector3fType(sphere->center._v[0] - radius, sphere->center._v[1] - radius,
-                                             sphere->center._v[2] - radius);
-        box.max = nn::util::MakeVector3fType(sphere->center._v[0] + radius, sphere->center._v[1] + radius,
-                                             sphere->center._v[2] + radius);
+        box.min._v[0] = sphere->center._v[0] - sphere->radius;
+        box.min._v[1] = sphere->center._v[1] - sphere->radius;
+        box.min._v[2] = sphere->center._v[2] - sphere->radius;
+        box.max._v[0] = sphere->center._v[0] + sphere->radius;
+        box.max._v[1] = sphere->center._v[1] + sphere->radius;
+        box.max._v[2] = sphere->center._v[2] + sphere->radius;
     }
     return box;
 }
@@ -2334,8 +2345,7 @@ void DefaultObj::createLights(const LightSetting& setting) {
     // The file's light animations start on the model's clock.
     fs::LightResFile* animFile = const_cast<fs::LightResFile*>(&file);
     LightAnimSet* anims = new LightAnimSet(animFile);
-    delete m_LightAnim;
-    m_LightAnim = anims;
+    m_LightAnim.reset(anims);
     m_LightAnim->m_Clock = reinterpret_cast<const AnimClock*>(m_AnimSet->m_Timer);
     m_LightAnim->playDefault();
 }
@@ -2717,12 +2727,12 @@ void DefaultObj::calcView(const void* view) {
 // 0x710026b354
 void CalcViewArg::addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRowMajor4x3fType& mtx, f32 shape,
                               f32 darkness, f32 blur, f32 radius) {
-    m_Boxes.push_back(box);
-    m_BoxMtxs.push_back(mtx);
-    m_BoxShapes.push_back(shape);
-    m_BoxDarkness.push_back(darkness);
-    m_BoxBlurs.push_back(blur);
-    m_BoxRadii.push_back(radius);
+    m_Boxes.emplace_back(box);
+    m_BoxMtxs.emplace_back(mtx);
+    m_BoxShapes.emplace_back(shape);
+    m_BoxDarkness.emplace_back(darkness);
+    m_BoxBlurs.emplace_back(blur);
+    m_BoxRadii.emplace_back(radius);
 }
 
 // Hands the pools of `pools` back to their manager and deletes the set (inlined in main).
@@ -2778,10 +2788,6 @@ DefaultObj::~DefaultObj() {
     } else {
         m_BufferMemory.release();
     }
-    delete m_LightAnim;
-    m_LightAnim = nullptr;
-    delete m_Srt;
-    m_Srt = nullptr;
 }
 
 // The label the debug menu gives an "ExtraSampler" sampler, by the sampler's name.
@@ -4118,7 +4124,11 @@ const ResUserData* ResMaterial::FindUserData(const char* name) const {
         return nullptr;
     }
     int index = m_pUserDataDic->FindIndex(name);
-    return index != -1 ? &m_pUserDataArray[index] : nullptr;
+    if (index == -1) {
+        return nullptr;
+    }
+    const ResUserData* array = LoadMember(m_pUserDataArray);
+    return &array[index];
 }
 
 // 0x710026c0b0
@@ -4127,7 +4137,7 @@ const ResUserData* ResBone::FindUserData(const char* name) const {
         return nullptr;
     }
     int index = m_pUserDataDic->FindIndex(name);
-    return index != -1 ? &m_pUserDataArray[index] : nullptr;
+    return index != -1 ? &LoadMember(m_pUserDataArray)[index] : nullptr;
 }
 
 // 0x7100273240
@@ -4136,7 +4146,7 @@ const ResRenderInfo* ResMaterial::FindRenderInfo(const char* name) const {
         return nullptr;
     }
     int index = m_pRenderInfoDic->FindIndex(name);
-    return index != -1 ? &m_pRenderInfoArray[index] : nullptr;
+    return index != -1 ? &LoadMember(m_pRenderInfoArray)[index] : nullptr;
 }
 
 // 0x710027335c

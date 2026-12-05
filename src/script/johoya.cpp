@@ -106,7 +106,8 @@ static as::string GetKetiOldjohoLabel(s32 labelIndex) {
 static void SetKetiOldjohoReadFlag() {
     as::Context::current()->done();
     johoya::Data& data = johoya::g_Data;
-    data.m_Entries[data.m_Index].m_Flags |= johoya::ENTRY_READ;
+    s32 index = data.m_Index;
+    data.m_Entries[index].m_Flags |= johoya::ENTRY_READ;
 }
 
 // 0x7100a76f60

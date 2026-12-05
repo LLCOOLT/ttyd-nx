@@ -108,7 +108,7 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
 // states $_2-$_4.
 // 0x7100a87e40
 ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
-    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+    : ScreenSpaceObj(manager, InitArg(1)),
       m_Renderer(m_Manager->m_Renderer) {
     for (s32 phase = 0; phase < PHASE_COUNT; phase++) {
         m_Shaders[phase] = std::make_shared<Shader>("forward", "resolve_translucent");
@@ -163,8 +163,7 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
             info.SetStencilTestEnabled(false);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false);
-    m_Finalizer += &m_Blend;
+    util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false, &m_Finalizer);
 }
 
 // The finalizer's own destructor finalizes what the constructor handed it.

@@ -23,7 +23,7 @@ struct Segment {
 
 struct Sphere {
     math::Vec3 center;
-    f32 radius;
+    f32 radius = 0.0f;
 };
 
 // Axis-aligned box: half extents, then the centre.
@@ -35,8 +35,8 @@ struct AABB {
 // Axis-aligned (vertical) cylinder.
 struct AACylinder {
     math::Vec3 center;
-    f32 radius;
-    f32 height;
+    f32 radius = 0.0f;
+    f32 height = 0.0f;
 };
 
 // Box rotated about the vertical axis only: half extents, then the box's 4x3 matrix (its rotation,
@@ -62,9 +62,9 @@ struct OBB {
 // radii along its local x and z axes, and its height.
 struct Ellipse {
     math::Mtx43 matrix;
-    f32 radiusX;
-    f32 radiusZ;
-    f32 height;
+    f32 radiusX = 0.0f;
+    f32 radiusZ = 0.0f;
+    f32 height = 0.0f;
 };
 
 // The geometry the hit tests are built on (0x7100227c00-0x7100229d18). A box is given by its half

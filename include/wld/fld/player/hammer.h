@@ -17,7 +17,6 @@ struct ResultMeshHit {
     bool operator==(const ResultMeshHit& other) const { return node == other.node; }
 
     std::string node;  // 0x0: the mesh's node
-    u8 pad_18[0x20 - 0x18];
     math::Vec3 pos;     // 0x20: where the hit is (collision::hit::CheckCTree::entryMeshHit)
     math::Vec3 normal;  // 0x30
     u64 face;           // 0x40: cleared by entryMeshHit

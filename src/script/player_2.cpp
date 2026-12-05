@@ -610,11 +610,13 @@ void RollWork::move(Player* player) {
     updateSpeed(player);
     f32 run = turn / 10.0f;
     f32 angle = WrapAngle(180.0f - baseAngle);
-    math::Vec3 step(0.0f, 0.0f, 0.0f);
-    math::MoveDir(step, run, angle);
-    player->m_Dir = angle;
-    player->m_MoveSpeed = run;
-    player->m_Position = player->m_Position + step;
+    {
+        math::Vec3 step(0.0f, 0.0f, 0.0f);
+        math::MoveDir(step, run, angle);
+        player->m_Dir = angle;
+        player->m_MoveSpeed = run;
+        player->m_Position = player->m_Position + step;
+    }
     dir = angle;
     updateLct(player);
     player->m_Rot.set_y(0.0f);
@@ -1134,7 +1136,7 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
 
     f32 tX = intplGetValue(1, 0.0f, 1.0f, std::fabs(g_RollUnk520) - 3.1f, 11.9f);
     f32 multX = (scaleX - 1.0f) * tX + 1.0f;
-    bool moonX = IsMoonGravity();
+    bool moonX = player->isMoonGravity();
     f32 adjX = moonX ? multX * 0.5f : multX;
     f32 clampLimX = moonX ? 30.0f : 60.0f;
     f32 maxSpeedX = adjX * 60.0f;
@@ -1174,7 +1176,7 @@ void GetRollSpeedParams(Player* player, f32* speed, f32* accel) {
 
     f32 tZ = intplGetValue(1, 0.0f, 1.0f, std::fabs(g_RollUnk520) - 3.1f, 11.9f);
     f32 multZ = (scaleZ - 1.0f) * tZ + 1.0f;
-    bool moonZ = IsMoonGravity();
+    bool moonZ = player->isMoonGravity();
     f32 adjZ = moonZ ? multZ * 0.5f : multZ;
     f32 clampLimZ = moonZ ? 30.0f : 60.0f;
     f32 maxSpeedZ = adjZ * 60.0f;

@@ -44,7 +44,7 @@ void LodChangeComponent::attach(models::DefaultObj* model) {
     m_Lods.reserve(count);
     for (s32 i = 0; i < count; i++) {
         if (m_Model->m_Materials[i]->m_Shaders[SHADER_TYPE] != nullptr) {
-            m_Lods.push_back(i);
+            m_Lods.emplace_back(i);
         }
     }
 }

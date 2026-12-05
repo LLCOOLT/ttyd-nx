@@ -223,7 +223,8 @@ void Obj::reset() {
     ReleaseArg(m_Arg2);
 }
 
-Obj::~Obj() {
+// Inline hint: main inlines the complete destructor into the deleting one.
+inline Obj::~Obj() {
     ReleaseArg(m_Arg);
     ReleaseArg(m_Arg2);
 }

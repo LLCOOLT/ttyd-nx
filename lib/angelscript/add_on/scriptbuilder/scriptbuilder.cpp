@@ -481,7 +481,8 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 		// Check if end of namespace
 		if( currentNamespace != "" && modifiedScript[pos] == '}' )
 		{
-			size_t found = currentNamespace.rfind( "::" );
+			// TTYD: the game searches from position 0, so only a leading "::" is found.
+			size_t found = currentNamespace.rfind( "::", 0 );
 			if( found != string::npos )
 			{
 				currentNamespace.erase( found );

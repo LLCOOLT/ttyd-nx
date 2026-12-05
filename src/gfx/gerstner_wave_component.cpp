@@ -169,14 +169,12 @@ void GerstnerWaveComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     if (it == m_Shapes.end()) {
         return;
     }
-    {
-        nn::gfx::GpuAddress address;
-        it->m_Uniform->getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, CONSTANTS_SIZE);
-        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, CONSTANTS_SIZE);
-    }
+    nn::gfx::GpuAddress address;
+    it->m_Uniform->getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, CONSTANTS_SIZE);
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, CONSTANTS_SIZE);
     nn::gfx::DescriptorSlot depthSlot =
-        std::shared_ptr<FrameBuffer>(g_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
+        std::shared_ptr<FrameBuffer>(g_Manager->m_FrameBuffer)->getDepthSlot();
     buffer.current().SetTextureAndSampler(5, nn::gfx::ShaderStage_Pixel, depthSlot, m_Sampler.m_Slot);
 }
 

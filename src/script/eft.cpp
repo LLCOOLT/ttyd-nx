@@ -405,10 +405,12 @@ static bool IsReadyCategory(s32 category) {
 // Waits until category `category` is loaded.
 // 0x7100935f60
 static void WaitReadyCategory(s32 category) {
-    if (IsCategoryReady(category)) {
-        as::Context::current()->done();
+    bool ready = IsCategoryReady(category);
+    as::Context* context = as::Context::current();
+    if (ready) {
+        context->done();
     } else {
-        as::Context::current()->wait();
+        context->wait();
     }
 }
 

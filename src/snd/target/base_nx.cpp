@@ -53,6 +53,18 @@
 #include "snd/target/fx_vib_nx.h"
 #include "snd/target/fx_waveform_nx.h"
 
+namespace nn::atk::detail::driver {
+// The opus decoder pools of the toolkit (software for the wave sounds, hardware for the output lines).
+struct OpusDecoderManager {
+    static size_t GetRequiredMemSize(s32 count);
+    static void Initialize(void* buffer, size_t size, s32 count);
+};
+struct HardwareOpusDecoderManager {
+    static size_t GetRequiredMemSize(s32 count);
+    static void Initialize(void* buffer, size_t size, s32 count);
+};
+}  // namespace nn::atk::detail::driver
+
 namespace snd {
 namespace target {
 
@@ -671,20 +683,20 @@ void BaseNX::RunUpdateThread(void* arg) {
                     skipped += frameMicroSeconds;
                     continue;
                 }
-                manager->UpdateObjects(frameMilliSeconds);
+                manager->UpdateParams(frameMilliSeconds);
                 if (g_Proxy->IsSlotUpdateOnThread()) {
                     manager->UpdateSlots();
                 }
                 if (g_Proxy->IsObjectUpdateOnThread()) {
-                    manager->Apply();
+                    manager->UpdateObjects();
                 }
                 if (g_Proxy->IsApplyOnThread()) {
-                    manager->UpdateLocked();
-                    if (GetInstance()->IsArchiveOpen(0)) {
+                    manager->Apply();
+                    if (g_Target->IsArchiveOpen(0)) {
                         nn::atk::SoundThreadLock lock;
                         base->m_Archives[0].m_Player.Update();
                     }
-                    if (GetInstance()->IsArchiveOpen(1)) {
+                    if (g_Target->IsArchiveOpen(1)) {
                         nn::atk::SoundThreadLock lock;
                         base->m_Archives[1].m_Player.Update();
                     }
@@ -715,11 +727,11 @@ void BaseNX::RunUpdateThread(void* arg) {
 // 0x7100063858
 BaseNX::BaseNX(Manager* owner)
     : m_Manager(owner), m_Initialized(false), m_Finalized(false), m_Switches(), m_ArchiveCount(0),
-      m_FxMemoryPool(), m_DataMemoryPool(), m_PoolBuffers(), m_LoadThreadExit(false),
+      m_FxMemoryPool(), m_DataMemoryPool(), m_LoadThreadExit(false),
       m_LoadThread(nullptr), m_UpdateThreadExit(false), m_UpdateThread(nullptr),
       m_AudioOutBuffers(), m_AudioOutParameter(), m_AudioOut(), m_AudioOutFailed(false),
       m_AudioOutStopping(false), m_SinkBufferUsed(0), m_AudioOutChannelCount(6), m_CaptureSize(0),
-      m_CaptureUsed(0), m_LastTick(0), m_FrameTime(0.0f), m_FrameCount(0.0f), m_ProfileCount(0) {
+      m_CaptureUsed(0), m_LastTick(0), m_FrameTime(0.0f), m_FrameCount(0.0f) {
     // TODO: each of m_Profiles has its first 0x70 bytes and the 0xc10 at 0x90 cleared
     // (SoundProfile's member initializers, not declared yet).
     m_StartInfos.Initialize(g_ProxyMem->GetVoiceCount());
@@ -735,6 +747,11 @@ BaseNX::BaseNX(Manager* owner)
 BaseNX::~BaseNX() {
     Stop();
     Finalize();
+    m_StartInfos.Finalize();
+    m_SoundHandles.Finalize();
+    m_Sound3DListeners.Finalize();
+    m_Sound3DActors.Finalize();
+    m_SoundVoices.Finalize();
 }
 
 // The deleting destructor (0x7100066b10) and the archive record's destructor (0x7100066790)
@@ -873,7 +890,7 @@ void BaseNX::Stop() {
         nn::os::DestroyThread(m_LoadThread);
         snd::Free(m_LoadThread);
         m_LoadThread = nullptr;
-        m_LoadThreadStack.reset();
+        m_LoadThreadStack.reset(nullptr);
         // Finishes the loads the thread left.
         while (!m_Manager->m_Group->IsDone()) {
             m_Manager->m_Group->Update();
@@ -885,7 +902,7 @@ void BaseNX::Stop() {
         nn::os::DestroyThread(m_UpdateThread);
         snd::Free(m_UpdateThread);
         m_UpdateThread = nullptr;
-        m_UpdateThreadStack.reset();
+        m_UpdateThreadStack.reset(nullptr);
     }
 }
 
@@ -902,12 +919,13 @@ void BaseNX::Finalize() {
             m_AudioOutStopping = true;
         }
         // Drains the sink, then takes the audio output down.
-        s32 frameSamples = AudioSystem::GetInstance()->GetFrameSampleCount();
-        while (nn::atk::SoundSystem::ReadCircularBufferSink(m_SinkBuffer.get(), frameSamples * 12) !=
+        u32 frameSamples = AudioSystem::GetInstance()->GetFrameSampleCount();
+        while (nn::atk::SoundSystem::ReadCircularBufferSink(m_SinkBuffer.get(),
+                                                            static_cast<s32>(frameSamples * 12)) !=
                0) {
         }
         m_CaptureBuffer.reset();
-        m_SinkBuffer.reset();
+        m_SinkBuffer.reset(nullptr);
         nn::audio::StopAudioOut(&m_AudioOut);
         while (nn::audio::GetReleasedAudioOutBuffer(&m_AudioOut) != nullptr) {
         }
@@ -919,10 +937,10 @@ void BaseNX::Finalize() {
     }
 
     DetachMemoryPool(this, &m_DataMemoryPool);
-    m_DataHeapBuffer.reset();
+    m_DataHeapBuffer.reset(nullptr);
     m_DataHeap.Finalize();
     DetachMemoryPool(this, &m_FxMemoryPool);
-    m_FxHeapBuffer.reset();
+    m_FxHeapBuffer.reset(nullptr);
     m_FxHeap.Finalize();
     m_SoundHeap.Destroy();
 
@@ -943,7 +961,7 @@ void BaseNX::Finalize() {
     m_SoundSystemBuffer.reset();
     if (g_Proxy->IsAuxBusEnabled()) {
         for (s32 i = 0; i < g_Proxy->GetFxChannelCount(); i++) {
-            m_SubMixBuffers[i].reset();
+            m_SubMixBuffers[i].reset(nullptr);
         }
     }
     m_Initialized = false;
@@ -959,25 +977,25 @@ void BaseNX::Update() {
             m_Manager->m_Group->Update();
         }
         if (!g_Proxy->IsUpdateThreadEnabled()) {
-            m_Manager->UpdateObjects(GetFrameTime());
+            m_Manager->UpdateParams(GetFrameTime());
         }
         if (!g_Proxy->IsSlotUpdateOnThread()) {
             m_Manager->UpdateSlots();
         }
         if (!g_Proxy->IsUpdateThreadEnabled() || !g_Proxy->IsObjectUpdateOnThread()) {
-            m_Manager->Apply();
+            m_Manager->UpdateObjects();
         }
     }
     if (g_Proxy->IsUpdateThreadEnabled() && g_Proxy->IsApplyOnThread()) {
         return;
     }
     m_Manager->m_Mutex.Lock();
-    m_Manager->UpdateLocked();
+    m_Manager->Apply();
     for (f32 frames = GetFrameCount(); frames > 0.0f; frames -= 1.0f) {
-        if (GetInstance()->IsArchiveOpen(0)) {
+        if (g_Target->IsArchiveOpen(0)) {
             m_Archives[0].m_Player.Update();
         }
-        if (GetInstance()->IsArchiveOpen(1)) {
+        if (g_Target->IsArchiveOpen(1)) {
             m_Archives[1].m_Player.Update();
         }
     }
@@ -1104,41 +1122,56 @@ void BaseNX::SetupArchive(Archive* archive, nn::atk::SoundArchive* soundArchive)
         manager.SetBiquadFilterType(0);
     }
 
-    size_t setupSize = archive->m_Player.GetRequiredMemSize(soundArchive);
-    // TODO: the setup buffer's size also takes the stream buffer kilobytes
-    // (g_Proxy->GetStreamBufferKiloBytes() << 10); check against 0x7100180b84.
-    ReplaceBuffer(archive->m_SetupBuffer, setupSize, 0x40);
+    size_t streamCacheSize = nn::atk::SoundArchivePlayer::GetRequiredStreamCacheSize(
+        soundArchive, g_Proxy->GetStreamBufferKiloBytes() << 10);
+    ReplaceBuffer(archive->m_SetupBuffer, streamCacheSize, 0x40);
 
-    s32 streamCount = archive->m_Player.GetRequiredStreamCount(soundArchive);
+    s32 streamCount = archive->m_Player.GetRequiredStreamBufferTimes(soundArchive);
     if (streamCount < g_Proxy->GetStreamCountMin()) {
         streamCount = g_Proxy->GetStreamCountMin();
     }
     size_t streamSize = archive->m_Player.GetRequiredStreamBufferSize(soundArchive) * streamCount;
     archive->m_StreamBuffer = AllocFxBuffer(streamSize, 0);
-    size_t cacheSize = archive->m_Player.GetRequiredStreamCacheSize(soundArchive);
-    archive->m_CacheBuffer = AllocFxBuffer(cacheSize, 0);
+    size_t userParamSize = nn::atk::SoundArchivePlayer::GetRequiredUserParamSize(soundArchive);
+    archive->m_CacheBuffer = AllocFxBuffer(userParamSize, 0);
 
-    nn::atk::SoundArchivePlayer::InitializeParam param = {};
-    param.soundArchive = soundArchive;
-    param.soundDataManager = &archive->m_DataManager;
-    param.streamBuffer = archive->m_StreamBuffer;
-    param.streamBufferSize = streamSize;
-    param.sound3DManager = archive->m_SetupBuffer;
-    param.isEnableCache = false;
-    param.addonSoundArchiveCount = g_Proxy->GetListenerNameCount();
-    param.cacheBuffer = archive->m_CacheBuffer;
-    param.userParamBufferSize = cacheSize;
-    size_t workSize = archive->m_Player.GetRequiredWorkSize(param);
-    void* work = ReplaceBuffer(archive->m_PlayerBuffer, workSize, 0x1000);
-    param.setupBuffer = work;
-    param.setupBufferSize = workSize;
-    memset(work, 0, workSize);
-    archive->m_Player.Initialize(param);
+    {
+        nn::atk::SoundArchivePlayer::InitializeParam param;
+        param.soundArchive = soundArchive;
+        param.soundDataManager = &archive->m_DataManager;
+        param.streamBuffer = archive->m_StreamBuffer;
+        param.streamBufferSize = streamSize;
+        param.streamCacheBuffer = archive->m_SetupBuffer;
+        param.streamCacheBufferSize = streamCacheSize;
+        param.addonSoundArchiveCount = g_Proxy->GetListenerNameCount();
+        param.isEnableCache = false;
+        param.userParamBuffer = archive->m_CacheBuffer;
+        param.userParamBufferSize = userParamSize;
+        size_t workSize = nn::atk::SoundArchivePlayer::GetRequiredWorkSize(param);
+        void* work = ReplaceBuffer(archive->m_PlayerBuffer, workSize, 0x1000);
+        param.setupBuffer = work;
+        param.setupBufferSize = workSize;
+        memset(work, 0, workSize);
+        archive->m_Player.Initialize(param);
+    }
 
     if (m_ArchiveCount == 1) {
-        // TODO: the two toolkit pools (0x71001b8070/0x71001b7f40 for the wave sounds,
-        // 0x71001b7860/0x71001b7720 for the sequences), sized by GetWaveSoundCount and
-        // GetSequenceSoundCount, into m_PoolBuffers.
+        if (g_Proxy->GetWaveSoundCount() > 0) {
+            size_t poolSize = nn::atk::detail::driver::OpusDecoderManager::GetRequiredMemSize(
+                g_Proxy->GetWaveSoundCount());
+            m_PoolBuffers[0].reset(static_cast<u8*>(snd::Alloc(poolSize, 0x20)));
+            void* pool = m_PoolBuffers[0].get();
+            nn::atk::detail::driver::OpusDecoderManager::Initialize(pool, poolSize,
+                                                                    g_Proxy->GetWaveSoundCount());
+        }
+        if (g_Proxy->GetOutputLineCount() > 0) {
+            size_t poolSize = nn::atk::detail::driver::HardwareOpusDecoderManager::GetRequiredMemSize(
+                g_Proxy->GetOutputLineCount());
+            m_PoolBuffers[1].reset(static_cast<u8*>(snd::Alloc(poolSize, 0x20)));
+            void* pool = m_PoolBuffers[1].get();
+            nn::atk::detail::driver::HardwareOpusDecoderManager::Initialize(
+                pool, poolSize, g_Proxy->GetOutputLineCount());
+        }
         AudioSystem::GetInstance()->SetMasterVolume(1.0f, 0);
         nn::audio::AudioDeviceName names[8];
         s32 count = nn::audio::ListAudioDeviceName(names, 8);
@@ -1159,9 +1192,10 @@ void BaseNX::SetupArchive(Archive* archive, nn::atk::SoundArchive* soundArchive)
         }
     }
 
-    archive->m_Hook.m_AddonName = nullptr;
     archive->m_Hook.m_Archive = archive->m_Index;
+    archive->m_Hook.m_AddonName = nullptr;
     AttachParametersHook(&archive->m_Hook);
+
 }
 
 // 0x7100068898
@@ -1177,14 +1211,16 @@ void BaseNX::AddArchive(const void* info, const char* path, bool content) {
     if (m_Finalized) {
         return;
     }
-    s32 index = m_Archives[0].m_IsOpen ? 1 : 0;
-    Archive& archive = m_Archives[index];
     const char* name = path != nullptr ? path : "noname";
+    s32 index = m_Archives[0].m_IsOpen ? 1 : 0;
+    bool* open = m_Archives[0].m_IsOpen ? &m_Archives[1].m_IsOpen : &m_Archives[0].m_IsOpen;
+    Archive& archive = m_Archives[index];
     m_ArchiveCount++;
-    archive.m_IsOpen = true;
+    *open = true;
     strcpy(archive.m_Name, name);
     archive.m_UseMemoryArchive = false;
-    snprintf(s_PathBuffer, sizeof(s_PathBuffer), "%s%s", g_Proxy->GetSoundDirectory(), name);
+    snprintf(s_PathBuffer, sizeof(s_PathBuffer), "%s%s", g_Proxy->GetSoundDirectory(),
+             static_cast<const char*>(info));
     archive.m_FsArchive.m_IsUserFile = !content;
     archive.m_FsArchive.Open(s_PathBuffer);
     size_t headerSize = archive.m_FsArchive.GetHeaderSize();
@@ -1201,18 +1237,22 @@ void BaseNX::OpenArchive(s32* id, const char* name) {
         return;
     }
     const char* label = name != nullptr ? name : "noname";
-    Archive* archive;
-    if (!m_Archives[0].m_IsOpen) {
-        archive = &m_Archives[0];
-    } else if (!m_Archives[1].m_IsOpen) {
-        archive = &m_Archives[1];
+    Archive* archive = nullptr;
+    s32 index = -1;
+    bool* open = &m_Archives[0].m_IsOpen;
+    if (!*open) {
+        index = 0;
     } else {
-        // TODO: with both records open the original goes on with a null record.
-        archive = nullptr;
+        open = &m_Archives[1].m_IsOpen;
+        if (!*open) {
+            index = 1;
+        }
     }
-    if (archive != nullptr) {
+    // TODO: with both records open the original goes on with a null record.
+    if (index >= 0) {
+        archive = &m_Archives[index];
         m_ArchiveCount++;
-        archive->m_IsOpen = true;
+        *open = true;
         strcpy(archive->m_Name, label);
     }
     archive->m_UseMemoryArchive = true;
@@ -1248,10 +1288,10 @@ void BaseNX::RemoveArchive(const char* name) {
     }
     if (m_ArchiveCount == 1) {
         if (g_Proxy->GetWaveSoundCount() > 0) {
-            FreeBuffer(m_PoolBuffers[0]);
+            m_PoolBuffers[0].reset(nullptr);
         }
         if (g_Proxy->GetOutputLineCount() > 0) {
-            FreeBuffer(m_PoolBuffers[1]);
+            m_PoolBuffers[1].reset(nullptr);
         }
     }
     FreeBuffer(archive->m_Sound3DBuffers[0]);
@@ -1506,18 +1546,36 @@ void BaseNX::FreeDataBuffer(void* buffer) { m_DataHeap.Free(buffer); }
 // The pools' Alloc (FastAlloc<T, 0>::Alloc, 0x7100069cf4, 0x7100069e70, 0x7100069fcc,
 // 0x710006a10c, 0x710006a24c) come from include/snd/fnd/fast_alloc.h.
 
+namespace {
+// Destroys `obj` and gives its slot back, with the slot index worked out before the used count is
+// read (main's order here; the pool's own Free reads the count first).
+template <typename Pool, typename T>
+inline void FreeSlot(Pool& pool, T* obj) {
+    obj->~T();
+    auto& list = pool.m_List;
+    nn::os::LockMutex(&list.m_Mutex);
+    u16 index = static_cast<u16>((reinterpret_cast<uintptr_t>(obj) - reinterpret_cast<uintptr_t>(list.m_Buffer)) /
+                                 (sizeof(T) + 0));
+    u16 used = list.m_Used;
+    used--;
+    list.m_Used = used;
+    list.m_Indices[used] = index;
+    nn::os::UnlockMutex(&list.m_Mutex);
+}
+}  // namespace
+
 // 0x7100069ce8
 StartInfo* BaseNX::CreateStartInfo() { return m_StartInfos.Alloc(); }
 
 // 0x7100069dd8
-void BaseNX::DestroyStartInfo(StartInfo* info) { m_StartInfos.Free(static_cast<StartInfoNX*>(info)); }
+void BaseNX::DestroyStartInfo(StartInfo* info) { FreeSlot(m_StartInfos, static_cast<StartInfoNX*>(info)); }
 
 // 0x7100069e64
 SoundHandle* BaseNX::CreateSoundHandle() { return m_SoundHandles.Alloc(); }
 
 // 0x7100069f38
 void BaseNX::DestroySoundHandle(SoundHandle* handle) {
-    m_SoundHandles.Free(static_cast<SoundHandleNX*>(handle));
+    FreeSlot(m_SoundHandles, static_cast<SoundHandleNX*>(handle));
 }
 
 // 0x7100069fc0
@@ -1527,7 +1585,7 @@ Sound3DListener* BaseNX::CreateSound3DListener(s32 arg1, s32 arg2) {
 
 // 0x710006a080
 void BaseNX::DestroySound3DListener(Sound3DListener* listener) {
-    m_Sound3DListeners.Free(static_cast<Sound3DListenerNX*>(listener));
+    FreeSlot(m_Sound3DListeners, static_cast<Sound3DListenerNX*>(listener));
 }
 
 // 0x710006a100
@@ -1535,14 +1593,14 @@ Sound3DActor* BaseNX::CreateSound3DActor(s32 arg1, s32 arg2) { return m_Sound3DA
 
 // 0x710006a1c0
 void BaseNX::DestroySound3DActor(Sound3DActor* actor) {
-    m_Sound3DActors.Free(static_cast<Sound3DActorNX*>(actor));
+    FreeSlot(m_Sound3DActors, static_cast<Sound3DActorNX*>(actor));
 }
 
 // 0x710006a240
 SoundVoice* BaseNX::CreateSoundVoice() { return m_SoundVoices.Alloc(); }
 
 // 0x710006a374
-void BaseNX::DestroySoundVoice(SoundVoice* voice) { m_SoundVoices.Free(static_cast<SoundVoiceNX*>(voice)); }
+void BaseNX::DestroySoundVoice(SoundVoice* voice) { FreeSlot(m_SoundVoices, static_cast<SoundVoiceNX*>(voice)); }
 
 // 0x710006a3fc
 void BaseNX::SetSound3DEngine(Sound3DEngine* engine, s32 archive, s32 index) {
@@ -1812,7 +1870,11 @@ void BaseNX::UpdateVoice(Voice* voice) {
     handle.SetPitch(pitch);
     if (sound->m_Lpf != lpf) {
         sound->m_Lpf = lpf;
-        handle.SetLpfFreq(lpf <= 0.0f ? 0.0f : -lpf);
+        if (lpf <= 0.0f) {
+            handle.SetLpfFreq(0.0f);
+        } else {
+            handle.SetLpfFreq(-lpf);
+        }
     }
     if (sound->m_Biquad != biquad || sound->m_BiquadType != biquadType) {
         sound->m_Biquad = biquad;
@@ -1820,7 +1882,11 @@ void BaseNX::UpdateVoice(Voice* voice) {
         if (biquad <= 0.0f) {
             handle.SetBiquadFilter(-1, 0.0f);
         } else {
-            handle.SetBiquadFilter(biquadType < 6 ? s_BiquadFilterTypes[biquadType] : 0, biquad);
+            if (biquadType < 6) {
+                handle.SetBiquadFilter(s_BiquadFilterTypes[biquadType], biquad);
+            } else {
+                handle.SetBiquadFilter(0, biquad);
+            }
         }
     }
 
@@ -1853,7 +1919,11 @@ void BaseNX::UpdateVoice(Voice* voice) {
     // 0x988 (it has four at 0x98a and a bool m_Switch4).
     if ((voice->m_Switches[0].m_Fixed || voice->IsSwitch0()) && busCount > 3) {
         bool on = m_Switches[0] || voice->IsSwitch0();
-        handle.SetMainSend(on ? -1.0f : sends[0]);
+        if (on) {
+            handle.SetMainSend(-1.0f);
+        } else {
+            handle.SetMainSend(sends[0]);
+        }
         handle.SetFxSend(1, sends[2]);
         handle.SetFxSend(2, sends[3]);
         if (busCount > 4) {
@@ -1865,45 +1935,85 @@ void BaseNX::UpdateVoice(Voice* voice) {
         handle.SetFxSend(0, 1.0f);
     } else if ((voice->m_Switches[1].m_Fixed || voice->IsSwitch1()) && busCount > 3) {
         bool on = m_Switches[1] || voice->IsSwitch1();
-        handle.SetMainSend(on ? -1.0f : sends[0]);
+        if (on) {
+            handle.SetMainSend(-1.0f);
+        } else {
+            handle.SetMainSend(sends[0]);
+        }
         handle.SetFxSend(0, sends[1]);
         handle.SetFxSend(2, sends[3]);
         if (busCount > 4) {
-            handle.SetSend(4, on ? 0.0f : sends[4]);
+            if (on) {
+                handle.SetSend(4, 0.0f);
+            } else {
+                handle.SetSend(4, sends[4]);
+            }
             if (busCount > 5) {
-                handle.SetSend(5, on ? 0.0f : sends[5]);
+                if (on) {
+                    handle.SetSend(5, 0.0f);
+                } else {
+                    handle.SetSend(5, sends[5]);
+                }
             }
         }
         handle.SetFxSend(1, 1.0f);
     } else if ((voice->m_Switches[2].m_Fixed || voice->IsSwitch2()) && busCount > 3) {
         bool on = voice->IsSwitch2();
-        handle.SetMainSend(on ? -1.0f : sends[0]);
+        if (on) {
+            handle.SetMainSend(-1.0f);
+        } else {
+            handle.SetMainSend(sends[0]);
+        }
         handle.SetFxSend(0, sends[1]);
         handle.SetFxSend(1, sends[2]);
         if (busCount > 4) {
-            handle.SetSend(4, on ? 0.0f : sends[4]);
+            if (on) {
+                handle.SetSend(4, 0.0f);
+            } else {
+                handle.SetSend(4, sends[4]);
+            }
             if (busCount > 5) {
-                handle.SetSend(5, on ? 0.0f : sends[5]);
+                if (on) {
+                    handle.SetSend(5, 0.0f);
+                } else {
+                    handle.SetSend(5, sends[5]);
+                }
             }
         }
         handle.SetFxSend(2, 1.0f);
     } else if ((voice->m_Switches[3].m_Fixed || voice->IsSwitch3()) && busCount > 4) {
         bool on = m_Switches[3] || voice->IsSwitch3();
-        handle.SetMainSend(on ? -1.0f : sends[0]);
+        if (on) {
+            handle.SetMainSend(-1.0f);
+        } else {
+            handle.SetMainSend(sends[0]);
+        }
         handle.SetFxSend(0, sends[1]);
         handle.SetFxSend(1, sends[2]);
         handle.SetFxSend(2, sends[3]);
         if (busCount > 5) {
-            handle.SetSend(5, on ? 0.0f : sends[5]);
+            if (on) {
+                handle.SetSend(5, 0.0f);
+            } else {
+                handle.SetSend(5, sends[5]);
+            }
         }
         handle.SetSend(4, 1.0f);
     } else if ((voice->m_Switches[4].m_Fixed || voice->IsSwitch4()) && busCount > 5) {
         bool on = m_Switches[4] || voice->IsSwitch4();
-        handle.SetMainSend(on ? -1.0f : sends[0]);
+        if (on) {
+            handle.SetMainSend(-1.0f);
+        } else {
+            handle.SetMainSend(sends[0]);
+        }
         handle.SetFxSend(0, sends[1]);
         handle.SetFxSend(1, sends[2]);
         handle.SetFxSend(2, sends[3]);
-        handle.SetSend(4, on ? 0.0f : sends[4]);
+        if (on) {
+            handle.SetSend(4, 0.0f);
+        } else {
+            handle.SetSend(4, sends[4]);
+        }
         handle.SetSend(5, 1.0f);
     } else {
         // Every bus the sub mix has: the aux buses through the fx sends, the rest directly.
@@ -2291,23 +2401,23 @@ void BaseNX::SetMasterVolume(f32 volume) { AudioSystem::GetInstance()->SetMaster
 
 // 0x710006dab8
 size_t BaseNX::GetSoundHeapFreeSize() {
-    if (m_SoundHeap.m_FrameHeap.m_Handle == nullptr) {
-        return 0;
+    size_t size = 0;
+    if (m_SoundHeap.m_FrameHeap.m_Handle != nullptr) {
+        nn::os::LockMutex(&m_SoundHeap.m_Mutex);
+        size = m_SoundHeap.m_FrameHeap.GetFreeSize();
+        nn::os::UnlockMutex(&m_SoundHeap.m_Mutex);
     }
-    nn::os::LockMutex(&m_SoundHeap.m_Mutex);
-    size_t size = m_SoundHeap.m_FrameHeap.GetFreeSize();
-    nn::os::UnlockMutex(&m_SoundHeap.m_Mutex);
     return size;
 }
 
 // 0x710006db18
 size_t BaseNX::GetSoundHeapSize() {
-    if (m_SoundHeap.m_FrameHeap.m_Handle == nullptr) {
-        return 0;
+    size_t size = 0;
+    if (m_SoundHeap.m_FrameHeap.m_Handle != nullptr) {
+        nn::os::LockMutex(&m_SoundHeap.m_Mutex);
+        size = m_SoundHeap.m_FrameHeap.GetSize();
+        nn::os::UnlockMutex(&m_SoundHeap.m_Mutex);
     }
-    nn::os::LockMutex(&m_SoundHeap.m_Mutex);
-    size_t size = m_SoundHeap.m_FrameHeap.GetSize();
-    nn::os::UnlockMutex(&m_SoundHeap.m_Mutex);
     return size;
 }
 
@@ -2487,10 +2597,10 @@ bool SoundArchiveParametersHook::GetLoopFlag(const char* label) { return false; 
 u32 SoundArchiveParametersHook::GetStartOffset(const char* label, u32 offset) { return offset; }
 // 0x710005ff0c
 void StartInfoNX::SetUserCallback(void* handle) {
+    BaseNX* base = BaseNX::GetInstance();
     Voice* voice = static_cast<Voice*>(handle);
     SoundHandle* sound = voice->m_Sound;
-    if (BaseNX::GetInstance()->IsLoadedInGroup(sound->m_SoundId, sound->m_Archive,
-                                               sound->m_GroupName)) {
+    if (base->IsLoadedInGroup(sound->m_SoundId, sound->m_Archive, sound->m_GroupName)) {
         m_UserCallback = GetUserParamCallback;
         m_UserCallbackArg = voice;
     }
@@ -2511,10 +2621,10 @@ bool StartInfoNX::GetUserParamCallback(s32* param, void* handle) {
 
 // 0x710005ffa8
 void StartInfoNX::SetSoundInfo(void* handle) {
+    BaseNX* base = BaseNX::GetInstance();
     Voice* voice = static_cast<Voice*>(handle);
     SoundHandle* sound = voice->m_Sound;
-    if (BaseNX::GetInstance()->IsLoadedInGroup(sound->m_SoundId, sound->m_Archive,
-                                               sound->m_GroupName)) {
+    if (base->IsLoadedInGroup(sound->m_SoundId, sound->m_Archive, sound->m_GroupName)) {
         FileStreamManager::File* cache = voice->m_StreamCache->m_File;
         m_StreamData = const_cast<void*>(cache->m_Handle.Get<TargetFile>()->GetData());
         m_StreamSize = static_cast<u32>(cache->m_Handle.Get<TargetFile>()->GetSize());
@@ -2727,8 +2837,8 @@ f32 SoundHandleNX::GetPlayPosition(s32 offset) {
 
 // 0x71000608f0
 bool SoundHandleNX::IsLoop() {
-    nn::atk::SoundThreadLock lock;
     nn::atk::SoundInfo info;
+    nn::atk::SoundThreadLock lock;
     {
         nn::atk::detail::StreamSoundRef stream(&m_Handle);
         if (stream.m_Sound != nullptr) {

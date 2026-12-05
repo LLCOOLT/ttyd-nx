@@ -13,12 +13,10 @@
 #include "nn/os/os_Tick.h"
 #include "math/random.h"
 #include "ui/manager.h"
+#include "wld/system.h"
 #include <random>
 
 using pouch::g_PouchData;
-
-// The count-down's ticking sound (0x7100ecbc58).
-extern snd::Handle g_CountDownSe;
 
 
 // A random number from 0 to `max`.
@@ -89,7 +87,7 @@ static void EndCountDown() {
 // 0x710066ff00
 static void StopCountDown() {
     g_PouchData->countDown.flags |= pouch::COUNTDOWN_STOPPED;
-    snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
+    wld::StopCountDownSe();
     as::Context::current()->done();
 }
 

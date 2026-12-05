@@ -451,7 +451,7 @@ inline void setDepthWriteEnable(NVNdepthStencilState* state, NVNboolean enable) 
 // 0x710094216c
 void ExtObj::draw(CommandBuffer& buffer) {
     if (!m_IsLot) {
-        drawInstances(buffer, static_cast<ModelShaderType>(0));
+        drawInstances(buffer, 0);
         return;
     }
 
@@ -469,7 +469,7 @@ void ExtObj::draw(CommandBuffer& buffer) {
     setDepthWriteEnable(&dsState, 1);
     nvnCommandBufferBindDepthStencilState(buffer.current().GetNvnCommandBuffer(), &dsState);
 
-    drawInstances(buffer, static_cast<ModelShaderType>(1));
+    drawInstances(buffer, 1);
 
     nvnChannelMaskStateSetDefaults(&colorState);
     nvnCommandBufferBindChannelMaskState(buffer.current().GetNvnCommandBuffer(), &colorState);
@@ -486,7 +486,7 @@ void ExtObj::draw(CommandBuffer& buffer) {
     nvnCommandBufferSetStencilRef(buffer.current().GetNvnCommandBuffer(), NVN_FACE_FRONT_AND_BACK, 0x40);
     nvnCommandBufferBindDepthStencilState(buffer.current().GetNvnCommandBuffer(), &dsState);
 
-    drawInstances(buffer, static_cast<ModelShaderType>(0));
+    drawInstances(buffer, 0);
 
     nvnDepthStencilStateSetDefaults(&dsState);
     setDepthFunc(&dsState, NVN_DEPTH_FUNC_LESS);
@@ -496,7 +496,7 @@ void ExtObj::draw(CommandBuffer& buffer) {
 }
 
 // 0x710094265c
-void ExtObj::drawInstances(CommandBuffer& buffer, ModelShaderType shaderType) {
+void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
     buffer.current().SetRasterizerState(&m_CullNoneRasterizer);
     s32 prevMatIndex = -1;
     bool prevCullNone = true;

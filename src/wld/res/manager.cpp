@@ -683,7 +683,8 @@ void Manager::loadScripts() {
             char path[0x80];
             sprintf(path, "contents:/script/wld/fld/map/%s.bin", m_MapData->m_ScriptName);
             if (!fs::g_Manager->exists(path)) {
-                strncpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin", sizeof(path));
+                std::memset(path, 0, sizeof(path));
+                strcpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin");
             }
             res::g_ResManager->load<res::ResScript>(path);
         }
@@ -1074,9 +1075,7 @@ void Manager::loadModels() {
                 if (kind == nullptr) {
                     continue;
                 }
-                // FIXME: main passes a second argument (0 here, 1 for the animated objects) that
-                // FindModelMobj's one-argument definition does not read.
-                LoadMobjModelFiles(data::FindModelMobj(kind->model));
+                LoadMobjModelFiles(data::FindModelMobj(kind->model, false));
             }
         }
     }
@@ -1096,7 +1095,7 @@ void Manager::loadModels() {
                 if (kind == nullptr) {
                     continue;
                 }
-                LoadItemModelFiles(data::FindModelMobj(kind->model));
+                LoadItemModelFiles(data::FindModelMobj(kind->model, true));
                 const data::ItemLotRef* lots = kind->lots[0].lot != nullptr     ? kind->lots
                                                : record.lots[0].lot != nullptr ? record.lots
                                                                                 : nullptr;

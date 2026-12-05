@@ -614,7 +614,7 @@ void CommandWork::seqAct() {
         if (m_ActKind == seq::ACTCLASS_MULTI_ITEM_SELECT && isCommandEventEnd()) {
             // The next item of a Double or Triple Dip.
             g_BattleWork->m_Audience->m_BaseFlags &= ~AUDIENCE_BASE_FLAG_MULTI_ITEM;
-            BTLUNIT* unit = g_BattleWork->m_Units[g_BattleWork->m_AttackUnitId];
+            BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
             unit->m_DamageParts = nullptr;
             u32 state = unit->m_MultiItemState - 6;
             if (state < 5) {
@@ -1312,7 +1312,7 @@ s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) {
     work.m_AttackFlags = weapon->m_AttackFlags;
     work.m_Dir = static_cast<s8>(-g_BattleWork->m_Alliances[belong].m_FaceDirection);
     // A confused unit aims at the other side.
-    if (g_BattleWork->m_Units[work.m_AttackUnitId]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+    if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
         u32 side = work.m_TargetFlags & WEAPON_TARGET_FLAG_SIDE_MASK;
         if (side == WEAPON_TARGET_FLAG_SIDE_OWN) {
             work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_FLAG_SIDE_MASK) | WEAPON_TARGET_FLAG_SIDE_OTHER;
@@ -1811,7 +1811,11 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         data::WEAPON* weapon = command->m_Weapons[cursor->m_Index].m_Weapon;
         if (weapon->m_SubScriptFunc != nullptr || kind == seq::ACTCLASS_PARTY_TECH) {
             // An item borrowing a sub script keeps the weapon's name until seqAct loads it.
-            SetAttackFunc(unit, kind == seq::ACTCLASS_PARTY_TECH ? weapon->m_AttackEvent : weapon->m_Name);
+            if (kind == seq::ACTCLASS_PARTY_TECH) {
+                SetAttackFunc(unit, weapon->m_AttackEvent);
+            } else {
+                SetAttackFunc(unit, weapon->m_Name);
+            }
             unit->m_AttackEventMode = 0;
             if (unit->m_AttackEvent.m_Func.m_Value.str == nullptr) {
                 SetAttackFunc(unit, "btldefaultevt_Wait");
@@ -1836,21 +1840,35 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             if (weapon != data::GetWeapon("ITEM_WEAPON_NANIGA_OKORUKANA")) {
                 bool attack = CheckWeaponTypeAttack(weapon);
                 if (mario) {
-                    AddActRecord(attack ? g_BattleWork->m_MarioAtItemUseCount : g_BattleWork->m_MarioSpItemUseCount);
+                    if (attack) {
+                        AddActRecord(g_BattleWork->m_MarioAtItemUseCount);
+                    } else {
+                        AddActRecord(g_BattleWork->m_MarioSpItemUseCount);
+                    }
                 } else {
-                    AddActRecord(attack ? g_BattleWork->m_PartyAtItemUseCount : g_BattleWork->m_PartySpItemUseCount);
+                    if (attack) {
+                        AddActRecord(g_BattleWork->m_PartyAtItemUseCount);
+                    } else {
+                        AddActRecord(g_BattleWork->m_PartySpItemUseCount);
+                    }
                 }
             }
             break;
         case seq::ACTCLASS_SUPER_ACTION:
             SetACMasterAction(ACMASTER_SELECT_SUPER_ACTION);
-            AddActRecord(CheckWeaponTypeAttack(weapon) ? g_BattleWork->m_MarioSpecialAttacks
-                                                       : g_BattleWork->m_MarioSpecialSupports);
+            if (CheckWeaponTypeAttack(weapon)) {
+                AddActRecord(g_BattleWork->m_MarioSpecialAttacks);
+            } else {
+                AddActRecord(g_BattleWork->m_MarioSpecialSupports);
+            }
             break;
         case seq::ACTCLASS_PARTY_TECH:
             SetACMasterAction(ACMASTER_SELECT_PARTY_TECH);
-            AddActRecord(CheckWeaponTypeAttack(weapon) ? g_BattleWork->m_PartyAttackMoves
-                                                       : g_BattleWork->m_PartySupportMoves);
+            if (CheckWeaponTypeAttack(weapon)) {
+                AddActRecord(g_BattleWork->m_PartyAttackMoves);
+            } else {
+                AddActRecord(g_BattleWork->m_PartySupportMoves);
+            }
             break;
         }
         return;
@@ -1865,7 +1883,11 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             if (wp->m_PoseStayFlags & 1) {
                 unit->m_MultiItemState = UNIT_MOVE_STATE_QUICK_CHANGE;
             }
-            AddActRecord(mario ? wp->m_MarioPartyChanges : wp->m_PartyPartyChanges);
+            if (mario) {
+                AddActRecord(wp->m_MarioPartyChanges);
+            } else {
+                AddActRecord(wp->m_PartyPartyChanges);
+            }
             return;
         case seq::ACT_OPERATION_CHARGE:
             unit->m_AttackEventMode = 0;
@@ -1890,18 +1912,30 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         case seq::ACT_OPERATION_ESCAPE:
             SetAttackFunc(unit, "btldefaultevt_Escape");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
-            AddActRecord(mario ? g_BattleWork->m_MarioEscapes : g_BattleWork->m_PartyEscapes);
+            if (mario) {
+                AddActRecord(g_BattleWork->m_MarioEscapes);
+            } else {
+                AddActRecord(g_BattleWork->m_PartyEscapes);
+            }
             return;
         case seq::ACT_OPERATION_APPEAL:
         case seq::ACT_OPERATION_NO_ACT:
             SetAttackFunc(unit, command->m_OperationKind == seq::ACT_OPERATION_APPEAL ? "btldefaultevt_Appeal"
                                                                                      : "btldefaultevt_Wait");
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
-            AddActRecord(mario ? g_BattleWork->m_MarioAppeals : g_BattleWork->m_PartyAppeals);
+            if (mario) {
+                AddActRecord(g_BattleWork->m_MarioAppeals);
+            } else {
+                AddActRecord(g_BattleWork->m_PartyAppeals);
+            }
             return;
         case seq::ACT_OPERATION_DEFEND:
             unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
-            SetAttackFunc(unit, mario ? "btldefaultevt_Defend" : "btldefaultevt_DefendParty");
+            if (mario) {
+                SetAttackFunc(unit, "btldefaultevt_Defend");
+            } else {
+                SetAttackFunc(unit, "btldefaultevt_DefendParty");
+            }
             return;
         case seq::ACT_OPERATION_WAKEUP:
             unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, UNIT_DATA_WAKEUP_EVENT);
@@ -1923,7 +1957,11 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         if ((wp->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) || (wp->m_PoseStayFlags & 1)) {
             unit->m_MultiItemState = UNIT_MOVE_STATE_QUICK_CHANGE;
         }
-        AddActRecord(mario ? wp->m_MarioPartyChanges : wp->m_PartyPartyChanges);
+        if (mario) {
+            AddActRecord(wp->m_MarioPartyChanges);
+        } else {
+            AddActRecord(wp->m_PartyPartyChanges);
+        }
         return;
     case ACTKIND_AUDIENCE_ATTACK: {
         NextAudienceActMoveState(unit);
@@ -1936,7 +1974,11 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         }
         unit->m_AttackEvent.m_Func = event;
         unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
-        AddActRecord(mario ? wp->m_MarioAudienceAttacks : wp->m_PartyAudienceAttacks);
+        if (mario) {
+            AddActRecord(wp->m_MarioAudienceAttacks);
+        } else {
+            AddActRecord(wp->m_PartyAudienceAttacks);
+        }
         if (wp->m_LectureFlags & 1) {
             // TODO: calls 0x710097a730 (not named) with the word at BattleWork 0x2550.
         }
@@ -1944,8 +1986,11 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
     }
     case ACTKIND_PRESENT_ITEM:
         NextAudienceActMoveState(unit);
-        SetAttackFunc(unit, g_BattleWork->m_Audience->m_PresentResult == 1 ? "btlataudevtPresentItem_Damage"
-                                                                         : "btlataudevtPresentItem_Get");
+        if (g_BattleWork->m_Audience->m_PresentResult == 1) {
+            SetAttackFunc(unit, "btlataudevtPresentItem_Damage");
+        } else {
+            SetAttackFunc(unit, "btlataudevtPresentItem_Get");
+        }
         unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
         return;
     case ACTKIND_PRESENT_LOOK:

@@ -23,14 +23,14 @@ ScreenSpaceObj::ScreenSpaceObj(Manager& manager, const InitArg& arg) : RenderObj
     util::InitializeDepthStencilState(&m_DepthStencil, [&arg](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(false);
         info.SetDepthWriteEnabled(false);
-        if (arg.m_StencilTest) {
+        if (arg.m_Stencil.m_StencilTest) {
             info.SetStencilTestEnabled(true);
-            info.SetStencilReadMask(arg.m_StencilReadMask);
-            info.SetStencilWriteMask(arg.m_StencilWriteMask);
+            info.SetStencilReadMask(arg.m_Stencil.m_StencilReadMask);
+            info.SetStencilWriteMask(arg.m_Stencil.m_StencilWriteMask);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
-            front.SetStencilRef(arg.m_StencilRef);
-            front.SetComparisonFunction(arg.m_StencilFunction);
-            if (arg.m_ClearsStencil) {
+            front.SetStencilRef(arg.m_Stencil.m_StencilRef);
+            front.SetComparisonFunction(arg.m_Stencil.m_StencilFunction);
+            if (arg.m_Stencil.m_ClearsStencil) {
                 front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             }
         }

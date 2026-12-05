@@ -29,9 +29,16 @@
 #include "wld/fld/sentai/puni/manager.h"
 #include "wld/system.h"
 
+namespace math {
+// A second copy of Randf(min, max), defined with the random engine (src/math/random_engine.cpp).
+f32 RandRange(f32 min, f32 max);
+}  // namespace math
+
 namespace mri {
 
 PuniSystem* g_PuniSystem = nullptr;
+// The punis (0x71025e1f68), allocated by InitPuniMemory.
+Puni* g_Punis;
 
 // Switches of the current map's puni layout (0x71025e1f70, 0x71025e1f74, 0x71025e1fa8,
 // 0x71025e1fa0, 0x71025e1fa4); not traced to their setters. Hidden: main reaches them directly.
@@ -459,7 +466,7 @@ void puniMoveMain(Puni* puni) {
                 return;
             }
             if (dirWait == 0.0f) {
-                dirWait = math::Randf(0.0f, 30.0f) * 10.0f;
+                dirWait = math::RandRange(0.0f, 30.0f) * 10.0f;
                 return;
             }
             dirWait += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;

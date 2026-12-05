@@ -41,6 +41,9 @@ s32 FindIntUserData(const nn::g3d::ResLightAnim* anim, const char* name, s32 fal
 
 }  // namespace
 
+LightResFile::LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
+    : GfxFile(manager, name, memory), m_ExternalFile(nullptr), m_ExternalData(nullptr) {}
+
 // 0x71003947b8
 LightResFile::~LightResFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {

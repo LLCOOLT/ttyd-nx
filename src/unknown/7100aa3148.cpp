@@ -82,7 +82,8 @@ static std::vector<HintEntry> s_HintEntries;
 // The script the hints' functions are in, and the "party_hint_command" thread
 // (0x7102616c58, 0x7102616c78).
 static res::ResHandle s_HintScript;
-as::ContextHandle g_HintContext;
+// Hidden: main reaches it directly from the CommandHint state, which is likely the same file.
+__attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
 // The record `index` of the hint table.
 static inline const HintData* GetHintData(s32 index) {

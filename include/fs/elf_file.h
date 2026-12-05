@@ -84,7 +84,7 @@ public:
     // walking the table (the field's data lookups, wld::fld::item::GetData and the like).
     template <class T>
     const T* findRecord(const char* symbol, const char* id) {
-        auto it = m_Lookup.find(std::string_view(id, strlen(id)));
+        auto it = m_Lookup.find(std::string_view(id));
         if (it != m_Lookup.end() && it->second != nullptr) {
             return static_cast<const T*>(it->second);
         }

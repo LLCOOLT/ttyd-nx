@@ -72,6 +72,13 @@ template class FastAlloc<Actor, 0>;
 template class FastAlloc<Listener, 0>;
 template class FastAlloc<Slot, 0>;
 
+// The compiler's instances of the signals' and the play lists' creation (0x710003a3cc, 0x710003b624). The
+// voices' (0x7100033d58-0x710003717c) wait for their constructors.
+template EffectSignal* FastAlloc<EffectSignal, 0>::Create<Manager*, Handle, const char*, bool>(Manager*, Handle,
+                                                                                               const char*, bool);
+template Manager::PlayList* FastAlloc<Manager::PlayList, 0>::Create<const char*, bool, bool, bool>(const char*, bool,
+                                                                                                    bool, bool);
+
 }  // namespace fnd
 
 Manager* Manager::s_Instance;
@@ -107,11 +114,23 @@ Manager::Manager()
         }
     }
     ClearHandles();
-    // TODO: the pools are allocated with the counts from the proxy (g_Proxy slot 5 and on): each
-    // takes its buffer and index table from snd::Alloc, fills the indices and sets its flag. The
-    // play-list pool holds 0x7e entries; the proxy's replace flag table (0x7100f09490) is sized
-    // from slot 4 at 0x84 bytes an entry.
-    target::g_Target = target::CreateTarget(this);
+    // The pools take their sizes from the memory proxy (as 16-bit counts); the voice buffers serve
+    // the three kinds of voice.
+    m_SlotPool.Setup(static_cast<u16>(g_ProxyMem->GetSlotCount()));
+    m_ListenerPool.Setup(static_cast<u16>(g_ProxyMem->GetListenerCount()));
+    m_ActorPool.Setup(static_cast<u16>(g_ProxyMem->GetActorCount()));
+    m_VoicePool.Setup(static_cast<u16>(g_ProxyMem->GetVoiceCount()));
+    m_SeqVoicePool.Setup(static_cast<u16>(g_ProxyMem->GetSeqVoiceCount()));
+    m_VibVoicePool.Setup(static_cast<u16>(g_ProxyMem->GetVibVoiceCount()));
+    m_SoundSignalPool.Setup(static_cast<u16>(g_ProxyMem->GetSoundSignalCount()));
+    m_EffectSignalPool.Setup(static_cast<u16>(g_ProxyMem->GetEffectSignalCount()));
+    m_VoiceBuffers.Setup(static_cast<u16>(g_ProxyMem->GetVoiceCount() + g_ProxyMem->GetSeqVoiceCount() +
+                                               g_ProxyMem->GetVibVoiceCount()));
+    m_SeqVoiceBufferAlloc.Setup(static_cast<u16>(g_ProxyMem->GetSeqVoiceCount()));
+    m_VibrationBuffers.Setup(static_cast<u16>(g_ProxyMem->GetVibVoiceCount()));
+    m_PlayListPool.Setup(0x80);
+    g_FlagNames.Initialize(g_ProxyMem->GetPlayListCount());
+    target::g_Target = target::BaseNX::Create(this);
     m_DummySurround.name = "Dummy";
     m_DummySurround.interiorSize = 1.0f;
     m_DummySurround.maxVolumeDistance = 1.0f;
@@ -136,6 +155,7 @@ Manager::~Manager() {
     m_SeqVoiceBufferAlloc.Finalize();
     m_VibrationBuffers.Finalize();
     m_PlayListPool.Finalize();
+    g_FlagNames.Finalize();
 }
 
 // 0x7100030a40
@@ -190,7 +210,7 @@ bool Manager::IsDisabled() {
 }
 
 // 0x7100030d30
-void Manager::Finalize() {
+void Manager::Update() {
     target::g_Target->UpdateFrameTime();
     m_FileManager->Finalize();
     // FIXME: the calls below are named after the functions data/functions.csv puts at the
@@ -843,9 +863,8 @@ f32 Manager::GetMasterVolume() const {
 }
 
 // 0x7100033458
-void Manager::ResetTarget() {
-    // TODO: tail-calls the back end's slot 43 (SetSound3DEngine) with this function's x1-x3,
-    // which its signature lacks (see SetSound3DEngine in manager.h).
+void Manager::SetSound3DEngine(target::Sound3DEngineNX* engine, s32 archive, s32 index) {
+    target::g_Target->SetSound3DEngine(engine, archive, index);
 }
 
 // 0x7100033470
@@ -1725,94 +1744,138 @@ void Manager::RegisterFx(fx::FxBase* fx) {
     }
 }
 
-// The effects of one bus: made by the back end, put on bus `bus` channel `ch` and registered.
-// FIXME: the back end's Create functions take (name, type, param[, option]); these functions pass
-// through registers their signatures lack (x2, x3, w6), so 0 stands in for the type and option.
-// The ones below differ only in the back end's function and its parameters.
+// The effects of one bus: made by the back end, put on `bus` channel `channel` and registered.
+// The ones below differ only in the back end's function and its parameters; the Cpu ones are made
+// with a priority and are left off the bus and the list when they are a part of another effect.
 
 // 0x710003807c
-Handle Manager::CreateFxReverb(const char* name, const fx::ReverbParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxReverb(name, 0, param);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
+Handle Manager::CreateFxReverb(const char* name, s32 option, const fx::ReverbParam* param, s32 channel, s32 bus) {
+    fx::FxBase* fx = target::g_Target->CreateFxReverb(name, option, param);
+    target::g_Target->AppendEffect(channel, fx, bus);
+    fx->SetBus(channel, bus);
     RegisterFx(fx);
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038588
-Handle Manager::CreateFxCpuReverb(const char* name, const fx::ReverbParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxCpuReverb(name, 0, param, 0);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
-    RegisterFx(fx);
-    return Handle(fx);
+Handle Manager::CreateFxCpuReverb(const char* name, s32 option, const fx::ReverbParam* param, s32 channel, s32 bus,
+                                  s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuReverb(name, option, param, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
+        RegisterFx(fx);
+    }
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038640
-Handle Manager::CreateFxI3dl2Reverb(const char* name, const fx::I3dl2ReverbParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxI3dl2Reverb(name, 0, param);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
+Handle Manager::CreateFxI3dl2Reverb(const char* name, s32 option, const fx::I3dl2ReverbParam* param, s32 channel, s32 bus) {
+    fx::FxBase* fx = target::g_Target->CreateFxI3dl2Reverb(name, option, param);
+    target::g_Target->AppendEffect(channel, fx, bus);
+    fx->SetBus(channel, bus);
     RegisterFx(fx);
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x71000386e8
-Handle Manager::CreateFxCpuI3dl2Reverb(const char* name, const fx::I3dl2ReverbParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxCpuI3dl2Reverb(name, 0, param, 0);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
-    RegisterFx(fx);
-    return Handle(fx);
+Handle Manager::CreateFxCpuI3dl2Reverb(const char* name, s32 option, const fx::I3dl2ReverbParam* param, s32 channel, s32 bus,
+                                       s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuI3dl2Reverb(name, option, param, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
+        RegisterFx(fx);
+    }
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x71000387a0
-Handle Manager::CreateFxDelay(const char* name, const fx::DelayParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxDelay(name, 0, param);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
+Handle Manager::CreateFxDelay(const char* name, s32 option, const fx::DelayParam* param, s32 channel, s32 bus) {
+    fx::FxBase* fx = target::g_Target->CreateFxDelay(name, option, param);
+    target::g_Target->AppendEffect(channel, fx, bus);
+    fx->SetBus(channel, bus);
     RegisterFx(fx);
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038848
-Handle Manager::CreateFxCpuDelay(const char* name, const fx::DelayParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxCpuDelay(name, 0, param, 0);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
-    RegisterFx(fx);
-    return Handle(fx);
+Handle Manager::CreateFxCpuDelay(const char* name, s32 option, const fx::DelayParam* param, s32 channel, s32 bus,
+                                 s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuDelay(name, option, param, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
+        RegisterFx(fx);
+    }
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038900
-Handle Manager::CreateFxCpuLimiter(const char* name, const fx::LimiterParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxCpuLimiter(name, 0, param, 0);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
-    RegisterFx(fx);
-    return Handle(fx);
+Handle Manager::CreateFxCpuLimiter(const char* name, s32 option, const fx::LimiterParam* param, s32 channel, s32 bus,
+                                   s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxCpuLimiter(name, option, param, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
+        RegisterFx(fx);
+    }
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x71000389b8
-Handle Manager::CreateFxLightLimiter(const char* name, const fx::LightLimiterParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxLightLimiter(name, 0, param);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
+Handle Manager::CreateFxLightLimiter(const char* name, s32 option, const fx::LightLimiterParam* param, s32 channel, s32 bus) {
+    fx::FxBase* fx = target::g_Target->CreateFxLightLimiter(name, option, param);
+    target::g_Target->AppendEffect(channel, fx, bus);
+    fx->SetBus(channel, bus);
     RegisterFx(fx);
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038a60
-Handle Manager::CreateFxCompressor(const char* name, const fx::CompressorParam* param, s32 bus, s32 ch) {
-    fx::FxBase* fx = target::g_Target->CreateFxCompressor(name, 0, param);
-    target::g_Target->AppendEffect(bus, fx, ch);
-    fx->SetBus(bus, ch);
+Handle Manager::CreateFxCompressor(const char* name, s32 option, const fx::CompressorParam* param, s32 channel, s32 bus) {
+    fx::FxBase* fx = target::g_Target->CreateFxCompressor(name, option, param);
+    target::g_Target->AppendEffect(channel, fx, bus);
+    fx->SetBus(channel, bus);
     RegisterFx(fx);
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
-
-// The effects that read other effects (by handle) or take only a bus; `detached` makes one that
-// is not put on the bus nor registered.
 
 // 0x7100038b08
 Handle Manager::CreateFxEffectCompressor(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch,
@@ -1823,7 +1886,11 @@ Handle Manager::CreateFxEffectCompressor(const char* name, Handle source, Handle
         target::g_Target->AppendEffect(bus, fx, ch);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038bf0
@@ -1834,7 +1901,11 @@ Handle Manager::CreateFxFFT(const char* name, Handle source, Handle sidechain, s
         target::g_Target->AppendEffect(bus, fx, ch);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038cec
@@ -1845,133 +1916,171 @@ Handle Manager::CreateFxMSCtrl(const char* name, Handle source, Handle sidechain
         target::g_Target->AppendEffect(bus, fx, ch);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038dd4
-Handle Manager::CreateFxEQ(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxEQ(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxEQ(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038e8c
-Handle Manager::CreateFxMS(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxMS(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxMS(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxMS(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038f44
-Handle Manager::CreateFxMSEQ(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxMSEQ(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxMSEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxMSEQ(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100038ffc
-Handle Manager::CreateFxSpectrum(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxSpectrum(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxSpectrum(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxSpectrum(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x71000390b4
-Handle Manager::CreateFxMute(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxMute(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxMute(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxMute(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x710003916c
-Handle Manager::CreateFxNone(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxNone(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxNone(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxNone(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100039224
-Handle Manager::CreateFxWaveform(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxWaveform(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxWaveform(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxWaveform(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x71000392dc
-Handle Manager::CreateFxSpeaker(const char* name, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxSpeaker(name, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxSpeaker(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxSpeaker(name, option, priority);
+    fx->SetBus(channel, bus);
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100039394
-Handle Manager::CreateFxMultiBridge(const char* name, s32 bus, s32 ch, s32 count, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, 0, 0, count);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
-        RegisterFx(fx);
+Handle Manager::CreateFxMultiBridge(const char* name, s32 option, s32 channel, s32 bus, s32 priority, s32 count) {
+    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, option, priority, count);
+    target::g_Target->AppendEffect(channel, fx, bus);
+    fx->SetBus(channel, bus);
+    RegisterFx(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
     }
-    return Handle(fx);
+    return handle;
 }
 
 // 0x7100039444
-Handle Manager::CreateAuxFxMultiBridge(const char* name, s32 bus, s32 ch, s32 count, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, 0, 0, count);
+Handle Manager::CreateAuxFxMultiBridge(const char* name, s32 type, s32 bus, s32 ch, s32 option, s32 count) {
+    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, type, option, count);
+    target::g_Target->AppendSubMixEffect(bus, fx, ch);
     fx->SetAuxBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendSubMixEffect(bus, fx, ch);
-        RegisterFx(fx);
-    }
+    RegisterFx(fx);
     return Handle(fx);
 }
 
 // 0x71000394f4
-Handle Manager::AddFx(Handle& handle, s32 bus, s32 ch) {
-    fx::FxBase* fx = handle.Get<fx::FxBase>();
+Handle Manager::AddFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached) {
     fx->SetBus(bus, ch);
-    target::g_Target->AppendEffect(bus, fx, ch);
+    if (!detached) {
+        target::g_Target->AppendEffect(bus, fx, ch);
+    }
     RegisterFx(fx);
     return Handle(fx);
 }
 
 // 0x7100039594
-Handle Manager::AddAuxFx(Handle& handle, s32 bus, s32 ch) {
-    fx::FxBase* fx = handle.Get<fx::FxBase>();
+Handle Manager::AddAuxFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached) {
     fx->SetAuxBus(bus, ch);
-    target::g_Target->AppendSubMixEffect(bus, fx, ch);
+    if (!detached) {
+        target::g_Target->AppendSubMixEffect(bus, fx, ch);
+    }
     RegisterFx(fx);
     return Handle(fx);
 }
@@ -2214,10 +2323,12 @@ void Manager::SetListenerParam(const ListenerParam& param, s32 index) {
 
 // 0x710003a89c
 const char* Manager::ReplaceName(const char* name, s32 type) {
-    if ((&m_BadgeBGMMode)[type] != 0) {
+    const s32* mode = &(&m_BadgeBGMMode)[type];
+    if (*mode != 0) {
         const data::ReplaceFlagData* replace = data::FindReplaceFlagData(name, type);
         if (replace != nullptr) {
-            const char* replaced = replace->names[(&m_BadgeBGMMode)[type] - 1];
+            // The name and the replacements are one run of pointers; the mode picks from it.
+            const char* replaced = (&replace->name)[*mode];
             if (replaced != nullptr) {
                 name = replaced;
             }

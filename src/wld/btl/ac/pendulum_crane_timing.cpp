@@ -91,8 +91,10 @@ s32 PendulumCraneTimingMain() {
         ac->m_OutputParams[0] = 0;
         ac->m_PendulumElapsed = ac->m_Params[4];
         ac->m_PendulumSpeed = 3.0f;
+        ac->m_PendulumAngle = 0.0f;
         ac->m_PendulumSide = -1;
         ac->m_PendulumKey = BTLPAD_A;
+        ac->m_PendulumTime = 0.0f;
         (void)g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
         ac->m_OutputParams[1] = 8;
         (void)g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
@@ -100,8 +102,9 @@ s32 PendulumCraneTimingMain() {
         ac->m_PendulumFrame = 50.0f;
         ac->m_Timer = 99;
         ac->m_Result = 1;
-        ac->m_PendulumSound.clear();
         ac->m_ResultAC = 0;
+        // FAKE: Invalidate (index before serial) gives main's store order here; see snd::Handle.
+        ac->m_PendulumSound.Invalidate();
         return 1;
     case 100: {
         f32 param3 = static_cast<f32>(ac->m_Params[3]);
@@ -112,12 +115,12 @@ s32 PendulumCraneTimingMain() {
         unit->m_RotateOffset.set_z(0.0f);
         unit::BTLUNIT* targetUnit = g_BattleWork->getUnit(ac->m_Params[1]);
         (void)targetUnit->getParts(ac->m_Params[2]);
-        ac->m_PendulumTime = 0.0f;
-        ac->m_PendulumScale = 0.5f;
-        ac->m_PendulumSwing = 1;
         ac->m_PendulumOrigin.set_x(targetUnit->m_Position.get_x());
         ac->m_PendulumOrigin.set_y(targetUnit->m_Position.get_y());
         ac->m_PendulumOrigin.set_z(targetUnit->m_Position.get_z());
+        ac->m_PendulumTime = 0.0f;
+        ac->m_PendulumScale = 0.5f;
+        ac->m_PendulumSwing = 1;
         ac->m_PendulumOrigin.set_w(0.0f);
         ac->m_PendulumTarget = ac->m_PendulumOrigin;
         targetUnit->getBodyParts()->playSe("SE_BTL_NOKT_ShellShield_Swing", 0.0f, 1.0f, 0.0f);
@@ -128,11 +131,9 @@ s32 PendulumCraneTimingMain() {
         f32 prevFrame = ac->m_PendulumFrame;
         ac->m_PendulumTime += FrameStep();
 
-        {
-            s32 period = ac->m_Params[4] * 2;
-            s32 mod = (ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) % period;
-            ac->m_PendulumPhase = static_cast<f32>(mod) * 360.0f / static_cast<f32>(period);
-        }
+        ac->m_PendulumPhase = static_cast<f32>((ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) %
+                                               (ac->m_Params[4] * 2)) *
+                              360.0f / static_cast<f32>(ac->m_Params[4] * 2);
         f32 prevAngle = WrapDeg(math::SinDeg(ac->m_PendulumPhase) * 45.0f);
         ac->m_PendulumAngle = prevAngle;
         f32 dir = (ac->m_PendulumPhase < 270.0f && ac->m_PendulumPhase >= 90.0f) ? -1.0f : 1.0f;
@@ -163,11 +164,9 @@ s32 PendulumCraneTimingMain() {
         }
 
         ac->m_PendulumElapsed += static_cast<s32>(ac->m_PendulumSpeed * FrameStep());
-        {
-            s32 period = ac->m_Params[4] * 2;
-            s32 mod = (ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) % period;
-            ac->m_PendulumPhase = static_cast<f32>(mod) * 360.0f / static_cast<f32>(period);
-        }
+        ac->m_PendulumPhase = static_cast<f32>((ac->m_PendulumElapsed + ac->m_PendulumPhaseOffset) %
+                                               (ac->m_Params[4] * 2)) *
+                              360.0f / static_cast<f32>(ac->m_Params[4] * 2);
         f32 angle = WrapDeg(math::SinDeg(ac->m_PendulumPhase) * 45.0f);
         ac->m_PendulumAngle = angle;
 
@@ -242,10 +241,7 @@ s32 PendulumCraneTimingMain() {
         // fallthrough
     case 1003:
         ac->m_PendulumEndWait -= FrameStep();
-        if (ac->m_PendulumEndWait > 0.0f) {
-            return 1;
-        }
-        {
+        if (ac->m_PendulumEndWait <= 0.0f) {
             ui::UIPendulumCraneTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UIPendulumCraneTiming>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::PENDULUM_CRANE_TIMING_STATE_END;

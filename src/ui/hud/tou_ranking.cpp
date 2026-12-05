@@ -328,7 +328,7 @@ void TouRanking::update() {
             PlaySe("SE_SYS_Arena_Window_Close");
         }
         // The rows shown follow the cursor, and the list eases there.
-        f32 rowHeight = m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.y - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.y;
+        f32 rowHeight = m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.get_y() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();
         if (m_Choice < m_Top) {
             m_Top = std::min(m_Choice, m_Top - 1);
         } else if (m_Choice > m_Top + ROWS_SHOWN - 1) {
@@ -354,7 +354,7 @@ void TouRanking::update() {
             PlaySe("SE_SYS_Arena_Menu_Cursor");
         }
         // The cursor finger points at the chosen row, kept within the rows shown.
-        f32 topY = m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.y;
+        f32 topY = m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();
         const nn::util::Vector3f& choicePos = m_Units[m_Choice].getLocatorPos("Lct_C_", nullptr);
         nn::util::Float3 pos = {choicePos.GetX(), choicePos.GetY(), choicePos.GetZ()};
         if (m_Cursor.m_Model != nullptr) {
@@ -419,7 +419,7 @@ void TouRanking::update() {
         }
         if (!m_Units[i].m_Parts.empty()) {
             f32 rowHeight =
-                m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.y - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.y;
+                m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.get_y() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();
             for (s32 j = 0; j < ROW_COUNT; j++) {
                 if (m_Units[j].m_Model != nullptr) {
                     m_Units[j].m_Model->m_Translate = math::Vec3Static::Zero()._v;

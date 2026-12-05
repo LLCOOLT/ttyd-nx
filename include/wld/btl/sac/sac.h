@@ -91,6 +91,11 @@ void BomzouShow();
 void TankobuHide();
 void TankobuShow();
 
+// Runs the event `event` (function `func`) of every enemy that stays on the stage, and of the shell
+// that guards Mario if one does (the sac natives of the same names; their code is out of line).
+void RunEnemySlideEvent(const char* event, const char* func);
+void RunKouraEvent(const char* event, const char* func);
+
 // The bakugame (0x71004c1a60, 0x71004c1560, 0x71004c1ce0).
 void BakuGameInit();
 s32 MainStar();

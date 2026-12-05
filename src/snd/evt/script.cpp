@@ -29,20 +29,18 @@ T* NewFunc(Script* script) {
 
 }  // namespace
 
+// FAKE: the null statement keeps clang from taking the destructor for a trivial one, which would
+// leave out the store of the vtable pointer that main has.
+Script::~Script() {
+    ;
+}
+
 // 0x710008f57c
 Script::Script(Manager* manager, const char* name)
+    // The constructor clears the byte at 0x7a too.
     : Name(name), HandlePtr(), m_Manager(manager), m_Begin(nullptr), m_End(nullptr), m_Current(nullptr),
-      m_Voice(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_FirstStep(false), m_SeqVoice(),
-      m_Actor(), m_VibVoice() {
-    m_Locals[0] = 0;
-    m_Locals[1] = 0;
-    m_Locals[2] = 0;
-    m_Locals[3] = 0;
-    m_Loops[0] = false;
-    m_Loops[1] = false;
-    m_Loops[2] = false;
-    m_Loops[3] = false;
-}
+      m_Locals(), m_Voice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), pad_7a(),
+      m_FirstStep(false), m_SeqVoice(), m_Actor(), m_VibVoice() {}
 
 // 0x710008f814
 void Script::Parse(const char* text) {

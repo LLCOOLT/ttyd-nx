@@ -121,10 +121,10 @@ const s32 STATUS_POSE_NONE = 0x21;
 inline void ChangePoseBlended(UNITPARTS* p, const char* pose, bool loop) {
     BTLUNIT* unit = p->m_Unit;
     if (!unit->m_AnimeAutoBlendEnabled || unit->m_AnimeAutoBlendFirst) {
-        ChangePose(p, pose, 0.0f, loop ? 0xb : 3, false);
+        ChangePose(p, pose, 0.0f, 3, false, loop);
         p->m_Unit->m_AnimeAutoBlendFirst = false;
     } else {
-        ChangePose(p, pose, unit->m_AnimeAutoBlendFrame, loop ? 0x40b : 0x403, false);
+        ChangePose(p, pose, unit->m_AnimeAutoBlendFrame, 0x403, false, loop);
     }
 }
 
@@ -136,7 +136,7 @@ const fld::data::ModelData* FindModelBattle(const char* id) {
     if (file == nullptr) {
         return nullptr;
     }
-    auto it = file->m_Lookup.find(std::string_view(id, strlen(id)));
+    auto it = file->m_Lookup.find(std::string_view(id));
     if (it != file->m_Lookup.end() && it->second != nullptr) {
         return static_cast<const fld::data::ModelData*>(it->second);
     }
@@ -891,7 +891,7 @@ void UNITPARTS::changeGroup(const char* group) {
 // 0x71007a69e8
 void UNITPARTS::changePoseCh(s32 ch, const char* pose, bool force) {
     if (ch == 0) {
-        ChangePose(this, pose, 0.0f, force ? 0xb : 3, false);
+        ChangePose(this, pose, 0.0f, 3, false, force);
         return;
     }
     Model* model = m_Model.get();

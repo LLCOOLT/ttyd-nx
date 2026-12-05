@@ -54,8 +54,8 @@ public:
     void clearBinds();
     // Opens the pause menu on `page`, and on its item page at the item `item` (0x71006a345c,
     // 0x71006a372c; names invented).
-    bool openMenu(s32 page);
-    bool openItemMenu(const as::string& item);
+    void openMenu(s32 page);
+    void openItemMenu(const as::string& item);
     // Binds texture `texture` of the HUD's icon archive (m_Files[0]) to the samplers called
     // `sampler` of every material of `model` (0x71006a2740; not decompiled yet, name invented).
     void setIconTexture(void* model, const char* sampler, const char* texture);

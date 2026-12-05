@@ -7,6 +7,7 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "gfx/cam/viewproj.h"
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "wld/btl/audience.h"
 #include "wld/btl/battle.h"
@@ -213,15 +214,21 @@ static void SetHomingUnit(s32 target1, s32 target2, s32 pri) {
     s32 index = BattleTransID(context, target1);
     camera->m_HomingUnit[0] = index;
     unit::BTLUNIT* unit = g_BattleWork->getUnit(index);
-    camera->m_HomingParts[0] = GetBodyPartsId(unit);
-    camera->m_HomingPos[0] = unit->m_HomePosition;
+    s32 id = GetBodyPartsId(unit);
+    camera->m_HomingParts[0] = id;
+    unit::BTLUNIT* body = g_BattleWork->getUnit(index);
+    if (body != nullptr) {
+        body->getParts(id);
+    }
+    camera->m_HomingPos[0] = math::Vec3(unit->m_HomePosition.get_x(), unit->m_HomePosition.get_y(), unit->m_HomePosition.get_z());
     if (target2 != -1) {
         index = BattleTransID(context, target2);
         camera->m_HomingUnit[1] = index;
         unit = g_BattleWork->getUnit(index);
-        s32 id = GetBodyPartsId(unit);
+        id = GetBodyPartsId(unit);
         camera->m_HomingParts[1] = id;
-        camera->m_HomingPos[1] = GetHitPos(unit, unit->getParts(id));
+        body = g_BattleWork->getUnit(index);
+        camera->m_HomingPos[1] = GetHitPos(unit, body != nullptr ? body->getParts(id) : nullptr);
     }
     as::Context::current()->done();
 }
@@ -237,7 +244,7 @@ static void SetHomingUnitParts(s32 target1_1, s32 target1_2, s32 target2_1, s32 
         camera->m_HomingUnit[0] = index;
         camera->m_HomingParts[0] = target1_2;
         unit::BTLUNIT* unit = g_BattleWork->m_Units[index];
-        camera->m_HomingPos[0] = unit->m_HomePosition;
+        camera->m_HomingPos[0] = math::Vec3(unit->m_HomePosition.get_x(), unit->m_HomePosition.get_y(), unit->m_HomePosition.get_z());
         if (target2_1 != -1) {
             index = BattleTransID(context, target2_1);
             camera->m_HomingUnit[1] = index;
@@ -254,16 +261,21 @@ static void SetHomingUnitParts(s32 target1_1, s32 target1_2, s32 target2_1, s32 
 static void SetHomingUnitAudience(s32 unit, s32 parts, s32 no, s32 pri) {
     as::Context* context = as::Context::current();
     BattleCamera* camera = g_BattleWork->m_Camera;
-    if (camera->m_PriLimit <= pri) {
-        AudienceWork* audience = g_BattleWork->m_Audience;
-        s32 index = BattleTransID(context, unit);
-        camera->m_HomingUnit[0] = index;
-        camera->m_HomingParts[0] = parts;
-        unit::BTLUNIT* target = g_BattleWork->m_Units[index];
-        camera->m_HomingAudience = no;
-        camera->m_HomingPos[0] = target->m_Position;
-        camera->m_HomingPos[1] = audience->m_Members[no].m_Position;
+    if (camera->m_PriLimit > pri) {
+        as::Context::current()->done();
+        return;
     }
+    AudienceWork* audience = g_BattleWork->m_Audience;
+    u32 index = BattleTransID(context, unit);
+    camera->m_HomingUnit[0] = index;
+    camera->m_HomingParts[0] = parts;
+    unit::BTLUNIT* target = g_BattleWork->m_Units[index];
+    if (target != nullptr) {
+        target->getParts(parts);
+    }
+    camera->m_HomingPos[0] = math::Vec3(nn::util::neon::VectorZeroW(target->m_Position._v));
+    camera->m_HomingAudience = no;
+    camera->m_HomingPos[1] = math::Vec3(audience->m_Members[no].m_Position.get_x(), audience->m_Members[no].m_Position.get_y(), audience->m_Members[no].m_Position.get_z());
     as::Context::current()->done();
 }
 
@@ -328,9 +340,10 @@ static void SetMoveTo(f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 az, f32 frame, s3
 // 0x71007617f0
 static void GetCameraPos(f32& x, f32& y, f32& z) {
     gfx::cam::View* view = GetView();
-    x = view->m_Eye.GetX() / wld::btl::ui::g_DispScale;
-    y = view->m_Eye.GetY() / wld::btl::ui::g_DispScale;
-    z = view->m_Eye.GetZ() / wld::btl::ui::g_DispScale;
+    math::Vec3 pos(view->m_Eye);
+    x = pos.get_x() / wld::btl::ui::g_DispScale;
+    y = pos.get_y() / wld::btl::ui::g_DispScale;
+    z = pos.get_z() / wld::btl::ui::g_DispScale;
     as::Context::current()->done();
 }
 
@@ -338,9 +351,10 @@ static void GetCameraPos(f32& x, f32& y, f32& z) {
 // 0x71007618f0
 static void GetTargetPos(f32& x, f32& y, f32& z) {
     gfx::cam::View* view = GetView();
-    x = view->m_At.GetX() / wld::btl::ui::g_DispScale;
-    y = view->m_At.GetY() / wld::btl::ui::g_DispScale;
-    z = view->m_At.GetZ() / wld::btl::ui::g_DispScale;
+    math::Vec3 pos(view->m_At);
+    x = pos.get_x() / wld::btl::ui::g_DispScale;
+    y = pos.get_y() / wld::btl::ui::g_DispScale;
+    z = pos.get_z() / wld::btl::ui::g_DispScale;
     as::Context::current()->done();
 }
 
@@ -378,12 +392,11 @@ static f32 GetCamDir() {
 // when it is not in view.
 // 0x7100762310
 static math::Vec3 WorldToScreenPosition(f32& x, f32& y, f32& z) {
-    math::Vec3 world(x, y, z);
     math::Vec3 screen;
-    math::Vec3 pos;
-    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-        pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
-    }
+    math::Vec3 world(x, y, z);
+    math::Vec3 pos = g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)
+                         ? math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f)
+                         : math::Vec3();
     as::Context::current()->done();
     return pos;
 }

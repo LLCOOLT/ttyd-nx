@@ -102,3 +102,6 @@ EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UN
 }  // namespace effect
 }  // namespace btl
 }  // namespace wld
+
+// The manager's pool set-up, out of line here; BattleWork::init calls it (0x71007ad8bc).
+template void util::FastAllocBase<wld::btl::effect::Effect, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);

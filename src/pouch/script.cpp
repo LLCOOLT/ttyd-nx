@@ -20,11 +20,11 @@ const s32 GSW_EVENT_COUNT = 406;
 
 }  // namespace
 
-// The name of every story event, by number (0x71025a2cf0). Filled from the field data at start.
-static std::string s_GswEventNames[GSW_EVENT_COUNT];
-
 // The numbers of the story events by name (0x71025a2cd0); filled with the names.
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable(GSW_EVENT_COUNT);
+
+// The name of every story event, by number (0x71025a2cf0). Filled from the field data at start.
+static std::string s_GswEventNames[GSW_EVENT_COUNT];
 
 // The number of each name of s_GswEventNames (0x71025a5300), which s_GswEventTable points at.
 static s32 s_GswEventNumbers[GSW_EVENT_COUNT];

@@ -86,7 +86,7 @@ const char* GetHintMsg();
 namespace ui {
 namespace hud {
 // The request tips, by request and hint level (0x7100f005a8; 7 levels to a request).
-extern const char* const g_IraiHintTips[][7];
+__attribute__((visibility("hidden"))) extern const char* const g_IraiHintTips[][7];
 }  // namespace hud
 }  // namespace ui
 
@@ -121,8 +121,7 @@ inline void RewindAnim(Layer& layer, s32 channel) {
 
 // The HUD's art file as a texture archive.
 inline nn::gfx::ResTextureFile* GetArtTextures() {
-    // TODO: the file's data at 0x340 (fs::File not mapped that far).
-    return nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[2]);
+    return nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[2]->getData());
 }
 
 // Shows a layer's parts again (Layer::refresh the other way round).
@@ -248,7 +247,7 @@ void winMemoPagesIn(WinWork* wp, s32 page) {
                 g_WinModel.m_LogMemo.playAnim(names.at(i).c_str(), i + 3, false, false, false);
             }
         }
-        return;
+        names.clear();
     }
 }
 
@@ -269,7 +268,7 @@ void winMemoPagesOut(WinWork* wp, s32 page) {
                 g_WinModel.m_LogMemo.playAnim(names.at(i).c_str(), i + 3, false, false, false);
             }
         }
-        return;
+        names.clear();
     }
 }
 
@@ -515,9 +514,8 @@ s32 winMemoMain(WinWork* wp) {
     }
 
     gfx::lct::Locator* lct = g_WinModel.m_LogMemo.findLocator("Lct_C_Category");
-    nn::util::Float3 pos =
-        lct != nullptr ? lct->m_WorldPos : *reinterpret_cast<const nn::util::Float3*>(&nn::util::Vector3f::ConstantZero);
-    CursorFingerSet(wp, pos.x, pos.y);
+    nn::util::Vector3f pos = lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero;
+    CursorFingerSet(wp, pos.GetX(), pos.GetY());
     return 0;
 }
 
@@ -531,12 +529,12 @@ s32 winMemoListMain(WinWork* wp) {
     s32 index = starPiece ? wp->memoStarPieceIndex : wp->memoShineIndex;
     gfx::lct::Locator* lct2 = g_WinModel.m_LogMemo.findLocator(starPiece ? "Lct_Btn_Starpiece_2" : "Lct_Btn_Shine_2");
     f32 row2Y = lct2 != nullptr
-                    ? lct2->m_WorldPos.y
-                    : reinterpret_cast<const nn::util::Float3*>(&nn::util::Vector3f::ConstantZero)->y;
+                    ? lct2->m_WorldPos.get_y()
+                    : nn::util::Vector3f::ConstantZero.GetY();
     gfx::lct::Locator* lct1 = g_WinModel.m_LogMemo.findLocator(starPiece ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1");
     f32 row1Y = lct1 != nullptr
-                    ? lct1->m_WorldPos.y
-                    : reinterpret_cast<const nn::util::Float3*>(&nn::util::Vector3f::ConstantZero)->y;
+                    ? lct1->m_WorldPos.get_y()
+                    : nn::util::Vector3f::ConstantZero.GetY();
 
     if (wp->trigger & WIN_KEY_B) {
         g_WinWork.flags |= 0x8000;
@@ -661,13 +659,13 @@ s32 winMemoListMain(WinWork* wp) {
     Layer* buttons = starPiece ? g_WinModel.m_MemoStarPieceButtons : g_WinModel.m_MemoShineButtons;
     gfx::lct::Locator* btnLct = buttons[btnRow].findLocator("Lct_C_");
     f32 cx = btnLct != nullptr
-                 ? btnLct->m_WorldPos.x
-                 : reinterpret_cast<const nn::util::Float3*>(&nn::util::Vector3f::ConstantZero)->x;
+                 ? btnLct->m_WorldPos.get_x()
+                 : nn::util::Vector3f::ConstantZero.GetX();
     f32 cy = roundf(row2Y - row1Y) * static_cast<f32>(btnRow) - roundf(row2Y - row1Y);
     gfx::lct::Locator* row1Lct = g_WinModel.m_LogMemo.findLocator(starPiece ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1");
     cy += row1Lct != nullptr
-              ? row1Lct->m_WorldPos.y
-              : reinterpret_cast<const nn::util::Float3*>(&nn::util::Vector3f::ConstantZero)->y;
+              ? row1Lct->m_WorldPos.get_y()
+              : nn::util::Vector3f::ConstantZero.GetY();
     CursorFingerSet(wp, cx, cy);
     if (starPiece) {
         wp->memoStarPieceIndex = index;
@@ -938,19 +936,20 @@ void winMemoOpen(WinWork* wp) {
 // viewer, and the art file released.
 // 0x7100aad240
 void winArtViewExit() {
-    for (s32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
-        Layer& unit = g_WinModel.m_ArtUnits[i];
-        if (!unit.m_Parts.empty()) {
-            ui::g_Manager->bindTexture(unit.m_Model->m_Obj->getG3dModel(), "Cmn_Dummy_AM", "1",
-                                       nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[1]));
+    Layer* unit = g_WinModel.m_ArtUnits;
+    for (size_t i = 0; i < WIN_ART_UNIT_COUNT; i++, unit++) {
+        if (!unit->m_Parts.empty()) {
+            ui::g_Manager->bindTexture(unit->m_Model->m_Obj->getG3dModel(), "Cmn_Dummy_AM", "1",
+                                       nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[1]->getData()));
         }
     }
-    BindModel* view = g_WinModel.m_LogGallery.getPartModel("Lct_Artview");
-    ui::g_Manager->bindTexture(view->m_Obj->getG3dModel(), "Cmn_Dummy_AM", "1",
-                               nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[1]));
-    if (fs::File* art = ui::g_Manager->m_Files[2]) {
+    ui::g_Manager->bindTexture(g_WinModel.m_LogGallery.getPartModel("Lct_Artview")->m_Obj->getG3dModel(),
+                               "Cmn_Dummy_AM", "1",
+                               nn::gfx::ResTextureFile::ResCast(ui::g_Manager->m_Files[1]->getData()));
+    ui::Manager* manager = ui::g_Manager;
+    if (fs::File* art = manager->m_Files[2]) {
         art->m_Manager->release(art);
-        ui::g_Manager->m_Files[2] = nullptr;
+        manager->m_Files[2] = nullptr;
     }
 }
 
@@ -1122,9 +1121,8 @@ s32 winArtChapterMain(WinWork* wp) {
         return 0;
     }
     gfx::lct::Locator* lct = g_WinModel.m_GalleryButtons[chapter].findLocator("Lct_C_");
-    nn::util::Float3 pos =
-        lct != nullptr ? lct->m_WorldPos : *reinterpret_cast<const nn::util::Float3*>(&nn::util::Vector3f::ConstantZero);
-    CursorFingerSet(wp, pos.x, pos.y);
+    nn::util::Vector3f pos = lct != nullptr ? lct->m_WorldPos : nn::util::Vector3f::ConstantZero;
+    CursorFingerSet(wp, pos.GetX(), pos.GetY());
     wp->artChapter = chapter;
     return 0;
 }
@@ -1318,11 +1316,11 @@ s32 winArtListMain(WinWork* wp) {
     s32 curUnit = list.cursor - list.row * 4 + 4;
     Layer& shown = g_WinModel.m_ArtUnits[curUnit];
     if (shown.m_Model != nullptr && !shown.m_Model->m_Obj->isHidden()) {
-        f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.x : 0.0f;
+        f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.get_x() : 0.0f;
         gfx::lct::Locator* first = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_1");
         gfx::lct::Locator* third = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_3");
-        f32 firstY = first != nullptr ? first->m_WorldPos.y : 0.0f;
-        f32 rowHeight = (third != nullptr ? third->m_WorldPos.y : 0.0f) - firstY;
+        f32 firstY = first != nullptr ? first->m_WorldPos.get_y() : 0.0f;
+        f32 rowHeight = (third != nullptr ? third->m_WorldPos.get_y() : 0.0f) - firstY;
         f32 y = firstY + (rowHeight * static_cast<f32>(curUnit / 4) - rowHeight);
         if (wp->cursorX != x || wp->cursorY != y) {
             if (!std::isnan(x) && !std::isnan(y)) {

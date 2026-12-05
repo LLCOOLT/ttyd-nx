@@ -309,7 +309,7 @@ void _AddWatch(const as::string& path, const as::string& name, const std::functi
 static void AddComponentEntry(const std::string& path, const std::function<f32()>& getter) {}
 
 // The entry of a colour editor, on the SDK vector type; the release build drops it.
-static void AddColorEditEntry(std::string path, std::function<nn::util::Vector3f()> getter,
+static void AddColorEditEntry(const std::string& path, std::function<nn::util::Vector3f()> getter,
                               std::function<void(const nn::util::Vector3f&)> setter,
                               std::function<bool()> editable) {}
 
@@ -320,7 +320,7 @@ static void AddColorEditEntry(const std::string& path, nn::util::Vector3f& value
                               const ui::ColorType& displayColorType) {}
 
 // The entry of a colour editor that can always be edited; the release build drops it.
-static void AddColorEditEntry(std::string path, std::function<nn::util::Vector3f()> getter,
+static void AddColorEditEntry(const std::string& path, std::function<nn::util::Vector3f()> getter,
                               std::function<void(const nn::util::Vector3f&)> setter) {}
 
 // A vector watch also adds an entry for each component, next to the vector's own entry.
@@ -864,15 +864,15 @@ inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std:
 inline void DebugWindow::AddFColorEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
                                        const std::function<void(const math::Vec3&)>& setter,
                                        ui::ColorType displayColorType, asIScriptFunction* editableChecker) {
-    if (editableChecker != nullptr) {
+    if (editableChecker == nullptr) {
+        AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), getter, setter);
+    } else {
         CallbackIterator check =
             AddCallback(button_name, CALLBACK_EDITABLE, editableChecker, nullptr, displayColorType);
         as::ScriptHandle* script = &GetScriptRoot()->m_Script;
         AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), getter, setter,
                           [check, script]() { return CallGetter<bool, bool>((*check)->m_Func, *script); });
         editableChecker->Release();
-    } else {
-        AddColorEditEntry(std::string(GetButtonPath(button_name).c_str()), getter, setter);
     }
 }
 
@@ -923,6 +923,8 @@ void DebugWindow::AddUsageCore(const as::string& button_name, const as::string& 
     max_getter->Release();
 }
 
+// FAKE: the setter lambdas below are always_inline; the game loads their captures before the by-value
+// copy of `value`.
 template <class T, class G, class S>
 void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* getter, asIScriptFunction* setter,
                               ui::ColorType displayColorType) {
@@ -931,7 +933,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddEdit(
         button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
-        std::function<void(const T&)>([set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }), displayColorType);
+        std::function<void(const T&)>([set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }), displayColorType);
     getter->Release();
     setter->Release();
 }
@@ -944,7 +946,7 @@ void DebugWindow::AddEditCore(const as::string& button_name, asIScriptFunction* 
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddEdit(
         button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
-        std::function<void(const T&)>([set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }), min, max,
+        std::function<void(const T&)>([set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }), min, max,
         displayColorType);
     getter->Release();
     setter->Release();
@@ -959,7 +961,7 @@ void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunc
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddFColorEdit(
         button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
-        [set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
+        [set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
         editableChecker);
     getter->Release();
     setter->Release();
@@ -973,7 +975,7 @@ void DebugWindow::AddFColorEditCore(const as::string& button_name, asIScriptFunc
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
     AddFColorEdit(
         button_name, [get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); },
-        [set, script](auto value) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
+        [set, script](auto value) __attribute__((always_inline)) { CallSetter<T, S>((*set)->m_Func, *script, value); }, displayColorType,
         is_editable);
     getter->Release();
     setter->Release();
@@ -1947,19 +1949,19 @@ static bool IsNoEnemyFind() {
 // The release build draws nothing: the natives only set the style of the line.
 // 0x7100881110
 static void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
-    dbg::DrawManager* manager = dbg::g_DrawManager;
-    manager->m_Style->m_Enabled = true;
-    manager->m_Style->m_Segments = 5;
-    manager->m_Style->m_Mode = 1;
-    manager->m_Style->m_Color = color;
+    float32x4_t value = color._v;
+    dbg::g_DrawManager->m_Style->m_Enabled = true;
+    dbg::g_DrawManager->m_Style->m_Segments = 5;
+    dbg::g_DrawManager->m_Style->m_Mode = 1;
+    dbg::g_DrawManager->m_Style->m_Color._v = value;
 }
 
 // 0x7100881160
 static void Line2D(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
-    dbg::DrawManager* manager = dbg::g_DrawManager;
-    manager->m_Style2D->m_Enabled = false;
-    manager->m_Style2D->m_Segments = 3;
-    manager->m_Style2D->m_Color = color;
+    float32x4_t value = color._v;
+    dbg::g_DrawManager->m_Style2D->m_Enabled = false;
+    dbg::g_DrawManager->m_Style2D->m_Segments = 3;
+    dbg::g_DrawManager->m_Style2D->m_Color._v = value;
 }
 
 // False when the arrow has no length.

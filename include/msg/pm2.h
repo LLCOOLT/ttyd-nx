@@ -60,8 +60,8 @@ struct WindowParam {
 // Adds the text `label` to the message open in `*window` the first time, then tells whether it is
 // done (0x710096fb90), and the same with insert values (0x71009700a0).
 // FIXME: the third argument is always null; its type is not traced.
-s32 AddCore(bool first, s32* window, const void* reserved, const char* label);
-s32 AddInsertCore(bool first, s32* window, const void* reserved, const char* label, const WindowParam* param);
+s32 AddCore(bool first, s32* window, s32 reserved, const char* label);
+s32 AddInsertCore(bool first, s32* window, s32 reserved, const char* label, const WindowParam* param);
 // Opens the selection `label` in a message window the first time, then tells whether a choice
 // was made (`*result`; 0x71009702a0).
 s32 SelectCore(bool first, s32* window, s32* result, const void* reserved, const char* label, s32 cursor,

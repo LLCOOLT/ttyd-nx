@@ -545,10 +545,15 @@ inline effect::EffectHandle::EffectHandle(effect::Effect* object) : Handle<effec
 // The set-up object of class T called `name` among the characters of `manager` that are not
 // being removed, or null (the name constructors of ItemHandle and MobjHandle).
 template <class T>
+static bool IsLive(const T& object) {
+    return object.m_ExistState != wld::chr::EXIST_STATE_REMOVED && object.m_StateReady;
+}
+
+template <class T>
 static T* FindNamedChr(wld::chr::Manager* manager, const char* name) {
     for (wld::chr::Chr& chr : manager->m_ChrList) {
         T* object = wld::chr::DynamicCast<T>(&chr);
-        if (object->m_ExistState != wld::chr::EXIST_STATE_REMOVED && object->m_StateReady &&
+        if (IsLive(*object) &&
             std::strcmp(object->m_Name, name) == 0) {
             return object;
         }

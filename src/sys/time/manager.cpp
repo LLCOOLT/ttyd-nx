@@ -75,8 +75,8 @@ void Manager::Update() {
     nn::os::Tick tick = nn::os::ConvertToTick(nn::oe::GetProgramTotalActiveTime());
     s64 delta = tick.m_Value - m_LastTick;
     m_DeltaTick = delta;
-    m_LastTick = tick.m_Value;
     m_TotalTick += delta;
+    m_LastTick = tick.m_Value;
     nn::os::Tick deltaTick = {delta};
     s64 microseconds = nn::os::ConvertToTimeSpan(deltaTick).m_NanoSeconds / 1000;
     s32 frames = static_cast<s32>(roundf(static_cast<f32>(microseconds) / FRAME_MICROSECONDS));
@@ -96,18 +96,21 @@ void Manager::Update() {
     }
     nn::os::GetSystemTick();
 
-    pouch::PouchData* pouch = pouch::g_PouchData;
-    pouch->fieldTimeStep = m_Timers[TIMER_BASE].m_Rate;
-    s64 playTime = pouch->playTime;
+    f32 rate = m_Timers[TIMER_BASE].m_Rate;
+    s64 lastDelta = m_DeltaTick;
+    s64 playTime = pouch::g_PouchData->playTime;
+    pouch::g_PouchData->fieldTimeStep = rate;
     if (playTime < 0) {
         playTime = 0;
-        pouch->playTime = 0;
+        pouch::g_PouchData->playTime = 0;
     }
-    pouch->playTime = playTime < std::numeric_limits<s64>::max() - m_DeltaTick
-                          ? playTime + m_DeltaTick
-                          : std::numeric_limits<s64>::max();
+    pouch::g_PouchData->playTime = playTime < std::numeric_limits<s64>::max() - lastDelta
+                                       ? playTime + lastDelta
+                                       : std::numeric_limits<s64>::max();
     nn::TimeSpan span = {static_cast<s64>(m_Timers[TIMER_BASE].m_Rate * 16.666666f * 1000.0f) * 1000};
     s64 ticks = nn::os::ConvertToTick(span).m_Value;
+    // The pouch pointer is read again after the call.
+    pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->frameTicks = ticks;
     // The field clocks stand still while the status window is opening.
     const ui::hud::WinWork& win = ui::hud::g_WinWork;

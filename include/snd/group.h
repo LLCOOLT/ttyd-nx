@@ -96,7 +96,7 @@ public:
     void LoadGroup(const char* name);
 
     // The group loader (0x71024d4208).
-    static Group* s_Instance;
+    static __attribute__((visibility("hidden"))) Group* s_Instance;
 
     Level m_Levels[LEVEL_COUNT];
     Manager* m_Owner;

@@ -70,8 +70,8 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
                 obj->calcAnimOnce();
             }
             if (locator != nullptr) {
-                const nn::util::Float3& pos = locator->m_WorldPos;
-                return snd::fnd::Vec3(pos.x, pos.y, pos.z);
+                const math::Vec3& pos = locator->m_WorldPos;
+                return snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
             }
         }
     }

@@ -137,7 +137,11 @@ void BeginShipMode::update(Player* player) {
             player->m_Pera->update();
         }
         chr::ModelLoads& loads = player->m_ModelLoads;
-        player->m_Direction.setPeraType(player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel() ? 2 : 1);
+        if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
+            player->m_Direction.setPeraType(2);
+        } else {
+            player->m_Direction.setPeraType(1);
+        }
         player->m_Direction.m_CheckFront = loads.hasBackModel();
         player->m_Direction.m_FrontOnly = loads.hasNoBackModel();
         player->m_StateManager->change(STATE_STAY);
@@ -147,6 +151,8 @@ void BeginShipMode::update(Player* player) {
         return;
     }
 }
+
+BeginShipMode::BeginShipMode(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

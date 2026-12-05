@@ -207,17 +207,12 @@ bool RelayPoint::isHit(const std::string& path) const {
 s32 RelayPoint::getPlace() const {
     switch (m_ShapeGroup) {
     case 0: {
-        const ResultAreaHit* area = m_Info->GetResult<ResultAreaHit>();
+        const HitInfo* info = m_Info;
+        const ResultAreaHit* area = info->GetResult<ResultAreaHit>();
         if (area != nullptr) {
-            if (area->m_Type == 2) {
-                return RELAY_PLACE_MESH;
-            }
-            return area->m_Type == 3 ? RELAY_PLACE_MESH_SIDE : RELAY_PLACE_NONE;
+            return area->m_Type == 2 ? RELAY_PLACE_MESH : (area->m_Type == 3 ? RELAY_PLACE_MESH_SIDE : RELAY_PLACE_NONE);
         }
-        if (m_Info->m_Result != nullptr) {
-            return m_Info->GetResult<result::ResultMeshHit>() != nullptr ? RELAY_PLACE_MESH : RELAY_PLACE_NONE;
-        }
-        return RELAY_PLACE_OTHER;
+        return info->GetResult<result::ResultMeshHit>() != nullptr ? RELAY_PLACE_MESH : RELAY_PLACE_NONE;
     }
     case 2:
         return RELAY_PLACE_OTHER;
@@ -234,9 +229,8 @@ s32 RelayPoint::getPlace() const {
     case 0x4000:
     case 0x8000:
         return RELAY_PLACE_OTHER;
-    default:
-        return RELAY_PLACE_NONE;
     }
+    return RELAY_PLACE_NONE;
 }
 
 // The partners whose contacts do not count as Mario's (wld::chr::Chr::m_Name, UTF-8).
@@ -374,38 +368,46 @@ void RelayTable::update() {
 }
 
 // 0x7100223940
-RelayPoint* RelayTable::find(u32 group, u32 unused, const char* path) {
+RelayPoint* RelayTable::find(u32 group, const wld::chr::Chr* chr, const char* path) {
+    RelayPoint* found = nullptr;
     for (RelayPoint* point = m_Lists[group]; point != nullptr; point = point->m_Next) {
         if (point->m_Info->m_Group == group && point->isHit(std::string(path))) {
+            found = point;
             if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
-                return point;
+                break;
             }
         }
     }
-    return nullptr;
+    return found;
 }
 
 // 0x7100223a94
 RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 group, u32 unused, const char* path) {
-    for (RelayPoint* point = prev != nullptr ? prev->m_Next : m_Lists[group]; point != nullptr; point = point->m_Next) {
+    RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &m_Lists[group];
+    RelayPoint* found = nullptr;
+    for (RelayPoint* point = *first; point != nullptr; point = point->m_Next) {
         if (point->m_Info->m_Group == group && point->isHit(std::string(path))) {
+            found = point;
             if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
-                return point;
+                break;
             }
         }
     }
-    return nullptr;
+    return found;
 }
 
 // 0x7100223bfc
 RelayPoint* RelayTable::findKind(u32 group, s32 place) {
+    RelayPoint* found = nullptr;
     for (RelayPoint* point = m_Lists[group]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == group && point->getPlace() == place &&
-            (point->m_Flags & RELAY_FLAG_STAY) != 0) {
-            return point;
+        if (point->m_Info->m_Group == group && point->getPlace() == place) {
+            found = point;
+            if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
+                break;
+            }
         }
     }
-    return nullptr;
+    return found;
 }
 
 RelayTable& GetRelayTable() {
@@ -432,11 +434,23 @@ bool ForEachRelayPoint(u32 groupMask, u32 unused, std::function<void(RelayPoint*
         if (((groupMask >> group) & 1) == 0) {
             continue;
         }
-        for (RelayPoint* point = table.m_Lists[group]; point != nullptr; point = point->m_Next) {
-            if (point->m_Info->m_Group == group) {
-                call(point);
-                found = true;
+        RelayPoint* point = table.m_Lists[group];
+        while (point != nullptr) {
+            RelayPoint* last = nullptr;
+            for (; point != nullptr; point = point->m_Next) {
+                if (point->m_Info->m_Group == group) {
+                    last = point;
+                    if ((point->m_Flags & RELAY_FLAG_STAY) != 0) {
+                        break;
+                    }
+                }
             }
+            if (last == nullptr) {
+                break;
+            }
+            call(last);
+            found = true;
+            point = last->m_Next;
         }
     }
     return found;
@@ -505,27 +519,28 @@ static const char sShapeName[] = ".";
 
 // Gives `obj` an entry "." holding a default T, or turns its entry into one.
 template <class T>
-static void PrepareShape(object::ObjRoot* obj) {
+void PrepareShapeLocal(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
         std::string name(sShapeName);
-        std::unique_ptr<ShapeObj> shape(new ShapeObj);
-        shape->SetShape<T>();
-        ShapeObj* added = obj->AddShape(std::move(shape));
+        ShapeObj* entry = new ShapeObj;
+        entry->SetShape<T>();
+        std::unique_ptr<ShapeObj> shape(entry);
+        ShapeObj* added = obj->m_Shapes.AddShape(std::move(shape));
         obj->m_Changed = true;
-        added->m_Name = name;
+        added->m_Name.assign(name.data(), name.size());
         added->m_Owner = obj;
         obj->m_Dirty = true;
         added->SetGroup(0);
         added->m_CollideMask = 0;
     } else if (obj->FindShape(sShapeName)->m_ShapeKind != ShapeKindOf<T>::value) {
-        obj->FindShape(sShapeName)->SetShape<T>();
+        obj->FindShape(sShapeName)->ReplaceShape<T>();
     }
 }
 
 // 0x7100223e20
 void SegmentCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {
-    PrepareShape<shape::Segment>(obj);
+    PrepareShapeLocal<shape::Segment>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
@@ -533,8 +548,16 @@ void SegmentCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth,
 void SegmentCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                          f32 offsetZ) {
     shape::Segment& segment = shape->SetShape<shape::Segment>();
-    segment.start = math::Vec3(offsetX, offsetY, offsetZ);
-    segment.end = math::Vec3(offsetX, height + offsetY, offsetZ);
+    math::Vec3 start;
+    start.set_x(offsetX);
+    start.set_y(offsetY);
+    start.set_z(offsetZ);
+    math::Vec3 end;
+    end.set_x(offsetX);
+    end.set_y(height + offsetY);
+    end.set_z(offsetZ);
+    segment.start = start;
+    segment.end = end;
 }
 
 // 0x7100224198
@@ -542,15 +565,23 @@ void SegmentCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
     shape::Segment& segment = shape->GetShape<shape::Segment>();
-    math::Vec3 start = segment.start;
-    segment.start = math::Vec3(x, y, z);
-    segment.end = segment.end - start + math::Vec3(x, y, z);
+    math::Vec3 delta = segment.end - segment.start;
+    math::Vec3 start;
+    start.set_x(x);
+    start.set_y(y);
+    start.set_z(z);
+    math::Vec3 end;
+    end.set_x(delta.get_x() + x);
+    end.set_y(delta.get_y() + y);
+    end.set_z(delta.get_z() + z);
+    segment.start = start;
+    segment.end = end;
 }
 
 // 0x710022426c
 void SphereCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                         f32 offsetZ) {
-    PrepareShape<shape::Sphere>(obj);
+    PrepareShapeLocal<shape::Sphere>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
@@ -579,7 +610,7 @@ void SphereCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
 // 0x71002246d8
 void AABBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                       f32 offsetZ) {
-    PrepareShape<shape::AABB>(obj);
+    PrepareShapeLocal<shape::AABB>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
@@ -602,7 +633,7 @@ void AABBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 // 0x7100224b2c
 void AACylinderCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                             f32 offsetZ) {
-    PrepareShape<shape::AACylinder>(obj);
+    PrepareShapeLocal<shape::AACylinder>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
@@ -624,7 +655,7 @@ void AACylinderCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 
 // 0x71002250f0
 void YAOBBCtrl::Create(object::ObjRoot* obj) {
-    PrepareShape<shape::YAOBB>(obj);
+    PrepareShapeLocal<shape::YAOBB>(obj);
 }
 
 // 0x7100224f28
@@ -661,13 +692,14 @@ void YAOBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
     shape::YAOBB& box = shape->GetShape<shape::YAOBB>();
-    box.matrix.SetTranslate(box.matrix.TransformNormal(math::Vec3(x, box.extent.get_y() + y, z)));
+    box.matrix.SetTranslate(
+        math::Vec3(vsetq_lane_f32(0.0f, box.matrix.TransformNormal(math::Vec3(x, box.extent.get_y() + y, z))._v, 3)));
 }
 
 // 0x710022555c
 void OBBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                      f32 offsetZ) {
-    PrepareShape<shape::OBB>(obj);
+    PrepareShapeLocal<shape::OBB>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
@@ -685,13 +717,14 @@ void OBBCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
     shape::OBB& box = shape->GetShape<shape::OBB>();
-    box.matrix.SetTranslate(box.matrix.TransformNormal(math::Vec3(x, box.extent.get_y() + y, z)));
+    box.matrix.SetTranslate(
+        math::Vec3(vsetq_lane_f32(0.0f, box.matrix.TransformNormal(math::Vec3(x, box.extent.get_y() + y, z))._v, 3)));
 }
 
 // 0x7100225a44
 void AAEllipseCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                            f32 offsetZ) {
-    PrepareShape<shape::Ellipse>(obj);
+    PrepareShapeLocal<shape::Ellipse>(obj);
     Resize(obj->FindShape(sShapeName), width, height, depth, offsetX, offsetY, offsetZ);
 }
 
@@ -711,7 +744,8 @@ void AAEllipseCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
     ShapeObj* shape = obj->FindShape(sShapeName);
     shape->MarkChanged();
     shape::Ellipse& ellipse = shape->GetShape<shape::Ellipse>();
-    ellipse.matrix.SetTranslate(ellipse.matrix.TransformNormal(math::Vec3(x, ellipse.height * 0.5f + y, z)));
+    ellipse.matrix.SetTranslate(
+        math::Vec3(vsetq_lane_f32(0.0f, ellipse.matrix.TransformNormal(math::Vec3(x, ellipse.height * 0.5f + y, z))._v, 3)));
 }
 
 }  // namespace hit

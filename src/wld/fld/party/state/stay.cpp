@@ -33,19 +33,6 @@ static inline bool IsYoshiRide(player::Player* mario) {
     return mario != nullptr && mario->isYoshiRide();
 }
 
-// The squash of the model from `loop`, the scales and the speed of g_MoveWork.
-static inline void StartBounce(Party* party, bool loop, f32 scaleX, f32 scaleY, f32 speed, bool resetFrame) {
-    party->m_Bouncing = true;
-    if (resetFrame) {
-        party->m_BounceFrame = 0.0f;
-    }
-    party->m_BounceLoop = loop;
-    party->m_BounceScaleX = scaleX;
-    party->m_BounceScaleY = scaleY;
-    party->m_BounceTime = 0.0f;
-    party->m_BounceSpeed = speed;
-}
-
 // 0x7100575260
 void Stay::enter(Party* party) {
     bool keepAnime = IsYoshiRide(fld::g_Manager->m_PlayerManager->find("mario"));
@@ -69,26 +56,45 @@ void Stay::enter(Party* party) {
     party->m_StepJumpUp = false;
     party->m_AirTime = 0;
     party->m_StayTime = 0;
-    u32 status = party->m_StatusFlags;
-    party->m_StatusFlags = status | chr::STATUS_GROUND;
+    party->m_StatusFlags |= chr::STATUS_GROUND;
     if (party->m_FloatState != nullptr && party->m_FloatState->floating) {
-        party->m_StatusFlags = (status & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_GROUND;
+        party->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL);
     }
     party->m_StayCount = 0;
     party->m_Tired = IsTired(party);
     // The squash of arriving: from a fall, a walk or a dash.
     base::State<Party>* prev = party->m_StateManager->m_Prev;
-    if (prev != nullptr && party->m_BounceEnabled) {
+    if (prev != nullptr) {
         player::MoveWork& work = player::g_MoveWork;
         if (prev->m_Id == STATE_FALL || prev->m_Id == STATE_FALL_DIR) {
-            StartBounce(party, work.landBounceLoop, work.landBounceScaleX, work.landBounceScaleY,
-                        work.landBounceSpeed, true);
+            if (party->m_BounceEnabled) {
+                party->m_Bouncing = true;
+                party->m_BounceFrame = 0.0f;
+                party->m_BounceLoop = work.landBounceLoop;
+                party->m_BounceScaleX = work.landBounceScaleX;
+                party->m_BounceScaleY = work.landBounceScaleY;
+                party->m_BounceTime = 0.0f;
+                party->m_BounceSpeed = work.landBounceSpeed;
+            }
         } else if (prev->m_Id == STATE_WALK) {
-            StartBounce(party, work.walkBounceLoop, work.walkBounceScaleX, work.walkBounceScaleY,
-                        work.walkBounceSpeed, false);
+            if (party->m_BounceEnabled) {
+                party->m_Bouncing = true;
+                party->m_BounceLoop = work.walkBounceLoop;
+                party->m_BounceScaleX = work.walkBounceScaleX;
+                party->m_BounceScaleY = work.walkBounceScaleY;
+                party->m_BounceTime = 0.0f;
+                party->m_BounceSpeed = work.walkBounceSpeed;
+            }
         } else if (prev->m_Id == STATE_DASH) {
-            StartBounce(party, work.dashBounceLoop, work.dashBounceScaleX, work.dashBounceScaleY,
-                        work.dashBounceSpeed, true);
+            if (party->m_BounceEnabled) {
+                party->m_Bouncing = true;
+                party->m_BounceFrame = 0.0f;
+                party->m_BounceLoop = work.dashBounceLoop;
+                party->m_BounceScaleX = work.dashBounceScaleX;
+                party->m_BounceScaleY = work.dashBounceScaleY;
+                party->m_BounceTime = 0.0f;
+                party->m_BounceSpeed = work.dashBounceSpeed;
+            }
         }
     }
     party->startStayEvent();

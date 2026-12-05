@@ -1307,10 +1307,22 @@ static NpcHandle Entry(as::string& dispos_id, bool force_invisible, const math::
     return EntryRecord(dispos_id, force_invisible, true, force_pos, true, force_dir);
 }
 
+// The cleared entry record every Entry native starts from (main stores the name, the script and
+// the flags as zero before it fills them in).
+static inline void ClearEntryData(EntryData& data) {
+    data.name = nullptr;
+    data.script = nullptr;
+    data.forcePos = false;
+    data.forceDir = false;
+    data.forceInvisible = false;
+    data.fromDispos = false;
+    data.defeated = false;
+}
+
 // Enters an NPC from a script's DisposData: the data becomes a dispos record of the map.
 // 0x710062d170
-static void EntryDispos(NpcHandle& out, DisposData& dispos, bool force_pos, const math::Vec3& pos,
-                        bool force_dir, f32 dir) {
+static NpcHandle EntryDispos(DisposData& dispos, bool force_pos, const math::Vec3& pos, bool force_dir,
+                             f32 dir) {
     wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     dispos.dataName = gmap->m_Data->m_MapId;
     DisposNpc record;
@@ -1346,10 +1358,7 @@ static void EntryDispos(NpcHandle& out, DisposData& dispos, bool force_pos, cons
     record.funcEscape = dispos.funcEscape.c_str_or_null();
 
     EntryData data;
-    data.forcePos = false;
-    data.forceDir = false;
-    data.forceInvisible = false;
-    data.fromDispos = false;
+    ClearEntryData(data);
     data.dispos = &record;
     data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
     data.name = record.name;
@@ -1364,31 +1373,25 @@ static void EntryDispos(NpcHandle& out, DisposData& dispos, bool force_pos, cons
         data.forceDir = true;
         data.dir = dir;
     }
-    out = wld::fld::g_Manager->m_NpcManager->entry(&data);
+    return wld::fld::g_Manager->m_NpcManager->entry(&data);
 }
 
 // 0x7100625fe0
 static NpcHandle EntryGenerate(DisposData& dispos) {
     as::Context::current()->done();
-    NpcHandle handle;
-    EntryDispos(handle, dispos, false, math::Vec3::Zero(), false, 0.0f);
-    return handle;
+    return EntryDispos(dispos, false, math::Vec3::Zero(), false, 0.0f);
 }
 
 // 0x7100626100
 static NpcHandle EntryGenerate(DisposData& dispos, const math::Vec3& force_pos) {
     as::Context::current()->done();
-    NpcHandle handle;
-    EntryDispos(handle, dispos, true, force_pos, false, 0.0f);
-    return handle;
+    return EntryDispos(dispos, true, force_pos, false, 0.0f);
 }
 
 // 0x71006261e0
 static NpcHandle EntryGenerate(DisposData& dispos, const math::Vec3& force_pos, f32 force_dir) {
     as::Context::current()->done();
-    NpcHandle handle;
-    EntryDispos(handle, dispos, true, force_pos, true, force_dir);
-    return handle;
+    return EntryDispos(dispos, true, force_pos, true, force_dir);
 }
 
 // The parent's dispos record under another id and name (EntryChild, EntryNoChild).
@@ -1411,10 +1414,7 @@ static NpcHandle EntryChild(const as::string& id, const as::string& name, NpcHan
     record.funcExit = nullptr;
     record.funcEscape = nullptr;
     EntryData data;
-    data.forcePos = false;
-    data.forceDir = false;
-    data.forceInvisible = false;
-    data.fromDispos = false;
+    ClearEntryData(data);
     data.dispos = &record;
     data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
     data.name = name.c_str();
@@ -1438,10 +1438,7 @@ static NpcHandle EntryNoChild(const as::string& id, const as::string& name, NpcH
     // FIXME: NpcEntry is the start of the dispos record (Npc::m_StateManager).
     reinterpret_cast<wld::fld::npc::NpcEntry*>(&record)->setDefeat(false);
     EntryData data;
-    data.forcePos = false;
-    data.forceDir = false;
-    data.forceInvisible = false;
-    data.fromDispos = false;
+    ClearEntryData(data);
     data.dispos = &record;
     data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
     data.name = name.c_str();
@@ -1450,13 +1447,13 @@ static NpcHandle EntryNoChild(const as::string& id, const as::string& name, NpcH
 }
 // 0x7100626680
 static void WaitIsReady(NpcHandle handle) {
-    bool ready = handle.get()->m_StateReady;
+    bool ready = handle->m_StateReady;
     as::Context* context = as::Context::current();
-    if (ready) {
-        context->done();
-    } else {
+    if (!ready) {
         context->wait();
+        return;
     }
+    context->done();
 }
 
 // 0x7100626770
@@ -1804,9 +1801,21 @@ static math::Vec3 GetProwlPos(NpcHandle handle) {
     return pos;
 }
 // 0x710062adf0
+// The object of a handle whose index is not tested for "none": the slot's null-object check and the
+// serial compare only (the lookup of IsOutsideProwl).
+template <class T>
+static T* GetNoIndexTest(const util::Handle<T>& handle) {
+    u32 index = handle.m_Index;
+    util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
+    util::HandleSlot& slot = slots[index];
+    if (slot.object == nullptr) {
+        return nullptr;
+    }
+    return slot.serial == handle.m_Serial ? static_cast<T*>(slot.object) : nullptr;
+}
 static bool IsOutsideProwl(NpcHandle handle) {
     as::Context::current()->done();
-    wld::fld::npc::NpcArea area = handle.get()->m_ProwlArea;
+    wld::fld::npc::NpcArea area = GetNoIndexTest(handle)->m_ProwlArea;
     return !wld::fld::npc::IsInsideArea(area, handle.operator->());
 }
 

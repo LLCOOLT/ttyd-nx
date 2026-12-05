@@ -150,8 +150,10 @@ void UIMessage::update() {
 // update in main.
 void UIMessage::closeExplain(s32 index) {
     Explain& explain = m_Explains[index];
-    switch (explain.m_State) {
-    case EXPLAIN_STATE_OPEN: {
+    if (explain.m_State == EXPLAIN_STATE_CLOSING) {
+        explain.m_Layer->hide();
+        explain.m_State = EXPLAIN_STATE_CLOSED;
+    } else if (explain.m_State == EXPLAIN_STATE_OPEN) {
         UIHelpAC* help = g_BattleWork->m_UIManager->getUI<UIHelpAC>();
         s32 helpState = help->m_State;
         explain.m_Layer->changeAnime("Command_Explain_Out", 0, 0, 0.0f);
@@ -160,12 +162,6 @@ void UIMessage::closeExplain(s32 index) {
             help->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         }
         explain.m_State = EXPLAIN_STATE_CLOSING;
-        break;
-    }
-    case EXPLAIN_STATE_CLOSING:
-        explain.m_Layer->hide();
-        explain.m_State = EXPLAIN_STATE_CLOSED;
-        break;
     }
 }
 

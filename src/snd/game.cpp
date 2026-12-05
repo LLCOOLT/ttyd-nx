@@ -200,13 +200,25 @@ void Game::UpdateMasterSlots() {
         }
     }
     if (amb != nullptr) {
-        amb->SetVolumeExEx(m_MuteAmb ? 0.0f : 1.0f, 0.0f);
+        if (m_MuteAmb) {
+            amb->SetVolumeExEx(0.0f, 0.0f);
+        } else {
+            amb->SetVolumeExEx(1.0f, 0.0f);
+        }
     }
     if (se != nullptr) {
-        se->SetVolumeExEx(m_MuteSE ? 0.0f : 1.0f, 0.0f);
+        if (m_MuteSE) {
+            se->SetVolumeExEx(0.0f, 0.0f);
+        } else {
+            se->SetVolumeExEx(1.0f, 0.0f);
+        }
     }
     if (ff != nullptr) {
-        ff->SetVolumeExEx(m_MuteSE ? 0.0f : 1.0f, 0.0f);
+        if (m_MuteSE) {
+            ff->SetVolumeExEx(0.0f, 0.0f);
+        } else {
+            ff->SetVolumeExEx(1.0f, 0.0f);
+        }
     }
 
     // TODO: slot 61 of snd::IProxy (ProxySnd: 0x71003c039c, returns 1.0f); snd/proxy.h does not
@@ -431,14 +443,14 @@ void Game::ResetField() {
 
 // 0x710008763c
 void Game::Setup() {
-    if (Manager::s_Instance->IsSuspended()) {
+    if (Manager::s_Instance->IsDisabled()) {
         return;
     }
     m_FinalMix = Manager::s_Instance->CreateFx("FxFinalMix", 6, 6, false);
     m_FinalMix.DynamicCast<fx::FxFinalMix>()->SetData("Common");
     GetListener()->SetSurround("DEFAULT_FIELD");
     m_Surround = data::GetSurroundData("DEFAULT_FIELD");
-    SetVibrationSurround(data::GetSurroundData("VIBRATION_FIELD"));
+    SetSurround(data::GetSurroundData("VIBRATION_FIELD"));
     m_VibrationSurround = data::GetSurroundData("VIBRATION_FIELD");
     SetupEffect("None");
 }
@@ -464,7 +476,7 @@ void Game::ChangeSurround(const char* surround, const char* vibration) {
     }
     m_VibrationSurround = data::GetSurroundData(vibration);
     if (m_VibrationSurround != nullptr) {
-        SetVibrationSurround(m_VibrationSurround);
+        SetSurround(m_VibrationSurround);
     }
 }
 
@@ -568,7 +580,7 @@ void Game::SetupAuxBus(const char* name) {
             SetupEffect(dispos->effect);
             return;
         }
-        if (Manager::s_Instance->IsSuspended()) {
+        if (Manager::s_Instance->IsDisabled()) {
             return;
         }
         WaitGroupLoaded(this);
@@ -576,7 +588,7 @@ void Game::SetupAuxBus(const char* name) {
         m_AuxBus = data::GetAuxBusData("None");
         Manager::s_Instance->m_Bus->Change(1, m_AuxBus);
     } else {
-        if (Manager::s_Instance->IsSuspended()) {
+        if (Manager::s_Instance->IsDisabled()) {
             return;
         }
         WaitGroupLoaded(this);
@@ -605,7 +617,7 @@ void Game::SetupSurround(const char* name) {
         if (dispos->vibrationSurround != nullptr) {
             m_VibrationSurround = data::GetSurroundData(dispos->vibrationSurround);
             if (m_VibrationSurround != nullptr) {
-                SetVibrationSurround(m_VibrationSurround);
+                SetSurround(m_VibrationSurround);
             }
         }
         if (m_VibrationSurround != nullptr) {
@@ -619,7 +631,7 @@ void Game::SetupSurround(const char* name) {
     }
     m_VibrationSurround = data::GetSurroundData("VIBRATION_FIELD");
     if (m_VibrationSurround != nullptr) {
-        SetVibrationSurround(m_VibrationSurround);
+        SetSurround(m_VibrationSurround);
     }
 }
 
@@ -631,7 +643,7 @@ void Game::RestoreSurround() {
         GetListener()->SetSurround(m_Surround);
     }
     if (m_VibrationSurround != nullptr) {
-        SetVibrationSurround(m_VibrationSurround);
+        SetSurround(m_VibrationSurround);
     }
 }
 

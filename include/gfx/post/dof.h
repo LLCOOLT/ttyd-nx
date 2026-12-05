@@ -102,7 +102,6 @@ public:
     bool m_OnlyFarOptimization;   // 0x8cc
     u8 pad_8cd[0x8d0 - 0x8cd];
     std::shared_ptr<DofBuffer> m_Buffer;  // 0x8d0: the blur's targets, shared with wld::GfxObj
-    bool m_IgnoresTranslucent;    // 0x8e0: set by the Dof_SetEnableIgnoreTranslucent native
 };
 
 class EventDof : public Dof {
@@ -115,6 +114,9 @@ public:
     bool onEvent(s32 event, const void* arg) override;
     // Draws unless the translucent models are to be left sharp (0x71009138dc).
     void draw(CommandBuffer& buffer) override;
+
+    // wld::GfxObj::initialize allocates 0x8e0 bytes for a Dof and 0x8f0 for an EventDof.
+    bool m_IgnoresTranslucent;  // 0x8e0: set by the Dof_SetEnableIgnoreTranslucent native
 };
 
 }  // namespace post

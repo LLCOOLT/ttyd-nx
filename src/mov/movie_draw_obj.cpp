@@ -42,12 +42,12 @@ static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "");
 static gfx::ScreenSpaceObj::InitArg MovieInitArg() {
     gfx::ScreenSpaceObj::InitArg arg;
     arg.m_BlendMode = 0;
-    arg.m_StencilTest = false;
-    arg.m_StencilRef = 0;
-    arg.m_StencilReadMask = 0xff;
-    arg.m_StencilWriteMask = 0xff;
-    arg.m_StencilFunction = static_cast<nn::gfx::ComparisonFunction>(2);
-    arg.m_ClearsStencil = false;
+    arg.m_Stencil.m_StencilTest = false;
+    arg.m_Stencil.m_StencilRef = 0;
+    arg.m_Stencil.m_StencilReadMask = 0xff;
+    arg.m_Stencil.m_StencilWriteMask = 0xff;
+    arg.m_Stencil.m_StencilFunction = static_cast<nn::gfx::ComparisonFunction>(2);
+    arg.m_Stencil.m_ClearsStencil = false;
     return arg;
 }
 

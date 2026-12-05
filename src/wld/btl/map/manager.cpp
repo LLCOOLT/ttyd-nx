@@ -110,7 +110,11 @@ void Manager::entryStageMobjs(const BgSetAttackData* data) {
     Mobjs()->entry("speaker_r", SPEAKER_R_MODELS[set]);
     Mobjs()->entry("curtain_b", CURTAIN_B_MODELS[set]);
     Mobjs()->entry("rope", ROPE_MODELS[set]);
-    Mobjs()->entry("floor", FLOOR_MODELS[set]);
+    {
+        // FAKE (docs/FAKES.md): the floor's handle is a named local in its own scope, so its
+        // stack slot has a lifetime and the level-up objects' handles reuse it.
+        mobj::MobjHandle floor = Mobjs()->entry("floor", FLOOR_MODELS[set]);
+    }
     if (LIGHTING_MODELS[set][0] != '\0') {
         Mobjs()->entry("lighting", LIGHTING_MODELS[set]);
     }

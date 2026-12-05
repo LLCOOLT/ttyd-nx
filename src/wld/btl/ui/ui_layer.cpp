@@ -10,6 +10,7 @@
 #include "nn/os/os_Tick.h"
 #include <cstdio>
 
+#include "fade/fade.h"
 #include "fs/manager.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -249,6 +250,12 @@ Manager::Manager() : m_UIs(UI_COUNT), m_Created(false) {
     }
     m_EntryStep = -1;
     m_EntryState = 0;
+}
+
+// Copies `text` into announcement `work`. Out of line: the turn sequence's rule message works the
+// text's address out after the work is cleared.
+void SetAnnounceText(Manager::Work& work, const char* text) {
+    strcpy(work.m_Message.m_Text, text);
 }
 
 // 0x71006a577c
@@ -724,7 +731,6 @@ void UIModel::createModel() {
     m_Scene->addUpdateObj(model);
     m_Model = gfx::Handle<base::Model>(model);
 
-    s32 type = 2;
     m_Model->addObj(m_Name, m_ModelRes.getAs<res::ResModel>(), m_TextureRes.get() != nullptr ? 1 : 0);
     m_Model->m_CurrentObj = 0;
 
@@ -793,12 +799,13 @@ __attribute__((noinline)) void UIModel::loadLayout(const char* name, const char*
 __attribute__((noinline)) void UIModel::loadFront(const char* name, const char* folder, const char* model) {
     strcpy(m_Name, name != nullptr ? name : model);
     m_SceneIndex = 3;
-    res::PushCategory(1);
+    res::PushCategory(5);
     char path[0x80];
     sprintf(path, "contents:/%s/%s.bfres", folder, model);
     m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
     res::g_ResManager->popCategory();
-    m_Scene = SceneOf(m_SceneIndex);
+    // In front of everything: the fade scene.
+    m_Scene = fade::g_Manager->m_Scene;
     m_Is2D = true;
     m_LoadState = 1;
 }
@@ -991,7 +998,7 @@ math::Vec3 UIModel::getLocatorWorldPos(const char* name) {
     if (locator == nullptr) {
         return math::Vec3::Zero();
     }
-    return reinterpret_cast<const math::Vec3&>(locator->m_WorldPos);
+    return static_cast<const nn::util::Vector3f&>(locator->m_WorldPos);
 }
 
 // 0x71006ab614

@@ -288,8 +288,11 @@ void UIGenki::draw() {
                 m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
             } else {
                 m_Stick->changeAnime("AC_Parts_Stick_Left_Repeat", 0, 0, 0.0f);
-                m_Stick->changeAnime(m_StickTime <= 0.0f ? "AC_Parts_Stick_Glow_Off" : "AC_Parts_Stick_Glow",
-                                     2, 0, 0.0f);
+                if (m_StickTime <= 0.0f) {
+                    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+                } else {
+                    m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+                }
             }
         } else {
             if (ac->m_GenkiMarioState == 2) {
@@ -300,10 +303,16 @@ void UIGenki::draw() {
                 m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
                 m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
             } else {
-                m_Stick->changeAnime(m_StartTime <= 0.0f ? "AC_Parts_Stick_Left" : "AC_Parts_Stick_Default",
-                                     0, 0, 0.0f);
-                m_Stick->changeAnime(m_StickTime <= 0.0f ? "AC_Parts_Stick_Glow_Off" : "AC_Parts_Stick_Glow",
-                                     2, 0, 0.0f);
+                if (m_StartTime <= 0.0f) {
+                    m_Stick->changeAnime("AC_Parts_Stick_Left", 0, 0, 0.0f);
+                } else {
+                    m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
+                }
+                if (m_StickTime <= 0.0f) {
+                    m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
+                } else {
+                    m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
+                }
             }
         }
     }

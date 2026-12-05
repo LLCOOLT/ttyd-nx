@@ -488,6 +488,18 @@ struct ContactList {
     u64 count;     // 0x10
 };
 
+// A pointer into one of HitObj's buffers and its size (16 bytes; name invented).
+// FAKE: the copy constructor is written out (docs/FAKES.md): HitObj's copy constructor copies
+// the two members and not the 4 bytes after them.
+template <typename T>
+struct HitObjSpan {
+    HitObjSpan() = default;
+    HitObjSpan(const HitObjSpan& other) : data(other.data), size(other.size) {}
+
+    T* data;   // 0x00
+    u32 size;  // 0x08
+};
+
 // The collision object that follows a character (the object at 0x348; the class is not mapped).
 struct HitObj {
     // 0x71008fc8bc: the player's (0x17f70 bytes; Player::setupStyle). Not decompiled.
@@ -567,14 +579,12 @@ struct HitObj {
     // The model mesh the object stands on and its position there (updateRidePos; names
     // invented).
     s32 rideMesh;  // 0x24
-    u8 pad_28[0x30 - 0x28];
     math::Vec3 ridePos;    // 0x30: in the mesh's space, through its normal matrix
     math::Vec3 rideWorld;  // 0x40: ridePos through the mesh's matrix
     math::Vec3 rideLocal;  // 0x50: from the mesh's origin
     math::Vec3 pushes[5];  // 0x60: cleared when the object is set up
     s32 pushCount;  // 0xb0
     f32 jumpParam;  // 0xb4: the character's jump data + 0x38
-    u8 pad_b8[0xc0 - 0xb8];
     math::Vec3 prevPos;
     // The walk keeps the object inside the box of this half size about boundsCenter when the
     // end-of-frame wall test meets nothing (names invented).
@@ -594,7 +604,6 @@ struct HitObj {
     // clears the flag (names provisional; their use is not traced).
     f32 slopeTime;  // 0x180
     bool slopeSet;  // 0x184
-    u8 pad_185[0x190 - 0x185];
     math::Vec3 size;      // 0x190
     // The size the walls pass falls back to when the object is stuck (ResolveWalls).
     math::Vec3 stuckSize;  // 0x1a0
@@ -605,14 +614,10 @@ struct HitObj {
     math::Vec3 shapeCenter;  // 0x200: the same centre
     // The storage of the face list (collectNearFaces).
     CFaceHitQuery::Face faceStorage[0x300];  // 0x210
-    CFaceHitQuery::Face* faceBuffer;  // 0x12210: faceStorage
-    u32 faceBufferMax;                // 0x12218: 0x300
-    u8 pad_1221c[0x12220 - 0x1221c];
+    HitObjSpan<CFaceHitQuery::Face> faceBuffer;  // 0x12210: faceStorage, 0x300
     // The faces near the move, gathered by collectNearFaces (a normal x of
     // 2 ends the list; names invented).
-    CFaceHitQuery::Face* faces;  // 0x12220
-    u32 faceMax;    // 0x12228
-    u8 pad_1222c[0x12230 - 0x1222c];
+    HitObjSpan<CFaceHitQuery::Face> faces;  // 0x12220
     u32 faceCount;  // 0x12230
     // What collectNearFaces' first gathering found and left out, and its last one left out.
     u32 firstFaceFound;    // 0x12234
@@ -621,18 +626,19 @@ struct HitObj {
     // What the last walk did: 8 when the object was put on the ground, 4 when its head hit a
     // ceiling while it rose (HIT_OBJ_MOVE_*; name invented).
     u32 moveResult;  // 0x12240
-    u8 pad_12244[0x122e0 - 0x12244];
+    bool pad_12244;
+    math::Mtx43 pad_12250;
+    math::Mtx43 pad_12290;
+    bool pad_122d0;
     math::Vec3 startPos;  // 0x122e0
     // The ground is looked for only under the ground contact, along its ray (resolveGround).
     bool groundContactOnly;  // 0x122f0
     u8 pad_122f1[0x122f4 - 0x122f1];
     f32 probeRate;      // 0x122f4: 0.11 over the radius for the player
     f32 probeRateWide;  // 0x122f8: 0.77 over the radius for the player
-    u8 pad_122fc[0x12300 - 0x122fc];
     Contact probes[16];  // 0x12300: the buffer `contacts` points into
     Contact* contacts;  // 0x12a00: the probes (in the object's own buffer)
     s32 contactCount;   // 0x12a08
-    u8 pad_12a0c[0x12a10 - 0x12a0c];
     // Five upward probes: the corners of the size times probeRateWide and the centre
     // (checkHeadBump).
     Contact headProbes[5];  // 0x12a10
@@ -661,13 +667,10 @@ struct HitObj {
     // The faces of the list whose triangle meets the move's box, for the debug display
     // (collectNearFaces).
     CFaceHitQuery::FaceInfo nearInfos[0x300];  // 0x12d00
-    CFaceHitQuery::FaceInfo* nearInfoList;     // 0x17500: nearInfos, null for none
-    u32 nearInfoCount;                         // 0x17508
-    u8 pad_1750c[0x17510 - 0x1750c];
+    HitObjSpan<CFaceHitQuery::FaceInfo> nearInfoList;  // 0x17500: nearInfos (null for none), the count
     // The faces the probes stand on, copied at the end of each walk for the debug display.
     CFaceHitQuery::FaceInfo probeInfos[16];  // 0x17510
     bool wallTouched;  // 0x17690: a wall pass met a face this frame
-    u8 pad_17691[0x176a0 - 0x17691];
     math::Vec3 wallPush;  // 0x176a0: the last push out of the walls (PushOutOfWalls)
     // The faces the walk met this frame, in the object's own buffers: the ceilings above the
     // head, the walls it was pushed from and the floors under it (the player's states read
@@ -715,7 +718,9 @@ static_assert(offsetof(HitObj, faceBuffer) == 0x12210, "HitObj layout");
 static_assert(offsetof(HitObj, faces) == 0x12220, "HitObj layout");
 static_assert(offsetof(HitObj, firstFaceLeftOut) == 0x1223c, "HitObj layout");
 static_assert(offsetof(HitObj, nearInfos) == 0x12d00, "HitObj layout");
-static_assert(offsetof(HitObj, nearInfoCount) == 0x17508, "HitObj layout");
+static_assert(offsetof(HitObj, nearInfoList) == 0x17500, "HitObj layout");
+static_assert(offsetof(HitObj, startPos) == 0x122e0, "HitObj layout");
+static_assert(offsetof(HitObj, wallTouched) == 0x17690, "HitObj layout");
 static_assert(offsetof(HitObj, probeInfos) == 0x17510, "HitObj layout");
 static_assert(offsetof(HitObj, shapeCenter) == 0x200, "HitObj layout");
 static_assert(offsetof(HitObj, moveResult) == 0x12240, "HitObj layout");
@@ -1000,9 +1005,14 @@ struct Access {
     // Made by Chr::createAccess (0x50 bytes).
     explicit Access(Chr* owner)
         : chr(owner), field_8(0), flags_c(0), balloonType(0), balloonDir(0), balloonSubType(0),
-          state(0), balloonOffsRate(0.5f), limitMin(0.0f), limitMax(0.0f), field_48(0) {
-        static const math::Vec3 s_Offset = math::Vec3::Zero();
-        offset = s_Offset;
+          state(0), balloonOffsRate(0.5f) {
+        // The zero vector is read before the limits are cleared, and `offset` (not cleared by
+        // its own constructor: it is in an unnamed union) is copied last.
+        const math::Vec3& zero = math::Vec3Static::Zero();
+        new (&offset) math::Vec3(zero);
+        limitMin = 0.0f;
+        limitMax = 0.0f;
+        field_48 = 0;
     }
 
     // Offers or withdraws the access as the character is drawn and as the balloon type's bit of
@@ -1021,7 +1031,9 @@ struct Access {
     s32 state;       // 0x1c: 0 when enabled, -1 when disabled
     f32 balloonOffsRate;  // 0x20 (chr::SetAccessBalloonOffsRate): 0.5
     u8 pad_24[0x30 - 0x24];
-    math::Vec3 offset;  // 0x30; its y word is the balloon height (SetAccessBalloonOffsHeight)
+    union {
+        math::Vec3 offset;  // 0x30; its y word is the balloon height (SetAccessBalloonOffsHeight)
+    };
     f32 limitMin;  // 0x40 (chr::SetAccessLimit)
     f32 limitMax;  // 0x44
     s32 field_48;  // 0x48: cleared by the constructor
@@ -1101,7 +1113,7 @@ struct ResSlot {
 
     res::ResHandle handle;  // 0x0
     std::string name;       // 0x20
-    bool loadNow;           // 0x38: asked for with loadNow
+    bool loadNow = false;   // 0x38: asked for with loadNow
 };
 
 // The files of a character's model set (the object ModelLoads::m_Set points at, 0x30 bytes; the
@@ -1133,10 +1145,11 @@ struct ModelSet {
     void applyTextures(base::Model* model);
     // Adds the render objects of the loads that have loaded to `model` (0x710050a65c; the
     // characters' entries and set-ups).
-    void build(base::Model* model, const char* name, s32 type);
+    // `option` is passed on to base::Model::addObj (not read there).
+    void build(base::Model* model, const char* name, s32 type, const s32& option = 1);
 
     std::vector<Load> loads;                           // 0x0
-    std::map<u32, ResSlot<res::ResTexture>> textures;  // 0x18: by render object
+    std::map<s32, ResSlot<res::ResTexture>> textures;  // 0x18: by render object
 };
 
 // The model data a character's models and motions come from (ModelLoads::m_MotionSource; the
@@ -1218,7 +1231,7 @@ public:
     // Sets the number of animation channels to `num` (0x7100507e78; chr::ResizeCh).
     void resizeCh(s32 num);
     // Plays `name` of the motion on channel `index` (0x7100507f98).
-    s32 changeAnime(const char* name, s32 index, bool force, u32 flags);
+    s32 changeAnime(const char* name, s32 index, bool force, u64 flags);
     // The animation `name` of `motion` for the model style `style` (0x7100508340).
     const AnimeEntry* findAnime(std::string_view motion, s32 style, std::string_view name,
                                 bool fallback);
@@ -1385,7 +1398,7 @@ struct Ride {
     math::Mtx43 localMtx;     // 0xc0: identity
     math::Mtx43 mtx;          // 0x100: the rider's world matrix (getMtx)
     math::Mtx43 flipMtx;      // 0x140: the flip of the character ridden
-    nn::util::MatrixRowMajor4x3fType boneMtx;  // 0x180: a bone's local matrix (boneLocal)
+    math::Mtx43 boneMtx;  // 0x180: a bone's local matrix (boneLocal)
     const nn::util::MatrixRowMajor4x3fType* locatorMtx;  // 0x1c0: the matrix followed, or null
     f32 flipDir;    // 0x1c8: the ridden model's flip direction
     f32 flipScale;  // 0x1cc: its flip scale (negative: the rider's model is flipped)
@@ -2026,18 +2039,22 @@ extern template const ChrType* StaticChrType<Chr, NoBase>();
 
 // `chr` as a T, or null when it is null or of another class (T::GetStaticType() is its node).
 template <class T>
-T* DynamicCast(Chr* chr) {
+inline T* DynamicCast(Chr* chr) {
     if (chr == nullptr) {
         return nullptr;
     }
     const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
     const ChrType* target = T::GetStaticType();
-    for (; type != nullptr; type = type->m_Parent) {
-        if (type == target) {
-            return static_cast<T*>(chr);
+    // The first node is never null, so only the parent links are tested.
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return nullptr;
         }
     }
-    return nullptr;
+    return static_cast<T*>(chr);
 }
 
 static_assert(offsetof(Chr, m_DrawFlags) == 0x214, "Chr layout");

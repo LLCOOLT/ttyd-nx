@@ -31,9 +31,9 @@ std::string IndexedName(const std::string& prefix, s32 index) {
 // How the object's own full-screen states are built: no blending, no stencil test.
 ScreenSpaceObj::InitArg MakeInitArg() {
     ScreenSpaceObj::InitArg arg = {};
-    arg.m_StencilReadMask = 0xff;
-    arg.m_StencilWriteMask = 0xff;
-    arg.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
+    arg.m_Stencil.m_StencilReadMask = 0xff;
+    arg.m_Stencil.m_StencilWriteMask = 0xff;
+    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Equal;
     return arg;
 }
 

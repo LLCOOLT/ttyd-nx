@@ -476,18 +476,19 @@ bool Manager::isInCloudWind(const math::Vec3& pos) {
     if (wind->shape != nullptr) {
         wind->shape->sizeRead = true;
     }
+    math::Vec3 windPos = mario->m_Position;
     f32 scale = (m_CloudWindTime / m_CloudWindTimeMax) * 0.8f + 0.2f;
     if (scale > m_CloudWindPowerMax) {
         scale = m_CloudWindPowerMax;
     }
-    math::Vec3 windPos = mario->m_Position;
-    windPos.set_y(windPos.get_y() + 0.0f);
     math::Vec3 offset = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x70);
     offset.set_x(scale * offset.get_x());
+    windPos.set_y(windPos.get_y() + 0.0f);
     math::Vec3 d = p - (windPos + offset);
     math::Vec3 halfSize = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x30);
+    // The half width is scaled before the depth test (main negates the product there).
+    f32 halfX = halfSize.get_x() * scale;
     if (!(d.get_z() > halfSize.get_z()) && !(d.get_z() < -halfSize.get_z())) {
-        f32 halfX = halfSize.get_x() * scale;
         if (!(d.get_x() > halfX) && !(d.get_x() < -halfX)) {
             return (!(d.get_y() > halfSize.get_y())) & (!(d.get_y() < -halfSize.get_y()));
         }
@@ -513,14 +514,15 @@ bool Manager::isInCloudWindFix(const math::Vec3& pos) {
         wind->shape->sizeRead = true;
     }
     f32 scale = m_CloudWindPower;
+    math::Vec3 windPos = mario->m_Position;
     math::Vec3 offset = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x70);
     offset.set_x(offset.get_x() * scale);
-    math::Vec3 windPos = mario->m_Position;
     windPos.set_y(windPos.get_y() + 0.0f);
     math::Vec3 d = p - (windPos + offset);
     math::Vec3 halfSize = *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(wind) + 0x30);
+    // The half width is scaled before the depth test (main negates the product there).
+    f32 halfX = halfSize.get_x() * scale;
     if (!(d.get_z() > halfSize.get_z()) && !(d.get_z() < -halfSize.get_z())) {
-        f32 halfX = halfSize.get_x() * scale;
         if (!(d.get_x() > halfX) && !(d.get_x() < -halfX)) {
             return (!(d.get_y() > halfSize.get_y())) & (!(d.get_y() < -halfSize.get_y()));
         }

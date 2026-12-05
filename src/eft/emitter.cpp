@@ -573,11 +573,9 @@ inline nn::util::Vector3fType CalcParticleWorldPosition(nn::vfx::Emitter* vfxEmi
 // 0x710092e2c4
 // Makes a point light in the emitter's scene and adds it to the emitter's lights; ids count from 1.
 // FAKE: noinline (docs/FAKES.md): file-local single-caller helper that main keeps out of line.
-__attribute__((noinline)) static EmitterLight CreatePointLight(Emitter* emitter) {
-    EmitterLight light;
-    if (emitter->m_Scene->m_LightGroup != nullptr) {
-        light.m_PointLight = emitter->m_Scene->m_LightGroup->createPointLight();
-    }
+__attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
+    EmitterLight light{EmitterLight::NoId()};
+    light.m_PointLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createPointLight() : gfx::PointLight();
     light.m_Id = ++emitter->m_LightCount;
     emitter->m_Lights.push_back(light);
     return light;
@@ -585,11 +583,9 @@ __attribute__((noinline)) static EmitterLight CreatePointLight(Emitter* emitter)
 
 // 0x710092e7b4
 // FAKE: noinline (docs/FAKES.md): file-local single-caller helper that main keeps out of line.
-__attribute__((noinline)) static EmitterLight CreateSpotLight(Emitter* emitter) {
-    EmitterLight light;
-    if (emitter->m_Scene->m_LightGroup != nullptr) {
-        light.m_SpotLight = emitter->m_Scene->m_LightGroup->createSpotLight();
-    }
+__attribute__((noinline)) EmitterLight CreateSpotLight(Emitter* emitter) {
+    EmitterLight light{EmitterLight::NoId()};
+    light.m_SpotLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createSpotLight() : gfx::SpotLight();
     light.m_Id = ++emitter->m_LightCount;
     emitter->m_Lights.push_back(light);
     return light;

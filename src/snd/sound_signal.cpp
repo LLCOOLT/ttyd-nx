@@ -161,6 +161,7 @@ SoundSignal::SoundSignal(Manager* owner, const char* name, s32 animeChannelCount
     for (s32 i = 0; i < CTRL_NAME_COUNT; i++) {
         m_CtrlNames[i] = 0;
     }
+    m_State = 0;
     m_AnimeChannels.reset(static_cast<Channel*>(snd::Alloc(animeChannelCount * sizeof(Channel), ALLOC_ALIGNMENT)));
     for (s32 i = 0; i < m_AnimeChannelCount; i++) {
         new (&m_AnimeChannels[i]) Channel();
@@ -226,7 +227,7 @@ void SoundSignal::Clear() {
 // 0x7100050dd8
 void SoundSignal::Release() {
     if (m_Owner != nullptr) {
-        m_Owner->DeleteSoundSignal(this);
+        m_Owner->DestroyStoppedSoundSignal(this);
     }
 }
 
@@ -961,8 +962,8 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
         signal->m_Actor.Get<Actor>()->SetPos(signal->m_Target->getPosition());
     }
     channel.data = nullptr;
-    u32 id = signal->m_Owner->FindDataId(
-        signal->m_Owner->MakeAnimeSignalName(signal->m_Target->getAnimeName(), name, -1));
+    const char* signalName = signal->m_Owner->MakeAnimeSignalName(signal->m_Target->getAnimeName(), name, -1);
+    u32 id = signal->m_Owner->FindDataId(signalName);
     if (id != ~0u) {
         if ((id & Manager::ID_SIGNAL_DATA) != 0) {
             const data::SoundSignalData* data = data::GetSoundSignalData(id, 0);
@@ -1029,8 +1030,8 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
         signal->m_Actor.Get<Actor>()->SetPos(signal->m_Target->getPosition());
     }
     channel.data = nullptr;
-    u32 id = signal->m_Owner->FindDataId(
-        signal->m_Owner->MakeLightSignalName(signal->m_Target->getAnimeName(), name, -1));
+    const char* signalName = signal->m_Owner->MakeLightSignalName(signal->m_Target->getAnimeName(), name, -1);
+    u32 id = signal->m_Owner->FindDataId(signalName);
     if (id != ~0u) {
         if ((id & Manager::ID_SIGNAL_DATA) != 0) {
             const data::SoundSignalData* data = data::GetSoundSignalData(id, 0);

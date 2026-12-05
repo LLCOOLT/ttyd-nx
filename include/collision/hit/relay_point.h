@@ -69,11 +69,18 @@ public:
     static const u32 GROUP_MAX = 0x20;
 
     RelayTable() : m_Count(0) {}
+    // main destroys the used points here and again as the array's members (0x7100223048).
+    __attribute__((noinline)) ~RelayTable() {
+        for (size_t i = 0; m_Count > i; i++) {
+            m_Points[i].~RelayPoint();
+        }
+        m_Count = 0;
+    }
 
     // Rebuilds the points from the player's hit records (0x7100223114).
     void update();
     // The first point of group `group` that `path` names (0x7100223940).
-    RelayPoint* find(u32 group, u32 unused, const char* path);
+    RelayPoint* find(u32 group, const wld::chr::Chr* chr, const char* path);
     // The next such point after `prev`, or the first when `prev` is null (0x7100223a94).
     RelayPoint* findNext(const RelayPoint* prev, u32 group, u32 unused, const char* path);
     // The first point of group `group` whose place is `place` (0x7100223bfc).

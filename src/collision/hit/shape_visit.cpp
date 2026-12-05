@@ -1,0 +1,310 @@
+// The per-shape instances of the shape visits (include/collision/hit/shape_visit.h): main has one
+// out-of-line copy of each function for each of the 11 shape kinds, reached through the tables
+// 0x7100eea428-0x7100eea738 and 0x7100eecd60-0x7100eecf10 (0x71008c7324-0x71008dc558).
+
+#include "collision/hit/shape_visit.h"
+
+#include "collision/hit/collision_step.h"
+#include "collision/object/obj_root.h"
+#include "wld/col/hammer_hit.h"
+
+namespace collision {
+namespace hit {
+
+void ShapeObj::ClearShape() {
+    if (m_ShapeFuncs != nullptr) {
+        m_ShapeFuncs->Destruct(m_Shape);
+        m_ShapeKind = SHAPE_KIND_NONE;
+        m_ShapeFuncs = nullptr;
+    }
+}
+
+ShapeObj::~ShapeObj() { ClearShape(); }
+
+// ShapeObj's bounding sphere, which the instance of CalcShapeBounds fills.
+static inline ShapeObj& BoundsOf(void* context) { return **static_cast<ShapeObj**>(context); }
+
+template <>
+void CalcShapeBounds(SMesh& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    // The centre is read in place as a vector.
+    const math::Vec3& center = *reinterpret_cast<const math::Vec3*>(shape.m_Center);
+    obj.m_HitPos.set_x(center.get_x());
+    obj.m_HitPos.set_y(center.get_y());
+    obj.m_HitPos.set_z(center.get_z());
+    obj.m_HitDistance = shape.m_Radius;
+}
+
+template <>
+void CalcShapeBounds(shape::Segment& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    math::Vec3 half = (shape.end - shape.start) / 2.0f;
+    obj.m_HitPos = shape.start + half;
+    obj.m_HitDistance = half.Length();
+}
+
+template <>
+void CalcShapeBounds(shape::Sphere& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos.set_x(shape.center.get_x());
+    obj.m_HitPos.set_y(shape.center.get_y());
+    obj.m_HitPos.set_z(shape.center.get_z());
+    obj.m_HitDistance = shape.radius;
+}
+
+template <>
+void CalcShapeBounds(shape::AABB& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos.set_x(shape.center.get_x());
+    obj.m_HitPos.set_y(shape.center.get_y());
+    obj.m_HitPos.set_z(shape.center.get_z());
+    obj.m_HitDistance = shape.extent.Length();
+}
+
+template <>
+void CalcShapeBounds(shape::AACylinder& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos = shape.center + math::Vec3(0.0f, shape.height * 0.5f, 0.0f);
+    math::Vec3 extent;
+    extent.set_x(shape.radius);
+    extent.set_y(shape.height * 0.5f);
+    obj.m_HitDistance = extent.Length();
+}
+
+template <>
+void CalcShapeBounds(shape::YAOBB& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos = shape.GetCenter();
+    obj.m_HitDistance = shape.extent.Length();
+}
+
+template <>
+void CalcShapeBounds(shape::OBB& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos = shape.GetCenter();
+    obj.m_HitDistance = shape.extent.Length();
+}
+
+template <>
+void CalcShapeBounds(shape::Ellipse& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos = math::Vec3(shape.matrix._m.val[3]);
+    obj.m_HitDistance = math::Vec3(shape.radiusX, shape.radiusZ, shape.height).Length();
+}
+
+template <>
+void CalcShapeBounds(shape::Point& shape, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos.set_x(shape.pos.get_x());
+    obj.m_HitPos.set_y(shape.pos.get_y());
+    obj.m_HitPos.set_z(shape.pos.get_z());
+    obj.m_HitDistance = 1.1920929e-7f;
+}
+
+template <>
+void CalcShapeBounds(user::HammerShape&, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    obj.m_HitDistance = 6.0f;
+}
+
+template <>
+void CalcShapeBounds(user::HammerKaitenShape&, void* context) {
+    ShapeObj& obj = BoundsOf(context);
+    obj.m_HitPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    obj.m_HitDistance = 6.0f;
+}
+
+
+// The owner's matrix with every axis scaled to length 1 (an axis without length becomes the
+// coordinate axis it stands for): the shapes are placed by its rotation and translation only.
+class OwnerFrame {
+public:
+    explicit OwnerFrame(const PlaceContext& context)
+        : m_X(Axis(context.obj->m_Owner->m_Matrix.get_axis_x(), math::Vec3(1.0f, 0.0f, 0.0f))),
+          m_Y(Axis(context.obj->m_Owner->m_Matrix.get_axis_y(), math::Vec3(0.0f, 1.0f, 0.0f))),
+          m_Z(Axis(context.obj->m_Owner->m_Matrix.get_axis_z(), math::Vec3(0.0f, 0.0f, 1.0f))),
+          m_W(context.obj->m_Owner->m_Matrix.get_axis_w()) {}
+
+    // The point `p` in the world.
+    math::Vec3 Place(const math::Vec3& p) const {
+        float32x4_t r = vmulq_n_f32(m_X._v, p.get_x());
+        r = vfmaq_n_f32(r, m_Y._v, p.get_y());
+        r = vfmaq_n_f32(r, m_Z._v, p.get_z());
+        return math::Vec3(vsetq_lane_f32(0.0f, vaddq_f32(m_W._v, r), 3));
+    }
+
+private:
+    static math::Vec3 Axis(math::Vec3 axis, const math::Vec3& fallback) {
+        if (!axis.Normalize()) {
+            return fallback;
+        }
+        return axis;
+    }
+
+    math::Vec3 m_X;
+    math::Vec3 m_Y;
+    math::Vec3 m_Z;
+    math::Vec3 m_W;
+};
+
+// The placing of each shape by its owner's frame (the four visits share these bodies).
+static inline void PlaceOnOwner(SMesh& shape, const PlaceContext& place) {
+    shape.m_Offset += place.obj->m_Owner->m_Matrix.get_axis_w();
+}
+
+// The shapes that start with their position (the point and the hammers).
+template <class T>
+static inline void PlaceAtStart(T& shape, const PlaceContext& place) {
+    math::Vec3& pos = *reinterpret_cast<math::Vec3*>(&shape);
+    pos = OwnerFrame(place).Place(pos);
+}
+static inline void PlaceOnOwner(shape::Point& shape, const PlaceContext& place) { PlaceAtStart(shape, place); }
+static inline void PlaceOnOwner(user::HammerShape& shape, const PlaceContext& place) { PlaceAtStart(shape, place); }
+static inline void PlaceOnOwner(user::HammerKaitenShape& shape, const PlaceContext& place) {
+    PlaceAtStart(shape, place);
+}
+
+// A centre and a radius, which grows by the scale.
+template <class T>
+static inline void PlaceRound(T& shape, const PlaceContext& place) {
+    shape.center = OwnerFrame(place).Place(shape.center);
+    shape.radius += place.scale;
+}
+static inline void PlaceOnOwner(shape::Sphere& shape, const PlaceContext& place) { PlaceRound(shape, place); }
+static inline void PlaceOnOwner(shape::AACylinder& shape, const PlaceContext& place) { PlaceRound(shape, place); }
+
+template <class T>
+void PlaceShapeObjA(T& shape, void* context) {
+    PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
+}
+template <class T>
+void PlaceShapeObjB(T& shape, void* context) {
+    PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
+}
+template <class T>
+void PlacePartA(T& shape, void* context) {
+    PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
+}
+template <class T>
+void PlacePartB(T& shape, void* context) {
+    PlaceOnOwner(shape, *static_cast<PlaceContext*>(context));
+}
+
+// What kind of shape the step files an entry under: the map, the shapes, the hammers.
+template <class T>
+struct ShapeCategoryOf {
+    static const u8 value = 2;
+};
+template <>
+struct ShapeCategoryOf<SMesh> {
+    static const u8 value = 1;
+};
+template <>
+struct ShapeCategoryOf<user::HammerShape> {
+    static const u8 value = 3;
+};
+template <>
+struct ShapeCategoryOf<user::HammerKaitenShape> {
+    static const u8 value = 3;
+};
+
+template <class T>
+void GetShapeCategory(T&, void* context) {
+    **static_cast<u8**>(context) = ShapeCategoryOf<T>::value;
+}
+
+template <class T>
+const std::type_info* GetShapeType() {
+    return &typeid(T);
+}
+
+template <class T>
+void CheckShapePairs(T&, void* context) {
+    ShapePairContext* pairs = static_cast<ShapePairContext*>(context);
+    CollisionStep* step = pairs->m_Step;
+    for (ShapeObj* other : step->m_Shapes) {
+        if (pairs->m_Shape != other) {
+            step->checkPair(pairs->m_Shape, other, pairs->m_Flags);
+        }
+    }
+}
+
+// Only the hammers test meshes: the others' visits are empty.
+template <class T>
+void CheckHitMeshA(T&, void*) {}
+template <class T>
+void CheckHitMeshB(T&, void*) {}
+template <class T>
+void CheckHitMeshC(T&, void*) {}
+template <class T>
+void CheckHitMeshD(T&, void*) {}
+
+template <>
+void CheckHitMeshB(user::HammerShape& shape, void* context) {
+    HammerContext* hammer = static_cast<HammerContext*>(context);
+    if (!hammer->m_Others->empty()) {
+        wld::col::HitHammerMesh(shape, hammer->m_Hammer, *hammer->m_Others, hammer->m_Step->m_Results);
+    }
+}
+
+template <>
+void CheckHitMeshD(user::HammerShape& shape, void* context) {
+    HammerContext* hammer = static_cast<HammerContext*>(context);
+    if (!hammer->m_Others->empty()) {
+        wld::col::HitHammerMesh(shape, hammer->m_Hammer, *hammer->m_Others, hammer->m_Step->m_Results);
+    }
+}
+
+template <>
+void CheckHitMeshB(user::HammerKaitenShape& shape, void* context) {
+    HammerContext* hammer = static_cast<HammerContext*>(context);
+    wld::col::HitHammerKaitenMesh(shape, hammer->m_Hammer, *hammer->m_Others, hammer->m_Step->m_Results);
+}
+
+template <>
+void CheckHitMeshD(user::HammerKaitenShape& shape, void* context) {
+    HammerContext* hammer = static_cast<HammerContext*>(context);
+    wld::col::HitHammerKaitenMesh(shape, hammer->m_Hammer, *hammer->m_Others, hammer->m_Step->m_Results);
+}
+
+#define INSTANCES(F)       \
+    template F(SMesh);     \
+    template F(shape::Segment);    \
+    template F(shape::Sphere);     \
+    template F(shape::AABB);       \
+    template F(shape::AACylinder); \
+    template F(shape::YAOBB);      \
+    template F(shape::OBB);        \
+    template F(shape::Ellipse);    \
+    template F(shape::Point);      \
+    template F(user::HammerShape); \
+    template F(user::HammerKaitenShape)
+
+#define CATEGORY(T) void GetShapeCategory<T>(T&, void*)
+#define TYPE(T) const std::type_info* GetShapeType<T>()
+#define PAIRS(T) void CheckShapePairs<T>(T&, void*)
+#define MESH_A(T) void CheckHitMeshA<T>(T&, void*)
+#define MESH_C(T) void CheckHitMeshC<T>(T&, void*)
+#define PLACE_A(T) void PlaceShapeObjA<T>(T&, void*)
+#define PLACE_B(T) void PlaceShapeObjB<T>(T&, void*)
+#define PART_A(T) void PlacePartA<T>(T&, void*)
+#define PART_B(T) void PlacePartB<T>(T&, void*)
+#define PLACED(F)     template F(SMesh);                  template F(shape::Sphere);          template F(shape::AACylinder);      template F(shape::Point);           template F(user::HammerShape);      template F(user::HammerKaitenShape)
+#define MESH_B(T) void CheckHitMeshB<T>(T&, void*)
+#define MESH_D(T) void CheckHitMeshD<T>(T&, void*)
+
+INSTANCES(CATEGORY);
+INSTANCES(TYPE);
+INSTANCES(PAIRS);
+INSTANCES(MESH_A);
+INSTANCES(MESH_C);
+PLACED(PLACE_A);
+PLACED(PLACE_B);
+PLACED(PART_A);
+PLACED(PART_B);
+INSTANCES(MESH_B);
+INSTANCES(MESH_D);
+
+}  // namespace hit
+}  // namespace collision

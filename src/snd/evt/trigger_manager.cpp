@@ -33,8 +33,8 @@ TriggerManager::TriggerManager(snd::Manager* owner)
     nn::os::InitializeMutex(&m_Mutex, true, 0);
     // TODO: the pool sizes come from IProxyMem slots 18 and 19 (0x90, 0x98), which proxy.h does
     // not declare yet.
-    m_TriggerPool.Initialize(g_ProxyMem->GetTriggerCount());
-    m_TriggerSetPool.Initialize(g_ProxyMem->GetTriggerSetCount());
+    m_TriggerPool.Setup(static_cast<u16>(g_ProxyMem->GetTriggerCount()));
+    m_TriggerSetPool.Setup(static_cast<u16>(g_ProxyMem->GetTriggerSetCount()));
 }
 
 // 0x71000946a0

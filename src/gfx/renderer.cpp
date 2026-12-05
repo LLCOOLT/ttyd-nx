@@ -148,7 +148,7 @@ void ExchangeString(ParamArchive& archive, const char* name, char* value, size_t
         }
     } else if (ParamTable* table = archive.m_Table) {
         if (!archive.m_IsReading) {
-            table->setString(name, value);
+            table->setString(name, value, size);
             return;
         }
         ParamTable::StringEntry* entry = table->findString(table->getHash(name));
@@ -516,7 +516,7 @@ void Renderer::destroyLightGroup(const std::shared_ptr<LightGroup>& group) {
 }
 
 // 0x710034d8d4
-bool Renderer::isVisible(s32 pass, const nn::g3d::Sphere& sphere) const {
+bool Renderer::isVisible(u64 pass, const nn::g3d::Sphere& sphere) const {
     if (pass == PASS_CULL_SPHERE) {
         f32 radius = sphere.radius + m_CullSphere.radius;
         float32x4_t offset = vsubq_f32(sphere.center._v, m_CullSphere.center._v);
@@ -526,7 +526,7 @@ bool Renderer::isVisible(s32 pass, const nn::g3d::Sphere& sphere) const {
 }
 
 // 0x710034d928
-bool Renderer::isVisible(s32 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sphere& sphere) const {
+bool Renderer::isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sphere& sphere) const {
     if (pass == PASS_CULL_SPHERE) {
         f32 radius = sphere.radius + m_CullSphere.radius;
         float32x4_t offset = vsubq_f32(sphere.center._v, m_CullSphere.center._v);
@@ -894,15 +894,21 @@ void Renderer::clearOtherRenderParams() {
     m_SavedRenderParamsId = m_RenderParamsId;
     m_SavedLightProbeName = m_LightProbeName;
     m_SavedDefaultLightProbeName = m_DefaultLightProbeName;
+    fs::ArchiveProperties::Property* params = new fs::ArchiveProperties::Property();
+    params->m_HashedKeys = false;
     fs::ArchiveProperties::Property* previous = m_SavedEnvParams;
-    m_SavedEnvParams = new fs::ArchiveProperties::Property();
+    m_SavedEnvParams = params;
     delete previous;
     exchangeEnvParams(m_SavedEnvParams, false);
     m_SavedParams.assign(m_Params.begin(), m_Params.end());
     m_SavedSubParamsTo = m_SubParamsTo;
     m_SavedSubSettingPlaceStates = std::move(m_SubSettingPlaceStates);
     m_SubSettingPlaceStates.clear();
-    *m_SavedCurrentParams = *m_CurrentParams;
+    // FAKE: the self-assignment test is probably RenderParams::operator='s (a header of 800 includers).
+    const RenderParamsEntry* current = m_CurrentParams;
+    if (m_SavedCurrentParams != current) {
+        *m_SavedCurrentParams = *current;
+    }
     std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
     probes->m_Depth = std::min(probes->m_Depth + 1, 1);
 }
@@ -928,7 +934,11 @@ void Renderer::endOtherRenderParams() {
     m_RenderParamsId = m_SavedRenderParamsId;
     m_LightProbeName = m_SavedLightProbeName;
     m_DefaultLightProbeName = m_SavedDefaultLightProbeName;
-    *m_CurrentParams = *m_SavedCurrentParams;
+    // FAKE: as in clearOtherRenderParams.
+    const RenderParamsEntry* saved = m_SavedCurrentParams;
+    if (m_CurrentParams != saved) {
+        *m_CurrentParams = *saved;
+    }
     if (m_SavedOptimizationId.empty()) {
         if (m_SavedEnvParams != nullptr) {
             exchangeEnvParams(m_SavedEnvParams, true);

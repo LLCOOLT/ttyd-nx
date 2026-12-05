@@ -357,7 +357,8 @@ static void SetCastSunShadowEnable(const MobjHandle& handle, bool v) {
 static bool HasAnime(const MobjHandle& handle, const as::string& anime) {
     bool has = false;
     if (Mobj* mobj = handle.get()) {
-        has = mobj->m_ModelLoads.hasAnime(anime.c_str(), mobj->m_ModelLoads.m_ModelStyle, true);
+        const char* name = anime.c_str();
+        has = mobj->m_ModelLoads.hasAnime(name, mobj->m_ModelLoads.m_ModelStyle, true);
     }
     as::Context::current()->done();
     return has;
@@ -391,8 +392,8 @@ static void ChangeAnimeForce(const MobjHandle& handle, const as::string& anime) 
 static void WaitAnime(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
-        if (anim != nullptr && anim->m_FrameCtrl != nullptr && !anim->m_IsEnded) {
-            as::Context::current()->wait();
+        if (anim != nullptr && !anim->isEnd()) {
+            as::Context::running()->wait();
             return;
         }
     }
@@ -428,12 +429,18 @@ static void ChangeLightAnime(const MobjHandle& handle, const as::string& anime) 
     as::Context::current()->done();
 }
 
+// A light animation that plays and has not looped yet. (Taking the animation by reference
+// lets main read both flags before it tests either.)
+static inline bool IsLightAnimRunning(const gfx::LightAnim& anim) {
+    return anim.m_IsPlaying && !anim.m_IsLooped;
+}
+
 // 0x7100822d70
 static void WaitLightAnime(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         gfx::LightAnimSet* light = mobj->m_ModelLoads.m_Model->getObj()->m_LightAnim;
-        if (light != nullptr && light->m_Anims[0].m_IsPlaying && !light->m_Anims[0].m_IsLooped) {
-            as::Context::current()->wait();
+        if (light != nullptr && IsLightAnimRunning(light->m_Anims[0])) {
+            as::Context::running()->wait();
             return;
         }
     }
@@ -513,12 +520,12 @@ static void CreateLocator(const MobjHandle& handle, const as::string& node) {
 
 // 0x7100823680
 static math::Vec3 GetLocatorWorldPos(const MobjHandle& handle, const as::string& node) {
-    Mobj* mobj = handle.get();
-    if (mobj == nullptr) {
-        as::Context::current()->done();
-        return math::Vec3(0.0f, 0.0f, 0.0f);
+    math::Vec3 pos;
+    if (Mobj* mobj = handle.get()) {
+        pos = math::Vec3(mobj->getLocatorWorldPos(node.c_str()));
+    } else {
+        pos = math::Vec3(0.0f, 0.0f, 0.0f);
     }
-    math::Vec3 pos = mobj->getLocatorWorldPos(node.c_str());
     as::Context::current()->done();
     return pos;
 }
@@ -526,9 +533,10 @@ static math::Vec3 GetLocatorWorldPos(const MobjHandle& handle, const as::string&
 // 0x71008237b0
 static snd::VoiceHandle PlaySE(const MobjHandle& handle, const as::string& se) {
     Mobj* mobj = handle.get();
-    snd::VoiceHandle voice =
-        mobj != nullptr ? snd::se::Play("", se.c_str(), snd::Handle(mobj->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f)
-                        : snd::VoiceHandle();
+    snd::VoiceHandle voice;
+    if (mobj != nullptr) {
+        voice = snd::se::Play("", se.c_str(), snd::Handle(mobj->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
     as::Context::current()->done();
     return voice;
 }

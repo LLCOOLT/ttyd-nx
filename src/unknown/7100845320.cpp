@@ -452,7 +452,7 @@ MovieStatus MovieAudioOutputHandler::finalize() {
 
 // 0x7100846b7c
 MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRate,
-                                          s32 channelCount, u64 flags, s32 channelLayout) {
+                                          s32 channelCount, u32 flags, s32 channelLayout) {
     nn::os::LockMutex(&m_Mutex);
     m_SampleRate = sampleRate;
     m_InputChannelCount = channelCount;

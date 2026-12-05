@@ -54,11 +54,11 @@ void Fall::postCollision(Item* item) {
     if ((item->m_DrawFlags & ITEM_HIT_FLOOR) != 0) {
         // A short fall lands at once; a longer one bounds.
         ItemStateId next;
-        if (m_Time <= 2.0f) {
-            next = ITEM_STATE_WAIT;
-        } else {
+        if (m_Time > 2.0f) {
             PlayBoundSE(item);
             next = ITEM_STATE_BOUND;
+        } else {
+            next = ITEM_STATE_WAIT;
         }
         item->m_StateManager->change(next);
     }

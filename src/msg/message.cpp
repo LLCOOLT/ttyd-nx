@@ -1200,8 +1200,8 @@ inline gfx::lct::Locator*& TogeBlnLocator(Toge& toge) {
     return *reinterpret_cast<gfx::lct::Locator**>(reinterpret_cast<u8*>(&toge) + 0x108);
 }
 
-inline const math::Vec3& WorldPosVec(const nn::util::Float3& p) {
-    return *reinterpret_cast<const math::Vec3*>(&p);
+inline const math::Vec3& WorldPosVec(const math::Vec3& p) {
+    return p;
 }
 
 /// Returns the part of @p unit that speaks (talk body if set, else the body part).
@@ -1864,7 +1864,7 @@ namespace pm2 {
 
 // Destroys the values' texts, last first.
 // 0x710029a3dc
-InsertValues::~InsertValues() = default;
+InsertValuesBase::~InsertValuesBase() = default;
 
 // 0x710029f12c
 // FAKE: noinline (docs/FAKES.md): stub; main calls ExpandText with an unused 5th pointer arg (`mov x4, xzr`).
@@ -3374,22 +3374,20 @@ void Message::statePrint() {
                         }
 
                         ui::hud::Selector* sel = m_Selector;
-                        *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(sel) + 0x710) = selPos;
+                        sel->m_CellPos = selPos;
                         for (ui::hud::Selector::Cell* cell : sel->m_Cells) {
-                            const math::Vec3& p =
-                                *reinterpret_cast<const math::Vec3*>(reinterpret_cast<const u8*>(sel) + 0x710);
-                            *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(cell) + 0x70) =
-                                math::Vec3(p.get_x(), p.get_y(), p.get_z());
+                            const math::Vec3& p = sel->m_CellPos;
+                            cell->m_Pos = math::Vec3(p.get_x(), p.get_y(), p.get_z());
                         }
 
                         sel->pad_6f0 = true;
                         sel->pad_6f1 = true;
                         sel->pad_6f4 = false;
                         sel->pad_730 = m_SelectWaitFrame;
-                        sel->pad_703 = false;
+                        sel->m_SkipOpenAnim = false;
                         sel->m_Decided = true;
                         s32 mgrKeyLock = g_Manager->m_KeyLockFrames;
-                        *reinterpret_cast<s32*>(sel->pad_72c) = mgrKeyLock < 0 ? 2 : mgrKeyLock;
+                        sel->m_DecideWait = mgrKeyLock < 0 ? 2 : mgrKeyLock;
 
                         sel->m_NoDefault = defaultChoice >= 0;
                         s32 choiceIdx = -1;

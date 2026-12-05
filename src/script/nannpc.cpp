@@ -586,14 +586,15 @@ static void Look(s32 index, s32 codeLook, bool direct) {
 // Turns `num` crowd NPCs from `start_index` to `codeLook` (0 to 3).
 // 0x710066c890
 static void ArrayLook(s32 start_index, s32 num, s32 codeLook) {
-    if (static_cast<u32>(codeLook) > 3) {
+    if (codeLook < 0 || codeLook > 3) {
         return;
     }
     const gfx::cam::View* view = CameraView();
     if (num > 0) {
         f32 camRy = view->m_RotDeg.GetY();
         for (u32 i = 0; i != static_cast<u32>(num); i++) {
-            Find(start_index + i)->dir = LookDir(codeLook, camRy);
+            NanNpc* npc = Find(start_index + i);
+            npc->dir = LookDir(codeLook, camRy);
         }
     }
     as::Context::current()->done();

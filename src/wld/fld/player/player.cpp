@@ -56,6 +56,7 @@
 #include "snd/manager.h"
 #include "snd/snd.h"
 #include "wld/chr/manager.h"
+#include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "collision/hit/shape_obj.h"
 #include "collision/hit/shape_obj_manager.h"
@@ -78,6 +79,15 @@
 #include "msg/message.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "snd/voice.h"
+
+namespace wld {
+namespace fld {
+namespace col {
+// In src/wld/fld/col/manager.cpp (TODO: declare in wld/fld/col/manager.h, a wide header).
+std::string_view FindHitShape(const std::string& keyword, const math::Vec3& pos, f32 expand);
+}  // namespace col
+}  // namespace fld
+}  // namespace wld
 
 namespace wld {
 namespace fld {
@@ -1860,7 +1870,19 @@ void Manager::remove(chr::Chr* chr) {
 
 // 0x7100522abc
 PlayerHandle Manager::getPlayer() {
-    return PlayerHandle(chr::DynamicCast<Player>(&m_ChrList.front()));
+    chr::Chr* chr = &m_ChrList.front();
+    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+    const chr::ChrType* target = Player::GetStaticType();
+    Player* player = static_cast<Player*>(chr);
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            player = nullptr;
+        }
+    }
+    return PlayerHandle(player);
 }
 
 // 0x7100522c20
@@ -2040,7 +2062,7 @@ void PlayerKey::update(Player* player) {
 
 // 0x710053026c
 void Player::notifyEvent(const std::function<void(chr::ModelLoads&)>& func) {
-    Chr::notifyEvent(func);
+    func(m_ModelLoads);
     SubModel* sub = m_SubModel;
     if (sub == nullptr) {
         return;
@@ -2087,21 +2109,23 @@ const char* const s_SlitEnterAnimes[9] = {
 };
 
 // Bowser's splash out of and into the water in the 2D stages, by level.
-const char* KoopaWaterEffect(s32 level) {
-    switch (level) {
+static inline __attribute__((always_inline)) void PlayKoopaWaterEffect(Player* player) {
+    // One call per case: the strings stay in the code (no lookup table of pointers).
+    switch (player->getKoopa2DLevel()) {
     case 0:
-        return "Eff_chKPA_FLD_Ingress_Out_Water_Lv0";
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv0", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        break;
     case 1:
-        return "Eff_chKPA_FLD_Ingress_Out_Water_Lv1";
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv1", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        break;
     case 2:
-        return "Eff_chKPA_FLD_Ingress_Out_Water_Lv2";
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv2", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        break;
     case 3:
-        return "Eff_chKPA_FLD_Ingress_Out_Water_Lv3";
-    default:
-        return nullptr;
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv3", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        break;
     }
 }
-
 }  // namespace
 
 // 0x71005396dc
@@ -2246,9 +2270,7 @@ f32 Player::getFaceAngle() {
 void Player::playInSE() {
     chr::Chr::playInSE();
     if (m_Koopa2D && m_GroundHitIndex == chr::SURFACE_WATER) {
-        if (const char* effect = KoopaWaterEffect(getKoopa2DLevel())) {
-            playMaterialEffect(effect, nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
-        }
+        PlayKoopaWaterEffect(this);
     }
 }
 
@@ -2256,14 +2278,12 @@ void Player::playInSE() {
 void Player::playOutSE() {
     chr::Chr::playOutSE();
     if (m_Koopa2D && m_GroundHitIndex == chr::SURFACE_WATER) {
-        if (const char* effect = KoopaWaterEffect(getKoopa2DLevel())) {
-            playMaterialEffect(effect, nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
-        }
+        PlayKoopaWaterEffect(this);
     }
 }
 
 // 0x71005390d8
-bool IsMoonGravity() {
+bool Player::isMoonGravity() {
     if (g_MoveWork.moonGravity) {
         return true;
     }
@@ -2364,18 +2384,17 @@ bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    PlayerStyle* style = player->m_Style;
-    f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
+    f32 height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
     math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
-    if (!fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty()) {
+    if (!col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
         return true;
     }
     if (!player->m_Koopa2D) {
         return false;
     }
-    height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
+    height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
     pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
-    return !fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty();
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
 // The rate of Bowser's level from `table`, 1 without a level.
@@ -2391,11 +2410,10 @@ f32 Player::getWalkSpeed() {
     if (IsKoopaInWater(this)) {
         return KoopaSpeedRate(this, s_KoopaWalkSpeedRates) * m_Style->m_WalkSpeed;
     }
-    f32 speed = m_Style->m_WalkSpeed;
-    if (!IsMoonGravity()) {
-        return speed;
+    if (isMoonGravity()) {
+        return m_Style->m_WalkSpeed * g_MoveWork.moonSpeedScale;
     }
-    return speed * g_MoveWork.moonSpeedScale;
+    return m_Style->m_WalkSpeed;
 }
 
 // 0x71005391f8
@@ -2403,11 +2421,10 @@ f32 Player::getRunSpeed() {
     if (IsKoopaInWater(this)) {
         return KoopaSpeedRate(this, s_KoopaWalkSpeedRates) * m_Style->m_RunSpeed;
     }
-    f32 speed = m_Style->m_RunSpeed;
-    if (!IsMoonGravity()) {
-        return speed;
+    if (isMoonGravity()) {
+        return m_Style->m_RunSpeed * g_MoveWork.moonSpeedScale;
     }
-    return speed * g_MoveWork.moonSpeedScale;
+    return m_Style->m_RunSpeed;
 }
 
 // 0x7100539360
@@ -2415,7 +2432,7 @@ f32 Player::getMoveSpeedMax() {
     if (IsKoopaInWater(this)) {
         return KoopaSpeedRate(this, s_KoopaSwimSpeedRates) * m_Style->m_SpeedMax;
     }
-    if (IsMoonGravity()) {
+    if (isMoonGravity()) {
         return m_Style->m_SpeedMax * g_MoveWork.moonSpeedScale;
     }
     // Riding Yoshi with the standing jump, the speed is plain Mario's.
@@ -3162,7 +3179,10 @@ bool Player::isOtotoEdge() {
     if (edge == 1) {
         return true;
     }
-    return edge == 2 && m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount;
+    if (edge == 2 && m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount) {
+        return true;
+    }
+    return false;
 }
 
 // 0x710051b960
@@ -3345,7 +3365,7 @@ void AirDown::update(Player* player) {
     } else if ((player->m_Buttons & BUTTON_HIP_ATTACK) && !(player->m_DisabledButtons & BUTTON_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
-    if (player->m_Koopa2D && !col::g_Manager->findHitShape("BB_Water", player->m_Position, 0.0f).empty()) {
+    if (player->m_Koopa2D && !col::FindHitShape("BB_Water", player->m_Position, 0.0f).empty()) {
         if (!m_Once) {
             m_Once = true;
             switch (player->getKoopa2DLevel()) {
@@ -3371,7 +3391,7 @@ void AirDown::update(Player* player) {
                            (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) *
                                g_MoveWork.koopaWaterCheckScale,
                            0.0f);
-            if (!col::g_Manager->findHitShape("BB_Water", pos, 0.0f).empty()) {
+            if (!col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
                 player->m_StateManager->change(STATE_WATER_UP);
             }
         }
@@ -3464,7 +3484,7 @@ void AirUp::postCollision(Player* player) {
     }
     if (found1 != nullptr &&
         !(std::string_view(player->m_JumpData->name) == "mario_jumpstand" && found1->getPlace() == 6)) {
-        if (!fld::g_Manager->m_ColManager->findHitShape("BB_HIT_FALL", player->m_Position, 0.0f).empty()) {
+        if (!col::FindHitShape("BB_HIT_FALL", player->m_Position, 0.0f).empty()) {
             player->m_Culled = true;
             player->m_JumpFrame = 0.0f;
             player->m_FallFromWalk = false;
@@ -3547,7 +3567,7 @@ void AirUp::postCollision(Player* player) {
             }
         }
         if (hitGrab) {
-            std::string_view shape = fld::g_Manager->m_ColManager->findHitShape("BB_Grab", player->m_Position, 0.0f);
+            std::string_view shape = col::FindHitShape("BB_Grab", player->m_Position, 0.0f);
             if (!shape.empty()) {
                 std::string shapeName(shape);
                 math::Vec3 boundPos = fld::g_Manager->m_ColManager->getBoundingShapePos(shapeName);
@@ -3591,7 +3611,7 @@ void Fall::enter(Player* player) {
         if (player->m_HitObj != nullptr) {
             player->m_HitObj->fallFromWalk = true;
         }
-        if (!fld::g_Manager->m_ColManager->findHitShape("BB_HIT_FALL", player->m_Position, 0.0f).empty()) {
+        if (!col::FindHitShape("BB_HIT_FALL", player->m_Position, 0.0f).empty()) {
             collision::hit::RelayTable& table = collision::hit::GetRelayTable();
             collision::hit::RelayPoint* found = nullptr;
             for (collision::hit::RelayPoint* point = table.m_Lists[1]; point != nullptr;
@@ -3967,14 +3987,14 @@ void Jump::enter(Player* player) {
                               math::Vec3(0.0f, (player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f) *
                                                    g_MoveWork.koopaWaterCheckScale,
                                          0.0f);
-        if (fld::g_Manager->m_ColManager->findHitShape("water_BB", checkPos, 0.0f) != nullptr) {
+        if (col::FindHitShape("water_BB", checkPos, 0.0f) != nullptr) {
             player->m_StateManager->change(STATE_WATER_UP);
             return;
         }
         math::Vec3 checkPos2 = player->m_Position +
                                math::Vec3(0.0f, (player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f) * 0.7f,
                                           0.0f);
-        if (fld::g_Manager->m_ColManager->findHitShape("water_BB", checkPos2, 0.0f) != nullptr) {
+        if (col::FindHitShape("water_BB", checkPos2, 0.0f) != nullptr) {
             player->m_StateManager->change(STATE_WATER_UP);
             return;
         }
@@ -4116,7 +4136,7 @@ void Run::update(Player* player) {
     }
     if (!player->m_UsePushAnime) {
         if (player->m_Koopa2D &&
-            !col::g_Manager->findHitShape("BB_Water",
+            !col::FindHitShape("BB_Water",
                                           player->m_Position +
                                               math::Vec3(0.0f,
                                                          (player->m_Style->m_HitOffsetY +
@@ -4128,7 +4148,7 @@ void Run::update(Player* player) {
                  .empty()) {
             player->changeAnime("歩き(水中床)", 0.0f, 0, false, false);
         } else if (player->m_Koopa2D &&
-                   !col::g_Manager->findHitShape("BB_Water",
+                   !col::FindHitShape("BB_Water",
                                                  player->m_Position +
                                                      math::Vec3(0.0f,
                                                                 (player->m_Style->m_HitOffsetY +
@@ -4167,7 +4187,7 @@ void Run::update(Player* player) {
             }
         }
     }
-    if (IsMoonGravity()) {
+    if (player->isMoonGravity()) {
         if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
             anim->m_Speed = g_MoveWork.moonSpeedScale;
         }
@@ -4587,9 +4607,18 @@ static bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     return false;
 }
 
+// FAKE: always_inline; main inlines Chr::changeMotion in onAnimeEvent, setKoopa2DMode and toRollModeImmediate.
+__attribute__((always_inline)) static inline void ChangeMotionInline(chr::Chr* chr, const char* name) {
+    if (chr->m_ModelLoads.m_MotionSource != nullptr &&
+        std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) != 0) {
+        chr->m_ModelLoads.m_MotionName.assign(name);
+        chr->m_ModelLoads.reload();
+    }
+}
+
 // 0x710053014c
 void Player::toRollModeImmediate() {
-    changeMotion("ロールモード");
+    ChangeMotionInline(this, "ロールモード");
     m_StyleFlags |= chr::STYLE_ROLL_MODE;
     if (m_Pera != nullptr) {
         m_Pera->update();
@@ -4597,7 +4626,8 @@ void Player::toRollModeImmediate() {
     if (m_DisablePaperModeBgmControl) {
         return;
     }
-    snd::g_GogoS->SetMonoPeraEffectParam(0.5f, 0.0f, snd::data::GetDefineData("SND_FADE_PERAMODE_IN")->value.f);
+    f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_IN")->value.f;
+    snd::g_GogoS->SetMonoPeraEffectParam(0.5f, 0.0f, fade);
     snd::slot::SetVolume("BGM", 0.7f, snd::data::GetDefineData("SND_FADE_ROLLMODE_IN")->value.f);
     f32 lpf = snd::data::GetDefineData("SND_PAPERMODE_LOWPASS")->value.f;
     snd::slot::SetLPFEx("AMB_Master", lpf, snd::data::GetDefineData("SND_FADE_ROLLMODE_IN")->value.f);
@@ -4615,14 +4645,6 @@ static void ApplyPeraType(Player* player) {
     player->m_Direction.m_FrontOnly = player->m_ModelLoads.hasNoBackModel();
 }
 
-// FAKE: always_inline; main inlines Chr::changeMotion in onAnimeEvent and setKoopa2DMode.
-__attribute__((always_inline)) static inline void ChangeMotionInline(chr::Chr* chr, const char* name) {
-    if (chr->m_ModelLoads.m_MotionSource != nullptr &&
-        std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) != 0) {
-        chr->m_ModelLoads.m_MotionName.assign(name);
-        chr->m_ModelLoads.reload();
-    }
-}
 
 // Gives the paper model's plane, ship and transform objects the "_gold" textures (the inlined
 // copy of chr::color::SetGoldTexture in applyEntryMode).
@@ -4867,9 +4889,8 @@ bool Player::isFree() {
     if (m_Flags->event & (EVENT_PARTY_CHANGE | EVENT_LECTURE_ONLY)) {
         return false;
     }
-    // TODO: and bit 1 of the byte at 0xc of fld::g_Manager->m_MaplinkManager is clear (the map
-    // link's busy flag; maplink::Manager is not mapped there).
-    return true;
+    // Not while the player leaves by a map link.
+    return (fld::g_Manager->m_MaplinkManager->m_Flags & maplink::Manager::FLAG_EXIT) == 0;
 }
 
 }  // namespace player
@@ -5013,7 +5034,7 @@ void Player::updateModelAnime() {
         return;
     }
     math::Vec3 pos = m_Position;
-    if (!fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty()) {
+    if (!col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
         return;
     }
     snd::Handle signal = m_ModelLoads.m_Model->m_EffectSignal;
@@ -5437,7 +5458,7 @@ void Player::init(const char* id, const char* model) {
     }
     if (m_SoundActor.isValid()) {
         if (void* ptr = m_SoundActor.GetPtr()) {
-            reinterpret_cast<snd::Actor*>(reinterpret_cast<u8*>(ptr) - 0x890)->SyncTarget();
+            reinterpret_cast<snd::Actor*>(reinterpret_cast<u8*>(ptr) - 0x890)->SetUserParam(1);
         }
     }
 
@@ -6479,8 +6500,8 @@ blink_done:
             wind->m_FadeTime = 0.0f;
             wind->m_State = chr::Wind::STATE_ON;
             wind->m_Enabled = true;
-            if (wind->m_TableSize != 0) {
-                std::uniform_int_distribution<s32> dist(0, wind->m_TableSize - 1);
+            if (wind->m_Table.size != 0) {
+                std::uniform_int_distribution<s32> dist(0, wind->m_Table.size - 1);
                 wind->m_Phase = static_cast<f32>(dist(math::g_RandomEngine));
             } else {
                 wind->m_Phase = 0.0f;
@@ -6493,7 +6514,7 @@ blink_done:
         m_Wind->m_Phase = 0.0f;
         m_Wind->m_FadeTime = 0.0f;
         m_Wind->m_FadeMsec = 0.0f;
-        m_Wind->m_Offset = nn::util::Vector3fType();
+        m_Wind->clearOffset();
     }
 
     {
@@ -6647,8 +6668,8 @@ void Player::updateHit() {
     }
     if (m_Koopa2D) {
         f32 h = m_Style->m_HitOffsetY + m_Style->m_HitSize.get_y() * 2.0f;
-        if (!col::g_Manager->findHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * g_MoveWork.koopaWaterCheckScale, 0.0f), 0.0f).empty() ||
-            (m_Koopa2D && !col::g_Manager->findHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * 0.7f, 0.0f), 0.0f).empty())) {
+        if (!col::FindHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * g_MoveWork.koopaWaterCheckScale, 0.0f), 0.0f).empty() ||
+            (m_Koopa2D && !col::FindHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * 0.7f, 0.0f), 0.0f).empty())) {
             m_SystemCtrl->setPosY = effPos.get_y();
         }
     }
@@ -6754,8 +6775,8 @@ void Player::updateHit() {
             }
             if (m_Koopa2D) {
                 f32 h = m_Style->m_HitOffsetY + m_Style->m_HitSize.get_y() * 2.0f;
-                if (!col::g_Manager->findHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * g_MoveWork.koopaWaterCheckScale, 0.0f), 0.0f).empty() ||
-                    (m_Koopa2D && !col::g_Manager->findHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * 0.7f, 0.0f), 0.0f).empty())) {
+                if (!col::FindHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * g_MoveWork.koopaWaterCheckScale, 0.0f), 0.0f).empty() ||
+                    (m_Koopa2D && !col::FindHitShape("BB_Water", m_Position + math::Vec3(0.0f, h * 0.7f, 0.0f), 0.0f).empty())) {
                     updateY = true;
                 }
             }
@@ -6798,7 +6819,7 @@ void Player::updateHit() {
         }
         if (!noRecoverPosName.empty()) {
             m_RecoverPos = fld::g_Manager->m_ColManager->getBoundingShapePos(noRecoverPosName);
-        } else if (col::g_Manager->findHitShape("BB_NoRecover", m_Position, 0.0f).empty() && isOnGround()) {
+        } else if (col::FindHitShape("BB_NoRecover", m_Position, 0.0f).empty() && isOnGround()) {
             math::Vec3 ground(0.0f, 0.0f, 0.0f);
             if (!IsBadRecoverPos(m_Position, &ground) &&
                 !IsBadRecoverPos(m_Position + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) &&
@@ -6951,7 +6972,7 @@ void Player::updateHit() {
         if (m_Party->m_PartyMemberType == 5) {
             for (s32 i = 0; i < 16; i++) {
                 if (hasBig[i] &&
-                    !col::g_Manager->findHitShape(s_NoFollowBigNames[i], m_Position, 0.0f).empty()) {
+                    !col::FindHitShape(s_NoFollowBigNames[i], m_Position, 0.0f).empty()) {
                     m_PartyNoFollowArea = true;
                     if (fld::g_Manager->m_ColManager->isExistBoundingShape(s_NoFollowBigPosNames[i])) {
                         m_PartyNoFollowWarpPos =
@@ -6964,7 +6985,7 @@ void Player::updateHit() {
         if (!m_PartyNoFollowArea) {
             for (s32 i = 0; i < 16; i++) {
                 if (hasSmall[i] &&
-                    !col::g_Manager->findHitShape(s_NoFollowNames[i], m_Position, 0.0f).empty()) {
+                    !col::FindHitShape(s_NoFollowNames[i], m_Position, 0.0f).empty()) {
                     m_PartyNoFollowArea = true;
                     if (fld::g_Manager->m_ColManager->isExistBoundingShape(s_NoFollowPosNames[i])) {
                         m_PartyNoFollowWarpPos =
@@ -6976,13 +6997,13 @@ void Player::updateHit() {
         }
         if (!m_PartyNoFollowArea) {
             s32 hitIdx = -1;
-            if (!col::g_Manager->findHitShape("BB_ForceRecoverPosParty1", m_Position, 0.0f).empty()) {
+            if (!col::FindHitShape("BB_ForceRecoverPosParty1", m_Position, 0.0f).empty()) {
                 hitIdx = 0;
-            } else if (!col::g_Manager->findHitShape("BB_ForceRecoverPosParty2", m_Position, 0.0f).empty()) {
+            } else if (!col::FindHitShape("BB_ForceRecoverPosParty2", m_Position, 0.0f).empty()) {
                 hitIdx = 1;
-            } else if (!col::g_Manager->findHitShape("BB_ForceRecoverPosParty3", m_Position, 0.0f).empty()) {
+            } else if (!col::FindHitShape("BB_ForceRecoverPosParty3", m_Position, 0.0f).empty()) {
                 hitIdx = 2;
-            } else if (!col::g_Manager->findHitShape("BB_ForceRecoverPosParty4", m_Position, 0.0f).empty()) {
+            } else if (!col::FindHitShape("BB_ForceRecoverPosParty4", m_Position, 0.0f).empty()) {
                 hitIdx = 3;
             }
             if (hitIdx >= 0) {
@@ -6996,12 +7017,294 @@ void Player::updateHit() {
     }
 }
 
+// A point of Bowser's head in a 2D stage, from where he was (x by his facing): a segment from it
+// up by the frame's rise finds the map objects he butts. Kind 1 tests only while he jumps.
+struct Koopa2DHeadProbe {
+    math::Vec3 offset;
+    s32 kind;
+};
+
+// A sphere of Bowser's body in a 2D stage (centre from where he was, x by his facing) that finds
+// the map objects he touches. Kind 1 is off while he is on the ground, 2 while he jumps, 3 while
+// he jumps or falls; kind 0 always tests.
+struct Koopa2DBodyProbe {
+    math::Vec3 offset;
+    f32 radius;
+    s32 kind;
+};
+
+// Whether a body probe of `kind` is off with the status flags `status`.
+static inline bool IsKoopa2DBodyProbeOff(s32 kind, u32 status) {
+    if (kind == 3) {
+        return (status & 6) != 0;
+    }
+    if (kind == 2) {
+        return (status & 2) != 0;
+    }
+    if (kind == 1) {
+        return (status & 2) == 0;
+    }
+    return false;
+}
+
+// Whether the shape is switched on, with its owner.
+static inline bool IsKoopa2DShapeOn(const collision::hit::ShapeObj* shape) {
+    return (shape->m_Owner == nullptr || (shape->m_Owner->m_Enabled && shape->m_Owner->m_Active)) && shape->m_Enabled &&
+           shape->m_Active;
+}
+
+// The map objects that are set up and not being removed.
+__attribute__((always_inline)) static inline void AddMobjs(std::list<mobj::Mobj*>& list) {
+    for (chr::Chr& chr : fld::g_Manager->m_MobjManager->m_ChrList) {
+        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+            // chr::DynamicCast<mobj::Mobj>, inline as in main.
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* target = mobj::Mobj::GetStaticType();
+            mobj::Mobj* found = static_cast<mobj::Mobj*>(&chr);
+            if (type != target) {
+                do {
+                    type = type->m_Parent;
+                } while (type != nullptr && type != target);
+                if (type == nullptr) {
+                    found = nullptr;
+                }
+            }
+            list.push_back(found);
+        }
+    }
+}
+
+// The map objects that are set up and not being removed.
+__attribute__((always_inline)) static inline std::list<mobj::Mobj*> GetMobjList() {
+    std::list<mobj::Mobj*> list;
+    for (chr::Chr& chr : fld::g_Manager->m_MobjManager->m_ChrList) {
+        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+            // chr::DynamicCast<mobj::Mobj>, inline as in main.
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* target = mobj::Mobj::GetStaticType();
+            mobj::Mobj* found = static_cast<mobj::Mobj*>(&chr);
+            if (type != target) {
+                do {
+                    type = type->m_Parent;
+                } while (type != nullptr && type != target);
+                if (type == nullptr) {
+                    found = nullptr;
+                }
+            }
+            list.push_back(found);
+        }
+    }
+    return list;
+}
+
+// The head probes: the map objects whose name is that of the part a segment hits from below
+// (and not from above), in up to the frame's steps; a hit (but at level 3) ends the jump as a
+// fall. Each object hit gets draw flag bit 31.
+template <s32 N>
+__attribute__((always_inline)) static inline void HitKoopa2DHead(Player* player, const Koopa2DHeadProbe (&probes)[N],
+                                                                 f32 rise, f32 dir, std::vector<chr::Chr*>& hits) {
+    s32 steps = static_cast<s32>(std::ceil(player->m_Owner->m_Clock->m_Frames));
+    for (s32 i = 0; i < steps; i++) {
+        bool hit = false;
+        math::Vec3 up(0.0f, rise * ((i + 1.0f) / static_cast<f32>(steps)), 0.0f);
+        math::Vec3 from = player->m_SetPos;
+        for (const Koopa2DHeadProbe& probe : probes) {
+            s32 kind = probe.kind;
+            u32 status = player->m_StatusFlags;
+            math::Vec3 offset = probe.offset;
+            offset.set_x(dir * offset.get_x());
+            math::Vec3 start = from + offset;
+            math::Vec3 end = start + up;
+            CollisionSegment upSegment(start, end);
+            CollisionResult up;
+            CollisionResult down;
+            CollisionSegment downSegment(upSegment.m_End, upSegment.m_Start);
+            u64 mask = player->getCollisionMask() | 0x200000;
+            g_CollisionScene->checkSegment(&up, upSegment, nullptr, mask);
+            g_CollisionScene->checkSegment(&down, downSegment, nullptr, mask);
+            if (kind != 1 || (status & 2) != 0) {
+                const char* name = static_cast<const char*>(up.m_Object);
+                std::list<mobj::Mobj*> chrs;
+                if (name != nullptr && down.m_Object == nullptr) {
+                    std::string_view part(name);
+                    AddMobjs(chrs);
+                    for (mobj::Mobj* chr : chrs) {
+                        if (std::string_view(chr->m_Name) == part) {
+                            hits.push_back(chr);
+                            if (player->getKoopa2DLevel() != 3) {
+                                hit = true;
+                            }
+                        }
+                    }
+                }
+                if (hit) {
+                    player->m_JumpFrame = 0.0f;
+                    std::memcpy(player->m_JumpParams, player->m_JumpData->fallParams, sizeof(player->m_JumpParams));
+                    player->m_Culled = true;
+                }
+            }
+        }
+        if (hit) {
+            break;
+        }
+    }
+    for (chr::Chr* chr : hits) {
+        chr->m_DrawFlags |= 0x80000000;
+    }
+    hits.clear();
+}
+
+// The map objects whose "." shape the sphere `probe` touches.
+__attribute__((always_inline)) static inline void HitKoopa2DSphere(const collision::hit::ShapeObj& probe, bool off,
+                                                                   std::vector<chr::Chr*>& hits) {
+    std::list<mobj::Mobj*> chrs = GetMobjList();
+    for (mobj::Mobj* chr : chrs) {
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape);
+        if (root == nullptr) {
+            continue;
+        }
+        collision::hit::ShapeObj* body = root->FindShape(".");
+        if (!off && IsKoopa2DShapeOn(body) &&
+            collision::hit::HitShapeObj(probe, *body, math::Mtx43::Identity(), root->m_Matrix, nullptr)) {
+            hits.push_back(chr);
+        }
+    }
+}
+
+// One level's probes: the head's, then the body's; each object the body touches gets draw flag
+// bit 30.
+template <s32 N, s32 M>
+__attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player, const Koopa2DHeadProbe (&head)[N],
+                                                                  const Koopa2DBodyProbe (&probes)[M],
+                                                                  const math::Vec3& from, f32 rise, f32 dir,
+                                                                  std::vector<chr::Chr*>& hits) {
+    HitKoopa2DHead(player, head, rise, dir, hits);
+    for (const Koopa2DBodyProbe& probe : probes) {
+        bool off = IsKoopa2DBodyProbeOff(probe.kind, player->m_StatusFlags);
+        collision::hit::ShapeObj sphere;
+        collision::shape::Sphere& shape = sphere.SetShape<collision::shape::Sphere>();
+        shape.center = from + math::Vec3(dir * probe.offset.get_x(), probe.offset.get_y(), probe.offset.get_z());
+        shape.radius = probe.radius;
+        HitKoopa2DSphere(sphere, off, hits);
+    }
+    for (chr::Chr* chr : hits) {
+        chr->m_DrawFlags |= 0x40000000;
+    }
+}
+
+// Bowser's hits on the map objects of his 2D stages, by his level: the blocks his head butts
+// (draw flag bit 31; the jump turns into a fall) and those his body touches (bit 30).
 // 0x710052af00
 void Player::updateKoopa2DHit() {
-    // TODO (13.9 KB, too large for this pass): the hits of Bowser's 2D stages: the blocks hit
-    // from below and stamped from above, the coins, the enemies, by the stage's level
-    // (getKoopa2DLevel); the shapes are found by name (HitShape::findPart) and tested with
-    // collision segments.
+    f32 lastY = m_SetPos.get_y();
+    u32 status = m_StatusFlags;
+    const Koopa2DHeadProbe head0[] = {
+        {math::Vec3(1.2f, 1.6f, 0.0f), 1},
+        {math::Vec3(0.0f, 1.6f, 0.0f), 0},
+        {math::Vec3(-0.9f, 1.6f, -0.0f), 0},
+    };
+    const Koopa2DHeadProbe head1[] = {
+        {math::Vec3(2.5f, 7.4f, 0.0f), 0},
+        {math::Vec3(5.0f, 6.5f, 0.0f), 1},
+        {math::Vec3(0.0f, 6.7f, 0.0f), 0},
+        {math::Vec3(-2.5f, 6.2f, -0.0f), 0},
+    };
+    const Koopa2DHeadProbe head2[] = {
+        {math::Vec3(5.0f, 10.2f, 0.0f), 0},
+        {math::Vec3(7.6f, 9.0f, 0.0f), 1},
+        {math::Vec3(2.5f, 10.0f, 0.0f), 0},
+        {math::Vec3(0.0f, 9.4f, 0.0f), 0},
+        {math::Vec3(-2.5f, 9.0f, -0.0f), 0},
+        {math::Vec3(-4.5f, 6.8f, -0.0f), 0},
+    };
+    const Koopa2DHeadProbe head3[] = {
+        {math::Vec3(17.0f, 19.4f, 0.0f), 1},
+        {math::Vec3(14.5f, 20.4f, 0.0f), 0},
+        {math::Vec3(12.0f, 23.2f, 0.0f), 0},
+        {math::Vec3(9.5f, 22.7f, 0.0f), 0},
+        {math::Vec3(7.0f, 23.2f, 0.0f), 0},
+        {math::Vec3(5.5f, 23.2f, 0.0f), 0},
+        {math::Vec3(3.0f, 19.4f, 0.0f), 0},
+        {math::Vec3(0.5f, 18.7f, 0.0f), 0},
+        {math::Vec3(-2.0f, 21.0f, -0.0f), 0},
+        {math::Vec3(-4.5f, 20.1f, -0.0f), 0},
+        {math::Vec3(-7.0f, 18.1f, -0.0f), 0},
+        {math::Vec3(-9.5f, 15.3f, -0.0f), 0},
+        {math::Vec3(-12.0f, 5.6f, -0.0f), 0},
+    };
+    const Koopa2DBodyProbe body1[] = {
+        {math::Vec3(3.2f, 5.5f, 0.0f), 2.4f, 0},
+        {math::Vec3(2.6f, 3.0f, 0.0f), 1.6f, 2},
+        {math::Vec3(-1.0f, 4.4f, -0.0f), 2.5f, 1},
+    };
+    const Koopa2DBodyProbe body2[] = {
+        {math::Vec3(4.5f, 7.5f, 0.0f), 3.4f, 0},
+        {math::Vec3(3.6f, 3.0f, 0.0f), 1.6f, 2},
+        {math::Vec3(-1.5f, 5.9f, -0.0f), 3.6f, 1},
+    };
+    const Koopa2DBodyProbe body3[] = {
+        {math::Vec3(10.0f, 16.2f, 0.0f), 8.0f, 0},
+        {math::Vec3(9.0f, 7.5f, 0.0f), 3.0f, 2},
+        {math::Vec3(5.0f, 4.0f, 0.0f), 3.0f, 3},
+        {math::Vec3(-4.3f, 14.2f, -0.0f), 7.4f, 1},
+    };
+
+    // How far up the head probes reach this frame.
+    s32 level = getKoopa2DLevel();
+    f32 rise;
+    if ((status & 2) == 0) {
+        rise = level == 0 ? 0.2f : (level == 3 ? 3.5f : 0.0f);
+    } else {
+        rise = m_Position.get_y() - lastY;
+        if (level == 0 && IsKoopaInWater(this)) {
+            rise = 1.0f;
+        }
+        rise += 0.5f;
+    }
+
+    std::vector<chr::Chr*> hits;
+    switch (getKoopa2DLevel()) {
+    case 0: {
+        dbg::g_DrawManager->m_Style->m_Enabled = false;
+        math::Vec3 from = m_SetPos;
+        f32 dir = m_Direction.isLeft() ? -1.0f : 1.0f;
+        HitKoopa2DHead(this, head0, rise, dir, hits);
+        {
+            collision::hit::ShapeObj sphere;
+            collision::shape::Sphere& shape = sphere.SetShape<collision::shape::Sphere>();
+            shape.center = from + math::Vec3(dir, 1.5f, 0.0f);
+            shape.radius = 0.6f;
+            HitKoopa2DSphere(sphere, false, hits);
+        }
+        for (chr::Chr* chr : hits) {
+            chr->m_DrawFlags |= 0x40000000;
+        }
+        break;
+    }
+    case 1: {
+        dbg::g_DrawManager->m_Style->m_Enabled = false;
+        math::Vec3 from = m_SetPos;
+        f32 dir = m_Direction.isLeft() ? -1.0f : 1.0f;
+        HitKoopa2DLevel(this, head1, body1, from, rise, dir, hits);
+        break;
+    }
+    case 2: {
+        dbg::g_DrawManager->m_Style->m_Enabled = false;
+        math::Vec3 from = m_SetPos;
+        f32 dir = m_Direction.isLeft() ? -1.0f : 1.0f;
+        HitKoopa2DLevel(this, head2, body2, from, rise, dir, hits);
+        break;
+    }
+    case 3: {
+        dbg::g_DrawManager->m_Style->m_Enabled = false;
+        math::Vec3 from = m_SetPos;
+        f32 dir = m_Direction.isLeft() ? -1.0f : 1.0f;
+        HitKoopa2DLevel(this, head3, body3, from, rise, dir, hits);
+        break;
+    }
+    default:
+        break;
+    }
 }
 
 }  // namespace player
@@ -7055,7 +7358,7 @@ void Player::updateDispModel(bool on) {
     }
     if (m_Koopa2D) {
         math::Vec3 pos = m_Position;
-        if (!fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty()) {
+        if (!col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
             return;
         }
     }
@@ -7289,7 +7592,11 @@ void PlayerStateManager::endShipModeImmediate() {
         player = m_Player;
     }
     chr::ModelLoads& loads = player->m_ModelLoads;
-    player->m_Direction.setPeraType(player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel() ? 2 : 1);
+    if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
+        player->m_Direction.setPeraType(2);
+    } else {
+        player->m_Direction.setPeraType(1);
+    }
     player->m_Direction.m_CheckFront = loads.hasBackModel();
     player->m_Direction.m_FrontOnly = loads.hasNoBackModel();
     m_Player->m_SystemCtrl->shipModeEnded = true;
@@ -7620,18 +7927,18 @@ void PlayerStateManager::updateJumpData() {
         // Bowser swims when the water reaches up his body (or seven tenths of it).
         f32 height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
         math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
-        bool swim = !fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty();
+        bool swim = !col::FindHitShape("BB_Water", pos, 0.0f).empty();
         if (!swim && player->m_Koopa2D) {
             height = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
             pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
-            swim = !fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty();
+            swim = !col::FindHitShape("BB_Water", pos, 0.0f).empty();
         }
         if (swim) {
             setSwimJumpData(true);
         }
     }
     player = m_Player;
-    if (IsMoonGravity()) {
+    if (m_Player->isMoonGravity()) {
         if (player->m_JumpData == FindJumpData("mario")) {
             player = m_Player;
             player->m_JumpData = FindJumpData("mario_moon");
@@ -7898,7 +8205,7 @@ void PlayerStateManager::checkModeChange() {
         } else if (!m_Player->m_SystemCtrl->staying) {
             // No room to stand up: the roll jumps instead.
             player = m_Player;
-            if (!IsMoonGravity()) {
+            if (!m_Player->isMoonGravity()) {
                 player->m_JumpData = FindJumpData("mario_rollmode_b");
                 player->m_JumpDataOnce = true;
             }
@@ -8366,7 +8673,7 @@ void StopWait::update(Player* player) {
         bool water = false;
         if (player->m_Koopa2D) {
             math::Vec3 pos = player->m_Position;
-            water = !fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty();
+            water = !col::FindHitShape("BB_Water", pos, 0.0f).empty();
         }
         if (water) {
             state::ChangeForce(manager, STATE_WATER_DOWN, false);

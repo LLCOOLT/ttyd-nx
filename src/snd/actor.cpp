@@ -38,7 +38,7 @@ Actor::~Actor() {
 }
 
 // 0x7100027ae4
-void Actor::Release() { m_Owner->FreeActor(this); }
+void Actor::Release() { m_Owner->DestroyReleasedActor(this); }
 
 // 0x7100027af0
 void Actor::Update() {}
@@ -119,9 +119,9 @@ void Actor::ApplyScale(f32& x, f32& y, f32& z) {
         f32 dz = z - center.z;
         // FIXME: Param slot 34 of the listener gives the angle; GetStartTime is the slot's name in
         // Param, which the listener must override.
-        fnd::RotateXZ(angle, &dx, &dz);
+        fnd::Rotate(angle, &dx, &dz);
         dz = scaleXZ * dz;
-        fnd::RotateXZ(fnd::NormalizeAngle(-angle), &dx, &dz);
+        fnd::Rotate(fnd::NormalizeAngle(-angle), &dx, &dz);
         x = dx + center.x;
         z = dz + center.z;
     }
@@ -147,7 +147,7 @@ void Actor::UpdateTarget() {
 }
 
 // 0x71000286c4
-void Actor::Detach() { m_Owner->UnlinkActor(this); }
+void Actor::Detach() { m_Owner->ReleaseActor(this); }
 
 // 0x71000286d0
 void Actor::SetPos(f32 x, f32 y, f32 z) {
@@ -173,15 +173,25 @@ void Actor::SetPos(const fnd::Vec3& pos) { SetPos(pos.x, pos.y, pos.z); }
 
 // 0x7100028840
 void Actor::MovePos(const fnd::Vec3& pos) {
+    f32 x = pos.x;
+    f32 y = pos.y;
+    f32 z = pos.z;
     m_IsWarp = false;
-    m_MovePos = pos;
+    m_MovePos.x = x;
+    m_MovePos.y = y;
+    m_MovePos.z = z;
     m_IsMoving = true;
     m_IsActive = true;
 }
 
 // 0x7100028864
 void Actor::WarpPos(const fnd::Vec3& pos) {
-    m_MovePos = pos;
+    f32 x = pos.x;
+    f32 y = pos.y;
+    f32 z = pos.z;
+    m_MovePos.x = x;
+    m_MovePos.y = y;
+    m_MovePos.z = z;
     m_IsWarp = true;
     m_IsMoving = true;
     m_IsActive = true;
@@ -228,7 +238,7 @@ fnd::Vec3 Actor::GetVelocity() const {
 }
 
 // 0x7100028c20
-void Actor::SyncTarget() { m_Target->Sync(); }
+void Actor::SetUserParam(s32 param) { m_Target->SetUserParam(param); }
 
 // 0x7100028c30
 f32 Actor::CalcVolume() const {

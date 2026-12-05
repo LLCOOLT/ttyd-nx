@@ -20,6 +20,7 @@
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/gfx/util/gfx_PrimitiveShape.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
@@ -99,6 +100,15 @@ public:
     static const s32 MAX_PRIMITIVES = 0x20;
     static const s32 TILE_SIZE = 16;
 
+private:
+    // The cone, its buffers and the tile texture the cones are rasterised into, with their
+    // states (inline in the constructor).
+    void _initializeLightPrimitive();
+    // The state the cones are drawn with after the reflection.
+    void _initializeAfterReflection();
+
+public:
+
     const Camera* m_Camera = nullptr;  // 0x5b0
     // "tile_based", "tile_based_after_reflection", "tile_based_darkflame",
     // "tile_based_darkflame_after_reflection".
@@ -162,7 +172,9 @@ public:
     f32 m_CausticsLightDist = 200.0f;   // 0xa60
     f32 m_CausticsTimeScale = 5.0f;     // 0xa64
     std::string m_CausticsTexture;      // 0xa68: "Caustics" when the one named is missing
-    std::unique_ptr<u8[]> m_Primitives;  // 0xa80
+    // The cone the spot lamps are drawn as (the vertices and indices of m_VertexBuffer and
+    // m_IndexBuffer).
+    std::unique_ptr<nn::gfx::util::PrimitiveShape> m_Primitives;  // 0xa80
     nn::gfx::Buffer m_VertexBuffer;     // 0xa88
     nn::gfx::Buffer m_IndexBuffer;      // 0xad0
     util::VertexLayout m_VertexLayout;  // 0xb18
@@ -175,7 +187,7 @@ public:
     // The spot cones' instance matrices (3x4, at most MAX_PRIMITIVES; constant slot 4 of the cone
     // draw).
     UniformBuffer m_PrimitiveBuffer;    // 0xc70: 0x600 bytes
-    s32 m_PrimitiveCount = 0;           // 0xd10: cones written this frame
+    s32 m_PrimitiveCount;               // 0xd10: cones written this frame
     u8 pad_d14[0xd18 - 0xd14];
     nn::gfx::BlendState m_PrimitiveBlend;              // 0xd18
     nn::gfx::DepthStencilState m_PrimitiveDepthStencil;  // 0xd40

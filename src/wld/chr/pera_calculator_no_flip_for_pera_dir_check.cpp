@@ -42,7 +42,7 @@ namespace chr {
 
 // 0x71005103e8
 // `a` + "_" + `b`: the name of a character's own copy of an action function.
-static std::string JoinName(const std::string& a, const std::string& b) {
+std::string JoinName(const std::string& a, const std::string& b) {
     return a + "_" + b;
 }
 
@@ -244,13 +244,16 @@ void ActionScripts::run(u32 type, s32 stopMode) {
 // 0x7100510164
 void ActionScripts::stop(s32 mode) {
     for (u32 i = 0; i < m_Num; i++) {
-        ScriptFunc& func = m_Funcs[i];
-        if (IsFuncRunning(func)) {
-            m_Stopped = func.m_Context;
-            as::g_Manager->stopContext(func.m_Context, true);
+        if (IsFuncRunning(m_Funcs[i])) {
+            m_Stopped = m_Funcs[i].m_Context;
+            as::g_Manager->stopContext(m_Funcs[i].m_Context, true);
         }
-        func.m_Context = as::ContextHandle();
-        func.m_Started = false;
+        // Cleared the index first, as in as::Handle's constructor.
+        as::ContextHandle& context = m_Funcs[i].m_Context;
+        context.m_Index = as::HandlePtr::INVALID_INDEX;
+        context.m_Serial = 0;
+        context.m_Ptr = nullptr;
+        m_Funcs[i].m_Started = false;
         ClearRunFlag(*this, i);
     }
     start(mode);
@@ -259,13 +262,16 @@ void ActionScripts::stop(s32 mode) {
 // 0x71005102ac
 void ActionScripts::reset() {
     for (u32 i = 0; i < m_Num; i++) {
-        ScriptFunc& func = m_Funcs[i];
-        if (IsFuncRunning(func)) {
-            m_Stopped = func.m_Context;
-            as::g_Manager->stopContext(func.m_Context, true);
+        if (IsFuncRunning(m_Funcs[i])) {
+            m_Stopped = m_Funcs[i].m_Context;
+            as::g_Manager->stopContext(m_Funcs[i].m_Context, true);
         }
-        func.m_Context = as::ContextHandle();
-        func.m_Started = false;
+        // Cleared the index first, as in as::Handle's constructor.
+        as::ContextHandle& context = m_Funcs[i].m_Context;
+        context.m_Index = as::HandlePtr::INVALID_INDEX;
+        context.m_Serial = 0;
+        context.m_Ptr = nullptr;
+        m_Funcs[i].m_Started = false;
         ClearRunFlag(*this, i);
     }
 }
@@ -570,13 +576,13 @@ void MobjBase::updateHit() {
 }
 
 // 0x710051360c
-void MobjBase::setupModel(const char* name, const char* group, const char* modelId) {
+void MobjBase::setupModel(const char* name, const char* group, const char* modelId, bool isAobj) {
     if (m_UpdateEnabled) {
         return;
     }
     std::strcpy(m_Name, name);
     (void)group;
-    const fld::data::ModelData* data = fld::data::FindModelMobj(modelId);
+    const fld::data::ModelData* data = fld::data::FindModelMobj(modelId, isAobj);
     chr::SetupParam param = {};
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(data), true, nullptr, false, &param);
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);

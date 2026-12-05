@@ -18,7 +18,9 @@ class File;
 
 class FileManager {
 public:
-    explicit FileManager(Manager* owner) : m_Owner(owner), m_Files(0x10) {}
+    // FAKE: the list is made with offset 0 and its offset set in the body, so the offset store
+    // comes after the stores of the list's two reference members, as in main.
+    explicit FileManager(Manager* owner) : m_Owner(owner), m_Files() { m_Files.m_Offset = 0x10; }
     // (0x710002b298, 0x710002b2ac)
     virtual ~FileManager();
 
@@ -36,7 +38,7 @@ public:
     void CloseFile(target::File* file);
 
     // The file manager (0x71024d4200).
-    static FileManager* s_Instance;
+    static __attribute__((visibility("hidden"))) FileManager* s_Instance;
 
     Manager* m_Owner;
     fnd::List<target::File> m_Files;

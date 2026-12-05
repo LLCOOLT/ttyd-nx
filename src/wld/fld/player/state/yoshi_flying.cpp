@@ -36,9 +36,9 @@ static const u32 PAD_JUMP = 0x1;
 // Every emitter of `effect`.
 template <typename F>
 static void ForEachEmitter(eft::Effect* effect, F func) {
-    for (s32 i = 0; i < effect->m_EmitterCount; i++) {
-        if (i < effect->m_EmitterCount && effect->m_Emitters[i] != nullptr) {
-            func(effect->m_Emitters[i]);
+    for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
+        if (eft::Emitter* emitter = effect->getEmitter(i)) {
+            func(emitter);
         }
     }
 }
@@ -92,10 +92,8 @@ void YoshiFlying::update(Player* player) {
     if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) || ((g_KeyLock & ~g_KeyLockRelease) & 2) ||
         stop->isStop() || stop->request || !(hid::g_Manager->m_PadHold & PAD_JUMP) || m_Time > 60.0f) {
         const chr::JumpData* data = player->m_JumpData;
+        std::memcpy(player->m_JumpParams, data->fallParams, sizeof(data->fallParams));
         player->m_JumpFrame = 0;
-        for (s32 i = 0; i < 4; i++) {
-            player->m_JumpParams[i] = data->fallParams[i];
-        }
         player->m_Culled = true;
     }
     player->m_StateManager->updateStickMove();
@@ -157,6 +155,8 @@ void YoshiFlying::exit(Player* player) {
     m_Effect.m_Id = 0;
     player->m_YoshiFlyEndValue = 10.0f;
 }
+
+YoshiFlying::YoshiFlying(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

@@ -104,7 +104,7 @@ void DekaCreateTiming() {
         for (s32 i = 0; i < n - 1; i++) {
             for (s32 j = i + 1; j < n; j++) {
                 f32 p = pos[i];
-                if (pos[j] < p) {
+                if (p > pos[j]) {
                     s32 k = idx[i];
                     pos[i] = pos[j];
                     pos[j] = p;
@@ -120,21 +120,18 @@ void DekaCreateTiming() {
         f32 left = GetParam("SAC_DEKA_LEFT_LIMIT") + ac->m_DekaResult * -20.0f;
         SacDekaTiming& head = ac->m_DekaTimings[idx[0]];
         f32 prev = head.m_Pos;
-        f32 first = startGap;
-        if (startGap <= left) {
-            first = left;
-        }
+        f32 first = left < startGap ? startGap : left;
         if (first <= 15.0f) {
             first = 15.0f;
         }
-        if (first < prev) {
+        if (prev > first) {
             head.m_Pos = first;
             prev = first;
         }
         // The ones between are spaced at least minGap and at most a share of the gauge apart.
         f32 share = ac->m_DekaGaugeLen / n;
-        for (s32 k = 1; k < n - 1; k++) {
-            SacDekaTiming& t = ac->m_DekaTimings[idx[k]];
+        for (s32 k = 0; k < n - 2; k++) {
+            SacDekaTiming& t = ac->m_DekaTimings[idx[k + 1]];
             f32 cur = t.m_Pos;
             f32 diff = cur - prev;
             if (diff > share) {

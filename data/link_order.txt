@@ -1,0 +1,8 @@
+# LTO units linked before all the others (configure.py), in this order. With ThinLTO the first
+# input that defines a linkonce symbol keeps it; the other units reach it through the GOT.
+# Moving units into main's address order wholesale was tried and loses more than it gains
+# list only units that a measured relink shows help.
+#
+# gfx::Manager::delayDelete<ModelObj>'s DelayT vtable: main defines it with SceneObj::removeModel
+# and ModelObj::destroy reaches it through the GOT.
+gfx/scene_obj

@@ -23,6 +23,7 @@
 #include "gfx/manager.h"
 #include "hid/joy_vibration.h"
 #include "sys/system.h"
+#include "snd/gobj.h"
 #include "snd/gogo_s.h"
 #include "snd/manager.h"
 #include "snd/snd.h"
@@ -343,19 +344,18 @@ void Manager::updateLate() {
     m_MobjManager->updateBefore();
     m_ItemManager->updateBefore();
     m_GmapManager->updateBefore();
+    // The listener and the map objects' touch sounds follow Mario and the partner that follows him.
     player::Player* mario = m_PlayerManager->find("mario");
-    if (mario == nullptr) {
-        return;
+    if (mario != nullptr) {
+        f32 angle = snd::GetListenerAngle();
+        math::Vec3 pos = mario->m_Position;
+        snd::SetSurroundCenter(pos.get_x(), pos.get_y(), pos.get_z(), angle);
+        snd::g_GogoS->m_Gobj->Touch(snd::g_GogoS->m_Gobj->m_Mario, pos);
     }
-    f32 angle = snd::GetListenerAngle();
-    math::Vec3 pos = mario->m_Position;
-    snd::SetSurroundCenter(pos.get_x(), pos.get_y(), pos.get_z(), angle);
-    // TODO: the sound's listeners (snd::g_GogoS's object at 0x248, 0x710083a354) follow Mario
-    // (its +0x50) and the partner that follows him (its +0x80).
     party::Party* following = m_PartyManager->m_Following;
     if (following != nullptr) {
         math::Vec3 partyPos = following->m_Position;
-        (void)partyPos;
+        snd::g_GogoS->m_Gobj->Touch(snd::g_GogoS->m_Gobj->m_Party, partyPos);
     }
 }
 
@@ -530,13 +530,14 @@ inline const item::ItemData* GetItemTable() {
         g_Wld->m_ItemData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
 }
 
-// The number of entries of a table that ends with an entry whose `key` is null.
+// The number of entries of a table that ends with an entry whose `key` is null; the callers have
+// checked that the first entry is not the end.
 template <class T>
-inline s32 CountEntries(const T* table, const char* const T::*key) {
-    s32 count = 0;
-    while (table[count].*key != nullptr) {
+inline s64 CountEntries(const T* table, const char* const T::*key) {
+    s64 count = 0;
+    do {
         count++;
-    }
+    } while (table[count].*key != nullptr);
     return count;
 }
 
@@ -736,8 +737,8 @@ inline void ClearCollectFlags(const char* tableName) {
     if (table == nullptr || table->flag == nullptr) {
         return;
     }
-    s32 count = CountEntries(table, &UICollectData::flag);
-    for (s32 i = 0; i < count; i++) {
+    s64 count = CountEntries(table, &UICollectData::flag);
+    for (s64 i = 0; i < count; i++) {
         const UICollectData* entries = GetUiTable<UICollectData>(tableName);
         const UICollectData* entry = entries != nullptr ? &entries[i] : nullptr;
         pouch::g_Switch->setGswf(entry->flag, false);
@@ -970,18 +971,24 @@ bool IsAcMasterOpen(s32 index) {
     const UIAcMasterData* data = table != nullptr ? &table[index] : nullptr;
     if (data->event != nullptr) {
         as::string event(data->event);
-        pouch::GswEvent gswEvent;
-        if (gswEvent.CompareNo(event.c_str()) < 0) {
+        // FAKE: CompareNo never reads its object and main passes none (as in ui/hud.cpp's
+        // CompareEvent): an object that is never set gives that.
+        const pouch::GswEvent* gswEvent;
+        s32 order = gswEvent->CompareNo(event.c_str());
+        if (order != 0 && order != 1) {
             return false;
         }
     }
     if (data->flag != nullptr && !pouch::g_Switch->getGswf(data->flag)) {
         return false;
     }
-    if (data->level > pouch::g_PouchData->level) {
+    if (pouch::g_PouchData->level < data->level) {
         return false;
     }
-    return !data->needMowz || pouch::g_PouchData->party[PARTY_MOWZ].joined;
+    if (data->needMowz && !pouch::g_PouchData->party[PARTY_MOWZ].joined) {
+        return false;
+    }
+    return true;
 }
 
 // 0x71003e1ef0
@@ -1021,7 +1028,10 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         if (table == nullptr) {
             return 0;
         }
-        s32 count = CountEntries(table, &item::ItemData::id);
+        s32 count = 0;
+        while (table[count].id != nullptr) {
+            count++;
+        }
         for (s32 i = 0; i < count; i++) {
             const item::ItemData* items = GetItemTable();
             if (items == nullptr) {
@@ -1111,10 +1121,10 @@ void SetAcMasterFlag() {
     if (table == nullptr || table->name == nullptr) {
         return;
     }
-    s32 count = wld::fld::data::CountEntries(table, &UIAcMasterData::name);
-    for (s32 i = 0; i < count; i++) {
-        const UIAcMasterData* entries =
-            wld::fld::data::GetUiTable<UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
+    s64 count = wld::fld::data::CountEntries(table, &UIAcMasterData::name);
+    for (s64 i = 0; i < count; i++) {
+        const UIAcMasterData* entries = static_cast<const UIAcMasterData*>(
+            g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UIAcMasterData"));
         if (entries[i].flag != nullptr) {
             pouch::g_Switch->setGswf(entries[i].flag, true);
         }

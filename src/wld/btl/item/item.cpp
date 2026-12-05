@@ -24,11 +24,6 @@ namespace item {
 
 namespace {
 
-// The node of wld::item::ItemBase, between Chr's and the item's.
-struct ItemBaseNode {
-    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<wld::item::ItemBase, chr::Chr>(); }
-};
-
 // Puts the model where it is not seen (the reflection of a hidden item), and has its locators
 // recomputed if it moved.
 inline void HideModel(gfx::models::DefaultObj* model) {
@@ -42,13 +37,6 @@ inline void HideModel(gfx::models::DefaultObj* model) {
 }
 
 }  // namespace
-
-const chr::ChrType* Item::GetStaticType() {
-    return chr::StaticChrType<Item, ItemBaseNode>();
-}
-
-// 0x710079ad04
-Item::~Item() {}
 
 // 0x710079b040
 void Item::updateVisibility() {

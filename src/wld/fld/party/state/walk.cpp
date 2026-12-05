@@ -19,9 +19,9 @@ void Walk::exit(Party* party) {}
 
 // 0x7100576310
 void Walk::enter(Party* party) {
-    g_Manager->m_PlayerManager->find("mario");
+    player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     party->changeAnime(IsTired(party) ? "歩き(ヘロヘロ)" : "歩き", 4.0f, 0, false, false);
-    if (player::IsMoonGravity()) {
+    if (mario->isMoonGravity()) {
         f32 scale = player::g_MoveWork.moonSpeedScale;
         party->m_MoveSpeed = scale * 0.25f;
         party->m_BaseSpeed = scale * 0.25f;
@@ -49,7 +49,7 @@ void Walk::enter(Party* party) {
         party->changeAnime("歩き", 0.0f, 0, false, false);
         party->m_SlitModel->setAnime("歩き", true);
     }
-    if (player::IsMoonGravity()) {
+    if (mario->isMoonGravity()) {
         gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
         if (anim != nullptr) {
             anim->m_Speed = player::g_MoveWork.moonSpeedScale;

@@ -27,40 +27,38 @@ void* Manager::Alloc(size_t size, u32 link) {
     proc->m_Name = m_NextName;
     proc->m_Priority = m_NextPriority;
     proc->m_Group = m_NextPriority >> 8;
-    if (link == LINK_SIBLING) {
+    if (link == LINK_CHILD) {
+        proc->m_Parent = m_Current;
+        proc->m_FirstChild = nullptr;
+        proc->m_NextSibling = nullptr;
+        proc->m_PrevSibling = nullptr;
+        proc->m_LastChild = nullptr;
+        if (m_Current != nullptr) {
+            if (m_Current->m_FirstChild == nullptr) {
+                m_Current->m_LastChild = proc;
+                m_Current->m_FirstChild = proc;
+            } else {
+                m_Current->m_LastChild->m_NextSibling = proc;
+                proc->m_PrevSibling = m_Current->m_LastChild;
+                m_Current->m_LastChild = proc;
+            }
+        }
+    } else if (link == LINK_SIBLING) {
         proc->m_Parent = m_Current->m_Parent;
         proc->m_FirstChild = nullptr;
         proc->m_NextSibling = nullptr;
         proc->m_LastChild = nullptr;
-        Proc* parent = m_Current->m_Parent;
-        if (parent == nullptr) {
+        if (m_Current->m_Parent != nullptr) {
+            proc->m_PrevSibling = m_Current->m_Parent->m_LastChild;
+            m_Current->m_Parent->m_LastChild->m_NextSibling = proc;
+            m_Current->m_Parent->m_LastChild = proc;
+        } else {
             Proc* last = m_Current;
             while (last->m_NextSibling != nullptr) {
                 last = last->m_NextSibling;
             }
             proc->m_PrevSibling = last;
             last->m_NextSibling = proc;
-        } else {
-            proc->m_PrevSibling = parent->m_LastChild;
-            parent->m_LastChild->m_NextSibling = proc;
-            parent->m_LastChild = proc;
-        }
-    } else if (link == LINK_CHILD) {
-        Proc* parent = m_Current;
-        proc->m_NextSibling = nullptr;
-        proc->m_PrevSibling = nullptr;
-        proc->m_LastChild = nullptr;
-        proc->m_Parent = parent;
-        proc->m_FirstChild = nullptr;
-        if (parent != nullptr) {
-            if (parent->m_FirstChild == nullptr) {
-                parent->m_LastChild = proc;
-                parent->m_FirstChild = proc;
-            } else {
-                parent->m_LastChild->m_NextSibling = proc;
-                proc->m_PrevSibling = parent->m_LastChild;
-                parent->m_LastChild = proc;
-            }
         }
     }
     m_Current = proc;
@@ -74,13 +72,17 @@ void Manager::exec() {
     while (!m_Lists[1].empty()) {
         Proc& proc = m_Lists[1].front();
         m_Lists[1].pop_front();
-        ProcList::iterator it = m_Lists[0].begin();
-        for (; it != m_Lists[0].end(); ++it) {
-            if (proc.m_Priority < it->m_Priority) {
+        bool inserted = false;
+        for (Proc& other : m_Lists[0]) {
+            if (other.m_Priority > proc.m_Priority) {
+                m_Lists[0].insert(m_Lists[0].iterator_to(other), proc);
+                inserted = true;
                 break;
             }
         }
-        m_Lists[0].insert(it, proc);
+        if (!inserted) {
+            m_Lists[0].push_back(proc);
+        }
         proc.m_List = 0;
     }
     ProcList::iterator it = m_Lists[0].begin();
@@ -90,7 +92,7 @@ void Manager::exec() {
         if (proc->m_List == 0 && !proc->m_IsKilled) {
             proc->m_IsFirstFrame = false;
             m_ExecResult = true;
-            m_ExecResult = proc->exec();
+            m_ExecResult = m_Current->exec();
             ++m_Current->m_FrameCount;
             if (!m_ExecResult) {
                 ++it;
@@ -121,14 +123,17 @@ bool Manager::release(Proc* proc) {
         release(child);
         child = next;
     }
-    ProcList& list = proc->m_List == 1 ? m_Lists[1] : m_Lists[0];
-    list.erase(list.iterator_to(*proc));
-    if (Proc* parent = proc->m_Parent) {
-        if (parent->m_FirstChild == proc) {
-            parent->m_FirstChild = proc->m_NextSibling;
+    if (proc->m_List == 1) {
+        m_Lists[1].erase(m_Lists[1].iterator_to(*proc));
+    } else {
+        m_Lists[0].erase(m_Lists[0].iterator_to(*proc));
+    }
+    if (proc->m_Parent != nullptr) {
+        if (proc->m_Parent->m_FirstChild == proc) {
+            proc->m_Parent->m_FirstChild = proc->m_NextSibling;
         }
-        if (parent->m_LastChild == proc) {
-            parent->m_LastChild = proc->m_PrevSibling;
+        if (proc->m_Parent->m_LastChild == proc) {
+            proc->m_Parent->m_LastChild = proc->m_PrevSibling;
         }
     }
     if (proc->m_PrevSibling != nullptr) {

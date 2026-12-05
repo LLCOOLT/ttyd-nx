@@ -114,7 +114,17 @@ def main():
                     help="clang builtin headers (stddef.h, stdarg.h, ...)")
     ap.add_argument("--zig-lib", default=os.path.join(DEFAULT_ZIG, "lib"),
                     help="Zig 0.9.1 lib directory, for the libc++ (libcxx/include) and musl (libc/include) headers")
+    ap.add_argument("--cc-cache", default=None,
+                    help="directory of a compile cache shared by worktrees (tools/cccache.py); '' turns it off. "
+                         "Remembered in build/cc_cache.txt, so later runs without the option keep it")
     a = ap.parse_args()
+    cc_cache_file = os.path.join(ROOT, "build", "cc_cache.txt")
+    if a.cc_cache is None:
+        a.cc_cache = open(cc_cache_file).read().strip() if os.path.exists(cc_cache_file) else ""
+    else:
+        os.makedirs(os.path.dirname(cc_cache_file), exist_ok=True)
+        with open(cc_cache_file, "w") as f:
+            print(posix(a.cc_cache), file=f)
 
     if not os.path.exists(a.compiler):
         sys.exit(f"compiler not found: {a.compiler}\nSee docs/TOOLCHAIN.md for how to get clang 13.0.1.")
@@ -135,6 +145,13 @@ def main():
         if not os.path.isdir(d):
             sys.exit(f"header directory not found: {d}\nSee docs/TOOLCHAIN.md.")
 
+    # LTO units linked ahead of the others (data/link_order.txt, in that order; docs/TOOLCHAIN.md).
+    link_order = {}
+    with open(os.path.join(ROOT, "data", "link_order.txt")) as f:
+        for line in f:
+            if line.strip() and not line.startswith("#"):
+                link_order.setdefault(line.split()[0], len(link_order))
+
     disabled = {posix(p) for pat in DISABLED for p in glob.glob(pat, recursive=True)}
     units = []
     for pat, hdrs, extra, lto in AREAS:
@@ -151,7 +168,8 @@ def main():
         n.variable("cc", cc)
         n.variable("cflags", " ".join(CODEGEN + ["-nostdinc++", "-nostdlibinc"]))
         n.newline()
-        n.rule("cc", "$cc $cflags $extra -MMD -MF $out.d -c $in -o $out",
+        cache = f"{posix(sys.executable)} -I tools/cccache.py {posix(a.cc_cache)} " if a.cc_cache else ""
+        n.rule("cc", cache + "$cc $cflags $extra -MMD -MF $out.d -c $in -o $out",
                depfile="$out.d", deps="gcc", description="CC $in")
         n.rule("as", "$cc --target=aarch64-linux-gnu -c $in -o $out", description="AS $in")
         py = posix(sys.executable)
@@ -182,7 +200,11 @@ def main():
             n.build("build/lto/exports.map", "lto_exports", implicit=["tools/lto.py", "data/functions.csv", "data/lto_symbols.txt"])
             n.build("build/lto/stubs.s", "lto_stubs", implicit=["tools/lto.py", "data/lto_symbols.txt"])
             n.build("build/lto/stubs.o", "as", "build/lto/stubs.s")
-            inputs = bitcode
+            # With ThinLTO the first input that defines a linkonce symbol (a vtable, an inline
+            # function) keeps it and the others reach it through the GOT. The units listed in
+            # data/link_order.txt go first, the rest follow in path order.
+            inputs = sorted(bitcode, key=lambda out: link_order.get(out[len("build/bc/src/"):-len(".bc")],
+                                                                    len(link_order)))
             # ThinLTO writes one object per bitcode input, numbered from 1.
             unit_objs = [f"{LTO_OUT}{i}.lto.o" for i in range(1, len(inputs) + 1)]
             n.build(LTO_OUT, "lto_link", inputs + ["build/lto/stubs.o"],
@@ -191,7 +213,7 @@ def main():
             objs.append(LTO_OUT)
             checked += unit_objs
         n.newline()
-        n.build("build.ninja", "configure", implicit=["configure.py"])
+        n.build("build.ninja", "configure", implicit=["configure.py", "data/link_order.txt"])
         n.build("all", "phony", objs)
         n.default("all")
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)

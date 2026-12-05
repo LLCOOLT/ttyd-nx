@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gfx/command_buffer.h"
+#include "gfx/manager.h"
 #include "types.h"
 
 namespace gfx {
@@ -19,6 +20,12 @@ struct GpuMemory;
 class MemoryPoolSet {
 public:
     explicit MemoryPoolSet(Manager* manager) : m_Manager(manager) {}
+    // Gives each pool back to its manager (inlined into Manager::delayDelete's DelayT::exec).
+    ~MemoryPoolSet() {
+        for (GpuMemory* pool : m_Pools) {
+            pool->m_Manager->removeGpuMemory(pool);
+        }
+    }
 
     // Where allocate placed a block.
     struct Allocation {

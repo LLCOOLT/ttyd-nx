@@ -108,9 +108,9 @@ void Tonemap::draw(CommandBuffer& buffer) {
     m_Manager->setSharedFrameBufferView(buffer);
     s32 variant = m_Vignette.m_IsVisible ? (m_Vignette.m_Type != 0 ? 2 : 1) : 0;
     const std::shared_ptr<Shader>& shader =
-        std::fabs(m_Curve.m_Exponent - 1.0f) < 0.001f ? m_LinearShaders[variant] : m_CurveShaders[variant];
-    shader->load(buffer.current());
-    nn::gfx::DescriptorSlot slot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->getSlot();
+        !(std::fabs(m_Curve.m_Exponent - 1.0f) < 0.001f) ? m_CurveShaders[variant] : m_LinearShaders[variant];
+    shader->m_Program->Load(&buffer.current());
+    nn::gfx::DescriptorSlot slot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_SamplerSlot);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }

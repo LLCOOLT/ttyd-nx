@@ -22,7 +22,7 @@ struct SoftwareKeyboardResult {
 };
 
 // The language Yoshi's name is typed in (0x710251c740; who sets it is not traced).
-extern s32 s_KeyboardLanguage;
+extern __attribute__((visibility("hidden"))) s32 s_KeyboardLanguage;
 
 namespace {
 
@@ -81,11 +81,12 @@ inline nn::swkbd::KeyboardMode GetKeyboardMode(s32 language) {
 
 }  // namespace
 
-// Shows the system keyboard for a name of `minLength` to `maxLength` characters; `result` gets
-// the text, undecided when the keyboard was cancelled. The applets' volume is raised to full
+// Shows the system keyboard for a name of `minLength` to `maxLength` characters: the text,
+// undecided when the keyboard was cancelled. The applets' volume is raised to full
 // while it shows.
 // 0x710093d280
-void ShowSoftwareKeyboard(SoftwareKeyboardResult* result, s32 minLength, s32 maxLength) {
+SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength) {
+    SoftwareKeyboardResult result;
     float applicationVolume = 0.0f;
     float appletVolume = 0.0f;
     nn::oe::GetExpectedVolumeBalance(&applicationVolume, &appletVolume);
@@ -122,11 +123,11 @@ void ShowSoftwareKeyboard(SoftwareKeyboardResult* result, s32 minLength, s32 max
 
     nn::Result shown = nn::swkbd::ShowKeyboard(&text, arg);
     if (nn::swkbd::IsResultCanceled(shown) || shown.IsFailure()) {
-        result->text = std::string();
-        result->decided = false;
+        result.text = std::string();
+        result.decided = false;
     } else {
-        result->text = std::string(string);
-        result->decided = true;
+        result.text = std::string(string);
+        result.decided = true;
     }
 
     delete[] string;
@@ -135,4 +136,5 @@ void ShowSoftwareKeyboard(SoftwareKeyboardResult* result, s32 minLength, s32 max
     nn::oe::SetExpectedVolumeBalance(applicationVolume, appletVolume);
     nn::os::SleepThread(nn::TimeSpan::FromMilliSeconds(16));
     nn::oe::SetFocusHandlingMode(nn::oe::FocusHandlingMode_InFocusOnly);
+    return result;
 }

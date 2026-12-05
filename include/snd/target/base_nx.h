@@ -754,9 +754,7 @@ public:
     fnd::UniquePtr<u8> m_SoundSystemBuffer;      // 0x7eb0
     fnd::UniquePtr<u8> m_SoundHeapBuffer;        // 0x7eb8
     // The buffers of the two toolkit pools SetupArchive sets up with the first archive.
-    // TODO: owned (the destructor frees them); fnd::UniquePtr<u8> once SetupArchive and
-    // RemoveArchive stop taking them as void*&.
-    void* m_PoolBuffers[2];                 // 0x7ec0
+    fnd::UniquePtr<u8> m_PoolBuffers[2];                 // 0x7ec0
     fnd::UniquePtr<u8> m_FxHeapBuffer;      // 0x7ed0
     fnd::UniquePtr<u8> m_DataHeapBuffer;    // 0x7ed8
     nn::mem::StandardAllocator m_FxHeap;    // 0x7ee0: in the audio memory pool
@@ -800,7 +798,6 @@ public:
     // The toolkit's sound profiles, and the profile reader that fills them. Nothing decompiled
     // so far reads them.
     nn::atk::SoundProfile m_Profiles[32];  // 0x83b0
-    s32 m_ProfileCount;                    // 0x278a8
     nn::atk::ProfileReader m_ProfileReader;  // 0x278b0
 };
 

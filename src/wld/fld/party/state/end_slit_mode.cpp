@@ -1,5 +1,7 @@
 // A partner's EndSlitMode state (wld::fld::party::state::EndSlitMode).
 
+#include <cstring>
+
 #include "gfx/anim/anim_set.h"
 #include "math/interp.h"
 #include "wld/base/model.h"
@@ -20,6 +22,8 @@ static const s32 PARTY_VIVIAN = 6;
 
 EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id), m_FacingLeft(false) {}
 
+EndSlitMode::~EndSlitMode() {}
+
 void EndSlitMode::postCollision(Party* party) {
     party->postCollisionCommon();
 }
@@ -30,9 +34,22 @@ static gfx::AnimFrameCtrl* GetModelFrameCtrl(Party* party) {
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 
+// Sets `party`'s motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined).
+static inline __attribute__((always_inline)) void ChangeMotion(Party* party, const char* name) {
+    if (party->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(party->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    party->m_ModelLoads.m_MotionName.assign(name);
+    party->m_ModelLoads.reload();
+}
+
 // 0x71008f8c34
 void EndSlitMode::enter(Party* party) {
-    party->changeMotion("ペーパーモード");
+    ChangeMotion(party, "ペーパーモード");
     party->changeAnime("ペーパー解除", 0.0f, 0, false, false);
     party->m_StyleFlags |= chr::STYLE_SLIT_MODE;
     if (party->m_Pera != nullptr) {
@@ -85,7 +102,7 @@ void EndSlitMode::exit(Party* party) {
         return;
     }
     party->changeAnime("静止", 0.0f, 0, false, false);
-    party->changeMotion("通常");
+    ChangeMotion(party, "通常");
     party->m_StyleFlags &= ~chr::STYLE_SLIT_MODE;
     if (party->m_Pera != nullptr) {
         party->m_Pera->update();

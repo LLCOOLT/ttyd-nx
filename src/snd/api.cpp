@@ -224,10 +224,10 @@ f32 GetPlayTime(Handle& handle) {
 }  // namespace se
 
 // 0x7100026b10
-void ResumeListener() { Manager::s_Instance->ResumeListener(-1); }
+void ResumeListener() { Manager::s_Instance->EnableListener(-1); }
 
 // 0x7100026b30
-void HoldListener() { Manager::s_Instance->HoldListener(-1); }
+void HoldListener() { Manager::s_Instance->DisableListener(-1); }
 
 // 0x7100026b50
 void SetListenerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerPos(x, y, z, -1); }
@@ -236,14 +236,14 @@ void SetListenerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerPos(x
 void SetListenerAngle(f32 angle) {
     f32 x = 0.0f;
     f32 z = 0.0f;
-    fnd::CalcDirection(1.0f, angle, &x, &z);
+    fnd::AddPolar(1.0f, angle, &x, &z);
     Manager::s_Instance->SetListenerFront(x, 0.0f, z, -1);
 }
 
 // 0x7100026bd0
 f32 GetListenerAngle() {
     Listener* listener = Manager::s_Instance->GetListenerHandle(-1).Get<Listener>();
-    return fnd::CalcAngle(0.0f, 0.0f, listener->m_Front.x, listener->m_Front.z);
+    return fnd::Angle(0.0f, 0.0f, listener->m_Front.x, listener->m_Front.z);
 }
 
 // 0x7100026c30
@@ -256,12 +256,12 @@ void SetListener(f32 x, f32 y, f32 z, f32 angle) {
     Manager::s_Instance->SetListenerPos(x, y, z, -1);
     f32 frontX = 0.0f;
     f32 frontZ = 0.0f;
-    fnd::CalcDirection(1.0f, angle, &frontX, &frontZ);
+    fnd::AddPolar(1.0f, angle, &frontX, &frontZ);
     Manager::s_Instance->SetListenerFront(frontX, 0.0f, frontZ, -1);
 }
 
 // 0x7100026d00
-void SetPlayerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetPlayerPos(x, y, z); }
+void SetPlayerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerOffset(x, y, z); }
 
 // 0x7100026d10
 void SwitchListener() { Manager::s_Instance->m_ListenerIndex = Manager::s_Instance->m_ListenerIndex == 0; }
@@ -401,19 +401,19 @@ void SetSendAuxA(const char* name, f32 send, f32 fade) {
 }
 
 // 0x71000274c0
-void SetVolumeAll(f32 vol, f32 fade) { Manager::s_Instance->SetVolumeAll(vol, fade); }
+void SetVolumeAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolume(vol, fade); }
 
 // 0x71000274d0
-void SetVolumeExAll(f32 vol, f32 fade) { Manager::s_Instance->SetVolumeExAll(vol, fade); }
+void SetVolumeExAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolumeEx(vol, fade); }
 
 // 0x71000274e0
-void SetVolumeExExAll(f32 vol, f32 fade) { Manager::s_Instance->SetVolumeExExAll(vol, fade); }
+void SetVolumeExExAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolumeExEx(vol, fade); }
 
 // 0x71000274f0
-void SetLPFAll(f32 lpf, f32 fade) { Manager::s_Instance->SetLPFAll(lpf, fade); }
+void SetLPFAll(f32 lpf, f32 fade) { Manager::s_Instance->SetSlotLpf(lpf, fade); }
 
 // 0x7100027500
-void SetSendAuxAAll(f32 send, f32 fade) { Manager::s_Instance->SetSendAuxAAll(send, fade); }
+void SetSendAuxAAll(f32 send, f32 fade) { Manager::s_Instance->SetSlotSendAuxA(send, fade); }
 
 }  // namespace slot
 
@@ -476,7 +476,7 @@ void SetSurroundCenter(f32 x, f32 y, f32 z, f32 angle) {
 }
 
 // 0x7100027690
-void SetSurround(const data::SurroundData* data) { Manager::s_Instance->SetSurround(data); }
+void SetSurround(const data::SurroundData* data) { Manager::s_Instance->SetDummySurround(*data); }
 
 // 0x71000276b0
 Handle CreateSoundTrigger(const char* name) {
@@ -520,7 +520,7 @@ EventHandle Run(const char* event) {
 }  // namespace evt
 
 // 0x71000277f0
-bool IsExistLabel(const char* label) { return Manager::s_Instance->GetLabelId(label) != -1; }
+bool IsExistLabel(const char* label) { return Manager::s_Instance->FindData(label) != -1; }
 
 void ResetSeqVoice(const char* label) {
     Manager::s_Instance->ResetSeqVoice(label);

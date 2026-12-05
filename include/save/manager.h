@@ -138,7 +138,7 @@ public:
     nn::Result m_Result;         // 0x38
     u8 pad_3c[0x40 - 0x3c];
     nn::fs::FileHandle m_File;   // 0x40
-    u8 pad_48[0x50 - 0x48];
+    u64 m_FileTail;              // 0x48: cleared with the file handle, never used
     const char* m_MountName;     // 0x50
     size_t m_MountNameLength;    // 0x58
     bool m_Commit;               // 0x60

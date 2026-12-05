@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
 
 #include <cmath>
 
@@ -14,6 +15,7 @@
 #include "math/vector.h"
 #include "msg/text_writer.h"
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_StringUtil.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
@@ -256,7 +258,9 @@ static const NewsEntry s_LuigiNews[] = {
 // Counts the news of the table of `meshead` the story has reached, or with `fill` enters them
 // into g_Data's entries; returns their number.
 // 0x71009b6900
-s32 MakeEntries(const char* meshead, bool fill) {
+// FAKE: used (docs/FAKES.md): main passes the table name, which interprocedural constant
+// propagation would otherwise fold into the body and drop from the calls.
+__attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
     as::string v(pouch::g_PouchData->gswEvent);
     s32 current = GetEventNo(v.c_str());
     const NewsEntry* news;
@@ -297,16 +301,11 @@ s32 MakeEntries(const char* meshead, bool fill) {
 
 // 0x71009b6820
 void DataAlloc(as::string& meshead) {
-    const char* text = meshead.c_str();
-    s32 i = 0;
-    for (; text[i] != '\0' && i < PREFIX_LENGTH - 1; i++) {
-        g_Data.m_Prefix[i] = text[i];
-    }
-    g_Data.m_Prefix[i] = '\0';
+    nn::util::Strlcpy(g_Data.m_Prefix, meshead.c_str(), PREFIX_LENGTH);
     g_Data.m_Count = MakeEntries(g_Data.m_Prefix, false);
-    size_t size = g_Data.m_Count * sizeof(Entry) + PREFIX_LENGTH;
-    g_Data.m_Entries = static_cast<Entry*>(g_ScriptAllocator.Allocate(size, 0x20));
-    memset(g_Data.m_Entries, 0, size);
+    g_Data.m_Entries =
+        static_cast<Entry*>(g_ScriptAllocator.Allocate(g_Data.m_Count * sizeof(Entry) + PREFIX_LENGTH, 0x20));
+    memset(g_Data.m_Entries, 0, g_Data.m_Count * sizeof(Entry) + PREFIX_LENGTH);
     g_Data.m_Label = reinterpret_cast<char*>(g_Data.m_Entries + g_Data.m_Count);
     MakeEntries(g_Data.m_Prefix, true);
 }
@@ -393,10 +392,10 @@ namespace {
 // The item table index of `item`: 0 for a key of another kind.
 inline s32 ItemIndex(const ItemKey& item) {
     switch (item.type) {
-    case ITEM_KEY_STRING:
-        return GetItemIndex(item.id);
     case ITEM_KEY_INDEX:
         return static_cast<s32>(reinterpret_cast<intptr_t>(item.id));
+    case ITEM_KEY_STRING:
+        return GetItemIndex(item.id);
     default:
         return 0;
     }
@@ -437,13 +436,12 @@ inline void AddKind(u8* bits, s32 index, s32 add) {
     }
     u8& byte = bits[(s16)index / 4];
     s16 kind = ((byte & mask) >> shift) + add;
-    if (kind >= KIND_MAX) {
-        kind = KIND_MAX;
-    }
+    kind = std::min<s16>(kind, KIND_MAX);
     if (kind < 0) {
         kind = 0;
     }
-    byte = (byte & ~mask) + (static_cast<u16>(kind) << shift);
+    byte &= ~mask;
+    byte += static_cast<u16>(kind) << shift;
 }
 
 // One more of badge `index` in `bits` (at most KIND_MAX), and one less (at least 0).

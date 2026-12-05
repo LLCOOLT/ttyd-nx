@@ -307,6 +307,8 @@ void HipAttack::exit(Player* player) {
     player->m_Flags->action &= ~ACTION_HIP_ATTACK;
 }
 
+HipAttack::HipAttack(const char* name, s32 id) : State(name, id) {}
+
 }  // namespace state
 }  // namespace player
 }  // namespace fld

@@ -73,7 +73,7 @@ public:
     nn::gfx::DepthStencilState m_DepthLessEqual;  // 0x78c: tests less or equal, writes
     // The coating's parameters (0x7a8-0x870; defaults from _resetParams).
     f32 m_Time = 0.0f;                         // 0x7a8: frames, wrapped at 60
-    f32 m_RainbowScale;                        // 0x7ac: 0.3
+    f32 m_RainbowScale = 0.0f;                 // 0x7ac: 0.3
     bool m_UsesSpecular = false;               // 0x7b0
     u8 pad_7b1[0x7c0 - 0x7b1];
     nn::util::Vector3fType m_Offset;           // 0x7c0: zero

@@ -1,5 +1,6 @@
 // gfx::EventFeedbackBlurFilter.
 
+#include <algorithm>
 #include <cmath>
 
 #include "gfx/frame_buffer.h"
@@ -18,12 +19,12 @@ static_assert(offsetof(EventFeedbackBlurFilter, m_Msec) == 0x758, "");
 
 // 0x7100950924
 EventFeedbackBlurFilter::EventFeedbackBlurFilter(Manager& manager)
-    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    : ScreenSpaceObj(manager, InitArg(1)) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_Shader = std::make_shared<Shader>("filter", "event_feedbackblur");
     m_Shader->selectProgram();
     {
-        nn::gfx::SamplerInfo info;
+        nn::gfx::SamplerInfo info = {};
         info.SetDefault();
         m_Sampler.Initialize(device, info);
         m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
@@ -45,21 +46,22 @@ void EventFeedbackBlurFilter::calc() {
     if (!m_IsActive || !m_IsCaptured) {
         return;
     }
+    // The current buffer is swapped before the strength is worked out, and mapped after.
+    m_UniformBuffer.m_Current ^= 1;
     f32 rate;
     if (m_Msec == 0) {
-        rate = 0.627f;
+        rate = 160.0f / 255.0f;
     } else {
         m_Elapsed += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 16.666666f;
         f32 t = m_Elapsed / m_Msec;
-        t = t < 0.0f ? 0.0f : std::fmin(t, 1.0f);
+        t = t < 0.0f ? 0.0f : std::min(t, 1.0f);
         if (m_Mode == MODE_ONCE) {
             rate = 1.0f - t;
         } else {
             rate = (1.0f - std::pow(t, 8.0f)) * 0.8f;
         }
     }
-    // The current buffer is swapped before the strength's checks (map() swaps it first).
-    Params* params = m_UniformBuffer.map<Params>();
+    Params* params = static_cast<Params*>(m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].Map());
     params->m_Rate = rate;
     m_UniformBuffer.unmap();
 }
@@ -72,20 +74,12 @@ void EventFeedbackBlurFilter::draw(CommandBuffer& buffer) {
     if (m_IsCaptured) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT |
                                                          NVN_BARRIER_INVALIDATE_SHADER_BIT);
-        {
-            // FrameBuffer::setRenderTargets, inlined.
-            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-            buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
-                                              FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth));
-        }
+        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
         m_Manager->setScreenViewport(buffer);
-        m_Shader->load(buffer.current());
+        m_Shader->m_Program->Load(&buffer.current());
         nn::gfx::DescriptorSlot captureSlot = m_Capture->getSlot();
-        {
-            nn::gfx::GpuAddress address;
-            m_UniformBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_UniformBuffer.m_Size);
-        }
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_UniformBuffer.gpuAddress(),
+                                           m_UniformBuffer.m_Size);
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, captureSlot, m_SamplerSlot);
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);

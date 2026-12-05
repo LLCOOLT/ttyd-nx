@@ -15,13 +15,23 @@ class ScreenSpaceObj : public RenderObj {
 public:
     // How the object blends and tests the stencil (RTTI gfx::ScreenSpaceObj::InitArg).
     struct InitArg {
+        InitArg() = default;
+        // Only the blend mode: the stencil settings are cleared as a whole and given their
+        // defaults, then the mode is set (CaptureImage and others).
+        explicit InitArg(s32 mode) : m_Stencil() { m_BlendMode = mode; }
+        InitArg(s32 mode, bool test, u8 ref, u8 readMask, u8 writeMask, nn::gfx::ComparisonFunction function,
+                bool clears)
+            : m_BlendMode(mode), m_Stencil{test, ref, readMask, writeMask, function, clears} {}
+
         s32 m_BlendMode;                                  // 0x00: see util::InitializeBlendState
-        bool m_StencilTest;                               // 0x04
-        u8 m_StencilRef;                                  // 0x05
-        u8 m_StencilReadMask;                             // 0x06
-        u8 m_StencilWriteMask;                            // 0x07
-        nn::gfx::ComparisonFunction m_StencilFunction;    // 0x08
-        bool m_ClearsStencil;                             // 0x0c: zero the stencil where the depth test passes
+        struct StencilArg {
+            bool m_StencilTest = false;                                              // 0x04
+            u8 m_StencilRef = 0;                                                     // 0x05
+            u8 m_StencilReadMask = 0xff;                                             // 0x06
+            u8 m_StencilWriteMask = 0xff;                                            // 0x07
+            nn::gfx::ComparisonFunction m_StencilFunction = nn::gfx::ComparisonFunction_Equal;  // 0x08
+            bool m_ClearsStencil = false;  // 0x0c: zero the stencil where the depth test passes
+        } m_Stencil;  // 0x04
     };
 
     ScreenSpaceObj(Manager& manager, const InitArg& arg);  // 0x710090df14

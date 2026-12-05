@@ -83,12 +83,12 @@ static inline void BurstDamageEffects(const char* label, const math::Vec3& pos, 
 
 // Writes `num` (or "max" from 999) in both text panes of `layer`.
 static inline void SetNumberText(UILayer* layer, s32 num, char16_t* text) {
-    if (num < 999) {
-        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num", 0x10004, 1.0f);
-        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num_Thick", 0x10004, 1.0f);
-    } else {
+    if (num >= 999) {
         layer->setText("Eff_Damage_Recovery_Max", "Txt_Num", 0x10004, 1.0f);
         layer->setText("Eff_Damage_Recovery_Max", "Txt_Num_Thick", 0x10004, 1.0f);
+    } else {
+        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num", 0x10004, 1.0f);
+        layer->setText("Eff_Damage_Recovery_Num", num, text, 0x100, "Txt_Num_Thick", 0x10004, 1.0f);
     }
 }
 
@@ -269,7 +269,11 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     layer->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     layer->changeAnime("Eff_Recovery_IO", 0, 1, 0.0f);
     layer->changeAnime("Eff_Recovery_Heart", 1, 1, 0.0f);
-    layer->changeAnime(mode ? "Eff_Recovery_Minus" : "Eff_Recovery_Plus", 2, 1, 0.0f);
+    if (mode) {
+        layer->changeAnime("Eff_Recovery_Minus", 2, 1, 0.0f);
+    } else {
+        layer->changeAnime("Eff_Recovery_Plus", 2, 1, 0.0f);
+    }
     SetNumberText(layer, num, number->m_Text);
     layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     layer->show();
@@ -294,7 +298,11 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode) {
     layer->m_Scale = math::Vec3(scale, scale, scale);
     layer->changeAnime("Eff_Recovery_IO", 0, 1, 0.0f);
     layer->changeAnime("Eff_Recovery_Heart", 1, 1, 0.0f);
-    layer->changeAnime(mode ? "Eff_Recovery_Minus" : "Eff_Recovery_Plus", 2, 1, 0.0f);
+    if (mode) {
+        layer->changeAnime("Eff_Recovery_Minus", 2, 1, 0.0f);
+    } else {
+        layer->changeAnime("Eff_Recovery_Plus", 2, 1, 0.0f);
+    }
     SetNumberText(layer, num, number->m_Text);
     layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     layer->show();
@@ -319,7 +327,11 @@ void UIDamage::healFP(f32 x, f32 y, f32 z, s32 num, bool mode) {
     layer->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     layer->changeAnime("Eff_Recovery_IO", 0, 1, 0.0f);
     layer->changeAnime("Eff_Recovery_Flower", 1, 1, 0.0f);
-    layer->changeAnime(mode ? "Eff_Recovery_Minus" : "Eff_Recovery_Plus", 2, 1, 0.0f);
+    if (mode) {
+        layer->changeAnime("Eff_Recovery_Minus", 2, 1, 0.0f);
+    } else {
+        layer->changeAnime("Eff_Recovery_Plus", 2, 1, 0.0f);
+    }
     SetNumberText(layer, num, number->m_Text);
     layer->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
     layer->show();

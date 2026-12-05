@@ -110,6 +110,8 @@ void JabaraGrab::update(Player* player) {
     // m_Side takes the sign (from 0x71008f27b0).
 }
 
+JabaraHitFall::JabaraHitFall(const char* name, s32 id) : State(name, id) {}
+
 }  // namespace state
 }  // namespace player
 }  // namespace fld

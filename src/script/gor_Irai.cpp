@@ -84,14 +84,6 @@ static const char* const* const s_IraiItems[gor_Irai::IRAI_MAX] = {
     s_ItemsNone,     s_ItemsNone,     s_ItemsNone,     s_ItemsPresent,  s_ItemsNone,
 };
 
-// The hint flags of request 29 by the present Mario has to buy (0x7100f014c0).
-static const char* const s_PresentHintFlags[4] = {
-    "GSWF_IRI_29_BUY_HINT_MAKE_CAKE",
-    "GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE",
-    "GSWF_IRI_29_BUY_HINT_MANGO",
-    "GSWF_IRI_29_BUY_HINT_SHISSHI",
-};
-
 static inline const char* GetIraiStr(const wld::btl::unit::UnitWork& w) {
     if (w.m_Type == wld::btl::unit::UNITWORK_STRING) {
         return w.m_Value.str;
@@ -371,15 +363,29 @@ void gor_Irai::PrepareHintLevel() {
             present = 3;
         }
     }
-    if (pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL") != 0 && static_cast<u32>(present) < 4) {
-        const char* flag = s_PresentHintFlags[present];
-        present += 2;
-        if (pouch::g_Switch->getGswf(flag)) {
-            pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", present);
-        } else {
-            pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", 1);
-        }
+    if (pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL") == 0) {
+        return;
     }
+    const char* flag;
+    switch (present) {
+    case 0:
+        flag = "GSWF_IRI_29_BUY_HINT_MAKE_CAKE";
+        break;
+    case 1:
+        flag = "GSWF_IRI_29_BUY_HINT_NOT_MAKE_CAKE";
+        break;
+    case 2:
+        flag = "GSWF_IRI_29_BUY_HINT_MANGO";
+        break;
+    case 3:
+        flag = "GSWF_IRI_29_BUY_HINT_SHISSHI";
+        break;
+    default:
+        return;
+    }
+    present += 2;
+    bool bought = pouch::g_Switch->getGswf(flag);
+    pouch::g_Switch->setGsw("GSW_IRI_HINT_LEVEL", bought ? present : 1);
 }
 
 // The hint level the request in progress has reached by its flags and items: 1 at its start, -1

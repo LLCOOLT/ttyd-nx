@@ -1117,10 +1117,10 @@ static bool IsRestart(const as::string& stop_name) {
     if (std::string_view(stop->name) != view) {
         return false;
     }
-    if (stop->isStop() || stop->request) {
-        return true;
+    if (!stop->isStop() && !stop->request) {
+        return false;
     }
-    return false;
+    return true;
 }
 static void Restart(const as::string& stop_name, bool return_status_flg) {
     as::Context* context = as::Context::current();
@@ -1235,7 +1235,7 @@ static void DisableSilhouette() {
 // frames of the fall.
 static void Fall(const as::string& fall_anime, const as::string& land_anime, f32 ground_y, bool move_xz) {
     Player* mario = wld::fld::player::g_Manager->find("mario");
-    as::Context* context = as::Context::current();
+    as::Context* context = as::Context::running();
     if (context->isFirstCall()) {
         const wld::chr::JumpData* jump = mario->m_JumpData;
         std::memcpy(mario->m_JumpParams, jump->fallParams, sizeof(mario->m_JumpParams));
@@ -1369,9 +1369,10 @@ static void Damage(s32 damage, s32 type, s32 frame, f32 influence, wld::chr::Chr
         as::Context::running()->wait();
         return;
     }
+    const char* name = func.c_str();
     wld::chr::ChrHandle chr(obj);
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    mario->damage(damage, type, frame, influence, chr, func.c_str(), nullptr, direct, hpLimit1, pos, -1.0f, -1.0f);
+    mario->damage(damage, type, frame, influence, chr, name, nullptr, direct, hpLimit1, pos, -1.0f, -1.0f);
     as::Context::current()->done();
 }
 
@@ -1399,7 +1400,7 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     u64 mask = mario != nullptr ? mario->getCollisionMask() : PLAYER_GROUND_COLLISION_MASK;
     CollisionResult result;
     CollisionSegment segment(from, to);
-    FaceFilter notFloor = [](const math::Vec3& normal) { return normal.get_y() <= g_CollisionParam.m_FloorNormalY; };
+    FaceFilter notFloor = [](const math::Vec3& normal) { f32 y = normal.get_y(); return g_CollisionParam.m_FloorNormalY >= y; };
     if (!g_CollisionScene->checkSegment(&result, segment, reinterpret_cast<const void*>(notFloor), mask)) {
         result.m_Pos = to;
     }
@@ -1440,11 +1441,8 @@ static math::Vec3 GetAveragePos() {
     as::Context::current()->done();
     Player* mario = wld::fld::player::g_Manager->find("mario");
     const std::deque<math::Vec3>& history = mario->m_PosHistory;
-    math::Vec3 sum = math::Vec3::Zero();
-    for (const math::Vec3& pos : history) {
-        sum += pos;
-    }
-    return sum * (1.0f / static_cast<f32>(history.size()));
+    math::Vec3 sum = std::accumulate(history.begin(), history.end(), math::Vec3::Zero());
+    return sum / static_cast<f32>(history.size());
 }
 
 // Whether `info` is a hit of Mario's feet (group 7) on a mesh.
@@ -1456,12 +1454,14 @@ static bool IsFootMeshHit(const collision::hit::HitInfo& info) {
 static bool IsCollisionFootHit() {
     as::Context::current()->done();
     Player* mario = wld::fld::player::g_Manager->find("mario");
-    if (mario == nullptr || mario->m_HitShape == nullptr) {
-        return false;
+    if (mario != nullptr && mario->m_HitShape != nullptr) {
+        const collision::hit::HitInfo* hit = mario->m_HitShape->hitInfos().find(
+            [](const collision::hit::HitInfo& info) { return IsFootMeshHit(info); });
+        if (hit != nullptr) {
+            return true;
+        }
     }
-    return mario->m_HitShape->hitInfos().find([](const collision::hit::HitInfo& info) {
-        return IsFootMeshHit(info);
-    }) != nullptr;
+    return false;
 }
 
 // 0x7100645ec0
@@ -1523,7 +1523,7 @@ static void EnableBalloonForceOff() {
     wld::fld::g_Manager->m_PlayerManager->m_Param->m_BalloonForceOff = true;
     ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
     if (balloon->prepare()) {
-        // TODO: sets bit 0 of the word at DefaultObj + 0x68 of the balloon's model (not mapped).
+        balloon->m_Model->setHiddenByScript(true);
     }
     as::Context::current()->done();
 }

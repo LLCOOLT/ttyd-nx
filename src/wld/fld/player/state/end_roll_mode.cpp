@@ -21,6 +21,23 @@ namespace fld {
 namespace player {
 namespace state {
 
+namespace {
+
+// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined).
+inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
+    if (player->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(player->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    player->m_ModelLoads.m_MotionName.assign(name);
+    player->m_ModelLoads.reload();
+}
+
+}  // namespace
+
 // The entry `name` of the player's style table (as player.cpp's).
 static const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
@@ -45,12 +62,13 @@ static gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
 // 0x71008f9b38
 void EndRollMode::enter(Player* player) {
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
-        snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f);
+        f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f;
+        snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
         snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_ROLLMODE_OUT")->value.f);
         snd::slot::SetLPFEx("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_ROLLMODE_OUT")->value.f);
     }
     player->m_StateManager->m_Roll.finish(player);
-    player->changeMotion("ロールモード");
+    ChangeMotionInline(player, "ロールモード");
     player->changeAnime("ロール解除", 0.0f, 0, false, false);
     player->m_Direction.setPeraType(chr::PeraType_PaperMode);
     player->applyDir(false, false);
@@ -71,9 +89,9 @@ void EndRollMode::enter(Player* player) {
     player->m_Direction.m_CorrectAngle = 0.0f;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
     if (blend->m_NextStep != 0.0f) {
+        blend->m_Target = blend->m_NextTarget;
         blend->m_Step = blend->m_NextStep;
         blend->m_NextStep = 0.0f;
-        blend->m_Target = blend->m_NextTarget;
         blend->m_NextTarget = 0.0f;
     }
 }
@@ -85,16 +103,17 @@ void EndRollMode::update(Player* player) {
     // animation plays.
     const PlayerStyle* roll = FindPlayerData("MarioRollMode");
     const PlayerStyle* normal = FindPlayerData("NormalMario");
-    f32 frame = 0.0f;
     f32 end = 0.0f;
+    f32 frame = 0.0f;
     gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
     if (ctrl != nullptr) {
         frame = ctrl->m_Frame;
         end = ctrl->m_EndFrame;
     }
     f32 rate = intplGetValue(0, 1.0f, 0.0f, frame, end);
-    math::Vec3 size = normal->m_HitSize + (roll->m_HitSize - normal->m_HitSize) * rate;
-    size.set_y(normal->m_HitSize.get_y());
+    math::Vec3 base = normal->m_HitSize;
+    math::Vec3 size = base + (roll->m_HitSize - base) * rate;
+    size.set_y(base.get_y());
     chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
     f32 z = size.get_z();
@@ -106,7 +125,7 @@ void EndRollMode::update(Player* player) {
     if (ctrl != nullptr && ctrl->m_EndFrame != ctrl->m_Frame) {
         return;
     }
-    player->changeMotion("通常");
+    ChangeMotionInline(player, "通常");
     player->changeAnime("静止", 0.0f, 0, false, false);
     // Back to the stop state when the roll mode began from it, else to Stay.
     State* prev = player->m_StateManager->m_Prev;
@@ -127,7 +146,7 @@ void EndRollMode::exit(Player* player) {
     // Left before its end: the plain motion at once.
     gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
     if (ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame) {
-        player->changeMotion("通常");
+        ChangeMotionInline(player, "通常");
         player->changeAnime("静止", 0.0f, 0, false, false);
     }
     player->updateDispModel(true);
@@ -142,6 +161,8 @@ void EndRollMode::exit(Player* player) {
         player->m_HitObj->slopeSet = false;
     }
 }
+
+EndRollMode::EndRollMode(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

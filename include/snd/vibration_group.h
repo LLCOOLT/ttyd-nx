@@ -72,6 +72,6 @@ public:
 };
 
 // The instance (0x71024f48b0).
-extern VibrationGroup* g_VibrationGroup;
+extern __attribute__((visibility("hidden"))) VibrationGroup* g_VibrationGroup;
 
 }  // namespace snd

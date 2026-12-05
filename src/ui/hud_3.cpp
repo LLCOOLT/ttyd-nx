@@ -2463,7 +2463,7 @@ s32 winLogMain(WinWork* wp) {
             }
         }
         gfx::lct::Locator* lct = g_WinModel.m_LogButtons[wp->logCursor].findLocator("Lct_C_");
-        math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.x, lct->m_WorldPos.y, lct->m_WorldPos.z)
+        math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.get_x(), lct->m_WorldPos.get_y(), lct->m_WorldPos.get_z())
                                         : math::Vec3::Zero();
         if (wp->cursorX != pos.get_x() || wp->cursorY != pos.get_y()) {
             if (!std::isnan(pos.get_x()) && !std::isnan(pos.get_y())) {
@@ -2638,7 +2638,7 @@ void winLogMain2(WinWork* wp) {
         }
         angle += (to - angle) * 0.25f;
         wp->stoneAngle = angle;
-        winLogStarStonePlace(angle);
+        winLogStarStonePlace(wp, angle);
         break;
     }
     case WIN_LOG_PAGE_BADGE: {
@@ -3024,13 +3024,16 @@ static const CounterDesc s_ItemUseDesc2 = {
 void winItemUseOpen(WinWork* wp) {
     OpenCounterEntry(wp->useWindows[0]);
     OpenCounterEntry(wp->useWindows[1]);
-    UseItem* use = g_Manager->m_UseItem;
+    // The use window is read from the manager anew after each store (no strict aliasing).
+    Manager* manager = g_Manager;
+    UseItem* use = manager->m_UseItem;
     use->m_Item = wp->useItem;
+    use = manager->m_UseItem;
     use->m_WindowOffset = math::Vec3Static::Zero();
     if (use->m_Window.m_Model != nullptr) {
         use->m_Window.m_Model->m_Translate = vaddq_f32(use->m_Pos, use->m_WindowOffset._v);
     }
-    use->open(true);
+    g_Manager->m_UseItem->open(true);
 }
 
 // 0x71004b2f10
@@ -4320,7 +4323,7 @@ update_cursor:
             unit = &g_WinModel.m_BadgeWindowUnits[idx % WIN_BADGE_UNIT_COUNT];
         }
         gfx::lct::Locator* lct = unit->findLocator("Lct_C_");
-        f32 x = lct != nullptr ? lct->m_WorldPos.x : 0.0f;
+        f32 x = lct != nullptr ? lct->m_WorldPos.get_x() : 0.0f;
         f32 y = 0.0f;
         s32 itemId = -1;
         if (!list) {
@@ -4331,9 +4334,9 @@ update_cursor:
         } else {
             if (Layer* window = g_Manager->findBind("Wdw_Badge")) {
                 gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
-                f32 y0 = lct0 != nullptr ? lct0->m_WorldPos.y : 0.0f;
+                f32 y0 = lct0 != nullptr ? lct0->m_WorldPos.get_y() : 0.0f;
                 gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
-                f32 y1 = lct1 != nullptr ? lct1->m_WorldPos.y : 0.0f;
+                f32 y1 = lct1 != nullptr ? lct1->m_WorldPos.get_y() : 0.0f;
                 y = wp->badgeScrollTo[1] + y0 + (y1 - y0) * static_cast<f32>(idx);
             }
             itemId = wp->badgeEntries[idx].id;

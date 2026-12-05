@@ -93,6 +93,12 @@ inline s32 HammerTurnedAwaySide(s32 side) {
     }
 }
 
+// Puts a model on `side` at once (both the side shown and the one turned to).
+inline void SetSides(s32& current, s32& target, s32 side) {
+    current = side;
+    target = side;
+}
+
 // What a hammer model's side adds to the angle from the camera.
 inline f32 HammerSideOffset(s32 side) {
     switch (side) {
@@ -290,30 +296,19 @@ void PeraCalculator_Hammer::calc(f32 camDir, f32 dir, f32, f32, f32 baseAngle, f
     f32 margin = fld::player::g_Manager->m_HammerPeraMargin;
     f32 angle = WrapDeg(diff);
     if (margin + 0.0f <= angle && angle < 80.0f) {
-        m_CurrentSide = 3;
-        m_TargetSide = 3;
-        m_Rest = diff + -90.0f;
+        SetSides(m_CurrentSide, m_TargetSide, 3);
     } else if (angle >= 80.0f && angle < 180.0f - margin) {
-        m_CurrentSide = 0;
-        m_TargetSide = 0;
-        m_Rest = diff + -90.0f;
+        SetSides(m_CurrentSide, m_TargetSide, 0);
     } else if (180.0f - margin <= angle && angle < margin + 180.0f) {
-        m_CurrentSide = 4;
-        m_TargetSide = 4;
-        m_Rest = diff + -180.0f;
+        SetSides(m_CurrentSide, m_TargetSide, 4);
     } else if (margin + 180.0f <= angle && angle < 280.0f) {
-        m_CurrentSide = 1;
-        m_TargetSide = 1;
-        m_Rest = diff + -270.0f;
+        SetSides(m_CurrentSide, m_TargetSide, 1);
     } else if (angle >= 280.0f && angle < 360.0f - margin) {
-        m_CurrentSide = 2;
-        m_TargetSide = 2;
-        m_Rest = diff + -270.0f;
+        SetSides(m_CurrentSide, m_TargetSide, 2);
     } else {
-        m_CurrentSide = 5;
-        m_TargetSide = 5;
-        m_Rest = diff + -360.0f;
+        SetSides(m_CurrentSide, m_TargetSide, 5);
     }
+    m_Rest = diff + HammerSideOffset(m_CurrentSide);
     f32 rot = (camDir - baseAngle) + m_Rest;
     f32 target = WrapDeg(rot);
     f32 cam = WrapDeg(camDir);
@@ -1374,10 +1369,19 @@ void EmotionBalloon::start(f32 frame, s32 type, EmotionBalloonViewType view, boo
     }
     std::string label;
     if (type == EMOTION_BALLOON_BIKKURI) {
-        if (static_cast<u32>(view - 1) < 3) {
-            label = s_BikkuriEffects[view - 1];
-        } else {
+        switch (view) {
+        case EMOTION_BALLOON_VIEW_UPSIDE_DOWN:
+            label = "Eff_CMN_FLD_Fukidashi_Surprised_02";
+            break;
+        case EMOTION_BALLOON_VIEW_DEFERRED:
+            label = "Eff_CMN_FLD_Fukidashi_Surprised_03";
+            break;
+        case EMOTION_BALLOON_VIEW_FRONT:
+            label = "Eff_CMN_FLD_Fukidashi_Surprised_Front";
+            break;
+        default:
             label = "Eff_CMN_FLD_Fukidashi_Surprised";
+            break;
         }
     } else if (type == EMOTION_BALLOON_HATENA) {
         label = view == EMOTION_BALLOON_VIEW_UPSIDE_DOWN ? "Eff_CMN_FLD_Fukidashi_Question_02"
@@ -1454,15 +1458,12 @@ namespace npc {
 // 0x7100502580
 f32 CalcViewAngle(const chr::Chr* npc, const chr::Chr* target, bool useDir) {
     f32 dir = useDir ? npc->m_Dir : npc->m_Direction.m_Angle;
-    f32 dx = target->m_Position.get_x() - npc->m_Position.get_x();
-    f32 dz = target->m_Position.get_z() - npc->m_Position.get_z();
     if (dir < -180.0f) {
         dir += 360.0f;
     }
-    f32 angle = 0.0f;
-    if (dz != 0.0f || dx != 0.0f) {
-        angle = nn::util::Atan2Est(-dz, dx);
-    }
+    f32 dx = target->m_Position.get_x() - npc->m_Position.get_x();
+    f32 dz = target->m_Position.get_z() - npc->m_Position.get_z();
+    f32 angle = nn::util::Atan2Est(dx, -dz);
     if (dir > 180.0f) {
         dir -= 360.0f;
     }
@@ -1542,10 +1543,10 @@ __attribute__((noinline)) bool IsInsideArea(NpcArea area, const chr::Chr* chr) {
         mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(-area.rot), 0.0f));
         diff = mtx.Transform(diff);
     }
-    if (diff.get_x() < -area.size.x || area.size.x < diff.get_x()) {
-        return false;
-    }
-    if (area.size.y != 0.0f && (diff.get_y() < -area.size.y || area.size.y < diff.get_y())) {
+    // A zero height leaves the area unbounded in y.
+    bool flat = area.size.y == 0.0f;
+    bool outX = !(-area.size.x <= diff.get_x()) | !(diff.get_x() <= area.size.x);
+    if (flat ? outX : outX || !(-area.size.y <= diff.get_y() && diff.get_y() <= area.size.y)) {
         return false;
     }
     return -area.size.z <= diff.get_z() && diff.get_z() <= area.size.z;
@@ -1607,7 +1608,7 @@ inline const nn::util::MatrixRowMajor4x3fType* Ride::getFollowMtx(base::Model* r
         nn::util::MatrixRowMajor4x3fType local;
         if (const nn::util::MatrixRowMajor4x3fType* bone =
                 locators->getBoneLocalMatrix(&local, boneIndex)) {
-            boneMtx = *bone;
+            boneMtx = math::Mtx43(bone->_m);
             return &boneMtx;
         }
     }
@@ -1616,18 +1617,22 @@ inline const nn::util::MatrixRowMajor4x3fType* Ride::getFollowMtx(base::Model* r
 
 // 0x71005035dc
 bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
-    const FollowParam& param = request.param;
     detach();
     Chr* ridden = target.get();
     if (ridden == nullptr) {
         return false;
     }
-    const char* name = param.locator;
+    // The request is read before the ridden character is marked (only ignoreVisible later).
+    const char* name = request.param.locator;
+    bool keep = request.param.keepRelative;
+    bool ignoreHit = request.param.ignoreHit;
+    bool local = request.param.boneLocal;
+    math::Vec3 pos = request.pos;
+    const math::Mtx43* relative = request.relative;
     ridden->m_Ridden = true;
     chr.set(target.get());
-    base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
-    model = rideModel;
-    unit = rideModel->m_Objs.empty() ? nullptr : rideModel->m_Objs[rideModel->m_CurrentObj];
+    model = ridden->m_ModelLoads.m_Model.get();
+    unit = model->m_Objs.empty() ? nullptr : model->m_Objs[model->m_CurrentObj];
     if (name == nullptr || name[0] == '\0') {
         locator[0] = '\0';
         boneIndex = -1;
@@ -1640,11 +1645,11 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
             return false;
         }
     }
-    keepRelative = param.keepRelative;
-    moveOnly = param.ignoreHit;
-    boneLocal = param.boneLocal;
-    relativeFirst = param.ignoreVisible;
-    if (!keepRelative) {
+    keepRelative = keep;
+    relativeFirst = request.param.ignoreVisible;
+    moveOnly = ignoreHit;
+    boneLocal = local;
+    if (!keep) {
         if (locator[0] != '\0') {
             ridden->updateAttached();
         } else {
@@ -1655,47 +1660,66 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     const nn::util::MatrixRowMajor4x3fType* follow;
     if (locator[0] == '\0') {
         ridden->updateShadow();
-        follow = &ridden->m_ModelLoads.m_Model->m_Srt.m_WorldMatrix;
+        follow = &ridden->m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix;
     } else {
         ridden->updateAttached();
-        follow = getFollowMtx(ridden->m_ModelLoads.m_Model.get());
+        base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
+        nn::util::MatrixRowMajor4x3fType boneLocalMtx;
+        const nn::util::MatrixRowMajor4x3fType* bone;
+        if (boneIndex < 0) {
+            follow = &rideModel->m_Srt.m_WorldMatrix;
+        } else if (boneLocal) {
+            bone = rideModel->getObj()->m_Locators->getBoneLocalMatrix(&boneLocalMtx, boneIndex);
+            if (bone == nullptr) {
+                follow = &rideModel->m_Srt.m_WorldMatrix;
+            } else {
+                boneMtx = math::Mtx43(bone->_m);
+                follow = &boneMtx;
+            }
+        } else {
+            follow = &rideModel->getObj()->m_Locators->m_Skeleton->GetWorldMtxArray()[boneIndex];
+        }
     }
     math::Mtx43 base(follow->_m);
-    if (moveOnly) {
-        math::Vec3 pos = request.relative != nullptr ? math::Mtx43(*request.relative).get_axis_w() : request.pos;
+    // FIXME: main tests 0x78 (relativeFirst, FollowParam+0x9) here for the position-only placement,
+    // which the names of 0x78 and 0x79 do not fit.
+    if (relativeFirst) {
+        if (relative != nullptr) {
+            pos = math::Mtx43(*relative).get_axis_w();
+        }
         relativeMtx.set_axis_w(pos - base.get_axis_w());
         return true;
     }
-    if (!relativeFirst) {
-        // The flip of a model with a back face is taken out of the followed matrix first.
-        if (ridden->m_ModelLoads.m_ModelKind == 1) {
-            f32 scale = ridden->m_Direction.m_FlipScale;
-            if (ridden->m_ImageFlip) {
-                scale = -scale;
-            }
-            f32 dir = ridden->m_Direction.m_FlipDir;
-            flipDir = dir;
-            f32 flipVal = scale * dir;
-            flipScale = dir * flipVal;
-            math::Mtx43 flip = math::Mtx43::Identity();
-            if (dir < 0.0f) {
-                flip.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(180.0f), 0.0f));
-            }
-            if (flipVal < 0.0f) {
-                flipScale = -flipScale;
-            }
-            flip *= math::Mtx43::MakeScale(math::Vec3(flipDir, 1.0f, flipScale));
-            base = flip * base;
+    // The flip of a model with a back face is taken out of the followed matrix first.
+    ridden = target.operator->();
+    if (ridden->m_ModelLoads.m_ModelKind == 1) {
+        f32 scale = ridden->m_Direction.m_FlipScale;
+        if (ridden->m_ImageFlip) {
+            scale = -scale;
         }
+        f32 dir = ridden->m_Direction.m_FlipDir;
+        flipDir = dir;
+        f32 flipVal = scale * dir;
+        flipScale = dir * flipVal;
+        math::Mtx43 scaleMtx = math::Mtx43::Identity();
+        math::Mtx43 flip = math::Mtx43::Identity();
+        if (dir < 0.0f) {
+            flip.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(180.0f), 0.0f));
+        }
+        if (flipVal < 0.0f) {
+            flipScale = -flipScale;
+        }
+        scaleMtx.SetScale(math::Vec3(flipDir, 1.0f, flipScale));
+        base = flip * scaleMtx * base;
     }
     // The rider's placement relative to what it follows: its own world matrix (request.relative, or its
     // model's when none is given) times the inverse of the followed matrix.
     base.Inverse();
-    if (request.relative != nullptr) {
-        relativeMtx = base * math::Mtx43(*request.relative);
+    if (relative != nullptr) {
+        relativeMtx = base * math::Mtx43(*relative);
     } else {
         math::Mtx43 world = math::Mtx43::Identity();
-        world.set_axis_w(request.pos);
+        world.set_axis_w(pos);
         relativeMtx = world * base;
     }
     return true;
@@ -1759,17 +1783,20 @@ void Ride::update() {
     if (ridden->m_ImageFlip) {
         scale = -scale;
     }
-    flipScale = scale;
+    f32 flipVal = scale * dir;
+    flipScale = dir * flipVal;
+    math::Mtx43 scaleMtx = math::Mtx43::Identity();
     math::Mtx43 rot = math::Mtx43::Identity();
     if (dir < 0.0f) {
         rot.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(180.0f), 0.0f));
     }
-    if (scale * dir < 0.0f) {
+    if (flipVal < 0.0f) {
         flipDir = -flipDir;
         flipScale = -flipScale;
     }
     locatorMtx = follow;
-    flipMtx = math::Mtx43::MakeScale(math::Vec3(flipDir, 1.0f, flipScale)) * rot;
+    scaleMtx.SetScale(math::Vec3(flipDir, 1.0f, flipScale));
+    flipMtx = scaleMtx * rot;
     if (keepFollowFlag != show) {
         keepFollowFlag = show;
     }
@@ -1861,25 +1888,20 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
     f32 count = slow ? frames + frames : frames;
     f32 rise = 0.0f;
     if (count > 0.0f) {
+        f32 scale = this->scale;
         if (!fixed) {
             f32 step = this->step;
             do {
                 step += 1.0f;
-                f32 add;
-                if ((static_cast<s32>(step) & 1) == 0) {
-                    add = speed;
-                } else {
-                    f32 accel = accelStep + this->accel + accelBase;
-                    this->accel = accelStep + this->accel;
-                    add = accel + speed;
-                    speed = add;
-                    accelBase = accel;
+                if ((static_cast<s32>(step) & 1) != 0) {
+                    accel = accelStep + accel;
+                    accelBase = accel + accelBase;
+                    speed = accelBase + speed;
                 }
                 count -= 1.0f;
-                rise += scale * add;
+                rise += scale * speed;
             } while (count > 0.0f);
             this->step = step;
-            frames = chr->m_Owner->m_Clock->m_Frames;
         } else {
             do {
                 count -= 1.0f;
@@ -1891,7 +1913,7 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
         rise *= 0.5f;
     }
     if (!falling) {
-        f32 limit = frames * 0.5f * data->riseLimit;
+        f32 limit = chr->m_Owner->m_Clock->m_Frames * 0.5f * data->riseLimit;
         if (rise > limit) {
             rise = limit;
         }
@@ -1899,15 +1921,13 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
         if (rise < 0.0f) {
             // The peak: the fall starts from the data's fall parameters.
             rise = 0.0f;
+            // speed, accelBase, accel and accelStep in one copy.
+            std::memcpy(&speed, data->fallParams, sizeof(data->fallParams));
             this->step = 0.0f;
-            speed = data->fallParams[0];
-            accelBase = data->fallParams[1];
-            this->accel = data->fallParams[2];
-            accelStep = data->fallParams[3];
             falling = true;
         }
     } else {
-        f32 limit = frames * 0.5f * data->hitObjParam;
+        f32 limit = chr->m_Owner->m_Clock->m_Frames * 0.5f * data->hitObjParam;
         if (rise < limit) {
             return limit + y;
         }
@@ -1973,11 +1993,16 @@ inline bool SameName(const char* name, std::string_view other) {
 
 // 0x7100505070
 ModelLoads::ModelLoads(gfx::SceneObj* scene)
-    : m_Variants(), m_Variant(0), m_Model(), m_ModelKind(0), m_ModelStyle(0), m_Flat(false),
-      m_AnimeNames(16), m_LightAnimeNames(2), m_MotionSource(nullptr), m_ObjIndices(),
+    // The unmapped members at 0xf8 to 0x110 are cleared as well.
+    : m_Variants(), m_Variant(0), m_Model(), m_ModelKind(0), m_Scene(nullptr), m_ModelStyle(0), m_Flat(false),
+      m_AnimeNames(16), m_LightAnimeNames(2), pad_f8(), m_MotionSource(nullptr), m_ObjIndices(),
       m_MotionName(), m_Motions() {
     m_Set = new ModelSet();
-    m_Scene = scene != nullptr ? scene : g_Wld->m_GfxObj->getSceneObj();
+    if (scene != nullptr) {
+        m_Scene = scene;
+    } else {
+        m_Scene = g_Wld->m_GfxObj->getSceneObj();
+    }
 }
 
 // 0x71005051d4
@@ -2363,7 +2388,7 @@ inline void ModelLoads::selectObj(const AnimeEntry* anime, s32 index) {
 // Plays the animation `name` of the motion on channel `index`; 1 when it already
 // plays and `force` is not set, else 0.
 // 0x7100507f98
-s32 ModelLoads::changeAnime(const char* name, s32 index, bool force, u32 flags) {
+s32 ModelLoads::changeAnime(const char* name, s32 index, bool force, u64 flags) {
     std::string& current = m_AnimeNames[index];
     if (!force && current == name) {
         return 1;
@@ -2500,18 +2525,17 @@ bool ModelLoads::changesObj(const char* name, s32 index) {
     if (m_AnimeNames[index] == name) {
         return false;
     }
-    const AnimeEntry* anime = findAnime(m_MotionName, m_ModelStyle, name, true);
+    s32 style = m_ModelStyle;
+    const AnimeEntry* anime = findAnime(m_MotionName, style, name, true);
     if (anime == nullptr || anime->name.empty()) {
         return false;
     }
-    s32 obj = m_Variants[m_Variant].objBase + anime->objIndex;
-    if (static_cast<s32>(m_Model->m_CurrentObj) == obj) {
+    s32 current = static_cast<s32>(m_Model->m_CurrentObj);
+    s32 obj = anime->objIndex + m_Variants[m_Variant].objBase;
+    if (current == obj) {
         return false;
     }
-    if (m_Set->loads.at(obj).model.handle.get() == nullptr) {
-        return false;
-    }
-    return true;
+    return m_Set->loads.at(obj).model.handle.get() != nullptr;
 }
 
 // 0x7100508ce0
@@ -2575,7 +2599,7 @@ bool ModelLoads::hasMotion() {
 // and its light animations.
 // 0x710050a65c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
-__attribute__((noinline)) void ModelSet::build(base::Model* model, const char* name, s32 type) {
+__attribute__((noinline)) void ModelSet::build(base::Model* model, const char* name, s32 type, const s32& option) {
     for (Load& load : loads) {
         if (!load.model.isReady()) {
             continue;
@@ -2598,7 +2622,7 @@ __attribute__((noinline)) void ModelSet::build(base::Model* model, const char* n
         if (res != nullptr && !res->isLoaded()) {
             continue;
         }
-        model->addObj(name, load.model.handle.getAs<res::ResModel>(), type);
+        model->addObj(name, load.model.handle.getAs<res::ResModel>(), type, option);
         if (load.texture.isReady()) {
             nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(
                 load.texture.handle.getAs<res::ResTexture>()->m_File->getData());

@@ -122,7 +122,7 @@ float32x4_t MakeVectorRotation(float32x4_t from, float32x4_t to) {
 
 // 0x710038719c
 ExponentialFog::ExponentialFog(Manager& manager)
-    : ScreenSpaceObj(manager, {2, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    : ScreenSpaceObj(manager, InitArg(2)) {
     m_Params.m_DistFogStart = 0.0f;
     m_Params.m_DistFogEnd = 100.0f;
     m_Params.m_HeightFogStart = 0.0f;

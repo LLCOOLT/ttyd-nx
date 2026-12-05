@@ -97,7 +97,7 @@ public:
     void bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
 
     // Draws every visible instance with shader `shaderType` (0x710094265c).
-    void drawInstances(CommandBuffer& buffer, ModelShaderType shaderType);
+    void drawInstances(CommandBuffer& buffer, u32 shaderType);
     // Binds the textures and samplers of shape `shapeIndex`'s material that `set` replaces
     // (0x7100942ab4).
     void bindInstanceTextures(CommandBuffer& buffer, s32 shapeIndex, const InstanceSet* set) const;

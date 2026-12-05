@@ -258,7 +258,7 @@ void OffscreenComponent::initialize(models::DefaultObj* model) {
     m_TargetModel = model;
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(model->getResFile());
     m_ShapeCaptures.resize(resModel->GetShapeCount());
-    m_Constants.initialize(model->m_BufferMemory, sizeof(Constants));
+    m_Constants.initialize(static_cast<models::DefaultObj*>(m_TargetModel)->m_BufferMemory, sizeof(Constants));
     m_Constants.zero();
 }
 

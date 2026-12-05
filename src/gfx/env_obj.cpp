@@ -79,7 +79,8 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         fs::ArchiveProperties::Value* value = property->get(name, true, false);
         if (!archive.m_IsReading) {
-            value->set("%s", text);
+            // The text is passed as the format, as the original does.
+            value->set(text);
         } else if (value->m_Text != nullptr) {
             strncpy(text, value->m_Text.get(), sizeof(text));
             text[sizeof(text) - 1] = '\0';
@@ -88,7 +89,7 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
         }
     } else if (ParamTable* table = archive.m_Table) {
         if (!archive.m_IsReading) {
-            table->setString(name, text);
+            table->setString(name, text, sizeof(text));
             return;
         }
         u32 hash = table->getHash(name);
@@ -127,25 +128,15 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     m_DirtyCount = 2;
     Renderer* renderer = m_Manager->m_Renderer;
     renderer->m_GlobalLight.setDirection(m_GlobalLightAzimuth, m_GlobalLightAltitude);
-    if (renderer->m_GlobalLight.isValid()) {
-        renderer->m_GlobalLight.m_Light->m_Color = m_GlobalLightColor;
-    }
+    renderer->m_GlobalLight.setColor(m_GlobalLightColor);
     renderer = m_Manager->m_Renderer;
-    if (renderer->m_DiffuseAmbientLight.isValid()) {
-        renderer->m_DiffuseAmbientLight.m_Light->m_Color = m_GlobalLightAmbient;
-    }
+    renderer->m_DiffuseAmbientLight.setColor(m_GlobalLightAmbient);
     renderer = m_Manager->m_Renderer;
-    if (renderer->m_SpecularIblMultiplier.isValid()) {
-        renderer->m_SpecularIblMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbient;
-    }
+    renderer->m_SpecularIblMultiplier.setColor(m_GlobalLightSpecAmbient);
     renderer = m_Manager->m_Renderer;
-    if (renderer->m_SpecularIblMetalMultiplier.isValid()) {
-        renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
-    }
+    renderer->m_SpecularIblMetalMultiplier.setColor(m_GlobalLightSpecAmbientMetal);
     renderer = m_Manager->m_Renderer;
-    if (renderer->m_DiffuseIblMultiplier.isValid()) {
-        renderer->m_DiffuseIblMultiplier.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
-    }
+    renderer->m_DiffuseIblMultiplier.setColor(m_GlobalLightDiffIblIntensity);
 
     // The effects' light: white from azimuth 180 on the horizon, with the same ambient.
     m_EffectLightAzimuth = 180.0f;
@@ -156,26 +147,24 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
     m_DirtyCount = 2;
     renderer = m_Manager->m_Renderer;
     renderer->m_EffectLight.setDirection(m_EffectLightAzimuth, m_EffectLightAltitude);
-    if (renderer->m_EffectLight.isValid()) {
-        renderer->m_EffectLight.m_Light->m_Color = m_EffectLightColor;
-    }
+    renderer->m_EffectLight.setColor(m_EffectLightColor);
     renderer = m_Manager->m_Renderer;
-    if (renderer->m_EffectDiffuseAmbientLight.isValid()) {
-        renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color = m_EffectLightAmbient;
-    }
+    renderer->m_EffectDiffuseAmbientLight.setColor(m_EffectLightAmbient);
 
     m_Uniform.zero();
     m_DirtyCount = 2;
 
     // The IBL cubes' sampler (the defaults).
-    std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {};
-    nn::gfx::SamplerInfo info = {};
-    info.SetDefault();
-    if (setup) {
-        setup(info);
+    {
+        nn::gfx::SamplerInfo info = {};
+        std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {};
+        info.SetDefault();
+        if (setup) {
+            setup(info);
+        }
+        m_Sampler.Initialize(&g_Manager->m_Device, info);
+        m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     }
-    m_Sampler.Initialize(&g_Manager->m_Device, info);
-    m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
 
     m_Reserved950 = nn::util::Vector4f::ConstantZero;
     for (s32 i = 0; i < IBL_COUNT; i++) {

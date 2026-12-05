@@ -60,6 +60,8 @@ public:
     void Play(const char* flag_name, s32 start);
     // Stops it over `fade` milliseconds (0x71007eaaf8).
     void Stop(f32 fade);
+    // Stops the music and the fanfare that is playing at once (the destructor's body).
+    void StopAll();
     // Sets the volume of the battle music (0x71007eaee0).
     void SetVolume(f32 vol, f32 fade);
     // Plays or prepares the voice `name` in slot `slot`, with the stage size's suffix when the

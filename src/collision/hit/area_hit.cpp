@@ -3,6 +3,7 @@
 #include <typeinfo>
 
 #include "collision/dynamic_tuple.h"
+#include "collision/hit/relay_point.h"
 #include "collision/hit/result_area_hit.h"
 
 namespace collision {
@@ -15,6 +16,10 @@ extern const std::type_info* const g_AreaHitTypes[] = {
     &typeid(ResultAreaHit),
     &typeid(util::DynamicTuple::DynamicTupleBase),
 };
+
+// FAKE: main's RelayTable destructor is reached through the GOT (another module refers to it), so
+// this out-of-line call gives it a user outside the shape manager's unit.
+void DestroyRelayTable(RelayTable* table) { table->~RelayTable(); }
 
 }  // namespace hit
 }  // namespace collision

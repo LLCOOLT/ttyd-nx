@@ -5,11 +5,13 @@
 // into a table the shader reads with the frame; the planes draw the "Cmn_las_StarTileA1_FM"
 // texture. Member names are invented (NAME_PROVENANCE.md).
 
+#include <array>
 #include <map>
 #include <vector>
 
 #include "gfx/model_component.h"
 #include "gfx/uniform_buffer.h"
+#include "gfx/util/sampler.h"
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "nn/gfx/gfx_Sampler.h"
 #include "types.h"
@@ -56,10 +58,9 @@ public:
 
     std::vector<s32> m_Shapes;            // 0x08
     std::map<s32, Plane> m_Planes;        // 0x20: by shape index
-    UniformBuffer m_Uniforms[PLANE_COUNT];  // 0x38
+    std::array<UniformBuffer, PLANE_COUNT> m_Uniforms;  // 0x38
     models::DefaultObj* m_Model = nullptr;  // 0x538
-    nn::gfx::Sampler m_Sampler;            // 0x540
-    nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x5b8
+    util::Sampler m_Sampler;               // 0x540
     bool m_IsReady = false;    // 0x5c0: the animation, the texture and the planes were found
     bool m_IsActive = false;   // 0x5c1: ready and "C1" playing
     f32 m_FrameCount = 0.0f;   // 0x5c4

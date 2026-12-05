@@ -91,11 +91,13 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 }
 
+// The screen size the viewport is given in, stored as one vector.
+static const float32x2_t kScreenSize = {1600.0f, 900.0f};
+
 // 0x71009cc56c
 CaptureImage::CaptureImage(Manager& manager)
-    : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+    : ScreenSpaceObj(manager, InitArg(0)),
       m_StackBuffers{},
-      m_StackTextures{},
       m_CopyType(COPY_TYPE_MASKED),
       m_FlipType(0),
       m_CreateMaskType(0),
@@ -119,8 +121,7 @@ CaptureImage::CaptureImage(Manager& manager)
     m_CopyShaders[1]->selectProgram();
 
     m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
-    m_ViewportScreen[0] = 1600.0f;
-    m_ViewportScreen[1] = 900.0f;
+    vst1_f32(m_ViewportScreen, kScreenSize);
     m_StackBuffers[0] = m_Manager->findColorBuffer("capture_r10g10b10a2");
     m_StackTextures[0] = MakeStackTexture(m_StackBuffers[0]);
     m_StackBuffers[1] = m_Manager->findColorBuffer("capture_r10g10b10a2-1");
@@ -145,37 +146,38 @@ CaptureImage::CaptureImage(Manager& manager)
     util::InitializeDepthStencilState(
         &m_MaskDepthStencil,
         [](nn::gfx::DepthStencilStateInfo& info) {
-            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-            info.SetStencilReadMask(7);
             info.SetStencilWriteMask(7);
             info.SetDepthWriteEnabled(false);
             info.SetStencilTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetDepthTestEnabled(true);
+            info.SetStencilReadMask(7);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
             front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(1);
             nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-            front.SetStencilRef(1);
             back.SetStencilRef(1);
         },
         &m_Finalizer);
     util::InitializeDepthStencilState(
         &m_MaskNoDepthStencil,
         [](nn::gfx::DepthStencilStateInfo& info) {
-            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-            info.SetStencilReadMask(7);
             info.SetStencilWriteMask(7);
+            info.SetDepthWriteEnabled(false);
+            info.SetStencilTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+            info.SetDepthTestEnabled(false);
+            info.SetStencilReadMask(7);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
             front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(1);
             nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-            info.SetDepthTestEnabled(false);
-            info.SetDepthWriteEnabled(false);
-            info.SetStencilTestEnabled(true);
-            front.SetStencilRef(1);
             back.SetStencilRef(1);
         },
         &m_Finalizer);
@@ -260,10 +262,10 @@ void CaptureImage::calc() {
     s32 width = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Width;
     s32 height = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Height;
     float32x2_t screen = vld1_f32(m_ViewportScreen);
-    f32 x = m_Viewport.get_x();
-    f32 y = m_Viewport.get_y();
-    f32 viewWidth = m_Viewport.get_z();
-    f32 viewHeight = m_Viewport.get_w();
+    f32 x = vgetq_lane_f32(m_Viewport._v, 0);
+    f32 y = vgetq_lane_f32(m_Viewport._v, 1);
+    f32 viewWidth = vgetq_lane_f32(m_Viewport._v, 2);
+    f32 viewHeight = vgetq_lane_f32(m_Viewport._v, 3);
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
     f32 screenWidth = static_cast<f32>(width);
@@ -297,8 +299,7 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     if (m_IsCleared) {
         for (s32 i = 0; i < 2; i++) {
             buffer.current().ClearColor(m_StackBuffers[i]->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-            m_ViewportScreen[0] = 1600.0f;
-            m_ViewportScreen[1] = 900.0f;
+            vst1_f32(m_ViewportScreen, kScreenSize);
             m_Viewport = math::Vec4(0.0f, 0.0f, 1600.0f, 900.0f);
             nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
         }
@@ -312,7 +313,7 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     }
     s32 index = m_CaptureIndex;
     buffer.current().ClearColor(m_StackBuffers[index]->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-    nn::gfx::DescriptorSlot source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+    nn::gfx::DescriptorSlot source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
     {
         const nn::gfx::ColorTargetView* target = m_StackBuffers[index]->m_Targets.get();
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
@@ -348,7 +349,7 @@ void CaptureImage::draw(CommandBuffer& buffer) {
         _writeStencilMask(buffer);
     }
     index = m_CaptureIndex;
-    source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+    source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
     {
         const nn::gfx::ColorTargetView* target = m_StackBuffers[index]->m_Targets.get();
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
@@ -356,8 +357,9 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     }
     f32 scaleX = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth()) / m_ViewportScreen[0];
     f32 scaleY = static_cast<f32>(m_StackBuffers[index]->m_Info->GetHeight()) / m_ViewportScreen[1];
-    SetViewport(m_Manager, buffer, m_Viewport.get_x() * scaleX, m_Viewport.get_y() * scaleY, m_Viewport.get_z() * scaleX,
-                m_Viewport.get_w() * scaleY);
+    SetViewport(m_Manager, buffer, vgetq_lane_f32(m_Viewport._v, 0) * scaleX,
+                vgetq_lane_f32(m_Viewport._v, 1) * scaleY, vgetq_lane_f32(m_Viewport._v, 2) * scaleX,
+                vgetq_lane_f32(m_Viewport._v, 3) * scaleY);
     {
         const f32 zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         nvnCommandBufferClearColor(buffer.currentNvn(), 0, zero, 8);

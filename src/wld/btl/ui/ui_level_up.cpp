@@ -526,6 +526,10 @@ const UIType* UILevelUp::getType() {
     return GetStaticType();
 }
 
+void PlayLevelUpObjectBound() {
+    snd::se::Play("", "SE_MOBJ_CMN_Floor_Float", snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
 }  // namespace ui
 }  // namespace btl
 }  // namespace wld

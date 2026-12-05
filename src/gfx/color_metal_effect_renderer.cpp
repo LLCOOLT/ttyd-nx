@@ -6,6 +6,8 @@
 
 #include "gfx/color_metal_effect_renderer.h"
 
+#include <algorithm>
+
 #include "gfx/camera.h"
 #include "gfx/element.h"
 #include "gfx/frame_buffer.h"
@@ -28,27 +30,23 @@ void ColorMetalEffectRenderer::calc() {
         m_MetallicNormal = m_Manager->m_TextureLibrary->findTexture(0, "Cmn_Metallic_NM");
     }
     f32 time = m_Time + m_FrameRate->m_FrameRate * 2.5f;
-    Constants* constants = m_Constants.map<Constants>();
     if (time >= 60.0f) {
         time -= 60.0f;
     }
     m_Time = time;
+    Constants* constants = m_Constants.map<Constants>();
     if (constants == nullptr) {
         return;
     }
-    f32 scroll = time / 60.0f;
-    if (scroll <= 0.0f) {
-        scroll = 0.0f;
-    }
-    if (scroll > 1.0f) {
-        scroll = 1.0f;
-    }
-    constants->m_Scroll = scroll;
+    constants->m_Scroll = std::min(std::max(time / 60.0f, 0.0f), 1.0f);
     m_Constants.unmap();
 }
 
 // 0x71003aad58
 void ColorMetalEffectRenderer::draw(CommandBuffer& buffer) {
+    if (!m_RainbowLut.IsValid() || !m_MetallicNormal.IsValid()) {
+        return;
+    }
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return e->m_ShaderType == SHADER_TYPE; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
@@ -62,12 +60,18 @@ void ColorMetalEffectRenderer::draw(CommandBuffer& buffer) {
     m_Manager->setScreenViewport(buffer);
     buffer.current().SetTextureAndSampler(0xe, nn::gfx::ShaderStage_Pixel, m_RainbowLut, m_LutSampler.m_Slot);
     buffer.current().SetTextureAndSampler(0xf, nn::gfx::ShaderStage_Pixel, m_MetallicNormal, m_NormalSampler.m_Slot);
-    nn::gfx::GpuAddress address;
-    m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-    m_Constants.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    {
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
+    {
+        s32 current = buffer.m_Current;
+        const nn::gfx::GpuAddress& address = m_Constants.gpuAddress();
+        buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    }
     m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, 0, 0xf);
 }

@@ -138,7 +138,7 @@ bool GridLightProbe::load(bool keepLevels, const char* name, const std::vector<s
     const Probe* probes = reinterpret_cast<const Probe*>(m_Header + 1);
     for (u32 i = 0; i < static_cast<u32>(m_Header->m_ProbeCount); i++, probes++) {
         ProbeRef ref = {probes, probes->m_IsEnabled != 0};
-        m_Probes.push_back(ref);
+        m_Probes.emplace_back(ref);
     }
 
     // The sub probe sets: "<dir>/<name><sub>.probe.header", from the first search path that has it.

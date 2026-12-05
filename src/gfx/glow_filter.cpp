@@ -287,8 +287,7 @@ void GlowFilter::draw(CommandBuffer& buffer) {
     // The glow source ("glow"): the frame's colour times the mask's alpha where the stencil is 1,
     // into the HDR buffer.
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    nn::gfx::DescriptorSlot frame =
-        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
+    nn::gfx::DescriptorSlot frame = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
     {
         const nn::gfx::ColorTargetView* target = m_HdrBuffer->m_Targets.get();
         nn::gfx::DepthStencilView* depth =

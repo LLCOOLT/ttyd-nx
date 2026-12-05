@@ -30,8 +30,7 @@ public:
     static const u16 KIND = 0x25;
 
     std::string m_Name;                         // 0x08: not read by the component's functions
-    std::shared_ptr<Shader> m_PeraShader;       // 0x20: "virtual"/"pera", thickness 0
-    std::shared_ptr<Shader> m_ThickPeraShader;  // 0x30: "virtual"/"pera", thickness 1
+    std::shared_ptr<Shader> m_PeraShaders[2];   // 0x20: "virtual"/"pera" by its thickness option, 0 and 1
     std::shared_ptr<Shader> m_BaseShader;       // 0x40: "virtual"/"base"
     models::DefaultObj* m_Model = nullptr;      // 0x50
     // FIXME: one member under two names (chr::EntryVirtualScene sets the byte).

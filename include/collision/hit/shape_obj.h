@@ -76,36 +76,34 @@ struct ShapeKindOf<shape::Ellipse> {
 struct ShapeObj {
     ShapeObj()
         : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
-          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), m_HitPos(), m_HitDistance(__builtin_inff()) {
-        for (u32 i = 0; i < 4; i++) {
-            m_HitIndices[i] = -1;
-        }
-    }
-    ~ShapeObj() { ClearShape(); }
+          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), m_HitIndices{-1, -1, -1, -1}, m_HitPos(),
+          m_HitDistance(__builtin_inff()) {}
+    ~ShapeObj();  // 0x71008c72a8 (src/collision/hit/shape_visit.cpp)
 
     // Destroys the shape held.
-    void ClearShape() {
-        if (m_ShapeFuncs != nullptr) {
-            m_ShapeFuncs->Destruct(m_Shape);
-            m_ShapeFuncs = nullptr;
-            m_ShapeKind = SHAPE_KIND_NONE;
-        }
-    }
+    void ClearShape();  // src/collision/hit/shape_visit.cpp
 
     // The owner's flag that the shape changed (read back by the shape manager).
     void MarkChanged();
     // The group; changing it marks the owner for registering again.
     void SetGroup(u32 group);
 
+    // Replaces the shape with a default T.
+    template <class T>
+    void ReplaceShape() {
+        T* shape = reinterpret_cast<T*>(m_Shape);
+        MarkChanged();
+        ClearShape();
+        new (shape) T;
+        m_ShapeKind = ShapeKindOf<T>::value;
+        m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
+    }
+
     // Makes the shape a default T unless it already is one, then marks it changed.
     template <class T>
     T& SetShape() {
         if (m_ShapeKind != ShapeKindOf<T>::value) {
-            MarkChanged();
-            ClearShape();
-            new (m_Shape) T;
-            m_ShapeKind = ShapeKindOf<T>::value;
-            m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
+            ReplaceShape<T>();
         }
         MarkChanged();
         return GetShape<T>();

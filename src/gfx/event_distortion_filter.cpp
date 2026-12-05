@@ -81,8 +81,9 @@ EventDistortionFilter::EventDistortionFilter(Manager& manager)
 
 // 0x71009667b4
 EventDistortionFilter::~EventDistortionFilter() {
-    m_Sampler.Finalize(&m_Manager->m_Device);
-    m_LinearSampler.Finalize(&m_Manager->m_Device);
+    nn::gfx::Device* device = &m_Manager->m_Device;
+    m_Sampler.Finalize(device);
+    m_LinearSampler.Finalize(device);
     m_Constants.finalize();
 }
 
@@ -154,19 +155,19 @@ void EventDistortionFilter::draw(CommandBuffer& buffer) {
     const nn::gfx::DepthStencilView* depthTarget = nullptr;
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-        DepthBuffer* depth = frame->m_Depth.get();
-        if (frame->m_SharedDepth != nullptr) {
-            depth = frame->m_SharedDepth;
-        }
-        depthTarget = depth->m_Targets.get();
+        depthTarget = frame->getDepthBuffer()->m_Targets.get();
     }
-    const nn::gfx::ColorTargetView* colorTarget = m_ScreenCopy->m_Targets.get();
-    buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
+    {
+        const nn::gfx::ColorTargetView* colorTarget = m_ScreenCopy->m_Targets.get();
+        buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
+    }
     m_Manager->setScreenViewport(buffer);
-    m_CopyShader->load(buffer.current());
-    nn::gfx::DescriptorSlot sourceSlot =
-        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sourceSlot, m_SamplerSlot);
+    m_CopyShader->m_Program->Load(&buffer.current());
+    {
+        nn::gfx::DescriptorSlot sourceSlot =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sourceSlot, m_SamplerSlot);
+    }
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -176,14 +177,14 @@ void EventDistortionFilter::draw(CommandBuffer& buffer) {
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
     m_Manager->setScreenViewport(buffer);
-    m_Shaders[m_ClipsYZ]->load(buffer.current());
+    m_Shaders[m_ClipsYZ]->m_Program->Load(&buffer.current());
     nn::gfx::DescriptorSlot copySlot = m_ScreenCopy->getSlot();
     nn::gfx::GpuAddress address = m_Constants.gpuAddress();
     buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, copySlot, m_SamplerSlot);
-    nn::gfx::DescriptorSlot frameSlot =
-        std::shared_ptr<FrameBuffer>(g_Manager->m_FrameBuffer)->m_Colors[0]->getSlot();
-    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, frameSlot, m_LinearSamplerSlot);
+    nn::gfx::DescriptorSlot depthSlot =
+        std::shared_ptr<FrameBuffer>(g_Manager->m_FrameBuffer)->getDepthSlot();
+    buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, m_LinearSamplerSlot);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -255,7 +256,7 @@ u32 ParamTable::getHash(const char* name) const {
 }
 
 // 0x71009678ec
-void ParamTable::setString(const char* name, const char* value) {
+void ParamTable::setString(const char* name, const char* value, size_t size) {
     u32 hash = getHash(name);
     for (s32 i = 0; i < STRING_ENTRY_COUNT; i++) {
         if (m_StringEntries[i].m_Hash == hash) {

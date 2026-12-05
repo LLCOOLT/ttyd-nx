@@ -275,7 +275,7 @@ void Effect::ReleaseData(s32 busIndex) {
     for (s32 i = 0; i < BUS_COUNT; i++) {
         for (s32 ch = 0; ch < CHANNEL_COUNT; ch++) {
             if (bus.m_HasFx[i][ch]) {
-                m_Manager->ReleaseFx(ch, i);
+                m_Manager->ReleaseBusFx(ch, i);
                 bus.m_HasFx[i][ch] = false;
             }
         }
@@ -432,6 +432,6 @@ Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::
 }
 
 // 0x710002a270
-void Effect::ReleaseFx(u32 channel, s32 bus) { m_Manager->ReleaseFx(FxChannel(channel), bus); }
+void Effect::ReleaseFx(u32 channel, s32 bus) { m_Manager->ReleaseBusFx(FxChannel(channel), bus); }
 
 }  // namespace snd

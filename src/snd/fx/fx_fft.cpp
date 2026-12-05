@@ -263,8 +263,7 @@ void FFT::MakeWindow(s32 type) {
         s32 n = m_Size;
         f32* window = m_Window.get();
         for (s32 i = 0; i < n; i++) {
-            f32 x = i * kTwoPi / (n - 1);
-            window[i] = 0.5f - nn::util::CosEst(x) * 0.5f;
+            window[i] = 0.5f - nn::util::CosEst(i * kTwoPi / (n - 1)) * 0.5f;
         }
         break;
     }
@@ -272,8 +271,7 @@ void FFT::MakeWindow(s32 type) {
         s32 n = m_Size;
         f32* window = m_Window.get();
         for (s32 i = 0; i < n; i++) {
-            f32 x = i * kTwoPi / (n - 1);
-            window[i] = 0.54f - 0.46f * nn::util::CosEst(x);
+            window[i] = 0.54f - 0.46f * nn::util::CosEst(i * kTwoPi / (n - 1));
         }
         break;
     }
@@ -281,9 +279,8 @@ void FFT::MakeWindow(s32 type) {
         s32 n = m_Size;
         f32* window = m_Window.get();
         for (s32 i = 0; i < n; i++) {
-            f32 x = i * kTwoPi / (n - 1);
-            f32 x2 = i * kFourPi / (n - 1);
-            window[i] = 0.42f - 0.5f * nn::util::CosEst(x) + 0.08f * nn::util::CosEst(x2);
+            window[i] = 0.42f - 0.5f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
+                        0.08f * nn::util::CosEst(i * kFourPi / (n - 1));
         }
         break;
     }
@@ -291,11 +288,9 @@ void FFT::MakeWindow(s32 type) {
         s32 n = m_Size;
         f32* window = m_Window.get();
         for (s32 i = 0; i < n; i++) {
-            f32 x = i * kTwoPi / (n - 1);
-            f32 x2 = i * kFourPi / (n - 1);
-            f32 x3 = i * kSixPi / (n - 1);
-            window[i] = 0.35875f - 0.48829f * nn::util::CosEst(x) + 0.14128f * nn::util::CosEst(x2) -
-                        0.01168f * nn::util::CosEst(x3);
+            window[i] = 0.35875f - 0.48829f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
+                        0.14128f * nn::util::CosEst(i * kFourPi / (n - 1)) -
+                        0.01168f * nn::util::CosEst(i * kSixPi / (n - 1));
         }
         break;
     }
@@ -303,12 +298,10 @@ void FFT::MakeWindow(s32 type) {
         s32 n = m_Size;
         f32* window = m_Window.get();
         for (s32 i = 0; i < n; i++) {
-            f32 x = i * kTwoPi / (n - 1);
-            f32 x2 = i * kFourPi / (n - 1);
-            f32 x3 = i * kSixPi / (n - 1);
-            f32 x4 = i * kEightPi / (n - 1);
-            window[i] = 1.0f - 1.93f * nn::util::CosEst(x) + 1.29f * nn::util::CosEst(x2) -
-                        0.388f * nn::util::CosEst(x3) + 0.032f * nn::util::CosEst(x4);
+            window[i] = 1.0f - 1.93f * nn::util::CosEst(i * kTwoPi / (n - 1)) +
+                        1.29f * nn::util::CosEst(i * kFourPi / (n - 1)) -
+                        0.388f * nn::util::CosEst(i * kSixPi / (n - 1)) +
+                        0.032f * nn::util::CosEst(i * kEightPi / (n - 1));
         }
         break;
     }

@@ -13,7 +13,7 @@ namespace fld {
 namespace data {
 
 // The index of the item table by id (0x7102554c58; 0x200 entries, built by SetupData).
-extern snd::fnd::StringFind<const item::ItemData> g_ItemFind;
+extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<const item::ItemData> g_ItemFind;
 
 // Indexes the item table after wld::Manager::loadData (0x71003ffe70).
 void SetupData();

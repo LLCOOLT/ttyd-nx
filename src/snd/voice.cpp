@@ -189,7 +189,7 @@ bool Voice::UpdateVoice(bool start) {
     if (EffectSignal* signal = m_EffectSignal.Get<EffectSignal>()) {
         signal->SetPos(GetPos());
     }
-    evt::Event* event = m_Event.Get<evt::Event>();
+    evt::ActionSet* event = m_Event.Get<evt::ActionSet>();
     if (event != nullptr) {
         event->SetPos(GetPos());
     }
@@ -305,15 +305,15 @@ bool Voice::UpdateVoice(bool start) {
     // Hands the event's four channels their volume, filter and send.
     if (event != nullptr) {
         for (s32 channel = 0; channel < evt::Event::CHANNEL_COUNT; channel++) {
-            s32 index = event->GetChannelVoice(channel);
+            s32 index = event->GetGroupOwner(channel);
             if (index < 0) {
                 continue;
             }
             Handle handle = GetChildHandle(index);
             if (Voice* child = handle.Get<Voice>()) {
-                child->SetVolume(event->GetChannelVolume(channel), Fade(0.0f));
-                child->SetLpf(event->GetChannelLpf(channel), 0.0f);
-                child->SetSendAuxA(event->GetChannelSendAuxA(channel), 0.0f);
+                child->SetVolume(event->GetVolume(channel), Fade(0.0f));
+                child->SetLpf(event->GetLpf(channel), 0.0f);
+                child->SetSendAuxA(event->GetSendAuxA(channel), 0.0f);
             }
         }
     }
@@ -671,12 +671,12 @@ void Voice::ResumePause(f32 fade) {
 // 0x710005cd08
 void Voice::Pause2From(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
-        Pause2(fade);
+        Pause2(fade, false);
     }
 }
 
 // 0x710005cd7c
-void Voice::Pause2(f32 fade) {
+void Voice::Pause2(f32 fade, bool force) {
     if (m_Stopped || m_Paused2) {
         return;
     }
@@ -890,7 +890,7 @@ f32 Voice::CalcVolume() const {
         volume *= subSlot->CalcVolume();
     }
     if (actor != nullptr) {
-        volume *= actor->CalcActorVolume();
+        volume *= actor->CalcVolume();
     }
     Voice* parent = self->m_Parent.Get<Voice>();
     f32 result;
@@ -908,7 +908,7 @@ f32 Voice::CalcVolume() const {
     }
     result *= m_EnvVolume.GetValue();
     // The event's volume, moved there over 500 ms.
-    if (evt::Event* event = self->m_Event.Get<evt::Event>()) {
+    if (evt::ActionSet* event = self->m_Event.Get<evt::ActionSet>()) {
         f32 evVol = event->GetVolume();
         self->m_EventVolume.Set(evVol, 0.0f);
         self->m_EventVolume.Set(1.0f, 500.0f);
@@ -999,7 +999,7 @@ f32 Voice::CalcLpf() const {
     }
     lpf += m_OffsetA.GetValue();
     if (self->m_Event.isValid()) {
-        lpf += self->m_Event.Get<evt::Event>()->GetLpf();
+        lpf += self->m_Event.Get<evt::ActionSet>()->GetLpf();
     }
     lpf += g_Proxy->GetVoiceOcclusion(self);
     return lpf;
@@ -1048,7 +1048,7 @@ f32 Voice::CalcBiquad() const {
         biquad += link->CalcBiquad();
     }
     if (self->m_Event.isValid() && slotFilter) {
-        biquad += self->m_Event.Get<evt::Event>()->GetBiquad();
+        biquad += self->m_Event.Get<evt::ActionSet>()->GetBiquad();
     }
     return biquad;
 }
@@ -1077,7 +1077,7 @@ f32 Voice::CalcSendAuxA() const {
         send += link->CalcSendAuxA();
     }
     if (self->m_Event.isValid()) {
-        send += self->m_Event.Get<evt::Event>()->GetSendAuxA();
+        send += self->m_Event.Get<evt::ActionSet>()->GetSendAuxA();
     }
     return send;
 }

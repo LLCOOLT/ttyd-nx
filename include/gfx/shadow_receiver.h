@@ -27,8 +27,6 @@ public:
     // The shader options, one bit each of the variation index (in this order).
     static const s32 OPTION_COUNT = 11;
     static const s32 SHADER_COUNT = 1 << OPTION_COUNT;
-    // The depth-stencil states built twice, for the base and for the second stencil bit.
-    static const s32 STENCIL_PAIR_COUNT = 10;
 
     // What the constant buffer holds (0x3c bytes; names invented).
     struct Constants {
@@ -75,8 +73,17 @@ public:
     UniformBuffer m_Constants;                          // 0x8658: a Constants
     util::Sampler m_LinearSampler;                      // 0x86f8
     util::Sampler m_PointSampler;                       // 0x8778
-    // The stencil states, by pair: [i][0] for the base pass, [i][1] for the second stencil bit.
-    nn::gfx::DepthStencilState m_StencilStates[STENCIL_PAIR_COUNT][2];  // 0x87f8
+    // The depth-stencil states, each built twice: [0] for the base pass, [1] with stencil bit 3 in the masks.
+    nn::gfx::DepthStencilState m_AllRef80States[2];      // 0x87f8: read mask 0xa1, reference 0x80
+    nn::gfx::DepthStencilState m_AllRef20States[2];      // 0x8830: read mask 0xa1, reference 0x20
+    nn::gfx::DepthStencilState m_AllRef00States[2];      // 0x8868: read mask 0xa1, reference 0
+    nn::gfx::DepthStencilState m_SecondBitStates[2];     // 0x88a0: only the second stencil bit
+    nn::gfx::DepthStencilState m_LitStates[2];           // 0x88d8: read mask 0x41, reference 0x40
+    nn::gfx::DepthStencilState m_BaseStates[2];          // 0x8910: read mask 0x01, reference 0
+    nn::gfx::DepthStencilState m_HighRef80States[2];     // 0x8948: read mask 0x81, reference 0x80
+    nn::gfx::DepthStencilState m_HighRef00States[2];     // 0x8980: read mask 0x81, reference 0
+    nn::gfx::DepthStencilState m_MidRef00States[2];      // 0x89b8: read mask 0x21, reference 0
+    nn::gfx::DepthStencilState m_MidRef20States[2];      // 0x89f0: read mask 0x21, reference 0x20
     nn::gfx::DepthStencilState m_MaskWriteState;        // 0x8a28: writes stencil bit 0
     u8 pad_8a44[0x8a48 - 0x8a44];
     nn::gfx::BlendState m_MaskBlend;                    // 0x8a48

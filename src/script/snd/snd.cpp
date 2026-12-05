@@ -33,12 +33,15 @@ static void Destruct(T* self) {
     self->~T();
 }
 
-static void ConstructVoiceHandle(const as::string& name, snd::VoiceHandle* self) {
+// FAKE: the original returns after the call (a normal call, not a tail call); no source form found
+// that blocks the tail call, so the attribute does.
+__attribute__((disable_tail_calls)) static void ConstructVoiceHandle(const as::string& name, snd::VoiceHandle* self) {
     new (self) snd::VoiceHandle(snd::GetVoiceHandle(name.c_str()));
 }
 
 // 0x71004f0c00
-static void ConstructSlotHandle(const as::string& name, snd::SlotHandle* self) {
+// FAKE: as ConstructVoiceHandle.
+__attribute__((disable_tail_calls)) static void ConstructSlotHandle(const as::string& name, snd::SlotHandle* self) {
     new (self) snd::SlotHandle(snd::GetSlotHandle(name.c_str()));
 }
 

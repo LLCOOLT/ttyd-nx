@@ -69,7 +69,8 @@ static math::Vec3 GetItemLct(MobjHandle handle, s32 index) {
 // 0x710060acf0
 static MobjHandle Entry(const as::string& name, const as::string& kind, const math::Vec3& pos, const math::Vec3& rot) {
     as::Context::current()->done();
-    wld::fld::mobj::EntryParam param = {};
+    wld::fld::mobj::EntryParam param;
+    param.pad_40 = false;
     param.index = -1;
     param.name = name.c_str();
     param.kind = kind.c_str();
@@ -79,6 +80,10 @@ static MobjHandle Entry(const as::string& name, const as::string& kind, const ma
     param.rot[0] = rot.get_x();
     param.rot[1] = rot.get_y();
     param.rot[2] = rot.get_z();
+    param.words[0] = 0;
+    param.words[1] = 0;
+    param.extra = 0;
+    param.dispos = nullptr;
     param.isAobj = std::strstr(kind.c_str(), "Aobj") != nullptr;
     wld::fld::mobj::Manager* manager = wld::fld::g_Manager->m_MobjManager;
     Mobj* mobj = new (manager->m_MobjAlloc.Alloc()) Mobj(manager);
@@ -123,48 +128,73 @@ static void LockHole(MobjHandle handle) {
 }
 // The axis of `mobj` `angle` degrees round from the camera when it turns as paper (pera types 1
 // to 3), its model's world matrix row `row` when it does not turn (0, 5), else none.
+// The map object of the handle's slot, looked up again through the object's own slot, without
+// the serial tests (main's lookup in the chr-target natives).
+static inline Mobj* GetMobjBySlot(const wld::fld::mobj::MobjHandle& handle) {
+    util::HandlePtr* object = util::g_HandleSlots[handle.m_Type][handle.m_Index].object;
+    u32 index = object->m_Index;
+    return static_cast<Mobj*>(util::g_HandleSlots[object->m_Type][index].object);
+}
+
 static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
-    s32 type = mobj->m_Direction.m_PeraType;
-    if (static_cast<u32>(type - 1) < 3) {
+    switch (mobj->m_Direction.m_PeraType) {
+    case 1:
+    case 2:
+    case 3: {
+        f32 dirAngle = mobj->m_ModelLoads.m_Model->getCamAngle() + angle;
         f32 x = 0.0f;
         f32 z = 0.0f;
-        math::MoveDir(x, z, 1.0f, mobj->m_ModelLoads.m_Model->getCamAngle() + angle);
-        return math::Vec3(x, 0.0f, z);
+        math::MoveDir(x, z, 1.0f, dirAngle);
+        math::Vec3 dir(0.0f, 0.0f, 0.0f);
+        dir.SetX(x);
+        dir.SetZ(z);
+        return dir;
     }
-    if (type == 0 || type == 5) {
-        const float32x4_t& axis = mobj->m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m.val[row];
-        return math::Vec3(axis[0], axis[1], axis[2]);
+    case 0:
+    case 5: {
+        math::Vec3 axis;
+        axis._v = vsetq_lane_f32(0.0f, mobj->m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m.val[row], 3);
+        return axis;
     }
-    return math::Vec3(0.0f, 0.0f, 0.0f);
+    default:
+        return math::Vec3(0.0f, 0.0f, 0.0f);
+    }
 }
 
 // 0x710060b600
 static bool CheckInRight(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHandle target_handle) {
-    Mobj* mobj = mobj_handle.get();
-    math::Vec3 base = mobj->m_Position;
+    Mobj* mobj = mobj_handle.operator->();
     math::Vec3 target = target_handle->m_Position;
+    math::Vec3 base = mobj->m_Position;
     math::Vec3 right = GetMobjAxis(mobj, 90.0f, 0);
+    bool result = math::Vec3Static::Dot(target - base, right) >= 0.0f;
     as::Context::current()->done();
-    return math::Vec3Static::Dot(target - base, right) >= 0.0f;
+    return result;
 }
 
 // 0x710060b820
 static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHandle target_handle) {
-    Mobj* mobj = mobj_handle.get();
-    math::Vec3 base = mobj->m_Position;
     math::Vec3 target = target_handle->m_Position;
+    Mobj* mobj = GetMobjBySlot(mobj_handle);
+    math::Vec3 base = mobj->m_Position;
     math::Vec3 front = GetMobjAxis(mobj, 180.0f, 2);
+    bool result = math::Vec3Static::Dot(target - base, front) >= 0.0f;
     as::Context::current()->done();
-    return math::Vec3Static::Dot(target - base, front) >= 0.0f;
+    return result;
 }
 
 // 0x710060ba40
 static bool CheckInFront(wld::fld::mobj::MobjHandle mobj_handle, math::Vec3 target_pos) {
-    Mobj* mobj = mobj_handle.get();
+    // The slot's object without the serial test (main's lookup here).
+    u32 index = mobj_handle.m_Index;
+    util::HandleSlot* slots = util::g_HandleSlots[mobj_handle.m_Type];
+    math::Vec3 target = target_pos;
+    Mobj* mobj = static_cast<Mobj*>(slots[index].object);
     math::Vec3 base = mobj->m_Position;
     math::Vec3 front = GetMobjAxis(mobj, 180.0f, 2);
+    bool inFront = math::Vec3Static::Dot(target - base, front) >= 0.0f;
     as::Context::current()->done();
-    return math::Vec3Static::Dot(target_pos - base, front) >= 0.0f;
+    return inFront;
 }
 
 // 0x710060bc30
@@ -281,35 +311,40 @@ static as::string GetItemLctName(MobjHandle handle, s32 index) {
 }
 // The bone of the item appear locator in the skeleton of `mobj`'s render object (the one its
 // locator manager follows), or -1.
-static inline s32 FindItemAppearBone(Mobj* mobj, const nn::g3d::SkeletonObj*& skeleton) {
-    skeleton = mobj->m_ModelLoads.m_Model->getObj()->m_Locators->m_Skeleton;
-    return gfx::lct::FindBoneIndex(skeleton, mobj->m_Dispos->itemAppearLct);
+static inline s32 FindItemAppearBone(Mobj* mobj, gfx::lct::Manager*& locators) {
+    const char* name = mobj->m_Dispos->itemAppearLct;
+    locators = mobj->m_ModelLoads.m_Model->getObj()->m_Locators;
+    return gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
 }
 
 // 0x710060c930
 static bool CheckItemAppearLct(MobjHandle handle) {
     as::Context::current()->done();
     Mobj* mobj = handle.get();
-    const nn::g3d::SkeletonObj* skeleton;
-    s32 bone = FindItemAppearBone(mobj, skeleton);
-    if (bone < 0 || bone >= skeleton->GetBoneCount()) {
+    gfx::lct::Manager* locators;
+    s32 bone = FindItemAppearBone(mobj, locators);
+    if (bone < 0 || bone >= locators->m_Skeleton->GetBoneCount()) {
         return false;
     }
-    return skeleton->GetWorldMtxArray() != nullptr;
+    return locators->m_Skeleton->GetWorldMtxArray() != nullptr;
 }
 
 // 0x710060ca70
 static math::Vec3 GetItemAppearLct(MobjHandle handle) {
     as::Context::current()->done();
     Mobj* mobj = handle.get();
-    const nn::g3d::SkeletonObj* skeleton;
-    s32 bone = FindItemAppearBone(mobj, skeleton);
-    if (bone < 0 || bone >= skeleton->GetBoneCount() || skeleton->GetWorldMtxArray() == nullptr) {
-        // No locator: the map object's own position.
-        return mobj->m_Position;
+    const char* name = mobj->m_Dispos->itemAppearLct;
+    gfx::lct::Manager* locators = mobj->m_ModelLoads.m_Model->getObj()->m_Locators;
+    math::Vec3 pos;
+    s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
+    bool found = bone >= 0 && bone < locators->m_Skeleton->GetBoneCount() &&
+                 locators->m_Skeleton->GetWorldMtxArray() != nullptr;
+    if (found) {
+        // The translation of the bone's world matrix.
+        pos = math::Vec3(locators->m_Skeleton->GetWorldMtxArray()[bone]._m.val[3]);
     }
-    // The translation of the bone's world matrix.
-    return math::Vec3(skeleton->GetWorldMtxArray()[bone]._m.val[3]);
+    // No locator: the map object's own position.
+    return found ? pos : mobj->m_Position;
 }
 
 // 0x710060cbe0

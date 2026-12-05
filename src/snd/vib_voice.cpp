@@ -489,12 +489,12 @@ void VibVoice::ResumePause(f32 fade) {
 // 0x71000586dc
 void VibVoice::Pause2From(f32 fade, Actor* actor) {
     if (!m_Stopped && m_Actor.Get<Actor>() == actor) {
-        Pause2(fade);
+        Pause2(fade, false);
     }
 }
 
 // 0x7100058750
-void VibVoice::Pause2(f32 fade) {
+void VibVoice::Pause2(f32 fade, bool force) {
     if (m_Stopped || m_Paused2) {
         return;
     }
@@ -592,7 +592,7 @@ f32 VibVoice::CalcVolume() const {
         volume *= subSlot->CalcVolume();
     }
     if (actor != nullptr) {
-        volume *= actor->CalcActorVolume();
+        volume *= actor->CalcVolume();
     }
     // Half of the volume, unless the parent already took half of its own.
     SeqVoice* parent = self->m_Parent.Get<SeqVoice>();
@@ -851,34 +851,33 @@ void Voice::Initialize(const PlayParam& param) {
 
     if (m_Data->m_BaseVolume > 1.0f) {
         s32 count = static_cast<s32>(m_Data->m_BaseVolume);
-        s32* infoCounts = reinterpret_cast<s32*>(m_Info);
         switch (m_Data->m_DelayType) {
         case 1: {
             f32 r = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
             s32 idx = static_cast<s32>((static_cast<f32>(count - 1) + 0.9f) * r);
-            s32 cur = infoCounts[0];
+            s32 cur = m_Info->m_PlayCount;
             if (idx == 0 && cur >= 1) {
-                infoCounts[0] = 0;
+                m_Info->m_PlayCount = 0;
             } else {
-                infoCounts[0] = cur + 1;
+                m_Info->m_PlayCount = cur + 1;
                 m_Data->m_NoSound = 1;
                 m_Data->m_Loop = 0;
             }
             break;
         }
         case 2: {
-            s32 cur = infoCounts[0];
-            s32 target = infoCounts[1];
-            infoCounts[0] = cur + 1;
+            s32 cur = m_Info->m_PlayCount;
+            s32 target = m_Info->m_PlayTarget;
+            m_Info->m_PlayCount = cur + 1;
             bool stop = (cur != target);
-            if (infoCounts[0] >= count) {
-                infoCounts[0] = 0;
+            if (m_Info->m_PlayCount >= count) {
+                m_Info->m_PlayCount = 0;
                 s32 maxIdx = count - 1;
                 f32 r = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
-                infoCounts[1] = static_cast<s32>((static_cast<f32>(maxIdx) + 0.9f) * r);
+                m_Info->m_PlayTarget = static_cast<s32>((static_cast<f32>(maxIdx) + 0.9f) * r);
                 if (!stop) {
-                    if (infoCounts[1] == 0) {
-                        infoCounts[1] = maxIdx;
+                    if (m_Info->m_PlayTarget == 0) {
+                        m_Info->m_PlayTarget = maxIdx;
                     }
                 } else {
                     m_Data->m_NoSound = 1;
@@ -891,11 +890,11 @@ void Voice::Initialize(const PlayParam& param) {
             break;
         }
         case 3: {
-            s32 cur = infoCounts[0];
-            infoCounts[0] = cur + 1;
+            s32 cur = m_Info->m_PlayCount;
+            m_Info->m_PlayCount = cur + 1;
             bool stop = (cur > 0);
-            if (infoCounts[0] >= count) {
-                infoCounts[0] = 0;
+            if (m_Info->m_PlayCount >= count) {
+                m_Info->m_PlayCount = 0;
             }
             if (stop) {
                 m_Data->m_NoSound = 1;

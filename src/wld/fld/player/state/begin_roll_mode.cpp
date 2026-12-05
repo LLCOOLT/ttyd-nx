@@ -18,6 +18,23 @@ namespace fld {
 namespace player {
 namespace state {
 
+namespace {
+
+// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined).
+inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
+    if (player->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(player->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    player->m_ModelLoads.m_MotionName.assign(name);
+    player->m_ModelLoads.reload();
+}
+
+}  // namespace
+
 // The entry `name` of the player's style table (as player.cpp's).
 static const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
@@ -56,7 +73,7 @@ static void ResetRollDir(Player* player) {
 
 // 0x71008f91bc
 void BeginRollMode::enter(Player* player) {
-    player->changeMotion("ロールモード");
+    ChangeMotionInline(player, "ロールモード");
     player->changeAnime("ロール変身", 0.0f, 0, false, false);
     player->m_MoveSpeed = 0.0f;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
@@ -74,8 +91,10 @@ void BeginRollMode::enter(Player* player) {
     ResetRollDir(player);
     m_AnimeChanged = false;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
-    blend->m_Step = m_CameraRate * m_CameraScale;
-    blend->m_Target = m_CameraRate;
+    f32 rate = m_CameraRate;
+    f32 step = rate * m_CameraScale;
+    blend->m_Step = step;
+    blend->m_Target = rate;
     player->startPartyBye();
 }
 
@@ -83,7 +102,7 @@ void BeginRollMode::enter(Player* player) {
 void BeginRollMode::update(Player* player) {
     // Restarted unless the roll's transformation is already playing in the roll motion.
     if (player->m_ModelLoads.m_AnimeNames[0] != "ロール変身" || player->m_ModelLoads.m_MotionName != "ロールモード") {
-        player->changeMotion("ロールモード");
+        ChangeMotionInline(player, "ロールモード");
         player->changeAnime("ロール変身", 0.0f, 0, false, false);
         ResetRollDir(player);
     }
@@ -126,7 +145,7 @@ void BeginRollMode::update(Player* player) {
 
 // 0x71008f9918
 void BeginRollMode::exit(Player* player) {
-    player->changeMotion("ロールモード");
+    ChangeMotionInline(player, "ロールモード");
     player->changeAnime("静止", 0.0f, 0, false, false);
     ResetRollDir(player);
     StickSpin& spin = player->m_StateManager->m_RollSpin;
@@ -135,8 +154,9 @@ void BeginRollMode::exit(Player* player) {
     spin.done = false;
     spin.frames = 0.0f;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    f32 step = -m_CameraRate * m_CameraEndRate;
     blend->m_NextTarget = 0.0f;
-    blend->m_NextStep = m_CameraEndRate * -m_CameraRate;
+    blend->m_NextStep = step;
     // The collision object takes the roll mode's size.
     const PlayerStyle* roll = FindPlayerData("MarioRollMode");
     chr::HitObj* hit = player->m_HitObj;
@@ -144,10 +164,12 @@ void BeginRollMode::exit(Player* player) {
     f32 x = size.get_x();
     f32 z = size.get_z();
     hit->maxRadius = x < z ? z : x;
-    hit->minRadius = z < x ? z : x;
     hit->baseSize = size;
     hit->size = size;
+    hit->minRadius = z < x ? z : x;
 }
+
+BeginRollMode::BeginRollMode(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

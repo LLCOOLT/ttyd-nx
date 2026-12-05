@@ -16,6 +16,19 @@ static nn::gfx::ResTexture* FindInEntry(const TextureLibrary::Entry& entry, cons
     return entry.m_Archive->GetResTexture(index);
 }
 
+// The descriptor slot of `texture`, invalid for none.
+static nn::gfx::DescriptorSlot SlotOf(const nn::gfx::ResTexture* texture) {
+    return texture != nullptr ? texture->GetUserDescriptorSlot() : nn::gfx::DescriptorSlot();
+}
+
+// The view and descriptor slot of `texture`.
+static TextureLibrary::TextureRef RefOf(const nn::gfx::ResTexture* texture) {
+    TextureLibrary::TextureRef ref;
+    ref.m_View = texture->GetTextureView();
+    ref.m_Slot = texture->GetUserDescriptorSlot();
+    return ref;
+}
+
 // 0x710024a9f0
 void TextureLibrary::loadStartup() {
     static const struct {
@@ -92,22 +105,25 @@ nn::gfx::DescriptorSlot TextureLibrary::findTexture(s32 group, const char* name)
     if (isStartupLoaded()) {
         for (const Entry& entry : m_Entries) {
             if (entry.m_Group == group) {
-                if (nn::gfx::ResTexture* texture = FindInEntry(entry, name)) {
-                    return texture->GetUserDescriptorSlot();
+                s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+                if (index != -1) {
+                    return SlotOf(entry.m_Archive->GetResTexture(index));
                 }
             }
         }
         for (const Entry& entry : m_MapEntries) {
             if (entry.m_IsLoaded && entry.m_Group == group) {
-                if (nn::gfx::ResTexture* texture = FindInEntry(entry, name)) {
-                    return texture->GetUserDescriptorSlot();
+                s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+                if (index != -1) {
+                    return SlotOf(entry.m_Archive->GetResTexture(index));
                 }
             }
         }
         for (const Entry& entry : m_DisposEntries) {
             if (entry.m_IsLoaded && entry.m_Group == group) {
-                if (nn::gfx::ResTexture* texture = FindInEntry(entry, name)) {
-                    return texture->GetUserDescriptorSlot();
+                s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+                if (index != -1) {
+                    return SlotOf(entry.m_Archive->GetResTexture(index));
                 }
             }
         }
@@ -130,27 +146,31 @@ TextureLibrary::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const
     }
     nn::gfx::ResTexture* fallback = defaults->m_Archive->GetResTexture(0);
 
-    nn::gfx::ResTexture* texture = nullptr;
     for (const Entry& entry : m_Entries) {
-        if (entry.m_Group == group && (texture = FindInEntry(entry, name)) != nullptr) {
-            goto found;
+        if (entry.m_Group == group) {
+            s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+            if (index != -1) {
+                return RefOf(entry.m_Archive->GetResTexture(index));
+            }
         }
     }
     for (const Entry& entry : m_MapEntries) {
-        if (entry.m_IsLoaded && entry.m_Group == group && (texture = FindInEntry(entry, name)) != nullptr) {
-            goto found;
+        if (entry.m_IsLoaded && entry.m_Group == group) {
+            s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+            if (index != -1) {
+                return RefOf(entry.m_Archive->GetResTexture(index));
+            }
         }
     }
     for (const Entry& entry : m_DisposEntries) {
-        if (entry.m_IsLoaded && entry.m_Group == group && (texture = FindInEntry(entry, name)) != nullptr) {
-            goto found;
+        if (entry.m_IsLoaded && entry.m_Group == group) {
+            s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
+            if (index != -1) {
+                return RefOf(entry.m_Archive->GetResTexture(index));
+            }
         }
     }
-    texture = fallback;
-found:
-    ref.m_View = texture->GetTextureView();
-    ref.m_Slot = texture->GetUserDescriptorSlot();
-    return ref;
+    return RefOf(fallback);
 }
 
 // 0x710024ba40

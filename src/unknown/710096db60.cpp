@@ -141,11 +141,11 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
 }
 
 // 0x710096fb90
-s32 AddCore(bool first, s32* window, const void* reserved, const char* label) {
+s32 AddCore(bool first, s32* window, s32 reserved, const char* label) {
     if (first) {
         WindowParam param;
         param.label = label;
-        if (reserved == nullptr) {
+        if (reserved == 0) {
             if (label == nullptr) {
                 g_HelpText[0] = '\0';
             } else {
@@ -162,9 +162,9 @@ s32 AddCore(bool first, s32* window, const void* reserved, const char* label) {
 }
 
 // 0x71009700a0
-s32 AddInsertCore(bool first, s32* window, const void* reserved, const char* label, const WindowParam* param) {
+s32 AddInsertCore(bool first, s32* window, s32 reserved, const char* label, const WindowParam* param) {
     if (first) {
-        if (reserved == nullptr) {
+        if (reserved == 0) {
             if (label == nullptr) {
                 g_HelpText[0] = '\0';
             } else {

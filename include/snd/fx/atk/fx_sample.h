@@ -21,7 +21,7 @@ public:
 
         // (0x710086800c)
         BiQuad4();
-        virtual ~BiQuad4() {}
+        virtual ~BiQuad4() { m_Coef.reset(nullptr); }
 
         snd::coef::BiQuadHistory m_History[CHANNEL_COUNT];  // 0x08
         snd::fnd::UniquePtr<snd::coef::BiQuadCoef> m_Coef;  // 0x48

@@ -867,7 +867,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
         if (copy == nullptr) {
             m_Manager->setFrameBufferView(buffer);
-            depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
+            depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
         } else {
             const nn::gfx::ColorTargetView* color =
                 std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->m_Targets.get();
@@ -877,7 +877,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
     } else if (onFrameBuffer) {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
         m_Manager->setFrameBufferView(buffer);
-        depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
+        depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
     } else {
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
         if (pass != DRAW_PASS_SHADOW) {
@@ -889,7 +889,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
             buffer.current().SetRenderTargets(1, &color, depth);
         }
         m_Manager->setScreenViewport(buffer);
-        depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
+        depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
     }
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depthSlot, m_GBufferSampler.m_Slot);
     bindGBuffer(buffer);
@@ -1211,7 +1211,7 @@ DecalRendererOnOcclusion::DecalRendererOnOcclusion(Manager& manager, ::util::Ptr
     });
     m_Uniform.initialize(memory, sizeof(OcclusionBlock));
     m_Uniform.fill<OcclusionBlock>(MakeFunction<void(OcclusionBlock*)>([](OcclusionBlock* block) {
-        block->m_Color = {1.0f, 0.0f, 0.0f, 0.0f};
+        vst1q_f32(&block->m_Color.x, nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 0.0f));
     }));
 }
 
@@ -1288,13 +1288,15 @@ DecalRenderer::~DecalRenderer() {
     for (UniformBuffer& constants : m_DecalConstants) {
         constants.finalize();
     }
+    nn::gfx::Device* device = &g_Manager->m_Device;
     void* memory = m_BoxLayout.m_State.GetMemory();
-    m_BoxLayout.m_State.Finalize(&g_Manager->m_Device);
+    m_BoxLayout.m_State.Finalize(device);
     if (memory != nullptr) {
         mem::g_Manager->GetAllocator(Manager::HEAP)->Free(memory);
     }
-    m_BoxIndices.Finalize(&m_Manager->m_Device);
-    m_BoxVertices.Finalize(&m_Manager->m_Device);
+    device = &m_Manager->m_Device;
+    m_BoxIndices.Finalize(device);
+    m_BoxVertices.Finalize(device);
     m_Finalizer.finalize();
 }
 
@@ -1704,12 +1706,13 @@ void DecalRenderer::bindGBuffer(CommandBuffer& buffer) {
     // The deferred G-buffer's colour targets as textures of the pixel stage: 2 the normal and
     // emission target, 3 the albedo target, 4 the depth-and-material target. The decals read
     // them to place themselves on the surface and to blend with it.
-    nn::gfx::DescriptorSlot normals = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[1]->getSlot();
-    nn::gfx::DescriptorSlot albedo = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->getSlot();
-    nn::gfx::DescriptorSlot material = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
-    buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, normals, m_GBufferSampler.m_Slot);
-    buffer.current().SetTextureAndSampler(3, nn::gfx::ShaderStage_Pixel, albedo, m_GBufferSampler.m_Slot);
-    buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, material, m_GBufferSampler.m_Slot);
+    nn::gfx::DescriptorSlot normals = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
+    nn::gfx::DescriptorSlot albedo = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(0);
+    nn::gfx::DescriptorSlot material = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
+    const nn::gfx::DescriptorSlot& sampler = m_GBufferSampler.m_Slot;
+    buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, normals, sampler);
+    buffer.current().SetTextureAndSampler(3, nn::gfx::ShaderStage_Pixel, albedo, sampler);
+    buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, material, sampler);
 }
 
 // The decal texture as texture 0, the material's other textures (if any) as 4-6, the decal's

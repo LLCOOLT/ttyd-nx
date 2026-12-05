@@ -51,8 +51,7 @@ void Party::checkStep() {
         return;
     }
     m_LostTime = 0.0f;
-    player::GetMario();
-    f32 rate = player::IsMoonGravity() ? 0.3f : 1.0f;
+    f32 rate = player::GetMario()->isMoonGravity() ? 0.3f : 1.0f;
     const u64 mask = 0x0213b6e080318b0dULL;
     CollisionResult res;
     if (m_StepJump) {

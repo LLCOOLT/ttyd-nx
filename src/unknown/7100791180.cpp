@@ -129,7 +129,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
         drop = DROP_HELD_ITEM;
     }
 
-    set->m_SetItems[1] = "ITEM_NULL";
+    set->m_SetItem1 = "ITEM_NULL";
     if (drop == DROP_HELD_ITEM) {
         s32 unitCount = group->m_ExpRate;
         const BattleSetUnit* units = group->m_Units;
@@ -166,11 +166,11 @@ void DecideBattleRewards(FieldBattleInfo* info) {
                 }
                 pick -= entry->m_Weight;
                 if (pick < 0) {
-                    set->m_SetItems[1] = entry->m_Item;
+                    set->m_SetItem1 = entry->m_Item;
                     break;
                 }
             }
-            if (set->m_SetItems[1] != "ITEM_NULL") {
+            if (set->m_SetItem1 != "ITEM_NULL") {
                 break;
             }
         }
@@ -189,14 +189,14 @@ void DecideBattleRewards(FieldBattleInfo* info) {
             for (s32 i = 0; i < 8; i++) {
                 if (set->m_PossessionItem[i] != "ITEM_NULL" && set->m_PossessionItemSub[i] == "ITEM_NULL") {
                     if (--pick < 0) {
-                        set->m_SetItems[1] = set->m_PossessionItem[i];
+                        set->m_SetItem1 = set->m_PossessionItem[i];
                         break;
                     }
                 }
             }
         }
     }
-    if (set->m_SetItems[1] == "ITEM_NULL") {
+    if (set->m_SetItem1 == "ITEM_NULL") {
         s32 deruBadges = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
             if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_ITEM_DERU") {
@@ -224,7 +224,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
                 for (const BtlUnitItemEntry* entry = items;; entry++) {
                     pick -= entry->m_Weight;
                     if (pick < 0) {
-                        set->m_SetItems[1] = entry->m_Item;
+                        set->m_SetItem1 = entry->m_Item;
                         break;
                     }
                 }

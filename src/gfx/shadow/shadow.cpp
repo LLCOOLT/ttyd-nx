@@ -135,15 +135,6 @@ void Shadow::bindMap(CommandBuffer& buffer, bool second) {
     buffer.current().SetTextureAndSampler(slot, nn::gfx::ShaderStage_Compute, textureSlot, m_SamplerSlot);
 }
 
-// Makes the depth view of `frame` the only render target.
-static inline void SetDepthTarget(CommandBuffer& buffer, const FrameBuffer* frame) {
-    nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-    if (depth != nullptr) {
-        nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
-                                         depth->ToData()->pNvnTextureView);
-    }
-}
-
 void Shadow::setViewport(CommandBuffer& buffer, const FrameBuffer* target) {
     f32 width = target->m_Width;
     f32 height = target->m_Height;
@@ -162,10 +153,9 @@ void Shadow::setViewport(CommandBuffer& buffer, const FrameBuffer* target) {
     buffer.current().SetViewportScissorState(&state);
 }
 
-// Not matched (draft): main ends with a tail call of SetViewportScissorState, which an address
-// local passed to GetGpuAddress prevents; the binding now lives in UniformBuffer::bindVertexPixel
-// (another file, inlined only by LTO) to keep it. The clear colour's operands were also ordered
-// differently.
+// Not matched: in the colour clear, main sets up the command buffer's size (0xe0) after loading the
+// colour target, in another register; the rest is identical. The uniform binding lives in
+// UniformBuffer::bindVertexPixel (another file, inlined only by LTO) to keep the closing tail call.
 // 0x7100920de0
 void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) {
     m_IsDone = false;
@@ -186,24 +176,18 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
         m_IsCleared = true;
     }
     if (target != nullptr) {
-        SetDepthTarget(buffer, target);
+        target->setDepthTarget(buffer);
         setViewport(buffer, target);
     } else {
-        FrameBuffer* frame = m_FrameBuffer0.get();
         if (m_UsesAltFormat) {
-            nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-            const nn::gfx::ColorTargetView* const* targets = frame->m_ColorTargets;
-            s32 count = frame->m_ColorCount;
-            buffer.current().SetRenderTargets(count, targets, depth);
+            m_FrameBuffer0->setRenderTargets(buffer);
         } else {
-            SetDepthTarget(buffer, frame);
+            m_FrameBuffer0->setDepthTarget(buffer);
         }
     }
     buffer.current().SetViewportScissorState(&m_Viewport.Get());
 }
 
-// Not matched: main reads m_UsesColor before the frame buffer's depth pointers, and uses x9 for
-// the cleared depth buffer.
 // 0x71009210c4
 void Shadow::beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target) {
     if (!m_FrameBuffer1) {
@@ -214,22 +198,14 @@ void Shadow::beginSecondDraw(CommandBuffer& buffer, FrameBuffer* target) {
     nvnDepthStencilStateSetDepthWriteEnable(m_DepthStencilState.GetNvnDepthStencilState(), true);
     buffer.current().SetDepthStencilState(&m_DepthStencilState);
     if (target != nullptr) {
-        SetDepthTarget(buffer, target);
+        target->setDepthTarget(buffer);
         setViewport(buffer, target);
     } else {
         m_FrameBuffer1->clearDepthStencil(buffer);
-        FrameBuffer* frame = m_FrameBuffer1.get();
         if (m_UsesColor) {
-            nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-            const nn::gfx::ColorTargetView* const* targets = frame->m_ColorTargets;
-            s32 count = frame->m_ColorCount;
-            buffer.current().SetRenderTargets(count, targets, depth);
+            m_FrameBuffer1->setRenderTargets(buffer);
         } else {
-            nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-            if (depth != nullptr) {
-                nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
-                                                 depth->ToData()->pNvnTextureView);
-            }
+            m_FrameBuffer1->setDepthTarget(buffer);
         }
     }
     buffer.current().SetViewportScissorState(&m_Viewport.Get());

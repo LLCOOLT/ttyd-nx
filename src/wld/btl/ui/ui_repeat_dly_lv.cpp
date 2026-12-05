@@ -160,8 +160,11 @@ void UIRepeatDlyLv::draw() {
                     m_Key->show();
                 } else if (ac->m_Timer <= 1001) {
                     m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
-                    m_Key->changeAnime(m_KeyGlow > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 10, 0,
-                                       0.0f);
+                    if (m_KeyGlow > 0.0f) {
+                        m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    }
                     m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                     m_Mash->show();
                     if (m_PrevCount != ac->m_RepeatLvCount) {
@@ -173,8 +176,11 @@ void UIRepeatDlyLv::draw() {
             case 7:
                 if (ac->m_Timer <= 1001) {
                     m_Stick->changeAnime("AC_Parts_Stick_Left_Mash", 1, 0, 0.0f);
-                    m_Stick->changeAnime(m_KeyGlow > 0.0f ? "AC_Parts_Stick_Glow" : "AC_Parts_Stick_Glow_Off", 10, 0,
-                                         0.0f);
+                    if (m_KeyGlow > 0.0f) {
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
+                    }
                     m_Stick->show();
                     m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                     m_Mash->setAnimeFrame(3.0f, 0);
@@ -190,13 +196,19 @@ void UIRepeatDlyLv::draw() {
                 if (ac->m_Timer <= 1001) {
                     m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                     m_Key->setAnimeFrame(0.0f, 0);
-                    m_Key->changeAnime(m_KeyGlow > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 10, 0,
-                                       0.0f);
+                    if (m_KeyGlow > 0.0f) {
+                        m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    }
                     m_Key->show();
                     m_Key2->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                     m_Key2->setAnimeFrame(0.0f, 0);
-                    m_Key2->changeAnime(m_Key2Glow > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 10,
-                                        0, 0.0f);
+                    if (m_Key2Glow > 0.0f) {
+                        m_Key2->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Key2->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                    }
                     m_Key2->show();
                     m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                     m_Mash->setAnimeFrame(0.0f, 0);
@@ -209,8 +221,11 @@ void UIRepeatDlyLv::draw() {
             case 14:
                 if (ac->m_Timer <= 1001) {
                     m_Stick->changeAnime("AC_Parts_Stick_LR_Mash", 1, 0, 0.0f);
-                    m_Stick->changeAnime(m_KeyGlow > 0.0f ? "AC_Parts_Stick_Glow" : "AC_Parts_Stick_Glow_Off", 10, 0,
-                                         0.0f);
+                    if (m_KeyGlow > 0.0f) {
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow", 10, 0, 0.0f);
+                    } else {
+                        m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 10, 0, 0.0f);
+                    }
                     m_Stick->show();
                     m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                     m_Mash->setAnimeFrame(3.0f, 0);
@@ -227,7 +242,11 @@ void UIRepeatDlyLv::draw() {
                 break;
             default:
                 m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
-                m_Key->changeAnime(m_KeyGlow > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                if (m_KeyGlow > 0.0f) {
+                    m_Key->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                } else {
+                    m_Key->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                }
                 m_Key->show();
                 m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                 m_Mash->show();
@@ -508,26 +527,29 @@ void UIRepeatDlyLv::start() {
         if (m_Gauge->m_ModelCreated) {
             m_Gauge->m_Model->getObj()->m_VisibilityAnimToScale = true;
         }
-        const char* meter;
+        // The meter for the kind of input.
         switch (ac->m_Params[0]) {
         case 1:
-            meter = (ac->m_Flag & 0x20) ? "AC_Gauge_Meter_TYUR3" : "AC_Gauge_Meter_Key";
+            if (ac->m_Flag & 0x20) {
+                m_Gauge->changeAnime("AC_Gauge_Meter_TYUR3", 1, 0, 0.0f);
+            } else {
+                m_Gauge->changeAnime("AC_Gauge_Meter_Key", 1, 0, 0.0f);
+            }
             break;
         case 7:
         case 14:
-            meter = "AC_Gauge_Meter_Stick";
+            m_Gauge->changeAnime("AC_Gauge_Meter_Stick", 1, 0, 0.0f);
             break;
         case 11:
-            meter = "AC_Gauge_Meter_Key_AB";
+            m_Gauge->changeAnime("AC_Gauge_Meter_Key_AB", 1, 0, 0.0f);
             break;
         case 15:
-            meter = "AC_Gauge_Meter_Key_LR";
+            m_Gauge->changeAnime("AC_Gauge_Meter_Key_LR", 1, 0, 0.0f);
             break;
         default:
-            meter = "AC_Gauge_Meter_Key2";
+            m_Gauge->changeAnime("AC_Gauge_Meter_Key2", 1, 0, 0.0f);
             break;
         }
-        m_Gauge->changeAnime(meter, 1, 0, 0.0f);
         m_Gauge->changeAnime("AC_Gauge_Meter_Point1", 2, 0, 0.0f);
         m_Gauge->setAnimeFrame(0.0f, 2);
         m_Gauge->setAnimeSpeed(0.0f, 2);

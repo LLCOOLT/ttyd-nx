@@ -30,6 +30,7 @@
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "save/data/config.h"
+#include "wld/fld/data/item_data.h"
 #include "save/manager.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
@@ -884,7 +885,7 @@ s32 winSettingTitleBackMain(WinWork* wp) {
                 s4->m_Decided = true;
                 s4->pad_6f4 = false;
                 *reinterpret_cast<s64*>(reinterpret_cast<u8*>(s4) + 0x72c) = 2;
-                s4->pad_703 = 0;
+                s4->m_SkipOpenAnim = false;
             }
             break;
         }
@@ -1273,7 +1274,7 @@ void winLogStarStoneMake(WinWork* wp) {
 inline void SetStoneExplain(WinWork* wp) {
     s32 stone = wp->stoneCursor;
     if (stone < wp->stoneCount) {
-        const wld::fld::item::ItemData* item = wld::fld::item::GetData(g_WinStoneItems[stone]);
+        const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(g_WinStoneItems[stone]);
         if (item == nullptr) {
             return;
         }
@@ -1288,15 +1289,9 @@ void winLogStarStoneStart(WinWork* wp) {
     wp->logState = 3;
     wp->stoneAngle = static_cast<f32>(wp->stoneCursor) * 51.42857f;
     winLogStarStoneOpen();
-    winLogStarStonePlace(wp->stoneAngle);
+    winLogStarStonePlace(wp, wp->stoneAngle);
     wp->logWindowOffset = 360.0f;
-    if (wp->stoneCursor < wp->stoneCount) {
-        if (wld::fld::item::GetData(g_WinStoneItems[wp->stoneCursor]) != nullptr) {
-            SetStoneExplain(wp);
-        }
-    } else {
-        SetStoneExplain(wp);
-    }
+    SetStoneExplain(wp);
     s32 stone = wp->stoneCursor;
     winLogStarStoneNameSet(wp, stone, pouch::g_PouchData->checkItem(g_WinStoneItems[stone]) != 0);
 }
@@ -1706,7 +1701,7 @@ s32 winLogMapMain(WinWork* wp) {
         math::Vec3 from = wp->logMapZoomFrom;
         gfx::lct::Locator* mapLct = g_WinModel.m_LogMap.findLocator("Lct_Map");
         math::Vec3 mapPos = mapLct != nullptr
-                                ? *reinterpret_cast<const math::Vec3*>(&mapLct->m_WorldPos)
+                                ? mapLct->m_WorldPos
                                 : math::Vec3::Zero();
         math::Vec3 target;
         if (!wp->logMapZoomed) {
@@ -1746,7 +1741,7 @@ s32 winLogMapMain(WinWork* wp) {
                 const wld::fld::data::UIMapData* bestEntry = nullptr;
                 for (const wld::fld::data::UIMapData& entry : wp->logEntries) {
                     gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(entry.locator);
-                    math::Vec3 pos = lct != nullptr ? *reinterpret_cast<const math::Vec3*>(&lct->m_WorldPos)
+                    math::Vec3 pos = lct != nullptr ? lct->m_WorldPos
                                                     : math::Vec3::Zero();
                     f32 dx = pos.get_x() - from.get_x();
                     f32 dy = pos.get_y() - from.get_y();
@@ -1761,7 +1756,7 @@ s32 winLogMapMain(WinWork* wp) {
                 }
                 if (bestEntry != nullptr) {
                     gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(bestEntry->locator);
-                    math::Vec3 pos = lct != nullptr ? *reinterpret_cast<const math::Vec3*>(&lct->m_WorldPos)
+                    math::Vec3 pos = lct != nullptr ? lct->m_WorldPos
                                                     : math::Vec3::Zero();
                     f32 stepX = std::fmin(std::fmax(pos.get_x() - from.get_x(), -20.0f), 20.0f);
                     f32 stepY = std::fmin(std::fmax(pos.get_y() - from.get_y(), -20.0f), 20.0f);
@@ -1791,11 +1786,11 @@ s32 winLogMapMain(WinWork* wp) {
             if (mapData != nullptr) {
                 s32 idx = (area == 26) ? 0 : area;
                 gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(mapData[idx].locator);
-                math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.x, lct->m_WorldPos.y, lct->m_WorldPos.z)
+                math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.get_x(), lct->m_WorldPos.get_y(), lct->m_WorldPos.get_z())
                                                 : math::Vec3::Zero();
                 gfx::lct::Locator* expLct = g_WinModel.m_LogMapWorld.findLocator("Export");
                 math::Vec3 expPos =
-                    expLct != nullptr ? math::Vec3(expLct->m_WorldPos.x, expLct->m_WorldPos.y, expLct->m_WorldPos.z)
+                    expLct != nullptr ? math::Vec3(expLct->m_WorldPos.get_x(), expLct->m_WorldPos.get_y(), expLct->m_WorldPos.get_z())
                                       : math::Vec3::Zero();
                 math::Vec3 diff = pos - expPos;
                 f32 clampX = diff.get_x() > 420.0f ? diff.get_x() - 420.0f
@@ -1815,7 +1810,7 @@ s32 winLogMapMain(WinWork* wp) {
         for (size_t i = 0; i < wp->logEntries.size(); i++) {
             const wld::fld::data::UIMapData& entry = wp->logEntries[i];
             gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(entry.locator);
-            math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.x, lct->m_WorldPos.y, lct->m_WorldPos.z)
+            math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.get_x(), lct->m_WorldPos.get_y(), lct->m_WorldPos.get_z())
                                             : math::Vec3::Zero();
             f32 dx = pos.get_x() - from.get_x();
             f32 dy = pos.get_y() - from.get_y();
@@ -2700,7 +2695,9 @@ void SetPuniText(Layer* layer, const std::string& node, const std::string& msgLa
         ui = layer->findUI(node.c_str());
     } else {
         size_t slash = node.find("/");
-        ui = layer->findUI(node.substr(0, slash).c_str(), node.substr(slash + 1).c_str());
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
+        ui = layer->findUI(part.c_str(), name.c_str());
     }
     if (ui == nullptr) {
         return;

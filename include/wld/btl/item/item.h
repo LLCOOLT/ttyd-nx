@@ -7,6 +7,7 @@
 #include "wld/base/state.h"
 #include "wld/btl/handle.h"
 #include "wld/chr/chr.h"
+#include "wld/item/item_base.h"
 
 namespace wld {
 namespace btl {
@@ -37,13 +38,18 @@ public:
 // 0x1060 bytes (the manager's pool slots, 0x710079c440).
 class Manager;
 
+// The node of wld::item::ItemBase, between Chr's and the item's.
+struct ItemBaseNode {
+    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<wld::item::ItemBase, chr::Chr>(); }
+};
+
 class Item : public chr::Chr {
 public:
     // Made in a slot of the manager's pool (inlined into the Manager::entry functions).
     explicit Item(Manager* manager);
 
     // The type node (slot 7).
-    static const chr::ChrType* GetStaticType();
+    static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Item, ItemBaseNode>(); }
 
     // Names the item `name`, gives it the data of item `id` and loads its model; `time` (in
     // milliseconds), `speed` and `height` drive its entry jump (0x710079b1b4; the meaning of the
@@ -54,7 +60,7 @@ public:
     // the model is loaded).
     void setupModel();
 
-    ~Item() override;                  // 0x710079ad04 (deleting 0x710079af14)
+    ~Item() override = default;        // 0x710079ad04 (deleting 0x710079af14)
     void updateVisibility() override;  // 0x710079b040: and the state's postCollision
     void updateBefore() override;      // 0x710079b090: and the model's reflection off
     void* getDefaultParam() override;  // 0x710079bd38: the type node
@@ -113,3 +119,21 @@ void SetOriginalOpacityFade(chr::Chr* chr);
 // Instantiated in src/wld/btl/item/item.cpp (the manager's destructor reaches the base's vtable
 // through the GOT).
 extern template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
+
+namespace wld {
+namespace chr {
+// Out of line (0x710079bf30; the callers in the script unit, the manager and the disp natives
+// call it): defined in src/wld/btl/item/manager.cpp.
+template <>
+btl::item::Item* DynamicCast<btl::item::Item>(Chr* chr);
+}  // namespace chr
+}  // namespace wld
+
+namespace wld {
+namespace chr {
+// Out of line (0x710079bf30; called from the script natives and the manager): defined in
+// src/wld/btl/item/item.cpp.
+template <>
+btl::item::Item* DynamicCast<btl::item::Item>(Chr* chr);
+}  // namespace chr
+}  // namespace wld

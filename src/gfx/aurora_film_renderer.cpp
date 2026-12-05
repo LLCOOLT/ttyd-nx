@@ -18,40 +18,6 @@ namespace gfx {
 
 // 0x71009d544c
 AuroraFilmRenderer::AuroraFilmRenderer(Manager& manager) : RenderObj(manager) {
-    // The parameters' defaults; the constructor's stores interleave them with the members'.
-    m_Params.m_DiffuseColor = {{0.0f, 0.0f, 0.0f, 0.0f}};
-    m_Params.m_DirLightColor = {{1.0f, 1.0f, 1.0f, 0.0f}};
-    m_Params.m_Altitude = 0.0f;
-    m_Params.m_Azimuth = 45.0f;
-    m_Params.m_SpecularIblIntensity = 1.0f;
-    m_Params.m_Time = 0.0f;
-    m_Params.m_WaterFallDetailParams[0] = 1.0f;
-    m_Params.m_WaterFallDetailParams[1] = 1.0f;
-    m_Params.m_BubbleBlowerWaterFallAnmScale = 1.0f;
-    m_Params.m_BubbleBlowerEnablesShaderScroll = false;
-    m_Params.m_PondDetailParams[0] = 1.0f;
-    m_Params.m_PondDetailParams[1] = 1.0f;
-    m_Params.m_PondAnmScale = 1.0f;
-    m_Params.m_AuroraRepeat = 1.0f;
-    m_Params.m_BubbleBlowerPondStartScrollOffset = 0.0f;
-    m_Params.m_BubbleBlowerColorNoise[0] = 1.0f;
-    m_Params.m_BubbleBlowerColorNoise[1] = 1.0f;
-    m_Params.m_BubbleBlowerShapeNoise[0] = 0.0f;
-    m_Params.m_BubbleBlowerShapeNoise[1] = 0.0f;
-    m_Params.m_BubbleBlowerShapeNoise[2] = 1.0f;
-    m_Params.m_ExtraParam = 0.0f;
-    m_Params.m_BubbleBlowerAnmScale = 1.0f;
-    m_Params.m_BubbleBlowerRepeat = 1.0f;
-    m_Params.m_ExtraFlag = false;
-    m_Params.m_ExtraFlag2 = false;
-    m_Params.m_ExtraValues[0] = 1.0f;
-    m_Params.m_ExtraValues[1] = 0.5f;
-    m_Params.m_ExtraValues[2] = 0.04f;
-    m_Params.m_DirLightDirection = {{0.0f, 0.0f, 0.0f, 0.0f}};
-    m_Params.m_WaterFallUsesUniqueDirLight = false;
-    m_Params.m_PondUsesUniqueDirLight = false;
-    m_Params.m_BubbleBlowerUsesUniqueDirLight = false;
-
     element::Manager::InitArg arg;
     arg.m_Flag = false;
     arg.m_FrontFace = 0;
@@ -77,61 +43,36 @@ AuroraFilmRenderer::~AuroraFilmRenderer() {
 
 // 0x71009d5a00
 void AuroraFilmRenderer::calc() {
-    m_Models.clear();
+    m_Models.erase(m_Models.begin(), m_Models.end());
     if (!m_IsPaused) {
         // FIXME: main reads the rate at 0xa0 of the object the GOT slot 0x7100f0bea0 points to;
         // which timer that is has not been checked.
         m_Params.m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 0.0167f;
     }
-    m_Constants.m_Current ^= 1;
-    Constants* constants = static_cast<Constants*>(m_Constants.m_Buffers[m_Constants.m_Current].Map());
+    Constants* constants = m_Constants.map<Constants>();
     const Params& params = m_Params;
-    constants->m_DiffuseColor[0] = params.m_DiffuseColor._v[0];
-    constants->m_DiffuseColor[1] = params.m_DiffuseColor._v[1];
-    constants->m_DiffuseColor[2] = params.m_DiffuseColor._v[2];
-    constants->m_SpecularIblIntensity = params.m_SpecularIblIntensity;
-    constants->m_DirLightDirection[0] = params.m_DirLightDirection._v[0];
-    constants->m_DirLightDirection[1] = params.m_DirLightDirection._v[1];
-    constants->m_DirLightDirection[2] = params.m_DirLightDirection._v[2];
-    constants->m_DirLightDirection[3] = 0.0f;
-    constants->m_DirLightColor[0] = params.m_DirLightColor._v[0];
-    constants->m_DirLightColor[1] = params.m_DirLightColor._v[1];
-    constants->m_DirLightColor[2] = params.m_DirLightColor._v[2];
-    constants->m_DirLightColor[3] = 0.0f;
-    constants->m_UsesUniqueDirLight[0] = params.m_WaterFallUsesUniqueDirLight ? 1.0f : 0.0f;
-    constants->m_UsesUniqueDirLight[1] = params.m_PondUsesUniqueDirLight ? 1.0f : 0.0f;
-    constants->m_UsesUniqueDirLight[2] = params.m_BubbleBlowerUsesUniqueDirLight ? 1.0f : 0.0f;
-    constants->m_UsesUniqueDirLight[3] = 0.0f;
-    constants->m_Time = params.m_Time;
-    constants->m_ExtraFlag = params.m_ExtraFlag ? 1.0f : 0.0f;
-    constants->pad_48[0] = 0.0f;
-    constants->pad_48[1] = 0.0f;
-    constants->m_WaterFallDetailParams[0] = params.m_WaterFallDetailParams[0];
-    constants->m_WaterFallDetailParams[1] = params.m_WaterFallDetailParams[1];
-    constants->m_EnablesShaderScroll = params.m_BubbleBlowerEnablesShaderScroll ? 1.0f : 0.0f;
-    constants->m_WaterFallAnmScale = params.m_BubbleBlowerWaterFallAnmScale;
-    constants->m_PondAnmScale = params.m_PondAnmScale;
-    constants->m_AuroraRepeat = params.m_AuroraRepeat;
-    constants->m_PondDetailParams[0] = params.m_PondDetailParams[0];
-    constants->m_PondDetailParams[1] = params.m_PondDetailParams[1];
-    constants->m_PondStartScrollOffset = params.m_BubbleBlowerPondStartScrollOffset;
-    constants->pad_74[0] = 0.0f;
-    constants->pad_74[1] = 0.0f;
-    constants->pad_74[2] = 0.0f;
-    constants->m_ColorNoise[0] = params.m_BubbleBlowerColorNoise[0];
-    constants->m_ColorNoise[1] = params.m_BubbleBlowerColorNoise[1];
-    constants->m_BubbleBlowerRepeat = params.m_BubbleBlowerRepeat;
-    constants->m_BubbleBlowerAnmScale = params.m_BubbleBlowerAnmScale;
-    constants->m_ShapeNoise[0] = params.m_BubbleBlowerShapeNoise[0];
-    constants->m_ShapeNoise[1] = params.m_BubbleBlowerShapeNoise[1];
-    constants->m_ShapeNoise[2] = params.m_BubbleBlowerShapeNoise[2];
-    constants->m_ExtraParam = params.m_ExtraParam;
-    constants->m_ExtraFlag2 = params.m_ExtraFlag2 ? 1.0f : 0.0f;
-    constants->m_ExtraValues[0] = params.m_ExtraValues[0];
-    constants->m_ExtraValues[1] = params.m_ExtraValues[2];
-    constants->m_ExtraValues[2] = params.m_ExtraValues[1];
-    m_Constants.m_Buffers[m_Constants.m_Current].FlushMappedRange(0, m_Constants.m_Size);
-    m_Constants.m_Buffers[m_Constants.m_Current].Unmap();
+    constants->m_DiffuseColor = {params.m_DiffuseColor._v[0], params.m_DiffuseColor._v[1],
+                                 params.m_DiffuseColor._v[2], params.m_SpecularIblIntensity};
+    constants->m_DirLightDirection = {params.m_DirLightDirection._v[0], params.m_DirLightDirection._v[1],
+                                      params.m_DirLightDirection._v[2], 0.0f};
+    constants->m_DirLightColor = {params.m_DirLightColor._v[0], params.m_DirLightColor._v[1],
+                                  params.m_DirLightColor._v[2], 0.0f};
+    constants->m_UsesUniqueDirLight = {m_WaterFallUsesUniqueDirLight ? 1.0f : 0.0f, m_PondUsesUniqueDirLight ? 1.0f : 0.0f,
+                                       m_BubbleBlowerUsesUniqueDirLight ? 1.0f : 0.0f, 0.0f};
+    constants->m_Time = {params.m_Time, params.m_ExtraFlag ? 1.0f : 0.0f, 0.0f, 0.0f};
+    constants->m_WaterFall = {params.m_WaterFallDetailParams[0], params.m_WaterFallDetailParams[1],
+                              params.m_BubbleBlowerEnablesShaderScroll ? 1.0f : 0.0f,
+                              params.m_BubbleBlowerWaterFallAnmScale};
+    constants->m_Pond = {params.m_PondAnmScale, params.m_AuroraRepeat, params.m_PondDetailParams[0],
+                         params.m_PondDetailParams[1]};
+    constants->m_PondScroll = {params.m_BubbleBlowerPondStartScrollOffset, 0.0f, 0.0f, 0.0f};
+    constants->m_BubbleBlower = {params.m_BubbleBlowerColorNoise[0], params.m_BubbleBlowerColorNoise[1],
+                                 params.m_BubbleBlowerRepeat, params.m_BubbleBlowerAnmScale};
+    constants->m_ShapeNoise = {params.m_BubbleBlowerShapeNoise[0], params.m_BubbleBlowerShapeNoise[1],
+                               params.m_BubbleBlowerShapeNoise[2], params.m_ExtraParam};
+    constants->m_Extra = {params.m_ExtraFlag2 ? 1.0f : 0.0f, params.m_ExtraValues[0], params.m_ExtraValues[2],
+                          params.m_ExtraValues[1]};
+    m_Constants.unmap();
 
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
@@ -146,11 +87,13 @@ void AuroraFilmRenderer::calc() {
         }
     }
 
-    m_ElementManager->m_ViewMode = 0;
-    if (m_Camera != nullptr) {
+    element::Manager* elements = m_ElementManager.get();
+    Camera* camera = m_Camera;
+    elements->m_ViewMode = 0;
+    if (camera != nullptr) {
         nn::util::MatrixRowMajor4x4fType viewProj;
-        viewProj._m = nn::util::neon::MatrixMultiply4x3(m_Camera->m_ViewMtx._m, m_Camera->m_ProjMtx._m);
-        nn::util::MatrixStore(&m_ElementManager->m_ViewProjMtx, viewProj);
+        viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
+        nn::util::MatrixStore(&elements->m_ViewProjMtx, viewProj);
     }
     m_ElementManager->m_ViewMode = 2;
 }
@@ -168,15 +111,8 @@ void AuroraFilmRenderer::draw(CommandBuffer& buffer) {
         return;
     }
     buffer.current().SetBlendState(&m_Blend);
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        const nn::gfx::ColorTargetView* target = frame->m_ColorTargets[0];
-        buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
-    }
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        frame->setViewport(buffer);
-    }
+    std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setRenderTarget(buffer, 0);
+    std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
     m_ElementManager->drawPicked(buffer, 1, 0x25);
 }
@@ -202,19 +138,19 @@ void AuroraFilmRenderer::exchangeParams(ParamArchive& archive) {
             params.m_DirLightDirection = CalcLightDirection(params.m_Azimuth, params.m_Altitude);
         }
         archive.exchange("dirLightColor", &params.m_DirLightColor, params.m_DirLightColor);
-        archive.exchange("waterFall_UseUniqueDirLight", &params.m_WaterFallUsesUniqueDirLight,
-                         params.m_WaterFallUsesUniqueDirLight);
+        archive.exchange("waterFall_UseUniqueDirLight", &m_WaterFallUsesUniqueDirLight,
+                         m_WaterFallUsesUniqueDirLight);
         archive.exchange("waterFallDetailParamsX", &params.m_WaterFallDetailParams[0],
                          params.m_WaterFallDetailParams[0]);
         archive.exchange("waterFallDetailParamsY", &params.m_WaterFallDetailParams[1],
                          params.m_WaterFallDetailParams[1]);
-        archive.exchange("pond_UseUniqueDirLight", &params.m_PondUsesUniqueDirLight, params.m_PondUsesUniqueDirLight);
+        archive.exchange("pond_UseUniqueDirLight", &m_PondUsesUniqueDirLight, m_PondUsesUniqueDirLight);
         archive.exchange("pondAnmScale", &params.m_PondAnmScale, params.m_PondAnmScale);
         archive.exchange("auroraRepeat", &params.m_AuroraRepeat, params.m_AuroraRepeat);
         archive.exchange("pondDetailParamsX", &params.m_PondDetailParams[0], params.m_PondDetailParams[0]);
         archive.exchange("pondDetailParamsY", &params.m_PondDetailParams[1], params.m_PondDetailParams[1]);
-        archive.exchange("bubbleBlower_UseUniqueDirLight", &params.m_BubbleBlowerUsesUniqueDirLight,
-                         params.m_BubbleBlowerUsesUniqueDirLight);
+        archive.exchange("bubbleBlower_UseUniqueDirLight", &m_BubbleBlowerUsesUniqueDirLight,
+                         m_BubbleBlowerUsesUniqueDirLight);
         archive.exchange("bubbleBlowerAnmScale", &params.m_BubbleBlowerAnmScale, params.m_BubbleBlowerAnmScale);
         archive.exchange("bubbleBlowerRepeat", &params.m_BubbleBlowerRepeat, params.m_BubbleBlowerRepeat);
         archive.exchange("bubbleBlowerColorNoiseX", &params.m_BubbleBlowerColorNoise[0],
@@ -236,5 +172,7 @@ void AuroraFilmRenderer::exchangeParams(ParamArchive& archive) {
     }
     archive.popPrefix();
 }
+
+static_assert(sizeof(AuroraFilmRenderer) == 0x760, "");
 
 }  // namespace gfx

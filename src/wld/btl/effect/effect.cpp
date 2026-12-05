@@ -19,6 +19,7 @@
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "pouch/pouch.h"
+#include "sys/time/manager.h"
 #include "wld/base/model.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
@@ -40,11 +41,16 @@ namespace wld {
 namespace btl {
 namespace effect {
 
+static eft::ModelEmitter* FindModelEmitter(eft::Effect* effect);
+
 namespace {
 
 // The animation on channel `ch` of the model the effect shows, or null.
 gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
-    eft::ModelEmitter* emitter = effect->getModelEmitter();
+    if (!effect->m_Handle.isValid()) {
+        return nullptr;
+    }
+    eft::ModelEmitter* emitter = FindModelEmitter(effect->m_Handle.m_Effect);
     if (emitter == nullptr) {
         return nullptr;
     }
@@ -145,7 +151,7 @@ void Effect::checkEnd() {
     }
     // Its time runs out at the field's pace, then the eft effect fades.
     if (m_LifeTime > 0.0f) {
-        m_LifeTime -= pouch::g_PouchData->fieldTimeStep;
+        m_LifeTime -= sys::time::g_TimeManager->m_Timers[3].m_Rate;
         if (m_LifeTime <= 0.0f && m_Handle.isValid()) {
             eft::g_Manager->fadeEffect(m_Handle.m_Effect);
             m_Handle.m_Effect = nullptr;
@@ -654,7 +660,8 @@ bool Effect::isReady() {
 
 // Returns the first ModelEmitter in `effect`, or null when none exists.
 static eft::ModelEmitter* FindModelEmitter(eft::Effect* effect) {
-    for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+    s32 count = effect->m_EmitterCount;
+    for (s32 i = 0; i < count; i++) {
         eft::Emitter* emitter = effect->getEmitter(i);
         if (emitter == nullptr) {
             continue;

@@ -131,13 +131,6 @@ void OmniShadowRendererBase::deactivate() { m_IsActive = false; }
 
 // 0x710038e350
 PointLightShadowRenderer::PointLightShadowRenderer(Manager& manager) {
-    m_IsActive = false;
-    m_Type = 0;
-    m_Near = 0.0f;
-    m_Layer = -1;
-    m_FaceLayers[0] = -1;
-    m_FaceLayers[1] = -1;
-    m_ClipDistance = 0.0f;
     element::Manager::InitArg arg;
     arg.m_Flag = false;
     arg.m_FrontFace = 0;
@@ -159,6 +152,15 @@ PointLightShadowRenderer::PointLightShadowRenderer(Manager& manager) {
         blur.initialize(memory, sizeof(BlurBlock));
         blur.clear<BlurBlock>();
     }
+    // No light yet: the origin, no layers, a range of 1 and both faces looking down the axes.
+    m_Position = nn::util::Vector4fType{};
+    m_Type = 0;
+    m_Near = NearOfRange(1.0f);
+    m_Far = 1.0f;
+    m_FaceLayers[0] = -1;
+    m_FaceLayers[1] = -1;
+    m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    m_BackViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
 }
 
 // 0x710038eb88
@@ -176,8 +178,11 @@ PointLightShadowRenderer::~PointLightShadowRenderer() {
 
 // 0x710038edd8
 void PointLightShadowRenderer::calc(s32 width, s32 height) {
-    m_Elements->m_ViewMode = 1;
-    m_Elements->m_Eye._v = m_Position._v;
+    element::Manager* elements = m_Elements.get();
+    elements->m_ViewMode = 1;
+    // FAKE: the eye is assigned as a Vector3f (a plain 16-byte copy, high half first) rather than
+    // through its float32x4_t.
+    static_cast<nn::util::Vector3f&>(elements->m_Eye) = reinterpret_cast<const nn::util::Vector3f&>(m_Position);
     WriteShadowBlock(m_Shadows[0], m_ViewMatrix, m_Near, m_Far, m_FaceLayers[0]);
     WriteShadowBlock(m_Shadows[1], m_BackViewMatrix, m_Near, m_Far, m_FaceLayers[1]);
     WriteBlurBlock<false>(m_FrontBlurs[0], width, m_FaceLayers[0]);
@@ -241,12 +246,6 @@ void PointLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, 
 
 // 0x710038f900
 SpotLightShadowRenderer::SpotLightShadowRenderer(Manager& manager) {
-    m_IsActive = false;
-    m_Type = 0;
-    m_Near = 0.0f;
-    m_Layer = -1;
-    m_Cones[0] = 90.0f;
-    m_Cones[1] = 90.0f;
     element::Manager::InitArg arg;
     arg.m_Flag = false;
     arg.m_FrontFace = 0;
@@ -262,6 +261,16 @@ SpotLightShadowRenderer::SpotLightShadowRenderer(Manager& manager) {
         blur.initialize(memory, sizeof(PointLightShadowRenderer::BlurBlock));
         blur.clear<PointLightShadowRenderer::BlurBlock>();
     }
+    // No light yet: a range of 1 at the origin, looking down the axes with 45-degree cones.
+    m_Type = 0;
+    m_Near = NearOfRange(1.0f);
+    m_Far = 1.0f;
+    m_Position = nn::util::Vector4fType{};
+    m_Angles[0] = 0.0f;
+    m_Angles[1] = 0.0f;
+    m_Cones[0] = 45.0f;
+    m_Cones[1] = 45.0f;
+    m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
 }
 
 // 0x710038fdc8
@@ -407,8 +416,7 @@ OmniShadow::OmniShadow(Manager& manager) : RenderObj(manager) {
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_BlendState, 0, 1, nn::gfx::ChannelMask_All, false);
-    m_Finalizer += &m_BlendState;
+    util::InitializeBlendState(&m_BlendState, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     util::InitializeDepthStencilState(&m_DepthWriteState, nullptr, &m_Finalizer);
 
     // The shadow map and the blur map.

@@ -30,7 +30,10 @@ public:
 // A texture archive (.bntx).
 class BntxFile : public GfxFile {
 public:
-    BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory) : GfxFile(manager, name, memory) {}
+    // Out of line (bntx_file.cpp): an inline constructor gives every constructing unit an
+    // available_externally copy of the vtable, and the destructor then reaches its own vtable
+    // through the GOT. Link-time inlining still puts it in fs::Manager::open.
+    BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory);
     ~BntxFile() override;  // 0x7100233e94
     // Registers the textures with the graphics code (0x7100233fc0).
     void _setupTask() override;
@@ -40,8 +43,8 @@ public:
 // archive's external files. The members are not mapped yet; only the constructor is seen here.
 class ResFile : public GfxFile {
 public:
-    ResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
-        : GfxFile(manager, name, memory), m_Blocks(nullptr), m_Bindings(nullptr) {}
+    // Out of line for the vtable (see BntxFile).
+    ResFile(Manager* manager, const char* name, nn::MemoryResource* memory);
     ~ResFile() override;  // 0x710023779c
     void _setupTask() override;  // 0x7100237a34
 
@@ -75,8 +78,8 @@ public:
         gfx::LightInfo m_Info;  // 0x10
     };
 
-    LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
-        : GfxFile(manager, name, memory), m_ExternalFile(nullptr), m_ExternalData(nullptr) {}
+    // Out of line for the vtable (see BntxFile).
+    LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory);
     ~LightResFile() override;  // 0x71003947b8
     // Registers the archive, then builds the lights and the tables (0x7100394aa4).
     void _setupTask() override;

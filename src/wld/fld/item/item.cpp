@@ -26,6 +26,7 @@
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/item/state.h"
+#include "wld/fld/item/state_inline.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/chr/style_mode.h"
@@ -408,7 +409,11 @@ void Item::setup(const SetupParam* param) {
     m_VanishState =
         (kindIndex < 18 && ((0x3f00fU >> (kindIndex & 0x1f)) & 1) != 0) ? 0 : param->vanishState;
     m_GetItem = false;
-    m_GetEventName.assign(m_Data->getEvent != nullptr ? m_Data->getEvent : "");
+    if (m_Data->getEvent != nullptr) {
+        m_GetEventName.assign(m_Data->getEvent);
+    } else {
+        m_GetEventName.assign("");
+    }
     if (m_Data->getEvent != nullptr) {
         m_GetEventType = 1;
     }
@@ -837,6 +842,12 @@ void Item::Vanish::update(Item* item) {
 // 0x710045a770
 void* Item::getDefaultParam() {
     return const_cast<chr::ChrType*>(GetStaticType());
+}
+
+void PlayBoundSE(Item* item) {
+    if (!item->m_BoundSE.empty()) {
+        item->playMaterialSE(item->m_BoundSE.c_str(), nullptr, 0, false, 1.0f, 0.0f);
+    }
 }
 
 }  // namespace item

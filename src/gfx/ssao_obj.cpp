@@ -15,9 +15,10 @@ namespace {
 
 // No depth test; the stencil test passes where the masked stencil equals `ref` (both faces).
 void SetStencilEqual(nn::gfx::DepthStencilStateInfo& info, u8 readMask, u8 writeMask, u8 ref) {
-    info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
     info.SetDepthTestEnabled(false);
+    info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
     info.SetDepthWriteEnabled(false);
+    info.SetStencilTestEnabled(true);
     info.SetStencilReadMask(readMask);
     info.SetStencilWriteMask(writeMask);
     nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
@@ -30,7 +31,6 @@ void SetStencilEqual(nn::gfx::DepthStencilStateInfo& info, u8 readMask, u8 write
     back.SetDepthFailOperation(nn::gfx::StencilOperation_Keep);
     back.SetDepthPassOperation(nn::gfx::StencilOperation_Keep);
     back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-    info.SetStencilTestEnabled(true);
     front.SetStencilRef(ref);
     back.SetStencilRef(ref);
 }
@@ -118,10 +118,10 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
         m_IsOcclusionCleared = false;
     }
     if (!((m_AppliesOnlyToAR && !afterReflection) || m_IsHidden || m_Intensity <= 0.001f)) {
-        nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[1]->getSlot();
+        nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
         nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
-        nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->getSlot();
-        nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
+        nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(0);
+        nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
 
         // With the stencil the pass draws into the occlusion over the scene's depth.
         bool usesStencil;

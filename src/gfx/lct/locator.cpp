@@ -56,7 +56,7 @@ Locator::Locator(Manager* manager, s32 boneIndex)
     m_SetsWorldMatrix = false;
     m_SetsTranslation = false;
     m_AddsTranslation = false;
-    m_WorldPos = {};
+    m_WorldPos = math::Vec3();
     m_LocalPos = {};
     m_SavedLocal = {};
     m_BoundsMin = {};
@@ -123,7 +123,7 @@ void Locator::updateFromBone() {
         worldPos = world._m.val[3];
         m_LocalPos._v = local.mtx._m.val[3];
     }
-    vst1q_f32(&m_WorldPos.x, worldPos);
+    m_WorldPos._v = worldPos;
     if (m_IsApplied) {
         local = m_SavedLocal;
         m_IsApplied = false;

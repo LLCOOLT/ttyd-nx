@@ -11,12 +11,12 @@
 namespace gfx {
 
 VirtualRenderComponent::VirtualRenderComponent() {
-    m_PeraShader = std::make_shared<Shader>("virtual", "pera");
-    m_PeraShader->addOption("thickness", 0);
-    m_PeraShader->selectProgram();
-    m_ThickPeraShader = std::make_shared<Shader>("virtual", "pera");
-    m_ThickPeraShader->addOption("thickness", 1);
-    m_ThickPeraShader->selectProgram();
+    m_PeraShaders[0] = std::make_shared<Shader>("virtual", "pera");
+    m_PeraShaders[0]->addOption("thickness", 0);
+    m_PeraShaders[0]->selectProgram();
+    m_PeraShaders[1] = std::make_shared<Shader>("virtual", "pera");
+    m_PeraShaders[1]->addOption("thickness", 1);
+    m_PeraShaders[1]->selectProgram();
     m_BaseShader = std::make_shared<Shader>("virtual", "base");
     m_BaseShader->selectProgram();
 }
@@ -33,17 +33,20 @@ void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, M
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
     s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();
     const nn::g3d::ResShaderAssign* assign = m_Model->m_Materials[materialIndex]->m_ShaderAssign;
-    std::string archive(assign->GetShaderArchiveName());
-    std::string shadingModel(assign->GetShadingModelName());
-    std::shared_ptr<Shader> shader;
-    if (shadingModel == "pera" || shadingModel == "mario") {
-        const char* thickness = assign->FindShaderOption("thickness");
-        shader = thickness != nullptr && *thickness == '1' ? m_ThickPeraShader : m_PeraShader;
-    } else if (archive == "base") {
-        shader = m_BaseShader;
-    } else {
-        shader = m_PeraShader;
-    }
+    // The shader for the material's shading model: pera and mario by their thickness option.
+    auto selectShader = [&]() -> std::shared_ptr<Shader> {
+        std::string archive(assign->GetShaderArchiveName());
+        std::string shadingModel(assign->GetShadingModelName());
+        if (shadingModel == "pera" || shadingModel == "mario") {
+            const char* thickness = assign->FindShaderOption("thickness");
+            return m_PeraShaders[thickness != nullptr && *thickness == '1'];
+        }
+        if (archive == "base") {
+            return m_BaseShader;
+        }
+        return m_PeraShaders[0];
+    };
+    std::shared_ptr<Shader> shader = selectShader();
     shader->load(buffer.current());
 }
 

@@ -45,8 +45,9 @@ void LoadGroups(const char* name) {
         return;
     }
     for (s32 i = 0; i < groups->count; i++) {
-        if (groups->groups[i] != nullptr) {
-            Manager::GetInstance()->m_Group->LoadItem(groups->groups[i]);
+        const char* group = groups->groups[i];
+        if (group != nullptr) {
+            Manager::GetInstance()->m_Group->LoadItem(group);
         }
     }
 }
@@ -126,7 +127,8 @@ void GroupCtrl::LoadBoot() {
             // Unlike the other controls, the names are not checked for null.
             if (const data::GroupData* groups = data::GetGroupData(dispos->group)) {
                 for (s32 i = 0; i < groups->count; i++) {
-                    Manager::GetInstance()->m_Group->LoadItem(groups->groups[i]);
+                    const char* group = groups->groups[i];
+                    Manager::GetInstance()->m_Group->LoadItem(group);
                 }
             }
         }
@@ -153,8 +155,9 @@ void GroupCtrl::LoadUserGroup(const char* name) {
         }
     }
     for (s32 i = 0; i < groups->count; i++) {
-        if (groups->groups[i] != nullptr) {
-            Manager::GetInstance()->m_Group->LoadGroup(groups->groups[i]);
+        const char* group = groups->groups[i];
+        if (group != nullptr) {
+            Manager::GetInstance()->m_Group->LoadGroup(group);
         }
     }
 }
@@ -166,8 +169,8 @@ void GroupCtrl::LoadCommon() {
     }
     // The control is written in lower case here but popped as "Common", so UnloadCtrl does not
     // forget the user groups loaded under it.
-    strcpy(m_Ctrls[CTRL_COMMON], "common");
     m_Top = CTRL_COMMON;
+    strcpy(m_Ctrls[CTRL_COMMON], "common");
     Manager::GetInstance()->m_Group->Push("Common");
     Manager::GetInstance()->m_VibrationGroup->AddGroup("Common");
     if (const data::DisposData* dispos = data::GetDisposData("Common")) {
@@ -184,31 +187,38 @@ void GroupCtrl::LoadCommon() {
     m_CommonLoaded = true;
 }
 
+// The body of PushCurrent, also inlined into Push (main has both).
+static inline __attribute__((always_inline)) void PushCurrentBody(GroupCtrl& ctrl, const char* group_name) {
+    const data::DisposData* dispos = data::GetDisposData(group_name);
+    if (dispos == nullptr) {
+        return;
+    }
+    if (dispos->userGroup != nullptr) {
+        ctrl.LoadUserGroup(dispos->userGroup);
+    }
+    if (dispos->group != nullptr) {
+        LoadGroups(dispos->group);
+    }
+}
+
 // 0x71000894fc
 void GroupCtrl::Push(const char* ctrl_name, const char* group_name) {
-    m_Top = m_Top >= CTRL_COMMON ? m_Top + 1 : CTRL_COMMON + 1;
+    if (m_Top < CTRL_COMMON) {
+        m_Top = CTRL_COMMON + 1;
+    } else {
+        m_Top++;
+    }
     if (m_Top >= CTRL_COUNT) {
         return;
     }
     Manager::GetInstance()->m_Group->Push(ctrl_name);
     Manager::GetInstance()->m_VibrationGroup->AddGroup(ctrl_name);
     strcpy(m_Ctrls[m_Top], ctrl_name);
-    PushCurrent(group_name);
+    PushCurrentBody(*this, group_name);
 }
 
 // 0x71000895f4
-void GroupCtrl::PushCurrent(const char* group_name) {
-    const data::DisposData* dispos = data::GetDisposData(group_name);
-    if (dispos == nullptr) {
-        return;
-    }
-    if (dispos->userGroup != nullptr) {
-        LoadUserGroup(dispos->userGroup);
-    }
-    if (dispos->group != nullptr) {
-        LoadGroups(dispos->group);
-    }
-}
+void GroupCtrl::PushCurrent(const char* group_name) { PushCurrentBody(*this, group_name); }
 
 // 0x7100089690
 void GroupCtrl::Pop(const char* ctrl_name) {
@@ -272,22 +282,7 @@ void LoadDataFile(Handle& file, const char* name) {
 // The table `symbol` of `file`, or null.
 template <typename T>
 const DataList<T>* GetDataList(Handle& file, const char* symbol) {
-    return static_cast<const DataList<T>*>(file.DynamicCast<target::ElfFile>()->FindFunction(symbol));
-}
-
-// The entry called `name` of the table `symbol`, or null.
-template <typename T>
-const T* FindData(Handle& file, const char* symbol, const char* name) {
-    const DataList<T>* list = GetDataList<T>(file, symbol);
-    if (list == nullptr) {
-        return nullptr;
-    }
-    for (s32 i = 0; i < list->num; i++) {
-        if (strcmp(list->data[i].name, name) == 0) {
-            return &list->data[i];
-        }
-    }
-    return nullptr;
+    return static_cast<const DataList<T>*>(file.DynamicCast<data::DataFile>()->FindFunction(symbol));
 }
 
 // The same for the group tables, which are searched until a match without a bound.
@@ -311,15 +306,33 @@ void LoadCtrlBgmData(const char* name) { LoadDataFile(s_CtrlBgmDataFile, name); 
 
 // 0x7100089920
 const CtrlBgmData* GetCtrlBgmData(const char* name) {
-    return FindData<CtrlBgmData>(s_CtrlBgmDataFile, "snd::data::s_ctrlBgmDataList", name);
+    const DataList<CtrlBgmData>* list = GetDataList<CtrlBgmData>(s_CtrlBgmDataFile, "snd::data::s_ctrlBgmDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x71000899c0
 void LoadDisposData(const char* name) { LoadDataFile(s_DisposDataFile, name); }
 
 // 0x7100089a30
-const DisposData* GetDisposData(const char* name) {
-    return FindData<DisposData>(s_DisposDataFile, "snd::data::s_disposDataList", name);
+__attribute__((noinline)) const DisposData* GetDisposData(const char* name) {
+    const DataList<DisposData>* list = GetDataList<DisposData>(s_DisposDataFile, "snd::data::s_disposDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x7100089ad0
@@ -327,29 +340,56 @@ void LoadEnvData(const char* name) { LoadDataFile(s_EnvDataFile, name); }
 
 // 0x7100089b40
 const EnvData* GetEnvData(const char* name) {
-    return FindData<EnvData>(s_EnvDataFile, "snd::data::s_envDataList", name);
+    const DataList<EnvData>* list = GetDataList<EnvData>(s_EnvDataFile, "snd::data::s_envDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x7100089be0
 const EnvBGMData* GetEnvBGMData(const char* name) {
-    return FindData<EnvBGMData>(s_EnvDataFile, "snd::data::s_envBgmDataList", name);
+    const DataList<EnvBGMData>* list = GetDataList<EnvBGMData>(s_EnvDataFile, "snd::data::s_envBgmDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x7100089c80
 const WindData* GetWindData(const char* name) {
-    return FindData<WindData>(s_EnvDataFile, "snd::data::s_windDataList", name);
+    const DataList<WindData>* list = GetDataList<WindData>(s_EnvDataFile, "snd::data::s_windDataList");
+    if (list == nullptr) {
+        return nullptr;
+    }
+    for (s32 i = 0; i < list->num; i++) {
+        if (strcmp(list->data[i].name, name) == 0) {
+            return &list->data[i];
+        }
+    }
+    return nullptr;
 }
 
 // 0x7100089d20
 void LoadGroupData(const char* name) { LoadDataFile(s_GroupDataFile, name); }
 
 // 0x7100089d90
-const GroupData* GetGroupData(const char* name) {
+__attribute__((noinline)) const GroupData* GetGroupData(const char* name) {
     return FindDataUnbounded<GroupData>(s_GroupDataFile, "snd::data::s_groupDataList", name);
 }
 
 // 0x7100089e10
-const GroupData* GetUserGroupData(const char* name) {
+__attribute__((noinline)) const GroupData* GetUserGroupData(const char* name) {
     return FindDataUnbounded<GroupData>(s_GroupDataFile, "snd::data::s_userGroupDataList", name);
 }
 

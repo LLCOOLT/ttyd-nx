@@ -117,6 +117,10 @@ nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     return m_Colors[index]->getSlot();
 }
 
+nn::gfx::DescriptorSlot FrameBuffer::getDepthSlot() const {
+    return getDepthBuffer()->getSlot();
+}
+
 void FrameBuffer::setColorTarget(CommandBuffer& buffer, const nn::gfx::DepthStencilView* depth) const {
     const nn::gfx::ColorTargetView* target = m_Colors[0]->m_Targets.get();
     buffer.current().SetRenderTargets(target != nullptr ? 1 : 0, &target, depth);

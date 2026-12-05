@@ -327,6 +327,8 @@ struct AudienceSound {
 void StopCrisisVoices();
 // Stops the bingo voice with a long fade, then the crisis voices (0x71006dd270).
 void StopBingoVoice();
+// Stops the voice of the audience's entrance with a long fade.
+void StopEnterVoice();
 // Stops the fever loop and brings its slot back to full volume (0x71006df6f0).
 void StopFeverVoice();
 
@@ -466,6 +468,8 @@ public:
     // `wait` (0x71006d722c), or the voice `name`, both with the stage set's suffix (0x71006d73b8).
     snd::VoiceHandle playVoice(AudienceMember* member, s32 type, f32 wait);
     snd::VoiceHandle playVoice(AudienceMember* member, const char* name, f32 wait);
+    // Plays the sound `name` at `member` as it is, without the stage set's suffix.
+    snd::VoiceHandle playSound(AudienceMember* member, const char* name, f32 wait);
     // Seats a new member of kind `kind` (AUDIENCE_KIND_*) at seat `no`, a large one at the even
     // seat and the one after it, and starts it in status `status` (0x71006d3040); false when the
     // seat is taken.

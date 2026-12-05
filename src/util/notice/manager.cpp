@@ -33,15 +33,14 @@ typedef std::vector<Manager::Entry> Entries;
 // The entries [begin, begin + num) of a list, clipped to its size; num < 0 runs to the end.
 struct Range {
     Range(Entries& entries, s32 begin, s32 num) {
-        s32 size = static_cast<s32>(entries.size());
-        s32 index = std::min(begin, size);
-        if (begin < 0) {
-            index = 0;
-        }
+        s32 index = begin < 0 ? 0 : std::min(begin, static_cast<s32>(entries.size()));
+        // The index is taken before the count's test (ternary): the size it is limited to and the
+        // end test's are computed apart.
         s64 stop = static_cast<s64>(index) + num;
-        last = static_cast<u64>(stop) < entries.size() ? entries.begin() + stop : entries.end();
         if (num < 0) {
             last = entries.end();
+        } else {
+            last = static_cast<u64>(stop) < entries.size() ? entries.begin() + stop : entries.end();
         }
         first = entries.begin() + index;
     }
@@ -252,11 +251,10 @@ bool Manager::SetPriorityIndex(s32 type, s32 index, s32 priority_level) {
     if (t.entries.empty() || index < 0 || static_cast<u32>(index) >= t.entries.size()) {
         return false;
     }
-    Entries::iterator it = t.entries.begin() + index;
-    if (it == t.entries.end()) {
+    if (t.entries.begin() + index == t.entries.end()) {
         return false;
     }
-    it->priority = priority_level;
+    t.entries[index].priority = priority_level;
     return true;
 }
 

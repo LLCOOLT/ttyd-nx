@@ -38,7 +38,8 @@ void Check_Access::ShowBalloon(Obj* obj) {
 // 0x710056fb00
 bool Check_Access::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
-    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, 0, obj->m_Locate);
+    const char* locate = obj->m_Locate;
+    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, chr, locate);
     if (point != nullptr && (point->m_Flags & 0x22) != 0 &&
         player::g_Manager->m_Param->canAccess(param->m_BalloonType)) {
         return true;

@@ -1,7 +1,7 @@
 // gfx::StencilShadowObj, the stencil shadows of the map.
 //
 // Lambda numbers: the constructor's skeleton fills are $_0-$_3 and _initializeVolumePrimitive's
-// state lambdas $_6-$_13 ($_4/$_5 are not traced).
+// state lambdas $_6-$_13 ($_4 and $_5 are the local lambdas of calc and draw, so those come first).
 
 #include <algorithm>
 #include <cfloat>
@@ -91,109 +91,6 @@ StencilShadowObj::StencilShadowObj(Manager& manager) : RenderObj(manager) {
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
     _initializeVolumePrimitive();
     // TODO: the rest.
-}
-
-void StencilShadowObj::_initializeVolumePrimitive() {
-    // 0x710036f2d0
-    util::InitializeRasterizerState(&m_VolumeRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
-        info.SetCullMode(nn::gfx::CullMode_Back);
-        info.SetDepthClipEnabled(true);
-    });
-    // 0x710036f3b0
-    // VS0: front faces in front of the surface count up (z-pass), only where (s & 0x17) < 7.
-    util::InitializeDepthStencilState(&m_VolumeStates[0], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
-        info.SetStencilReadMask(0x17);
-        info.SetStencilWriteMask(0x17);
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
-        front.SetDepthPassOperation(nn::gfx::StencilOperation_IncrementClamp);
-        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
-        front.SetStencilRef(7);
-    });
-    // 0x710036f4ac
-    // VS1: back faces in front of the surface count down.
-    util::InitializeDepthStencilState(&m_VolumeStates[1], [](nn::gfx::DepthStencilStateInfo& info) {
-        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
-        back.SetStencilRef(0);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
-        info.SetStencilReadMask(7);
-        info.SetStencilWriteMask(7);
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        back.SetDepthPassOperation(nn::gfx::StencilOperation_DecrementClamp);
-        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
-    });
-    // 0x710036f5a8
-    // Built but never bound.
-    util::InitializeDepthStencilState(&m_VolumeStates[2], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
-        info.SetStencilReadMask(0x17);
-        info.SetStencilWriteMask(0x17);
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
-        back.SetStencilRef(7);
-        back.SetDepthPassOperation(nn::gfx::StencilOperation_IncrementClamp);
-        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
-    });
-    // 0x710036f6a0
-    // RS0: marks 1 where a front face lies in front of the surface and (s & 0x17) == 0.
-    util::InitializeDepthStencilState(&m_VolumeStates2[0], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
-        info.SetStencilReadMask(0x17);
-        info.SetStencilWriteMask(7);
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
-        front.SetStencilRef(1);
-        front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
-        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
-    });
-    // 0x710036f798
-    // RS1: back faces behind the surface on marked pixels.
-    util::InitializeDepthStencilState(&m_VolumeStates2[1], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        info.SetStencilReadMask(7);
-        info.SetStencilWriteMask(7);
-        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
-        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
-        back.SetStencilRef(0);
-    });
-    // 0x710036f88c
-    // Built but never bound.
-    util::InitializeDepthStencilState(&m_VolumeStates2[2], [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
-        info.SetStencilReadMask(0x17);
-        info.SetStencilWriteMask(7);
-        info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
-        back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
-        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
-        back.SetStencilRef(1);
-    });
-    // 0x710036f988
-    // Clears the counts: stencil test only, no depth test.
-    util::InitializeDepthStencilState(&m_ClearState, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthTestEnabled(false);
-        info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(true);
-        info.SetStencilReadMask(7);
-        info.SetStencilWriteMask(7);
-        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
-        front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
-        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-    });
 }
 
 // 0x710036bfc8
@@ -563,6 +460,109 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
     buffer.current().SetRasterizerState(&m_ScreenRasterizer);
     buffer.current().SetDepthStencilState(&m_ClearState);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+}
+
+void StencilShadowObj::_initializeVolumePrimitive() {
+    // 0x710036f2d0
+    util::InitializeRasterizerState(&m_VolumeRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
+        info.SetCullMode(nn::gfx::CullMode_Back);
+        info.SetDepthClipEnabled(true);
+    });
+    // 0x710036f3b0
+    // VS0: front faces in front of the surface count up (z-pass), only where (s & 0x17) < 7.
+    util::InitializeDepthStencilState(&m_VolumeStates[0], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetStencilReadMask(0x17);
+        info.SetStencilWriteMask(0x17);
+        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+        front.SetDepthPassOperation(nn::gfx::StencilOperation_IncrementClamp);
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        front.SetStencilRef(7);
+    });
+    // 0x710036f4ac
+    // VS1: back faces in front of the surface count down.
+    util::InitializeDepthStencilState(&m_VolumeStates[1], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetStencilWriteMask(7);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(7);
+        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        back.SetStencilRef(0);
+        back.SetDepthPassOperation(nn::gfx::StencilOperation_DecrementClamp);
+        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
+    });
+    // 0x710036f5a8
+    // Built but never bound.
+    util::InitializeDepthStencilState(&m_VolumeStates[2], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetStencilWriteMask(0x17);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(0x17);
+        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        back.SetDepthPassOperation(nn::gfx::StencilOperation_IncrementClamp);
+        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        back.SetStencilRef(7);
+    });
+    // 0x710036f6a0
+    // RS0: marks 1 where a front face lies in front of the surface and (s & 0x17) == 0.
+    util::InitializeDepthStencilState(&m_VolumeStates2[0], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetStencilWriteMask(7);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(0x17);
+        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+        front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        front.SetStencilRef(1);
+    });
+    // 0x710036f798
+    // RS1: back faces behind the surface on marked pixels.
+    util::InitializeDepthStencilState(&m_VolumeStates2[1], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetStencilReadMask(7);
+        info.SetStencilWriteMask(7);
+        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
+        back.SetStencilRef(0);
+    });
+    // 0x710036f88c
+    // Built but never bound.
+    util::InitializeDepthStencilState(&m_VolumeStates2[2], [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetStencilWriteMask(7);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        info.SetDepthTestEnabled(true);
+        info.SetStencilReadMask(0x17);
+        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Greater);
+        back.SetStencilRef(1);
+    });
+    // 0x710036f988
+    // Clears the counts: stencil test only, no depth test.
+    util::InitializeDepthStencilState(&m_ClearState, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthTestEnabled(false);
+        info.SetDepthWriteEnabled(false);
+        info.SetStencilTestEnabled(true);
+        info.SetStencilReadMask(7);
+        info.SetStencilWriteMask(7);
+        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+        front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+    });
 }
 
 // 0x710036ed1c

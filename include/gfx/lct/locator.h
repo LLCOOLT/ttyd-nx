@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include "gfx/srt.h"
+#include "math/vector.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_IntrusiveList.h"
 #include "nn/util/util_MathTypes.h"
@@ -52,8 +53,7 @@ public:
     SrtOrderVec3* m_Rotate;     // 0xc0: degrees
     u8 pad_c8[0xd0 - 0xc8];
     // The bone's world position, kept up to date by the model's calc.
-    nn::util::Float3 m_WorldPos;  // 0xd0
-    u8 pad_dc[0xe0 - 0xdc];
+    math::Vec3 m_WorldPos;  // 0xd0
     // The same in the space of the bone's parent (its local transform).
     nn::util::Vector3fType m_LocalPos;  // 0xe0
     bool m_IsVisible;          // 0xf0: ui::model::Show and Hide with a node set it

@@ -3,6 +3,7 @@
 #include "snd/manager.h"
 #include "snd/proxy.h"
 #include "snd/target/base.h"
+#include "snd/fnd/math.h"
 #include "snd/target/base_nx.h"
 
 namespace snd {
@@ -158,7 +159,7 @@ void Listener::SetFront(f32 x, f32 y, f32 z) {
     m_Front.y = y;
     m_Front.z = z;
     // FAKE: 0x460 is m_StartTime in Param's current layout.
-    m_StartTime = fnd::CalcAngle(0.0f, 0.0f, x, z);
+    m_StartTime = fnd::Angle(0.0f, 0.0f, x, z);
 }
 
 // 0x710002d99c

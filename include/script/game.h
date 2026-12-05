@@ -724,10 +724,7 @@ struct CollisionResult {
 
 struct CollisionSegment {
     CollisionSegment() {}
-    CollisionSegment(const math::Vec3& start, const math::Vec3& end) {
-        m_Start = start;
-        m_End = end;
-    }
+    CollisionSegment(const math::Vec3& start, const math::Vec3& end) : m_Start(start), m_End(end) {}
 
     math::Vec3 m_Start;
     math::Vec3 m_End;

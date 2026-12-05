@@ -16,16 +16,18 @@ namespace filters {
 
 // 0x71009679fc
 SilhouetteResolver::SilhouetteResolver(Manager& manager)
-    : ScreenSpaceObj(manager, {1, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+    : ScreenSpaceObj(manager, InitArg(1)),
       m_Target(nullptr),
-      m_IsTargetCleared(false) {
+      m_IsTargetCleared(false),
+      m_Color(),
+      m_Alpha(0.0f) {
     m_Target = m_Manager->findColorBuffer("full_r8g8b8a8");
     m_Shader = std::make_shared<Shader>("filter", "silhouette_resolver");
     m_Shader->selectProgram();
     // The lambda's call operator:
     // 0x71009683bc
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
-        info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
     });
     m_Color[0] = 45;
     m_Color[1] = 30;
@@ -83,9 +85,13 @@ void SilhouetteResolver::draw(CommandBuffer& buffer) {
     }
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
     m_Manager->setScreenViewport(buffer);
-    m_Shader->load(buffer.current());
-    nn::gfx::GpuAddress address = m_Constants.gpuAddress();
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    nn::g3d::ResShaderProgram* program = m_Shader->m_Program;
+    program->Load(&buffer.current());
+    {
+        s32 current = buffer.m_Current;
+        const nn::gfx::GpuAddress& address = m_Constants.gpuAddress();
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    }
     nn::gfx::DescriptorSlot slot = m_Target->getSlot();
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_Sampler.m_Slot);
     buffer.current().SetBlendState(&m_Blend);

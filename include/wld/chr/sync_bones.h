@@ -68,6 +68,13 @@ public:
         math::Mtx43 m_MtxE0;           // 0xe0
     };
 
+    // Frees the bones (inline in Chr::~Chr and Mobj::init).
+    ~SyncBones() {
+        for (size_t i = 0; i < m_Bones.size(); i++) {
+            delete m_Bones[i];
+        }
+    }
+
     // Pairs the bodies of `source` with the "Sync_<n>" bones of `model` (0x71003d7ec4).
     void setup(const void* source, gfx::ModelObj* model);
     // Once a frame: the bodies follow their bones (0x71003d83b8).

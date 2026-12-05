@@ -13,6 +13,7 @@
 #include "snd/target/base.h"
 #include "snd/voice.h"
 #include "snd/evt/trigger.h"
+#include "snd/fnd/math.h"
 
 namespace snd {
 namespace fnd {
@@ -35,9 +36,9 @@ Handle CreateActionSet(const char* name);
 void DestroyActionSet(Handle& set);
 // The plane and space distances between two points, the angle in degrees from the first point to
 // the second on the plane, and a step of `dist` along `angle` (snd/fnd/vec3.h).
-using fnd::CalcAngle;
+using fnd::Angle;
 using fnd::CalcDistance;
-using fnd::MovePos;
+using fnd::AddPolar;
 
 namespace {
 
@@ -258,7 +259,7 @@ void Wind::UpdateElement(Element* element) {
                 trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
                 if (pos->m_Type == 5) {
                     trigger->SetRange(
-                        fnd::CalcDistance2D(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
+                        fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
                 }
                 f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
                 trigger->SetPos(element->m_Pos.x, y, element->m_Pos.z);
@@ -279,7 +280,7 @@ void Wind::UpdateElement(Element* element) {
                 trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
                 if (pos->m_Type == 5) {
                     trigger->SetRange(
-                        fnd::CalcDistance2D(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
+                        fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
                 }
                 f32 y = pos->IsFlat() ? hearPos.y : pos->ClampHeight(hearPos.y);
                 trigger->SetPos(element->m_Pos.x, y, element->m_Pos.z);
@@ -353,7 +354,7 @@ void Wind::UpdateElement(Element* element) {
     if (!pos->IsFlat()) {
         dist = CalcDistance(cur.x, cur.y, cur.z, pos->m_End.x, pos->m_End.y, pos->m_End.z);
     } else {
-        dist = fnd::CalcDistance2D(cur.x, cur.z, pos->m_End.x, pos->m_End.z);
+        dist = fnd::Distance(cur.x, cur.z, pos->m_End.x, pos->m_End.z);
     }
     if (dist == 0.0f) {
         element->m_PosIndex++;
@@ -386,8 +387,8 @@ void Wind::UpdateElement(Element* element) {
             cur.y = cur.y + move * dy;
             cur.z = cur.z + move * dz;
         } else {
-            f32 angle = CalcAngle(cur.x, cur.z, pos->m_End.x, pos->m_End.z);
-            MovePos(move, angle, &cur.x, &cur.z);
+            f32 angle = Angle(cur.x, cur.z, pos->m_End.x, pos->m_End.z);
+            AddPolar(move, angle, &cur.x, &cur.z);
             cur.y = listenerPos.y;
         }
     }

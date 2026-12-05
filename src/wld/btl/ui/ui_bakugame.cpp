@@ -193,7 +193,7 @@ void UIBakugame::update() {
 // its sound and a level sound as it passes a third, two thirds and full) and the bomb at its
 // place.
 // 0x7100829b04
-void UIBakugame::draw() {
+void UIBakugame::drawAC() {
     if (m_State == BAKUGAME_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
         m_Base->setText("AC_SpSkill3_Enemy", "Txt_Enemy", 0x20004, 1.0f);
@@ -214,8 +214,11 @@ void UIBakugame::draw() {
                 key.m_Button->setAnimeFrame(2.0f, 0);
             }
             if (button.m_Target == SAC_BAKU_SIDE_ENEMY) {
-                key.m_Button->changeAnime(m_PressTimer > 0.0f ? "AC_Parts_Key_Glow" : "AC_Parts_Key_Glow_Off", 10, 0,
-                                          0.0f);
+                if (m_PressTimer > 0.0f) {
+                    key.m_Button->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+                } else {
+                    key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
+                }
             }
             if (ac->m_BakuPhase > 10) {
                 key.m_Button->changeAnime("AC_Parts_Key_Default", 2, 0, 0.0f);
@@ -303,6 +306,10 @@ void UIBakugame::draw() {
             m_Bomb->hide();
         }
     }
+}
+
+void UIBakugame::draw() {
+    drawAC();
     UIBase::draw();
 }
 

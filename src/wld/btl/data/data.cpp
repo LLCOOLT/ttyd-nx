@@ -461,24 +461,24 @@ void LoadData() {
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_sac_common.bin",
                                                 false, true);
     } else {
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_common.bin", false, true);
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_common.bin", false, true);
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
         s_AudienceScript =
-            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
-        g_AutoScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
+            res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
+        g_AutoScript = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
         g_BreakSlotScript =
-            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_breakslot.bin", false, true);
-        s_WinScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
+            res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_breakslot.bin", false, true);
+        s_WinScript = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
         s_SystemScript =
-            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_system.bin", false, true);
+            res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_system.bin", false, true);
         s_ProgressScript =
-            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_snd.bin", false, true);
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_hammer.bin");
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_jump.bin");
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_sac_common.bin",
+            res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_snd.bin", false, true);
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_hammer.bin");
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_jump.bin");
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_sac_common.bin",
                                                 false, true);
     }
     manager->popCategory();

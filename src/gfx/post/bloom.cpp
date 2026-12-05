@@ -133,7 +133,7 @@ void Bloom::draw(CommandBuffer& buffer) {
     m_Manager->setViewport(buffer, brightTarget->m_Info->GetWidth(), brightTarget->m_Info->GetHeight());
     {
         nn::gfx::DescriptorSlot sceneSlot =
-            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->getSlot();
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(0);
         nn::gfx::DescriptorSlot depthSlot =
             std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sceneSlot, m_LinearSampler.m_Slot);

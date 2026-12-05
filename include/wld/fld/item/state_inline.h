@@ -137,22 +137,15 @@ inline bool CheckWaterFall(Item* item) {
     return true;
 }
 
-// Plays the item's bound sound (item::SetBoundSE) on the floor it landed on.
-inline void PlayBoundSE(Item* item) {
-    if (!item->m_BoundSE.empty()) {
-        item->playMaterialSE(item->m_BoundSE.c_str(), nullptr, 0, false, 1.0f, 0.0f);
-    }
-}
+// Plays the item's bound sound (item::SetBoundSE) on the floor it landed on. Defined in
+// item.cpp: the states' last calls stay tail calls, as when it is inlined at link time.
+void PlayBoundSE(Item* item);
 
 // The item hit a ceiling while rising: its jump goes on as a fall.
 inline void CheckCeiling(Item* item) {
-    if (item->m_SetPos.get_y() < item->m_Position.get_y() && (item->m_DrawFlags & ITEM_HIT_CEILING) != 0) {
-        const f32* params = item->m_JumpData->fallParams;
+    if (item->m_Position.get_y() > item->m_SetPos.get_y() && (item->m_DrawFlags & ITEM_HIT_CEILING) != 0) {
+        std::memcpy(item->m_JumpParams, item->m_JumpData->fallParams, sizeof(item->m_JumpParams));
         item->m_JumpFrame = 0;
-        item->m_JumpParams[0] = params[0];
-        item->m_JumpParams[1] = params[1];
-        item->m_JumpParams[2] = params[2];
-        item->m_JumpParams[3] = params[3];
         item->m_Culled = true;
     }
 }

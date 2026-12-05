@@ -29,6 +29,12 @@ public:
         strcpy(m_Name, path);
         m_Script = as::g_Manager->openScript(path, persistent, globalSearch);
     }
+    // The same with the script's m_Persistent and m_GlobalSearch, read at once but not built
+    // (wld::res::Manager::loadNow).
+    void loadNow(const char* path, bool persistent, bool globalSearch) {
+        strcpy(m_Name, path);
+        m_Script = as::g_Manager->openScriptNow(path, persistent, globalSearch);
+    }
     // The same, loaded and built before it returns.
     __attribute__((noinline)) void loadNow(const char* path) override;
     // Drops the resource's use of the script.

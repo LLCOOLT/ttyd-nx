@@ -25,13 +25,19 @@ void Check_Door::onEntry(Obj* obj) {
 bool Check_Door::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.
-    static_cast<void>(chr::DynamicCast<player::Player>(chr));
+    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+    const chr::ChrType* target = player::Player::GetStaticType();
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+    }
     if (!player->isFree()) {
         return false;
     }
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
-    if (point != nullptr && (ContactStayMask(obj, point) & ~point->m_Flags) == 0) {
+    if (point != nullptr && ContactStays(point->m_Flags, ContactStayMask(obj, point))) {
         KeepContactChr(obj, point);
         bool hit;
         if (!param->m_Touching) {

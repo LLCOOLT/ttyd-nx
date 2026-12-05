@@ -58,6 +58,7 @@
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/hammer.h"
 #include "wld/fld/player/manager.h"
@@ -793,7 +794,8 @@ __attribute__((noinline)) void Chr::setAccessBalloonType(s32 type, s32 subType) 
     if (subType == 0) {
         const ActionBalloonData* data = static_cast<const ActionBalloonData*>(
             g_Wld->m_ActionBalloonData.getAs<res::ResElf>()->m_File->getSymbol("wld::chr::s_actionballoonData"));
-        subType = data[static_cast<u32>(type)].subType;
+        const ActionBalloonData* entry = data != nullptr ? &data[static_cast<u32>(type)] : nullptr;
+        subType = entry->subType;
     }
     access->balloonSubType = subType;
 }
@@ -1021,11 +1023,29 @@ void Chr::updateHitChr() {
     updateHit();
 }
 
-// Halves the character's speed against the partner, unless Mario is in one of his ride modes or
-// the partner is in its ground mode.
+// Pushes the character out of the partner. With `checkMode`, unless Mario's action flags 0xa00 are
+// set or the partner runs its command or cancel action, it only halves the sub offset's x and z.
 // 0x710041ca80
 void Chr::correctOverlapParty(f32 range, f32 push, bool a, bool b, bool c, bool checkMode) {
-    // TODO: write the body (the draft in da205d98 did not compile: no type named 'Party' in namespace 'party').
+    fld::party::Party* party = fld::party::g_Manager->m_Following;
+    if (party == nullptr) {
+        return;
+    }
+    if (checkMode) {
+        as::Context* command = party->m_Command.get();
+        bool busy = command != nullptr && command->m_State == as::Context::STATE_RUNNING;
+        as::Context* cancel = party->m_CancelAction.get();
+        if (cancel != nullptr && cancel->m_State == as::Context::STATE_RUNNING) {
+            busy = true;
+        }
+        fld::player::Player* mario = fld::player::g_Manager->find("mario");
+        if ((mario->m_Flags->action & 0xa00) == 0 && !busy) {
+            m_SubOffsetPos.set_x(m_SubOffsetPos.get_x() * 0.5f);
+            m_SubOffsetPos.set_z(m_SubOffsetPos.get_z() * 0.5f);
+            return;
+        }
+    }
+    correctOverlap(party, range, push, a, b, c);
 }
 
 // The handle of a player's or an NPC's character; empty when the object is gone or not a
@@ -1039,7 +1059,7 @@ ChrHandle::ChrHandle(const Handle<T>& h) {
         set(object);
         return;
     }
-    set(nullptr);
+    reset();
 }
 template ChrHandle::ChrHandle(const Handle<fld::player::Player>& h);
 template ChrHandle::ChrHandle(const Handle<fld::npc::Npc>& h);
@@ -1271,7 +1291,9 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
 #undef TRY_MATERIAL_NAMES
 
 // 0x710041fd18
-KeyControl::~KeyControl() {}
+// FAKE: the empty statement makes the body non-trivial, so clang keeps the vtable store the
+// original has (as FxBase's destructor).
+KeyControl::~KeyControl() { ; }
 
 // 0x710041fb74
 void KeyField::update(KeyState* state) {
@@ -1565,7 +1587,10 @@ static __attribute__((always_inline)) void CalcModelPose(base::Model* model) {
         }
     }
     animSet->m_SkeletalBlend->applyTo();
-    model->m_Srt.update();
+    // A call through the pointer stays virtual (the member's own call would be resolved at
+    // compile time).
+    gfx::Srt* srt = &model->m_Srt;
+    srt->update();
     for (base::ModelUnit* unit : model->m_Objs) {
         if (unit != nullptr) {
             unit->obj->setMatrix(model->m_Srt.m_WorldMatrix);
@@ -2309,14 +2334,54 @@ __attribute__((noinline)) void Chr::startModelFadeOut() {
     m_ModelLoads.m_Model.get()->m_CurrentObj = savedObj;
 }
 
-// Starts the footstep effect `label` (with "_P" for Mario in his paper style) on the material under
+// Starts the footstep effect `label` (with "_BG" for Mario in the background) on the material under
 // the feet, at the model's effect locator (m_EffectLctName) or its transform: on a water surface
 // lowered to the surface, and turned half round while the character faces left in its slit or
 // roll mode ("Paper", "Roll"). The placement is kept in m_EffectMtx.
 // 0x71004177dc
 eft::Handle Chr::entryFootstepEffect(std::string_view label) {
-    // TODO: write the body (the draft in da205d98 did not compile: use of undeclared identifier 'm_ModelName').
-    return {};
+    u32 material = getFootMaterial();
+    std::string modelName = FindModelName(std::string(m_ModelName));
+    if (!m_FootstepEffect) {
+        return eft::Handle();
+    }
+    // The copy is written out in each branch: main has the four rows' addresses chosen apart.
+    if (!m_EffectLctName.empty()) {
+        gfx::lct::Manager* locators = m_ModelLoads.m_Model->getCurrentObj()->m_Locators;
+        s32 index = gfx::lct::FindBoneIndex(locators->m_Skeleton, m_EffectLctName.c_str());
+        if (index >= 0) {
+            m_EffectMtx = math::Mtx43(locators->m_Skeleton->GetWorldMtxArray()[index]._m);
+        } else {
+            m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m);
+        }
+    } else {
+        m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m);
+    }
+    if (m_SurfaceFound) {
+        m_EffectMtx._m.val[3] = vaddq_f32(
+            m_EffectMtx._m.val[3],
+            math::Vec3(0.0f, m_SurfaceHeight - m_DispOffsetPos.get_y(), 0.0f)._v);
+    }
+    const char* attribute = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(m_Position));
+    const char* style = isSlitMode() ? "Paper" : nullptr;
+    if (isRollMode()) {
+        style = "Roll";
+    }
+    if (isModeDirLeft()) {
+        m_EffectMtx = math::Mtx43::MakeRotation(
+                          math::Vec3(0.0f, math::PI, 0.0f)) *
+                      m_EffectMtx;
+    }
+    std::string name;
+    if (!label.empty()) {
+        name.assign(label.data(), label.size());
+        fld::player::Player* mario = fld::player::g_Manager->find("mario");
+        if (mario == this && mario->m_Pera->m_Type == PERA_BACKGROUND) {
+            name += "_BG";
+        }
+    }
+    return playMaterialEffect(name.c_str(), modelName.c_str(), material, &m_EffectMtx, attribute,
+                              style, false);
 }
 
 // Makes the character ride `target` (chr::SetFollow): lets go of what it rode first, keeping its
@@ -2549,27 +2614,32 @@ static inline void ChangeModelStyle(Chr* chr, s32 style) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
     if (m_LockLook) {
-        Chr* target = m_LockLookTarget.get();
-        math::Vec3 targetPos = target != nullptr ? target->m_Position : m_LockLookPos;
-        math::Vec3 diff = targetPos - m_Position;
-        m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+        if (Chr* target = m_LockLookTarget.get()) {
+            m_Dir = math::CalcDir(target->m_Position - m_Position);
+        } else {
+            m_Dir = math::CalcDir(m_LockLookPos - m_Position);
+        }
     }
     if (m_Direction.m_PeraType == PERA_TYPE_NOTHING && m_Direction.m_Started) {
         return;
     }
-    f32 dir = std::fmod(std::fmod(m_Dir, 360.0f) + 360.0f, 360.0f);
+    f32 dir = math::CorrectDeg(m_Dir);
     m_Dir = dir;
     m_ModelDir = dir;
+    f32 rotY = m_Rot.get_y();
     math::Vec3 camPos(m_ModelLoads.m_Model.get()->m_Scene->m_Camera->m_View->m_Eye);
+    bool forceTurn = force || m_ForceDir;
     f32 camAngle = m_ModelLoads.m_Model.get()->getCameraAngle();
-    m_Direction.update(dir, m_Rot.get_y(), camAngle, this, m_Position, camPos, direct,
-                       force || m_ForceDir);
-    if (m_Rot.get_y() != m_Direction.m_Dir) {
+    m_Direction.update(dir, rotY, camAngle, this, m_Position, camPos, direct, forceTurn);
+    if (m_Direction.m_Dir != m_Rot.get_y()) {
         m_Rot.set_y(m_Direction.m_Dir);
     }
     if (m_UseFootNormal) {
-        math::Quat targetQuat =
-            math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), m_FootNormal);
+        // The frame with the ground normal as its y axis, x across it and +z, z completing it.
+        math::Vec3 axisX = m_FootNormal.Cross(math::Vec3(0.0f, 0.0f, 1.0f));
+        math::Vec3 axisZ = axisX.Cross(m_FootNormal);
+        math::Quat targetQuat = math::Quat::FromRotationMatrix(
+            math::Mtx43(axisX, m_FootNormal, axisZ, math::Vec3(0.0f, 0.0f, 0.0f)));
         m_FootNormalQuat = math::Quat::Slerp(m_FootNormalQuat, targetQuat, 0.6f);
         math::Vec3 axisAngle = m_FootNormalQuat.ToAxisAngle();
         f32 degPerRad = nn::util::detail::FloatDegree180 / nn::util::detail::FloatPi;
@@ -2579,31 +2649,31 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
         return;
     }
     if (m_Direction.m_Pera != nullptr) {
-        if (m_Direction.m_Pera->getFlipRate() == 0.0f) {
+        if (m_Direction.m_Pera->getTurnRate() == 0.0f) {
             return;
         }
     } else if ((m_Direction.m_Flags & 0x40) == 0) {
         return;
     }
     s32 oldStyle = m_ModelLoads.m_ModelStyle;
+    bool front = m_Direction.isFrontFace();
+    bool left = m_Direction.isLeft();
     s32 newStyle;
-    if (m_Direction.isFrontFace()) {
-        newStyle = (!m_Direction.isLeft() && m_ModelLoads.hasNoBackModel()) ? 2 : 0;
-        if (m_Direction.m_Pera != nullptr) {
-            s32 side = m_Direction.m_Pera->getSide();
-            if ((side == 4 || side == 5) && m_ModelLoads.hasAltBackModels()) {
+    if (front) {
+        newStyle = (!left && m_ModelLoads.hasNoBackModel()) ? 2 : 0;
+        if (PeraCalculator* pera = m_Direction.m_Pera.get()) {
+            if ((pera->getSide() == 4 || pera->getSide() == 5) && m_ModelLoads.hasAltBackModels()) {
                 newStyle = 4;
             }
         }
     } else {
-        if (!m_Direction.isLeft() && m_ModelLoads.hasAltModel()) {
+        if (!left && m_ModelLoads.hasAltModel()) {
             newStyle = 3;
         } else {
             newStyle = m_ModelLoads.hasBackModel() ? 1 : oldStyle;
         }
-        if (m_Direction.m_Pera != nullptr) {
-            s32 side = m_Direction.m_Pera->getSide();
-            if ((side == 4 || side == 5) && m_ModelLoads.hasAltBackModels()) {
+        if (PeraCalculator* pera = m_Direction.m_Pera.get()) {
+            if ((pera->getSide() == 4 || pera->getSide() == 5) && m_ModelLoads.hasAltBackModels()) {
                 newStyle = 5;
             }
         }
@@ -2619,7 +2689,7 @@ static inline void PrepareAccessShape(collision::object::ObjRoot* root, const T&
         std::string name("access");
         std::unique_ptr<collision::hit::ShapeObj> obj(new collision::hit::ShapeObj);
         obj->SetShape<T>() = value;
-        collision::hit::ShapeObj* added = root->AddShape(std::move(obj));
+        collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(obj));
         root->m_Changed = true;
         added->m_Name = name;
         added->m_Owner = root;
@@ -3653,7 +3723,7 @@ static __attribute__((always_inline)) inline void UpdatePaperLoopEffect(Chr* chr
                     eft::g_Manager->fadeEffect(handle.m_Effect);
                 }
             } else {
-                f32 scale = (chr->m_SurfaceHeight - 1.0f) / -0.2f + 1.0f;
+                f32 scale = (chr->m_SurfaceHeight - 1.0f) / (1.0f - 1.2f) + 1.0f;
                 if (scale > 1.0f) {
                     scale = 1.0f;
                 }
@@ -3686,8 +3756,8 @@ static inline void UpdateLoopStopState(Chr* chr, const char* modeName) {
     }
     if (chr->m_LoopEffectSub) {
         if (!chr->m_LoopStopEffectHandle.isValid()) {
-            if (CastPlayer(chr) == nullptr || chr->m_Pera->m_Type != PERA_ROLL ||
-                chr->m_GroundHitIndex != SURFACE_WATER || chr->m_SurfaceHeight <= 1.2f) {
+            if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
+                  chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
                 const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
                 chr->m_LoopStopEffectHandle = chr->playMaterialEffect(
                     chr->m_LoopStopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);
@@ -3738,8 +3808,8 @@ static inline void UpdateLoopMoveState(Chr* chr, const char* modeName) {
     }
     if (chr->m_LoopEffect) {
         if (!chr->m_LoopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
-            if (CastPlayer(chr) == nullptr || chr->m_Pera->m_Type != PERA_ROLL ||
-                chr->m_GroundHitIndex != SURFACE_WATER || chr->m_SurfaceHeight <= 1.2f) {
+            if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
+                  chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
                 const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
                 chr->m_LoopEffectHandle = chr->playMaterialEffect(
                     chr->m_LoopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);

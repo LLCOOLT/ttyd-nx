@@ -93,7 +93,25 @@ public:
     // Applies the bone visibility, shape and visibility animations that have a resource to
     // m_ModelObj (their virtual slot 7; only inlined copies exist, LasStarPlaneComponent's
     // initialize; name invented).
-    void applyModelAnims();
+    void applyModelAnims() {
+        // Slot 7 of the animation's function table is called indirectly (a member's own
+        // virtual call would be resolved at compile time).
+        struct Caller {
+            static void ApplyTo(nn::g3d::ModelAnimObj& anim, nn::g3d::ModelObj* model) {
+                reinterpret_cast<void (*)(nn::g3d::ModelAnimObj*, nn::g3d::ModelObj*)>(
+                    (*reinterpret_cast<void***>(&anim))[7])(&anim, model);
+            }
+        };
+        if (m_BoneVisibilityAnim.HasResource()) {
+            Caller::ApplyTo(m_BoneVisibilityAnim, m_ModelObj);
+        }
+        if (m_VisibilityAnim.HasResource()) {
+            Caller::ApplyTo(m_VisibilityAnim, m_ModelObj);
+        }
+        if (m_ShapeAnim.HasResource()) {
+            Caller::ApplyTo(m_ShapeAnim, m_ModelObj);
+        }
+    }
 
     // Takes the animation off its model before it is deleted (0x71002390e8; name invented).
     void unbind();
@@ -192,7 +210,7 @@ struct AnimTableEntry {
             s32 m_Flags;       // 0x48
         };
     };
-    u8 pad_4c[0x50 - 0x4c];
+    // 0x4c: tail padding (sizeof 0x50); not a member, so moves copy only the data.
 };
 
 // The animation table of a model resource (0x70 bytes; a model group shares one).

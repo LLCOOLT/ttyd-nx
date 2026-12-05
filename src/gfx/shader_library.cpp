@@ -21,10 +21,12 @@ static const char* const s_ArchiveNames[] = {
 };
 
 // Builds the programs of every shading model of `archive`.
-static void SetupPrograms(nn::g3d::ResShaderArchive* archive, nn::gfx::Device* device) {
-    for (s32 i = 0; i < archive->GetShadingModelCount(); i++) {
+static void SetupPrograms(nn::g3d::ResShaderArchive* const& archive, nn::gfx::Device* device) {
+    s32 modelCount = archive->GetShadingModelCount();
+    for (s32 i = 0; i < modelCount; i++) {
         nn::g3d::ResShadingModel* model = archive->GetShadingModel(i);
-        for (s32 j = 0; j < model->GetShaderProgramCount(); j++) {
+        s32 programCount = model->GetShaderProgramCount();
+        for (s32 j = 0; j < programCount; j++) {
             model->GetShaderProgram(j)->Update(device);
         }
     }
@@ -52,6 +54,9 @@ void ShaderLibrary::load(const char* name) {
     for (auto& [archiveName, archive] : m_Archives) {
         if (name == nullptr || archiveName == name) {
             SetupPrograms(archive, device);
+            if (name != nullptr) {
+                break;
+            }
         }
     }
 }

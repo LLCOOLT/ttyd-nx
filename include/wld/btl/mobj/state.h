@@ -24,6 +24,7 @@ namespace state {
 class Idle : public MobjState {
 public:
     Idle(const char* name, s32 id);
+    ~Idle() override;                         // 0x710079d950: empty
     void enter(Mobj* mobj) override;          // 0x710079d940: empty
     void update(Mobj* mobj) override;         // 0x710079d944: empty
     void postCollision(Mobj* mobj) override;  // 0x710079d948: empty

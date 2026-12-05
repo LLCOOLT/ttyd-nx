@@ -114,15 +114,15 @@ __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Q
 Vec3 Quat::ToAxisAngle() const {
     f32 x = get_x();
     f32 y = get_y();
-    f32 z = get_z();
     f32 w = get_w();
     f32 xx = x * x;
     f32 yy = y * y;
-    f32 zz = z * z;
     f32 ww = w * w;
+    f32 z = get_z();
+    f32 zz = z * z;
+    f32 lenSq = ww + (zz + (xx + yy));
     f32 s = (x * y + z * w);
     s += s;
-    f32 lenSq = ww + zz + xx + yy;
     if (s - lenSq >= -FLT_EPSILON) {
         return Vec3(0.0f, 2.0f * nn::util::Atan2Est(x, w), nn::util::FloatPi * 0.5f);
     }

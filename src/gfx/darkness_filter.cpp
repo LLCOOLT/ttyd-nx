@@ -871,9 +871,9 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
         m_ModelBuffer.getGpuAddress(&address);
         buffer.current().SetConstantBuffer(MODEL_SLOT, nn::gfx::ShaderStage_Pixel, address, m_ModelBuffer.m_Size);
         // The material ids of the G-buffer, and the depth.
-        nn::gfx::DescriptorSlot ids = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
+        nn::gfx::DescriptorSlot ids = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, ids, m_LinearSampler.m_Slot);
-        nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
+        nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
         buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, depth, m_LinearSampler.m_Slot);
         buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
         buffer.current().SetDepthStencilState(&this->ScreenSpaceObj::m_DepthStencil);
@@ -922,9 +922,9 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetRasterizerState(&m_Rasterizer);
 
-        nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
+        nn::gfx::DescriptorSlot depth = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depth, m_LinearSampler.m_Slot);
-        nn::gfx::DescriptorSlot color = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[1]->getSlot();
+        nn::gfx::DescriptorSlot color = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
         buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, color, m_LinearSampler.m_Slot);
         // The textures of the file, from slot 2, clamped vertically.
         for (size_t i = 0; i < m_LoadedFile->m_Contents.size(); i++) {
@@ -995,7 +995,7 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
     nn::gfx::GpuAddress address;
     m_ParamBuffer.getGpuAddress(&address);
     buffer.current().SetConstantBuffer(PARAM_SLOT, nn::gfx::ShaderStage_Pixel, address, m_ParamBuffer.m_Size);
-    nn::gfx::DescriptorSlot ids = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
+    nn::gfx::DescriptorSlot ids = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, ids, m_LinearSampler.m_Slot);
     buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Pixel, m_LdrBuffer->getSlot(), m_LinearSampler.m_Slot);
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
@@ -1012,7 +1012,7 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
 // its member initialisation differs, so it stays U.
 // 0x71003b1884
 DarknessFilter::DarknessFilter(Manager& manager)
-    : ScreenSpaceObj(manager, {3, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+    : ScreenSpaceObj(manager, InitArg(3)),
       m_Params(), m_Applied(), m_TexAnimFrame(0), m_DecalVShadowProgress(0.0f), m_DecalHShadowProgress(0.0f),
       m_FilterShadowProgress{0.0f, 0.0f}, m_CustomFadeEnable(false), m_FadeWidth(0.0f), m_FadeExp(1.0f),
       m_LightIntensity(1.0f), m_EnableSpecialLightIntensity(false), m_SpecialMaterialId(-1),

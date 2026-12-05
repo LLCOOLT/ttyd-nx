@@ -1,5 +1,7 @@
 #pragma once
 
+#include <type_traits>
+
 // snd::fnd::FastAlloc<T, N>: a fixed pool of T objects in the sound library's memory, with a
 // table of free slot indices. The class names are from RTTI; `N` is the number of extra
 // trailing bytes per slot (0 for every pool except snd::TargetFile's 32).
@@ -139,6 +141,21 @@ public:
         m_Initialized = true;
     }
 
+    // Sets up storage for `count` objects through the list, with a 16-bit count and index
+    // (snd::Manager's constructor).
+    template <typename U = T>
+    void Setup(u16 count) {
+        m_List.Destroy();
+        m_List.m_Buffer = static_cast<T*>(snd::Alloc(count * (sizeof(U) + N), 0x20));
+        m_List.m_Indices = static_cast<u16*>(snd::Alloc(count * sizeof(u16), 0x20));
+        m_List.m_Used = 0;
+        m_List.m_Capacity = count;
+        for (s32 i = 0; i < count; i++) {
+            m_List.m_Indices[i] = i;
+        }
+        m_Initialized = true;
+    }
+
     // Frees the storage, as the owners' destructors do before the members go.
     void Finalize() {
         m_List.Destroy();
@@ -162,18 +179,25 @@ public:
         return used >= capacity;
     }
 
-    // Takes a free slot and builds a T in it with `args` (value-initialised with none); aborts
-    // when the pool is full. Out of line for some types (snd::Env::Element, 0x710007a1a0; the
-    // voice buffers, 0x7100033f50), inlined for the others.
+    // Takes a free slot and builds a T in it (value-initialised, or with `args`); aborts when
+    // the pool is full. Out of line for some types (snd::Env::Element, 0x710007a1a0; the voice
+    // buffers, 0x7100033f50), inlined for the others. The compiler's instances are plain
+    // members for no arguments and for two ints (the NX sound objects), a forwarding template
+    // otherwise (evt::ActionSet and evt::Script).
+    // (An explicit instantiation of the whole pool also instantiates these two: a type they
+    // cannot build gets a null result instead of an error.)
+    T* Alloc() {
+        T* obj = TakeSlot();
+        return Construct(std::is_default_constructible<T>(), obj);
+    }
+    T* Alloc(int a, int b) {
+        T* obj = TakeSlot();
+        return Construct(std::is_constructible<T, int, int>(), obj, a, b);
+    }
     template <typename... Args>
-    T* Alloc(Args... args) {
-        nn::os::LockMutex(&m_List.m_Mutex);
-        NN_ABORT_UNLESS(HasFree());
-        u16 index = m_List.m_Indices[m_List.m_Used];
-        m_List.m_Indices[m_List.m_Used++] = 0xffff;
-        T* obj = &m_List.m_Buffer[index];
-        nn::os::UnlockMutex(&m_List.m_Mutex);
-        return new (obj) T(args...);
+    T* Alloc(Args&&... args) {
+        T* obj = TakeSlot();
+        return new (obj) T(static_cast<Args&&>(args)...);
     }
 
     // Destroys `obj` and gives its slot back. Free, Destroy and Delete are the same operation
@@ -216,6 +240,26 @@ public:
 
     List m_List;
     bool m_Initialized;
+
+    template <class... A>
+    static T* Construct(std::true_type, T* obj, A... args) {
+        return new (obj) T(args...);
+    }
+    template <class... A>
+    static T* Construct(std::false_type, T*, A...) {
+        return nullptr;
+    }
+
+    // The slot of a new object: locks, aborts when no slot is free, unlocks.
+    __attribute__((always_inline)) T* TakeSlot() {
+        nn::os::LockMutex(&m_List.m_Mutex);
+        NN_ABORT_UNLESS(HasFree());
+        u16 index = m_List.m_Indices[m_List.m_Used];
+        m_List.m_Indices[m_List.m_Used++] = 0xffff;
+        T* obj = &m_List.m_Buffer[index];
+        nn::os::UnlockMutex(&m_List.m_Mutex);
+        return obj;
+    }
 };
 
 }  // namespace fnd

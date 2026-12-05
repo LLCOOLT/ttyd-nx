@@ -67,8 +67,9 @@ void ModelManager::updateBefore() {
         chr.updateBefore();
     }
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
-        chr::Chr& chr = *it;
+        auto current = it;
         ++it;
+        chr::Chr& chr = *current;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
             chr.attach();
         }
@@ -114,3 +115,6 @@ Model* ModelManager::find(const char* name) {
 }  // namespace unit
 }  // namespace btl
 }  // namespace wld
+
+// The manager's pool set-up, out of line here; BattleWork::init calls it (0x71007a2fc0).
+template void util::FastAllocBase<wld::btl::unit::Model, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);

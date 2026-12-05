@@ -369,6 +369,30 @@ static void ShowHouseFollow(wld::fld::mobj::MobjHandle root, as::string group) {
     as::Context::current()->done();
 }
 
+// The lambda numbers: lightSetting's comes first in main, so the function is defined before the others.
+namespace {
+
+// 0x7100aa24d0
+void lightSetting(const as::string& houseId, const as::string& lightName, f32 intensity) {
+    std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
+    for (wld::fld::mobj::Mobj* mobj : mobjs) {
+        if (mobj->m_HouseId != houseId.c_str()) {
+            continue;
+        }
+        if (gfx::models::DefaultObj* model = GetCurrentObj(mobj)) {
+            std::string name = lightName.c_str();
+            // 0x7100aa2a68: the lambda
+            model->forEachLight([name, intensity](const std::string& light, gfx::LightInfo& info) {
+                if (light == name || name == "") {
+                    info.m_IntensitySubMul = intensity;
+                }
+            });
+        }
+    }
+}
+
+}  // namespace
+
 // Plays the light animation `light_anm_name` (or its variant with the dispos's own suffix, when
 // the light file has one) on every map object of the house `houseId`, at full intensity; a model
 // whose file has neither takes `intensity` instead.
@@ -399,22 +423,23 @@ static void SetLightAnimAndIntensitySubMulAll(const as::string& houseId, const a
                 found = file->findAnimIndex(crc32(0, anim.c_str(), std::strlen(anim.c_str()))) >= 0;
             }
         }
-        if (!found) {
+        if (found) {
+            std::string current = lights->m_Anims[0].m_IsPlaying ? lights->m_Anims[0].m_Name : "";
+            // Already playing and not over: left as it is.
+            if (anim == current && lights->m_Anims[0].m_IsPlaying && !lights->m_Anims[0].m_IsEnd) {
+                continue;
+            }
+            if (model->m_LightAnim->play(anim.c_str(), 0)) {
+                // 0x7100aa23ac: the lambda
+                model->forEachLight(
+                    [](const std::string& light, gfx::LightInfo& info) { info.m_IntensitySubMul = 1.0f; });
+                model->updateLightAnim();
+            }
+        } else {
             // 0x7100aa2498: the lambda
             model->forEachLight([intensity](const std::string& light, gfx::LightInfo& info) {
                 info.m_IntensitySubMul = intensity;
             });
-            continue;
-        }
-        std::string current = lights->m_Anims[0].m_IsPlaying ? lights->m_Anims[0].m_Name : "";
-        // Already playing and not over: left as it is.
-        if (anim == current && lights->m_Anims[0].m_IsPlaying && !lights->m_Anims[0].m_IsEnd) {
-            continue;
-        }
-        if (model->m_LightAnim->play(anim.c_str(), 0)) {
-            // 0x7100aa23ac: the lambda
-            model->forEachLight([](const std::string& light, gfx::LightInfo& info) { info.m_IntensitySubMul = 1.0f; });
-            model->updateLightAnim();
         }
     }
     as::Context::current()->done();
@@ -468,28 +493,6 @@ void SetMaskFromGfxFilterAllDispos(const as::string& houseId, bool mask) {
     }
 }
 
-namespace {
-
-// 0x7100aa24d0
-void lightSetting(const as::string& houseId, const as::string& lightName, f32 intensity) {
-    std::list<wld::fld::mobj::Mobj*> mobjs = GetMobjList();
-    for (wld::fld::mobj::Mobj* mobj : mobjs) {
-        if (mobj->m_HouseId != houseId.c_str()) {
-            continue;
-        }
-        if (gfx::models::DefaultObj* model = GetCurrentObj(mobj)) {
-            std::string name = lightName.c_str();
-            // 0x7100aa2a68: the lambda
-            model->forEachLight([name, intensity](const std::string& light, gfx::LightInfo& info) {
-                if (light == name || name == "") {
-                    info.m_IntensitySubMul = intensity;
-                }
-            });
-        }
-    }
-}
-
-}  // namespace
 
 static as::RegisterObjectType s_Type_HouseDoorData("housedoor", "HouseDoorData", 0x0, 0x40001);
 static as::RegisterObjectBehaviour s_HouseDoorData_FindHouseDoorData("housedoor", "HouseDoorData", asFUNCTION(FindHouseDoorData), "HouseDoorData@ f(string house_id)", asBEHAVE_FACTORY, asCALL_CDECL);

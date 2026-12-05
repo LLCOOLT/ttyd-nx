@@ -23,6 +23,15 @@
 #include <random>
 #include <string>
 #include <unordered_map>
+#include <algorithm>
+#include <cfloat>
+#include "collision/object/obj_root.h"
+#include "collision/shape/shape.h"
+#include "snd/actor.h"
+#include "sys/time/manager.h"
+#include "wld/chr/style_mode.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
@@ -44,7 +53,12 @@ const s32 RUNNER_KIND_NUM = 6;
 // "Runner", 0x28 bytes). Only what the race reads is mapped.
 struct RunnerData {
     const char* m_Id;  // 0x00: the kind's name (キノピオ, ...)
-    u8 pad_8[0x20 - 0x8];
+    f32 m_JumpAhead;   // 0x08: how far ahead a step up makes the runner jump
+    f32 m_JumpSpeed;   // 0x0c: the speed of a jump, per second
+    f32 m_JumpSpeedY;  // 0x10: the rise of a jump, per frame
+    f32 m_Gravity;     // 0x14: per second
+    f32 m_MinSpeedY;   // 0x18: the fastest fall, per second
+    f32 m_FanPush;     // 0x1c: how much a fan pushes the runner aside
     f32 m_Stamina;     // 0x20: the base of Runner::m_Stamina
     u8 pad_24[0x28 - 0x24];
 };
@@ -52,9 +66,21 @@ struct RunnerData {
 // One AI pattern of the runners (data::minigame::paper::s_data of the data module "RunnerAI",
 // 0x58 bytes): its name and how many moves it has.
 struct RunnerAIData {
-    const char* m_Id;  // 0x00
-    s32 m_Num;         // 0x08: setupRunner draws a move from 0 to m_Num
-    u8 pad_c[0x58 - 0xc];
+    const char* m_Id;      // 0x00
+    s32 m_Num;             // 0x08: setupRunner draws a move from 0 to m_Num
+    f32 m_SteerLimit;      // 0x0c: the sideways part of a turn the runner takes at most
+    bool m_Steer;          // 0x10: it heads for its lane on plain ground
+    f32 m_NearDist;        // 0x14: the pace ranges (per second) by how far ahead of Mario it is
+    f32 m_NearSpeed[2];    // 0x18
+    f32 m_MidDist;         // 0x20
+    f32 m_MidSpeed[2];     // 0x24
+    u8 pad_2c[0x30 - 0x2c];
+    f32 m_FarSpeed[2];     // 0x30
+    f32 m_PaceTime[2];     // 0x38: how long (msec) a pace is kept
+    f32 m_CalmTime[2];     // 0x40: how long in a fan's box before it cheers
+    f32 m_CheerTime[2];    // 0x48: how long out of the boxes before it stops
+    s32 m_Dodge;           // 0x50: while cheering at a hole: 1 stop, 2 turn aside
+    u8 pad_54[0x58 - 0x54];
 };
 
 // One runner of the race (0x80 bytes; Race::m_Runners holds SENSYU_NUM of them).
@@ -64,18 +90,31 @@ struct Runner {
     f32 m_Stamina;        // 0x08: 0 to 1
     u8 pad_c[0x10 - 0xc];
     std::string m_Pattern;  // 0x10: the name of its AI pattern (g_AIPatterns)
-    s32 m_Move;           // 0x28: the move of the pattern it runs
-    s32 m_MoveTime;       // 0x2c
-    u8 pad_30[0x40 - 0x30];
-    s32 m_State;          // 0x40
-    bool m_Goal;          // 0x44
+    s32 m_Move;           // 0x28: the move of the pattern it runs (the step of the course's turns)
+    f32 m_Wait;           // 0x2c: msec left of its pace
+    f32 m_FanTime;        // 0x30: msec before it starts or stops cheering
+    f32 m_TargetSpeed;    // 0x34: the pace it speeds up or slows down to
+    f32 m_SpeedTime;      // 0x38: msec left of the change (from 1000)
+    s32 m_Tile;           // 0x3c: the course tile it was on
+    s32 m_State;          // 0x40: RUNNER_STATE_*
+    bool m_Cheer;         // 0x44: cheered on by a fan
     u8 pad_45[0x48 - 0x45];
-    s32 m_Lap;            // 0x48
+    f32 m_Excite;         // 0x48: 0 to 30, up while cheering
     u8 pad_4c[0x50 - 0x4c];
     math::Vec3 m_StartPos;  // 0x50
     math::Vec3 m_Pos;       // 0x60
-    u8 pad_70[0x80 - 0x70];
+    f32 m_Speed;            // 0x70: per frame
+    f32 m_SpeedY;           // 0x74
+    u8 pad_78[0x80 - 0x78];
 };
+
+// Runner::m_State.
+const s32 RUNNER_STATE_START = 0;
+const s32 RUNNER_STATE_RUN = 1;
+const s32 RUNNER_STATE_JUMP = 2;
+const s32 RUNNER_STATE_FALL = 3;
+const s32 RUNNER_STATE_FALLEN = 4;  // into a hole
+const s32 RUNNER_STATE_GOAL = 5;
 
 // The share of each AI pattern of the crowd (the data module "AIper"; g_AIPattern names the
 // entry): the per cent and the number of runners of each of the four (0x7102608b38).
@@ -89,7 +128,25 @@ struct AIShare {
 
 // The state the race keeps of one fan (g_Fans, 0x90 bytes).
 struct Fan {
-    u8 pad_0[0x90];
+    Fan() {}
+    // The box of the map's shape, and its rotation turned back (the box's local axes as rows).
+    explicit Fan(const collision::shape::OBB& box) : m_Box(box), m_Local(math::Mtx43::MakeTranspose(box.matrix)) {}
+
+    // Whether `pos` is inside the box.
+    bool contains(const math::Vec3& pos) const {
+        math::Vec3 center = m_Box.GetCenter();
+        f32 dx = pos.get_x() - center.get_x();
+        f32 dy = pos.get_y() - center.get_y();
+        f32 dz = pos.get_z() - center.get_z();
+        f32 x = m_Local._m.val[0][0] * dx + m_Local._m.val[1][0] * dy + m_Local._m.val[2][0] * dz;
+        f32 y = m_Local._m.val[0][1] * dx + m_Local._m.val[1][1] * dy + m_Local._m.val[2][1] * dz;
+        f32 z = m_Local._m.val[0][2] * dx + m_Local._m.val[1][2] * dy + m_Local._m.val[2][2] * dz;
+        return -m_Box.extent.get_x() < x && x < m_Box.extent.get_x() && -m_Box.extent.get_y() < y &&
+               y < m_Box.extent.get_y() && -m_Box.extent.get_z() < z && z < m_Box.extent.get_z();
+    }
+
+    collision::shape::OBB m_Box;  // 0x00
+    math::Mtx43 m_Local;          // 0x50
 };
 
 // The race (0x7102608720).
@@ -115,12 +172,18 @@ struct Runners {
     s32 m_L;
     s32 m_N;
     s32 m_J;
+
+    // The count of `kind` (RUNNER_*).
+    s32& operator[](s32 kind) { return (&m_Kino)[kind]; }
 };
 
 extern HIDDEN Runners g_Runners;
 // The course: six lanes of 78 heights the runners follow (0x710260878c; initRace fills them from
 // s_Course, -50 where the course has a hole 'X').
 extern HIDDEN s16 g_Course[6][78];
+// Pending controller shakes of runners brushing past Mario (0x7102608788; two per brush, one
+// played every other frame).
+extern HIDDEN s32 g_TouchCount;
 // The race's draw of the crowd's AI patterns (0x7102608b38).
 extern HIDDEN AIShare g_AIShare;
 // The course map of initRace (0x7100c...; digits of the heights, then 'O' and 'X' rows).
@@ -326,10 +389,10 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
     runner->m_Stamina = std::fmin(stamina, 1.0f);
     runner->m_Pattern = std::string(pattern);
     runner->m_Move = std::uniform_int_distribution<s32>(0, g_AIPatterns[runner->m_Pattern]->m_Num)(math::g_RandomEngine);
-    runner->m_Goal = false;
-    runner->m_Lap = 0;
+    runner->m_Cheer = false;
+    runner->m_Excite = 0.0f;
     runner->m_State = 0;
-    runner->m_MoveTime = 0;
+    runner->m_Wait = 0.0f;
     s32 row = runner->m_Index % 26;
     f32 x = (runner->m_Index / 26) * -1.44f + 0.0f + (row & 1) * -0.72f;
     npc->pos.set_x(x);
@@ -391,6 +454,60 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
 // 0x7100a28740
 // Puts the race back to its start: the runners' data and AI patterns from the map's data
 // modules, the crowd's kinds and patterns drawn, every loop stopped and the runners set up again.
+// Stops the runners' loops and the race voices and releases the race's actors.
+// FAKE: always_inline (docs/FAKES.md).
+__attribute__((always_inline)) static inline void StopRaceSounds() {
+    for (s32 i = 0; i < 4; i++) {
+        if (g_RunnerSe[i].isValid()) {
+            snd::se::Stop(g_RunnerSe[i], snd::Fade(0.0f));
+            g_RunnerSe[i] = snd::Handle();
+        }
+    }
+    for (s32 i = 0; i < 3; i++) {
+        if (g_RaceVoices[i].isValid()) {
+            snd::se::Stop(g_RaceVoices[i], snd::Fade(0.0f));
+            g_RaceVoices[i] = snd::Handle();
+        }
+    }
+    for (s32 i = 0; i < 3; i++) {
+        if (g_RaceActors[i].isValid()) {
+            snd::g_Manager->ReleaseActor(g_RaceActors[i], false);
+            g_RaceActors[i] = snd::Handle();
+        }
+    }
+}
+
+// The vibration of a runner touching Mario at `pos`.
+static void PlayTouch(const math::Vec3& pos) {
+    snd::se::PlayPos("", "VIB_NPC_tou_Touch", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+                     snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// Plays the crowd loop `se` silent into `handle` (resetRace).
+static inline void PlayCrowdLoop(snd::Handle& handle, const std::string& se) {
+    if (!se.empty()) {
+        handle = snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::SetVolume(handle, 0.0f, snd::Fade(0.0f));
+    }
+}
+
+// The audience loop of a plain runner of `kind`.
+static inline std::string AudienceName(s32 kind) {
+    if (kind == RUNNER_BOM) {
+        return "audience_BOMN";
+    }
+    if (kind == RUNNER_CHU) {
+        return "audience_TYUS";
+    }
+    return "audience_KNP";
+}
+
+// Sets up a plain runner with the AI pattern `pattern`; `name` (its audience loop) is not used.
+static inline void SetupCrowdRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, std::string name,
+                                    const char* pattern) {
+    setupRunner(npc, runner, kind, pattern);
+}
+
 void resetRace() {
     g_Race.m_Ranking = 0;
     g_Race.m_NowRanking = 1;
@@ -489,57 +606,734 @@ void resetRace() {
             kinds[j] = kind;
         }
     }
-    // TODO: the special runners' places drawn among the plain ones (ten draws), then the crowd's
-    // AI patterns drawn by counts[] and each runner set up (setupRunner on every MassNpc, with
-    // playRunnerSe for "SE_EVT_yuu_*_Runnner_*_lp" by kind and size, and the audience loops
-    // "Audience_KNP", "Audience_TYUS", "Audience_BOMN" played into g_RunnerSe).
-    (void)counts;
-    for (s32 i = 0; i < 4; i++) {
-        if (g_RunnerSe[i].isValid()) {
-            snd::se::Stop(g_RunnerSe[i], snd::Fade(0.0f));
-            g_RunnerSe[i] = snd::Handle();
+    // The special runners (at the end of kinds) each change places with a plain runner drawn
+    // among the first 200 (ten draws at most, the range starting one later each time).
+    if (special > 0) {
+        for (s32 i = 0, at = n - special; i < special; i++, at++) {
+            for (s32 tries = 0; tries < 10; tries++) {
+                s32 j = std::uniform_int_distribution<s32>(tries, 199)(math::g_RandomEngine);
+                u8 kind = kinds[j];
+                if (static_cast<u8>(kind - RUNNER_L) >= 3) {
+                    kinds[j] = kinds[at];
+                    kinds[at] = kind;
+                    break;
+                }
+            }
         }
     }
-    for (s32 i = 0; i < 3; i++) {
-        if (g_RaceVoices[i].isValid()) {
-            snd::se::Stop(g_RaceVoices[i], snd::Fade(0.0f));
-            g_RaceVoices[i] = snd::Handle();
+    StopRaceSounds();
+    g_RunnerSe[0] = snd::se::Play("", "SE_EVT_yuu_NPC_Runner_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+    snd::se::SetVolume(g_RunnerSe[0], 0.0f, snd::Fade(0.0f));
+    // The crowd's loops, louder the bigger the share of each plain kind.
+    if (g_Runners.m_Kino > 0) {
+        std::string se;
+        f32 share = g_Runners.m_Kino / 700.0f;
+        se = share >= 0.7f    ? "SE_EVT_yuu_KNP_Runnner_Large_lp"
+             : share >= 0.35f ? "SE_EVT_yuu_KNP_Runnner_Middle_lp"
+             : share < 0.15f  ? "SE_EVT_yuu_KNP_Runnner_Mini_lp"
+                              : "SE_EVT_yuu_KNP_Runnner_Small_lp";
+        PlayCrowdLoop(g_RunnerSe[1], se);
+    }
+    if (g_Runners.m_Chu > 0) {
+        std::string se;
+        f32 share = g_Runners.m_Chu / 700.0f;
+        se = share < 0.35f  ? "SE_EVT_yuu_TYU_Runnner_Small_lp"
+             : share < 0.7f ? "SE_EVT_yuu_TYU_Runnner_Middle_lp"
+                            : "SE_EVT_yuu_TYU_Runnner_Large_lp";
+        PlayCrowdLoop(g_RunnerSe[2], se);
+    }
+    if (g_Runners.m_Bom > 0) {
+        std::string se;
+        f32 share = g_Runners.m_Bom / 700.0f;
+        se = share < 0.35f  ? "SE_EVT_yuu_BOMN_Runnner_Small_lp"
+             : share < 0.7f ? "SE_EVT_yuu_BOMN_Runnner_Middle_lp"
+                            : "SE_EVT_yuu_BOMN_Runnner_Large_lp";
+        PlayCrowdLoop(g_RunnerSe[3], se);
+    }
+    // Each runner: a plain one gets an AI pattern drawn by the shares left (from a random one
+    // on), a special one its own pattern and loop.
+    wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
+    Runner* runner = g_Race.m_Runners;
+    for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++, npc++, runner++) {
+        npc->flags |= 7;
+        memset(runner, 0, sizeof(Runner));
+        runner->m_Index = i;
+        s32 kind = kinds[i];
+        switch (kind) {
+        case RUNNER_KINO:
+        case RUNNER_CHU:
+        case RUNNER_BOM: {
+            std::string name = AudienceName(kind);
+            s32 start = std::uniform_int_distribution<s32>(0, 3)(math::g_RandomEngine);
+            s32 j = start;
+            do {
+                if (counts[j] > 0.0f) {
+                    switch (j) {
+                    case 0:
+                        SetupCrowdRunner(npc, runner, kind, name, "普通");
+                        break;
+                    case 1:
+                        SetupCrowdRunner(npc, runner, kind, name, "慎重");
+                        break;
+                    case 2:
+                        SetupCrowdRunner(npc, runner, kind, name, "大胆");
+                        break;
+                    case 3:
+                        SetupCrowdRunner(npc, runner, kind, name, "おバカ");
+                        break;
+                    }
+                    counts[j] -= 1.0f;
+                    break;
+                }
+                j = (j + 1) % 4;
+            } while (j != start);
+            break;
+        }
+        case RUNNER_L:
+            setupRunner(npc, runner, RUNNER_L, "ルイージ");
+            playRunnerSe(*runner, "SE_EVT_yuu_LUG_Runnner_lp");
+            break;
+        case RUNNER_N:
+            setupRunner(npc, runner, RUNNER_N, "ノコリン");
+            playRunnerSe(*runner, "SE_EVT_yuu_NOKR_Runnner_lp");
+            break;
+        case RUNNER_J:
+            setupRunner(npc, runner, RUNNER_J, "情報屋");
+            playRunnerSe(*runner, "SE_EVT_yuu_JHK_Runnner_lp");
+            break;
+        }
+        g_Runners[kind]--;
+    }
+    if (kinds != nullptr) {
+        mem::g_Manager->Free(kinds);
+    }
+    g_TouchCount = 0;
+}
+
+// The height of the course at (x, z): g_Course's cell, in tenths, or -50 off the course and in
+// its holes.
+static inline f32 GetCourseHeight(f32 x, f32 z) {
+    if (x >= -43.0f && x < 347.0f && z >= -15.0f && z < 15.0f) {
+        f32 cell = static_cast<s32>((x + 43.0f) / 5.0f) + static_cast<s32>((z + 15.0f) / 5.0f) * 78;
+        s16 height = (&g_Course[0][0])[static_cast<s32>(cell)];
+        if (height == -50 || height == 0) {
+            return height;
+        }
+        return height * 0.1f;
+    }
+    return -50.0f;
+}
+
+// The course's tile (the two digits of s_Course) under x, or 0 past the goal.
+static inline u32 GetCourseTile(f32 x) {
+    u32 tile = 0;
+    if (x <= 302.0f) {
+        s64 at = static_cast<s32>((x + 43.0f) / 5.0f) << 1;
+        tile = s_Course[at] * 10 + s_Course[at + 1] - '0' * 11;
+    }
+    return tile;
+}
+
+// A random motion of the running entries of the runner's kind (the special runners have one).
+static inline void SetRunAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
+    s32 anime = 40;
+    switch (kind) {
+    case RUNNER_KINO:
+        anime = std::uniform_int_distribution<s32>(8, 13)(math::g_RandomEngine);
+        break;
+    case RUNNER_CHU:
+        anime = std::uniform_int_distribution<s32>(35, 38)(math::g_RandomEngine);
+        break;
+    case RUNNER_BOM:
+        anime = std::uniform_int_distribution<s32>(22, 26)(math::g_RandomEngine);
+        break;
+    case RUNNER_L:
+        break;
+    case RUNNER_N:
+        anime = 42;
+        break;
+    case RUNNER_J:
+        anime = 44;
+        break;
+    default:
+        return;
+    }
+    npc->texId = anime;
+}
+
+// A random motion of the waiting entries of the runner's kind.
+static inline void SetWaitAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
+    s32 anime = 39;
+    switch (kind) {
+    case RUNNER_KINO:
+        anime = std::uniform_int_distribution<s32>(0, 7)(math::g_RandomEngine);
+        break;
+    case RUNNER_CHU:
+        anime = std::uniform_int_distribution<s32>(27, 34)(math::g_RandomEngine);
+        break;
+    case RUNNER_BOM:
+        anime = std::uniform_int_distribution<s32>(14, 21)(math::g_RandomEngine);
+        break;
+    case RUNNER_L:
+        break;
+    case RUNNER_N:
+        anime = 41;
+        break;
+    case RUNNER_J:
+        anime = 43;
+        break;
+    default:
+        return;
+    }
+    npc->texId = anime;
+}
+
+// A random motion of the excited entries of the runner's kind.
+static inline void SetExciteAnime(wld::fld::nannpc::MassNpc* npc, s32 kind) {
+    s32 anime = 83;
+    switch (kind) {
+    case RUNNER_KINO:
+        anime = std::uniform_int_distribution<s32>(53, 56)(math::g_RandomEngine);
+        break;
+    case RUNNER_CHU:
+        anime = std::uniform_int_distribution<s32>(77, 80)(math::g_RandomEngine);
+        break;
+    case RUNNER_BOM:
+        anime = std::uniform_int_distribution<s32>(65, 68)(math::g_RandomEngine);
+        break;
+    case RUNNER_L:
+        break;
+    case RUNNER_N:
+        anime = 86;
+        break;
+    case RUNNER_J:
+        anime = 89;
+        break;
+    default:
+        return;
+    }
+    npc->texId = anime;
+}
+
+// The runner starts (`on`) or stops cheering: the motion of the pose `pose` (0 to 3, the start
+// and goal entries' lowest frame) for the plain kinds, the special runners' own motion from its
+// start.
+static inline void SetCheerAnime(wld::fld::nannpc::MassNpc* npc, s32 kind, s32 pose, bool on) {
+    s32 anime;
+    switch (kind) {
+    case RUNNER_KINO:
+        npc->texId = pose + (on ? 45 : 49);
+        return;
+    case RUNNER_CHU:
+        npc->texId = pose + (on ? 69 : 73);
+        return;
+    case RUNNER_BOM:
+        npc->texId = pose + (on ? 57 : 61);
+        return;
+    case RUNNER_L:
+        anime = on ? 81 : 82;
+        break;
+    case RUNNER_N:
+        anime = on ? 84 : 85;
+        break;
+    case RUNNER_J:
+        anime = on ? 87 : 88;
+        break;
+    default:
+        return;
+    }
+    npc->texId = anime;
+    wld::fld::nannpc::ResetEntryAnime(anime);
+}
+
+// The power (per frame) of the last fan whose box holds `pos`; `any` also takes negative powers.
+static inline f32 GetFanPower(const math::Vec3& pos, bool any) {
+    f32 power = 0.0f;
+    for (auto& entry : g_FanPow) {
+        std::string name = entry.first;
+        f32 pow = entry.second;
+        bool on = any ? (__builtin_fabsf(pow) > FLT_EPSILON && __builtin_fabsf(pow) * FLT_EPSILON < __builtin_fabsf(pow))
+                      : pow > 0.0f;
+        if (on) {
+            Fan& fan = g_Fans.find(name)->second;
+            if (fan.contains(pos)) {
+                power = pow / 60.0f;
+            }
         }
     }
-    for (s32 i = 0; i < 3; i++) {
-        if (g_RaceActors[i].isValid()) {
-            snd::g_Manager->ReleaseActor(g_RaceActors[i], false);
-            g_RaceActors[i] = snd::Handle();
-        }
-    }
-    // TODO: the rest of the reset (about 4 KB) after the loops are stopped.
+    return power;
+}
+
+// The direction from `pos` to 5 ahead at the side `side`, its side part scaled by `stamina`.
+static inline math::Vec3 GetSteer(const math::Vec3& pos, f32 side, f32 stamina) {
+    math::Vec3 dir = math::Vec3(pos.get_x() + 5.0f, pos.get_y(), side) - pos;
+    dir.Normalize();
+    dir = math::Vec3(dir.get_x(), dir.get_y(), stamina * dir.get_z());
+    dir.Normalize();
+    return dir;
+}
+
+// The frames of the field timer this frame, in milliseconds.
+static inline f32 FieldStepMsec() {
+    return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * -16.666666f;
 }
 
 // 0x7100a25520
 // The crowd's main hook, each frame of the race: Mario's place (the final one once he passes x
-// 302), the motion frames of the start and goal poses (entries 45-48), the fans' states
-// (g_Fans, rebuilt from g_FanPow), each runner's run along its lane of g_Course by its AI
-// pattern, and the loops' volume and pitch.
+// 302), the motion frames of the start and goal poses (entries 45-48), the fans' boxes (g_Fans,
+// rebuilt from g_FanPow and the map's shapes), each runner's run along its lane of g_Course by its
+// AI pattern, and the loops' volume and pitch.
 void updateRace() {
-    Runner* runners = g_Race.m_Runners;
     wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
+    Runner* runners = g_Race.m_Runners;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
     math::Vec3 marioPos = mario->m_Position;
     if (g_Race.m_Ranking == 0 && marioPos.get_x() >= 302.0f) {
         g_Race.m_Ranking = g_Race.m_MarioPlace;
     }
+    // By group (0 every running plain runner, 1 to 3 the plain kinds): the nearest distance to
+    // Mario and the farthest and nearest x.
+    f32 nearest[4] = {10000.0f, 10000.0f, 10000.0f, 10000.0f};
+    f32 maxX[4] = {-10000.0f, -10000.0f, -10000.0f, -10000.0f};
+    f32 minX[4] = {10000.0f, 10000.0f, 10000.0f, 10000.0f};
     f32 frames[4];
     for (s32 i = 0; i < 4; i++) {
         frames[i] = wld::fld::nannpc::GetEntryAnimeFrame(45 + i);
     }
-    // TODO: the rest (about 12 KB): the lowest of the four frames picks the pose reset
-    // (ResetEntryAnime); g_Fans is rebuilt from g_FanPow; then each runner moves by its AI pattern
-    // (g_AIPatterns[m_Pattern]) along its lane, stops at the holes, finishes past x 302 and counts
-    // the places; the loops follow the runners near Mario (SetVolume, SetPitch, PlayPos of
-    // "VIB_NPC_tou_Touch").
-    (void)runners;
-    (void)table;
-    (void)frames;
+    f32* lowest = std::min_element(frames, frames + 4);
+    f32 frame = *lowest;
+
+    // The fans' boxes, from the map's shapes named after them.
+    g_Fans.clear();
+    for (auto& entry : g_FanPow) {
+        wld::fld::gmap::Manager* gmaps = wld::fld::g_Manager->m_GmapManager;
+        s32 count = 0;
+        for (auto it = gmaps->m_ChrList.begin(), end = gmaps->m_ChrList.end(); it != end; ++it) {
+            count++;
+        }
+        if (count == 0) {
+            continue;
+        }
+        wld::fld::gmap::Gmap* gmap = gmaps->getGmap();
+        if (gmap == nullptr || gmap->m_HitShape == nullptr) {
+            continue;
+        }
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
+        for (auto& shape : root->m_Shapes) {
+            if (std::string_view(shape->m_Name) != entry.first) {
+                continue;
+            }
+            shape->MarkChanged();
+            // A zero box, then the shape's.
+            collision::shape::OBB box;
+            box.extent = math::Vec3::Zero();
+            box = shape->GetShape<collision::shape::OBB>();
+            g_Fans.emplace(entry.first, box);
+        }
+    }
+
+    if (wld::fld::nannpc::GetMassWork().num > 0) {
+        s32 pose = static_cast<s32>(lowest - frames);
+        bool slit = mario->m_Pera->m_Type == wld::chr::PERA_SLIT;
+        math::Vec3 touch = slit ? math::Vec3(1.3f, 2.5f, 2.5f) : math::Vec3(2.5f, 2.5f, 2.5f);
+        f32 cheerExcite = std::fmin(std::fmax(frame, 1.0f), 29.0f);
+        f32 calmExcite = std::fmin(std::fmax(30.0f - frame, 1.0f), 29.0f);
+        for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
+            Runner* runner = &runners[i];
+            wld::fld::nannpc::MassNpc* npc = &table[i];
+            if (!g_Race.m_Playing) {
+                continue;
+            }
+            math::Vec3 pos = npc->pos;
+            if (runner->m_State == RUNNER_STATE_GOAL) {
+                if (runner->m_Cheer) {
+                    runner->m_Cheer = false;
+                    runner->m_FanTime = 0.0f;
+                    runner->m_Excite = calmExcite;
+                    SetCheerAnime(npc, runner->m_Kind, pose, false);
+                }
+                if (runner->m_Excite > 0.0f) {
+                    runner->m_Excite = std::fmin(std::fmax(runner->m_Excite - 2.0f, 0.0f), 30.0f);
+                    if (!(runner->m_Excite > 0.0f)) {
+                        SetWaitAnime(npc, runner->m_Kind);
+                    }
+                }
+                // Making room at the goal for a runner just behind.
+                if (std::uniform_int_distribution<s32>(0, 1000)(math::g_RandomEngine) < 500) {
+                    for (s32 j = 0; j < wld::fld::nannpc::GetMassWork().num; j++) {
+                        Runner* other = &g_Race.m_Runners[j];
+                        if (other->m_State == RUNNER_STATE_GOAL && other != runner) {
+                            const math::Vec3& at = wld::fld::nannpc::GetMassWork().table[j].pos;
+                            f32 dx = at.get_x() - pos.get_x();
+                            f32 dz = at.get_z() - pos.get_z();
+                            if (dx > -3.0f && dx < 3.0f && dz >= 0.0f && dz < 0.14f) {
+                                pos.set_z(pos.get_z() - 0.035f);
+                                break;
+                            }
+                        }
+                    }
+                }
+                npc->pos = pos;
+            } else if (runner->m_State == RUNNER_STATE_FALLEN) {
+                if (pos.get_y() > -50.0f) {
+                    pos.set_y(pos.get_y() + runner->m_SpeedY);
+                    npc->pos = pos;
+                }
+            } else {
+                if (runner->m_State == RUNNER_STATE_START) {
+                    runner->m_State = RUNNER_STATE_RUN;
+                    SetRunAnime(npc, runner->m_Kind);
+                }
+                wld::fld::player::Player* player = wld::fld::player::g_Manager->find("mario");
+                const RunnerData* data = g_Race.m_RunnerData[runner->m_Kind];
+                const RunnerAIData* ai = g_AIPatterns[runner->m_Pattern];
+                f32 x = pos.get_x();
+                f32 y = pos.get_y();
+                f32 z = pos.get_z();
+                if (runner->m_State == RUNNER_STATE_JUMP || runner->m_State == RUNNER_STATE_FALL) {
+                    x += runner->m_Excite == 0.0f ? runner->m_Speed : runner->m_Speed * 0.5f;
+                    f32 power = GetFanPower(math::Vec3(x, y, z), false);
+                    if (!runner->m_Cheer) {
+                        z += power * data->m_FanPush;
+                    }
+                } else if (runner->m_State == RUNNER_STATE_RUN) {
+                    // The pace: a new one drawn by the distance to Mario when the last runs out.
+                    if (runner->m_Wait <= 0.0f) {
+                        f32 lo;
+                        f32 range;
+                        f32 ahead = x - player->m_Position.get_x();
+                        if (ahead < ai->m_NearDist) {
+                            lo = ai->m_NearSpeed[0];
+                            range = ai->m_NearSpeed[1] - lo;
+                        } else if (ahead < ai->m_MidDist) {
+                            lo = ai->m_MidSpeed[0];
+                            range = ai->m_MidSpeed[1] - lo;
+                        } else {
+                            lo = ai->m_FarSpeed[0];
+                            range = ai->m_FarSpeed[1] - lo;
+                        }
+                        runner->m_SpeedTime = 1000.0f;
+                        runner->m_TargetSpeed = (lo + range * math::Randf(1.0f)) / 60.0f;
+                        runner->m_Wait =
+                            ai->m_PaceTime[0] + (ai->m_PaceTime[1] - ai->m_PaceTime[0]) * math::Randf(1.0f);
+                    } else {
+                        runner->m_Wait += FieldStepMsec();
+                    }
+                    runner->m_SpeedTime += FieldStepMsec();
+                    runner->m_Speed = IntplValue(runner->m_Speed, runner->m_TargetSpeed, 0,
+                                                 static_cast<s32>(1000.0f - runner->m_SpeedTime), 1000, false);
+                    u32 tile = GetCourseTile(x);
+                    const RunnerAIData* pattern = g_AIPatterns[runner->m_Pattern];
+                    f32 side = runner->m_StartPos.get_z();
+                    bool left = side >= 0.0f;
+                    if (side == 0.0f) {
+                        left = std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0;
+                    }
+                    math::Vec3 dir(1.0f, 0.0f, 0.0f);
+                    s32 dodge = 0;
+                    f32 lane = side / 30.0f;
+                    math::Vec3 here(x, y, z);
+                    switch (tile) {
+                    case 0:
+                        if (pattern->m_Steer) {
+                            dir = GetSteer(here, runner->m_StartPos.get_z() + 0.0f, runner->m_Stamina);
+                        }
+                        break;
+                    case 2:
+                    case 3:
+                    case 4:
+                    case 5:
+                        if (static_cast<s32>(tile - 2) >= runner->m_Move) {
+                            dir = left ? GetSteer(here, lane * 10.0f + 10.0f - 0.5f, runner->m_Stamina)
+                                       : GetSteer(here, lane * 10.0f - 10.0f + 0.5f, runner->m_Stamina);
+                        }
+                        dodge = 2;
+                        break;
+                    case 10:
+                    case 29:
+                        if (runner->m_Tile != 10 && runner->m_Tile != 29) {
+                            s32 pick = std::uniform_int_distribution<s32>(0, 2)(math::g_RandomEngine);
+                            f32 off = pick == 0 ? -10.0f : (pick == 2 ? 10.0f : 0.0f);
+                            runner->m_StartPos.set_z(std::fmin(std::fmax(lane * 10.0f + off, -14.5f), 14.5f));
+                        }
+                        break;
+                    case 12:
+                    case 13:
+                    case 14:
+                    case 15:
+                    case 16:
+                    case 17:
+                    case 18:
+                    case 19:
+                    case 20:
+                    case 21:
+                    case 22:
+                    case 23: {
+                        s32 row = (tile - 12) / 4;
+                        if (runner->m_Move <= static_cast<s32>(tile - 12 - row * 4)) {
+                            math::Vec3 to = GetSteer(here, lane * 10.0f + (row - 1) * 10.0f + 0.0f, runner->m_Stamina);
+                            if (__builtin_fabsf(to.get_z()) <= pattern->m_SteerLimit) {
+                                dir = to;
+                            }
+                        }
+                        break;
+                    }
+                    case 24:
+                    case 25:
+                    case 26:
+                    case 27:
+                        if (runner->m_Move <= static_cast<s32>(tile - 24)) {
+                            dir = GetSteer(here, lane * 20.0f + (left ? 5.0f : -5.0f) + 0.0f, runner->m_Stamina);
+                        }
+                        dodge = 2;
+                        break;
+                    default:
+                        if (runner->m_Cheer) {
+                            dodge = pattern->m_Dodge == 1 ? 1 : (pattern->m_Dodge == 2 ? 2 : 0);
+                        }
+                        break;
+                    }
+                    // Off the course or over a hole ahead: stop, or turn aside.
+                    f32 nextX = x + dir.get_x() * runner->m_Speed;
+                    f32 nextZ = z + dir.get_z() * runner->m_Speed;
+                    if (!(nextX >= -43.0f && nextX < 347.0f && nextZ >= -15.0f && nextZ < 15.0f) ||
+                        GetCourseHeight(nextX, nextZ) <= -10.0f) {
+                        if (dodge == 1) {
+                            dir = math::Vec3(0.0f, 0.0f, 0.0f);
+                        } else if (dodge == 2) {
+                            switch (tile) {
+                            case 2:
+                            case 3:
+                            case 4:
+                            case 5:
+                            case 24:
+                            case 25:
+                            case 26:
+                            case 27:
+                            case 16:
+                            case 17:
+                            case 18:
+                            case 19:
+                                dir = left ? math::Vec3(0.0f, 0.0f, -1.0f) : math::Vec3(0.0f, 0.0f, 1.0f);
+                                break;
+                            case 20:
+                            case 21:
+                            case 22:
+                            case 23:
+                                dir = math::Vec3(0.0f, 0.0f, -1.0f);
+                                break;
+                            case 12:
+                            case 13:
+                            case 14:
+                            case 15:
+                                dir = math::Vec3(0.0f, 0.0f, 1.0f);
+                                break;
+                            default:
+                                break;
+                            }
+                        }
+                    }
+                    runner->m_Tile = tile;
+                    f32 step = runner->m_Excite == 0.0f ? runner->m_Speed : runner->m_Speed * 0.5f;
+                    x += dir.get_x() * step;
+                    y += dir.get_y() * step;
+                    z += dir.get_z() * step;
+
+                    // The fans: cheering starts after a while in a fan's box and ends after a
+                    // while out of them.
+                    f32 power = GetFanPower(math::Vec3(x, y, z), true);
+                    if (__builtin_fabsf(power) > FLT_EPSILON && __builtin_fabsf(power) * FLT_EPSILON < __builtin_fabsf(power)) {
+                        if (runner->m_Cheer) {
+                            runner->m_FanTime =
+                                ai->m_CheerTime[0] + (ai->m_CheerTime[1] - ai->m_CheerTime[0]) * math::Randf(1.0f);
+                        } else {
+                            runner->m_FanTime += FieldStepMsec();
+                            if (!(runner->m_FanTime > 0.0f)) {
+                                runner->m_FanTime = 0.0f;
+                                runner->m_Cheer = true;
+                                runner->m_Excite = cheerExcite;
+                                SetCheerAnime(npc, runner->m_Kind, pose, true);
+                            }
+                        }
+                    } else if (!runner->m_Cheer) {
+                        runner->m_FanTime =
+                            ai->m_CalmTime[0] + (ai->m_CalmTime[1] - ai->m_CalmTime[0]) * math::Randf(1.0f);
+                    } else {
+                        runner->m_FanTime += FieldStepMsec();
+                        if (!(runner->m_FanTime > 0.0f)) {
+                            runner->m_Cheer = false;
+                            runner->m_FanTime = 0.0f;
+                            runner->m_Excite = calmExcite;
+                            SetCheerAnime(npc, runner->m_Kind, pose, false);
+                        }
+                    }
+                    if (!runner->m_Cheer) {
+                        z += power * data->m_FanPush;
+                    }
+                    // A step up ahead or a drop: the jump or the fall.
+                    f32 ahead = GetCourseHeight(x + data->m_JumpAhead + 1.0f, z);
+                    if (ahead > y) {
+                        runner->m_State = RUNNER_STATE_JUMP;
+                        runner->m_Wait = 0.0f;
+                        runner->m_Speed = data->m_JumpSpeed / 60.0f;
+                        runner->m_SpeedY = data->m_JumpSpeedY;
+                    } else {
+                        f32 ground = GetCourseHeight(x, z);
+                        if (ground < y) {
+                            if (ground <= -50.0f) {
+                                runner->m_State = RUNNER_STATE_JUMP;
+                                runner->m_Wait = 0.0f;
+                                runner->m_Speed = data->m_JumpSpeed / 60.0f;
+                                runner->m_SpeedY = data->m_JumpSpeedY;
+                            } else {
+                                runner->m_Wait = 0.0f;
+                                runner->m_State = RUNNER_STATE_FALL;
+                                runner->m_SpeedY = 0.0f;
+                            }
+                        }
+                    }
+                }
+                if (runner->m_State == RUNNER_STATE_JUMP || runner->m_State == RUNNER_STATE_FALL) {
+                    y += runner->m_SpeedY;
+                    bool landed = false;
+                    if (runner->m_SpeedY < 0.0f) {
+                        f32 ground = GetCourseHeight(x, z);
+                        if (y <= ground && __builtin_fabsf(ground - y) <= 2.0f) {
+                            y = ground;
+                            runner->m_SpeedY = 0.0f;
+                            runner->m_State = RUNNER_STATE_RUN;
+                            landed = true;
+                        }
+                    }
+                    if (!landed) {
+                        const RunnerData* kindData = g_Race.m_RunnerData[runner->m_Kind];
+                        runner->m_SpeedY -= kindData->m_Gravity / 60.0f;
+                        f32 slowest = kindData->m_MinSpeedY / 60.0f;
+                        if (runner->m_SpeedY < slowest) {
+                            runner->m_SpeedY = slowest;
+                        }
+                    }
+                }
+                if (y <= -10.0f) {
+                    runner->m_State = RUNNER_STATE_FALLEN;
+                } else if (x >= 302.0f && x > runner->m_Pos.get_x() - (math::Randf(1.0f) * 2.0f + 0.0f)) {
+                    runner->m_State = RUNNER_STATE_GOAL;
+                    if (!(runner->m_Excite > 0.0f)) {
+                        SetWaitAnime(npc, runner->m_Kind);
+                    }
+                    g_Race.m_MarioPlace++;
+                }
+                // The excitement rises while cheering and falls after.
+                f32 excite = runner->m_Excite;
+                if (!runner->m_Cheer) {
+                    runner->m_Excite = std::fmin(std::fmax(excite - 2.0f, 0.0f), 30.0f);
+                    if (excite > 0.0f && !(runner->m_Excite > 0.0f)) {
+                        if (runner->m_State != RUNNER_STATE_GOAL) {
+                            SetRunAnime(npc, runner->m_Kind);
+                        } else {
+                            SetWaitAnime(npc, runner->m_Kind);
+                        }
+                    }
+                } else {
+                    runner->m_Excite = std::fmin(std::fmax(excite + 2.0f, 0.0f), 30.0f);
+                    if (excite < 30.0f && !(runner->m_Excite < 30.0f)) {
+                        SetExciteAnime(npc, runner->m_Kind);
+                    }
+                }
+                pos = math::Vec3(x, y, z);
+                npc->pos = pos;
+            }
+            // The special runners' voices follow them.
+            s32 kind = runner->m_Kind;
+            snd::Handle actor;
+            if (kind == RUNNER_J) {
+                actor = g_RaceActors[2];
+            } else if (kind == RUNNER_N) {
+                actor = g_RaceActors[1];
+            } else if (kind == RUNNER_L) {
+                actor = g_RaceActors[0];
+            }
+            if (actor.isValid()) {
+                static_cast<snd::Actor*>(actor.GetPtr())->SetPos(pos.get_x(), pos.get_y(), pos.get_z());
+            }
+            if (kind < RUNNER_L) {
+                f32 dist = __builtin_fabsf(pos.get_x() - marioPos.get_x());
+                if (runner->m_State != RUNNER_STATE_FALLEN) {
+                    if (runner->m_State == RUNNER_STATE_RUN) {
+                        if (dist < nearest[0]) {
+                            nearest[0] = dist;
+                        }
+                        if (maxX[0] < pos.get_x()) {
+                            maxX[0] = pos.get_x();
+                        }
+                        if (pos.get_x() < minX[0]) {
+                            minX[0] = pos.get_x();
+                        }
+                    }
+                    if (dist < nearest[kind + 1]) {
+                        nearest[kind + 1] = dist;
+                    }
+                    if (maxX[kind + 1] < pos.get_x()) {
+                        maxX[kind + 1] = pos.get_x();
+                    }
+                    if (pos.get_x() < minX[kind + 1]) {
+                        minX[kind + 1] = pos.get_x();
+                    }
+                }
+            }
+            // A runner brushing past Mario shakes the controller.
+            if (__builtin_fabsf(pos.get_x() - marioPos.get_x()) <= touch.get_x() &&
+                __builtin_fabsf(pos.get_z() - marioPos.get_z()) <= touch.get_z() &&
+                __builtin_fabsf(pos.get_y() - marioPos.get_y()) <= touch.get_y() && marioPos.get_x() < 302.0f &&
+                marioPos.get_y() >= -10.0f && g_TouchCount < 4) {
+                g_TouchCount += 2;
+            }
+        }
+    }
+    if (g_TouchCount > 0) {
+        if ((g_TouchCount & 1) == 0) {
+            wld::fld::player::Player* player = wld::fld::player::g_Manager->find("mario");
+            PlayTouch(player->m_Position);
+        }
+        g_TouchCount--;
+        if (g_TouchCount < 0) {
+            g_TouchCount = 0;
+        }
+    }
+    // The crowd's loops: louder the nearer the runners, panned between the first and the last.
+    if (g_Race.m_Playing) {
+        f32 front = marioPos.get_x() + 30.0f;
+        f32 back = marioPos.get_x() - 30.0f;
+        for (s32 i = 0; i < 4; i++) {
+            if (g_RunnerSe[i].isValid()) {
+                f32 near = std::fmax(std::fmin(nearest[i], 30.0f), 10.0f);
+                snd::se::SetVolume(g_RunnerSe[i], ((near - 10.0f) / -20.0f + 1.0f) * 0.8f + 0.2f, snd::Fade(0.0f));
+                f32 far = std::fmax(std::fmin(maxX[i], front), back);
+                f32 at = far;
+                if (far >= marioPos.get_x()) {
+                    at = std::fmax(std::fmin(minX[i], front), back);
+                    if (at <= marioPos.get_x()) {
+                        at += (far - at) * 0.5f;
+                    }
+                }
+                snd::se::SetPitch(g_RunnerSe[i], ((at - marioPos.get_x()) / 30.0f) * 0.4f, snd::Fade(0.0f));
+            }
+        }
+    }
+    if (g_Race.m_Finished == true) {
+        StopRaceSounds();
+    }
+    // Mario's place now: one more than the runners ahead of him or at the goal.
+    g_Race.m_NowRanking = 1;
+    wld::fld::nannpc::MassWork& crowd = wld::fld::nannpc::GetMassWork();
+    for (s32 i = 0; i < crowd.num; i++) {
+        Runner* runner = &g_Race.m_Runners[i];
+        if (runner->m_State != RUNNER_STATE_FALLEN &&
+            (runner->m_State == RUNNER_STATE_GOAL || marioPos.get_x() < crowd.table[i].pos.get_x())) {
+            g_Race.m_NowRanking++;
+        }
+    }
+    g_Race.m_Finished = false;
 }
 
 }  // namespace yuu_03

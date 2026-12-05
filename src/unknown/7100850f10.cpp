@@ -5,10 +5,27 @@
 #include <algorithm>
 #include <cmath>
 
+#include "nn/util/util_VectorZeroW.h"
 #include "pouch/pouch.h"
 #include "wld/fld/map/mri.h"
 
 namespace mri {
+
+namespace {
+
+// `v` with w cleared, scaled to length 1 (y counts) and then flattened: y and w cleared.
+inline math::Vec3 FlatDirection(const math::Vec3& v) {
+    f32 lengthSquared;
+    float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, nn::util::neon::VectorZeroW(v._v));
+    return math::Vec3(nn::util::neon::VectorZeroW(vsetq_lane_f32(0.0f, dir, 1)));
+}
+
+// `v` times `f`, w cleared.
+inline math::Vec3 Scale(const math::Vec3& v, f32 f) {
+    return math::Vec3(nn::util::neon::VectorZeroW(vmulq_n_f32(v._v, f)));
+}
+
+}  // namespace
 
 // 0x7100850f10
 void puniModeExit(Puni* puni) {
@@ -26,14 +43,13 @@ void puniModeExit(Puni* puni) {
             distance = 0.0f;
         }
         if (distance > system->m_WinStartSpeed) {
-            offset.XZ_Normalize();
-            offset.set_y(0.0f);
+            math::Vec3 dir = FlatDirection(offset);
             if (distance > 5.0f) {
                 puni->m_Dash = true;
-                puni->m_Velocity = offset * std::max(distance / 15.0f, PUNI_EXIT_SPEED);
+                puni->m_Velocity = Scale(dir, std::max(distance / 15.0f, PUNI_EXIT_SPEED));
             } else {
+                puni->m_Velocity = puni->m_Velocity + Scale(dir, PUNI_EXIT_SPEED);
                 puni->m_Dash = false;
-                puni->m_Velocity = puni->m_Velocity + offset * PUNI_EXIT_SPEED;
             }
         } else {
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -65,9 +81,7 @@ void puniModeExit(Puni* puni) {
             distance = 0.0f;
         }
         if (distance > system->m_WinEndSpeed) {
-            offset.XZ_Normalize();
-            offset.set_y(0.0f);
-            puni->m_Velocity = puni->m_Velocity + offset * PUNI_EXIT_SPEED2;
+            puni->m_Velocity = puni->m_Velocity + Scale(FlatDirection(offset), PUNI_EXIT_SPEED2);
         } else {
             puni->m_SubMode = 0;
             puni->m_Dash = false;

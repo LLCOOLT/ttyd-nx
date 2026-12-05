@@ -89,3 +89,6 @@ MobjHandle Manager::entry(const char* name, const char* modelId) {
 }  // namespace mobj
 }  // namespace btl
 }  // namespace wld
+
+// The manager's pool set-up, out of line here; BattleWork::init calls it (0x710079e3bc).
+template void util::FastAllocBase<wld::btl::mobj::Mobj, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);

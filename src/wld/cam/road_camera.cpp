@@ -866,24 +866,9 @@ RoadCamera::RoadCamera()
 
 // 0x71003d3334
 void RoadCamera::copyState(const RoadCamera& source) {
-    // TODO: main copies each layer as its implicit assignment does (0xe4 bytes, then the two
-    // Vec3s and the rest); the snap flags are not copied.
     RoadPlay* play = m_Play;
-    m_Data = source.m_Data;
-    m_Play = source.m_Play;
-    for (s32 i = 0; i < 16; i++) {
-        m_Layers[i] = source.m_Layers[i];
-    }
-    m_StepLimits = source.m_StepLimits;
-    m_Top = source.m_Top;
-    m_BlendWeights = source.m_BlendWeights;
-    m_NoCurveTarget = source.m_NoCurveTarget;
-    m_NoCurveProbe = source.m_NoCurveProbe;
-    m_TargetPos = source.m_TargetPos;
-    m_ProbePos = source.m_ProbePos;
-    m_HiddenPlayModels = source.m_HiddenPlayModels;
+    *this = source;
     m_Play = play;
-    m_SearchIndex = source.m_SearchIndex;
     *m_Play = *source.m_Play;
 }
 

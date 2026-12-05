@@ -368,8 +368,12 @@ static void SetHitOffsetPos(ChrHandle handle, math::Vec3 pos) {
 // 0x71005bcde0
 static void EnableChrPush(ChrHandle handle) {
     as::Context::current()->done();
-    Chr* chr = handle.operator->();
-    if (wld::chr::DynamicCast<wld::fld::party::Party>(chr) == nullptr) {
+    // The slot's object without the serial test (main's lookup here).
+    u32 index = handle.m_Index;
+    util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
+    Chr* chr = static_cast<Chr*>(slots[index].object);
+    const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getDefaultParam());
+    if (!type->isKindOf(wld::fld::party::Party::GetStaticType())) {
         wld::chr::HitShape::Part* part = chr->m_HitShape->findPart(".");
         if (part->reactionActive) {
             part->reaction = 0xffffffff;

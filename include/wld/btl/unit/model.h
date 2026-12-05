@@ -46,7 +46,7 @@ class Model : public chr::Chr {
 public:
     // Made in a slot of the manager's pool (inlined into ModelManager::entry).
     explicit Model(ModelManager* manager);
-    ~Model() override;  // 0x71007a06a0
+    ~Model() override = default;  // 0x71007a06a0
 
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Model, chr::Chr>(); }
 

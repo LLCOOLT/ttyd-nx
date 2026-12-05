@@ -13,27 +13,30 @@ namespace cases {
 bool Check_HitObjRelease::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
-    if (point != nullptr && (ContactStayMask(obj, point) & ~point->m_Flags) == 0) {
+    bool hit;
+    if (point != nullptr && ContactStays(point->m_Flags, ContactStayMask(obj, point))) {
         KeepContactChr(obj, point);
+        hit = false;
         param->m_Touching = true;
         param->m_Pending = false;
-        return false;
-    }
-    bool hit;
-    if (param->m_Touching) {
-        hit = true;
-        param->m_Pending = true;
     } else {
-        hit = param->m_Pending;
+        if (param->m_Touching) {
+            hit = true;
+            param->m_Pending = true;
+        } else {
+            hit = param->m_Pending;
+        }
+        param->m_Touching = false;
     }
-    param->m_Touching = false;
     return hit;
 }
 
 // 0x71005715d4
 void Check_HitObjRelease::run(Obj* obj, chr::Chr* chr) {
     obj->m_Param.get<Param>()->m_Pending = false;
-    ObjCheck::run(obj, chr);
+    // FAKE: main passes no character (x2 is whatever the vtable call left); ObjCheck::run ignores it
+    chr::Chr* unspecified;
+    ObjCheck::run(obj, unspecified);
 }
 
 }  // namespace cases

@@ -23,6 +23,8 @@ namespace post {
 static_assert(offsetof(Dof, m_ParamBuffer) == 0x660, "");
 static_assert(offsetof(Dof, m_StencilWrite) == 0x780, "");
 static_assert(offsetof(Dof, m_NearStart) == 0x8b8, "");
+static_assert(sizeof(Dof) == 0x8e0, "");
+static_assert(sizeof(EventDof) == 0x8f0, "");
 
 namespace {
 
@@ -236,12 +238,12 @@ Dof::~Dof() {
 // Draws the depth of field: the coc target, two blurs by it and the write into the frame, and
 // with the far-only optimization a box masks the stencil first so that only the far pixels are blurred.
 void Dof::draw(CommandBuffer& buffer) {
-    nn::gfx::DescriptorSlot sceneSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->getSlot();
+    nn::gfx::DescriptorSlot sceneSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(0);
     nn::gfx::DescriptorSlot depthSlot =
         std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer()->getSlot();
     nn::gfx::DescriptorSlot cocSlot = m_Buffer->m_Coc->getSlot();
     nn::gfx::DescriptorSlot blur1Slot = m_Buffer->m_Blur1->getSlot();
-    nn::gfx::DescriptorSlot secondSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1]->getSlot();
+    nn::gfx::DescriptorSlot secondSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getColorSlot(1);
 
     buffer.current().ClearColor(m_Buffer->m_Coc->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     buffer.current().ClearColor(m_Buffer->m_Blur1->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);

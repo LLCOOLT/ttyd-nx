@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #include "gfx/model_component.h"
@@ -36,10 +37,7 @@ void MonitorComponent::calc() {
     m_Model->setShapeEffectParams(m_ShapeIndex, r, g, b);
     m_Model->setShapeClipParams(m_ShapeIndex, blend, brightness, 0.0f, 0.0f);
     f32* constants = m_Constants.map<f32>();
-    constants[0] = m_ScreenParams[0];
-    constants[1] = m_ScreenParams[1];
-    constants[2] = m_ScreenParams[2];
-    constants[3] = m_ScreenParams[3];
+    memcpy(constants, m_ScreenParams, sizeof(m_ScreenParams));
     m_Constants.unmap();
 }
 

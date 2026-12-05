@@ -383,7 +383,9 @@ static bool IsHitChrHandle(wld::chr::ChrHandle handle) {
 static bool CheckLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, const math::Vec3& start,
                              const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
-    CollisionSegment segment(start, end);
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = end;
     CollisionResult result;
     bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, ignore_flag);
     if (hit) {
@@ -397,7 +399,9 @@ static bool CheckLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, co
 static bool CheckDynamicCollisionLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, const math::Vec3& start,
                                              const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
-    CollisionSegment segment(start, end);
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = end;
     CollisionResult result;
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, ignore_flag)) {
         return false;
@@ -412,7 +416,9 @@ static bool CheckDynamicCollisionLineSegment(math::Vec3& out_normal, math::Vec3&
 static bool CheckLineSegment(as::string& name, as::string& mesh_name, math::Vec3& out_normal, math::Vec3& hit_pos,
                              s32& material, const math::Vec3& start, const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
-    CollisionSegment segment(start, end);
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = end;
     CollisionResult result;
     bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, ignore_flag);
     if (hit) {
@@ -454,7 +460,9 @@ static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end) {
 // 0x71005fed00
 static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
-    CollisionSegment segment(start, end);
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = end;
     CollisionResult result;
     bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, ignore_flag);
     return hit ? result.m_Distance : 0.0f;

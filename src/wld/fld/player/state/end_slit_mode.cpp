@@ -21,6 +21,23 @@ namespace state {
 
 namespace {
 
+// Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined).
+inline __attribute__((always_inline)) void ChangeMotionInline(Player* player, const char* name) {
+    if (player->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(player->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    player->m_ModelLoads.m_MotionName.assign(name);
+    player->m_ModelLoads.reload();
+}
+
+}  // namespace
+
+namespace {
+
 // The entry `name` of the player's style table (as player.cpp's).
 const PlayerStyle* FindPlayerData(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
@@ -46,10 +63,11 @@ gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
 
 // 0x71008f7d8c
 void EndSlitMode::enter(Player* player) {
-    player->changeMotion("ペーパーモード");
+    ChangeMotionInline(player, "ペーパーモード");
     player->changeAnime("ペーパー解除", 0.0f, 0, false, false);
     player->playSE("SE_MAR_Thin_Return", 1.0f, 0.0f);
-    snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f);
+    f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f;
+    snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
     player->m_StatusFlags &= ~0x186u;
     // FIXME: the action bit 0x40 is set while the slit mode changes (not named).
     player->m_Flags->action |= 0x40;
@@ -130,6 +148,8 @@ void EndSlitMode::exit(Player* player) {
         player->m_HitObj->slopeSet = false;
     }
 }
+
+EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id) {}
 
 }  // namespace state
 }  // namespace player

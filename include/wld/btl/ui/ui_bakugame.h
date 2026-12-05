@@ -25,6 +25,8 @@ public:
     void release() override;
     void update() override;
     void draw() override;
+    // The body of draw() (inlined into it).
+    void drawAC();
     void show() override;
     void hide() override;
     // Slot 14: once the layouts are loaded, creates their locators and hides them.

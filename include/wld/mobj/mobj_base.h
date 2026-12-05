@@ -21,7 +21,8 @@ public:
     void updateMove() override;
     void updateHit() override;
     // Names the object and loads the model `modelId` once (Mobj::init; 0x710051360c).
-    void setupModel(const char* name, const char* group, const char* modelId);
+    // `isAobj` is passed on to data::FindModelMobj.
+    void setupModel(const char* name, const char* group, const char* modelId, bool isAobj);
 };
 
 }  // namespace mobj

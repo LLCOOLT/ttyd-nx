@@ -27,7 +27,7 @@ namespace ui {
 namespace hud {
 
 // 0x71009ab980
-Keyboard::Keyboard(Manager* manager) : Item(manager) {
+Keyboard::Keyboard(Manager* manager) : Item(manager), m_Node(nullptr), m_Type(0), m_Finished(false), m_Waited(false) {
     m_Node = g_SceneNodes->addNode("Keyboard");
     m_Window.setup("Wdw_Common", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
     m_KeyboardLayer.setup("Wdw_Keyboard", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);

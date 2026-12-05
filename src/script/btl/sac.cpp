@@ -26,18 +26,6 @@
 
 using namespace wld::btl;
 
-// Runs the event `event` (function `func`) of every enemy that stays on the stage.
-static inline void RunEnemySlideEvent(const char* event, const char* func) {
-    for (s32 i = 0; i < 64; i++) {
-        unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC) &&
-            unit->m_Belong == unit::BTL_BELONG_MONSTER) {
-            as::ContextHandle handle = unit::RunUnitEvent(unit->m_UnitData->m_ScriptName, unit->m_Id, event, func, 0);
-            handle.get()->m_BattleUnitId = unit->m_Id;
-        }
-    }
-}
-
 // Mario's unit (the search runs until it is found).
 static inline unit::BTLUNIT* FindMario() {
     unit::BTLUNIT** units = g_BattleWork->m_Units;
@@ -46,15 +34,6 @@ static inline unit::BTLUNIT* FindMario() {
         units++;
     }
     return *units;
-}
-
-// Runs the event `event` of the shell that guards Mario, if one does.
-static inline void RunKouraEvent(const char* event, const char* func) {
-    unit::BTLUNIT* koura = FindMario()->getGuardKoura();
-    if (koura != nullptr) {
-        as::ContextHandle handle = unit::RunUnitEvent(koura->m_UnitData->m_ScriptName, koura->m_Id, event, func, 0);
-        handle.get()->m_BattleUnitId = koura->m_Id;
-    }
 }
 
 // Deletes the object a game left in `handle`.
@@ -125,23 +104,23 @@ static void bakuGameBombEntry() {
 // The enemies slide off the stage for the special move, and back.
 // 0x71007f4aa0
 static void sac_enemy_slide_go() {
-    RunEnemySlideEvent("slide_go", "enemy_slide_go_evt");
+    sac::RunEnemySlideEvent("slide_go", "enemy_slide_go_evt");
     as::Context::current()->done();
 }
 // 0x71007f4c10
 static void sac_enemy_slide_return() {
-    RunEnemySlideEvent("slide_return", "enemy_slide_return_evt");
+    sac::RunEnemySlideEvent("slide_return", "enemy_slide_return_evt");
     as::Context::current()->done();
 }
 // The shell guarding Mario hides and shows again.
 // 0x71007f4d80
 static void sac_koura_hide() {
-    RunKouraEvent("koura_hide", "koura_hide_evt");
+    sac::RunKouraEvent("koura_hide", "koura_hide_evt");
     as::Context::current()->done();
 }
 // 0x71007f4ed0
 static void sac_koura_show() {
-    RunKouraEvent("koura_show", "koura_show_evt");
+    sac::RunKouraEvent("koura_show", "koura_show_evt");
     as::Context::current()->done();
 }
 static void sac_bomzou_hide() {
@@ -163,7 +142,9 @@ static void sac_tankobu_show() {
 // The audience cheers faster and louder until sac_cheer_end (the argument is not used).
 // 0x71007f5590
 static void sac_cheer(s32 unused) {
-    if (as::Context::current()->isFirstCall()) {
+    // One context call ends the native: wait while the cheer goes on, done once it stopped.
+    bool going = true;
+    if (as::Context::running()->isFirstCall()) {
         s_CheerInterval = 60;
         s_CheerActive = true;
         s_CheerTimer = 0;
@@ -173,11 +154,17 @@ static void sac_cheer(s32 unused) {
             UpdateCheer();
         }
     } else {
-        as::Context::current()->done();
+        going = false;
+    }
+    if (going) {
+        s_CheerTimer--;
+    }
+    as::Context* context = as::Context::current();
+    if (going) {
+        context->wait();
         return;
     }
-    s_CheerTimer--;
-    as::Context::current()->wait();
+    context->done();
 }
 // 0x71007f5780
 static void sac_cheer_end() {
@@ -187,7 +174,9 @@ static void sac_cheer_end() {
 // The audience claps along, to sac_cheer's rhythm.
 // 0x71007f5840
 static void sac_handbeat() {
-    if (as::Context::current()->isFirstCall()) {
+    // One context call ends the native: wait while the cheer goes on, done once it stopped.
+    bool going = true;
+    if (as::Context::running()->isFirstCall()) {
         s_CheerInterval = 60;
         s_HandbeatActive = true;
         s_CheerTimer = 0;
@@ -197,11 +186,17 @@ static void sac_handbeat() {
             UpdateCheer();
         }
     } else {
-        as::Context::current()->done();
+        going = false;
+    }
+    if (going) {
+        s_CheerTimer--;
+    }
+    as::Context* context = as::Context::current();
+    if (going) {
+        context->wait();
         return;
     }
-    s_CheerTimer--;
-    as::Context::current()->wait();
+    context->done();
 }
 // 0x71007f5a30
 static void sac_handbeat_end() {
@@ -391,9 +386,10 @@ static void wait_game_end() {
 // Starts the star stone's attack (step 10) and waits for it to end (step 13).
 // 0x71007f6fa0
 static void star_stone_attack_deka() {
+    bool first = as::Context::running()->isFirstCall();
     ACWork* ac = g_BattleWork->m_AC;
     bool waiting;
-    if (as::Context::running()->isFirstCall()) {
+    if (first) {
         ac->m_DekaStarStoneStep = 10;
         waiting = true;
     } else {
@@ -441,7 +437,7 @@ static void yuka_end() {
 }
 // 0x71007f73b0
 static void main_deka(s32 id) {
-    u32 unit = BattleTransID(as::Context::running(), id);
+    u32 unit = BattleTransID(as::Context::current(), id);
     s32 result = sac::DekaMain(as::Context::running()->isFirstCall(), unit);
     as::Context* context = as::Context::current();
     if (result == 0) {
@@ -526,7 +522,7 @@ static void end_muki() {
 }
 // 0x71007f7d70
 static void main_muki(s32 id) {
-    u32 unit = BattleTransID(as::Context::running(), id);
+    u32 unit = BattleTransID(as::Context::current(), id);
     s32 result = sac::MainMuki(as::Context::running()->isFirstCall(), unit);
     as::Context* context = as::Context::current();
     if (result == 0) {
@@ -733,12 +729,13 @@ static s32 wait_game_end_suki() {
 }
 // The chance of the weapon `name` to defeat at once, by the number of hits (1 to 6: 50 to 100;
 // 0x7100d298c4).
-static const u8 s_SukiKillRates[] = {50, 60, 70, 80, 90, 100};
+static const s8 s_SukiKillRates[] = {50, 60, 70, 80, 90, 100};
 
 // 0x71007f9630
 static as::string set_weapon_suki(s32 count, const as::string& name) {
     const char* id = name.c_str();
-    data::g_WeaponTable.Find(id)->m_KillRate = s_SukiKillRates[count - 1];
+    data::WEAPON* weapon = data::g_WeaponTable.Find(id);
+    weapon->m_KillRate = s_SukiKillRates[count - 1];
     as::Context::current()->done();
     return as::string(id);
 }

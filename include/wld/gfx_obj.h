@@ -130,6 +130,11 @@ public:
     // after those were optimised, which leaves the std::function's destroy call in place.
     void applyEventFog(const std::function<void(gfx::EventFog&)>& func);
     void applyEventDof(const std::function<void(gfx::post::EventDof&)>& func);
+    // The renderer's stop-blur events (the gfx natives RequestStopBlurFilter, ReleaseStopBlurFilter) and
+    // the static object shadows' update, out of line for the same reason.
+    void requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo);
+    void releaseStopBlur();
+    void updateStaticObjShadow();
     void applyBloom(const std::function<void(gfx::post::Bloom&)>& func);
     void applyDistortionFilter(const std::function<void(gfx::EventDistortionFilter&)>& func);
     void applyRadialBlurFilter(const std::function<void(gfx::EventRadialBlurFilter&)>& func);

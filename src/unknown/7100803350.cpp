@@ -62,12 +62,13 @@ f32 GetCloudWindRate(const math::Vec3& pos) {
     f32 rate = 0.0f;
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
     if (mario != nullptr) {
-        math::Vec3 at(pos.get_x(), pos.get_y() + 1.0f, pos.get_z());
+        math::Vec3 at(vsetq_lane_f32(pos.get_y() + 1.0f, pos._v, 1));
         if (wld::fld::party::g_Manager->isInCloudWind(at)) {
             f32 angle = wld::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(), pos.get_x(), pos.get_z());
             f32 diff = std::fmod(angle - mario->m_Direction.m_Angle, 360.0f);
             diff = std::fmod(diff + 360.0f, 360.0f);
-            rate = std::fabs(nn::util::CosEst((diff + 0.0f) * 3.1415927f / 180.0f)) * 100.0f;
+            rate = std::fabs(nn::util::CosEst((diff + 0.0f) * 3.1415927f / 180.0f));
+            rate *= 100.0f;
         }
     }
     return rate;

@@ -367,10 +367,10 @@ static void EnableWind(ChrHandle handle, f32 fadeMsec) {
         wind->m_Enabled = true;
         wind->m_State = fadeMsec != 0.0f ? wld::chr::Wind::STATE_FADE_IN : wld::chr::Wind::STATE_ON;
         wind->m_FadeMsec = fadeMsec;
-        if (wind->m_TableSize == 0) {
+        if (wind->m_Table.size == 0) {
             wind->m_Phase = 0.0f;
         } else {
-            std::uniform_int_distribution<s32> phase(0, wind->m_TableSize - 1);
+            std::uniform_int_distribution<s32> phase(0, wind->m_Table.size - 1);
             wind->m_Phase = phase(math::g_RandomEngine);
         }
         wind->updateOffset();
@@ -389,7 +389,7 @@ static void DisableWind(ChrHandle handle, f32 fadeMsec) {
             wind->m_FadeTime = 0.0f;
             wind->m_FadeMsec = 0.0f;
             wind->m_Phase = 0.0f;
-            wind->m_Offset = nn::util::Vector3fType();
+            wind->clearOffset();
         } else {
             wind->m_State = wld::chr::Wind::STATE_FADE_OUT;
         }

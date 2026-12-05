@@ -35,7 +35,7 @@ namespace player {
 namespace {
 
 // The entry `type` of the action balloons' table.
-const chr::ActionBalloonData* FindActionBalloon(s32 type) {
+const chr::ActionBalloonData* FindActionBalloon(u32 type) {
     const chr::ActionBalloonData* data = static_cast<const chr::ActionBalloonData*>(
         g_Wld->m_ActionBalloonData.getAs<res::ResElf>()->getSymbol("wld::chr::s_actionballoonData"));
     return data != nullptr ? &data[type] : nullptr;
@@ -44,20 +44,17 @@ const chr::ActionBalloonData* FindActionBalloon(s32 type) {
 }  // namespace
 
 // Whether the player turns towards `chr` to take its access: not for the doors among the mobjs
-// ("Mobj_Door..." or the Japanese name), and only for characters that are shown (TODO: the two
-// virtual tests at slots 16 and 21).
+// ("Mobj_Door..." or the Japanese name), and only for characters that are shown.
 // 0x71008f5bd4
 __attribute__((noinline))
 static bool IsTurnToAccess(chr::Chr* chr) {
-    if (chr != nullptr) {
-        if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(chr)) {
-            // TODO: the mobj's name (its data at 0xf48) starting with "Mobj_Door" (or the
-            // Japanese door name) gives false.
-            static_cast<void>(mobj);
+    if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(chr)) {
+        std::string_view id(mobj->m_Data->id);
+        if (id.size() >= 9 && (id.compare(0, 9, "Mobj_Door") == 0 || id.compare(0, 9, "家ドア") == 0)) {
+            return false;
         }
     }
-    // TODO: !chr->slot16() || !chr->slot21() (0x80 and 0xa8 of the vtable).
-    return chr != nullptr && !chr->isVisible();
+    return !chr->isVisible() || !chr->isHouseOut();
 }
 
 struct AccessShapeContext {
@@ -478,16 +475,16 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
     if ((m_Player->m_Buttons & flags) == 0 || (m_Player->m_Flags->action & 0x4) != 0) {
         return false;
     }
-    bool match = false;
+    bool differs = true;
     {
         std::string text(name);
         const char* a = m_SEVariant.empty() ? nullptr : m_SEVariant.c_str();
         const char* b = text.c_str();
-        if (a != nullptr && b != nullptr) {
-            match = std::string_view(a) == std::string_view(b);
+        if (a != nullptr && b != nullptr && std::string_view(a) == std::string_view(b)) {
+            differs = false;
         }
     }
-    if (!match) {
+    if (differs) {
         return false;
     }
     m_BalloonAccess = true;

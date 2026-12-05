@@ -45,19 +45,19 @@ s32 PowerGaugeLv2Main() {
     switch (ac->m_Timer) {
     case 0: {
         g_BattleWork->m_UIManager->getUI<ui::UIPowerGaugeLv2>()->start();
+        ac->m_Timer = 99;
+        ac->m_OutputParams[0] = 0;
+        ac->m_ResultAC = 0;
+        ac->m_PowerLv2HasMax = false;
+        ac->m_PowerLv2Held = false;
+        ac->m_Result = 1;
         ac->m_PowerLv2Time = 0.0f;
         ac->m_PowerLv2MaxFrames = 420;
         ac->m_PowerLv2Gauge = 0.0f;
         ac->m_PowerLv2Key = BTLPAD_A;
+        ac->m_PowerLv2Active = false;
         ac->m_PowerLv2FillRate = static_cast<f32>(ac->m_Params[1]) * 0.01f;
         ac->m_PowerLv2DecayRate = static_cast<f32>(ac->m_Params[2]) * 0.01f;
-        ac->m_OutputParams[0] = 0;
-        ac->m_ResultAC = 0;
-        ac->m_Result = 1;
-        ac->m_PowerLv2HasMax = false;
-        ac->m_PowerLv2Held = false;
-        ac->m_PowerLv2Active = false;
-        ac->m_Timer = 99;
         ac->m_PowerLv2PauseStart[0] =
             static_cast<s16>(std::uniform_int_distribution<s32>(0, 14)(math::g_RandomEngine) + 60);
         ac->m_PowerLv2PauseStart[1] =
@@ -69,13 +69,13 @@ s32 PowerGaugeLv2Main() {
     case 100: {
         if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             std::uniform_int_distribution<s32> dist(0, 99);
+            s32 out = 0;
             if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
-                ac->m_OutputParams[0] = Irand(ac->m_Params[3] - 1) + 1;
-            } else {
-                ac->m_OutputParams[0] = 0;
+                out = Irand(ac->m_Params[3] - 1) + 1;
             }
             ac->m_Delay = 30.0f;
             ac->m_Timer = 1001;
+            ac->m_OutputParams[0] = out;
             return 1;
         }
         ac->m_Timer = 1000;
@@ -112,14 +112,20 @@ s32 PowerGaugeLv2Main() {
         }
         ac->m_PowerLv2Active = held != 0;
         if (!ac->m_PowerLv2HasMax) {
+            // Holding fills the gauge (a pause window drains it instead); it decays every frame
+            // it is below full.
             if (held != 0) {
-                f32 mul = paused ? static_cast<f32>(ac->m_Params[6]) * -0.01f
-                                 : static_cast<f32>(ac->m_Params[5]) * 0.01f;
-                ac->m_PowerLv2Gauge += FrameStep() * (ac->m_PowerLv2FillRate * mul);
-                if (ac->m_PowerLv2Gauge >= 100.0f) {
-                    ac->m_PowerLv2Gauge = 100.0f;
-                    ac->m_PowerLv2HasMax = true;
+                if (paused) {
+                    ac->m_PowerLv2Gauge +=
+                        ac->m_PowerLv2FillRate * static_cast<f32>(ac->m_Params[6]) * -0.01f * FrameStep();
+                } else {
+                    ac->m_PowerLv2Gauge +=
+                        ac->m_PowerLv2FillRate * static_cast<f32>(ac->m_Params[5]) * 0.01f * FrameStep();
                 }
+            }
+            if (ac->m_PowerLv2Gauge >= 100.0f) {
+                ac->m_PowerLv2Gauge = 100.0f;
+                ac->m_PowerLv2HasMax = true;
             } else {
                 ac->m_PowerLv2Gauge -= ac->m_PowerLv2DecayRate * FrameStep();
                 if (ac->m_PowerLv2Gauge <= 0.0f) {
