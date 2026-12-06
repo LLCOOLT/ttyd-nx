@@ -63,12 +63,11 @@ const nn::g3d::Aabb& VirtualRenderComponent::calcBounds() {
             if (shape->IsRigidBody()) {
                 const nn::g3d::Aabb* submeshBounds = shape->GetSubMeshBoundingArray();
                 const nn::util::Vector3fType& offset = m_Model->m_Shapes[i]->m_BoundsOffset;
-                nn::g3d::Aabb& box = shapeBounds[i];
-                box = submeshBounds[0];
-                box.min._v = vaddq_f32(box.min._v, offset._v);
-                box.max._v = vaddq_f32(box.max._v, offset._v);
+                shapeBounds[i] = submeshBounds[0];
+                shapeBounds[i].min._v = vaddq_f32(shapeBounds[i].min._v, offset._v);
+                shapeBounds[i].max._v = vaddq_f32(shapeBounds[i].max._v, offset._v);
                 for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
-                    box.Merge(box, submeshBounds[j]);
+                    shapeBounds[i].Merge(shapeBounds[i], submeshBounds[j]);
                 }
             }
             if (i == 0) {

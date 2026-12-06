@@ -31,13 +31,13 @@ void Fall::enter(Party* party) {
         hitObj.pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     hitObj.pushCount = 0;
-    const chr::JumpData* data = party->m_JumpData;
-    party->m_JumpFrame = 0;
+    const chr::JumpData* data = party->m_Jump.data;
+    party->m_Jump.step = 0;
     party->m_AirTime = 0;
     for (s32 i = 0; i < 4; i++) {
-        party->m_JumpParams[i] = data->fallParams[i];
+        party->m_Jump.params[i] = data->fallParams[i];
     }
-    party->m_Culled = true;  // FIXME: chr::Jump::falling (0x9a0)
+    party->m_Jump.falling = true;
     party->m_Following = true;
     party->m_FollowJump = false;
     base::State<Party>* prev = party->m_StateManager->m_Prev;
@@ -73,7 +73,7 @@ void Fall::update(Party* party) {
     bool notJumpAnime = std::strcmp(party->m_ModelLoads.m_AnimeNames[0].c_str(), "ジャンプ") != 0;
     base::State<Party>* prev = party->m_StateManager->m_Prev;
     if (prev != nullptr &&
-        !((prev->m_Id != STATE_JUMP || player::g_MoveWork.jumpFallSpeed <= party->m_JumpParams[0]) | notJumpAnime)) {
+        !((prev->m_Id != STATE_JUMP || player::g_MoveWork.jumpFallSpeed <= party->m_Jump.params[0]) | notJumpAnime)) {
         party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
         m_ChangeAnime = false;
     }

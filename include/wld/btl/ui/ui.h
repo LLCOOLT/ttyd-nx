@@ -297,7 +297,7 @@ public:
     }
 
     // The animation in slot `index` of the model's current object.
-    gfx::ModelAnim* getAnime(s32 index) { return m_Model->getObj()->m_AnimSet->m_Anims[index]; }
+    gfx::ModelAnim* getAnime(s32 index) { return m_Model->getObj()->m_AnimSet->m_Anims[index].get(); }
 
     // The resources the model is made from.
     res::ResHandle m_ModelRes;    // 0x1f0

@@ -29,6 +29,22 @@ static TextureLibrary::TextureRef RefOf(const nn::gfx::ResTexture* texture) {
     return ref;
 }
 
+// Whether every start-up archive is loaded (and there is one): the flag of the first archive
+// not loaded ends the walk.
+static bool IsStartupLoaded(const TextureLibrary& library) {
+    if (library.m_Entries.empty()) {
+        return false;
+    }
+    bool loaded = true;
+    for (const TextureLibrary::Entry& entry : library.m_Entries) {
+        loaded = entry.m_IsLoaded;
+        if (!loaded) {
+            break;
+        }
+    }
+    return loaded;
+}
+
 // 0x710024a9f0
 void TextureLibrary::loadStartup() {
     static const struct {
@@ -102,7 +118,7 @@ void TextureLibrary::update() {
 
 // 0x710024bf2c
 nn::gfx::DescriptorSlot TextureLibrary::findTexture(s32 group, const char* name) {
-    if (isStartupLoaded()) {
+    if (IsStartupLoaded(*this)) {
         for (const Entry& entry : m_Entries) {
             if (entry.m_Group == group) {
                 s32 index = entry.m_Archive->GetTextureDic()->FindIndex(name);
@@ -134,7 +150,7 @@ nn::gfx::DescriptorSlot TextureLibrary::findTexture(s32 group, const char* name)
 // 0x710024b5f0
 TextureLibrary::TextureRef TextureLibrary::findTextureOrDefault(s32 group, const char* name) {
     TextureRef ref;
-    if (!isStartupLoaded()) {
+    if (!IsStartupLoaded(*this)) {
         return ref;
     }
     // The first texture of the default archive.
@@ -190,7 +206,7 @@ nn::gfx::ResTexture* TextureLibrary::find(const FindArg& arg, const Entry* begin
 // 0x710024b9a4
 TextureLibrary::TextureRef TextureLibrary::findTexture(s32 group, const std::string& prefix, const std::string& name) {
     TextureRef ref;
-    if (!isStartupLoaded()) {
+    if (!IsStartupLoaded(*this)) {
         return ref;
     }
     FindArg arg = {&group, &prefix, &name};

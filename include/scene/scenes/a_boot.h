@@ -12,6 +12,7 @@ class A_Boot : public Scene {
 public:
     // Ends a game still running, resets the pouch and reads the settings (inlined into Create).
     explicit A_Boot(Manager* manager);
+    ~A_Boot() override;
     // Waits for the scripts, the start-up data and the sound to load, then asks for A_Logo
     // (0x710031378c).
     bool exec() override;

@@ -100,12 +100,12 @@ void Party::checkStep() {
             res = CollisionResult();
             if (g_CollisionScene->checkSegment(
                     &res, CollisionSegment(start, start + dir * (m_HitWidth * 0.75f)), nullptr, mask) &&
-                res.m_Normal.get_y() < 0.8f) {
+                res.m_Hit.m_Normal.get_y() < 0.8f) {
                 f32 dist0 = res.m_Distance;
                 res = CollisionResult();
                 if (g_CollisionScene->checkSegment(
                         &res, CollisionSegment(start, start + dir * (m_HitWidth * 0.75f)), nullptr, mask) &&
-                    res.m_Normal.get_y() < 0.8f && std::fabs(dist0 - res.m_Distance) > 0.2f) {
+                    res.m_Hit.m_Normal.get_y() < 0.8f && std::fabs(dist0 - res.m_Distance) > 0.2f) {
                     m_StepJump = false;
                     m_StepJumpUp = false;
                     return;

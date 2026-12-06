@@ -49,8 +49,10 @@ static s64 LoadProgressTime(as::string flag) {
 // Saves the play time in the global words `flag`_H (the low word) and `flag`_L (the high word).
 // 0x710066f810
 static void SaveProgressTime(as::string flag) {
-    pouch::g_Switch->setGsw((flag + "_H").c_str(), static_cast<s32>(g_PouchData->playTime));
-    pouch::g_Switch->setGsw((flag + "_L").c_str(), static_cast<s32>(g_PouchData->playTime >> 32));
+    s32 low = static_cast<s32>(g_PouchData->playTime);
+    s32 high = static_cast<s32>(g_PouchData->playTime >> 32);
+    pouch::g_Switch->setGsw((flag + "_H").c_str(), low);
+    pouch::g_Switch->setGsw((flag + "_L").c_str(), high);
     as::Context::current()->done();
 }
 

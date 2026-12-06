@@ -59,8 +59,9 @@ struct SMesh {
     std::weak_ptr<mesh::MeshData> data;
     math::Vec3 m_Offset;  // 0x10: moved by the owner's translation when the shape is placed
     f32 m_Radius;         // 0x20: of the bounding sphere
-    u8 pad_24[0x30 - 0x24];
-    f32 m_Center[3];  // 0x30: of the bounding sphere
+    // A byte of its own (the copy constructor copies it alone); the rest up to 0x30 is padding.
+    u8 pad_24;
+    math::Vec3 m_Center;  // 0x30: of the bounding sphere
 };
 
 
@@ -75,6 +76,13 @@ struct ResultHitPlace {
 
 // Two shapes in contact and what the test found (0x30 bytes).
 struct alignas(16) ResultPair {
+    ResultPair() : m_Self(nullptr), m_Other(nullptr), m_Word10(0), m_Word18(0), m_Result() {}
+    // Copying clones the result (main's vector::push_back(const&) calls the tuple's Clone).
+    ResultPair(const ResultPair& other)
+        : m_Self(other.m_Self), m_Other(other.m_Other), m_Word10(other.m_Word10), m_Word18(other.m_Word18),
+          m_Result(other.m_Result ? other.m_Result->Clone() : nullptr) {}
+    ResultPair(ResultPair&&) = default;
+
     hit::ShapeObj* m_Self;   // 0x00
     hit::ShapeObj* m_Other;  // 0x08
     u64 m_Word10;            // 0x10

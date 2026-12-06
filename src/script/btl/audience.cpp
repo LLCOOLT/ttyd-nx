@@ -32,6 +32,7 @@
 #include "wld/btl/unit/constants.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
+#include "wld/res/res.h"
 #include "wld/system.h"
 
 using namespace wld::btl;
@@ -1183,7 +1184,9 @@ static void SetAnimPose(s32 no, s32 pose, bool force) {
             member->m_Anime = pose;
         }
         member->m_Timer = 0.0f;
-        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
+        for (s32 k = 0; k < 4; k++) {
+            member->m_AnimeWork[k] = 0.0f;
+        }
     }
     as::Context::current()->done();
 }
@@ -1201,7 +1204,9 @@ static void SetAnimPose(s32 no, const as::string& name) {
             member->m_Anime = -1;
         }
         member->m_Timer = 0.0f;
-        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
+        for (s32 k = 0; k < 4; k++) {
+            member->m_AnimeWork[k] = 0.0f;
+        }
     }
     as::Context::current()->done();
 }
@@ -1213,7 +1218,7 @@ static bool IsAnimEnd(s32 no) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
     wld::base::Model* model = GetMemberModel(member);
     if (model != nullptr) {
-        gfx::anim::Anim* anim = model->getObj()->m_AnimSet->m_Anims[0];
+        gfx::anim::Anim* anim = model->getObj()->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && !anim->isEnd()) {
             return false;
         }
@@ -1312,13 +1317,14 @@ static void RefleshSleepNaturalAll(s32 rate) {
     for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
         if ((member->m_Flags & BATTLE_AUDIENCE_FLAG_ENABLE) && member->m_Status == AUDIENCE_STATUS_SLEEP &&
             member->m_Seq == 1) {
-            if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < rate) {
+            if (math::Randi(99) < rate) {
                 woken++;
                 member->m_Seq = 2;
             }
         }
     }
-    if (woken > 0 && g_BattleWork->m_Audience->m_Sound->m_FeverVoice.isValid()) {
+    // Written as the negation of "none woke or no fever voice": `woken > 0` tests `cmp #0; b.le`.
+    if (!(woken <= 0 || !g_BattleWork->m_Audience->m_Sound->m_FeverVoice.isValid())) {
         g_BattleWork->m_Audience->soundFever(true);
     }
     as::Context::current()->done();
@@ -1342,7 +1348,7 @@ static void AbnormalNaturalAll(s32 rate) {
             (status <= AUDIENCE_STATUS_WAIT_JUMP || status == AUDIENCE_STATUS_JOY_RAISE_ARM ||
              status == AUDIENCE_STATUS_JOY_JUMP || status == AUDIENCE_STATUS_JOY_JUMP2 ||
              status == AUDIENCE_STATUS_ITEMON)) {
-            if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) < rate) {
+            if (math::Randi(99) < rate) {
                 g_BattleWork->m_Audience->changeStatus(i, AUDIENCE_STATUS_SLEEP);
             }
         }
@@ -1372,7 +1378,9 @@ static bool DetectTargetPlayerEx(s32 no) {
 
 // 0x71007708e0
 static bool DetectTargetEnemyEx(s32 no) {
-    g_BattleWork->m_Audience->m_Members[no].m_Target = g_BattleWork->m_Audience->findTargetEnemyEx(no);
+    // FAKE: main passes whatever w1 holds; findTargetEnemyEx ignores its argument.
+    s32 unset;
+    g_BattleWork->m_Audience->m_Members[no].m_Target = g_BattleWork->m_Audience->findTargetEnemyEx(unset);
     as::Context::current()->done();
     return g_BattleWork->m_Audience->m_Members[no].m_Target != nullptr;
 }
@@ -1636,11 +1644,16 @@ static void DeclareACResult(const as::string& weapon, s32 result) {
 // The members that react to a stylish move: free, waiting and holding no item.
 static inline s32 CountAcrobatAudience(AudienceWork* audience) {
     s32 count = 0;
+    s64 i = 0;
     AudienceMember* member = audience->m_Members;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++, member++) {
+    while (i < AUDIENCE_MAX) {
+        bool counted = false;
         if (IsFreeMember(member) && member->m_ItemOnIndex == -1) {
-            count += static_cast<u32>(member->m_Status) <= AUDIENCE_STATUS_WAIT_JUMP;
+            counted = static_cast<u32>(member->m_Status) <= AUDIENCE_STATUS_WAIT_JUMP;
         }
+        count += counted;
+        member++;
+        i++;
     }
     return count;
 }
@@ -1691,7 +1704,8 @@ static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, 
 // A stylish move of the script's unit was missed: the waiting audience boos.
 // 0x7100766a80
 static void DeclareAcrobatMiss(const as::string& weapon) {
-    if (g_BattleWork->getUnit(as::Context::running()->m_BattleUnitId) != nullptr) {
+    s32 unitId = as::Context::running()->m_BattleUnitId;
+    if (g_BattleWork->getUnit(unitId) != nullptr) {
         AudienceWork* audience = g_BattleWork->m_Audience;
         if (CountAcrobatAudience(audience) != 0) {
             audience->joy(100, 0, 0, 0);
@@ -2095,19 +2109,37 @@ static void _damage(const as::string& se) {
     s32 result = BattleCheckDamage(FindSystemUnit(), target, body, &audience->m_PresentWeapon, 0x100);
     if (result == 0x13 && (target->m_KindId | 2) == unit::KIND_ID_PARTY) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
-            unit::BTLUNIT* unit = g_BattleWork->m_Units[i];
-            if (unit == nullptr || unit->m_KindId != 1) {
+            unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
+            if (enemy == nullptr || enemy->m_KindId != 1) {
                 continue;
             }
             s32 turn;
             s32 power;
-            unit->getStatus(0x1b, &turn, &power);
-            // TODO: (0x7100768e84-0x71007690f8) unless the unit has status 0x1b or its two event
-            // handles at 0x12a0 and 0x1390 run a context in state 1, the data event 0x3e of its
-            // data table (a KEEP-typed value) is run as "enemy_reaction_event" with
-            // unit::RunUnitEvent on the unit's script (0x10e0), its handle kept at 0x12a0, and
-            // BattleWork's flags at 0x540 get 0x20000000.
-            (void)turn;
+            enemy->getStatus(0x1b, &turn, &power);
+            // A reaction that is already running is left alone.
+            if (turn != 0) {
+                continue;
+            }
+            as::Context* attack = enemy->m_AttackEventContext.get();
+            if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
+                continue;
+            }
+            as::Context* damage = enemy->m_DamageEventContext.get();
+            if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
+                continue;
+            }
+            s64 reaction = enemy->getData(0x3e);
+            if (reaction == 0) {
+                continue;
+            }
+            as::ContextHandle handle = unit::RunUnitEvent(enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName,
+                                                          enemy->m_Id, "enemy_reaction_event",
+                                                          reinterpret_cast<const char*>(reaction), 0);
+            if (handle.get() != nullptr) {
+                handle.get()->m_BattleUnitId = enemy->m_Id;
+                enemy->m_AttackEventContext = handle;
+            }
+            g_BattleWork->m_BattleFlags |= 0x20000000;
         }
         g_BattleWork->m_Audience->soundBooing();
     }
@@ -2121,20 +2153,37 @@ static void _get_item_announce() {
     as::Context* context = as::Context::current();
     f32& timer = context->m_NativeWorks[0].refFloat();
     if (as::Context::current()->isFirstCall()) {
-        // TODO: (0x7100769470-0x71007695f4) the frame count is the value of the entry
-        // "SYS_MSG_AUD_GET_ITEM_DISP_FRAME" of the battle data's "wld::btl::data::s_Data" table
-        // (fs::Elf::getSymbol on the battle script's ResElf); the UI manager's message request at
-        // m_UIManager + 0x380 is filled ("btl_msg_get_item", the item's label from
-        // wld::fld::data::GetItemData(m_PresentItem)->labelName) and 0x710078aa38 (not named yet) opens
-        // it on the UIMessage.
+        const data::ParamData* param = static_cast<const data::ParamData*>(
+            data::g_ParamDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+        data::g_ParamDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
+        while (param->m_Name == nullptr || std::strcmp(param->m_Name, "SYS_MSG_AUD_GET_ITEM_DISP_FRAME") != 0) {
+            param++;
+        }
+        f32 frame = param->m_Value;
+        timer = frame;
+        // The announcement in window 1: the item's label under "btl_msg_get_item".
+        wld::btl::ui::Manager::Work& work = g_BattleWork->m_UIManager->m_Works[1];
+        work.m_Place.m_Window = 1;
+        work.m_Place.m_X = 0;
+        work.m_Place.m_Y = 60;
+        for (s32 i = 0; i < 4; i++) {
+            work.m_Values[i].m_Type = unit::UNITWORK_INT;
+            work.m_Values[i].m_Value = 0;
+        }
+        memset(work.m_Data, 0, sizeof(work.m_Data));
+        strcpy(work.m_Message.m_Text, "btl_msg_get_item");
+        work.m_Message.m_Frames = frame;
+        work.m_Values[0].m_Type = unit::UNITWORK_STRING;
+        work.m_Values[0].m_Value =
+            reinterpret_cast<s64>(wld::fld::data::GetItemData(g_BattleWork->m_Audience->m_PresentItem)->labelName);
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->announce();
         as::Context::current()->wait();
         return;
     }
     if (timer > 0.0f) {
         timer -= FrameStep();
     }
-    if (timer > 0.0f && g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>() != nullptr) {
-        // TODO: the message stays while UIMessage's word at 0x218 is nonzero.
+    if (timer > 0.0f && g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->m_Explains[1].m_State != 0) {
         as::Context::current()->wait();
         return;
     }
@@ -2189,7 +2238,7 @@ static void MovePakkunToTarget(s32 no) {
     audience->removeMember(dstNo);
     AudienceMember* dst = &audience->m_Members[dstNo];
     *dst = *member;
-    new (member) AudienceMember();
+    member->clear();
     as::Context::current()->done();
 }
 

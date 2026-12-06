@@ -436,6 +436,30 @@ const s32 PUNI_MODE_HIGH_JUMP = 32;
 // One character of the puni system (punis, jabbis and the others): 0x290 bytes. Only the members
 // the natives use are mapped.
 struct Puni {
+    // main sets the members one by one and leaves the rest (the gaps and the places marked
+    // below) as they are.
+    Puni()
+        : m_Model(nullptr), m_Flags(0), m_Flags2(0), m_Mode(0), m_PrevMode(0), m_SubMode(0), m_Random(0), m_Side(0),
+          m_LinkIndex(-1), m_Order(0), m_Anim(0), m_AnimTime(0), m_AnimHold(0), m_HpUpTime(0), m_JumpFrame(0),
+          m_ModeWait(0), m_Pos(), m_PrevPos(), m_Sway(0), m_RollSpeed(0), pad_78(), m_SafePos(), m_Velocity(),
+          m_LastVelocity(), m_Speed(0), m_YSpeed(0), pad_b8(), m_Dir(0), pad_c0(), m_Roll(0), m_RollScale(0),
+          m_Scale(0), m_Radius(0), m_Height(0), m_Weight(0), m_AttackRange(0), m_Wind(0), m_SearchDistance(0),
+          m_MarioDistance(0), m_LeaderDistance(0), m_AwayTarget(0), m_AwayTargetDistance(0), m_Leader(nullptr),
+          m_Follower(nullptr), m_Target(nullptr), m_SavedLeader(nullptr), m_SavedFollower(nullptr),
+          m_SavedTarget(nullptr), m_Floor(nullptr), m_RouteIndex(0), m_RouteEnd(0), pad_158(), m_JumpBaseY(0),
+          m_JumpA(0), m_JumpB(0), m_FallSpeedZ(0), m_MoveStart(), m_MoveEnd(), m_HitKind(), m_BalloonSe(),
+          m_EffectPtr(nullptr), m_StateFunc(nullptr), m_MoveFunc(nullptr), m_WindSe(), m_DokanOutSe(), m_DokanInSe(),
+          m_FallSe(), m_SurpriseSe(), m_ExtraSe(), m_DokanOutCount(0), m_DokanInCount(0), m_Hp(0), m_MaxHp(0),
+          m_HpAdd(0), m_HpTimer(0), m_HpCount(0), m_Str(0), m_Def(0), m_Agi(0), m_Damage(0), m_DamageCount(0),
+          m_Hit(0), m_EscapeHit(0), m_HitCount(0), m_Dash(false), m_DokanEnabled(false), m_ExitShrink(false) {
+        // FAKE: the two handles are never constructed (they sit in unions): main sets their fields
+        // but stores no vtable pointer, and leaves the effect's id unset.
+        m_Chr.m_Serial = 0;
+        m_Chr.m_Index = util::HANDLE_INDEX_NONE;
+        m_Chr.m_Type = util::HANDLE_TYPE_NONE;
+        m_Chr.m_Object = nullptr;
+    }
+
     PuniModel* m_Model;
     u32 m_Flags;     // PUNI_FLAG_*
     u32 m_Flags2;    // PUNI_FLAG2_*
@@ -449,7 +473,7 @@ struct Puni {
     s32 m_Anim;      // POSE_*_NUM: GetAnim, SetAnim
     s32 m_AnimTime;  // SetAnim sets 1000
     f32 m_AnimHold;  // how long a changed motion is held off (puniModeParent)
-    u8 pad_38[0x3c - 0x38];
+    s32 m_HpUpTime;  // the frames the HP-up mark has been shown (DrawPuniCallback ends it at 30)
     s32 m_JumpFrame;
     union {
         // A mode's countdown or wait: the dizzy time (PUNI_PIYORI_TIME), the wait before an entry
@@ -535,10 +559,15 @@ struct Puni {
     // What wld::fld::sentai::puni::Manager::move and fall last touched, along each of their two
     // tests: PUNI_HIT_*.
     s32 m_HitKind[2];
-    wld::Handle<wld::chr::Chr> m_Chr;  // the character drawn for it
+    union {
+        wld::Handle<wld::chr::Chr> m_Chr;  // the character drawn for it
+    };
     snd::Handle m_BalloonSe;  // puniModePreupdraft: SE_EVT_mri_Bubble_Move1 at the balloon
     // The effect over it (the balloon before an updraft; StartPuniMode kills it).
-    eft::Handle m_Effect;  // 0x1c8
+    union {
+        eft::Handle m_Effect;  // 0x1c8
+        eft::Effect* m_EffectPtr;
+    };
     // What the character does each frame, and how it moves.
     void (*m_StateFunc)(Puni* puni);
     void (*m_MoveFunc)(Puni* puni);
@@ -552,7 +581,7 @@ struct Puni {
     snd::Handle m_DokanInSe;   // 0x210
     snd::Handle m_FallSe;
     snd::Handle m_SurpriseSe;  // 0x230
-    u8 pad_240[0x250 - 0x240];
+    snd::Handle m_ExtraSe;  // 0x240
     s32 m_DokanOutCount;  // 0x250
     s32 m_DokanInCount;   // 0x254
     // The battle parameters (PUNI_PARA_*, TOGE_PARA_*).
@@ -690,8 +719,8 @@ struct PuniSystem {
     s32 m_WinState;
     u8 pad_7d4[0x7e0 - 0x7d4];
     // Where the winning punis come from and go (PuniWinAttack), and how fast.
-    math::Vec3 m_WinStart;
-    math::Vec3 m_WinEnd;
+    nn::util::Vector3f m_WinStart;  // main leaves them to the clearing of the whole system
+    nn::util::Vector3f m_WinEnd;
     u8 pad_800[0x820 - 0x800];
     f32 m_WinStartSpeed;
     f32 m_WinEndSpeed;
@@ -779,8 +808,6 @@ void puniModeBubbleFloat(Puni* puni);
 void puniModeBubbleDrift(Puni* puni);
 void puniModeBubble(Puni* puni);
 void puniModeBubbleNpc(Puni* puni);
-// Puts `puni`, fallen out of the map, back where it can stand (0x710083f040).
-void puniPositionRecover(Puni* puni);
 // Whether the player is near enough for `puni` to join it (0x710083ed80).
 bool searchMario(Puni* puni);
 // Makes the characters behind `puni` (m_Follower, m_Target) stray, and those behind them

@@ -446,7 +446,7 @@ void Game::Setup() {
     if (Manager::s_Instance->IsDisabled()) {
         return;
     }
-    m_FinalMix = Manager::s_Instance->CreateFx("FxFinalMix", 6, 6, false);
+    m_FinalMix = Manager::s_Instance->CreateFinalMixFx("FxFinalMix", 6, 6, false);
     m_FinalMix.DynamicCast<fx::FxFinalMix>()->SetData("Common");
     GetListener()->SetSurround("DEFAULT_FIELD");
     m_Surround = data::GetSurroundData("DEFAULT_FIELD");

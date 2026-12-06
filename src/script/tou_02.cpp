@@ -13,13 +13,20 @@
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "snd/snd.h"
+#include "wld/chr/chr.h"
+#include "wld/chr/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/mobj/manager.h"
+#include "wld/fld/mobj/mobj.h"
 #include "wld/fld/nannpc.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/fld/player/hammer.h"
+#include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 
+#include <cmath>
 #include <cstring>
 #include <map>
 #include <string>
@@ -38,10 +45,25 @@ struct Fan {
     u8 pad_6[0x10 - 0x6];
     math::Vec3 pos;    // 0x10
     math::Vec3 vel;    // 0x20
-    u8 pad_30[0x60 - 0x30];
-    s64 time;          // 0x60
-    s32 timer;         // 0x68
-    u8 pad_6c[0x70 - 0x6c];
+    u8 pad_30[0x40 - 0x30];
+    // 0x40: where a thrown fan (state 10) flies to; a blown fan's (20) offset so far.
+    math::Vec3 target;
+    // 0x50: a thrown fan's rise, speed along the ground and fall; a blown fan's step of the offset.
+    union {
+        struct {
+            f32 rise;
+            f32 speed;
+            f32 gravity;
+        };
+        struct {
+            f32 driftX;
+            f32 driftY;
+            f32 driftZ;
+        };
+    };
+    s16 timer;         // 0x5c: the frames of the flight left
+    u8 pad_5e[0x60 - 0x5e];
+    snd::VoiceHandle voice;  // 0x60: the sound it made as it was hit, moved along with it
     bool back;         // 0x70: turned to show its back (the "裏" motions)
     u8 pad_71[0x80 - 0x71];
 };
@@ -246,9 +268,8 @@ void tou_02::ext_fan_init() {
         f32 x = RandRange(-100.0f, 100.0f);
         f32 z = RandRange(-100.0f, 100.0f);
         fan->vel = math::Vec3(0.0f, 0.0f, 0.0f);
-        fan->time = 0;
+        fan->voice = snd::VoiceHandle();
         fan->back = false;
-        fan->timer = 0x2000;
         fan->pos = s_BasePos + math::Vec3(x, 0.0f, z) * 0.1f;
     }
     g_TouchVib = 0;
@@ -257,6 +278,70 @@ void tou_02::ext_fan_init() {
 // The back-facing motions of the fans' characters, and the front-facing ones.
 static const char* const s_BackNames[3] = {"キノピオ裏", "キノピオ女裏", "ジュゲム裏"};
 static const char* const s_FrontNames[3] = {"キノピオ", "キノピオ女", "ジュゲム"};
+
+// The direction from (ax, az) to (bx, bz), as main takes it inline.
+static inline f32 CalcDirTo(f32 ax, f32 az, f32 bx, f32 bz) { return math::CalcDir(bx - ax, bz - az); }
+
+// The fan's flight (state 10) or run-away (state 20) starts; its voice is the handle of the
+// sound it plays.
+static const char* AudienceSe(s16 animIdx, const char* knp, const char* knpk, const char* jgm) {
+    const char* se = animIdx == 1 ? knpk : jgm;
+    return animIdx == 0 ? knp : se;
+}
+
+static inline void PlayFanSe(tou_02::Fan& fan, const char* se) {
+    snd::fnd::Vec3 at(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z());
+    fan.voice = snd::se::PlayPos("", se, at, snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// Whether the named part of a hit shape takes part in the hits.
+static inline bool IsPartOn(const wld::chr::HitShape::Part* part) {
+    return (part->shape == nullptr || part->shape->isEnabled()) && part->enabled && part->reactionActive;
+}
+
+// A hit that throws the fan off: it flies to a point far to the side, up and down along an arc.
+static void StartFling(tou_02::Fan& fan) {
+    fan.state = 10;
+    f32 angle = RandRange(135.0f, 225.0f);
+    f32 distance = RandRange(400.0f, 500.0f);
+    fan.target = math::Vec3(fan.pos.get_x() + distance * math::SinDeg(angle), -100.0f,
+                            fan.pos.get_z() - distance * math::CosDeg(angle));
+    fan.speed = RandRange(4.0f, 6.0f);
+    fan.gravity = RandRange(0.1f, 0.2f);
+    f32 dx = fan.target.get_x() - fan.pos.get_x();
+    f32 dz = fan.target.get_z() - fan.pos.get_z();
+    f32 length = std::sqrt(dx * dx + dz * dz);
+    f32 frames = static_cast<f32>(static_cast<s32>(length / fan.speed));
+    fan.timer = static_cast<s16>(static_cast<s32>(length / fan.speed));
+    fan.rise = (fan.target.get_y() - fan.pos.get_y()) / frames + fan.gravity * frames * 0.5f;
+    PlayFanSe(fan, AudienceSe(fan.animIdx, "SE_EVT_tou_Audience_KNP2", "SE_EVT_tou_Audience_KNPK2",
+                              "SE_EVT_tou_Audience_JGM2"));
+}
+
+// The partner's wind blows the fan away from Mario's side.
+static void StartBlow(tou_02::Fan& fan, const wld::fld::player::Player* mario) {
+    f32 angle = CalcDirTo(mario->m_Position.get_x(), mario->m_Position.get_z(), fan.pos.get_x(), fan.pos.get_z());
+    wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following;
+    f32 side = 90.0f;
+    if (following != nullptr && following->m_PartyMemberType == 5) {
+        side = following->m_Direction.isLeft() ? 270.0f : 90.0f;
+    }
+    f32 away = math::CorrectDeg(side + (math::CorrectDeg(angle - side + 180.0f) - 180.0f) * 0.5f);
+    fan.state = 20;
+    fan.target = math::Vec3();
+    f32 speed = RandRange(0.1f, 0.2f);
+    fan.driftX = speed * math::SinDeg(away);
+    fan.driftY = RandRange(0.03f, 0.06f);
+    fan.driftZ = -(speed * math::CosDeg(away));
+    fan.timer = 0x78;
+    PlayFanSe(fan, AudienceSe(fan.animIdx, "SE_EVT_tou_Audience_KNP1", "SE_EVT_tou_Audience_KNPK1",
+                              "SE_EVT_tou_Audience_JGM1"));
+}
+
+// The bits of Flags::action the fans react to: Mario's hammer swinging, and the partner's
+// attack (provisional names).
+static const u32 ACTION_HAMMER_SWING = 0x2;
+static const u32 ACTION_PARTY_HITTING = 0x2800;
 
 // The crowd's frame: the stand-ins follow Mario and the NPCs, the fans walk, flee Mario and his
 // hammer and are knocked about, and the range they stand in is kept.
@@ -267,24 +352,31 @@ void tou_02::ext_fan_main() {
     if ((mario->m_StateManager->m_Player->m_StopWait->flags & 0x400) == 0 &&
         mario->m_StateManager->m_Player->m_Hammer->m_State == 0) {
         work->hammerTimer = 0;
+    } else {
+        work->hammerTimer = static_cast<s32>(pouch::g_PouchData->fieldTimeStep + static_cast<f32>(work->hammerTimer));
     }
-    *reinterpret_cast<f32*>(&work->hammerTimer) += pouch::g_PouchData->fieldTimeStep;
 
     wld::fld::nannpc::MassNpc* poses = wld::fld::nannpc::GetMassWork().table;
     Fan* fans = work->fans;
     math::Vec3 marioPos;
     if (!g_EntryFlag) {
         // The stand-ins: fan 0 at Mario, 1 at the champion, 2 at the reporter, 3 at the cameraman.
-        static const char* const s_StandIns[4] = {nullptr, "チャンピョン", "レポーター", "カメラマン１"};
         for (s32 i = 0; i < 4; i++) {
             math::Vec3 pos;
-            if (i == 0) {
+            switch (i) {
+            case 0:
                 pos = mario->m_Position;
-            } else {
-                pos = wld::fld::npc::GetHandle(s_StandIns[i], wld::fld::npc::NpcHandle())->m_Position;
-            }
-            if (i == 1) {
+                break;
+            case 1:
+                pos = wld::fld::npc::GetHandle("チャンピョン", wld::fld::npc::NpcHandle())->m_Position;
                 marioPos = pos;
+                break;
+            case 2:
+                pos = wld::fld::npc::GetHandle("レポーター", wld::fld::npc::NpcHandle())->m_Position;
+                break;
+            case 3:
+                pos = wld::fld::npc::GetHandle("カメラマン１", wld::fld::npc::NpcHandle())->m_Position;
+                break;
             }
             fans[i].pos = pos;
             poses[i].flags &= ~1;
@@ -303,66 +395,223 @@ void tou_02::ext_fan_main() {
         fans[2].flags |= FAN_FLAG_STAND_IN;
     }
 
+    // How close in depth two fans touch for Mario to feel it.
+    f32 touchDepth = g_EntryFlag ? 3.0f : 1.5f;
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f; step -= 1.0f) {
+        if (work->num > 0) {
+            // The fans drift towards the stand-in of the champion.
+            for (s32 i = 0; i < work->num; i++) {
+                Fan& fan = work->fans[i];
+                if (fan.state != 0) {
+                    continue;
+                }
+                math::Vec3 toward = marioPos - fan.pos;
+                if ((math::Vec3::Zero() - toward).Length() > 0.0f) {
+                    toward.Normalize();
+                    fan.vel += math::Vec3(toward.get_x(), 0.0f, toward.get_z()) * (0.1f * 0.1f);
+                }
+            }
+
+            // Two fans closer than 3 push each other apart.
+            for (s32 i = 0; i < work->num; i++) {
+                Fan& fan = work->fans[i];
+                if (fan.state != 0) {
+                    continue;
+                }
+                for (s32 j = 0; j < work->num; j++) {
+                    Fan& other = work->fans[j];
+                    if (other.state != 0 || i == j) {
+                        continue;
+                    }
+                    math::Vec3 apart = fan.pos - other.pos;
+                    if (apart.LengthSquared() < 9.0f) {
+                        math::Vec3 push = apart.XZ();
+                        push.Normalize();
+                        fan.vel += push * 0.5f;
+                        other.vel -= push * 0.5f;
+                        if (((i == 0 && (other.flags & FAN_FLAG_STAND_IN) == 0) ||
+                             (j == 0 && (fan.flags & FAN_FLAG_STAND_IN) == 0)) &&
+                            std::fabs(fan.pos.get_z() - other.pos.get_z()) < touchDepth && g_TouchVib < 4) {
+                            g_TouchVib += 2;
+                        }
+                    }
+                }
+            }
+
+            // Mario's hammer and the partners' attacks hit the fans that are still walking.
+            for (s32 i = 0; i < work->num; i++) {
+                Fan& fan = work->fans[i];
+                if (fan.state != 0) {
+                    continue;
+                }
+                wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
+                if ((fan.flags & FAN_FLAG_STAND_IN) != 0) {
+                    continue;
+                }
+                bool flung = false;
+                if (!(p->m_Position.get_y() > 0.99f)) {
+                    wld::chr::HitShape::Part* impact = p->m_HitShape->findPart("hammer_impact");
+                    if (IsPartOn(impact) && (p->m_Flags->action & ACTION_HAMMER_SWING) != 0) {
+                        f32 dx = p->m_SystemCtrl->hammerHeadPos.get_x() - fan.pos.get_x();
+                        f32 dz = p->m_SystemCtrl->hammerHeadPos.get_z() - fan.pos.get_z();
+                        flung = std::sqrt(dx * dx + dz * dz) <= 7.0f;
+                    }
+                    if (!flung) {
+                        wld::chr::HitShape::Part* kaiten = p->m_HitShape->findPart("hammer_kaiten");
+                        if (IsPartOn(kaiten)) {
+                            f32 dx = p->m_Position.get_x() - fan.pos.get_x();
+                            f32 dz = p->m_Position.get_z() - fan.pos.get_z();
+                            flung = std::sqrt(dx * dx + dz * dz) <= 7.0f;
+                        }
+                    }
+                }
+                if (!flung) {
+                    wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
+                    if (party != nullptr) {
+                        if (party->m_PartyMemberType == 5) {
+                            wld::chr::HitShape::Part* wind = party->m_HitShape->findPart("wind_hit");
+                            if (IsPartOn(wind)) {
+                                // The wind reaches as far across as the fan lies along the line it
+                                // blows, within 3 of the partner's depth.
+                                math::Vec3 at = fan.pos;
+                                wld::fld::player::Player* windMario = wld::fld::player::g_Manager->find("mario");
+                                f32 width = 0.0f;
+                                if (windMario != nullptr) {
+                                    if (wld::fld::party::g_Manager->isInCloudWind(
+                                            math::Vec3(at.get_x(), 1.0f, at.get_z()))) {
+                                        f32 angle = CalcDirTo(windMario->m_Position.get_x(),
+                                                                   windMario->m_Position.get_z(), at.get_x(),
+                                                                   at.get_z());
+                                        width = std::fabs(math::CosDeg(
+                                                    math::CorrectDeg(angle - windMario->m_Direction.m_Angle))) *
+                                                100.0f;
+                                    }
+                                }
+                                if (std::fabs(at.get_x() - party->m_Position.get_x()) < width &&
+                                    std::fabs(at.get_z() - party->m_Position.get_z()) <= 3.0f) {
+                                    StartBlow(fan, mario);
+                                    continue;
+                                }
+                            }
+                        } else if (party->m_PartyMemberType == 2 &&
+                                   (p->m_Flags->action & ACTION_PARTY_HITTING) != 0) {
+                            flung = (party->m_Position - fan.pos).Length() <= 2.4f;
+                        }
+                    }
+                }
+                if (!flung) {
+                    wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
+                    if (party != nullptr && party->m_PartyMemberType == 3) {
+                        wld::chr::HitShape::Part* blast = party->m_HitShape->findPart("blast_hit");
+                        if (IsPartOn(blast)) {
+                            flung = (party->m_Position - fan.pos).Length() <= 8.0f;
+                        }
+                    }
+                }
+                if (flung) {
+                    StartFling(fan);
+                }
+            }
+        }
+
+        work->count = work->num;
+        // Each fan's step by its state: 0 walking, 10 thrown along an arc, 20 blown away, 100 gone.
         for (s32 i = 0; i < work->num; i++) {
             Fan& fan = work->fans[i];
-            if (fan.state != 0 || (fan.flags & FAN_FLAG_STAND_IN) != 0) {
-                continue;
-            }
-            wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
-            auto* obj = reinterpret_cast<collision::object::ObjRoot*>(p->m_HitShape);
-            bool hit = false;
-            if (p->m_Position.get_y() <= 1.0f) {
-                const collision::hit::ShapeObj* impact = obj->FindShape("hammer_impact");
-                if (impact != nullptr && impact->m_Enabled && impact->m_Active &&
-                    (*reinterpret_cast<const u8*>(p->m_Flags) & 2) != 0) {
-                    math::Vec3 diff = p->m_Position - fan.pos;
-                    if (std::sqrt(diff.get_x() * diff.get_x() + diff.get_z() * diff.get_z()) <= 7.0f) {
-                        hit = true;
+            wld::fld::nannpc::MassNpc& pose = poses[i];
+            if (fan.state < 20) {
+                if (fan.state == 0) {
+                    math::Vec3 heading = fan.vel;
+                    heading.Normalize();
+                    fan.vel = heading * 0.1f;
+                    math::Vec3 away = fan.pos - mario->m_Position;
+                    f32 near = away.LengthSquared();
+                    f32 next = (fan.pos + fan.vel - mario->m_Position).LengthSquared();
+                    if (near < 6.25f && next < near) {
+                        // Walking into Mario: bounce off him.
+                        math::Vec3 normal = away;
+                        normal.XZ_Normalize();
+                        normal.Normalize();
+                        fan.vel = fan.vel - normal * (fan.vel.Dot(normal) * 2.0f);
+                        if (i != 0 && g_TouchVib < 4) {
+                            g_TouchVib += 2;
+                        }
+                    } else {
+                        fan.pos = math::Vec3(fan.pos.get_x() + fan.vel.get_x(), fan.pos.get_y(),
+                                             fan.pos.get_z() + fan.vel.get_z());
+                        fan.vel = math::Vec3(fan.vel.get_x() * 0.6f, fan.vel.get_y(), fan.vel.get_z() * 0.6f);
                     }
-                }
-                if (!hit) {
-                    const collision::hit::ShapeObj* kaiten = obj->FindShape("hammer_kaiten");
-                    if (kaiten != nullptr && kaiten->m_Enabled && kaiten->m_Active) {
-                        math::Vec3 diff = p->m_Position - fan.pos;
-                        if (std::sqrt(diff.get_x() * diff.get_x() + diff.get_z() * diff.get_z()) <= 7.0f) {
-                            hit = true;
+                    if (i != 0) {
+                        // The range of the stage, and the door of the arena.
+                        f32 minX = s_BasePos.get_x() - 30.0f;
+                        if (fan.pos.get_x() < minX) {
+                            fan.pos.set_x(minX);
+                        }
+                        f32 maxX = s_BasePos.get_x() + 30.0f;
+                        if (maxX < fan.pos.get_x()) {
+                            fan.pos.set_x(maxX);
+                        }
+                        f32 maxZ = (static_cast<f32>(i) / 100.0f + 170.0f) * 0.1f + s_BasePos.get_z();
+                        if (maxZ < fan.pos.get_z()) {
+                            fan.pos.set_z(maxZ);
+                        }
+                        if (fan.pos.get_z() <= -30.5f) {
+                            fan.pos.set_z(-30.5f);
+                        }
+                        if (fan.pos.get_x() >= -7.0f && fan.pos.get_x() <= 7.0f && fan.pos.get_z() <= -25.0f) {
+                            auto& list = wld::fld::g_Manager->m_MobjManager->m_ChrList;
+                            for (auto it = list.begin(); it != list.end(); ++it) {
+                                if (std::strcmp(it->m_Name, "Mobj_DoorArenaC_1") == 0) {
+                                    wld::fld::mobj::Mobj* door = wld::chr::DynamicCast<wld::fld::mobj::Mobj>(&*it);
+                                    if (door != nullptr) {
+                                        const char* motion = door->m_ModelLoads.m_AnimeNames[0].c_str();
+                                        if (std::strcmp(motion, "開く") == 0 || std::strcmp(motion, "開く静止") == 0) {
+                                            // The door is opening: the fans are pushed back in front of it.
+                                            fan.pos.set_z(fan.pos.get_z() + 0.2f);
+                                            if (-25.0f <= fan.pos.get_z()) {
+                                                fan.pos.set_z(-25.0f);
+                                            }
+                                        }
+                                    }
+                                    break;
+                                }
+                            }
                         }
                     }
-                }
-            }
-            if (!hit) {
-                wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
-                if (party != nullptr) {
-                    if (party->m_PartyMemberType == 5) {
-                        auto* partyObj = reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape);
-                        const collision::hit::ShapeObj* wind = partyObj->FindShape("wind_hit");
-                        if (wind != nullptr && wind->m_Enabled && wind->m_Active) {
-                            hit = true;
-                        }
-                    } else if (party->m_PartyMemberType == 2) {
-                        math::Vec3 diff = party->m_Position - fan.pos;
-                        if (std::sqrt(diff.get_x() * diff.get_x() + diff.get_z() * diff.get_z()) <= 2.4f) {
-                            hit = true;
-                        }
+                } else if (fan.state == 10) {
+                    f32 y = fan.rise * 0.1f + fan.pos.get_y();
+                    fan.rise -= fan.gravity;
+                    f32 heading = CalcDirTo(fan.pos.get_x(), fan.pos.get_z(), fan.target.get_x(), fan.target.get_z());
+                    s16 left = fan.timer;
+                    fan.timer = left - 1;
+                    f32 x = fan.pos.get_x() + fan.speed * math::SinDeg(heading) * 0.1f;
+                    f32 z = fan.pos.get_z() + fan.speed * math::CosDeg(heading) * -0.1f;
+                    fan.pos = math::Vec3(x, y, z);
+                    if (static_cast<s16>(left - 1) < 0) {
+                        fan.state = 100;
                     }
+                    snd::se::SetPos(fan.voice, snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()));
                 }
+            } else if (fan.state == 20) {
+                s16 left = fan.timer;
+                fan.timer = left - 1;
+                if (static_cast<s16>(left - 1) < 1) {
+                    fan.state = 100;
+                } else {
+                    fan.target = math::Vec3(fan.target.get_x() + fan.driftX, fan.target.get_y() + fan.driftY,
+                                            fan.target.get_z() + fan.driftZ);
+                    fan.pos = fan.pos + fan.target * 0.1f;
+                }
+                snd::se::SetPos(fan.voice, snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()));
+            } else if (fan.state == 100) {
+                pose.flags &= ~3;
+                fan.state++;
             }
-            if (hit) {
-                fan.timer = 0x78;
-                fan.state = 1;
-                f32 angle = math::AngleABf(marioPos.get_x(), marioPos.get_z(), fan.pos.get_x(), fan.pos.get_z());
-                fan.vel.set_x(math::SinDeg(angle) * 0.5f);
-                fan.vel.set_z(-math::CosDeg(angle) * 0.5f);
-                static const char* const s_AudienceSe[3] = {
-                    "SE_EVT_tou_Audience_KNP1",
-                    "SE_EVT_tou_Audience_KNPK1",
-                    "SE_EVT_tou_Audience_JGM1",
-                };
-                const char* se = (fan.animIdx >= 0 && fan.animIdx < 3) ? s_AudienceSe[fan.animIdx] : s_AudienceSe[2];
-                snd::se::PlayPos("", se, snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
+            if ((fan.flags & FAN_FLAG_STAND_IN) != 0 || fan.state != 0) {
+                work->count--;
             }
+            pose.pos = fan.pos;
+            pose.dir = CalcDirTo(marioPos.get_x(), marioPos.get_z(), fan.pos.get_x(), fan.pos.get_z());
         }
 
         g_FanMinX = 10000.0f;

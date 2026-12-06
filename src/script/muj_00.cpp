@@ -13,6 +13,7 @@
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "wld/fld/mobj/mobj.h"
+#define WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
 #include "wld/fld/nannpc.h"
 #include "math/bezier.h"
 #include "math/math.h"
@@ -310,9 +311,10 @@ static const SuifuPlace s_SuifuPlaces[95] = {
 
 // The crowd NPC named by `index` ("%06x"), searched in the table without an end check.
 static wld::fld::nannpc::NanNpc* FindSuifu(s64 index) {
-    wld::fld::nannpc::NanNpc* table = wld::fld::nannpc::g_Work.table;
-    s32 i = 0;
+    wld::fld::nannpc::NanNpc* table;
+    s64 i = 0;
     do {
+        table = wld::fld::nannpc::g_Work.table;
         std::sprintf(wld::fld::nannpc::g_NameBuffer, "%06x", static_cast<s32>(index));
     } while (std::strcmp(table[i++].name, wld::fld::nannpc::g_NameBuffer) != 0);
     return &table[i - 1];
@@ -395,7 +397,7 @@ namespace muj_00 {
 
 // One cell of a ship (0x40 bytes): the matrix of one of its locators (CollectShipCells).
 struct ShipCell {
-    math::Mtx44 mtx;
+    math::Mtx43 mtx;
 };
 
 // The layout of a ship's cells (0xc bytes): rows of `layers` x `columns` cells (0x710260b450, by
@@ -686,33 +688,64 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
 // Sets up the crowd of 305: Mario's double (0) and nine more (1 to 9), the sailors (10 to 104)
 // in the sailors' motion, the second crowd (105 to 204) and the minions (205 to 304), all hidden
 // at first, without their own behaviour; the motion overrides are cleared.
-static inline __attribute__((always_inline)) void SetupNanNpcGroup(s32 first, s32 end, const s16* anime) {
-    for (s64 i = first; i < end; i++) {
-        wld::fld::nannpc::Id id = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::AddNpc(id);
-        wld::fld::nannpc::g_Work.table[i].update = nullptr;
-        wld::fld::nannpc::Id animId = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::SetAnimeTable(animId, anime, -1.0f);
-        wld::fld::nannpc::Id flag = {wld::fld::nannpc::ID_INDEX, {i}};
-        wld::fld::nannpc::SetNFlag(flag, 0, 2);
-        FindSuifu(i)->paper->flags &= ~1;
-    }
-}
-
 // 0x7100a3eb00
 static void nannpc_mode_setup() {
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, 305);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
-    SetupNanNpcGroup(0, 105, s_SuifuAnime1);
-    SetupNanNpcGroup(105, 205, s_Crowd2Anime);
-    SetupNanNpcGroup(205, 305, s_Dai3AnimeAfford);
+    // FAKE: main unrolls the first ten (Mario's double and his nine) and loops over the rest.
+    // Each group keeps its own three ids: they live to the end of the function.
+    wld::fld::nannpc::Id id0, animId0, flag0;
+#pragma clang loop unroll(full)
+    for (s64 i = 0; i < 10; i++) {
+        id0 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(id0);
+        animId0 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::g_Work.table[i].update = nullptr;
+        wld::fld::nannpc::SetAnimeTable(animId0, s_SuifuAnime1, -1.0f);
+        flag0 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(flag0, 0, 2);
+        FindSuifu(i)->paper->flags &= ~1;
+    }
+    wld::fld::nannpc::Id id1, animId1, flag1;
+    for (s64 i = 10; i < 105; i++) {
+        id1 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(id1);
+        animId1 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::g_Work.table[i].update = nullptr;
+        wld::fld::nannpc::SetAnimeTable(animId1, s_SuifuAnime1, -1.0f);
+        flag1 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(flag1, 0, 2);
+        FindSuifu(i)->paper->flags &= ~1;
+    }
+    wld::fld::nannpc::Id id2, animId2, flag2;
+    for (s64 i = 105; i < 205; i++) {
+        id2 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(id2);
+        animId2 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::g_Work.table[i].update = nullptr;
+        wld::fld::nannpc::SetAnimeTable(animId2, s_Crowd2Anime, -1.0f);
+        flag2 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(flag2, 0, 2);
+        FindSuifu(i)->paper->flags &= ~1;
+    }
+    wld::fld::nannpc::Id id3, animId3, flag3;
+    for (s64 i = 205; i < 305; i++) {
+        id3 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::AddNpc(id3);
+        animId3 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::g_Work.table[i].update = nullptr;
+        wld::fld::nannpc::SetAnimeTable(animId3, s_Dai3AnimeAfford, -1.0f);
+        flag3 = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::SetNFlag(flag3, 0, 2);
+        FindSuifu(i)->paper->flags &= ~1;
+    }
     for (s32 i = 0; i < muj_00::OVERRIDE_HISTORY; i++) {
         muj_00::g_SuifuAnimeOverride[i] = nullptr;
     }
-    muj_00::g_Dai3Anime = 0;
     for (s32 i = 0; i < muj_00::OVERRIDE_HISTORY; i++) {
         muj_00::g_Dai3AnimeOverride[i] = nullptr;
     }
+    muj_00::g_Dai3Anime = 0;
     as::Context::current()->done();
 }
 
@@ -776,12 +809,12 @@ void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::ve
             std::string name = "Lct_" + (letter + std::to_string(column));
             s32 index = column + row * grid.layers * grid.columns;
             if (!FindShipCell(ship.get(), name.c_str(), &(*cells)[index])) {
-                (*cells)[index].mtx = math::Mtx44::Identity();
+                (*cells)[index].mtx = math::Mtx43::Identity();
             }
         }
     }
     if (!FindShipCell(ship.get(), "Lct_CharacterEvnt", &(*cells)[0])) {
-        (*cells)[0].mtx = math::Mtx44::Identity();
+        (*cells)[0].mtx = math::Mtx43::Identity();
     }
 }
 
@@ -801,11 +834,11 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
         if (g_ActionMode != 3) {
             math::Vec3 delta;
             if (g_ActionMode == 0) {
-                delta = math::Vec3((*cells)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 1.0f, 1.0f))._v) -
-                        math::Vec3((*cells)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+                delta = (*cells)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 1.0f)) -
+                        (*cells)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 0.0f));
             } else {
-                delta = math::Vec3((*others)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v) -
-                        math::Vec3((*cells)[0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+                delta = (*others)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 0.0f)) -
+                        (*cells)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 0.0f));
             }
             if (delta.get_x() == 0.0f && delta.get_z() == 0.0f) {
                 *dir = -90.0f;
@@ -813,7 +846,7 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
                 *dir = math::Atan2Deg(delta.get_z(), delta.get_x());
             }
         }
-        *pos = math::Vec3((*cells)[0].mtx.Transform(math::Vec4(u, v, h, 1.0f))._v);
+        *pos = (*cells)[0].mtx.Transform(math::Vec3(u, v, h));
         return -cell;
     }
 
@@ -831,25 +864,25 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
     s32 idx1 = base + (side ? grid.columns + 2 : 2);
     s32 idx2 = base + grid.columns + 1;
 
-    math::Vec3 p0((*cells)[idx0].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
-    math::Vec3 p1((*cells)[idx1].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
-    math::Vec3 p2((*cells)[idx2].mtx.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v);
+    math::Vec3 p0 = (*cells)[idx0].mtx.Transform(math::Vec3::Zero());
+    math::Vec3 p1 = (*cells)[idx1].mtx.Transform(math::Vec3::Zero());
+    math::Vec3 p2 = (*cells)[idx2].mtx.Transform(math::Vec3::Zero());
     math::Vec3 normal = (p1 - p0).Cross(p2 - p0);
     normal.Normalize();
 
-    f32 xzSq = normal.get_x() * normal.get_x() + normal.get_z() * normal.get_z();
-    if (xzSq > 0.0f || normal.get_y() != 0.0f) {
-        *rate = math::Atan2Deg(normal.get_y(), std::sqrtf(xzSq)) - 90.0f;
+    f32 xzLen = normal.XZ_Length();
+    if (xzLen > 0.0f || normal.get_y() != 0.0f) {
+        *rate = math::Atan2Deg(normal.get_y(), xzLen) - 90.0f;
     } else {
         *rate = -90.0f;
     }
-    if (normal.get_x() == 0.0f && normal.get_z() == 0.0f) {
-        *dir = -90.0f;
-    } else {
+    if (normal.XZ_LengthSquared() > 0.0f) {
         *dir = math::Atan2Deg(normal.get_z(), normal.get_x());
+    } else {
+        *dir = -90.0f;
     }
 
-    math::Mtx44 combined;
+    math::Mtx43 combined;
     combined._m.val[0] = (*cells)[idx0].mtx._m.val[0] * u + (*cells)[idx1].mtx._m.val[0] * v +
                          (*cells)[idx2].mtx._m.val[0] * h;
     combined._m.val[1] = (*cells)[idx0].mtx._m.val[1] * u + (*cells)[idx1].mtx._m.val[1] * v +
@@ -858,7 +891,7 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
                          (*cells)[idx2].mtx._m.val[2] * h;
     combined._m.val[3] = (*cells)[idx0].mtx._m.val[3] * u + (*cells)[idx1].mtx._m.val[3] * v +
                          (*cells)[idx2].mtx._m.val[3] * h;
-    *pos = math::Vec3(combined.Transform(math::Vec4(0.0f, 0.0f, 0.0f, 1.0f))._v) + normal * 0.8f;
+    *pos = combined.Transform(math::Vec3::Zero()) + normal * 0.8f;
     return 3;
 }
 
@@ -869,13 +902,15 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
 math::Vec3 muj_00::GetJumpPos(f32 t, wld::fld::nannpc::NanNpc* npc, const s16* anime) {
     TobiWork* tobi = static_cast<TobiWork*>(npc->userWork);
     f32 peak = tobi->m_Peak;
-    f32 side = peak < 0.5f ? 1.0f - peak : peak;
+    // Whether the top comes in the first half of the leap.
+    bool early = !(peak >= 0.5f);
+    f32 side = early ? 1.0f - peak : peak;
     f32 inv_side = 1.0f - side;
     f32 y;
     if (t <= peak) {
         math::bezier::EasingParam rise(1, 2);
         f32 k;
-        if (peak < 0.5f) {
+        if (early) {
             f32 start = side - inv_side;
             f32 base = math::bezier::Evaluate<f32>(start, side, rise);
             k = (math::bezier::Evaluate<f32>(start + t, side, rise) - base) / (1.0f - base);

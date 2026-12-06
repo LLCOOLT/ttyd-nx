@@ -27,6 +27,7 @@ public:
 class EffectCompressor : public EffectBase {
 public:
     EffectCompressor();
+    ~EffectCompressor() override;
 
     size_t GetRequiredMemSize() const override;
     bool AddEffect(void* config, void* mixer) override;

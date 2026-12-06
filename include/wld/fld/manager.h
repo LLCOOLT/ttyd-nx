@@ -144,7 +144,7 @@ public:
     maplink::Manager* m_MaplinkManager;
     sentai::puni::Manager* m_PuniManager;
     // The script functions the field itself runs.
-    SystemEvent* m_SystemEvent;  // 0x68
+    std::unique_ptr<SystemEvent> m_SystemEvent;  // 0x68
     union {
         // The field camera's road.
         cam::RoadData* m_CameraRoad;  // 0x70
@@ -180,11 +180,11 @@ public:
     std::unique_ptr<res::ResElf> m_BshapeElf;              // 0xe0
     // The data modules that hold the link table of the loaded map and the links every map has
     // (the table's map "cmn").
-    res::ResElf* m_MapElf;     // 0xe8
-    res::ResElf* m_CommonElf;  // 0xf0
+    std::unique_ptr<res::ResElf> m_MapElf;     // 0xe8
+    std::unique_ptr<res::ResElf> m_CommonElf;  // 0xf0
     // The module of the data table "wld::fld::data::s_data" (its "wld::fld::data::kNum" files;
     // cacheLoadMapData).
-    res::ResElf* m_FieldDataElf;  // 0xf8
+    std::unique_ptr<res::ResElf> m_FieldDataElf;  // 0xf8
     // The other modules the map's data names ("contents:%s"), by name.
     std::unordered_map<std::string, std::unique_ptr<res::ResElf>> m_ExtraElfs;  // 0x100
     // The map's model modules (releaseMapModels), and the test map's own character data
@@ -198,7 +198,8 @@ public:
     // The script module the characters' common functions are looked up in last (loadScripts:
     // party_util.bin).
     res::ResHandle m_ScriptRes;  // 0x188
-    u8 pad_1a8[0x1c0 - 0x1a8];
+    // Pairs of strings only the destructor is seen to touch (no reader found; name invented).
+    std::vector<std::pair<std::string, std::string>> m_StringPairs;  // 0x1a8
     // The map is shown without its events: the map link's enter does not start the map's
     // init state, and the field's update skips most of its work.
     bool m_ViewerMode;  // 0x1c0

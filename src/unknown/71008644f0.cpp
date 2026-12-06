@@ -210,8 +210,8 @@ void puniModeBubbleDrift(Puni* puni) {
             CollisionSegment segment(start, math::Vec3(nn::util::neon::VectorZeroW((start + math::Vec3(0.0f, -0.3f, 0.0f))._v)));
             CollisionResult result;
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
-                !(result.m_Attribute & 8) && static_cast<char>(result.m_Word28) != 'c' &&
-                (result.m_Attribute & 0x80000000)) {
+                !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c' &&
+                (result.m_Hit.m_Attribute & 0x80000000)) {
                 puni->m_Pos = g_PuniSystem->m_HamariPos;
                 puni->m_Pos.set_x(puni->m_Pos.get_x() + BubbleRandom() * 0.1f);
                 puni->m_Pos.set_z(puni->m_Pos.get_z() + BubbleRandom() * 0.1f);
@@ -348,17 +348,17 @@ check:
 // 0x7100865930
 void puniBubbleNpcEnd(Puni* puni) {
     if (puni->m_Flags & PUNI_FLAG_Guide) {
-        wld::fld::npc::Npc* npc = GetBubbleNpc(BUBBLE_NPC_GUIDE);
+        wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle(BUBBLE_NPC_GUIDE, wld::fld::npc::NpcHandle()).operator->();
         puni->m_Flags = (puni->m_Flags & ~(PUNI_FLAG_NoDisp | PUNI_FLAG_Option)) | PUNI_FLAG_Option;
         npc->hide();
     }
     if (puni->m_Flags & PUNI_FLAG_GuideSis) {
-        wld::fld::npc::Npc* npc = GetBubbleNpc(BUBBLE_NPC_GUIDE_SIS);
+        wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle(BUBBLE_NPC_GUIDE_SIS, wld::fld::npc::NpcHandle()).operator->();
         puni->m_Flags = (puni->m_Flags & ~(PUNI_FLAG_NoDisp | PUNI_FLAG_Option)) | PUNI_FLAG_Option;
         npc->hide();
     }
     if (puni->m_Flags & PUNI_FLAG_Rival) {
-        wld::fld::npc::Npc* npc = GetBubbleNpc(BUBBLE_NPC_RIVAL);
+        wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle(BUBBLE_NPC_RIVAL, wld::fld::npc::NpcHandle()).operator->();
         puni->m_Flags = (puni->m_Flags & ~(PUNI_FLAG_NoDisp | PUNI_FLAG_Option)) | PUNI_FLAG_Option;
         npc->hide();
     }

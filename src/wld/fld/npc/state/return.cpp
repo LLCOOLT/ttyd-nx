@@ -1,5 +1,7 @@
 // An NPC's Return state (wld::fld::npc::state::Return).
 
+#include "gfx/grass_draw_obj.h"
+#include "gfx/manager.h"
 #include "wld/fld/npc/state.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/manager.h"
@@ -43,21 +45,47 @@ void Return::postCollision(Npc* npc) {
     }
     player::Player* mario = player::GetMario();
     u32 drawFlags = npc->m_DrawFlags;
-    if ((npc->m_ReactionFlags & drawFlags) != 0 && npc->startReaction(drawFlags, nullptr)) {
-        return;
-    }
-    if (IsBlocked(npc, mario)) {
-        npc->pushActionPrev();
+    if ((npc->m_ReactionFlags & drawFlags) != 0) {
+        if (npc->startReaction(drawFlags, nullptr)) {
+            return;
+        }
+    } else if (npc->m_Access != nullptr && npc->m_Access->offered && npc->m_Access->offeredSeen &&
+               npc->m_Access->balloonSubType == 2) {
+        npc->changeState(NPC_STATE_TALKABLE, false);
+    } else if (IsBlocked(npc, mario)) {
         npc->changeState(NPC_STATE_BLOCK, false);
+    }
+    if (npc->m_FallSpeed != 0.0f || npc->m_StateLocked) {
         return;
     }
-    if (npc->m_IsEnemy && mario->isEnableEncount() && IsFindPlayer(npc, mario)) {
-        npc->changeState(NPC_STATE_FIND_PLAYER, false);
-        npc->runAction(ACTION_TYPE_FIND, npc->m_ActionStopMode);
+    for (u32 i = 0; i < npc->m_ActionScripts.m_Num; i++) {
+        as::Context* ctx = npc->m_ActionScripts.m_Funcs[i].m_Context.get();
+        if (ctx != nullptr && ctx->m_State == as::Context::STATE_RUNNING) {
+            if (ctx->m_PauseCount != 0 || (ctx->m_FrameRunCtrl & ctx->m_RunCtrl) != 0 ||
+                (ctx->m_HeldRunCtrl & ctx->m_RunCtrl) != 0 || (ctx->m_Flags & 0xf) != 0) {
+                return;
+            }
+        }
+    }
+    if (npc->m_Prowl == nullptr) {
         return;
     }
-    // TODO: about 0.5 KB: counts m_ChaseWaitFrames down while the NPC walks back to its
-    // dispos position, then goes back to Normal (running ACTION_TYPE_MAIN) once it is there.
+    // The NPC that stays in its trace area while the player is found waits out the chase, then
+    // goes after the player.
+    if (IsFindPlayer(npc, mario) && IsInsideArea(npc->m_TraceArea, npc)) {
+        npc->m_ChaseWaitFrames = npc->m_ChaseWaitFrames > 0 ? npc->m_ChaseWaitFrames - 1 : 0;
+        if (npc->m_ChaseWaitFrames <= 0) {
+            npc->changeState(NPC_STATE_FIND_PLAYER, false);
+            npc->runAction(ACTION_TYPE_FIND, npc->m_ActionStopMode);
+        }
+    } else {
+        npc->m_ChaseWaitFrames = 0;
+    }
+    f32 radius = npc->m_HitWidth;
+    math::Vec3 pos = npc->m_Position;
+    if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_GobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+        grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
+    }
 }
 
 }  // namespace state

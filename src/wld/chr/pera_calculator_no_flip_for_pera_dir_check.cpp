@@ -276,9 +276,6 @@ void ActionScripts::reset() {
     }
 }
 
-// 0x7100510550
-template fld::item::Item* DynamicCast<fld::item::Item>(Chr* chr);
-
 // 0x7100510690
 ChrHandle GetFieldHandle(const char* name, ChrHandle owner) {
     if (name == nullptr) {
@@ -424,13 +421,15 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
 // 0x71005114e0
 void SetupItemAfterReflection(Chr* chr) {
     SetupAfterReflection(chr, "item", 4, 0, 0x14);
-    gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model.get()->getCurrentObj();
-    gfx::AfterReflectionComponent* component =
-        obj != nullptr ? FindComponent<gfx::AfterReflectionComponent>(obj) : nullptr;
+    gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model->getCurrentObj();
+    gfx::AfterReflectionComponent* component = FindComponent<gfx::AfterReflectionComponent>(obj);
     if (component != nullptr) {
-        // The item's reflection starts switched off.
-        component->m_Setting->m_Enable = false;
-        // TODO: the flag at 0x164 of the setting's first word's object (not mapped).
+        // The item's reflection starts switched off, and so does what it is drawn through.
+        gfx::AfterReflectionSetting* setting = component->m_Setting.get();
+        setting->m_Enable = false;
+        if (setting->m_Link != nullptr) {
+            setting->m_Link->m_Target->m_Enable = false;
+        }
     }
 }
 
@@ -438,25 +437,32 @@ void SetupItemAfterReflection(Chr* chr) {
 // Gives every model of the character a field-kind pera shadow on channel 1, unless the first one
 // has one already. `castShadow` turns on the darkness-fade variant of its receive draw
 // (PeraShadowComponent::m_UsesDarknessFade).
+// The render object `model` shows now.
+static gfx::models::DefaultObj* GetShownObj(base::Model* model) {
+    return model->getObj();
+}
+
 void EnablePeraShadow(Chr* chr, bool castShadow) {
     base::Model* model = chr->m_ModelLoads.m_Model.get();
-    gfx::models::DefaultObj* first = model->getObj();
+    gfx::models::DefaultObj* first = GetShownObj(model);
     if (FindComponent<gfx::PeraShadowComponent>(first) != nullptr) {
         return;
     }
     for (s32 i = 0; i < (s32)model->m_Objs.size(); i++) {
-        gfx::models::DefaultObj* obj = model->m_Objs[i]->obj;
-        if (obj == nullptr) {
+        base::ModelUnit* unit = model->m_Objs.size() > static_cast<size_t>(i) ? model->m_Objs[i] : nullptr;
+        if (unit == nullptr) {
             continue;
         }
+        gfx::models::DefaultObj* obj = unit->obj;
         // A new component each time: when the model has one already the map keeps the old one, and
         // the new one is set up but not kept.
         gfx::PeraShadowComponent* component = new gfx::PeraShadowComponent;
         obj->m_Components.emplace(gfx::PeraShadowComponent::KIND, component);
+        gfx::models::DefaultObj* owner = unit->obj;
         component->m_CastShadow = true;
         component->m_Channel = 1;
         component->m_UsesDarknessFade = castShadow;
-        component->m_Model = obj;
+        component->m_Model = owner;
         component->m_Disabled = 2;
         component->m_FitsCircle = false;
         component->m_Flag75 = true;
@@ -583,8 +589,7 @@ void MobjBase::setupModel(const char* name, const char* group, const char* model
     std::strcpy(m_Name, name);
     (void)group;
     const fld::data::ModelData* data = fld::data::FindModelMobj(modelId, isAobj);
-    chr::SetupParam param = {};
-    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(data), true, nullptr, false, &param);
+    m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(data), true, nullptr, false, nullptr);
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
     m_UpdateEnabled = true;
 }

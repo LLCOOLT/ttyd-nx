@@ -142,8 +142,8 @@ public:
     void runExit();
     // Replace a texture of the model (mobj::SetMultimapTexture, SetMultimapTextureDirect;
     // 0x7100442770, 0x7100443a18).
-    void setMultimapTexture(const as::string& textureName);
-    void setMultimapTextureDirect(const as::string& materialName, const as::string& textureName);
+    void setMultimapTexture(const as::basic_string& textureName);
+    void setMultimapTextureDirect(const as::basic_string& materialName, const as::basic_string& textureName);
 
     // The position of the item locator `index` (0x71004422b0).
     math::Vec3 getItemLct(s32 index);

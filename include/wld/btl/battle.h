@@ -574,7 +574,9 @@ void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* time
 s32 TransPartyId(const std::string& kind);
 
 // The units of a first strike: the one striking and the one struck (0x71004572d0).
-void GetFirstAttackUnit(unit::BTLUNIT** attacker, unit::BTLUNIT** target);
+// FAKE: noescape (docs/FAKES.md): main's callers end with a tail call (inferred at link time).
+void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
+                        unit::BTLUNIT** __attribute__((noescape)) target);
 
 namespace unit {
 // Runs the common battle script's HP or FP recovery event for `unit` (0x71004525f0, 0x7100452720).

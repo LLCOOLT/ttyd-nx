@@ -215,6 +215,8 @@ void Env::StartGroup(Group* group) {
         if (element->m_Type == ELEMENT_RETURN_GAIN) {
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos);
+            // Only the distance across: at the listener's height.
+            elementPos.y = pos.y;
             f32 distance = fnd::CalcDistance(pos, elementPos);
             if (distance < nearestDistance) {
                 nearest = element;
@@ -557,8 +559,8 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
         element->m_UseBGM = elementData.m_UseBGM != 0;
         element->m_Param = elementData.m_Param;
         element->m_Value = elementData.m_Value;
-        element->m_Triggered = false;
         element->m_BGMFade = elementData.m_BGMFade;
+        element->m_Triggered = false;
         element->m_FixedPos = elementData.m_FixedPos;
         element->m_Manual = elementData.m_Manual;
         for (s32 j = 0; j < 32; j++) {

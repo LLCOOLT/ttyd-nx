@@ -44,8 +44,8 @@ EffectSignal::~EffectSignal() {
     for (s32 i = 0; i < m_ChannelNum; i++) {
         StopAnime(this, i, false);
     }
-    Channel* channels = m_Channels;
     m_Target = nullptr;
+    Channel* channels = m_Channels;
     m_ActiveChannels = 0;
     m_Channels = nullptr;
     if (channels != nullptr) {
@@ -267,55 +267,49 @@ void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_ChannelNum) {
         return;
     }
-    Channel& channel = signal->m_Channels[index];
-    if (kill) {
+    // Only while a channel plays.
+    if (signal->m_ActiveChannels != 0) {
+        Channel& channel = signal->m_Channels[index];
         for (s32 i = 0; i < channel.m_ElementNum; i++) {
             Element& element = channel.m_Elements[i];
-            if (element.m_Effect == nullptr) {
+            EffectTarget* effect = element.m_Effect;
+            if (effect == nullptr) {
                 continue;
             }
-            if (element.m_Effect->isAlive()) {
-                element.m_Effect->kill();
+            if (kill) {
+                if (effect->isAlive()) {
+                    effect->kill();
+                }
+            } else if (effect->isAlive() && element.m_Entry != nullptr && element.m_Entry->killsOnStop) {
+                effect->fade();
             }
             signal->m_Factory->destroy(element.m_Effect);
             element.m_Effect = nullptr;
         }
-    } else {
-        for (s32 i = 0; i < channel.m_ElementNum; i++) {
-            Element& element = channel.m_Elements[i];
-            if (element.m_Effect == nullptr) {
-                continue;
-            }
-            if (element.m_Effect->isAlive() && element.m_Entry != nullptr && element.m_Entry->killsOnStop) {
-                element.m_Effect->fade();
-            }
-            signal->m_Factory->destroy(element.m_Effect);
-            element.m_Effect = nullptr;
+        if (channel.m_Elements != nullptr) {
+            Element* elements = channel.m_Elements;
+            channel.m_Elements = nullptr;
+            Free(elements);
         }
-    }
-    if (channel.m_Elements != nullptr) {
-        Element* elements = channel.m_Elements;
-        channel.m_Elements = nullptr;
-        Free(elements);
-    }
-    channel.m_ElementNum = 0;
-    channel.m_Data = nullptr;
-    channel.m_Frame = -1.0f;
-    channel.m_IsLooped = false;
-    channel.m_Label[0] = '\0';
-    signal->m_DebugState = 0;
-    signal->m_DebugName[0] = '\0';
-    if (channel.m_TriggerSet.isValid()) {
-        signal->m_Owner->m_TriggerManager->DestroyTriggerSet(channel.m_TriggerSet);
-        channel.m_TriggerSet.clear();
-    }
-    if (channel.m_Action.isValid()) {
-        signal->m_Owner->m_ActionManager->DestroyActionSet(channel.m_Action);
-        channel.m_Action.clear();
-    }
-    signal->m_ActiveChannels &= ~(1u << (index & 0x1f));
-    if (signal->m_ActiveChannels == 0) {
-        signal->m_Owner->ReleaseEffectSignal(signal);
+        channel.m_ElementNum = 0;
+        channel.m_Data = nullptr;
+        channel.m_Frame = -1.0f;
+        channel.m_IsLooped = false;
+        channel.m_Label[0] = '\0';
+        signal->m_DebugState = 0;
+        signal->m_DebugName[0] = '\0';
+        if (channel.m_TriggerSet.isValid()) {
+            signal->m_Owner->m_TriggerManager->DestroyTriggerSet(channel.m_TriggerSet);
+            channel.m_TriggerSet.clear();
+        }
+        if (channel.m_Action.isValid()) {
+            signal->m_Owner->m_ActionManager->DestroyActionSet(channel.m_Action);
+            channel.m_Action.clear();
+        }
+        signal->m_ActiveChannels &= ~(1u << (index & 0x1f));
+        if (signal->m_ActiveChannels == 0) {
+            signal->m_Owner->ReleaseEffectSignal(signal);
+        }
     }
     signal->m_IsTriggerDisabled = false;
 }
@@ -327,12 +321,15 @@ void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
     }
     Channel& channel = signal->m_Channels[index];
     channel.m_Frame = frame;
-    if (frame >= 0.0f || channel.m_Data == nullptr) {
+    if (!(frame < 0.0f) || channel.m_Data == nullptr) {
         return;
     }
     // Going back before the start: the effects of the first frame play again.
-    for (s32 i = 0; i < channel.m_Data->entryNum; i++) {
-        if (channel.m_Data->entries[i].kind != data::EffectSignalEntry::KIND_EFFECT) {
+    s32 num = channel.m_Data->entryNum;
+    const data::EffectSignalEntry* entries = channel.m_Data->entries;
+    for (s32 i = 0; i < num; i++) {
+        // Every element is tested with the first entry's kind.
+        if (entries->kind != data::EffectSignalEntry::KIND_EFFECT) {
             continue;
         }
         Element& element = channel.m_Elements[i];

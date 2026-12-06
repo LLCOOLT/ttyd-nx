@@ -25,6 +25,7 @@
 #include "ui/hud/items.h"
 #include "ui/hud/notification.h"
 #include "wld/fld/item/data.h"
+#include "wld/fld/data/item_data.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
@@ -103,8 +104,8 @@ const s32 DOWN = -300;
 // Gives `handle`'s message the voice of the speaker `chr`, an NPC or else a partner of that name:
 // "Enable" and "Disable" switch the voice on and off, any other label is the voice.
 static void SetChrVoice(msg::Handle<msg::Message> handle, wld::chr::ChrHandle chr) {
-    wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(chr->m_Name, wld::fld::npc::NpcHandle());
-    wld::fld::party::PartyHandle party = wld::fld::party::GetHandle(chr->m_Name, wld::fld::party::PartyHandle());
+    wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(chr.get()->m_Name, wld::fld::npc::NpcHandle());
+    wld::fld::party::PartyHandle party = wld::fld::party::GetHandle(chr.get()->m_Name, wld::fld::party::PartyHandle());
     wld::chr::Chr* speaker = npc.get();
     if (speaker == nullptr) {
         speaker = party.get();
@@ -136,9 +137,10 @@ static msg::Handle<msg::Message> OpenMessage(const msg::MessageParam& param) {
     return msg::Handle<msg::Message>(message);
 }
 
-// The label's voice attribute decides the voice: "Enable", "Disable" or a voice label.
-static void SetLabelVoice(msg::Message* message, const char* label) {
-    const char* voice = msg::g_Manager->getVoice(label);
+// The voice attribute of the window's label decides the voice: "Enable", "Disable" or a voice
+// label.
+static void SetLabelVoice(msg::Message* message) {
+    const char* voice = msg::g_Manager->getVoice(message->m_Label);
     if (voice == nullptr) {
         return;
     }
@@ -151,22 +153,35 @@ static void SetLabelVoice(msg::Message* message, const char* label) {
     }
 }
 
+// The character `chr` names, with the serial number compared in the order main loads it.
+static wld::chr::Chr* SpeakerOf(const wld::chr::ChrHandle& chr) {
+    if (chr.m_Index == util::HANDLE_INDEX_NONE) {
+        return nullptr;
+    }
+    util::HandleSlot& slot = util::g_HandleSlots[chr.m_Type][chr.m_Index];
+    if (slot.object == nullptr) {
+        return nullptr;
+    }
+    u64 serial = chr.m_Serial;
+    return slot.serial == serial ? static_cast<wld::chr::Chr*>(slot.object) : nullptr;
+}
+
 // 0x7100611200
 void PrintStart(wld::chr::ChrHandle chr, const as::string& label, bool toge) {
     msg::MessageParam param = {};
+    param.flag = true;
     param.label = label.c_str();
     param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     if (chr.get() != nullptr) {
-        param.speaker = wld::chr::ChrHandle(chr.get());
+        param.speaker.set(chr.get());
     }
-    param.flag = true;
     msg::Handle<msg::Message> handle = OpenMessage(param);
     if (!toge) {
         handle->m_Toge.m_Visible = false;
     }
     handle->m_OpenRequest = true;
     if (chr.get() != nullptr) {
-        SetChrVoice(msg::Handle<msg::Message>(handle.get()), wld::chr::ChrHandle(chr.get()));
+        SetChrVoice(handle, chr);
     }
     // The window waits in the native's work until PrintWait closes it.
     as::Context::current()->m_NativeWork.setPointer(handle.get());
@@ -308,52 +323,55 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
 
 // 0x7100612290
 static msg::Handle<msg::Message> Create(wld::chr::ChrHandle chr, const as::string& label) {
-    as::Context::current()->done();
     msg::MessageParam param = {};
+    param.flag = true;
     param.label = label.c_str();
     param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-    if (chr.get() != nullptr) {
-        param.speaker = wld::chr::ChrHandle(chr.get());
+    wld::chr::Chr* speaker = SpeakerOf(chr);
+    if (speaker != nullptr) {
+        param.speaker.set(speaker);
+    } else {
+        param.speaker.reset();
     }
-    param.flag = true;
     msg::Handle<msg::Message> handle = OpenMessage(param);
-    SetChrVoice(msg::Handle<msg::Message>(handle.get()), wld::chr::ChrHandle(chr.get()));
+    SetChrVoice(handle, chr);
+    as::Context::current()->done();
     return handle;
 }
 
 // 0x7100612620
 static msg::Handle<msg::Message> Create(const as::string& label) {
-    as::Context::current()->done();
     msg::MessageParam param = {};
+    param.flag = true;
     param.label = label.c_str();
     param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-    param.flag = true;
     msg::Handle<msg::Message> handle = OpenMessage(param);
-    SetLabelVoice(handle.get(), label.c_str());
+    SetLabelVoice(handle.get());
+    as::Context::current()->done();
     return handle;
 }
 
 // 0x7100612960
 static msg::Handle<msg::Message> CreateFade(const as::string& label) {
-    as::Context::current()->done();
     msg::MessageParam param = {};
+    param.flag = true;
     param.label = label.c_str();
     param.target = fade::g_Manager->m_Scene;
-    param.flag = true;
     msg::Handle<msg::Message> handle = OpenMessage(param);
-    SetLabelVoice(handle.get(), label.c_str());
+    SetLabelVoice(handle.get());
+    as::Context::current()->done();
     return handle;
 }
 
 // 0x7100612c90
 static msg::Handle<msg::Message> Create3D(const as::string& label) {
-    as::Context::current()->done();
     msg::MessageParam param = {};
+    param.flag = true;
     param.label = label.c_str();
     param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
-    param.flag = true;
     msg::Handle<msg::Message> handle = OpenMessage(param);
-    SetLabelVoice(handle.get(), label.c_str());
+    SetLabelVoice(handle.get());
+    as::Context::current()->done();
     return handle;
 }
 
@@ -361,8 +379,8 @@ static msg::Handle<msg::Message> Create3D(const as::string& label) {
 static void Add(msg::Handle<msg::Message> handle, const as::string& label) {
     if (handle.get() != nullptr) {
         msg::MessageParam param = {};
-        param.label = label.c_str();
         param.flag = true;
+        param.label = label.c_str();
         handle.get()->addText(param);
     }
     as::Context::current()->done();
@@ -1161,16 +1179,16 @@ static bool IsSpace(const as::string& label, s32 count) {
 // 0x7100619b40
 void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, const as::string& se,
                       gfx::SceneObj* scene, bool quick, bool isFull, bool isTransparent, f32 offsetPosY) {
-    // FIXME: main inlines the item table's search (snd::fnd::StringFind over 0x7102554c68).
-    const wld::fld::item::ItemData* data = wld::fld::item::GetData(itemMsg.c_str());
+    const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemMsg.c_str());
+    const char* contentsLabel = data->contentsLabel;
     ui::hud::Manager* hud = ui::g_Manager;
-    if (data->contentsLabel != nullptr) {
+    if (contentsLabel != nullptr) {
         // The item's explanation opens with the notification.
         if (ui::hud::Explain* explain = hud->m_Explain) {
             explain->m_NeedBp = -1;
             explain->m_ShowHands = false;
             explain->m_ShowShine = false;
-            explain->setTexts(nullptr, data->contentsLabel, "", "");
+            explain->setTexts(nullptr, contentsLabel, "", "");
             explain->updateTexts();
             explain->m_InRequested = true;
             explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
@@ -1281,8 +1299,9 @@ static void GetEvtCoin(s32 coinNum, wld::chr::ChrHandle chr) {
             as::Context::current()->m_NativeWork2.setInt(0);
             as::Context::current()->m_NativeWorks[0].setInt(0);
         }
+        wld::chr::ChrHandle target = chr;
         as::Context* ctx = as::Context::running();
-        if (wld::chr::Chr* p = chr.get()) {
+        if (wld::chr::Chr* p = target.get()) {
             static_cast<ui::hud::NotificationItem*>(ctx->m_NativeWork.getPointer())->m_Chr.set(p);
         }
     }
@@ -1304,21 +1323,23 @@ const FieldData* GetParameter(const char* id, s32 offset);
 
 // 0x710061a7d0
 static void GetEvt(wld::fld::item::ItemHandle handle, bool quick, bool isFull, bool isTransparent) {
-    f32 border = GetParameter("UI_PARAM_NOTIFICATION_BORDER_Y", 0)->m_Float;
+    s32 borderY = static_cast<s32>(GetParameter("UI_PARAM_NOTIFICATION_BORDER_Y", 0)->m_Float);
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(as::string(handle->m_Data->id));
         // The badges have a message of their own.
         s32 kind = wld::fld::item::GetData(handle->m_Data->id)->kind;
-        const char* label = static_cast<u32>(kind - wld::fld::item::ITEM_KIND_BADGE_JUMP) > 5 ? "Info_GetItem_Get_00"
-                                                                                             : "Info_GetItem_Get_02";
-        bool transparent = isTransparent;
-        if (!transparent) {
-            // See-through when the item is shown above the border of the screen.
+        const char* label = static_cast<u32>(kind - wld::fld::item::ITEM_KIND_BADGE_JUMP) < 6 ? "Info_GetItem_Get_02"
+                                                                                             : "Info_GetItem_Get_00";
+        // The notification is see-through when the item is shown above the border of the screen;
+        // isTransparent skips the test and leaves it opaque.
+        bool transparent = false;
+        if (!isTransparent) {
             wld::fld::item::Item* item = handle.get();
             math::Vec3 top = item->m_Position + math::Vec3(0.0f, item->m_HitHeight, 0.0f);
             math::Vec3 screen(0.0f, 0.0f, 0.0f);
             bool visible = ::g_Wld->m_GfxObj->getCamera3d()->calcScreenPos(&screen, top);
-            transparent = static_cast<f32>(static_cast<s32>(border)) < (visible ? screen.get_y() : 0.0f) * 1080.0f * 0.5f;
+            math::Vec3 shown = visible ? screen : math::Vec3(0.0f, 0.0f, 0.0f);
+            transparent = shown.get_y() * 1080.0f * 0.5f > static_cast<f32>(borderY);
         }
         OpenNotification(as::string(label), as::string(handle->m_Data->id), as::string(jingle), nullptr, quick, isFull,
                          transparent, 0.0f);
@@ -1331,9 +1352,10 @@ static void GetEvt(const as::string& baseMsg, const as::string& itemID, wld::chr
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(itemID);
         OpenNotification(baseMsg, itemID, as::string(jingle), nullptr, false, false, false, 0.0f);
+        wld::chr::ChrHandle target = chr;
         ui::hud::NotificationItem* item = GetOpenedNotification();
-        if (wld::chr::Chr* c = chr.get()) {
-            item->m_Chr = wld::chr::ChrHandle(c);
+        if (wld::chr::Chr* c = target.get()) {
+            item->m_Chr.set(c);
         }
     }
     WaitNotification();
@@ -1345,8 +1367,10 @@ static void GetEvt(const as::string& baseMsg, wld::fld::item::ItemHandle handle,
         const char* jingle = GetItemJingle(as::string(handle->m_Data->id));
         OpenNotification(baseMsg, as::string(handle->m_Data->id), as::string(jingle), nullptr, false, false, false,
                          0.0f);
-        if (chr.get() != nullptr) {
-            GetOpenedNotification()->m_Chr = wld::chr::ChrHandle(chr.get());
+        wld::chr::ChrHandle target = chr;
+        ui::hud::NotificationItem* item = GetOpenedNotification();
+        if (wld::chr::Chr* c = target.get()) {
+            item->m_Chr.set(c);
         }
     }
     WaitNotification();
@@ -1357,9 +1381,10 @@ static void GetEvt(const as::string& msg, wld::chr::ChrHandle chr) {
     if (as::Context::running()->isFirstCall()) {
         const char* jingle = GetItemJingle(msg);
         OpenNotification(as::string("Notification_Item"), msg, as::string(jingle), nullptr, false, false, false, 0.0f);
+        wld::chr::ChrHandle target = chr;
         ui::hud::NotificationItem* item = GetOpenedNotification();
-        if (wld::chr::Chr* c = chr.get()) {
-            item->m_Chr = wld::chr::ChrHandle(c);
+        if (wld::chr::Chr* c = target.get()) {
+            item->m_Chr.set(c);
         }
     }
     WaitNotification();

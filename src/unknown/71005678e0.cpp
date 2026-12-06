@@ -58,7 +58,8 @@ namespace data {
 // The number of entries of the data table "wld::fld::data::s_data" of `file`, from its
 // "_num" symbol (0 without one).
 static inline s32 GetNum(const std::string& name, fs::ElfFile* file) {
-    const s32* num = static_cast<const s32*>(file->getSymbol(name.c_str()));
+    const char* symbol = name.c_str();
+    const s32* num = static_cast<const s32*>(file->getSymbol(symbol));
     return num != nullptr ? *num : 0;
 }
 

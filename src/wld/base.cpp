@@ -38,13 +38,14 @@ static inline bool IsSameEntry(const Entry& a, const Entry& b) {
 
 // The model of the large crowd's entry `index`.
 static inline gfx::models::ExtObj* GetEntryModel(MassWork& work, s32 index) {
-    return work.models.find(std::string(work.entries[index].chr))->second;
+    auto it = work.models.find(std::string(work.entries[index].chr));
+    return it->second;
 }
 
 // The first animation of the instance set entry `index` is drawn with.
 static inline gfx::ModelAnim* GetEntryAnime(MassWork& work, s32 index) {
     gfx::models::ExtObj* model = GetEntryModel(work, index);
-    return model->m_InstanceSets[work.entrySets[index]].m_AnimSet->m_Anims[0];
+    return model->m_InstanceSets[work.entrySets[index]].m_AnimSet->m_Anims[0].get();
 }
 
 // 0x710045d620
@@ -146,7 +147,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
             }
             gfx::models::ExtObj::InstanceSet& instances = it->second->m_InstanceSets[set];
             instances.m_AnimSet->play(entries[i].anime, 0, 0);
-            gfx::ModelAnim* anime = instances.m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anime = instances.m_AnimSet->m_Anims[0].get();
             if (anime != nullptr && anime->m_FrameCtrl != nullptr) {
                 anime->setFrame(entries[i].frame);
             }
@@ -188,8 +189,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
 void ReleaseWithCount() {
     MassWork& work = GetMassWork();
     for (auto it = work.models.begin(); it != work.models.end(); ++it) {
-        // TODO: the virtual function of slot 3 of the model (its release from the scene).
-        delete it->second;
+        it->second->destroy();
     }
     work.models.clear();
     for (fs::ResFile* file : work.files) {
@@ -268,8 +268,9 @@ void extMain() {
 
     if (work->num >= 1) {
         // 0x710045f798
-        // Each worker takes the poses by the counter and builds their matrices.
-        gfx::WorkerPool::run([&work, &cameraRy, &cameraBack](std::atomic<int>* counter) {
+        // Each worker takes the poses by the counter and builds their matrices (the closure holds
+        // two references, work and cameraRy; cameraBack is not captured).
+        gfx::WorkerPool::run([&work, &cameraRy](std::atomic<int>* counter) {
             s32 next = (*counter)++;
             for (s32 i = 0; i < work->num; i++) {
                 if (i != next) {

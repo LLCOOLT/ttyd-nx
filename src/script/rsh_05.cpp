@@ -490,7 +490,7 @@ void rsh_05::prepareCrowd() {
         CollisionResult result;
         CollisionSegment segment(math::Vec3(x, y + 10.0f, z), math::Vec3(x, y + 10.0f - 1000000.0f, z));
         if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-            npc->pos.set_y(result.m_Pos.get_y());
+            npc->pos.set_y(result.m_Hit.m_Pos.get_y());
         }
     }
     g_Moamoa->m_Nearest = 0;
@@ -513,7 +513,7 @@ static void MoamoaJumpSet(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld:
             math::Vec3 start(x, y + above, z);
             if (g_CollisionScene->checkSegment(&result, CollisionSegment(start, start + down * 1000000.0f), nullptr,
                                                COLLISION_MASK_FLOOR)) {
-                f32 floorY = result.m_Pos.get_y();
+                f32 floorY = result.m_Hit.m_Pos.get_y();
                 f32 drop = std::fabs(y - floorY);
                 if (!(6.0f < drop || drop <= 3.0f)) {
                     speed -= 0.01f;
@@ -527,21 +527,21 @@ static void MoamoaJumpSet(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld:
                 bool hit = g_CollisionScene->checkSegment(&wall, CollisionSegment(side, side + math::Vec3(-reach, 0.0f, 0.0f)),
                                                           nullptr, COLLISION_MASK_FLOOR);
                 f32 near = hit ? wall.m_Distance : reach;
-                f32 hitX = hit ? wall.m_Pos.get_x() : result.m_Pos.get_x();
+                f32 hitX = hit ? wall.m_Hit.m_Pos.get_x() : result.m_Hit.m_Pos.get_x();
                 f32 nx = (hit && near < 1.0f) ? hitX + 1.0f : x;
                 side = math::Vec3(nx, wallY, z);
                 CollisionResult wall2;
                 bool hit2 = g_CollisionScene->checkSegment(&wall2, CollisionSegment(side, side + math::Vec3(near, 0.0f, 0.0f)),
                                                            nullptr, COLLISION_MASK_FLOOR);
                 f32 near2 = hit2 ? wall2.m_Distance : near;
-                f32 hitX2 = hit2 ? wall2.m_Pos.get_x() : hitX;
+                f32 hitX2 = hit2 ? wall2.m_Hit.m_Pos.get_x() : hitX;
                 x = (hit2 && near2 < 1.0f) ? hitX2 - 1.0f : nx;
                 side = math::Vec3(x, wallY, z);
                 CollisionResult wall3;
                 if (g_CollisionScene->checkSegment(&wall3, CollisionSegment(side, side + math::Vec3(0.0f, 0.0f, -near2)),
                                                    nullptr, COLLISION_MASK_FLOOR) &&
                     wall3.m_Distance < 1.0f) {
-                    z = wall3.m_Pos.get_z() + 1.0f;
+                    z = wall3.m_Hit.m_Pos.get_z() + 1.0f;
                 }
                 y = floorY;
             }

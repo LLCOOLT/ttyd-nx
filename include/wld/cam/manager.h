@@ -17,6 +17,7 @@
 #include "math/angle.h"
 #include "math/matrix.h"
 #include "math/vector.h"
+#include "util/handle.h"
 #include "types.h"
 #include "wld/cam/road_camera.h"
 #include "wld/cam/target.h"
@@ -525,7 +526,10 @@ public:
     nn::util::Vector3f m_ListenerPos;
     bool m_ChangeAtOnce;
     bool m_ForceUpdatePera;
-    u8 pad_2f2[0x320 - 0x2f2];
+    u8 pad_2f2[0x2f8 - 0x2f2];
+    // A handle the constructor leaves empty (no reader found yet).
+    util::HandleBase m_Handle;  // 0x2f8
+    u8 pad_318[0x320 - 0x318];
 };
 
 // The direction to the right of the field camera, on the ground (0x71002b7d20).

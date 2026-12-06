@@ -250,9 +250,9 @@ struct SeqVoiceBuffer {
     char m_Name[0x40];
     s32 m_Kind;
     s32 m_Type;
-    VoiceBuffer m_Voice;
-    VoiceBuffer* m_Elements;
-    s32 m_ElementCount;
+    VoiceBuffer m_Voice{};
+    VoiceBuffer* m_Elements = nullptr;
+    s32 m_ElementCount = 0;
 };
 
 }  // namespace data

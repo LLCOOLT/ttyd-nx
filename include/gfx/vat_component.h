@@ -27,6 +27,8 @@ public:
     // Attaches the component to shape `shapeIndex` of `model` and reads the "TotalFrame" user
     // data of its material (0x71009ed78c; name invented).
     void attach(models::DefaultObj* model, s32 shapeIndex);
+    // Whether the animation has reached its end in the direction it plays (name invented).
+    bool isEnd() const { return m_Speed < 0.0f ? m_Frame <= 0.0f : m_Frame >= m_LastFrame; }
 
     models::DefaultObj* m_Model = nullptr;  // 0x20
     util::Sampler m_Sampler;                // 0x28: point sampling, repeating

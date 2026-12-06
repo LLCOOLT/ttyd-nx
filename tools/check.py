@@ -414,14 +414,16 @@ def main():
             name_to_addr.setdefault(r[3], set()).add(int(r[0], 16) - BASE)
 
     def best(addr, size, cands):
-        """Compare every compiled definition of a name; the best result wins."""
+        """Compare every compiled definition of a name; the best result wins. Among mismatches the
+        definition closest in size to the original wins, so a file-local name defined in several
+        units is reported against its own unit's copy rather than the first one built."""
         result = None
         for fn in cands:
             if fn.size != size:
                 res = (fn, "mismatch", [f"size {fn.size} vs original {size}"])
             else:
                 res = (fn, *compare(orig, addr, fn, name_to_addr))
-            rank = {"ok": 0, "unverified": 1, "mismatch": 2}[res[1]]
+            rank = ({"ok": 0, "unverified": 1, "mismatch": 2}[res[1]], abs(fn.size - size))
             if result is None or rank < result[0]:
                 result = (rank, *res)
         return result[1:]
@@ -436,6 +438,11 @@ def main():
         print(f"{row[3]}  {row[0]}  quality={row[1]}  size ours={fn.size} original={row[2]}  -> {status}")
         for n in notes:
             print("  " + n)
+        if len(funcs[row[3]]) > 1:
+            print(f"  {len(funcs[row[3]])} definitions of this name are built; shown: the closest in size ({fn.obj})")
+            for other in funcs[row[3]]:
+                if other is not fn:
+                    print(f"    also: {other.obj} size {other.size}")
         show_diff(orig, addr, fn)
         return
 

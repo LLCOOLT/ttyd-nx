@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstring>
 #include <math.h>
+#include <new>
 
 #include "eft/manager.h"
 #include "math/random.h"
@@ -193,7 +194,8 @@ bool puniCheckJoin(Puni* puni) {
 // Puts `puni` back where the punis get stuck (PuniSystem::m_HamariPos), a little apart
 // (0x710083f040).
 // 0x710083f040
-void puniReturnHamari(Puni* puni) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the fall modes.
+__attribute__((noinline)) void puniReturnHamari(Puni* puni) {
     puni->m_Pos = g_PuniSystem->m_HamariPos;
     f32 dx = (RandRange(0.0f, 2.0f) - 1.0f) * 0.1f;
     puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
@@ -339,7 +341,7 @@ void puniModeMain(Puni* puni) {
     case PUNI_MODE_POINT:
         puni->m_Flags &= ~PUNI_FLAG_Hagure;
         if (puni->m_SubMode == 0) {
-            math::Vec3 diff = g_PuniSystem->m_WinStart - puni->m_Pos;
+            math::Vec3 diff = math::Vec3(g_PuniSystem->m_WinStart) - puni->m_Pos;
             if (diff.LengthSquared() > g_PuniSystem->m_WinStartSpeed) {
                 diff.Normalize();
                 diff.set_y(0.0f);
@@ -350,7 +352,7 @@ void puniModeMain(Puni* puni) {
                 puni->m_SubMode = 1;
             }
         } else if (puni->m_SubMode == 1) {
-            math::Vec3 diff = g_PuniSystem->m_WinEnd - puni->m_Pos;
+            math::Vec3 diff = math::Vec3(g_PuniSystem->m_WinEnd) - puni->m_Pos;
             if (diff.LengthSquared() > g_PuniSystem->m_WinEndSpeed) {
                 diff.Normalize();
                 diff.set_y(0.0f);
@@ -1130,7 +1132,7 @@ void UpdatePuniCallback(Puni* puni) {
                         if (newHp > cur.m_Hp) {
                             cur.m_Hp = newHp;
                             cur.m_Flags2 |= PUNI_FLAG2_HPUP;
-                            *reinterpret_cast<s32*>(cur.pad_38) = 0;
+                            cur.m_HpUpTime = 0;
                         }
                     }
                     cur.m_HpTimer = static_cast<f32>(cur.m_HpCount);
@@ -1252,12 +1254,16 @@ void UpdatePuniCallback(Puni* puni) {
 
 // 0x7100842850
 void InitPuniMemory() {
-    // TODO: the allocator at 0x710254cb90 (an nn::mem::StandardAllocator of the puni unit) gives
-    // the system (0x890 bytes), the characters (0xd3 of 0x290 bytes), the work at 0x71025e1f40
-    // (0x3520 bytes, cleared) and g_SwitchWork; each is cleared and its handles reset.
-    g_PuniSystem = new PuniSystem();
-    g_Punis = new Puni[0xd3]();
-    g_SwitchWork = new SwitchWork();
+    g_PuniSystem = static_cast<PuniSystem*>(g_ScriptAllocator.Allocate(sizeof(PuniSystem), 0x20));
+    new (g_PuniSystem) PuniSystem();
+    g_Punis = static_cast<Puni*>(g_ScriptAllocator.Allocate(0xd3 * sizeof(Puni), 0x20));
+    for (s32 i = 0; i < 0xd3; i++) {
+        new (&g_Punis[i]) Puni();
+    }
+    g_PuniTexEntries = static_cast<PuniTexEntry*>(g_ScriptAllocator.Allocate(200 * sizeof(PuniTexEntry), 0x20));
+    new (g_PuniTexEntries) PuniTexEntry[200]();
+    g_SwitchWork = static_cast<SwitchWork*>(g_ScriptAllocator.Allocate(sizeof(SwitchWork), 0x20));
+    new (g_SwitchWork) SwitchWork();
 }
 
 // The init callback CreatePunis gives every character (0x7100842a50).
@@ -1353,7 +1359,10 @@ void DrawPuniCallback(Puni* /* puni */) {
             continue;
         }
         if (puni.m_Flags2 & PUNI_FLAG2_HPUP) {
-            // TODO: the s32 at 0x38 counts the mark's frames (30).
+            if (puni.m_HpUpTime++ >= 30) {
+                puni.m_HpUpTime = 0;
+                puni.m_Flags2 &= ~PUNI_FLAG2_HPUP;
+            }
         }
         if (!(puni.m_Flags2 & PUNI_FLAG2_PIYOPIYO)) {
             if (puni.m_Effect.isValid()) {
@@ -1363,14 +1372,22 @@ void DrawPuniCallback(Puni* /* puni */) {
             continue;
         }
         if (!puni.m_Effect.isValid()) {
-            nn::util::Vector3fType pos = {0.0f, -1000.0f, 0.0f};
+            math::Vec3 pos(0.0f, -1000.0f, 0.0f);
             puni.m_Effect = eft::g_Manager->entry("Eff_chTGE_FLD_Star", pos, nn::util::Vector3f::ConstantZero,
                                                   1.0f, false);
             if (!puni.m_Effect.isValid()) {
                 continue;
             }
         }
-        // TODO: every emitter of the effect is moved to the character's position, one higher.
+        // Every emitter of the effect is moved to the character's position, one higher.
+        eft::Effect* effect = puni.m_Effect.m_Effect;
+        math::Vec3 top = puni.m_Pos + math::Vec3(0.0f, 1.0f, 0.0f);
+        for (u32 j = 0; j < static_cast<u32>(effect->m_EmitterCount); j++) {
+            s32 index = j;
+            if (effect->m_EmitterCount > index && effect->m_Emitters[index] != nullptr) {
+                effect->m_Emitters[index]->m_Translate->set(top);
+            }
+        }
     }
 }
 

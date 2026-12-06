@@ -777,7 +777,7 @@ direct _ZN3wld3fld4gmap9g_ManagerE
 direct _ZN3mri12g_SwitchWorkE
 # snd: the battle music global (defined with snd::GogoS).
 # snd: the script opEquals of the sound handle types (include/snd/handle_ptr.h).
-# The action command help display (0x71025c1848), defined in the unit of the btl::ac natives.
+# The action command help display (0x71025c1840; its message first), defined in the unit of the btl::ac natives.
 direct _ZN3wld3btl12g_ACHelpDispE
 # The weapon target table (0x7102559ba0), reached directly from several btl units.
 direct _ZN3wld3btl18g_WeaponTargetWorkE
@@ -1899,6 +1899,7 @@ direct _ZN6dou_1010g_EntryMgrE
 direct _ZN6rsh_058g_MoamoaE
 direct _ZN6rsh_068g_MoamoaE
 direct _ZN6eki_008g_MoamoaE
+direct _ZN6eki_0012s_KindAnimesE
 direct _ZN6bom_015g_BomE
 direct _ZN10inn_native5SetupEv
 direct _ZN10inn_native13CheckMaxPowerEv
@@ -2216,9 +2217,7 @@ direct _ZN3wld3btl10g_RainbowGE
 direct _ZN3wld3btl10g_RainbowRE
 direct _ZN3wld3btl12g_ACHelpOpenE
 direct _ZN3wld3btl13g_RainbowStepE
-direct _ZN3wld3btl15g_ACHelpMessageE
 direct _ZN3wld3btl15g_BreakSlotWorkE
-direct _ZN3wld3btl15g_TimingATablesE
 direct _ZN3wld3btl17g_BattleAllocatorE
 direct _ZN3wld3btl17g_BreakSlotScriptE
 direct _ZN3wld3btl22g_BtlPadStickThresholdE
@@ -2258,7 +2257,12 @@ direct _ZN3wld3fld6sentai4puni9g_ManagerE
 direct _ZN4font18c_StyleFontAliasesE
 direct _ZN6bom_0113g_ScriptNodesE
 direct _ZN6gon_038g_KaronsE
-direct _ZN6jin_008g_CountsE
+direct _ZN6jin_0010g_MoveTimeE
+direct _ZN6jin_0011g_UsedSlotsE
+direct _ZN6jin_0012g_FollowRateE
+direct _ZN6jin_008g_MovingE
+direct _ZN6jin_0016g_HammerSePlayedE
+direct _ZN6jin_008g_FloorYE
 direct _ZN6jin_079g_TeresasE
 direct _ZN6las_058g_KaronsE
 direct _ZN6muj_0010g_TobiWorkE
@@ -2395,3 +2399,21 @@ extern _ZN3wld3btl4unit4boss27pose_table_batten_leader_20E
 extern _ZN3wld3btl4unit4boss27pose_table_batten_leader_21E
 extern _ZN3wld3btl4unit4boss27pose_table_batten_leader_22E
 direct _ZN6yuu_0312g_TouchCountE
+# yuu_03: the race's two flags, globals of their own before g_Race.
+direct _ZN6yuu_0313g_RacePlayingE
+direct _ZN6yuu_0314g_RaceFinishedE
+# DepthShadowObj::_drawBlur: main drops its unused last bool argument (_drawCommon passes no w5).
+local _ZN3gfx14DepthShadowObj9_drawBlurERNS_13CommandBufferEibbb
+extern _ZNSt3__16__treeINS_12__value_typeINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEEN3gfx12CaptureEntryEEENS_19__map_value_compareIS7_SA_NS_4lessIS7_EELb1EEENS5_ISA_EEE7destroyEPNS_11__tree_nodeISA_PvEE
+extern _ZNSt3__15arrayIN3gfx13CommandBuffer6MemoryELm2EED2Ev
+extern _ZNSt3__15arrayIN3gfx11TaskManager6ThreadELm3EED2Ev
+# math::Vec3 deque: main keeps the front growth out of line (CollisionWorld::searchSafetyZone is its only caller).
+extern _ZNSt3__15dequeIN4math4Vec3ENS_9allocatorIS2_EEE20__add_front_capacityEv
+# main keeps the party trace's point array constructor out of line (Trace::Trace calls it).
+extern _ZNSt3__15arrayIN3wld3fld5party5Trace10TracePointELm64EEC2Ev
+# vector<nn::g3d::Aabb>::__append (0x71005cf5d0): called by VirtualRenderComponent::calcBounds and
+# other units of main, so it stays out of line.
+extern _ZNSt3__16vectorIN2nn3g3d4AabbENS_9allocatorIS3_EEE8__appendEm
+extern _ZNSt3__16__treeINS_12basic_stringIcNS_11char_traitsIcEEN2as15StringAllocatorIcEEEENS_4lessIS7_EENS_9allocatorIS7_EEE7destroyEPNS_11__tree_nodeIS7_PvEE
+extern _ZNSt3__16__treeINS_12__value_typeIiNS_6vectorIN2as6stringENS_9allocatorIS4_EEEEEENS_19__map_value_compareIiS8_NS_4lessIiEELb1EEENS5_IS8_EEE7destroyEPNS_11__tree_nodeIS8_PvEE
+extern _ZN14CScriptBuilder13SMetadataDeclD2Ev

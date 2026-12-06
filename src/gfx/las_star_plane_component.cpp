@@ -37,7 +37,7 @@ LasStarPlaneComponent::~LasStarPlaneComponent() {
 
 // 0x71009f23a0
 void LasStarPlaneComponent::calc() {
-    anim::Anim* anim = m_Model->m_AnimSet != nullptr ? m_Model->m_AnimSet->m_Anims[0] : nullptr;
+    anim::Anim* anim = m_Model->m_AnimSet != nullptr ? m_Model->m_AnimSet->m_Anims[0].get() : nullptr;
     bool playsC1 = anim != nullptr && std::string(anim->m_Name) == "C1";
     m_IsActive = m_IsReady && playsC1;
     if (!m_IsActive) {
@@ -93,7 +93,7 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
     m_IsReady = true;
     ModelAnimSet* animSet = model->m_AnimSet;
     animSet->play("C1", 0, 0);
-    anim::Anim* anim = animSet->m_Anims[0];
+    anim::Anim* anim = animSet->m_Anims[0].get();
     if (anim == nullptr) {
         m_IsReady = false;
     }

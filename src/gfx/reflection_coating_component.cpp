@@ -76,8 +76,8 @@ void ReflectionCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderTyp
             if (!coating.m_TextureSlot.IsValid()) {
                 return;
             }
-            buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, coating.m_TextureSlot,
-                                                  m_Sampler.m_Slot);
+            const auto& sampler = m_Sampler.m_Slot;
+            buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, coating.m_TextureSlot, sampler);
             return;
         }
     }

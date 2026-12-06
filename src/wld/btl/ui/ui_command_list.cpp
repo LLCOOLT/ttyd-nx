@@ -17,6 +17,7 @@ namespace hud {
 s32 IconGetIndex(const char* name, bool is3d);
 }
 }
+#include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/data/unit_data.h"
@@ -28,6 +29,10 @@ s32 IconGetIndex(const char* name, bool is3d);
 
 namespace wld {
 namespace btl {
+
+// The weapon of the Cooking item (0x7100ecc210; see seq_command.cpp).
+extern const char* g_ItemWeaponCookingItem;
+
 namespace ui {
 
 extern fs::BntxFile* g_BattleIconFile;
@@ -694,9 +699,9 @@ void UICommandList::updateWeapon() {
         item = fld::data::GetItemData(m_Weapons[cursor->m_Index].m_ItemId);
     } else if (selected->m_ItemId != nullptr && std::strcmp(selected->m_ItemId, "ITEM_NULL") != 0) {
         item = fld::data::GetItemData(selected->m_ItemId);
+    } else if (data::GetWeapon(g_ItemWeaponCookingItem) == selected) {
+        item = fld::data::GetItemData(m_Weapons[cursor->m_Index].m_ItemId);
     } else {
-        // TODO: main also takes the item's help when the weapon is the one of the current item
-        // (the weapon table's StringFind of the GOT's item id, 0x7100f0e468).
         m_Help = selected->m_MsgExplain;
         return;
     }
@@ -833,9 +838,13 @@ void UICommandList::updateMultiItem() {
         m_Help = help;
         return;
     }
-    // TODO: without a help main clears the global at 0x71025c1840 and, when its word at +8 is
-    // set, zeroes that word, sets the byte at +0xd and stores 10.0f at +0x10 (an inlined reset
-    // of the help window; not identified).
+    // Without a help the action command's help display is cleared.
+    g_ACHelpDisp.m_Message = nullptr;
+    if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
+        g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+        g_ACHelpDisp.m_Closing = true;
+        g_ACHelpDisp.m_Speed = 10.0f;
+    }
 }
 
 // 0x71007d3f00
@@ -1105,11 +1114,7 @@ void UICommandList::updateButtons() {
             // Scrolls over 12 frames, a wrap round over more the longer the list.
             s32 frames = state == COMMAND_LIST_BUTTON_SCROLL_DOWN || state == COMMAND_LIST_BUTTON_SCROLL_UP ? 12 : 0;
             if (state == COMMAND_LIST_BUTTON_SCROLL_TOP || state == COMMAND_LIST_BUTTON_SCROLL_BOTTOM) {
-                s32 extra = cursor->m_Num - 6;
-                if (extra < 0) {
-                    extra = cursor->m_Num - 5;
-                }
-                frames = (extra >> 1) + 12;
+                frames = (cursor->m_Num - 6) / 2 + 12;
             }
             m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
             m_ButtonFlags[i] |= COMMAND_LIST_BUTTON_FLAG_DRAW;
@@ -1123,7 +1128,7 @@ void UICommandList::updateButtons() {
                     button.m_Layout->changeAnime("Btn_Sub_Default", 1, 0, 0.0f);
                 }
             }
-            if ((f32)frames < m_ButtonTimer[i]) {
+            if (m_ButtonTimer[i] > (f32)frames) {
                 m_ButtonState[i] = COMMAND_LIST_BUTTON_SHOWN;
                 m_ButtonTimer[i] = 0.0f;
             }

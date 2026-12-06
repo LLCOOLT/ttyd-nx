@@ -30,7 +30,10 @@ public:
     // Run order within the list, lowest first.
     u16 m_Priority;
     u16 m_Group;
-    s32 m_FrameCount;
+    // Frames run so far (a 16-bit counter: exec() increments it with a halfword add).
+    u16 m_FrameCount;
+    // Cleared with m_FrameCount when the process is allocated; nothing else reads it.
+    u16 m_Reserved;
     bool m_IsKilled;
     bool m_IsFirstFrame;
     // Which run list of the manager holds the process (0 or 1).

@@ -16,6 +16,7 @@ namespace fade {
 
 class SoundSignalTarget : public snd::SoundSignalTarget {
 public:
+    explicit SoundSignalTarget(gfx::models::DefaultObj* model) : m_Model(model) {}
     ~SoundSignalTarget() override;
     bool isAlive() override;                     // 0x7100868e10
     bool isEnd() override;                       // 0x7100868e18

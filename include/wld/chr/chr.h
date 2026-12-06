@@ -5,12 +5,14 @@
 // list at 0x10 and its parameters (wld::chr::Param) at 0x20. The constructor is at 0x710040f238.
 // Only the members the script natives use are mapped; offsets in comments are from the character.
 
+#include <array>
 #include <functional>
 #include <list>
 #include <map>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include <vector>
 
 #include "as/context.h"
@@ -364,7 +366,9 @@ public:
 
     // The map object the character stands on (set on Mario by Mobj::updateBefore).
     Handle<Chr> m_StandMobj;       // 0x290
-    u8 pad_2b0[0x2d8 - 0x2b0];
+    // The NPC Mario is talking to (set by the NPC's talking state).
+    Handle<Chr> m_TalkNpc;         // 0x2b0
+    u8 pad_2d0[0x2d8 - 0x2d0];
     u64 m_HitFootFlag;             // 0x2d8
     u32 m_HitFootMaterials[2];     // 0x2e0 (chr::GetFootCollisionMaterial)
     std::string m_ModelName;       // 0x2e8
@@ -829,9 +833,6 @@ struct HitShape {
 
     // The shape called `name` (0x71008cb710).
     Part* findPart(std::string_view name);
-    // Takes the part `name` out of the set; false when there is none (0x71008cbf20, called on
-    // the part list at 0x20; gmap::RemoveBoundingShape).
-    bool removePart(std::string_view name);
     // A box: its half size and its placement (0x50 bytes; the class name is not known).
     struct Box {
         math::Vec3 halfSize;
@@ -1004,7 +1005,7 @@ public:
 struct Access {
     // Made by Chr::createAccess (0x50 bytes).
     explicit Access(Chr* owner)
-        : chr(owner), field_8(0), flags_c(0), balloonType(0), balloonDir(0), balloonSubType(0),
+        : chr(owner), field_8(0), offered(false), offeredSeen(false), balloonType(0), balloonDir(0), balloonSubType(0),
           state(0), balloonOffsRate(0.5f) {
         // The zero vector is read before the limits are cleared, and `offset` (not cleared by
         // its own constructor: it is in an unnamed union) is copied last.
@@ -1022,7 +1023,8 @@ struct Access {
 
     Chr* chr;  // 0x0: the owner
     s32 field_8;   // 0x8: cleared by the constructor
-    u16 flags_c;   // 0xc: cleared by the constructor
+    bool offered;      // 0xc: set while update offers the access
+    bool offeredSeen;  // 0xd: `offered` as of the owner's last visibility step (updateVisibility)
     s32 balloonType;  // 0x10 (chr::SetAccessBalloonType)
     s32 balloonDir;  // 0x14 (chr::BalloonDir_*)
     // 0x18: the second argument of SetAccessBalloonType; 0 takes the type's entry of
@@ -1078,7 +1080,7 @@ struct RideRequest {
 // "wld::chr::s_jumpData" (0x48 bytes each, ended by a null name; the class name is not known).
 struct JumpData {
     const char* name;  // "mario_jumpstand", ...
-    // The words a jump starts from (the field items copy them into Chr::m_JumpParams).
+    // The words a jump starts from (the field items copy them into Chr::m_Jump.params).
     f32 params[4];  // 0x8
     u8 pad_18[0x1c - 0x18];
     // The words a field item's jump goes on from once it hits a ceiling or starts to fall.
@@ -1116,7 +1118,7 @@ struct ResSlot {
     bool loadNow = false;   // 0x38: asked for with loadNow
 };
 
-// The files of a character's model set (the object ModelLoads::m_Set points at, 0x30 bytes; the
+// The files of a character's model set (the object ModelCtrl::m_Set points at, 0x30 bytes; the
 // class name is invented).
 struct ModelSet {
     // The files of one render object (0x100 bytes).
@@ -1152,56 +1154,73 @@ struct ModelSet {
     std::map<s32, ResSlot<res::ResTexture>> textures;  // 0x18: by render object
 };
 
-// The model data a character's models and motions come from (ModelLoads::m_MotionSource; the
+// The model data a character's models and motions come from (ModelCtrl::m_MotionSource; the
 // class is not mapped).
 struct ModelData {
+    // One model: contents:/<dir>/<name>.bfres (ModelCtrl::setup).
     struct Model {
-        u8 pad_0[0x8];
-        const char* name;  // 0x8
-        const char* dir;   // 0x10
-        bool hasTexture;   // 0x18
-        u8 pad_19[0x20 - 0x19];
+        const char* dir;      // 0x0
+        const char* name;     // 0x8
+        const char* texture;  // 0x10: the texture variant (<name>.<texture>.bntx) loaded when the
+                              // caller names none or its own is missing; null for none
+        u8 pad_18[0x20 - 0x18];
     };
-    // One animation of a motion (FIXME: the layout of main's 0x60-byte entries is not traced).
+    // One animation: the name a motion asks for and the model's animation it plays.
     struct Anime {
-        const char* motion;
-        const char* key;
-        const char* anime;
-        const char* model;
-        s32 style;
-        s32 nextGroup;
+        const char* key;    // 0x0: null for an empty slot
+        const char* anime;  // 0x8
+    };
+    // The animations of one model (by its index in `models`) for a style.
+    struct ModelAnimes {
+        s32 model;            // 0x0
+        u8 pad_4[0x8 - 0x4];
+        const Anime* animes;  // 0x8
+        u32 animeCount;       // 0x10
+        u8 pad_14[0x18 - 0x14];
+    };
+    // The animations of one model style of a motion.
+    struct StyleAnimes {
+        s16 style;                  // 0x0
+        u8 pad_2[0x8 - 0x2];
+        const ModelAnimes* models;  // 0x8
+        u32 modelCount;             // 0x10
+        u8 pad_14[0x18 - 0x14];
+    };
+    struct MotionData {
+        const char* name;           // 0x0
+        const StyleAnimes* styles;  // 0x8
+        u32 styleCount;             // 0x10
+        u8 pad_14[0x18 - 0x14];
     };
 
-    u8 pad_0[0x68];
-    const Anime* animes;  // 0x68
-    u32 animeCount;       // 0x70
-    u8 pad_74[0x78 - 0x74];
-    const Model* models;  // 0x78
-    u32 modelCount;       // 0x80
+    u8 pad_0[0x78];
+    const Model* models;         // 0x78
+    s32 modelCount;              // 0x80
+    u8 pad_84[0x88 - 0x84];
+    const MotionData* motions;   // 0x88
+    u32 motionCount;             // 0x90
 };
 
-// What a character's entry hands ModelLoads::setup (FIXME: only the names at 0x20 are traced).
-struct SetupParam {
-    u8 pad_0[0x20];
-    const char* const* names;  // 0x20
-};
+// Which of a character's models ModelCtrl::setup loads: those the function accepts, every one
+// when it is empty (the entries pass an empty one).
+typedef std::function<bool(const ModelData::Model&)> ModelFilter;
 
 // The model loads of a character (Chr::m_ModelLoads, 0x740; SlitModelCtrl's models; 0x160
 // bytes). The battle states' Init updates wait on its set (ModelSet::isDone) before they set
 // the character up.
-class ModelLoads {
+class ModelCtrl {
 public:
     // The entry of an animation for a motion and model style (0x38 bytes).
     struct AnimeEntry {
         std::string key;   // 0x0: the name the motion's animation is asked for by
         std::string name;  // 0x18: the model's animation played
         s32 objIndex;      // 0x30: the render object that has it
-        s32 nextGroup;     // 0x34: the style the odd styles go on to
+        s32 style;         // 0x34: the model style it was entered for (the odd styles go on to it)
     };
     // A motion and its animations for each of the six model styles (0xa8 bytes).
     struct Motion {
         std::string name;                   // 0x0
-        std::vector<AnimeEntry> styles[6];  // 0x18
+        std::array<std::vector<AnimeEntry>, 6> styles;  // 0x18: by model style
     };
     struct Variant {
         u8 pad_0[0x8];
@@ -1211,11 +1230,11 @@ public:
 
     // The loads of a character with no model (0x7100505070; Chr's constructor); `scene` null for
     // the world's scene.
-    explicit ModelLoads(gfx::SceneObj* scene);
-    ~ModelLoads();  // 0x71005051d4
+    explicit ModelCtrl(gfx::SceneObj* scene);
+    ~ModelCtrl();  // 0x71005051d4
     // Loads the models of `data` and builds the motions (0x7100505a84; the characters' entries).
     void setup(const ModelData* data, bool now, const char* textureSuffix, bool noLight,
-               const SetupParam* param);
+               const ModelFilter& filter);
     // Starts loading the model `model` from `dir` (0x7100506f0c; map::MapBase's loads call it).
     void request(const char* dir, const char* model, bool now, bool noTexture,
                  const char* textureSuffix, const char* extraSuffix);
@@ -1275,12 +1294,12 @@ public:
     u8 pad_f8[0x110 - 0xf8];
     // What m_MotionName follows, or null.
     const ModelData* m_MotionSource;             // 0x110
-    std::map<std::string, u32> m_ObjIndices;     // 0x118: render objects by model name
+    std::map<s32, s32> m_ObjIndices;             // 0x118: render objects by model index
     // The motion the animations follow (npc::PopActionPrev).
     std::string m_MotionName;                    // 0x130
     std::vector<Motion> m_Motions;               // 0x148
 };
-static_assert(sizeof(ModelLoads) == 0x160, "ModelLoads size");
+static_assert(sizeof(ModelCtrl) == 0x160, "ModelCtrl size");
 
 // The clock a character's owner runs by (the class is not mapped).
 struct FrameClock {
@@ -1331,6 +1350,22 @@ struct Bound {
     f32 damping;  // 0x94
     f32 bounce;   // 0x98
     u8 pad_9c[0xa0 - 0x9c];
+};
+
+// A flight of the character to a point (_FlyPos, 0x710059a180), kept in the words of the bound
+// (Chr + 0xa10). Main addresses its members from the character, not from the bound's start.
+struct Flight {
+    u8 pad_0[0x10];
+    math::Vec3 start;  // 0x10 (Chr + 0xa20): where the flight began
+    u8 pad_20[0x30 - 0x20];
+    math::Vec3 delta;      // 0x30: what the last step moved
+    math::Vec3 prevDelta;  // 0x40: what the step before moved
+    f32 distance;          // 0x50: the length of the flight (at least 1)
+    u8 pad_54[0x5c - 0x54];
+    f32 speed;     // 0x5c
+    f32 dir;       // 0x60: the direction of the last step
+    f32 elapsed;   // 0x64: frames flown
+    f32 duration;  // 0x68: frames the flight takes
 };
 
 // What a character rides on (the object at 0xde0; the class is not mapped). Chr::updateAttached
@@ -1417,8 +1452,7 @@ struct RiderScope {
     Chr* owner;  // 0x8
 };
 
-// A character's jump (the object at Chr + 0x9a0, over m_Culled to m_JumpGravity; the class name
-// is not known).
+// A character's jump (Chr::m_Jump, 0x9a0; the class name is not known).
 struct Jump {
     // The height after one frame of the jump from `y` (0x7100504ebc; the field items' moves and
     // the player's height).
@@ -1426,14 +1460,22 @@ struct Jump {
     // Steps the jump until its speed falls under `target` (0x7100504ffc).
     void skipTo(f32 target);
 
+    // The parameters by name.
+    f32& speed() { return params[0]; }
+    f32& accelBase() { return params[1]; }
+    f32& accel() { return params[2]; }
+    f32& accelStep() { return params[3]; }
+
     bool falling;     // 0x0: past the peak
-    f32 speed;        // 0x4
-    f32 accelBase;    // 0x8
-    f32 accel;        // 0xc
-    f32 accelStep;    // 0x10
+    // Cleared with `falling` when a field item starts a jump (Item::setEntryJump).
+    bool started;     // 0x1
+    // speed, accelBase, accel and accelStep: copied whole from JumpData::params or fallParams
+    // (main stores the 16 bytes from two bases, this + 0x9a4 and + 0x9ac, as only a member array
+    // of a struct at 0x9a0 gives).
+    f32 params[4];    // 0x4
     f32 step;         // 0x14: the frames stepped; the speed changes on odd ones
-    const JumpData* data;  // 0x18
-    f32 scale;        // 0x20
+    const JumpData* data;  // 0x18: an entry of wld::chr::s_jumpData (player::ChangeJumpParamOnce)
+    f32 scale;        // 0x20: the gravity scale
 };
 
 struct GroundInfo {
@@ -1611,6 +1653,19 @@ extern const char* const s_BikkuriEffects[3];
 // The name of the model file for `name` (0x7100417570).
 std::string FindModelName(const std::string& name);
 
+// An event sent to a character (Chr::onEvent): the event object and its type
+// (color::SetBadgeColor sends a color::OnSetBadgeColor).
+struct ChrEvent {
+    const void* data;            // 0x0
+    const std::type_info* type;  // 0x8
+
+    // The event as a `T`, or null when it is another type.
+    template <typename T>
+    const T* get() const {
+        return type == &typeid(T) ? static_cast<const T*>(data) : nullptr;
+    }
+};
+
 class Chr : public Object, public nn::util::IntrusiveListBaseNode<Chr>, public Param {
 public:
     // 0x710040f238: a character of `owner` with the model data `data`.
@@ -1624,7 +1679,9 @@ public:
     // Slot 7 (0x710041d498): the node of the object's class in the type tree (a ChrType).
     virtual void* getDefaultParam();
     virtual void onUpdateBegin();      // slot 8 (0x71004151f8): empty
-    virtual void onUpdateEnd();        // slot 9 (0x7100411a28): empty
+    // Slot 9 (0x7100411a28): empty; the partner and the player pass a badge colour change to
+    // their slit models.
+    virtual void onEvent(const ChrEvent& event);
     virtual void updateChildren();     // slot 10 (0x7100411a2c)
     // The id scripts know the character by; the base returns m_Name (slot 11, 0x71004151fc).
     virtual const char* getId();
@@ -1660,7 +1717,7 @@ public:
     // Whether a footstep of the model's sound signal is due (slot 41, 0x71004182a8).
     virtual bool isFootstepsTiming();
     // Slot 42 (0x7100418344): runs `event` on the model loads.
-    virtual void notifyEvent(const std::function<void(ModelLoads&)>& event);
+    virtual void notifyEvent(const std::function<void(ModelCtrl&)>& event);
     virtual void checkHit(void* result, s32 kind);  // slot 43 (0x710041910c)
     virtual void updateHitAfter();     // slot 44 (0x7100419df8)
     // The collision kinds the character's segment tests use (slot 45, 0x710041a044): none.
@@ -1854,7 +1911,7 @@ public:
     void selectNoBackModel();
     // Pauses the animations of `sub` (a slit model) under the character's system flags
     // (0x71004110b4).
-    void applySystemFlag(const ModelLoads* sub);
+    void applySystemFlag(const ModelCtrl* sub);
     void updatePlayerActionCount();  // 0x7100411198
     void updateBomBreath();          // 0x71004114d8
     void updateHitShapeMtx();        // 0x7100412cd4
@@ -1899,7 +1956,7 @@ public:
     u8 pad_73c[0x740 - 0x73c];
     // The model, its style, animations and motion (m_ModelLoads.m_Model at 0x7d0,
     // m_ModelLoads.m_ModelStyle at 0x800, m_ModelLoads.m_MotionName at 0x870).
-    ModelLoads m_ModelLoads;  // 0x740
+    ModelCtrl m_ModelLoads;  // 0x740
     Direction m_Direction;  // 0x8a0
     u8 pad_928[0x958 - 0x928];
     PrBase& getPrBase() { return *reinterpret_cast<PrBase*>(pad_928); }
@@ -1924,16 +1981,7 @@ public:
     u32 m_HitCheckFlags;  // 0x994 (chr::CHECK_FLG_*)
     u32 m_ReactionFlags;  // 0x998
     u32 m_FollowFlags;  // 0x99c: bit 26 is cleared by chr::ClearFollow
-    bool m_Culled;  // 0x9a0 (isCulled)
-    // Cleared with m_Culled when a field item starts a jump (Item::setEntryJump).
-    bool m_JumpStarted;  // 0x9a1
-    u8 pad_9a2[0x9a4 - 0x9a2];
-    // The jump in progress: JumpData::params, the frames it has run and its gravity scale.
-    f32 m_JumpParams[4];  // 0x9a4
-    f32 m_JumpFrame;      // 0x9b4
-    const JumpData* m_JumpData;  // 0x9b8: an entry of wld::chr::s_jumpData (player::ChangeJumpParamOnce)
-    f32 m_JumpGravity;  // 0x9c0
-    u8 pad_9c4[0x9c8 - 0x9c4];
+    Jump m_Jump;  // 0x9a0 (isCulled reads its `falling`)
     bool m_DamageEventStarted;  // 0x9c8: a damage reaction was started (the party damage* functions)
     u8 pad_9c9[0x9cc - 0x9c9];
     s32 m_DamageEventCount;     // 0x9cc
@@ -1943,7 +1991,10 @@ public:
     // The bound lives in a buffer of 8-byte words (0xa10) and is reached through a cast: main
     // addresses its members at odd multiples of 4 from the buffer's start and the others from
     // the character.
-    u64 m_BoundBuffer[sizeof(Bound) / sizeof(u64)];
+    union {
+        u64 m_BoundBuffer[sizeof(Bound) / sizeof(u64)];
+        Flight m_Flight;  // 0xa10 (_FlyPos)
+    };
     Bound& getBound() { return *reinterpret_cast<Bound*>(m_BoundBuffer); }
     bool m_GetPlayerAction;  // 0xab0
     u8 pad_ab1[0xab4 - 0xab1];

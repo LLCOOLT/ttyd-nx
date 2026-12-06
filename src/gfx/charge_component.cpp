@@ -3,7 +3,6 @@
 
 #include "gfx/charge_component.h"
 
-#include <algorithm>
 #include <cstring>
 
 #include "gfx/chara_env_obj.h"
@@ -23,15 +22,11 @@ void ChargeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelSha
     }
     // An empty list stands for every shape.
     if (!m_Shapes.empty()) {
-        bool found = false;
-        for (s32 shape : m_Shapes) {
-            if (shape == shapeIndex) {
-                found = true;
-                break;
+        std::vector<s32>::const_iterator it = m_Shapes.begin();
+        while (*it != shapeIndex) {
+            if (++it == m_Shapes.end()) {
+                return;
             }
-        }
-        if (!found) {
-            return;
         }
     }
     CharaEnvObj* env = g_Manager->m_Renderer->find<CharaEnvObj>("CharaEnv");
@@ -217,16 +212,14 @@ void TaskManager::ThreadMain(void* arg) {
 // 0x7100a8e050
 void Task::set(const TaskFunction& function) {
     wait();
-    TaskDesc desc(false, false);
-    desc.m_Main = function;
+    TaskDesc desc(false, false, function);
     m_Desc = std::move(desc);
 }
 
 // 0x7100a8e214
 void Task::setExclusive(const TaskFunction& function) {
     wait();
-    TaskDesc desc(true, false);
-    desc.m_Main = function;
+    TaskDesc desc(true, false, function);
     m_Desc = std::move(desc);
 }
 

@@ -33,7 +33,7 @@ void NoTouchGetQuick::enter(Item* item) {
 
 // 0x7100556e8c
 void NoTouchGetQuick::update(Item* item) {
-    gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd() && item->isVisible()) {
         return;
     }

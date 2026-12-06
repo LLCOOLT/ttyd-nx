@@ -81,7 +81,7 @@ void Archive::Finalize() {
                             "#SoundLibrary error : Can't open AdditionalSoundArchive into [%s]\n",
                             group.GetMain().m_Name);
                     } else {
-                        m_Manager->RemoveAdditionalArchive(owner->GetMain().m_Name, added->m_Name);
+                        m_Manager->RenameArchive(owner->GetMain().m_Name, added->m_Name);
                         m_Manager->m_FileManager->CloseFile(added->m_File.Get<target::File>());
                         added->m_File.Invalidate();
                         added->m_State = Entry::STATE_NONE;
@@ -89,7 +89,7 @@ void Archive::Finalize() {
                 }
                 g_Target->Sleep(16);
             }
-            m_Manager->CloseArchive(group.GetMain().m_Name);
+            m_Manager->RemoveArchive(group.GetMain().m_Name);
         }
         group.GetMain().m_State = Entry::STATE_NONE;
     }

@@ -48,6 +48,8 @@ public:
 struct TaskDesc {
     TaskDesc() : m_IsExclusive(false), m_IsParallel(true) {}
     TaskDesc(bool exclusive, bool parallel) : m_IsExclusive(exclusive), m_IsParallel(parallel) {}
+    TaskDesc(bool exclusive, bool parallel, const TaskFunction& main)
+        : m_IsExclusive(exclusive), m_IsParallel(parallel), m_Main(main) {}
 
     // Only the worker that is not the last one runs an exclusive task.
     bool m_IsExclusive;    // 0x00

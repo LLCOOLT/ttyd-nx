@@ -31,8 +31,8 @@ static void TurnInLine(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(pu
 // 0x7100a50d80
 static void WinJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
-        puni->m_JumpA = -7.2f;
-        puni->m_JumpB = 7.2f;
+        puni->m_JumpA = -7.2000003f;
+        puni->m_JumpB = 7.2000003f;
         puni->m_RouteEnd = 0;
         puni->m_JumpBaseY = puni->m_Pos.get_y();
         puni->m_SubMode = 1;

@@ -54,7 +54,7 @@ public:
 
     // One of the models: a character's model loads (0x160 bytes; its scene is
     // "combineAlbedoScene").
-    typedef ModelLoads Model;
+    typedef ModelCtrl Model;
 
     // The four models and their scene "combineAlbedoScene" (0x7100a84dac).
     SlitModelCtrl();
@@ -79,12 +79,12 @@ public:
     void setAnimeEnabled(bool enabled);
     // Draws only the dot model: the owner's shapes that combine the front or back albedo take
     // the dot one (0x7100a864a8; the partner's updateBefore in its dot style).
-    void useDotTexture(const ModelLoads& owner);
+    void useDotTexture(const ModelCtrl& owner);
     // Plays the animations of channel 0 again (0x7100a869a8; on chr::color::OnSetBadgeColor).
     void replayAnime();
     // Follows the owner `owner` once per frame: the reflection model takes its motion and
     // animations while the scene "ReflectionObj" reflects (0x7100a86f38).
-    void update(const ModelLoads& owner, bool slitMode);
+    void update(const ModelCtrl& owner, bool slitMode);
 
     // Inlined into the members above: the model `index` (0 to 2) of the slit.
     Model& getSlitModel(s32 index) {

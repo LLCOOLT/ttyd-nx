@@ -223,6 +223,45 @@ s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s
     return 2;
 }
 
+// The label of the chosen row: the item's id for an item row, the string itself for kinds 20 and 21,
+// "" for none (kind 24 keeps the label as it is).
+static inline __attribute__((always_inline)) void AssignSelectLabel(const SelectValue* results, s32 state,
+                                                                    std::string* label) {
+    if (state != -1) {
+        s32 value = 0;
+        if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
+            results[1].type == SELECT_VALUE_STRING) {
+            value = results[1].value.i;
+        } else if (results[1].type == SELECT_VALUE_FLOAT) {
+            value = results[1].value.f;
+        }
+        if (value != 0) {
+            s32 kind = GetSelectWork()->getKindIndex();
+            if (kind == 20 || kind == 21) {
+                const char* str = nullptr;
+                if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
+                    results[1].type == SELECT_VALUE_STRING) {
+                    str = results[1].value.string;
+                }
+                label->assign(str);
+            } else if (kind != 24) {
+                s32 itemId = 0;
+                if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
+                    results[1].type == SELECT_VALUE_STRING) {
+                    itemId = results[1].value.i;
+                } else if (results[1].type == SELECT_VALUE_FLOAT) {
+                    itemId = results[1].value.f;
+                }
+                label->assign(wld::fld::data::GetItemData(itemId)->id);
+            }
+        } else {
+            label->assign("");
+        }
+    } else {
+        label->assign("");
+    }
+}
+
 // 0x7100970b10
 s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor) {
     SelectWork* select;
@@ -250,18 +289,11 @@ s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string*
     if (state == 0) {
         return false;
     }
-    if (state != -1) {
-        // TODO: for an item row (results[1] a non-zero number, kinds other than 20, 21 and
-        // 24) the label is the item's name from the item table; kind 24 keeps the label as it is.
-    }
-    if (results[1].type == SELECT_VALUE_STRING) {
-        label->assign(results[1].value.string);
-    }
+    AssignSelectLabel(results, state, label);
     if (results[1].type == SELECT_VALUE_INT && *index != -1) {
         *index = results[1].value.i;
     }
-    // FIXME: main returns 2.
-    return true;
+    return 2;
 }
 
 // 0x7100970de0
@@ -282,39 +314,7 @@ s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* lab
     *index = state;
     s32 ret = state;
     if (state != 0) {
-        if (state != -1) {
-            s32 value = 0;
-            if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
-                results[1].type == SELECT_VALUE_STRING) {
-                value = results[1].value.i;
-            } else if (results[1].type == SELECT_VALUE_FLOAT) {
-                value = results[1].value.f;
-            }
-            if (value != 0) {
-                s32 kind = GetSelectWork()->getKindIndex();
-                if (kind == 20 || kind == 21) {
-                    const char* str = nullptr;
-                    if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
-                        results[1].type == SELECT_VALUE_STRING) {
-                        str = results[1].value.string;
-                    }
-                    label->assign(str);
-                } else if (kind != 24) {
-                    s32 itemId = 0;
-                    if (results[1].type == SELECT_VALUE_INT || results[1].type == SELECT_VALUE_LIST ||
-                        results[1].type == SELECT_VALUE_STRING) {
-                        itemId = results[1].value.i;
-                    } else if (results[1].type == SELECT_VALUE_FLOAT) {
-                        itemId = results[1].value.f;
-                    }
-                    label->assign(wld::fld::data::GetItemData(itemId)->id);
-                }
-            } else {
-                label->assign("");
-            }
-        } else {
-            label->assign("");
-        }
+        AssignSelectLabel(results, state, label);
         if (results[1].type == SELECT_VALUE_INT && *index != -1) {
             *index = results[1].value.i;
         }
@@ -508,8 +508,10 @@ void CounterMain() {
             entry.desc->main(&entry);
         }
         if (entry.flags & COUNTER_ENTRY_SHOWN) {
-            // TODO: the window's matrix: a rotation about axis 'z' by entry.offset (math::Mtx43
-            // SetRotateAxis), then the scale; the GameCube draw it fed is gone.
+            // The window's matrix, a rotation about z by the offset: the GameCube draw it fed is gone.
+            math::Mtx43 mtx;
+            mtx.SetRotateAxis('z', entry.offset);
+            static_cast<void>(math::Mtx43::Identity());
             if (entry.desc->disp != nullptr) {
                 entry.desc->disp(&entry);
             }
@@ -663,7 +665,7 @@ const SelectDesc s_SelectDescs[29] = {
 };
 
 // Reads a SelectValue as an integer index/value (including SELECT_VALUE_LIST pointers).
-inline s64 GetKindValue(const SelectValue& val) {
+inline s32 GetKindValue(const SelectValue& val) {
     if (val.type == SELECT_VALUE_INT) {
         return static_cast<s32>(val.value.i);
     } else if (val.type == SELECT_VALUE_FLOAT) {
@@ -678,9 +680,9 @@ inline s64 GetKindValue(const SelectValue& val) {
 // Clears a SelectWork before repopulating it in OpenSelectWindow.
 inline void ResetSelectWork(SelectWork* work) {
     work->flags = 0;
-    std::memset(&work->closeRequests, 0, 0x990);
     work->kind.type = SELECT_VALUE_INT;
     work->kind.value.i = 0;
+    std::memset(&work->closeRequests, 0, 0x990);
     work->rowHeight = 0.0f;
     work->hasLayout = false;
     work->rowPos = math::Vec3Static::Zero();
@@ -767,11 +769,11 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     work->kind.value.i = kind.value.i;
 
     s32 descIndex;
-    if (kind.type == SELECT_VALUE_STRING) {
+    if (kind.type == SELECT_VALUE_INT) {
         descIndex = static_cast<s32>(kind.value.i);
     } else if (kind.type == SELECT_VALUE_FLOAT) {
         descIndex = static_cast<s32>(kind.value.f);
-    } else if (kind.type == SELECT_VALUE_INT) {
+    } else if (kind.type == SELECT_VALUE_STRING) {
         descIndex = static_cast<s32>(kind.value.i);
     } else {
         descIndex = 0;
@@ -799,7 +801,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     work->cursorPos.x = static_cast<f32>(desc.descs[0].rect[0]);
     work->cursorPos.y = static_cast<f32>(desc.descs[0].rect[1] - 54);
 
-    switch (static_cast<s32>(GetKindValue(kind))) {
+    switch (GetKindValue(kind)) {
     case 0: {
         work->itemCount = 0;
         if (arg1 != 0) {
@@ -1030,7 +1032,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         const wld::fld::data::UIShopData* shopData = FindShopStart("badge_bottakuru_table", &shopCount);
         work->itemCount = 0;
         for (s32 i = 0; i < 4; i++) {
-            char flag[32];
+            char flag[128];
             std::sprintf(flag, "GSW_GOR_BOTAKURU0_%d", i);
             s32 slot = pouch::g_Switch->getGsw(flag);
             if (slot < shopCount) {
@@ -1184,7 +1186,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         s32 itemCount = 0;
         for (s32 i = 0; i < work->itemCount; i++) {
             s32 no = gor_Irai::g_Work->m_List[i];
-            char flag[32];
+            char flag[128];
             std::sprintf(flag, "GSWF_IRI_COMP_%02d", no);
             if (!pouch::g_Switch->getGswf(flag)) {
                 work->items[itemCount].itemId = no;
@@ -1196,7 +1198,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         }
         for (s32 i = 0; i < work->itemCount; i++) {
             s32 no = gor_Irai::g_Work->m_List[i];
-            char flag[32];
+            char flag[128];
             std::sprintf(flag, "GSWF_IRI_COMP_%02d", no);
             if (pouch::g_Switch->getGswf(flag)) {
                 work->items[itemCount].itemId = no;
@@ -1850,14 +1852,29 @@ void HelpMain(CounterEntry* entry) {
 // 0x7100976d90
 void SetSelectItemHelp(CounterEntry* entry) {
     SelectWork* work = GetSelectWork();
-    const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(work->items[work->cursor].itemId);
+    const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(static_cast<u16>(work->items[work->cursor].itemId));
     if (item->contentsLabel == nullptr) {
         return;
     }
-    entry->text = item->contentsLabel;
+    entry->text = std::string(item->contentsLabel);
     s32 kind = work->getKindIndex();
-    // The kinds 6, 12-19 show the badge's BP.
-    bool showsHands = kind - 6u < 14 && ((0x3f41 >> (kind - 6)) & 1);
+    // The kinds 6, 12 and 14-19 show the badge's BP.
+    bool showsHands;
+    switch (kind) {
+        case 6:
+        case 12:
+        case 14:
+        case 15:
+        case 16:
+        case 17:
+        case 18:
+        case 19:
+            showsHands = true;
+            break;
+        default:
+            showsHands = false;
+            break;
+    }
     Explain* explain = g_Manager->m_Explain;
     if (explain != nullptr && !explain->m_Ending) {
         explain->m_NeedBp = item->kind - 0xdu < 6 ? item->needBp : -1;
@@ -2152,9 +2169,13 @@ s32 EntryMessage(const char* label, const void* settings, s16 priority, const vo
             sel->setRowMonte(winParam->monte, choices);
             slot.m_Selector = sel;
         } else {
-            msg::MessageParam msgParam;
+            msg::MessageParam msgParam = {};
+            msgParam.flag = true;
             msgParam.label = label;
-            msgParam.values = winParam->values.values;
+            for (s32 i = 0; i < 8; i++) {
+                msg::Value value(winParam->values.values[i]);
+                msgParam.values[i] = value;
+            }
             msg::Message* msg = new msg::Message(msg::g_Manager, msgParam);
             if (slot.m_Owner != nullptr && *slot.m_Owner != nullptr) {
                 *reinterpret_cast<msg::Handle<msg::Message>*>(
@@ -2756,11 +2777,9 @@ static void SelectMain(MessageWindow* window) {
 void AddMessage(const void* reserved, s32 window, const void* param) {
     (void)reserved;
     MessageWindowManager* manager = g_MessageWindowManager;
-    if (manager == nullptr) {
-        return;
-    }
+    // The slot's address is formed before the manager's test (one `sxtw` of the index).
     MessageWindow& slot = manager->m_Windows[window];
-    if (slot.m_Owner == nullptr) {
+    if (manager == nullptr || slot.m_Owner == nullptr) {
         return;
     }
     (*slot.m_Owner)->m_ContinueTime = pouch::g_PouchData->fieldTime;
@@ -2769,29 +2788,31 @@ void AddMessage(const void* reserved, s32 window, const void* param) {
     const msg::pm2::WindowParam* winParam = static_cast<const msg::pm2::WindowParam*>(param);
     if (winParam->label != nullptr) {
         msg::MessageParam msgParam = {};
-        msgParam.label = winParam->label;
-        msgParam.values = winParam->values.values;
         msgParam.flag = true;
-        if (msg::Message* message = slot.m_Message.get()) {
-            message->addText(msgParam);
+        msgParam.label = winParam->label;
+        // Each value is copied into a temporary, which is then assigned.
+        for (s32 i = 0; i < 8; i++) {
+            msg::Value value(winParam->values.values[i]);
+            msgParam.values[i] = value;
         }
+        // The message, through a copy of the window's handle.
+        msg::Handle<msg::Message> handle = slot.m_Message;
+        handle->addText(msgParam);
     }
 }
 
 // 0x710097a730
 void ContinueMessage(s32 window) {
     MessageWindowManager* manager = g_MessageWindowManager;
-    if (manager == nullptr) {
+    // The slot's address is formed before the manager's test (one `sxtw` of the index for every use).
+    MessageWindow* slot = &manager->m_Windows[window];
+    if (manager == nullptr || slot->m_Owner == nullptr) {
         return;
     }
-    MessageWindow& slot = manager->m_Windows[window];
-    if (slot.m_Owner == nullptr) {
-        return;
-    }
-    slot.m_Request = MessageWindow::REQUEST_CONTINUE;
-    slot.m_Flags |= MessageWindow::FLAG_BUSY;
-    (*slot.m_Owner)->m_ContinueTime = pouch::g_PouchData->fieldTime;
-    msg::Message* message = slot.m_Message.get();
+    slot->m_Request = MessageWindow::REQUEST_CONTINUE;
+    slot->m_Flags |= MessageWindow::FLAG_BUSY;
+    (*slot->m_Owner)->m_ContinueTime = pouch::g_PouchData->fieldTime;
+    msg::Message* message = slot->m_Message.get();
     if (message != nullptr && message->m_State == msg::Message::STATE_IDLE) {
         message->m_State = msg::Message::STATE_PRINT;
     }
@@ -3126,7 +3147,7 @@ void Selector::update() {
         }
         m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
         if (m_SkipOpenAnim && !m_Window.m_Parts.empty()) {
-            gfx::ModelAnim* winAnim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* winAnim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (winAnim != nullptr && winAnim->m_FrameCtrl != nullptr) {
                 winAnim->setFrame(winAnim->m_FrameCtrl->m_EndFrame);
             }

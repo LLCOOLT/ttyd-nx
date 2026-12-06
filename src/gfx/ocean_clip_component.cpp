@@ -31,8 +31,9 @@ void MemoryPoolSet::addPool(size_t size) {
     arg.m_Name = name.c_str();
     arg.m_Property = 0x22;
     arg.m_Size = size;
-    GpuMemory* memory = new GpuMemory(m_Manager, arg);
-    m_Manager->addGpuMemory(memory);
+    Manager* manager = m_Manager;
+    GpuMemory* memory = new GpuMemory(manager, arg);
+    manager->addGpuMemory(memory);
     m_Pools.push_back(memory);
 }
 
@@ -78,7 +79,8 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
 namespace scene {
 
 // g_StartupData is reached through the GOT from this unit, so it lives in another TU.
-StartupData g_StartupDataInstance;
+// FAKE: hidden (docs/FAKES.md): the boot scene reaches it directly in main.
+__attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
 // 0x71003afc0c
 StartupData::~StartupData() {
@@ -118,11 +120,31 @@ void StartupData::load() {
 
 // 0x71003b0640 (unrolled in main)
 bool StartupData::IsLoaded() {
-    for (s32 i = 0; i < KIND_COUNT; i++) {
-        fs::ArchivePropertyFile* file = g_StartupDataInstance.m_Files[i];
-        if (file != nullptr && !file->isFlag(fs::File::FLAG_READY)) {
-            return false;
-        }
+    // Written out one file at a time: each failing test returns on its own.
+    StartupData& data = g_StartupDataInstance;
+    if (data.m_Files[0] != nullptr && !data.m_Files[0]->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    if (data.m_Files[1] != nullptr && !data.m_Files[1]->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    if (data.m_Files[2] != nullptr && !data.m_Files[2]->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    if (data.m_Files[3] != nullptr && !data.m_Files[3]->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    if (data.m_Files[4] != nullptr && !data.m_Files[4]->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    if (data.m_Files[5] != nullptr && !data.m_Files[5]->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    if (data.m_Files[6] != nullptr && !data.m_Files[6]->isFlag(fs::File::FLAG_READY)) {
+        return false;
+    }
+    if (data.m_Files[7] != nullptr && !data.m_Files[7]->isFlag(fs::File::FLAG_READY)) {
+        return false;
     }
     return true;
 }

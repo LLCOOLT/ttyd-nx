@@ -38,6 +38,9 @@ public:
             m_Memory->destroy();
             m_Memory = nullptr;
         }
+        for (UniformBuffer& uniform : m_Uniforms) {
+            uniform.finalize();
+        }
     }
     void initialize(models::DefaultObj* model);  // 0x7100a89304
     // Adds a function that may change the opacity (0x7100a89598).

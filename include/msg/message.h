@@ -189,6 +189,15 @@ namespace pm2 {
 // natives pass them on. The destructor is out of line in main (0x710029a3dc): MessageParam's
 // destructor and InsertValues' call it.
 struct InsertValuesBase {
+    InsertValuesBase() = default;
+    // FAKE: the explicit copy constructor only makes the class a non-aggregate, so that `{}` (a
+    // MessageParam's `= {}`) value-initialises it as main does: the 0x140 bytes zeroed in the
+    // caller, then the default member initialisers. As an aggregate the braces initialise the
+    // members one by one and the zeroing goes. The copies and moves are the implicit ones.
+    explicit InsertValuesBase(const InsertValuesBase&) = default;
+    InsertValuesBase(InsertValuesBase&&) = default;
+    InsertValuesBase& operator=(const InsertValuesBase&) = default;
+    InsertValuesBase& operator=(InsertValuesBase&&) = default;
     ~InsertValuesBase();
 
     Value& operator[](s32 index) { return values[index]; }

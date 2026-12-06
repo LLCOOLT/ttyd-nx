@@ -170,8 +170,7 @@ void JsonReader::load(NameValue<T[N]> field) {
     }
 }
 
-// TODO: the bodies of the two readers below are not traced against main (2904 bytes each for the
-// maps); they read what the writers write.
+// Each entry of a map object is read as a value named "" and stored under its key.
 template <class K, class V>
 void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> > field) {
     MpObject* object = m_Stack.top();
@@ -186,16 +185,18 @@ void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> > field) {
     nn::nlib::msgpack::MpObject::MapType* map = object->m_Via.map;
     size_t count = map->size();
     for (size_t i = 0; i < count; i++) {
-        nn::nlib::msgpack::MpObjectKv& entry = (*map)[i];
-        K key(GetString(&entry.first));
+        // The entry's key; its value is the object after it.
+        MpObject* entry = &map->At(i)->first;
+        K key(GetString(entry));
         V val;
-        m_Stack.push(&entry.second);
+        m_Stack.push(entry + 1);
         *this & NameValue<V>("", val);
         m_Stack.pop();
         (*field.m_Value)[key] = val;
     }
 }
 
+// TODO: not traced against main; reads what the writer writes.
 template <class T>
 void JsonReader::load(NameValue<pouch::detail::vector<T> > field) {
     MpObject* object = m_Stack.top();

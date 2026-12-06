@@ -185,12 +185,12 @@ void Message::Star::stateNone() {}
 
 void Message::Star::stateInWait() {
     if (m_Model != nullptr) {
-        gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && !anim->isEnd()) {
             return;
         }
     }
-    gfx::ModelAnim* textAnim = m_Owner->m_Model->m_AnimSet->m_Anims[OWNER_ANIM_CHANNEL];
+    gfx::ModelAnim* textAnim = m_Owner->m_Model->m_AnimSet->m_Anims[OWNER_ANIM_CHANNEL].get();
     if (textAnim != nullptr && !textAnim->isEnd()) {
         return;
     }
@@ -202,13 +202,13 @@ void Message::Star::stateInWait() {
 
 void Message::Star::stateOutWait() {
     if (m_Model != nullptr) {
-        gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && !anim->isEnd()) {
             return;
         }
         m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     }
-    gfx::ModelAnim* textAnim = m_Owner->m_Model->m_AnimSet->m_Anims[OWNER_ANIM_CHANNEL];
+    gfx::ModelAnim* textAnim = m_Owner->m_Model->m_AnimSet->m_Anims[OWNER_ANIM_CHANNEL].get();
     if (textAnim != nullptr && !textAnim->isEnd()) {
         return;
     }
@@ -251,7 +251,7 @@ void Message::stateReady() {
 
 void Message::stateOpenWait() {
     gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
-    gfx::ModelAnim* anim = animSet->m_Anims[0];
+    gfx::ModelAnim* anim = animSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd()) {
         return;
     }
@@ -332,7 +332,7 @@ void Message::stateClose() {
 }
 
 void Message::stateCloseWait() {
-    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd()) {
         return;
     }
@@ -502,7 +502,7 @@ void Message::stateScrollOut() {
 }
 
 void Message::stateScrollOutWait() {
-    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd()) {
         return;
     }
@@ -553,7 +553,7 @@ void Message::stateScrollIn() {
 
 void Message::stateScrollInWait() {
     gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
-    gfx::ModelAnim* anim = animSet->m_Anims[0];
+    gfx::ModelAnim* anim = animSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd()) {
         return;
     }
@@ -1144,15 +1144,15 @@ f32 CalcLabelWidth(TextWriter* writer, const char* label) {
 
 // 0x71002a55bc
 f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value) {
-    pm2::InsertValues values;
-    values.values[0].intValue = value;
     char16_t buffer[0x100];
+    pm2::InsertValues values;
+    values.values[0] = Value(value);
     s32 left = pm2::ExpandText(values, buffer, 0x200, label);
     const u16* text = reinterpret_cast<const u16*>(buffer);
     if (left > 0 && index > 0) {
         do {
             const u16* next = NextChar(text);
-            left -= next - text;
+            left -= static_cast<s32>(next - text);
             if (*text != '\n') {
                 index--;
             }
@@ -1164,13 +1164,11 @@ f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value) {
 }
 
 // 0x71002a5780
-void CalcTextSize(math::Vec2* size, TextWriter* writer, const char* label) {
+math::Vec2 CalcTextSize(TextWriter* writer, const char* label) {
     nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
     const u16* text = g_Manager->getText(label);
-    s32 length = g_Manager->getTextSize(label) / 2;
-    writer->CalcStringRect(&rect, text, length);
-    size->set_x(rect.GetWidth());
-    size->set_y(rect.GetHeight());
+    writer->CalcStringRect(&rect, text, g_Manager->getTextSize(label) / 2);
+    return math::Vec2(rect.GetWidth(), rect.GetHeight());
 }
 
 // FAKE: wrapper matching LTO ArgumentPromotion ABI (from/to in q0/q1, height in s2, out in x0).
@@ -1272,7 +1270,7 @@ void Message::startTalk() {
             m_PeraChara->m_AnimSet->play("N_TalkA1", 0, 0);
         }
         m_TalkEndState = TALK_PLAY;
-        gfx::ModelAnim* anim = m_PeraChara->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = m_PeraChara->m_AnimSet->m_Anims[0].get();
         s32 wait = 0;
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             wait = static_cast<s32>(anim->m_FrameCtrl->m_EndFrame * 0.5f * 1.5f);
@@ -2925,12 +2923,12 @@ void Message::stateOpen() {
                 delta = 0;
             }
             m_Model->m_AnimSet->play("WidthChange", 2, 0);
-            if (gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[2]) {
+            if (gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[2].get()) {
                 if (anim->m_FrameCtrl != nullptr) {
                     anim->setFrame(static_cast<f32>(delta));
                 }
             }
-            if (gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[2]) {
+            if (gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[2].get()) {
                 anim->m_Speed = 0.0f;
             }
         }
@@ -4063,7 +4061,7 @@ void Message::update() {
             }
             m_TalkEndState = 0;
         } else if (m_PeraChara != nullptr && m_PeraTalkWait <= 0) {
-            gfx::ModelAnim* anim = m_PeraChara->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = m_PeraChara->m_AnimSet->m_Anims[0].get();
             if (anim == nullptr || anim->m_IsLooped) {
                 m_PeraTalkWait = 0;
                 if (m_PeraAnime.size() != 8 ||

@@ -172,7 +172,14 @@ void AddNpc(__attribute__((noescape)) const Id& id);
 // not matching yet).
 void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate);
 // The same for the NPC `id` (0x710045cfb0; not decompiled yet).
+// FAKE: with WLD_FLD_NANNPC_ANIME_ID_NOESCAPE defined, noescape, which link-time optimisation
+// infers in main for the units that import the body (muj_00's nannpc_mode_setup); elsewhere the
+// `Id` escapes.
+#ifdef WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
+void SetAnimeTable(__attribute__((noescape)) const Id& id, const s16* table, f32 rate);
+#else
 void SetAnimeTable(const Id& id, const s16* table, f32 rate);
+#endif
 // Sets (`clear` 0) or clears the NanNpc::flags `flag` of the NPC `id` (0x710045d250; not
 // decompiled yet).
 void SetNFlag(__attribute__((noescape)) const Id& id, s32 clear, u32 flag);

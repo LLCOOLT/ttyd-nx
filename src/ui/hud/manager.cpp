@@ -82,47 +82,56 @@ void Manager::clearBinds() {
     m_Binds.clear();
 }
 
+// Whether a button of the field (0x7bc0f) is held or a stick is tilted (inline in main).
+static inline bool IsPlayerInput() {
+    return (hid::g_Manager->m_PadHold & 0x7bc0f) != 0 || vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
+           vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f || vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f;
+}
+
+// Stopped and restarting (inline in main).
+static inline bool IsRestarting(const wld::fld::player::StopWait* stopWait) {
+    return stopWait->stopped && stopWait->restarting;
+}
+
+// Whether Mario's stop or his talk state keeps the status bar from counting down (inline in
+// main).
+static inline bool IsStatusHold(wld::fld::player::Player* mario) {
+    wld::fld::player::State* state = mario->m_StateManager->m_Current;
+    if (!mario->m_StopWait->isStop() && (state == nullptr || state->m_Id != 0xb)) {
+        return false;
+    }
+    if (mario->m_SystemCtrl->type == 6 || (mario->m_StopWait->flags & 0x200)) {
+        return false;
+    }
+    if (mario->m_StopWait->priority >= 200 && mario->m_SystemCtrl->type != 0) {
+        return false;
+    }
+    return mario->m_StopWait->priority != 200;
+}
+
 // 0x71006a1e90
 void Manager::main() {
-    wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && m_StatusAuto) {
-        const u32 padMask = 0x7bc0f;
-        if ((hid::g_Manager->m_PadHold & padMask) != 0 ||
-            vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
-            vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f ||
-            vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f) {
-            if (mario->m_StopWait->stopped && mario->m_StopWait->restarting) {
+        if (IsPlayerInput()) {
+            if (IsRestarting(mario->m_StopWait)) {
                 m_StatusTimer = 0;
             }
         }
-        s32 coin = pouch::g_PouchData->coin;
-        if (m_MapId != coin) {
+        if (m_MapId != pouch::g_PouchData->coin) {
+            m_MapId = pouch::g_PouchData->coin;
             pad_fe = false;
             m_MapChangeTimer = 120;
-            m_MapId = coin;
         }
         if (m_MapChangeTimer != 0) {
             s32 step = static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate);
             m_MapChangeTimer = std::max(0, m_MapChangeTimer - step);
         }
         if (!(sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU)) {
-            bool stopped = mario->m_StopWait->stopped && !mario->m_StopWait->restarting;
-            bool runTimer = true;
-            if (!stopped) {
-                wld::fld::player::State* state = mario->m_StateManager->m_Current;
-                if (state != nullptr && state->m_Id == 0xb && mario->m_SystemCtrl->type != 6 &&
-                    !(mario->m_StopWait->flags & 0x200) &&
-                    (mario->m_StopWait->priority < 200 || mario->m_SystemCtrl->type == 0)) {
-                    if (mario->m_StopWait->priority == 200) {
-                        runTimer = false;
-                    }
-                }
-            }
+            bool stopped = mario->m_StopWait->isStop();
+            bool runTimer = !IsStatusHold(mario);
             if (runTimer) {
-                if (!stopped && ((hid::g_Manager->m_PadHold & padMask) != 0 ||
-                                 vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
-                                 vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f ||
-                                 vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f)) {
+                if (!stopped && IsPlayerInput()) {
                     m_StatusTimer = 180;
                 }
                 if (m_StatusTimer != 0) {
@@ -162,10 +171,11 @@ void Manager::main() {
         it->update();
     }
     for (ItemList::iterator it = m_Items.begin(); it != m_Items.end();) {
-        ItemList::iterator cur = it++;
-        if (cur->m_Destroy) {
-            m_Items.erase(cur);
-            delete &(*cur);
+        Item& item = *it;
+        ++it;
+        if (item.m_Destroy && item.IsLinked()) {
+            item.m_Manager->m_Items.erase(item);
+            delete &item;
         }
     }
 }
@@ -225,22 +235,29 @@ void Manager::releaseFiles() {
     }
 }
 
+// The texture archive of each chapter's gallery page (0x7100edc538), and the special one.
+static const char* const s_IconArchives[10] = {
+    "contents:/ui/gallery/stage0.bntx", "contents:/ui/gallery/stage1.bntx", "contents:/ui/gallery/stage2.bntx",
+    "contents:/ui/gallery/stage3.bntx", "contents:/ui/gallery/stage4.bntx", "contents:/ui/gallery/stage5.bntx",
+    "contents:/ui/gallery/stage6.bntx", "contents:/ui/gallery/stage7.bntx", "contents:/ui/gallery/stage8.bntx",
+    "contents:/ui/gallery/special.bntx",
+};
+
 // 0x71006a2444
 void Manager::loadIconFile(u32 index) {
-    // TODO: 216 bytes not drafted: the path of icon archive `index` (below 10; the table of names
-    // is not read) is opened as a BntxFile and kept in m_FileLists[0].
     std::string path;
+    s32 chapter = static_cast<s32>(index);
     if (index < 10) {
-        path.assign("");
+        path.assign(s_IconArchives[chapter]);
     }
     if (!path.empty()) {
-        m_FileLists[0].push_back(fs::g_Manager->open<fs::BntxFile>(path.c_str(), nullptr));
+        m_Files[2] = fs::g_Manager->open<fs::BntxFile>(path.c_str(), &fs::g_Memory);
     }
 }
 
 // 0x71006a251c
 void Manager::setIconTexture(void* model, const char* material, const char* sampler, const char* texture) {
-    s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->FindTextureIndex(texture);
+    s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetTextureDic()->FindIndex(texture);
     if (index == -1) {
         return;
     }
@@ -265,7 +282,7 @@ void Manager::setIconTexture(void* model, const char* material, const char* samp
 
 // 0x71006a2740
 void Manager::setIconTexture(void* model, const char* sampler, const char* texture) {
-    s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->FindTextureIndex(texture);
+    s32 index = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetTextureDic()->FindIndex(texture);
     if (index == -1) {
         return;
     }
@@ -287,7 +304,7 @@ void Manager::setIconTexture(void* model, const char* sampler, const char* textu
 // 0x71006a2968
 void* Manager::findTexture(void* file, const char* name) {
     nn::gfx::ResTextureFile* texFile = static_cast<nn::gfx::ResTextureFile*>(file);
-    s32 index = texFile->FindTextureIndex(name);
+    s32 index = texFile->GetTextureDic()->FindIndex(name);
     if (index == -1) {
         return nullptr;
     }
@@ -298,7 +315,7 @@ void* Manager::findTexture(void* file, const char* name) {
 // 0x71006a2a88
 void Manager::bindTexture(void* model, const char* sampler, const char* texture, void* file) {
     nn::gfx::ResTextureFile* texFile = static_cast<nn::gfx::ResTextureFile*>(file);
-    s32 index = texFile->FindTextureIndex(texture);
+    s32 index = texFile->GetTextureDic()->FindIndex(texture);
     if (index == -1) {
         return;
     }
@@ -447,18 +464,10 @@ void Manager::openMenu(s32 page) {
 
 // 0x71006a3514
 // The party page, when a partner has joined and is not away.
-bool OpenPartyMenu() {
-    s32 count = 0;
-    for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
-        const pouch::PouchParty& party = pouch::g_PouchData->party[i];
-        if (party.joined) {
-            count += !party.away;
-        }
+void OpenPartyMenu() {
+    if (pouch::g_PouchData->getPartyCount() > 0) {
+        RequestMenu(MENU_PAGE_PARTY);
     }
-    if (count == 0) {
-        return false;
-    }
-    return RequestMenu(MENU_PAGE_PARTY);
 }
 
 // 0x71006a3674

@@ -161,13 +161,15 @@ GrassModel::~GrassModel() {
 }
 
 void GrassModel::StepAnims(ModelAnimSet* anims) {
-    for (ModelAnim* anim : anims->m_Anims) {
+    for (const std::unique_ptr<gfx::anim::Anim>& animSlot : anims->m_Anims) {
+        ModelAnim* anim = animSlot.get();
         if (anim != nullptr) {
             anim->calc();
         }
     }
     anims->m_SkeletalBlend->calculate();
-    for (ModelAnim* anim : anims->m_Anims) {
+    for (const std::unique_ptr<gfx::anim::Anim>& animSlot : anims->m_Anims) {
+        ModelAnim* anim = animSlot.get();
         if (anim != nullptr) {
             anim->applyModelAnims();
         }
@@ -264,14 +266,14 @@ void GrassModel::calc() {
     m_SlotWeights[0] = 0.0f;
     for (s32 slot = 0; slot < SLOT_COUNT; slot++) {
         ModelAnimSet* anims = m_AnimSets[ANIMATED_SET_COUNT + slot].get();
-        ModelAnim* first = anims->m_Anims[0];
+        ModelAnim* first = anims->m_Anims[0].get();
         s32 state = m_InstanceStates[slot];
         f32 weight = 1.0f;
         bool store = true;
         if (state == STATE_RETURNING) {
             if (first == nullptr || first->m_IsLooped) {
                 m_InstanceStates[slot] = STATE_RETURNED;
-                first = anims->m_Anims[0];
+                first = anims->m_Anims[0].get();
             }
             weight = 0.0f;
             if (first != nullptr && first->m_FrameCtrl != nullptr && first->m_FrameCtrl->m_EndFrame > 0.0f) {

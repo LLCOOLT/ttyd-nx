@@ -154,6 +154,7 @@ void GobjManager::removeBatchObj(models::BatchObj* obj) {
     m_Models.erase(std::remove_if(m_Models.begin(), m_Models.end(),
                                   [obj](ModelEntry& entry) { return GetBatch(&entry) == obj; }),
                    m_Models.end());
+    obj->destroy();
 }
 
 // 0x7100926e24

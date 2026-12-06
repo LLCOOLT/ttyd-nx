@@ -126,6 +126,10 @@ class Handle : public HandleBase {
 public:
     Handle() {}
     explicit Handle(T* object) { set(object); }
+    // FAKE: a handle whose object reaches its HandlePtr base only through a private base (msg::Handle) names it
+    // from the base constructor, with the out-of-line setLink(): main stores the vtable after the lookup.
+    struct PtrTag {};
+    Handle(HandlePtr* object, PtrTag) { setLink(object); }
 
 public:
     // FAKE: tag selecting out-of-line setLink() for ThinLTO late-inlining callers.

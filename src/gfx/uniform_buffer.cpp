@@ -94,35 +94,40 @@ nn::gfx::GpuAddress UniformBuffer::gpuAddress() const {
 
 namespace util {
 
+// Replaces `arg` with a render target's description, as the caller's setup leaves it.
+static void SetTargetArg(TextureInitArg* arg, s32 width, s32 height, nn::gfx::ImageFormat format,
+                         const std::function<void(TextureInitArg&)>& setup) {
+    TextureInitArg target = {width, height, 1, 1, format, 0xa0, 2, 2, 1};
+    if (setup) {
+        setup(target);
+    }
+    *arg = target;
+}
+
 // 0x7100251a88
 void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
                             const std::function<void(TextureInitArg&)>& textureSetup,
                             const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup) {
-    m_Texture.reset(new ColorBuffer(g_Manager));
-    // TODO: the defaults main writes for the rest of the description are not checked.
-    TextureInitArg arg = {};
-    arg.m_Width = width;
-    arg.m_Height = height;
-    arg.m_Depth = 1;
-    arg.m_ArrayLength = 1;
-    arg.m_Format = format;
-    arg.m_MultisampleCount = 1;
-    if (textureSetup) {
-        textureSetup(arg);
-    }
+    Manager* manager = g_Manager;
+    m_Texture.reset(new ColorBuffer(manager));
+    // A plain texture's description, replaced by the render target's one the setup may change.
+    // TODO: main keeps the plain description's sample count store, which ours drops as dead.
+    TextureInitArg arg = {width, height, 1, 1, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, 0x20, 2, 2, 1};
+    SetTargetArg(&arg, width, height, format, textureSetup);
+    ColorBuffer* texture = m_Texture.get();
     if (memory == nullptr) {
-        m_Texture->initialize(arg);
+        texture->initialize(arg);
     } else {
-        m_Texture->initialize(arg, memory);
+        texture->initialize(arg, memory);
     }
-    m_Texture->createTargets(arg.m_ArrayLength, arg.m_Format);
+    texture->createTargets(arg.m_ArrayLength, arg.m_Format);
     m_TextureSlot = m_Texture->getSlot();
-    nn::gfx::SamplerInfo info;
+    nn::gfx::SamplerInfo info = {};
     info.SetDefault();
     if (samplerSetup) {
         samplerSetup(info);
     }
-    m_Sampler.Initialize(&g_Manager->m_Device, info);
+    m_Sampler.Initialize(&manager->m_Device, info);
     m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     m_Width = width;
     m_Height = height;

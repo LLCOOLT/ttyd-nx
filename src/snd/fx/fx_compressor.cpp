@@ -35,6 +35,9 @@ EffectCompressor::EffectCompressor()
     }
 }
 
+// 0x71000a8a5c
+EffectCompressor::~EffectCompressor() {}
+
 // 0x71000a8a84
 size_t EffectCompressor::GetRequiredMemSize() const {
     int channels = ConvertChannelModeToInt(m_ChannelMode);
@@ -138,13 +141,20 @@ bool EffectCompressor::IsRemovable() const {
 
 // 0x71000a8e0c
 bool EffectCompressor::SetChannelMode(ChannelMode mode) {
-    unsigned int channels[6] = {0, 1, 2, 3, 4, 5};
+    unsigned int channels[6];
+    channels[0] = 0;
+    channels[1] = 1;
+    channels[2] = 2;
+    channels[3] = 3;
+    channels[4] = 4;
+    channels[5] = 5;
     int count = ConvertChannelModeToInt(mode);
     bool ok = !m_IsActive && static_cast<unsigned int>(mode) < 4;
     if (ok) {
         m_ChannelMode = mode;
         if (count >= 1) {
-            memcpy(m_Channels, channels, count * sizeof(unsigned int));
+            size_t bytes = count * sizeof(unsigned int);
+            memcpy(m_Channels, channels, bytes);
         }
     }
     return ok;

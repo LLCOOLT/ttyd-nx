@@ -70,6 +70,57 @@
 namespace wld {
 namespace chr {
 
+// Whether the std::string `str` holds the `len` characters at `text`.
+// 0x7100419da0 (internal to wld::chr)
+static __attribute__((noinline)) bool IsEqual(const std::string& str, const char* text, size_t len) {
+    if (str.size() != len) {
+        return false;
+    }
+    int result = 0;
+    if (len != 0) {
+        result = std::memcmp(str.data(), text, len);
+    }
+    return result == 0;
+}
+
+// Out of line in main (0x710041d700): three levels of the type tree are not inlined.
+template <>
+fld::mobj::Mobj* DynamicCast<fld::mobj::Mobj>(Chr* chr) {
+    if (chr == nullptr) {
+        return nullptr;
+    }
+    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* target = fld::mobj::Mobj::GetStaticType();
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return nullptr;
+        }
+    }
+    return static_cast<fld::mobj::Mobj*>(chr);
+}
+
+// Out of line in main (0x7100510550), as the Mobj one above.
+template <>
+fld::item::Item* DynamicCast<fld::item::Item>(Chr* chr) {
+    if (chr == nullptr) {
+        return nullptr;
+    }
+    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* target = fld::item::Item::GetStaticType();
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return nullptr;
+        }
+    }
+    return static_cast<fld::item::Item*>(chr);
+}
+
 void Chr::setImageFlip(bool flip) {
     m_ImageFlip = flip;
 }
@@ -80,7 +131,7 @@ void* Chr::getDefaultParam() {
 
 void Chr::onUpdateBegin() {}
 
-void Chr::onUpdateEnd() {}
+void Chr::onEvent(const ChrEvent& event) {}
 
 const char* Chr::getId() {
     return m_Name;
@@ -320,7 +371,7 @@ bool Chr::isActive() {
 }
 
 f32 Chr::getAnimeFrame(s32 index) {
-    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_Frame;
     }
@@ -332,7 +383,7 @@ void Chr::setAnimeFrame(f32 frame, s32 index) {
 }
 
 bool Chr::isAnimeEnd(s32 index) {
-    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
         return anim->isEnd();
     }
@@ -340,7 +391,7 @@ bool Chr::isAnimeEnd(s32 index) {
 }
 
 bool Chr::isAnimeLoopTiming(s32 index) {
-    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
         return anim->m_IsLooped;
     }
@@ -348,7 +399,7 @@ bool Chr::isAnimeLoopTiming(s32 index) {
 }
 
 f32 Chr::getAnimeEndFrame(s32 index) {
-    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
     }
@@ -388,7 +439,7 @@ void Chr::startTalkLoop(const char* name) {
 }
 
 f32 Chr::getModelAlpha() {
-    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
     }
@@ -396,7 +447,7 @@ f32 Chr::getModelAlpha() {
 }
 
 f32 Chr::getModelFrame() {
-    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr) {
         return 1.0f;
     }
@@ -408,7 +459,7 @@ bool Chr::isPlayer() {
 }
 
 bool Chr::isCulled() {
-    return m_Culled;
+    return m_Jump.falling;
 }
 
 math::Vec3 Chr::getPos() {
@@ -466,15 +517,6 @@ static bool IsFieldActive() {
     return false;
 }
 
-// Whether the std::string `str` holds the `len` characters at `text`.
-// 0x7100419da0
-static __attribute__((noinline)) bool IsEqual(const std::string& str, const char* text, size_t len) {
-    if (str.size() != len) {
-        return false;
-    }
-    return len == 0 || std::memcmp(str.data(), text, len) == 0;
-}
-
 // 0x7100419df8
 void Chr::updateHitAfter() {
     updateHitShapeMtx();
@@ -496,7 +538,7 @@ f32 Chr::getCameraAngle() {
 }
 
 // 0x7100418344
-void Chr::notifyEvent(const std::function<void(ModelLoads&)>& func) {
+void Chr::notifyEvent(const std::function<void(ModelCtrl&)>& func) {
     func(m_ModelLoads);
 }
 
@@ -594,7 +636,7 @@ __attribute__((noinline)) bool Chr::getLocatorPos(math::Vec3* pos, const char* n
 // The name of the animation `name` of the motion for the current model style, or null.
 // 0x7100418968
 const char* Chr::getMotionAnimeName(const char* name) {
-    const ModelLoads::AnimeEntry* entry =
+    const ModelCtrl::AnimeEntry* entry =
         m_ModelLoads.findAnime(m_ModelLoads.m_MotionName, m_ModelLoads.m_ModelStyle, std::string_view(name, std::strlen(name)), true);
     if (entry->name.empty()) {
         return nullptr;
@@ -630,23 +672,26 @@ __attribute__((noinline)) void Chr::updateModelAnime() {
     snd::Handle sig = m_ModelLoads.m_Model.get()->m_EffectSignal;
     if (sig.isValid()) {
         if (sig.Get<snd::EffectSignal>()->m_DebugState == 1) {
+            // FAKE: main looks the signal up once more without using it.
+            sig.Get<snd::EffectSignal>();
             entryFootstepEffect(sig.Get<snd::EffectSignal>()->m_DebugName);
         }
-        sig.Get<snd::EffectSignal>()->m_DebugState = 0;
-        sig.Get<snd::EffectSignal>()->m_DebugName[0] = '\0';
+        snd::EffectSignal* signal = sig.Get<snd::EffectSignal>();
+        signal->m_DebugState = 0;
+        signal->m_DebugName[0] = '\0';
     }
 }
 
 // Pauses the animations of `sub` while one of the character's system flags is in effect.
 // 0x71004110b4
-void Chr::applySystemFlag(const ModelLoads* sub) {
+void Chr::applySystemFlag(const ModelCtrl* sub) {
     if (m_SystemFlag == 0) {
         return;
     }
     bool paused = (sys::GetActiveSystemFlags() & m_SystemFlag) != 0;
     gfx::models::DefaultObj* obj = sub->m_Model->getCurrentObj();
     for (s32 i = 0; i < static_cast<s32>(obj->m_AnimSet->m_Anims.size()); i++) {
-        gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[i];
+        gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[i].get();
         if (anim != nullptr) {
             anim->m_IsPaused = paused;
         }
@@ -710,12 +755,15 @@ eft::Handle Chr::entryEffect(const char* label, const math::Vec3& offset) {
 // Starts the effect `label` at the character's position plus `offset`.
 // 0x7100417270
 eft::Handle Chr::entryEffectAtPos(const char* label, const math::Vec3& offset) {
+    if (label == nullptr || label[0] == '\0') {
+        return eft::Handle();
+    }
     eft::Manager* manager = eft::g_Manager;
     if (manager->m_DataTable->find(label) == nullptr) {
         return eft::Handle();
     }
     math::Vec3 pos = m_Position + offset;
-    return manager->entry(label, pos, math::Vec3::Zero(), 1.0f, false);
+    return manager->entry(label, pos, nn::util::Vector3f::ConstantZero, 1.0f, false);
 }
 
 // The jump sound of the model's material.
@@ -970,11 +1018,12 @@ void Chr::updatePosition() {
         }
         if (m_HitObject != nullptr) {
             m_HitObject->updateShape(m_HitShape, this);
+            refreshHitShape();
         }
-        refreshHitShape();
         updateHitShapeMtx();
+        bool ridden = m_Ridden;
         m_ForceDir = false;
-        if (!m_Ridden) {
+        if (!ridden) {
             return;
         }
     } else if (m_MoveByOwner) {
@@ -1581,7 +1630,8 @@ static __attribute__((always_inline)) void CalcModelPose(base::Model* model) {
     }
     animSet->m_SkeletalBlend->calculate();
     animSet = model->getObj()->m_AnimSet;
-    for (gfx::ModelAnim* anim : animSet->m_Anims) {
+    for (const std::unique_ptr<gfx::anim::Anim>& animSlot : animSet->m_Anims) {
+        gfx::ModelAnim* anim = animSlot.get();
         if (anim != nullptr) {
             anim->applyModelAnims();
         }
@@ -1835,7 +1885,7 @@ static void PauseAnimeBySystemFlag(u32 flag, base::Model* model) {
     gfx::models::DefaultObj* obj = model->getObj();
     gfx::ModelAnimSet* anims = obj->m_AnimSet;
     for (s32 i = 0; i < static_cast<s32>(anims->m_Anims.size()); i++) {
-        if (gfx::ModelAnim* anim = anims->m_Anims[i]) {
+        if (gfx::ModelAnim* anim = anims->m_Anims[i].get()) {
             anim->m_IsPaused = paused;
         }
     }
@@ -2180,7 +2230,7 @@ __attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
             u64 filter = 0;
             world->checkSegmentScene(seg, &result, &filter, nullptr, 0, 0);
             if (result.m_Object != nullptr) {
-                material = static_cast<u8>(result.m_Word28);
+                material = static_cast<u8>(result.m_Hit.m_Word28);
             }
         }
     } else if (isCheckToHitMapLower()) {
@@ -2218,9 +2268,9 @@ __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s
     f32 height = chr->m_RenderHeight;
     f32 camAngle = chr->m_ModelLoads.m_Model.get()->getCameraAngle();
     if (balloon.m_Effect.isValid()) {
-        eft::Effect* effect = balloon.m_Effect.m_Effect;
         math::Mtx43 mtx;
         mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(360.0f - camAngle), 0.0f));
+        eft::Effect* effect = balloon.m_Effect.m_Effect;
         mtx._m.val[3] = effect->m_Emitters[0]->m_Translate->m_Vec;
         for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
             if (eft::Emitter* emitter = effect->getEmitter(i)) {
@@ -2516,7 +2566,7 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
 
     if (!m_ModelLoads.changesObj(name, index) && blend > 0.0f) {
         if (m_BlendDuration <= 0.0f || m_BlendFrame != 0.0f) {
-            gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index];
+            gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index].get();
             f32 frame = 0.0f;
             f32 speed = 1.0f;
             if (anim != nullptr) {
@@ -2531,7 +2581,7 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
             }
             m_ModelLoads.changeAnime(m_ModelLoads.m_AnimeNames[index].c_str(), m_BlendCh, true, 0x1e);
             m_ModelLoads.m_Model.get()->setAnimeFrame(frame, m_BlendCh);
-            gfx::ModelAnim* blendAnim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[m_BlendCh];
+            gfx::ModelAnim* blendAnim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[m_BlendCh].get();
             if (blendAnim != nullptr) {
                 blendAnim->m_Speed = speed;
                 m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Alphas[m_BlendCh] = 1.0f;
@@ -2558,7 +2608,7 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
     s32 result;
     if (keepFrame) {
         f32 frame = 0.0f;
-        gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index];
+        gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             frame = anim->m_FrameCtrl->m_Frame;
         }
@@ -2579,7 +2629,7 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
     }
 
     if (!(m_StyleFlags & STYLE_LOCATOR_VISIBILITY)) {
-        gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index];
+        gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index].get();
         if (anim != nullptr && anim->m_BoneVisibilityAnim.HasResource()) {
             m_StyleFlags |= STYLE_LOCATOR_VISIBILITY;
         }
@@ -3003,12 +3053,7 @@ Chr::Chr(Owner* owner, void* data)
       m_HitCheckFlags(0),
       m_ReactionFlags(0),
       m_FollowFlags(1),
-      m_Culled(false),
-      m_JumpStarted(false),
-      m_JumpParams{},
-      m_JumpFrame(0.0f),
-      m_JumpData(nullptr),
-      m_JumpGravity(1.0f),
+      m_Jump{false, false, {}, 0.0f, nullptr, 1.0f},
       m_DamageEventStarted(false),
       m_DamageEventCount(0),
       m_DamageEvent(),
@@ -3471,9 +3516,10 @@ post_reaction:
 __attribute__((noinline)) void Chr::updateMove() {
     if (m_HitMapDisabled) {
         if (m_SyncBones != nullptr && collision::dbg::g_DebugFlag.pad_1e1[0] != 0) {
-            for (SyncBones::Bone* bone : m_SyncBones->m_Bones) {
-                if (bone->m_Body != nullptr) {
-                    bone->m_Body->m_Flags |= 2;
+            std::vector<SyncBones::Bone*>& bones = m_SyncBones->m_Bones;
+            for (size_t i = 0; i < bones.size(); i++) {
+                if (bones[i]->m_Body != nullptr) {
+                    bones[i]->m_Body->m_Flags |= 2;
                 }
             }
         }
@@ -3485,25 +3531,31 @@ __attribute__((noinline)) void Chr::updateMove() {
         bool prevResolved = ground->prevResolved;
         ground->delta = math::Vec3(0.0f, 0.0f, 0.0f);
         if (ground->isResolved) {
-            std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-            CCollisionSceneWiiU* scene = tree->m_MeshData->m_Scene.get();
-            CMeshWiiU* mesh = (static_cast<u32>(ground->part) < scene->m_Model.m_MeshCount)
-                                  ? &scene->m_Model.m_Meshes[ground->part]
-                                  : scene->m_Model.m_ExtraMeshes[ground->part - scene->m_Model.m_MeshCount];
+            CCollisionSceneWiiU* scene;
+            {
+                std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+                scene = tree->m_MeshData->m_Scene.get();
+            }
+            u32 part = static_cast<u32>(ground->part);
+            CMeshWiiU* mesh = (part < scene->m_Model.m_MeshCount)
+                                  ? &scene->m_Model.m_Meshes[part]
+                                  : scene->m_Model.m_ExtraMeshes[part - scene->m_Model.m_MeshCount];
             math::Vec3 origin = mesh->m_Origin;
-            bool originChanged = (origin.get_x() != ground->pos.get_x() || origin.get_y() != ground->pos.get_y() ||
-                                  origin.get_z() != ground->pos.get_z());
+            bool originChanged = (ground->pos.get_x() != origin.get_x() || ground->pos.get_y() != origin.get_y() ||
+                                  ground->pos.get_z() != origin.get_z());
             auto vecNeq = [](const math::Vec3& a, const math::Vec3& b) {
                 return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
             };
-            bool mtxChanged = (vecNeq(mesh->m_InvMatrix.get_axis_x(), ground->matrix.get_axis_x()) ||
-                               vecNeq(mesh->m_InvMatrix.get_axis_y(), ground->matrix.get_axis_y()) ||
-                               vecNeq(mesh->m_InvMatrix.get_axis_z(), ground->matrix.get_axis_z()) ||
-                               vecNeq(mesh->m_InvMatrix.get_axis_w(), ground->matrix.get_axis_w()));
+            bool mtxChanged = (vecNeq(ground->matrix.get_axis_x(), mesh->m_InvMatrix.get_axis_x()) ||
+                               vecNeq(ground->matrix.get_axis_y(), mesh->m_InvMatrix.get_axis_y()) ||
+                               vecNeq(ground->matrix.get_axis_z(), mesh->m_InvMatrix.get_axis_z()) ||
+                               vecNeq(ground->matrix.get_axis_w(), mesh->m_InvMatrix.get_axis_w()));
             if ((ground->hasMatrix || mesh->m_IsTransformed) && (originChanged || mtxChanged)) {
                 math::Mtx43 relMtx = mesh->m_InvMatrix;
                 if (ground->hasMatrix) {
-                    relMtx = ground->matrix * mesh->m_InvMatrix;
+                    math::Mtx43 prev = ground->matrix;
+                    prev.Transpose();
+                    relMtx = mesh->m_IsTransformed ? prev * mesh->m_InvMatrix : prev;
                 }
                 if (!prevResolved) {
                     math::Vec3 local = m_Position - ground->pos;
@@ -3522,7 +3574,9 @@ __attribute__((noinline)) void Chr::updateMove() {
                 ground->delta = delta;
                 m_Position += delta;
             }
-            ground->pos = origin;
+            if (originChanged) {
+                ground->pos = origin;
+            }
         } else {
             ground->part = -1;
         }
@@ -3531,6 +3585,7 @@ __attribute__((noinline)) void Chr::updateMove() {
         ground->isResolved = false;
         ground->prevHasMatrix = false;
         ground->unk98 = 0;
+        ground->unk90 = ground->unk88;
         ground->unk88 = 0;
     }
 
@@ -3552,7 +3607,7 @@ __attribute__((noinline)) void Chr::updateMove() {
 
     collision::object::ObjRoot* hitRoot = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
     collision::hit::ShapeObj* meshShape = hitRoot->FindShape("mesh");
-    bool hidden = true;
+    bool hidden = false;
     if (meshShape->m_Active && meshShape->m_ShapeKind == 0) {
         meshShape->MarkChanged();
         collision::SMesh& smesh = meshShape->GetShape<collision::SMesh>();
@@ -3563,25 +3618,21 @@ __attribute__((noinline)) void Chr::updateMove() {
     }
 
     m_ForceDir = false;
-    bool flipDir = false;
-    if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0xde9)) {
-        base::Model* model = m_ModelLoads.m_Model.get();
-        if (model != nullptr) {
-            flipDir = *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(model) + 0x2f1);
-        }
+    const bool debugHide = collision::dbg::g_DebugFlag.pad_1e1[1] != 0;
+    if (m_Ridden) {
+        cam::Manager* camera = m_ModelLoads.m_Model->m_CamManager;
+        applyDir(camera != nullptr && camera->m_ForceUpdatePera, false);
+        m_ForceDir = true;
+        updateRide();
     }
-    applyDir(flipDir, false);
-    m_ForceDir = true;
-    updateRide();
 
-    base::Model* model = m_ModelLoads.m_Model.get();
-    math::Mtx43 mtx = model != nullptr ? *reinterpret_cast<const math::Mtx43*>(reinterpret_cast<const u8*>(model) + 0x60)
-                                       : math::Mtx43();
+    // The model's rotation with the character's position.
+    math::Mtx43 mtx(m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix._m);
     mtx.SetTranslate(m_Position);
 
     if (m_SyncBones != nullptr) {
-        if (!hidden && collision::dbg::g_DebugFlag.pad_1e1[1] == 0 &&
-            reinterpret_cast<const ChrHandle*>(reinterpret_cast<const u8*>(this) + 0xde0)->get() != nullptr) {
+        hidden = hidden || debugHide;
+        if (!hidden && m_Ride != nullptr && m_Ride->chr.get() != nullptr) {
             updateAttached();
         }
         m_SyncBones->updateVisible(reinterpret_cast<const u8*>(this) + 0x97c, hidden);
@@ -3591,31 +3642,33 @@ __attribute__((noinline)) void Chr::updateMove() {
         if (meshShape2->m_Active && meshShape2->m_ShapeKind == 0) {
             meshShape2->MarkChanged();
             if (!hidden && collision::dbg::g_DebugFlag.m_1bc) {
-                std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
                 math::Vec3 center(0.0f, 0.0f, 0.0f);
                 f32 radius = 0.0f;
-                if (mapMesh != nullptr) {
-                    CCollisionSceneWiiU* scene = mapMesh->m_Scene.get();
-                    radius = (scene->m_Mesh.m_Max - scene->m_Mesh.m_Min).Length() * 0.5f;
-                    center = scene->m_Mesh.m_WorldCenter + scene->m_Mesh.m_Origin;
-                    for (u32 i = 0; i < scene->m_Model.m_MeshCount; i++) {
-                        const CMeshWiiU& sub = scene->m_Model.m_Meshes[i];
-                        f32 subRadius = (sub.m_Max - sub.m_Min).Length() * 0.5f;
-                        math::Vec3 subCenter = sub.m_WorldCenter + sub.m_Origin;
-                        if (radius == 0.0f) {
-                            radius = subRadius;
-                            center = subCenter;
-                        } else if (subRadius != 0.0f) {
-                            math::Vec3 diff = subCenter - center;
-                            f32 dist = diff.Length();
-                            if (dist + subRadius > radius) {
-                                if (dist + radius <= subRadius) {
-                                    radius = subRadius;
-                                    center = subCenter;
-                                } else {
-                                    f32 newRadius = (radius + dist + subRadius) * 0.5f;
-                                    center += diff * ((newRadius - radius) / dist);
-                                    radius = newRadius;
+                {
+                    std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
+                    if (mapMesh != nullptr) {
+                        CCollisionSceneWiiU* scene = mapMesh->m_Scene.get();
+                        radius = (scene->m_Mesh.m_Max - scene->m_Mesh.m_Min).Length() * 0.5f;
+                        center = scene->m_Mesh.m_WorldCenter + scene->m_Mesh.m_Origin;
+                        for (u32 i = 0; i < scene->m_Model.m_MeshCount; i++) {
+                            const CMeshWiiU& sub = scene->m_Model.m_Meshes[i];
+                            f32 subRadius = (sub.m_Max - sub.m_Min).Length() * 0.5f;
+                            math::Vec3 subCenter = sub.m_WorldCenter + sub.m_Origin;
+                            if (radius == 0.0f) {
+                                radius = subRadius;
+                                center = subCenter;
+                            } else if (subRadius != 0.0f) {
+                                math::Vec3 diff = subCenter - center;
+                                f32 dist = diff.Length();
+                                if (dist + subRadius > radius) {
+                                    if (dist + radius <= subRadius) {
+                                        radius = subRadius;
+                                        center = subCenter;
+                                    } else {
+                                        f32 newRadius = (radius + dist + subRadius) * 0.5f;
+                                        center += diff * ((newRadius - radius) / dist);
+                                        radius = newRadius;
+                                    }
                                 }
                             }
                         }
@@ -3623,10 +3676,12 @@ __attribute__((noinline)) void Chr::updateMove() {
                 }
                 collision::SMesh& smesh2 = meshShape2->GetShape<collision::SMesh>();
                 smesh2.m_Radius = radius;
-                math::Vec3 worldCenter = mtx.Transform(center);
-                smesh2.m_Center[0] = worldCenter.get_x();
-                smesh2.m_Center[1] = worldCenter.get_y();
-                smesh2.m_Center[2] = worldCenter.get_z();
+                math::Mtx43 inverse = mtx;
+                inverse.Inverse();
+                math::Vec3 localCenter = inverse.Transform(center);
+                smesh2.m_Center.set_x(localCenter.get_x());
+                smesh2.m_Center.set_y(localCenter.get_y());
+                smesh2.m_Center.set_z(localCenter.get_z());
 
                 if (reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag)[0x1b7] != 0) {
                     std::minstd_rand rng(std::abs(static_cast<s32>(reinterpret_cast<uintptr_t>(this))));
@@ -3636,37 +3691,49 @@ __attribute__((noinline)) void Chr::updateMove() {
                     f32 b = dist(rng);
                     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(r, g, b, 1.0f);
                     dbg::g_DrawManager->m_Style->m_Segments = 1;
+                    {
+                        // A debug draw of the map mesh that compiles to nothing; only its copy is left.
+                        std::shared_ptr<collision::mesh::MeshData> drawn = m_MapMesh;
+                    }
                     dbg::g_DrawManager->m_Style->m_Segments = 3;
                 }
             }
         }
     }
 
-    std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
-    if (mapMesh != nullptr) {
-        CCollisionSceneWiiU* scene = mapMesh->m_Scene.get();
-        CBShapeData& shapes = scene->m_ShapeData;
-        if (this != reinterpret_cast<Chr*>(fld::g_Manager->m_GmapManager->getGmap()) ||
-            shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count != 0) {
-            for (u64 i = 0; i < shapes.CountAabbs(); i++) {
-                CBShapeData::Shape s = shapes.GetAabb(i);
-                if (*s.m_Mark == 0xff) {
-                    math::Vec3 c = mtx.Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&s.m_Aabb->m_Extent)));
-                    s.m_Aabb->m_Center = nn::util::Float3{c.get_x(), c.get_y(), c.get_z()};
+    {
+        std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
+        if (mapMesh != nullptr) {
+            CBShapeData& shapes = mapMesh->m_Scene->m_ShapeData;
+            u32 shapeCount = shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count;
+            if (!(reinterpret_cast<Chr*>(fld::g_Manager->m_GmapManager->getGmap()) == this || shapeCount == 0)) {
+                const nn::util::MatrixRowMajor4x3fType& world = m_ModelLoads.m_Model->m_Srt.m_WorldMatrix;
+                math::Vec3 axisX(world._m.val[0]);
+                math::Vec3 axisY(world._m.val[1]);
+                math::Vec3 axisZ(world._m.val[2]);
+                for (u32 i = 0; i < shapes.CountAabbs(); i++) {
+                    CBShapeData::Shape shape = static_cast<const CBShapeData::Shape&>(shapes.GetAabb(i));
+                    if (*shape.m_Mark == 0xff) {
+                        CBShapeData::Aabb* aabb = shape.m_Aabb;
+                        // FAKE: m_Center is a Float3 in c_b_shape_data.h (wide); main stores the whole vector.
+                        *reinterpret_cast<math::Vec3*>(&aabb->m_Center) = mtx.Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&aabb->m_Extent)));
+                    }
                 }
-            }
-            for (u64 i = 0; i < shapes.CountObbs(); i++) {
-                CBShapeData::Shape s = shapes.GetObb(i);
-                if (*s.m_Mark == 0xff) {
-                    s.m_Obb->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
-                    s.m_Obb->m_Axes[0] = mtx.get_axis_x();
-                    s.m_Obb->m_Axes[1] = mtx.get_axis_y();
-                    s.m_Obb->m_Axes[2] = mtx.get_axis_z();
-                    math::Vec3 c = mtx.Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&s.m_Obb->m_Extent)));
-                    s.m_Obb->m_Center = c;
+                for (u32 i = 0; i < shapes.CountObbs(); i++) {
+                    CBShapeData::Shape shape = static_cast<const CBShapeData::Shape&>(shapes.GetObb(i));
+                    if (*shape.m_Mark == 0xff) {
+                        CBShapeData::Obb* obb = shape.m_Obb;
+                        obb->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+                        math::Vec3 c = mtx.Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&obb->m_Extent)));
+                        obb->m_Axes[0] = axisX;
+                        obb->m_Axes[1] = axisY;
+                        obb->m_Axes[2] = axisZ;
+                        obb->m_Center = c;
+                    }
                 }
             }
         }
+
     }
 
     m_HitFootMaterials[1] = 0;
@@ -3933,7 +4000,7 @@ void UpdateLoopEffects(Chr* chr) {
                         } else {
                             pos.set_y(pos.get_y() + (style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f) * 0.5f);
                         }
-                        if (!fld::g_Manager->m_ColManager->findHitShape("WATER_BB", pos, 0.0f).empty()) {
+                        if (!fld::col::FindHitShape("WATER_BB", pos, 0.0f).empty()) {
                             material = SURFACE_WATER;
                         }
                     }
@@ -4008,7 +4075,7 @@ void Chr::updateHit() {
                         0x1000000000000000ULL, 0);
                 }
                 CCollisionSceneWiiU* scene = m_MapMesh->m_Scene.get();
-                u8 mat = static_cast<u8>(result.m_Word28);
+                u8 mat = static_cast<u8>(result.m_Hit.m_Word28);
                 for (u32 i = 0; i < scene->m_Model.m_MeshCount; i++) {
                     CMeshWiiU& mesh = scene->m_Model.m_Meshes[i];
                     if ((mesh.m_Flags & 0xff) == 0x47) {

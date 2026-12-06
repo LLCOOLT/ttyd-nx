@@ -2,8 +2,11 @@
 // table; GameCube TTYD's battle_enemy_item.c).
 
 #include <cstring>
+#include <random>
 
+#include "math/random.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/target.h"
 #include "wld/btl/unit/btlunit.h"
@@ -13,16 +16,9 @@
 namespace wld {
 namespace btl {
 
-namespace {
+unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
 
-// The item held by `unit`, or null for none.
-inline const fld::item::ItemData* HeldItem(unit::BTLUNIT* unit) {
-    const char* id = unit->m_HeldItem.c_str();
-    if (id == nullptr || strcmp(id, "ITEM_NULL") == 0) {
-        return nullptr;
-    }
-    return fld::data::GetItemData(id);
-}
+namespace {
 
 inline bool IsAny(const char* id, const char* const* list, s32 count) {
     for (s32 i = 0; i < count; i++) {
@@ -49,29 +45,44 @@ const char* const s_StatusSupportItems[] = {
 
 #define COUNT(a) static_cast<s32>(sizeof(a) / sizeof((a)[0]))
 
-inline void SampleEnemyItemTargets(unit::BTLUNIT* unit) {
-    const fld::item::ItemData* item = fld::data::GetItemData(unit->m_HeldItem.c_str());
+inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
+    const fld::item::ItemData* item = fld::data::GetItemData(itemName);
     data::WEAPON* weapon = item->weapon != nullptr ? data::GetWeapon(item->weapon) : nullptr;
-    s8 targetBelong;
-    if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
+    s32 belong = unit->m_Belong;
+    s32 attackUnitId = unit->m_Id;
+    s32 targetBelong;
+    switch (belong) {
+    case unit::BTL_BELONG_MONSTER:
         targetBelong = unit::BTL_BELONG_PLAYER;
-    } else if (unit->m_Belong == unit::BTL_BELONG_PLAYER) {
+        break;
+    case unit::BTL_BELONG_PLAYER:
         targetBelong = unit::BTL_BELONG_MONSTER;
-    } else {
-        targetBelong = unit->m_Belong;
+        break;
+    default:
+        targetBelong = belong;
+        break;
     }
+    // FAKE: a second use of the target belong (it is a side, 0 to 2) keeps the s8 conversion after the merge of
+    // the three cases, where main has it.
+    if (targetBelong > unit::BTL_BELONG_NEUTRAL) {
+        __builtin_unreachable();
+    }
+    s32 targetSide = static_cast<s8>(targetBelong);
+    u32 targetFlags = weapon->m_TargetFlags;
+    u32 attackFlags = weapon->m_AttackFlags;
     BattleWork* wp = g_BattleWork;
+    s32 dir = static_cast<s8>(wp->m_Alliances[belong].m_FaceDirection);
     g_WeaponTargetWork.m_Weapon = weapon;
-    g_WeaponTargetWork.m_AttackUnitId = unit->m_Id;
-    g_WeaponTargetWork.m_TargetBelong = targetBelong;
-    g_WeaponTargetWork.m_TargetFlags = weapon->m_TargetFlags;
-    g_WeaponTargetWork.m_AttackFlags = weapon->m_AttackFlags;
-    g_WeaponTargetWork.m_Dir = wp->m_Alliances[unit->m_Belong].m_FaceDirection;
-    if (wp->getUnit(unit->m_Id)->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-        if ((g_WeaponTargetWork.m_TargetFlags & 0x300) == 0x100) {
-            g_WeaponTargetWork.m_TargetFlags = (g_WeaponTargetWork.m_TargetFlags & ~0x300) | 0x200;
-        } else if ((g_WeaponTargetWork.m_TargetFlags & 0x300) == 0x200) {
-            g_WeaponTargetWork.m_TargetFlags = (g_WeaponTargetWork.m_TargetFlags & ~0x300) | 0x100;
+    g_WeaponTargetWork.m_AttackUnitId = attackUnitId;
+    g_WeaponTargetWork.m_TargetBelong = targetSide;
+    g_WeaponTargetWork.m_TargetFlags = targetFlags;
+    g_WeaponTargetWork.m_AttackFlags = attackFlags;
+    g_WeaponTargetWork.m_Dir = dir;
+    if (wp->getUnit(attackUnitId)->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+        if ((targetFlags & 0x300) == 0x100) {
+            g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~0x300) | 0x200;
+        } else if ((targetFlags & 0x300) == 0x200) {
+            g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~0x300) | 0x100;
         }
     }
     SamplingEnemy(&g_WeaponTargetWork);
@@ -79,43 +90,145 @@ inline void SampleEnemyItemTargets(unit::BTLUNIT* unit) {
 
 }  // namespace
 
-// Each check samples the targets of the item's weapon for `unit` and tells whether one is worth
-// using the item on.
+// Each check samples the targets of the item's weapon for `unit` and gives the item's weapon
+// if one is worth using the item on, null if none is.
+
+// Whether the unit can act at all: it is not asleep, stopped, frozen or out, and not marked by
+// STATUSFLAG_TURN.
+inline bool CanAct(unit::BTLUNIT* target) {
+    return target->m_Status.m_SleepTurn == 0 && target->m_Status.m_StopTurn == 0 &&
+           target->m_Status.m_FreezeTurn == 0 && target->m_Status.m_KoTurn == 0 &&
+           !(target->m_StatusFlags & unit::STATUSFLAG_TURN);
+}
+
+inline bool HasStatus(unit::BTLUNIT* target, s32 type) {
+    s32 turn;
+    s32 power;
+    target->getStatus(type, &turn, &power);
+    return turn != 0;
+}
+
+inline unit::BTLUNIT* SampledTarget(s32 i) {
+    return BattleGetUnitPtr(g_BattleWork, g_WeaponTargetWork.m_Targets[g_WeaponTargetWork.m_Order[i]].m_UnitId);
+}
+
+// Power Punch's guarding Koops or any other unit down: the quake items are used on a target
+// that cannot act.
+inline bool HasDownedKoops(unit::BTLUNIT* unit) {
+    for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
+        unit::BTLUNIT* target = SampledTarget(i);
+        if (target->m_Kind == "UNITKIND_PARTY_NOKOTAROU" && !(unit->m_Attribute & unit::UNITATTR_Corpse) &&
+            !CanAct(target)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Sleepy Sheep, Stopwatch, Dizzy Dial, Mini Mr. Mini, Mr. Softener, Ruin Powder.
 // 0x710046ef60
-static bool _check_status_attack_item(unit::BTLUNIT* unit) {
-    (void)unit;
-    // TODO: samples the targets (0x71004558c0) and checks each one's resistance to the status.
-    return false;
+const char* _check_status_attack_item(unit::BTLUNIT* unit) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    SampleEnemyItemTargets(unit, itemName);
+    for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
+        unit::BTLUNIT* target = SampledTarget(i);
+        if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+            const char* id = fld::data::GetItemData(itemName)->id;
+            if (strcmp(id, "ITEM_USE_NEMURE_YOIKOYO") == 0 || strcmp(id, "ITEM_USE_STOP_WATCH") == 0) {
+                if (CanAct(target)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_MINIMINI_KUN") == 0) {
+                if (CanAct(target) && !HasStatus(target, STATUS_SMALL)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_FUNYAFUNYA_KUN") == 0) {
+                if (CanAct(target) && !HasStatus(target, STATUS_SOFT)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_MADOWASENO_KONA") == 0) {
+                if (CanAct(target) && !HasStatus(target, STATUS_CONFUSION)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_GURUGURU_MEMAWASHI") == 0) {
+                if (CanAct(target) && !HasStatus(target, STATUS_GURUGURU)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            }
+        }
+    }
+    return nullptr;
 }
 
-// Power Punch, Courage Shell, Boo's Sheet, Volt Shroom, Repel Cape.
+// Power Punch, Courage Shell, Boo's Sheet, Volt Shroom, Repel Cape: a target that has not the
+// status yet.
 // 0x710046f380
-static bool _check_status_support_item(unit::BTLUNIT* unit) {
-    (void)unit;
-    // TODO: samples the targets and checks that none has the status yet.
-    return false;
+const char* _check_status_support_item(unit::BTLUNIT* unit) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    SampleEnemyItemTargets(unit, itemName);
+    for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
+        unit::BTLUNIT* target = SampledTarget(i);
+        if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+            const char* id = fld::data::GetItemData(itemName)->id;
+            if (strcmp(id, "ITEM_USE_DEKADEKA_DRINK") == 0) {
+                if (CanAct(target) && !HasStatus(target, STATUS_BIG)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_KATIKATI_KOURA") == 0) {
+                if (!HasStatus(target, STATUS_HARD)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_TERESANO_FUKU") == 0) {
+                if (!HasStatus(target, STATUS_TRANS)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_BIRIBIRI_KINOKO") == 0) {
+                if (!HasStatus(target, STATUS_BIRIBIRI) && target->m_BadgeBiribiri == 0) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            } else if (strcmp(id, "ITEM_USE_TEKI_YOKEERU") == 0) {
+                if (!HasStatus(target, STATUS_DODGE)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            }
+        }
+    }
+    return nullptr;
 }
 
-// Tasty Tonic.
+// Tasty Tonic: a target with a bad status.
 // 0x710046f710
-static bool _check_status_recover_item(unit::BTLUNIT* unit) {
-    (void)unit;
-    // TODO: samples the targets and looks for one with a bad status.
-    return false;
+const char* _check_status_recover_item(unit::BTLUNIT* unit) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    SampleEnemyItemTargets(unit, itemName);
+    for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
+        unit::BTLUNIT* target = SampledTarget(i);
+        if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+            if (strcmp(fld::data::GetItemData(itemName)->id, "ITEM_USE_SUKKIRI_DRINK") == 0) {
+                if (HasStatus(target, STATUS_SLEEP) || HasStatus(target, STATUS_STAN) ||
+                    HasStatus(target, STATUS_GURUGURU) || HasStatus(target, STATUS_POISON) ||
+                    HasStatus(target, STATUS_CONFUSION) || HasStatus(target, STATUS_BIRIBIRI) ||
+                    target->m_BadgeBiribiri != 0 || HasStatus(target, STATUS_FIRE) ||
+                    HasStatus(target, STATUS_FREEZE) || HasStatus(target, STATUS_SMALL) ||
+                    HasStatus(target, STATUS_SOFT) || HasStatus(target, STATUS_SLOW)) {
+                    return fld::data::GetItemData(itemName)->weapon;
+                }
+            }
+        }
+    }
+    return nullptr;
 }
 
 // Slow Shroom and the items that restore HP: a target missing HP.
 // 0x710046fae0
-static const char* _check_hp_recover_item(unit::BTLUNIT* unit) {
-    SampleEnemyItemTargets(unit);
+const char* _check_hp_recover_item(unit::BTLUNIT* unit) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    SampleEnemyItemTargets(unit, itemName);
     for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
-        s32 unitId = g_WeaponTargetWork.m_Targets[g_WeaponTargetWork.m_Order[i]].m_UnitId;
-        unit::BTLUNIT* target = g_BattleWork->getUnit(unitId);
+        unit::BTLUNIT* target = SampledTarget(i);
         if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
             if (target->m_Hp < target->m_MaxHp) {
-                return fld::data::GetItemData(unit->m_HeldItem.c_str())->weapon;
+                return fld::data::GetItemData(itemName)->weapon;
             }
         }
     }
@@ -124,60 +237,88 @@ static const char* _check_hp_recover_item(unit::BTLUNIT* unit) {
 
 // Gradual Syrup and the items that restore FP: a target missing FP.
 // 0x710046fd20
-static const char* _check_fp_recover_item(unit::BTLUNIT* unit) {
-    SampleEnemyItemTargets(unit);
+const char* _check_fp_recover_item(unit::BTLUNIT* unit) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    SampleEnemyItemTargets(unit, itemName);
     for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
-        s32 unitId = g_WeaponTargetWork.m_Targets[g_WeaponTargetWork.m_Order[i]].m_UnitId;
-        unit::BTLUNIT* target = g_BattleWork->getUnit(unitId);
+        unit::BTLUNIT* target = SampledTarget(i);
         if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
             if (target->getFp() < target->getMaxFp()) {
-                return fld::data::GetItemData(unit->m_HeldItem.c_str())->weapon;
+                return fld::data::GetItemData(itemName)->weapon;
             }
         }
     }
     return nullptr;
 }
 
-// Mystery and Point Swap ("NANIGA_OKORUKANA", "SHIKAESHINO_KONA"): the attack items' check.
+// Mystery and Point Swap: any of the sampled targets. The quake items (Pow Block, Earth Quake)
+// are used on a Koops who cannot act as well.
 // 0x710046ffc0
-static bool _check_other_attack_item(unit::BTLUNIT* unit) {
-    (void)unit;
-    // TODO: as the attack items' check at the end of BattleEnemyUseItemCheck (the quake items
-    // are not used on a guarding Koops, UNITKIND_PARTY_NOKOTAROU).
-    return false;
+const char* _check_other_attack_item(unit::BTLUNIT* unit) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    SampleEnemyItemTargets(unit, itemName);
+    if (g_WeaponTargetWork.m_TargetCount > 0) {
+        const char* id = fld::data::GetItemData(itemName)->id;
+        if (strcmp(id, "ITEM_USE_POW_BLOCK") == 0 || strcmp(id, "ITEM_USE_YURAYURA_JISHIN") == 0) {
+            HasDownedKoops(unit);
+        }
+        return fld::data::GetItemData(itemName)->weapon;
+    }
+    return nullptr;
+}
+
+// The attack items: any sampled target, by a chance of 20 in a hundred a turn since the battle began.
+inline const char* CheckAttackItem(unit::BTLUNIT* unit) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    SampleEnemyItemTargets(unit, itemName);
+    if (g_WeaponTargetWork.m_TargetCount > 0) {
+        const char* id = fld::data::GetItemData(itemName)->id;
+        if (strcmp(id, "ITEM_USE_POW_BLOCK") == 0 || strcmp(id, "ITEM_USE_YURAYURA_JISHIN") == 0) {
+            if (HasDownedKoops(unit)) {
+                return fld::data::GetItemData(itemName)->weapon;
+            }
+        }
+        std::uniform_int_distribution<s32> dist(0, 99);
+        if (dist(math::g_RandomEngine) < g_BattleWork->m_Turn * 20) {
+            return fld::data::GetItemData(itemName)->weapon;
+        }
+    }
+    return nullptr;
 }
 
 // The event of the item `unit` holds if it uses it this turn, the none event otherwise.
 // 0x710046e890
 EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit) {
     EnemyItemEvent none = {ENEMY_ITEM_EVENT_NONE, nullptr};
-    const fld::item::ItemData* item = HeldItem(unit);
-    if (item == nullptr || item->weapon == nullptr) {
+    const char* itemName = unit->m_PossessionItem.c_str();
+    if (itemName == nullptr || strcmp(itemName, "ITEM_NULL") == 0) {
         return none;
     }
-    data::WEAPON* weapon = data::GetWeapon(item->weapon);
+    const char* weaponName = fld::data::GetItemData(itemName)->weapon;
+    data::WEAPON* weapon = weaponName != nullptr ? data::GetWeapon(weaponName) : nullptr;
     if (weapon == nullptr) {
         return none;
     }
-    // TODO: a confused unit uses only items whose weapon allows it (bit 0 of the byte at 0xd6).
+    if ((unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && !(weapon->m_SpecialFlags & 0x10000)) {
+        return none;
+    }
+    const fld::item::ItemData* item = fld::data::GetItemData(itemName);
     const char* id = item->id;
-    bool use;
+    bool use = true;
     if (IsAny(id, s_AttackItems, COUNT(s_AttackItems))) {
-        // TODO: the attack items' check (the samples of the weapon's targets at 0x7102559ba0;
-        // used at random by the battle's turn, 20 in a hundred a turn).
-        use = false;
+        CheckAttackItem(unit);
     } else if (IsAny(id, s_StatusAttackItems, COUNT(s_StatusAttackItems))) {
-        use = _check_status_attack_item(unit);
+        _check_status_attack_item(unit);
     } else if (IsAny(id, s_StatusSupportItems, COUNT(s_StatusSupportItems))) {
-        use = _check_status_support_item(unit);
+        _check_status_support_item(unit);
     } else if (strcmp(id, "ITEM_USE_SUKKIRI_DRINK") == 0) {
-        use = _check_status_recover_item(unit);
+        _check_status_recover_item(unit);
     } else if (strcmp(id, "ITEM_USE_JIWAJIWA_KINOKO") == 0) {
-        use = _check_hp_recover_item(unit) != nullptr;
+        _check_hp_recover_item(unit);
     } else if (strcmp(id, "ITEM_USE_JIWAJIWA_SYRUP") == 0) {
-        use = _check_fp_recover_item(unit) != nullptr;
+        _check_fp_recover_item(unit);
     } else if (strcmp(id, "ITEM_USE_NANIGA_OKORUKANA") == 0 || strcmp(id, "ITEM_USE_SHIKAESHINO_KONA") == 0) {
-        use = _check_other_attack_item(unit);
+        _check_other_attack_item(unit);
     } else {
         use = (item->hpGain != 0 && _check_hp_recover_item(unit) != nullptr) ||
               (item->fpGain != 0 && _check_fp_recover_item(unit) != nullptr);
@@ -185,7 +326,7 @@ EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit) {
     if (!use) {
         return none;
     }
-    EnemyItemEvent event = {ENEMY_ITEM_EVENT_USE, item->id};
+    EnemyItemEvent event = {ENEMY_ITEM_EVENT_USE, weapon->m_Name};
     return event;
 }
 

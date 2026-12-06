@@ -31,7 +31,7 @@ static bool IsKoopaInWater(Player* player) {
     PlayerStyle* style = player->m_Style;
     f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
     math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
-    if (!fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty()) {
+    if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
         return true;
     }
     if (!player->m_Koopa2D) {
@@ -39,7 +39,7 @@ static bool IsKoopaInWater(Player* player) {
     }
     height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
     pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
-    return !fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty();
+    return !fld::col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
 // The entry `name` of wld::chr::s_jumpData (as player.cpp's).
@@ -59,7 +59,7 @@ static const chr::JumpData* FindJumpData(const char* name) {
 
 // 0x71008fa39c
 void WaterDown::enter(Player* player) {
-    f32 speed = player->m_JumpParams[0];
+    f32 speed = player->m_Jump.params[0];
     player->m_StateManager->setSwimJumpData(true);
     player->changeAnime("水中下降", 0.0f, 0, false, false);
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_FALL;
@@ -71,25 +71,25 @@ void WaterDown::enter(Player* player) {
         hit->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     player->m_HitObj->m_Airborne = true;
-    const chr::JumpData* data = player->m_JumpData;
-    player->m_Culled = true;  // FIXME: chr::Jump::falling (0x9a0)
-    player->m_JumpFrame = 0.0f;
+    const chr::JumpData* data = player->m_Jump.data;
+    player->m_Jump.falling = true;
+    player->m_Jump.step = 0.0f;
     for (s32 i = 0; i < 4; i++) {
-        player->m_JumpParams[i] = data->fallParams[i];
+        player->m_Jump.params[i] = data->fallParams[i];
     }
     // Already falling faster than the fall starts: the fall goes on from the frame it reaches
     // that speed (the jump steps every other frame).
-    if (speed < 0.0f && player->m_JumpParams[0] > speed) {
+    if (speed < 0.0f && player->m_Jump.params[0] > speed) {
         f32 frame = 0.0f;
         do {
             frame += 1.0f;
             if (static_cast<s32>(frame) & 1) {
-                player->m_JumpParams[2] += player->m_JumpParams[3];
-                player->m_JumpParams[1] += player->m_JumpParams[2];
-                player->m_JumpParams[0] += player->m_JumpParams[1];
+                player->m_Jump.params[2] += player->m_Jump.params[3];
+                player->m_Jump.params[1] += player->m_Jump.params[2];
+                player->m_Jump.params[0] += player->m_Jump.params[1];
             }
-        } while (player->m_JumpParams[0] > speed);
-        player->m_JumpFrame = frame;
+        } while (player->m_Jump.params[0] > speed);
+        player->m_Jump.step = frame;
     }
     m_Time = 0.0f;
 }
@@ -122,7 +122,7 @@ void WaterDown::update(Player* player) {
             player->m_StateManager->change(STATE_WATER_UP);
         } else {
             player->m_JumpDataOnce = false;
-            player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+            player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
             player->m_StateManager->change(STATE_JUMP);
             player->m_StatusFlags |= chr::STATUS_NO_HIP_ATTACK;
         }

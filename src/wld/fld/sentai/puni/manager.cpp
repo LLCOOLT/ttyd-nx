@@ -25,11 +25,11 @@ namespace {
 // What a hit of the punis' collision tests touched (Puni::m_HitKind): a floor, an updraft (the
 // sign bit of the attribute), water (the material 'c') or anything else.
 inline s32 GetHitKind(const CollisionResult& result) {
-    u64 attribute = result.m_Attribute;
+    u64 attribute = result.m_Hit.m_Attribute;
     if (attribute & 8) {
         return mri::PUNI_HIT_FLOOR;
     }
-    if (static_cast<char>(result.m_Word28) == 'c') {
+    if (static_cast<char>(result.m_Hit.m_Word28) == 'c') {
         return mri::PUNI_HIT_WATER;
     }
     return static_cast<s32>(attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;
@@ -278,7 +278,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         (puni->m_Flags & mri::PUNI_FLAG_Toge) && hitKind != mri::PUNI_HIT_NONE) {
         return;
     }
-    math::Vec3 normal = result.m_Normal;
+    math::Vec3 normal = result.m_Hit.m_Normal;
     if (velocity.get_y() == 0.0f) {
         normal.set_y(0.0f);
     }
@@ -417,13 +417,13 @@ math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
 // Drops `puni` from `pos` by its velocity onto what is below (0x7100a2fc2c): up to four steps of
 // 0.6 to the side search both sides for a floor; Puni::m_HitKind gets what each side landed on.
 // 0x7100a2fc2c
-void Manager::fall(mri::Puni* puni, const math::Vec3& pos) {
+void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distance) {
     puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
     puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
     if (!(puni->m_Flags & 0x1000)) {
         return;
     }
-    math::Vec3 start = pos;
+    math::Vec3& start = pos;
     CollisionResult result;
     for (u32 n = 5; n > 1; n--) {
         f32 step;
@@ -472,7 +472,7 @@ void Manager::fall(mri::Puni* puni, const math::Vec3& pos) {
     }
     math::Vec3 next = puni->m_Pos + puni->m_Velocity;
     if (puni->m_HitKind[0] != mri::PUNI_HIT_NONE || puni->m_HitKind[1] != mri::PUNI_HIT_NONE) {
-        next.set_y(result.m_Pos.get_y());
+        next.set_y(result.m_Hit.m_Pos.get_y());
     }
     puni->m_Pos = next;
     if (mri::g_PuniFallCheckB && next.get_y() < -1.8f) {
@@ -530,8 +530,8 @@ s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         return mri::PUNI_HIT_NONE;
     }
-    *hit = result.m_Pos;
-    u64 attribute = result.m_Attribute;
+    *hit = result.m_Hit.m_Pos;
+    u64 attribute = result.m_Hit.m_Attribute;
     if (attribute & 8) {
         return mri::PUNI_HIT_FLOOR;
     }

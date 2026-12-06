@@ -38,7 +38,7 @@ public:
 
     // A declaration with metadata (0x80 bytes; its destructor is 0x71002fdcd4).
     struct SMetadataDecl {
-        as::basic_string metadata;
+        std::vector<as::string> metadata;
         as::basic_string name;
         as::basic_string declaration;
         int type;
@@ -49,8 +49,8 @@ public:
     // The metadata of a class's methods and properties (the map's destructor is 0x71002fdb68).
     struct SClassMetadata {
         as::basic_string className;
-        std::map<int, std::vector<as::basic_string> > funcMetadataMap;
-        std::map<int, std::vector<as::basic_string> > varMetadataMap;
+        std::map<int, std::vector<as::string> > funcMetadataMap;
+        std::map<int, std::vector<as::string> > varMetadataMap;
     };
 
 protected:
@@ -64,9 +64,9 @@ protected:
     std::vector<SMetadataDecl> foundDeclarations;  // 0x48
     as::basic_string currentClass;                 // 0x60
     as::basic_string currentNamespace;             // 0x78
-    std::map<int, std::vector<as::basic_string> > typeMetadataMap;  // 0x90
-    std::map<int, std::vector<as::basic_string> > funcMetadataMap;  // 0xa8
-    std::map<int, std::vector<as::basic_string> > varMetadataMap;   // 0xc0
+    std::map<int, std::vector<as::string> > typeMetadataMap;  // 0x90
+    std::map<int, std::vector<as::string> > funcMetadataMap;  // 0xa8
+    std::map<int, std::vector<as::string> > varMetadataMap;   // 0xc0
     std::map<int, SClassMetadata> classMetadataMap;                 // 0xd8
     std::set<as::basic_string> includedScripts;                     // 0xf0
     std::set<as::basic_string> definedWords;                        // 0x108

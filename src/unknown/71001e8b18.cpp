@@ -17,23 +17,26 @@ f32 PlayPolicy_Onetime(f32 frame, f32 start, f32 end, void* userData) {
 
 // 0x71001e8b2c
 f32 PlayPolicy_Loop(f32 frame, f32 start, f32 end, void* userData) {
+    f32 over;
+    f32 base;
+    f32 dir;
     if (frame >= end) {
-        f32 over = frame - end;
-        f32 length = end - start;
-        if (length == 0.0f) {
-            return start;
-        }
-        return start + 1.0f * (over - length * (f32)(s32)(over / length));
+        over = frame - end;
+        base = start;
+        dir = 1.0f;
+    } else if (frame < start) {
+        over = start - frame;
+        base = end;
+        dir = -1.0f;
+    } else {
+        return frame;
     }
-    if (frame < start) {
-        f32 over = start - frame;
-        f32 length = end - start;
-        if (length == 0.0f) {
-            return start;
-        }
-        return end + (-1.0f) * (over - length * (f32)(s32)(over / length));
+    f32 length = end - start;
+    if (length == 0.0f) {
+        return start;
     }
-    return frame;
+    over = over - length * (f32)(s32)(over / length);
+    return base + dir * over;
 }
 
 }  // namespace g3d

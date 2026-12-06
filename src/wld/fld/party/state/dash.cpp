@@ -48,7 +48,7 @@ void Dash::enter(Party* party) {
         party->m_SlitModel->setAnime("走り", true);
     }
     if (mario->isMoonGravity()) {
-        gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = player::g_MoveWork.moonSpeedScale;
         }

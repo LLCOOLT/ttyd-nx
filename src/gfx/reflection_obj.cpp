@@ -1673,6 +1673,18 @@ void ReflectionObj::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
+namespace {
+
+// Sets the stencil part of cleared arguments (blend mode 0) and hands them on: the temporary is
+// cleared as a whole before the stencil is stored over it, as main builds it.
+const ScreenSpaceObj::InitArg& SetStencil(ScreenSpaceObj::InitArg&& arg, bool test, u8 ref, u8 readMask,
+                                          u8 writeMask, nn::gfx::ComparisonFunction function, bool clears) {
+    arg.m_Stencil = {test, ref, readMask, writeMask, function, clears};
+    return arg;
+}
+
+}  // namespace
+
 // 0x71009bc2cc
 // The shaders, the traced targets, the face target, the plane depth and the cameras, the three
 // constant buffers, then the blend, depth-stencil and sampler states, and the parameters' default
@@ -1680,7 +1692,7 @@ void ReflectionObj::exchangeParams(ParamArchive& archive) {
 // TODO: not matched (U): main clears 0x630-0x763 with one memset and merges the stores of the
 // parameters below; the order of its stores differs.
 ReflectionObj::ReflectionObj(Manager& manager)
-    : ScreenSpaceObj(manager, {0, true, 0, 7, 7, nn::gfx::ComparisonFunction_Always, true}),
+    : ScreenSpaceObj(manager, SetStencil(InitArg(), true, 0, 7, 7, nn::gfx::ComparisonFunction_Always, true)),
       m_Scene(nullptr),
       m_Camera(nullptr),
       m_PhaseShaders(),
@@ -1710,19 +1722,18 @@ ReflectionObj::ReflectionObj(Manager& manager)
       m_BlendsAdditive(false),
       m_CoatingPlanesAsImages(false),
       m_ForcesOnlyIbl(false),
-      m_UnusedSwitches() {
-    m_RealCamera = nullptr;
-    m_RealPlaneCamera = nullptr;
-    m_PlaneDepth = nullptr;
-    m_RealPlaneColor = nullptr;
-    m_RealPlaneDepth = nullptr;
-    m_CoatingShapeCount = 0;
-    m_RmapImageCount = 0;
-    m_RmapStopCounts[0] = 0;
-    m_RmapStopCounts[1] = 0;
-    m_ReflectionFaceShapeCount = 0;
-    m_HasCubeBase = false;
-    m_FaceShapeCount = 0;
+      m_UnusedSwitches(),
+      m_RealCamera(nullptr),
+      m_RealPlaneCamera(nullptr),
+      m_PlaneDepth(nullptr),
+      m_RealPlaneColor(nullptr),
+      m_RealPlaneDepth(nullptr),
+      m_CoatingShapeCount(0),
+      m_RmapImageCount(0),
+      m_RmapStopCounts(),
+      m_ReflectionFaceShapeCount(0),
+      m_HasCubeBase(false),
+      m_FaceShapeCount(0) {
     m_BufferScale[0] = 1.0f;
     m_BufferScale[1] = 1.0f;
     m_BufferWidth = 0;
@@ -1772,6 +1783,9 @@ ReflectionObj::ReflectionObj(Manager& manager)
 
     // "ssr_main" by "phase": 0 and 1 the blur directions, 2 the normal-threshold mask, 3 the
     // stencil copy at the traced size, 4 and 5 the edge fill, 7 the "blurEx" blur.
+    // FAKE: unroll(disable) (docs/FAKES.md): main keeps the eight phase shaders a loop; our body
+    // costs just under the full-unroll threshold.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < 8; i++) {
         m_PhaseShaders[i] = std::make_shared<Shader>("reflection", "ssr_main");
         m_PhaseShaders[i]->addOption("phase", i);

@@ -189,11 +189,7 @@ public:
         m_Type = TYPE_FLOAT;
     }
 
-    void setPointer(void* pointer) {
-        clear();
-        m_Value.pointer = pointer;
-        m_Type = TYPE_POINTER;
-    }
+    void setPointer(void* pointer) { refPointer() = pointer; }
 
     // The value as a reference of the given type, for the script to read and write (the
     // global lw_* natives). An owned string or `any` is freed first; any other value keeps its

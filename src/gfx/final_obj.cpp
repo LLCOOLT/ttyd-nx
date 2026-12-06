@@ -64,11 +64,11 @@ void SkeletalBlend::calculate() {
     if (active == 0) {
         return;
     }
-    std::vector<ModelAnim*>& anims = m_AnimSet->m_Anims;
+    std::vector<std::unique_ptr<ModelAnim>>& anims = m_AnimSet->m_Anims;
     s32 n = static_cast<s32>(anims.size());
     if (active == 1) {
         for (s32 i = 0; i < n; i++) {
-            ModelAnim* anim = anims[i];
+            ModelAnim* anim = anims[i].get();
             if (anim != nullptr && anim->m_SkeletalAnim.HasResource()) {
                 anim->m_SkeletalAnim.Calculate();
                 return;
@@ -78,7 +78,7 @@ void SkeletalBlend::calculate() {
     }
     m_Blender.ClearResult();
     for (s32 i = 0; i < static_cast<s32>(m_AnimSet->m_Anims.size()); i++) {
-        ModelAnim* anim = m_AnimSet->m_Anims[i];
+        ModelAnim* anim = m_AnimSet->m_Anims[i].get();
         if (anim == nullptr || !anim->m_SkeletalAnim.HasResource()) {
             continue;
         }
@@ -93,7 +93,7 @@ void SkeletalBlend::applyTo() {
     bool appliedVisibility = false;
     if (m_AnimSet->m_Model->m_VisibilityAnimToScale) {
         for (s32 i = 0; i < static_cast<s32>(m_AnimSet->m_Anims.size()); i++) {
-            ModelAnim* anim = m_AnimSet->m_Anims[i];
+            ModelAnim* anim = m_AnimSet->m_Anims[i].get();
             if (anim != nullptr && anim->m_BoneVisibilityAnim.HasResource()) {
                 anim->unbindVisibleBones();
                 appliedVisibility = true;
@@ -105,7 +105,8 @@ void SkeletalBlend::applyTo() {
         nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(m_AnimSet->m_Model->getG3dModel());
         nn::g3d::SkeletonObj* skeleton = const_cast<nn::g3d::SkeletonObj*>(model->GetSkeleton());
         if (active == 1) {
-            for (ModelAnim* anim : m_AnimSet->m_Anims) {
+            for (const std::unique_ptr<gfx::anim::Anim>& animSlot : m_AnimSet->m_Anims) {
+                ModelAnim* anim = animSlot.get();
                 if (anim != nullptr && anim->m_SkeletalAnim.HasResource()) {
                     anim->m_SkeletalAnim.ApplyTo(skeleton);
                     break;
@@ -120,7 +121,7 @@ void SkeletalBlend::applyTo() {
         nn::g3d::LocalMtx* localMtx =
             const_cast<nn::g3d::SkeletonObj*>(model->GetSkeleton())->GetLocalMtxArray();
         for (s32 i = 0; i < static_cast<s32>(m_AnimSet->m_Anims.size()); i++) {
-            ModelAnim* anim = m_AnimSet->m_Anims[i];
+            ModelAnim* anim = m_AnimSet->m_Anims[i].get();
             if (anim == nullptr || !anim->m_BoneVisibilityAnim.HasResource()) {
                 continue;
             }

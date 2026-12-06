@@ -197,7 +197,7 @@ static s32 GetMarioId(s32 id) {
     s32 mario = BTLID_INVALID;
     if (unit != nullptr) {
         s32 index = g_BattleWork->findUnit(unit->m_Belong, KIND_ID_MARIO);
-        if (index >= 0 && index < UNIT_MAX) {
+        if (!(index < 0 || index >= UNIT_MAX)) {
             mario = index;
         }
     }
@@ -212,7 +212,7 @@ static s32 GetPartyId(s32 id) {
     s32 party = BTLID_INVALID;
     if (unit != nullptr) {
         s32 index = g_BattleWork->findUnit(unit->m_Belong, KIND_ID_PARTY);
-        if (index >= 0 && index < UNIT_MAX) {
+        if (!(index < 0 || index >= UNIT_MAX)) {
             party = index;
         }
     }
@@ -1437,17 +1437,29 @@ static void AddRotate(s32 id, f32 x, f32 y, f32 z) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
         math::Vec3& rot = unit->m_Rotate;
-        rot.set_x(ReviseAngle(rot.get_x() + x));
-        if (rot.get_x() >= 360.0f) {
-            rot.set_x(0.0f);
+        {
+            f32 revised = ReviseAngle(rot.get_x() + x);
+            math::Vec3 turned = rot;
+            turned.set_x(revised);
+            math::Vec3 zeroed = turned;
+            zeroed.set_x(0.0f);
+            rot._v = revised >= 360.0f ? zeroed._v : turned._v;
         }
-        rot.set_y(ReviseAngle(rot.get_y() + y));
-        if (rot.get_y() >= 360.0f) {
-            rot.set_y(0.0f);
+        {
+            f32 revised = ReviseAngle(rot.get_y() + y);
+            math::Vec3 turned = rot;
+            turned.set_y(revised);
+            math::Vec3 zeroed = turned;
+            zeroed.set_y(0.0f);
+            rot._v = revised >= 360.0f ? zeroed._v : turned._v;
         }
-        rot.set_z(ReviseAngle(rot.get_z() + z));
-        if (rot.get_z() >= 360.0f) {
-            rot.set_z(0.0f);
+        {
+            f32 revised = ReviseAngle(rot.get_z() + z);
+            math::Vec3 turned = rot;
+            turned.set_z(revised);
+            math::Vec3 zeroed = turned;
+            zeroed.set_z(0.0f);
+            rot._v = revised >= 360.0f ? zeroed._v : turned._v;
         }
     }
     as::Context::current()->done();
@@ -3485,9 +3497,10 @@ static void StartAvoid(s32 id, s32 code) {
 static void RunHitEventDirect(s32 id, s32 code, const as::string& func) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
+        code |= DAMAGE_EVENT_DIRECT;
         unit->m_DamagePattern = 0;
         UnitWork event(func.c_str());
-        unit->runDamageEvent(code | DAMAGE_EVENT_DIRECT, event);
+        unit->runDamageEvent(code, event);
     }
     as::Context::current()->done();
 }
@@ -3517,6 +3530,7 @@ static inline __attribute__((always_inline)) as::ContextHandle StartDataEvent(BT
                 as::Context* child = handle.get();
                 if (child != nullptr) {
                     child->m_BattleUnitId = unit->m_Id;
+                    #pragma clang loop unroll(full)
                     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
                         handle.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
                     }
@@ -3991,7 +4005,8 @@ static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
     BTLUNIT* unit = GetUnit(id);
     snd::VoiceHandle handle;
     if (unit != nullptr) {
-        handle = unit->getBodyParts()->playSe(flag.c_str(), 0.0f, 1.0f, 0.0f);
+        const char* name = flag.c_str();
+        handle = unit->getBodyParts()->playSe(name, 0.0f, 1.0f, 0.0f);
     }
     as::Context::current()->done();
     return handle;

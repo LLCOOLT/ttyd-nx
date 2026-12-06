@@ -131,7 +131,7 @@ public:
 };
 
 // The loop information a sound reports, and its sample rate.
-struct SoundInfo {
+struct alignas(16) SoundInfo {
     bool isLoop;
     int32_t sampleRate;
     int64_t loopStart;

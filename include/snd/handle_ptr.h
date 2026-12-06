@@ -106,6 +106,7 @@ public:
 };
 class ActorHandle : public Handle {
 public:
+    using Handle::Handle;
     __attribute__((visibility("hidden"))) bool operator==(const ActorHandle& handle) const;
 };
 class EventHandle : public Handle {

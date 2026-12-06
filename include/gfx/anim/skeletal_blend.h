@@ -6,6 +6,7 @@
 // main places it in.
 
 #include "gfx/anim/anim_set.h"
+#include "mem/manager.h"
 #include "nn/g3d/g3d_AnimObj.h"
 #include "types.h"
 
@@ -14,6 +15,14 @@ namespace anim {
 
 class SkeletalBlend {
 public:
+    // Frees the blender's work buffer, allocated from heap 3 (inlined into ~ModelAnimSet,
+    // 0x7100239ebc).
+    ~SkeletalBlend() {
+        if (void* buffer = m_Blender.m_pBufferPtr) {
+            mem::g_Manager->GetAllocator(3)->Free(buffer);
+        }
+    }
+
     // Evaluates the active skeletal animations: the only one directly, several blended by their
     // alphas (0x7100358f04).
     void calculate();
@@ -26,7 +35,7 @@ public:
         s32 count = 0;
         s32 n = static_cast<s32>(m_AnimSet->m_Anims.size());
         for (s32 i = 0; i < n; i++) {
-            ModelAnim* anim = m_AnimSet->m_Anims[i];
+            ModelAnim* anim = m_AnimSet->m_Anims[i].get();
             if (anim != nullptr && anim->m_SkeletalAnim.HasResource()) {
                 count++;
             }
@@ -35,7 +44,7 @@ public:
     }
 
     ModelAnimSet* m_AnimSet;                 // 0x00
-    nn::g3d::SkeletalAnimBlender m_Blender;  // 0x08 (its layout is not mapped)
+    nn::g3d::SkeletalAnimBlender m_Blender;  // 0x08 (the object is 0x30 bytes)
 };
 
 }  // namespace anim

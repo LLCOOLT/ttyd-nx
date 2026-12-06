@@ -15,7 +15,7 @@ namespace {
 
 // Prints `length` units of `text` on the text locator `node` of `layer`'s model, from the
 // writer's origin.
-inline void PrintKeyText(Layer* layer, const char* node, const u16* text, s32 length) {
+inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
     UI* ui = layer->findUI(node);
     if (ui == nullptr) {
         return;
@@ -23,9 +23,11 @@ inline void PrintKeyText(Layer* layer, const char* node, const u16* text, s32 le
     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
     writer->StartPrint();
     writer->resetCursor();
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(text, length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    {
+        nn::font::TextWriterBase<u16> printer(*writer);
+        printer.PrintImpl(key->m_Text, key->m_TextLength, 0, nullptr, nullptr);
+        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    }
     writer->EndPrint();
 }
 
@@ -39,15 +41,12 @@ void KeyModel::setup(Layer* layer) {
         layer->hide();
         layer->playAnim("Unit_Keyboard_Default", 0, false, false, false);
         layer->findLocator("Lct_C_");
-        if (m_TextLength < 1 || layer->m_Model == nullptr) {
+        if (m_TextLength < 1) {
             return;
         }
         // The key's character, and its shadow.
-        PrintKeyText(layer, "Txt_Word", m_Text, m_TextLength);
-        if (layer->m_Model == nullptr) {
-            return;
-        }
-        PrintKeyText(layer, "Txt_Word_N", m_Text, m_TextLength);
+        PrintKeyText(layer, "Txt_Word", this);
+        PrintKeyText(layer, "Txt_Word_N", this);
     });
 }
 

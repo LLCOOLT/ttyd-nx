@@ -45,7 +45,7 @@ namespace boss {
 
 // The crowd entries the swarm of small hands is set up from (0x71025b4380; defined in
 // src/wld/btl/unit/boss/black_peach.cpp).
-extern fld::nannpc::Entry g_QueenHandEntries[15];
+extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
 
 }  // namespace boss
 }  // namespace unit
@@ -105,9 +105,7 @@ static void queen_hand_small_dead_evt() {
 }
 // 0x7100808330
 static void queen_hand_small_1000hand_set_offset_evt(f32 x, f32 y, f32 z) {
-    // TODO: adds (x, y, z) to the position of each hand of the swarm's work (s_QueenHand at
-    // 0x71025b4840, QueenHandWork::num hands); the work is file-local to black_peach.cpp and
-    // needs a shared header.
+    wld::btl::unit::boss::QueenHandSmallSetOffset(x, y, z);
     as::Context::current()->done();
 }
 static void queen_hp_drain_1_evt() {
@@ -489,10 +487,10 @@ static void zakogun_attack3_1() {
     // The third formation gathers into the ball; done once all are in it (40).
     if (as::Context::running()->isFirstCall()) {
         ZakoGunWork* work = zakogun_work;
+        work->pos = math::Vec3(0.0f, 55.0f, 0.0f);
         work->radius = 25.0f;
         work->angle = 0.0f;
         work->count = 0;
-        work->pos = math::Vec3(0.0f, 55.0f, 0.0f);
         for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
             zakogun[i].state = 20;
         }

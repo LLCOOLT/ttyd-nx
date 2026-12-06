@@ -22,6 +22,7 @@
 #include "wld/chr/color.h"
 #include "wld/chr/handle.h"
 #include "wld/chr/pera_model.h"
+#include "wld/res/manager.h"
 #include "snd/sound_signal.h"
 
 template class wld::base::StateManager<wld::btl::unit::Model, wld::btl::unit::ModelStateId>;
@@ -111,14 +112,38 @@ void Model::init(const char* name, const char* modelId) {
     // Yoshi's model files of the "YOSB" body take the colour of the Yoshi's name the player
     // chose (the pouch's Yoshi colour, three names each: the body, "_Back" and "_Dot").
     if (strcmp(modelId, "c_yoshi") == 0) {
-        // TODO: the files' names are replaced from the table 0x7100ed6518 (3 names per colour,
-        // indexed by the pouch's byte at 0x47ba).
+        s32 fileCount = static_cast<s32>(m_ModelData->m_FileCount);
+        if (fileCount >= 1) {
+            static const char* const s_YoshiModels[7][3] = {
+                {"YOSB", "YOSB_Back", "YOSB_Dot"},
+                {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
+                {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},
+                {"YOSBO", "YOSBO_Back", "YOSBO_Dot"},
+                {"YOSBP", "YOSBP_Back", "YOSBP_Dot"},
+                {"YOSBBL", "YOSBBL_Back", "YOSBBL_Dot"},
+                {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
+            };
+            const char* const* yoshi = s_YoshiModels[pouch::g_PouchData->party[pouch::PARTY_YOSHI].color];
+            for (s32 i = 0; i < fileCount; i++) {
+                fld::data::ModelFile& file = const_cast<fld::data::ModelFile&>(m_ModelData->m_Files[i]);
+                if (strncmp(file.m_Name, "YOSB", 4) == 0) {
+                    if (strstr(file.m_Name, "_Back") != nullptr) {
+                        file.m_Name = yoshi[1];
+                    } else if (strstr(file.m_Name, "_Dot") != nullptr) {
+                        file.m_Name = yoshi[2];
+                    } else {
+                        file.m_Name = yoshi[0];
+                    }
+                }
+            }
+        }
     }
-    // TODO: the load runs inside the allocation scope of the object 0x7100f0c7b8 points at, as in
-    // Mobj::init.
-    // FIXME: ModelLoads::setup takes the chr view of the record (chr::ModelData).
+    // The load runs in the resource category 1.
+    res::PushCategory(1);
+    // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
                        nullptr);
+    res::g_ResManager->popCategory();
     m_Direction.setPeraType(m_ModelData->m_Files->m_Kind == 1 ? 5 : 1);
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
@@ -238,7 +263,7 @@ void Model::setModelFadeModeToOriginalOpacity() {
 
 // 0x71007a1bbc
 void Model::setBakeFadeSrcTexture(const char* material, const char* texture) {
-    base::Model* model = m_ModelLoads.m_Model.get();
+    base::Model* model = m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj = model->getCurrentObj();
     if (obj == nullptr) {
         return;
@@ -248,7 +273,7 @@ void Model::setBakeFadeSrcTexture(const char* material, const char* texture) {
 
 // 0x71007a1dac
 void Model::setBakeFadeDstTexture(const char* material, const char* texture) {
-    base::Model* model = m_ModelLoads.m_Model.get();
+    base::Model* model = m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj = model->getCurrentObj();
     if (obj == nullptr) {
         return;
@@ -258,7 +283,7 @@ void Model::setBakeFadeDstTexture(const char* material, const char* texture) {
 
 // 0x71007a1f9c
 void Model::setDetailTexture(const char* material, const char* texture) {
-    base::Model* model = m_ModelLoads.m_Model.get();
+    base::Model* model = m_ModelLoads.m_Model.operator->();
     gfx::models::DefaultObj* obj = model->getCurrentObj();
     if (obj == nullptr) {
         return;

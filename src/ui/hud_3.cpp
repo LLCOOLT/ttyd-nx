@@ -47,6 +47,7 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/item/data.h"
+#include "wld/fld/item/item.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/gfx_obj.h"
@@ -58,6 +59,10 @@
 
 namespace ui {
 namespace hud {
+
+// The name of the sort window's button `index` of `count` (0x71004a17e0; file-local in main, which
+// passes its result pointer in x0).
+static std::string winSortButtonName(s32 count, s32 index);
 
 namespace {
 
@@ -552,7 +557,7 @@ s32 winRootMain(WinWork* wp) {
                 }
             }
             wld::chr::pera_model::ForEachPeraChara(
-                reinterpret_cast<wld::chr::ModelCtrl*>(&mario->m_ModelLoads),
+                &mario->m_ModelLoads,
                 GoldEffectSetter{goldCount});
         }
         if (!g_WinModel.m_Fade.m_Parts.empty() && !g_WinModel.m_Fade.isPartAnimEnd(nullptr, 0)) {
@@ -977,9 +982,16 @@ void winMarioExit() {
     chr.hide();
     gfx::models::DefaultObj* obj = chr.m_Model->m_Obj;
     obj->setTextureFile(0, nullptr);
-    // TODO: then puts back each material's textures from its resource (the loop over the
-    // model's materials, DefaultObj + 0x632 and + 0x648, calling each one's texture callback
-    // when a texture changes); the inline helper is not mapped yet.
+    // Each material takes the textures of its resource again.
+    s32 materialCount = obj->m_G3dModel.GetMaterialCount();
+    for (s32 i = 0; i < materialCount; i++) {
+        nn::g3d::MaterialObj* material = obj->m_G3dModel.GetMaterial(i);
+        const nn::g3d::ResMaterial* resource = material->GetResource();
+        s32 textureCount = resource->GetTextureCount();
+        for (s32 j = 0; j < textureCount; j++) {
+            material->SetTexture(j, resource->GetTexture(j));
+        }
+    }
     if (!chr.m_Parts.empty()) {
         if (chr.m_Model->m_SoundSignal.GetPtr() != nullptr) {
             snd::SoundSignal::StartAnime(chr.m_Model->m_SoundSignal.Get<snd::SoundSignal>(),
@@ -993,6 +1005,23 @@ void winMarioExit() {
     g_Manager->removeBind("MainMenu_MAR_Controller_Parent");
     g_Manager->removeBind("Wdw_AcImg");
 }
+
+namespace {
+
+// The number of special moves Mario holds (the cursor places that show a name).
+inline s32 WinMarioSkillCount(const WinWork* wp) {
+    return *reinterpret_cast<const s32*>(wp->pad_22c + (0x23c - 0x22c));
+}
+
+// The weapon of Mario's special move `index`.
+inline const wld::btl::data::WEAPON* FindMarioSkillWeapon(s32 index) {
+    const char* name = g_MarioSkillWeapons[index];
+    snd::fnd::StringFind<wld::btl::data::WEAPON>::SearchData** found =
+        wld::btl::data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
+    return found != nullptr ? (*found)->m_Data : nullptr;
+}
+
+}  // namespace
 
 // A rank of Mario's: from level `level` on, its title (0x7100edcb70, ends with a negative level).
 struct WinMarioRank {
@@ -1042,9 +1071,32 @@ void winMarioDisp(s32 camera, WinWork* wp, s32 sheet) {
     // place's frame (g_WinMarioCursors).
     menu.playAnim("MainMenu_MAR_Select", 2, false, false, false);
     menu.setAnimFrame(2, static_cast<f32>(g_WinMarioCursors[wp->marioCursor].selectFrame));
-    // TODO: the rest (0x71004af5f0 on): the special moves' buttons ("Lct_Sp_Skill" + n, their
-    // "Txt_" names and costs "MainMenuMario_SpSkill_01"/"_02" by the crystal stars held) and the
-    // key assignment parts ("MainMenu_MAR_KeyAssign_Enable"/"_Disable").
+    // The special moves' buttons: the name and the cost of each move held, blank for the others.
+    for (s32 n = 1; n <= WIN_MARIO_SKILL_COUNT; n++) {
+        std::string part = "Lct_Sp_Skill" + std::to_string(n);
+        if (n - 1 < WinMarioSkillCount(wp)) {
+            if (!menu.m_Parts.empty()) {
+                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_", "MainMenuMario_SpSkill_01",
+                                 FindMarioSkillWeapon(n - 1)->m_MsgName);
+            }
+            if (!menu.m_Parts.empty()) {
+                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_Point", "MainMenuMario_SpSkill_02",
+                                 FindMarioSkillWeapon(n - 1)->m_SpCost, 0);
+            }
+        } else {
+            if (!menu.m_Parts.empty()) {
+                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_", nullptr, 0, 0);
+            }
+            if (!menu.m_Parts.empty()) {
+                winCalcTextWidth(wp, &menu, part.c_str(), "Txt_Point", nullptr, 0, 0);
+            }
+        }
+    }
+    // The key assignment part shows while the cursor is on a special move.
+    menu.playAnim(static_cast<u32>(wp->marioCursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT
+                      ? "MainMenu_MAR_KeyAssign_Enable"
+                      : "MainMenu_MAR_KeyAssign_Disable",
+                  3, false, false, false);
 }
 
 namespace {
@@ -1082,7 +1134,7 @@ inline void FadeInBehind(f32 z) {
 // Holds the animation on channel 1 of `layer` at `frame`.
 inline void HoldAnimFrame(Layer* layer, f32 frame) {
     if (!layer->m_Parts.empty()) {
-        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[1]) {
+        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
             anim->m_Speed = 0.0f;
         }
         layer->setAnimFrame(1, frame);
@@ -1971,7 +2023,7 @@ namespace {
 
 // The animation on channel `channel` of `model`.
 inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
-    return model->m_Obj->m_AnimSet->m_Anims[channel];
+    return model->m_Obj->m_AnimSet->m_Anims[channel].get();
 }
 
 // Stops the animation on channel `channel` of `model` at `frame`.
@@ -2034,7 +2086,7 @@ void winMenuScrollBar(WinWork* wp, s32 menu, const char* part, s32 top, s32 coun
 }
 
 // 0x71004a17e0
-std::string winSortButtonName(s32 count, s32 index) {
+static std::string winSortButtonName(s32 count, s32 index) {
     return std::string("Lct_Btn") + std::to_string(count) + "_" + std::to_string(index + 1);
 }
 
@@ -2215,7 +2267,7 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
             }
             bool ended = sort->m_Parts.empty();
             if (!ended) {
-                gfx::ModelAnim* anim = sort->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+                gfx::ModelAnim* anim = sort->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
                 ended = anim == nullptr || anim->isEnd();
             }
             if (ended) {
@@ -2319,19 +2371,22 @@ void winLogListUpdate(WinWork* wp) {
 namespace {
 
 // Where the story stands against the event called `name` (as src/ui/hud.cpp's CompareEvent).
-inline s32 CompareLogEvent(const char* name) {
+inline s32 CompareLogEvent(const as::string& name) {
     // FAKE: CompareNo works on the global pouch and never reads its object.
     const pouch::GswEvent* event;
-    return event->CompareNo(as::string(name).c_str());
+    return event->CompareNo(name.c_str());
 }
 
-// Makes the log's button for page `page` (GC winLogAddMenu).
-inline void AddLogText(WinWork* wp, s32 page, bool enabled) {
+// Makes the log's button for page `page`, titled by the message `label` (GC winLogAddMenu).
+inline void AddLogText(WinWork* wp, s32 page, const char* label, bool enabled) {
     WinLogText& text = wp->logTexts[page];
+    std::string name = "";
+    name = label;
     text.page = page;
-    text.text = std::string();
+    text.text = name;
+    s32 count = wp->logTextCount;
     text.enabled = enabled;
-    wp->logTextCount++;
+    wp->logTextCount = count + 1;
 }
 
 }  // namespace
@@ -2342,19 +2397,64 @@ void winLogListMake(WinWork* wp) {
     wp->logCursor = 0;
     wp->logTextCount = 0;
     bool food = winLogFoodEnabled(wp);
-    AddLogText(wp, 0, true);
+    AddLogText(wp, 0, "msg_menu_kiroku_map", true);
     // The pages open as the prologue's events pass.
-    AddLogText(wp, WIN_LOG_PAGE_STONE, CompareLogEvent("STG0_16") < 2);
-    AddLogText(wp, 1, CompareLogEvent("STG0_07") < 2);
-    AddLogText(wp, WIN_LOG_PAGE_BADGE, CompareLogEvent("STG0_17") < 2);
-    AddLogText(wp, WIN_LOG_PAGE_FOOD, food);
-    AddLogText(wp, WIN_LOG_PAGE_MEMO,
+    AddLogText(wp, WIN_LOG_PAGE_STONE, "msg_menu_kiroku_stone", CompareLogEvent(as::string("STG0_16")) < 2);
+    AddLogText(wp, 1, "msg_menu_kiroku_mono", CompareLogEvent(as::string("STG0_07")) < 2);
+    AddLogText(wp, WIN_LOG_PAGE_BADGE, "msg_menu_kiroku_badge", CompareLogEvent(as::string("STG0_17")) < 2);
+    AddLogText(wp, WIN_LOG_PAGE_FOOD, "msg_menu_kiroku_ryori", food);
+    AddLogText(wp, WIN_LOG_PAGE_MEMO, "msg_menu_kiroku_memo",
                pouch::g_Switch->getGswf("GSWF_IRI_1ST") || pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST"));
-    AddLogText(wp, WIN_LOG_PAGE_ART, true);
-    // TODO: the rest (0x71004b6070 on): the sound gallery's button, the pages' states (WinWork
-    // 0xf70-0xf90), the enemy, badge and recipe lists (0x7100997d40, 0x710099bb20,
-    // 0x7100aaafc0), and the clearing of the art and sound galleries' state (0x15a4-0x17c8, with
-    // winArtViewExit).
+    AddLogText(wp, WIN_LOG_PAGE_ART, "msg_menu_kiroku_artgallery", true);
+    AddLogText(wp, WIN_LOG_PAGE_SOUND, "msg_menu_kiroku_soundgallery", true);
+    // The map page opens on its map; the star stone, enemy and memo pages set themselves up.
+    wp->logSubState = 0;
+    wp->logMapOpen = true;
+    wp->logMapScroll = wld::fld::item::SetupZeroPos();
+    wp->logMapZoomFrom = wld::fld::item::SetupZeroPos();
+    wp->logEntries.clear();
+    wp->logMapZoomed = true;
+    wp->logMapZooming = true;
+    wp->logMapZoomTo = wld::fld::item::SetupZeroPos();
+    winLogStarStoneMake(wp);
+    winLogEnemyListMake(wp);
+    winMemoSetup(wp);
+    // The art and sound galleries start empty.
+    wp->artZoomed = false;
+    wp->artZoomTime = 0.0f;
+    wp->galleryCount = 0;
+    wp->artChapter = 0;
+    wp->artSelected = -1;
+    wp->artView = nullptr;
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 10; i++) {
+        WinGalleryList& list = wp->artLists[i];
+        list.cursor = 0;
+        list.selected = 0;
+        list.top = 0;
+        list.row = 0;
+        list.scroll = 0.0f;
+        list.settled = false;
+    }
+    wp->logPos = wld::fld::item::SetupZeroPos();
+    winArtViewExit();
+    wp->galleryCount = 0;
+    wp->soundPaused = false;
+    wp->soundPlayMode = 0;
+    wp->soundTrack = nullptr;
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < 10; i++) {
+        WinGalleryList& list = wp->soundLists[i];
+        list.cursor = 0;
+        list.selected = 0;
+        list.top = 0;
+        list.row = 0;
+        list.scroll = 0.0f;
+        list.settled = false;
+    }
+    wp->soundChapter = 0;
+    wp->soundTracks.clear();
+    wp->soundTitleScroll = 0.0f;
 }
 
 // 0x71004b7060
@@ -2570,7 +2670,7 @@ s32 winLogMain(WinWork* wp) {
         bool done = btn.m_Parts.empty();
         if (!done) {
             gfx::models::DefaultObj* obj = btn.m_Model->m_Obj;
-            gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0].get();
             done = anim == nullptr || anim->isEnd();
         }
         if (done) {
@@ -2607,7 +2707,7 @@ s32 winLogMain(WinWork* wp) {
     case 12: {
         Layer& win = g_WinModel.m_LogWindow;
         if (!win.m_Parts.empty()) {
-            gfx::ModelAnim* anim = win.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = win.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim == nullptr || anim->isEnd()) {
                 winExplainSet(wp, WIN_MENU_LOG, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
                 winLogPagesHide();
@@ -3278,7 +3378,7 @@ __attribute__((always_inline)) inline void SetItemMenuCursorPos(WinWork* wp, f32
 // Holds channel `channel` of `layer` at `frame` with zero playback speed.
 __attribute__((always_inline)) inline void HoldBookAnimFrame(Layer* layer, s32 channel, f32 frame) {
     if (!layer->m_Parts.empty()) {
-        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel]) {
+        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
             anim->m_Speed = 0.0f;
         }
         layer->setAnimFrame(channel, frame);
@@ -3304,7 +3404,7 @@ __attribute__((always_inline)) inline bool IsItemAnimEnd(Layer* layer, s32 chann
     if (layer->m_Parts.empty()) {
         return true;
     }
-    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     if (anim == nullptr) {
         return true;
     }
@@ -4581,10 +4681,6 @@ inline f32& WinMarioFieldF32(WinWork* wp, size_t offsetFrom22c) {
     return *reinterpret_cast<f32*>(wp->pad_22c + offsetFrom22c);
 }
 
-inline s32 WinMarioSkillCount(const WinWork* wp) {
-    return *reinterpret_cast<const s32*>(wp->pad_22c + (0x23c - 0x22c));
-}
-
 // Reads the unmapped requirement item (+0x30), explain label (+0x38), and directional neighbor (+0x40 + dir)
 // from `g_WinMarioCursors[index]`.
 inline const char* MarioCursorReqItem(s32 index) {
@@ -4604,7 +4700,7 @@ inline bool IsLayerAnimEnded(Layer* layer) {
     if (layer->m_Parts.empty()) {
         return true;
     }
-    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
     return anim == nullptr || anim->isEnd();
 }
 
@@ -4617,7 +4713,7 @@ inline bool IsPartAnimEnded(Layer* layer, const char* part) {
             if (model == nullptr) {
                 return true;
             }
-            gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[0].get();
             return anim == nullptr || anim->isEnd();
         }
     }

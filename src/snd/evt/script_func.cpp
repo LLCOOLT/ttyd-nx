@@ -230,8 +230,6 @@ ScriptFuncBase::Result ScriptFuncIf::Execute(bool first) {
     }
 }
 
-ScriptFuncBase::Result ScriptFuncReturn::Execute(bool first) { return RESULT_RETURN; }
-
 void ScriptFuncSet::SetVar(s32 var) { m_Var = var; }
 
 void ScriptFuncSet::SetValue(s32 value) { m_Value = value; }

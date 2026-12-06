@@ -49,9 +49,12 @@ public:
 
     // The offset of the current phase, scaled by the fade.
     void updateOffset() {
-        if (m_Enabled && m_Table.size != 0) {
+        bool enabled = m_Enabled;
+        u32 size = m_Table.size;
+        if (enabled && size != 0) {
             f32 fade = m_State != STATE_ON ? m_FadeTime / m_FadeMsec : 1.0f;
-            m_Offset = m_Table.table[static_cast<s32>(m_Phase)] * (fade * m_RotScale);
+            s32 index = static_cast<s32>(m_Phase);
+            m_Offset = m_Table.table[index] * (fade * m_RotScale);
         }
     }
 

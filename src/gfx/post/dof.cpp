@@ -197,7 +197,9 @@ void EventDof::exchangeParams(ParamArchive& archive) {}
 bool Dof::onEvent(s32 event, const void* arg) {
     if (event == 0) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
-        m_Buffer->m_Coc->resize(size->x, size->y);
+        s32 width = size->x;
+        s32 height = size->y;
+        m_Buffer->m_Coc->resize(width, height);
     }
     return event == 0;
 }

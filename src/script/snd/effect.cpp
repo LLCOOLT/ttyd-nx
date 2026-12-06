@@ -30,9 +30,9 @@ static void Setup(const as::string& id) {
 }
 
 // The mono effect's back end parameters, or null when the handle names no mono effect.
-static snd::FxMono::Param* GetMonoParam(snd::Handle& handle) {
+static snd::fx::FxSample::Param* GetMonoParam(snd::Handle& handle) {
     snd::Handle copy = handle;
-    snd::FxMono* fx = copy.DynamicCast<snd::FxMono>();
+    snd::fx::FxSample* fx = copy.DynamicCast<snd::fx::FxSample>();
     return fx != nullptr ? fx->GetMonoTarget()->m_Param : nullptr;
 }
 
@@ -42,7 +42,7 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
     gogo->m_Mono.m_Value = rate;
     gogo->m_Mono.m_Target = rate;
     gogo->m_Mono.m_Step = 0.0f;
-    if (snd::FxMono::Param* param = GetMonoParam(gogo->m_FxMono)) {
+    if (snd::fx::FxSample::Param* param = GetMonoParam(gogo->m_FxMono)) {
         param->m_Rate = rate;
         param->m_LpfMax = lpf_max;
     }
@@ -56,7 +56,7 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
         gogo->m_Mono.m_Value = rate;
         gogo->m_Mono.m_Target = rate;
         gogo->m_Mono.m_Step = 0.0f;
-        if (snd::FxMono::Param* param = GetMonoParam(gogo->m_FxMono)) {
+        if (snd::fx::FxSample::Param* param = GetMonoParam(gogo->m_FxMono)) {
             param->m_Rate = rate;
             param->m_LpfMax = lpf_max;
         }
@@ -64,7 +64,7 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
         // The rate moves there in GogoS::Update.
         gogo->m_Mono.m_Target = rate;
         gogo->m_Mono.m_Step = (rate - gogo->m_Mono.m_Value) / (fade / snd::GogoS::FRAME_MSEC);
-        if (snd::FxMono::Param* param = GetMonoParam(gogo->m_FxMono)) {
+        if (snd::fx::FxSample::Param* param = GetMonoParam(gogo->m_FxMono)) {
             param->m_LpfMax = lpf_max;
         }
     }
@@ -85,13 +85,12 @@ static void SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
 // The level of the speaker meter's filter `band` on channel `ch` in decibels, or -100 when the
 // meter is missing.
 static s32 GetFxSpeakerRMS(s32 band, s32 ch) {
-    snd::GogoS* gogo = snd::g_GogoS;
     s32 level;
-    if (!gogo->m_FxSpeaker.isValid()) {
+    if (!snd::Handle(snd::g_GogoS->m_FxSpeaker).isValid()) {
         level = -100;
     } else {
-        snd::Handle handle = gogo->m_FxSpeaker;
-        level = static_cast<s32>(handle.Get<snd::fx::FxSpeaker>()->GetLevel(band, ch));
+        snd::Handle handle = snd::g_GogoS->m_FxSpeaker;
+        level = static_cast<s32>(handle.DynamicCast<snd::fx::FxSpeaker>()->GetLevel(band, ch));
     }
     as::Context::current()->done();
     return level;

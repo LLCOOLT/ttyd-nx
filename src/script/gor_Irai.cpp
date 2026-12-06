@@ -46,7 +46,8 @@ static const wld::btl::unit::UnitWork s_IraiClients[gor_Irai::IRAI_MAX] = {
     "irai_client_21", "irai_client_22", "irai_client_23", "irai_client_24", "irai_client_25",
     "irai_client_26", "irai_client_27", "irai_client_28", "irai_client_29", "irai_client_30",
 };
-static const wld::btl::unit::UnitWork s_IraiContents[gor_Irai::IRAI_MAX] = {
+// Read by the select window (ui::hud::SelectWindow::drawRow).
+__attribute__((visibility("hidden"))) extern const wld::btl::unit::UnitWork s_IraiContents[gor_Irai::IRAI_MAX] = {
     "irai_contents_01", "irai_contents_02", "irai_contents_03", "irai_contents_04", "irai_contents_05",
     "irai_contents_06", "irai_contents_07", "irai_contents_08", "irai_contents_09", "irai_contents_10",
     "irai_contents_11", "irai_contents_12", "irai_contents_13", "irai_contents_14", "irai_contents_15",

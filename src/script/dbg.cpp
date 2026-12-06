@@ -262,9 +262,13 @@ void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, Deb
 }
 
 ChildWindow::ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
-                         ui::ColorType displayColorType, DebugWindow* window, u32 windowId)
-    : m_Func(func), m_Arg(arg), m_DestructorCallback(destructorCallback), m_DisplayColorType(displayColorType),
-      m_Window(window), m_WindowId(windowId) {
+                         ui::ColorType displayColorType, DebugWindow* window, u32 windowId) {
+    m_Func = func;
+    m_Arg = arg;
+    m_DestructorCallback = destructorCallback;
+    m_DisplayColorType = displayColorType;
+    m_Window = window;
+    m_WindowId = windowId;
     m_Name = "";
     m_Func->AddRef();
     if (m_Arg != nullptr) {
@@ -277,14 +281,34 @@ ChildWindow::ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunc
 }
 
 ChildWindow::ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
-                         ui::ColorType displayColorType, DebugWindow* window, const as::string& name, u32 windowId)
-    : m_Func(func), m_Arg(arg), m_DestructorCallback(destructorCallback), m_DisplayColorType(displayColorType),
-      m_Window(window), m_WindowId(windowId) {
+                         ui::ColorType displayColorType, DebugWindow* window, const as::string& name, u32 windowId) {
+    m_Func = func;
+    m_Arg = arg;
+    m_DestructorCallback = destructorCallback;
+    m_DisplayColorType = displayColorType;
+    m_Window = window;
+    m_WindowId = windowId;
     m_Name = name;
     m_Func->AddRef();
-    if (arg != nullptr) {
-        arg->AddRef();
+    if (m_Arg != nullptr) {
+        m_Arg->AddRef();
     }
+    if (m_DestructorCallback != nullptr) {
+        m_DestructorCallback->AddRef();
+    }
+    m_Window->AddRef();
+}
+
+ChildWindow::ChildWindow(asIScriptFunction* func, ui::ColorType displayColorType, DebugWindow* window,
+                         const as::string& name, u32 windowId) {
+    m_Func = func;
+    m_Arg = nullptr;
+    m_DestructorCallback = nullptr;
+    m_DisplayColorType = displayColorType;
+    m_Window = window;
+    m_WindowId = windowId;
+    m_Name = name;
+    m_Func->AddRef();
     if (m_DestructorCallback != nullptr) {
         m_DestructorCallback->AddRef();
     }
@@ -458,7 +482,8 @@ void DebugWindow::Release() {
 }
 
 // 0x7100880b30
-void DebugWindow::Update() {}
+// FAKE: used (docs/FAKES.md).
+__attribute__((used)) void DebugWindow::Update() {}
 
 // 0x7100899110
 DebugWindow::~DebugWindow() {
@@ -1946,6 +1971,15 @@ static bool IsNoEnemyFind() {
     return false;
 }
 
+// The style of Line, with the colour read from the caller's argument at the last store (the arrow head's
+// call reads it after the other three).
+static inline void SetLineStyle(const math::Vec4& color) {
+    dbg::g_DrawManager->m_Style->m_Enabled = true;
+    dbg::g_DrawManager->m_Style->m_Segments = 5;
+    dbg::g_DrawManager->m_Style->m_Mode = 1;
+    dbg::g_DrawManager->m_Style->m_Color._v = color._v;
+}
+
 // The release build draws nothing: the natives only set the style of the line.
 // 0x7100881110
 static void Line(math::Vec3 start, math::Vec3 end, math::Vec4 color) {
@@ -1971,10 +2005,11 @@ static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 sc
     f32 angle = fmodf(fmodf(dirDeg, 360.0f) + 360.0f, 360.0f);
     (void)angle;
     f32 length = dir.Length();
-    if (length > 0.0f) {
-        Line(start, end, color);
+    bool has = !(length <= 0.0f);
+    if (has) {
+        SetLineStyle(color);
     }
-    return length > 0.0f;
+    return has;
 }
 
 // Adds an entry of the calling script to the system root menu: a new script root window of the
@@ -1982,7 +2017,7 @@ static bool ArrowHead(math::Vec3 start, math::Vec3 end, math::Vec4 color, f32 sc
 // "dbg_common" go to their own list.
 __attribute__((always_inline)) static inline void AddSystemRootEntry(
     const char* name, const as::string* buttonName, asIScriptFunction* func, CScriptAny* funcArg,
-    dbg::ui::ColorType displayColorType, u32 windowId) {
+    dbg::ui::ColorType displayColorType, u32 windowId, bool simple = false) {
     as::Context* context = as::g_Manager->getCurrentContext();
     context->done();
     dbg::DebugWindow* window = new dbg::DebugWindow();
@@ -1990,7 +2025,8 @@ __attribute__((always_inline)) static inline void AddSystemRootEntry(
     window->m_IsCommon = strcmp(as::g_Manager->getCurrentContext()->m_Script.get()->m_Name, "dbg_common") == 0;
     window->GetScriptRoot();
     dbg::ChildWindow* entry =
-        buttonName != nullptr
+        simple ? new dbg::ChildWindow(func, displayColorType, window, *buttonName, windowId)
+        : buttonName != nullptr
             ? new dbg::ChildWindow(func, funcArg, nullptr, displayColorType, window, *buttonName, windowId)
             : new dbg::ChildWindow(func, funcArg, nullptr, displayColorType, window, windowId);
     if (buttonName == nullptr && name != nullptr) {
@@ -2022,7 +2058,7 @@ static void EntryButton(const as::string& buttonName, asIScriptFunction* func, C
 // 0x7100884db0
 static void EntrySimpleButton(const as::string& buttonName, asIScriptFunction* simpleFunc,
                               dbg::ui::ColorType displayColorType) {
-    AddSystemRootEntry(nullptr, &buttonName, simpleFunc, nullptr, displayColorType, 2);
+    AddSystemRootEntry(nullptr, &buttonName, simpleFunc, nullptr, displayColorType, 2, true);
 }
 
 static bool IsShowSystemRootMenu() {

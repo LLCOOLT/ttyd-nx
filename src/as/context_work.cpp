@@ -1,5 +1,6 @@
-// as::Context: the release of what a context owns (0x71003bbc54), and the destructors of the
-// script manager's objects (0x71002fe51c-0x71002fedbc, 0x71002ff21c, 0x7100300638).
+// as::Context: the release of what a context owns (0x71003bbc54), and the constructor of a script
+// and the destructors of the script manager's objects (0x71002fdf24-0x71002fedbc, 0x71002ff21c,
+// 0x7100300638).
 
 #include "as/context.h"
 
@@ -12,6 +13,14 @@
 #include "wld/fld/manager.h"
 
 namespace as {
+
+// 0x71002fdf24: here with the destructor, which emits the vtable it stores directly.
+Script::Script(Manager* manager)
+    : m_Manager(manager), m_File(nullptr), m_Stream(nullptr), m_Module(nullptr), m_Next(nullptr),
+      m_Name(), m_Path(), m_BuildState(0), m_FromFile(false), m_Loaded(false), m_Built(false),
+      m_Compiling(false), m_Deferred(false), m_Bound(false), pad_142(), m_Persistent(false),
+      m_GlobalSearch(false), m_SearchChanged(false), m_Precompiled(false), m_ImportCount(0),
+      m_ImportNames(), pad_3cd0(), m_CompileTime(0), m_BindTime(0) {}
 
 Script::~Script() {}
 

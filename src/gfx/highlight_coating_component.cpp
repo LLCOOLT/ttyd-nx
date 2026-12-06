@@ -9,6 +9,24 @@
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 
+namespace nn {
+namespace g3d {
+
+// Main's inlined lookup of this unit: a missing name is the index -1.
+inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
+    if (m_pUserDataDic == nullptr) {
+        return nullptr;
+    }
+    int index = m_pUserDataDic->FindIndex(name);
+    if (index == -1 || m_pUserDataArray == nullptr) {
+        return nullptr;
+    }
+    return &m_pUserDataArray[index];
+}
+
+}  // namespace g3d
+}  // namespace nn
+
 namespace gfx {
 
 // 0x71003ae928
@@ -33,9 +51,13 @@ __attribute__((noinline)) void HighlightCoatingComponent::initialize(models::Def
     const nn::g3d::ResSkeleton* skeleton = res->GetSkeleton();
     for (s32 i = 0; i < skeleton->GetBoneCount(); i++) {
         const nn::g3d::ResBone* bone = skeleton->GetBone(i);
-        const nn::g3d::ResUserData* data = bone->FindUserData("Coating");
+        const nn::g3d::ResUserData* data = bone->FindUserDataInline("Coating");
         if (data != nullptr && strcmp(data->GetString()[0]->chars, "HighlightBasePos") == 0) {
-            nn::util::VectorLoad(&m_BasePos, bone->GetTranslate());
+            const nn::util::Float3& translate = bone->GetTranslate();
+            float32x2_t xy = vld1_f32(&translate.x);
+            u32 zBits;
+            memcpy(&zBits, &translate.z, sizeof(zBits));
+            m_BasePos._v = vcombine_f32(xy, vcreate_f32(zBits));
             return;
         }
     }

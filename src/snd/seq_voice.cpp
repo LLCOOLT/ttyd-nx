@@ -40,8 +40,8 @@ inline void StopChild(Voice* child, Fade fade, bool force) { child->Stop(fade, f
 
 // 0x71000432a8: Param::IsEnvelopeEnd, inline in snd/param.h, is emitted here.
 
-template <typename F>
-void SeqVoice::ForEachChild(F func) {
+template <typename F, typename G>
+void SeqVoice::ForEachChild(F& func, G& cycleFunc) {
     switch (m_Buffer->m_Type) {
     case data::SeqVoiceBuffer::TYPE_RANDOM:
         if (Voice* child = GetChild(m_Children->m_Random)) {
@@ -55,7 +55,7 @@ void SeqVoice::ForEachChild(F func) {
         break;
     case data::SeqVoiceBuffer::TYPE_CYCLE:
         if (Voice* child = GetChild(m_Children->m_Cycle)) {
-            func(child);
+            cycleFunc(child);
         }
         break;
     case data::SeqVoiceBuffer::TYPE_PARALLEL:
@@ -117,7 +117,14 @@ SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::Seq
     SetName(name);
     m_DataName = m_Buffer->m_Name;
     m_Label = m_Buffer->m_Name;
-    m_Actor = Handle(static_cast<HandlePtr*>(actor));
+    m_SubLabel = m_Buffer->m_Name;
+    // The index is stored before the serial (Handle::Invalidate's order), as main's temporary does.
+    Handle actorHandle;
+    actorHandle.Invalidate();
+    if (actor != nullptr) {
+        actorHandle.Set(actor);
+    }
+    m_Actor = actorHandle;
     m_Mode = param.m_Mode;
     Initialize(param);
 }
@@ -540,10 +547,10 @@ bool SeqVoice::IsOutOfRange() {
         Actor* actor = m_Actor.Get<Actor>();
         if (actor != nullptr) {
             f32 x, y, z;
-            actor->GetScreenPos(x, y, z);
+            f32 lx, ly, lz;
+            actor->GetVelocity(x, y, z);
             Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
             Listener* listener = listenerHandle.Get<Listener>();
-            f32 lx, ly, lz;
             listener->GetPos(lx, ly, lz);
             f32 distance = fnd::CalcDistance(x, y, z, lx, ly, lz);
             if (distance > GetDistance()) {
@@ -575,9 +582,9 @@ void SeqVoice::UpdateRandom() {
         if (!IsEnvelopeEnd()) {
             s32 index = RandomIndex(m_Info->m_Count - 1);
             if (m_Info->m_Count > 2) {
-                s32 next = index + 1 < m_Info->m_Count ? index + 1 : 0;
+                // Not the element that played last.
                 if (m_Info->m_Index == index) {
-                    index = next;
+                    index = index + 1 < m_Info->m_Count ? index + 1 : 0;
                 }
             }
             m_Info->m_Index = index;
@@ -670,17 +677,16 @@ void SeqVoice::UpdateParallel() {
         if (!IsEnvelopeEnd()) {
             m_Length = 0.0f;
             for (s32 i = 0; i < m_Info->m_Count; i++) {
-                u8 element = m_Info->m_Order[i];
                 f32 length;
-                m_Children->m_Parallel[i] =
-                    PlayChild(&m_Buffer->m_Elements[element], &m_Info->m_Elements[element], &length, false);
+                m_Children->m_Parallel[i] = PlayChild(&m_Buffer->m_Elements[m_Info->m_Order[i]],
+                                                      &m_Info->m_Elements[m_Info->m_Order[i]], &length, false);
                 m_Children->m_ParallelLoop[i] = false;
                 Voice* child = GetChild(m_Children->m_Parallel[i]);
                 if (child != nullptr && child->IsActive()) {
                     m_Children->m_ParallelLoop[i] = child->m_Data->m_Loop != 0;
                 }
                 m_Children->m_ParallelEnded[i] = false;
-                if (m_Length < length) {
+                if (length > m_Length) {
                     m_Length = length;
                 }
             }
@@ -688,8 +694,49 @@ void SeqVoice::UpdateParallel() {
         m_State = STATE_PLAY;
     }
     m_PlayTime = 0.0f;
-    // TODO: the rest (0x7100044324 + 0x170): takes the longest play time of the active children,
-    // stops the looping ones once every other has ended, and ends the voice when none is active.
+    bool running = false;
+    bool ended = false;
+    for (s32 i = 0; i < m_Info->m_Count; i++) {
+        Voice* child = GetChild(m_Children->m_Parallel[i]);
+        if (child != nullptr && child->IsActive()) {
+            f32 playTime = m_PlayTime;
+            bool done = m_Children->m_ParallelEnded[i];
+            if (done) {
+                ended = true;
+            } else {
+                running = true;
+            }
+            if (playTime < child->GetStopTime()) {
+                m_PlayTime = child->GetStopTime();
+            }
+        }
+    }
+    if (!running) {
+        if (ended) {
+            return;
+        }
+        SEQ_VOICE_END_SINGLE();
+        return;
+    }
+    if (IsEnvelopeEnd()) {
+        return;
+    }
+    // Plays a looping child again once it is gone.
+    for (s32 i = 0; i < m_Info->m_Count; i++) {
+        Voice* child = GetChild(m_Children->m_Parallel[i]);
+        if (child != nullptr && child->IsActive() && !child->m_TimeOver && !child->IsEnvelopeRelease()) {
+            continue;
+        }
+        if (m_Children->m_ParallelLoop[i]) {
+            f32 length;
+            m_Children->m_Parallel[i] = PlayChild(&m_Buffer->m_Elements[m_Info->m_Order[i]],
+                                                  &m_Info->m_Elements[m_Info->m_Order[i]], &length, false);
+            m_Children->m_ParallelEnded[i] = true;
+            if (length > m_Length) {
+                m_Length = length;
+            }
+        }
+    }
 }
 
 // 0x71000446f0
@@ -883,7 +930,7 @@ void SeqVoice::UpdateBlend() {
     }
     Voice* child = GetChild(m_Children->m_Blend);
     if (child != nullptr && child->IsActive()) {
-        m_PlayTime = child->GetPlayTime(false);
+        m_PlayTime = child->GetPlayTime(0);
     } else {
         SEQ_VOICE_END_SINGLE();
     }
@@ -1196,7 +1243,10 @@ void SeqVoice::ResumePause2From(f32 fade, Actor* actor) {
         return;
     }
     m_Paused2 = false;
-    ForEachChild([fade, actor](Voice* child) { child->ResumePause2From(fade, actor); });
+    // The child of a cycle takes ResumePauseFrom (as in the game).
+    auto resume = [fade, actor](Voice* child) { child->ResumePause2From(fade, actor); };
+    auto resumeCycle = [fade, actor](Voice* child) { child->ResumePauseFrom(fade, actor); };
+    ForEachChild(resume, resumeCycle);
 }
 
 // 0x7100047c9c
@@ -1530,10 +1580,10 @@ f32 SeqVoice::CalcDistance() {
 }
 
 // 0x7100049e7c
-f32 SeqVoice::GetPlayTime(bool total) {
+f32 SeqVoice::GetPlayTime(s32 offset) {
     if (m_Target != nullptr) {
-        // FIXME: the draft passed `total`; target::SoundHandle::GetPlayTime takes nothing.
-        (void)total;
+        // FIXME: the draft passed `offset`; target::SoundHandle::GetPlayTime takes nothing.
+        (void)offset;
         return m_Target->GetPlayTime();
     }
     return 0.0f;

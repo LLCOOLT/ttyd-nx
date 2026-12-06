@@ -60,12 +60,12 @@ void Command::enter(Party* party) {
     party->m_MoveSpeed = 0.0f;
     // TODO: a copy of the partner's hit object is made here (chr::HitObj's copy constructor,
     // 0x710042d100) and not used.
-    party->m_JumpFrame = 0;
-    for (f32& param : party->m_JumpParams) {
+    party->m_Jump.step = 0;
+    for (f32& param : party->m_Jump.params) {
         param = 0.0f;
     }
-    party->m_Culled = false;
-    // TODO: the byte after m_Culled (0x9a1) is cleared with it.
+    party->m_Jump.falling = false;
+    // TODO: the byte after m_Jump.falling (0x9a1) is cleared with it.
     party->m_Following = false;
     party->m_StepJump = false;
     // TODO: the byte after m_StepJump (0x2431) is cleared with it.
@@ -106,7 +106,7 @@ void Command::postCollision(Party* party) {
         math::Vec3 hitPos;
         bool hit0 = g_CollisionScene->checkSegment(&res, CollisionSegment(m_StartPos + off0, party->m_Position + off0), nullptr, mask);
         if (hit0) {
-            hitPos = res.m_Pos;
+            hitPos = res.m_Hit.m_Pos;
         }
         bool hit1 = g_CollisionScene->checkSegment(&res, CollisionSegment(m_StartPos + off1, party->m_Position + off1), nullptr, mask);
         bool hit2 = g_CollisionScene->checkSegment(&res, CollisionSegment(m_StartPos + off2, party->m_Position + off2), nullptr, mask);
@@ -121,7 +121,7 @@ void Command::postCollision(Party* party) {
             do {
                 bool seg0 = g_CollisionScene->checkSegment(&res, CollisionSegment(basePos + off0, hitPos + delta + off0), nullptr, mask);
                 if (seg0) {
-                    hitPos = res.m_Pos;
+                    hitPos = res.m_Hit.m_Pos;
                 }
                 bool seg1 = g_CollisionScene->checkSegment(&res, CollisionSegment(basePos + off1, hitPos + delta + off1), nullptr, mask);
                 bool seg2 = g_CollisionScene->checkSegment(&res, CollisionSegment(basePos + off2, hitPos + delta + off2), nullptr, mask);
@@ -200,13 +200,13 @@ void Command::postCollision(Party* party) {
                 u64 mask = party->m_PartyMemberType == 2 ? 0x0212b6f088318b1fULL : 0x0212b6f080318b1fULL;
                 math::Vec3 p = shadow->m_Position;
                 if (g_CollisionScene->checkSegment(&res, CollisionSegment(p + math::Vec3(0.0f, 0.1f, 0.0f), p + math::Vec3(0.0f, -1.0f, 0.0f)), nullptr, mask)) {
-                    f32 rx = 90.0f * res.m_Normal.get_z();
+                    f32 rx = 90.0f * res.m_Hit.m_Normal.get_z();
                     if (std::fabs(rx) < 45.0f) {
-                        f32 rz = -90.0f * res.m_Normal.get_x();
+                        f32 rz = -90.0f * res.m_Hit.m_Normal.get_x();
                         if (std::fabs(rz) < 45.0f) {
                             shadow->m_Rot = math::Vec3(rx, 0.0f, rz);
                             if (rx != 0.0f || rz != 0.0f) {
-                                shadow->m_Position = res.m_Pos;
+                                shadow->m_Position = res.m_Hit.m_Pos;
                             }
                         }
                     }

@@ -19,9 +19,9 @@ void Return::postCollision(Party* party) {
 
 // 0x7100574aac
 void Return::enter(Party* party) {
+    party->m_FollowReset.m_Current = false;
     party->m_ReturnCount = 0;
     party->m_Returned = false;
-    party->m_FollowReset.m_Current = false;
     party->m_ReturnPos = party->m_ValidHomePos;
     // FIXME: main copies the collision object here and drops the copy.
     chr::HitObj hitObj(*party->m_HitObj);
@@ -52,10 +52,11 @@ void Return::update(Party* party) {
         return;
     }
     if (count <= limit) {
-        f32 dx = dest.get_x() - pos.get_x();
+        math::Vec3 diff = dest - pos;
+        f32 dx = diff.get_x();
         f32 dz = dest.get_z() - pos.get_z();
         if (!(std::sqrt(dx * dx + dz * dz) < speed)) {
-            f32 dir = math::AngleABf(pos.get_x(), pos.get_z(), dest.get_x(), dest.get_z());
+            f32 dir = math::CalcDir(dx, dz);
             party->m_Dir = dir;
             f32 x = pos.get_x();
             f32 z = pos.get_z();
@@ -74,7 +75,7 @@ void Return::update(Party* party) {
     party->m_Position.set_z(dest.get_z());
     party->m_Position.set_x(dest.get_x());
     if (target != nullptr) {
-        party->m_Dir = math::AngleABf(dest.get_x(), dest.get_z(), target->m_Position.get_x(), target->m_Position.get_z());
+        party->m_Dir = math::CalcDir(target->m_Position.get_x() - dest.get_x(), target->m_Position.get_z() - dest.get_z());
     }
     party->changeState(STATE_STAY);
 }

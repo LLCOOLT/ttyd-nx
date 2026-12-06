@@ -106,13 +106,13 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
             }
             const char* animName = *puni + 0x20;
             it->second->m_InstanceSets[setIdx].m_AnimSet->play(animName, 0, 0);
-            gfx::ModelAnim* anim0 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim0 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[0].get();
             if (anim0 != nullptr) {
                 anim0->setFrame(*reinterpret_cast<const f32*>(*puni + 0x40));
             }
             if (*puni == TOGESTRING && animName == TOGEANIM_DWN) {
                 it->second->m_InstanceSets[setIdx].m_AnimSet->play("N_Light_WaitA1", 1, 0);
-                gfx::ModelAnim* anim1 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[1];
+                gfx::ModelAnim* anim1 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[1].get();
                 if (anim1 != nullptr) {
                     anim1->setFrame(flag ? 20.0f : 0.0f);
                 }

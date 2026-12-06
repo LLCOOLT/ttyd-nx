@@ -69,7 +69,8 @@ __attribute__((noinline)) bool Obj::checkPlayer(player::Player* player) {
 }
 
 // 0x710056d794
-bool Obj::checkChr(chr::Chr* chr) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from fld::Manager::update.
+__attribute__((noinline)) bool Obj::checkChr(chr::Chr* chr) {
     if ((~m_Flags & (FLAG_NOT_PLAYER | FLAG_ENABLED)) != 0) {
         return false;
     }
@@ -81,7 +82,8 @@ bool Obj::checkChr(chr::Chr* chr) {
 // script argument's object ("void %s(any@ arg)" with m_Arg2, or "void %s(void)") when the case
 // has one, else a global function of the same declarations.
 // 0x710056d8f4
-void Obj::run() {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from fld::Manager::update.
+__attribute__((noinline)) void Obj::run() {
     if ((m_Flags & FLAG_HIT) == 0) {
         return;
     }

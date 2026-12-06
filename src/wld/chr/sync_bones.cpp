@@ -53,24 +53,31 @@ SyncBones::Bone::Bone() {
     m_MtxE0 = GetIdentityMtx();
 }
 
+static inline bool RowDiffers(const math::Vec3& a, const math::Vec3& b) {
+    return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
+}
+
 // 0x71003d7af0
 bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
     math::Mtx43 local;
     if (m_Mode == 0 && m_Locator != nullptr) {
         // The bone's world matrix from its locator's skeleton.
-        // TODO: m_Locator->m_Manager's skeleton matrices (+0x98, +0x20), index m_BoneIndex.
-        local = m_Matrix;
+        local._m = m_Locator->m_Skeleton->GetWorldMtxArray()[m_Locator->m_BoneIndex]._m;
         mtx = &local;
     }
-    bool changed = force;
-    if (!force) {
-        changed = memcmp(&m_Matrix, mtx, sizeof(m_Matrix)) != 0;
+    math::Mtx43 next = *mtx;
+    if (force || RowDiffers(m_Matrix.get_axis_x(), next.get_axis_x()) ||
+        RowDiffers(m_Matrix.get_axis_y(), next.get_axis_y()) ||
+        RowDiffers(m_Matrix.get_axis_z(), next.get_axis_z()) ||
+        RowDiffers(m_Matrix.get_axis_w(), next.get_axis_w())) {
+        static const math::Mtx43 s_Zero(nn::util::MatrixRowMajor4x3f::ConstantZero);
+        if (!(next == s_Zero)) {
+            m_Fixed = true;
+            m_Matrix = next;
+            return true;
+        }
     }
-    if (changed) {
-        m_PrevMatrix = m_Matrix;
-        m_Matrix = *mtx;
-    }
-    return changed;
+    return false;
 }
 
 // 0x71003d7d48

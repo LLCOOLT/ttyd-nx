@@ -10,15 +10,20 @@
 #include "collision/hit/relay_point.h"
 #include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
+#include "gfx/camera.h"
+#include "gfx/scene_obj.h"
 #include "math/angle.h"
 #include "pouch/pouch.h"
 #include "ui/hud/balloon.h"
 #include "ui/hud/hud.h"
 #include "ui/manager.h"
+#include "wld/base/model.h"
+#include "wld/cam/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/cases/check_hit.h"
 #include "wld/fld/handles.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/party/manager.h"
@@ -48,7 +53,23 @@ const chr::ActionBalloonData* FindActionBalloon(u32 type) {
 // 0x71008f5bd4
 __attribute__((noinline))
 static bool IsTurnToAccess(chr::Chr* chr) {
-    if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(chr)) {
+    // The cast is written out: main inlines it here (with the three type nodes' guards) where
+    // every other unit calls the specialisation.
+    mobj::Mobj* mobj = nullptr;
+    if (chr != nullptr) {
+        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+        const chr::ChrType* target = mobj::Mobj::GetStaticType();
+        mobj = static_cast<mobj::Mobj*>(chr);
+        if (type != target) {
+            do {
+                type = type->m_Parent;
+            } while (type != nullptr && type != target);
+            if (type == nullptr) {
+                mobj = nullptr;
+            }
+        }
+    }
+    if (mobj != nullptr) {
         std::string_view id(mobj->m_Data->id);
         if (id.size() >= 9 && (id.compare(0, 9, "Mobj_Door") == 0 || id.compare(0, 9, "家ドア") == 0)) {
             return false;
@@ -57,22 +78,139 @@ static bool IsTurnToAccess(chr::Chr* chr) {
     return !chr->isVisible() || !chr->isHouseOut();
 }
 
+// The angle the camera looks along, as base::Model::getCameraAngle returns it (the field camera's
+// view angle negated; else the direction from the eye to the point looked at).
+static f32 ViewAngle(base::Model* model) {
+    if (model->m_CamManager != nullptr) {
+        return -model->m_CamManager->current()->m_ViewAngleY;
+    }
+    const gfx::cam::View* view = model->m_Scene->m_Camera->m_View;
+    return math::AngleABf(view->m_Eye.GetX(), view->m_Eye.GetZ(), view->m_At.GetX(), view->m_At.GetZ());
+}
+
+// What the lambda of isAccessHit captures by reference.
 struct AccessShapeContext {
-    chr::Chr* chr;
-    const collision::shape::YAOBB* chrDotBox;
-    Player* player;
-    const collision::shape::YAOBB* chrAccessBox;
+    chr::Chr*& chr;
+    const collision::shape::YAOBB*& chrDotBox;
+    Player*& player;
 };
 
-// Whether `chr` lies in the player's access shape.
+// Whether the player stands in a cell of the box of `chr`'s "." shape that `indices` (the 4x4
+// cells around the box, row by row from the -Z side) allows from where it faces: the player's
+// facing, taken to the view, falls in one of four quarter turns of the box's space.
 // 0x71008f5d9c
 __attribute__((noinline))
 static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
-    // TODO (2.6 KB of vector maths): the test of `chr`'s access box against the player's
-    // position and direction.
-    return ctx.chr != nullptr &&
-           (indices[0] ^ indices[1] ^ indices[4] ^ indices[9] ^ indices[12]) != 0 &&
-           ctx.chr->isVisible();
+    const collision::object::ObjRoot* chrObj = reinterpret_cast<const collision::object::ObjRoot*>(ctx.chr->m_HitShape);
+    const collision::shape::YAOBB box = *ctx.chrDotBox;
+    math::Mtx43 inverse = chrObj->m_Matrix * box.matrix;
+    inverse.Inverse();
+    math::Vec3 localPos = inverse.Transform(ctx.player->m_Position);
+
+    static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
+
+    // Which way the player faces on the view's ground plane: along the left or right and the
+    // front or back of the paper model.
+    chr::Direction& direction = ctx.player->m_Direction;
+    math::Vec3 face;
+    if (direction.m_PeraType == 12 || direction.m_PeraType == 2) {
+        bool isFront;
+        if (chr::PeraCalculator* pera = direction.m_Pera.get()) {
+            isFront = pera->m_TargetSide == 0 || pera->m_TargetSide == 1 || pera->m_TargetSide == 4;
+        } else {
+            f32 sign = direction.isTargetTurned() ? -1.0f : 1.0f;
+            isFront = sign > 0.0f;
+        }
+        f32 side = direction.isTargetLeft() ? -1.0f : 1.0f;
+        f32 front = isFront ? 1.0f : -1.0f;
+        math::RotateDir(side, front, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
+        face = math::Vec3(side, 0.0f, front);
+    } else {
+        math::Vec3 dir = ctx.player->getDirVec();
+        math::RotateDir(dir, -ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
+        f32 angle = math::CorrectDeg(math::CalcDir(dir.get_x(), dir.get_z()));
+        bool away = (angle < 0.0f || angle >= 80.0f) && (angle < 280.0f || angle > 360.0f);
+        f32 side = ctx.player->m_Direction.isTargetLeft() ? -1.0f : 1.0f;
+        f32 front = away ? 1.0f : -1.0f;
+        math::RotateDir(side, front, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
+        face = math::Vec3(side, 0.0f, front);
+    }
+    math::Vec3 localDir = inverse.TransformNormal(face);
+    f32 facing = math::CorrectDeg(math::CalcDir(localDir.get_x(), localDir.get_z()));
+
+    f32 x = localPos.get_x();
+    f32 z = localPos.get_z();
+    f32 extentX = box.extent.get_x();
+    f32 extentZ = box.extent.get_z();
+    s32 cell = 10;
+    if (z > extentZ) {
+        if (x > extentX) {
+            cell = 15;
+        }
+        if (x >= 0.0f && x <= extentX) {
+            cell = 14;
+        }
+        if (x < 0.0f && x >= -extentX) {
+            cell = 13;
+        }
+        if (x < -extentX) {
+            cell = 12;
+        }
+    }
+    if (z >= 0.0f && z <= extentZ) {
+        if (x > extentX) {
+            cell = 11;
+        }
+        if (x >= 0.0f && x <= extentX) {
+            cell = 10;
+        }
+        if (x < 0.0f && x >= -extentX) {
+            cell = 9;
+        }
+        if (x < -extentX) {
+            cell = 8;
+        }
+    }
+    if (z >= -extentZ && z < 0.0f) {
+        if (x > extentX) {
+            cell = 7;
+        }
+        if (x >= 0.0f && x <= extentX) {
+            cell = 6;
+        }
+        if (x < 0.0f && x >= -extentX) {
+            cell = 5;
+        }
+        if (x < -extentX) {
+            cell = 4;
+        }
+    }
+    if (z < -extentZ) {
+        if (x > extentX) {
+            cell = 3;
+        }
+        if (x >= 0.0f && x <= extentX) {
+            cell = 2;
+        }
+        if (x < 0.0f && x >= -extentX) {
+            cell = 1;
+        }
+        if (x < -extentX) {
+            cell = 0;
+        }
+    }
+
+    u32 mask = (facing >= 0.0f && facing < 90.0f) ? 4 : 1;
+    if (facing >= 90.0f && facing < 180.0f) {
+        mask = 1;
+    }
+    if (facing >= 180.0f && facing < 270.0f) {
+        mask = 2;
+    }
+    if (facing >= 270.0f && facing < 360.0f) {
+        mask = 8;
+    }
+    return (indices[cell] & mask) != 0;
 }
 
 // 0x71008f2ac0
@@ -213,7 +351,7 @@ void PlayerParam::update() {
             m_Unk20 = chr::ChrHandle(m_Unk40.get());
             m_CaseMonoshiriLabel = m_YAccessName;
             math::Vec3 offset(0.0f, -40.0f, 0.0f);
-            ui::g_Manager->m_MonosiriBalloon->open("Balloon_X", "", m_Player, &offset);
+            ui::g_Manager->m_MonosiriBalloon->open("Balloon_X", "", &offset, &m_YAccessPos);
         } else {
             m_Unk20 = chr::ChrHandle();
             m_CaseMonoshiriLabel = "";
@@ -269,15 +407,16 @@ bool PlayerParam::requestYAccess(std::string_view name, s32 balloon, const math:
     m_YAccessBalloon = balloon;
     m_YAccess = 1;
     m_YAccessPos = *pos;
-    // TODO: the balloon's sub type (ActionBalloonData::subType) goes to 0xd8 and the balloon's
-    // position (0x100) is set from the table; the handle at 0xb0 is cleared.
-    m_YAccessFlags = FindActionBalloon(balloon)->subType;
+    m_YAccessFlags = FindActionBalloon(balloon)->flags;
+    // The position is stored again with its two flags cleared.
+    m_YAccessPos = math::Vec3(m_YAccessPos);
     m_YAccessPosSet = false;
+    m_BalloonFollow = false;
     m_BalloonPos = math::Vec3::Zero();
     m_YAccessName = "";
     m_YAccessSub = 1;
-    m_SEVariant = std::string(name);
-    m_AccessWait = chr::ChrHandle();
+    m_SEVariant = name;
+    m_AccessWait.reset();
     return true;
 }
 
@@ -563,9 +702,9 @@ void PlayerParam::updateBalloon() {
         const char* label = FindActionBalloon(m_YAccessBalloon)->label;
         const chr::ActionBalloonData* data = FindActionBalloon(m_YAccessBalloon);
         if (label != nullptr && label[0] != '\0') {
-            math::Vec3 zero(0.0f, 0.0f, 0.0f);
+            math::Vec3 offset(0.0f, 15.0f, 0.0f);
             const char* button = (data->flags & 0xa00) ? "Balloon_Y" : "Balloon_A";
-            ui::g_Manager->m_Balloon->open(button, label, m_Player, &m_YAccessPos);
+            ui::g_Manager->m_Balloon->open(button, label, &offset, &m_YAccessPos);
         }
         m_YAccessSub = 0;
         m_AccessWaiting = true;
@@ -617,7 +756,7 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
         if (IsTurnToAccess(chr)) {
             return false;
         }
-        AccessShapeContext ctx{chr, chrDotBox, player, chrAccessBox};
+        AccessShapeContext ctx{chr, chrDotBox, player};
         s32 indices[16] = {};
         if (hasLimit) {
             dirType = 2;
@@ -843,12 +982,25 @@ bool PlayerParam::entryAccess(chr::Chr* chr) {
     return ok;
 }
 
+// `view == text` as libc++ writes it, with the compare length taken from the view's side: the
+// empty-text test is then loop-invariant and CancelAccess's loop is unswitched on it.
+static bool SameText(const std::string& text, std::string_view view) {
+    if (text.size() != view.size()) {
+        return false;
+    }
+    size_t length = std::min(view.size(), text.size());
+    if (length == 0) {
+        return true;
+    }
+    return std::memcmp(text.data(), view.data(), length) == 0;
+}
+
 // Takes back the access a case `name` at `locate` offered: its entries end.
 // 0x71008f59a0
 void CancelAccess(std::string_view name, std::string_view locate) {
-    PlayerParam* param = g_Manager->m_Param;
+    PlayerParam* param = g_Wld->m_FldManager->m_PlayerManager->m_Param;
     for (AccessEntry& entry : param->m_AccessList) {
-        if (entry.name == name && entry.locate == locate) {
+        if (SameText(entry.name, name) && SameText(entry.locate, locate)) {
             entry.ended = true;
         }
     }

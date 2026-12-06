@@ -89,7 +89,7 @@ public:
     f32 GetChildVolume(u32 index) override;
     Handle GetChildHandle(u32 index) override;
     f32 CalcDistance() override;
-    f32 GetPlayTime(bool total) override;
+    f32 GetPlayTime(s32 offset) override;
     bool IsPlayStarted() override;
     void UpdatePlayState() override;
     f32 GetStopTime() const override;
@@ -142,7 +142,12 @@ public:
 private:
     // Calls `func` with every child the type has.
     template <typename F>
-    void ForEachChild(F func);
+    void ForEachChild(F func) {
+        ForEachChild(func, func);
+    }
+    // The same, calling `cycleFunc` for the child of a cycle.
+    template <typename F, typename G>
+    void ForEachChild(F& func, G& cycleFunc);
 
 public:
     // Its place in its slot's list of sequence voices (Slot::m_SeqVoices).

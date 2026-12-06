@@ -260,8 +260,9 @@ bool Manager::isContainBoundingBox(const std::string& name, const math::Vec3& po
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
             collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape);
             for (const std::unique_ptr<collision::hit::ShapeObj>& entry : obj->m_Shapes) {
+                std::string_view key(name);
                 collision::hit::ShapeObj* shape = entry.get();
-                if (shape->m_Name != std::string_view(name)) {
+                if (shape->m_Name != key) {
                     continue;
                 }
                 if (shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {

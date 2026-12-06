@@ -424,6 +424,7 @@ void Manager::release() {
     getUI<UIGuard>()->release();
     DynamicCast<UIScript>(m_UIs[UI_INDEX_SCRIPT].get())->release();
     getUI<UIUpDown>()->release();
+    m_EntryStep = -1;
 }
 
 bool Manager::isReady() {
@@ -1276,10 +1277,17 @@ void UIModel::disableSoundSignal() {
     }
 }
 
+// The helper keeps the model's lookup (and its null tests) apart from the handle's use.
+static void AddSignalName(snd::Handle& signal, const char* name) {
+    if (signal.isValid()) {
+        snd::SoundSignal::SetAddName(signal.Get<snd::SoundSignal>(), name);
+    }
+}
+
 // 0x71006ac928
 void UIModel::setSoundSignalAddName(const char* name) {
-    if (m_ModelCreated && m_Model->m_SoundSignal.isValid()) {
-        snd::SoundSignal::SetAddName(m_Model->m_SoundSignal.Get<snd::SoundSignal>(), name);
+    if (m_ModelCreated) {
+        AddSignalName(m_Model.get()->m_SoundSignal, name);
     }
 }
 
@@ -1402,11 +1410,11 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 
 // Expands `label` with `values` into `buffer` and prints it in the text pane `pane` of `layout`.
 // FAKE: always_inline forces inlining into all four UILayer::setText overloads, matching main.
-__attribute__((always_inline)) inline void SetExpandedText(::ui::SceneNode* layout, const char* label,
+__attribute__((always_inline)) inline void SetExpandedText(UILayer* layer, const char* label,
                                                            const msg::pm2::InsertValues& values, char16_t* buffer,
                                                            s32 size, const char* pane, u32 flags, f32 scale) {
     s32 length = msg::pm2::ExpandText(values, buffer, size, label);
-    msg::TextWriter* writer = GetPaneWriter(layout, pane);
+    msg::TextWriter* writer = GetPaneWriter(layer->m_Layout, pane);
     SetTextAlign(writer, flags);
     SetTextScale(writer, GetTextColor(flags), scale);
     writer->StartPrint();
@@ -1632,7 +1640,7 @@ __attribute__((noinline)) void UILayer::setText(const char* label, s32 value, ch
                       f32 scale) {
     msg::pm2::InsertValues values;
     values.values[0] = value;
-    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
 // 0x71006af030
@@ -1641,7 +1649,7 @@ __attribute__((noinline)) void UILayer::setText(const char* label, s32 value0, s
     msg::pm2::InsertValues values;
     values.values[0] = value0;
     values.values[1] = value1;
-    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
 // 0x71006af2f0
@@ -1649,7 +1657,7 @@ __attribute__((noinline)) void UILayer::setText(const char* label, const char* t
                       u32 flags, f32 scale) {
     msg::pm2::InsertValues values;
     values.values[0] = text;
-    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
 // 0x71006af624
@@ -1658,7 +1666,7 @@ void UILayer::setText(const char* label, const char* text, s32 value, char16_t* 
     msg::pm2::InsertValues values;
     values.values[0] = text;
     values.values[1] = value;
-    SetExpandedText(m_Layout, label, values, buffer, size, pane, flags, scale);
+    SetExpandedText(this, label, values, buffer, size, pane, flags, scale);
 }
 
 // 0x71006af9b4

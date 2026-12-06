@@ -30,7 +30,7 @@ void EndSlitMode::postCollision(Party* party) {
 
 // The first animation of the partner's model, or null.
 static gfx::AnimFrameCtrl* GetModelFrameCtrl(Party* party) {
-    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 

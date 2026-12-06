@@ -21,6 +21,8 @@
 #include "math/angle.h"
 #include "math/interp.h"
 #include "math/matrix.h"
+#include "nn/g3d/g3d_ResFile.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_MathEst.h"
 #include "wld/base/model.h"
 #include "wld/chr/chr.h"
@@ -1185,7 +1187,7 @@ inline void ClearAnime(Chr* chr, s32 index) {
 
 // Whether the animation of channel `index` still plays.
 inline bool IsAnimePlaying(Chr* chr, s32 index) {
-    gfx::ModelAnim* anim = GetAnimSet(chr)->m_Anims[index];
+    gfx::ModelAnim* anim = GetAnimSet(chr)->m_Anims[index].get();
     return anim != nullptr && anim->m_FrameCtrl != nullptr && !anim->m_IsEnded;
 }
 
@@ -1206,29 +1208,31 @@ void Access::update() {
         return;
     }
     bool disabled = state & (1u << (balloonSubType & 0x1f));
-    if (field_8 == 1) {
-        if (!disabled) {
-            Chr* owner = chr;
-            if (owner->m_DrawFlags & (DRAW_FLAG_HIDDEN | DRAW_FLAG_CULLED)) {
-                flags_c = 0;
-                field_8 = 2;
-                EndAccessEntries(owner);
-                return;
-            }
-            if ((owner->m_DrawFlags & DRAW_FLAG_ACCESS) &&
-                fld::player::g_Manager->m_Param->hasAccess(owner->m_Name)) {
-                return;
-            }
+    if (field_8 != 1) {
+        if (field_8 == 0 && !disabled && (chr->m_DrawFlags & DRAW_FLAG_ACCESS) &&
+            GetPlayerParam()->entryAccess(chr)) {
+            field_48 = 0;
+            field_8 = 1;
+            offered = true;
         }
-        field_8 = 0;
-        flags_c = 0;
-        EndAccessEntries(chr);
-    } else if (field_8 == 0 && !disabled && (chr->m_DrawFlags & DRAW_FLAG_ACCESS) &&
-               GetPlayerParam()->entryAccess(chr)) {
-        field_48 = 0;
-        field_8 = 1;
-        flags_c = 1;
+        return;
     }
+    if (!disabled) {
+        Chr* owner = chr;
+        if (owner->m_DrawFlags & (DRAW_FLAG_HIDDEN | DRAW_FLAG_CULLED)) {
+            offered = false;
+            field_8 = 2;
+            EndAccessEntries(owner);
+            return;
+        }
+        if ((owner->m_DrawFlags & DRAW_FLAG_ACCESS) &&
+            fld::player::g_Manager->m_Param->hasAccess(owner->m_Name)) {
+            return;
+        }
+    }
+    field_8 = 0;
+    offered = false;
+    EndAccessEntries(chr);
 }
 
 // The fade-in of the talk animation's channel (inlined into update).
@@ -1894,18 +1898,18 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
             do {
                 step += 1.0f;
                 if ((static_cast<s32>(step) & 1) != 0) {
-                    accel = accelStep + accel;
-                    accelBase = accel + accelBase;
-                    speed = accelBase + speed;
+                    accel() = accelStep() + accel();
+                    accelBase() = accel() + accelBase();
+                    speed() = accelBase() + speed();
                 }
                 count -= 1.0f;
-                rise += scale * speed;
+                rise += scale * speed();
             } while (count > 0.0f);
             this->step = step;
         } else {
             do {
                 count -= 1.0f;
-                rise = scale * speed + rise;
+                rise = scale * speed() + rise;
             } while (count > 0.0f);
         }
     }
@@ -1921,8 +1925,7 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
         if (rise < 0.0f) {
             // The peak: the fall starts from the data's fall parameters.
             rise = 0.0f;
-            // speed, accelBase, accel and accelStep in one copy.
-            std::memcpy(&speed, data->fallParams, sizeof(data->fallParams));
+            std::memcpy(params, data->fallParams, sizeof(params));
             this->step = 0.0f;
             falling = true;
         }
@@ -1939,21 +1942,21 @@ f32 Jump::calcHeight(f32 y, Chr* chr, bool noRise, bool fixed) {
 // 0x7100504ffc
 void Jump::skipTo(f32 target) {
     if (!falling) {
-        this->speed = (target * 30.0f) / 60.0f;
+        speed() = (target * 30.0f) / 60.0f;
         return;
     }
-    f32 current = this->speed;
+    f32 current = speed();
     if (target < current) {
         f32 step = this->step;
         do {
             step += 1.0f;
             if ((static_cast<s32>(step) & 1) != 0) {
-                f32 accel = this->accel;
-                this->accel = accelStep + accel;
-                f32 add = accelStep + accel + accelBase;
+                f32 accel = this->accel();
+                this->accel() = accelStep() + accel;
+                f32 add = accelStep() + accel + accelBase();
                 current += add;
-                this->speed = current;
-                accelBase = add;
+                speed() = current;
+                accelBase() = add;
             }
         } while (target < current);
         this->step = step;
@@ -1963,9 +1966,9 @@ void Jump::skipTo(f32 target) {
 }  // namespace chr
 }  // namespace wld
 
-// The model loads. FIXME: ModelLoads spans Chr 0x740 to 0x8a0 (0x160 bytes) in main, and the
+// The model loads. FIXME: ModelCtrl spans Chr 0x740 to 0x8a0 (0x160 bytes) in main, and the
 // members Chr declares from 0x7d0 to 0x888 (m_Model to m_MotionName) are its members; the
-// functions below use the names of include/wld/chr/chr.h's ModelLoads comment.
+// functions below use the names of include/wld/chr/chr.h's ModelCtrl comment.
 
 namespace wld {
 namespace chr {
@@ -1992,7 +1995,7 @@ inline bool SameName(const char* name, std::string_view other) {
 }  // namespace
 
 // 0x7100505070
-ModelLoads::ModelLoads(gfx::SceneObj* scene)
+ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
     // The unmapped members at 0xf8 to 0x110 are cleared as well.
     : m_Variants(), m_Variant(0), m_Model(), m_ModelKind(0), m_Scene(nullptr), m_ModelStyle(0), m_Flat(false),
       m_AnimeNames(16), m_LightAnimeNames(2), pad_f8(), m_MotionSource(nullptr), m_ObjIndices(),
@@ -2006,7 +2009,7 @@ ModelLoads::ModelLoads(gfx::SceneObj* scene)
 }
 
 // 0x71005051d4
-ModelLoads::~ModelLoads() {
+ModelCtrl::~ModelCtrl() {
     if (base::Model* model = m_Model.get()) {
         for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
             model->m_CurrentObj = i;
@@ -2027,88 +2030,220 @@ ModelLoads::~ModelLoads() {
     delete set;
 }
 
-// Loads the models of `data` (their files under the model's directory) and builds
-// the motion table from its animation lists.
-// 0x7100505a84
-void ModelLoads::setup(const ModelData* data, bool now, const char* textureSuffix, bool noLight,
-                       const SetupParam* param) {
-    m_MotionSource = data;
-    if (data != nullptr) {
-        for (u32 i = 0; i < data->modelCount; i++) {
-            const ModelData::Model& entry = data->models[i];
-            // The model's index by its name, for the motion entries.
-            m_ObjIndices.emplace(entry.name, i);
-            const char* dir = entry.dir;
-            const char* name = entry.name;
-            if (param != nullptr && param->names != nullptr) {
-                // TODO: the set-up parameter's names replace the data's (0x20 of the parameter).
-                name = param->names[i];
-            }
-            char modelPath[0x80];
-            char texturePath[0x80];
-            char lightPath[0x80];
-            char extraPath[0x80];
-            std::snprintf(modelPath, sizeof(modelPath), "contents:/%s/%s.bfres", dir, name);
-            texturePath[0] = '\0';
-            if (textureSuffix != nullptr && entry.hasTexture) {
-                std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", dir, name,
-                              textureSuffix);
-                if (!fs::g_Manager->exists(texturePath)) {
-                    texturePath[0] = '\0';
+// The motions of the loads' data: for each, the animations of every model style, keyed by the
+// names the motion asks for (inlined into setup).
+static inline void BuildMotions(ModelCtrl* loads) {
+    loads->m_Motions = std::vector<ModelCtrl::Motion>();
+    for (u32 i = 0; i < loads->m_MotionSource->motionCount; i++) {
+        ModelCtrl::Motion motion = {};
+        const ModelData::MotionData& source = loads->m_MotionSource->motions[i];
+        for (u32 j = 0; j < source.styleCount; j++) {
+            const ModelData::StyleAnimes& style = source.styles[j];
+            for (u32 k = 0; k < style.modelCount; k++) {
+                const ModelData::ModelAnimes& animes = style.models[k];
+                for (u32 l = 0; l < animes.animeCount; l++) {
+                    const ModelData::Anime& anime = animes.animes[l];
+                    if (anime.key == nullptr) {
+                        continue;
+                    }
+                    ModelCtrl::AnimeEntry entry;
+                    entry.objIndex = loads->m_ObjIndices[animes.model];
+                    entry.key = anime.key;
+                    entry.name = anime.anime;
+                    entry.style = style.style;
+                    motion.styles[style.style].push_back(entry);
                 }
             }
-            lightPath[0] = '\0';
-            if (!noLight) {
-                std::snprintf(lightPath, sizeof(lightPath), "contents:/%s/%s.light.bfres", dir, name);
-                if (!fs::g_Manager->exists(lightPath)) {
-                    lightPath[0] = '\0';
-                }
-            }
-            extraPath[0] = '\0';
-            m_Set->load(modelPath, texturePath, lightPath, extraPath, now);
         }
-        if (m_MotionSource == nullptr) {
-            return;
-        }
-        // The motions: one entry per motion name of the data, with the animations of each model
-        // style.
-        // TODO: main walks the data's animation table (0x60 bytes each) here, inserting each
-        // motion name into m_ObjIndices' sibling map and appending a Motion (0xa8 bytes) for the
-        // names not seen yet; the entries are built on the stack and moved in (0x710050b0a0).
-        m_Motions.clear();
-        for (u32 i = 0; i < data->animeCount; i++) {
-            const ModelData::Anime& anime = data->animes[i];
-            Motion* motion = nullptr;
-            for (Motion& m : m_Motions) {
-                if (m.name == anime.motion) {
-                    motion = &m;
-                }
-            }
-            if (motion == nullptr) {
-                m_Motions.emplace_back();
-                motion = &m_Motions.back();
-                motion->name = anime.motion;
-            }
-            AnimeEntry entry;
-            entry.key = anime.key;
-            entry.name = anime.anime;
-            entry.objIndex = m_ObjIndices[anime.model];
-            entry.nextGroup = anime.nextGroup;
-            motion->styles[anime.style].push_back(entry);
-        }
-        if (!m_Motions.empty()) {
-            m_MotionName = m_Motions.front().name;
-        }
+        motion.name = loads->m_MotionSource->motions[i].name;
+        loads->m_Motions.push_back(motion);
     }
 }
 
-// The texture is assigned in the body (the others are moved in).
+// Loads the models of `data` (their files under each model's directory) and builds
+// the motion table from its animation lists.
+// 0x7100505a84
+void ModelCtrl::setup(const ModelData* data, bool now, const char* textureSuffix, bool noLight,
+                       const ModelFilter& filter) {
+    m_MotionSource = data;
+    if (data == nullptr) {
+        return;
+    }
+    // The models, each under its directory; the render objects are numbered in load order.
+    s32 loaded = 0;
+    s32 count = data->modelCount;
+    const ModelData::Model* models = data->models;
+    for (s32 i = 0; i < count; i++) {
+        ModelData::Model model = models[i];
+        if (filter && !filter(model)) {
+            continue;
+        }
+        m_ObjIndices[i] = loaded;
+        char modelPath[0x80] = {};
+        std::snprintf(modelPath, sizeof(modelPath), "contents:/%s/%s.bfres", model.dir, model.name);
+        // The caller's texture variant, else (or when it has none) the model's own.
+        char texturePath[0x80] = {};
+        if (textureSuffix != nullptr && model.texture != nullptr) {
+            std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.dir,
+                          model.name, textureSuffix);
+            if (!fs::g_Manager->exists(texturePath)) {
+                std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.dir,
+                              model.name, model.texture);
+            }
+        } else if (model.texture != nullptr) {
+            std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", model.dir,
+                          model.name, model.texture);
+        }
+        char lightPath[0x80] = {};
+        if (!noLight) {
+            std::snprintf(lightPath, sizeof(lightPath), "contents:/%s/%s.light.bfres", model.dir,
+                          model.name);
+            if (!fs::g_Manager->exists(lightPath)) {
+                lightPath[0] = '\0';
+            }
+        }
+        char extraPath[0x80] = {};
+        loaded++;
+        m_Set->load(modelPath, texturePath, lightPath, extraPath, now);
+    }
+    if (m_MotionSource == nullptr) {
+        return;
+    }
+    BuildMotions(this);
+    if (!m_Motions.empty()) {
+        m_MotionName = m_Motions[0].name;
+    }
+}
+
+// The slot's resource is released and its handle emptied (the destructor's and the move
+// assignment's first part).
+static inline void ReleaseSlotHandle(res::ResHandle& handle) {
+    if (handle.get() != nullptr) {
+        res::g_Manager->release(res::ResHandle(handle.get()));
+        handle = res::ResHandle();
+    }
+}
+
+// 0x7100509600 for ResTexture, 0x71005093c8 for ResModel, 0x71005094e4 for ResLight
+// FAKE: noinline (docs/FAKES.md): main calls the three destructors out of line (from ModelCtrl's
+// destructor, ModelSet::load and the texture map's node destroy).
+template <>
+__attribute__((noinline)) ResSlot<res::ResTexture>::~ResSlot() {
+    ReleaseSlotHandle(handle);
+}
+template <>
+__attribute__((noinline)) ResSlot<res::ResModel>::~ResSlot() {
+    ReleaseSlotHandle(handle);
+}
+template <>
+__attribute__((noinline)) ResSlot<res::ResLight>::~ResSlot() {
+    ReleaseSlotHandle(handle);
+}
+
+// 0x710050989c
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the move constructor of the texture slot.
+template <>
+__attribute__((noinline)) ResSlot<res::ResTexture>& ResSlot<res::ResTexture>::operator=(ResSlot&& other) {
+    if (this != &other) {
+        ReleaseSlotHandle(handle);
+        handle = other.handle;
+        name.assign(other.name);
+        loadNow = other.loadNow;
+        other.handle.reset();
+    }
+    return *this;
+}
+
+// 0x71005092a8 for ResTexture (inline in ModelSet::load for the others)
+template <class T>
+ResSlot<T>::ResSlot(const char* path, bool now) : name(path) {
+    handle = now ? res::g_Manager->loadNow<T>(path) : res::g_Manager->load<T>(path);
+}
+
+// FAKE: noinline (docs/FAKES.md): the texture's constructor is out of line in main.
+template <>
+__attribute__((noinline)) ResSlot<res::ResTexture>::ResSlot(const char* path, bool now) : name(path) {
+    if (now) {
+        handle = res::g_Manager->loadNow<res::ResTexture>(path);
+    } else {
+        handle = res::g_Manager->load<res::ResTexture>(path);
+    }
+}
+
+// The slot's resource when the handle names a T. A slot is ready once it names one; a loaded
+// file is set up first (ResCast).
+template <class T>
+static inline T* SlotResource(const res::ResHandle& handle) {
+    res::Res* res = handle.get();
+    if (res == nullptr || !res->getType()->isKindOf(res::GetResType<T>())) {
+        return nullptr;
+    }
+    return static_cast<T*>(res);
+}
+
+// 0x7100509fa4
+template <>
+bool ResSlot<res::ResModel>::isReady() {
+    res::ResModel* res = SlotResource<res::ResModel>(handle);
+    if (res == nullptr) {
+        return false;
+    }
+    if (res->isLoaded()) {
+        nn::g3d::ResFile::ResCast(res->m_File->getData());
+    }
+    return true;
+}
+
+// 0x710050a0f8
+template <>
+bool ResSlot<res::ResTexture>::isReady() {
+    res::ResTexture* res = SlotResource<res::ResTexture>(handle);
+    if (res == nullptr) {
+        return false;
+    }
+    if (res->isLoaded()) {
+        nn::gfx::ResTextureFile::ResCast(res->m_File->getData());
+    }
+    return true;
+}
+
+// 0x710050a24c
+template <>
+bool ResSlot<res::ResLight>::isReady() {
+    res::ResLight* res = SlotResource<res::ResLight>(handle);
+    if (res != nullptr) {
+        res->isLoaded();
+        return true;
+    }
+    return false;
+}
+
+
+// The move constructor is inline in the files' constructor: the empty slot takes the other's
+// handle and name, and leaves the other empty. The texture slot's goes through its assignment
+// (0x710050989c).
+template <class T>
+ResSlot<T>::ResSlot(ResSlot&& other) {
+    if (this != &other) {
+        handle = other.handle;
+        name.assign(other.name);
+        loadNow = other.loadNow;
+        other.handle.reset();
+    }
+}
+
+template <>
+ResSlot<res::ResTexture>::ResSlot(ResSlot&& other) {
+    *this = std::move(other);
+}
+
 // 0x710050971c
 ModelSet::Load::Load(ResSlot<res::ResModel>&& model, ResSlot<res::ResTexture>&& texture,
                      ResSlot<res::ResLight>&& light, ResSlot<res::ResModel>&& extra)
-    : model(std::move(model)), light(std::move(light)), extra(std::move(extra)) {
-    this->texture = std::move(texture);
-}
+    : model(std::move(model)),
+      texture(std::move(texture)),
+      light(std::move(light)),
+      extra(std::move(extra)) {}
 
 // 0x7100506808
 void ModelSet::load(const char* model, const char* texture, const char* light, const char* extra,
@@ -2132,7 +2267,7 @@ void ModelSet::load(const char* model, const char* texture, const char* light, c
 
 // Loads one model `name` of `dir` with the texture and model variants given.
 // 0x7100506f0c
-void ModelLoads::request(const char* dir, const char* name, bool now, bool noTexture,
+void ModelCtrl::request(const char* dir, const char* name, bool now, bool noTexture,
                       const char* textureSuffix, const char* extraSuffix) {
     m_MotionSource = nullptr;
     char modelPath[0x80] = {};
@@ -2266,7 +2401,7 @@ void ModelSet::applyTextures(base::Model* model) {
 
 // Takes the texture of render object `index` off.
 // 0x7100507904
-void ModelLoads::resetTexture(u32 index) {
+void ModelCtrl::resetTexture(u32 index) {
     base::Model* model = m_Model.get();
     gfx::models::DefaultObj* obj = model->m_Objs[index]->obj;
     nn::g3d::ModelObj* modelObj = &obj->m_G3dModel;
@@ -2284,7 +2419,7 @@ void ModelLoads::resetTexture(u32 index) {
 
 // Flips the paper model with the ride (Chr::applyRideMtx).
 // 0x7100507ad8
-void ModelLoads::setFlip(bool flip) {
+void ModelCtrl::setFlip(bool flip) {
     if (m_ModelKind != 1) {
         return;
     }
@@ -2303,14 +2438,14 @@ void ModelLoads::setFlip(bool flip) {
 }
 
 // 0x7100507b4c
-void ModelLoads::reload(bool) {
+void ModelCtrl::reload(bool) {
     for (size_t i = 0; m_AnimeNames.size() > i; i++) {
         std::string& name = m_AnimeNames[i];
         if (name == "") {
             m_Model->destroyAnime(i);
             continue;
         }
-        gfx::ModelAnim* first = GetObjAnimSet(m_Model.get())->m_Anims[0];
+        gfx::ModelAnim* first = GetObjAnimSet(m_Model.get())->m_Anims[0].get();
         f32 frame;
         f32 speed;
         f32 end;
@@ -2326,7 +2461,7 @@ void ModelLoads::reload(bool) {
         if (changeAnime(m_AnimeNames[i].c_str(), i, true, false) == 0) {
             m_Model->setAnimeFrame(frame <= end ? frame : end, i);
         }
-        if (gfx::ModelAnim* anim = GetObjAnimSet(m_Model.get())->m_Anims[i]) {
+        if (gfx::ModelAnim* anim = GetObjAnimSet(m_Model.get())->m_Anims[i].get()) {
             anim->m_Speed = speed;
         }
     }
@@ -2335,7 +2470,7 @@ void ModelLoads::reload(bool) {
 // Makes `name` the motion; with `check`, nothing changes when it already is. The
 // animations of every channel are removed. Whether the model follows motions.
 // 0x7100507d68
-bool ModelLoads::setMotion(const char* name, bool check) {
+bool ModelCtrl::setMotion(const char* name, bool check) {
     if (m_MotionSource == nullptr) {
         return false;
     }
@@ -2355,7 +2490,7 @@ bool ModelLoads::setMotion(const char* name, bool check) {
 
 // The number of animation channels (chr::ResizeCh, the battle set-ups).
 // 0x7100507e78
-void ModelLoads::resizeCh(s32 count) {
+void ModelCtrl::resizeCh(s32 count) {
     m_AnimeNames.resize(count);
     m_AnimeNames.shrink_to_fit();
     base::Model* model = m_Model.get();
@@ -2366,7 +2501,7 @@ void ModelLoads::resizeCh(s32 count) {
 
 // The render object of the motion entry `anime` shown, switching to it (with every channel's
 // animation removed but channel `index`) when another is shown.
-inline void ModelLoads::selectObj(const AnimeEntry* anime, s32 index) {
+inline void ModelCtrl::selectObj(const AnimeEntry* anime, s32 index) {
     base::Model* model = m_Model.get();
     s32 obj = m_Variants[m_Variant].objBase + anime->objIndex;
     if (static_cast<s32>(model->m_CurrentObj) == obj) {
@@ -2388,7 +2523,7 @@ inline void ModelLoads::selectObj(const AnimeEntry* anime, s32 index) {
 // Plays the animation `name` of the motion on channel `index`; 1 when it already
 // plays and `force` is not set, else 0.
 // 0x7100507f98
-s32 ModelLoads::changeAnime(const char* name, s32 index, bool force, u64 flags) {
+s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
     std::string& current = m_AnimeNames[index];
     if (!force && current == name) {
         return 1;
@@ -2398,19 +2533,19 @@ s32 ModelLoads::changeAnime(const char* name, s32 index, bool force, u64 flags) 
         findAnime(m_MotionName, m_ModelStyle, m_AnimeNames[index], true);
     if (anime != nullptr && !anime->name.empty()) {
         selectObj(anime, index);
-        gfx::ModelAnim* playing = GetObjAnimSet(m_Model.get())->m_Anims[index];
+        gfx::ModelAnim* playing = GetObjAnimSet(m_Model.get())->m_Anims[index].get();
         const char* playingName = playing != nullptr ? playing->m_Name : "";
         if (std::strcmp(playingName, anime->name.c_str()) == 0 &&
-            m_ModelStyle != static_cast<u32>(anime->nextGroup)) {
+            m_ModelStyle != static_cast<u32>(anime->style)) {
             // The style changes along with the motion's animation (the odd styles).
             if (m_ModelStyle < 6 && ((1u << m_ModelStyle) & 0x2a) != 0) {
-                m_ModelStyle = anime->nextGroup;
+                m_ModelStyle = anime->style;
             }
             return 1;
         }
         m_Model->changeAnime(anime->name.c_str(), index, flags);
         if (m_ModelStyle < 6 && ((1u << m_ModelStyle) & 0x2a) != 0) {
-            m_ModelStyle = anime->nextGroup;
+            m_ModelStyle = anime->style;
         }
     } else {
         m_Model->changeAnime(name, index, flags);
@@ -2422,7 +2557,7 @@ s32 ModelLoads::changeAnime(const char* name, s32 index, bool force, u64 flags) 
 }
 
 // 0x7100508340
-const ModelLoads::AnimeEntry* ModelLoads::findAnime(std::string_view motion, s32 style,
+const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 style,
                                                      std::string_view name, bool fallback) {
     Motion* found = nullptr;
     for (Motion& entry : m_Motions) {
@@ -2452,15 +2587,15 @@ const ModelLoads::AnimeEntry* ModelLoads::findAnime(std::string_view motion, s32
 // Turns the material animation of the model's "Pera" material on or off in every
 // animation playing (chr::SetFlat).
 // 0x7100508588
-void ModelLoads::setFlat(bool flat) {
+void ModelCtrl::setFlat(bool flat) {
     m_Flat = flat;
     gfx::models::DefaultObj* obj = m_Model->getObj();
     gfx::ModelAnimSet* animSet = obj->m_AnimSet;
     for (s32 i = 0; i < static_cast<s32>(animSet->m_Anims.size()); i++) {
-        if (animSet->m_Anims[i] == nullptr) {
+        if (animSet->getAnime(i) == nullptr) {
             continue;
         }
-        gfx::ModelAnim* anim = animSet->m_Anims[i];
+        gfx::ModelAnim* anim = animSet->m_Anims[i].get();
         if (!anim->m_SkeletalAnim.HasResource()) {
             continue;
         }
@@ -2480,7 +2615,7 @@ void ModelLoads::setFlat(bool flat) {
 // Plays animation `name` of the render object `model` on channel `index`; 0 when
 // played, 1 when it already plays on that object, 2 when there is no such object.
 // 0x7100508794
-s32 ModelLoads::changeObjAnime(std::string_view model, std::string_view name, s32 index) {
+s32 ModelCtrl::changeObjAnime(std::string_view model, std::string_view name, s32 index) {
     std::string anime(name);
     const char* animeStr = anime.c_str();
     if (m_AnimeNames[index] == animeStr &&
@@ -2521,7 +2656,7 @@ s32 ModelLoads::changeObjAnime(std::string_view model, std::string_view name, s3
 // Whether playing `name` on channel `index` would switch the render object
 // (Chr::changeAnime asks before it plays).
 // 0x7100508b60
-bool ModelLoads::changesObj(const char* name, s32 index) {
+bool ModelCtrl::changesObj(const char* name, s32 index) {
     if (m_AnimeNames[index] == name) {
         return false;
     }
@@ -2539,7 +2674,7 @@ bool ModelLoads::changesObj(const char* name, s32 index) {
 }
 
 // 0x7100508ce0
-bool ModelLoads::hasAnime(const char* name, s32 style, bool fallback) {
+bool ModelCtrl::hasAnime(const char* name, s32 style, bool fallback) {
     const AnimeEntry* anime = findAnime(m_MotionName, style, name, fallback);
     if (anime != nullptr && !anime->name.empty()) {
         return true;
@@ -2548,8 +2683,8 @@ bool ModelLoads::hasAnime(const char* name, s32 style, bool fallback) {
 }
 
 // The motion entry of the current motion, or end (inlined into the style tests).
-static inline std::vector<ModelLoads::Motion>::const_iterator FindMotionIt(
-    const std::vector<ModelLoads::Motion>& motions, const std::string& name) {
+static inline std::vector<ModelCtrl::Motion>::const_iterator FindMotionIt(
+    const std::vector<ModelCtrl::Motion>& motions, const std::string& name) {
     if (motions.empty()) {
         return motions.end();
     }
@@ -2561,37 +2696,37 @@ static inline std::vector<ModelLoads::Motion>::const_iterator FindMotionIt(
     return motions.end();
 }
 
-inline const ModelLoads::Motion* ModelLoads::findMotion() const {
+inline const ModelCtrl::Motion* ModelCtrl::findMotion() const {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() ? &*it : nullptr;
 }
 
 // 0x7100508dd0
-bool ModelLoads::hasBackModel() {
+bool ModelCtrl::hasBackModel() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[1].empty();
 }
 
 // 0x7100508ec8
-bool ModelLoads::hasNoBackModel() {
+bool ModelCtrl::hasNoBackModel() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[2].empty();
 }
 
 // 0x7100508fc0
-bool ModelLoads::hasAltModel() {
+bool ModelCtrl::hasAltModel() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[3].empty();
 }
 
 // 0x71005090b8
-bool ModelLoads::hasAltBackModels() {
+bool ModelCtrl::hasAltBackModels() {
     auto it = FindMotionIt(m_Motions, m_MotionName);
     return it != m_Motions.end() && !it->styles[4].empty() && !it->styles[5].empty();
 }
 
 // 0x71005091bc
-bool ModelLoads::hasMotion() {
+bool ModelCtrl::hasMotion() {
     return FindMotionIt(m_Motions, m_MotionName) != m_Motions.end();
 }
 

@@ -26,6 +26,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/player/hammer.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
 
 namespace wld {
 namespace col {
@@ -150,26 +151,31 @@ static const math::Vec3 s_HeadSideFine[25] = {
 
 // Builds the head's pose at each sample (the axis across the swing, the side, the direction and
 // the position in the swing's plane) and the swept head from them.
-static bool BuildHammerSweep() {
+// FAKE: g_HammerSweepReady is `used` below; nothing reads it (docs/FAKES.md).
+static void BuildHammerSweep() {
+    g_HammerSweepReady = false;
     std::vector<math::Mtx43> poses;
     math::Vec3 axis(0.0f, 0.0f, -1.0f);
-    axis.Normalize();
+    math::Vec3 unit = axis;
+    unit.Normalize();
     for (s32 i = 0; i < HAMMER_SAMPLES; i++) {
         math::Vec3 dir = s_HeadDir[i];
-        // FIXME: the order of the cross product is not checked against main.
-        math::Vec3 side = axis.Cross(dir);
+        // side = dir x axis: with the axis (0,0,-1) it is the same as axis x dir, and the form main compiles.
+        math::Vec3 side = dir.Cross(axis);
         side.Normalize();
         dir.Normalize();
         math::Vec3 pos(s_HeadPos[i].get_x(), s_HeadPos[i].get_y(), 0.0f);
-        poses.push_back(math::Mtx43(axis, side, dir, pos));
+        poses.push_back(math::Mtx43(unit, side, dir, pos));
     }
     g_HammerSweep.init(poses);
-    return true;
+    g_HammerSweepReady = true;
 }
 
 // 0x71005671b0: the static initialiser of the path tables above and of these.
 HammerSweep g_HammerSweep;
-bool g_HammerSweepReady = BuildHammerSweep();
+// FAKE: `used`; nothing reads the flag, main keeps it (stored 0 first, 1 once built).
+__attribute__((used)) bool g_HammerSweepReady;
+static bool s_HammerSweepBuilt = (BuildHammerSweep(), true);
 std::unique_ptr<FaceHitList, FaceHitListDeleter> g_HammerFaces;
 
 // The sample of the head's path that `frame` lies in and the fraction past it.
@@ -300,7 +306,7 @@ void HitHammerMesh(user::HammerShape& shape, ShapeObj* self, const std::vector<S
                 pair.m_Word18 = 0;
                 pair.m_Result.reset(
                     new util::DynamicTuple::DynamicTupleCore<hammerHitResult, ResultMeshHit>(first->m_Result, first->m_Mesh));
-                results.push_back(std::move(pair));
+                results.push_back(pair);
             }
         }
         // The shapes the head passed through before the hit.
@@ -311,7 +317,7 @@ void HitHammerMesh(user::HammerShape& shape, ShapeObj* self, const std::vector<S
                 pair.m_Other = it->m_Other;
                 pair.m_Word10 = 0;
                 pair.m_Word18 = 0;
-                results.push_back(std::move(pair));
+                results.push_back(pair);
             }
         }
     } else {
@@ -448,7 +454,7 @@ void HammerHitCheck::checkScene(const CollisionSegment& segment,
     }
     // How far along the segment the hit lies gives the frame within the step.
     math::Vec3 dir = segment.m_End - segment.m_Start;
-    math::Vec3 offset = result.m_Pos - segment.m_Start;
+    math::Vec3 offset = result.m_Hit.m_Pos - segment.m_Start;
     f32 length = dir.Length();
     if (length > __FLT_EPSILON__) {
         f32 scale = 1.0f / length;
@@ -564,9 +570,9 @@ void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
     ShapeObj* mesh = *it;
 
     HammerHit hit = {};
-    SetFloat3(hit.m_Result.pos, result.m_Pos);
-    SetFloat3(hit.m_Result.normal, result.m_Normal);
-    hit.m_Result.passes = (result.m_Attribute & 0x80001000) != 0;
+    SetFloat3(hit.m_Result.pos, result.m_Hit.m_Pos);
+    SetFloat3(hit.m_Result.normal, result.m_Hit.m_Normal);
+    hit.m_Result.passes = (result.m_Hit.m_Attribute & 0x80001000) != 0;
     hit.m_Result.frame = frame;
     math::Vec3 headPos;
     math::Vec3 headDir;
@@ -574,11 +580,11 @@ void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
     SetFloat3(hit.m_Result.from, headPos);
     SetFloat3(hit.m_Result.to, headDir);
     hit.m_Mesh.node.assign(result.m_Shape);
-    hit.m_Mesh.pos = result.m_Pos;
-    hit.m_Mesh.normal = result.m_Normal;
+    hit.m_Mesh.pos = result.m_Hit.m_Pos;
+    hit.m_Mesh.normal = result.m_Hit.m_Normal;
     hit.m_Mesh.face = 0;
-    hit.m_Mesh.flags = result.m_Attribute;
-    hit.m_Mesh.attribute = static_cast<u8>(result.m_Word28);
+    hit.m_Mesh.flags = result.m_Hit.m_Attribute;
+    hit.m_Mesh.attribute = static_cast<u8>(result.m_Hit.m_Word28);
     hit.m_Other = mesh;
     m_Hits.push_back(hit);
     m_HitFrame = frame;
@@ -587,16 +593,75 @@ void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
 // 0x7100566638
 void HammerHitCheck::entryShapeHit(f32 frame, ShapeObj* other) {
     f32 hitFrame = frame;
+    math::Vec3 firstPos;
+    math::Vec3 firstDir;
+    GetHead(*this, frame, &firstPos, &firstDir);
     if ((other->m_Owner->m_Group & 0xc002) != 0) {
-        // TODO: for a character (the owner's m_User, a chr::Chr), main moves hitFrame to where the
-        // head's last point comes down to the character's top: it takes the player ("mario") and
-        // the character's heights (scaled by g_DebugFlag.m_HammerHeightScale, the smaller one
-        // unless the character's virtual at 0x70 says otherwise or its flag 0x10 at 0x98f is
-        // clear), walks m_Head[..][HAMMER_HEAD_POINTS - 1]'s Y from the sample of `frame` up to
-        // the sample 11 and interpolates the frame where it passes the top (6 when it never
-        // does), and sets the player's hammer shake (the objects at Player + 0x1008 and + 0x1020:
-        // a strength, the 4-frame fade and its offset). None of those fields is mapped yet.
-        fld::g_Manager->m_PlayerManager->find("mario");
+        // A character: where the head's last point comes down to the character's top is the frame of
+        // the hit, and the player is shaken by how far the character's top lies above him.
+        fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+        chr::Chr* chr = static_cast<chr::Chr*>(other->m_Owner->m_User);
+        bool hidden = chr->isHidden();
+        // 0x10000000 of the attribute flags: the character keeps its own height.
+        bool limited = !hidden && (chr->m_AttributeFlags & 0x10000000) == 0;
+        f32 scale = collision::dbg::g_DebugFlag.m_HammerHeightScale;
+        f32 marioHeight = mario->m_HitHeight * scale;
+        f32 chrHeight = scale * chr->m_HitHeight;
+        f32 height = marioHeight < chrHeight ? marioHeight : chrHeight;
+        if (!limited) {
+            height = chr->m_HitHeight;
+        }
+        f32 chrBottom = chr->m_Position.get_y();
+        f32 chrTop = chrBottom + height;
+        f32 marioY = mario->m_Position.get_y();
+        f32 marioHead = marioY + mario->m_HitObj->offsetY;
+        f32 bottom = chrTop < marioHead ? chrTop : marioHead;
+        if (!limited) {
+            bottom = marioY;
+        }
+        if (hidden || !(chrBottom > marioHead)) {
+            f32 range = chrTop - bottom;
+            f32 rise = bottom - marioY;
+            f32 headY = firstPos.get_y();
+            if (!(headY - marioY < range)) {
+                s32 i = static_cast<s32>(frame + frame);
+                f32 y0 = m_Head[i][HAMMER_HEAD_POINTS - 1].get_y();
+                s32 j = i;
+                bool found = false;
+                for (s64 left = (i > 11 ? i : 11) - static_cast<s64>(i); left != 0; left--) {
+                    j++;
+                    f32 y = m_Head[j][HAMMER_HEAD_POINTS - 1].get_y();
+                    if (y < y0 && y < range) {
+                        f32 part = (range - y0) / (y - y0);
+                        f32 lo = (static_cast<f32>(j) + -1.0f) * 0.5f;
+                        hitFrame = lo + (static_cast<f32>(j) * 0.5f - lo) * part;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    hitFrame = 6.0f;
+                    rise = rise - (y0 - range);
+                }
+            }
+            if (rise > 0.0f) {
+                mario->m_Hammer->m_ShakeHeight = rise;
+                mario->m_SystemCtrl->dispOffsetMove = mario->m_SystemCtrl->dispOffsetPos + math::Vec3(0.0f, rise, 0.0f);
+                mario->m_SystemCtrl->dispOffsetTime = 4.0f;
+                if (mario->m_SystemCtrl->dispOffsetTime > 0.0f) {
+                    f32 t = 2.0f / mario->m_SystemCtrl->dispOffsetTime;
+                    if (t >= 1.0f) {
+                        mario->m_SystemCtrl->dispOffsetPos = mario->m_SystemCtrl->dispOffsetMove;
+                        mario->m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
+                        mario->m_SystemCtrl->dispOffsetTime = 0.0f;
+                    } else {
+                        mario->m_SystemCtrl->dispOffsetPos +=
+                            (mario->m_SystemCtrl->dispOffsetMove - mario->m_SystemCtrl->dispOffsetPos) * t;
+                        mario->m_SystemCtrl->dispOffsetTime -= 2.0f;
+                    }
+                }
+            }
+        }
     }
 
     HammerHit hit = {};

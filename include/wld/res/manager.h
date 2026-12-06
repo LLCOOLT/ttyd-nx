@@ -96,6 +96,8 @@ public:
     bool isLoaded();
     // Drops the handle's reference and frees the resource with the last one (0x71003f8cd8).
     void release(const ResHandle& handle);
+    // The same for the resource loaded from `path` in the current list.
+    void releasePath(const char* path);
     // Releases every resource of `category` (0x71003f8dfc). The flag is passed but not read.
     void unloadCategory(u32 category, bool);
     // Frees what the common data loaded, if it is loaded (0x71003f93cc).

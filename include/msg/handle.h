@@ -17,7 +17,8 @@ public:
     Handle() = default;
     Handle(const Handle& other) = default;
     // A handle to `object` (through its private msg::HandlePtr base; T makes Handle a friend).
-    explicit Handle(T* object) { this->set(static_cast<msg::HandlePtr*>(object)); }
+    // FAKE: the lookup runs in util::Handle<T>'s constructor (setLink, inlined at link time); see docs/FAKES.md.
+    explicit Handle(T* object) : util::Handle<T>(static_cast<msg::HandlePtr*>(object), typename util::Handle<T>::PtrTag()) {}
 
     // The script's MessageHandle::opAssign (0x7100610fcc, member-wise; defaulted in
     // src/script/msg.cpp, which instantiates it).

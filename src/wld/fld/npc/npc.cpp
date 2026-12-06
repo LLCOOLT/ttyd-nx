@@ -412,12 +412,13 @@ inline void StopAction(chr::ActionScripts& scripts, s32 type) {
 // 0x710040a550
 __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::string& name, const char* funcName,
                                                     const char* defaultFuncName, const as::ScriptHandle& script) {
+    as::ScriptHandle target(script.get());
     if (funcName != nullptr) {
         char decl[0x100];
         std::sprintf(decl, "void %s(void)", funcName);
-        if (as::g_Manager->findFunction(script.get(), std::string(decl).c_str(), nullptr, false) != nullptr) {
+        if (as::g_Manager->findFunction(target.get(), std::string(decl).c_str(), nullptr, false) != nullptr) {
             name = funcName;
-            func->set(funcName, name.c_str(), script, true, false, nullptr);
+            func->set(funcName, name.c_str(), as::ScriptHandle(script.get()), true, false, nullptr);
             return;
         }
     }
@@ -425,8 +426,8 @@ __attribute__((noinline)) static void SetScriptFunc(chr::ScriptFunc* func, as::s
         return;
     }
     name = defaultFuncName;
-    as::ScriptHandle defaultScript = s_DefaultScript.getAs<res::ResScript>()->m_Script;
-    func->set(defaultFuncName, name.c_str(), defaultScript, true, false, nullptr);
+    as::ScriptHandle defaultTarget(res::ResHandle(s_DefaultScript.get()).getAs<res::ResScript>()->m_Script.get());
+    func->set(defaultFuncName, name.c_str(), defaultTarget, true, false, nullptr);
 }
 
 // 0x7100401b68
@@ -500,11 +501,7 @@ Npc::Npc(Manager* manager)
       m_UrouroMoving(false),
       m_GrassInfluence(false),
       m_ChaseWaitFrames(0),
-      m_ViewAngle(0.0f),
-      m_ViewDist(0.0f),
-      m_ViewTop(0.0f),
-      m_ViewBottom(0.0f),
-      m_ViewUseDir(false),
+      m_View{0.0f, 0.0f, 0.0f, 0.0f, false},
       m_ProwlArea(),
       m_TraceArea(),
       m_ReactionCooldown(0.0f) {
@@ -523,7 +520,13 @@ Npc::Npc(Manager* manager)
 Npc::~Npc() {
     // TODO: releases the battle set's strings, the action functions (0x1808 on), the children,
     // the state machine and the model's resources, then Chr's destructor.
-    delete m_StateMachine;
+    if (res::Res* scriptRes = static_cast<res::Res*>(m_Script.get())) {
+        res::ResHandle handle(scriptRes, util::Handle<res::Res>::DeferredTag{});
+        res::g_Manager->release(handle);
+    }
+    base::StateManager<Npc, NpcStateId>* machine = m_StateMachine;
+    m_StateMachine = nullptr;
+    delete machine;
 }
 
 // 0x7100402be4
@@ -774,7 +777,7 @@ void Npc::updateHit() {
         if (distSq != distSq) {
             distSq = 0.0f;
         }
-        if (distSq < m_ViewDist * m_ViewDist) {
+        if (distSq < m_View.dist * m_View.dist) {
             CollisionResult result;
             m_ViewLine =
                 g_CollisionScene->checkSegment(&result, CollisionSegment(p0, p1), nullptr, 0x0210b6c084318b15ULL);
@@ -823,7 +826,7 @@ void Npc::updateHit() {
         DrawArea(0.0f, a > 1.0f ? 2.0f - a : a, 0.0f, m_ProwlArea);
     }
     dbg::g_DrawManager->m_Style->m_Mode = 1;
-    NpcView view = {m_ViewAngle, m_ViewDist, m_ViewTop, m_ViewBottom, m_ViewUseDir};
+    NpcView view = m_View;
     DrawView(1.0f, 1.0f, 1.0f, view, this);
     if (m_Prowl != nullptr) {
         dbg::g_DrawManager->m_Style->m_Mode = 2;
@@ -1108,10 +1111,10 @@ void Npc::entry(const EntryData* data) {
 
     m_WalkMoveSpeed = m_Data->walkSpeed > 0.0f ? m_Data->walkSpeed : 0.065f;
     m_ChaseMoveSpeed = m_Data->chaseSpeed > 0.0f ? m_Data->chaseSpeed : 0.2f;
-    m_ViewAngle = *(m_DisposViewAngle != 0.0f ? &m_DisposViewAngle : &m_Data->viewAngle);
-    m_ViewDist = *(m_DisposViewDist != 0.0f ? &m_DisposViewDist : &m_Data->viewDist);
-    m_ViewTop = *(m_DisposViewTop != 0.0f ? &m_DisposViewTop : &m_Data->viewTop);
-    m_ViewBottom = *(m_DisposViewBottom != 0.0f ? &m_DisposViewBottom : &m_Data->viewBottom);
+    m_View.angle = *(m_DisposViewAngle != 0.0f ? &m_DisposViewAngle : &m_Data->viewAngle);
+    m_View.dist = *(m_DisposViewDist != 0.0f ? &m_DisposViewDist : &m_Data->viewDist);
+    m_View.top = *(m_DisposViewTop != 0.0f ? &m_DisposViewTop : &m_Data->viewTop);
+    m_View.bottom = *(m_DisposViewBottom != 0.0f ? &m_DisposViewBottom : &m_Data->viewBottom);
 
     math::Vec3 center(m_DisposProwlArea.center.x, m_DisposProwlArea.center.y, m_DisposProwlArea.center.z);
     f32 sizeX = m_DisposProwlArea.size.x;
@@ -1213,13 +1216,13 @@ void Npc::entry(const EntryData* data) {
     m_Floating = m_Data->floating;
 
     {
-        chr::SetupParam setupParam;
+        chr::ModelFilter filter;
         const char* textureSuffix =
             (m_Data->texture != nullptr &&
              static_cast<u32>(m_Direction.m_PeraType - 1) <= 3)
                 ? m_Data->texture
                 : nullptr;
-        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, textureSuffix, false, &setupParam);
+        m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(modelData), true, textureSuffix, false, filter);
     }
 
     std::string objName(m_Name);
@@ -1327,7 +1330,7 @@ void Npc::entry(const EntryData* data) {
 
     if (changeAnime("静止", 0.0f, 0, false, false) != 2) {
         f32 endFrame = 0.0f;
-        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
             if (anim->m_FrameCtrl != nullptr) {
                 endFrame = anim->m_FrameCtrl->m_EndFrame;
             }
@@ -1394,18 +1397,19 @@ void Npc::entry(const EntryData* data) {
 }
 
 // Finds `id` in the battle group table and applies it; a "/" id picks one of the listed sets.
-static const btl::data::BattleGroupData* FindBattleGroup(const char* id) {
-    res::ResElf* elf =
-        btl::data::g_DisposRes.get() != nullptr ? btl::data::g_DisposRes.getAs<res::ResElf>() : nullptr;
+static void ApplyBattleGroup(Npc* npc, const char* id) {
+    // The file is taken through the handle's test so that the lookup is not assumed to have one.
+    fs::ElfFile* file =
+        btl::data::g_DisposRes.get() != nullptr ? btl::data::g_DisposRes.getAs<res::ResElf>()->m_File : nullptr;
     const btl::data::BattleGroupData* group =
-        static_cast<const btl::data::BattleGroupData*>(elf->getSymbol("wld::btl::data::btlgrp_tbl"));
+        static_cast<const btl::data::BattleGroupData*>(file->getSymbol("wld::btl::data::btlgrp_tbl"));
     while (group->name != nullptr) {
         if (std::strcmp(group->name, id) == 0) {
-            return group;
+            npc->setBattleGroup(group);
+            return;
         }
         group++;
     }
-    return nullptr;
 }
 
 // 0x7100407204
@@ -1413,12 +1417,12 @@ void Npc::selectBattleSet() {
     m_BattleSetData.clear();
     bool flag = m_BattleSetFlag != nullptr ? pouch::g_Switch->getGswf(m_BattleSetFlag) : false;
 
+    s32 count = 0;
     std::string names[10];
     s32 weights[10];
-    s32 count = 0;
 
-    auto addCandidate = [&](const char* name, s32 weight, bool cond) {
-        if (name != nullptr && weight >= 1 && (cond == flag)) {
+    auto addCandidate = [&](const char* name, const s32& weight, bool cond) {
+        if (name != nullptr && weight >= 1 && (flag ? cond : !cond)) {
             names[count] = name;
             weights[count] = weight;
             count++;
@@ -1440,28 +1444,21 @@ void Npc::selectBattleSet() {
     std::uniform_int_distribution<s32> dist(0, total - 1);
     s32 r = dist(math::g_RandomEngine);
     s32 acc = 0;
-    s32 idx = 0;
-    for (; idx < count; idx++) {
+    for (s32 idx = 0; idx < count; idx++) {
         acc += weights[idx];
         if (r < acc) {
-            break;
+            m_BattleSetId = names[idx].c_str();
+            const char* id = names[idx].c_str();
+            if (id == nullptr) {
+                return;
+            }
+            if (id[0] == '/') {
+                selectBattleSet();
+                return;
+            }
+            ApplyBattleGroup(this, id);
+            return;
         }
-    }
-    if (idx == count) {
-        return;
-    }
-    m_BattleSetId = names[idx];
-    const char* id = names[idx].c_str();
-    if (id == nullptr) {
-        return;
-    }
-    if (id[0] == '/') {
-        selectBattleSet();
-        return;
-    }
-    const btl::data::BattleGroupData* group = FindBattleGroup(id);
-    if (group != nullptr) {
-        setBattleGroup(group);
     }
 }
 
@@ -1478,10 +1475,7 @@ __attribute__((noinline)) void Npc::setBattleSetId(std::string battleSetId) {
         selectBattleSet();
         return;
     }
-    const btl::data::BattleGroupData* group = FindBattleGroup(id);
-    if (group != nullptr) {
-        setBattleGroup(group);
-    }
+    ApplyBattleGroup(this, id);
 }
 
 // 0x71004078e8
@@ -1498,10 +1492,7 @@ __attribute__((noinline)) void Npc::setBattleSetIdDirect(std::string battleSetId
         selectBattleSet();
         return;
     }
-    const btl::data::BattleGroupData* group = FindBattleGroup(id);
-    if (group != nullptr) {
-        setBattleGroup(group);
-    }
+    ApplyBattleGroup(this, id);
 }
 
 // 0x71004079f8
@@ -1820,27 +1811,33 @@ __attribute__((noinline)) void Npc::resetSwitch(s32 actionType) {
                   s_ActionTypeNames[actionType].suffix, resScript->getScript());
 }
 
+// setTalkEvent's body, which main inlines into switchAll.
+static inline void SetTalkEvent(Npc* npc, const char* name, const as::ScriptHandle& script) {
+    as::ScriptHandle handle(script.get());
+    npc->m_Actions[ACTION_TYPE_TALK].set("npc_talk", name, handle, true, false, nullptr);
+    s32 type;
+    if (npc->m_Access == nullptr || (type = npc->m_Access->balloonType) == 0) {
+        type = 2;
+    }
+    npc->setAccessBalloonType(type, 0);
+}
+
 // 0x710040a9c4
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::setTalkEvent(const char* name, const as::ScriptHandle& script) {
-    as::ScriptHandle handle(script.get());
-    m_Actions[ACTION_TYPE_TALK].set("npc_talk", name, handle, true, false, nullptr);
-    s32 type;
-    if (m_Access == nullptr || (type = m_Access->balloonType) == 0) {
-        type = 2;
-    }
-    setAccessBalloonType(type, 0);
+    SetTalkEvent(this, name, script);
 }
 
 // 0x710040aabc
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Npc::switchAll() {
-    asIScriptModule* module = as::Context::running()->m_Module;
+    // The innermost npc_init of a namespace on the running context's call stack.
+    asIScriptContext* context = as::Context::running()->m_ScriptContext;
     const char* nameSpace = nullptr;
-    for (s32 i = module->GetFunctionCount() - 1; i >= 0; i--) {
-        asIScriptFunction* func = module->GetFunctionByIndex(i);
+    for (s32 i = context->GetCallstackSize() - 1; i >= 0; i--) {
+        asIScriptFunction* func = context->GetFunction(i);
         if (func->GetReturnTypeId() == 0 && func->GetParamCount() == 0 &&
             strcmp(func->GetName(), "npc_init") == 0 && func->GetNamespace()[0] != '\0') {
             nameSpace = func->GetNamespace();
@@ -1848,22 +1845,116 @@ __attribute__((noinline)) void Npc::switchAll() {
         }
     }
     if (nameSpace == nullptr) {
-        nameSpace = module->GetFunctionByIndex(0)->GetNamespace();
+        nameSpace = context->GetFunction(0)->GetNamespace();
     }
     switchAll(nameSpace);
+}
+
+// `script` if it is registered, else null.
+static inline as::Script* Registered(as::Script* script) {
+    if (script != nullptr) {
+        u32 index = script->m_HandleIndex;
+        if (index != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[index].ptr == script) {
+            return script;
+        }
+    }
+    return nullptr;
 }
 
 // 0x710040ac04
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
+// For every action type but init, looks for "void <nameSpace>::<category>(void)" in the running
+// script: a missing one gets its default (switchDefault); a found one is set by type (the main
+// action starts at once if the states are ready, the talk action also sets the balloon).
 __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
-    // TODO: 3144 bytes: for every action type, looks for "void <nameSpace><prefix><suffix>(void)"
-    // in the NPC's script ("%s%s%s"); a missing one gets its default (switchDefault), a found
-    // one is set by type (the talk, find and reaction types also set their flags).
-    for (s32 type = 0; type < ACTION_TYPE_NUM; type++) {
-        switchDefault(type);
+    // A namespace given with its "::" is used as it is.
+    const char* separator = "::";
+    size_t length = strlen(nameSpace);
+    if (length > 1 && nameSpace[length - 1] == ':') {
+        separator = "";
     }
-    (void)nameSpace;
+    as::ScriptHandle script(as::g_Manager->getCurrentContext()->m_Script.get());
+    for (s32 type = 0; type < ACTION_TYPE_COUNT; type++) {
+        if (type == ACTION_TYPE_INIT) {
+            continue;
+        }
+        char name[256];
+        char decl[256];
+        sprintf(name, "%s%s%s", nameSpace, separator, s_ActionTypeNames[type].category);
+        sprintf(decl, "void %s(void)", name);
+        if (as::g_Manager->findFunction(script.get(), decl, nullptr, false) == nullptr) {
+            switchDefault(type);
+            continue;
+        }
+        switch (type) {
+        case ACTION_TYPE_MAIN: {
+            as::ScriptHandle handle(Registered(script.get()));
+            m_Actions[ACTION_TYPE_MAIN].m_FuncName = name;
+            if (handle.get() != nullptr) {
+                m_Actions[ACTION_TYPE_MAIN].m_Script = handle;
+            }
+            if (m_StateReady) {
+                m_ActionType = ACTION_TYPE_MAIN;
+                m_ActionScripts.run(ACTION_TYPE_MAIN, m_ActionStopMode);
+            }
+            break;
+        }
+        case ACTION_TYPE_REACTION:
+            m_Actions[ACTION_TYPE_REACTION].set("npc_action", name, as::ScriptHandle(Registered(script.get())),
+                                                true, false, nullptr);
+            break;
+        case ACTION_TYPE_FIND:
+            m_Actions[ACTION_TYPE_FIND].set("npc_find", name, as::ScriptHandle(Registered(script.get())),
+                                            true, false, nullptr);
+            break;
+        case ACTION_TYPE_LOST:
+            m_Actions[ACTION_TYPE_LOST].set("npc_lost", name, as::ScriptHandle(Registered(script.get())),
+                                            true, false, nullptr);
+            break;
+        case ACTION_TYPE_RETURN:
+            m_Actions[ACTION_TYPE_RETURN].set("npc_return", name, as::ScriptHandle(Registered(script.get())),
+                                              true, false, nullptr);
+            break;
+        case ACTION_TYPE_ESCAPED:
+            m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", name, as::ScriptHandle(Registered(script.get())),
+                                               true, false, nullptr);
+            break;
+        case ACTION_TYPE_EXIT:
+            m_Actions[ACTION_TYPE_EXIT].set("npc_exit", name, as::ScriptHandle(Registered(script.get())),
+                                            true, false, nullptr);
+            break;
+        case ACTION_TYPE_EXIT_BY_STAR:
+            m_Actions[ACTION_TYPE_EXIT_BY_STAR].set("npc_exit_star", name, as::ScriptHandle(Registered(script.get())),
+                                                    true, false, nullptr);
+            break;
+        case ACTION_TYPE_EXIT_BY_FIRST_ATTACK:
+            m_Actions[ACTION_TYPE_EXIT_BY_FIRST_ATTACK].set("npc_exit_first_attack", name,
+                                                            as::ScriptHandle(Registered(script.get())), true, false,
+                                                            nullptr);
+            break;
+        case ACTION_TYPE_EXIT_BY_DASH_ATTACK:
+            m_Actions[ACTION_TYPE_EXIT_BY_DASH_ATTACK].set("npc_exit_dash_attack", name,
+                                                           as::ScriptHandle(Registered(script.get())), true, false,
+                                                           nullptr);
+            break;
+        case ACTION_TYPE_EXIT_BY_GIMMICK:
+            m_Actions[ACTION_TYPE_EXIT_BY_GIMMICK].set("npc_exit_gimmick", name,
+                                                       as::ScriptHandle(Registered(script.get())), true, false,
+                                                       nullptr);
+            break;
+        case ACTION_TYPE_TALK:
+            SetTalkEvent(this, name, as::ScriptHandle(Registered(script.get())));
+            break;
+        case ACTION_TYPE_ENCOUNT:
+            m_Actions[ACTION_TYPE_ENCOUNT].set("npc_encount", name, as::ScriptHandle(Registered(script.get())),
+                                               true, false, nullptr);
+            break;
+        default:
+            switchDefault(type);
+            break;
+        }
+    }
 }
 
 // 0x710040b84c
@@ -2121,8 +2212,8 @@ void Npc::setSeparateHammerHit(bool enable) {
         }
         shape->m_CollideMask = mask;
     } else if (m_SeparateHammerHit && !enable) {
-        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
-        collision::hit::ShapeObj* shape = root->FindShape(".");
+        collision::hit::ShapeObj* shape =
+            reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".");
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }
@@ -2132,6 +2223,7 @@ void Npc::setSeparateHammerHit(bool enable) {
             shape->m_Owner->m_Dirty = true;
         }
         shape->m_CollideMask = mask;
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
         if (root->m_Shapes.RemoveShape("hammerhit")) {
             root->m_Changed = true;
         }

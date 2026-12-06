@@ -84,6 +84,8 @@ AREAS = [
     # as::string is built with the AngelScript library, outside the LTO set: game code never inlines it.
     # The rest of src/as (as::Variable, the script manager) is game code, built with LTO.
     ("src/as/string.cpp", "libcxx", GAME_FLAGS, False),
+    # g3d's frame-controller play policies: SDK code linked as is (its -O3 tail duplication shows).
+    ("src/unknown/71001e8b18.cpp", "libcxx", GAME_FLAGS, False),
     *[(f"src/snd/{name}.cpp", "libcxx", GAME_FLAGS, True) for name in SND_GAME],
     ("src/snd/**/*.cpp", "libcxx", GAME_FLAGS, False),
     ("src/**/*.cpp", "libcxx", GAME_FLAGS, True),

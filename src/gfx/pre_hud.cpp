@@ -34,16 +34,19 @@ void SetFrameBufferTargets(CommandBuffer& buffer, const FrameBuffer& frameBuffer
 
 }  // namespace
 
+// 0x7100385a9c
+SharpenShaders::~SharpenShaders() = default;
+
 // 0x7100384984
 PreHUD::PreHUD(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     m_SkipsHidden = false;
     m_PreHudBuffer = m_Manager->findColorBuffer("pre_hud");
 
-    CreateShader(&m_SharpenShaders.m_Copy, "filter", "copy");
+    CreateShader(&m_SharpenShaders.copy(), "filter", "copy");
     for (s32 i = 0; i < 4; i++) {
-        m_SharpenShaders.m_Sharpen[i] = std::make_shared<Shader>("filter", "correct");
-        m_SharpenShaders.m_Sharpen[i]->addOption("sharpen", i)->selectProgram();
+        m_SharpenShaders.sharpen(i) = std::make_shared<Shader>("filter", "correct");
+        m_SharpenShaders.sharpen(i)->addOption("sharpen", i)->selectProgram();
     }
     {
         ShaderVariations variations;
@@ -237,7 +240,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
             const nn::gfx::ColorTargetView* target = m_PreHudBuffer->m_Targets.get();
             buffer.current().SetRenderTargets(1, &target, nullptr);
             m_Manager->setSceneViewport(buffer);
-            m_SharpenShaders.m_Copy->load(buffer.current());
+            m_SharpenShaders.copy()->load(buffer.current());
             nn::gfx::DescriptorSlot copy =
                 std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->getSlot();
             buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, copy, m_Sampler.m_Slot);
@@ -291,7 +294,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
     SetFrameBufferTargets(buffer, *std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer));
     m_Manager->setSceneViewport(buffer);
-    m_SharpenShaders.m_Sharpen[0]->load(buffer.current());
+    m_SharpenShaders.sharpen(0)->load(buffer.current());
     nn::gfx::DescriptorSlot blur0 = m_BlurTextures[0].m_TextureSlot;
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, blur0, m_Sampler.m_Slot);
     buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, m_ParamBuffer.gpuAddress(), m_ParamBuffer.m_Size);

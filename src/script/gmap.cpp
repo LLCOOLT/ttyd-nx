@@ -8,6 +8,7 @@
 #include <cstring>
 #include <string>
 
+#include "collision/object/obj_root.h"
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/register.h"
@@ -15,11 +16,13 @@
 #include "as/variable.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/scene_obj.h"
 #include "math/vector.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "script/game.h"
 #include "util/color.h"
 #include "wld/cam/road_data.h"
+#include "wld/cam/road_play_model_control.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/manager.h"
@@ -77,7 +80,7 @@ static Gmap* GetGmap(as::Context* context) {
 // The animation in slot `index` of the map's current render object (null when the slot is empty).
 static gfx::ModelAnim* GetAnime(Gmap* gmap, s32 index) {
     wld::base::Model* model = gmap->m_ModelLoads.m_Model.operator->();
-    return model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[index];
+    return model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[index].get();
 }
 
 static GmapHandle Entry() {
@@ -116,22 +119,23 @@ static Gmap* GetFieldGmap() {
 // 0x71005f3bb0
 static void WaitInitializeEvent() {
     Gmap* gmap = GetFieldGmap();
+    if (gmap != nullptr && (gmap->m_Preparing ||
+                            gmap->m_ActionScripts.isRunning(wld::fld::gmap::GMAP_ACTION_START))) {
+        as::Context::running()->wait();
+        return;
+    }
+    if (!wld::fld::g_Manager->m_MapLoaded) {
+        as::Context::running()->wait();
+        return;
+    }
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
-    // TODO: main also waits while the map's state machine holds a running script context (the
-    // context handle at 0xc0 of the state at Gmap + 0xb50, in state 1) or a pending state
-    // change, and only while the field has a map loaded (fld::Manager::m_MapLoaded);
-    // the members are not mapped.
-    bool waiting = gmap != nullptr && gmap->m_Preparing;
-    as::Context* context = as::Context::current();
     // A link's enter thread that is this script marks the links as started.
-    if (links->m_EnterContext.get() == context) {
+    as::Context* current = as::Context::current();
+    as::Context* enter = links->m_EnterContext.get();
+    if (enter != nullptr && enter->m_State == as::Context::STATE_RUNNING && enter == current) {
         links->m_Started = true;
     }
-    if (waiting) {
-        context->wait();
-    } else {
-        context->done();
-    }
+    as::Context::current()->done();
 }
 
 // Waits until the field runs its main state.
@@ -173,16 +177,18 @@ static void ChangeAnimeForce(const as::string& anime_name, s32 idx) {
 static void WaitAnimeEnd(s32 idx) {
     if (Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap()) {
         gfx::ModelAnim* anime = GetAnime(gmap, idx);
-        if (anime != nullptr && anime->m_FrameCtrl != nullptr && anime->m_FrameCtrl->m_EndFrame != 0.0f) {
-            bool end = anime->m_IsLooped;
-            as::Context* context = as::Context::current();
-            if (end) {
-                context->done();
-            } else {
-                context->wait();
-            }
+        if (anime == nullptr || anime->m_FrameCtrl == nullptr || anime->m_FrameCtrl->m_EndFrame == 0.0f) {
+            as::Context::current()->done();
             return;
         }
+        bool end = anime->m_IsLooped;
+        as::Context* context = as::Context::current();
+        if (!end) {
+            context->wait();
+            return;
+        }
+        context->done();
+        return;
     }
     as::Context::current()->done();
 }
@@ -311,12 +317,6 @@ static void SetAnimeStopSystemFlag(bool stop, s32 index, s32 sys_flag) {
     as::Context::current()->done();
 }
 
-// The origin returned when a locator is missing.
-static const math::Vec3& ZeroVec() {
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-    return s_Zero;
-}
-
 // The world position of the map model's locator `lctName`.
 // 0x71005f56a0
 static math::Vec3 GetLctPos(const as::string& lctName) {
@@ -331,7 +331,7 @@ static math::Vec3 GetLctPos(const as::string& lctName) {
         }
     }
     as::Context::current()->done();
-    return ZeroVec();
+    return math::Vec3Static::Zero();
 }
 
 // 0x71005f58d0
@@ -585,31 +585,45 @@ static bool LinkCheckSameMap() {
 // 0x71005f8240
 static bool LinkCheckSameGroup() {
     as::Context::current()->done();
-    // TODO: main first takes the next map from the player's state (Mario's flags at +0x1018 + 4,
-    // bits 1 and 2) and the course id the links kept (m_LastCourseId); only the link path is
-    // written here.
-    wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
-    u32 side = links->m_ArriveSide;
-    if (side > 5) {
-        return false;
-    }
-    const char* next;
-    if (((1u << side) & 0x32) != 0) {
-        next = links->m_EnterName.c_str_or_null();
-    } else if (((1u << side) & 0xc) != 0) {
-        if (links->m_ExitLink.m_NextMap.empty()) {
+    // Mario's event flags: bit 2 takes the next map from the link the player arrives by, bit 1 the
+    // course id the links kept.
+    u32 events = wld::fld::player::g_Manager->find("mario")->m_Flags->event;
+    const wld::fld::gmap::MapData* here;
+    const wld::fld::gmap::MapData* there;
+    if (events & 4) {
+        wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+        u32 side = links->m_ArriveSide;
+        if (side > 5) {
             return false;
         }
-        next = links->m_EnterName.c_str_or_null();
+        bool enterSide = ((1u << side) & 0x32) != 0;
+        const char* next;
+        if (enterSide && links->m_EnterName.c_str_or_null() != nullptr) {
+            next = links->m_EnterName.c_str_or_null();
+        } else if (enterSide || ((1u << side) & 0xc) != 0) {
+            next = links->m_ExitLink.m_NextMap.c_str();
+            if (*next == '\0') {
+                return false;
+            }
+        } else {
+            return false;
+        }
+        const wld::fld::gmap::MapData* data = wld::fld::g_Manager->m_MapData;
+        here = wld::fld::gmap::FindMapData(data->m_MapId, data->m_Group);
+        there = wld::fld::gmap::FindMapData(next, data->m_Group);
+    } else if (events & 2) {
+        as::string course = wld::fld::g_Manager->m_MaplinkManager->m_LastCourseId;
+        if (course.empty()) {
+            here = nullptr;
+            there = nullptr;
+        } else {
+            const wld::fld::gmap::MapData* data = wld::fld::g_Manager->m_MapData;
+            here = wld::fld::gmap::FindMapData(data->m_MapId, data->m_Group);
+            there = wld::fld::gmap::FindMapData(course.c_str(), data->m_Group);
+        }
     } else {
         return false;
     }
-    if (next == nullptr) {
-        return false;
-    }
-    const wld::fld::gmap::MapData* data = wld::fld::g_Manager->m_MapData;
-    const wld::fld::gmap::MapData* here = wld::fld::gmap::FindMapData(data->m_MapId, data->m_Group);
-    const wld::fld::gmap::MapData* there = wld::fld::gmap::FindMapData(next, data->m_Group);
     if (here == nullptr || there == nullptr) {
         return false;
     }
@@ -795,10 +809,18 @@ static bool AddBoundingBox(const as::string& box_name, const math::Vec3& center,
 static void RemoveBoundingShape(const as::string& boxName) {
     as::Context::current()->done();
     std::string name(boxName.c_str());
-    Gmap* gmap = GetFieldGmap();
+    wld::fld::gmap::Manager* manager = wld::fld::g_Manager->m_GmapManager;
+    // main walks the list before asking for the map (the count, tested against zero, is
+    // dropped).
+    s32 count = 0;
+    for (auto it = manager->m_ChrList.begin(), end = manager->m_ChrList.end(); it != end; ++it) {
+        count++;
+    }
+    Gmap* gmap = count != 0 ? manager->getGmap() : nullptr;
     if (gmap != nullptr) {
         if (wld::chr::HitShape* shape = gmap->m_HitShape) {
-            if (shape->removePart(name)) {
+            // HitShape + 0x20 is an ObjRoot's shape list (HitShape::parts is typed as its vector).
+            if (reinterpret_cast<collision::object::ShapeList*>(&shape->parts)->RemoveShape(name)) {
                 shape->sizeRead = true;
             }
         }
@@ -833,18 +855,25 @@ static void RoadCurveSetOffsetRotY_Deg(as::string curveName, f32 deg) {
 // Hides the play models of the road curve `curveName`.
 // 0x71005fa8e0
 static void RoadPlayModelOff(as::string curveName) {
-    // TODO: main inlines wld::cam::RoadPlayModelControl::OnOff here: the road of the current
-    // scene's camera (GfxObj scene + 0x5a0, its controller at 0x2f8) runs
-    // RoadData::forEachPlayModel(curveName, lambda, false, false) with a lambda ($_2) that holds
-    // the control's model list (+0x1378) and the on flag.
-    as::Context::current()->done();
+    wld::cam::RoadPlayModelControl* control =
+        static_cast<wld::cam::RoadPlayModelControl*>(
+            static_cast<wld::cam::Manager*>(::g_Wld->m_GfxObj->getSceneObj()->m_Camera->m_Controller->m_State)
+                ->current()
+                ->m_Road);
+    const char* name = curveName.c_str();
+    control->OnOff(control->m_Data, name, false, false, false);
 }
 
 // Shows them again.
 // 0x71005fa9b0
 static void RoadPlayModelOn(as::string curveName) {
-    // TODO: as RoadPlayModelOff, with the on flag set.
-    as::Context::current()->done();
+    wld::cam::RoadPlayModelControl* control =
+        static_cast<wld::cam::RoadPlayModelControl*>(
+            static_cast<wld::cam::Manager*>(::g_Wld->m_GfxObj->getSceneObj()->m_Camera->m_Controller->m_State)
+                ->current()
+                ->m_Road);
+    const char* name = curveName.c_str();
+    control->OnOff(control->m_Data, name, true, false, false);
 }
 
 static void HideNode(const as::string& name, bool copyToChildren) {
@@ -938,9 +967,9 @@ static math::Vec3 GetWorldPosNode(const as::string& name) {
 
 // 0x71005fb1b0
 static math::Mtx43 GetWorldMtxNode(const as::string& name) {
-    math::Mtx43 mtx = math::Mtx43::Identity();
+    math::Mtx43 mtx = math::Mtx43::Zero();
     if (Gmap* gmap = GetFieldGmap()) {
-        static_cast<nn::util::MatrixRowMajor4x3fType&>(mtx) = gmap->getNodeWorldMtx(name.c_str());
+        mtx = gmap->getNodeWorldMtx(name.c_str());
     }
     as::Context::current()->done();
     return mtx;

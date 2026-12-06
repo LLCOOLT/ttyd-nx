@@ -42,11 +42,11 @@ bool HitShapeObj(const ShapeObj& a, const ShapeObj& b, const math::Mtx43& ma, co
     ShapeCopy copyB(b);
     if (a.m_Owner != nullptr) {
         PlaceContext context = {&a, scale};
-        copyA.visit([&context](auto& shape) { PlaceShapeObjA(shape, &context); });
+        COLLISION_VISIT_SHAPE(PlaceShapeObjA, copyA.m_Kind, copyA.m_Shape, &context);
     }
     if (b.m_Owner != nullptr) {
         PlaceContext context = {&b, scale};
-        copyB.visit([&context](auto& shape) { PlaceShapeObjB(shape, &context); });
+        COLLISION_VISIT_SHAPE(PlaceShapeObjB, copyB.m_Kind, copyB.m_Shape, &context);
     }
     CollisionWorld* world = g_CollisionScene;
     return world->checkShapes(ShapeType(copyA.m_Kind), ShapeType(copyB.m_Kind), copyA.m_Shape, copyB.m_Shape, pos);
@@ -105,13 +105,15 @@ bool HitShape::Part::isHitting(Part* other) {
     ShapeCopy copyA(a);
     ShapeCopy copyB(b);
     f32 scale = g_CollisionParam.m_ShapeMargin;
+    static const ShapeVisitFn tableA[] = COLLISION_SHAPE_TABLE(PlacePartA);
+    static const ShapeVisitFn tableB[] = COLLISION_SHAPE_TABLE(PlacePartB);
     if (a.m_Owner != nullptr) {
         PlaceContext context = {&a, scale};
-        copyA.visit([&context](auto& shape) { PlacePartA(shape, &context); });
+        tableA[copyA.m_Kind](copyA.m_Shape, &context);
     }
     if (b.m_Owner != nullptr) {
         PlaceContext context = {&b, scale};
-        copyB.visit([&context](auto& shape) { PlacePartB(shape, &context); });
+        tableB[copyB.m_Kind](copyB.m_Shape, &context);
     }
     return g_CollisionScene->checkShapes(ShapeType(copyA.m_Kind), ShapeType(copyB.m_Kind), copyA.m_Shape,
                                          copyB.m_Shape, nullptr);

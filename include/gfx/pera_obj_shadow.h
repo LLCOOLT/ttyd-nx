@@ -3,6 +3,7 @@
 // gfx::PeraObjShadow (RTTI names): the shadows of the paper characters ("pera"). Only part of
 // the members are mapped.
 
+#include <array>
 #include <map>
 #include <memory>
 #include <string>
@@ -24,6 +25,7 @@ class Manager;
 class GaussianFilter;
 class ModelObj;
 class SceneObj;
+class Shader;
 
 // gfx::Volume (RTTI names, from its lambdas): the placing of a caster's shadow volume, a cube mesh
 // put on the light's view volume, in a constant buffer.
@@ -59,8 +61,10 @@ public:
         s32 m_State = 1;                        // 0x000: 0xc (the pass the models collect for) once made
         u8 pad_4[0x10 - 0x4];
         nn::g3d::Aabb m_Bounds;                 // 0x010: the box of the shapes of a mass-instanced model
-        // TODO: six std::vector members at 0x30-0xbf (their element types are not traced).
-        u8 pad_30[0xd0 - 0x30];
+        // Six lists the caster fills while the views are fitted (their element types are not
+        // traced; only their destruction is seen).
+        std::vector<u8> m_Lists[6];             // 0x030
+        u8 pad_c0[0xd0 - 0xc0];
         std::unique_ptr<element::Manager> m_Elements;  // 0x0d0
         ModelObj* m_Model;                      // 0x0d8
         cam::RenderView m_View;                 // 0x0e0: the caster's light view
@@ -145,22 +149,26 @@ public:
 
     std::unique_ptr<Mesh> m_Mesh;           // 0x5b0
     // One constant buffer per caster slot, bound while the slot's shadow map is drawn.
-    Volume* m_SlotConstants[MAX_CASTERS];  // 0x5b8
-    element::Manager* m_ElementManager;     // 0x7b8: the elements of the casters' models
+    std::unique_ptr<Volume> m_SlotConstants[MAX_CASTERS];  // 0x5b8
+    std::unique_ptr<element::Manager> m_ElementManager;     // 0x7b8: the elements of the casters' models
     std::map<std::string, Caster> m_Casters;  // 0x7c0
     // The scene whose models cast (waitUpdateTask is called before the models are read).
     SceneObj* m_CasterScene;                // 0x7d8
     cam::Viewproj* m_Camera;                // 0x7e0: the view the scene is drawn from
-    u8 pad_7e8[0x9b8 - 0x7e8];
-    // The Gaussian blur of each shadow map size (128, 64, 256 and 512 texels square), the passes of
-    // the blur of the 256 size in between.
+    // The shadow map textures, by size: the first three belong to the 128 texel level (the first
+    // is not finalized by the destructor), then two each for the 64, 256 and 512 levels, each level
+    // followed by its blur passes and Gaussian blur (the 128 level's come before its last two sets).
+    util::TextureSet m_Maps128[3];                  // 0x7e8
+    std::unique_ptr<BlurPass> m_BlurPass128;        // 0x9b0
     std::unique_ptr<GaussianFilter> m_Gaussian128;  // 0x9b8
-    u8 pad_9c0[0xaf8 - 0x9c0];
+    util::TextureSet m_Maps64[2];                   // 0x9c0
+    std::unique_ptr<BlurPass> m_BlurPass64;         // 0xaf0
     std::unique_ptr<GaussianFilter> m_Gaussian64;   // 0xaf8
-    u8 pad_b00[0xc30 - 0xb00];
-    std::unique_ptr<BlurPass> m_BlurPass;          // 0xc30
+    util::TextureSet m_Maps256[2];                  // 0xb00
+    std::unique_ptr<BlurPass> m_BlurPass;           // 0xc30
     std::unique_ptr<GaussianFilter> m_Gaussian256;  // 0xc38
-    u8 pad_c40[0xd78 - 0xc40];
+    util::TextureSet m_Maps512[2];                  // 0xc40
+    std::unique_ptr<BlurPass> m_BlurPass512;        // 0xd70
     std::unique_ptr<GaussianFilter> m_Gaussian512;  // 0xd78
     // The blend and depth-stencil states and the rasterizers of the shadow passes (names invented).
     nn::gfx::BlendState m_Blend;            // 0xd80: blend mode 0
@@ -201,11 +209,12 @@ public:
     // Per caster slot: for the full-screen receive draw (slot 4), the shadow view and its inverse,
     // the fade and blur settings and the light direction; for the casters' draw into the map
     // (slot 11, 0x6c bytes), the view-projection with the mapping values; and the blur scale.
-    UniformBuffer m_ReceiveConstants[MAX_CASTERS];    // 0x10a0
-    UniformBuffer m_CasterConstants[MAX_CASTERS];     // 0x38a0
-    UniformBuffer m_BlurScaleConstants[MAX_CASTERS];  // 0x60a0
+    std::array<UniformBuffer, MAX_CASTERS> m_ReceiveConstants;    // 0x10a0
+    std::array<UniformBuffer, MAX_CASTERS> m_CasterConstants;     // 0x38a0
+    std::array<UniformBuffer, MAX_CASTERS> m_BlurScaleConstants;  // 0x60a0
     Texture* m_ShadowTexture;               // 0x88a0 (provisional name)
-    u8 pad_88a8[0x8908 - 0x88a8];
+    // Six shaders of the shadow passes (their types are not traced).
+    std::shared_ptr<Shader> m_Shaders[6];  // 0x88a8
     s32 m_CasterCount;                      // 0x8908: casters whose shadow volume is not empty this frame
     s32 m_Flag75CasterCount;                // 0x890c: of them, those whose component has byte 0x75
     s32 m_MaxChannelCount;                  // 0x8910

@@ -83,10 +83,7 @@ void Talkable::update(Npc* npc) {
 __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
     const chr::Access* access = npc->m_Access;
     if (access != nullptr) {
-        // FIXME: main reads the two bytes of flags_c on their own (two fields, not mapped in
-        // include/wld/chr/chr.h); it ORs them the other way round.
-        const u8* flags = reinterpret_cast<const u8*>(&access->flags_c);
-        if ((flags[0] | flags[1]) != 0 && access->balloonSubType == 2) {
+        if ((access->offered | access->offeredSeen) != 0 && access->balloonSubType == 2) {
             return true;
         }
     }

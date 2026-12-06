@@ -19,7 +19,7 @@
 namespace wld {
 namespace chr {
 
-// The name ModelLoads::changeAnime falls back to when a model has no animation.
+// The name ModelCtrl::changeAnime falls back to when a model has no animation.
 static const char* const s_RestAnime = "静止";
 
 // 0x7100f04540
@@ -255,7 +255,7 @@ static inline void EnableModel(SlitModelCtrl::Model& model, bool enabled) {
         }
     }
     built->m_Visible = enabled;
-    gfx::ModelAnim* anime = built->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anime = built->getObj()->m_AnimSet->m_Anims[0].get();
     if (anime != nullptr) {
         anime->m_IsPaused = !enabled;
     }
@@ -269,9 +269,9 @@ void SlitModelCtrl::setAnimeEnabled(bool enabled) {
 }
 
 // 0x7100a864a8
-void SlitModelCtrl::useDotTexture(const ModelLoads& owner) {
+void SlitModelCtrl::useDotTexture(const ModelCtrl& owner) {
     m_DotMode = true;
-    // FIXME: owner's m_Model (0x90) is read as SlitModelCtrl::Model's; ModelLoads maps 0x18 bytes.
+    // FIXME: owner's m_Model (0x90) is read as SlitModelCtrl::Model's; ModelCtrl maps 0x18 bytes.
     const Model& loads = static_cast<const Model&>(owner);
     gfx::models::DefaultObj* obj = loads.m_Model.get()->getObj();
     gfx::UseCombineAlbedoComponent* component = gfx::FindComponent<gfx::UseCombineAlbedoComponent>(obj);
@@ -500,7 +500,7 @@ void CopyLocatorRot(gfx::models::DefaultObj* dst, gfx::models::DefaultObj* src, 
 }  // namespace
 
 // 0x7100a86f38
-void SlitModelCtrl::update(const ModelLoads& owner, bool slitMode) {
+void SlitModelCtrl::update(const ModelCtrl& owner, bool slitMode) {
     gfx::ReflectionObj* scene = gfx::g_Manager->m_Renderer->find<gfx::ReflectionObj>("ReflectionObj");
     bool reflects = scene != nullptr && scene->m_IsModelReflectionEnabled;
     if (gfx::CombineAlbedoComponent* albedo = gfx::FindComponent<gfx::CombineAlbedoComponent>(m_Loads4.m_Model->getObj())) {
@@ -534,7 +534,7 @@ void SlitModelCtrl::update(const ModelLoads& owner, bool slitMode) {
         }
         const fld::data::ModelData* srcData = reinterpret_cast<const fld::data::ModelData*>(loads.m_MotionSource);
         std::string_view modelName = srcData->m_Files[loads.m_Model->m_CurrentObj].m_Name;
-        const ModelLoads::AnimeEntry* entry =
+        const ModelCtrl::AnimeEntry* entry =
             const_cast<Model&>(loads).findAnime(loads.m_MotionName, loads.m_ModelStyle, animeName, true);
         std::string_view foundName = entry != nullptr ? std::string_view(entry->name) : std::string_view(animeName);
 
@@ -562,11 +562,11 @@ void SlitModelCtrl::update(const ModelLoads& owner, bool slitMode) {
             }
             if (targetObj >= 0) {
                 m_Loads4.changeObjAnime(match->model, match->target, i);
-                gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i];
+                gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
                 if (dstAnim != nullptr) {
                     dstAnim->m_Speed = 0.0f;
                 }
-                gfx::ModelAnim* srcAnim = loads.m_Model->getObj()->m_AnimSet->m_Anims[i];
+                gfx::ModelAnim* srcAnim = loads.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
                 f32 frame = (srcAnim != nullptr && srcAnim->m_FrameCtrl != nullptr) ? srcAnim->m_FrameCtrl->m_Frame : 0.0f;
                 m_Loads4.m_Model->setAnimeFrame(frame, i);
                 continue;
@@ -578,11 +578,11 @@ void SlitModelCtrl::update(const ModelLoads& owner, bool slitMode) {
             if (i == 0 && m_Loads4.m_ModelStyle != style) {
                 noAnim = true;
             }
-            gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i];
+            gfx::ModelAnim* dstAnim = m_Loads4.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
             if (dstAnim != nullptr) {
                 dstAnim->m_Speed = 0.0f;
             }
-            gfx::ModelAnim* srcAnim = loads.m_Model->getObj()->m_AnimSet->m_Anims[i];
+            gfx::ModelAnim* srcAnim = loads.m_Model->getObj()->m_AnimSet->m_Anims[i].get();
             f32 frame = (srcAnim != nullptr && srcAnim->m_FrameCtrl != nullptr) ? srcAnim->m_FrameCtrl->m_Frame : 0.0f;
             m_Loads4.m_Model->setAnimeFrame(frame, i);
         } else {

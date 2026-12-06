@@ -186,7 +186,8 @@ void UIResultStarPoint::endBonus() {
 
 // Starts a star flying from `from` to the counter: takes a free FlyStar, or adds the point at
 // once when none is free.
-static void StartFlyStar(UIResultStarPoint* self, const math::Vec3& from) {
+// FAKE: always_inline, as the game has it inlined at both call sites.
+__attribute__((always_inline)) static void StartFlyStar(UIResultStarPoint* self, const math::Vec3& from) {
     UIResultStarPoint::FlyStar* fly = nullptr;
     for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
         if (!self->m_FlyStars[i].m_Active) {

@@ -109,6 +109,6 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page);
 f32 CalcLabelWidth(TextWriter* writer, const char* label);
 f32 CalcCharWidth(TextWriter* writer, const char* label, s32 index, s32 value);
 // The width and height of the text with this label (0x71002a5780).
-void CalcTextSize(math::Vec2* size, TextWriter* writer, const char* label);
+math::Vec2 CalcTextSize(TextWriter* writer, const char* label);
 
 }  // namespace msg

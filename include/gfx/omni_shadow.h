@@ -6,6 +6,7 @@
 // SpotLightShadowRenderer, and blurs the layers. Parameter names come from its property set
 // ("omni_shadow"); the other names are invented (NAME_PROVENANCE.md).
 
+#include <functional>
 #include <memory>
 
 #include "gfx/render_obj.h"
@@ -152,6 +153,21 @@ public:
     // 0x7100391e74).
     void add(OmniShadowRendererBase* renderer, s32 mode);
 
+    // Every entry empty (inlined into OmniShadow's constructor).
+    OmniShadowCasters() {
+        for (Entry& entry : m_Entries) {
+            entry.m_Kind = -1;
+            entry.m_Index = -1;
+            entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+            entry.m_Near = 0.99f;
+            entry.m_Far = 1.0f;
+            entry.m_Renderer = nullptr;
+        }
+        m_Count = 0;
+        m_PointCount = 0;
+        m_SpotCount = 0;
+    }
+
     Entry m_Entries[2];  // 0x00
     s32 m_Count;         // 0xc0
     s32 m_PointCount;    // 0xc4
@@ -168,10 +184,10 @@ public:
     };
     // A light picked this frame (0x10 bytes).
     struct Caster {
-        s32 m_Group;  // 0x00: -1 for none
-        s32 m_Light;  // 0x04
-        s32 m_Slot;   // 0x08: the order it was picked in
-        s32 m_Type;   // 0x0c: LightInfo::Type
+        s32 m_Group = -1;  // 0x00: -1 for none
+        s32 m_Light = -1;  // 0x04
+        s32 m_Slot = -1;   // 0x08: the order it was picked in
+        s32 m_Type = 0;    // 0x0c: LightInfo::Type
     };
 
     explicit OmniShadow(Manager& manager);  // 0x71003906d0
@@ -187,12 +203,13 @@ public:
     void exchangeParams(ParamArchive& archive) override;
 
     Renderer* m_Renderer;  // 0x5b0: the manager's
-    SceneObj* m_Scene;     // 0x5b8: whose models cast the shadows
-    Camera* m_Camera;      // 0x5c0
+    SceneObj* m_Scene = nullptr;  // 0x5b8: whose models cast the shadows
+    Camera* m_Camera = nullptr;   // 0x5c0
     nn::gfx::BlendState m_BlendState;                // 0x5c8
     nn::gfx::DepthStencilState m_DepthWriteState;    // 0x5f0: depth test and write
-    // 0x610: three std::function the constructor clears (types not traced).
-    u8 pad_610[0x6a0 - 0x610];
+    // 0x610: three functions the constructor leaves empty and the destructor destroys; nothing
+    // traced calls them (signature not known).
+    std::function<void()> m_Callbacks[3];
     util::Sampler m_Sampler;  // 0x6a0: linear, clamped to the border
     std::unique_ptr<PointLightShadowRenderer> m_PointRenderers[2];  // 0x720
     std::unique_ptr<SpotLightShadowRenderer> m_SpotRenderers[2];    // 0x730
@@ -205,18 +222,18 @@ public:
     // Which lights the casters take (OmniShadowCasters::add's mode; 3 for none).
     s32 m_Mode;        // 0x758
     u8 pad_75c[0x760 - 0x75c];
-    OmniShadowCasters* m_Casters;  // 0x760 (owned)
+    std::unique_ptr<OmniShadowCasters> m_Casters;  // 0x760
     nn::gfx::DepthStencilState m_NoDepthState;  // 0x768: no depth test or write
     nn::gfx::RasterizerState m_Rasterizer;      // 0x784
     u8 pad_784[0x7b8 - 0x784 - sizeof(nn::gfx::RasterizerState)];
     std::shared_ptr<Shader> m_BlurShader;  // 0x7b8: "filter" / "blur_depth2_layer"
     Caster m_Picked[2];                    // 0x7c8
-    bool m_HasShadow;                      // 0x7e8: a light was picked this frame
+    bool m_HasShadow = false;              // 0x7e8: a light was picked this frame
     u8 pad_7e9[0x7ec - 0x7e9];
-    f32 m_SpotLightShadowDarkness;  // 0x7ec: "spotLightShdowDarkness"
-    f32 m_OmniShadowBias;           // 0x7f0
-    f32 m_ClipDistance;             // 0x7f4
-    bool m_OffsetsOmniCameraDir;    // 0x7f8: "offsetOmniCameraDir"
+    f32 m_SpotLightShadowDarkness = 100.0f;  // 0x7ec: "spotLightShdowDarkness"
+    f32 m_OmniShadowBias = 0.25f;            // 0x7f0
+    f32 m_ClipDistance = 0.5f;               // 0x7f4
+    bool m_OffsetsOmniCameraDir = false;     // 0x7f8: "offsetOmniCameraDir"
 };
 
 }  // namespace gfx

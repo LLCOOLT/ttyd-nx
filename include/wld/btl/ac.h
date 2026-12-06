@@ -49,12 +49,15 @@ const s32 AC_RESULT_SUCCESS = 2;
 // The action command's help display (HelpDispOn/HelpDispOff): the state it moves to and the
 // speed of the move.
 struct ACHelpDisp {
+    // The message shown (the weapon's m_MsgAc, set by HelpSet and ACHelpSetHelp; UIHelpAC::draw
+    // reads it and m_State from one base).
+    const char* m_Message;  // 0x0
     // ACHELP_STATE_*
-    s32 m_State;
+    s32 m_State;  // 0x8
     // m_Closing as BattleAcHelpMain last applied it to the audience's window.
     bool m_ClosingApplied;
     bool m_Closing;
-    u8 pad_6[0x8 - 0x6];
+    u8 pad_e[0x10 - 0xe];
     f32 m_Speed;
 };
 
@@ -63,7 +66,7 @@ const s32 ACHELP_STATE_HIDDEN = 0;
 const s32 ACHELP_STATE_STOPPED = 1;
 const s32 ACHELP_STATE_SHOWN = 3;
 
-// The help display (0x71025c1848), defined with the btl::ac natives' file in main.
+// The help display (0x71025c1840), defined with the btl::ac natives' file in main.
 extern __attribute__((visibility("hidden"))) ACHelpDisp g_ACHelpDisp;
 // Whether the action command's help window is open (0x71025c1858; BattleAcHelpMain).
 extern __attribute__((visibility("hidden"))) bool g_ACHelpOpen;
@@ -1115,10 +1118,6 @@ struct ACEntry {
 
 extern __attribute__((visibility("hidden"))) ACEntry g_ACTable[];
 
-// The message of the action command's help display (0x71025c1840: the weapon's m_MsgAc, set by
-// HelpSet and ACHelpSetHelp).
-extern __attribute__((visibility("hidden"))) const char* g_ACHelpMessage;
-
 // Judges `unit`'s guard against `weapon` (0x7100723bd8; the btl::ac native ResultDefence) and
 // returns the result it leaves in ACWork::m_ResultACDefence.
 s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon);
@@ -1141,7 +1140,7 @@ struct TimingAEntry {
 };
 
 // TimingA's window steps by difficulty (0x7100ecf308; ACWork::m_Difficulty indexes it).
-extern __attribute__((visibility("hidden"))) TimingAEntry* g_TimingATables[];
+extern __attribute__((visibility("hidden"))) TimingAEntry* const g_TimingATables[];
 
 namespace ac {
 

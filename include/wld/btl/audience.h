@@ -138,8 +138,9 @@ static_assert(sizeof(AudienceData) == 0x260, "AudienceData layout");
 
 // One audience member.
 struct AudienceMember {
-    // Clears every member (out of line in main, 0x710044ea78).
-    AudienceMember();
+    // Clears every member (out of line in main, 0x710044ea78). The member itself has only its
+    // members' constructors: `new AudienceWork()` runs them for every seat.
+    void clear();
 
     // AUDIENCE_FLAG_* (script namespace btl::audience)
     u32 m_Flags;
@@ -250,7 +251,8 @@ struct AudienceMember {
     u8 pad_284[0x290 - 0x284];
     // The sound actor the member's voices play at.
     snd::Handle m_SoundHandle;
-    u8 pad_2a0[0x2b0 - 0x2a0];
+    // A second sound handle, constructed with the others (no use traced).
+    snd::Handle m_SubSoundHandle;  // 0x2a0
     // The member's own great cheers (soundGreatCheersEx).
     snd::VoiceHandle m_GreatCheers;
     // The member's own voice in a crisis (soundCrisis).
@@ -263,8 +265,8 @@ struct AudienceMember {
     gfx::Handle<base::Model> m_Model;  // 0x310
     // PROVISIONAL: what mainEvent creates m_Model on, entry m_SceneIndex (5) of an array at
     // g_Wld->m_GfxObj + 0x20 (0x20 bytes an entry); the type is not traced.
-    gfx::SceneObj* m_Scene;  // 0x330
-    s32 m_SceneIndex;        // 0x338
+    gfx::SceneObj* m_Scene = nullptr;  // 0x330
+    s32 m_SceneIndex = 5;              // 0x338
     u8 pad_33c[0x340 - 0x33c];
 };
 // From the btl::audience move natives (JumpPositionFirstSp 0x710076ecd0, MovePositionFrame
@@ -334,8 +336,9 @@ void StopFeverVoice();
 
 // An item thrown by the audience.
 struct AudienceItem {
-    // Clears the item (0x71006d2e88; AudienceWork::itemOn builds one in place).
-    AudienceItem();
+    // Clears the item (0x71006d2e88; AudienceWork::itemOn reuses a slot with it). The item itself
+    // has only its members' constructors.
+    void clear();
 
     u32 m_Flags;
     s32 m_Seq;
@@ -354,8 +357,7 @@ struct AudienceItem {
     // The unit the item lands on (-1 for none).
     s32 m_TargetUnit;  // 0x60
     s32 m_TargetPart;  // 0x64
-    // FIXME: the three handles' types are not traced (type 5 like AudienceMember::m_Model); the
-    // constructor's listing shows no vtable stores for them.
+    // FIXME: the three handles' types are not traced (type 5 like AudienceMember::m_Model).
     gfx::Handle<base::Model> m_Model;   // 0x68
     gfx::Handle<base::Model> m_Shadow;  // 0x88
     gfx::Handle<base::Model> m_Effect;  // 0xa8
@@ -408,8 +410,9 @@ struct AudienceApInfoReport {
 
 class AudienceWork {
 public:
-    // Clears the audience; BattleInit constructs it again in place (0x71004495d4).
-    AudienceWork();
+    // Clears the audience (0x71004495d4): BattleWork::init calls it on the new work, BattleInit
+    // again.
+    void clear();
 
     // The audience's sound effects (0x71006d76cc and on); the natives' frame arguments are not
     // passed on.
@@ -579,8 +582,9 @@ public:
     // an act).
     as::ContextHandle m_Event;  // 0x8
     u8 pad_20[0x450 - 0x20];
-    AudienceMember m_Members[AUDIENCE_MAX];
-    AudienceMember m_GuestMembers[AUDIENCE_GUEST_MAX];  // 0x28e50
+    // The seats, then the guests' benches (from AUDIENCE_MAX, 0x28e50): one array, constructed by
+    // one loop.
+    AudienceMember m_Members[AUDIENCE_MAX + AUDIENCE_GUEST_MAX];
     AudienceItem m_Items[AUDIENCE_ITEM_MAX];
     // The audience's voices.
     AudienceSound* m_Sound;
@@ -625,7 +629,7 @@ public:
         s32 m_MonsterPhaseCount;
         s32 m_PhaseReactionState;
     };
-    u8 pad_2f39c[0x2f3a0 - 0x2f39c];
+    s32 m_PhaseReactionStep;  // 0x2f39c: the step of the event the phase reaction runs (checkReactionPerPhase)
     // The item thrown to m_PresentTargetId, "ITEM_NULL" once taken (_get_present_item,
     // _delete_present_item).
     const char* m_PresentItem;  // 0x2f3a0

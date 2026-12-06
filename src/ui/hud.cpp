@@ -94,7 +94,7 @@ inline void SetAnimFrame(gfx::ModelAnim* anim, f32 frame) {
 // Sets the speed of the layout's animation on channel `channel`.
 inline void SetAnimSpeed(Layer& layer, s32 channel, f32 speed) {
     if (!layer.m_Parts.empty()) {
-        if (gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel]) {
+        if (gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
             anim->m_Speed = speed;
         }
     }
@@ -104,7 +104,7 @@ inline void SetAnimSpeed(Layer& layer, s32 channel, f32 speed) {
 inline void CloseWindow(Layer& window) {
     window.playAnim("Wdw_Common_Out", 0, false, false, false);
     if (!window.m_Parts.empty()) {
-        gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             SetAnimFrame(anim, anim->m_FrameCtrl->m_EndFrame);
         }
@@ -635,7 +635,7 @@ void winItemWindowClose(WinWork* wp, bool now) {
     }
     WinModel& model = g_WinModel;
     if (!now && !model.m_ItemWindow.m_Parts.empty()) {
-        gfx::ModelAnim* anim = model.m_ItemWindow.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = model.m_ItemWindow.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && !anim->isEnd()) {
             return;
         }
@@ -1894,6 +1894,14 @@ math::Vec3 winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char*
     return layer.getLocatorPos(part, lct);
 }
 
+// The width of `length` units of `text` printed by a copy of the writer.
+inline f32 MeasureMenuText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer(*writer);
+    f32 width = printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    return width;
+}
+
 // The width that message `msgLabel` would print with `text` for its value on node `node` of
 // `part` of `layer` (the node's style), 0 for no node.
 // 0x7100480b18
@@ -1906,19 +1914,22 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
     }
     if (msgLabel == nullptr) {
         // TODO: the width of the node's text as it is.
+        msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
+        writer->StartPrint();
+        writer->EndPrint();
         return 0;
     }
     msg::pm2::InsertValues values;
     values.values[0] = text;
-    char16_t buf[0x100];
+    char16_t buf[0x80];
     size_t length = msg::pm2::ExpandText(values, buf, 0x100, msgLabel);
     msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
     msg::SetTextStyle(writer, msgLabel);
     writer->StartPrint();
-    nn::font::TextWriterBase<u16> printer(*writer);
-    f32 width = printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
+    writer->resetCursor();
+    s32 width = static_cast<s32>(MeasureMenuText(writer, buf, static_cast<s32>(length)));
     writer->EndPrint();
-    return static_cast<s32>(width);
+    return width;
 }
 
 // The same with two values.
@@ -1927,21 +1938,34 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
                      s32 value0, s32 value1) {
     (void)wp;
     UI* ui = layer->findUI(part, node);
-    if (ui == nullptr || msgLabel == nullptr) {
+    if (ui == nullptr) {
+        return 0;
+    }
+    if (msgLabel == nullptr) {
+        msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
+        writer->StartPrint();
+        writer->EndPrint();
         return 0;
     }
     msg::pm2::InsertValues values;
     values.values[0] = value0;
     values.values[1] = value1;
-    char16_t buf[0x100];
+    char16_t buf[0x80];
     size_t length = msg::pm2::ExpandText(values, buf, 0x100, msgLabel);
     msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
     msg::SetTextStyle(writer, msgLabel);
     writer->StartPrint();
-    nn::font::TextWriterBase<u16> printer(*writer);
-    f32 width = printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
+    writer->resetCursor();
+    s32 width = static_cast<s32>(MeasureMenuText(writer, buf, static_cast<s32>(length)));
     writer->EndPrint();
-    return static_cast<s32>(width);
+    return width;
+}
+
+// Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
+inline void PrintMenuText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
 // Sets menu `menu`'s text `node` ("part/node" too) from message `msgLabel` with two values.
@@ -1958,20 +1982,16 @@ __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char*
     if (ui == nullptr) {
         return;
     }
-    char16_t buf[0x80];
     msg::pm2::InsertValues values;
     values.values[0] = value0;
     values.values[1] = value1;
+    char16_t buf[0x80];
     size_t length = msg::pm2::ExpandText(values, buf, sizeof(buf), msgLabel);
     msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
     msg::SetTextStyle(writer, msgLabel);
     writer->StartPrint();
     writer->resetCursor();
-    {
-        nn::font::TextWriterBase<u16> printer(*writer);
-        printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
-        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
-    }
+    PrintMenuText(writer, buf, static_cast<s32>(length));
     writer->EndPrint();
 }
 
@@ -1991,15 +2011,15 @@ void winLogStarStoneNameSet(WinWork* wp, s32 stone, bool first) {
 // 0x7100483aa0
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel, const std::string& text) {
     UI* ui;
-    size_t slash = node.find('/');
-    if (slash == std::string::npos) {
+    if (node.find("/") == std::string::npos) {
         if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
     } else {
-        std::string part(node, 0, slash);
-        std::string name(node, slash + 1);
+        size_t slash = node.find("/");
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
         ui = layer->findUI(part.c_str(), name.c_str());
     }
     if (ui == nullptr) {
@@ -2097,15 +2117,15 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
 // 0x71004848c0
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel) {
     UI* ui;
-    size_t slash = node.find('/');
-    if (slash == std::string::npos) {
+    if (node.find("/") == std::string::npos) {
         if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
     } else {
-        std::string part(node, 0, slash);
-        std::string name(node, slash + 1);
+        size_t slash = node.find("/");
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
         ui = layer->findUI(part.c_str(), name.c_str());
     }
     if (ui == nullptr) {
@@ -2122,15 +2142,15 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
 // 0x7100484b60
 void setLayerText(Layer* layer, const std::string& node, const std::string& msgLabel, s32 value) {
     UI* ui;
-    size_t slash = node.find('/');
-    if (slash == std::string::npos) {
+    if (node.find("/") == std::string::npos) {
         if (layer->m_Model == nullptr || layer->m_Root == nullptr) {
             return;
         }
         ui = layer->findUI(layer->m_Model, node.c_str());
     } else {
-        std::string part(node, 0, slash);
-        std::string name(node, slash + 1);
+        size_t slash = node.find("/");
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
         ui = layer->findUI(part.c_str(), name.c_str());
     }
     if (ui == nullptr) {
@@ -2409,7 +2429,7 @@ inline nn::font::Rectangle LabelRect(msg::TextWriter* writer, const char* label)
 inline void SetBaseScale(msg::TextWriter* writer, f32 x, f32 y) {
     writer->m_BaseScaleX = x;
     writer->m_BaseScaleY = y;
-    writer->SetScale(writer->GetFontSize() * x * writer->m_WidthRatio, writer->GetFontSize() * y);
+    writer->SetScale(writer->GetFontSize() * (x * writer->m_WidthRatio), writer->GetFontSize() * y);
 }
 
 // Prints `length` units of `text` with `writer` from its origin, in `color`.
@@ -2429,7 +2449,7 @@ inline void StopPartAnim(Layer& layer, const char* part) {
          it != layer.m_PartModels.end(); ++it) {
         if (std::strcmp(part, it->first->m_Name) == 0) {
             if (it->second != nullptr) {
-                if (gfx::ModelAnim* anim = it->second->m_Obj->m_AnimSet->m_Anims[0]) {
+                if (gfx::ModelAnim* anim = it->second->m_Obj->m_AnimSet->m_Anims[0].get()) {
                     anim->m_Speed = 0.0f;
                 }
             }
@@ -2527,7 +2547,7 @@ void winLogMemoOpen() {
         button.playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
         if (i < g_WinWork.memoStarPieces.size()) {
             std::string number = g_WinWork.memoStarPieces[i];
-            static const math::Vec2 s_Origin = math::Vec2(0.0f, 0.0f);
+            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
             button.setTextBox("Txt_", "un_starpiece_00" + number, s_Origin, 1, 1, "MainMenuLog_Memo_List_Title");
         }
     }
@@ -2537,51 +2557,58 @@ void winLogMemoOpen() {
         button.playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
         if (i < g_WinWork.memoShines.size()) {
             std::string number = g_WinWork.memoShines[i];
-            // FAKE: main keeps a second static origin here, copied from Vector3f::ConstantZero.
-            static const math::Vec2 s_Origin = math::Vec2(0.0f, 0.0f);
+            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
             button.setTextBox("Txt_", "un_supercoin_00" + number, s_Origin, 1, 1, "MainMenuLog_Memo_List_Title");
         }
     }
 }
 
 // 0x71004873e4
-void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, const nn::util::Float2& pos,
+void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, math::Vec3 pos,
                       s32 width, s32 height, const char* label2, bool fit) {
     Layer& memo = g_WinModel.m_LogMemo;
     if (UI* ui = memo.findUI(node.c_str())) {
         SetBaseScale(ui->m_TextPane.get()->m_Writer, 1.0f, -1.0f);
+        msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
         if (fit) {
             // Texts wider than the memo are squeezed to 780 pixels.
-            nn::font::Rectangle rect = LabelRect(ui->m_TextPane.get()->m_Writer, label.c_str());
+            const u16* text = msg::g_Manager->getText(label.c_str());
+            s32 length = msg::g_Manager->getTextSize(label.c_str()) >> 1;
+            nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+            writer->CalcStringRect(&rect, text, length);
             if (rect.right - rect.left > 780.0f) {
                 SetBaseScale(ui->m_TextPane.get()->m_Writer, 780.0f / (rect.right - rect.left), -1.0f);
             }
             ui->m_TextPane.get()->m_Writer->m_Pane->m_NarrowStyle = false;
         } else {
-            ui->m_TextPane.get()->m_Writer->m_Pane->m_NarrowStyle = true;
+            writer->m_Pane->m_NarrowStyle = true;
         }
     }
     memo.printText(node, label, pos, width, height, label2);
 }
 
 // 0x71004876cc
-void winMemoTextBox(WinWork* wp, const std::string& node, const std::string& label, const math::Vec2& origin,
+void winMemoTextBox(WinWork* wp, const std::string& node, const std::string& label, math::Vec3 origin,
                     s32 option0, s32 option1, const std::string& style) {
     Layer& memo = g_WinModel.m_LogMemo;
-    if (msg::TextWriter* writer = FindWriter(memo, node.c_str())) {
-        writer->m_Pane->m_NarrowStyle = true;
+    if (UI* ui = memo.findUI(node.c_str())) {
+        ui->m_TextPane.get()->m_Writer->m_Pane->m_NarrowStyle = true;
     }
     memo.setTextBox(node, label, origin, option0, option1, style);
 }
 
 // 0x7100487808
 f32 winMemoTextHeight(WinWork* wp, const std::string& node, const std::string& label) {
-    msg::TextWriter* writer = FindWriter(g_WinModel.m_LogMemo, node.c_str());
-    if (writer == nullptr) {
-        return 0.0f;
+    Layer& memo = g_WinModel.m_LogMemo;
+    if (UI* ui = memo.findUI(node.c_str())) {
+        msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+        nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
+        const char* name = label.c_str();
+        const u16* text = msg::g_Manager->getText(name);
+        writer->CalcStringRect(&rect, text, msg::g_Manager->getTextSize(name) / 2);
+        return std::fabs(rect.bottom - rect.top);
     }
-    nn::font::Rectangle rect = LabelRect(writer, label.c_str());
-    return std::fabs(rect.bottom - rect.top);
+    return 0.0f;
 }
 
 // 0x7100487ad4
@@ -2596,7 +2623,7 @@ void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
             button.refresh();
         } else {
             button.show();
-            static const math::Vec2 s_Origin = math::Vec2(0.0f, 0.0f);
+            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
             button.setTextBox("Txt_", "un_starpiece_00" + g_WinWork.memoStarPieces.at(row), s_Origin, 1, 1,
                               "MainMenuLog_Memo_List_Title");
         }
@@ -2615,7 +2642,7 @@ void winMemoShineButtonsUpdate(WinWork* wp, s32 top) {
             button.refresh();
         } else {
             button.show();
-            static const math::Vec2 s_Origin = math::Vec2(0.0f, 0.0f);
+            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
             button.setTextBox("Txt_", "un_supercoin_00" + g_WinWork.memoShines.at(row), s_Origin, 1, 1,
                               "MainMenuLog_Memo_List_Title");
         }
@@ -2872,7 +2899,7 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
     }
     unit.playAnim(anim, 0, false, false, false);
     if (!unit.m_Parts.empty()) {
-        gfx::ModelAnim* push = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1];
+        gfx::ModelAnim* push = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get();
         if (push != nullptr && push->isEnd()) {
             unit.removeAnime(1);
         }
@@ -2896,7 +2923,7 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
         return;
     }
     msg::pm2::InsertValues values;
-    values.values[0].intValue = bp;
+    values.values[0] = msg::Value(bp);
     char16_t text[0x100];
     s32 length = msg::pm2::ExpandText(values, text, 0x200, "MainMenuBadge_00");
     nn::util::Color4u8 color = disabled ? nn::util::Color4u8::ConstantGray : nn::util::Color4u8::ConstantBlack;
@@ -2908,12 +2935,12 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
 
 namespace {
 
-// Shows letter `entry` of the mail list on mail unit `unit`: its number, title and sender, the
+// Shows letter `index` of the mail list on mail unit `unit`: its number, title and sender, the
 // letter's kind and its completion icon.
-inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, const WinMailEntry& entry) {
-    std::string name = entry.name;
+inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, s32 index) {
+    std::string name = g_WinWork.mails[index].name;
     const wld::fld::data::UIMailData* data = WinFindMailData(name.c_str());
-    setLayerText(&unit, "Txt_Num", "MainMenuItem_Mail_01", entry.order);
+    setLayerText(&unit, "Txt_Num", "MainMenuItem_Mail_01", g_WinWork.mails[index].order);
     setLayerText(&unit, "Txt_", data->subject);
     if (!(data->flags & wld::fld::data::UI_MAIL_PEACH)) {
         unit.playAnim("Btn_Select_Mail_IconSender_Off", 1, false, false, false);
@@ -2961,7 +2988,7 @@ void winMailUnitsSet() {
             Layer& unit = model.m_MailUnits[i];
             unit.playAnim("Btn_Select_Mail_Default", 4, false, false, false);
             if (i != 0 && i <= g_WinWork.mailCount) {
-                SetMailUnit(unit, g_WinWork.mails[i - 1]);
+                SetMailUnit(unit, i - 1);
             }
         }
     }
@@ -3012,15 +3039,13 @@ void winMailUnreadUpdate() {
         return;
     }
     msg::pm2::InsertValues values;
-    values.values[0].intValue = unread;
+    values.values[0] = msg::Value(unread);
     char16_t text[0x80];
     s32 length = msg::pm2::ExpandText(values, text, 0x100, "MainMenuItem_Btn03_Unread");
     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
     writer->StartPrint();
     writer->resetCursor();
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    PrintMenuText(writer, text, length);
     writer->EndPrint();
 }
 
@@ -3031,14 +3056,14 @@ void winMailListUpdate(WinWork* wp, s32 cursor) {
         if (g_WinModel.m_LogListUnits[i].m_Parts.empty()) {
             continue;
         }
-        Layer& unit = g_WinModel.m_MailUnits[i];
         s32 row = i + cursor;
         if (row < 1 || row > g_WinWork.mailCount) {
-            unit.refresh();
+            g_WinModel.m_MailUnits[i].refresh();
             continue;
         }
+        Layer& unit = g_WinModel.m_MailUnits[i];
         unit.show();
-        SetMailUnit(unit, g_WinWork.mails[row - 1]);
+        SetMailUnit(unit, row - 1);
     }
     winMailStatesUpdate(wp, cursor);
 }
@@ -3157,7 +3182,7 @@ void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s
         window.playAnim("MainMenu_Mail_OpenWdw_Image_On", 3, false, false, false);
         window.playAnim("MainMenu_Mail_OpenWdw_Image", 2, false, false, false);
         if (!window.m_Parts.empty()) {
-            if (gfx::ModelAnim* image = window.m_Model->m_Obj->m_AnimSet->m_Anims[2]) {
+            if (gfx::ModelAnim* image = window.m_Model->m_Obj->m_AnimSet->m_Anims[2].get()) {
                 image->m_Speed = 0.0f;
             }
         }
@@ -3205,7 +3230,7 @@ void winMailScroll(WinWork* wp, const wld::fld::data::UIMailData* mail, f32 scro
     window.playAnim("MainMenu_Mail_OpenWdw_Scroll", 4, false, false, false);
     window.setAnimFrame(4, static_cast<f32>(static_cast<s32>(-scroll) % 70));
     if (!window.m_Parts.empty()) {
-        if (gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[4]) {
+        if (gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[4].get()) {
             anim->m_Speed = 0.0f;
         }
     }

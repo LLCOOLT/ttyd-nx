@@ -22,7 +22,7 @@ BeginSlitMode::~BeginSlitMode() {}
 
 // The first animation of the partner's model has played to its end (or there is none).
 static bool IsModelAnimeEnd(Party* party) {
-    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim == nullptr || anim->m_FrameCtrl == nullptr ||
            anim->m_FrameCtrl->m_EndFrame <= anim->m_FrameCtrl->m_Frame;
 }

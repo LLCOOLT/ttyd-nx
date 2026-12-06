@@ -82,7 +82,8 @@ void ModelFadeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     }
     nn::gfx::GpuAddress address;
     m_Constants.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, m_Constants.m_Size);
+    u64 size = m_Constants.m_Size;
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, size);
 }
 
 }  // namespace gfx

@@ -27,8 +27,7 @@ static inline ShapeObj& BoundsOf(void* context) { return **static_cast<ShapeObj*
 template <>
 void CalcShapeBounds(SMesh& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
-    // The centre is read in place as a vector.
-    const math::Vec3& center = *reinterpret_cast<const math::Vec3*>(shape.m_Center);
+    const math::Vec3& center = shape.m_Center;
     obj.m_HitPos.set_x(center.get_x());
     obj.m_HitPos.set_y(center.get_y());
     obj.m_HitPos.set_z(center.get_z());
@@ -126,6 +125,14 @@ public:
           m_Z(Axis(context.obj->m_Owner->m_Matrix.get_axis_z(), math::Vec3(0.0f, 0.0f, 1.0f))),
           m_W(context.obj->m_Owner->m_Matrix.get_axis_w()) {}
 
+    // The direction `p` in the world (the rotation only).
+    math::Vec3 Rotate(const math::Vec3& p) const {
+        float32x4_t r = vmulq_n_f32(m_X._v, p.get_x());
+        r = vfmaq_n_f32(r, m_Y._v, p.get_y());
+        r = vfmaq_n_f32(r, m_Z._v, p.get_z());
+        return math::Vec3(r);
+    }
+
     // The point `p` in the world.
     math::Vec3 Place(const math::Vec3& p) const {
         float32x4_t r = vmulq_n_f32(m_X._v, p.get_x());
@@ -163,6 +170,45 @@ static inline void PlaceOnOwner(shape::Point& shape, const PlaceContext& place) 
 static inline void PlaceOnOwner(user::HammerShape& shape, const PlaceContext& place) { PlaceAtStart(shape, place); }
 static inline void PlaceOnOwner(user::HammerKaitenShape& shape, const PlaceContext& place) {
     PlaceAtStart(shape, place);
+}
+
+// The matrix of a box or an ellipse in the world: its rows turned by the owner's rotation, its
+// translation placed.
+static inline void PlaceMatrix(math::Mtx43& matrix, const PlaceContext& place) {
+    OwnerFrame frame(place);
+    matrix._m.val[0] = frame.Rotate(math::Vec3(matrix._m.val[0]))._v;
+    matrix._m.val[1] = frame.Rotate(math::Vec3(matrix._m.val[1]))._v;
+    matrix._m.val[2] = frame.Rotate(math::Vec3(matrix._m.val[2]))._v;
+    matrix._m.val[3] = frame.Place(math::Vec3(matrix._m.val[3]))._v;
+}
+static inline void PlaceOnOwner(shape::Segment& shape, const PlaceContext& place) {
+    OwnerFrame frame(place);
+    shape.start = frame.Place(shape.start);
+    shape.end = frame.Place(shape.end);
+    math::Vec3 dir = shape.end - shape.start;
+    if (!dir.Normalize()) {
+        dir = math::Vec3(0.0f, 0.0f, 0.0f);
+    }
+    dir = dir * place.scale;
+    shape.start = shape.start - dir;
+    shape.end = shape.end + dir;
+}
+static inline void PlaceOnOwner(shape::AABB& shape, const PlaceContext& place) {
+    shape.extent = shape.extent + math::Vec3(place.scale, place.scale, place.scale);
+    shape.center = OwnerFrame(place).Place(shape.center);
+}
+static inline void PlaceOnOwner(shape::YAOBB& shape, const PlaceContext& place) {
+    shape.extent = shape.extent + math::Vec3(place.scale, place.scale, place.scale);
+    PlaceMatrix(shape.matrix, place);
+}
+static inline void PlaceOnOwner(shape::OBB& shape, const PlaceContext& place) {
+    shape.extent = shape.extent + math::Vec3(place.scale, place.scale, place.scale);
+    PlaceMatrix(shape.matrix, place);
+}
+static inline void PlaceOnOwner(shape::Ellipse& shape, const PlaceContext& place) {
+    PlaceMatrix(shape.matrix, place);
+    shape.radiusX += place.scale;
+    shape.radiusZ += place.scale;
 }
 
 // A centre and a radius, which grows by the scale.
@@ -290,7 +336,7 @@ void CheckHitMeshD(user::HammerKaitenShape& shape, void* context) {
 #define PLACE_B(T) void PlaceShapeObjB<T>(T&, void*)
 #define PART_A(T) void PlacePartA<T>(T&, void*)
 #define PART_B(T) void PlacePartB<T>(T&, void*)
-#define PLACED(F)     template F(SMesh);                  template F(shape::Sphere);          template F(shape::AACylinder);      template F(shape::Point);           template F(user::HammerShape);      template F(user::HammerKaitenShape)
+#define PLACED(F) INSTANCES(F)
 #define MESH_B(T) void CheckHitMeshB<T>(T&, void*)
 #define MESH_D(T) void CheckHitMeshD<T>(T&, void*)
 

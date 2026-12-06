@@ -121,7 +121,8 @@ static inline bool IsInSignalWindow(const ACWork* ac, s32 index) {
 
 // Lights small light `layer` once `count` signals have come, playing the ready sound as it
 // lights; hides it when the command has fewer than `need` signals.
-static inline void DrawSmallLight(UILayer* layer, const ACWork* ac, s32 need) {
+// FAKE: always_inline, as the game has it inlined at its three calls.
+__attribute__((always_inline)) static inline void DrawSmallLight(UILayer* layer, const ACWork* ac, s32 need) {
     if (ac->m_Params[6] < need) {
         layer->hide();
         return;

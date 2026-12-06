@@ -188,7 +188,9 @@ struct StatusChangeInfo {
 
 class BTLUNIT : public HandlePtr {
 public:
-    BTLUNIT() : HandlePtr(HANDLE_TYPE_WORLD) {}
+    // Out of line in btlunit.cpp with the destructor and BattleUnitEntry (which inlines it): an
+    // inline constructor in the header would cost the vtable its direct access there.
+    BTLUNIT();
     virtual ~BTLUNIT();
 
     // The part with id `id`: the first part when `id` is negative or the unit has one part,
@@ -273,9 +275,9 @@ public:
         s32 now = old + hp > m_MaxHp ? m_MaxHp : old + hp;
         m_Hp = now;
         m_HpGaugeTo = now;
-        m_HpGaugeFlags |= 1;
         m_HpGaugeTimer = time;
         m_HpGaugeDelayTimer = delay;
+        m_HpGaugeFlags |= 1;
     }
 
     // Sets the HP, and starts the HP gauge there.

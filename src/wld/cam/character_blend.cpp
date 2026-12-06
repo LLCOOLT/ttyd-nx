@@ -88,7 +88,8 @@ CharacterBlend::CharacterBlend() {
 
 // The height of the curve through `from` and `to` (the x of each is the height on the screen, the
 // y the zoom and the z the slope's angle in degrees) at `height`, between the two.
-static f32 EvalPointCurve(const math::Vec4& from, const math::Vec4& to, f32 height) {
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) static f32 EvalPointCurve(const math::Vec4& from, const math::Vec4& to, f32 height) {
     f32 width = to.get_x() - from.get_x();
     HermiteSpan curve;
     curve.m_From = {from.get_y(), tanf(from.get_z() * 0.017453289f)};

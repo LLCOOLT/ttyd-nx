@@ -59,12 +59,20 @@ extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 }  // namespace sys
 
 namespace wld {
+
+namespace chr {
+// The characters' manager (0x710257a1b0): defined with the field's managers, so this file reaches
+// it directly and every other one through the GOT.
+Manager* g_Manager = nullptr;
+}  // namespace chr
+
 namespace fld {
 
 // 0x71003e23a4
 Manager::~Manager() {
     finalize();
-    // The members' destructors follow (the resource handles, the strings and the pools).
+    delete m_StateManager;
+    // The members' destructors follow (the modules, the string pairs and the system events).
 }
 
 // 0x71003e27e4
@@ -72,8 +80,7 @@ void Manager::finalize() {
     if (!m_Initialized) {
         return;
     }
-    delete m_CommonElf;
-    m_CommonElf = nullptr;
+    m_CommonElf.reset();
     btl::Finalize();
     delete player::g_Manager;
     player::g_Manager = nullptr;
@@ -98,22 +105,33 @@ void Manager::finalize() {
     delete col::g_Manager;
     col::g_Manager = nullptr;
     m_ColManager = nullptr;
-    // TODO: every case still made goes back to the cases' pool (the pool's Free is inline: the
-    // case's destructor, then its slot index pushed on the free list; 0x1f0-byte slots).
+    // Every case still made goes back to the cases' pool.
+    cases::Manager* casesManager = m_CasesManager;
+    for (u32 i = 0; i < cases::Manager::OBJ_NUM; i++) {
+        if (cases::Obj* obj = casesManager->m_Objs[i]) {
+            obj->~Obj();
+            casesManager->m_ObjAlloc.Free(obj);
+            casesManager->m_Objs[i] = nullptr;
+        }
+    }
     delete cases::g_Manager;
     cases::g_Manager = nullptr;
     m_CasesManager = nullptr;
-    // TODO: the map link manager's script (the handle at 0x818, its index at 0x820) is released
-    // when it is still the one as::Manager knows (0x71002f9508), and its flag at 0x8 cleared.
+    // The map links' script is released while the links still own it.
+    maplink::Manager* maplinkManager = m_MaplinkManager;
+    if (maplinkManager->m_OwnsScript) {
+        if (maplinkManager->m_Script.get() != nullptr) {
+            as::g_Manager->releaseScript(maplinkManager->m_Script);
+        }
+        maplinkManager->m_OwnsScript = false;
+    }
     delete maplink::g_Instance;
     maplink::g_Instance = nullptr;
     m_MaplinkManager = nullptr;
     delete sentai::puni::g_Manager;
     sentai::puni::g_Manager = nullptr;
     m_PuniManager = nullptr;
-    SystemEvent* systemEvent = m_SystemEvent;
-    m_SystemEvent = nullptr;
-    delete systemEvent;
+    m_SystemEvent.reset();
     m_Initialized = false;
 }
 
@@ -144,9 +162,7 @@ void Manager::setup() {
     m_MaplinkManager->initialize();
     m_PuniManager = new sentai::puni::Manager();
     sentai::puni::g_Manager = m_PuniManager;
-    SystemEvent* oldSystemEvent = m_SystemEvent;
-    m_SystemEvent = new SystemEvent();
-    delete oldSystemEvent;
+    m_SystemEvent.reset(new SystemEvent());
     btl::Initialize();
     ui::hud::winReInit(&ui::hud::g_WinWork);
     pouch::CountDown& countDown = pouch::g_PouchData->countDown;
@@ -183,8 +199,9 @@ void Manager::update() {
     base::extMain();
     auto updateCollision = [&]() {
         if (m_ColManager->m_Initialized) {
-            g_CollisionScene->update(
-                reinterpret_cast<const std::vector<chr::Chr*>&>(g_Wld->m_ShapeObjManager->m_ActiveObjects));
+            const std::vector<chr::Chr*>& objects =
+                reinterpret_cast<const std::vector<chr::Chr*>&>(g_Wld->m_ShapeObjManager->m_Objects);
+            g_CollisionScene->update(objects);
             g_Wld->m_ShapeObjManager->cleanup();
         }
     };
@@ -192,17 +209,19 @@ void Manager::update() {
         ui::hud::winMain();
         ui::hud::StatusWindowMain();
         if ((ui::hud::g_WinWork.flags & ui::hud::WIN_OPEN_DISABLED) ||
-            (wld::GetSeq() == 2 && !pad_1cd[0] && !m_BattleStarting && !m_RequestGameOver)) {
+            (wld::GetSeq() == 2 && !g_Manager->pad_1cd[0] && !g_Manager->m_BattleStarting &&
+             !g_Manager->m_RequestGameOver)) {
             ui::hud::winModelUpdate();
         }
         wld::CountDownMain();
     };
     auto updateCases = [&]() {
-        if (player::Player* mario = m_PlayerManager->find("mario")) {
+        cases::Manager* casesManager = m_CasesManager;
+        if (player::Player* mario = g_Manager->m_PlayerManager->find("mario")) {
             for (s32 i = 0; i < cases::Manager::OBJ_NUM; i++) {
-                if (cases::Obj* obj = m_CasesManager->m_Active[i]) {
+                if (cases::Obj* obj = casesManager->m_Active[i]) {
                     if (obj->checkChr(mario)) {
-                        obj->run();
+                        casesManager->m_Active[i]->run();
                     }
                 }
             }
@@ -217,9 +236,10 @@ void Manager::update() {
         m_ItemManager->update();
         m_GmapManager->update();
         updateCollision();
-        if (!m_CasesManager->m_IsSystemBusy) {
-            if (player::Player* mario = m_PlayerManager->find("mario")) {
-                m_CasesManager->checkPlayer(mario);
+        cases::Manager* casesManager = m_CasesManager;
+        if (!casesManager->m_IsSystemBusy) {
+            if (player::Player* mario = g_Manager->m_PlayerManager->find("mario")) {
+                casesManager->checkPlayer(mario);
             }
         }
         updateCases();
@@ -1002,14 +1022,15 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         }
         char unitName[64];
         sprintf(unitName, "ENEMY_%s_BASIC_PARAM", enemy->m_Unit);
+        s32 hp = 0;
         if (btl::data::g_UnitDataTable.m_Sorted != nullptr) {
             snd::fnd::StringFind<btl::data::UNITDATA>::SearchData** found =
                 btl::data::g_UnitDataTable.SearchHash(unitName, snd::fnd::CalcCrc32(unitName, 0));
             if (found != nullptr && (*found)->m_Data != nullptr) {
-                return (*found)->m_Data->m_MaxHp;
+                hp = (*found)->m_Data->m_MaxHp;
             }
         }
-        return 0;
+        return hp;
     }
     case 1: {
         const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
@@ -1019,17 +1040,15 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
         return enemy != nullptr ? enemy->m_Defence : 0;
     }
-    case 3:
-    case 4:
-    case 5:
-    case 6: {
-        // The item whose description or tattle label is `name` (kind 6: the tattle label only).
+    // The item whose description or tattle label is `name` (kind 6: the tattle label only). Main
+    // searches the table in each case on its own.
+    case 3: {
         const item::ItemData* table = GetItemTable();
         if (table == nullptr) {
             return 0;
         }
         s32 count = 0;
-        while (table[count].id != nullptr) {
+        for (const item::ItemData* entry = table; entry->id != nullptr; entry++) {
             count++;
         }
         for (s32 i = 0; i < count; i++) {
@@ -1038,38 +1057,100 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
                 continue;
             }
             const item::ItemData& item = items[i];
-            bool match = item.monosiriLabel != nullptr && strcmp(item.monosiriLabel, name) == 0;
-            if (kind != 6 && !match) {
-                match = item.contentsLabel != nullptr && strcmp(item.contentsLabel, name) == 0;
+            bool match = item.contentsLabel != nullptr && strcmp(item.contentsLabel, name) == 0;
+            if (!match) {
+                match = item.monosiriLabel != nullptr && strcmp(item.monosiriLabel, name) == 0;
             }
             if (!match) {
                 continue;
             }
-            switch (kind) {
-            case 3:
-                return item.hpGain;
-            case 4:
-                return item.fpGain;
-            case 5: {
-                if (item.weapon == nullptr || btl::data::g_WeaponTable.m_Sorted == nullptr) {
-                    return 0;
-                }
-                snd::fnd::StringFind<btl::data::WEAPON>::SearchData** found =
-                    btl::data::g_WeaponTable.SearchHash(item.weapon, snd::fnd::CalcCrc32(item.weapon, 0));
-                if (found == nullptr || (*found)->m_Data == nullptr) {
-                    return 0;
-                }
-                return static_cast<s32>((*found)->m_Data->m_RawPower[0]);
+            return item.hpGain;
+        }
+        return 0;
+    }
+    case 4: {
+        const item::ItemData* table = GetItemTable();
+        if (table == nullptr) {
+            return 0;
+        }
+        s32 count = 0;
+        for (const item::ItemData* entry = table; entry->id != nullptr; entry++) {
+            count++;
+        }
+        for (s32 i = 0; i < count; i++) {
+            const item::ItemData* items = GetItemTable();
+            if (items == nullptr) {
+                continue;
             }
-            default: {
-                if (item.weapon == nullptr) {
-                    return 0;
-                }
-                // TODO: the value at WEAPON+0x2c is not mapped yet; see the disassembly.
-                const btl::data::WEAPON* weapon = btl::data::GetWeapon(item.weapon);
-                return weapon != nullptr ? weapon->m_ItemValue : 0;
+            const item::ItemData& item = items[i];
+            bool match = item.contentsLabel != nullptr && strcmp(item.contentsLabel, name) == 0;
+            if (!match) {
+                match = item.monosiriLabel != nullptr && strcmp(item.monosiriLabel, name) == 0;
             }
+            if (!match) {
+                continue;
             }
+            return item.fpGain;
+        }
+        return 0;
+    }
+    case 5: {
+        const item::ItemData* table = GetItemTable();
+        if (table == nullptr) {
+            return 0;
+        }
+        s32 count = 0;
+        for (const item::ItemData* entry = table; entry->id != nullptr; entry++) {
+            count++;
+        }
+        for (s32 i = 0; i < count; i++) {
+            const item::ItemData* items = GetItemTable();
+            if (items == nullptr) {
+                continue;
+            }
+            const item::ItemData& item = items[i];
+            bool match = item.contentsLabel != nullptr && strcmp(item.contentsLabel, name) == 0;
+            if (!match) {
+                match = item.monosiriLabel != nullptr && strcmp(item.monosiriLabel, name) == 0;
+            }
+            if (!match) {
+                continue;
+            }
+            if (item.weapon == nullptr || btl::data::g_WeaponTable.m_Sorted == nullptr) {
+                return 0;
+            }
+            snd::fnd::StringFind<btl::data::WEAPON>::SearchData** found =
+                btl::data::g_WeaponTable.SearchHash(item.weapon, snd::fnd::CalcCrc32(item.weapon, 0));
+            if (found == nullptr || (*found)->m_Data == nullptr) {
+                return 0;
+            }
+            return static_cast<s32>((*found)->m_Data->m_RawPower[0]);
+        }
+        return 0;
+    }
+    case 6: {
+        const item::ItemData* table = GetItemTable();
+        if (table == nullptr) {
+            return 0;
+        }
+        s32 count = 0;
+        for (const item::ItemData* entry = table; entry->id != nullptr; entry++) {
+            count++;
+        }
+        for (s32 i = 0; i < count; i++) {
+            const item::ItemData* items = GetItemTable();
+            if (items == nullptr) {
+                continue;
+            }
+            const item::ItemData& item = items[i];
+            if (item.monosiriLabel == nullptr || strcmp(item.monosiriLabel, name) != 0) {
+                continue;
+            }
+            if (item.weapon == nullptr) {
+                return 0;
+            }
+            const btl::data::WEAPON* weapon = btl::data::GetWeapon(item.weapon);
+            return weapon != nullptr ? weapon->m_ItemValue : 0;
         }
         return 0;
     }

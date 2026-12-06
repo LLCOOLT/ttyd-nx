@@ -51,8 +51,9 @@ public:
           m_Unk908(0),
           m_Unk910(0),
           m_State(0) {
-        m_Unk8e8 = 0;
-        m_Unk8f0 = false;
+        m_FirstY = 0.0f;
+        m_FirstX = 0.0f;
+        m_KeepFirstPos = false;
         m_File = fs::g_Manager->open<fs::ResFile>("contents:/ui/cmn/Info_Access.bfres", &fs::g_Memory);
     }
     ~Balloon() override;  // 0x71006a10a4
@@ -68,9 +69,9 @@ public:
     // Puts the balloon over `player`, moved by `offset` and kept between the screen heights `top`
     // and `bottom` (0x71006a1420).
     void updatePosition(wld::fld::player::Player* player, const math::Vec3& offset, f32 top, f32 bottom);
-    // Shows the balloon of button `button` with message `label` over `player` (0x71006a094c;
-    // the last parameter is not identified).
-    void open(const char* button, const char* label, wld::fld::player::Player* player, const math::Vec3* offset);
+    // Shows the balloon of button `button` with message `label`, keeping the two vectors in
+    // m_Pos0 and m_Pos1 (0x71006a094c).
+    void open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1);
 
     fs::File* m_File;                  // 0x60
     gfx::models::DefaultObj* m_Model;  // 0x68
@@ -83,8 +84,10 @@ public:
     UI* m_KeyUI;                       // 0xa8: "Txt_Key"
     msg::TagProcessor m_TagProcessor;  // 0xb0
     u8 pad_e8[0x8e8 - 0xe8];
-    u64 m_Unk8e8;                      // 0x8e8
-    bool m_Unk8f0;                     // 0x8f0
+    // The balloon's screen position, kept by the first updatePosition after m_KeepFirstPos is set.
+    f32 m_FirstY;                      // 0x8e8
+    f32 m_FirstX;                      // 0x8ec
+    bool m_KeepFirstPos;               // 0x8f0
     f32 m_Unk8f4;                      // 0x8f4
     u8 pad_8f8[0x900 - 0x8f8];
     union {

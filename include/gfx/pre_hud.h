@@ -12,6 +12,7 @@
 
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
+#include "gfx/sharpen_shaders.h"
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
 #include "nn/gfx/gfx_State.h"
@@ -20,14 +21,6 @@
 namespace gfx {
 
 class ColorBuffer;
-
-// The "filter" copy shader and the four "correct" shaders of the sharpen variations (PreHUD keeps
-// one at 0x630, gfx::OffscreenComponent at 0x1b0). Its destructor is the only code of its own
-// (0x7100385a9c); the name is invented.
-struct SharpenShaders {
-    std::shared_ptr<Shader> m_Copy;        // 0x00
-    std::shared_ptr<Shader> m_Sharpen[4];  // 0x10: "sharpen" 0 to 3
-};
 
 // The static options of a shading model and the values each takes; build makes one shader per
 // combination, the first option varying fastest (0x7100a8be74, 0x7100a8bfd0; names invented).

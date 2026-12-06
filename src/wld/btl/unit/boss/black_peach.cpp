@@ -72,7 +72,7 @@ struct QueenHandWork {
 static QueenHandWork* s_QueenHand;
 
 // The crowd entries the swarm is set up from (0x71025b4380), filled by shadow_queen_1000.
-fld::nannpc::Entry g_QueenHandEntries[15];
+__attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
 
 // The poses of the hands.
 static inline fld::nannpc::MassNpc* GetHandPoses() { return fld::nannpc::GetMassWork().table; }
@@ -331,12 +331,36 @@ __attribute__((noinline)) void QueenKankyakuDeleteEvt() {
         AudienceWork* audience = g_BattleWork->m_Audience;
         if (audience->getFreeMember(i) != -1) {
             audience->removeMember(i);
-            g_BattleWork->m_Audience->addTargetNum(0.0f, -1.0f);
+            // addTargetNum(0, -1) as main inlines it: one extra member less, the counts kept in
+            // their bounds.
+            AudienceWork* now = g_BattleWork->m_Audience;
+            now->m_TargetExtraNum += -1.0f;
+            if (now->m_TargetNum < 0.0f) {
+                now->m_TargetNum = 0.0f;
+            }
+            if (now->m_TargetNum > static_cast<f32>(now->m_Max)) {
+                now->m_TargetNum = static_cast<f32>(now->m_Max);
+            }
+            if (now->m_TargetExtraNum < -1000.0f) {
+                now->m_TargetExtraNum = -1000.0f;
+            } else if (now->m_TargetExtraNum > 1000.0f) {
+                now->m_TargetExtraNum = 1000.0f;
+            }
         }
     }
 }
 
 // 0x71006f5200
+// Moves every hand of the swarm by (x, y, z).
+void QueenHandSmallSetOffset(f32 x, f32 y, f32 z) {
+    QueenHand* hand = s_QueenHand->hands;
+    for (s32 i = 0; i < s_QueenHand->num; i++, hand++) {
+        hand->pos.x += x;
+        hand->pos.y += y;
+        hand->pos.z += z;
+    }
+}
+
 s32 QueenHpDrain1Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
 
 // 0x71006f5370

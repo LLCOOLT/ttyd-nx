@@ -25,8 +25,7 @@ void Talking::enter(Npc* npc) {
     npc->m_StatusFlags |= NPC_STATUS_TALKING;
     npc->runAction(ACTION_TYPE_TALK, 0x10);
     npc->m_TalkStarted = true;
-    // TODO: set the player's handle at 0x2b8 (the NPC he talks to; in Chr's pad_2b0, not mapped)
-    // to `npc`.
+    mario->m_TalkNpc.set(npc);
 }
 
 // 0x71005488e0

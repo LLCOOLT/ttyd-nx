@@ -37,7 +37,7 @@ void puniModeExit(Puni* puni) {
         } else {
             puni->m_DokanEnabled = false;
         }
-        math::Vec3 offset = system->m_WinStart - puni->m_Pos;
+        math::Vec3 offset = math::Vec3(system->m_WinStart) - puni->m_Pos;
         f32 distance = offset.LengthSquared();
         if (std::isnan(distance)) {
             distance = 0.0f;
@@ -75,7 +75,7 @@ void puniModeExit(Puni* puni) {
                 }
             }
         }
-        math::Vec3 offset = system->m_WinEnd - puni->m_Pos;
+        math::Vec3 offset = math::Vec3(system->m_WinEnd) - puni->m_Pos;
         f32 distance = offset.LengthSquared();
         if (std::isnan(distance)) {
             distance = 0.0f;

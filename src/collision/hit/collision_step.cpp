@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <list>
+#include <memory>
 #include <utility>
 
 #include "collision/dbg/debug_flag.h"
@@ -13,7 +15,23 @@
 #include "pouch/pouch.h"
 #include "wld/chr/chr.h"
 #include "wld/col/hammer_hit.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/item/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/npc/manager.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+#include "script/game.h"
+
+// The movement against the map of a character (0x7100214700, in math/vec3.cpp): the checks of its
+// upper and lower sides as bits of the two pointers, `hit` the mask of what it hits.
+void MoveOnCollision(wld::chr::Chr* chr, const void* upper, const void* lower, bool side, void* hit, bool flag5,
+                     bool flag6, bool flag7, bool flag8, bool flag9, bool flag10, void* results);
+// The area hits of the player in the map's scene and tree (0x7100217e40).
+void EntryPlayerAreaHit(wld::chr::Chr* chr, CCollisionScene* scene, CTreeWiiU* tree);
 
 namespace {
 
@@ -115,6 +133,25 @@ inline const CCollisionScene::FaceLists& AsFaceLists(const CollisionMap::ObjTree
     return reinterpret_cast<const CCollisionScene::FaceLists&>(grid);
 }
 
+// The characters of `manager` that are set up and not being removed, as `T`s (null for another
+// class).
+template <class T>
+std::list<T*> ActiveCharacters(wld::chr::Manager* manager) {
+    std::list<T*> list;
+    for (wld::chr::Chr& chr : manager->m_ChrList) {
+        if (chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+            list.push_back(wld::chr::DynamicCast<T>(&chr));
+        }
+    }
+    return list;
+}
+
+// A pointer holding a bit, as MoveOnCollision takes its checks of the upper and lower sides.
+inline const void* BitPointer(bool bit) { return reinterpret_cast<const void*>(static_cast<uintptr_t>(bit)); }
+
+// Whether the character is tested against the map: it checks it, or is in or on water.
+inline bool TestsMap(wld::chr::Chr* chr) { return chr->isCheckToHitMap() || chr->m_SurfaceFound || chr->m_OnSurface; }
+
 }  // namespace
 
 // 0x71008daf54
@@ -157,7 +194,7 @@ static void CheckAllShapes(CollisionStep* step, u32 flags, u32 gridFlags) {
     if (!dbg::g_DebugFlag.m_UseShapeGrid || step->m_Grid == nullptr) {
         for (auto it = step->m_Shapes.begin(); it != step->m_Shapes.end(); ++it) {
             ShapePairContext context = {*it, step, flags};
-            VisitShape((*it)->m_ShapeKind, (*it)->m_Shape, [&context](auto& shape) { CheckShapePairs(shape, &context); });
+            COLLISION_VISIT_SHAPE(CheckShapePairs, (*it)->m_ShapeKind, (*it)->m_Shape, &context);
         }
     } else {
         step->checkShapes(gridFlags);
@@ -205,7 +242,7 @@ void CollisionStep::run() {
             }
             u8 category = SHAPE_CATEGORY_NONE;
             u8* out = &category;
-            VisitShape(shape->m_ShapeKind, shape->m_Shape, [&out](auto& s) { GetShapeCategory(s, &out); });
+            COLLISION_VISIT_SHAPE(GetShapeCategory, shape->m_ShapeKind, shape->m_Shape, &out);
             if (category == SHAPE_CATEGORY_HAMMER) {
                 m_Hammers.push_back(shape);
             } else if (category == SHAPE_CATEGORY_SHAPE) {
@@ -220,14 +257,70 @@ void CollisionStep::run() {
         CheckAllShapes(this, CHECK_FLAG_POSITION, CHECK_FLAG_TEST | CHECK_FLAG_POSITION);
         entryResults(false);
     }
-    // TODO: 0x71008d85d0-0x71008d8ffc: the characters' map tests, into m_Results. The party
-    // members (wld::fld::Manager::m_PartyManager's list), then the NPCs (m_NpcManager's) and the
-    // items (m_ItemManager's, wld::chr::DynamicCast<Item>), each when its +0x728 is not 2 and its
-    // +0xc6b is set: a character whose slot 57 is true (or whose bytes +0x321, +0x322 are set) is
-    // moved by MoveOnCollision with the answers of its slots 58, 59, 60, 45, 62 and 64 unless
-    // g_DebugFlag's 0x28f is set, when the map's CheckCTree (g_CollisionScene->m_Scene->m_Tree)
-    // runs its _checkMap instead; the items only get _checkMap, and only without
-    // m_NoItemMapHit.
+    // The characters' map tests: the partners, the NPCs and the items are moved against the map,
+    // the partners also through the map's tree when the player's height is not moved.
+    {
+        std::list<wld::fld::party::Party*> parties =
+            ActiveCharacters<wld::fld::party::Party>(wld::fld::g_Manager->m_PartyManager);
+        for (wld::fld::party::Party* chr : parties) {
+            if (!TestsMap(chr)) {
+                continue;
+            }
+            if (!dbg::g_DebugFlag.m_NoPlayerHeight) {
+                MoveOnCollision(chr, BitPointer(chr->isCheckToHitMapUpper()), BitPointer(chr->isCheckToHitMapLower()),
+                                chr->isCheckToHitMapSide(), reinterpret_cast<void*>(chr->getCollisionMask()), true,
+                                false, false, false, chr->isCheckMapWaterSurface(), !chr->isCheckMapAdhere(),
+                                &m_Results);
+            } else {
+                std::shared_ptr<CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+                if (tree != nullptr) {
+                    tree->_checkMap(chr, m_Results);
+                }
+            }
+        }
+    }
+    {
+        std::list<wld::fld::npc::Npc*> npcs =
+            ActiveCharacters<wld::fld::npc::Npc>(wld::fld::g_Manager->m_NpcManager);
+        for (wld::fld::npc::Npc* chr : npcs) {
+            if (chr->m_Position.get_y() <= -1000.0f) {
+                continue;
+            }
+            if (!TestsMap(chr)) {
+                continue;
+            }
+            u64 mask = (chr->m_HitCheckFlags & wld::chr::CHECK_FLG_COLLISION_BOUND) == 0 ? 0x0210b6c084318b15
+                                                                                      : 0x021196f084318b1f;
+            MoveOnCollision(chr, BitPointer(chr->isCheckToHitMapUpper()), BitPointer(chr->isCheckToHitMapLower()),
+                            chr->isCheckToHitMapSide(), reinterpret_cast<void*>(mask), false, false, false,
+                            (chr->m_MapCheckFlags & wld::fld::npc::MAP_CHECK_LOWER_POS_HIGH) != 0,
+                            chr->isCheckMapWaterSurface(), !chr->isCheckMapAdhere(), &m_Results);
+        }
+    }
+    {
+        std::list<wld::fld::item::Item*> items =
+            ActiveCharacters<wld::fld::item::Item>(wld::fld::g_Manager->m_ItemManager);
+        for (wld::fld::item::Item* chr : items) {
+            if (!TestsMap(chr)) {
+                continue;
+            }
+            MoveOnCollision(chr, BitPointer(chr->isCheckToHitMapUpper()), BitPointer(chr->isCheckToHitMapLower()),
+                            chr->isCheckToHitMapSide(), reinterpret_cast<void*>(0x0210b6c080298b1d), false, false,
+                            true, false, chr->isCheckMapWaterSurface(), !chr->isCheckMapAdhere(), &m_Results);
+        }
+    }
+    {
+        std::list<wld::fld::player::Player*> players =
+            ActiveCharacters<wld::fld::player::Player>(wld::fld::g_Manager->m_PlayerManager);
+        for (wld::fld::player::Player* chr : players) {
+            if (!dbg::g_DebugFlag.m_NoItemMapHit) {
+                std::shared_ptr<CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+                if (tree != nullptr) {
+                    tree->_checkMap(chr, m_Results);
+                }
+            }
+        }
+    }
     entryResults(true);
     checkMeshes(CHECK_FLAG_POSITION);
     if (!dbg::g_DebugFlag.m_NoUpdatePosition) {
@@ -240,8 +333,13 @@ void CollisionStep::run() {
     }
     EntryGrid(this);
     if (!dbg::g_DebugFlag.m_NoItemMapHit) {
-        // TODO: with the map's CheckCTree, the player "mario" (player::Manager::find) gets the
-        // test of 0x7100217e40 (not named yet) against the tree's +0x8.
+        std::shared_ptr<CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+        if (tree != nullptr) {
+            wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+            if (mario != nullptr) {
+                EntryPlayerAreaHit(mario, tree->m_MeshData->m_Scene.get(), tree->m_MeshData->m_Tree.get());
+            }
+        }
     }
     if (!dbg::g_DebugFlag.m_NoShapeHit) {
         CheckAllShapes(this, CHECK_FLAG_SECOND, CHECK_FLAG_TEST | CHECK_FLAG_SECOND);
@@ -250,14 +348,75 @@ void CollisionStep::run() {
     checkMeshes(CHECK_FLAG_SECOND);
 }
 
+static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b);
+
 // 0x71008d9338
 void CollisionStep::checkMeshes(u32 flags) {
     if (dbg::g_DebugFlag.m_NoShapeHit) {
         return;
     }
-    bool second = (flags & CHECK_FLAG_SECOND) != 0;
-    CollisionMap::ObjTree* grid = m_Grid;
-    if (!dbg::g_DebugFlag.m_UseShapeGrid || grid == nullptr) {
+    if (dbg::g_DebugFlag.m_UseShapeGrid && m_Grid != nullptr) {
+        CollisionMap::ObjTree* grid = m_Grid;
+        // The shapes of the grid's cells the hammer's bounding sphere is in.
+        for (auto it = m_Hammers.begin(); it != m_Hammers.end(); ++it) {
+            ShapeObj* hammer = *it;
+            math::Vec3 center = hammer->m_Owner->m_Matrix.Transform(hammer->m_HitPos);
+            f32 radius = hammer->m_HitDistance;
+            math::Vec3 extent(radius, radius, radius);
+            u8 code[4];
+            CellCode(*grid, center - extent, center + extent, code);
+            CCollisionScene::FaceLists::Cell cell = AsFaceLists(*grid).GetCell(code);
+            ShapeList candidates;
+            candidates.reserve(0x400);
+            // The shapes of the cells above the one, of the cell, and of the cells below it.
+            s32 index = cell.m_Index;
+            for (s32 level = cell.m_Level; level > 0;) {
+                level--;
+                index >>= 2;
+                const auto& list = grid->m_Cells[LevelStart(level) + index];
+                for (auto shape = list.begin(); shape != list.end(); ++shape) {
+                    candidates.push_back(static_cast<ShapeObj*>(*shape));
+                }
+            }
+            {
+                const auto& list = grid->m_Cells[LevelStart(cell.m_Level) + cell.m_Index];
+                for (auto shape = list.begin(); shape != list.end(); ++shape) {
+                    candidates.push_back(static_cast<ShapeObj*>(*shape));
+                }
+            }
+            s32 first = cell.m_Index;
+            s32 end = cell.m_Index + 1;
+            for (s32 level = cell.m_Level; level < static_cast<s32>(grid->m_Depth);) {
+                level++;
+                first <<= 2;
+                end <<= 2;
+                for (s32 i = first; i < end; i++) {
+                    const auto& list = grid->m_Cells[LevelStart(level) + i];
+                    for (auto shape = list.begin(); shape != list.end(); ++shape) {
+                        candidates.push_back(static_cast<ShapeObj*>(*shape));
+                    }
+                }
+            }
+            // Those that can meet the hammer, then the meshes that can.
+            ShapeList others;
+            for (auto shape = candidates.begin(); shape != candidates.end(); ++shape) {
+                if (CanObjectsMeet(*shape, hammer)) {
+                    others.push_back(*shape);
+                }
+            }
+            for (auto mesh = m_Meshes.begin(); mesh != m_Meshes.end(); ++mesh) {
+                if (CanObjectsMeet(*mesh, hammer)) {
+                    others.push_back(*mesh);
+                }
+            }
+            HammerContext context = {hammer, &others, this};
+            if ((flags & CHECK_FLAG_SECOND) != 0) {
+                COLLISION_VISIT_SHAPE(CheckHitMeshB, hammer->m_ShapeKind, hammer->m_Shape, &context);
+            } else {
+                COLLISION_VISIT_SHAPE(CheckHitMeshA, hammer->m_ShapeKind, hammer->m_Shape, &context);
+            }
+        }
+        } else {
         // Every shape and mesh.
         ShapeList others;
         for (auto it = m_Shapes.begin(); it != m_Shapes.end(); ++it) {
@@ -268,45 +427,14 @@ void CollisionStep::checkMeshes(u32 flags) {
         }
         for (auto it = m_Hammers.begin(); it != m_Hammers.end(); ++it) {
             HammerContext context = {*it, &others, this};
-            if (second) {
-                VisitShape((*it)->m_ShapeKind, (*it)->m_Shape, [&context](auto& s) { CheckHitMeshD(s, &context); });
+            if ((flags & CHECK_FLAG_SECOND) != 0) {
+                COLLISION_VISIT_SHAPE(CheckHitMeshD, (*it)->m_ShapeKind, (*it)->m_Shape, &context);
             } else {
-                VisitShape((*it)->m_ShapeKind, (*it)->m_Shape, [&context](auto& s) { CheckHitMeshC(s, &context); });
-            }
-        }
-    } else {
-        // The shapes of the grid's cells the hammer's bounding sphere is in.
-        for (auto it = m_Hammers.begin(); it != m_Hammers.end(); ++it) {
-            ShapeObj* hammer = *it;
-            math::Vec3 center = hammer->m_Owner->m_Matrix.Transform(hammer->m_HitPos);
-            f32 radius = hammer->m_HitDistance;
-            math::Vec3 extent(radius, radius, radius);
-            u8 code[4];
-            CellCode(*grid, center - extent, center + extent, code);
-            CCollisionScene::FaceLists::Cell cell = AsFaceLists(*grid).GetCell(code);
-            ShapeList others;
-            others.reserve(0x400);
-            s32 index = cell.m_Index;
-            for (s32 level = cell.m_Level; level > 0;) {
-                level--;
-                index >>= 2;
-                const auto& list = grid->m_Cells[LevelStart(level) + index];
-                for (auto shape = list.begin(); shape != list.end(); ++shape) {
-                    others.push_back(static_cast<ShapeObj*>(*shape));
-                }
-            }
-            // TODO: the cell itself and the cells under it, and the
-            // meshes, are added to `others` as well (a second list of 0x400 is used for the
-            // cells still to visit).
-            HammerContext context = {hammer, &others, this};
-            if (second) {
-                VisitShape(hammer->m_ShapeKind, hammer->m_Shape, [&context](auto& s) { CheckHitMeshB(s, &context); });
-            } else {
-                VisitShape(hammer->m_ShapeKind, hammer->m_Shape, [&context](auto& s) { CheckHitMeshA(s, &context); });
+                COLLISION_VISIT_SHAPE(CheckHitMeshC, (*it)->m_ShapeKind, (*it)->m_Shape, &context);
             }
         }
     }
-    entryResults(second);
+    entryResults((flags & CHECK_FLAG_SECOND) != 0);
 }
 
 // The shapes of the grid's cells from the root to the cell being visited, by group: the shapes
@@ -338,7 +466,7 @@ static bool CanObjectsMeet(const ShapeObj* a, const ShapeObj* b) {
         return false;
     }
     math::Vec3 d = oa->m_PrevBoundsCenter - ob->m_PrevBoundsCenter;
-    f32 reach = ob->m_PrevBoundsRadius + oa->m_PrevBoundsRadius + 1.0f;
+    f32 reach = ob->m_PrevBoundsRadius + (oa->m_PrevBoundsRadius + 1.0f);
     return d.LengthSquared() < reach * reach && hit != 0;
 }
 

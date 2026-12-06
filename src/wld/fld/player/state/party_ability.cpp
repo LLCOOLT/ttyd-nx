@@ -4,6 +4,12 @@
 #include <cstring>
 #include <string>
 
+#include "collision/hit/check_c_tree.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/mesh/mesh_data.h"
+#include "collision/object/obj_root.h"
+#include "global/c_collision_scene.h"
+#include "script/game.h"
 #include "sys/time/manager.h"
 #include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
@@ -18,8 +24,6 @@ namespace fld {
 namespace player {
 namespace state {
 
-// Flags::event bit: Vivian hides the player in the shadows.
-static const u32 EVENT_VIVIAN_HIDE = 0x200;
 // The partner type whose move keeps the player's speed (party::Party::m_PartyMemberType).
 static const s32 PARTY_TYPE_KEEP_SPEED = 4;
 // The hit part group of the partner that hides the player (Vivian).
@@ -47,12 +51,26 @@ static void SetHitObjSize(Player* player, const char* name) {
     hit->minRadius = z < x ? z : x;
 }
 
+// The part a search that finds none returns: m_Active is false.
+static collision::hit::ShapeObj MakeEmptyPart() {
+    collision::hit::ShapeObj empty;
+    empty.m_Active = false;
+    return empty;
+}
+
 // Whether the partner hides the player now (the part "." of the hit shape is Vivian's, or the
 // event says so). FIXME: the part is looked up by 0x71008cbe5c in the part list, which falls back
 // to an empty static part.
 static bool IsVivianHide(Player* player) {
-    chr::HitShape::Part* part = player->m_HitShape->findPart(".");
-    return part->group == PART_GROUP_VIVIAN_HIDE || (player->m_Flags->event & EVENT_VIVIAN_HIDE) != 0;
+    // FIXME: the hit shape is a collision::object::ObjRoot whose members are not merged into
+    // chr::HitShape yet.
+    collision::hit::ShapeObj* part =
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->m_Shapes.GetShape(".");
+    if (part == nullptr) {
+        static collision::hit::ShapeObj s_Empty = MakeEmptyPart();
+        part = &s_Empty;
+    }
+    return part->m_Group == PART_GROUP_VIVIAN_HIDE || (player->m_Flags->action & ACTION_NO_ACT) != 0;
 }
 
 // 0x71008e2204
@@ -80,20 +98,21 @@ void PartyAbility::update(Player* player) {
     SetHitObjSize(player, "VivianHideMario");
     player->setHitSize(math::Vec3(player->m_HitWidth, 0.1f, player->m_HitDepth));
     // Three seconds far below the map put the player back.
-    m_Time += sys::time::g_TimeManager->m_Timers[1].m_Rate;
+    f32 time = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate + m_Time;
+    m_Time = time;
     f32 y = player->m_Position.get_y();
-    // TODO: the lowest height is the word at 0x184 of the first map of the collision scene (its
-    // list at 0x20, held by a shared pointer at 0x28).
-    f32 bottom = 0.0f;
-    if (m_Time >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
+    // The lowest height of the map: the bottom of the collision scene's mesh.
+    f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
+                       ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
+    if (time >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
         player->m_SetPosPrev = player->m_SetPos;
         player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);
         if (player->m_HitObj != nullptr) {
-            // TODO: 0x71008fd8e8 places the collision object at the position.
+            player->m_HitObj->setPos(player->m_Position);
         }
         if (player->m_GroundInfo != nullptr) {
-            // TODO: the ground info's first byte is cleared.
+            player->m_GroundInfo->isResolved = false;
         }
         player->m_SystemCtrl->setPosY = player->m_Position.get_y() + player->m_SystemCtrl->setPosOffsetY;
         m_Time = 0.0f;
@@ -106,31 +125,34 @@ void PartyAbility::postCollision(Player* player) {
         return;
     }
     u32 status = player->m_StatusFlags;
-    col::Manager* col = fld::g_Manager->m_ColManager;
-    math::Vec3 at(player->m_Position.get_x() + 0.0f,
-                  player->m_Position.get_y() + player->m_Style->m_HitSize.get_y() * 0.5f,
-                  player->m_Position.get_z() + 0.0f);
-    std::string_view box = col->findHitShape("BB_Vivian", at, 0.0f);
+    std::string_view box;
+    {
+        math::Vec3 at = math::Vec3(0.0f, player->m_Style->m_HitSize.get_y() * 0.5f, 0.0f) + player->m_Position;
+        box = fld::g_Manager->m_ColManager->findHitShape("BB_Vivian", at, 0.0f);
+    }
     if (!box.empty()) {
         m_Anime.assign(box.data(), box.size());
         return;
     }
-    if (m_Anime.empty() && m_Anime.compare("") == 0) {
+    if (m_Anime == "") {
         return;
     }
     // Out of the shadow's box: the player is held inside the box last found.
-    math::Vec3 center = col->getBoundingShapePos(m_Anime);
-    math::Vec3 half = col->getBoundingShapeSize(m_Anime);
+    std::string_view anime(m_Anime.data(), m_Anime.size());
+    math::Vec3 center = fld::g_Manager->m_ColManager->getBoundingShapePos(std::string(anime.data(), anime.size()));
+    math::Vec3 half = fld::g_Manager->m_ColManager->getBoundingShapeSize(std::string(anime.data(), anime.size()));
     math::Vec3 pos = player->m_Position;
-    f32 x = std::fmin(std::fmax(pos.get_x(), center.get_x() - half.get_x() + 0.0f),
-                      center.get_x() + half.get_x());
+    math::Vec3 minimum = center - half;
+    math::Vec3 maximum = center + half;
+    f32 x = minimum.get_x() > pos.get_x() ? minimum.get_x() + 0.0f : pos.get_x();
+    x = x + 0.0f > maximum.get_x() ? maximum.get_x() : x;
     f32 y = pos.get_y();
     if (status & chr::STATUS_GROUND) {
-        y = std::fmax(y, center.get_y() - half.get_y());
+        y = y >= minimum.get_y() ? y : minimum.get_y();
     }
-    y = std::fmin(y, center.get_y() + half.get_y());
-    f32 z = std::fmin(std::fmax(pos.get_z(), center.get_z() - half.get_z() + 0.0f),
-                      center.get_z() + half.get_z());
+    y = y > maximum.get_y() ? maximum.get_y() : y;
+    f32 z = pos.get_z() < minimum.get_z() ? minimum.get_z() + 0.0f : pos.get_z();
+    z = z + 0.0f > maximum.get_z() ? maximum.get_z() : z;
     player->m_Position = math::Vec3(x, y, z);
 }
 

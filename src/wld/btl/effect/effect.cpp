@@ -54,7 +54,7 @@ gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
     if (emitter == nullptr) {
         return nullptr;
     }
-    return emitter->m_Model->m_AnimSet->m_Anims[ch];
+    return emitter->m_Model->m_AnimSet->m_Anims[ch].get();
 }
 
 // The handle of `object`, or an empty one when it is null or has no slot (inlined into the
@@ -762,14 +762,12 @@ void Effect::deleteAnime(s32 ch) {
         return;
     }
     gfx::ModelAnimSet* set = emitter->m_Model->m_AnimSet;
-    gfx::ModelAnim* anim = set->m_Anims[ch];
+    gfx::ModelAnim* anim = set->m_Anims[ch].get();
     if (anim == nullptr) {
         return;
     }
     anim->unbind();
-    anim = set->m_Anims[ch];
-    set->m_Anims[ch] = nullptr;
-    delete anim;
+    set->m_Anims[ch].reset();
 }
 
 // 0x71007abf88
@@ -1038,8 +1036,9 @@ void Effect::setLocatorRotate(const char* name, f32 x, f32 y, f32 z) {}
 
 // 0x71007acde8
 math::Vec3 Effect::getLocatorRotate(const char* name) {
-    // FIXME: main returns at once, without a value; zero stands in.
-    return math::Vec3::Zero();
+    // FAKE: main returns at once, without a value; an uninitialised vector stands in (docs/FAKES.md).
+    float32x4_t rotate;
+    return math::Vec3(rotate);
 }
 
 // 0x71007acdec

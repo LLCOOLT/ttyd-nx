@@ -14,7 +14,7 @@ namespace item {
 namespace action {
 
 // 0x7100554e6c
-bool IconAction::isGettable(const ItemData* data) {
+bool IconAction::isGettable(const ItemData* data, s32* unused) {
     return true;
 }
 

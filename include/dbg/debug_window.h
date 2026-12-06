@@ -124,6 +124,9 @@ struct ChildWindow {
                 ui::ColorType displayColorType, DebugWindow* window, u32 windowId = 0);
     ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
                 ui::ColorType displayColorType, DebugWindow* window, const as::string& name, u32 windowId = 0);
+    // An entry for a simple callback, which takes no argument.
+    ChildWindow(asIScriptFunction* func, ui::ColorType displayColorType, DebugWindow* window, const as::string& name,
+                u32 windowId);
     // Releases the references (0x7100880b44).
     ~ChildWindow();
 

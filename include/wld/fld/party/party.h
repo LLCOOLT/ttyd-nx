@@ -80,7 +80,7 @@ struct Target {
 struct FloatState {
     const char* modelId;   // 0x00: "P_LUG" for Luigi (Party::setup)
     const char* dataName;  // 0x08: the partner's record (data::FindPartyData)
-    u8 pad_10[0x18 - 0x10];
+    const char* texture;  // 0x10: the model's texture variant, or null
     bool fixedPera;  // 0x18: the partner keeps the plain pera type
     u8 pad_19[0x24 - 0x19];
     bool floating;  // 0x24 (IsFloating)
@@ -173,16 +173,14 @@ public:
     void updateBefore() override;      // 0x7100429dac
     void updateMove() override;        // 0x7100429f68
     void updateHit() override;         // 0x710042ba18
-    // Slot 9. FAKE: the base names it onUpdateEnd(), but the partner's reads an argument:
-    // a {data, type} pair that it hands to the slit model when the type is
-    // wld::chr::color::OnSetBadgeColor (0x710042cc14).
-    void onUpdateEnd() override;
-    void notifyEvent(const std::function<void(chr::ModelLoads&)>& func) override;  // 0x710042cd90
+    // A badge colour change replays the slit model's animations (0x710042cc14).
+    void onEvent(const chr::ChrEvent& event) override;
+    void notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) override;  // 0x710042cd90
     // Pushes the partner out of `chr`'s hit width times `range`, at `rate` of the way (all of it
     // when not above 0 or while m_StrongStopResolve); `keepCount` keeps m_SeparateTime
     // (0x710042b5c0).
     void separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount);
-    // Runs the action `action` of the partner's action script (m_ActionFunc with the partner's
+    // Runs the action `action` of the partner's action script (m_ActionDecls with the partner's
     // name); `wait` steps it at once (0x710042ce3c).
     as::ContextHandle startAction(s32 action, bool wait, bool flag);
     // Starts the action that warps the partner to its target when it has a follow reset (the native
@@ -304,7 +302,13 @@ public:
     // module it was created from, then the field's.
     as::ScriptHandle m_Script;    // 0xf28
     res::ResHandle m_ScriptRes;   // 0xf40
-    u8 pad_f60[0x1138 - 0xf60];
+    // The functions of the partners' shared "party_action" script: "party_return",
+    // "party_hammer", "party_resetFollow".
+    chr::ScriptFunc m_ActionFuncs[3];  // 0xf60
+    u8 pad_10b0[0x10c8 - 0x10b0];
+    // The partner's own "InitializeParty"; the action scripts' functions run on with the three
+    // after it (m_CommandFunc, m_CancelFunc, m_StayFunc).
+    chr::ScriptFunc m_InitFunc;     // 0x10c8
     // The script functions of the partner's action: "call_party", "cancel_action" and
     // "force_cancel_action", "stay_event" (only their scripts are read here).
     chr::ScriptFunc m_CommandFunc;  // 0x1138
@@ -333,7 +337,8 @@ public:
     math::Vec3 m_FollowDest;      // 0x1340
     u8 pad_1350[0x1360 - 0x1350];
     math::Vec3 m_ValidHomePos;    // 0x1360 (CalcHomePos, GetValidHomePos, SetValidHomePos)
-    u8 pad_1370[0x1380 - 0x1370];
+    u8 pad_1370[0x137c - 0x1370];
+    f32 m_FollowHeight;           // 0x137c: half the hit height plus 1 (Party::init)
     f32 m_NowDir;                 // 0x1380 (Update_m_nowDir)
     u8 pad_1384[0x1390 - 0x1384];
     math::Vec3 m_FollowOffsetPosition;  // 0x1390 (SetFollowOffsetPosition)
@@ -372,11 +377,11 @@ public:
     Affect m_Affect;              // 0x2448 (SetAffect)
     as::ContextHandle m_ActionContext;  // 0x2598: the action script (IsActioinBusy)
     s32 m_ActionId;               // 0x25b0: the action startAction ran, -1 for none
-    u8 pad_25b4[0x25d0 - 0x25b4];
-    // The declaration of the action script's function: "void <name>(string)" (switchAction;
-    // party::ResetAction sets "void hammer_hit(string)").
-    std::string m_ActionFunc;     // 0x25d0
-    u8 pad_25e8[0x2610 - 0x25e8];
+    u8 pad_25b4[0x25b8 - 0x25b4];
+    // The declarations of the action scripts' functions: "void <name>(string)" for each action
+    // (switchAction; party::ResetAction sets "void hammer_hit(string)" in the second).
+    std::string m_ActionDecls[3]; // 0x25b8
+    u8 pad_2600[0x2610 - 0x2600];
     s32 m_PartyMemberType;        // 0x2610 (GetPartyMemberType)
     u8 pad_2614[0x2615 - 0x2614];
     bool m_Returned;              // 0x2615: set as the Return state is left, cleared as it starts
@@ -421,7 +426,9 @@ public:
     // The names of the stops in force ("#no_name" for an unnamed one).
     std::vector<std::string> m_StopNames;  // 0x2678
     s32 m_StopTime;               // 0x2690: reset by the first stop
-    u8 pad_2694[0x26b0 - 0x2694];
+    u8 pad_2694[0x269e - 0x2694];
+    bool m_IsFollower;            // 0x269e: EntryParam::follower
+    u8 pad_269f[0x26b0 - 0x269f];
     // Where the Return state heads: m_ValidHomePos as it started.
     math::Vec3 m_ReturnPos;       // 0x26b0
     s32 m_StayTime;               // 0x26c0: cleared as the Stay state starts

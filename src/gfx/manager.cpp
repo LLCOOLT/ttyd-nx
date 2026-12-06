@@ -18,6 +18,17 @@
 
 namespace gfx {
 
+namespace {
+
+// The test the list removals pass to std::remove_if: whether an entry is `target`.
+template <class T>
+struct Is {
+    T* target;
+    bool operator()(T* entry) const { return entry == target; }
+};
+
+}  // namespace
+
 // The allocation functions given to NVN: heap 3 of the game's memory manager.
 // 0x71003103cc
 static void* NvAllocate(size_t size, size_t alignment, void*) {
@@ -441,7 +452,8 @@ void Manager::removeCamera(Camera* camera) {
 // 0x710030ba00
 // Takes `memory` off the manager's list and deletes it.
 void Manager::removeGpuMemory(GpuMemory* memory) {
-    m_GpuMemories.erase(std::remove(m_GpuMemories.begin(), m_GpuMemories.end(), memory), m_GpuMemories.end());
+    m_GpuMemories.erase(std::remove_if(m_GpuMemories.begin(), m_GpuMemories.end(), Is<GpuMemory>{memory}),
+                        m_GpuMemories.end());
     delete memory;
 }
 
@@ -615,7 +627,8 @@ void Manager::draw() {
         m_ScanBuffer = m_ScanBuffers[scanIndex];
         m_DisplayTarget = m_ScanBufferViews[scanIndex];
     }
-    m_Queue.SyncSemaphore(&m_AcquireSemaphores[m_FrameIndex]);
+    s32 frame = m_FrameIndex;
+    m_Queue.SyncSemaphore(&m_AcquireSemaphores[frame]);
     m_Queue.Flush();
 
     CommandBuffer* buffer = m_CommandBuffer;
@@ -627,23 +640,30 @@ void Manager::draw() {
     // The G-buffer: colour 0 to opaque black, colour 1 to (0.5, 0.5, 0, 1) (a flat encoded
     // normal), colour 2 to zero.
     {
-        nn::gfx::ColorTargetView* albedo = const_cast<nn::gfx::ColorTargetView*>(m_GBuffer->m_ColorTargets[0]);
-        buffer->current().ClearColor(albedo, 0.0f, 0.0f, 0.0f, 1.0f, nullptr);
+        FrameBuffer* gbuffer = m_GBuffer.get();
+        s32 index = buffer->m_Current;
+        buffer->m_Buffers[index].ClearColor(const_cast<nn::gfx::ColorTargetView*>(gbuffer->m_ColorTargets[0]),
+                                            0.0f, 0.0f, 0.0f, 1.0f, nullptr);
     }
     {
-        nn::gfx::ColorTargetView* normal = const_cast<nn::gfx::ColorTargetView*>(m_GBuffer->m_ColorTargets[1]);
-        buffer->current().ClearColor(normal, 0.5f, 0.5f, 0.0f, 1.0f, nullptr);
+        FrameBuffer* gbuffer = m_GBuffer.get();
+        s32 index = buffer->m_Current;
+        buffer->m_Buffers[index].ClearColor(const_cast<nn::gfx::ColorTargetView*>(gbuffer->m_ColorTargets[1]),
+                                            0.5f, 0.5f, 0.0f, 1.0f, nullptr);
     }
     {
-        nn::gfx::ColorTargetView* material = const_cast<nn::gfx::ColorTargetView*>(m_GBuffer->m_ColorTargets[2]);
-        buffer->current().ClearColor(material, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
+        FrameBuffer* gbuffer = m_GBuffer.get();
+        s32 index = buffer->m_Current;
+        buffer->m_Buffers[index].ClearColor(const_cast<nn::gfx::ColorTargetView*>(gbuffer->m_ColorTargets[2]),
+                                            0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     }
     // The lit scene's targets to opaque black, the shared targets to their clear colour, and the
     // output-size scene buffer unless a screen capture keeps last frame's picture in it.
-    m_FrameBuffer->m_ClearColor[0] = 0.0f;
-    m_FrameBuffer->m_ClearColor[1] = 0.0f;
-    m_FrameBuffer->m_ClearColor[2] = 0.0f;
-    m_FrameBuffer->m_ClearColor[3] = 1.0f;
+    f32* clearColor = m_FrameBuffer->m_ClearColor;
+    clearColor[0] = 0.0f;
+    clearColor[1] = 0.0f;
+    clearColor[2] = 0.0f;
+    clearColor[3] = 1.0f;
     m_FrameBuffer->clearColors(*buffer);
     m_SharedFrameBuffer->clearColors(*buffer);
     if (!m_HasScreenCapture) {
@@ -660,10 +680,11 @@ void Manager::draw() {
         buffer->current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
     }
 
+    s32 current = buffer->m_Current;
     ptrdiff_t scratch[2];
     scratch[0] = (scratchBase + 0xfff) & ~static_cast<ptrdiff_t>(0xfff);
     scratch[1] = (scratch[0] + SHADER_SCRATCH_SIZE + 0xfff) & ~static_cast<ptrdiff_t>(0xfff);
-    nvnCommandBufferSetShaderScratchMemory(buffer->currentNvn(), m_InvisibleMemory->m_Pool.GetNvnMemoryPool(),
+    nvnCommandBufferSetShaderScratchMemory(buffer->m_NvnBuffers[current], m_InvisibleMemory->m_Pool.GetNvnMemoryPool(),
                                            scratch[m_FrameIndex], SHADER_SCRATCH_SIZE);
 
     m_Renderer->draw(*buffer);
@@ -799,7 +820,13 @@ void Manager::resizeGeneralDepthBuffers(s32 width, s32 height) {
 // The screen size of handheld or docked mode; the render parameters' flags lower it.
 // The flags count only once optimization settings are loaded (a copy of their id is tested).
 static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s32* height) {
-    u64 flags = std::string(renderer->m_OptimizationId).empty() ? 0 : renderer->m_DepthPrepassFlags;
+    u64 flags = 0;
+    {
+        std::string id(renderer->m_OptimizationId);
+        if (!id.empty()) {
+            flags = renderer->m_DepthPrepassFlags;
+        }
+    }
     bool reduced = (flags & (docked ? 0x8 : 0x10)) != 0;
     if (docked) {
         *width = reduced ? 1536 : 1600;
@@ -824,7 +851,13 @@ void Manager::setDockedMode() {
 
 // 0x710030ece8
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from A_Boot::exec.
-__attribute__((noinline)) void Manager::startup() { PickScreenSize(m_Renderer, m_IsDocked, &m_RequestedWidth, &m_RequestedHeight); }
+__attribute__((noinline)) void Manager::startup() {
+    if (m_IsDocked) {
+        PickScreenSize(m_Renderer, true, &m_RequestedWidth, &m_RequestedHeight);
+    } else {
+        PickScreenSize(m_Renderer, false, &m_RequestedWidth, &m_RequestedHeight);
+    }
+}
 
 // 0x710030ee90
 void Manager::setSharedFrameBufferView(CommandBuffer& buffer) {
@@ -1025,7 +1058,7 @@ void Manager::calcPostRenderObjs() {
 
 // 0x710030bb00
 void Manager::destroyCommandBuffer(CommandBuffer* buffer) {
-    m_CommandBuffers.erase(std::remove(m_CommandBuffers.begin(), m_CommandBuffers.end(), buffer),
+    m_CommandBuffers.erase(std::remove_if(m_CommandBuffers.begin(), m_CommandBuffers.end(), Is<CommandBuffer>{buffer}),
                            m_CommandBuffers.end());
     delete buffer;
 }

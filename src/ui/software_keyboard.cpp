@@ -29,6 +29,21 @@ namespace {
 // The character a name shows for one the message font lacks (□).
 const u16 MISSING_CHAR = 0x25a1;
 
+// Expands the dialog message `label` into `outDialogText` as UTF-8.
+inline void CopyDialogText(char* outDialogText, const char* label) {
+    msg::pm2::InsertValues values;
+    values.set = true;
+    char16_t dialog[0x80];
+    size_t length = msg::pm2::ExpandText(values, dialog, 0x100, label);
+    int utf8Length = 0;
+    nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&utf8Length, reinterpret_cast<const u16*>(dialog),
+                                                          static_cast<int>(length));
+    char dialogUtf8[0x100] = {};
+    nn::util::ConvertStringUtf16NativeToUtf8(dialogUtf8, 0x100, reinterpret_cast<const u16*>(dialog));
+    strncpy(outDialogText, dialogUtf8, utf8Length);
+    outDialogText[utf8Length] = '\0';
+}
+
 // The keyboard's text check: the characters the message font lacks become □, the name is
 // given to Yoshi, and the keyboard asks to confirm it (with a note when a character was
 // replaced).
@@ -48,16 +63,7 @@ nn::swkbd::TextCheckResult CheckName(char* outDialogText, size_t* outDialogTextL
     pouch::g_PouchData->setYoshiName(utf8, false);
 
     const char* label = replaced ? "msg_nameent_ok_yoshi_annotation" : "msg_nameent_ok_yoshi";
-    msg::pm2::InsertValues values;
-    char16_t dialog[0x100];
-    size_t length = msg::pm2::ExpandText(values, dialog, 0x100, label);
-    int utf8Length = 0;
-    nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&utf8Length, reinterpret_cast<const u16*>(dialog),
-                                                          static_cast<int>(length));
-    char dialogUtf8[0x100] = {};
-    nn::util::ConvertStringUtf16NativeToUtf8(dialogUtf8, 0x100, reinterpret_cast<const u16*>(dialog));
-    strncpy(outDialogText, dialogUtf8, utf8Length);
-    outDialogText[utf8Length] = '\0';
+    CopyDialogText(outDialogText, label);
     return nn::swkbd::TextCheckResult_ShowConfirmDialog;
 }
 

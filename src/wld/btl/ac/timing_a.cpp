@@ -18,6 +18,28 @@
 
 namespace wld {
 namespace btl {
+namespace {
+
+// TimingA's windows by difficulty (0x7100ecf340, 11 steps each): up to `count` bounces the
+// window is `frames` long; the last step covers every count after.
+TimingAEntry s_TimingATableData[7][11] = {
+    {{0, 10}, {1, 10}, {2, 10}, {3, 10}, {4, 10}, {5, 9}, {6, 8}, {7, 7}, {8, 6}, {9, 5}, {99999, 1}},
+    {{0, 10}, {1, 9}, {2, 8}, {3, 7}, {4, 6}, {5, 5}, {6, 4}, {7, 4}, {8, 3}, {9, 2}, {99999, 1}},
+    {{0, 9}, {1, 8}, {2, 7}, {3, 6}, {4, 5}, {5, 4}, {6, 3}, {7, 2}, {8, 1}, {9, 1}, {99999, 1}},
+    {{0, 8}, {1, 7}, {2, 6}, {3, 5}, {4, 4}, {5, 3}, {6, 2}, {7, 2}, {8, 1}, {9, 1}, {99999, 1}},
+    {{0, 7}, {1, 6}, {2, 5}, {3, 4}, {4, 3}, {5, 2}, {6, 2}, {7, 2}, {8, 1}, {9, 1}, {99999, 1}},
+    {{0, 6}, {1, 5}, {2, 4}, {3, 3}, {4, 2}, {5, 2}, {6, 2}, {7, 2}, {8, 1}, {9, 1}, {99999, 1}},
+    {{0, 5}, {1, 4}, {2, 3}, {3, 2}, {4, 2}, {5, 2}, {6, 2}, {7, 2}, {8, 1}, {9, 1}, {99999, 1}},
+};
+
+}  // namespace
+
+// 0x7100ecf308
+TimingAEntry* const g_TimingATables[] = {
+    s_TimingATableData[0], s_TimingATableData[1], s_TimingATableData[2], s_TimingATableData[3],
+    s_TimingATableData[4], s_TimingATableData[5], s_TimingATableData[6],
+};
+
 namespace ui {
 
 // 0x7100460ddc

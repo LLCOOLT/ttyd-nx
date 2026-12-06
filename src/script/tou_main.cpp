@@ -338,15 +338,17 @@ static void rankingExit() {
     char text[128];
     char line[512];
     char name[136];
+    const tou_main::Fighter* fighters = tou_main::g_Ranking.fighters;
     for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
-        const tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
+        const tou_main::Fighter& fighter = fighters[i];
         line[0] = '\0';
         std::sprintf(text, "%02d:", i);
         std::strcat(line, text);
         std::sprintf(name, "GSWF_TOU_MATCH_WIN_R%02d", fighter.id);
-        std::sprintf(text, fighter.won ? " gswfSet[%s]" : " gswfClear[%s]", name);
+        bool won = fighter.won;
+        std::sprintf(text, won ? " gswfSet[%s]" : " gswfClear[%s]", name);
         std::strcat(line, text);
-        pouch::g_Switch->setGswf(name, fighter.won);
+        pouch::g_Switch->setGswf(name, won);
         std::sprintf(name, "GSW_TOU_MATCH_POINT_R%02d_%1d", fighter.id, 0);
         std::sprintf(text, " gswSet[%s]", name);
         std::strcat(line, text);
@@ -404,7 +406,8 @@ static inline void PlaceEntry(s32* list, s32 count, u32 flags, s32 to) {
 }
 
 // Sorts a list by score, the major league above the minor one, the champion on top.
-static inline void SortEntries(s32* list, s32 count) {
+// FAKE: always_inline (docs/FAKES.md); main expands the sort at both uses in UpdateRanking.
+__attribute__((always_inline)) static inline void SortEntries(s32* list, s32 count) {
     for (s32 i = 0; i < count - 1; i++) {
         for (s32 j = i + 1; j < count; j++) {
             if (tou_main::g_Ranking.fighters[list[i]].score < tou_main::g_Ranking.fighters[list[j]].score) {
@@ -435,13 +438,15 @@ void tou_main::UpdateRanking() {
     s32 inactive[RANKING_LIST_SIZE];
     s32 winners[RANKING_LIST_SIZE];
     s32 excluded[RANKING_LIST_SIZE];
+    s32 i = 0;
     s32 exhibitionNum = 0;
     s32 otherNum = 0;
     s32 inactiveNum = 0;
     s32 winnerNum = 0;
     s32 excludedNum = 0;
-    for (s32 i = 0; i < g_Ranking.count; i++) {
-        const Fighter& fighter = g_Ranking.fighters[i];
+    const Fighter* next = g_Ranking.fighters;
+    for (; i < g_Ranking.count; i++, next++) {
+        const Fighter& fighter = *next;
         if (fighter.inactive) {
             inactive[inactiveNum++] = i;
         } else if (fighter.exhibition) {
@@ -574,11 +579,14 @@ static void evt_rankingReset() {
 }
 
 // The battle group of the fighter `index` (its btlID), searched without an end check.
-static inline const wld::btl::data::BattleGroupData* FindFighterGroup(s32 index) {
+// FAKE: always_inline (docs/FAKES.md): main has the search inside each caller.
+__attribute__((always_inline)) static inline const wld::btl::data::BattleGroupData* FindFighterGroup(s32 index) {
     const char* btlID = GetFighters()[index].btlID;
-    wld::res::ResElf* elf = wld::btl::data::g_DisposRes.getAs<wld::res::ResElf>();
+    fs::ElfFile* file = wld::btl::data::g_DisposRes.get() != nullptr
+                            ? wld::btl::data::g_DisposRes.getAs<wld::res::ResElf>()->m_File
+                            : nullptr;
     const wld::btl::data::BattleGroupData* group =
-        static_cast<const wld::btl::data::BattleGroupData*>(elf->getSymbol("wld::btl::data::btlgrp_tbl"));
+        static_cast<const wld::btl::data::BattleGroupData*>(file->getSymbol("wld::btl::data::btlgrp_tbl"));
     while (std::strcmp(group->name, btlID) != 0) {
         group++;
     }
@@ -891,11 +899,12 @@ static s32 evt_tou_get_next_match() {
             rank++;
         }
     }
-    s32 index = rank - 1;
-    if (index < 0) {
-        index = 1;
+    s32 next;
+    if (rank - 1 < 0) {
+        next = ids[1];
+    } else {
+        next = ids[rank - 1];
     }
-    s32 next = ids[index];
     as::Context::current()->done();
     return next;
 }

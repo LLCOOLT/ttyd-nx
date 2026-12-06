@@ -300,16 +300,19 @@ math::Vec3 Gmap::getNodeWorldPos(const char* name) {
 }
 
 // 0x710051501c
-nn::util::MatrixRowMajor4x3fType Gmap::getNodeWorldMtx(const char* name) {
-    static const nn::util::MatrixRowMajor4x3fType identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-    nn::util::MatrixRowMajor4x3fType mtx = identity;
+math::Mtx43 Gmap::getNodeWorldMtx(const char* name) {
+    math::Mtx43 mtx = math::Mtx43::Zero();
     gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
     s32 bone = FindNodeBone(obj, name);
     if (bone < 0) {
         return mtx;
     }
     gfx::lct::Locator* locator = GetBoneLocator(obj, bone, name);
-    mtx = locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+    const nn::util::MatrixRowMajor4x3fType& world = locator->m_Skeleton->GetWorldMtxArray()[locator->m_BoneIndex];
+    mtx._m.val[0] = world._m.val[0];
+    mtx._m.val[1] = world._m.val[1];
+    mtx._m.val[2] = world._m.val[2];
+    mtx._m.val[3] = world._m.val[3];
     return mtx;
 }
 

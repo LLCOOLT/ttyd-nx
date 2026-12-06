@@ -366,9 +366,11 @@ static void NFlagOff(s32 index, s32 flag) {
 static void ArrayNFlagOff(s32 start_index, s32 num, s32 flag) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
-        for (s64 i = 0; i < (u32)num; i++) {
+        s64 i = 0;
+        do {
             Find(start_index + i)->flags &= ~flag;
-        }
+            i++;
+        } while (i != (u32)num);
     }
     as::Context::current()->done();
 }

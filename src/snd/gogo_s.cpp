@@ -149,15 +149,15 @@ void StartRamp(GogoS::Ramp& ramp, f32 target, f32 fade) {
 }
 
 // The back end parameters of a mono effect.
-FxMono::Param* GetMonoParam(Handle& handle) {
+fx::FxSample::Param* GetMonoParam(Handle& handle) {
     Handle copy = handle;
-    FxMono* fx = copy.DynamicCast<FxMono>();
+    fx::FxSample* fx = copy.DynamicCast<fx::FxSample>();
     return fx != nullptr ? fx->GetMonoTarget()->m_Param : nullptr;
 }
 
 // Sets the low-pass filter of a new mono effect: 4000 Hz, Q 0.1.
 void SetupMonoFilter(Handle& handle) {
-    FxMono::Target* target = handle.DynamicCast<FxMono>()->GetMonoTarget();
+    fx::FxSample::Target* target = handle.DynamicCast<fx::FxSample>()->GetMonoTarget();
     coef::BiQuadCoef* coef = target->m_Filter->m_Coef;
     coef->SetType(coef::FILTER_TYPE_LPF);
     coef::Lpf* lpf = static_cast<coef::Lpf*>(coef->GetFilter());
@@ -172,13 +172,13 @@ void SetupMonoFilter(Handle& handle) {
 
 // Both mono effects of the music take the music's rate and filter.
 void ApplyMonoBGM(const GogoS::Mono& mono, bool rate) {
-    if (FxMono::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM)) {
+    if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM)) {
         if (rate) {
             param->m_Rate = mono.m_Value;
         }
         param->m_LpfMax = mono.m_LpfMax;
     }
-    if (FxMono::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM2)) {
+    if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM2)) {
         if (rate) {
             param->m_Rate = mono.m_Value;
         }
@@ -304,6 +304,10 @@ void GogoS::Finalize() {
     Game::Finalize();
 }
 
+// Out of line in main (0x71003c2278), called twice from Update; defined below.
+template <>
+fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>();
+
 // 0x71003c1fec
 void GogoS::Update() {
     if (!m_Initialized) {
@@ -331,7 +335,7 @@ void GogoS::Update() {
             m_Mono.m_Value = m_Mono.m_Target;
             m_Mono.m_Step = 0.0f;
         }
-        if (FxMono::Param* param = GetMonoParam(g_GogoS->m_FxMono)) {
+        if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMono)) {
             param->m_Rate = m_Mono.m_Value;
         }
     }
@@ -342,10 +346,10 @@ void GogoS::Update() {
             m_MonoBGM.m_Value = m_MonoBGM.m_Target;
             m_MonoBGM.m_Step = 0.0f;
         }
-        if (FxMono::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM)) {
+        if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM)) {
             param->m_Rate = m_MonoBGM.m_Value;
         }
-        if (FxMono::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM2)) {
+        if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM2)) {
             param->m_Rate = m_MonoBGM.m_Value;
         }
     }
@@ -706,30 +710,30 @@ void GogoS::Setup() {
     }
     // TODO: Manager's Create* methods take fewer arguments here than the original calls passed
     // (extra channel/priority parameters were removed in the header signatures).
-    m_FinalMixBridge = manager->CreateFinalMixMultiBridge("FxMultiBridgeFinalMix", 4, false);
+    m_FinalMixBridge = manager->CreateFinalMixMultiBridge("FxMultiBridgeFinalMix", 6, 6, 4);
     m_BridgeAuxE = manager->CreateFxMultiBridge("FxMultiBridgeAuxE", 4, 0, 4, false);
     m_BridgeAuxD = manager->CreateFxMultiBridge("FxMultiBridgeAuxD", 3, 0, 4, false);
     m_BridgeAuxC = manager->CreateFxMultiBridge("FxMultiBridgeAuxC", 2, 0, 6, false);
     m_BridgeMain = manager->CreateAuxFxMultiBridge("FxMultiBridgeMain", 4, 0, 0, 6, 2);
     m_FxMS = manager->CreateFxMS("FxMS", 2, 0, true);
-    m_FxMSCtrl = manager->CreateFxMSCtrl("FxMSCtrl", m_FxMS, Handle(), 4, 0, true);
+    m_FxMSCtrl = manager->CreateFxMSCtrl("FxMSCtrl", m_FxMS, 4, 4, 0, 6, true);
     m_FxMSEQ = manager->CreateFxMSEQ("FxMSEQ", 3, 0, true);
     m_FxEQ = manager->CreateFxEQ("FxEQ", 2, 0, true);
     m_FxEQ2 = manager->CreateFxEQ("FxEQ2", 3, 0, true);
-    m_FxFFT = manager->CreateFxFFT("FxFFT", m_FxEQ, m_FxEQ2, 4, 0, true);
-    m_FinalMix = manager->CreateFinalMixFx("FxFinalMix", true);
-    m_FinalMixLimiter = manager->CreateFinalMixSimpleLimiter("FxSimpleLimiter", true);
+    m_FxFFT = manager->CreateFxFFT("FxFFT", m_FxEQ, m_FxEQ2, 4, 4, 0, 6, true);
+    m_FinalMix = manager->CreateFinalMixFx("FxFinalMix", 6, 6, true);
+    m_FinalMixLimiter = manager->CreateFinalMixSimpleLimiter("FxSimpleLimiter", 6, 6, true);
     m_FxMuteAuxE = manager->CreateFxMute("FxMuteAuxE", 4, 0, true);
     m_FxSpeaker = manager->CreateFxSpeaker("FxSpeaker", 2, 0, true);
 
     // The three mono effects, each with its low-pass filter at 4000 Hz.
-    FxMono* mono = new (g_ProxyMem->Alloc(sizeof(FxMono), 0x20)) FxMono(g_Manager, "mono", 4, 6);
+    fx::FxSample* mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(g_Manager, "mono", 4, 6);
     m_FxMono = manager->AddAuxFx(mono, 0, 0, true);
     SetupMonoFilter(m_FxMono);
-    mono = new (g_ProxyMem->Alloc(sizeof(FxMono), 0x20)) FxMono(g_Manager, "mono_bgm", 4, 6);
+    mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(g_Manager, "mono_bgm", 4, 6);
     m_FxMonoBGM = manager->AddFx(mono, 2, 0, true);
     SetupMonoFilter(m_FxMonoBGM);
-    mono = new (g_ProxyMem->Alloc(sizeof(FxMono), 0x20)) FxMono(g_Manager, "mono_bgm2", 4, 6);
+    mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(g_Manager, "mono_bgm2", 4, 6);
     m_FxMonoBGM2 = manager->AddFx(mono, 3, 0, true);
     SetupMonoFilter(m_FxMonoBGM2);
 
@@ -957,6 +961,7 @@ void GogoS::RefreshBGMChannels() {
     }
     // Keep every entry of the music's stack: its channels' music, volumes and filters.
     g_SavedBGMEntries.clear();
+    g_SavedBGMEntries.shrink_to_fit();
     for (BGM::Entry& entry : bgm->m_Stack) {
         SavedEntry saved;
         for (s32 i = 0; i < BGM::CHANNEL_COUNT; i++) {
@@ -968,8 +973,10 @@ void GogoS::RefreshBGMChannels() {
                 out.m_Volume = channel.m_Volume;
                 out.m_TrackVolume = channel.m_TrackVolume;
                 out.m_Lpf = static_cast<Param*>(voice)->GetLpf();
+                out.m_Active = true;
+            } else {
+                out.m_Active = false;
             }
-            out.m_Active = voice != nullptr;
         }
         saved.m_Muted = entry.m_IsMutedForFF || entry.m_IsMuted;
         saved.m_Paused = entry.m_IsPaused || entry.m_IsPaused2;
@@ -1064,6 +1071,18 @@ const char* Game::GetSESlotName() { return "SE_Master"; }
 
 // 0x71003c6ea8
 const char* Game::GetAmbSlotName() { return "AMB_Master"; }
+
+// 0x71003c2278
+template <>
+fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>() {
+    if (GetPtr() == nullptr) {
+        return nullptr;
+    }
+    if (!Get<fx::FxSimpleLimiter>()->GetRuntimeTypeInfo()->IsDerivedFrom(fx::FxSimpleLimiter::GetRuntimeTypeInfoStatic())) {
+        return nullptr;
+    }
+    return Get<fx::FxSimpleLimiter>();
+}
 
 // 0x71003c2384
 fx::FxMS* GogoS::GetFxMS(Handle& handle) {

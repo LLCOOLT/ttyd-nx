@@ -15,7 +15,7 @@ namespace action {
 
 class IconAction : public Action {
 public:
-    bool isGettable(const ItemData* data) override;             // 0x7100554e6c: true
+    bool isGettable(const ItemData* data, s32* unused) override;             // 0x7100554e6c: true
     bool canGet(const ItemData* data, Item* item) override;     // 0x7100554e74
     void onEntry(Item* item) override;                          // 0x7100554ff0
     void startGet(Item* item) override;                         // 0x710055509c
@@ -24,7 +24,7 @@ public:
 
 class KeyItemAction : public Action {
 public:
-    bool isGettable(const ItemData* data) override;             // 0x7100555174: true
+    bool isGettable(const ItemData* data, s32* unused) override;             // 0x7100555174: true
     bool canGet(const ItemData* data, Item* item) override;     // 0x710055517c
     bool isHeld(const ItemData* data) override;                 // 0x7100555218
     void onEntry(Item* item) override;                          // 0x7100555244
@@ -34,7 +34,7 @@ public:
 
 class PouchAction : public Action {
 public:
-    bool isGettable(const ItemData* data) override;             // 0x71005553b8
+    bool isGettable(const ItemData* data, s32* unused) override;             // 0x71005553b8
     bool canGet(const ItemData* data, Item* item) override;     // 0x71005553cc
     bool isHeld(const ItemData* data) override;                 // 0x7100555480
     void playGetSE(const ItemData* data, bool got, s32 arg2, s32 arg3) override;  // 0x71005556e0

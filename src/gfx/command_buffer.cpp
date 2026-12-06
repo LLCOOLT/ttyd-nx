@@ -10,6 +10,17 @@
 
 namespace gfx {
 
+namespace {
+
+// The test the list removals pass to std::remove_if: whether an entry is `target`.
+template <class T>
+struct Is {
+    T* target;
+    bool operator()(T* entry) const { return entry == target; }
+};
+
+}  // namespace
+
 // Copies `name` (or "<noname>") into `dest`, cut to its size.
 static inline __attribute__((always_inline)) void CopyName(char* dest, size_t size, const char* name) {
     const char* src = name ? name : "<noname>";
@@ -155,13 +166,13 @@ GpuMemory::~GpuMemory() {
         mem::g_Manager->GetAllocator(Manager::HEAP)->Free(m_Memory.get());
     }
     m_Memory.release();
-    m_SavedOffsets.clear();
 }
 
 // 0x710024a7fc
-void GpuMemory::destroy() {
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) void GpuMemory::destroy() {
     std::vector<GpuMemory*>& memories = m_Manager->m_GpuMemories;
-    memories.erase(std::remove(memories.begin(), memories.end(), this), memories.end());
+    memories.erase(std::remove_if(memories.begin(), memories.end(), Is<GpuMemory>{this}), memories.end());
     delete this;
 }
 

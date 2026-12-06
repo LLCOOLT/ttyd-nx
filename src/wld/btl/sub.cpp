@@ -572,7 +572,9 @@ void BattleCamera::setMode(s32 pri, s32 mode) {
 }
 
 // 0x71004572d0
-void GetFirstAttackUnit(unit::BTLUNIT** attacker, unit::BTLUNIT** target) {
+// FAKE: noescape, as declared in wld/btl/battle.h.
+void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
+                        unit::BTLUNIT** __attribute__((noescape)) target) {
     BattleWork* work = g_BattleWork;
     // The first monster.
     unit::BTLUNIT* monster = nullptr;

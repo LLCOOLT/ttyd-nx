@@ -78,7 +78,7 @@ public:
             return nullptr;
         }
         int index = m_pUserDataDic->FindIndex(name);
-        return index >= 0 && m_pUserDataArray != nullptr ? &m_pUserDataArray[index] : nullptr;
+        return index != -1 && m_pUserDataArray != nullptr ? &m_pUserDataArray[index] : nullptr;
     }
 
     const char* GetName() const { return m_pName->chars; }

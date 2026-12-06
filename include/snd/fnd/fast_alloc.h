@@ -241,6 +241,11 @@ public:
     List m_List;
     bool m_Initialized;
 
+    // Without arguments the object is value-initialised (zeroed first).
+    template <class U = T>
+    static T* Construct(std::true_type, T* obj) {
+        return new (obj) U();
+    }
     template <class... A>
     static T* Construct(std::true_type, T* obj, A... args) {
         return new (obj) T(args...);
@@ -250,10 +255,13 @@ public:
         return nullptr;
     }
 
-    // The slot of a new object: locks, aborts when no slot is free, unlocks.
+    // The slot of a new object: locks, aborts when no slot is free (unlocking first), unlocks.
     __attribute__((always_inline)) T* TakeSlot() {
         nn::os::LockMutex(&m_List.m_Mutex);
-        NN_ABORT_UNLESS(HasFree());
+        if (!HasFree()) {
+            AbortFull(&m_List.m_Mutex);
+            nn::diag::detail::AbortImpl();
+        }
         u16 index = m_List.m_Indices[m_List.m_Used];
         m_List.m_Indices[m_List.m_Used++] = 0xffff;
         T* obj = &m_List.m_Buffer[index];

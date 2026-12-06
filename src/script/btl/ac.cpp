@@ -601,7 +601,7 @@ static f32 GetCounterSuccessFrame() {
 // 0x710077a310
 static void HelpSet(const as::string& weapon) {
     const char* name = weapon.c_str();
-    g_ACHelpMessage = (*data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data->m_MsgAc;
+    g_ACHelpDisp.m_Message = (*data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data->m_MsgAc;
     if (g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
         g_ACHelpDisp.m_Closing = false;
         g_ACHelpDisp.m_State = ACHELP_STATE_SHOWN;
@@ -613,7 +613,7 @@ static void HelpSet(const as::string& weapon) {
 // Clears the help message and hides the display.
 // 0x710077a440
 static void HelpClear() {
-    g_ACHelpMessage = nullptr;
+    g_ACHelpDisp.m_Message = nullptr;
     if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
         g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
         g_ACHelpDisp.m_Closing = true;
@@ -719,7 +719,7 @@ static s32 GetResultPrizeLv(s32 id, s32 offset) {
 // Sets the help display's message.
 // 0x710077c590
 static void ACHelpSetHelp(const as::string& msg) {
-    g_ACHelpMessage = msg.c_str();
+    g_ACHelpDisp.m_Message = msg.c_str();
     as::Context::current()->done();
 }
 

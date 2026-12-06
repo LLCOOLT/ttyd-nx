@@ -28,6 +28,15 @@
 
 namespace wld {
 namespace fld {
+namespace party {
+// The thread "party_hint_command" of the hint script (src/unknown/7100aa3148.cpp).
+extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
+}  // namespace party
+}  // namespace fld
+}  // namespace wld
+
+namespace wld {
+namespace fld {
 namespace player {
 RollWork::RollWork() : unused2c(0.0f), unused30(0.0f), unused34(0.0f) {}
 
@@ -119,7 +128,7 @@ void JabaraGrab::exit(Player* player) {
             }
         }
     }
-    player->m_JumpData = data;
+    player->m_Jump.data = data;
     player->m_SystemCtrl->shipModeEnded = true;
 }
 
@@ -319,7 +328,7 @@ void Stop::enter(Player* player) {
             }
         }
     }
-    player->m_JumpData = data;
+    player->m_Jump.data = data;
     if (!m_EndHammer) {
         player->m_Direction.m_CorrectAngle = 0.0f;
     }
@@ -442,7 +451,7 @@ bool IsKoopaInWater(Player* player, f32 scale) {
     PlayerStyle* style = player->m_Style;
     math::Vec3 pos = player->m_Position +
                      math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
-    return !col::g_Manager->findHitShape("BB_Water", pos, 0.0f).empty();
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
 // The walk's animation: in water in Bowser's stages, the weak Ototo, the slit mode's approach to
@@ -485,9 +494,9 @@ void Stay::exit(Player* player) {
         StopVoice(m_DangerVoice.Get<snd::Voice>(), snd::Fade(0));
         m_DangerVoice = snd::Handle();
     }
-    // TODO: the stay event keeps running while the event at 0x7102616c78 runs and the field's
-    // party manager has no partner following (0x28 -> 0x68 null); the global is not mapped.
-    if (Player::isRunning(player->m_StayEvent)) {
+    // The stay event keeps running while the partner's hint script runs and no partner follows.
+    if (!(Player::isRunning(party::g_HintContext) && fld::g_Manager->m_PartyManager->m_Following == nullptr) &&
+        Player::isRunning(player->m_StayEvent)) {
         as::g_Manager->stopContext(player->m_StayEvent, true);
     }
     if (player->m_UseFootNormal) {
@@ -526,7 +535,7 @@ void Walk::update(Player* player) {
         SetWalkAnime(player);
     }
     if (player->isMoonGravity()) {
-        if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+        if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
             anim->m_Speed = g_MoveWork.moonSpeedScale;
         }
     }

@@ -21,12 +21,14 @@ u32 Element::getBlendRank() const {
     case 0x20:
         switch (m_BlendType) {
         case 1:
-            return 1;
         case 2:
         case 3:
         case 4:
         case 6:
-            return 2;
+            // Written as a conditional (not a case of its own) so the rank stays a variable after
+            // inlining: a rank of constants per path lets InstCombine fold the callers'
+            // `rank == 0` tests into the switch, which then builds no lookup table.
+            return m_BlendType == 1 ? 1 : 2;
         default:
             return 0;
         }

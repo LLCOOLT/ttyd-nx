@@ -91,10 +91,10 @@ void YoshiFlying::update(Player* player) {
     StopWait* stop = player->m_StopWait;
     if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) || ((g_KeyLock & ~g_KeyLockRelease) & 2) ||
         stop->isStop() || stop->request || !(hid::g_Manager->m_PadHold & PAD_JUMP) || m_Time > 60.0f) {
-        const chr::JumpData* data = player->m_JumpData;
-        std::memcpy(player->m_JumpParams, data->fallParams, sizeof(data->fallParams));
-        player->m_JumpFrame = 0;
-        player->m_Culled = true;
+        const chr::JumpData* data = player->m_Jump.data;
+        std::memcpy(player->m_Jump.params, data->fallParams, sizeof(data->fallParams));
+        player->m_Jump.step = 0;
+        player->m_Jump.falling = true;
     }
     player->m_StateManager->updateStickMove();
     if (m_Effect.isValid()) {
@@ -105,7 +105,7 @@ void YoshiFlying::update(Player* player) {
         ForEachEmitter(m_Effect.m_Effect, [side](eft::Emitter* emitter) { emitter->m_Scale->setX(side); });
     }
     PlayerStateManager* manager = player->m_StateManager;
-    if (manager->m_Player->m_Culled) {
+    if (manager->m_Player->m_Jump.falling) {
         manager->change(STATE_AIR_DOWN);
     }
 }

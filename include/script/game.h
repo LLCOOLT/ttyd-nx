@@ -702,6 +702,25 @@ namespace maplink {
 }  // namespace wld
 
 
+// What a hit face carries besides its geometry, as CFaceHitQuery::FaceInfo (0x18 bytes):
+// checkSegmentScene copies the face's info into it whole.
+struct CollisionHitInfo {
+    u64 m_Attribute;             // 0x00
+    u32 m_Word28;                // 0x08
+    u32 m_Face;                  // 0x0c
+    u16 m_Material = 0xfffe;     // 0x10: the mesh hit (SegmentHit::m_Mesh)
+    u8 pad_12[0x18 - 0x12];
+};
+
+// The hit of a CollisionResult: the face's info as a base (main copies it apart from the
+// distance after it), then where the segment met the face.
+struct CollisionHit : CollisionHitInfo {
+    f32 m_HitDistance;           // 0x18
+    math::Vec3 m_Normal;         // 0x20
+    math::Vec3 m_Pos;            // 0x30
+    math::Vec3 m_Contact;        // 0x40
+};
+
 // The collision test of a segment against the field's collision (0x7100212f34, beside the
 // CCollisionScene code). Only what the natives use is mapped.
 struct CollisionResult {
@@ -709,18 +728,10 @@ struct CollisionResult {
     f32 m_Distance = __FLT_MAX__;
     u8 pad_c[0x10 - 0xc];
     const char* m_Shape = nullptr;  // 0x10: the name of the part or mesh hit
-    u8 pad_18[0x20 - 0x18];
-    u64 m_Attribute;             // 0x20
-    u32 m_Word28;                // 0x28
-    u32 m_Face;                  // 0x2c
-    u16 m_Material = 0xfffe;     // 0x30: the mesh hit (SegmentHit::m_Mesh)
-    u8 pad_32[0x38 - 0x32];
-    f32 m_HitDistance;           // 0x38
-    u8 pad_3c[0x40 - 0x3c];
-    math::Vec3 m_Normal;
-    math::Vec3 m_Pos;
-    math::Vec3 m_Contact;
+    // 0x18-0x20 is an alignment hole: main's copies skip it.
+    alignas(16) CollisionHit m_Hit;  // 0x20
 };
+static_assert(sizeof(CollisionResult) == 0x70, "CollisionResult");
 
 struct CollisionSegment {
     CollisionSegment() {}

@@ -53,9 +53,9 @@ void UIHelpAC::update() {
 
 // 0x71007ed93c
 void UIHelpAC::draw() {
-    if ((m_State == HELP_AC_STATE_END || m_State == HELP_AC_STATE_SHOWN) && g_ACHelpMessage != nullptr) {
+    if ((m_State == HELP_AC_STATE_END || m_State == HELP_AC_STATE_SHOWN) && g_ACHelpDisp.m_Message != nullptr) {
         m_Explain->show();
-        m_Explain->setTextLines(g_ACHelpMessage, "Txt_Explan", 0x20010, 1.0f);
+        m_Explain->setTextLines(g_ACHelpDisp.m_Message, "Txt_Explan", 0x20010, 1.0f);
         // The master's practice adds its own line, except in help state 5.
         if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) && g_ACHelpDisp.m_State != 5) {
             m_Explain->setText("ACtatsujin_Explain_00", "Txt_Explain_ACmaster", 0x20001, 1.0f);
@@ -88,8 +88,12 @@ void UIHelpAC::start() {
     m_Layout->changeAnime("Command_Layout_Wdw_Audience_Out", 0, 0, 0.0f);
     m_Layout->setAnimeFrame(999.0f, 0);
     m_Layout->setFollow("Lct_Explain", m_Explain, false);
-    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER) || g_ACHelpDisp.m_State == 6 ||
-        g_ACHelpDisp.m_State == 5) {
+    // The action command master's explanation, unless the help is closing.
+    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_AC_MASTER)) {
+        m_Explain->changeAnime("Command_Explain_Type_Default", 1, 0, 0.0f);
+    } else if (g_ACHelpDisp.m_State == 5) {
+        m_Explain->changeAnime("Command_Explain_Type_Default", 1, 0, 0.0f);
+    } else if (g_ACHelpDisp.m_State == 6) {
         m_Explain->changeAnime("Command_Explain_Type_Default", 1, 0, 0.0f);
     } else {
         m_Explain->changeAnime("Command_Explain_Type_ACmaster", 1, 0, 0.0f);

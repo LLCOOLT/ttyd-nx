@@ -5,13 +5,22 @@
 #include <string>
 
 #include "collision/dbg/debug_flag.h"
+#include "collision/hit/check_c_tree.h"
+#include "collision/mesh/mesh_data.h"
 #include "collision/shape/shape.h"
+#include "gfx/camera.h"
+#include "gfx/cam/viewproj.h"
 #include "gfx/lct/locator.h"
+#include "global/c_collision_scene.h"
+#include "script/game.h"
 #include "math/interp.h"
 #include "nn/os/os_Tick.h"
 #include "sys/time/manager.h"
 #include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
+#include "wld/fld/player/activate_shape.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 
@@ -31,9 +40,9 @@ namespace state {
 // The hip attack's fall speed outside Bowser's 2D stages.
 static const f32 HIP_ATTACK_FALL_SPEED = -2.4f;
 
-// FIXME: the jump lives at Chr + 0x9a0 over m_Culled ... m_JumpGravity (chr::Jump).
+// The player's jump.
 static chr::Jump& GetJump(Player* player) {
-    return *reinterpret_cast<chr::Jump*>(&player->m_Culled);
+    return player->m_Jump;
 }
 
 // The collision object starts its fall: no push, nothing resolved.
@@ -50,11 +59,11 @@ static void ResetHitObjForFall(chr::HitObj* hit) {
 // The fall of the hip attack starts: the jump's fall words, at the fall speed.
 static void StartFall(Player* player) {
     ResetHitObjForFall(player->m_HitObj);
-    const chr::JumpData* data = player->m_JumpData;
-    player->m_Culled = true;
-    player->m_JumpFrame = 0;
+    const chr::JumpData* data = player->m_Jump.data;
+    player->m_Jump.falling = true;
+    player->m_Jump.step = 0;
     for (s32 i = 0; i < 4; i++) {
-        player->m_JumpParams[i] = data->fallParams[i];
+        player->m_Jump.params[i] = data->fallParams[i];
     }
 }
 
@@ -93,8 +102,7 @@ void HipAttack::enter(Player* player) {
     if (locator != nullptr) {
         locator->m_IsEnabled = true;
         locator->m_Translate->setY(m_Speed - m_SpeedMax);
-        player->m_Position = math::Vec3(player->m_Position.get_x() + 0.0f, player->m_Position.get_y() + m_SpeedMax,
-                                        player->m_Position.get_z() + 0.0f);
+        player->m_Position = player->m_Position + math::Vec3(0.0f, m_SpeedMax, 0.0f);
     }
     m_WaitTime = 0.0f;
     player->m_SucceededHipAttackNow = true;
@@ -123,10 +131,10 @@ void HipAttack::update(Player* player) {
                 GetJump(player).skipTo(HIP_ATTACK_FALL_SPEED);
             } else {
                 f32 speed = GetParameter("KOOPA2D_HIPATTACK_FALL_SPEED", 0)->m_Float;
-                if (player->m_Culled) {
+                if (player->m_Jump.falling) {
                     GetJump(player).skipTo(speed);
                 } else {
-                    player->m_JumpParams[0] = speed * 30.0f / 60.0f;
+                    player->m_Jump.params[0] = speed * 30.0f / 60.0f;
                 }
             }
             player->changeAnime("クルリンジャンプ落下中", 0.0f, 0, false, false);
@@ -144,7 +152,7 @@ void HipAttack::update(Player* player) {
             math::Vec3 pos(player->m_Position.get_x() + 0.0f,
                            player->m_Position.get_y() + height * g_MoveWork.koopaWaterCheckScale,
                            player->m_Position.get_z() + 0.0f);
-            if (!fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty()) {
+            if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
                 player->m_StateManager->change(STATE_WATER_DOWN);
                 return;
             }
@@ -158,31 +166,22 @@ void HipAttack::update(Player* player) {
             player->changeAnime("クルリンジャンプ着地", 0.0f, 0, false, false);
         }
         if (player->m_StateManager->canHammerHitEffect()) {
-            // TODO: the world's render object (g_Wld->m_GfxObj, its second set while the word at
-            // 0x480 is set) takes a shake: its object at 0x210 gets 0, (6, 6) and (0.1, 0.1).
+            gfx::cam::Shake* cameraShake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
+            cameraShake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+            cameraShake->m_Channels[0].m_Count = 6.0f;
+            cameraShake->m_Channels[0].m_Frames = 6.0f;
+            cameraShake->m_Channels[0].m_Width = 0.1f;
+            cameraShake->m_Channels[0].m_Height = 0.1f;
         }
         // The two cylinders the impact hits with.
         collision::shape::AACylinder shake;
         shake.radius = 5.0f;
         shake.height = 3.0f;
-        chr::HitShape::Part* part = player->m_HitShape->findPart("hipattack_shake");
-        if (!part->reactionActive) {
-            player->m_HitShape->addCylinder("hipattack_shake", shake, 0x20000, 0)->reaction = 0;
-        } else {
-            // TODO: the part takes the cylinder again (its shape object at 0x88 is replaced by
-            // the cylinder type 0x7100f0bfd8, kind 4) and is turned on.
-            part->enabled = true;
-        }
+        ActivateHammerShape(player, "hipattack_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
         collision::shape::AACylinder impact;
         impact.radius = 2.0f;
         impact.height = 2.0f;
-        part = player->m_HitShape->findPart("hipattack_impact");
-        if (!part->reactionActive) {
-            player->m_HitShape->addCylinder("hipattack_impact", impact, 0x20000, 0)->reaction = 0;
-        } else {
-            // TODO: as for "hipattack_shake".
-            part->enabled = true;
-        }
+        ActivateHammerShape(player, "hipattack_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
         player->m_Flags->action |= ACTION_HIP_ATTACK;
         m_Time = 0;
         m_Step = 3;
@@ -219,26 +218,25 @@ void HipAttack::update(Player* player) {
         // A fall far below the map for three seconds puts the player back.
         m_WaitTime += sys::time::g_TimeManager->m_Timers[1].m_Rate;
         f32 y = player->m_Position.get_y();
-        // TODO: the lowest height is the word at 0x184 of the first map of the collision scene
-        // (its list at 0x20, held by a shared pointer at 0x28).
-        f32 bottom = 0.0f;
+        // The lowest height of the map: the bottom of the collision scene's mesh.
+        f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
+                           ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
         if (m_WaitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
             player->m_SetPosPrev = player->m_SetPos;
             player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
             player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);
             if (player->m_HitObj != nullptr) {
-                // TODO: 0x71008fd8e8 places the collision object at the position.
+                player->m_HitObj->setPos(player->m_Position);
             }
             if (player->m_GroundInfo != nullptr) {
-                // TODO: the ground info's first byte is cleared.
+                player->m_GroundInfo->isResolved = false;
             }
             m_WaitTime = 0.0f;
         }
     }
 end:
     if (m_YSaved) {
-        // TODO: the flag is the debug byte at 0x3f0 of the object behind 0x7100f0c3e0.
-        m_YSaved = false;
+        m_YSaved = (hid::g_Manager->m_PadHold & hid::PAD_A) != 0;
     }
 }
 
@@ -249,10 +247,19 @@ void HipAttack::postCollision(Player* player) {
     }
     u32 drawFlags = player->m_DrawFlags;
     if (drawFlags & 0x80) {
-        // TODO: Bowser in the 2D stages (level 2 or more) whose height fell under the saved one,
-        // with the debug byte at 0x3f0 of 0x7100f0c3e0 set, goes on falling when one of the
-        // collision object's 0x40-byte contacts (0x17ee0, count at 0x17ef0) has a group above -2
-        // and bit 6 of its byte at 2.
+        // Bowser in the 2D stages (level 2 or more) whose height fell under the previous one,
+        // with A held, goes on falling when he touches a floor that lets him through.
+        if ((hid::g_Manager->m_PadHold & hid::PAD_A) && !(m_PrevY <= player->m_Position.get_y()) && player->m_Koopa2D &&
+            player->getKoopa2DLevel() >= 2) {
+            chr::ContactList<chr::MapContact>& floors = player->m_HitObj->floors;
+            chr::MapContact* begin = floors.count == 0 ? nullptr : floors.data;
+            chr::MapContact* end = begin + static_cast<s32>(floors.count);
+            for (chr::MapContact* floor = begin; floor != end; floor++) {
+                if (floor->info.m_Mesh >= -1 && (floor->info.m_Attribute & 0x400000) != 0) {
+                    goto afterLanding;
+                }
+            }
+        }
         player->m_Flags->action &= ~ACTION_MOVE;
         m_NoSave = true;
         player->updateDispModel(false);
@@ -260,13 +267,16 @@ void HipAttack::postCollision(Player* player) {
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - 11;
         bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
-        if (!player->m_NoLandSlide && (ice || flags.m_SlideAlways) && !flags.m_NoSlide) {
-            math::Vec3 move(0.0f, 0.0f, 0.0f);
-            for (const math::Vec3& step : player->m_MoveHistory) {
-                move = move + step;
-            }
-            if (!player->m_MoveHistory.empty()) {
-                move = move * (1.0f / static_cast<f32>(player->m_MoveHistory.size()));
+        if (!player->m_NoLandSlide && (ice | flags.m_SlideAlways) && !flags.m_NoSlide) {
+            math::Vec3 move;
+            if (player->m_MoveHistory.empty()) {
+                move = math::Vec3::Zero();
+            } else {
+                math::Vec3 sum = math::Vec3::Zero();
+                for (const math::Vec3& step : player->m_MoveHistory) {
+                    sum = sum + step;
+                }
+                move = sum * (1.0f / static_cast<f32>(player->m_MoveHistory.size()));
             }
             f32 speed = move.Length();
             f32 scale = 0.1f;
@@ -276,6 +286,7 @@ void HipAttack::postCollision(Player* player) {
             player->setSlideVec(player->m_SlideVecPrev * scale);
         }
     }
+afterLanding:
     m_PrevY = player->m_Position.get_y();
     player->m_StateManager->postCollisionCommon();
     bool deep = player->m_Koopa2D && player->getKoopa2DLevel() > 1;

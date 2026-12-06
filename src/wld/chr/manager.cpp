@@ -226,8 +226,7 @@ void Bound::update() {
 void StyleMode::update() {
     static const u32 MODE_BITS[] = {0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000};
     math::Vec3 pos = m_Chr->m_Position;
-    // FAKE: the call passes this object as the collision manager (x0 is left as is).
-    bool inDuct = fld::g_Manager->m_ColManager->findHitShape(std::string("BB_Duct"), pos, 0.0f).data() != nullptr;
+    bool inDuct = !fld::col::FindHitShape("BB_Duct", pos, 0.0f).empty();
     u32 style = m_Chr->m_StyleFlags;
     bool any = inDuct;
     for (u32 bit : MODE_BITS) {

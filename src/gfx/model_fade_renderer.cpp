@@ -23,16 +23,20 @@ static_assert(offsetof(ModelFadeRenderer, m_Shader) == 0x6b0, "");
 static_assert(offsetof(ModelFadeRenderer, m_OpaqueBlend) == 0x720, "");
 static_assert(offsetof(ModelFadeRenderer, m_Speed) == 0x760, "");
 
-void ModelFadeRenderer::bindTarget(CommandBuffer& buffer) {
+// FAKE: always_inline (docs/FAKES.md): main has the clear and the target set up written out in
+// both passes.
+__attribute__((always_inline)) void ModelFadeRenderer::bindTarget(CommandBuffer& buffer) {
     nn::gfx::DepthStencilView* depth;
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        depth = frame->getDepthTarget();
+        depth = frame->getDepthBuffer()->m_Targets.get();
     }
     const nn::gfx::ColorTargetView* target = m_Target.m_Texture->m_Targets.get();
     buffer.current().ClearColor(m_Target.m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
     buffer.current().SetRenderTargets(1, &target, depth);
-    g_Manager->setViewport(buffer, static_cast<f32>(m_Target.m_Width), static_cast<f32>(m_Target.m_Height));
+    f32 width = static_cast<f32>(m_Target.m_Width);
+    f32 height = static_cast<f32>(m_Target.m_Height);
+    g_Manager->setViewport(buffer, width, height);
 }
 
 bool ModelFadeRenderer::_drawOpaque(CommandBuffer& buffer) {
@@ -167,8 +171,10 @@ void ModelFadeRenderer::draw(CommandBuffer& buffer) {
     // Resolve the texture onto the frame buffer.
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
-                                          FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth));
+        nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
+        auto colorTargets = frame->m_ColorTargets;
+        s32 colorCount = frame->m_ColorCount;
+        buffer.current().SetRenderTargets(colorCount, colorTargets, depth);
     }
     m_Manager->setScreenViewport(buffer);
     m_Shader->load(buffer.current());

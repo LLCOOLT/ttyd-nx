@@ -13,6 +13,7 @@
 #include "math/random.h"
 #include "math/vector.h"
 #include "mem/manager.h"
+#include "nn/util/util_MathEst.h"
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -30,7 +31,7 @@ struct BomAnime {
 
 // One bob-omb of the crowd (0x50 bytes), next to its MassNpc.
 struct BomOne {
-    u8 m_State;      // 0x0: BOM_STATE_*
+    s8 m_State;      // 0x0: BOM_STATE_*
     u8 m_NextState;  // 0x1: taken when a jump lands
     u8 pad_2[0x10 - 0x2];
     math::Vec3 m_Target;  // 0x10: where a jump lands
@@ -346,10 +347,69 @@ void bom_01::prepareCrowd() {
     }
 }
 
-// TODO: the crowd's frame (0x23b4 bytes): the walking bob-ombs follow the route and the falling
-// ones drop; each jumping one (BOM_STATE_JUMP) moves along its jump, turning if m_Turn, and lands
-// on m_Target in m_NextState; states 0 to 5 pick the next jumps (JumpTo) onto the stage and round
-// s_StayCenter, with "SFX_STG7_BOMB_FALL1" on landing, and state 5 sets BOM_STATE_STAY.
+// `angle` wrapped into [0, 360) by whole turns.
+static inline f32 Turn360(f32 angle) {
+    if (angle < 0.0f) {
+        do {
+            angle += 360.0f;
+        } while (angle < 0.0f);
+    } else {
+        while (angle >= 360.0f) {
+            angle -= 360.0f;
+        }
+    }
+    return angle;
+}
+
+// An angle in [0, 360) as one in [-180, 180).
+static inline f32 Signed180(f32 angle) {
+    return angle < 180.0f ? angle : angle - 360.0f;
+}
+
+// The direction a bob-omb jumps in round the stay point, from the direction it stands in: a random
+// one in a window `Half` wide to either side of the arc's middle (`End` + its curve, which rises to
+// `Reach` over `Span` degrees; `Pass` is where the curve's input is cut, 0 for none).
+template <s32 Reach, s32 Span, s32 End, s32 Half, s32 Pass>
+static inline f32 JumpDirection(f32 angle) {
+    f32 start = Turn360(angle - 60.0f);
+    if (Pass != 0) {
+        f32 t = Signed180(start);
+        f32 pass = static_cast<f32>(Pass);
+        if (t <= 0.0f && t > -pass) {
+            start = -2.0f * pass;
+        } else if (t < pass && t >= 0.0f) {
+            start = 0.0f;
+        } else {
+            start = t - pass;
+        }
+        start = Turn360(start);
+    }
+    f32 mid = IntplValue(0.0f, static_cast<f32>(Reach), 0, static_cast<s32>(start * 65536.0f), Span * 65536,
+                         false) +
+              static_cast<f32>(End);
+    f32 half = static_cast<f32>(Half);
+    f32 gap = Signed180(Turn360(mid - angle));
+    f32 low;
+    f32 high = mid + half;
+    if (gap < -half) {
+        low = mid;
+    } else {
+        low = mid - half;
+        if (gap > half) {
+            high = mid;
+        } else if (gap <= 0.0f) {
+            low = angle - half;
+        } else if (gap > 0.0f) {
+            high = angle + half;
+        }
+    }
+    // The window is kept inside the arc.
+    const f32 inner = static_cast<f32>(End - 120);
+    f32 from = Turn360(low - static_cast<f32>(End)) > static_cast<f32>(Reach) ? static_cast<f32>(End) : low;
+    f32 to = Turn360(high + inner) < static_cast<f32>(End) + inner ? -inner : high;
+    return Turn360(from + RandStep(0.0f, Turn360(to - from)));
+}
+
 // 0x7100a49b10
 void bom_01::updateCrowd() {
     BomWork* work = g_Bom->m_Disp;
@@ -357,11 +417,14 @@ void bom_01::updateCrowd() {
         BomOne& bom = work->m_Boms[i];
         wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[i];
         f32 dt = pouch::g_PouchData->fieldTimeStep;
+        math::Vec3 center = s_StayCenter + math::Vec3();
         if (bom.m_State == BOM_STATE_JUMP) {
-            npc.pos.set_y(npc.pos.get_y() + bom.m_SpeedY * dt - 0.5f * bom.m_Gravity * dt * dt);
-            bom.m_SpeedY -= bom.m_Gravity * dt;
-            f32 angle = math::AngleABf(npc.pos.get_x(), npc.pos.get_z(), bom.m_Target.get_x(), bom.m_Target.get_z());
-            f32 step = bom.m_Speed * dt;
+            // One frame of the jump: up and down by gravity, along the ground to the target.
+            f32 accel = dt * -bom.m_Gravity;
+            npc.pos.set_y(npc.pos.get_y() + dt * bom.m_SpeedY + (dt * accel) * 0.5f);
+            bom.m_SpeedY += accel;
+            f32 angle = math::CalcDir(bom.m_Target.get_x() - npc.pos.get_x(), bom.m_Target.get_z() - npc.pos.get_z());
+            f32 step = dt * bom.m_Speed;
             npc.pos.set_x(npc.pos.get_x() + step * math::SinDeg(angle));
             npc.pos.set_z(npc.pos.get_z() - step * math::CosDeg(angle));
             if (bom.m_Turn) {
@@ -369,11 +432,7 @@ void bom_01::updateCrowd() {
                                                static_cast<f32>(bom.m_TurnFrames));
                 *reinterpret_cast<f32*>(npc.pad_a0 + 4) = 1.2f;
                 f32 t = static_cast<f32>(5 - bom.m_Frames) / 5.0f;
-                if (t < 0.0f) {
-                    t = 0.0f;
-                } else if (t > 1.0f) {
-                    t = 1.0f;
-                }
+                t = std::fmin(std::fmax(t, 0.0f), 1.0f);
                 npc.dir = math::intplGetValue(0, bom.m_TurnFrom, bom.m_TurnDir, t, 1.0f);
             }
             bom.m_Frames -= static_cast<s16>(dt);
@@ -389,16 +448,93 @@ void bom_01::updateCrowd() {
             continue;
         }
         switch (bom.m_State) {
-        case 0:
-            JumpTo(s_StayCenter.get_x(), npc.pos.get_y(), s_StayCenter.get_z(), 0.0f,
-                   RandStep(0.01f, 0.02f), i, 4);
+        case 0: {
+            // Walks to the stay point; within 28 of it the bob-omb starts jumping round it.
+            math::Vec3 toCenter = center - npc.pos;
+            if (toCenter.Length() > 28.0f) {
+                toCenter.Normalize();
+                npc.pos = npc.pos + toCenter * (dt * 0.3f);
+                npc.dir = math::CalcDir(npc.pos.get_x() - center.get_x(), npc.pos.get_z() - center.get_z());
+            } else {
+                bom.m_State = 1;
+            }
             break;
+        }
+        case 1: {
+            // A jump to a random point of the arc round the stay point.
+            f32 angle = math::CalcDir(npc.pos.get_x() - center.get_x(), npc.pos.get_z() - center.get_z());
+            f32 around = JumpDirection<220, 360, 130, 20, 0>(angle);
+            f32 radius = RandStep(16.0f, 19.0f);
+            math::Vec3 target = s_StayCenter + math::Vec3(radius * math::SinDeg(around), 15.0f,
+                                                          -(radius * math::CosDeg(around)));
+            f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
+            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, RandStep(0.01f, 0.02f), i, 2);
+            break;
+        }
+        case 2: {
+            f32 angle = math::CalcDir(npc.pos.get_x() - center.get_x(), npc.pos.get_z() - center.get_z());
+            f32 around = JumpDirection<140, 220, 170, 45, 70>(angle);
+            f32 radius = RandStep(13.0f, 14.0f);
+            math::Vec3 target = s_StayCenter + math::Vec3(radius * math::SinDeg(around), 36.0f,
+                                                          -(radius * math::CosDeg(around))) +
+                                math::Vec3(4.0f, 0.0f, 0.0f);
+            f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
+            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, RandStep(0.01f, 0.02f), i, 3);
+            break;
+        }
+        case 3: {
+            f32 angle = math::CalcDir(npc.pos.get_x() - center.get_x(), npc.pos.get_z() - center.get_z());
+            f32 around = JumpDirection<60, 140, 210, 45, 110>(angle);
+            f32 radius = RandStep(14.5f, 15.0f);
+            f32 height = RandStep(36.0f, 37.0f);
+            // The ring of points is tilted 40 degrees.
+            f32 sinA = math::SinDeg(around);
+            f32 cosA = math::CosDeg(around);
+            f32 c = math::CosDeg(-40.0f);
+            f32 s = math::SinDeg(-40.0f);
+            math::Vec3 ring(c * sinA - s * 0.0f, c * 0.0f + s * sinA, -cosA);
+            math::Vec3 target = math::Vec3(height - 26.0f, height, 0.0f) + (s_StayCenter + ring * radius);
+            f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
+            JumpTo(target.get_x(), target.get_y(), target.get_z(), speed, RandStep(0.01f, 0.02f), i, 4);
+            break;
+        }
         case 4: {
-            // A free point on the stage, away from the others.
-            // TODO: the stage's segment test and the retry.
-            f32 x = RandStep(45.25f, 69.25f);
-            f32 y = RandStep(32.0f, 56.0f);
-            f32 z = RandStep(-12.0f, 12.0f);
+            // A free point on the stage, on its slope: the points that are not within 7.5 of it
+            // are drawn again.
+            f32 x;
+            f32 y;
+            f32 z;
+            for (;;) {
+                x = RandStep(45.25f, 69.25f);
+                y = RandStep(32.0f, 56.0f);
+                z = RandStep(-12.0f, 12.0f);
+                f32 t = ((x - 51.0f) * 12.5f + (y - 37.0f) * 14.0f + z * 0.0f) / 352.25f;
+                if (!(t >= 0.0f && t <= 1.0f)) {
+                    continue;
+                }
+                f32 nearX;
+                f32 nearY;
+                f32 nearZ;
+                if (t <= 0.0f) {
+                    nearX = 51.0f;
+                    nearY = 37.0f;
+                    nearZ = 0.0f;
+                } else if (t >= 1.0f) {
+                    nearX = 63.5f;
+                    nearY = 51.0f;
+                    nearZ = 0.0f;
+                } else {
+                    nearX = t * 12.5f + 51.0f;
+                    nearY = t * 14.0f + 37.0f;
+                    nearZ = t * 0.0f + 0.0f;
+                }
+                f32 dx = x - nearX;
+                f32 dy = y - nearY;
+                f32 dz = z - nearZ;
+                if (!(dx * dx + dy * dy + dz * dz > 56.25f)) {
+                    break;
+                }
+            }
             JumpTo(x, y, z, RandStep(3.0f, 3.0f) * 0.1f, RandStep(0.1f, 0.1f) * 0.1f, i, 5);
             BomOne& jumping = g_Bom->m_Disp->m_Boms[i];
             jumping.m_Turn = true;
@@ -417,26 +553,26 @@ void bom_01::updateCrowd() {
             if (bom.m_Wait < 0.0f) {
                 bom.m_State = 0;
                 npc.pos.set_y(0.0f);
-            } else {
-                bom.m_State = 1;
             }
             break;
-        case BOM_STATE_FALL: {
-            npc.pos.set_y(npc.pos.get_y() - dt * 0.2f);
-            f32 sway = math::SinDeg(static_cast<f32>(pouch::g_PouchData->vCount + i) / 100.0f * 360.0f) * 10.0f;
-            math::Mtx43 rot;
-            rot.SetRotateAxis('z', sway);
-            math::Vec3 delta(0.0f, -2.0f * dt, 0.0f);
-            npc.pos += delta;
-            if (math::Randi(100) == 0) {
-                snd::se::PlayPos("", "SFX_STG7_BOMB_FALL1",
-                                 snd::fnd::Vec3(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z()),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
+        case BOM_STATE_FALL:
+            if (npc.pos.get_y() > -1000.0f) {
+                npc.pos.set_y(npc.pos.get_y() + dt * -0.2f);
+                f32 sway = nn::util::SinEst(static_cast<f32>(pouch::g_PouchData->vCount + i) / 100.0f) * 10.0f;
+                math::Mtx43 rot = math::Mtx43::Identity();
+                rot.SetRotateAxis('z', sway);
+                rot.set_axis_w(math::Vec3(0.0f, -2.0f * dt, 0.0f));
+                npc.mtx = npc.mtx * rot;
+                math::Vec3 moved = npc.mtx.Transform(math::Vec3(0.0f, dt + dt, 0.0f));
+                npc.pos = npc.pos + math::Mtx43::Identity().TransformNormal(moved);
+                if (math::Randi(100) == 0) {
+                    snd::se::PlayPos("", "SFX_STG7_BOMB_FALL1",
+                                     snd::fnd::Vec3(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z()),
+                                     snd::Fade(0.0f), 0.0f, 1.0f);
+                }
             }
             break;
-        }
         default:
-            // TODO: states 1 to 3.
             break;
         }
     }

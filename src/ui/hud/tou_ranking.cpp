@@ -112,7 +112,7 @@ inline bool IsWindowAnimEnd(const Layer& window) {
     if (window.m_Parts.empty()) {
         return true;
     }
-    gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
     return anim == nullptr || anim->m_FrameCtrl == nullptr || anim->m_IsEnded;
 }
 

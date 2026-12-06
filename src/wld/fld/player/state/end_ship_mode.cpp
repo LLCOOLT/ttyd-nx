@@ -41,7 +41,7 @@ namespace {
 
 // The first animation of the player's model has reached its end (or there is none).
 bool IsAnimeAtEnd(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
         return true;
     }
@@ -58,12 +58,11 @@ void EndShipMode::enter(Player* player) {
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
         snd::slot::SetLPF("BGM", 0.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
     }
-    const chr::JumpData* jump = player->m_JumpData;
-    // FIXME: the two flags at 0x9a0 (mapped as m_Culled and m_JumpStarted) are the jump's.
-    player->m_Culled = false;
-    player->m_JumpStarted = false;
-    player->m_JumpFrame = 0;
-    memcpy(player->m_JumpParams, jump->params, sizeof(player->m_JumpParams));
+    const chr::JumpData* jump = player->m_Jump.data;
+    player->m_Jump.falling = false;
+    player->m_Jump.started = false;
+    player->m_Jump.step = 0;
+    memcpy(player->m_Jump.params, jump->params, sizeof(player->m_Jump.params));
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
     hit->isResolved = false;
@@ -154,7 +153,7 @@ void EndShipMode::update(Player* player) {
         if (player->m_Pera != nullptr) {
             player->m_Pera->update();
         }
-        chr::ModelLoads& loads = player->m_ModelLoads;
+        chr::ModelCtrl& loads = player->m_ModelLoads;
         if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
             player->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
         } else {

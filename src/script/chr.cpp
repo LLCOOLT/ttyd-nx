@@ -370,8 +370,7 @@ static void EnableWind(ChrHandle handle, f32 fadeMsec) {
         if (wind->m_Table.size == 0) {
             wind->m_Phase = 0.0f;
         } else {
-            std::uniform_int_distribution<s32> phase(0, wind->m_Table.size - 1);
-            wind->m_Phase = phase(math::g_RandomEngine);
+            wind->m_Phase = math::Randi(wind->m_Table.size - 1);
         }
         wind->updateOffset();
     }
@@ -423,18 +422,37 @@ static bool IsMobj(ChrHandle handle) {
     return mobj != nullptr;
 }
 
+// Whether `chr` is a T (wld::chr::DynamicCast's test).
+template <class T>
+static bool IsKindOf(Chr* chr) {
+    if (chr == nullptr) {
+        return false;
+    }
+    const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getDefaultParam());
+    const wld::chr::ChrType* target = T::GetStaticType();
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // 0x71005865d0
 static bool IsPlayer(ChrHandle handle) {
-    Player* player = wld::chr::DynamicCast<Player>(handle.get());
+    bool isPlayer = IsKindOf<Player>(handle.get());
     as::Context::current()->done();
-    return player != nullptr;
+    return isPlayer;
 }
 
 // 0x7100586780
 static bool IsNpc(ChrHandle handle) {
-    Npc* npc = wld::chr::DynamicCast<Npc>(handle.get());
+    bool isNpc = IsKindOf<Npc>(handle.get());
     as::Context::current()->done();
-    return npc != nullptr;
+    return isNpc;
 }
 
 static bool IsItem(ChrHandle handle) {

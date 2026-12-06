@@ -68,7 +68,11 @@ public:
     void _update(bool serial);
 
     // Hands the camera's view to the renderer for the scene's pass.
-    void setRendererView() { m_Renderer->m_Views[m_Pass] = m_Camera->m_RenderView; }
+    void setRendererView() {
+        Renderer* renderer = m_Renderer;
+        size_t pass = m_Pass;
+        renderer->m_Views[pass] = m_Camera->m_RenderView;
+    }
     // The scene whose element manager holds what this scene draws: the model scene, unless the
     // models are collected into this scene's own manager.
     // The scene draws its depth before its colours: the renderer allows it for the screen in

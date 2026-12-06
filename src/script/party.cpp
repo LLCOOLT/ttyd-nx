@@ -168,7 +168,7 @@ static void EnableStepEffectWhileStop(PartyHandle handle, bool enable) {
 }
 
 static void ResetAction(PartyHandle handle) {
-    handle.get()->m_ActionFunc = "void hammer_hit(string)";
+    handle.get()->m_ActionDecls[1] = "void hammer_hit(string)";
     as::Context::current()->done();
 }
 
@@ -615,7 +615,7 @@ static inline void ResetDestinationParty(Party* party) {
 // 0x7100631a40
 static void ResetDestination(PartyHandle handle) {
     as::Context::current()->done();
-    ResetDestinationParty(handle.get());
+    ResetDestinationParty(handle.operator->());
 }
 static void Stop(bool wait_ground) {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
@@ -786,7 +786,7 @@ static bool IsStop() {
 // 0x7100634080
 static bool IsStop(PartyHandle handle) {
     as::Context::current()->done();
-    return IsStopParty(handle.get());
+    return IsStopParty(handle.operator->());
 }
 static bool IsStopRequest(PartyHandle handle) {
     Party* party = handle.get();
@@ -1075,7 +1075,9 @@ static bool IsUsingAbility() {
 static bool IsUsingAbilityWithIndependentlyAction(PartyHandle handle) {
     as::Context::current()->done();
     wld::fld::player::Player* mario = wld::fld::player::GetMario();
-    return IsUsing(handle.operator->()) || (mario->m_Flags->action & INDEPENDENT_ACTIONS) != 0;
+    // The shell actions and the barrel move are tested apart, the action word read for each.
+    return IsUsing(handle.operator->()) || (mario->m_Flags->action & (INDEPENDENT_ACTIONS & ~0x8000)) != 0 ||
+           (mario->m_Flags->action & 0x8000) != 0;
 }
 static bool IsAbilityKeep(PartyHandle handle) {
     as::Context::current()->done();
@@ -1094,19 +1096,22 @@ static as::string GetCurrentHint() {
 static f32 GetCloudaWindPower(const math::Vec3& pos) {
     as::Context::current()->done();
     wld::fld::party::Manager* manager = wld::fld::party::g_Manager;
-    f32 powerMax = manager->m_CloudWindPowerMax;
-    f32 x = manager->m_Following->m_Position.get_x();
+    math::Vec3 followingPos = manager->m_Following->m_Position;
+    math::Vec3 at = pos;
+    f32 x = followingPos.get_x();
     f32 power = (manager->m_CloudWindTime / manager->m_CloudWindTimeMax) * 0.8f + 0.2f;
+    f32 powerMax = manager->m_CloudWindPowerMax;
     wld::chr::HitShape::Part* part = manager->m_Following->m_HitShape->findPart("wind_hit");
-    f32 radius = part->getRadius();
+    f32 dist = std::fabs(x - at.get_x());
     if (power > powerMax) {
         power = powerMax;
     }
-    f32 result = std::fabs(x - pos.get_x()) / (power * radius * -3.0f) + 1.0f;
+    f32 radius = part->getRadius();
+    f32 result = dist / (power * (radius * -3.0f)) + 1.0f;
     if (result > 1.0f) {
         result = 1.0f;
     }
-    if (result <= 0.0f) {
+    if (result < 0.0f) {
         result = 0.0f;
     }
     return result;
@@ -1121,14 +1126,15 @@ static f32 GetCloudaWindPowerFix(const math::Vec3& pos) {
     if (wld::fld::party::g_Manager->isInCloudWindFix(at)) {
         f32 posX = pos.get_x();
         f32 x = wld::fld::party::g_Manager->m_Following->m_Position.get_x();
+        f32 dist = std::fabs(x - posX);
         wld::chr::HitShape::Part* part =
             wld::fld::party::g_Manager->m_Following->m_HitShape->findPart("wind_hit");
         f32 radius = part->getRadius();
-        result = 1.0f - std::fabs(x - posX) / (radius + radius);
+        result = 1.0f - dist / (radius + radius);
         if (result > 1.0f) {
             result = 1.0f;
         }
-        if (result <= 0.0f) {
+        if (result < 0.0f) {
             result = 0.0f;
         }
     }
@@ -1244,11 +1250,16 @@ static void CancelActionWithIndependentlyAction() {
             mario->m_DisableMoveStickXSys = true;
             mario->m_DisableMoveStickYSys = true;
             mario->m_DisableMenuBy[1] = true;
+            // A stopped script puts the switches back (the menu switch twice, as in main).
             std::function<void()> onAbort = [mario]() {
-                mario->m_DisableMoveStickXSys = s_SavedDisableMoveStickXSys;
-                mario->m_DisableMoveStickYSys = s_SavedDisableMoveStickYSys;
-                mario->m_DisableMenuBy[1] = s_SavedDisableMenuBy1;
-                mario->m_DisableShortcutBy = s_SavedDisableShortcutBy;
+                bool& stickX = mario->m_DisableMoveStickXSys;
+                stickX = s_SavedDisableMoveStickXSys;
+                bool& stickY = mario->m_DisableMoveStickYSys;
+                stickY = s_SavedDisableMoveStickYSys;
+                bool& menu = mario->m_DisableMenuBy[1];
+                menu = s_SavedDisableMenuBy1;
+                bool& menu2 = mario->m_DisableMenuBy[1];
+                menu2 = s_SavedDisableShortcutBy;
             };
             onAbort.swap(as::Context::current()->m_AbortHandler);
             party->cancelAction();
@@ -1311,24 +1322,24 @@ static bool CheckDangerPos(const math::Vec3& pos) {
     {
         CollisionResult result;
         if (CheckPosSegment(result, pos, 3.0f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
-             (result.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
+            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
+             (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
             danger = true;
         }
     }
     if (!danger) {
         CollisionResult result;
         if (CheckPosSegment(result, pos, 1.5f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
-             (result.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
+            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
+             (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
             danger = true;
         }
     }
     if (!danger) {
         CollisionResult result;
         if (CheckPosSegment(result, pos, 0.1f, -2.0f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
-             (result.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
+            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
+             (result.m_Hit.m_Attribute & DANGER_ATTRIBUTE) != 0)) {
             danger = true;
         }
     }
@@ -1342,31 +1353,31 @@ static bool CheckNoRecoverPos(const math::Vec3& pos) {
     bool danger = false;
     {
         math::Vec3 at = pos + math::Vec3(0.0f, 0.1f, 0.0f);
-        if (!wld::fld::g_Manager->m_ColManager->findHitShape("BB_NoRecover", at, 0.0f).empty()) {
+        if (!wld::fld::col::FindHitShape("BB_NoRecover", at, 0.0f).empty()) {
             danger = true;
         }
     }
     if (!danger) {
         CollisionResult result;
         if (CheckPosSegment(result, pos, 3.0f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
-             (result.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
+            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
+             (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
             danger = true;
         }
     }
     if (!danger) {
         CollisionResult result;
         if (CheckPosSegment(result, pos, 1.5f, 0.1f) &&
-            (IsDangerKind(static_cast<u8>(result.m_Word28)) ||
-             (result.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
+            (IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)) ||
+             (result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0)) {
             danger = true;
         }
     }
     if (!danger) {
         CollisionResult result;
         if (CheckPosSegment(result, pos, 0.1f, -2.0f) &&
-            ((result.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0 ||
-             IsDangerKind(static_cast<u8>(result.m_Word28)))) {
+            ((result.m_Hit.m_Attribute & NO_RECOVER_ATTRIBUTE) != 0 ||
+             IsDangerKind(static_cast<u8>(result.m_Hit.m_Word28)))) {
             danger = true;
         }
     }
@@ -1381,8 +1392,7 @@ static bool isFall() {
     if (party != nullptr) {
         if (!party->isDrawn() && party->m_Following &&
             (party->m_FloatState == nullptr || !party->m_FloatState->floating)) {
-            // FIXME: 0x9a0 is the jump's falling flag (Jump::falling), mapped as m_Culled.
-            fall = party->m_Culled;
+            fall = party->m_Jump.falling;
         } else {
             fall = false;
         }
@@ -1502,7 +1512,14 @@ static void ToNormalModeImmediateEx(PartyHandle handle, bool force_hello) {
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
     if (Party* party = handle.get()) {
         if ((party->m_StyleFlags & wld::chr::STYLE_SLIT_MODE) != 0) {
-            EndSlitMode(party);
+            // The handle is looked up again for each step.
+            party->m_FixAnime = false;
+            handle->changeAnime("静止", 0.0f, 0, false, false);
+            ChangeMotionInline(handle.get(), "通常");
+            handle->m_StyleFlags &= ~wld::chr::STYLE_SLIT_MODE;
+            if (wld::chr::StyleMode* pera = handle->m_Pera) {
+                pera->update();
+            }
         }
         if (force_hello) {
             RestartPartyHello(mario);
@@ -1546,12 +1563,14 @@ static void SetSubCommand(PartyHandle handle, const as::ContextHandle& ch) {
 // 0x710063c410
 static void SetDamageEvent(PartyHandle handle, const as::ContextHandle& ch) {
     if (Party* party = handle.get()) {
-        as::Context* context = ch.get();
+        as::ContextHandle event(ch.get());
         as::Context* running = party->m_DamageEvent.get();
         if (running == nullptr || running->m_State != as::Context::STATE_RUNNING) {
             party->m_DamageEventStarted = false;
-            // TODO: the s32 at 0x9cc (after m_DamageEventStarted) is cleared too; not mapped.
-            party->m_DamageEvent = as::ContextHandle(context);
+            party->m_DamageEventCount = 0;
+            party->m_DamageEvent.reset();
+            party->m_DamageHitChr.set(nullptr);
+            party->m_DamageEvent = event;
             party->m_DamageEventStarted = true;
         }
     }

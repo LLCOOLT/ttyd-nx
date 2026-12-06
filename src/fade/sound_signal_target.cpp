@@ -19,7 +19,7 @@ bool SoundSignalTarget::isEffect() { return false; }
 
 // 0x7100868e2c
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
-    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_Frame;
     }
@@ -28,7 +28,7 @@ f32 SoundSignalTarget::getAnimeFrame(s32 index) {
 
 // 0x7100868e54
 f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
-    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
     }

@@ -41,9 +41,9 @@ public:
         u8 pad[0x50 - 0x10];
     };
 
-    virtual ~LightAnimObj();  // 0x71001f1d3c (deleting)
+    // Slots 0 and 1: the complete and the deleting destructor (0x71001f1d3c).
+    virtual ~LightAnimObj();
     virtual void Reserved1();
-    virtual void Reserved2();
     // Evaluates the animation at its frame (slot 3).
     virtual void Calculate();
 

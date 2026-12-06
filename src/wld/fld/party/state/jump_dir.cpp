@@ -31,11 +31,11 @@ void JumpDir::enter(Party* party) {
         hitObj.pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     hitObj.pushCount = 0;
-    const chr::JumpData* data = party->m_JumpData;
-    party->m_Culled = false;  // FIXME: chr::Jump::falling (0x9a0)
-    party->m_JumpStarted = false;
-    std::memcpy(party->m_JumpParams, data->params, sizeof(party->m_JumpParams));
-    party->m_JumpFrame = 0;
+    const chr::JumpData* data = party->m_Jump.data;
+    party->m_Jump.falling = false;
+    party->m_Jump.started = false;
+    std::memcpy(party->m_Jump.params, data->params, sizeof(party->m_Jump.params));
+    party->m_Jump.step = 0;
     party->m_AirTime = 0;
     party->m_Following = true;
     party->m_FollowJump = false;
@@ -51,7 +51,7 @@ void JumpDir::enter(Party* party) {
 void JumpDir::update(Party* party) {
     if (!party->isDrawn() && party->m_Following &&
         (party->m_FloatState == nullptr || !party->m_FloatState->floating) &&
-        party->m_Culled /* FIXME: chr::Jump::falling */) {
+        party->m_Jump.falling) {
         party->changeState(STATE_FALL_DIR);
     }
     ApplyMoonAnimeSpeed(party);

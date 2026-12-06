@@ -30,7 +30,7 @@ const f32 s_BreathScale[4] = {0.3f, 1.0f, 1.4f, 3.1f};
 
 // The first animation of the player's model is still playing.
 bool IsAnimePlaying(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr) {
         return false;
     }
@@ -56,7 +56,7 @@ bool IsInWater(Player* player, f32 scale) {
     PlayerStyle* style = player->m_Style;
     math::Vec3 pos = player->m_Position +
                      math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
-    return !col::g_Manager->findHitShape("BB_Water", pos, 0.0f).empty();
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
 // The fade is passed by value: its temporary keeps a stack slot of its own.
@@ -246,12 +246,11 @@ void KoopaBreath::postCollision(Player* player) {
             }
         }
         player->m_StateManager->setSwimJumpData(true);
-        const chr::JumpData* jump = player->m_JumpData;
-        // FIXME: the flag at 0x9a0 starts the jump's fall here (mapped as m_Culled).
-        player->m_Culled = true;
-        player->m_JumpFrame = 0;
+        const chr::JumpData* jump = player->m_Jump.data;
+        player->m_Jump.falling = true;
+        player->m_Jump.step = 0;
         for (s32 i = 0; i < 4; i++) {
-            player->m_JumpParams[i] = jump->fallParams[i];
+            player->m_Jump.params[i] = jump->fallParams[i];
         }
         return;
     }

@@ -29,7 +29,7 @@ static void yuka_fall_check(f32 move_y) {
         CollisionSegment segment(pos, pos + math::Vec3(0.0f, -0.3f, 0.0f));
         CollisionResult result;
         if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-            height = result.m_Pos.get_y();
+            height = result.m_Hit.m_Pos.get_y();
         }
     }
     mri::Puni* punis = mri::g_Punis;

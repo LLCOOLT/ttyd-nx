@@ -479,53 +479,69 @@ inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
 
 // The inverse of a 4x4 matrix by cofactors; zero when the determinant is 0.
 inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_t& matrix) {
-    float m[16];
-    float inv[16];
-    vst1q_f32(m, matrix.val[0]);
-    vst1q_f32(m + 4, matrix.val[1]);
-    vst1q_f32(m + 8, matrix.val[2]);
-    vst1q_f32(m + 12, matrix.val[3]);
-    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] +
-             m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
-    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] -
-             m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
-    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] +
-             m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
-    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] -
-              m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
-    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] -
-             m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
-    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] +
-             m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
-    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] -
-             m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
-    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] +
-              m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
-    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] +
-             m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
-    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] -
-             m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
-    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] +
-              m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
-    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] -
-              m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
-    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] -
-             m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
-    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] +
-             m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
-    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] -
-              m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
-    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] +
-              m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
-    float determinant = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
-    float rcp = determinant == 0.0f ? 0.0f : 1.0f / determinant;
-    float32x4x4_t result;
-    result.val[0] = vmulq_n_f32(vld1q_f32(inv), rcp);
-    result.val[1] = vmulq_n_f32(vld1q_f32(inv + 4), rcp);
-    result.val[2] = vmulq_n_f32(vld1q_f32(inv + 8), rcp);
-    result.val[3] = vmulq_n_f32(vld1q_f32(inv + 12), rcp);
-    *pOutDeterminant = determinant;
-    return result;
+    float32x4_t r0 = matrix.val[0];
+    float32x4_t r1 = matrix.val[1];
+    float32x4_t r2 = matrix.val[2];
+    float32x4_t r3 = matrix.val[3];
+
+    float32x4x2_t xz0 = vzipq_f32(r0, r2);
+    float32x4x2_t yw0 = vzipq_f32(r1, r3);
+    float32x4_t c0 = vzip1q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c1 = vzip2q_f32(xz0.val[0], yw0.val[0]);
+    float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
+    float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
+
+    auto shuf1000 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 1, 0, 0, 0); };
+    auto shuf2211 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 2, 2, 1, 1); };
+    auto shuf3332 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 3, 3, 3, 2); };
+
+    float32x4_t c2_1000 = shuf1000(c2);
+    float32x4_t c2_2211 = shuf2211(c2);
+    float32x4_t c2_3332 = shuf3332(c2);
+    float32x4_t c3_1000 = shuf1000(c3);
+    float32x4_t c3_2211 = shuf2211(c3);
+    float32x4_t c3_3332 = shuf3332(c3);
+    float32x4_t c1_1000 = shuf1000(c1);
+    float32x4_t c1_2211 = shuf2211(c1);
+    float32x4_t c1_3332 = shuf3332(c1);
+    float32x4_t c0_1000 = shuf1000(c0);
+    float32x4_t c0_2211 = shuf2211(c0);
+    float32x4_t c0_3332 = shuf3332(c0);
+
+    float32x4_t p23_1 = vsubq_f32(vmulq_f32(c2_2211, c3_3332), vmulq_f32(c3_2211, c2_3332));
+    float32x4_t p23_2 = vsubq_f32(vmulq_f32(c2_1000, c3_3332), vmulq_f32(c3_1000, c2_3332));
+    float32x4_t p23_3 = vsubq_f32(vmulq_f32(c2_1000, c3_2211), vmulq_f32(c3_1000, c2_2211));
+
+    float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
+    float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
+    float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
+
+    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
+    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
+
+    float32x4_t cof0 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
+    float32x4_t cof1 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
+    float32x4_t cof2 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
+    float32x4_t cof3 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
+
+    float32x4_t prod = vmulq_f32(c0, cof0);
+    float32x2_t sum = vadd_f32(vget_low_f32(prod), vget_high_f32(prod));
+    float32x2_t detPair = vpadd_f32(sum, sum);
+    float det = vget_lane_f32(detPair, 0);
+    float32x4_t det4 = vcombine_f32(detPair, detPair);
+
+    float32x4_t rcp = vrecpeq_f32(det4);
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
+    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
+
+    float32x4x4_t inv;
+    inv.val[0] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(rcp, cof0)), isZero));
+    inv.val[1] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(rcp, cof1)), isZero));
+    inv.val[2] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(rcp, cof2)), isZero));
+    inv.val[3] = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(rcp, cof3)), isZero));
+    *pOutDeterminant = det;
+    return inv;
 }
 
 // The rotation matrix of a unit quaternion, for row vectors (v * M); the translation is 0.

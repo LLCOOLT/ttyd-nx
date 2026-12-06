@@ -57,7 +57,9 @@ static void moveSwitch() {
     work->m_Depth += move;
     Mobj* mobj = FindSwitch();
     if (mobj != nullptr) {
-        mobj->m_Position.set_y(work->m_BaseY - work->m_Depth);
+        f32 depth = work->m_Depth;
+        f32 base = work->m_BaseY;
+        mobj->m_Position.set_y(base - depth);
     }
     as::Context::running()->wait();
 }

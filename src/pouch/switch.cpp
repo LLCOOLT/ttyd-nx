@@ -11,6 +11,12 @@ nn::mem::StandardAllocator g_Heap;
 
 }  // namespace detail
 
+// The standard maps under Switch's local word and flag maps.
+template <class V>
+using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::string>, std::equal_to<detail::string>,
+                                        detail::scoped_allocator<std::pair<const detail::string, V> > >;
+
+
 // 0x71002b025c
 void Switch::clearGlobal() {
     m_Gsw.clear();
@@ -158,3 +164,9 @@ void Switch::restoreGlobal() {
 }
 
 }  // namespace pouch
+
+// FAKE: explicit instantiations (docs/FAKES.md): main places the node release of the local
+// switch maps in this file, next to the heap it frees to (reached directly); src/pouch/pouch.cpp,
+// which calls them first, declares them extern.
+template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
+template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;

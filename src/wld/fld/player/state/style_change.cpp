@@ -28,7 +28,7 @@ namespace {
 
 // The first animation of the player's model has reached its end (or there is none).
 bool IsAnimeAtEnd(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
         return true;
     }

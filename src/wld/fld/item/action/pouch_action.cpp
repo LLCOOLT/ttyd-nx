@@ -18,7 +18,7 @@ namespace action {
 const s32 NO_GET_FRAMES = 60;
 
 // 0x71005553b8
-bool PouchAction::isGettable(const ItemData* data) {
+bool PouchAction::isGettable(const ItemData* data, s32* unused) {
     return pouch::g_PouchData->canGetItem(data->id);
 }
 

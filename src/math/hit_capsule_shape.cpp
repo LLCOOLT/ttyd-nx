@@ -6,10 +6,10 @@ namespace math {
 void HitCapsuleShape::SetParam(Vec3 pos1, Vec3 pos2, f32 r) {
     m_Pos = pos1;
     m_EndPos = pos2;
-    m_R = r;
-    m_LenValid = false;
     m_Vec = m_EndPos - m_Pos;
     m_LenSquared = m_Vec.LengthSquared();
+    m_R = r;
+    m_LenValid = false;
 }
 
 // 0x7100287150

@@ -61,8 +61,8 @@ void Normal::postCollision(Npc* npc) {
                 return;
             }
         }
-    } else if (npc->m_Access != nullptr && (npc->m_Access->flags_c & 0xff) != 0 &&
-               (npc->m_Access->flags_c >> 8) != 0 && npc->m_Access->balloonSubType == 2) {
+    } else if (npc->m_Access != nullptr && npc->m_Access->offered &&
+               npc->m_Access->offeredSeen && npc->m_Access->balloonSubType == 2) {
         if (npc->m_PrevAnime.empty()) {
             npc->pushActionPrev();
         }

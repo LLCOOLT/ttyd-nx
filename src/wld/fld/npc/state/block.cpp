@@ -21,7 +21,7 @@ void Block::enter(Npc* npc) {
 // Whether the NPC's access is offered for talking: both bytes of its flags set and the balloon
 // of a talk (sub type 2).
 static inline bool IsTalkAccess(const chr::Access* access) {
-    return access != nullptr && (access->flags_c & 0xff) != 0 && (access->flags_c >> 8) != 0 &&
+    return access != nullptr && access->offered && access->offeredSeen &&
            access->balloonSubType == 2;
 }
 

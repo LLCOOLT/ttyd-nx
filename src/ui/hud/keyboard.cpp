@@ -211,7 +211,7 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return false;
     }
-    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim != nullptr && !anim->isEnd();
 }
 

@@ -29,10 +29,17 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace wld {
 namespace fld {
 namespace player {
+
+// FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
+__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
+__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
+
 namespace state {
 
 // The animations of the swing by the hammer's level (16-byte entries, by level; the level 0 entry
@@ -262,19 +269,60 @@ void HammerKaitenSwing::update(Player* player) {
     player->m_StateManager->change(STATE_STAY);
 }
 
+// The rotation of Mtx43::SetRotate (angles in radians about x, then y, then z) with no translation, as the
+// grass pass below has it inlined.
+static math::Mtx43 MakeTurn(const math::Vec3& v) {
+    math::Mtx43 m;
+    m._m.val[3] = nn::util::neon::VectorZero();
+    float32x4_t s, c;
+    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 sz = vgetq_lane_f32(s, 2);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    f32 cz = vgetq_lane_f32(c, 2);
+    m._m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
+    m._m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
+    m._m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
+    return m;
+}
+
+// Cuts the grass along the swing's head from the shape's first angle to its last, a half step at a time.
+template <bool IsLeft>
+// FAKE: always_inline; main has the loop of each side inline in postCollision.
+__attribute__((always_inline)) static void CutGrass(Player* player, const user::HammerKaitenShape& kshape) {
+    f32 zOff = IsLeft ? -4.0f : 4.0f;
+    for (f32 f = kshape.m_FromAngle; f < kshape.m_ToAngle; f += 0.5f) {
+        f32 angleDeg = f * 360.0f * 0.125f - 90.0f;
+        f32 rad = nn::util::DegreeToRadian(IsLeft ? -angleDeg : angleDeg);
+        math::Mtx43 turn = MakeTurn(math::Vec3(0.0f, rad, 0.0f));
+        math::Vec3 headPos = player->m_Position + turn.Transform(math::Vec3(zOff, 1.0f, 0.0f));
+        if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+            grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(headPos), 2.0f, 4);
+        }
+    }
+}
+
 // 0x7100908670
 // Reads what the swing's shape met this frame: the hammer's hit position and normal, the ground
 // under the head at level 3 (which moves the swing to its stop), and cuts the grass the head
 // passes over.
 void HammerKaitenSwing::postCollision(Player* player) {
+    m_Locked = false;
     player->m_StateManager->checkGroundChange();
+    m_Locked = true;
+    if ((player->m_DrawFlags & 0x84) == 0 && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
+        m_Locked = false;
+        player->m_StateManager->change(STATE_FALL);
+    }
     if (player->m_StateManager->m_Current == nullptr ||
         player->m_StateManager->m_Current->m_Id != 0x20) {
         return;
     }
 
+    collision::hit::ShapeObj* shape = GetShapeRoot(player)->FindShape(sKaitenShapeName);
     collision::object::ObjRoot* root = GetShapeRoot(player);
-    collision::hit::ShapeObj* shape = root->FindShape(sKaitenShapeName);
     bool found = false;
     bool passes = false;
     f32 hitFrame = 0.0f;
@@ -287,8 +335,8 @@ void HammerKaitenSwing::postCollision(Player* player) {
             found = true;
             hitFrame = hit->frame;
             passes = hit->passes;
-            m_HitPos2 = math::Vec3(hit->from.get_x(), hit->from.get_y(), hit->from.get_z());
-            m_HitPos = math::Vec3(hit->to.get_x(), hit->to.get_y(), hit->to.get_z());
+            m_HitPos2 = hit->from;
+            m_HitPos = hit->to;
         }
     }
 
@@ -304,40 +352,48 @@ void HammerKaitenSwing::postCollision(Player* player) {
 
     if (m_Step == 1 || m_Step == 5) {
         bool isLeft = player->m_Direction.isLeft();
+        f32 turn = 0.0f;
         if (found) {
             f32 angle = hitFrame * 360.0f * 0.125f - 90.0f;
-            m_Height = isLeft ? -angle : angle;
+            turn = isLeft ? -angle : angle;
+            m_Height = turn;
             if (passes) {
                 m_Once = true;
-                if (!m_LowSet || m_Low + 0.5f < hitFrame) {
+                if (m_LowSet && !(m_Low + 0.5f < hitFrame)) {
+                    m_Step = 2;
+                } else {
                     m_Low = hitFrame;
                     m_LowSet = true;
                     m_Time = m_PrevTime;
                 }
+            } else {
+                m_Step = 2;
             }
+            gfx::cam::Shake* shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
+            shake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+            shake->m_Channels[0].m_Count = 6.0f;
+            shake->m_Channels[0].m_Frames = 6.0f;
+            shake->m_Channels[0].m_Width = 0.1f;
+            shake->m_Channels[0].m_Height = 0.1f;
         } else {
             if (m_Once) {
                 m_Once = false;
                 PlayAttackFxSE(player, m_HitPos2);
             }
-            collision::hit::ShapeObj* kaiten = root->FindShape(sKaitenShapeName);
+            collision::hit::ShapeObj* kaiten = GetShapeRoot(player)->FindShape(sKaitenShapeName);
             if (kaiten->m_Active && kaiten->m_ShapeKind == collision::hit::ShapeKindOf<user::HammerKaitenShape>::value) {
                 kaiten->MarkChanged();
                 const user::HammerKaitenShape& kshape = kaiten->GetShape<user::HammerKaitenShape>();
-                if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
-                    f32 dirSign = isLeft ? -1.0f : 1.0f;
-                    f32 zOff = isLeft ? -4.0f : 4.0f;
-                    for (f32 f = kshape.m_FromAngle; f < kshape.m_ToAngle; f += 0.5f) {
-                        f32 angleDeg = -(f * 360.0f * 0.125f - 90.0f);
-                        f32 rad = angleDeg * (nn::util::FloatPi / 180.0f);
-                        f32 s = std::sinf(rad);
-                        f32 c = std::cosf(rad);
-                        math::Vec3 headPos = player->m_Position + math::Vec3(s * zOff * dirSign, 0.0f, c * zOff);
-                        grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(headPos), 2.0f, 4);
-                    }
+                f32 angle = kshape.m_ToAngle * 360.0f * 0.125f - 90.0f;
+                turn = isLeft ? -angle : angle;
+                if (isLeft) {
+                    CutGrass<true>(player, kshape);
+                } else {
+                    CutGrass<false>(player, kshape);
                 }
             }
         }
+        player->m_2ndRot.set_y(turn);
     }
 
     if (m_Step == 2 && found && m_Effect.isValid()) {
@@ -375,123 +431,125 @@ namespace col {
 using collision::hit::ShapeObj;
 using collision::result::ResultPair;
 
+// FAKE: the five tables are `__attribute__((used))`; nothing reads them (the sweep is never built from them), main
+// still stores them in the static initialiser.
 // The head's path of the spin in the hammer's space: the head's position and direction at each
 // sample, then the edge's every half sample with its side.
 // 0x7102602ed0
-static math::Vec3 s_KaitenHeadPos[13] = {
-    math::Vec3(-2.911413f, 2.630854f, -0.2f),
-    math::Vec3(-2.641282f, 3.362545f, -0.2f),
-    math::Vec3(-2.195324f, 4.011899f, -0.2f),
-    math::Vec3(-0.6248166f, 4.830448f, -0.2f),
-    math::Vec3(1.17446f, 4.12921f, -0.2f),
-    math::Vec3(2.081867f, 3.479288f, -0.2f),
-    math::Vec3(2.754825f, 2.599021f, -0.2f),
-    math::Vec3(2.91914f, 1.320387f, -0.2f),
-    math::Vec3(2.443385f, 0.003063662f, -0.2f),
-    math::Vec3(2.160438f, -0.506808f, -0.2f),
-    math::Vec3(1.783032f, -0.9394671f, -0.2f),
-    math::Vec3(1.524551f, -1.052512f, -0.2f),
-    math::Vec3(1.239369f, -1.121796f, -0.2f),
+__attribute__((used)) static math::Vec3 s_KaitenHeadPos[13] = {
+    math::Vec3(-2.9114127f, 2.630854f, -0.2f),
+    math::Vec3(-2.6412816f, 3.362545f, -0.2f),
+    math::Vec3(-2.1953244f, 4.0118995f, -0.2f),
+    math::Vec3(-0.6248166f, 4.8304477f, -0.2f),
+    math::Vec3(1.1744603f, 4.12921f, -0.2f),
+    math::Vec3(2.081867f, 3.4792879f, -0.2f),
+    math::Vec3(2.7548246f, 2.5990214f, -0.2f),
+    math::Vec3(2.91914f, 1.3203874f, -0.2f),
+    math::Vec3(2.4433851f, 0.003063662f, -0.2f),
+    math::Vec3(2.1604376f, -0.506808f, -0.2f),
+    math::Vec3(1.7830324f, -0.93946713f, -0.2f),
+    math::Vec3(1.5245513f, -1.0525122f, -0.2f),
+    math::Vec3(1.2393693f, -1.1217959f, -0.2f),
 };
 // 0x7102602fa0
-static math::Vec3 s_KaitenHeadDir[13] = {
-    math::Vec3(-0.4689597f, 0.8832195f, 0.0f),
-    math::Vec3(-0.2371f, 0.9714853f, 0.0f),
-    math::Vec3(0.009353183f, 0.9999563f, 0.0f),
-    math::Vec3(0.625147f, 0.780507f, 0.0f),
-    math::Vec3(0.9999994f, 0.001067231f, 0.0f),
-    math::Vec3(0.9445239f, -0.3284426f, 0.0f),
-    math::Vec3(0.7835883f, -0.6212804f, 0.0f),
-    math::Vec3(0.4356353f, -0.9001233f, 0.0f),
-    math::Vec3(0.001067231f, -0.9999994f, 0.0f),
+__attribute__((used)) static math::Vec3 s_KaitenHeadDir[13] = {
+    math::Vec3(-0.46895975f, 0.88321954f, 0.0f),
+    math::Vec3(-0.2371f, 0.97148526f, 0.0f),
+    math::Vec3(0.009353183f, 0.99995625f, 0.0f),
+    math::Vec3(0.62514704f, 0.78050697f, 0.0f),
+    math::Vec3(0.9999994f, 0.0010672308f, 0.0f),
+    math::Vec3(0.94452393f, -0.3284426f, 0.0f),
+    math::Vec3(0.7835883f, -0.62128043f, 0.0f),
+    math::Vec3(0.43563527f, -0.9001233f, 0.0f),
+    math::Vec3(0.0010672308f, -0.9999994f, 0.0f),
     math::Vec3(-0.2024746f, -0.9792875f, 0.0f),
     math::Vec3(-0.3975412f, -0.9175843f, 0.0f),
     math::Vec3(-0.5154694f, -0.856908f, 0.0f),
-    math::Vec3(-0.6243311f, -0.7811598f, 0.0f),
+    math::Vec3(-0.62433106f, -0.7811598f, 0.0f),
 };
 // 0x7102603070
-static math::Vec3 s_KaitenEdgePos[25] = {
-    math::Vec3(-1.97831f, 0.8734867f, -0.2f),
-    math::Vec3(-2.091621f, 1.144673f, -0.2f),
-    math::Vec3(-2.169517f, 1.429553f, -0.2f),
-    math::Vec3(-2.210574f, 1.723628f, -0.2f),
-    math::Vec3(-2.213935f, 2.022258f, -0.2f),
-    math::Vec3(-2.16873f, 2.694513f, -0.2f),
-    math::Vec3(-1.86869f, 3.277451f, -0.2f),
-    math::Vec3(-1.357008f, 3.69268f, -0.2f),
+__attribute__((used)) static math::Vec3 s_KaitenEdgePos[25] = {
+    math::Vec3(-1.9783101f, 0.8734867f, -0.2f),
+    math::Vec3(-2.0916207f, 1.144673f, -0.2f),
+    math::Vec3(-2.169517f, 1.4295532f, -0.2f),
+    math::Vec3(-2.2105737f, 1.7236283f, -0.2f),
+    math::Vec3(-2.2139347f, 2.0222578f, -0.2f),
+    math::Vec3(-2.1687295f, 2.6945133f, -0.2f),
+    math::Vec3(-1.8686895f, 3.2774508f, -0.2f),
+    math::Vec3(-1.3570075f, 3.69268f, -0.2f),
     math::Vec3(-0.8152671f, 4.127086f, -0.2f),
     math::Vec3(-0.3096977f, 4.168106f, -0.2f),
-    math::Vec3(0.2025208f, 4.1328f, -0.2f),
-    math::Vec3(0.7085426f, 4.021128f, -0.2f),
-    math::Vec3(1.195696f, 3.835201f, -0.2f),
-    math::Vec3(1.665071f, 3.528255f, -0.2f),
-    math::Vec3(2.052344f, 3.111388f, -0.2f),
-    math::Vec3(2.335074f, 2.605672f, -0.2f),
-    math::Vec3(2.441262f, 1.992791f, -0.2f),
-    math::Vec3(2.516107f, 1.719219f, -0.2f),
-    math::Vec3(2.563307f, 1.441708f, -0.2f),
-    math::Vec3(2.582604f, 1.163107f, -0.2f),
-    math::Vec3(2.574032f, 0.8862765f, -0.2f),
-    math::Vec3(2.567814f, 0.768041f, -0.2f),
-    math::Vec3(2.550195f, 0.6525021f, -0.2f),
+    math::Vec3(0.20252076f, 4.1327996f, -0.2f),
+    math::Vec3(0.70854264f, 4.021128f, -0.2f),
+    math::Vec3(1.1956965f, 3.8352008f, -0.2f),
+    math::Vec3(1.6650715f, 3.5282552f, -0.2f),
+    math::Vec3(2.052344f, 3.1113882f, -0.2f),
+    math::Vec3(2.3350742f, 2.6056716f, -0.2f),
+    math::Vec3(2.4412618f, 1.992791f, -0.2f),
+    math::Vec3(2.5161073f, 1.7192191f, -0.2f),
+    math::Vec3(2.563307f, 1.4417083f, -0.2f),
+    math::Vec3(2.5826037f, 1.1631074f, -0.2f),
+    math::Vec3(2.5740316f, 0.88627654f, -0.2f),
+    math::Vec3(2.567814f, 0.76804096f, -0.2f),
+    math::Vec3(2.5501952f, 0.6525021f, -0.2f),
     math::Vec3(2.521379f, 0.5404102f, -0.2f),
-    math::Vec3(2.481619f, 0.4325002f, -0.2f),
+    math::Vec3(2.4816186f, 0.43250015f, -0.2f),
 };
 // 0x7102603200
-static math::Vec3 s_KaitenEdgeDir[25] = {
-    math::Vec3(-0.4689597f, 0.8832195f, 0.0f),
-    math::Vec3(-0.3557777f, 0.9345706f, 0.0f),
-    math::Vec3(-0.2371f, 0.9714853f, 0.0f),
-    math::Vec3(-0.1147598f, 0.9933933f, 0.0f),
-    math::Vec3(0.009353183f, 0.9999563f, 0.0f),
-    math::Vec3(0.335689f, 0.9419729f, 0.0f),
-    math::Vec3(0.625147f, 0.780507f, 0.0f),
+__attribute__((used)) static math::Vec3 s_KaitenEdgeDir[25] = {
+    math::Vec3(-0.46895975f, 0.88321954f, 0.0f),
+    math::Vec3(-0.35577774f, 0.9345706f, 0.0f),
+    math::Vec3(-0.2371f, 0.97148526f, 0.0f),
+    math::Vec3(-0.114759766f, 0.9933933f, 0.0f),
+    math::Vec3(0.009353183f, 0.99995625f, 0.0f),
+    math::Vec3(0.33568904f, 0.94197285f, 0.0f),
+    math::Vec3(0.62514704f, 0.78050697f, 0.0f),
     math::Vec3(0.8459282f, 0.5332968f, 0.0f),
-    math::Vec3(0.9999994f, 0.001067231f, 0.0f),
-    math::Vec3(0.9861222f, -0.1660212f, 0.0f),
-    math::Vec3(0.9445239f, -0.3284426f, 0.0f),
-    math::Vec3(0.8763741f, -0.4816311f, 0.0f),
-    math::Vec3(0.7835883f, -0.6212804f, 0.0f),
-    math::Vec3(0.6253518f, -0.7803429f, 0.0f),
-    math::Vec3(0.4356353f, -0.9001233f, 0.0f),
-    math::Vec3(0.223989f, -0.9745917f, 0.0f),
-    math::Vec3(0.001067231f, -0.9999994f, 0.0f),
-    math::Vec3(-0.1012348f, -0.9948626f, 0.0f),
+    math::Vec3(0.9999994f, 0.0010672308f, 0.0f),
+    math::Vec3(0.9861222f, -0.16602121f, 0.0f),
+    math::Vec3(0.94452393f, -0.3284426f, 0.0f),
+    math::Vec3(0.87637407f, -0.4816311f, 0.0f),
+    math::Vec3(0.7835883f, -0.62128043f, 0.0f),
+    math::Vec3(0.6253518f, -0.78034294f, 0.0f),
+    math::Vec3(0.43563527f, -0.9001233f, 0.0f),
+    math::Vec3(0.22398902f, -0.9745917f, 0.0f),
+    math::Vec3(0.0010672308f, -0.9999994f, 0.0f),
+    math::Vec3(-0.101234764f, -0.99486256f, 0.0f),
     math::Vec3(-0.2024746f, -0.9792875f, 0.0f),
-    math::Vec3(-0.3015901f, -0.9534377f, 0.0f),
+    math::Vec3(-0.30159006f, -0.9534377f, 0.0f),
     math::Vec3(-0.3975412f, -0.9175843f, 0.0f),
-    math::Vec3(-0.4575123f, -0.8892033f, 0.0f),
+    math::Vec3(-0.45751226f, -0.8892033f, 0.0f),
     math::Vec3(-0.5154694f, -0.856908f, 0.0f),
-    math::Vec3(-0.5711573f, -0.8208406f, 0.0f),
-    math::Vec3(-0.6243311f, -0.7811598f, 0.0f),
+    math::Vec3(-0.57115734f, -0.8208406f, 0.0f),
+    math::Vec3(-0.62433106f, -0.7811598f, 0.0f),
 };
 // 0x7102603390
-static math::Vec3 s_KaitenEdgeSide[25] = {
-    math::Vec3(-0.8832195f, -0.4689597f, 0.0f),
-    math::Vec3(-0.9345706f, -0.3557777f, 0.0f),
-    math::Vec3(-0.9714853f, -0.2371f, 0.0f),
-    math::Vec3(-0.9933933f, -0.1147598f, 0.0f),
-    math::Vec3(-0.9999563f, 0.009353183f, 0.0f),
-    math::Vec3(-0.9419729f, 0.335689f, 0.0f),
-    math::Vec3(-0.780507f, 0.625147f, 0.0f),
+__attribute__((used)) static math::Vec3 s_KaitenEdgeSide[25] = {
+    math::Vec3(-0.88321954f, -0.46895975f, 0.0f),
+    math::Vec3(-0.9345706f, -0.35577774f, 0.0f),
+    math::Vec3(-0.97148526f, -0.2371f, 0.0f),
+    math::Vec3(-0.9933933f, -0.114759766f, 0.0f),
+    math::Vec3(-0.99995625f, 0.009353183f, 0.0f),
+    math::Vec3(-0.94197285f, 0.33568904f, 0.0f),
+    math::Vec3(-0.78050697f, 0.62514704f, 0.0f),
     math::Vec3(-0.5332968f, 0.8459282f, 0.0f),
-    math::Vec3(-0.001067231f, 0.9999994f, 0.0f),
-    math::Vec3(0.1660212f, 0.9861222f, 0.0f),
-    math::Vec3(0.3284426f, 0.9445239f, 0.0f),
-    math::Vec3(0.4816311f, 0.8763741f, 0.0f),
-    math::Vec3(0.6212804f, 0.7835883f, 0.0f),
-    math::Vec3(0.7803429f, 0.6253518f, 0.0f),
-    math::Vec3(0.9001233f, 0.4356353f, 0.0f),
-    math::Vec3(0.9745917f, 0.223989f, 0.0f),
-    math::Vec3(0.9999994f, 0.001067231f, 0.0f),
-    math::Vec3(0.9948626f, -0.1012348f, 0.0f),
+    math::Vec3(-0.0010672308f, 0.9999994f, 0.0f),
+    math::Vec3(0.16602121f, 0.9861222f, 0.0f),
+    math::Vec3(0.3284426f, 0.94452393f, 0.0f),
+    math::Vec3(0.4816311f, 0.87637407f, 0.0f),
+    math::Vec3(0.62128043f, 0.7835883f, 0.0f),
+    math::Vec3(0.78034294f, 0.6253518f, 0.0f),
+    math::Vec3(0.9001233f, 0.43563527f, 0.0f),
+    math::Vec3(0.9745917f, 0.22398902f, 0.0f),
+    math::Vec3(0.9999994f, 0.0010672308f, 0.0f),
+    math::Vec3(0.99486256f, -0.101234764f, 0.0f),
     math::Vec3(0.9792875f, -0.2024746f, 0.0f),
-    math::Vec3(0.9534377f, -0.3015901f, 0.0f),
+    math::Vec3(0.9534377f, -0.30159006f, 0.0f),
     math::Vec3(0.9175843f, -0.3975412f, 0.0f),
-    math::Vec3(0.8892033f, -0.4575123f, 0.0f),
+    math::Vec3(0.8892033f, -0.45751226f, 0.0f),
     math::Vec3(0.856908f, -0.5154694f, 0.0f),
-    math::Vec3(0.8208406f, -0.5711573f, 0.0f),
-    math::Vec3(0.7811598f, -0.6243311f, 0.0f),
+    math::Vec3(0.8208406f, -0.57115734f, 0.0f),
+    math::Vec3(0.7811598f, -0.62433106f, 0.0f),
 };
 
 // Builds the spin's head poses from the tables, as BuildHammerSweep does for the swing.
@@ -525,7 +583,7 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
     }
 
     HammerKaitenHitCheck check;
-    check.m_Pos = &shape.m_Pos;
+    check.m_Shape = &shape;
     check.m_Self = self;
     check.m_Others = &others;
     check.m_Results = &results;
@@ -542,7 +600,7 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
     if (shape.m_ChecksIgnoreBlock) {
         shape.m_ChecksIgnoreBlock = false;
         shape.m_IgnoresBlock =
-            fld::g_Manager->m_ColManager->findHitShape("BB_IgnoreBlockLv", shape.m_Pos, 0.0f).empty();
+            fld::col::FindHitShape("BB_IgnoreBlockLv", shape.m_Pos, 0.0f).empty();
     }
     if (shape.m_FromAngle == shape.m_ToAngle) {
         return;
@@ -695,80 +753,138 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
         return false;
     }
 
+    f32 fromRest = from.m_RestA;
+    f32 toRest = to.m_RestA;
     math::Vec3 toHead = turn.Transform(to.m_Work[1]);
-    math::Vec3 startBase = *m_Pos + fromHead;
-    math::Vec3 endBase = *m_Pos + toHead;
+    math::Vec3 startBase = m_Shape->m_Pos + fromHead;
+    math::Vec3 endBase = m_Shape->m_Pos + toHead;
     f32 fSteps = static_cast<f32>(steps);
 
-    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-    CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
-
-    f32 minDist = -1.0f;
-    CollisionResult bestResult;
-    math::Vec3 bestFrom(0.0f, 0.0f, 0.0f);
-    math::Vec3 bestTo(0.0f, 0.0f, 0.0f);
-    f32 bestFrac = 0.0f;
-
-    auto testHalf = [&](bool secondHalf) {
-        #pragma clang loop unroll(full)
-        for (s32 k = 0; k < 3; k++) {
-            f32 yOffset = static_cast<f32>(k - 1) * 0.6f;
-            for (s32 t = 1; t < steps; t++) {
-                f32 frac = static_cast<f32>(t) / fSteps;
-                if (!secondHalf ? (frac > 0.5f) : (frac <= 0.5f)) {
-                    continue;
-                }
-                math::Vec3 p0 = *m_Pos + fromHead * frac;
-                math::Vec3 p1 = *m_Pos + toHead * frac;
-                p0.set_y(m_Pos->get_y() + fromHead.get_y() + yOffset);
-                p1.set_y(m_Pos->get_y() + toHead.get_y() + yOffset);
-                CollisionSegment segment(p0, p1);
-                CollisionResult result;
-                world->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&m_Faces),
-                                         nullptr, faceMask, excludeMask);
-                if (result.m_Object != nullptr) {
-                    f32 dist = (result.m_Pos - p0).Length();
-                    if (minDist < 0.0f || dist < minDist) {
-                        minDist = dist;
-                        bestResult = result;
-                        bestFrom = p0;
-                        bestTo = p1;
-                        bestFrac = frac;
-                    }
-                }
-            }
-        }
+    // Each test takes its own reference to the map's octree.
+    auto checkSegment = [&](const CollisionSegment& segment, CollisionResult* result) {
+        std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+        CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
+        return world->checkSegmentScene(segment, result, reinterpret_cast<const u64*>(&m_Faces), nullptr, faceMask,
+                                        excludeMask);
     };
 
-    testHalf(false);
-    if (minDist < 0.0f) {
-        testHalf(true);
-    }
+    // The nearest hit: what it met (its name), the face and where.
+    f32 nearest = -1.0f;
+    f32 bestRatio = 0.0f;
+    const void* bestObject = nullptr;
+    const char* bestShape = nullptr;
+    u64 bestAttribute;
+    u32 bestWord28;
+    math::Vec3 bestPos(0.0f, 0.0f, 0.0f);
+    math::Vec3 bestNormal(0.0f, 0.0f, 0.0f);
+    math::Vec3 bestFrom = startBase;
+    math::Vec3 bestTo = endBase;
 
-    if (minDist < 0.0f) {
-        // Test the full head-to-head segment and edge segment.
-        CollisionSegment fullSeg(startBase, endBase);
-        CollisionResult fullRes;
-        world->checkSegmentScene(fullSeg, &fullRes, reinterpret_cast<const u64*>(&m_Faces),
-                                 nullptr, faceMask, excludeMask);
-        if (fullRes.m_Object != nullptr) {
-            minDist = (fullRes.m_Pos - startBase).Length();
-            bestResult = fullRes;
-            bestFrom = startBase;
-            bestTo = endBase;
-            bestFrac = 1.0f;
+    // Segments from the head's path through the character's height, three heights each.
+    for (s32 k = 0; k < 3; k++) {
+        f32 yOffset = static_cast<f32>(k - 1) * 0.6f;
+        for (s32 t = 1; t <= steps; t++) {
+            f32 frac = static_cast<f32>(t) / fSteps;
+            if (frac <= 0.5f && k != 1) {
+                continue;
+            }
+            math::Vec3 p0 = m_Shape->m_Pos + fromHead * frac;
+            math::Vec3 p1 = m_Shape->m_Pos + toHead * frac;
+            p0.set_y(m_Shape->m_Pos.get_y() + fromHead.get_y() + yOffset);
+            p1.set_y(m_Shape->m_Pos.get_y() + toHead.get_y() + yOffset);
+            CollisionSegment segment(p0, p1);
+            CollisionResult result;
+            checkSegment(segment, &result);
+            if (result.m_Object == nullptr) {
+                continue;
+            }
+            f32 ratio = (result.m_Hit.m_Pos - p0).Length() / (p1 - p0).Length();
+            if (nearest < 0.0f || nearest > ratio) {
+                nearest = ratio;
+                bestRatio = ratio;
+                bestObject = result.m_Object;
+                bestShape = result.m_Shape;
+                bestAttribute = result.m_Hit.m_Attribute;
+                bestWord28 = result.m_Hit.m_Word28;
+                bestPos = result.m_Hit.m_Pos;
+                bestNormal = result.m_Hit.m_Normal;
+                bestFrom = p0;
+                bestTo = p1;
+            }
         }
     }
-
-    if (minDist < 0.0f) {
+    if (bestObject == nullptr) {
         return false;
+    }
+
+    // Narrows the hit down: the point of the head's path that lies in the direction of the hit
+    // from the character, and the segment across the head there at the height of the hit.
+    f32 adjust = 0.01f;
+    math::Vec3 diff = fromHead - toHead;
+    for (s32 i = 0; i < 16; i++) {
+        math::Vec3 start = m_Shape->m_Pos;
+        start.set_y(bestPos.get_y());
+        CollisionResult result;
+        bool hitAhead = checkSegment(CollisionSegment(start, bestPos), &result);
+        math::Vec3 aheadPos = result.m_Hit.m_Pos;
+
+        static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
+        math::Vec3 dir = bestPos - start;
+        dir.Normalize();
+        math::Vec3 point = dir * len;
+        math::Vec3 across = point - s_Zero;
+        math::Vec3 headPoint = fromHead;
+        f32 cross = diff.get_x() * across.get_z() - diff.get_z() * across.get_x();
+        if (cross != 0.0f) {
+            f32 u = (across.get_z() * (point.get_x() - toHead.get_x()) +
+                     (point.get_z() - toHead.get_z()) * (s_Zero.get_x() - point.get_x())) /
+                    cross;
+            headPoint = fromHead * u + toHead * (1.0f - u);
+        }
+
+        math::Vec3 behind = headPoint + m_Shape->m_Pos;
+        behind.set_y(bestPos.get_y());
+        bool hitBehind = checkSegment(CollisionSegment(behind, bestPos), &result);
+        math::Vec3 a = hitAhead ? aheadPos : bestPos;
+        math::Vec3 b = hitBehind ? result.m_Hit.m_Pos : bestPos;
+
+        math::Vec3 da = a - m_Shape->m_Pos;
+        math::Vec3 db = b - m_Shape->m_Pos;
+        f32 lenA = std::sqrt(da.get_z() * da.get_z() + da.get_x() * da.get_x());
+        f32 lenB = std::sqrt(db.get_z() * db.get_z() + db.get_x() * db.get_x());
+        f32 lenHead = std::sqrt(headPoint.get_z() * headPoint.get_z() + headPoint.get_x() * headPoint.get_x());
+        f32 share = 0.5f * (lenA / lenHead + lenB / lenHead);
+        math::Vec3 p0 = m_Shape->m_Pos + fromHead * share;
+        math::Vec3 p1 = m_Shape->m_Pos + toHead * share;
+        p0.set_y(a.get_y());
+        p1.set_y(a.get_y());
+        CollisionResult narrow;
+        checkSegment(CollisionSegment(p0, p1), &narrow);
+        if (narrow.m_Object == nullptr) {
+            adjust = i == 0 ? 0.2f : 0.05f;
+            break;
+        }
+        f32 ratio = (narrow.m_Hit.m_Pos - p0).Length() / (p1 - p0).Length();
+        if (bestRatio <= ratio) {
+            break;
+        }
+        bestRatio = ratio;
+        bestObject = narrow.m_Object;
+        bestShape = narrow.m_Shape;
+        bestAttribute = narrow.m_Hit.m_Attribute;
+        bestWord28 = narrow.m_Hit.m_Word28;
+        bestPos = narrow.m_Hit.m_Pos;
+        bestNormal = narrow.m_Hit.m_Normal;
+        bestFrom = p0;
+        bestTo = p1;
     }
 
     if (sceneOnly) {
         return true;
     }
 
-    std::string name(bestResult.m_Shape);
+    // The mesh of the map that was hit: its object's name is the first part of what was met.
+    std::string name(static_cast<const char*>(bestObject));
     std::vector<ShapeObj*>::const_iterator it = m_Others->begin();
     for (; it != m_Others->end(); ++it) {
         ShapeObj* shape = *it;
@@ -793,20 +909,23 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     ShapeObj* mesh = *it;
 
     hammerHitResult hitResult = {};
-    hitResult.pos.Set(bestResult.m_Pos.get_x(), bestResult.m_Pos.get_y(), bestResult.m_Pos.get_z());
-    hitResult.normal.Set(bestResult.m_Normal.get_x(), bestResult.m_Normal.get_y(), bestResult.m_Normal.get_z());
-    hitResult.passes = (bestResult.m_Attribute & 0x80001000) != 0;
-    hitResult.frame = bestFrac;
-    hitResult.from.Set(bestFrom.get_x(), bestFrom.get_y(), bestFrom.get_z());
-    hitResult.to.Set(bestTo.get_x(), bestTo.get_y(), bestTo.get_z());
+    hitResult.pos.Set(bestPos.get_x(), bestPos.get_y(), bestPos.get_z());
+    hitResult.normal.Set(bestNormal.get_x(), bestNormal.get_y(), bestNormal.get_z());
+    hitResult.from = hitResult.pos;
+    hitResult.to = hitResult.normal;
+    f32 ratio = (bestPos - bestFrom).Length() / (bestTo - bestFrom).Length();
+    hitResult.frame = std::max(fromRest + (toRest - fromRest) * ratio - adjust, 0.0f);
+    hitResult.isDamage = true;
+    hitResult.isShake = m_Shape->m_Level != 3;
+    hitResult.passes = (bestAttribute & 0x80001000) != 0;
 
     collision::result::ResultMeshHit meshHit = {};
-    meshHit.node.assign(bestResult.m_Shape);
-    meshHit.pos = bestResult.m_Pos;
-    meshHit.normal = bestResult.m_Normal;
+    meshHit.node.assign(bestShape);
+    meshHit.pos = bestPos;
+    meshHit.normal = bestNormal;
     meshHit.face = 0;
-    meshHit.flags = bestResult.m_Attribute;
-    meshHit.attribute = static_cast<u8>(bestResult.m_Word28);
+    meshHit.flags = bestAttribute;
+    meshHit.attribute = bestWord28;
 
     ResultPair pair;
     pair.m_Self = m_Self;
@@ -816,14 +935,14 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     pair.m_Result.reset(
         new util::DynamicTuple::DynamicTupleCore<hammerHitResult, collision::result::ResultMeshHit>(
             hitResult, meshHit));
-    m_Results->push_back(std::move(pair));
+    m_Results->push_back(pair);
     return true;
 }
 
 // 0x710090d92c
 HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
     f32 last = static_cast<f32>(m_Frames.size() - 1);
-    f32 clamped = std::min(frame <= 0.0f ? 0.0f : frame, last);
+    f32 clamped = std::fmin(std::fmax(frame, 0.0f), last);
     f32 whole;
     f32 t = std::modf(clamped, &whole);
     s32 index = static_cast<s32>(whole);
@@ -844,10 +963,9 @@ HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
     for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
         out.m_Edge[k] = a.m_Edge[k] + (b.m_Edge[k] - a.m_Edge[k]) * t;
     }
-    // FIXME: main lerps only the first word of m_Rest[0] and m_Rest[2] and clears m_Rest[1].
-    out.m_Rest[0].set_x(a.m_Rest[0].get_x() + t * (b.m_Rest[0].get_x() - a.m_Rest[0].get_x()));
-    out.m_Rest[1] = math::Vec3::Zero();
-    out.m_Rest[2].set_x(a.m_Rest[2].get_x() + t * (b.m_Rest[2].get_x() - a.m_Rest[2].get_x()));
+    out.m_RestA = a.m_RestA + t * (b.m_RestA - a.m_RestA);
+    out.m_RestB = math::Vec3(0.0f, 0.0f, 0.0f);
+    out.m_RestC = a.m_RestC + t * (b.m_RestC - a.m_RestC);
     return out;
 }
 

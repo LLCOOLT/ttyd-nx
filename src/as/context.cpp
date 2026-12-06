@@ -1318,8 +1318,9 @@ bool Manager::bindScript(Script* script) {
     } else {
         script->m_Bound = true;
     }
+    bool bound = result >= 0;
     popContext();
-    return result >= 0;
+    return bound;
 }
 
 // 0x71002f9648
@@ -1768,14 +1769,6 @@ ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHa
     strcpy(context->m_FunctionDecl, decl);
     return startContext(context, func, object, true, runCtrl, flags);
 }
-
-// 0x71002fdf24
-Script::Script(Manager* manager)
-    : m_Manager(manager), m_File(nullptr), m_Stream(nullptr), m_Module(nullptr), m_Next(nullptr),
-      m_Name(), m_Path(), m_BuildState(0), m_FromFile(false), m_Loaded(false), m_Built(false),
-      m_Compiling(false), m_Deferred(false), m_Bound(false), pad_142(), m_Persistent(false),
-      m_GlobalSearch(false), m_SearchChanged(false), m_Precompiled(false), pad_147(),
-      m_CompileTime(0), m_BindTime(0) {}
 
 // The loaded script for `path` (named `name`), if there is one: looked up by name, then by
 // path. It gets one more use, and its imports one more with its first. False when there is

@@ -116,22 +116,22 @@ static void SetBlendAnime(ChrHandle handle, s32 anime_index, f32 alpha) {
 
 // 0x71005affb0
 static void WaitAnimeEnd(ChrHandle handle, s32 index) {
-    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr || anim->m_FrameCtrl->m_EndFrame == 0.0f) {
         as::Context::current()->done();
         return;
     }
     bool end = anim->m_IsLooped;
     as::Context* context = as::Context::current();
-    if (end) {
-        context->done();
-    } else {
+    if (!end) {
         context->wait();
+        return;
     }
+    context->done();
 }
 
 // TODO: matched while m_Model and m_AnimeNames were direct Chr members. Through the embedded
-// ModelLoads the two field accesses share one address, and the optimiser then drops handle.get()'s
+// ModelCtrl the two field accesses share one address, and the optimiser then drops handle.get()'s
 // null tests (320 bytes vs 352).
 static void DestroyAnime(ChrHandle handle, s32 index) {
     as::Context::current()->done();
@@ -163,7 +163,7 @@ static as::string GetAnimeMayaName(ChrHandle handle, s32 index) {
     Chr* chr = handle.unchecked();
     const std::string& anime = chr->m_ModelLoads.m_AnimeNames[index];
     const char* name = anime.c_str();
-    const wld::chr::ModelLoads::AnimeEntry* entry =
+    const wld::chr::ModelCtrl::AnimeEntry* entry =
         chr->m_ModelLoads.findAnime(chr->m_ModelLoads.m_MotionName, chr->m_ModelLoads.m_ModelStyle, anime, true);
     if (entry != nullptr && !entry->name.empty()) {
         name = entry->name.c_str();
@@ -180,7 +180,7 @@ static void SetAnimeFrame(ChrHandle handle, f32 frame, s32 index) {
 // sound signals.
 // 0x71005b0ec0
 static void SetAnimeFrameNoSetSoundSignal(ChrHandle handle, f32 frame, s32 index) {
-    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
         gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
         if (ctrl != nullptr) {
@@ -198,7 +198,7 @@ static void SetAnimeFrameNoSetSoundSignal(ChrHandle handle, f32 frame, s32 index
 static void SetAnimeRandFrame(ChrHandle handle, f32 start_frame, f32 end_frame, s32 index) {
     Chr* chr = handle.get();
     f32 total = 0.0f;
-    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         total = anim->m_FrameCtrl->m_EndFrame;
     }
@@ -251,18 +251,18 @@ static void WaitLightAnimeEnd(ChrHandle handle, s32 light_index) {
         end = !playing || isEnd;
     }
     as::Context* context = as::Context::current();
-    if (end) {
-        context->done();
-    } else {
+    if (!end) {
         context->wait();
+        return;
     }
+    context->done();
 }
 
 
 static bool IsAnimeEnd(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
-    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
         gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
         if (ctrl != nullptr) {
@@ -282,12 +282,12 @@ static bool IsPlayingAnimeAny(ChrHandle handle, s32 anime_index) {
 static f32 GetAnimeSpeed(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
-    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     return anim != nullptr ? anim->m_Speed : 1.0f;
 }
 
 static void SetAnimeSpeed(ChrHandle handle, f32 step, s32 index) {
-    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
         anim->m_Speed = step;
     }
@@ -295,7 +295,7 @@ static void SetAnimeSpeed(ChrHandle handle, f32 step, s32 index) {
 }
 
 static void ResetAnimeSpeed(ChrHandle handle, s32 index) {
-    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = handle.unchecked()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
         anim->m_Speed = 1.0f;
     }
@@ -306,7 +306,7 @@ static f32 GetTotalFrame(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     f32 total = 0.0f;
-    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         total = anim->m_FrameCtrl->m_EndFrame;
     }
@@ -317,7 +317,7 @@ static f32 GetAnimeFrame(ChrHandle handle, s32 index) {
     Chr* chr = handle.get();
     as::Context::current()->done();
     f32 frame = 0.0f;
-    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         frame = anim->m_FrameCtrl->m_Frame;
     }

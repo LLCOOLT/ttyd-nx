@@ -626,8 +626,8 @@ public:
     void bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, s32 bufferIndex);
     // Reads the depth prepass flags of `id` from the "optimization" archive (0x710034db24).
     void loadOptimization(const std::string& id);
-    // Drops what the last parameters loaded and loads `id` again (0x710034e04c).
-    void reloadRenderParams(const std::string& id, bool apply, bool resetEnv);
+    // Drops what the last parameters loaded and loads `id` again; whether it loaded (0x710034e04c).
+    bool reloadRenderParams(const std::string& id, bool apply, bool resetEnv);
     // Reads or writes the renderer's own "after_ref", "env", "event" and "etc" settings; `reset`
     // puts the defaults back first (0x71003503d0).
     void exchangeEnvParams(fs::ArchiveProperties::Property* property, bool reset);
@@ -1349,7 +1349,9 @@ public:
     // name).
     void startup();
     bool m_RunsDelay;  // 0x7440: set while calc runs the delayed work
-    u8 pad_7441[0x7444 - 0x7441];
+    // Set while wld::GfxObj::finalize tears the scene down (provisional name).
+    bool m_IsFinalizing;  // 0x7441
+    u8 pad_7442[0x7444 - 0x7442];
     // The boot scene sets it to 0xf before it starts the renderer (provisional name).
     s32 m_StartupMask;  // 0x7444
     // The vertical syncs each frame stays on screen (the queue's Present).

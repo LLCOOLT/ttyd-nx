@@ -5,6 +5,7 @@
 // invented after use by eft::ModelEmitter (NAME_PROVENANCE.md). Only what callers read is mapped.
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -254,11 +255,16 @@ struct ModelAnimSet {
     // Eight channels, the animation table and the skeletal blend; binds every animation of the
     // resource file to the model (0x7100239b40).
     explicit ModelAnimSet(const CreateArg& arg);
-    ~ModelAnimSet();  // 0x7100239ebc
+    // Deletes the table unless the model group shares it; the members' destructors free the rest
+    // (0x7100239ebc).
+    ~ModelAnimSet();
     // Steps each channel frame, then runs the channel callbacks (0x710023a0ac).
     void calc();
     // Whether the model has an animation called `name` (0x710023a4fc).
     bool hasAnime(const char* name);
+    // The animation on channel `index` (no copy in main: inlined at link time everywhere;
+    // ModelCtrl::setFlat's null test goes through it).
+    ModelAnim* getAnime(s32 index) const;
     // Plays the animation called `name` on channel `index` (0x710023a224; bits 0-4 of `flags`
     // keep the resource frame range and flags instead of the table ones).
     ModelAnim* play(const char* name, s32 index, u64 flags);
@@ -272,11 +278,11 @@ struct ModelAnimSet {
     models::DefaultObj* m_Model;      // 0x00: the model animated
     nn::g3d::ResFile* m_ResFile;      // 0x08: the model's g3d file (CreateArg's)
     void* m_ModelObj;                 // 0x10: the model nn::g3d::ModelObj
-    // FIXME: main has std::vector<std::unique_ptr<anim::Anim>> here (its shrink_to_fit and
-    // __append are instantiated); raw pointers keep the many readers compiling.
-    std::vector<ModelAnim*> m_Anims;  // 0x18
+    // One animation per channel (main instantiates the vector's shrink_to_fit and __append, and
+    // the destructor deletes each through its virtual destructor).
+    std::vector<std::unique_ptr<ModelAnim>> m_Anims;  // 0x18
     std::vector<f32> m_Alphas;        // 0x30: the blend alpha of each animation (chr::SetAnimeAlpha)
-    anim::SkeletalBlend* m_SkeletalBlend;  // 0x48: what DefaultObj::calcAnim runs
+    std::unique_ptr<anim::SkeletalBlend> m_SkeletalBlend;  // 0x48: what DefaultObj::calcAnim runs
     std::vector<AnimChannelCallback> m_Callbacks;  // 0x50
     const sys::time::Timer* m_Timer;  // 0x68: whose rate the frames step by
     AnimTable* m_Table;               // 0x70: owned unless the model group shares one

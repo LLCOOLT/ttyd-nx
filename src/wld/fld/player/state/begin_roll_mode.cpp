@@ -52,7 +52,7 @@ static const PlayerStyle* FindPlayerData(const char* name) {
 
 // The frame control of the first animation of the player's model, or null.
 static gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 

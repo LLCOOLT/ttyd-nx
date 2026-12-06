@@ -89,11 +89,11 @@ inline const chr::JumpData* FindJumpData(const char* name) {
 
 // Starts the jump `data` from its first frame.
 inline void StartJump(Item* item, const chr::JumpData* data) {
-    item->m_JumpData = data;
-    std::memcpy(item->m_JumpParams, data->params, sizeof(item->m_JumpParams));
-    item->m_Culled = false;
-    item->m_JumpStarted = false;
-    item->m_JumpFrame = 0;
+    item->m_Jump.data = data;
+    std::memcpy(item->m_Jump.params, data->params, sizeof(item->m_Jump.params));
+    item->m_Jump.falling = false;
+    item->m_Jump.started = false;
+    item->m_Jump.step = 0;
 }
 
 // The direction (degrees, 0 along -Z, 90 along +X) of the vector (dx, dz) on the XZ plane, by
@@ -132,7 +132,7 @@ inline std::string VoidFuncDecl(const char* name) {
 
 // 0x7100457428
 Item::Item(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr) {
-    m_StateManager = new ItemStateManager(this);
+    m_StateManager.reset(new ItemStateManager(this));
     m_Data = nullptr;
     m_Dispos = nullptr;
     m_Mobj = nullptr;
@@ -163,13 +163,7 @@ Item::Item(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullp
 Item::~Item() {
     if (!m_GetItem && m_EntryKind == 3 &&
         static_cast<u32>(m_Data->kind - ITEM_KIND_BADGE_JUMP) < 6) {
-        badgeshop::ItemKey key = {badgeshop::ITEM_KEY_STRING, m_Data->id};
-        badgeshop::ThrowInc(key);
-    }
-    ItemStateManager* stateManager = m_StateManager;
-    m_StateManager = nullptr;
-    if (stateManager != nullptr) {
-        delete stateManager;
+        badgeshop::ThrowIncByName(m_Data->id);
     }
 }
 
@@ -490,7 +484,7 @@ void Item::setup(const SetupParam* param) {
     m_HitShape->findPart(".")->reaction = 0;
 
     if (!modelData->m_HasAccess) {
-        m_HitShape->removePart("access");
+        reinterpret_cast<collision::object::ShapeList*>(&m_HitShape->parts)->RemoveShape("access");
     } else {
         chr::AccessShape accessShape;
         if (modelData->m_AccessSize[0] != 0 || modelData->m_AccessType != 0) {
@@ -537,7 +531,7 @@ void Item::setup(const SetupParam* param) {
         m_ModelLoads.hasAnime("静止", m_ModelLoads.m_ModelStyle, true)) {
         changeAnime("静止", 0.0f, 0, false, false);
         f32 endFrame = 0.0f;
-        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
             if (anim->m_FrameCtrl != nullptr) {
                 endFrame = anim->m_FrameCtrl->m_EndFrame;
             }
@@ -718,14 +712,12 @@ __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
 // 0x7100459c70
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void Item::getItemManual() {
-    bool canGet;
+__attribute__((noinline)) bool Item::getItemManual() {
     if (!(m_ItemFlags & ITEM_FLAG_CHECK_GET)) {
-        canGet = true;
+        m_GetItem = true;
     } else {
-        canGet = m_TypeHandler->canGet(m_Data, this);
+        m_GetItem = m_TypeHandler->canGet(m_Data, this);
     }
-    m_GetItem = canGet;
     if (!m_GetFlag.empty()) {
         pouch::g_Switch->setGswf(m_GetFlag.c_str(), true);
     }
@@ -737,13 +729,14 @@ __attribute__((noinline)) void Item::getItemManual() {
         m_HouseOut = true;
     }
     m_ItemFlags |= ITEM_FLAG_GOT;
+    return m_GetItem;
 }
 
 // 0x7100459d48
 void Item::setEntryJump() {
     const char* name = std::strcmp(pouch::g_PouchData->courseName.c_str(), "moo") == 0 ? "coin_entry_moon" : "coin_entry";
     StartJump(this, FindJumpData(name));
-    chr::Chr::m_JumpGravity = m_JumpGravity;
+    m_Jump.scale = m_JumpGravity;
     m_StatusFlags = (m_StatusFlags & ~7u) | 6;
 }
 
@@ -755,7 +748,7 @@ __attribute__((noinline)) void Item::moveForward() {
         return;
     }
     if (m_StatusFlags & chr::STATUS_FALL) {
-        m_Position.set_y(reinterpret_cast<chr::Jump*>(&m_Culled)->calcHeight(m_Position.get_y(), this,
+        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this,
                                                                                false, false));
     }
     f32 step = m_Owner->m_Clock->m_Frames * 0.5f * m_MoveSpeed;
@@ -776,7 +769,7 @@ __attribute__((noinline)) void Item::moveForward() {
 // 0x710045a05c
 void Item::moveEscapeBound() {
     if (m_StatusFlags & chr::STATUS_FALL) {
-        m_Position.set_y(reinterpret_cast<chr::Jump*>(&m_Culled)->calcHeight(m_Position.get_y(), this,
+        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this,
                                                                                false, false));
     }
     f32 step = m_Owner->m_Clock->m_Frames * 0.5f * m_MoveSpeed;
@@ -788,9 +781,9 @@ void Item::moveEscapeBound() {
 void Item::setBoundJump() {
     const char* name = std::strcmp(pouch::g_PouchData->courseName.c_str(), "moo") == 0 ? "coin_one_moon" : "coin_one";
     StartJump(this, FindJumpData(name));
-    m_Rot = math::Vec3::Zero();
-    m_2ndRot = math::Vec3::Zero();
     m_MoveSpeed *= 0.75f;
+    m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_2ndRot = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
 // 0x710045a328

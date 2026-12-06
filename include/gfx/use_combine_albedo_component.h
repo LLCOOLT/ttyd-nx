@@ -17,7 +17,8 @@ public:
     // One shape and the names it uses (0x38 bytes).
     struct Shape {
         s32 m_ShapeIndex;    // 0x00
-        std::string m_Names[2];  // 0x08
+        std::string m_Name;     // 0x08: the combined albedo's name
+        std::string m_SubName;  // 0x20
     };
 
     static const u16 KIND = 0x30;

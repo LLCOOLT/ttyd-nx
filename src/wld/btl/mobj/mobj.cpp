@@ -22,6 +22,7 @@
 #include "snd/manager.h"
 #include "snd/voice.h"
 #include "wld/base/model.h"
+#include "wld/res/manager.h"
 #include "gfx/lct/locator.h"
 
 template class wld::base::StateManager<wld::btl::mobj::Mobj, wld::btl::mobj::MobjStateId>;
@@ -44,7 +45,8 @@ inline gfx::models::DefaultObj* GetObj(Mobj* mobj) {
 }  // namespace
 
 // 0x710079e6dc
-Mobj::~Mobj() {
+// FAKE: noinline keeps the deleting destructor calling this one, as in the original.
+__attribute__((noinline)) Mobj::~Mobj() {
     if (m_Ride != nullptr) {
         chr::Ride* ride = m_Ride;
         m_Ride = nullptr;
@@ -90,15 +92,16 @@ void Mobj::updateBefore() {
 // 0x710079ea9c
 void Mobj::init(const char* name, const char* modelId) {
     strcpy(m_Name, name);
-    // TODO: the model loads run inside the allocation scope of the object 0x7100f0c7b8 points at
-    // (a node pushed on its list at +0xd0 with its mode, the mode set to 1, popped after).
     m_ModelData = fld::data::FindModelMobj(modelId, false);
     // The first file's texture is left out of the load and put back after it.
     const char* texture = m_ModelData->m_Files->m_Texture;
     const_cast<fld::data::ModelFile*>(m_ModelData->m_Files)->m_Texture = nullptr;
-    // FIXME: ModelLoads::setup takes the chr view of the record (chr::ModelData).
+    // The load runs in the resource category 1.
+    res::PushCategory(1);
+    // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
                        nullptr);
+    res::g_ResManager->popCategory();
     const_cast<fld::data::ModelFile*>(m_ModelData->m_Files)->m_Texture = texture;
     m_Direction.setPeraType(0);
     // The hit box and the render box of the record.
@@ -155,8 +158,7 @@ math::Vec3 Mobj::getLocatorWorldPos(const char* node) {
             return locator->m_WorldPos;
         }
     }
-    static const math::Vec3 s_Zero = math::Vec3::Zero();
-    return s_Zero;
+    return math::Vec3::Zero();
 }
 
 // 0x710079f1c8

@@ -27,12 +27,21 @@ namespace {
 
 // The first animation of the player's model is still playing.
 bool IsAnimePlaying(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr) {
         return false;
     }
     gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
     return ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame;
+}
+
+// The first animation of the player's model has reached its end (or there is none).
+bool IsAnimeEnded(Player* player) {
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
+    if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
+        return true;
+    }
+    return anim->m_FrameCtrl->m_Frame >= anim->m_FrameCtrl->m_EndFrame;
 }
 
 // The entry `name` of wld::chr::s_jumpData, or null.
@@ -50,11 +59,13 @@ const chr::JumpData* FindJumpData(const char* name) {
     return nullptr;
 }
 
-// The camera's blend moves to `target` by `rate` of it a frame.
-void SetCameraBlend(f32 target, f32 rate) {
+// The camera's blend moves to the charge level's (MoveWork::jabaraCameraBlend) by
+// MoveWork::jabaraCameraRate of it a frame.
+void SetCameraBlend(s32 level) {
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    f32 target = g_MoveWork.jabaraCameraBlend[level];
     blend->m_Target = target;
-    blend->m_Step = target * rate;
+    blend->m_Step = target * g_MoveWork.jabaraCameraRate;
 }
 
 // The music's volume as the bellows charge (unless in a lecture).
@@ -86,36 +97,37 @@ void JabaraJump::enter(Player* player) {
 // stay before.
 // 0x71008f0c88
 void JabaraJump::update(Player* player) {
-    PlayerStateManager* manager = player->m_StateManager;
     if (player->m_StopWait->request) {
-        manager->change(STATE_STAY);
+        player->m_StateManager->change(STATE_STAY);
         return;
     }
-    f32 turns = manager->m_StickSpin.update(player->m_HitOffsetY, player->m_HitOffsetZ);
-    f32 charge = std::fmin(std::fmax(turns - 0.5f, 0.0f), m_Duration);
+    f32 y = player->m_HitOffsetY;
+    f32 z = player->m_HitOffsetZ;
+    f32 turns = player->m_StateManager->m_StickSpin.update(y, z);
+    f32 charge = std::fmin(m_Duration, std::fmax(turns - 0.5f, 0.0f));
     if (m_Step == 0) {
         if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
-            manager->change(STATE_STAY);
+            player->m_StateManager->change(STATE_STAY);
             return;
         }
         if (turns >= 0.5f) {
             m_Step = 1;
             player->m_SubModel->setMode(1);
-            player->m_SubModel->setAnime("構える");
+            player->m_SubModel->setAnime("構える", true);
             player->changeAnime("ジャバラジャンプタメ1", 0.0f, 0, false, false);
             SetBellowsVolume(player, 0.9f);
-            SetCameraBlend(g_MoveWork.jabaraCameraBlend[0], g_MoveWork.jabaraCameraRate);
+            SetCameraBlend(0);
             player->startPartyBye();
         }
     }
     if (m_Step == 1) {
-        if (!IsAnimePlaying(player)) {
+        if (IsAnimeEnded(player)) {
             player->changeAnime("ジャバラジャンプタメ1静止", 0.0f, 0, false, false);
         }
         if (charge >= m_Duration * 0.5f) {
             player->changeAnime("ジャバラジャンプタメ2", 0.0f, 0, false, false);
             SetBellowsVolume(player, 0.8f);
-            SetCameraBlend(g_MoveWork.jabaraCameraBlend[1], g_MoveWork.jabaraCameraRate);
+            SetCameraBlend(1);
             m_Step++;
         }
         if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
@@ -123,13 +135,13 @@ void JabaraJump::update(Player* player) {
         }
     }
     if (m_Step == 2) {
-        if (!IsAnimePlaying(player)) {
+        if (IsAnimeEnded(player)) {
             player->changeAnime("ジャバラジャンプタメ2静止", 0.0f, 0, false, false);
         }
         if (charge >= m_Duration) {
             player->changeAnime("ジャバラジャンプタメ3", 0.0f, 0, false, false);
             SetBellowsVolume(player, 0.7f);
-            SetCameraBlend(g_MoveWork.jabaraCameraBlend[2], g_MoveWork.jabaraCameraRate);
+            SetCameraBlend(2);
             m_Step++;
         }
         if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
@@ -139,22 +151,23 @@ void JabaraJump::update(Player* player) {
     if (m_Step != 3) {
         return;
     }
-    if (!IsAnimePlaying(player)) {
+    if (IsAnimeEnded(player)) {
         player->changeAnime("ジャバラジャンプタメ3静止", 0.0f, 0, false, false);
     }
     if (hid::g_Manager->m_PadHold & hid::PAD_A) {
         return;
     }
     player->m_SubModel->setMode(1);
-    player->m_SubModel->setAnime("ジャンプ");
+    player->m_SubModel->setAnime("ジャンプ", true);
     player->playSE("SE_MAR_Bellows_Jump", 1.0f, 0.0f);
     player->playSE("V_MAR_Bellows_Jump", 1.0f, 0.0f);
     m_Finished = true;
-    player->m_JumpData = FindJumpData("mario_jabarajump");
-    // FIXME: the byte at 0x3f1 is cleared around the change to the jump and set after it (not
-    // mapped).
+    player->m_Jump.data = FindJumpData("mario_jabarajump");
+    // The jump starts without its own sound.
+    player->m_JumpSE = false;
     player->m_StateManager->change(STATE_JUMP);
     player->m_SucceededJabaraJump = true;
+    player->m_JumpSE = true;
 }
 
 // 0x71008f1374
@@ -263,15 +276,14 @@ void JabaraHitFall::update(Player* player) {
             push = math::Vec3();
         }
         // The jump goes on from its fall words, stepped until it falls faster than 0.3.
-        const chr::JumpData* jump = player->m_JumpData;
+        const chr::JumpData* jump = player->m_Jump.data;
         for (s32 i = 0; i < 4; i++) {
-            player->m_JumpParams[i] = jump->fallParams[i];
+            player->m_Jump.params[i] = jump->fallParams[i];
         }
-        // FIXME: the flag at 0x9a0 starts the jump's fall here (mapped as m_Culled).
-        player->m_Culled = true;
-        player->m_JumpFrame = 0;
-        // TODO: the loop steps the jump (m_JumpParams as Jump's speed, accel and accelStep)
-        // while its speed is above -0.3, counting the frames into m_JumpFrame.
+        player->m_Jump.falling = true;
+        player->m_Jump.step = 0;
+        // TODO: the loop steps the jump (m_Jump.params as Jump's speed, accel and accelStep)
+        // while its speed is above -0.3, counting the frames into m_Jump.step.
         m_Played = false;
         m_Step++;
         return;
@@ -279,7 +291,7 @@ void JabaraHitFall::update(Player* player) {
     case 4:
         player->m_StateManager->updateHeight();
         if (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B)) {
-            player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+            player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
             player->m_SystemCtrl->shipModeEnded = true;
             player->m_StateManager->change(STATE_FALL);
             player->playSE("V_MAR_Bellows_JumpCancel", 1.0f, 0.0f);
@@ -300,7 +312,7 @@ void JabaraHitFall::update(Player* player) {
     case 6:
         if (m_Time > 300 || (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
             m_Time = 0;
-            player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+            player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
             player->m_SystemCtrl->shipModeEnded = true;
             player->m_StateManager->change(STATE_JUMP);
         }
@@ -344,7 +356,7 @@ void JabaraHitFall::exit(Player* player) {
     if (!player->m_LectureMode) {
         snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_BELLOWSMODE_OUT")->value.f);
     }
-    player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+    player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
     if (fld::g_Manager->isBattle() && player->m_SystemCtrl->shipModeEnded) {
         player->m_SystemCtrl->shipModeEnded = false;
         player->startPartyHello();

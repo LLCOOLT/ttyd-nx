@@ -4,6 +4,7 @@
 
 #include <new>
 
+#include "mem/manager.h"
 #include "nn/crypto/crypto_Aes256Gcm.h"
 #include "save/data/config.h"
 #include "save/data/pouch.h"
@@ -163,11 +164,12 @@ nn::Result Storage::remove(const char* path) {
 // 0x710093c550
 StorageTasks::StorageTasks() {
     memset(&m_Thread, 0, offsetof(StorageTasks, m_QueueBuffer) + sizeof(m_QueueBuffer));
+    memset(m_Slots, 0, sizeof(m_Slots));
     for (s32 i = 0; i < SLOT_COUNT; i++) {
         m_Slots[i].m_Free = true;
     }
     nn::os::InitializeMessageQueue(&m_Queue, m_QueueBuffer, SLOT_COUNT);
-    u8* stack = new (std::align_val_t(0x1000)) u8[STACK_SIZE];
+    u8* stack = static_cast<u8*>(mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0));
     delete[] m_Stack;
     m_Stack = stack;
     NN_ABORT_UNLESS_RESULT_SUCCESS(nn::os::CreateThread(&m_Thread, ThreadFunc, this, m_Stack, STACK_SIZE, 0x1f));

@@ -53,11 +53,12 @@ enum VoiceState {
 
 class VoiceBase : public Obj, public Param, public HandlePtr {
 public:
-    // A per-voice switch of the back end, read with BaseNX's switches (m_Fixed is not read by
-    // the code decompiled so far).
+    // A per-voice switch of the back end, read with BaseNX's switches: on routes the voice to the
+    // switch's bus; fixed keeps that routing while the switch is off (VoiceBuffer::m_Options[0]
+    // names the fixed one, m_Options[1] the one turned on).
     struct Switch {
-        bool m_On;
         bool m_Fixed;
+        bool m_On;
     };
 
     // (0x7100058ec0)
@@ -183,16 +184,9 @@ public:
     bool m_MutePending;   // 0x986
     bool m_PausePending;  // 0x987
     bool m_Paused2;       // 0x988
-    u8 pad_989[0x98a - 0x989];
-    // FIXME: snd::EnvBGM's voices are marked through m_Switches[2].m_On (m_IsEnvBGM).
-    union {
-        Switch m_Switches[4];
-        struct {
-            u8 pad_switches[4];
-            bool m_IsEnvBGM;
-        };
-    };  // 0x98a
-    bool m_Switch4;  // 0x992
+    // Switches 0-2 send to the aux buses, 3 and 4 to the first two sub mix buses; the voices of
+    // snd::EnvBGM and the battle music turn switch 2 on.
+    Switch m_Switches[5];  // 0x989
     // Whether it takes its position from the actor's velocity path.
     bool m_UseVelocity;  // 0x993
     u32 m_PlayFlags;     // 0x994
@@ -302,8 +296,8 @@ public:
     virtual Handle GetChildHandle(u32 index);
     // The distance at which the voice falls silent (CalcMaxDistance).
     virtual f32 CalcDistance();
-    // The play position, in milliseconds.
-    virtual f32 GetPlayTime(bool total);
+    // The play position, in milliseconds (`offset` is passed on to the sound's GetPlayPosition).
+    virtual f32 GetPlayTime(s32 offset);
     virtual bool IsPlayStarted();
     virtual void UpdatePlayState();
     virtual bool IsPlayFinished();
@@ -406,8 +400,5 @@ public:
     void SetOption(u32 index, s32 value);
     bool IsUseSwitch();
 };
-
-// The last play request's id (Voice::m_PlayId).
-extern u64 g_PlayId;
 
 }  // namespace snd

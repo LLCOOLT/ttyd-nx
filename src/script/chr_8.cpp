@@ -21,8 +21,7 @@ using wld::chr::ChrHandle;
 
 // The origin the locator positions start from when a bone is missing.
 static inline const math::Vec3& ZeroPos() {
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-    return s_Zero;
+    return math::Vec3Static::Zero();
 }
 
 // The world position of the bone `name` of the model `chr` shows, in `pos`; false when the
@@ -144,7 +143,7 @@ static void ClearRelativeFollowTranslate(ChrHandle handle) {
 // given.
 // 0x71005ba7a0
 static void ClearFollow(ChrHandle handle) {
-    Chr* chr = handle.get();
+    Chr* chr = handle.operator->();
     if (chr->m_Ride != nullptr) {
         chr->m_Ride->detach();
         chr->m_FollowFlags &= ~0x4000000u;

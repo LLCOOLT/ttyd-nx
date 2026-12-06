@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "gfx/ui_gray_scale_component.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
@@ -66,7 +67,8 @@ static inline s32 GetStepFrames(s32 div) {
 
 // Places `button` at `angle` (radians, 0 at the front) on the ring around its center, and gives
 // its depth on the ring.
-static inline void PlaceOnRing(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
+// FAKE: always_inline, as the game has it inlined at each placement.
+__attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
     ring->getRingCenter(&button.m_Position);
     f32 a = 4.712389f - angle;
     f32 x = s_RingWidth * nn::util::CosEst(a);
@@ -217,7 +219,8 @@ void UIRingCommand::update() {
 // Shows the HP balloon `panel` over `unit` when its HP is 1 to 5 (and below its maximum): its
 // texts are written once (`textSet` for HP 1 and HP 5). Gives whether the unit is at 1 HP
 // (`danger`) or at 2 to 5 (`pinch`), and false for both when it hides the balloon.
-static inline bool ShowPinchPanel(UILayer* panel, unit::BTLUNIT* unit, bool* textSet, bool* danger,
+// FAKE: always_inline, as the game has it inlined at both panels.
+__attribute__((always_inline)) static inline bool ShowPinchPanel(UILayer* panel, unit::BTLUNIT* unit, bool* textSet, bool* danger,
                                   bool* pinch) {
     s32 hp = unit->m_Hp;
     if (hp < 1 || hp > 5 || hp >= unit->m_MaxHp) {
@@ -299,8 +302,12 @@ void UIRingCommand::draw() {
                 button.m_Layer->setText(m_Items[index].m_Layout, "Txt_Action", 0x20000, 1.0f);
                 button.m_Layer->setText("Battle_Btn_Main_11", "Txt_Monoshiri", 0x20000, 1.0f);
             }
-            // TODO: the icon's material "Mt_Icon" of the layout's scene gets the gray scale 0
-            // for an entry that is enabled, 1 for one that is not (0x7100947034, not named).
+            // The icon turns gray for an entry that is not enabled.
+            if (base::Model* model = button.m_Layer->getModel()) {
+                if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(model->getObj())) {
+                    gray->setMaterialRate(m_Items[index].m_Enable ? 0.0f : 1.0f, "Mt_Icon");
+                }
+            }
         }
         num = cursor->m_Num;
     }
@@ -337,9 +344,7 @@ void UIRingCommand::draw() {
                         m_ChangeButton->changeAnime("Action_XY_Yon", 1, 0, 0.0f);
                     }
                 }
-                // TODO: whether the partners can be changed now (0x71006b5ef4, not named: Mario
-                // and the partner can act, are at full HP and have no stopping status).
-                bool canChange = false;
+                bool canChange = wp->m_Command->checkChangePositionEnable();
                 m_ChangeButton->m_Position = math::Vec3(x, y + -50.0f, 0.0f);
                 if (canChange) {
                     m_ChangeButton->changeAnime("Action_XY_Yin", 0, 0, 0.0f);

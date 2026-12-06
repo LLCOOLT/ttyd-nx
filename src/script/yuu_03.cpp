@@ -149,17 +149,19 @@ struct Fan {
     math::Mtx43 m_Local;          // 0x50
 };
 
-// The race (0x7102608720).
+// Whether the race runs (setPlaying; 0x7102608720) and whether it has ended (setFinish;
+// 0x7102608721): two globals of their own, stored one at a time (restart).
+extern HIDDEN bool g_RacePlaying;
+extern HIDDEN bool g_RaceFinished;
+
+// The race (0x7102608728).
 struct Race {
-    bool m_Playing;   // setPlaying
-    bool m_Finished;  // setFinish
-    u8 pad_2[0x8 - 0x2];
-    Runner* m_Runners;  // 0x08: GetMassWork().num of them (initRace)
+    Runner* m_Runners;  // 0x00: GetMassWork().num of them (initRace)
     s32 m_Ranking;     // the final place (getRanking): m_MarioPlace when Mario passes x 302
     s32 m_NowRanking;  // the place during the race (getNowRanking)
-    s32 m_MarioPlace;  // 0x18
-    u8 pad_1c[0x20 - 0x1c];
-    const RunnerData* m_RunnerData[RUNNER_KIND_NUM];  // 0x20: by kind (resetRace)
+    s32 m_MarioPlace;  // 0x10
+    u8 pad_14[0x18 - 0x14];
+    const RunnerData* m_RunnerData[RUNNER_KIND_NUM];  // 0x18: by kind (resetRace)
 };
 
 extern HIDDEN Race g_Race;
@@ -186,8 +188,17 @@ extern HIDDEN s16 g_Course[6][78];
 extern HIDDEN s32 g_TouchCount;
 // The race's draw of the crowd's AI patterns (0x7102608b38).
 extern HIDDEN AIShare g_AIShare;
-// The course map of initRace (0x7100c...; digits of the heights, then 'O' and 'X' rows).
-extern const char s_Course[];
+// The course map (0x7100ccb67c): the tiles of the 78 columns as two digits each (updateRace),
+// their heights as two digits each (initRace), then the six lanes, 'X' where the lane has a hole.
+static const char s_Course[] =
+    "000000000000000000000000000000001617181929121314152922232902030405112907080910000000000000290000242526272828282828000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000747474747474744949242400000000000000000000000000000000000000000000000000000000"
+    "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOOOOOOOOOOOXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"
+    "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOOOOOOOOOOOXXOOOOOOOOXXXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"
+    "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOXXOOOOOOOOXXXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXXXXXXXXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"
+    "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOXXOOOOOOOOXXXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXXXXXXXXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"
+    "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOOOOOXXOOOOOOOOOOOOOOXXXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO"
+    "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOOOOOXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO";
 
 // 0x7100a2c6c0: the file's globals (the static initialiser, _GLOBAL__sub_I_yuu_03.cpp).
 // The loops of the crowd (0x7102608230).
@@ -354,9 +365,9 @@ void playRunnerSe(const Runner& runner, const std::string& name) {
 // 0x7100a252d0
 // The crowd's init hook: the runners' table, the race reset and the six lanes of the course.
 void initRace() {
-    g_Race.m_Playing = false;
+    g_RacePlaying = false;
+    g_RaceFinished = false;
     s32 num = wld::fld::nannpc::GetMassWork().num;
-    g_Race.m_Finished = false;
     g_Race.m_Runners = static_cast<Runner*>(g_ScriptAllocator.Allocate(num * sizeof(Runner), 0x20));
     memset(g_Race.m_Runners, 0, num * sizeof(Runner));
     resetRace();
@@ -544,9 +555,7 @@ void resetRace() {
                 wld::fld::g_Manager->getElf("RunnerAI"))->getSymbol("data::minigame::paper::s_data"));
             const RunnerAIData* data = table != nullptr ? &table[i] : nullptr;
             std::string id(data->m_Id);
-            if (g_AIPatterns.find(id) == g_AIPatterns.end()) {
-                g_AIPatterns[id] = data;
-            }
+            g_AIPatterns.emplace(std::move(id), data);
         }
     }
     for (s32 i = 0; i < 4; i++) {
@@ -611,7 +620,7 @@ void resetRace() {
     if (special > 0) {
         for (s32 i = 0, at = n - special; i < special; i++, at++) {
             for (s32 tries = 0; tries < 10; tries++) {
-                s32 j = std::uniform_int_distribution<s32>(tries, 199)(math::g_RandomEngine);
+                s32 j = math::Randi(tries, 199);
                 u8 kind = kinds[j];
                 if (static_cast<u8>(kind - RUNNER_L) >= 3) {
                     kinds[j] = kinds[at];
@@ -941,7 +950,7 @@ void updateRace() {
         for (s32 i = 0; i < wld::fld::nannpc::GetMassWork().num; i++) {
             Runner* runner = &runners[i];
             wld::fld::nannpc::MassNpc* npc = &table[i];
-            if (!g_Race.m_Playing) {
+            if (!g_RacePlaying) {
                 continue;
             }
             math::Vec3 pos = npc->pos;
@@ -1301,7 +1310,7 @@ void updateRace() {
         }
     }
     // The crowd's loops: louder the nearer the runners, panned between the first and the last.
-    if (g_Race.m_Playing) {
+    if (g_RacePlaying) {
         f32 front = marioPos.get_x() + 30.0f;
         f32 back = marioPos.get_x() - 30.0f;
         for (s32 i = 0; i < 4; i++) {
@@ -1320,7 +1329,7 @@ void updateRace() {
             }
         }
     }
-    if (g_Race.m_Finished == true) {
+    if (g_RaceFinished == true) {
         StopRaceSounds();
     }
     // Mario's place now: one more than the runners ahead of him or at the goal.
@@ -1333,7 +1342,7 @@ void updateRace() {
             g_Race.m_NowRanking++;
         }
     }
-    g_Race.m_Finished = false;
+    g_RaceFinished = false;
 }
 
 }  // namespace yuu_03
@@ -1370,8 +1379,8 @@ static void setAIpattern(const as::string& pattern) {
 // Starts the race again: the fans cleared, the race stopped and reset.
 static void restart() {
     yuu_03::g_FanPow.clear();
-    yuu_03::g_Race.m_Playing = false;
-    yuu_03::g_Race.m_Finished = false;
+    yuu_03::g_RacePlaying = false;
+    yuu_03::g_RaceFinished = false;
     yuu_03::resetRace();
     as::Context::current()->done();
 }
@@ -1388,7 +1397,7 @@ static void setRunner(s32 kino, s32 chu, s32 bom, s32 l, s32 n, s32 j) {
 
 // 0x7100a24710
 static void setPlaying(bool playing) {
-    yuu_03::g_Race.m_Playing = playing;
+    yuu_03::g_RacePlaying = playing;
     if (playing) {
         for (s32 i = 0; i < 3; i++) {
             if (yuu_03::g_RaceVoices[i].isValid()) {
@@ -1430,7 +1439,7 @@ static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date
 static s32 getNowRanking() { return yuu_03::g_Race.m_NowRanking; }
 
 static void setFinish() {
-    yuu_03::g_Race.m_Finished = true;
+    yuu_03::g_RaceFinished = true;
     as::Context::current()->done();
 }
 

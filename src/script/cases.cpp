@@ -1139,8 +1139,12 @@ static ObjHandle EntryNpcOtherTalkArg(const as::string& name, NpcHandle talk_npc
 // 0x71005802d0
 HIDDEN void ResetVariableIsTrue(ObjHandle handle) {
     Obj* obj = handle.get();
-    if (obj != nullptr && typeid(*obj->m_Check) == typeid(wld::fld::cases::Check_VariableIsTrue)) {
-        obj->m_Param.get<VariableIsTrueParam>()->m_Done = false;
+    if (obj != nullptr) {
+        // The check by reference: typeid is not null-tested.
+        const wld::fld::cases::ObjCheck& check = *obj->m_Check;
+        if (typeid(check) == typeid(wld::fld::cases::Check_VariableIsTrue)) {
+            obj->m_Param.get<VariableIsTrueParam>()->m_Done = false;
+        }
     }
     as::Context::current()->done();
 }

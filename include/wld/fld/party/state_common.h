@@ -20,7 +20,7 @@ namespace state {
 // Under the moon's gravity the partner's animation plays at the moon's speed scale.
 inline void ApplyMoonAnimeSpeed(Party* party) {
     if (player::GetMario()->isMoonGravity()) {
-        gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = player::g_MoveWork.moonSpeedScale;
         }
@@ -37,7 +37,7 @@ inline bool IsTired(Party* party) {
     } else {
         tired = false;
     }
-    return tired & !stop;
+    return tired && !stop;
 }
 
 // Mario is busy with something the partner does not follow him through: a damage reaction or
@@ -61,10 +61,10 @@ const u64 FOLLOW_COLLISION_MASK = 0x0213b6e080318b0dULL;
 
 // The jump state of the character (Chr + 0x9a0) back to rest.
 inline void ResetJump(Party* party) {
-    party->m_JumpFrame = 0;
-    std::memset(party->m_JumpParams, 0, sizeof(party->m_JumpParams));
-    party->m_Culled = false;  // FIXME: chr::Jump::falling (the member at 0x9a0)
-    party->m_JumpStarted = false;
+    party->m_Jump.step = 0;
+    std::memset(party->m_Jump.params, 0, sizeof(party->m_Jump.params));
+    party->m_Jump.falling = false;
+    party->m_Jump.started = false;
 }
 
 }  // namespace state

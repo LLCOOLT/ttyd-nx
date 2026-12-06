@@ -304,20 +304,21 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     // 0x710036a2a4
     // Marks with 3 the fragments that fail the depth test (the hidden parts).
     util::InitializeDepthStencilState(&m_MaskTest, [this](nn::gfx::DepthStencilStateInfo& info) {
+        const SpecialMaskFlag& hiddenMaskFlag = m_HiddenMaskFlag;
+        info.SetDepthTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(true);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        info.SetDepthTestEnabled(true);
-        u8 mask = m_HiddenMaskFlag == 0 ? 3 : 2;
+        u8 mask = hiddenMaskFlag == 0 ? 3 : 2;
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        info.SetStencilReadMask(mask);
         front.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
         back.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
-        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         front.SetStencilRef(3);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         back.SetStencilRef(3);
-        info.SetStencilReadMask(mask);
         info.SetStencilWriteMask(mask);
     });
     // 0x710036a3d4

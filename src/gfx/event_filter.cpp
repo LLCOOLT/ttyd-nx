@@ -210,12 +210,17 @@ void EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
     element::Manager* elements = m_Scene->m_ElementManager.get();
     elements->pickup(
         element::MakeFilter([this](const element::Element* e) {
+            bool isShader = e->m_ShaderType == 0xd;
             bool drawn = true;
             if (m_PassMode == 1) {
                 s32 layer = e->m_BlendType;
-                drawn = m_DrawStage == 2 ? static_cast<u32>(layer - 1) < 3 : (m_DrawStage != 1 || layer == 0);
+                if (m_DrawStage == 1) {
+                    drawn = layer == 0;
+                } else if (m_DrawStage == 2) {
+                    drawn = static_cast<u32>(layer - 1) < 3;
+                }
             }
-            return e->m_ShaderType == 0xd && drawn;
+            return isShader && drawn;
         }),
         0);
     m_Camera->setConstantBuffer(buffer, true, true, false, false);
@@ -331,8 +336,12 @@ EventFilter::EventFilter(Manager& manager)
     {
         nn::gfx::SamplerInfo info;
         info.SetDefault();
-        [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); }(
-            info);
+        std::function<void(nn::gfx::SamplerInfo&)> setup = [](nn::gfx::SamplerInfo& info) {
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+        };
+        if (setup) {
+            setup(info);
+        }
         m_Sampler.Initialize(&m_Manager->m_Device, info);
         m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     }

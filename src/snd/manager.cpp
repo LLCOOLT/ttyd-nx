@@ -415,7 +415,8 @@ void Manager::AddArchive(const void* info, const char* path, bool content) {
         }
         count = data::GetEventFlagDataNum();
         for (s32 i = 0; i < count; i++) {
-            m_EvtManager->CreateFlag(data::GetEventFlagData(i));
+            const data::EventFlagData* flag = data::GetEventFlagData(i);
+            m_EvtManager->CreateFlag(flag);
         }
         count = data::GetEventDataNum();
         for (s32 i = 0; i < count; i++) {
@@ -438,9 +439,20 @@ void Manager::AddArchive(const void* info, const char* path, bool content) {
         Listener* listener = m_ListenerPool.Create(this, path, type, index);
         m_Listeners.PushBack(listener);
         if (target::g_Target->GetArchiveCount() != 1) {
-            Handle follow(index == 0 ? m_Listeners.Front() : m_Listeners.Back());
+            // Both handles are built index first.
+            Listener* first = index == 0 ? m_Listeners.Front() : m_Listeners.Back();
+            Handle follow;
+            follow.Invalidate();
+            if (first != nullptr) {
+                follow.Set(first);
+            }
             Listener* owner = follow.Get<Listener>();
-            owner->m_Follow = Handle(listener);
+            Handle added;
+            added.Invalidate();
+            if (listener != nullptr) {
+                added.Set(listener);
+            }
+            owner->m_Follow = added;
         }
     }
     m_Finalized = false;
@@ -510,7 +522,8 @@ void Manager::RemoveArchive(const char* name) {
     while (m_ReleasedActors.Back() != nullptr) {
         DestroyReleasedActor(m_ReleasedActors.Back());
     }
-    for (Listener* listener = m_Listeners.Front(); listener != nullptr;) {
+    Listener* listener = m_Listeners.Front();
+    while (listener != nullptr) {
         Listener* next = listener->m_Node.next;
         if (strcmp(listener->GetName(), archive) == 0) {
             ReleaseListener(listener);
@@ -536,8 +549,8 @@ void Manager::RemoveArchive(const char* name) {
                 }
             }
         }
-        while (m_FinalMixFx.Back() != nullptr) {
-            ReleaseFinalMixFx(m_FinalMixFx.Back());
+        while (m_FinalMixFx.Front() != nullptr) {
+            ReleaseFinalMixFx(m_FinalMixFx.Front());
         }
         m_EvtManager->DestroyAllFlags();
         m_EvtManager->DestroyAllEvents();
@@ -1590,9 +1603,10 @@ fnd::Vec3 Manager::GetListenerOffset() const {
 }
 
 // 0x71000379a4
-Handle Manager::GetActorHandle(const char* name, s32 group, s32 index) {
+ActorHandle Manager::GetActorHandle(const char* name, s32 group, s32 index) {
     if (m_Finalized) {
-        return Handle();
+        ActorHandle none;
+        return none;
     }
     s32 listener = index != -1 ? index : m_ListenerIndex;
     Actor* actor = m_ActorPool.Create(this, name, group, listener);
@@ -1600,7 +1614,7 @@ Handle Manager::GetActorHandle(const char* name, s32 group, s32 index) {
     m_Actors.PushBack(actor);
     s_Created->m_Mutex.Unlock();
     actor->Update();
-    return Handle(actor);
+    return ActorHandle(actor);
 }
 
 // 0x7100037b74
@@ -1878,12 +1892,13 @@ Handle Manager::CreateFxCompressor(const char* name, s32 option, const fx::Compr
 }
 
 // 0x7100038b08
-Handle Manager::CreateFxEffectCompressor(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch,
-                                         bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxFFT(name, source, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxFFT(const char* name, Handle eq, s32 option, s32 channel, s32 bus, s32 priority,
+                            bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxFFT(name, eq, option, priority);
+    fx->SetBus(channel, bus);
+    fx->Apply();
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
     Handle handle;
@@ -1894,11 +1909,13 @@ Handle Manager::CreateFxEffectCompressor(const char* name, Handle source, Handle
 }
 
 // 0x7100038bf0
-Handle Manager::CreateFxFFT(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxFFT(name, source, sidechain, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxFFT(const char* name, Handle eq, Handle eq2, s32 option, s32 channel, s32 bus,
+                            s32 priority, bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxFFT(name, eq, eq2, option, priority);
+    fx->SetBus(channel, bus);
+    fx->Apply();
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
     Handle handle;
@@ -1909,11 +1926,13 @@ Handle Manager::CreateFxFFT(const char* name, Handle source, Handle sidechain, s
 }
 
 // 0x7100038cec
-Handle Manager::CreateFxMSCtrl(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxMSCtrl(name, source, 0, 0);
-    fx->SetBus(bus, ch);
-    if (!detached) {
-        target::g_Target->AppendEffect(bus, fx, ch);
+Handle Manager::CreateFxMSCtrl(const char* name, Handle ms, s32 option, s32 channel, s32 bus, s32 priority,
+                               bool child) {
+    fx::FxBase* fx = target::g_Target->CreateFxMSCtrl(name, ms, option, priority);
+    fx->SetBus(channel, bus);
+    fx->Apply();
+    if (!child) {
+        target::g_Target->AppendEffect(channel, fx, bus);
         RegisterFx(fx);
     }
     Handle handle;
@@ -2070,9 +2089,13 @@ Handle Manager::AddFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached) {
     fx->SetBus(bus, ch);
     if (!detached) {
         target::g_Target->AppendEffect(bus, fx, ch);
+        RegisterFx(fx);
     }
-    RegisterFx(fx);
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100039594
@@ -2080,9 +2103,13 @@ Handle Manager::AddAuxFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached) {
     fx->SetAuxBus(bus, ch);
     if (!detached) {
         target::g_Target->AppendSubMixEffect(bus, fx, ch);
+        RegisterFx(fx);
     }
-    RegisterFx(fx);
-    return Handle(fx);
+    Handle handle;
+    if (fx != nullptr) {
+        handle.Set(fx);
+    }
+    return handle;
 }
 
 // 0x7100039634
@@ -2142,8 +2169,8 @@ void Manager::ReleaseFx(fx::FxBase* fx) {
 }
 
 // 0x7100039cac
-Handle Manager::CreateFinalMixFx(const char* name, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxFinalMix(name, 0, 0);
+Handle Manager::CreateFinalMixFx(const char* name, s32 type, s32 option, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxFinalMix(name, type, option);
     if (!detached) {
         target::g_Target->AppendFinalMixEffect(fx);
         m_FinalMixFx.PushBack(fx);
@@ -2152,8 +2179,8 @@ Handle Manager::CreateFinalMixFx(const char* name, bool detached) {
 }
 
 // 0x7100039d94
-Handle Manager::CreateFinalMixSimpleLimiter(const char* name, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxSimpleLimiter(name, 0, 0);
+Handle Manager::CreateFinalMixSimpleLimiter(const char* name, s32 type, s32 option, bool detached) {
+    fx::FxBase* fx = target::g_Target->CreateFxSimpleLimiter(name, type, option);
     if (!detached) {
         target::g_Target->AppendFinalMixEffect(fx);
         m_FinalMixFx.PushBack(fx);
@@ -2162,12 +2189,10 @@ Handle Manager::CreateFinalMixSimpleLimiter(const char* name, bool detached) {
 }
 
 // 0x7100039e7c
-Handle Manager::CreateFinalMixMultiBridge(const char* name, s32 count, bool detached) {
-    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, 0, 0, count);
-    if (!detached) {
-        target::g_Target->AppendFinalMixEffect(fx);
-        m_FinalMixFx.PushBack(fx);
-    }
+Handle Manager::CreateFinalMixMultiBridge(const char* name, s32 type, s32 option, s32 count) {
+    fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, type, option, count);
+    target::g_Target->AppendFinalMixEffect(fx);
+    m_FinalMixFx.PushBack(fx);
     return Handle(fx);
 }
 

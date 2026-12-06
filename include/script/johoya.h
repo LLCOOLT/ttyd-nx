@@ -71,6 +71,9 @@ struct NewsEntry {
 // Keti's news table (0x7100ef5ea0).
 extern const NewsEntry g_KetiNews[];
 
+// The table of the perfect news (0x7100ef5c80).
+extern const NewsEntry g_PerfectNews[];
+
 // Loads the news (0x71009b6820), makes the label, title and price of the `labelIndex`th new one
 // (0x71009b6be0) and the label of the `labelIndex`th old one (0x71009b6d90).
 void DataAlloc(as::string& meshead);

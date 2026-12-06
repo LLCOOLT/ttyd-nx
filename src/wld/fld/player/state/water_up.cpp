@@ -24,7 +24,7 @@ static bool IsKoopaInWater(Player* player) {
     PlayerStyle* style = player->m_Style;
     f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
     math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
-    if (!fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty()) {
+    if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
         return true;
     }
     if (!player->m_Koopa2D) {
@@ -32,7 +32,7 @@ static bool IsKoopaInWater(Player* player) {
     }
     height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
     pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
-    return !fld::g_Manager->m_ColManager->findHitShape("BB_Water", pos, 0.0f).empty();
+    return !fld::col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
 // The entry `name` of wld::chr::s_jumpData (as player.cpp's).
@@ -90,11 +90,11 @@ void WaterUp::enter(Player* player) {
     // A new stroke unless it follows a jump: the jump starts again from the swim jump.
     State* prev = player->m_StateManager->m_Prev;
     if (prev == nullptr || prev->m_Id != STATE_JUMP) {
-        const chr::JumpData* data = player->m_JumpData;
-        player->m_Culled = false;       // FIXME: chr::Jump::falling (0x9a0)
-        player->m_JumpStarted = false;  // 0x9a1
-        player->m_JumpFrame = 0;
-        std::memcpy(player->m_JumpParams, data->params, sizeof(player->m_JumpParams));
+        const chr::JumpData* data = player->m_Jump.data;
+        std::memcpy(player->m_Jump.params, data->params, sizeof(player->m_Jump.params));
+        player->m_Jump.falling = false;
+        player->m_Jump.started = false;
+        player->m_Jump.step = 0;
         player->updateHitShape();
     }
 }
@@ -106,7 +106,7 @@ static void StrokeOrJump(Player* player, bool force) {
         return;
     }
     player->m_JumpDataOnce = false;
-    player->m_JumpData = FindJumpData(player->m_Style->m_JumpDataName);
+    player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
     player->m_StateManager->change(STATE_JUMP);
     player->m_StatusFlags |= chr::STATUS_NO_HIP_ATTACK;
 }
@@ -126,7 +126,7 @@ void WaterUp::update(Player* player) {
         player->m_StateManager->change(STATE_FALL);
     }
     // The stroke has risen to its top: sink again.
-    if (player->m_StateManager->m_Player->m_Culled) {  // FIXME: chr::Jump::falling (0x9a0)
+    if (player->m_StateManager->m_Player->m_Jump.falling) {
         player->m_StateManager->change(STATE_WATER_DOWN);
     }
     if (g_MoveWork.waterUpEndTime < m_Time && (hid::g_Manager->m_PadTrigger & hid::PAD_A)) {

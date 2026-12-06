@@ -21,6 +21,7 @@ namespace proc {
 void* Manager::Alloc(size_t size, u32 link) {
     Proc* proc = static_cast<Proc*>(mem::g_Manager->Alloc(size, 0x10, 0));
     proc->m_FrameCount = 0;
+    proc->m_Reserved = 0;
     proc->m_IsKilled = false;
     proc->m_IsFirstFrame = true;
     proc->m_List = 1;

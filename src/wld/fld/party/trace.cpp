@@ -100,7 +100,7 @@ void Trace::pop() {
         return;
     }
     TracePoint& point = m_Path.back();
-    m_Path.erase(point);
+    point.Unlink();
     m_Free.push_front(point);
 }
 

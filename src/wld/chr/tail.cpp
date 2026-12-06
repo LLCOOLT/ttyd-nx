@@ -231,8 +231,8 @@ void Tail::update() {
                         (res.m_Distance <= bestDist || std::fabs(res.m_Distance - bestDist) <= 0.25f)) {
                         found = true;
                         bestDist = res.m_Distance;
-                        bestPos = res.m_Pos;
-                        bestNormal = res.m_Normal;
+                        bestPos = res.m_Hit.m_Pos;
+                        bestNormal = res.m_Hit.m_Normal;
                     }
                 }
 
@@ -243,8 +243,8 @@ void Tail::update() {
                         (res.m_Distance <= bestDist || std::fabs(res.m_Distance - bestDist) <= 0.25f)) {
                         found = true;
                         bestDist = res.m_Distance;
-                        bestPos = res.m_Pos;
-                        bestNormal = res.m_Normal;
+                        bestPos = res.m_Hit.m_Pos;
+                        bestNormal = res.m_Hit.m_Normal;
                     }
                 }
             }

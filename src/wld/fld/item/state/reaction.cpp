@@ -26,7 +26,7 @@ void Reaction::update(Item* item) {
     if (!item->m_GetEventName.empty()) {
         return;
     }
-    gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd() && item->isVisible()) {
         return;
     }

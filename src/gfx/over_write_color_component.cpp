@@ -47,7 +47,8 @@ void OverWriteColorComponent::beginShape(CommandBuffer& buffer, u64 shaderType, 
     }
     nn::gfx::GpuAddress address;
     m_UniformBuffer.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, m_UniformBuffer.m_Size);
+    u64 size = m_UniformBuffer.m_Size;
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, size);
 }
 
 }  // namespace gfx

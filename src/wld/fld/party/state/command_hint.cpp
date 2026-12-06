@@ -27,12 +27,12 @@ void CommandHint::enter(Party* party) {
     chr::HitObj hitObj(*party->m_HitObj);
     // FIXME: main stores the frame alone and the four parameters as two 8-byte stores (each
     // with its own address); here MemCpyOpt merges the five into one memset (stp + str).
-    party->m_JumpFrame = 0;
-    for (f32& param : party->m_JumpParams) {
+    party->m_Jump.step = 0;
+    for (f32& param : party->m_Jump.params) {
         param = 0.0f;
     }
-    party->m_Culled = false;
-    party->m_JumpStarted = false;
+    party->m_Jump.falling = false;
+    party->m_Jump.started = false;
     party->m_Following = false;
     party->m_StepJump = false;
     party->m_StepJumpUp = false;

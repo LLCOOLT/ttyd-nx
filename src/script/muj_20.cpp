@@ -6,6 +6,8 @@
 #include "math/vector.h"
 #include <math.h>
 
+#include "math/angle.h"
+#include "math/bezier.h"
 #include "math/interp.h"
 #include "math/random.h"
 #include "nn/os/os_Tick.h"
@@ -66,65 +68,40 @@ static inline s32 GetElapsed(const wld::fld::nannpc::NanNpc* npc) {
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
 }
 
-// The point the leaving NPCs run away from.
-static const math::Vec3 s_LeaveCenter(0.0f, 0.0f, -10.0f);
+// The point the leaving NPCs run away from, as the offset added to a position.
+static const math::Vec3 s_LeaveOffset(0.0f, 0.0f, 10.0f);
+
+// The ms the leap's hop takes to rise and fall again.
+const f32 HOP_PERIOD = 500.0f;
+
+// The NPC's position on its way from moveStart to moveEnd after `elapsed` ms of its subMode, by the
+// easing `type`.
+static inline math::Vec3 LeavePos(const wld::fld::nannpc::NanNpc* npc, s32 type, s32 elapsed) {
+    s32 time = static_cast<s32>(std::fmin(std::fmax(static_cast<f32>(elapsed), 0.0f), static_cast<f32>(npc->subMode)));
+    f32 x = IntplValue(npc->moveStart.get_x(), npc->moveEnd.get_x(), type, time, npc->subMode, false);
+    f32 y = IntplValue(npc->moveStart.get_y(), npc->moveEnd.get_y(), type, time, npc->subMode, false);
+    f32 z = IntplValue(npc->moveStart.get_z(), npc->moveEnd.get_z(), type, time, npc->subMode, false);
+    return math::Vec3(x, y, z);
+}
+
+// The horizontal distance of two points, between 12.5 and 50.
+static inline f32 LeapDistance(const math::Vec3& a, const math::Vec3& b) {
+    f32 dx = a.get_x() - b.get_x();
+    f32 dz = a.get_z() - b.get_z();
+    return std::fmin(std::fmax(std::sqrt(dz * dz + dx * dx + 0.0f), 12.5f), 50.0f);
+}
 
 // 0x7100a3c1a0
 void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
     // The NPC faces the middle.
     npc->dir = npc->pos.get_x() >= 0.0f ? 270.0f : 90.0f;
     s32 mode = npc->mode;
-    if (mode >= MODE_LEAVE) {
-        if (mode == MODE_LEAVE) {
-            // A short step away from the middle.
-            math::Vec3 away = npc->pos - s_LeaveCenter;
-            away.set_y(0.0f);
-            away.Normalize();
-            npc->startTime = pouch::g_PouchData->fieldTime;
-            npc->mode = MODE_LEAVE_TURN;
-            npc->subMode = 50;
-            npc->moveStart = npc->pos;
-            npc->moveEnd = npc->pos + away * g_LeaveDistance;
-            mode = MODE_LEAVE_TURN;
-        }
-        s32 type;
-        if (mode == MODE_LEAVE_TURN) {
-            if (GetElapsed(npc) >= npc->subMode) {
-                // Then the run off, 15 further.
-                npc->pos = npc->moveEnd;
-                npc->startTime = pouch::g_PouchData->fieldTime;
-                npc->mode = MODE_LEAVE_RUN;
-                npc->subMode = 6000;
-                math::Vec3 away = npc->moveEnd - s_LeaveCenter;
-                away.set_y(0.0f);
-                away.Normalize();
-                npc->moveStart = npc->moveEnd;
-                npc->moveEnd = npc->moveStart + away * 15.0f;
-            }
-            type = 4;
-        } else if (mode == MODE_LEAVE_RUN) {
-            if (GetElapsed(npc) >= npc->subMode) {
-                npc->mode = MODE_LEAVE_END;
-            }
-            type = 0;
-        } else {
-            return;
-        }
-        s32 time = static_cast<s32>(std::fmin(std::fmax(static_cast<f32>(GetElapsed(npc)), 0.0f),
-                                              static_cast<f32>(npc->subMode)));
-        f32 x = IntplValue(npc->moveStart.get_x(), npc->moveEnd.get_x(), type, time, npc->subMode, false);
-        f32 y = IntplValue(npc->moveStart.get_y(), npc->moveEnd.get_y(), type, time, npc->subMode, false);
-        f32 z = IntplValue(npc->moveStart.get_z(), npc->moveEnd.get_z(), type, time, npc->subMode, false);
-        npc->pos = math::Vec3(x, y, z);
-        return;
-    }
-
     switch (mode) {
     case MODE_LAG:
         // A lag by the NPC's distance from the front, and some.
         npc->startTime = pouch::g_PouchData->fieldTime;
-        npc->mode = MODE_WAIT;
         npc->subMode = npc->slot * 3 + std::uniform_int_distribution<s32>(0, 999)(g_Random);
+        npc->mode = MODE_WAIT;
         // fall through
     case MODE_WAIT:
         if (npc->subMode <= GetElapsed(npc)) {
@@ -132,7 +109,7 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
             npc->mode = MODE_FADE_IN;
             npc->subMode = 500;
         }
-        // fall through
+        break;
     case MODE_FADE_IN: {
         s32 elapsed = GetElapsed(npc);
         if (elapsed < npc->subMode) {
@@ -151,9 +128,7 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
         npc->moveEnd = npc->pos;
         npc->startTime = pouch::g_PouchData->fieldTime;
         npc->mode = MODE_HIT_WAIT;
-        f32 dx = npc->moveStart.get_x() - npc->pos.get_x();
-        f32 dz = npc->moveStart.get_z() - npc->pos.get_z();
-        f32 dist = std::fmin(std::fmax(std::sqrt(dz * dz + dx * dx + 0.0f), 12.5f), 50.0f);
+        f32 dist = LeapDistance(npc->moveStart, npc->pos);
         f32 rate = (dist - 12.5f) / 37.5f;
         npc->subMode = static_cast<s32>(1000.0f - (rate * 1000.0f + (1.0f - rate) * 550.0f)) +
                        std::uniform_int_distribution<s32>(0, 14)(math::g_RandomEngine) * 20;
@@ -164,32 +139,158 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
             break;
         }
         npc->startTime = pouch::g_PouchData->fieldTime;
-        f32 dx = npc->moveStart.get_x() - npc->moveEnd.get_x();
-        f32 dz = npc->moveStart.get_z() - npc->moveEnd.get_z();
-        f32 dist = std::fmin(std::fmax(std::sqrt(dz * dz + dx * dx + 0.0f), 12.5f), 50.0f);
+        f32 dist = LeapDistance(npc->moveStart, npc->moveEnd);
         f32 rate = (dist - 12.5f) / 37.5f;
         npc->mode = MODE_LEAP;
         npc->subMode = static_cast<s32>(rate * 1000.0f + (1.0f - rate) * 250.0f);
-        npc->jumpA = 500.0f;
+        npc->jumpA = HOP_PERIOD;
         npc->lag = std::uniform_real_distribution<f32>(0.0f, 1.0f)(math::g_RandomEngine);
     }
         // fall through
-    case MODE_LEAP:
-        if (GetElapsed(npc) >= npc->subMode) {
-            // Landed where it leapt to: counted, then the leap back.
+    case MODE_LEAP: {
+        s32 elapsed = GetElapsed(npc);
+        s32 total = npc->subMode;
+        if (total - elapsed <= 0) {
+            // Landed where it leapt to: counted, then the leap back along an arc whose top is
+            // between the two ends, as high above them as the hop is long.
             g_BodyAttackHits++;
             npc->pos = npc->moveStart;
             npc->startTime = pouch::g_PouchData->fieldTime;
             npc->mode = MODE_LEAP_END;
-            // TODO: subMode from the distance (500 to 800), the direction and height of the leap
-            // back (atan2 by table 0x7100d18094) and its arc along a math::bezier::EasingParam
-            // curve (0x71002789a0), about 2 KB of main.
+            f32 dist = LeapDistance(npc->moveStart, npc->moveEnd);
+            f32 rate = (dist - 12.5f) / 37.5f;
+            npc->subMode = static_cast<s32>(rate * 500.0f + (1.0f - rate) * 800.0f);
+            f32 top = dist * 15.0f / 50.0f +
+                      (std::uniform_real_distribution<f32>(0.0f, 1.0f)(math::g_RandomEngine) * 3.0f + 1.25f);
+            f32 startY = npc->moveStart.get_y();
+            f32 endY = npc->moveEnd.get_y();
+            math::Vec3 span = npc->moveEnd - npc->moveStart;
+            f32 reach = std::sqrt(span.get_z() * span.get_z() + span.get_x() * span.get_x() + 0.0f);
+            f32 angle = math::CalcDir(endY - startY, -reach);
+            f32 apexY = std::fmax(startY, endY) + top;
+            if (angle > 180.0f) {
+                angle -= 180.0f;
+            }
+            f32 along = angle / 90.0f * 0.5f + 0.5f;
+            math::Vec3 apex(along * npc->moveEnd.get_x() + (1.0f - along) * npc->moveStart.get_x(), apexY,
+                            along * npc->moveEnd.get_z() + (1.0f - along) * npc->moveStart.get_z());
+            f32 rise = (apex - npc->moveStart).Length();
+            f32 fall = (npc->moveEnd - apex).Length();
+            npc->jumpA = rise / (rise + fall);
+            npc->jumpB = top;
             break;
         }
-        // TODO: the leap's arc along the bezier curve with the height jumpA and the turn lag.
+        f32 t = static_cast<f32>(elapsed) / static_cast<f32>(total);
+        f32 hump = 0.0f;
+        if (total >= 150) {
+            // The hop: up and down once every 500 ms, from nothing over the first 67 ms and back to
+            // nothing over the last.
+            f32 ramp = total - 67 >= elapsed ? 1.0f : static_cast<f32>(total - elapsed) / 67.0f;
+            f32 amp = elapsed > 66 ? ramp : static_cast<f32>(elapsed) / 67.0f;
+            f32 phase = std::fmod(static_cast<f32>(elapsed) + std::round(npc->lag * npc->jumpA), npc->jumpA);
+            math::bezier::EasingParam ease(math::bezier::CurveType_Sine, math::bezier::EaseType_EaseInOut);
+            f32 height;
+            if (phase < 0.0f) {
+                height = math::bezier::Evaluate<f32>(0.0f, 0.5f, ease);
+            } else {
+                f32 u = phase <= npc->jumpA ? phase / npc->jumpA : npc->jumpA;
+                if (u < 0.5f) {
+                    height = math::bezier::Evaluate<f32>(u, 0.5f, ease);
+                } else {
+                    f32 top = math::bezier::Evaluate<f32>(0.5f, 0.5f, ease);
+                    height = top - math::bezier::Evaluate<f32>(u - 0.5f, 0.5f, ease);
+                }
+            }
+            hump = amp * ((height - 0.5f) * 1.2f);
+        }
+        npc->pos = math::Vec3(0.0f, hump, 0.0f) + (npc->moveEnd * (1.0f - t) + npc->moveStart * t);
         break;
-    case MODE_LEAP_END:
-        // TODO: the leap back to moveEnd along its curve, then MODE_STAY.
+    }
+    case MODE_LEAP_END: {
+        s32 elapsed = GetElapsed(npc);
+        s32 total = npc->subMode;
+        if (total - elapsed <= 0) {
+            // Back where it started: not counted any more.
+            npc->pos = npc->moveEnd;
+            g_BodyAttackCount--;
+            g_BodyAttackHits--;
+            npc->mode = MODE_STAY;
+            break;
+        }
+        f32 t = static_cast<f32>(elapsed) / static_cast<f32>(total);
+        f32 split = npc->jumpA;
+        f32 longer = split < 0.5f ? 1.0f - split : split;
+        f32 shorter = 1.0f - longer;
+        f32 y;
+        if (t <= split) {
+            // Up to the top of the arc.
+            math::bezier::EasingParam ease(math::bezier::CurveType_Quadratic, math::bezier::EaseType_EaseOut);
+            f32 e;
+            if (split < 0.5f) {
+                f32 from = longer - shorter;
+                f32 base = math::bezier::Evaluate<f32>(from, longer, ease);
+                e = (math::bezier::Evaluate<f32>(t + from, longer, ease) - base) / (1.0f - base);
+            } else {
+                e = math::bezier::Evaluate<f32>(t, longer, ease);
+            }
+            y = (1.0f - e) * npc->moveStart.get_y() + e * npc->jumpB;
+        } else {
+            // Down from it.
+            math::bezier::EasingParam ease(math::bezier::CurveType_Quadratic, math::bezier::EaseType_EaseIn);
+            f32 rest = t - split;
+            f32 e;
+            if (split < 0.5f) {
+                e = math::bezier::Evaluate<f32>(rest, longer, ease);
+            } else {
+                e = math::bezier::Evaluate<f32>(rest, longer, ease) / math::bezier::Evaluate<f32>(shorter, longer, ease);
+            }
+            y = (1.0f - e) * npc->jumpB + e * npc->moveEnd.get_y();
+        }
+        npc->pos = math::Vec3((1.0f - t) * npc->moveStart.get_x() + t * npc->moveEnd.get_x(), y,
+                              (1.0f - t) * npc->moveStart.get_z() + t * npc->moveEnd.get_z());
+        break;
+    }
+    case MODE_LEAVE: {
+        // A short step away from the middle.
+        math::Vec3 away = npc->pos + s_LeaveOffset;
+        away.set_y(0.0f);
+        away.Normalize();
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        npc->mode = MODE_LEAVE_TURN;
+        npc->subMode = 50;
+        npc->moveStart = npc->pos;
+        npc->moveEnd = npc->pos + away * g_LeaveDistance;
+        break;
+    }
+    case MODE_LEAVE_TURN: {
+        s32 elapsed = GetElapsed(npc);
+        if (elapsed > npc->subMode) {
+            // Then the run off, 15 further.
+            npc->pos = npc->moveEnd;
+            npc->startTime = pouch::g_PouchData->fieldTime;
+            npc->mode = MODE_LEAVE_RUN;
+            npc->subMode = 6000;
+            math::Vec3 away = npc->moveEnd + s_LeaveOffset;
+            away.set_y(0.0f);
+            away.Normalize();
+            npc->moveStart = npc->moveEnd;
+            npc->moveEnd = npc->moveStart + away * 15.0f;
+        } else {
+            npc->pos = LeavePos(npc, 4, elapsed);
+        }
+        break;
+    }
+    case MODE_LEAVE_RUN: {
+        s32 elapsed = GetElapsed(npc);
+        if (elapsed > npc->subMode) {
+            npc->pos = npc->moveEnd;
+            npc->mode = MODE_LEAVE_END;
+        } else {
+            npc->pos = LeavePos(npc, 0, elapsed);
+        }
+        break;
+    }
+    default:
         break;
     }
 }

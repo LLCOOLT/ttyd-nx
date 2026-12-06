@@ -499,7 +499,7 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
                                             }
                                         }
                                         if (hit) {
-                                            pos.set_y(result.m_Pos.get_y());
+                                            pos.set_y(result.m_Hit.m_Pos.get_y());
                                         }
                                         std::uniform_real_distribution<f32> distX(-0.1f, 0.1f);
                                         px = pos.get_x() + distX(math::g_RandomEngine);

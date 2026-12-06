@@ -250,10 +250,10 @@ void LightAnim::stop() {
         return;
     }
     for (s32 i = 0; i < m_AnimObjCount; i++) {
-        nn::g3d::LightAnimObj& obj = m_AnimObjs[i];
-        obj.m_pRes = nullptr;
-        if (obj.m_pBufferPtr != nullptr) {
-            mem::g_Manager->GetAllocator(ANIM_HEAP)->Free(obj.m_pBufferPtr);
+        m_AnimObjs[i].m_pRes = nullptr;
+        void* buffer = m_AnimObjs[i].m_pBufferPtr;
+        if (buffer != nullptr) {
+            mem::g_Manager->GetAllocator(ANIM_HEAP)->Free(buffer);
         }
     }
     m_AnimObjCount = 0;
@@ -331,15 +331,25 @@ void LightAnimSet::calc() {
         f32 step = anim.m_IsPaused ? 0.0f : anim.m_Speed;
         step *= m_Clock->m_Step;
         AnimFrameCtrl* ctrl = anim.m_FrameCtrl;
-        // A one-shot animation (the default play policy) ends at its last frame; the first
-        // channel's state decides for the second one.
-        bool oneShot = ctrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime;
+        // The end test reads the first channel's state and play policy for both channels: past
+        // the last frame while it is stopped or plays once, otherwise when this step crosses it.
         f32 frame = ctrl->m_Frame;
-        if (oneShot ? frame >= ctrl->m_EndFrame : frame + step >= ctrl->m_EndFrame) {
-            anim.m_IsLooped = true;
-            anim.m_IsEnd = true;
+        f32 end = ctrl->m_EndFrame;
+        if (!m_Anims[0].m_IsPlaying) {
+            if (frame >= end) {
+                anim.m_IsLooped = true;
+                anim.m_IsEnd = true;
+            }
+        } else {
+            bool once = m_Anims[0].m_FrameCtrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime;
+            if (once && frame >= end) {
+                anim.m_IsLooped = true;
+                anim.m_IsEnd = true;
+            } else if (!once && frame < end && frame + step >= end) {
+                anim.m_IsLooped = true;
+                anim.m_IsEnd = true;
+            }
         }
-        // TODO: main tests the first channel's policy for the second channel's end.
         ctrl->m_Step = step;
         ctrl = anim.m_FrameCtrl;
         ctrl->m_Frame = ctrl->m_PlayPolicy(ctrl->m_Frame + ctrl->m_Step, ctrl->m_StartFrame, ctrl->m_EndFrame,
@@ -396,8 +406,8 @@ bool LightAnimSet::playDefault() {
     m_Anims[0].stop();
     bindAnim(0, 0);
     fs::LightResFile* file = static_cast<fs::LightResFile*>(m_File);
-    strncpy(m_Anims[0].m_Name, nn::g3d::ResFile::ResCast(file->getData())->GetSceneAnim(0)->GetName(),
-            sizeof(m_Anims[0].m_Name));
+    const char* name = nn::g3d::ResFile::ResCast(file->getData())->GetSceneAnimDic()->GetKeyString(0);
+    strncpy(m_Anims[0].m_Name, name, sizeof(m_Anims[0].m_Name));
     m_Anims[0].m_Name[sizeof(m_Anims[0].m_Name) - 1] = '\0';
     return true;
 }

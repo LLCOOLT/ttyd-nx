@@ -10,17 +10,25 @@
 
 namespace font {
 
-// The style fonts 10 to 17 stand for (0x7100ce8380; its values are not read off yet).
-extern __attribute__((visibility("hidden"))) const u32 c_StyleFontAliases[8];
-
 namespace {
 
 // The path of the font file being opened (0x7102504d94).
 char s_Path[0x100];
 
-// The languages whose style fonts 2 to 6 (and their aliases) are the pair fonts of their own
-// script (bits of nn::settings::Language: 6, 7, 11, 15, 16).
-const u32 PAIR_FONT_LANGUAGES = 0x188c0;
+// Whether the style fonts 2 to 6 (and their aliases) of `language` are the pair fonts of its own
+// script (nn::settings::Language 6, 7, 11, 15 and 16).
+bool UsesPairFonts(s32 language) {
+    switch (language) {
+    case 6:
+    case 7:
+    case 11:
+    case 15:
+    case 16:
+        return true;
+    default:
+        return false;
+    }
+}
 
 // The first and last characters a scalable font keeps for one range.
 inline void SetCodeRange(FontFile* file, s32 count, u32* first, u32* last) { file->getGlyph(count, first, last); }
@@ -138,12 +146,22 @@ void Manager::main() {
 
 // 0x710023320c
 const nn::font::Font* Manager::getFont(u32 index) {
-    s32 i = static_cast<s32>(index);
-    if (i >= 10 && i < 18) {
-        index = c_StyleFontAliases[i - 10];
+    // The style fonts 10-17 are drawn with the first two files.
+    switch (index) {
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+        index = 0;
+        break;
+    case 14:
+    case 15:
+    case 16:
+    case 17:
+        index = 1;
+        break;
     }
-    if (static_cast<u32>(sys::g_Language) <= 16 &&
-        ((1u << static_cast<u32>(sys::g_Language)) & PAIR_FONT_LANGUAGES) != 0) {
+    if (UsesPairFonts(sys::g_Language)) {
         switch (index) {
         case 2:
         case 18:
@@ -178,13 +196,14 @@ const nn::font::Font* Manager::getFont(u32 index) {
         }
     }
     u32 file = index > FONT_FILE_COUNT - 1 ? 0 : index;
-    if (file == 1) {
-        return &pairFont(2);
-    }
-    if (file == 0) {
+    switch (file) {
+    case 0:
         return &pairFont(0);
+    case 1:
+        return &pairFont(2);
+    default:
+        return m_Files[file]->getFont();
     }
-    return m_Files[file]->getFont();
 }
 
 }  // namespace font

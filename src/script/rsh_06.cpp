@@ -16,6 +16,8 @@
 #include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
 #include "gfx/camera.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/cam/viewproj.h"
 #include "math/angle.h"
 #include "math/interp.h"
@@ -29,6 +31,7 @@
 #include "snd/handle_ptr.h"
 #include "snd/snd.h"
 #include "snd/voice.h"
+#include "wld/base/model.h"
 #include "wld/chr/style_mode.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
@@ -1082,10 +1085,10 @@ void rsh_06::updateCrowd() {
                     math::Vec3 start(x, y + 10.0f, z);
                     CollisionSegment segment(start, math::Vec3(x + 0.0f, y + 10.0f - 1000000.0f, z + 0.0f));
                     if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-                        f32 dy = y - result.m_Pos.get_y();
+                        f32 dy = y - result.m_Hit.m_Pos.get_y();
                         gravity = std::fabs(dy) <= 30.0f ? 0.1f : 0.2f;
                         speed = std::fabs(dy) <= 30.0f ? 0.1f : 0.0f;
-                        y = result.m_Pos.get_y();
+                        y = result.m_Hit.m_Pos.get_y();
                     }
                 }
                 StartJump(x, y, z, speed, gravity, npc, part, next);
@@ -1393,22 +1396,22 @@ void rsh_06::updateCrowd() {
     }
 }
 
-// FAKE: stands for the inlined bone cache lookup of GetBonePos (TODO).
-static math::Vec3 GetBaseBoneCachePos(wld::fld::npc::Npc* base, s32 bone);
-
 // Where `part` sits between its two bones of the base NPC: from the second bone's position to
-// the first's by its place among the parts of its bone pair.
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from updateCrowd; with the bone cache
-// lookup stubbed it is small enough for ThinLTO to inline.
+// the first's by its place among the parts of its bone pair. The bones' world positions are
+// those of the locators of the base model's current object (made on demand, their reference
+// count raised); zero without a model.
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from updateCrowd.
 // 0x7100a6e0a0
 __attribute__((noinline)) static void GetBonePos(const rsh_06::MoamoaPart* part, math::Vec3* pos) {
     wld::fld::npc::Npc* base = wld::fld::npc::GetHandle("base", wld::fld::npc::NpcHandle()).operator->();
-    // TODO: the bones' world positions come from the base model's bone cache (+0x7b0 of its
-    // current object: a list of 0x180-byte entries by bone index, made on demand by
-    // 0x7100254354), its position at +0xd0 of the entry; null without a model.
-    math::Vec3 from = GetBaseBoneCachePos(base, rsh_06::g_Moamoa->m_Bones[part->m_Bone].m_From);
-    math::Vec3 to = GetBaseBoneCachePos(base, rsh_06::g_Moamoa->m_Bones[part->m_Bone].m_To);
-    f32 t = static_cast<f32>(part->m_BoneSlot) / static_cast<f32>(rsh_06::g_Moamoa->m_BoneCounts[part->m_Bone]);
+    gfx::models::DefaultObj* obj = base->m_ModelLoads.m_Model->getCurrentObj();
+    math::Vec3 from(0.0f, 0.0f, 0.0f);
+    math::Vec3 to(0.0f, 0.0f, 0.0f);
+    if (obj != nullptr) {
+        from = obj->m_Locators->add(rsh_06::g_Moamoa->m_Bones[static_cast<s16>(part->m_Bone)].m_From)->m_WorldPos;
+        to = obj->m_Locators->add(rsh_06::g_Moamoa->m_Bones[static_cast<s16>(part->m_Bone)].m_To)->m_WorldPos;
+    }
+    f32 t = static_cast<f32>(part->m_BoneSlot) / static_cast<f32>(rsh_06::g_Moamoa->m_BoneCounts[static_cast<s16>(part->m_Bone)]);
     f32 u = 1.0f - t;
     *pos = math::Vec3(to.get_x() * t + from.get_x() * u, to.get_y() * t + from.get_y() * u,
                       to.get_z() * t + from.get_z() * u);

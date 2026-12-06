@@ -408,8 +408,11 @@ void GfxObj::initialize() {
         "pre_hud", 1920, 1080, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm,
         // 0x710036480c
         [](gfx::ColorBuffer* buffer, s32, s32) {
-            bool docked = gfx::g_Manager->m_IsDocked;
-            buffer->resize(docked ? 1920 : 1280, docked ? 1080 : 720);
+            if (gfx::g_Manager->m_IsDocked) {
+                buffer->resize(1920, 1080);
+            } else {
+                buffer->resize(1280, 720);
+            }
         },
         nullptr, nullptr);
 
@@ -1480,13 +1483,11 @@ void GfxObj::_refreshShadowVolume(Category category) {
     }
 }
 
-// 0x7100362bd0
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) void GfxObj::endFilter() {
-    if (m_PushedEftCategory) {
+// The body of endFilter, which finalize inlines.
+static __attribute__((always_inline)) inline void EndFilterBody(GfxObj* self) {
+    if (self->m_PushedEftCategory) {
         eft::g_Manager->popCategory();
-        m_PushedEftCategory = false;
+        self->m_PushedEftCategory = false;
     }
     fade::Manager* fadeManager = fade::g_Manager;
     if (fadeManager->m_Fades[4]) {
@@ -1496,13 +1497,20 @@ __attribute__((noinline)) void GfxObj::endFilter() {
         sys::proc::g_Manager->release(fadeManager->m_Fades[4]);
         fadeManager->m_Fades[4] = nullptr;
     }
-    m_EventFilter->setHiddenByScript(true);
-    gfx::SceneObj* scene = m_SceneIndex ? m_Scenes[1].m_SceneObj : m_Scenes[0].m_SceneObj;
+    self->m_EventFilter->setHiddenByScript(true);
+    gfx::SceneObj* scene = self->m_SceneIndex ? self->m_Scenes[1].m_SceneObj : self->m_Scenes[0].m_SceneObj;
     scene->waitUpdateTask();
     for (gfx::ModelObj* model : scene->m_Models) {
         static_cast<gfx::models::DefaultObj*>(model)->m_MaskFromGfxFilter = false;
     }
-    m_FilterHiddenObj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+    self->m_FilterHiddenObj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+}
+
+// 0x7100362bd0
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void GfxObj::endFilter() {
+    EndFilterBody(this);
 }
 
 // 0x7100362cdc
@@ -1615,8 +1623,7 @@ void GfxObj::preLoadRenderParams(const char* id) {
 // Incomplete: the end of the function (after the reset event) is not written.
 u32 GfxObj::loadSettings(s32 scene, const char* id, const void* data, bool keep) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
-    renderer->reloadRenderParams(std::string(id), true, keep);
-    u32 loaded = renderer->m_HasRenderParams;
+    bool loaded = renderer->reloadRenderParams(std::string(id), true, keep);
     if (!loaded) {
         gfx::g_Manager->m_Renderer->reloadRenderParams(std::string("fld_default"), false, keep);
     }
@@ -1666,19 +1673,28 @@ void GfxObj::resetScene(Category category, s32 what) {
 }
 
 // 0x71003626a4
-// Incomplete: the render parameter loader's reset (the manager's shared_ptr at +0x7460, its
-// 0x71003b9504/0x71003ba638 calls) and the two cameras at Scene + 0x90 are not mapped.
 void GfxObj::finalize() {
-    endFilter();
+    gfx::g_Manager->m_IsFinalizing = true;
+    EndFilterBody(this);
     gfx::Manager* manager = gfx::g_Manager;
+    manager->m_Renderer->m_ExtraMaterials->m_Count = 0;
     manager->m_Renderer->destroyLightGroup(m_LightGroups[0]);
     m_LightGroups[0].reset();
     gfx::g_Manager->m_Renderer->destroyLightGroup(m_LightGroups[1]);
     m_LightGroups[1].reset();
     m_Scenes[0].m_SceneObj->m_LightGroup = nullptr;
     m_Scenes[1].m_SceneObj->m_LightGroup = nullptr;
-    // TODO: the loader at manager + 0x7460: its name list is cleared and, when it holds a
-    // resource, everything it queued is released.
+    {
+        std::shared_ptr<gfx::LightProbeManager> probes = gfx::g_Manager->m_LightProbes;
+        probes->m_SearchPaths.clear();
+    }
+    if (std::shared_ptr<gfx::LightProbeManager>(gfx::g_Manager->m_LightProbes)->m_Header != nullptr) {
+        std::shared_ptr<gfx::LightProbeManager> probes = gfx::g_Manager->m_LightProbes;
+        while (probes->m_Depth >= 1) {
+            probes->pop();
+        }
+        probes->reset(false);
+    }
     m_Scenes[1].m_Camera2dAfter->m_Manager->removeCamera(m_Scenes[1].m_Camera2dAfter);
     m_Scenes[1].m_Camera2d->m_Manager->removeCamera(m_Scenes[1].m_Camera2d);
     m_Scenes[1].m_Camera3d->m_Manager->removeCamera(m_Scenes[1].m_Camera3d);
@@ -1686,6 +1702,7 @@ void GfxObj::finalize() {
     m_Scenes[0].m_Camera2d->m_Manager->removeCamera(m_Scenes[0].m_Camera2d);
     m_Camera3d->m_Manager->removeCamera(m_Camera3d);
     m_Camera3dOrtho->m_Manager->removeCamera(m_Camera3dOrtho);
+    gfx::g_Manager->m_Renderer->m_EventSilhouette2 = nullptr;
     for (const std::string& name : s_RenderObjNames) {
         gfx::g_Manager->m_Renderer->remove(name.c_str());
     }
@@ -1694,6 +1711,10 @@ void GfxObj::finalize() {
     gfx::g_Manager->destroyColorBuffer("capture_r10g10b10a2");
     gfx::g_Manager->destroyColorBuffer("capture_r10g10b10a2-1");
     gfx::g_Manager->destroyColorBuffer("pre_hud");
+    gfx::g_Manager->m_IsFinalizing = false;
+    gfx::g_Manager->m_BufferMemory->m_IsSetUp = false;
+    gfx::g_Manager->m_CachedMemory->m_IsSetUp = false;
+    gfx::g_Manager->m_InvisibleMemory->m_IsSetUp = false;
     gfx::g_Manager->popMemoryOffsets();
 }
 

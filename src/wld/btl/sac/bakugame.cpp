@@ -415,10 +415,10 @@ void BakuGameEnd() {
 // True for a partner that lives and can act.
 // 0x71004c6210
 static bool bakuGamePartyExist(BTLUNIT* unit) {
+    s32 turn, power;
     if (unit == nullptr) {
         return false;
     }
-    s32 turn, power;
     unit->getStatus(STATUS_DEAD, &turn, &power);
     return turn == 0 && unit->canAct();
 }
@@ -448,8 +448,8 @@ static void bakuGameEnemySurpriseReset() {
             continue;
         }
         UNITPARTS* body = unit->getBodyParts();
-        body->m_MotionSpeed = 1.0f;
         body->m_AnimeFlags = (body->m_AnimeFlags & ~ANIME_FLAG_STOP_MASK) | 1;
+        body->m_MotionSpeed = 1.0f;
         if (unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN" && g_BattleWork->m_Units[i] != nullptr) {
             UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
             if (head != nullptr) {

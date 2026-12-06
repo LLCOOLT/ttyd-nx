@@ -36,6 +36,9 @@ struct RoadCamera {
     // FAKE: class operator delete keeps the m_File / m_Loaded clears before the free (same
     // precedent as sys::proc::Proc).
     static void operator delete(void* ptr) { ::operator delete(ptr); }
+    // FAKE: class operator new: a plain new-expression lets clang drop the MapBase vtable store
+    // made before the allocation, which main keeps.
+    static void* operator new(size_t size) { return ::operator new(size); }
 };
 
 class MapBase : public chr::Chr {
@@ -44,7 +47,10 @@ public:
 
     // Inlined into the derived constructors (Gmap's, 0x7100513b1c).
     explicit MapBase(chr::Owner* owner)
-        : Chr(owner, nullptr), m_CsbFile(nullptr), m_CtbFile(nullptr), m_RoadCamera(new RoadCamera()) {}
+        : Chr(owner, nullptr), m_CsbFile(nullptr), m_CtbFile(nullptr) {
+        // Allocated in the body: main stores MapBase's vtable before the allocation.
+        m_RoadCamera = new RoadCamera();
+    }
     ~MapBase() override;  // 0x710054387c
     // The map only runs the base updates while m_UpdateEnabled is set.
     void updateVisibility() override;  // 0x71005439e4

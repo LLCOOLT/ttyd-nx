@@ -27,6 +27,15 @@ T* NewFunc(Script* script) {
     return new (snd::Alloc(sizeof(T), ALLOC_ALIGNMENT)) T(script);
 }
 
+// Frees the steps parsed so far and marks the script as broken.
+inline bool Fail(Script* script) {
+    script->DestroyFuncs(script->m_Begin);
+    script->m_Begin = nullptr;
+    script->m_End = nullptr;
+    script->m_Error = true;
+    return false;
+}
+
 }  // namespace
 
 // FAKE: the null statement keeps clang from taking the destructor for a trivial one, which would
@@ -37,9 +46,8 @@ Script::~Script() {
 
 // 0x710008f57c
 Script::Script(Manager* manager, const char* name)
-    // The constructor clears the byte at 0x7a too.
     : Name(name), HandlePtr(), m_Manager(manager), m_Begin(nullptr), m_End(nullptr), m_Current(nullptr),
-      m_Locals(), m_Voice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), pad_7a(),
+      m_Locals(), m_Voice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_Error(false),
       m_FirstStep(false), m_SeqVoice(), m_Actor(), m_VibVoice() {}
 
 // 0x710008f814
@@ -126,13 +134,13 @@ void Script::DestroyFuncs(ScriptFuncBase* func) {
 // 0x7100092464
 std::string Script::ReadToken(const char** cursor, bool raw) {
     if (*cursor == nullptr) {
-        return std::string();
+        return "";
     }
     s_Token[0] = '\0';
+    s32 length = 0;
     while (IsSeparator(**cursor)) {
         (*cursor)++;
     }
-    s32 length = 0;
     while (**cursor != '\0') {
         u8 c = **cursor;
         if (c < 0x80) {
@@ -162,18 +170,19 @@ std::string Script::ReadToken(const char** cursor, bool raw) {
         }
     }
     if (s_Token[0] == '\0') {
-        return std::string();
+        return "";
     }
     s_Token[length] = '\0';
     return std::string(s_Token);
 }
 
 // 0x710008fc58
-// TODO: drafted from the keyword order and the steps it builds; the 10 KB original was not
-// followed branch by branch (the parser registry lookup at the end in particular).
+// A statement is a keyword and its arguments in braces ("play { name vol fade }"); "loop" and
+// "if" open a block instead ("if { a op b" ... "}"), and "}" ends it. A keyword not known here
+// is offered to the parsers added to the manager. On an error the steps parsed so far are freed.
 bool Script::ParseLine(const char** cursor) {
     std::string word = ReadToken(cursor, true);
-    if (word.empty()) {
+    if (word == "") {
         return false;
     }
     if (word == "}") {
@@ -182,112 +191,470 @@ bool Script::ParseLine(const char** cursor) {
     }
     if (word == "play") {
         ScriptFuncPlay* func = NewFunc<ScriptFuncPlay>(this);
-        func->SetName(ReadToken(cursor, false).c_str());
-        func->m_Volume = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetName(word.c_str());
+                state = 2;
+                break;
+            case 2:
+                func->m_Volume = static_cast<f32>(ParseArg(word.c_str()));
+                state = 3;
+                break;
+            case 3:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 4;
+                break;
+            }
+        }
     }
     if (word == "bgm_play") {
         ScriptFuncBgmPlay* func = NewFunc<ScriptFuncBgmPlay>(this);
-        func->SetName(ReadToken(cursor, false).c_str());
-        func->m_Volume = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetName(word.c_str());
+                state = 2;
+                break;
+            case 2:
+                func->m_Volume = static_cast<f32>(ParseArg(word.c_str()));
+                state = 3;
+                break;
+            case 3:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 4;
+                break;
+            }
+        }
     }
     if (word == "bgm_stop") {
         ScriptFuncBgmStop* func = NewFunc<ScriptFuncBgmStop>(this);
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 2;
+                break;
+            }
+        }
     }
     if (word == "bgm_pause") {
         ScriptFuncBgmPause* func = NewFunc<ScriptFuncBgmPause>(this);
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 2;
+                break;
+            }
+        }
     }
     if (word == "bgm_resume") {
         ScriptFuncBgmResume* func = NewFunc<ScriptFuncBgmResume>(this);
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 2;
+                break;
+            }
+        }
     }
     if (word == "bgm_silent") {
         ScriptFuncBgmSilent* func = NewFunc<ScriptFuncBgmSilent>(this);
-        func->m_Rate = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->m_Rate = static_cast<f32>(ParseArg(word.c_str()));
+                state = 2;
+                break;
+            case 2:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 3;
+                break;
+            }
+        }
     }
     if (word == "slot_vol") {
         ScriptFuncSlotVol* func = NewFunc<ScriptFuncSlotVol>(this);
-        func->SetName(ReadToken(cursor, false).c_str());
-        func->m_Volume = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetName(word.c_str());
+                state = 2;
+                break;
+            case 2:
+                func->m_Volume = static_cast<f32>(ParseArg(word.c_str()));
+                state = 3;
+                break;
+            case 3:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 4;
+                break;
+            }
+        }
     }
     if (word == "slot_lpf") {
         ScriptFuncSlotLpf* func = NewFunc<ScriptFuncSlotLpf>(this);
-        func->SetName(ReadToken(cursor, false).c_str());
-        func->m_Rate = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
-        func->m_Fade = static_cast<f32>(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetName(word.c_str());
+                state = 2;
+                break;
+            case 2:
+                func->m_Rate = static_cast<f32>(ParseArg(word.c_str()));
+                state = 3;
+                break;
+            case 3:
+                func->m_Fade = static_cast<f32>(ParseArg(word.c_str()));
+                state = 4;
+                break;
+            }
+        }
     }
     if (word == "event") {
         ScriptFuncEvent* func = NewFunc<ScriptFuncEvent>(this);
-        func->SetName(ReadToken(cursor, false).c_str());
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetName(word.c_str());
+                state = 2;
+                break;
+            }
+        }
     }
     if (word == "wait") {
         ScriptFuncWait* func = NewFunc<ScriptFuncWait>(this);
-        func->SetTime(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetTime(ParseArg(word.c_str()));
+                state = 2;
+                break;
+            }
+        }
     }
     if (word == "loop") {
         ScriptFuncLoop* func = NewFunc<ScriptFuncLoop>(this);
-        func->SetCount(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        // The block opens with "{".
-        return ReadToken(cursor, false) == "{";
-    }
-    if (word == "if") {
-        ScriptFuncIf* func = NewFunc<ScriptFuncIf>(this);
-        func->SetLhs(ReadArg(ReadToken(cursor, false).c_str()));
-        func->SetOp(ReadToken(cursor, false).c_str());
-        func->SetRhs(ReadArg(ReadToken(cursor, false).c_str()));
-        AddFunc(func);
-        return ReadToken(cursor, false) == "{";
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetCount(ReadArg(word.c_str()));
+                return true;
+            }
+        }
     }
     if (word == "set") {
         ScriptFuncSet* func = NewFunc<ScriptFuncSet>(this);
-        func->SetVar(ReadArg(ReadToken(cursor, false).c_str()));
-        func->SetValue(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetVar(ReadArg(word.c_str()));
+                state = 2;
+                break;
+            case 2:
+                func->SetValue(ReadArg(word.c_str()));
+                state = 3;
+                break;
+            }
+        }
     }
     if (word == "add") {
         ScriptFuncAdd* func = NewFunc<ScriptFuncAdd>(this);
-        func->SetVar(ReadArg(ReadToken(cursor, false).c_str()));
-        func->SetValue(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
-        return true;
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetVar(ReadArg(word.c_str()));
+                state = 2;
+                break;
+            case 2:
+                func->SetValue(ReadArg(word.c_str()));
+                state = 3;
+                break;
+            }
+        }
     }
     if (word == "sub") {
         ScriptFuncSub* func = NewFunc<ScriptFuncSub>(this);
-        func->SetVar(ReadArg(ReadToken(cursor, false).c_str()));
-        func->SetValue(ReadArg(ReadToken(cursor, false).c_str()));
         AddFunc(func);
+        s32 state = 0;
+        while (true) {
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            if (word == "}") {
+                return true;
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetVar(ReadArg(word.c_str()));
+                state = 2;
+                break;
+            case 2:
+                func->SetValue(ReadArg(word.c_str()));
+                state = 3;
+                break;
+            }
+        }
+    }
+    if (word == "if") {
+        ScriptFuncIf* func = NewFunc<ScriptFuncIf>(this);
+        AddFunc(func);
+        for (s32 state = 0;;) {
+            if (state > 3) {
+                break;
+            }
+            word = ReadToken(cursor, true);
+            if (word == "") {
+                return Fail(this);
+            }
+            switch (state) {
+            case 0:
+                if (word != "{") {
+                    return Fail(this);
+                }
+                state = 1;
+                break;
+            case 1:
+                func->SetLhs(ReadArg(word.c_str()));
+                state = 2;
+                break;
+            case 2:
+                func->SetOp(word.c_str());
+                state = 3;
+                break;
+            case 3:
+                func->SetRhs(ReadArg(word.c_str()));
+                state = 4;
+                break;
+            }
+        }
         return true;
     }
-    // TODO: the statements of the parsers added with Manager::AddParser: each parser whose
-    // GetName() equals `word` gets Parse(this, 0, word), then Parse(this, 1, <next word>).
-    return false;
+    // FIXME: the parsers are kept in the manager's list of steps (see RegisterScriptParsers).
+    IScriptParser* parser = nullptr;
+    for (IScriptParser* next = reinterpret_cast<IScriptParser*>(m_Manager->m_ScriptFuncs.Front());
+         next != nullptr;) {
+        IScriptParser* it = next;
+        next = it->m_Link.next;
+        if (it->GetName() == word) {
+            parser = it;
+            break;
+        }
+    }
+    if (parser == nullptr) {
+        return true;
+    }
+    for (s32 phase = 0;;) {
+        word = ReadToken(cursor, true);
+        if (word == "") {
+            break;
+        }
+        if (parser->Parse(this, phase++, word) == IScriptParser::PARSE_DONE) {
+            return true;
+        }
+    }
+    return Fail(this);
 }
 
 void Script::Update() {

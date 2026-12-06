@@ -1,4 +1,5 @@
 #include "wld/cam/road_data.h"
+#include "wld/cam/road_play_model_control.h"
 
 #include <string.h>
 
@@ -16,7 +17,7 @@ bool RoadData::forEachCurve(const char* name, const std::function<void(CRCurve*,
         if (match) {
             func(curve, false);
             count++;
-            if (!(exclusive | startWith)) {
+            if (!exclusive && !startWith) {
                 break;
             }
         } else if (exclusive) {
@@ -37,7 +38,7 @@ bool RoadData::forEachPlayModel(const char* name, const std::function<void(int, 
         if (match) {
             func(i, false);
             count++;
-            if (!(startWith | exclusive)) {
+            if (!exclusive && !startWith) {
                 break;
             }
         } else if (exclusive) {
@@ -53,6 +54,27 @@ void RoadData::CurveOff(const char* name, bool startWith, bool exclusive) {
 
 void RoadData::CurveOn(const char* name, bool startWith, bool exclusive) {
     forEachCurve(name, [](CRCurve* curve, bool other) { curve->m_IsOff = other; }, startWith, exclusive);
+}
+
+// Inlined into RoadPlayModelOff/On.
+void RoadPlayModelControl::OnOff(const RoadData* data, const char* name, bool on, bool startWith, bool exclusive) {
+    if (data == nullptr) {
+        return;
+    }
+    u32* hidden = m_HiddenPlayModels;
+    data->forEachPlayModel(
+        name,
+        [hidden, on](int index, bool flag) {
+            if (static_cast<u32>(index) < 128) {
+                u32 bit = 1u << (index & 31);
+                if (flag == on) {
+                    hidden[index >> 5] |= bit;
+                } else {
+                    hidden[index >> 5] &= ~bit;
+                }
+            }
+        },
+        startWith, exclusive);
 }
 
 void RoadData::CurveSetOffsetRotateY(const char* name, f32 deg, bool startWith) {

@@ -755,10 +755,10 @@ void RollWork::updateSpeed(Player* player) {
         accel = std::fabs(sz) < 1.0f ? 0.0f : sz;
     }
     if (ceilFound && (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) != 0) {
-        if (!player->m_JumpStarted) {
-            player->m_JumpStarted = true;
-            f32 param0 = player->m_JumpParams[0] + player->m_JumpData->boundAdd;
-            player->m_JumpParams[0] = param0 < 0.0f ? 0.0f : param0;
+        if (!player->m_Jump.started) {
+            player->m_Jump.started = true;
+            f32 param0 = player->m_Jump.params[0] + player->m_Jump.data->boundAdd;
+            player->m_Jump.params[0] = param0 < 0.0f ? 0.0f : param0;
         }
         unused34 = 0.0f;
     }

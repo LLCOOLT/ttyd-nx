@@ -161,11 +161,15 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     data::WEAPON* data = FindWeapon(weapon);
     WeaponTargetWork& work = g_WeaponTargetWork;
     s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
-    work.m_TargetFlags = data->m_TargetFlags;
-    work.m_AttackFlags = data->m_AttackFlags;
+    u32 targetFlags = data->m_TargetFlags;
+    u32 attackFlags = data->m_AttackFlags;
+    work.m_Weapon = data;
     work.m_AttackUnitId = index;
+    work.m_TargetBelong = belong;
+    work.m_TargetFlags = targetFlags;
+    work.m_AttackFlags = attackFlags;
     work.m_Dir = (work.m_AttackFlags & WEAPON_ATTACK_FLAG_SAME_DIR) ? face : -face;
-    if (g_BattleWork->m_Units[index]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+    if (g_BattleWork->m_Units[static_cast<u32>(index)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
         u32 side = work.m_TargetFlags & WEAPON_TARGET_SIDE_MASK;
         if (side == WEAPON_TARGET_SIDE_OWN) {
             work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_SIDE_MASK) | WEAPON_TARGET_SIDE_OTHER;
@@ -173,8 +177,6 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
             work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_SIDE_MASK) | WEAPON_TARGET_SIDE_OWN;
         }
     }
-    work.m_Weapon = data;
-    work.m_TargetBelong = belong;
     wld::btl::SamplingEnemy(&work);
     as::Context::current()->done();
 }
@@ -191,7 +193,8 @@ static void ChoiceSamplingEnemy(const as::string& weapon, s32& unit, s32& parts)
 }
 // 0x710074b4c0
 static void Aftereffect(const as::string& weapon) {
-    g_BattleWork->m_StageWork->aftereffect(FindWeapon(weapon));
+    data::WEAPON* data = FindWeapon(weapon);
+    g_BattleWork->m_StageWork->aftereffect(data);
     as::Context::current()->done();
 }
 // 0x710074b5e0

@@ -444,6 +444,19 @@ public:
         }
         m_pMemoryPool = nullptr;
     }
+    // FAKE: Finalize as gfx::util::FinalizeTextureFile inlines it (0x71002509e0): the texture
+    // count is read again on every pass; fs::BntxFile's destructor has the hoisted count above.
+    void FinalizeEachPass(TDevice<DefaultApi>* device) {
+        for (int i = 0; i < GetTextureCount(); i++) {
+            ResTexture* texture = GetResTexture(i);
+            texture->GetTexture()->Finalize(device);
+            texture->GetTextureView()->Finalize(device);
+        }
+        if (m_pMemoryPool == m_pOwnedMemoryPool) {
+            m_pMemoryPool->Finalize(device);
+        }
+        m_pMemoryPool = nullptr;
+    }
 
     int GetTextureCount() const { return m_pTextureDic->GetCount(); }
     ResTexture* GetResTexture(int index) const { return m_pTextureArray[index]; }

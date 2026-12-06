@@ -61,7 +61,7 @@ inline f32 BlendRate(f32 t) {
 }  // namespace
 
 // 0x71003d5390
-static bool collisionTri_simple(math::Vec3 p, math::Vec3 a, math::Vec3 b, math::Vec3 c, f32* dist) {
+static __attribute__((noinline)) bool collisionTri_simple(math::Vec3 p, math::Vec3 a, math::Vec3 b, math::Vec3 c, f32* dist) {
     // Straight down from `p` onto the triangle abc; keeps the highest hit in `dist`.
     const math::Vec3 dir(0.0f, -1.0f, 0.0f);
     math::Vec3 e2 = c - a;
@@ -129,7 +129,7 @@ inline bool CollisionStrips(const RoadData* data, s32 vertexBase, s32 stripStart
 // The play models under `pos` (those g_HiddenPlayModels does not hide); the highest goes into
 // `out` and its height into `dist`.
 // 0x71003d23d4
-static bool collisionPlayModels(RoadHitWork* work, const math::Vec3* pos, f32* dist,
+static __attribute__((noinline)) bool collisionPlayModels(RoadHitWork* work, const math::Vec3* pos, f32* dist,
                                 const RoadPlayModel** out) {
     const RoadData* data = work->m_Data;
     if (data->m_PlayModelCount < 1) {
@@ -155,7 +155,7 @@ static bool collisionPlayModels(RoadHitWork* work, const math::Vec3* pos, f32* d
 
 // The floor shapes of `curve` under `pos`; the highest hit goes into `dist`.
 // 0x71003d257c
-static bool collisionGroup(RoadHitWork* work, const math::Vec3* pos, const CRCurve* curve, f32* dist) {
+static __attribute__((noinline)) bool collisionGroup(RoadHitWork* work, const math::Vec3* pos, const CRCurve* curve, f32* dist) {
     bool found = false;
     for (s32 i = 0; i < curve->m_ShapeCount; i++) {
         const RoadData* data = work->m_Data;

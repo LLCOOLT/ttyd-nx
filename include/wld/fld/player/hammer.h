@@ -107,6 +107,9 @@ public:
     bool m_Kept;              // 0xe6: left out when its state ended (STOP_KEEP_HAMMER)
     u8 pad_e7;
     std::string m_HitNode;    // 0xe8: the mesh the hammer hit (hit::GetHammerHitNode)
+    // The height of the shake the hammer's hit gave the player (HammerHitCheck::entryShapeHit).
+    f32 m_ShakeHeight;  // 0x100
+    u8 pad_104[0x110 - 0x104];
 };
 
 }  // namespace player

@@ -16,15 +16,15 @@ void EscapeBound::exit(Item* item) {}
 void EscapeBound::enter(Item* item) {
     StartVanish(item);
     item->show();
-    f32 speed = item->m_JumpParams[0];
+    f32 speed = item->m_Jump.params[0];
     item->setEscapeJump();
-    if (-speed < item->m_JumpParams[0] * 0.5f && !item->m_JumpStarted) {
-        item->m_JumpStarted = true;
-        f32 next = item->m_JumpParams[0] + item->m_JumpData->boundAdd;
+    if (-speed < item->m_Jump.params[0] * 0.5f && !item->m_Jump.started) {
+        item->m_Jump.started = true;
+        f32 next = item->m_Jump.params[0] + item->m_Jump.data->boundAdd;
         if (next < 0.0f) {
             next = 0.0f;
         }
-        item->m_JumpParams[0] = next;
+        item->m_Jump.params[0] = next;
     }
     item->m_FallStartY = item->m_Position.get_y();
     item->m_StatusFlags = (item->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | chr::STATUS_FALL;
@@ -36,7 +36,9 @@ void EscapeBound::update(Item* item) {
         return;
     }
     item->moveEscapeBound();
-    if (item->m_FallStartY - item->m_Position.get_y() > 10000.0f) {
+    f32 y = item->m_Position.get_y();
+    f32 startY = item->m_FallStartY;
+    if (startY - y > 10000.0f) {
         item->m_StatusFlags |= chr::STATUS_REMOVABLE;
     }
 }

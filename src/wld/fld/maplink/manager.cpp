@@ -170,7 +170,7 @@ bool Manager::getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     bool hit = g_CollisionScene->checkFloor(segment, &result);
     if (hit) {
         x = pos.get_x();
-        y = result.m_Pos.get_y();
+        y = result.m_Hit.m_Pos.get_y();
         z = pos.get_z();
     } else {
         z = 0.0f;
@@ -506,10 +506,10 @@ __attribute__((noinline)) const MapLinkData* FindMapLinks(fs::ElfFile* file, con
 
 // 0x7100560da8
 void Manager::setEnterLink(const char* map, const char* name) {
-    res::ResElf* mapElf = g_Manager->m_MapElf;
+    res::ResElf* mapElf = g_Manager->m_MapElf.get();
     if (mapElf != nullptr && mapElf->m_File != nullptr) {
         const MapLinkData* data = FindMapLinksIn(mapElf->m_File, map);
-        res::ResElf* commonElf = g_Manager->m_CommonElf;
+        res::ResElf* commonElf = g_Manager->m_CommonElf.get();
         const MapLinkData* common = FindMapLinks(commonElf != nullptr ? commonElf->m_File : nullptr, "cmn");
         const LinkData* link = nullptr;
         if (data != nullptr && name != nullptr) {
@@ -918,7 +918,7 @@ void Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         mask = mario->getCollisionMask();
     }
     if (g_CollisionScene->checkSegment(&result, segment, nullptr, mask)) {
-        y = result.m_Pos.get_y() - 0.0001f;
+        y = result.m_Hit.m_Pos.get_y() - 0.0001f;
     }
 }
 

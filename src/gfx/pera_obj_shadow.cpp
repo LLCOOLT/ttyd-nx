@@ -34,7 +34,6 @@ static const u32 ELEMENT_FLAG_NO_SUN_SHADOW = static_cast<u32>(element::Element:
 // 0x71009e1e9c
 PeraObjShadow::PeraObjShadow(Manager& manager)
     : RenderObj(manager),
-      m_ElementManager(nullptr),
       m_CasterScene(nullptr),
       m_Camera(nullptr),
       m_BlurSamplingCount(2),
@@ -60,10 +59,10 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
 
     element::Manager::InitArg elemArg;
     elemArg.m_Name = "PeraObjShadow";
-    m_ElementManager = new element::Manager(elemArg);
+    m_ElementManager.reset(new element::Manager(elemArg));
 
     for (s32 i = 0; i < MAX_CASTERS; i++) {
-        m_SlotConstants[i] = new Volume(manager);
+        m_SlotConstants[i].reset(new Volume(manager));
         m_ReceiveConstants[i].initialize(manager.m_BufferMemory, sizeof(ReceiveConstants));
         m_CasterConstants[i].initialize(manager.m_BufferMemory, sizeof(CasterConstants));
         m_BlurScaleConstants[i].initialize(manager.m_BufferMemory, sizeof(f32) * 4);
@@ -96,9 +95,9 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         &m_ScissorRasterizer,
         [](nn::gfx::RasterizerStateInfo& info) {
             info.SetDefault();
-            info.SetFillMode(nn::gfx::FillMode_Solid);
             info.SetCullMode(nn::gfx::CullMode_Back);
             info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+            info.SetFillMode(nn::gfx::FillMode_Solid);
             info.SetDepthClipEnabled(true);
             info.SetScissorEnabled(true);
         },
@@ -110,28 +109,38 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         &m_Finalizer);
     m_BorderLinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+            info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
-            info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
-            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
         },
         &m_Finalizer);
     m_BorderPointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
+            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
+            info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
-            info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
-            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
         },
         &m_Finalizer);
 }
 
+// The destructor is complete; it stays U (1976 of 1808 bytes) until the constructor creates the mesh and
+// the blur passes: main keeps the unique_ptr resets of Mesh and BlurPass out of line, as their callers in the
+// constructor are more.
 // 0x71009e3b30
 PeraObjShadow::~PeraObjShadow() {
     m_Casters.clear();
-    // TODO: main then finalizes the eight texture sets at 0x880, 0x918, 0x9c0, 0xa58, 0xb00,
-    // 0xb98, 0xc40 and 0xcd8 (sampler, then color buffer) and runs the finalizer's callbacks;
-    // the rest is the members' destructors.
+    m_Maps128[1].finalize();
+    m_Maps128[2].finalize();
+    m_Maps64[0].finalize();
+    m_Maps64[1].finalize();
+    m_Maps256[0].finalize();
+    m_Maps256[1].finalize();
+    m_Maps512[0].finalize();
+    m_Maps512[1].finalize();
+    m_Finalizer.finalize();
+    m_Mesh.reset();
 }
 
 namespace {
@@ -963,7 +972,7 @@ void PeraObjShadow::prepareDraw() {
         }
         m_Manager->m_Renderer->m_Views[21] = caster.m_View;
         models.push_back(caster.m_Model);
-        util::Collect(models, m_ElementManager, static_cast<CollectType>(0x15), false);
+        util::Collect(models, m_ElementManager.get(), static_cast<CollectType>(0x15), false);
         models.clear();
     }
 }

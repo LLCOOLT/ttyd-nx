@@ -22,6 +22,10 @@ class Chr;
 
 class ScriptFunc {
 public:
+    // The function name is cleared again after its construction (main's constructors of the
+    // owners store its first two bytes after zeroing it).
+    ScriptFunc() { m_FuncName.clear(); }
+
     // Sets the function `funcName` of `script` ("void <funcName>(void)", or taking `arg`'s type
     // when `arg` is given). Without `replace` a slot that has a function keeps it; with `check`
     // a function the script lacks clears the script handle. `category` names the slot in messages
@@ -31,10 +35,10 @@ public:
 
     std::string m_Category;    // 0x00: set's `category`, written by every set
     std::string m_FuncName;    // 0x18
-    CScriptAny* m_Arg;         // 0x30: the function's argument, or null
+    CScriptAny* m_Arg = nullptr;  // 0x30: the function's argument, or null
     as::ScriptHandle m_Script;  // 0x38
     as::ContextHandle m_Context;  // 0x50: the context running the function, if any
-    bool m_Started;  // 0x68: the function was run (cleared when its context is stopped)
+    bool m_Started = false;  // 0x68: the function was run (cleared when its context is stopped)
     u8 pad_69[0x70 - 0x69];
 };
 

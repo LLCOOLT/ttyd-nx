@@ -19,7 +19,7 @@ namespace {
 
 // The first animation of the player's model, or null.
 gfx::ModelAnim* GetModelAnime(Player* player) {
-    return player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    return player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
 }
 
 // `d` wrapped into [0, 360).

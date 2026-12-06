@@ -417,29 +417,27 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
 }
 
 // The player's "." part (its body), or a default shape when it has none.
-static const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {
-    static collision::hit::ShapeObj s_DefaultPart;
+// FAKE: always_inline (docs/FAKES.md): main reads the body part at each test.
+__attribute__((always_inline)) static inline const collision::hit::ShapeObj* GetBodyPart(const player::Player* player) {
     collision::hit::ShapeObj* part =
         reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->m_Shapes.GetShape(".");
-    return part != nullptr ? part : &s_DefaultPart;
-}
-
-static inline NpcView MakeNpcView(const Npc* npc) {
-    NpcView view;
-    view.angle = npc->m_ViewAngle;
-    view.dist = npc->m_ViewDist;
-    view.top = npc->m_ViewTop;
-    view.bottom = npc->m_ViewBottom;
-    view.useDir = npc->m_ViewUseDir;
-    return view;
+    if (part == nullptr) {
+        static collision::hit::ShapeObj s_DefaultPart = [] {
+            collision::hit::ShapeObj empty;
+            empty.m_Active = false;
+            return empty;
+        }();
+        part = &s_DefaultPart;
+    }
+    return part;
 }
 
 // 0x710054b9c0
 bool IsFindPlayer(const Npc* npc, const player::Player* player) {
-    if (!npc->m_IsEnemy || npc->m_FindDisabled || npc->m_FindPaused) {
+    if (!npc->m_IsEnemy || (npc->m_FindDisabled | npc->m_FindPaused)) {
         return false;
     }
-    if (player->m_Star || player->m_StarRequest) {
+    if (player->m_Star | player->m_StarRequest) {
         return false;
     }
     if ((player->m_StatusFlags & 0x40) != 0) {
@@ -451,24 +449,27 @@ bool IsFindPlayer(const Npc* npc, const player::Player* player) {
     if (!const_cast<player::Player*>(player)->isEnableEncount()) {
         return false;
     }
-    if ((player->m_Flags->event & 0x10) != 0) {
+    if ((player->m_Flags->event & 0x1000) != 0) {
         return false;
     }
-    if (npc->m_FindManually || npc->m_ViewLine) {
+    if (npc->m_FindManually) {
+        return true;
+    }
+    if (npc->m_ViewLine) {
         return false;
     }
     if (!IsInsideArea(npc->m_TraceArea, player)) {
         return false;
     }
-    return IsInsideView(MakeNpcView(npc), npc, player);
+    return IsInsideView(npc->m_View, npc, player);
 }
 
 // 0x710054bb70
 bool IsLostPlayer(const Npc* npc, const player::Player* player) {
-    if (!npc->m_IsEnemy || npc->m_FindDisabled || npc->m_FindPaused) {
+    if (!npc->m_IsEnemy || (npc->m_FindDisabled | npc->m_FindPaused)) {
         return true;
     }
-    if ((player->m_StatusFlags & 0x40) != 0 || (player->m_Flags->event & 0x10) != 0) {
+    if ((player->m_StatusFlags & 0x40) != 0 || (player->m_Flags->event & 0x1000) != 0) {
         return true;
     }
     if (GetBodyPart(player)->m_Group == 4 || !const_cast<player::Player*>(player)->isEnableEncount()) {
@@ -477,10 +478,13 @@ bool IsLostPlayer(const Npc* npc, const player::Player* player) {
     if (npc->m_FindManually) {
         return false;
     }
-    if (IsInsideView(MakeNpcView(npc), npc, player)) {
+    if (IsInsideView(npc->m_View, npc, player)) {
         return false;
     }
-    return !IsInsideArea(npc->m_TraceArea, player);
+    if (!IsInsideArea(npc->m_TraceArea, player)) {
+        return true;
+    }
+    return false;
 }
 
 // 0x710054bd00
@@ -496,7 +500,7 @@ __attribute__((noinline)) void Npc::updateFreeFall() {
         CollisionSegment seg(m_Position + offset, m_Position - offset);
         CollisionResult res;
         if (g_CollisionScene->checkSegment(&res, seg, nullptr, 0x0210b6c084318b15ULL)) {
-            m_Position = res.m_Pos + math::Vec3(math::Vec3Static::UnitY()) * m_FloorOffset;
+            m_Position = res.m_Hit.m_Pos + math::Vec3(math::Vec3Static::UnitY()) * m_FloorOffset;
         }
         return;
     }

@@ -57,8 +57,10 @@ void AuroraFilmRenderer::calc() {
                                       params.m_DirLightDirection._v[2], 0.0f};
     constants->m_DirLightColor = {params.m_DirLightColor._v[0], params.m_DirLightColor._v[1],
                                   params.m_DirLightColor._v[2], 0.0f};
-    constants->m_UsesUniqueDirLight = {m_WaterFallUsesUniqueDirLight ? 1.0f : 0.0f, m_PondUsesUniqueDirLight ? 1.0f : 0.0f,
-                                       m_BubbleBlowerUsesUniqueDirLight ? 1.0f : 0.0f, 0.0f};
+    // The unique light flags and the second extra flag convert to float; the other two flags select 1 or 0.
+    constants->m_UsesUniqueDirLight = {static_cast<f32>(m_WaterFallUsesUniqueDirLight),
+                                       static_cast<f32>(m_PondUsesUniqueDirLight),
+                                       static_cast<f32>(m_BubbleBlowerUsesUniqueDirLight), 0.0f};
     constants->m_Time = {params.m_Time, params.m_ExtraFlag ? 1.0f : 0.0f, 0.0f, 0.0f};
     constants->m_WaterFall = {params.m_WaterFallDetailParams[0], params.m_WaterFallDetailParams[1],
                               params.m_BubbleBlowerEnablesShaderScroll ? 1.0f : 0.0f,
@@ -70,7 +72,7 @@ void AuroraFilmRenderer::calc() {
                                  params.m_BubbleBlowerRepeat, params.m_BubbleBlowerAnmScale};
     constants->m_ShapeNoise = {params.m_BubbleBlowerShapeNoise[0], params.m_BubbleBlowerShapeNoise[1],
                                params.m_BubbleBlowerShapeNoise[2], params.m_ExtraParam};
-    constants->m_Extra = {params.m_ExtraFlag2 ? 1.0f : 0.0f, params.m_ExtraValues[0], params.m_ExtraValues[2],
+    constants->m_Extra = {static_cast<f32>(params.m_ExtraFlag2), params.m_ExtraValues[0], params.m_ExtraValues[2],
                           params.m_ExtraValues[1]};
     m_Constants.unmap();
 

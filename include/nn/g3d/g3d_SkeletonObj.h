@@ -84,6 +84,12 @@ public:
         return -1;
     }
 
+    // The index of the entry the trie leads `pKey` to, for a name known to be there (no compare of the name).
+    int FindIndexUnverified(const char* pKey) const {
+        std::string_view key(pKey, pKey != nullptr ? std::strlen(pKey) : 0);
+        return static_cast<int>(FindImpl(key) - &m_Entries[1]);
+    }
+
 private:
     struct Entry;
 
@@ -137,6 +143,8 @@ public:
     const char* GetName() const { return m_pName->chars; }
     // The index of the user data called `name` in the dictionary (no check that the bone has one).
     int FindUserDataIndex(const char* name) const { return m_pUserDataDic->FindIndex(name); }
+    // The same for a name the bone is known to have (no check that it is there).
+    int FindUserDataIndexUnverified(const char* name) const { return m_pUserDataDic->FindIndexUnverified(name); }
     // The user data at `index` (unchecked; defined in g3d_ResUserData.h).
     const class ResUserData* GetUserData(int index) const;
 

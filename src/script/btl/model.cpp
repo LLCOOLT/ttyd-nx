@@ -42,7 +42,7 @@ static inline f32 GetFloorY(f32 z) {
 
 // The animation in slot `ch` of the model's current render object.
 static inline gfx::ModelAnim* GetAnime(Model* model, s32 ch) {
-    return model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[ch];
+    return model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[ch].get();
 }
 
 // 0x710084ad00

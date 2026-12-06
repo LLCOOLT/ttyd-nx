@@ -277,7 +277,7 @@ static void SetAnimeSpeed(eft::Handle handle, f32 speed, s32 idx) {
             if (anims == nullptr) {
                 break;
             }
-            gfx::ModelAnim* anim = anims->m_Anims.data()[idx];
+            gfx::ModelAnim* anim = anims->m_Anims.data()[idx].get();
             if (anim == nullptr) {
                 break;
             }

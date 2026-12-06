@@ -46,7 +46,7 @@ inline bool IsEntryActive(BGM::Entry& entry) {
 inline f32 CalcBeatPos(Handle& handle, f32 bpm) {
     Voice* voice = handle.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
-        f32 time = voice->GetPlayTime(false) + 66.0f;
+        f32 time = voice->GetPlayTime(0) + 66.0f;
         if (time > 66.0f) {
             return time / (60000.0f / bpm);
         }
@@ -532,7 +532,7 @@ void BGM::PlaySync(const bgm::NameList& list, f32 fade, f32 dly, f32 vol) {
             if (voice == nullptr) {
                 return;
             }
-            s32 time = static_cast<s32>(voice->GetPlayTime(false));
+            s32 time = static_cast<s32>(voice->GetPlayTime(0));
             Stop(fade, false);
             PlaySyncNew(list, fade, dly, vol, time);
             m_Stack.back().m_StartOnPrepared = true;
@@ -596,7 +596,7 @@ BGM::BGM() : m_ChangeState(0), m_StopCount(0) {}
 s32 BGM::CalcBeat(Handle& voice, s32 bpm, s32 beats) {
     Voice* ptr = voice.Get<Voice>();
     if (ptr != nullptr && ptr->IsActive()) {
-        f32 time = ptr->GetPlayTime(false) + 66.0f;
+        f32 time = ptr->GetPlayTime(0) + 66.0f;
         if (time <= 66.0f) {
             return -1;
         }
@@ -643,26 +643,25 @@ bool BGM::Play(const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time)
 
 // 0x710007193c
 void BGM::StopChannel(s32 ch, f32 fade) {
-    if (m_Stack.size() == 0) {
-        if (ch == 0) {
-            Stop(fade, false);
+    if (m_Stack.size() != 0) {
+        Entry& entry = m_Stack.back();
+        if (entry.m_IsTimer) {
+            return;
         }
+        if (ch != 0) {
+            Channel& channel = entry.GetChannel(ch);
+            Voice* voice = channel.m_Voice.Get<Voice>();
+            if (voice != nullptr) {
+                voice->Stop(Fade(fade), false);
+            }
+            channel.m_FlagName[0] = '\0';
+            return;
+        }
+    } else if (ch != 0) {
         return;
     }
-    Entry& entry = m_Stack.back();
-    if (entry.m_IsTimer) {
-        return;
-    }
-    if (ch == 0) {
-        Stop(fade, false);
-        return;
-    }
-    Channel& channel = entry.GetChannel(ch);
-    Voice* voice = channel.m_Voice.Get<Voice>();
-    if (voice != nullptr) {
-        voice->Stop(Fade(fade), false);
-    }
-    channel.m_FlagName[0] = '\0';
+    // Channel 0 is the whole entry.
+    Stop(fade, false);
 }
 
 // 0x710007224c
@@ -674,7 +673,7 @@ f32 BGM::GetPlayTime() {
     if (voice == nullptr || !voice->IsActive()) {
         return 0.0f;
     }
-    return voice->GetPlayTime(false);
+    return voice->GetPlayTime(0);
 }
 
 // 0x7100072b88
@@ -846,7 +845,7 @@ void BGM::Update() {
     auto calcBeatPos = [&](f32 b) -> f32 {
         Voice* voice = handle->Get<Voice>();
         if (voice != nullptr && voice->IsActive()) {
-            f32 time = voice->GetPlayTime(false) + 66.0f;
+            f32 time = voice->GetPlayTime(0) + 66.0f;
             if (time > 66.0f) {
                 return time / (60000.0f / b);
             }
@@ -1033,7 +1032,7 @@ end:
         for (s32 i = 0; i < CHANNEL_COUNT; i++) {
             Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
             if (voice != nullptr) {
-                entry.m_Channels[i].m_PlayTime = voice->GetPlayTime(false);
+                entry.m_Channels[i].m_PlayTime = voice->GetPlayTime(0);
             }
         }
     }
@@ -1935,7 +1934,7 @@ f32 GetPlayTime() {
     if (voice == nullptr || !voice->IsActive()) {
         return 0.0f;
     }
-    return voice->GetPlayTime(false);
+    return voice->GetPlayTime(0);
 }
 
 f32 GetPlayTime(s32 ch) {
@@ -1947,7 +1946,7 @@ f32 GetPlayTime(s32 ch) {
     if (voice == nullptr || !voice->IsActive()) {
         return 0.0f;
     }
-    return voice->GetPlayTime(false);
+    return voice->GetPlayTime(0);
 }
 
 void StopTimer(f32 fade) {

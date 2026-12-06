@@ -15,7 +15,7 @@ bool Player::isYoshiRide() const {
 }
 
 bool Player::isJabaraJumpData() const {
-    return std::string_view(m_JumpData->name) == "mario_jabarajump";
+    return std::string_view(m_Jump.data->name) == "mario_jabarajump";
 }
 
 bool Player::isBarrelLift() const {

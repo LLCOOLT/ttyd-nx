@@ -102,7 +102,8 @@ namespace {
 
 // One grow step of the bomb: inside the ten frames from `at`, the bomb grows from one size to
 // the next once (with its sound at the bomb) and then loops the new size.
-inline void GrowBomb(UIBakugame* ui, ACWork* ac, s32 at, s32 stage, const char* grow, const char* loop,
+// FAKE: always_inline (docs/FAKES.md): main has the four steps written out one after the other.
+__attribute__((always_inline)) inline void GrowBomb(UIBakugame* ui, ACWork* ac, s32 at, s32 stage, const char* grow, const char* loop,
                      const char* se) {
     s32 fuse = static_cast<s32>(ac->m_BakuFuse);
     if (at > fuse || fuse >= at + 10) {
@@ -111,10 +112,8 @@ inline void GrowBomb(UIBakugame* ui, ACWork* ac, s32 at, s32 stage, const char* 
     if (ui->m_BombStage == stage) {
         ui->m_BombStage = stage + 1;
         ui->m_Bomb->changeAnime(grow, 0, 0, 0.0f);
-        f32 scale = g_DispScale;
-        math::Vec4 pos = ac->m_BakuBombPos;
-        snd::se::PlayPos("", se, pos.get_x() * scale, pos.get_y() * scale, pos.get_z() * scale, snd::Fade(0.0f), 0.0f,
-                         1.0f);
+        math::Vec4 pos = ac->m_BakuBombPos * g_DispScale;
+        snd::se::PlayPos("", se, pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
     }
     if (std::strcmp(ui->m_Bomb->getAnimeName(0), grow) == 0 && ui->m_Bomb->isAnimeLooped(0)) {
         ui->m_Bomb->changeAnime(loop, 0, 0, 0.0f);

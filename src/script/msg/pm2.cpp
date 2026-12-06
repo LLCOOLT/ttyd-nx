@@ -878,7 +878,8 @@ static void TogeNone() {
 // No tail when the speaker's head is above the screen's border (UI_PARAM_TOGE_CHECK_BORDER_Y).
 // 0x710068dd00
 static void TogeNoneWhenOverlap(wld::chr::ChrHandle handle) {
-    if (msg::g_Manager->isTogeOverLimit(handle)) {
+    wld::chr::ChrHandle chr(handle);
+    if (msg::g_Manager->isTogeOverLimit(chr)) {
         TogeNone();
     }
     as::Context::current()->done();

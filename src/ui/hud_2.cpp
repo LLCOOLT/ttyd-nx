@@ -381,7 +381,7 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
         window->playAnim("Wdw_AcImg_In", 0, false, false, false);
         window->playAnim(s_AcImgTypes[entry], 1, false, false, false);
         if (!window->m_Parts.empty()) {
-            if (gfx::ModelAnim* type = window->m_Model->m_Obj->m_AnimSet->m_Anims[1]) {
+            if (gfx::ModelAnim* type = window->m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
                 type->m_Speed = 0.0f;
             }
             window->setAnimFrame(1, static_cast<f32>(skill));
@@ -631,7 +631,7 @@ s32 winPartyMain(WinWork* wp) {
             return 0;
         }
         if (!window->m_Parts.empty()) {
-            gfx::ModelAnim* anim = window->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = window->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim == nullptr || anim->isEnd()) {
                 wp->partyState = 3;
                 return 0;
@@ -662,7 +662,7 @@ s32 winPartyMain(WinWork* wp) {
         if (window == nullptr) {
             return 0;
         }
-        gfx::ModelAnim* anim = window->m_Parts.empty() ? nullptr : window->m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = window->m_Parts.empty() ? nullptr : window->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim == nullptr || anim->isEnd()) {
             g_Manager->removeBind("Wdw_AcImg");
             wp->partyState = 1;
@@ -801,10 +801,10 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
         if (std::strcmp(anims->m_Anims[1] != nullptr ? anims->m_Anims[1]->m_Name : "", "MainMenu_Party_Rank") != 0) {
             anims->play("MainMenu_Party_Rank", 1, 0);
         }
-        if (gfx::ModelAnim* rank = anims->m_Anims[1]) {
+        if (gfx::ModelAnim* rank = anims->m_Anims[1].get()) {
             if (rank->m_FrameCtrl != nullptr) {
                 rank->setFrame(static_cast<f32>(party.lv));
-                rank = anims->m_Anims[1];
+                rank = anims->m_Anims[1].get();
                 if (rank == nullptr) {
                     return;
                 }

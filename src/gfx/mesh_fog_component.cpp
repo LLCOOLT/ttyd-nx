@@ -48,12 +48,8 @@ void MeshFogComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     s32 boneIndex = g3d->GetShape(shapeIndex)->GetResource()->GetBoneIndex();
     const nn::g3d::ResModel* res = static_cast<const nn::g3d::ResModel*>(m_Model->getResFile());
     const nn::g3d::ResBone* bone = res->GetSkeleton()->GetBone(boneIndex);
-    const f32* p = bone->GetUserData(bone->FindUserDataIndex("MeshFogParams"))->GetFloat();
-    ShapeFog fog;
-    fog.m_ShapeIndex = shapeIndex;
-    fog.m_Start = p[0];
-    fog.m_End = p[1];
-    m_ShapeFogs.push_back(fog);
+    const f32* p = bone->GetUserData(bone->FindUserDataIndexUnverified("MeshFogParams"))->GetFloat();
+    m_ShapeFogs.push_back({static_cast<u32>(shapeIndex), p[0], p[1]});
 }
 
 }  // namespace gfx

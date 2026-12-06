@@ -23,6 +23,8 @@ struct Data {
     pouch::BadgeBargain bargainItems[pouch::BADGE_SHOP_TABLE_COUNT];  // 0x280
     // The special badges in stock (BadgeShopWork::badgeSpecialSu); GetBargainKind compares with it.
     s32 bargainKindNum;         // 0x480
+    // The thrown badges in stock (BadgeShopWork::badgeThrowSu).
+    s32 throwKindNum;           // 0x484
 };
 
 // The shop's data while it runs (0x7102607ed8; Init points it at the pouch's).
@@ -101,9 +103,9 @@ const s32 KIND_MAX = 3;
 
 // Clears the stock and fills each seller's from its shop table (0x71009b6ee0; PouchData::initGame).
 void Init();
-// Adds `add` (to at most KIND_MAX) to the count of `item` in `bits` (0x71009b7610; the thrown
-// items' table when the field is left).
-void AddCount(u8* bits, const ItemKey& item, s32 add);
+// Adds `add` (to at most KIND_MAX) to the count of `item` in `bits` and returns the new count
+// (0x71009b7610; the thrown items' table when the field is left).
+s16 AddCount(u8* bits, const ItemKey& item, s32 add);
 // The restocks Setup runs once the pouch asks for them: the special badges of the cleared stages
 // and the bargains (0x71009b7770), and the Bottakuru's four goods (0x71009b92a0).
 void UpdateSpecialTable();
@@ -112,6 +114,10 @@ void UpdateBottakuruTable();
 void TeresaBadgeItemListInit();
 // The stock changes of each seller (0x71009ba220 onward).
 void ThrowInc(const ItemKey& item);
+// ThrowInc for the item called `id`. FAKE: defined in src/script/muj_10.cpp, so that the key
+// on the caller's stack appears only when link-time optimisation inlines it (Item::~Item keeps
+// its closing tail call).
+void ThrowIncByName(const char* id);
 void ThrowDec(const ItemKey& item);
 void SpecialInc(const ItemKey& item);
 void SpecialDec(const ItemKey& item);

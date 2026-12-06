@@ -216,7 +216,7 @@ void GetPos(Handle& handle, fnd::Vec3& pos) {
 
 f32 GetPlayTime(Handle& handle) {
     if (handle.isValid()) {
-        return handle.Get<Voice>()->GetPlayTime(false);
+        return handle.Get<Voice>()->GetPlayTime(0);
     }
     return 0.0f;
 }
@@ -419,8 +419,7 @@ void SetSendAuxAAll(f32 send, f32 fade) { Manager::s_Instance->SetSlotSendAuxA(s
 
 // 0x7100027510
 ActorHandle GetActorHandle(const char* name, s32 index) {
-    Handle handle = Manager::s_Instance->GetActorHandle(name, 0, index);
-    return static_cast<ActorHandle&>(handle);
+    return Manager::s_Instance->GetActorHandle(name, 0, index);
 }
 
 // 0x7100027530
@@ -471,8 +470,8 @@ s32 GetDefineInt(const char* name) {
 
 // 0x7100027650
 void SetSurroundCenter(f32 x, f32 y, f32 z, f32 angle) {
-    fnd::Vec3 pos(x, y, z);
-    Manager::s_Instance->SetSurroundCenter(pos, angle, -1);
+    Manager::ListenerParam param = {x, y, z, angle};
+    Manager::s_Instance->SetListenerParam(param, -1);
 }
 
 // 0x7100027690

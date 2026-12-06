@@ -48,7 +48,8 @@ struct PartyData {
     const char* landingSE;  // 0x40
     u8 pad_48[0x50 - 0x48];
     const char* jumpSE;     // 0x50
-    u8 pad_58[0x68 - 0x58];
+    const char* hammerSE;   // 0x58
+    u8 pad_60[0x68 - 0x60];
     const char* voiceSE;    // 0x68
     const char* inSE;              // 0x70
     const char* outSE;             // 0x78

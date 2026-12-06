@@ -19,9 +19,9 @@ public:
     // "EndAngle" (360), "DirectSpecularIntensity" (1) and "FakeViewIntensity" (0).
     struct MaterialParams {
         // Written to the effect parameters in the order 0, 2, 1.
-        f32 m_Effect[3];  // 0x00
-        f32 m_Clip[4];    // 0x0c
-        f32 m_Reserved;   // 0x1c: 0
+        f32 m_Effect[3] = {1.5f, 1.5f, 0.0f};  // 0x00
+        f32 m_Clip[4] = {0.0f, 360.0f, 1.0f, 0.0f};  // 0x0c
+        f32 m_Reserved = 0.0f;  // 0x1c: 0
     };
 
     // Only inlined in main (DefaultObj::_createComponents builds it); declared so that the

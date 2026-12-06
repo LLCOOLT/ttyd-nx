@@ -176,7 +176,7 @@ void CMeshWiiU::ApplyTranslate() {
 
 namespace {
 
-// Unmapped CMeshWiiU::m_OriginExtra (+0x100) and file header structs kept local to avoid header changes.
+// The file header structs, local to the loader.
 struct MeshHeaderV1 {
     u32 version;
     u16 group;
@@ -258,7 +258,7 @@ inline void ReadCommonTailAndApply(CMeshWiiU* mesh, CCollisionReader* reader, H&
     mesh->m_FaceCount = hdr.faceCount;
     mesh->m_Translate = math::Vec3(hdr.translate);
     mesh->m_Origin = mesh->m_Translate;
-    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(mesh) + 0x100) = math::Vec3(hdr.originExtra);
+    mesh->m_OriginExtra = math::Vec3(hdr.originExtra);
     mesh->m_Min = math::Vec3(hdr.min);
     mesh->m_Max = math::Vec3(hdr.max);
 }

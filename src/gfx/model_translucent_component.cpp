@@ -51,9 +51,8 @@ static_assert(offsetof(ModelTranslucentCtrl, m_Memory) == 0x248, "");
 static_assert(offsetof(ModelTranslucentCtrl, m_AlphaModifiers) == 0x258, "");
 
 // 0x7100a891b8
-ModelTranslucentCtrl::ModelTranslucentCtrl() {
-    m_BlendColor = nn::util::Vector3f::ConstantOne;
-    m_AlphaBlendColor = nn::util::Vector3f::ConstantZero;
+ModelTranslucentCtrl::ModelTranslucentCtrl()
+    : m_BlendColor(nn::util::Vector3f::ConstantOne), m_AlphaBlendColor(nn::util::Vector3f::ConstantZero) {
     m_Renderer = g_Manager->m_Renderer->find<ModelTranslucentRenderer>("ModelTranslucentRenderer");
 }
 
@@ -105,7 +104,7 @@ void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
 
 // 0x7100a89598
 void ModelTranslucentCtrl::addAlphaModifier(const std::function<void(f32*)>& modifier) {
-    m_AlphaModifiers.push_back(modifier);
+    m_AlphaModifiers.emplace_back(modifier);
 }
 
 // 0x7100a89b38

@@ -64,7 +64,9 @@ struct UNITDATA {
     math::Vec3 m_RotateOffsetCenter;  // 0x60
     s32 m_HpGaugeOffsetX;             // 0x70
     s32 m_HpGaugeOffsetY;             // 0x74
-    u8 pad_78[0x90 - 0x78];
+    u8 pad_78[0x80 - 0x78];
+    // Where a battle message's tail points, added to the unit's own m_TogeOffset (msg::pm2::PrintCore).
+    math::Vec3 m_TogeOffset;  // 0x80
     math::Vec3 m_PositionItemBaseOffset;  // 0x90
     // Where the burn flames sit on the body, scaled by the unit's status size
     // (BattleStatusEffectMain).
@@ -226,12 +228,15 @@ struct WEAPON {
     s32 m_GuruguruRate;  // 0x17c
     s32 m_GuruguruTurn;
     s32 m_PoisonRate;  // 0x184
-    u8 pad_188[0x18c - 0x188];
+    // The poison lasts a random number of turns from m_PoisonTurnMin to m_PoisonTurn.
+    s32 m_PoisonTurnMin;  // 0x188
     s32 m_PoisonTurn;  // 0x18c
-    u8 pad_190[0x194 - 0x190];
+    s32 m_PoisonStrength;  // 0x190
     s32 m_KonranRate;  // 0x194
     s32 m_KonranTurn;
-    u8 pad_19c[0x1a8 - 0x19c];
+    s32 m_BiribiriRate;  // 0x19c
+    s32 m_BiribiriTurn;
+    s32 m_YokeyokeRate;  // 0x1a4
     s32 m_YokeyokeTurn;
     s32 m_FireRate;  // 0x1ac
     s32 m_FireTurn;
@@ -246,16 +251,27 @@ struct WEAPON {
     s32 m_DefenceChangeRate;  // 0x1d4
     s32 m_DefenceChangeTurn;
     s32 m_DefenceChangeStrength;
-    u8 pad_1e0[0x1e8 - 0x1e0];
+    s32 m_AllergyRate;  // 0x1e0
+    s32 m_AllergyTurn;
     s32 m_KillRate;  // 0x1e8
-    u8 pad_1ec[0x1f8 - 0x1ec];
+    // The charge's turns (any non-zero value always charges).
+    s32 m_ChargeTurn;  // 0x1ec
+    s32 m_OverturnRate;  // 0x1f0
+    s32 m_OverturnTurn;
     s32 m_SlowRate;  // 0x1f8
     s32 m_SlowTurn;
     s32 m_BikkuriRate;  // 0x200
     s32 m_BlowRate;
-    u8 pad_208[0x20c - 0x208];
+    // The counter's turns (any positive value always counters).
+    s32 m_CounterTurn;  // 0x208
     s32 m_BombCounterTurn;
-    u8 pad_210[0x228 - 0x210];
+    s32 m_QuickRate;  // 0x210
+    s32 m_QuickTurn;
+    // The regenerations: turns (a positive value always regenerates) and the points a turn.
+    s32 m_RegenerationHpTurn;  // 0x218
+    s32 m_RegenerationHpStrength;
+    s32 m_RegenerationFpTurn;  // 0x220
+    s32 m_RegenerationFpStrength;
     // Charm / status cure rates checked by BattleCheckDamage and BattleSetStatusDamageFromWeapon.
     s32 m_MajinaiPowerUpRate;    // 0x228
     s32 m_MajinaiDefenseUpRate;  // 0x22c

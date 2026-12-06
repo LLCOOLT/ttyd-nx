@@ -391,6 +391,10 @@ public:
 
     SoundHandle() : m_Archive(0), m_GroupName(nullptr), m_SoundId(0xffffffff), m_StartInfo(nullptr) {}
 
+    void SetArchive(s32 archive) { m_Archive = archive; }
+    void SetGroupName(const char* name) { m_GroupName = name; }
+    void SetSoundId(u32 id) { m_SoundId = id; }
+
     // The back end's item: the archive the sound is in, the add-on archive (group) it names, the
     // item's id, and the start info it was started with.
     s32 m_Archive;            // 0x08
@@ -508,6 +512,9 @@ public:
         // TODO: the buffers other than m_StreamBuffer and m_CacheBuffer (in the fx heap) are
         // owned: the archive's destructor (0x7100066790, compiler-generated) frees them, so they
         // are fnd::UniquePtr<u8> in the original; the helpers here still take them as void*&.
+        // FAKE: always_inline stands for the constructor main inlines whole into BaseNX's.
+        __attribute__((always_inline)) Archive() {}
+
         char m_Name[0x40] = {};
         s32 m_Index = 0;  // 0x40
         u8 pad_44[0x48 - 0x44];
@@ -579,7 +586,7 @@ public:
     void SetSonicVelocity(s32 archive, s32 index, f32 velocity) override;
     s32 StartSound(SoundHandleNX* handle) override;
     s32 HoldSound(SoundHandleNX* handle) override;
-    s32 PrepareSound(SoundHandleNX* handle) override;
+    s32 PrepareSound(SoundHandleNX* handle, StartInfo* info, Voice* voice) override;
     void UpdateVoice(Voice* voice) override;
     fx::FxReverb* CreateFxReverb(const char* name, s32 type, const fx::ReverbParam* param) override;
     void DestroyFxReverb(fx::FxReverb* fx) override;
@@ -672,7 +679,7 @@ public:
     // and not the first, the number of archives added, an archive's name, and an add-on archive's
     // state and name.
     bool IsArchiveOpen(s32 archive);
-    bool IsSubArchive(const char* name);
+    s32 IsSubArchive(const char* name);
     s32 GetArchiveCount();
     const char* GetArchiveName(s32 archive);
     bool IsAddonArchiveOpen(s32 archive, s32 addon);

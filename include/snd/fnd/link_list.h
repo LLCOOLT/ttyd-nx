@@ -57,10 +57,10 @@ public:
         } else {
             NodeOf(NodeOf(obj).prev).next = NodeOf(obj).next;
         }
-        if (NodeOf(obj).next == nullptr) {
-            m_Tail = NodeOf(obj).prev;
-        } else {
+        if (NodeOf(obj).next != nullptr) {
             NodeOf(NodeOf(obj).next).prev = NodeOf(obj).prev;
+        } else {
+            m_Tail = NodeOf(obj).prev;
         }
         NodeOf(obj).prev = nullptr;
         NodeOf(obj).next = nullptr;

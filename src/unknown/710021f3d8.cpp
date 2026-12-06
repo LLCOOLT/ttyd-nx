@@ -78,11 +78,11 @@ bool CollisionWorld::checkSegmentScene(const CollisionSegment& segment, Collisio
     result->m_Shape = shape;
     result->m_Object = object;
     result->m_Distance = distance;
-    std::memcpy(&result->m_Attribute, &hit, sizeof(CFaceHitQuery::FaceInfo));
-    result->m_HitDistance = hit.m_Distance;
-    result->m_Normal = hit.m_Normal;
-    result->m_Pos = hit.m_Pos;
-    result->m_Contact = hit.m_Contact;
+    std::memcpy(&result->m_Hit.m_Attribute, &hit, sizeof(CFaceHitQuery::FaceInfo));
+    result->m_Hit.m_HitDistance = hit.m_Distance;
+    result->m_Hit.m_Normal = hit.m_Normal;
+    result->m_Hit.m_Pos = hit.m_Pos;
+    result->m_Hit.m_Contact = hit.m_Contact;
     return true;
 }
 

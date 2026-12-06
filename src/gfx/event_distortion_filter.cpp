@@ -258,18 +258,19 @@ u32 ParamTable::getHash(const char* name) const {
 // 0x71009678ec
 void ParamTable::setString(const char* name, const char* value, size_t size) {
     u32 hash = getHash(name);
-    for (s32 i = 0; i < STRING_ENTRY_COUNT; i++) {
-        if (m_StringEntries[i].m_Hash == hash) {
-            strcpy(m_StringEntries[i].m_Value, value);
+    for (StringEntry& found : m_StringEntries) {
+        if (found.m_Hash == hash) {
+            strcpy(found.m_Value, value);
             return;
         }
     }
-    if (m_StringCount < STRING_ENTRY_COUNT) {
-        StringEntry& entry = m_StringEntries[m_StringCount];
-        entry.m_Hash = hash;
-        strcpy(entry.m_Value, value);
-        m_StringCount++;
+    if (m_StringCount >= STRING_ENTRY_COUNT) {
+        return;
     }
+    StringEntry& entry = m_StringEntries[m_StringCount];
+    entry.m_Hash = hash;
+    strcpy(entry.m_Value, value);
+    m_StringCount++;
 }
 
 }  // namespace gfx

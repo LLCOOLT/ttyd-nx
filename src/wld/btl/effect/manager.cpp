@@ -26,9 +26,7 @@ Effect* CastEffect(Effect* effect) {
         do {
             type = type->m_Parent;
         } while (type != nullptr && type != target);
-        if (type == nullptr) {
-            return nullptr;
-        }
+        effect = type == nullptr ? nullptr : effect;
     }
     return effect;
 }
@@ -62,7 +60,7 @@ Effect* Manager::find(const char* name) {
     for (Effect& node : m_List) {
         Effect* effect = CastEffect(&node);
         if (std::strcmp(effect->m_Name, name) == 0) {
-            return &node;
+            return effect;
         }
     }
     return nullptr;
@@ -94,7 +92,7 @@ EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UN
     std::strcpy(effect->m_Label, label);
     if (parts != nullptr) {
         chr::ChrHandle model(parts->m_Model.get());
-        effect->m_Handle = eft::g_Manager->entry(label, model, locator, math::Vec3::Zero(), 1.0f);
+        effect->m_Handle = eft::g_Manager->entry(label, model, locator, nn::util::Vector3f::ConstantZero, 1.0f);
     }
     return Finish(owner, effect);
 }
@@ -105,3 +103,5 @@ EffectHandle Entry(Manager* owner, const char* name, const char* label, unit::UN
 
 // The manager's pool set-up, out of line here; BattleWork::init calls it (0x71007ad8bc).
 template void util::FastAllocBase<wld::btl::effect::Effect, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
+// FAKE: explicit instantiation, the counterpart of the extern template in the field object unit.
+template class util::FastAllocLite<wld::btl::effect::Effect, 0>;

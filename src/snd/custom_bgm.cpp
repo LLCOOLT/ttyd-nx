@@ -18,41 +18,45 @@ namespace snd {
 static const f32 LISTENER_OFF_Y = -100000.0f;
 
 // 0x7100849b24
-CustomBGM::~CustomBGM() {
+// FAKE: noinline keeps the deleting destructor calling this one, as in the original.
+__attribute__((noinline)) CustomBGM::~CustomBGM() {
     while (!m_PendingVoices.empty()) {
         delete m_PendingVoices.front();
         m_PendingVoices.pop_front();
     }
 }
 
+// Stops `voice` over `fade`; the fade is passed by value.
+static inline void StopVoice(Voice* voice, Fade fade) {
+    voice->Stop(fade, false);
+}
+
 // 0x7100849c78
 void CustomBGM::Update() {
     BGM::Update();
-    if (!m_PendingVoices.empty()) {
-        // Each voice that is heard and has played half a second sets its music's flag, once.
-        for (std::list<PendingVoice*>::iterator it = m_PendingVoices.begin();
-             it != m_PendingVoices.end(); ++it) {
-            Voice* voice = (*it)->m_Voice.Get<Voice>();
-            if (voice != nullptr && voice->CalcVolume() > 0.0f && voice->GetPlayTime(false) >= 500.0f) {
-                pouch::g_Switch->setGswf((*it)->m_FlagName, true);
-                (*it)->m_Voice.clear();
-            }
+    // Each voice that is heard and has played half a second sets its music's flag, once.
+    for (std::list<PendingVoice*>::iterator it = m_PendingVoices.begin();
+         it != m_PendingVoices.end(); ++it) {
+        Voice* voice = (*it)->m_Voice.Get<Voice>();
+        if (voice != nullptr && voice->CalcVolume() > 0.0f && voice->GetPlayTime(0) >= 500.0f) {
+            pouch::g_Switch->setGswf((*it)->m_FlagName, true);
+            (*it)->m_Voice.Invalidate();
         }
-        // Then the first entry whose voice is gone is dropped.
-        for (std::list<PendingVoice*>::iterator it = m_PendingVoices.begin();
-             it != m_PendingVoices.end(); ++it) {
-            PendingVoice* pending = *it;
-            if (pending->m_Voice.GetPtr() == nullptr) {
-                m_PendingVoices.remove(pending);
-                delete pending;
-                break;
-            }
+    }
+    // Then the first entry whose voice is gone is dropped.
+    for (std::list<PendingVoice*>::iterator it = m_PendingVoices.begin();
+         it != m_PendingVoices.end(); ++it) {
+        PendingVoice* pending = *it;
+        if (pending->m_Voice.GetPtr() == nullptr) {
+            m_PendingVoices.remove(pending);
+            delete pending;
+            break;
         }
     }
     if (!m_KeepMusicBox && m_MusicBox.isValid()) {
         Voice* voice = m_MusicBox.Get<Voice>();
         if (voice->IsPlayStarted()) {
-            m_MusicBox.Get<Voice>()->Stop(Fade(1000.0f), false);
+            StopVoice(m_MusicBox.Get<Voice>(), Fade(1000.0f));
         }
     }
 }
@@ -69,12 +73,14 @@ void CustomBGM::UpdateTrain(Entry& entry) {
         return;
     }
     fnd::Vec3 pos = listener->GetPos();
-    if (!(pos.y > LISTENER_OFF_Y)) {
+    if (pos.y <= LISTENER_OFF_Y) {
         return;
     }
+    // FIXME: main subtracts the listener's z from itself, not the train's.
+    f32 dz = pos.z - pos.z;
     f32 dx = m_TrainPos.get_x() - pos.x;
-    f32 dz = m_TrainPos.get_z() - pos.z;
-    f32 dist = sqrtf(dz * dz + dx * dx);
+    f32 dxx = dx * dx;
+    f32 dist = sqrtf(dz * dz + dxx);
     f32 vol;
     f32 lpf;
     if (dist >= m_TrainMaxDist) {
@@ -95,11 +101,8 @@ void CustomBGM::UpdateTrain(Entry& entry) {
 }
 
 // Keeps `voice` with `flag_name` for Update.
-static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Voice* voice,
-                                   const char* flag_name) {
-    if (flag_name == nullptr || flag_name[0] == '\0') {
-        return;
-    }
+static inline void PushPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Voice* voice,
+                                    const char* flag_name) {
     CustomBGM::PendingVoice* pending = new CustomBGM::PendingVoice;
     Handle handle;
     handle.Invalidate();
@@ -109,6 +112,15 @@ static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Vo
     pending->m_Voice = handle;
     strcpy(pending->m_FlagName, flag_name);
     list.push_back(pending);
+}
+
+// The same for a voice with a flag name only.
+static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Voice* voice,
+                                   const char* flag_name) {
+    if (flag_name == nullptr || flag_name[0] == '\0') {
+        return;
+    }
+    PushPendingVoice(list, voice, flag_name);
 }
 
 // 0x710084a2bc
@@ -143,7 +155,7 @@ void CustomBGM::PauseForMusicBox(f32 fade) {
 
 // 0x710084a8b4
 void CustomBGM::ResumeForMusicBox(f32 fade) {
-    if (m_Stack.empty()) {
+    if (m_Stack.size() == 0) {
         return;
     }
     if (m_MusicBox.isValid()) {
@@ -157,9 +169,8 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
         if (channel.m_FlagName[0] == '\0') {
             continue;
         }
-        if (i == 0) {
-            playTime = channel.m_PlayTime;
-        }
+        f32 channelTime = channel.m_PlayTime;
+        playTime = i == 0 ? channelTime : playTime;
         channel.m_Voice = se::Prepare("BGM", channel.m_FlagName, Fade(fade), 0.0f, 1.0f,
                                       (s32)playTime, 0x10001, 0);
         Voice* voice = channel.m_Voice.Get<Voice>();
@@ -175,12 +186,9 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
         param->Silent(channel.m_SavedSilent, Fade(0.0f));
         param->SetMuteVolume(channel.m_SavedMuteVolume, 0.0f);
         param->SetPauseVolume(channel.m_SavedPauseVolume, 0.0f);
-        PendingVoice* pending = new PendingVoice;
-        pending->m_Voice.Set(voice);
-        strcpy(pending->m_FlagName, channel.m_FlagName);
-        m_PendingVoices.push_back(pending);
+        PushPendingVoice(m_PendingVoices, voice, channel.m_FlagName);
     }
-    if (!m_Stack.empty()) {
+    if (m_Stack.size() != 0) {
         g_GogoS->MergeChannels(fade, g_GogoS->GetBGM()->m_Stack.front());
     }
     entry.m_Keep = false;
@@ -190,7 +198,7 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
 // 0x710084abf0
 void CustomBGM::PlayMusicBox(const char* id, f32 fade) {
     if (m_MusicBox.isValid()) {
-        m_MusicBox.Get<Voice>()->Stop(Fade(0.0f), false);
+        StopVoice(m_MusicBox.Get<Voice>(), Fade(0.0f));
     }
     m_MusicBox = se::Play("MusicBox", id, Fade(fade), 0.0f, 1.0f, 0, 0x10001, 0);
     if (Voice* voice = m_MusicBox.Get<Voice>()) {

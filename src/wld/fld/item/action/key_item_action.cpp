@@ -12,7 +12,7 @@ namespace item {
 namespace action {
 
 // 0x7100555174
-bool KeyItemAction::isGettable(const ItemData* data) {
+bool KeyItemAction::isGettable(const ItemData* data, s32* unused) {
     return true;
 }
 

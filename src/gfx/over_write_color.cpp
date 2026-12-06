@@ -93,10 +93,10 @@ OverWriteColor::OverWriteColor(Manager& manager)
     util::InitializeBlendState(&m_CoreBlend, 6, 3, 0xf, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int target) {
                                    if (target == 1) {
-                                       info.SetColorBlendFunction(nn::gfx::BlendFunction_Add);
-                                       info.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
                                        info.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
+                                       info.SetColorBlendFunction(nn::gfx::BlendFunction_Add);
                                        info.SetBlendEnabled(true);
+                                       info.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
                                        info.SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_Zero);
                                        info.SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_One);
                                        info.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
@@ -106,27 +106,27 @@ OverWriteColor::OverWriteColor(Manager& manager)
     util::InitializeDepthStencilState(
         &m_StencilWrite,
         [](nn::gfx::DepthStencilStateInfo& info) {
-            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-            info.SetStencilReadMask(7);
-            info.SetStencilWriteMask(7);
             info.SetDepthTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
             info.SetDepthWriteEnabled(false);
             info.SetStencilTestEnabled(true);
+            info.SetStencilReadMask(7);
+            info.SetStencilWriteMask(7);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
             front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            front.SetStencilRef(1);
             nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-            front.SetStencilRef(1);
             back.SetStencilRef(1);
         },
         &m_Finalizer);
     util::InitializeDepthStencilState(
         &m_DepthEqual,
         [](nn::gfx::DepthStencilStateInfo& info) {
-            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.SetDepthTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.SetDepthWriteEnabled(false);
             info.SetStencilTestEnabled(false);
         },
@@ -177,11 +177,14 @@ void OverWriteColor::_drawCoreExBlend(CommandBuffer& buffer, bool afterReflectio
         &list,
         element::MakeFilter([collectType](const element::Element* e) {
             const s32* blendType = e->m_Owner.get<s32>();
-            if (blendType == nullptr) {
-                return false;
+            bool noOwner = blendType == nullptr;
+            bool drawn;
+            if (!noOwner) {
+                bool inBlend = static_cast<u32>(*blendType - 1) < 2;
+                bool inCollect = e->m_CollectType == collectType;
+                drawn = e->m_ShaderType == 0x28 && inCollect && inBlend;
             }
-            return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
-                   static_cast<u32>(*blendType - 1) < 2;
+            return !noOwner && drawn;
         }),
         element::MakeCompare(
             [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; }));

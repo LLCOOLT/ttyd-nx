@@ -45,6 +45,9 @@ s32 GetStarpieceCountRemain();
 s32 GetSupercoinCountRemain();
 as::string GetStarpieceLabel(s32 speakNo);
 as::string GetSupercoinLabel(s32 speakNo);
+// The label of the `speakNo`th star piece and shine sprite fortune already told (0x7100a77ca0, 0x7100a77f00).
+as::string GetStarpieceReadLabel(s32 speakNo);
+as::string GetSupercoinReadLabel(s32 speakNo);
 
 // Loads the fortunes of `mode` (0x7100a77360).
 void DataAlloc(s32 mode, as::string& meshead);

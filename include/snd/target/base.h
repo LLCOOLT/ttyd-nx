@@ -140,7 +140,8 @@ public:
     virtual void SetSonicVelocity(s32 archive, s32 index, f32 velocity);
     virtual s32 StartSound(SoundHandleNX* handle);
     virtual s32 HoldSound(SoundHandleNX* handle);
-    virtual s32 PrepareSound(SoundHandleNX* handle);
+    // Prepares the sound with the voice's start info (the toolkit's starts at info + 8).
+    virtual s32 PrepareSound(SoundHandleNX* handle, StartInfo* info, Voice* voice);
     virtual void UpdateVoice(Voice* voice);
     virtual fx::FxReverb* CreateFxReverb(const char* name, s32 type, const fx::ReverbParam* param);
     virtual void DestroyFxReverb(fx::FxReverb* fx);
@@ -233,7 +234,7 @@ public:
     virtual bool GetSwitch4();
     virtual bool* GetSwitch4Address();
     virtual bool IsArchiveOpen(s32 archive);
-    virtual bool IsSubArchive(const char* name);
+    virtual s32 IsSubArchive(const char* name);
     virtual s32 GetArchiveCount();
     virtual const char* GetArchiveName(s32 archive);
     virtual bool IsAddonArchiveOpen(s32 archive, s32 addon);

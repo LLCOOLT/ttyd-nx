@@ -31,7 +31,6 @@ UIUpDown::~UIUpDown() {}
 // 0x710086c564
 void UIUpDown::entry() {
     m_Mode = 0;
-#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
         mark.m_Kind = 4;
@@ -64,8 +63,7 @@ void UIUpDown::release() {
 // 0x710086ca00
 void UIUpDown::draw() {
     if (m_Mode == 1) {
-    #pragma clang loop unroll(full)
-    for (s32 i = 0; i < MARK_NUM; i++) {
+            for (s32 i = 0; i < MARK_NUM; i++) {
             Mark& mark = m_Marks[i];
             if (mark.m_State == 0) {
                 continue;
@@ -178,7 +176,6 @@ void UIUpDown::update() {
     if (m_Mode != 1) {
         return;
     }
-#pragma clang loop unroll(full)
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
         if (mark.m_Kind > 3) {

@@ -33,10 +33,10 @@ void Fall::exit(Item* item) {
 void Fall::enter(Item* item) {
     item->show();
     item->setBoundJump();
-    std::memcpy(item->m_JumpParams, item->m_JumpData->fallParams, sizeof(item->m_JumpParams));
-    item->m_JumpFrame = 0;
+    std::memcpy(item->m_Jump.params, item->m_Jump.data->fallParams, sizeof(item->m_Jump.params));
+    item->m_Jump.step = 0;
     item->m_FallStartY = item->m_Position.get_y();
-    item->m_Culled = true;
+    item->m_Jump.falling = true;
     item->setCheckMapWaterSurface(true);
     item->m_StatusFlags = (item->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP | chr::STATUS_FALL;
     m_Time = 0.0f;

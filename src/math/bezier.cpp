@@ -262,12 +262,12 @@ void EasingParam::Clear() {
     if (m_Storage == STORAGE_SCRIPT_ARRAY) {
         static_cast<const CScriptArray*>(m_Values)->Release();
     } else if (m_Storage == STORAGE_VECTOR) {
-        if (m_Dimension == 3) {
-            DeleteVector<Vec3>();
+        if (m_Dimension == 1) {
+            DeleteVector<f32>();
         } else if (m_Dimension == 2) {
             DeleteVector<Vec2>();
-        } else if (m_Dimension == 1) {
-            DeleteVector<f32>();
+        } else if (m_Dimension == 3) {
+            DeleteVector<Vec3>();
         } else {
             return;
         }

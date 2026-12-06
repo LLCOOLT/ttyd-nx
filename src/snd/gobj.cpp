@@ -65,6 +65,10 @@ static inline void PlayEntrySound(const Gobj::Entry& entry, const char* format, 
     se::PlayPos(group, name, fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()), Fade(0.0f), 0.0f, 1.0f);
 }
 
+// PlayEntrySound with the group known, expanded at each of its three sites: main keeps three
+// copies of the body in Gobj::Touch, which one inline function merges into one.
+#define PLAY_ENTRY_SOUND(group, entry, format, pos)                                                           {                                                                                                             char name[0x100];                                                                                         sprintf(name, format, (entry).m_Name);                                                                    se::PlayPos(group, name, fnd::Vec3((pos).get_x(), (pos).get_y(), (pos).get_z()), Fade(0.0f), 0.0f,                     1.0f);                                                                                    }
+
 // The cell at (`x`, `z`), or null outside the grid.
 inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
     s32 column = static_cast<s32>(z / 20.0f) + m_Columns / 2;
@@ -246,7 +250,13 @@ void Gobj::Touch(Walker& walker, const math::Vec3& pos) {
     }
     for (Entry& entry : cell->m_Entries) {
         if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius) {
-            PlayEntrySound(entry, "SE_%s_Touch", entry.m_Position);
+            if (entry.m_Kind == KIND_WHEAT) {
+                PLAY_ENTRY_SOUND("wheat", entry, "SE_%s_Touch", entry.m_Position);
+            } else if (entry.m_Kind == KIND_GRASS) {
+                PLAY_ENTRY_SOUND("grass", entry, "SE_%s_Touch", entry.m_Position);
+            } else {
+                PLAY_ENTRY_SOUND("flower", entry, "SE_%s_Touch", entry.m_Position);
+            }
             return;
         }
     }

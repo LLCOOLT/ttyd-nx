@@ -125,7 +125,7 @@ public:
 class ScriptFuncReturn : public ScriptFuncBase {
 public:
     explicit ScriptFuncReturn(Script* owner) : ScriptFuncBase(owner) {}
-    Result Execute(bool first) override;
+    Result Execute(bool first) override { return RESULT_RETURN; }
     bool IsReturn() const override { return true; }
 };
 
@@ -177,7 +177,7 @@ static_assert(offsetof(ScriptFuncSet, m_Var) == 0x30, "ScriptFuncSet::m_Var");
 // m_Volume percent and keeps its handle in the script.
 class ScriptFuncPlay : public ScriptFuncBase {
 public:
-    explicit ScriptFuncPlay(Script* owner) : ScriptFuncBase(owner), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
+    explicit ScriptFuncPlay(Script* owner) : ScriptFuncBase(owner), m_Name(), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
     Result Execute(bool first) override;
     void SetName(const char* name);
 
@@ -189,7 +189,7 @@ public:
 // "bgm_play name vol fade".
 class ScriptFuncBgmPlay : public ScriptFuncBase {
 public:
-    explicit ScriptFuncBgmPlay(Script* owner) : ScriptFuncBase(owner), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
+    explicit ScriptFuncBgmPlay(Script* owner) : ScriptFuncBase(owner), m_Name(), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
     Result Execute(bool first) override;
     void SetName(const char* name);
 
@@ -226,7 +226,7 @@ public:
 // "bgm_silent rate fade": m_Rate percent.
 class ScriptFuncBgmSilent : public ScriptFuncBase {
 public:
-    explicit ScriptFuncBgmSilent(Script* owner) : ScriptFuncBase(owner), m_Rate(0.0f), m_Fade(0.0f) {}
+    explicit ScriptFuncBgmSilent(Script* owner) : ScriptFuncBase(owner), m_Rate(1.0f), m_Fade(0.0f) {}
     Result Execute(bool first) override;
 
     f32 m_Rate;
@@ -236,7 +236,7 @@ public:
 // "slot_vol name vol fade" and "slot_lpf name rate fade" (percent).
 class ScriptFuncSlotVol : public ScriptFuncBase {
 public:
-    explicit ScriptFuncSlotVol(Script* owner) : ScriptFuncBase(owner), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
+    explicit ScriptFuncSlotVol(Script* owner) : ScriptFuncBase(owner), m_Name(), m_Volume(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
     Result Execute(bool first) override;
     void SetName(const char* name);
 
@@ -247,7 +247,7 @@ public:
 
 class ScriptFuncSlotLpf : public ScriptFuncBase {
 public:
-    explicit ScriptFuncSlotLpf(Script* owner) : ScriptFuncBase(owner), m_Rate(1.0f), m_Fade(0.0f) { m_Name[0] = '\0'; }
+    explicit ScriptFuncSlotLpf(Script* owner) : ScriptFuncBase(owner), m_Name(), m_Rate(0.0f), m_Fade(0.0f) {}
     Result Execute(bool first) override;
     void SetName(const char* name);
 
@@ -259,7 +259,7 @@ public:
 // "event name": starts the event `name`.
 class ScriptFuncEvent : public ScriptFuncBase {
 public:
-    explicit ScriptFuncEvent(Script* owner) : ScriptFuncBase(owner) { m_Name[0] = '\0'; }
+    explicit ScriptFuncEvent(Script* owner) : ScriptFuncBase(owner), m_Name() {}
     Result Execute(bool first) override;
     void SetName(const char* name);
 
@@ -362,7 +362,8 @@ public:
     s32 m_LoopDepth;
     bool m_Running;
     bool m_Finished;
-    u8 pad_7a[1];
+    // Set when a statement could not be parsed.
+    bool m_Error;
     bool m_FirstStep;
     Handle m_SeqVoice;
     Handle m_Actor;
@@ -370,12 +371,17 @@ public:
 };
 
 // A parser for script statements the base parser does not know (print_msg, print_val).
-// Parse is called with phase 0 on the keyword and phase 1 for its argument.
+// Parse is called with the words after the keyword, phase 0 first, until it returns PARSE_DONE.
 class IScriptParser {
 public:
     virtual ~IScriptParser() {}
     virtual std::string GetName() const = 0;
-    virtual bool Parse(Script* script, s32 phase, const std::string& arg) = 0;
+    enum ParseResult {
+        PARSE_MORE,
+        PARSE_DONE,
+    };
+
+    virtual ParseResult Parse(Script* script, s32 phase, const std::string& arg) = 0;
 
     // The manager's list of parsers.
     fnd::LinkList<IScriptParser>::Link m_Link;
@@ -384,13 +390,13 @@ public:
 class ScriptParserPrintMsg : public IScriptParser {
 public:
     std::string GetName() const override;
-    bool Parse(Script* script, s32 phase, const std::string& arg) override;
+    ParseResult Parse(Script* script, s32 phase, const std::string& arg) override;
 };
 
 class ScriptParserPrintVal : public IScriptParser {
 public:
     std::string GetName() const override;
-    bool Parse(Script* script, s32 phase, const std::string& arg) override;
+    ParseResult Parse(Script* script, s32 phase, const std::string& arg) override;
 };
 
 // "print_msg text" and "print_val arg": debug output, empty in the game.

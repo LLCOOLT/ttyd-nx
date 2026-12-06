@@ -123,7 +123,8 @@ const u16 CAMERA_ANIM_ROTATE = 1 << 8;
 
 // How far the view reaches across at the camera's target distance: that distance times the
 // tangent of the projection's field of view.
-inline f32 ViewReach(const gfx::cam::Projection* projection, const gfx::CameraController* controller) {
+// FAKE: always_inline, as the game has it inlined at both uses.
+__attribute__((always_inline)) inline f32 ViewReach(const gfx::cam::Projection* projection, const gfx::CameraController* controller) {
     f32 s;
     f32 c;
     nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(projection->m_FovyDeg));
@@ -369,8 +370,11 @@ void MainCamera::reset(s32 option) {
 // 0x71003caf08
 void MainCamera::copyState(const MainCamera& source) {
     // The view (eye, target, up, angles, offsets) and the projection.
-    // TODO: main copies the View and Projection structures field by field (0x10-0x110 and the
-    // 0xf0 bytes at 0x110) before Viewproj::copyTo.
+    static_cast<nn::util::MatrixRowMajor4x3fType&>(m_ViewMtx) = source.m_ViewMtx;
+    static_cast<nn::util::MatrixRowMajor4x3fType&>(m_InvViewMtx) = source.m_InvViewMtx;
+    static_cast<nn::util::MatrixRowMajor4x4fType&>(m_ProjMtx) = source.m_ProjMtx;
+    static_cast<nn::util::MatrixRowMajor4x4fType&>(m_ViewProjMtx) = source.m_ViewProjMtx;
+    m_RenderView = source.m_RenderView;
     copyTo(const_cast<MainCamera*>(&source));
     m_Name[0] = '\0';
     m_UseRoad = source.m_UseRoad;
@@ -430,7 +434,7 @@ void UpdateAnim(MainCamera* camera) {
         return;
     }
     gfx::models::DefaultObj* model = static_cast<gfx::models::DefaultObj*>(handle);
-    const AnimSlotCameras* slot = reinterpret_cast<const AnimSlotCameras*>(model->m_AnimSet->m_Anims[camera->m_AnimFrame]);
+    const AnimSlotCameras* slot = reinterpret_cast<const AnimSlotCameras*>(model->m_AnimSet->m_Anims[camera->m_AnimFrame].get());
     if (slot == nullptr || slot->m_SceneAnim == nullptr) {
         return;
     }

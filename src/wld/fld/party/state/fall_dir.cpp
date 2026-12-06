@@ -21,13 +21,13 @@ void FallDir::enter(Party* party) {
     party->m_Dir = dir;
     // FIXME: main copies the collision object and resets the copy (as Fall::enter).
     chr::HitObj hitObj(*party->m_HitObj);
-    const chr::JumpData* data = party->m_JumpData;
-    party->m_JumpFrame = 0;
+    const chr::JumpData* data = party->m_Jump.data;
+    party->m_Jump.step = 0;
     party->m_AirTime = 0;
     for (s32 i = 0; i < 4; i++) {
-        party->m_JumpParams[i] = data->fallParams[i];
+        party->m_Jump.params[i] = data->fallParams[i];
     }
-    party->m_Culled = true;  // FIXME: chr::Jump::falling (0x9a0)
+    party->m_Jump.falling = true;
     party->m_Following = true;
     party->m_FollowJump = false;
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {

@@ -97,7 +97,9 @@ inline s32 IndexOf(const Find* find, typename Find::SearchData** found) {
 
 // A random integer in [0, count).
 inline s32 RandomIndex(s32 count) {
-    return static_cast<s32>((static_cast<f32>(count - 1) + 0.9f) * static_cast<f32>(rand()) * (1.0f / RAND_MAX));
+    s32 last = count - 1;
+    f32 r = static_cast<f32>(rand()) * (1.0f / RAND_MAX);
+    return static_cast<s32>((static_cast<f32>(last) + 0.9f) * r);
 }
 
 // The two signal data modules (0x7100e925a8, 0x7100e925b8).
@@ -137,26 +139,49 @@ inline const s32* FindLinkIndex(s32 flagId) {
     return nullptr;
 }
 
+}  // namespace
+
 // 0x710001b1b0
 // Resets the play order of a sequence voice: in order, or shuffled for ORDER_RANDOM.
-void ShuffleOrder(const SeqVoiceData* data, SeqVoiceInfo* info) {
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, SeqVoiceInfo* info) {
     info->orderPos = 0;
     info->orderRate = 1.0f;
-    for (s32 i = 0; i < info->elementNum; i++) {
-        info->order[i] = static_cast<u8>(i);
-    }
-    if (data->order == SeqVoiceData::ORDER_RANDOM) {
-        for (s32 n = 999; n >= 0; n--) {
+    switch (data->order) {
+#define SEQUENTIAL_ORDER                                        for (s32 i = 0; i < info->elementNum; i++) {                    info->order[i] = static_cast<u8>(i);                    }                                                           break;
+    case 1:
+        SEQUENTIAL_ORDER
+    case 2:
+        for (s32 i = 0; i < info->elementNum; i++) {
+            info->order[i] = static_cast<u8>(i);
+        }
+        for (s32 n = 0; n < 1000; n++) {
             s32 a = RandomIndex(info->elementNum);
             s32 b = RandomIndex(info->elementNum);
             u8 swap = info->order[a];
             info->order[a] = info->order[b];
             info->order[b] = swap;
         }
+        break;
+    case 3:
+        SEQUENTIAL_ORDER
+    case 4:
+        SEQUENTIAL_ORDER
+    case 5:
+        SEQUENTIAL_ORDER
+    case 6:
+        SEQUENTIAL_ORDER
+    case 7:
+        SEQUENTIAL_ORDER
+    case 8:
+        SEQUENTIAL_ORDER
+    case 9:
+        SEQUENTIAL_ORDER
+    case 10:
+        SEQUENTIAL_ORDER
+#undef SEQUENTIAL_ORDER
     }
 }
-
-}  // namespace
 
 // 0x71000183e0
 void LoadSoundSignalFile(const char* path) {
@@ -248,7 +273,7 @@ void InitializeSlotData() {
         }
     }
     if (s_SlotFind->m_Sorted != nullptr) {
-        s_SlotFind->Sort();
+        SlotFind::Sort(s_SlotFind->m_Sorted, s_SlotFind->m_Count);
     }
 }
 
@@ -611,7 +636,7 @@ void InitializeSoundSignalData() {
         }
     }
     if (s_SoundSignalFind->m_Sorted != nullptr) {
-        s_SoundSignalFind->Sort();
+        SoundSignalFind::Sort(s_SoundSignalFind->m_Sorted, s_SoundSignalFind->m_Count);
     }
 }
 
@@ -666,13 +691,14 @@ void InitializeEffectSignalData() {
         s_EffectSignalFile.DynamicCast<DataFile>()->FindFunction("snd::data::s_effectSignalData"));
     if (lists != nullptr) {
         for (s32 i = 0; lists[i] != nullptr; i++) {
-            for (EffectSignalData* data = lists[i]; data->name != nullptr; data++) {
+            for (s32 j = 0; lists[i][j].name != nullptr; j++) {
+                EffectSignalData* data = &lists[i][j];
                 s_EffectSignalFind->Push(data->name, data, nullptr);
             }
         }
     }
     if (s_EffectSignalFind->m_Sorted != nullptr) {
-        s_EffectSignalFind->Sort();
+        EffectSignalFind::Sort(s_EffectSignalFind->m_Sorted, s_EffectSignalFind->m_Count);
     }
 }
 
@@ -733,22 +759,28 @@ void InitializeVibrationData() {
         return;
     }
     const DataList<VibrationData>* list = FindList<VibrationData>("snd::data::s_vibrationDataList");
-    if (list == nullptr || list->num == 0) {
+    if (list == nullptr) {
         return;
     }
-    memset(s_VibrationInfo, 0, sizeof(VibrationInfo) * list->num);
-    for (s32 i = 0; i < list->num; i++) {
+    s32 num = list->num;
+    if (num == 0) {
+        return;
+    }
+    memset(s_VibrationInfo, 0, sizeof(VibrationInfo) * num);
+    for (s32 i = 0; i < num; i++) {
         s_VibrationInfo[i].id = 200000 + i;
         s_VibrationInfo[i].linkId = 200000 + i;
     }
-    s_VibrationFind = CreateFind<VibrationFind>(list->num);
+    s_VibrationFind = CreateFind<VibrationFind>(num);
     list = FindList<VibrationData>("snd::data::s_vibrationDataList");
-    for (s32 i = 0; i < list->num; i++) {
-        s_VibrationFind->Push(list->data[i].name, &list->data[i], &s_VibrationInfo[i]);
-        s_VibrationInfo[i].data = &list->data[i];
+    if (list != nullptr) {
+        for (s32 i = 0; i < list->num; i++) {
+            s_VibrationFind->Push(list->data[i].name, &list->data[i], &s_VibrationInfo[i]);
+            s_VibrationInfo[i].data = &list->data[i];
+        }
     }
     if (s_VibrationFind->m_Sorted != nullptr) {
-        s_VibrationFind->Sort();
+        VibrationFind::Sort(s_VibrationFind->m_Sorted, s_VibrationFind->m_Count);
     }
 }
 
@@ -814,23 +846,32 @@ VibrationData* GetVibrationData(u32 id, VibrationInfo** info, bool unsorted) {
     return s_VibrationFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
+namespace {
+
+// Builds the index of table `table` of the replacement data, a pair of lists (the badge and
+// moon modes).
+__attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
+    const DataList<ReplaceFlagData>* const* lists = static_cast<const DataList<ReplaceFlagData>* const*>(
+        g_Target->FindDataList("snd::data::s_replaceFlagDataList", nullptr, nullptr, nullptr));
+    s_ReplaceFlagFind[table] = CreateFind<ReplaceFlagFind>(lists[table]->num);
+    for (s32 i = 0; i < lists[table]->num; i++) {
+        ReplaceFlagData& data = lists[table]->data[i];
+        s_ReplaceFlagFind[table]->Push(data.name, &data, nullptr);
+    }
+    if (s_ReplaceFlagFind[table]->m_Sorted != nullptr) {
+        ReplaceFlagFind::Sort(s_ReplaceFlagFind[table]->m_Sorted, s_ReplaceFlagFind[table]->m_Count);
+    }
+}
+
+}  // namespace
+
 // 0x710001c650
 void InitializeReplaceFlagData() {
     if (s_ReplaceFlagFind[0] != nullptr) {
         return;
     }
-    const DataList<ReplaceFlagData>* list = FindList<ReplaceFlagData>("snd::data::s_replaceFlagDataList");
-    // Table 0 indexes the flags by their name, table 1 by the name that replaces it.
-    for (s32 table = 0; table < 2; table++) {
-        s_ReplaceFlagFind[table] = CreateFind<ReplaceFlagFind>(list->num);
-        for (s32 i = 0; i < list->num; i++) {
-            ReplaceFlagData& data = list->data[i];
-            s_ReplaceFlagFind[table]->Push(table == 0 ? data.name : data.replaceName, &data, nullptr);
-        }
-        if (s_ReplaceFlagFind[table]->m_Sorted != nullptr) {
-            s_ReplaceFlagFind[table]->Sort();
-        }
-    }
+    CreateReplaceFlagFind(0);
+    CreateReplaceFlagFind(1);
 }
 
 // 0x710001caf0

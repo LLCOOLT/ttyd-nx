@@ -25,14 +25,15 @@ namespace user {
 // The shape of the hammer's swing (RTTI user::HammerShape; kept in ShapeObj::m_Shape). Only what
 // the swing's test reads is mapped.
 struct HammerShape {
-    u8 pad_00[0x14];
-    f32 m_Yaw;           // 0x14: degrees, of the swinging character
-    f32 m_Scale;         // 0x18: of the head's path
-    f32 m_StartFrame;    // 0x1c
-    f32 m_EndFrame;      // 0x20: 6 at most
-    f32 m_ReachedFrame;  // 0x24: where the swing first meets a wall (0 until tested)
-    u8 pad_28;
-    bool m_PassThrough;  // 0x29: the faces of the kind 0x80000000 count as well
+    math::Vec3 m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x00: placed on the owner (name invented, as HammerKaitenShape's)
+    f32 m_Width = 1.5f;  // 0x10 (provisional name)
+    f32 m_Yaw = 0.0f;    // 0x14: degrees, of the swinging character
+    f32 m_Scale = 0.0f;  // 0x18: of the head's path
+    f32 m_StartFrame = 0.0f;    // 0x1c
+    f32 m_EndFrame = 0.0f;      // 0x20: 6 at most
+    f32 m_ReachedFrame = 0.0f;  // 0x24: where the swing first meets a wall (0 until tested)
+    u8 pad_28 = 0;
+    bool m_PassThrough = false;  // 0x29: the faces of the kind 0x80000000 count as well
 };
 
 // The shape of the spinning hammer (RTTI user::HammerKaitenShape; ShapeObj kind 10). Only what
@@ -89,7 +90,11 @@ struct HammerSweepFrame {
     math::Vec3 m_Work[2];                         // 0x20
     math::Vec3 m_Head[HAMMER_HEAD_POINTS];        // 0x40
     math::Vec3 m_Edge[HAMMER_EDGE_POINTS];        // 0xb0
-    math::Vec3 m_Rest[3];                         // 0xd0
+    // What getFrame interpolates after the edge: two single words (a third of their vectors
+    // is never read) around a vector it clears.
+    f32 m_RestA;                                  // 0xd0
+    math::Vec3 m_RestB;                           // 0xe0
+    f32 m_RestC;                                  // 0xf0
 };
 static_assert(sizeof(HammerSweepFrame) == 0x100, "HammerSweepFrame layout");
 
@@ -205,7 +210,7 @@ public:
     bool sweepStep(const math::Mtx43& turn, const HammerSweepFrame& from, const HammerSweepFrame& to,
                    bool sceneOnly, bool wide);
 
-    const math::Vec3* m_Pos;                                   // 0x00: of the swinging character
+    const user::HammerKaitenShape* m_Shape;                    // 0x00: the spin (its position is the swinging character's)
     collision::hit::ShapeObj* m_Self;                          // 0x08
     const std::vector<collision::hit::ShapeObj*>* m_Others;    // 0x10
     std::vector<collision::result::ResultPair>* m_Results;     // 0x18

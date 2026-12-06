@@ -106,9 +106,43 @@ struct UnitWork {
 class BTLUNIT;
 
 
+// The motion blur state of a UNITPARTS (at +0x4e0): the part's destructor calls its destructor
+// (0x710071f09c), which frees the blur entries' strings.
+struct UnitPartsDisp {
+    // Bit 0: a frame whose previous blur entry is drawn is not drawn (PartsBlurControl; GameCube
+    // TTYD's PART_BLUR_SKIP_FRAME).
+    u32 m_BlurFlags;  // 0x0 (UNITPARTS+0x4e0)
+    // The two colours of the part's motion blur, red, green, blue and alpha each
+    // (btl::unit::SetPartsBlur).
+    u8 m_BlurColor[2][4];  // 0x4
+    u8 pad_c[0x10 - 0xc];
+    // One frame of the motion blur's history (PartsBlurControl; 0xd0 bytes).
+    struct BlurEntry {
+        u32 flags;  // bit 0: drawn
+        u8 pad_4[0x10 - 0x4];
+        math::Mtx43 mtx;    // 0x10: the part's matrix that frame
+        f32 alpha;          // 0x50: cleared by PartsBlurControl
+        f32 rotation;       // 0x54
+        u8 blurColor[2][4];  // 0x58: m_BlurColor that frame
+        // The pose and the animations of the frame (kept for the drawn ones).
+        std::string pose;    // 0x60
+        std::string anime;   // 0x78
+        std::string pose2;   // 0x90
+        std::string anime2;  // 0xa8
+        f32 frame;           // 0xc0: the animation's frame
+        u8 pad_c4[0xd0 - 0xc4];
+    };
+    BlurEntry m_BlurWork[5];  // 0x10
+};
+static_assert(sizeof(UnitPartsDisp) == 0x420, "UnitPartsDisp layout");
+
 class UNITPARTS : public HandlePtr {
 public:
-    UNITPARTS() : HandlePtr(HANDLE_TYPE_WORLD) {}
+    typedef UnitPartsDisp::BlurEntry BlurEntry;
+
+    // Out of line in btlunit.cpp with the destructor and BattleUnitEntry (which inlines it): an
+    // inline constructor in the header would cost the vtable its direct access there.
+    UNITPARTS();
     virtual ~UNITPARTS();
 
     // The part's id, from its fixed data.
@@ -259,30 +293,8 @@ public:
     s32 m_DispMode;  // 0x4d4
     u8 pad_4d8[0x4dc - 0x4d8];
     u8 m_DrawColor[4];  // 0x4dc: RGBA passed into blur history
-    // Bit 0: a frame whose previous blur entry is drawn is not drawn (PartsBlurControl; GameCube
-    // TTYD's PART_BLUR_SKIP_FRAME).
-    u32 m_BlurFlags;  // 0x4e0
-    // The two colours of the part's motion blur, red, green, blue and alpha each
-    // (btl::unit::SetPartsBlur).
-    u8 m_BlurColor[2][4];
-    u8 pad_4ec[0x4f0 - 0x4ec];
-    // One frame of the motion blur's history (PartsBlurControl; 0xd0 bytes).
-    struct BlurEntry {
-        u32 flags;  // bit 0: drawn
-        u8 pad_4[0x10 - 0x4];
-        math::Mtx43 mtx;    // 0x10: the part's matrix that frame
-        f32 alpha;          // 0x50: cleared by PartsBlurControl
-        f32 rotation;       // 0x54
-        u8 blurColor[2][4];  // 0x58: m_BlurColor that frame
-        // The pose and the animations of the frame (kept for the drawn ones).
-        std::string pose;    // 0x60
-        std::string anime;   // 0x78
-        std::string pose2;   // 0x90
-        std::string anime2;  // 0xa8
-        f32 frame;           // 0xc0: the animation's frame
-        u8 pad_c4[0xd0 - 0xc4];
-    };
-    BlurEntry m_BlurWork[5];  // 0x4f0
+    // The motion blur (0x4e0; its destructor runs out of line, before the handle's).
+    UnitPartsDisp m_Disp;  // 0x4e0
     // The models the blur entries are drawn with (DispEntAnime; one per entry).
     ModelHandle m_BlurModels[5];  // 0x900
     // The part's model; empty while the part has none.

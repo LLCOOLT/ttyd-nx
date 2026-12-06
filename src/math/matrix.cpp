@@ -104,9 +104,15 @@ void Mtx43::SetRotate(const Vec3& v) {
     f32 cx = vgetq_lane_f32(c, 0);
     f32 cy = vgetq_lane_f32(c, 1);
     f32 cz = vgetq_lane_f32(c, 2);
-    _m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
-    _m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
-    _m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
+    // The rows by pairs of lanes: (cz, sz) for the x and y columns, the signs as constant vectors.
+    float32x2_t czsz = {cz, sz};
+    float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
+    float32x4_t q = vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    _m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+    _m.val[1] = row1;
+    _m.val[2] = row2;
 }
 
 // 0x7100282afc

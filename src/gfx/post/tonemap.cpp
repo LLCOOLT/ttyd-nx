@@ -175,6 +175,31 @@ inline s32 CommonLevel(u32 diff, s32 depth) {
     return (bits + depth * 2) / 2;
 }
 
+// The number of leading zero bits of `x`, by successive halving.
+inline u32 LeadingZeros(u32 x) {
+    u32 n = 0;
+    if (x <= 0xffff) {
+        n += 16;
+        x <<= 16;
+    }
+    if (x <= 0xffffff) {
+        n += 8;
+        x <<= 8;
+    }
+    if (x <= 0xfffffff) {
+        n += 4;
+        x <<= 4;
+    }
+    if (x <= 0x3fffffff) {
+        n += 2;
+        x <<= 2;
+    }
+    if (x <= 0x7fffffff) {
+        n += 1;
+    }
+    return n;
+}
+
 }  // namespace
 
 // 0x7100914c9c
@@ -197,7 +222,9 @@ __attribute__((noinline)) CCollisionScene::FaceLists::Cell CCollisionScene::Face
     u32 low = MortonCode(code[0], code[2]);
     u32 high = MortonCode(code[1], code[3]);
     Cell cell;
-    cell.m_Level = CommonLevel(low ^ high, m_Depth);
+    u32 diff = low ^ high;
+    s32 bits = diff == 0 ? 0 : static_cast<s32>(LeadingZeros(diff)) - 32;
+    cell.m_Level = (bits + static_cast<s32>(m_Depth) * 2) / 2;
     cell.m_Index = (high >> ((static_cast<s32>(m_Depth) - cell.m_Level) * 2)) & 0xffff;
     return cell;
 }

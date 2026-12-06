@@ -144,7 +144,8 @@ void StartHintCommand() {
 // Whether the flag `name` is set: a "GSWF..." or "GF..." name is a story flag, anything else a
 // flag of the group "COURCE" (0x7100aa4b90).
 // 0x7100aa4b90
-static bool IsHintFlagSet(const std::string& name) {
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) static bool IsHintFlagSet(const std::string& name) {
     bool global = std::string(name, 0, 4) == "GSWF" || std::string(name, 0, 2) == "GF";
     if (global) {
         return pouch::g_Switch->getGswf(name.c_str());

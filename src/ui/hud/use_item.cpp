@@ -50,7 +50,8 @@ UseItem::UseItem(Manager* manager) : Item(manager) {
 }
 
 // 0x71009b35f0
-UseItem::~UseItem() {
+// FAKE: noinline keeps the deleting destructor calling this one, as in the original.
+__attribute__((noinline)) UseItem::~UseItem() {
     m_Layer.finalize();
     m_Window.finalize();
     m_Cursor.finalize();
@@ -72,13 +73,15 @@ bool UseItem::prepare() {
     return false;
 }
 
+static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
+
 // 0x71009b3838
 void UseItem::open(bool fromMenu) {
     m_PartyCount = 0;
     m_FromMenu = fromMenu;
     pouch::PouchData* pouch = pouch::g_PouchData;
     for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
-        if (pouch->party[i].joined && !pouch->party[i].away) {
+        if (InParty(pouch->party[i])) {
             m_PartyCount++;
         }
     }
@@ -533,11 +536,12 @@ void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) 
 
 // The locator of the window's slot `slot`: Mario's, or partner `slot`'s.
 // 0x71009b5870
-static std::string SlotLocator(s32 slot) {
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) static std::string SlotLocator(s32 slot) {
     if (slot == 0) {
         return "Lct_MAR";
     }
-    return "Lct_Party" + std::to_string(slot);
+    return std::string("Lct_Party") + std::to_string(slot);
 }
 
 }  // namespace hud

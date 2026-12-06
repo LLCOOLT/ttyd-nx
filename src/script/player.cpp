@@ -109,45 +109,45 @@ bool CheckRecoverPos(math::Vec3 pos) {
         if (!CheckFloorSegmentWalk(start, end, &result)) {
             return false;
         }
-        pos = result.m_Pos;
+        pos = result.m_Hit.m_Pos;
     }
     {
         CollisionResult result;
         math::Vec3 start = pos + math::Vec3(-0.5f, 0.0f, -0.5f);
         math::Vec3 end = pos + math::Vec3(-0.5f, -20.0f, -0.5f);
-        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
-            pos.set_y(result.m_Pos.get_y());
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Hit.m_Pos.get_y()) {
+            pos.set_y(result.m_Hit.m_Pos.get_y());
         }
     }
     {
         CollisionResult result;
         math::Vec3 start = pos + math::Vec3(0.5f, 0.0f, 0.5f);
         math::Vec3 end = pos + math::Vec3(0.5f, -20.0f, 0.5f);
-        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
-            pos.set_y(result.m_Pos.get_y());
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Hit.m_Pos.get_y()) {
+            pos.set_y(result.m_Hit.m_Pos.get_y());
         }
     }
     {
         CollisionResult result;
         math::Vec3 start = pos + math::Vec3(-0.5f, 0.0f, -0.5f);
         math::Vec3 end = pos + math::Vec3(0.5f, -20.0f, 0.5f);
-        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
-            pos.set_y(result.m_Pos.get_y());
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Hit.m_Pos.get_y()) {
+            pos.set_y(result.m_Hit.m_Pos.get_y());
         }
     }
     {
         CollisionResult result;
         math::Vec3 start = pos + math::Vec3(0.5f, 0.0f, 0.5f);
         math::Vec3 end = pos + math::Vec3(-0.5f, -20.0f, -0.5f);
-        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Pos.get_y()) {
-            pos.set_y(result.m_Pos.get_y());
+        if (CheckFloorSegmentWalk(start, end, &result) && pos.get_y() < result.m_Hit.m_Pos.get_y()) {
+            pos.set_y(result.m_Hit.m_Pos.get_y());
         }
     }
     {
         CollisionResult result;
         CollisionSegment segment(pos + math::Vec3(0.0f, 3.0f, 0.0f), pos + math::Vec3(0.0f, 0.1f, 0.0f));
         if (g_CollisionScene->checkSegment(&result, segment, nullptr) &&
-            IsRecoverDangerKind(static_cast<u8>(result.m_Word28))) {
+            IsRecoverDangerKind(static_cast<u8>(result.m_Hit.m_Word28))) {
             return true;
         }
     }
@@ -155,7 +155,7 @@ bool CheckRecoverPos(math::Vec3 pos) {
         CollisionResult result;
         CollisionSegment segment(pos + math::Vec3(0.0f, 1.5f, 0.0f), pos + math::Vec3(0.0f, 0.1f, 0.0f));
         if (g_CollisionScene->checkSegment(&result, segment, nullptr) &&
-            IsRecoverDangerKind(static_cast<u8>(result.m_Word28))) {
+            IsRecoverDangerKind(static_cast<u8>(result.m_Hit.m_Word28))) {
             return true;
         }
     }
@@ -163,7 +163,7 @@ bool CheckRecoverPos(math::Vec3 pos) {
         CollisionResult result;
         CollisionSegment segment(pos + math::Vec3(0.0f, 0.1f, 0.0f), pos + math::Vec3(0.0f, -2.0f, 0.0f));
         if (g_CollisionScene->checkSegment(&result, segment, nullptr) &&
-            IsRecoverDangerKind(static_cast<u8>(result.m_Word28))) {
+            IsRecoverDangerKind(static_cast<u8>(result.m_Hit.m_Word28))) {
             return true;
         }
     }
@@ -210,10 +210,9 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
     as::ContextHandle& waiting = as::Context::current()->m_NativeWork2.refHandle();
     Player* mario = GetMario();
     static StopKeep s_Keep;
-    // FIXME: the 0x10-byte handle 0x71005357c8 returns (what the player stands on); its type
-    // is not known.
-    static util::Handle<wld::chr::Chr> s_Ride;
-    static math::Vec3 s_Pos;
+    // Where the player was put back (getRecoverPos) and where it stood as it was taken away.
+    static math::Vec3 s_RecoverPos;
+    static math::Vec3 s_StartPos;
     if (context->isFirstCall()) {
         step = 0;
         s_Keep.menuBy1 = mario->m_DisableMenuBy[1];
@@ -226,25 +225,106 @@ __attribute__((noinline)) void _StopPlayer(as::Context* context, const char* nam
         waiting = as::ContextHandle();
         // $_0: a stopped script puts the switches back (the menu switch twice, as in main).
         as::Context::current()->m_AbortHandler = [mario] {
-            mario->m_DisableMoveStickXSys = s_Keep.moveStickX;
-            mario->m_DisableMoveStickYSys = s_Keep.moveStickY;
-            mario->m_DisableMenuBy[1] = s_Keep.menuBy1;
-            mario->m_DisableMenuBy[1] = s_Keep.shortcutBy;
+            bool& stickX = mario->m_DisableMoveStickXSys;
+            stickX = s_Keep.moveStickX;
+            bool& stickY = mario->m_DisableMoveStickYSys;
+            stickY = s_Keep.moveStickY;
+            bool& menu = mario->m_DisableMenuBy[1];
+            menu = s_Keep.menuBy1;
+            bool& menu2 = mario->m_DisableMenuBy[1];
+            menu2 = s_Keep.shortcutBy;
         };
     }
-    // FAKE: the arguments the draft does not read stay live, or the link-time optimiser drops them
-    // from the callers (the original reads them all).
-    asm volatile("" : : "r"(ride_off), "r"(no_reset));
-    // TODO (about 1.8 KB): the steps before the request.
-    // - 0: on the state "MarioBarrelLift" (or, with `ride_off`, "MarioYoshiRide"), the ride is
-    //   ended (0x710042ff2c on the field's ride, 0x7102579af8 + 0x68) and the step goes to 1
-    //   (10 without a ride); otherwise unless the player is jumping (0x984 bit 0) or `no_reset`,
-    //   when the place is not safe (CheckRecoverPos) and not in the hole or ride states, the
-    //   player is walked back to the last safe place (s_Ride, s_Pos; 0x71005357c8,
-    //   0x7100534788, 0x710052e66c, 0x710041cf80), `timer` = 10 and step 5.
-    // - 1: waits while the ride's two events (0x1288, 0x12c0) run or Mario's action flags 2|8.
-    // - 5, 6: `timer` counts down by the frame step; then the player is put at s_Pos and its
-    //   motion state set to 2 (0x710041cbe8), `timer` = 10, next step.
+    switch (step) {
+    case 0: {
+        // Ends the partner's ride or action; otherwise a player in a place it cannot stand in is
+        // taken to the last safe place (step 5, 6) before the stop is requested.
+        const char* styleName = mario->m_Style->m_Name;
+        wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
+        if (std::string_view(styleName) == "MarioBarrelLift") {
+            if (party != nullptr) {
+                party->cancelAction();
+                step = 1;
+            } else {
+                step = 10;
+            }
+        } else if (std::string_view(styleName) == "MarioYoshiRide") {
+            if (!ride_off) {
+                step = 10;
+            } else if (wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following) {
+                following->cancelAction();
+                step = 1;
+            } else {
+                step = 10;
+            }
+        } else if (party != nullptr && party->m_PartyMemberType == 3 &&
+                   mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY) {
+            party->cancelAction();
+            step = 1;
+        } else if ((mario->m_StatusFlags & wld::chr::STATUS_GROUND) != 0 || no_reset) {
+            step = 10;
+        } else {
+            wld::fld::player::State* state = mario->m_StateManager->m_Current;
+            bool inPlace = mario->isCountedFall() || mario->m_Pera->m_Type == wld::chr::PERA_SLIT ||
+                           mario->m_Pera->m_Type == wld::chr::PERA_ROLL ||
+                           (state != nullptr && static_cast<u32>(state->m_Id - wld::fld::player::STATE_SLIT_MODE_START) < 4);
+            if (!inPlace || !CheckRecoverPos(mario->m_Position)) {
+                step = 10;
+            } else {
+                if (mario->m_InDamageEvent || Player::isRunning(mario->m_DamageEvent) ||
+                    Player::isRunning(mario->m_SystemCtrlEvent)) {
+                    // The damage event is left unless it is this script.
+                    as::ContextHandle event = mario->getDamageEvent();
+                    if (event.get() == as::Context::current()) {
+                        step = 10;
+                        break;
+                    }
+                    mario->exitDamageEvent();
+                }
+                s_RecoverPos = mario->getRecoverPos();
+                s_StartPos = mario->m_Position;
+                mario->m_StateManager->change(wld::fld::player::STATE_STOP);
+                mario->m_Position = s_StartPos;
+                mario->startModelFadeOut();
+                timer = 10.0f;
+                step = 5;
+            }
+        }
+        break;
+    }
+    case 1: {
+        // The partner's command and cancel scripts end.
+        wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
+        bool busy = Player::isRunning(party->m_Command);
+        busy = Player::isRunning(party->m_CancelAction) || busy;
+        if ((GetMario()->m_Flags->action & (wld::fld::player::ACTION_NO_ACT | wld::fld::player::ACTION_PARTY_NO_CALL)) == 0 &&
+            !busy) {
+            step = 10;
+        }
+        break;
+    }
+    case 5:
+        // Held where it was while it fades out; then put at the safe place.
+        timer = timer - sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        mario->m_Position = s_StartPos;
+        if (timer <= 0.0f) {
+            mario->m_StateManager->change(wld::fld::player::STATE_STAY);
+            mario->m_Position = s_RecoverPos;
+            mario->startModelFadeIn();
+            timer = 10.0f;
+            step++;
+        }
+        break;
+    case 6:
+        timer = timer - sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        mario->m_Position = s_RecoverPos;
+        if (timer <= 0.0f) {
+            step = 10;
+        }
+        break;
+    default:
+        break;
+    }
     if (step != 10) {
         as::Context::current()->wait();
         return;
@@ -1237,11 +1317,10 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
     Player* mario = wld::fld::player::g_Manager->find("mario");
     as::Context* context = as::Context::running();
     if (context->isFirstCall()) {
-        const wld::chr::JumpData* jump = mario->m_JumpData;
-        std::memcpy(mario->m_JumpParams, jump->fallParams, sizeof(mario->m_JumpParams));
-        mario->m_JumpFrame = 0;
-        // FIXME: the flag at 0x9a0 starts the jump's fall here (mapped as m_Culled).
-        mario->m_Culled = true;
+        const wld::chr::JumpData* jump = mario->m_Jump.data;
+        std::memcpy(mario->m_Jump.params, jump->fallParams, sizeof(mario->m_Jump.params));
+        mario->m_Jump.step = 0;
+        mario->m_Jump.falling = true;
         if (!move_xz) {
             mario->m_MoveSpeed = 0.0f;
         }
@@ -1287,7 +1366,7 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
 static void ChangeJumpParamOnce(const as::string& jump_name) {
     Player* mario = GetMario();
     const char* name = jump_name.c_str();
-    mario->m_JumpData = FindJumpData(name);
+    mario->m_Jump.data = FindJumpData(name);
     mario->m_JumpDataOnce = true;
     as::Context::current()->done();
 }
@@ -1297,7 +1376,7 @@ static void Jump() {
 }
 static void JumpRollLow() {
     Player* mario = GetMario();
-    mario->m_JumpData = FindJumpData("mario_rollmode_b");
+    mario->m_Jump.data = FindJumpData("mario_rollmode_b");
     mario->m_JumpDataOnce = true;
     mario->m_StateManager->change(wld::fld::player::STATE_JUMP);
     as::Context::current()->done();
@@ -1305,7 +1384,7 @@ static void JumpRollLow() {
 static void JumpStandJump(f32 height) {
     Player* mario = GetMario();
     wld::fld::player::g_MoveWork.waterRange = height - 5.0f;
-    mario->m_JumpData = FindJumpData("mario_jumpstand");
+    mario->m_Jump.data = FindJumpData("mario_jumpstand");
     mario->m_JumpDataOnce = true;
     mario->m_StateManager->change(wld::fld::player::STATE_JUMP);
     as::Context::current()->done();
@@ -1402,9 +1481,9 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     CollisionSegment segment(from, to);
     FaceFilter notFloor = [](const math::Vec3& normal) { f32 y = normal.get_y(); return g_CollisionParam.m_FloorNormalY >= y; };
     if (!g_CollisionScene->checkSegment(&result, segment, reinterpret_cast<const void*>(notFloor), mask)) {
-        result.m_Pos = to;
+        result.m_Hit.m_Pos = to;
     }
-    return result.m_Pos;
+    return result.m_Hit.m_Pos;
 }
 
 // 0x7100644ba0
@@ -1744,7 +1823,7 @@ static bool IsJumpStandJump() {
     if (mario == nullptr) {
         return false;
     }
-    return std::string_view(mario->m_JumpData->name) == std::string_view("mario_jumpstand");
+    return std::string_view(mario->m_Jump.data->name) == std::string_view("mario_jumpstand");
 }
 static bool IsMoving() {
     Player* mario = GetMario();

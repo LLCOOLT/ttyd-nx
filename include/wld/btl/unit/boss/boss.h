@@ -16,6 +16,8 @@ s32 QueenHandSmallEntryEvt(bool isFirstCall);  // 0x71006f5d00
 s32 QueenHandSmallRecoveryEvt(bool isFirstCall);  // 0x71006f6270
 s32 QueenHandSmallDeadEvt(bool isFirstCall);  // 0x71006f6100
 s32 QueenHpDrain1Evt(bool isFirstCall);  // 0x71006f5200
+// Moves every hand of the swarm by (x, y, z) (inlined into its native).
+void QueenHandSmallSetOffset(f32 x, f32 y, f32 z);
 // `count` is the native's context counter: cleared on the first call, raised as the swarm comes up.
 s32 QueenHpDrain2Evt(bool isFirstCall, s32* count);  // 0x71006f5370
 // The init and main hooks shadow_queen_1000 sets the large crowd up with for the swarm of small hands.

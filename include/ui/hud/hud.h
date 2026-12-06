@@ -449,7 +449,12 @@ const s32 STATUS_HP_PARTY = 2;
 // The status bar's state (0x7102604760; unit ui/hud_4).
 struct StatusWork {
     u16 flags;  // STATUS_*
-    u8 pad_2[0x18 - 0x2];
+    u8 pad_2[0x4 - 0x2];
+    f32 slideTime;          // 0x4: 0 when a slide starts
+    f32 slideStep;          // 0x8: 16 / slideSpeed opening, 28 / slideSpeed closing
+    f32 slidePos;           // 0xc: where the slide is now (copied to slideFrom when one starts)
+    f32 slideFrom;          // 0x10
+    f32 slideTo;            // 0x14: 1 opening, 0 closing
     // Divides the frames of the bar's slide in and out (1 after a reset).
     f32 slideSpeed;         // 0x18
     u8 pad_1c[0x24 - 0x1c];
@@ -464,11 +469,13 @@ struct StatusWork {
     math::Vec3 marioPos;    // 0x70: where Mario stood when the bar last looked
     s32 idleFrames;         // 0x80
     f32 stayFrames;         // 0x84: frames the bar stays in after a change
-    u8 pad_88[0x8c - 0x88];
+    // Set when the coin-only bar closed itself, cleared when Mario moves.
+    s32 idleStop;           // 0x88
     StatusBlinkWork blink;  // 0x8c
     u8 pad_98;
     bool coinOnly;          // 0x99: the last change was to the coins alone
-    u8 pad_9a;
+    // The coins hit the cap: opens the bar once with STATUS_COIN_MAX.
+    bool coinMaxed;         // 0x9a
     bool winStopCheck;      // 0x9b: set by btl::ui::StatusWinStopCheckValue
     s32 hpMode;             // 0x9c: STATUS_HP_*
 };

@@ -1,5 +1,6 @@
 #include "scene/scenes/c_load.h"
 
+#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -104,7 +105,7 @@ inline gfx::ModelAnim* ChannelAnim(ui::Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return nullptr;
     }
-    return layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    return layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
 }
 
 // Stops the animation on channel `channel` and puts it at `frame` (how the slots pick the
@@ -138,7 +139,7 @@ inline bool IsSaveIdle() {
 }
 
 // Reads slot `slot`'s file on the save thread (save::data::Pouch::readTask).
-__attribute__((always_inline)) inline void ReadSlot(s32 slot) {
+inline void ReadSlot(s32 slot) {
     save::data::Pouch* pouch = save::g_Manager->m_Pouch;
     pouch->m_IsMissing = false;
     if (slot != save::data::Pouch::SLOT_CURRENT) {
@@ -167,15 +168,17 @@ inline gfx::SceneObj* FindScene2d() {
 }
 
 // Plays system sound `se`.
-// FAKE: always_inline (and below): main inlines these helpers at every call; as calls of their
-// own they stay out of line, and the sounds' Fade temporaries need the inliner's lifetime
-// markers to share one stack slot as main's do.
+// FAKE: always_inline (here and on RunThread, PutCursor, OpenSelector, OpenMessage and
+// CancelDelete): main inlines them at every call, but most of their calls sit where the inliner
+// counts them cold (behind several tests in a case of a large switch: threshold 45) or they cost
+// more than 325, so they stay calls; written out in place, the sounds' Fade temporaries would
+// lose the inliner's lifetime markers and each keep a stack slot of their own.
 __attribute__((always_inline)) inline void PlaySE(const char* se) {
     snd::se::Play("", se, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
 // Checks on the save thread that slot `slot` has a file (save::data::Pouch::check, inlined).
-__attribute__((always_inline)) inline void CheckSlot(save::data::Pouch* pouch, s32 slot) {
+inline void CheckSlot(save::data::Pouch* pouch, s32 slot) {
     pouch->m_IsMissing = false;
     pouch->m_CheckSlot = slot;
     save::g_Manager->m_Paths->setPath(nullptr);
@@ -183,7 +186,7 @@ __attribute__((always_inline)) inline void CheckSlot(save::data::Pouch* pouch, s
 }
 
 // Whether `str` is `text` (libc++'s operator==, which main inlines).
-__attribute__((always_inline)) inline bool IsText(const std::string& str, const char* text) {
+inline bool IsText(const std::string& str, const char* text) {
     size_t length = std::char_traits<char>::length(text);
     return length == str.size() && str.compare(0, std::string::npos, text, length) == 0;
 }
@@ -198,7 +201,7 @@ __attribute__((always_inline)) inline void RunThread(ScriptThread& thread, const
 
 // Makes `slot` the pouch's slot and the one it writes, unless it is the temporary or the current
 // one.
-__attribute__((always_inline)) inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
+inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
     if (slot != save::data::Pouch::SLOT_TEMP && slot != save::data::Pouch::SLOT_CURRENT) {
         pouch->m_Slot = slot;
         pouch->m_WriteSlot = slot;
@@ -264,7 +267,7 @@ __attribute__((always_inline)) inline void OpenMessage(C_Load& self, const msg::
 }
 
 // Closes the message window.
-__attribute__((always_inline)) inline void CloseMessage(msg::Message* message) {
+inline void CloseMessage(msg::Message* message) {
     message->m_OpenRequest = false;
     if (message->m_State < msg::Message::STATE_READY) {
         message->m_CloseRequest = true;
@@ -285,7 +288,7 @@ __attribute__((always_inline)) inline void CancelDelete(C_Load& self) {
 
 // The window's text becomes `text`: shown at once when the window is closed, else after the
 // window has gone out.
-__attribute__((always_inline)) inline void SetWindowText(C_Load& self, std::string text) {
+inline void SetWindowText(C_Load& self, const std::string& text) {
     self.m_WindowText = text;
     if (self.m_SubStep == 4) {
         self.m_SubStep = 0;
@@ -317,12 +320,19 @@ C_Load::C_Load(Manager* manager)
 
 // 0x7100a1aea4
 C_Load::~C_Load() {
-    // TODO: releases the object of the handle at 0x21d10 (unlinks it and calls its slot 1).
-    if (m_Selector != nullptr) {
-        if (m_Selector->IsLinked()) {
-            m_Selector->Unlink();
+    if (msg::Message* message = m_Message.get()) {
+        msg::MessageList& messages = message->m_Manager->m_Messages;
+        msg::MessageList::iterator it = messages.iterator_to(*message);
+        if (message->IsLinked() & (messages.end() != it)) {
+            messages.erase(it);
         }
-        delete m_Selector;
+        delete message;
+    }
+    if (ui::hud::Selector* selector = m_Selector) {
+        if (selector->IsLinked()) {
+            selector->m_Manager->m_Items.erase(*selector);
+            delete selector;
+        }
         m_Selector = nullptr;
     }
     m_CursorLayer.finalize();
@@ -331,9 +341,18 @@ C_Load::~C_Load() {
         m_SlotLayers[i].finalize();
     }
     m_BaseLayer.finalize();
-    // TODO: drops one reference of LOAD_SCRIPT in the current category of the resource manager
-    // (its list at +0x8 + category * 0x10), freeing it to the pool at +0xf0 when none are left.
-    // TODO: deletes every entry of the list at +0x40 of the object at 0x7100f0c3b0.
+    wld::res::g_ResManager->releasePath(LOAD_SCRIPT);
+    // The message windows still open are deleted.
+    {
+        msg::MessageList& messages = msg::g_Manager->m_Messages;
+        while (!messages.empty()) {
+            msg::Message* message = &messages.back();
+            if (message->IsLinked()) {
+                messages.erase(*message);
+            }
+            delete message;
+        }
+    }
     wld::res::g_ResManager->unloadCategory(RES_CATEGORY_SCENE, false);
     snd::slot::SetVolumeAll(1.0f, 0.0f);
     snd::slot::SetLPFAll(0.0f, 0.0f);
@@ -400,6 +419,361 @@ void C_Load::CreateSaveSlot() {
             keyGuide->m_Model->m_Translate = math::Vec3(0.0f, 0.0f, LAYER_Z)._v;
         }
     };
+}
+
+// The slot window: the window text, then the current mode (inlined into exec).
+void C_Load::updateSelect() {
+    // The window's text changes once its out animation has ended.
+    if (m_SubStep == 3) {
+        if (IsAnimEnd(m_BaseLayer)) {
+            m_SubStep = 4;
+        }
+    } else if (m_SubStep == 2) {
+        if (IsAnimEnd(m_BaseLayer)) {
+            m_SubStep = 0;
+            m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_In", 0, false, false, false);
+            if (IsText(m_WindowText, "SaveSlot_Wdw_Decide_Play")) {
+                m_BaseLayer.setText("Txt_Wdw", m_WindowText.c_str(), m_Cursor + 1, 0, 0, 0, 0);
+            } else {
+                m_BaseLayer.setText("Txt_Wdw", m_WindowText.c_str());
+            }
+            openKeyGuide(true);
+        }
+    } else if (m_SubStep == 0 && IsAnimEnd(m_BaseLayer)) {
+        m_SubStep = 1;
+    }
+    s32 mode = m_Mode;
+    switch (mode) {
+    case MODE_MOVE: {
+        // The slots move from their start places to their targets.
+        f32 t = math::bezier::Evaluate<f32>(
+            m_Timer += pouch::g_PouchData->fieldTimeStep * m_TimerStep, 1.0f,
+            math::bezier::EasingParam(math::bezier::CurveType_Circular, math::bezier::EaseType_EaseOut));
+        for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
+            if (m_SlotLayers[i].m_Model != nullptr) {
+                m_SlotLayers[i].m_Model->m_Translate = (m_SlotOutPos[i] + (m_SlotInPos[i] - m_SlotOutPos[i]) * t)._v;
+            }
+        }
+        if (m_Timer >= 1.0f) {
+            m_Timer = 1.0f;
+            for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
+                m_SlotOutPos[i] = m_SlotInPos[i];
+                if (m_SlotLayers[i].m_Model != nullptr) {
+                    m_SlotLayers[i].m_Model->m_Translate = m_SlotOutPos[i]._v;
+                }
+            }
+            m_Mode = m_NextMode;
+            if (m_Mode == MODE_KEY_TYPE_M || m_Mode == MODE_KEY_TYPE_L) {
+                m_CursorLayer.show();
+                PutCursor(*this, m_Cursor);
+                if (m_Mode == MODE_KEY_TYPE_M) {
+                    playArrowAnim(false);
+                }
+                openKeyGuide(false);
+            }
+        }
+        break;
+    }
+    case MODE_SELECT: {
+        // Picking the slot to play, copy or delete.
+        if ((m_SubStep > 3 || m_SubStep == 1) && !moveCursor()) {
+            u32 trigger = pouch::g_PouchData->buttonTrigger;
+            const char* se;
+            if ((trigger & BUTTON_DECIDE) != 0) {
+                changeMode(MODE_PLAY_DECIDE);
+                m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDecide", SLOT_STATE_CHANNEL, false,
+                                                false, false);
+                m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
+                se = "SE_SYS_Title_SaveMenu_Decide";
+            } else if ((trigger & BUTTON_COPY) != 0) {
+                if (!m_SlotHasData[m_Cursor]) {
+                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
+                    se = "SE_SYS_Title_SaveMenu_CopySlot_NG";
+                } else {
+                    // Copy: the cursor moves on to the first empty other slot, else to the
+                    // first other slot.
+                    m_Target = m_Cursor;
+                    m_Mode = MODE_COPY_SELECT;
+                    s32 next;
+                    for (next = 0; next < SAVE_SLOT_COUNT; next++) {
+                        if (next != m_Target && !m_SlotHasData[next]) {
+                            break;
+                        }
+                    }
+                    if (next == SAVE_SLOT_COUNT) {
+                        next = m_Target == 0 ? 1 : 0;
+                    }
+                    m_Cursor = next;
+                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL,
+                                                    false, false, false);
+                    PutCursor(*this, m_Cursor);
+                    playArrowAnim(false);
+                    m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
+                    se = "SE_SYS_Title_SaveMenu_CopySlot_Decide";
+                }
+            } else if ((trigger & BUTTON_DELETE) != 0) {
+                if (m_SlotHasData[m_Cursor]) {
+                    changeMode(MODE_DELETE_DECIDE);
+                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDecide", SLOT_STATE_CHANNEL,
+                                                    false, false, false);
+                    m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
+                    se = "SE_SYS_Title_SaveMenu_Decide";
+                } else {
+                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
+                    se = "SE_SYS_Title_SaveMenu_NG";
+                }
+            } else if ((trigger & BUTTON_CANCEL) != 0) {
+                changeMode(MODE_BACK);
+                m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
+                m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
+                se = "SE_SYS_Title_SaveMenu_Back";
+            } else {
+                break;
+            }
+            PlaySE(se);
+        }
+        break;
+    }
+    case MODE_PLAY_DECIDE:
+        m_Mode = MODE_PLAY_ASK;
+        break;
+    case MODE_PLAY_ASK:
+        OpenSelector(*this, "SaveSlot_Select_Start", math::Vec3(0.0f, -250.0f, LAYER_Z), 0, true);
+        m_Mode = MODE_PLAY_WAIT;
+        break;
+    case MODE_PLAY_WAIT:
+        if (m_Selector->m_State == 4) {
+            if (m_Selector->getChoice() == 0) {
+                m_Mode = MODE_PLAY;
+            } else {
+                changeMode(MODE_SELECT);
+                m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false,
+                                                false, false);
+            }
+            m_Selector->close();
+            m_Selector = nullptr;
+        }
+        break;
+    case MODE_PLAY:
+        m_LoadStep = LOAD_STEP_START;
+        break;
+    case MODE_COPY_SELECT:
+        // Picking the slot to copy to.
+        if ((m_SubStep > 3 || m_SubStep == 1) && !moveCursor()) {
+            if ((pouch::g_PouchData->buttonTrigger & BUTTON_DECIDE) != 0) {
+                changeMode(MODE_COPY_DECIDE);
+                playArrowAnim(true);
+                m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
+                PlaySE("SE_SYS_Title_SaveMenu_Decide");
+            } else if ((pouch::g_PouchData->buttonTrigger & BUTTON_CANCEL) != 0) {
+                m_Mode = MODE_SELECT;
+                m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false,
+                                                false, false);
+                m_Cursor = m_Target;
+                PutCursor(*this, m_Target);
+                m_Target = -1;
+                playArrowAnim(true);
+                m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
+                PlaySE("SE_SYS_Title_SaveMenu_CopySlot_Cancel");
+            }
+        }
+        break;
+    case MODE_COPY_DECIDE:
+        m_Mode = MODE_COPY_ASK;
+        m_SlotLayers[m_Target].playAnim("SaveSlot_Arrow_Copy", ARROW_CHANNEL, false, false, false);
+        break;
+    case MODE_COPY_ASK:
+        if (m_Message->m_State == msg::Message::STATE_IDLE) {
+            OpenSelector(*this, "SaveSlot_Select_Copy", math::Vec3(0.0f, -295.0f, LAYER_Z), 1, false);
+            m_Mode = MODE_COPY_WAIT;
+        }
+        break;
+    case MODE_COPY_WAIT:
+        if (m_Selector->m_State == 4) {
+            if (m_Selector->getChoice() != 0) {
+                changeMode(MODE_COPY_SELECT);
+                CloseMessage(m_Message.operator->());
+                playArrowAnim(true);
+            } else {
+                // Copying an empty slot deletes the slot copied to.
+                if (!m_SlotHasData[m_Target]) {
+                    save::g_Manager->m_Pouch->remove(m_Cursor, nullptr);
+                } else {
+                    save::g_Manager->m_Pouch->copy(m_Cursor, m_Target);
+                }
+                m_StartCursor = m_Cursor;
+                m_LoadStep = LOAD_STEP_WAIT_SAVE;
+                m_Mode = MODE_COPY_DONE;
+            }
+            m_Selector->close();
+            m_Selector = nullptr;
+        }
+        break;
+    case MODE_COPY_DONE:
+        PlaySE("SE_SYS_Title_SaveMenu_CopySlot_Finish");
+        m_Mode = MODE_COPY_DONE_WAIT;
+        break;
+    case MODE_COPY_DONE_WAIT:
+        if (m_Message->isTextEnd()) {
+            CloseMessage(m_Message.operator->());
+            changeMode(MODE_SELECT);
+            m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false,
+                                            false);
+            s32 target = m_Target;
+            m_Target = -1;
+            m_Cursor = target;
+            playArrowAnim(true);
+        }
+        break;
+    case MODE_DELETE_DECIDE:
+        m_Mode = MODE_DELETE_ASK;
+        break;
+    case MODE_DELETE_ASK:
+        if (m_Message->m_State == msg::Message::STATE_IDLE) {
+            OpenSelector(*this, "SaveSlot_Select_Delete", math::Vec3(700.0f, -295.0f, LAYER_Z), 1, false);
+            m_Mode = MODE_DELETE_WAIT;
+        }
+        break;
+    case MODE_DELETE_WAIT:
+        if (m_Selector->m_State == 4) {
+            if (m_Selector->getChoice() != 0) {
+                CancelDelete(*this);
+            } else {
+                m_Mode = MODE_DELETE_ASK2;
+            }
+            m_Selector->close();
+            m_Selector = nullptr;
+        }
+        break;
+    case MODE_DELETE_ASK2:
+        if (m_Message->m_State == msg::Message::STATE_IDLE) {
+            OpenSelector(*this, "SaveSlot_Select_Delete", math::Vec3(700.0f, -295.0f, LAYER_Z), 1, false);
+            m_Mode = MODE_DELETE_WAIT2;
+        }
+        break;
+    case MODE_DELETE_WAIT2:
+        if (m_Selector->m_State == 4) {
+            if (m_Selector->getChoice() != 0) {
+                CancelDelete(*this);
+            } else {
+                save::g_Manager->m_Pouch->remove(m_Cursor, nullptr);
+                m_StartCursor = m_Cursor;
+                m_LoadStep = LOAD_STEP_WAIT_SAVE;
+                m_Mode = MODE_DELETE_DONE;
+            }
+            m_Selector->close();
+            m_Selector = nullptr;
+        }
+        break;
+    case MODE_DELETE_DONE:
+        PlaySE("SE_SYS_Title_SaveMenu_Delete");
+        CheckSlot(save::g_Manager->m_Pouch, 0);
+        m_Mode = MODE_DELETE_CHECK_0;
+        break;
+    case MODE_DELETE_CHECK_0:
+    case MODE_DELETE_CHECK_1:
+    case MODE_DELETE_CHECK_2:
+    case MODE_DELETE_CHECK_3: {
+        // No slot keeps a file: the settings go too.
+        save::data::Pouch* pouch = save::g_Manager->m_Pouch;
+        if (!pouch->m_IsMissing) {
+            m_Mode = MODE_DELETE_DONE_WAIT;
+        } else if (mode == MODE_DELETE_CHECK_2) {
+            CheckSlot(pouch, 3);
+            m_Mode = MODE_DELETE_CHECK_3;
+        } else if (mode == MODE_DELETE_CHECK_1) {
+            CheckSlot(pouch, 2);
+            m_Mode = MODE_DELETE_CHECK_2;
+        } else if (mode == MODE_DELETE_CHECK_0) {
+            CheckSlot(pouch, 1);
+            m_Mode = MODE_DELETE_CHECK_1;
+        } else {
+            save::g_Manager->m_Storage->post(std::bind(&save::data::Config::remove, save::g_Manager->m_Config),
+                                             false);
+            m_Mode = MODE_DELETE_DONE_WAIT;
+        }
+        break;
+    }
+    case MODE_DELETE_DONE_WAIT:
+        if (IsSaveIdle() && m_Message->isTextEnd()) {
+            CloseMessage(m_Message.operator->());
+            changeMode(MODE_SELECT);
+            m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false, false,
+                                            false);
+        }
+        break;
+    case MODE_BACK:
+        m_LoadStep = LOAD_STEP_FADE;
+        m_NextStep = LOAD_STEP_TO_TITLE;
+        break;
+    }
+    if (mode == m_Mode) {
+        return;
+    }
+    // The window's text or message for the new mode (the one being moved to).
+    switch (m_Mode == MODE_MOVE ? m_NextMode : m_Mode) {
+    case MODE_SELECT:
+        SetWindowText(*this, std::string("SaveSlot_Wdw_Select_Play"));
+        break;
+    case MODE_PLAY_DECIDE:
+        SetWindowText(*this, std::string("SaveSlot_Wdw_Decide_Play"));
+        break;
+    case MODE_COPY_SELECT:
+        SetWindowText(*this, std::string("SaveSlot_Wdw_Select_Copy"));
+        break;
+    case MODE_COPY_DECIDE:
+    case MODE_DELETE_DECIDE:
+        m_SubStep = 3;
+        m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
+        return;
+    case MODE_COPY_ASK: {
+        msg::MessageParam param = {};
+        param.flag = true;
+        param.label = m_SlotHasData[m_Cursor] ? "SaveSlot_Wdw_Decide_Copy" : "SaveSlot_Wdw_Decide_Copy_ToNull";
+        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.values[0] = m_Target + 1;
+        param.values[1] = m_Cursor + 1;
+        param.values[2] = m_Cursor + 1;
+        OpenMessage(*this, param);
+        return;
+    }
+    case MODE_COPY_DONE: {
+        msg::MessageParam param = {};
+        param.flag = true;
+        param.label = "SaveSlot_Wdw_Copied";
+        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        m_Message->addText(param);
+        return;
+    }
+    case MODE_DELETE_ASK: {
+        msg::MessageParam param = {};
+        param.flag = true;
+        param.label = "SaveSlot_Wdw_Decide_Delete";
+        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.values[0] = m_Cursor + 1;
+        OpenMessage(*this, param);
+        return;
+    }
+    case MODE_DELETE_ASK2: {
+        msg::MessageParam param = {};
+        param.flag = true;
+        param.label = "SaveSlot_Wdw_Decide_Delete2";
+        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        param.values[0] = m_Cursor + 1;
+        m_Message->addText(param);
+        return;
+    }
+    case MODE_DELETE_DONE: {
+        msg::MessageParam param = {};
+        param.flag = true;
+        param.label = "SaveSlot_Wdw_Deleted";
+        param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        m_Message->addText(param);
+        return;
+    }
+    default:
+        return;
+    }
 }
 
 // 0x7100a1b304
@@ -480,366 +854,9 @@ bool C_Load::exec() {
     case LOAD_STEP_OPENED:
         m_LoadStep = LOAD_STEP_SELECT;
         break;
-    case LOAD_STEP_SELECT: {
-        // The window's text changes once its out animation has ended.
-        if (m_SubStep == 3) {
-            if (IsAnimEnd(m_BaseLayer)) {
-                m_SubStep = 4;
-            }
-        } else if (m_SubStep == 2) {
-            if (IsAnimEnd(m_BaseLayer)) {
-                m_SubStep = 0;
-                m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_In", 0, false, false, false);
-                if (IsText(m_WindowText, "SaveSlot_Wdw_Decide_Play")) {
-                    m_BaseLayer.setText("Txt_Wdw", m_WindowText.c_str(), m_Cursor + 1, 0, 0, 0, 0);
-                } else {
-                    m_BaseLayer.setText("Txt_Wdw", m_WindowText.c_str());
-                }
-                openKeyGuide(true);
-            }
-        } else if (m_SubStep == 0 && IsAnimEnd(m_BaseLayer)) {
-            m_SubStep = 1;
-        }
-        s32 mode = m_Mode;
-        switch (mode) {
-        case MODE_MOVE: {
-            // The slots move from their start places to their targets.
-            m_Timer += pouch::g_PouchData->fieldTimeStep * m_TimerStep;
-            math::bezier::EasingParam ease(math::bezier::CurveType_Circular, math::bezier::EaseType_EaseOut);
-            f32 t = math::bezier::Evaluate<f32>(m_Timer, 1.0f, ease);
-            for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-                if (m_SlotLayers[i].m_Model != nullptr) {
-                    const math::Vec3& from = m_SlotOutPos[i];
-                    const math::Vec3& to = m_SlotInPos[i];
-                    m_SlotLayers[i].m_Model->m_Translate =
-                        math::Vec3(from.get_x() + t * (to.get_x() - from.get_x()), from.get_y() + t * (to.get_y() - from.get_y()),
-                                   from.get_z() + t * (to.get_z() - from.get_z()))._v;
-                }
-            }
-            if (m_Timer >= 1.0f) {
-                m_Timer = 1.0f;
-                for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-                    m_SlotOutPos[i] = m_SlotInPos[i];
-                    if (m_SlotLayers[i].m_Model != nullptr) {
-                        m_SlotLayers[i].m_Model->m_Translate = m_SlotOutPos[i]._v;
-                    }
-                }
-                m_Mode = m_NextMode;
-                if (m_Mode == MODE_KEY_TYPE_M || m_Mode == MODE_KEY_TYPE_L) {
-                    m_CursorLayer.show();
-                    PutCursor(*this, m_Cursor);
-                    if (m_Mode == MODE_KEY_TYPE_M) {
-                        playArrowAnim(false);
-                    }
-                    openKeyGuide(false);
-                }
-            }
-            break;
-        }
-        case MODE_SELECT: {
-            // Picking the slot to play, copy or delete.
-            if ((m_SubStep > 3 || m_SubStep == 1) && !moveCursor()) {
-                u32 trigger = pouch::g_PouchData->buttonTrigger;
-                const char* se;
-                if ((trigger & BUTTON_DECIDE) != 0) {
-                    changeMode(MODE_PLAY_DECIDE);
-                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDecide", SLOT_STATE_CHANNEL, false,
-                                                    false, false);
-                    m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                    se = "SE_SYS_Title_SaveMenu_Decide";
-                } else if ((trigger & BUTTON_COPY) != 0) {
-                    if (!m_SlotHasData[m_Cursor]) {
-                        m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
-                        se = "SE_SYS_Title_SaveMenu_CopySlot_NG";
-                    } else {
-                        // Copy: the cursor moves on to the first empty other slot, else to the
-                        // first other slot.
-                        m_Target = m_Cursor;
-                        m_Mode = MODE_COPY_SELECT;
-                        s32 next;
-                        for (next = 0; next < SAVE_SLOT_COUNT; next++) {
-                            if (next != m_Target && !m_SlotHasData[next]) {
-                                break;
-                            }
-                        }
-                        if (next == SAVE_SLOT_COUNT) {
-                            next = m_Target == 0 ? 1 : 0;
-                        }
-                        m_Cursor = next;
-                        m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL,
-                                                        false, false, false);
-                        PutCursor(*this, m_Cursor);
-                        playArrowAnim(false);
-                        m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                        se = "SE_SYS_Title_SaveMenu_CopySlot_Decide";
-                    }
-                } else if ((trigger & BUTTON_DELETE) != 0) {
-                    if (m_SlotHasData[m_Cursor]) {
-                        changeMode(MODE_DELETE_DECIDE);
-                        m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDecide", SLOT_STATE_CHANNEL,
-                                                        false, false, false);
-                        m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                        se = "SE_SYS_Title_SaveMenu_Decide";
-                    } else {
-                        m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
-                        se = "SE_SYS_Title_SaveMenu_NG";
-                    }
-                } else if ((trigger & BUTTON_CANCEL) != 0) {
-                    changeMode(MODE_BACK);
-                    m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
-                    m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                    se = "SE_SYS_Title_SaveMenu_Back";
-                } else {
-                    break;
-                }
-                PlaySE(se);
-            }
-            break;
-        }
-        case MODE_PLAY_DECIDE:
-            m_Mode = MODE_PLAY_ASK;
-            break;
-        case MODE_PLAY_ASK:
-            OpenSelector(*this, "SaveSlot_Select_Start", math::Vec3(0.0f, -250.0f, LAYER_Z), 0, true);
-            m_Mode = MODE_PLAY_WAIT;
-            break;
-        case MODE_PLAY_WAIT:
-            if (m_Selector->m_State == 4) {
-                if (m_Selector->getChoice() == 0) {
-                    m_Mode = MODE_PLAY;
-                } else {
-                    changeMode(MODE_SELECT);
-                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false,
-                                                    false, false);
-                }
-                m_Selector->close();
-                m_Selector = nullptr;
-            }
-            break;
-        case MODE_PLAY:
-            m_LoadStep = LOAD_STEP_START;
-            break;
-        case MODE_COPY_SELECT:
-            // Picking the slot to copy to.
-            if ((m_SubStep > 3 || m_SubStep == 1) && !moveCursor()) {
-                if ((pouch::g_PouchData->buttonTrigger & BUTTON_DECIDE) != 0) {
-                    changeMode(MODE_COPY_DECIDE);
-                    playArrowAnim(true);
-                    m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                    PlaySE("SE_SYS_Title_SaveMenu_Decide");
-                } else if ((pouch::g_PouchData->buttonTrigger & BUTTON_CANCEL) != 0) {
-                    m_Mode = MODE_SELECT;
-                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false,
-                                                    false, false);
-                    m_Cursor = m_Target;
-                    PutCursor(*this, m_Target);
-                    m_Target = -1;
-                    playArrowAnim(true);
-                    m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
-                    PlaySE("SE_SYS_Title_SaveMenu_CopySlot_Cancel");
-                }
-            }
-            break;
-        case MODE_COPY_DECIDE:
-            m_Mode = MODE_COPY_ASK;
-            m_SlotLayers[m_Target].playAnim("SaveSlot_Arrow_Copy", ARROW_CHANNEL, false, false, false);
-            break;
-        case MODE_COPY_ASK:
-            if (m_Message->m_State == msg::Message::STATE_IDLE) {
-                OpenSelector(*this, "SaveSlot_Select_Copy", math::Vec3(0.0f, -295.0f, LAYER_Z), 1, false);
-                m_Mode = MODE_COPY_WAIT;
-            }
-            break;
-        case MODE_COPY_WAIT:
-            if (m_Selector->m_State == 4) {
-                if (m_Selector->getChoice() != 0) {
-                    changeMode(MODE_COPY_SELECT);
-                    CloseMessage(m_Message.operator->());
-                    playArrowAnim(true);
-                } else {
-                    // Copying an empty slot deletes the slot copied to.
-                    if (!m_SlotHasData[m_Target]) {
-                        save::g_Manager->m_Pouch->remove(m_Cursor, nullptr);
-                    } else {
-                        save::g_Manager->m_Pouch->copy(m_Cursor, m_Target);
-                    }
-                    m_StartCursor = m_Cursor;
-                    m_LoadStep = LOAD_STEP_WAIT_SAVE;
-                    m_Mode = MODE_COPY_DONE;
-                }
-                m_Selector->close();
-                m_Selector = nullptr;
-            }
-            break;
-        case MODE_COPY_DONE:
-            PlaySE("SE_SYS_Title_SaveMenu_CopySlot_Finish");
-            m_Mode = MODE_COPY_DONE_WAIT;
-            break;
-        case MODE_COPY_DONE_WAIT:
-            if (m_Message->isTextEnd()) {
-                CloseMessage(m_Message.operator->());
-                changeMode(MODE_SELECT);
-                m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false,
-                                                false);
-                s32 target = m_Target;
-                m_Target = -1;
-                m_Cursor = target;
-                playArrowAnim(true);
-            }
-            break;
-        case MODE_DELETE_DECIDE:
-            m_Mode = MODE_DELETE_ASK;
-            break;
-        case MODE_DELETE_ASK:
-            if (m_Message->m_State == msg::Message::STATE_IDLE) {
-                OpenSelector(*this, "SaveSlot_Select_Delete", math::Vec3(700.0f, -295.0f, LAYER_Z), 1, false);
-                m_Mode = MODE_DELETE_WAIT;
-            }
-            break;
-        case MODE_DELETE_WAIT:
-            if (m_Selector->m_State == 4) {
-                if (m_Selector->getChoice() != 0) {
-                    CancelDelete(*this);
-                } else {
-                    m_Mode = MODE_DELETE_ASK2;
-                }
-                m_Selector->close();
-                m_Selector = nullptr;
-            }
-            break;
-        case MODE_DELETE_ASK2:
-            if (m_Message->m_State == msg::Message::STATE_IDLE) {
-                OpenSelector(*this, "SaveSlot_Select_Delete", math::Vec3(700.0f, -295.0f, LAYER_Z), 1, false);
-                m_Mode = MODE_DELETE_WAIT2;
-            }
-            break;
-        case MODE_DELETE_WAIT2:
-            if (m_Selector->m_State == 4) {
-                if (m_Selector->getChoice() != 0) {
-                    CancelDelete(*this);
-                } else {
-                    save::g_Manager->m_Pouch->remove(m_Cursor, nullptr);
-                    m_StartCursor = m_Cursor;
-                    m_LoadStep = LOAD_STEP_WAIT_SAVE;
-                    m_Mode = MODE_DELETE_DONE;
-                }
-                m_Selector->close();
-                m_Selector = nullptr;
-            }
-            break;
-        case MODE_DELETE_DONE:
-            PlaySE("SE_SYS_Title_SaveMenu_Delete");
-            CheckSlot(save::g_Manager->m_Pouch, 0);
-            m_Mode = MODE_DELETE_CHECK_0;
-            break;
-        case MODE_DELETE_CHECK_0:
-        case MODE_DELETE_CHECK_1:
-        case MODE_DELETE_CHECK_2:
-        case MODE_DELETE_CHECK_3: {
-            // No slot keeps a file: the settings go too.
-            save::data::Pouch* pouch = save::g_Manager->m_Pouch;
-            if (!pouch->m_IsMissing) {
-                m_Mode = MODE_DELETE_DONE_WAIT;
-            } else if (mode == MODE_DELETE_CHECK_2) {
-                CheckSlot(pouch, 3);
-                m_Mode = MODE_DELETE_CHECK_3;
-            } else if (mode == MODE_DELETE_CHECK_1) {
-                CheckSlot(pouch, 2);
-                m_Mode = MODE_DELETE_CHECK_2;
-            } else if (mode == MODE_DELETE_CHECK_0) {
-                CheckSlot(pouch, 1);
-                m_Mode = MODE_DELETE_CHECK_1;
-            } else {
-                save::g_Manager->m_Storage->post(std::bind(&save::data::Config::remove, save::g_Manager->m_Config),
-                                                 false);
-                m_Mode = MODE_DELETE_DONE_WAIT;
-            }
-            break;
-        }
-        case MODE_DELETE_DONE_WAIT:
-            if (IsSaveIdle() && m_Message->isTextEnd()) {
-                CloseMessage(m_Message.operator->());
-                changeMode(MODE_SELECT);
-                m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false, false,
-                                                false);
-            }
-            break;
-        case MODE_BACK:
-            m_LoadStep = LOAD_STEP_FADE;
-            m_NextStep = LOAD_STEP_TO_TITLE;
-            break;
-        }
-        if (mode == m_Mode) {
-            break;
-        }
-        // The window's text or message for the new mode (the one being moved to).
-        const char* text;
-        switch (m_Mode == MODE_MOVE ? m_NextMode : m_Mode) {
-        case MODE_SELECT:
-            text = "SaveSlot_Wdw_Select_Play";
-            break;
-        case MODE_PLAY_DECIDE:
-            text = "SaveSlot_Wdw_Decide_Play";
-            break;
-        case MODE_COPY_SELECT:
-            text = "SaveSlot_Wdw_Select_Copy";
-            break;
-        case MODE_COPY_DECIDE:
-        case MODE_DELETE_DECIDE:
-            m_SubStep = 3;
-            m_BaseLayer.playAnim("SaveSlot_Layout_Wdw_Out", 0, false, false, false);
-            goto update;
-        case MODE_COPY_ASK: {
-            msg::MessageParam param = {};
-            param.label = m_SlotHasData[m_Cursor] ? "SaveSlot_Wdw_Decide_Copy" : "SaveSlot_Wdw_Decide_Copy_ToNull";
-            param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-            param.values[0] = m_Target + 1;
-            param.values[1] = m_Cursor + 1;
-            param.values[2] = m_Cursor + 1;
-            param.flag = true;
-            OpenMessage(*this, param);
-            goto update;
-        }
-        case MODE_COPY_DONE: {
-            msg::MessageParam param = {};
-            param.label = "SaveSlot_Wdw_Copied";
-            param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-            param.flag = true;
-            m_Message->addText(param);
-            goto update;
-        }
-        case MODE_DELETE_ASK: {
-            msg::MessageParam param = {};
-            param.label = "SaveSlot_Wdw_Decide_Delete";
-            param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-            param.values[0] = m_Cursor + 1;
-            param.flag = true;
-            OpenMessage(*this, param);
-            goto update;
-        }
-        case MODE_DELETE_ASK2: {
-            msg::MessageParam param = {};
-            param.label = "SaveSlot_Wdw_Decide_Delete2";
-            param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-            param.values[0] = m_Cursor + 1;
-            param.flag = true;
-            m_Message->addText(param);
-            goto update;
-        }
-        case MODE_DELETE_DONE: {
-            msg::MessageParam param = {};
-            param.label = "SaveSlot_Wdw_Deleted";
-            param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
-            param.flag = true;
-            m_Message->addText(param);
-            goto update;
-        }
-        default:
-            goto update;
-        }
-        SetWindowText(*this, std::string(text));
+    case LOAD_STEP_SELECT:
+        updateSelect();
         break;
-    }
     case LOAD_STEP_START: {
         // The window leaves with the slots on its Lct_Decide.
         snd::bgm::Stop(snd::GetDefineFloat("SND_FADE_VERY_SLOW"));
@@ -910,17 +927,17 @@ bool C_Load::exec() {
             as::g_Manager->stopScripts(false);
             m_Manager->m_Params->set("mapId", "aaa_00");
             link = "prologue_from_the_start";
-        } else if (m_LoadStep == LOAD_STEP_CHECK_2) {
-            pouch->check(3, nullptr);
-            m_LoadStep = LOAD_STEP_CHECK_3;
+        } else if (m_LoadStep == LOAD_STEP_CHECK_0) {
+            pouch->check(1, nullptr);
+            m_LoadStep = LOAD_STEP_CHECK_1;
             break;
         } else if (m_LoadStep == LOAD_STEP_CHECK_1) {
             pouch->check(2, nullptr);
             m_LoadStep = LOAD_STEP_CHECK_2;
             break;
-        } else if (m_LoadStep == LOAD_STEP_CHECK_0) {
-            pouch->check(1, nullptr);
-            m_LoadStep = LOAD_STEP_CHECK_1;
+        } else if (m_LoadStep == LOAD_STEP_CHECK_2) {
+            pouch->check(3, nullptr);
+            m_LoadStep = LOAD_STEP_CHECK_3;
             break;
         } else {
             pouch::g_PouchData->startMode = 0;
@@ -962,7 +979,6 @@ bool C_Load::exec() {
         m_Manager->m_ChangeRequest = true;
         return false;
     }
-update:
     m_BaseLayer.update();
     m_CursorLayer.update();
     m_KeyGuideLayer.update();

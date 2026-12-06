@@ -33,7 +33,7 @@ void GetQuick::enter(Item* item) {
 
 // 0x7100556c08
 void GetQuick::update(Item* item) {
-    gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd() && item->isVisible()) {
         return;
     }

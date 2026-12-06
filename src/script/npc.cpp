@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <list>
 #include <new>
@@ -30,7 +31,9 @@
 #include "wld/fld/player/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
+#include "wld/res/res_model.h"
 #include "wld/res/res_script.h"
+#include "wld/res/res_texture.h"
 
 using wld::fld::npc::DisposData;
 using wld::fld::npc::DisposNpc;
@@ -676,8 +679,8 @@ static bool IsViewLine(NpcHandle handle) {
 
 static void GetViewParam(NpcHandle handle, f32& angle, f32& dist) {
     Npc* npc = handle.operator->();
-    f32 viewAngle = npc->m_ViewAngle;
-    f32 viewDist = npc->m_ViewDist;
+    f32 viewAngle = npc->m_View.angle;
+    f32 viewDist = npc->m_View.dist;
     angle = viewAngle;
     dist = viewDist;
     as::Context::current()->done();
@@ -711,19 +714,21 @@ static as::string GetTraceActionType(NpcHandle handle) {
 
 static void SetViewParam(NpcHandle handle, f32 angle, f32 dist) {
     Npc* npc = handle.operator->();
-    npc->m_ViewAngle = angle;
-    npc->m_ViewDist = dist;
-    npc->m_ViewUseDir = false;
-    npc->m_ViewTarget = nullptr;
+    npc->m_View.angle = angle;
+    npc->m_View.dist = dist;
+    npc->m_View.useDir = false;
+    npc->m_View.top = 0.0f;
+    npc->m_View.bottom = 0.0f;
     as::Context::current()->done();
 }
 
 static void SetViewParamEx(NpcHandle handle, f32 angle, f32 dist, bool useDir) {
     Npc* npc = handle.operator->();
-    npc->m_ViewAngle = angle;
-    npc->m_ViewDist = dist;
-    npc->m_ViewTarget = nullptr;
-    npc->m_ViewUseDir = useDir;
+    npc->m_View.angle = angle;
+    npc->m_View.dist = dist;
+    npc->m_View.top = 0.0f;
+    npc->m_View.bottom = 0.0f;
+    npc->m_View.useDir = useDir;
     as::Context::current()->done();
 }
 
@@ -1199,13 +1204,13 @@ static void ResetViewParam(NpcHandle handle) {
     const wld::fld::npc::NpcData* data = npc->m_Data;
     const f32* angle = npc->m_DisposViewAngle != 0.0f ? &npc->m_DisposViewAngle : &data->viewAngle;
     const f32* dist = npc->m_DisposViewDist != 0.0f ? &npc->m_DisposViewDist : &data->viewDist;
-    npc->m_ViewAngle = *angle;
+    npc->m_View.angle = *angle;
     const f32* top = npc->m_DisposViewTop != 0.0f ? &npc->m_DisposViewTop : &data->viewTop;
-    npc->m_ViewDist = *dist;
+    npc->m_View.dist = *dist;
     const f32* bottom =
         npc->m_DisposViewBottom != 0.0f ? &npc->m_DisposViewBottom : &data->viewBottom;
-    npc->m_ViewTop = *top;
-    npc->m_ViewBottom = *bottom;
+    npc->m_View.top = *top;
+    npc->m_View.bottom = *bottom;
     as::Context::current()->done();
 }
 // Copies an area field by field.
@@ -1243,9 +1248,10 @@ static void SetRangeActionFunc(NpcHandle handle, as::string enter_func, as::stri
 }
 
 // The record of the map's "wld::fld::data::s_disposNpc" table called `dispos_id`, or null.
-static inline const DisposNpc* FindDispos(const char* dispos_id) {
+static inline const DisposNpc* FindDispos(const as::string& dispos_name) {
     wld::res::ResElf* elf = wld::fld::g_Manager->m_NpcElf.get();
     fs::ElfFile* file = elf != nullptr ? elf->m_File : nullptr;
+    const char* dispos_id = dispos_name.c_str();
     const DisposNpc* record =
         static_cast<const DisposNpc*>(file->getSymbol("wld::fld::data::s_disposNpc"));
     if (record == nullptr) {
@@ -1260,15 +1266,17 @@ static inline const DisposNpc* FindDispos(const char* dispos_id) {
 }
 
 // Enters the NPC of the record `dispos_id`, at `pos` and turned to `dir` when they are forced.
-static inline NpcHandle EntryRecord(const as::string& dispos_id, bool force_invisible, bool force_pos,
+// FAKE: always_inline (docs/FAKES.md).
+static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::string& dispos_id, bool force_invisible, bool force_pos,
                                     const math::Vec3& pos, bool force_dir, f32 dir) {
-    const DisposNpc* record = FindDispos(dispos_id.c_str());
+    const DisposNpc* record = FindDispos(dispos_id);
     if (record == nullptr) {
         return NpcHandle();
     }
     EntryData data;
-    data.forcePos = false;
     data.forceDir = false;
+    data.defeated = false;
+    data.forcePos = false;
     data.fromDispos = false;
     data.dispos = record;
     data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
@@ -1652,7 +1660,7 @@ static void PlayEncountAnim(NpcHandle handle) {
     if (!handle->m_EncountAnimDisabled) {
         handle->changeAnime("静止", 0.0f, 0, false, false);
         wld::base::Model* model = handle->m_ModelLoads.m_Model.get();
-        gfx::ModelAnim* anim = model->m_Objs[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = model->m_Objs[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = 1.0f;
         }
@@ -1704,7 +1712,8 @@ static inline f32 NormalizeDegree(f32 degree) {
 // Turns the NPC to face along `vec` (on the xz plane); the model follows unless it turns its own
 // way, a 3D one facing the other side.
 // 0x710062d3a0
-static void SetDirToVec(Npc* npc, math::Vec3 vec) {
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) static void SetDirToVec(Npc* npc, math::Vec3 vec) {
     f32 x = vec.get_x();
     f32 z = vec.get_z();
     f32 radian = 0.0f;
@@ -1740,14 +1749,17 @@ static math::Vec3 GetProwlPoint(NpcHandle handle, s32 idx) {
 
 // Where the NPC prowls to next: the next point of a line, or a random place of the area (turned
 // by its rot). The NPC is turned to it; `dist` is how far it is.
-static inline bool NextProwlPos(Npc* npc, const wld::fld::npc::NpcArea& area, math::Vec3& pos,
-                                f32& dist) {
+template <bool kLookAgain>
+__attribute__((always_inline)) static inline bool NextProwlPos(NpcHandle handle, Npc* npc, const wld::fld::npc::NpcArea& area,
+                                math::Vec3& pos, f32& dist) {
     math::Vec3 diff;
-    if (npc->m_ProwlType == PROWL_TYPE_LINE) {
+    switch (kLookAgain ? handle.get()->m_ProwlType : npc->m_ProwlType) {
+    case PROWL_TYPE_LINE:
         npc->nextProwlPoint();
         pos = ProwlPoint(npc, npc->m_ProwlOrder);
         diff = pos - npc->m_Position;
-    } else if (npc->m_ProwlType == PROWL_TYPE_AREA) {
+        break;
+    case PROWL_TYPE_AREA: {
         std::uniform_real_distribution<f32> distX(-area.size.x, area.size.x);
         f32 x = distX(math::g_RandomEngine);
         std::uniform_real_distribution<f32> distZ(-area.size.z, area.size.z);
@@ -1758,7 +1770,9 @@ static inline bool NextProwlPos(Npc* npc, const wld::fld::npc::NpcArea& area, ma
         pos = math::Vec3(area.center.x + (cos * x - sin * z), npc->m_Position.get_y(),
                          area.center.z + sin * x + cos * z);
         diff = pos - npc->m_Position;
-    } else {
+        break;
+    }
+    default:
         return false;
     }
     dist = diff.Length();
@@ -1779,7 +1793,7 @@ static void AutoProwl(NpcHandle handle) {
         if (npc->isVisible()) {
             f32 dist = 0.0f;
             if (as::Context::running()->isFirstCall()) {
-                NextProwlPos(handle.get(), area, pos, dist);
+                NextProwlPos<false>(handle, handle.get(), area, pos, dist);
                 handle.get()->m_UrouroMoving = true;
             }
             WalkMain(wld::chr::ChrHandle(handle.get()), pos, nullptr, dir, floating, false, nullptr,
@@ -1797,7 +1811,7 @@ static math::Vec3 GetProwlPos(NpcHandle handle) {
     Npc* npc = handle.get();
     as::Context::current()->done();
     f32 dist;
-    NextProwlPos(npc, area, pos, dist);
+    NextProwlPos<true>(handle, npc, area, pos, dist);
     return pos;
 }
 // 0x710062adf0
@@ -1926,9 +1940,29 @@ static as::ScriptHandle GetScript(NpcHandle handle) {
 // Loads the model files of the NPC kind the record `dispos_id` places.
 // 0x710062ce90
 static void LoadModel(const as::string& dispos_id) {
-    const DisposNpc* record = FindDispos(dispos_id.c_str());
+    const DisposNpc* record = FindDispos(dispos_id);
     if (record != nullptr) {
-        wld::fld::LoadNpcModel(wld::fld::data::FindNpcData(record->npcId));
+        // FAKE: wld::fld::LoadNpcModel written out (docs/FAKES.md); main has its body inlined here.
+        const wld::fld::npc::NpcData* npc = wld::fld::data::FindNpcData(record->npcId);
+        const wld::fld::data::ModelData* model = wld::fld::data::FindModelNpc(npc->model);
+        if (model != nullptr) {
+            for (u32 i = 0; i < model->m_FileCount; i++) {
+                const wld::fld::data::ModelFile& file = model->m_Files[i];
+                char path[0x80];
+                sprintf(path, "contents:/%s/%s.bfres", file.m_Directory, file.m_Name);
+                wld::res::g_ResManager->load<wld::res::ResModel>(path);
+                if (file.m_Texture != nullptr) {
+                    char texture[0x80];
+                    sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, file.m_Texture);
+                    wld::res::g_ResManager->load<wld::res::ResTexture>(texture);
+                }
+                if (npc->texture != nullptr && npc->texture[0] != '\0') {
+                    char texture[0x80];
+                    sprintf(texture, "contents:/%s/%s.%s.bntx", file.m_Directory, file.m_Name, npc->texture);
+                    wld::res::g_ResManager->load<wld::res::ResTexture>(texture);
+                }
+            }
+        }
     }
     as::Context::current()->done();
 }

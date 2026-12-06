@@ -93,8 +93,11 @@ void MonitorScene::draw(CommandBuffer& buffer) {
             [](const element::Element* a, const element::Element* b) {
                 u32 rankA = a->getBlendRank();
                 u32 rankB = b->getBlendRank();
-                if (rankA != rankB) {
-                    return rankA < rankB;
+                if (rankA < rankB) {
+                    return true;
+                }
+                if (rankA > rankB) {
+                    return false;
                 }
                 if (rankA == 0) {
                     return a->m_Depth < b->m_Depth;
@@ -169,9 +172,10 @@ void MonitorScene::update() {
             }
         });
     }
-    SetElementView(m_ElementManager.get(), m_Camera, m_UsesSharedTarget);
+    bool usesMatrices = m_UsesSharedTarget;
+    SetElementView(m_ElementManager.get(), m_Camera, usesMatrices);
     if (m_SubElementManager != nullptr) {
-        SetElementView(m_SubElementManager.get(), m_Camera, m_UsesSharedTarget);
+        SetElementView(m_SubElementManager.get(), m_Camera, usesMatrices);
     }
 
     // The source scene's visible models show the texture in place of their albedo.

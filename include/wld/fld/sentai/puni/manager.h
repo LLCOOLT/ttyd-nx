@@ -33,8 +33,9 @@ public:
     // nothing); the hit goes to `hit` (0x7100a3026c).
     s32 checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3* hit, f32 distance);
     // Drops `puni` from `pos` by its velocity onto what is below; Puni::m_HitKind gets what it
-    // landed on (0x7100a2fc2c; the falling modes call it).
-    void fall(mri::Puni* puni, const math::Vec3& pos);
+    // landed on (0x7100a2fc2c; the falling modes call it). `pos` follows the side steps; `dir` and
+    // `distance` (the way down and the speed, as checkFloor takes them) are not read.
+    void fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distance);
     // The line tree of the characters (0x7100a2e0b4, 0x7100a2e2f4, 0x7100a2e810; provisional
     // names): every character hangs the nearest leaders of m_Leaders under it.
     void buildLines();

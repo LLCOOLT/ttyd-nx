@@ -3,6 +3,7 @@
 // states.cpp.
 
 #include <cmath>
+#include <cstring>
 
 #include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
@@ -11,6 +12,7 @@
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
 #include "wld/chr/style_mode.h"
+#include "wld/fld/player/gold_texture.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 #include "wld/manager.h"
@@ -24,7 +26,7 @@ namespace {
 
 // The first animation of the player's model has reached its end (or there is none).
 bool IsAnimeAtEnd(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
         return true;
     }
@@ -44,20 +46,15 @@ void BeginShipMode::enter(Player* player) {
     }
     player->changeAnime("ジャンプ", 0.0f, 0, false, false);
     player->playSE("V_MAR_Jump_PaperShip", 1.0f, 0.0f);
-    const chr::JumpData* jump = player->m_JumpData;
-    // FIXME: the two flags at 0x9a0 (mapped as m_Culled and m_JumpStarted) are the jump's.
-    player->m_Culled = false;
-    player->m_JumpStarted = false;
-    player->m_JumpFrame = 0;
-    for (s32 i = 0; i < 4; i++) {
-        player->m_JumpParams[i] = jump->params[i];
-    }
+    const chr::JumpData* jump = player->m_Jump.data;
+    memcpy(player->m_Jump.params, jump->params, sizeof(player->m_Jump.params));
+    player->m_Jump.falling = false;
+    player->m_Jump.started = false;
+    player->m_Jump.step = 0;
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
     hit->isResolved = false;
-    for (math::Vec3& push : hit->pushes) {
-        push = math::Vec3();
-    }
+    memset(hit->pushes, 0, sizeof(hit->pushes));
     hit->pushCount = 0;
     player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & ~0x187u) | chr::STATUS_JUMP;
@@ -65,12 +62,13 @@ void BeginShipMode::enter(Player* player) {
     player->m_Direction.m_CorrectAngle = 0.0f;
     if (!player->m_LectureMode) {
         cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
-        blend->m_Target = m_CameraRate;
-        blend->m_Step = m_CameraRate * m_CameraScale;
+        f32 rate = m_CameraRate;
+        f32 scale = m_CameraScale;
+        blend->m_Target = rate;
+        blend->m_Step = rate * scale;
     }
     player->startPartyBye();
-    // TODO: while the player's handle is valid, notifyEvent with the lambda of the __func
-    // vtable 0x7100ef1478 (folded with chr::color::SetGoldTexture's; its body is not mapped).
+    SetGoldTextureInline(player);
 }
 
 // The steps: 1 the jump up to its peak, 2 the paper's turn (to the back when m_Angle is 180 or
@@ -82,8 +80,7 @@ void BeginShipMode::update(Player* player) {
     switch (m_Step) {
     case 1:
         player->m_StateManager->updateHeight();
-        // FIXME: the flag at 0x9a0 (mapped as m_Culled) is set once the jump is past its peak.
-        if (!player->m_Culled) {
+        if (!player->m_Jump.falling) {
             return;
         }
         m_Step = 2;
@@ -136,7 +133,7 @@ void BeginShipMode::update(Player* player) {
         if (player->m_Pera != nullptr) {
             player->m_Pera->update();
         }
-        chr::ModelLoads& loads = player->m_ModelLoads;
+        chr::ModelCtrl& loads = player->m_ModelLoads;
         if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
             player->m_Direction.setPeraType(2);
         } else {

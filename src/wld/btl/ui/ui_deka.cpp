@@ -4,6 +4,7 @@
 
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "snd/voice.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/sac/sac.h"
@@ -28,6 +29,14 @@ UIDeka::UIDeka(Manager* manager)
 
 UIDeka::~UIDeka() {}
 
+// The gauge sound starts silent (the meter's frames raise it).
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) static inline void MuteGaugeSe(snd::VoiceHandle& handle) {
+    snd::HandlePtr* ptr = handle.GetPtr();
+    snd::Voice* voice = ptr != nullptr ? reinterpret_cast<snd::Voice*>(reinterpret_cast<u8*>(ptr) - 0x890) : nullptr;
+    voice->SetVolume(0.0f, snd::Fade(0.0f));
+}
+
 // Starts the plate's meter from empty with the next gauge sound.
 // (inlined in draw for steps 2 and 4)
 inline void OpenDekaPlate(UIDekaPlate& plate, s32& seLv) {
@@ -37,8 +46,7 @@ inline void OpenDekaPlate(UIDekaPlate& plate, s32& seLv) {
     plate.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     plate.m_Layer->show();
     plate.m_GaugeSe = snd::se::Play("", s_GaugeSe[seLv], snd::Fade(0.0f), 0.0f, 1.0f);
-    // TODO: main then calls slot 9 of the voice (GetPtr() - 0x890, its object at 0x18) with
-    // Fade(0) (0x7100827590).
+    MuteGaugeSe(plate.m_GaugeSe);
     seLv++;
 }
 
@@ -85,7 +93,7 @@ void UIDeka::draw() {
                     snd::se::Stop(plate.m_GaugeSe, snd::Fade(0.0f));
                 }
                 next.m_GaugeSe = snd::se::Play("", s_GaugeSe[m_GaugeSeLv], snd::Fade(0.0f), 0.0f, 1.0f);
-                // TODO: the voice's slot 9 with Fade(0), as in OpenDekaPlate.
+                MuteGaugeSe(next.m_GaugeSe);
                 m_GaugeSeLv++;
                 full = true;
                 break;

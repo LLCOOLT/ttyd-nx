@@ -162,6 +162,16 @@ inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
     return true;
 }
 
+// The compare of a label with the stored one (the label search counts it up, as a for loop does).
+inline bool LMSi_LabelEquals(const char* a, const char* b, s32 size) {
+    for (s32 i = 0; i < size; i++) {
+        if (a[i] != b[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
     u32 hash = 0;
     while (*label != '\0') {
@@ -190,7 +200,7 @@ inline s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const cha
     for (u32 i = 0; i < count; i++) {
         u8 labelLength = bytes[offset];
         if (labelLength + 1 == length &&
-            LMSi_MemCmp(label, reinterpret_cast<const char*>(bytes + offset + 1), labelLength)) {
+            LMSi_LabelEquals(label, reinterpret_cast<const char*>(bytes + offset + 1), labelLength)) {
             return *reinterpret_cast<const u32*>(bytes + offset + 1 + labelLength);
         }
         offset += labelLength + 5;

@@ -392,10 +392,6 @@ public:
     Handle CreateFxCpuLimiter(const char* name, const fx::LimiterParam* param, s32 bus, s32 ch);
     Handle CreateFxLightLimiter(const char* name, const fx::LightLimiterParam* param, s32 bus, s32 ch);
     Handle CreateFxCompressor(const char* name, const fx::CompressorParam* param, s32 bus, s32 ch);
-    Handle CreateFxEffectCompressor(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch,
-                                    bool detached);
-    Handle CreateFxFFT(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch, bool detached);
-    Handle CreateFxMSCtrl(const char* name, Handle source, Handle sidechain, s32 bus, s32 ch, bool detached);
     Handle CreateFxEQ(const char* name, s32 bus, s32 ch, bool detached);
     Handle CreateFxMS(const char* name, s32 bus, s32 ch, bool detached);
     Handle CreateFxMSEQ(const char* name, s32 bus, s32 ch, bool detached);
@@ -409,9 +405,10 @@ public:
     // Puts `fx` on a bus (not in the back end's list when `detached`) and registers it.
     Handle AddFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached);
     Handle AddAuxFx(fx::FxBase* fx, s32 bus, s32 ch, bool detached);
-    Handle CreateFinalMixFx(const char* name, bool detached);
-    Handle CreateFinalMixSimpleLimiter(const char* name, bool detached);
-    Handle CreateFinalMixMultiBridge(const char* name, s32 count, bool detached);
+    Handle CreateFinalMixFx(const char* name, s32 type, s32 option, bool detached);
+    Handle CreateFinalMixSimpleLimiter(const char* name, s32 type, s32 option, bool detached);
+    // Always registered in the back end's list.
+    Handle CreateFinalMixMultiBridge(const char* name, s32 type, s32 option, s32 count);
     // Takes an effect of the final mix back (0x7100039f60).
     void ReleaseFinalMixFx(fx::FxBase* fx);
     // Effect signals: made (0x710003a2d4) and taken back (0x710003a498).
@@ -497,11 +494,13 @@ public:
     Handle CreateFxMSCtrl(const char* name, Handle ms, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxMS(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxFFT(const char* name, Handle eq, s32 option, s32 channel, s32 bus, s32 priority, bool child);
+    Handle CreateFxFFT(const char* name, Handle eq, Handle eq2, s32 option, s32 channel, s32 bus, s32 priority,
+                       bool child);
     Handle CreateFxEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxMSEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     Handle CreateFxSpeaker(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
     // A handle to the actor `name` (0x71000379a4); the sound signals take the default one.
-    Handle GetActorHandle(const char* name, s32 group, s32 index);
+    ActorHandle GetActorHandle(const char* name, s32 group, s32 index);
     // Whether a fixed listener position replaces the listener's own, and that position
     // (0x710003797c, 0x7100037984).
     bool IsListenerPosOverridden() const;
@@ -597,8 +596,6 @@ public:
     void Update();
     // Whether the back end flags the library as suspended: the group loads are not waited for
     // (0x7100030d1c).
-    // Makes the effect `name` of `type` and `option` (0x7100039cac).
-    Handle CreateFx(const char* name, s32 type, s32 option, bool noList);
 
     // While set, CreateSoundSignal hands out empty handles. Set until AddArchive and by
     // RemoveArchive.

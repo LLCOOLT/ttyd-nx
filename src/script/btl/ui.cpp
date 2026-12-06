@@ -7,8 +7,10 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "math/vector.h"
+#include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/models/scissor_obj.h"
+#include "gfx/scene_obj.h"
 #include "pouch/pouch.h"
 #include "ui/hud/hud.h"
 #include "ui/manager.h"
@@ -774,11 +776,19 @@ static const f32 SCISSOR_ORIGIN_X = 960.0f;
 static const f32 SCISSOR_ORIGIN_Y = 540.0f;
 
 // The depth at which `scissor` sorts, for the battle depth `z`.
-// TODO: main inlines the camera's view and projection maths here (the scene camera's matrices
-// at 0x10 and 0x90: the projected depth of (0, 0, z)); not mapped yet.
-// FIXME: returns z itself until the maths is mapped.
+// The matrices of the scissor's scene's camera give the depth: the view matrix times the
+// projection matrix, then the point (0, 0, z) through the product (its depth column only).
 static inline f32 ScissorDepth(gfx::models::ScissorObj* scissor, f32 z) {
-    return z;
+    const gfx::Camera* camera = scissor->m_Scene->m_Camera;
+    const float32x4x4_t& view = camera->m_ViewMtx._m;
+    const float32x4x4_t& projection = camera->m_ProjMtx._m;
+    float32x4_t rows[4];
+    for (s32 i = 0; i < 4; i++) {
+        float32x4_t row = vmulq_laneq_f32(projection.val[0], view.val[i], 0);
+        row = vfmaq_laneq_f32(row, projection.val[1], view.val[i], 1);
+        rows[i] = vfmaq_laneq_f32(row, projection.val[2], view.val[i], 2);
+    }
+    return (projection.val[3][2] + rows[3][2]) + (z * rows[2][2] + (0.0f * rows[0][2] + 0.0f * rows[1][2]));
 }
 
 // Clips layer `handle` to the rectangle (x, y, w, h) around the screen's middle, from depth z.

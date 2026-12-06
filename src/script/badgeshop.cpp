@@ -1,6 +1,7 @@
 // The script namespace `badgeshop`.
 
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <string>
 
@@ -9,7 +10,12 @@
 #include "as/register.h"
 #include "as/string.h"
 #include "as/variable.h"
+#include "gfx/lct/locator.h"
+#include "gfx/manager.h"
+#include "gfx/models/default_obj.h"
+#include "gfx/scene_obj.h"
 #include "gfx/shapes/text_pane.h"
+#include "math/matrix.h"
 #include "math/vector.h"
 #include "msg/manager.h"
 #include "msg/pm2.h"
@@ -26,7 +32,12 @@
 #include "ui/layer.h"
 #include "ui/manager.h"
 #include "wld/fld/item/data.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/item/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
@@ -105,23 +116,27 @@ struct ShopWork {
     u16 flags;                  // 0x00
     // Bit 0 of each is set once the goods is sold (GetBargainZaikoCount counts the others).
     u16 soldOut[GOODS_MAX];     // 0x02
-    u16 prices[GOODS_MAX];      // 0x0c: the price each price unit shows
-    u8 pad_16[0x20 - 0x16];
+    s32 prices[GOODS_MAX];      // 0x0c: the price each price unit shows
     s32 goodsCount;             // 0x20
     u8 pad_24[0x28 - 0x24];
     // The item table index of each goods (PouchData::badgeShopWork.badgeTableBargain).
     const pouch::BadgeBargain* goodsItems;  // 0x28
-    u8 pad_30[0xb0 - 0x30];
+    // The counter entries of the name, list and point windows (WIN_NAME, WIN_LIST, WIN_POINT).
+    s32 windows[3];             // 0x30
+    u8 pad_3c[0xb0 - 0x3c];
     as::string buyItem;         // 0xb0 (SetBuyItem)
     s32 selected;               // 0xc8: -1 after Setup
     s32 cursor;                 // 0xcc: the goods the cursor is on, -1 after Setup
     u8 pad_d0[0xd4 - 0xd0];
     s32 pointShown;             // 0xd4: the shop points the point window shows, eased to the pouch's
     as::Handle<as::Context> mainEvt;  // 0xd8
-    bool layoutOpen;            // 0xf0: Setup sets it; UIStart and UIEnd do nothing without it
-    s32 nameWin;                // 0x30 (pad_30)
-    s32 listWin;                // 0x34 (pad_30)
+    bool layoutOpen = false;    // 0xf0: Setup sets it; UIStart and UIEnd do nothing without it
 };
+
+// The size of the price balloon of each goods (0x71025ad870) and where it sits from the goods'
+// shelf locator (0x71025ad880).
+static math::Vec3 s_BalloonSize(2.5f, 3.0f, 1.25f);
+static math::Vec3 s_BalloonOffset(0.0f, 0.0f, 3.0f);
 
 // Its destructor (0x7100675178) is registered with atexit by the unit's initialiser.
 static ShopWork s_Work;
@@ -320,6 +335,66 @@ static void SetBuyItem(const as::string& item_id) {
     as::Context::current()->done();
 }
 
+// The zero vector an item entry starts the position from (a function-local static copy).
+static const math::Vec3& GetZeroPos() {
+    return math::Vec3Static::Zero();
+}
+
+// The setup of an item entry, before the entry's own settings.
+static inline void InitSetupParam(wld::fld::item::SetupParam& param) {
+    // TODO: the first field (pad_0, unnamed in wld/fld/item/item.h) is cleared here too.
+    param.mobj = nullptr;
+    param.name = nullptr;
+    param.itemId = nullptr;
+    param.pos = GetZeroPos();
+    param.dir = 0.0f;
+    param.moveSpeed = 0.0f;
+    param.speed = 1.0f;
+    param.getFlag = nullptr;
+    param.noEntry = 0;
+    param.entryKind = 0;
+    param.vanishState = 0;
+    param.dropKind = 0;
+    param.pad_58[0] = 0;
+    param.noTypeSetup = false;
+    param.pad_5a = 0;
+    param.noHitBox = false;
+    param.dispos = nullptr;
+    param.unk_68 = 0.0f;
+    param.outSideControl = false;
+    param.gallery = false;
+    param.entryCount = 1;
+}
+
+// The shop's windows (their counter entries' callbacks).
+static void NameWinDisp(shop::WinEntry* win);
+static void ListWinMain(shop::WinEntry* win);
+static void ListWinDisp(shop::WinEntry* win);
+static void PointWinDisp(shop::WinEntry* win);
+
+// Opens a window of `desc` in the first free counter entry: its index.
+static inline s32 OpenWindow(const ui::hud::CounterDesc* desc) {
+    ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
+    s32 index = 0;
+    while (index < (ui::hud::g_CounterReady ? ui::hud::COUNTER_ENTRY_COUNT : 0) &&
+           (entry->flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
+        index++;
+        entry++;
+    }
+    entry->flags = ui::hud::COUNTER_ENTRY_ACTIVE;
+    entry->state = 0;
+    entry->timer = 0;
+    entry->desc = desc;
+    entry->rect[0] = desc->rect[0];
+    entry->rect[1] = desc->rect[1];
+    entry->rect[2] = desc->rect[2];
+    entry->rect[3] = desc->rect[3];
+    entry->priority = 0;
+    entry->param0 = nullptr;
+    entry->param = 0;
+    return index;
+}
+
 // Sets up the badge shop of gor_01: the goods of the pouch's bargain list on the shelf of the
 // map object "Mobj_gor_01_ShopBadge", each with its price balloon ("BB_badgeshp%d").
 // 0x71006764f0
@@ -337,13 +412,102 @@ static void Setup() {
     s_Work.goodsItems = pouch->badgeShopWork.badgeTableBargain;
     s_Work.goodsCount = 0;
     s_Work.layoutOpen = true;
-    // TODO (0x7100676600-0x7100676ef0): finds the map object "Mobj_gor_01_ShopBadge"; for each
-    // goods with an item it takes the shelf locator "Lct_BadgeItem_%02d", enters the item
-    // "bdg%d" there (item::Manager, shown and not to be taken), enters its price balloon
-    // "BB_badgeshp%d" at the locator moved by the offset at 0x71025ad870 (0x71003de3e4),
-    // clears soldOut and names the goods "bdg" + its index; then counts the goods and gives
-    // the shop's layout the closing hook below.
-    ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
+
+    wld::fld::mobj::Mobj* shelf = nullptr;
+    for (auto it = wld::fld::g_Manager->m_MobjManager->m_ChrList.begin();
+         it != wld::fld::g_Manager->m_MobjManager->m_ChrList.end(); ++it) {
+        if (std::strcmp(it->m_Name, "Mobj_gor_01_ShopBadge") == 0) {
+            shelf = wld::chr::DynamicCast<wld::fld::mobj::Mobj>(&*it);
+            break;
+        }
+    }
+    if (shelf != nullptr) {
+        gfx::models::DefaultObj* obj = shelf->m_ModelLoads.m_Model->getCurrentObj();
+        if (obj != nullptr) {
+            wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
+            for (s32 i = 0; i < badgeshop::GOODS_MAX; i++) {
+                s32 itemNo = s_Work.goodsItems[i].itemNo;
+                if (itemNo == 0) {
+                    continue;
+                }
+                const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
+                    ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
+                const wld::fld::item::ItemData* data = table != nullptr ? &table[itemNo] : nullptr;
+
+                char name[0x20];
+                std::sprintf(name, "Lct_BadgeItem_%02d", i + 1);
+                s32 bone = gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, name);
+                float32x4x4_t world = obj->m_Locators->m_Skeleton->GetWorldMtxArray()[bone]._m;
+                std::sprintf(name, "bdg%d", i);
+
+                wld::fld::item::SetupParam param;
+                InitSetupParam(param);
+                // TODO: main stores `gmap` in the first field of SetupParam (pad_0; the header
+                // change is queued), not in `mobj`.
+                param.name = name;
+                param.itemId = data->id;
+                param.pos = math::Vec3(world.val[3]);
+                param.entryKind = 1;
+                param.noTypeSetup = true;
+                wld::fld::item::Item* item = wld::fld::g_Manager->m_ItemManager->entry(&param).get();
+                item->m_GetEventType = 2;
+                item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
+                item->m_StatusFlags &= ~0x10000;
+                item->m_ItemFlags |= 0x40;
+                item->show();
+                item->setCheckToHitMap(false);
+
+                math::Vec3 size = badgeshop::s_BalloonSize;
+                math::Vec3 offset = badgeshop::s_BalloonOffset;
+                char balloon[0x20];
+                std::sprintf(balloon, "BB_badgeshp%d", i);
+                math::Mtx43 mtx(world);
+                wld::fld::g_Manager->m_ColManager->addBoundingBox(balloon, mtx.Transform(offset), size, mtx, "",
+                                                                  "");
+
+                s_Work.soldOut[i] = 0;
+                std::string flag = std::move(std::to_string(i).insert(0, "GSWF_EVT_BADGESHOP_SOLDOUT_"));
+                if (pouch::g_Switch->getGswf(flag.c_str())) {
+                    s_Work.soldOut[i] |= 1;
+                }
+                if (s_Work.soldOut[i] & 1) {
+                    item->hide();
+                }
+                s_Work.prices[i] = data->bargainPrice;
+                s_Work.goodsCount++;
+            }
+        }
+    }
+
+    static const ui::hud::CounterDesc s_WindowDescs[3] = {
+        {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr,
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(NameWinDisp)},
+        {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0,
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(ListWinMain),
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(ListWinDisp)},
+        {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr,
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(PointWinDisp)},
+    };
+    s_Work.windows[0] = OpenWindow(&s_WindowDescs[0]);
+    s_Work.windows[1] = OpenWindow(&s_WindowDescs[1]);
+    s_Work.windows[2] = OpenWindow(&s_WindowDescs[2]);
+
+    ui::Layer* layer = ui::g_Manager->addBind("Shop_Normal");
+    ui::SceneNode* root = ui::g_SceneNodes->m_First;
+    while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
+        root = root->m_Next;
+    }
+    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    gfx::SceneObj* scene = nullptr;
+    for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
+        if (std::strcmp(it->m_Name, "fldScene2d") == 0) {
+            if (it->m_Obj != nullptr) {
+                scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+            }
+            break;
+        }
+    }
+    layer->setup("Shop_Normal", root, scene);
     std::function<void()> onClose = [layer]() {
         // 0x7100677ddc
         if (layer->m_Model != nullptr) {
@@ -356,6 +520,7 @@ static void Setup() {
         layer->playPartAnim("Lct_Info_Token", "Info_Shop_Hide", 0, false, false, false);
         layer->playPartAnim("Lct_Info_Shop_03", "Info_Shop_Hide", 0, false, false, false);
     };
+    layer->setOnLoaded(onClose);
     as::Context::current()->done();
 }
 
@@ -438,12 +603,12 @@ static void ListWinMain(shop::WinEntry* win) {
     u32 trigger = pouch::g_PouchData->stickTrigger;
     s32 cursor;
     if ((trigger & 0x100000) != 0) {
-        cursor = win->cursor > 1 ? win->cursor - 2 : 0;
+        cursor = win->cursor - 2 < 0 ? 0 : win->cursor - 2;
     } else if ((trigger & 0x200000) != 0) {
-        cursor = win->cursor + 2;
         if (static_cast<s32>((win->count + 1u) / 2 - 1) <= (win->cursor + 1) / 2) {
             return;
         }
+        cursor = win->cursor + 2;
     } else {
         return;
     }
@@ -476,6 +641,12 @@ static void ListWinDisp(shop::WinEntry* win) {
     }
 }
 
+// A function-local copy of the identity matrix, set up on first use.
+static inline const nn::util::MatrixRowMajor4x3fType& IdentityMatrix() {
+    static const nn::util::MatrixRowMajor4x3fType identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    return identity;
+}
+
 // The point window: the shop points shown run to the pouch's, by one or a tenth of the way.
 // 0x7100677b50
 static void PointWinDisp(shop::WinEntry* win) {
@@ -483,12 +654,16 @@ static void PointWinDisp(shop::WinEntry* win) {
         return;
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
-    // TODO: three guarded copies of nn::util::MatrixRowMajor4x4f::ConstantIdentity into a
-    // function-local static (0x7102505180), unused here (inlined from the window's drawing).
+    // The identity matrix's function-local static is set up at each of three places in main
+    // (unused here).
+    IdentityMatrix();
+    IdentityMatrix();
+    IdentityMatrix();
     s32 diff = pouch->shopPoint - s_Work.pointShown;
     if (diff != 0) {
+        bool far = static_cast<u32>(diff + 9) > 18;
         s32 step = s_Work.pointShown < pouch->shopPoint ? 1 : -1;
-        if (static_cast<u32>(diff + 9) > 18) {
+        if (far) {
             step = diff / 10;
         }
         s_Work.pointShown += step;
@@ -530,21 +705,27 @@ void name_disp_all() {
     }
 }
 
+// Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
+inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+}
+
 // Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`.
 // 0x7100679500
-void SetPriceText(ui::Layer* layer, s32 price) {
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) void SetPriceText(ui::Layer* layer, s32 price) {
     msg::pm2::InsertValues values;
     values.values[0] = price;
-    char16_t buf[0x80];
+    char16_t buf[0x40];
     size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
     ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
     msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
     writer.StartPrint();
     writer.resetCursor();
     msg::SetTextStyle(&writer, "Shop_00");
-    nn::font::TextWriterBase<u16> printer(writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
-    writer.SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    PrintPriceText(&writer, buf, static_cast<s32>(length));
     writer.EndPrint();
 }
 
@@ -642,7 +823,9 @@ update_balloon:
             }
             pos.set_y(pos.get_y() + 3.6f);
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            balloon->open("Balloon_A", "ActionBalloon_buy", nullptr, nullptr);
+            math::Vec3 zero0 = math::Vec3::Zero();
+            math::Vec3 zero1 = math::Vec3::Zero();
+            balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
             balloon->m_Pos1 = pos;
             balloon->m_Flag90 = true;
             snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
@@ -654,7 +837,9 @@ update_balloon:
             }
             pos.set_y(pos.get_y() + 3.6f);
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            balloon->open("Balloon_A", "ActionBalloon_access", nullptr, nullptr);
+            math::Vec3 zero0 = math::Vec3::Zero();
+            math::Vec3 zero1 = math::Vec3::Zero();
+            balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
             balloon->m_Pos1 = pos;
             balloon->m_Flag90 = true;
             snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);

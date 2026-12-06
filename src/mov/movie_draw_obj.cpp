@@ -312,13 +312,34 @@ static void JoinThread(MovieThread& thread) {
     nn::os::DestroyThread(&thread.m_Thread);
 }
 
+// Gives every material of `model` the textures of its resource again.
+static void RestoreTextures(nn::g3d::ModelObj* model) {
+    s32 materialCount = model->GetMaterialCount();
+    for (s32 i = 0; i < materialCount; i++) {
+        nn::g3d::MaterialObj* material = model->GetMaterial(i);
+        const nn::g3d::ResMaterial* res = material->GetResource();
+        s32 textureCount = res->GetTextureCount();
+        for (s32 j = 0; j < textureCount; j++) {
+            material->SetTexture(j, res->GetTexture(j));
+        }
+    }
+}
+
 // 0x71009531d8
-// TODO: main first gives the textures of each rendering target's model and of the target work
-// (m_Target) back: each material of the g3d model takes its resource's texture views and slots
-// again (MaterialObj::SetTexture inlined with ResMaterial 0x28 and 0x90); then m_Target is
-// cleared.
 void Movie::stop() {
+    for (RenderingTarget& target : m_RenderingTargets) {
+        wld::chr::Chr* chr = target.m_Chr.get();
+        if (chr == nullptr) {
+            continue;
+        }
+        RestoreTextures(static_cast<nn::g3d::ModelObj*>(chr->m_ModelLoads.m_Model.get()->getObj()->getG3dModel()));
+    }
+    m_RenderingTargets.clear();
     if (m_Target != 0) {
+        const u8* work = reinterpret_cast<const u8*>(m_Target);
+        const u8* obj = *reinterpret_cast<const u8* const*>(work + 0xb0);
+        gfx::ModelObj* renderObj = *reinterpret_cast<gfx::ModelObj* const*>(obj + 0x8);
+        RestoreTextures(static_cast<nn::g3d::ModelObj*>(renderObj->getG3dModel()));
         m_Target = 0;
     }
     if (m_VideoDecoder != nullptr || m_AudioDecoder != nullptr) {

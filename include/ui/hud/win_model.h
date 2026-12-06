@@ -325,9 +325,9 @@ void winLogListPreviewShow(WinWork* wp, s32 id);
 void winLogMemoOpen();
 // The memo's texts: printed (squeezed to the memo with `fit`; 0x71004873e4), set as a text box
 // (0x71004876cc), and the height of a text (0x7100487808).
-void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, const nn::util::Float2& pos,
+void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, math::Vec3 pos,
                       s32 width, s32 height, const char* label2, bool fit);
-void winMemoTextBox(WinWork* wp, const std::string& node, const std::string& label, const math::Vec2& origin,
+void winMemoTextBox(WinWork* wp, const std::string& node, const std::string& label, math::Vec3 origin,
                     s32 option0, s32 option1, const std::string& style);
 f32 winMemoTextHeight(WinWork* wp, const std::string& node, const std::string& label);
 // The memo's star piece and shine sprite lists: their buttons from row `top` (0x7100487ad4,

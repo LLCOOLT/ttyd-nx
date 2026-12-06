@@ -693,19 +693,7 @@ public:
     bool m_GrassInfluence;        // 0x2338
     u8 pad_2339[0x233c - 0x2339];
     s32 m_ChaseWaitFrames;        // 0x233c: a countdown of the find and return states
-    f32 m_ViewAngle;              // 0x2340
-    f32 m_ViewDist;               // 0x2344
-    // FIXME: the view's top and bottom (NpcView, npc::ResetViewParam); SetViewParam clears both
-    // with the one pointer store of m_ViewTarget.
-    union {
-        void* m_ViewTarget;  // 0x2348
-        struct {
-            f32 m_ViewTop;     // 0x2348
-            f32 m_ViewBottom;  // 0x234c
-        };
-    };
-    bool m_ViewUseDir;            // 0x2350
-    u8 pad_2351[0x2354 - 0x2351];
+    NpcView m_View;               // 0x2340: how the NPC sees the player (npc::SetViewParam)
     NpcArea m_ProwlArea;          // 0x2354 (npc::GetProwlParam)
     NpcArea m_TraceArea;          // 0x2370 (npc::GetTraceParam)
     u8 pad_238c[0x23b0 - 0x238c];

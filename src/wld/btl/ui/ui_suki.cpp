@@ -101,7 +101,8 @@ const char* const s_KeyLocators[SUKI_PLATE_LOCATOR_COUNT] = {
 };
 
 // Brings the plate in, showing round `round`.
-inline void OpenSukiPlate(UILayer* base, UISukiPlate& plate, s32 round) {
+// FAKE: always_inline, as the game has it inlined at its call.
+__attribute__((always_inline)) inline void OpenSukiPlate(UILayer* base, UISukiPlate& plate, s32 round) {
     base->setFollow("Lct_SpSkill7_In", plate.m_Layer, false);
     base->changeAnime("AC_Layout_SpSkill7_In", 1, 1, 0.0f);
     plate.m_Layer->changeAnime("AC_Input_Key_Type", 0, 0, 0.0f);

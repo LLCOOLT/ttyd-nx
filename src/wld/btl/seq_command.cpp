@@ -12,6 +12,7 @@
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "snd/snd.h"
+#include "ui/hud/message_window.h"
 #include "ui/hud/monosiri.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/audience.h"
@@ -132,10 +133,19 @@ void CommandWork::seqPhase() {
         wp->m_Phase = seq::BTLSEQ_PHASE_MAPOBJ_PLAYER_BEFORE;
         wp->m_SeqMove = BTLSEQ_MOVE_START;
         break;
+    // Each phase runs its moves (a call of its own per case).
     case seq::BTLSEQ_PHASE_MAPOBJ_PLAYER_BEFORE:
+        seqMove();
+        break;
     case seq::BTLSEQ_PHASE_PLAYER:
+        seqMove();
+        break;
     case seq::BTLSEQ_PHASE_MAPOBJ_MONSTER_BEFORE:
+        seqMove();
+        break;
     case seq::BTLSEQ_PHASE_MONSTER:
+        seqMove();
+        break;
     case seq::BTLSEQ_PHASE_MAPOBJ:
         seqMove();
         break;
@@ -917,7 +927,8 @@ static inline void SetMarioWeapon(CommandWeapon* entry, data::WEAPON* weapon, co
 
 // How many of badge `badge` count: the ones equipped, or with the badge switch one when it was
 // ever taken.
-static inline s32 CountMenuBadge(const char* badge) {
+// FAKE: always_inline, as the game has it inlined at each badge.
+__attribute__((always_inline)) static inline s32 CountMenuBadge(const char* badge) {
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
         return pouch::g_Switch->getGswf((std::string("GSWF_") + badge).c_str()) ? 1 : 0;
     }
@@ -1288,8 +1299,9 @@ s32 CommandWork::makePartyTable() {
     return num;
 }
 
-// 0x71006c79fc
-s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) {
+// FAKE: always_inline (docs/FAKES.md): main inlines the target count into updateSelectWeaponTable and keeps the
+// function for its other callers.
+__attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* unit, data::WEAPON* weapon) {
     if (weapon == nullptr || weapon->m_AttackEvent == nullptr || strcmp(weapon->m_AttackEvent, "NULL") == 0) {
         return 0;
     }
@@ -1324,6 +1336,9 @@ s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) {
     SamplingEnemy(&work);
     return work.m_TargetCount;
 }
+
+// 0x71006c79fc
+s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) { return CountWeaponTargets(unit, weapon); }
 
 // Fills ring entry `item` for class `kind` (ACTCLASS_*) with the button `layout` and the icon.
 static inline void SetRingItem(CommandRingItem* item, s32 kind, const char* layout, const char* icon) {
@@ -1609,7 +1624,8 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
     // no event or no target (4 for the jumps, 5 for the hammers, 3 for the rest).
     s32 shortReason = kind == seq::ACTCLASS_SUPER_ACTION ? 2 : 1;
     s32 noTargetReason = kind == seq::ACTCLASS_JUMP ? 4 : kind == seq::ACTCLASS_HAMMER ? 5 : 3;
-    for (s32 i = 0; i < cursor->m_Num; i++) {
+    s32 count = cursor->m_Num;
+    for (s32 i = 0; i < count; i++) {
         CommandWeapon* entry = &m_Weapons[i];
         entry->m_Enable = false;
         entry->m_Disable = 0;
@@ -1617,7 +1633,7 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
             continue;
         }
         // checkWeaponTargetNum inlined: 0 without an event, -1 when the FP or the star power is short.
-        s32 num = checkWeaponTargetNum(unit, entry->m_Weapon);
+        s32 num = CountWeaponTargets(unit, entry->m_Weapon);
         if (num > 0) {
             entry->m_Enable = true;
             entry->m_Disable = 0;
@@ -1730,7 +1746,6 @@ static bool CheckWeaponTypeAttack(const data::WEAPON* weapon) {
     return false;
 }
 
-// Cleared when the ring opens (0x71025b32b0, after s_PartyCommands; meaning not traced).
 // CommandWork::m_ActKind beyond the ring's classes are declared in wld/btl/command.h.
 // BTLUNIT::m_AttackEventMode: keep the status window, skip the confusion check, the tattle list.
 const u32 ATTACK_EVENT_MODE_KEEP_STATUS = 1;
@@ -1980,7 +1995,8 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             AddActRecord(wp->m_PartyAudienceAttacks);
         }
         if (wp->m_LectureFlags & 1) {
-            // TODO: calls 0x710097a730 (not named) with the word at BattleWork 0x2550.
+            // FIXME: the window is the word at 0x2550, which battle.h leaves as padding.
+            ::ui::hud::ContinueMessage(*reinterpret_cast<s32*>(wp->pad_2550));
         }
         return;
     }
@@ -2050,13 +2066,18 @@ void CommandWork::makeMonosiriTable() {
         if (unit == nullptr || unit->m_DataKindId != MONOSIRI_DATA_KIND_ENEMY) {
             continue;
         }
-        // FIXME: main compares the kind (m_KindBase) with each name in turn.
+        // Main compares the kind with each name in turn (the table above, unrolled).
         bool skip = false;
-        for (u32 k = 0; k < sizeof(s_MonosiriSkipKinds) / sizeof(s_MonosiriSkipKinds[0]); k++) {
-            if (unit->m_KindBase == s_MonosiriSkipKinds[k]) {
-                skip = true;
-                break;
-            }
+        const std::string& kind = unit->m_KindBase;
+        if (kind == "UNITKIND_ENEMY_ROCKET_PUNCH" || kind == "UNITKIND_ENEMY_ROCKET_PUNCH_MKII" ||
+            kind == "UNITKIND_ENEMY_MOAMOA_TENTACLE_A" || kind == "UNITKIND_ENEMY_MOAMOA_TENTACLE_B" ||
+            kind == "UNITKIND_ENEMY_MOAMOA_TENTACLE_C" || kind == "UNITKIND_ENEMY_MOAMOA_MOUTH" ||
+            kind == "UNITKIND_ENEMY_CORTEZ_CLAW" || kind == "UNITKIND_ENEMY_CORTEZ_RAPIER" ||
+            kind == "UNITKIND_ENEMY_CORTEZ_SWORD" || kind == "UNITKIND_ENEMY_CORTEZ_SABER" ||
+            kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG1" || kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG2" ||
+            kind == "UNITKIND_ENEMY_SHADOW_HAND_SMALL" || kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
+            kind == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" || kind == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI") {
+            skip = true;
         }
         if (skip) {
             continue;
@@ -2103,54 +2124,9 @@ void CommandWork::makeMonosiriTable() {
     }
     CommandCursor* cursor = &m_Cursors[COMMAND_CURSOR_SPECIAL];
     cursor->m_Num = num;
-    if (num <= cursor->m_Index) {
+    if (cursor->m_Index >= num) {
         cursor->m_Index = num - 1;
     }
-}
-
-static s64 s_RingOpenWork;
-
-// 0x71006cacb0
-void CommandWork::openRing(s32 mode) {
-    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
-        makeACMasterActClassTable();
-    } else {
-        makeActClassTable();
-    }
-    BattleWork* wp = g_BattleWork;
-    CommandCursor* cursor = &m_PartyActClass;
-    if (wp->m_Units[wp->m_AttackUnitId]->m_KindId == unit::KIND_ID_MARIO) {
-        cursor = &m_MarioActClass;
-    }
-    wp->m_UIManager->getUI<ui::UIRingCommand>()->open(cursor, m_Ring, mode);
-    ui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>();
-    if (attack->m_State == 2) {
-        attack->m_Position = {0.0f, 0.0f, 0.0f};
-        attack->m_State = 1;
-    }
-    m_RingFlag = false;
-    m_RingWork = 0;
-    m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_RING;
-    if (mode == 0 && m_EventStarted == 0) {
-        // A new act starts the menus' cursors from the top.
-        if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
-            m_Cursors[COMMAND_CURSOR_JUMP].m_Index = 0;
-            m_Cursors[COMMAND_CURSOR_JUMP].m_Top = 0;
-            m_Cursors[COMMAND_CURSOR_PARTY_TECH].m_Index = 0;
-            m_Cursors[COMMAND_CURSOR_PARTY_TECH].m_Top = 0;
-            m_Cursors[COMMAND_CURSOR_HAMMER].m_Index = 0;
-            m_Cursors[COMMAND_CURSOR_HAMMER].m_Top = 0;
-            m_Cursors[COMMAND_CURSOR_SUPER_ACTION].m_Index = 0;
-            m_Cursors[COMMAND_CURSOR_SUPER_ACTION].m_Top = 0;
-        }
-        m_Cursors[COMMAND_CURSOR_MARIO_OPERATION].m_Index = 0;
-        m_Cursors[COMMAND_CURSOR_MARIO_OPERATION].m_Top = 0;
-        m_Cursors[COMMAND_CURSOR_PARTY_OPERATION].m_Index = 0;
-        m_Cursors[COMMAND_CURSOR_PARTY_OPERATION].m_Top = 0;
-        m_Cursors[COMMAND_CURSOR_ITEM].m_Index = 0;
-        m_Cursors[COMMAND_CURSOR_ITEM].m_Top = 0;
-    }
-    s_RingOpenWork = 0;
 }
 
 }  // namespace btl

@@ -22,6 +22,27 @@
 
 namespace mri {
 
+// A fallen puni that landed on a floor, or on what is neither an updraft nor water.
+// FAKE: always_inline, so the landing written in both arms is tail-merged into one block as in main.
+static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni) {
+        puni->m_NextMode = PUNI_MODE_PREHAGURE;
+        // In the area 18 a puni fallen below the trap floor is caught in its trap.
+        if (g_PuniSystem->m_AreaCode == 18 && puni->m_Pos.get_y() < s_Position9.get_y() - 30.0f) {
+            s32 no = puni->m_Random;
+            puni->m_Pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
+            if (no < DUMMY_NUM) {
+                char name[64];
+                sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
+                s32 bits = pouch::g_Switch->getGsw(name);
+                // The trap's bit is cleared.
+                u8 mask = ~(1 << (no & 7));
+                pouch::g_Switch->setGsw(name, bits & mask);
+            }
+            puni->m_Flags &= ~PUNI_FLAG_Event;
+        }
+        puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+}
+
 // 0x7100862450
 void puniModeFall(Puni* puni) {
     switch (puni->m_SubMode) {
@@ -32,42 +53,30 @@ void puniModeFall(Puni* puni) {
         return;
     case 1: {
         puni->m_Velocity.set_y(puni->m_Velocity.get_y() - PUNI_FALL_ADD_YSPEED);
-        math::Vec3 from = puni->m_Pos;
-        wld::fld::g_Manager->m_PuniManager->fall(puni, from);
-        s32 hit0 = puni->m_HitKind[0];
-        s32 hit1 = puni->m_HitKind[1];
-        if (hit0 == PUNI_HIT_NONE && hit1 == PUNI_HIT_NONE) {
+        f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), puni->m_Velocity);
+        wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;
+        math::Vec3 from;
+        from = puni->m_Pos;
+        manager->fall(puni, from, math::Vec3(0.0f, -1.0f, 0.0f), speed);
+        if (puni->m_HitKind[0] == PUNI_HIT_NONE && puni->m_HitKind[1] == PUNI_HIT_NONE) {
             // Still falling; out of the map it strays from where it can stand.
-            if (puni->m_Pos.get_y() > -PUNI_NONE_PARAM) {
+            if (!(puni->m_Pos.get_y() <= -PUNI_NONE_PARAM)) {
                 return;
             }
-            puniPositionRecover(puni);
+            puniReturnHamari(puni);
             puni->m_NextMode = PUNI_MODE_HAGURE;
             puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
-        } else if (hit0 == PUNI_HIT_FLOOR || hit1 == PUNI_HIT_FLOOR ||
-                   (hit0 != PUNI_HIT_UPDRAFT && hit1 != PUNI_HIT_UPDRAFT && hit0 != PUNI_HIT_WATER &&
-                    hit1 != PUNI_HIT_WATER)) {
-            puni->m_NextMode = PUNI_MODE_PREHAGURE;
-            // In the area 18 a puni fallen below the trap floor is caught in its trap.
-            if (g_PuniSystem->m_AreaCode == 18 && puni->m_Pos.get_y() < s_Position9.get_y() - 30.0f) {
-                s32 no = puni->m_Random;
-                puni->m_Pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);
-                if (no < DUMMY_NUM) {
-                    char name[32];
-                    sprintf(name, "GSW_MRI_TRAP_%d", no / 8);
-                    s32 bits = pouch::g_Switch->getGsw(name);
-                    pouch::g_Switch->setGsw(name, bits & ~(1 << (no & 7)) & 0xff);
-                }
-                puni->m_Flags &= ~PUNI_FLAG_Event;
-            }
-            puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
-        } else if (hit0 == PUNI_HIT_UPDRAFT || hit1 == PUNI_HIT_UPDRAFT) {
+        } else if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
+            LandOnFloor(puni);
+        } else if (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT) {
             puni->m_Anim = POSE_NOM_NUM;
             puni->m_NextMode = PUNI_MODE_PREUPDRAFT;
-        } else {
+        } else if (puni->m_HitKind[0] == PUNI_HIT_WATER || puni->m_HitKind[1] == PUNI_HIT_WATER) {
             eft::g_Manager->entryByMap("Eff_CMN_FLD_Water_Drop", puni->m_Pos, math::Vec3::Zero(), 0.4f, true);
             puni->m_NextMode = PUNI_MODE_WATER;
             puni->m_Anim = POSE_DMG_NUM;
+        } else {
+            LandOnFloor(puni);
         }
         puni->m_SubMode = 2;
         return;
@@ -92,13 +101,13 @@ static inline void KeepOffWalls(Puni* puni) {
     CollisionSegment left(start, start + math::Vec3(-1.5f, 0.0f, 0.0f));
     CollisionResult result;
     if (g_CollisionScene->checkSegment(&result, left, nullptr, COLLISION_MASK_FLOOR)) {
-        puni->m_Pos.set_x(result.m_Pos.get_x() + 1.5f);
+        puni->m_Pos.set_x(result.m_Hit.m_Pos.get_x() + 1.5f);
     }
     start = math::Vec3(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 0.1f, puni->m_Pos.get_z());
     CollisionSegment right(start, start + math::Vec3(1.5f, 0.0f, 0.0f));
     CollisionResult result2;
     if (g_CollisionScene->checkSegment(&result2, right, nullptr, COLLISION_MASK_FLOOR)) {
-        puni->m_Pos.set_x(result2.m_Pos.get_x() - 1.5f);
+        puni->m_Pos.set_x(result2.m_Hit.m_Pos.get_x() - 1.5f);
     }
 }
 

@@ -29,6 +29,7 @@
 #include "ui/ui.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/fld/data/ui_data.h"
+#include "wld/fld/item/data.h"
 #include "wld/fld/nannpc.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
@@ -94,9 +95,9 @@ inline const wld::fld::data::UIShopData* FindShop(const char* shop, s32* count) 
         first++;
     }
     s32 n = 0;
-    for (const char* name = first->shop;
-         name == nullptr || (strcmp(name, "END") != 0 && strcmp(name, first->shop) == 0);
-         name = first[n].shop) {
+    for (const wld::fld::data::UIShopData* item = first;
+         item->shop == nullptr || (strcmp(item->shop, "END") != 0 && strcmp(item->shop, first->shop) == 0);
+         item++) {
         n++;
     }
     *count = n;
@@ -175,9 +176,8 @@ namespace johoya {
 // 0x7102607e70
 Data g_Data;
 
-namespace {
-
-static const NewsEntry s_PerfectNews[] = {
+// 0x7100ef5c80
+extern const NewsEntry g_PerfectNews[] = {
     {"jperfect_code_0000", "jperfect_title_0000", "jperfect_list_0000", "STG0_00"},
     {"jperfect_code_0001", "jperfect_title_0001", "jperfect_list_0001", "STG4_15"},
     {"jperfect_code_0002", "jperfect_title_0002", "jperfect_list_0002", "STG6_54"},
@@ -196,8 +196,6 @@ static const NewsEntry s_PerfectNews[] = {
     {"jperfect_code_0015", "jperfect_title_0015", "jperfect_list_0015", "STG7_20"},
     {nullptr, nullptr, nullptr, nullptr},
 };
-
-}  // namespace
 
 extern const NewsEntry g_KetiNews[] = {
     {"jketi_code_0000", "jketi_title_0000", "jketi_list_0000", "STG0_00"},
@@ -265,7 +263,7 @@ __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
     s32 current = GetEventNo(v.c_str());
     const NewsEntry* news;
     if (strcmp(meshead, "jperfect_code") == 0) {
-        news = s_PerfectNews;
+        news = g_PerfectNews;
     } else if (strcmp(meshead, "jketi_code") == 0) {
         news = g_KetiNews;
     } else {
@@ -409,8 +407,8 @@ inline const char* ItemName(const ItemKey& item) {
     return nullptr;
 }
 
-// Adds `add` (clamped to [0, KIND_MAX]) to badge `index` in `bits`.
-inline void AddKind(u8* bits, s32 index, s32 add) {
+// Adds `add` (clamped to [0, KIND_MAX]) to badge `index` in `bits`; the new count.
+inline s16 AddKind(u8* bits, s32 index, s32 add) {
     s32 slot = index & 3;
     u16 mask;
     s32 shift;
@@ -442,6 +440,7 @@ inline void AddKind(u8* bits, s32 index, s32 add) {
     }
     byte &= ~mask;
     byte += static_cast<u16>(kind) << shift;
+    return kind;
 }
 
 // One more of badge `index` in `bits` (at most KIND_MAX), and one less (at least 0).
@@ -449,20 +448,22 @@ inline void IncKind(u8* bits, s32 index) { AddKind(bits, index, 1); }
 inline void DecKind(u8* bits, s32 index) { AddKind(bits, index, -1); }
 
 // Adds one of each item of the shop `shop` to `bits`.
-inline void StockShop(const char* shop, u8* bits) {
+template <u8 (Data::*Kinds)[0x80]>
+__attribute__((always_inline)) inline void StockShop(const char* shop) {
     s32 count;
     const wld::fld::data::UIShopData* items = FindShop(shop, &count);
-    for (u32 i = 0; i < static_cast<u32>(count); i++) {
-        IncKind(bits, GetItemIndex(items[i].item));
+    for (s32 i = 0; i < count; i++) {
+        IncKind(g_Data->*Kinds, GetItemIndex(items[i].item));
     }
 }
 
 // The story event `name` has been reached.
-// FIXME: main calls GswEvent::CompareNo with no object; the comparison does not read it.
+// Main calls GswEvent::CompareNo with the name's characters in the place of the object
+// (the comparison does not read it), as src/fs/manager.cpp does.
 inline bool IsEventReached(const char* name) {
     as::string v(name);
-    pouch::GswEvent event;
-    return static_cast<u32>(event.CompareNo(v.c_str())) < 2;
+    const char* s = v.c_str();
+    return static_cast<u32>(reinterpret_cast<const pouch::GswEvent*>(s)->CompareNo(s)) < 2;
 }
 
 // The save variable of the Bottakuru's shelf slot `slot` (0 to 3): the index of its goods in
@@ -488,43 +489,65 @@ void Init() {
     pouch->badgeShopWork.badgeBteresaNext = 0;
     memset(&pouch->badgeShopWork, 0, offsetof(pouch::BadgeShopWork, badgeTableFlag));
     pouch->badgeShopWork.badgeTableFlag = 1;
-    StockShop("badge_special_table", g_Data->specialKinds);
-    StockShop("badge_starmaniac_table", g_Data->starmaniacKinds);
-    StockShop("badge_bottakuru_table", g_Data->bottakuruZaiko);
+    StockShop<&Data::specialKinds>("badge_special_table");
+    StockShop<&Data::starmaniacKinds>("badge_starmaniac_table");
+    StockShop<&Data::bottakuruZaiko>("badge_bottakuru_table");
     UpdateSpecialTable();
     UpdateBottakuruTable();
-    StockShop("badge_bteresa_table", g_Data->bunnyTeresaKinds);
+    StockShop<&Data::bunnyTeresaKinds>("badge_bteresa_table");
 }
 
 // 0x71009b7610
-void AddCount(u8* bits, const ItemKey& item, s32 add) { AddKind(bits, ItemIndex(item), add); }
+s16 AddCount(u8* bits, const ItemKey& item, s32 add) { return AddKind(bits, ItemIndex(item), add); }
+
+const s32 BADGE_TABLE_BYTES = 0x80;
+
+// Puts badge `id` on offer when the shop has it and the player has not picked it up yet.
+static inline void OfferUnlessCollected(const char* id) {
+    s32 index = GetItemIndex(id);
+    if (!pouch::g_Switch->getGswf(wld::fld::item::GetCollectedFlag(id).c_str()) &&
+        GetKind(g_Data->specialKinds, index) != 0) {
+        g_Data->bargainItems[g_Data->bargainKindNum].itemNo = index;
+        g_Data->bargainKindNum++;
+    }
+}
+
+// Badge `index` is already on offer.
+static inline bool IsOffered(s32 index) {
+    for (s32 i = 0; i < g_Data->bargainKindNum; i++) {
+        if (g_Data->bargainItems[i].itemNo == index) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // 0x71009b7770
 void UpdateSpecialTable() {
     // The special badges of each stage, once the story is past the stage's end.
     if (IsEventReached("STG1_16") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_1_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_1_CLEAR", true);
-        StockShop("badge_special_table_stage_1_clear", g_Data->specialKinds);
+        StockShop<&Data::specialKinds>("badge_special_table_stage_1_clear");
     }
     if (IsEventReached("STG2_25") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_2_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_2_CLEAR", true);
-        StockShop("badge_special_table_stage_2_clear", g_Data->specialKinds);
+        StockShop<&Data::specialKinds>("badge_special_table_stage_2_clear");
     }
     if (IsEventReached("STG3_32") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_3_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_3_CLEAR", true);
-        StockShop("badge_special_table_stage_3_clear", g_Data->specialKinds);
+        StockShop<&Data::specialKinds>("badge_special_table_stage_3_clear");
     }
     if (IsEventReached("STG4_15_02") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_4_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_4_CLEAR", true);
-        StockShop("badge_special_table_stage_4_clear", g_Data->specialKinds);
+        StockShop<&Data::specialKinds>("badge_special_table_stage_4_clear");
     }
     if (IsEventReached("STG5_33") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_5_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_5_CLEAR", true);
-        StockShop("badge_special_table_stage_5_clear", g_Data->specialKinds);
+        StockShop<&Data::specialKinds>("badge_special_table_stage_5_clear");
     }
     if (IsEventReached("STG6_53") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_6_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_6_CLEAR", true);
-        StockShop("badge_special_table_stage_6_clear", g_Data->specialKinds);
+        StockShop<&Data::specialKinds>("badge_special_table_stage_6_clear");
     }
     if (IsEventReached("STG7_20") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_7_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_7_CLEAR", true);
@@ -532,12 +555,74 @@ void UpdateSpecialTable() {
     if (IsEventReached("STG8_16") && !pouch::g_Switch->getGswf("GSWF_EVT_BADGE_STAGE_8_CLEAR")) {
         pouch::g_Switch->setGswf("GSWF_EVT_BADGE_STAGE_8_CLEAR", true);
     }
-    // TODO (0x71009b8160-0x71009b92a0, about 4.4 KB): clears five save flags made with
-    // std::to_string(0..4) after a prefix (std::string::insert); looks ITEM_BADGE_MUSIC_CHANGE
-    // and ITEM_BADGE_YATTUKE_ATTACK up in the item table and checks their collected flags
-    // (wld::fld::item::GetCollectedFlag); then draws the bargains at random (math::Randi) from
-    // the special stock into PouchData::badgeShopWork.badgeTableBargain, reading the item table
-    // ("wld::fld::data::s_Data") for their prices.
+    // The shop's sale starts again: nothing sold, and up to five of the special badges, drawn at
+    // random from the stock, on offer.
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 5; i++) {
+        std::string flag = std::move(std::to_string(i).insert(0, "GSWF_EVT_BADGESHOP_SOLDOUT_"));
+        pouch::g_Switch->setGswf(flag.c_str(), false);
+    }
+    g_Data->bargainKindNum = 0;
+    g_Data->throwKindNum = 0;
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 5; i++) {
+        g_Data->bargainItems[i].itemNo = 0;
+    }
+    u8 picked[0x80] = {};
+    OfferUnlessCollected("ITEM_BADGE_MUSIC_CHANGE");
+    OfferUnlessCollected("ITEM_BADGE_YATTUKE_ATTACK");
+    // The special badges not on offer yet: one to the pick, in `picked`.
+    s16 total = 0;
+    s16 left = 0;
+    s16 rare = 0;
+    for (s64 i = 0; i != 0x200; i++) {
+        if (GetKind(g_Data->specialKinds, i) != 0 && !IsOffered(i)) {
+            SetKind(picked, i, 1);
+            left++;
+            total++;
+        }
+    }
+    s16 want = total < 5 ? total : 5;
+    while (g_Data->bargainKindNum + g_Data->throwKindNum < want) {
+        if (g_Data->bargainKindNum >= 3 && rare != 0) {
+            continue;
+        }
+        s32 pick = 0;
+        if (left != 0) {
+            std::uniform_int_distribution<s32> dist(0, static_cast<u16>(left < 0 ? -left : left) - 1);
+            pick = dist(math::g_RandomEngine);
+        }
+        s32 n = 0;
+        for (s64 i = 0; i != 0x200; i++) {
+            s32 kind = GetKind(picked, i);
+            if ((kind & 1) != 0) {
+                if (n == pick) {
+                    SetKind(picked, i, 0);
+                    g_Data->bargainItems[g_Data->bargainKindNum].itemNo = i;
+                    left -= kind & 1;
+                    g_Data->bargainKindNum++;
+                    rare += -((kind >> 1) & 1);
+                    break;
+                }
+                n++;
+            }
+        }
+    }
+    for (s32 i = 0; i < BADGE_TABLE_BYTES; i++) {
+        g_Data->throwKinds[i] = g_Data->specialKinds[i];
+    }
+#pragma clang loop unroll(full)
+    for (s32 i = 0; i < 5; i++) {
+        DecKind(g_Data->throwKinds, g_Data->bargainItems[i].itemNo);
+    }
+    for (s64 i = 0; i != 0x200; i++) {
+        if (GetKind(g_Data->specialKinds, i) != 0) {
+            ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data");
+        }
+    }
+    for (s64 i = 0; i < g_Data->bargainKindNum; i++) {
+        ::g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data");
+    }
 }
 
 // The order of two picks by rank.
@@ -595,32 +680,35 @@ sort:
     }
 }
 
+// If Mario has the casino card `item` and its flag `flag` is not set yet: sets it and adds the
+// goods of the shop `shop` to the Bunny Teresa's.
+// FAKE: always_inline (docs/FAKES.md): main has the four copies inlined, each laid out alike.
+__attribute__((always_inline)) inline void StockCard(const char* item, const char* flag, const char* shop) {
+    if (pouch::g_PouchData->checkItem(item) != 0 && !pouch::g_Switch->getGswf(flag)) {
+        pouch::g_Switch->setGswf(flag, true);
+        StockShop<&Data::bunnyTeresaKinds>(shop);
+    }
+}
+
 // 0x71009b99e0
 void TeresaBadgeItemListInit() {
-    static const struct {
-        const char* item;
-        const char* flag;
-        const char* shop;
-    } cards[] = {
-        {"ITEM_KEY_MINIGAME1CARD", "GSWF_EVT_YUUGI_CARD_SPECIAL", "badge_bteresa_table_card_special"},
-        {"ITEM_KEY_MINIGAME4CARD", "GSWF_EVT_YUUGI_CARD_SILVER", "badge_bteresa_table_card_silver"},
-        {"ITEM_KEY_MINIGAME3CARD", "GSWF_EVT_YUUGI_CARD_GOLD", "badge_bteresa_table_card_gold"},
-        {"ITEM_KEY_MINIGAME2CARD", "GSWF_EVT_YUUGI_CARD_PLATINUM", "badge_bteresa_table_card_platinum"},
-    };
-    // FIXME: main unrolls this loop (four copies).
-#pragma clang loop unroll(full)
-    for (s32 i = 0; i < 4; i++) {
-        if (pouch::g_PouchData->checkItem(cards[i].item) != 0 && !pouch::g_Switch->getGswf(cards[i].flag)) {
-            pouch::g_Switch->setGswf(cards[i].flag, true);
-            StockShop(cards[i].shop, g_Data->bunnyTeresaKinds);
-        }
-    }
+    StockCard("ITEM_KEY_MINIGAME1CARD", "GSWF_EVT_YUUGI_CARD_SPECIAL", "badge_bteresa_table_card_special");
+    StockCard("ITEM_KEY_MINIGAME4CARD", "GSWF_EVT_YUUGI_CARD_SILVER", "badge_bteresa_table_card_silver");
+    StockCard("ITEM_KEY_MINIGAME3CARD", "GSWF_EVT_YUUGI_CARD_GOLD", "badge_bteresa_table_card_gold");
+    StockCard("ITEM_KEY_MINIGAME2CARD", "GSWF_EVT_YUUGI_CARD_PLATINUM", "badge_bteresa_table_card_platinum");
 }
 
 // 0x71009ba220
 void ThrowInc(const ItemKey& item) {
     IncKind(g_Data->throwKinds, ItemIndex(item));
     IncKind(g_Data->specialKinds, ItemIndex(item));
+}
+
+// FAKE: the thrown badge's key built here, not in ~Item (docs/FAKES.md): inlined only at link
+// time, so the key's stack slot does not stop ~Item's tail call to Chr::~Chr.
+void ThrowIncByName(const char* id) {
+    const ItemKey key = {ITEM_KEY_STRING, id};
+    ThrowInc(key);
 }
 
 // 0x71009ba4a0
@@ -815,7 +903,7 @@ void muj_10::updateElmosAlpha(wld::fld::nannpc::NanNpc* npc) {
         npc->mode = 1;
         // Fall through.
     case 1:
-        if (npc->subMode <= TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime)) {
+        if (TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime) >= npc->subMode) {
             npc->startTime = pouch::g_PouchData->fieldTime;
             npc->mode = 2;
             npc->subMode = 500;

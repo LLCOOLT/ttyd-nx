@@ -28,14 +28,15 @@
 
 namespace scene {
 
-// The start-up data (0x71025250e0): 0x71003afce8 starts its load and 0x71003b0640 tells whether
-// the load has finished. Defined in a unit not decompiled yet; the names are provisional.
+// The start-up data (0x71025250e0, src/gfx/ocean_clip_component.cpp; scene/startup_data.h):
+// 0x71003afce8 starts its load and 0x71003b0640 tells whether the load has finished.
 class StartupData {
 public:
     void load();
     static bool IsLoaded();
 };
-extern StartupData g_StartupData;
+// FAKE: hidden (docs/FAKES.md): main reaches the start-up data directly from the boot scene.
+extern __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
 // Start-up has finished (0x7102545654), and the boot scene has seen it (0x7102545658). Defined
 // in units not decompiled yet; the names are provisional.
@@ -94,6 +95,8 @@ A_Boot::A_Boot(Manager* manager) : Scene(manager), m_NoSaveData(false), pad_69(f
     as::g_Manager->destroyScripts();
 }
 
+A_Boot::~A_Boot() {}
+
 // 0x710031378c
 bool A_Boot::exec() {
     std::uniform_int_distribution<s32> dist(0, 100);
@@ -109,7 +112,7 @@ bool A_Boot::exec() {
         as::Manager* manager = as::g_Manager;
         manager->m_ScriptMutex.Lock();
         for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
-            if (script->m_BuildState <= 0) {
+            if (!(script->m_BuildState > 0)) {
                 manager->m_ScriptMutex.Unlock();
                 return true;
             }
@@ -132,7 +135,7 @@ bool A_Boot::exec() {
         if (fade != nullptr && !fade->isEnd()) {
             break;
         }
-        g_StartupData.load();
+        g_StartupDataInstance.load();
         m_Step++;
         break;
     }
@@ -151,9 +154,8 @@ bool A_Boot::exec() {
             renderer->m_StartupSwitches[0] = true;
             renderer->m_StartupSwitches[1] = true;
             renderer->m_StartupMode = 2;
-            renderer = manager->m_Renderer;
         }
-        renderer->startup();
+        manager->m_Renderer->startup();
         nn::oe::SetCpuBoostMode(nn::oe::CpuBoostMode_Normal);
         gfx::g_Manager->startup();
         m_Step++;

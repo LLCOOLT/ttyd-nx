@@ -140,7 +140,7 @@ void CountDownMain() {
     if (s_PrevSec != sec || half) {
         ui::hud::Timer* timer = ui::g_Manager->m_Timer;
         if (!timer->m_Layer.m_Parts.empty()) {
-            gfx::ModelAnim* anim = timer->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = timer->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (std::strcmp(anim != nullptr ? anim->m_Name : "", "Info_Timer_In") == 0) {
                 if (anim == nullptr || anim->isEnd()) {
                     if (sec >= 60) {

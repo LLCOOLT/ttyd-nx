@@ -29,16 +29,16 @@ void Bound::exit(Item* item) {
 
 // 0x7100555824
 void Bound::enter(Item* item) {
-    f32 speed = item->m_JumpParams[0];
+    f32 speed = item->m_Jump.params[0];
     item->setBoundJump();
     // Once the bound has slowed to half the speed it came with, it gets the jump's extra push.
-    if (-speed < item->m_JumpParams[0] * 0.5f && !item->m_JumpStarted) {
-        f32 next = item->m_JumpParams[0] + item->m_JumpData->boundAdd;
-        item->m_JumpStarted = true;
+    if (-speed < item->m_Jump.params[0] * 0.5f && !item->m_Jump.started) {
+        f32 next = item->m_Jump.params[0] + item->m_Jump.data->boundAdd;
+        item->m_Jump.started = true;
         if (next < 0.0f) {
             next = 0.0f;
         }
-        item->m_JumpParams[0] = next;
+        item->m_Jump.params[0] = next;
     }
     item->m_FallStartY = item->m_Position.get_y();
     item->setCheckMapWaterSurface(true);

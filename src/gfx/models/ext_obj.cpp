@@ -240,7 +240,7 @@ void ExtObj::calcWorld() {
             set.m_Count = 0;
             set.m_AnimSet->calc();
             if (!set.m_PlayAnime) {
-                ModelAnim* anim = set.m_AnimSet->m_Anims[0];
+                ModelAnim* anim = set.m_AnimSet->m_Anims[0].get();
                 if (anim != nullptr && !anim->isEnd()) {
                     anim->setFrame(0.0f);
                 }
@@ -254,12 +254,13 @@ void ExtObj::calcWorld() {
 
         ModelAnimSet* animSet = set.m_AnimSet;
         for (size_t i = 0; i < animSet->m_Anims.size(); i++) {
-            if (ModelAnim* anim = animSet->m_Anims[i]) {
+            if (ModelAnim* anim = animSet->m_Anims[i].get()) {
                 anim->calc();
             }
         }
         animSet->m_SkeletalBlend->calculate();
-        for (ModelAnim* anim : set.m_AnimSet->m_Anims) {
+        for (const std::unique_ptr<gfx::anim::Anim>& animSlot : set.m_AnimSet->m_Anims) {
+            ModelAnim* anim = animSlot.get();
             if (anim != nullptr) {
                 anim->applyModelAnims();
             }
@@ -285,7 +286,7 @@ void ExtObj::calcWorld() {
                 *param = val;
             }
         } else {
-            ModelAnim* anim = set.m_AnimSet->m_Anims[0];
+            ModelAnim* anim = set.m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && !anim->isEnd()) {
                 anim->setFrame(0.0f);
             }

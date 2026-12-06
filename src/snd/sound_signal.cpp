@@ -410,7 +410,7 @@ void SoundSignal::UpdateAnime() {
         f32 nextFrame;
         f32 curFrame;
         if (signalVoice != nullptr) {
-            curFrame = signalVoice->GetPlayTime(false) / 16.666668f;
+            curFrame = signalVoice->GetPlayTime(0) / 16.666668f;
             nextFrame = curFrame;
         } else if (m_Target->isEffect()) {
             nextFrame = prevFrame + g_Target->GetFrameCount();

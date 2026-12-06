@@ -406,11 +406,12 @@ void UIArena::update() {
 void UIArena::draw() {
     if (m_State >= 1 && m_State <= 3 && m_WindowState != ARENA_WINDOW_NONE) {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
-        char16_t* buffer = reinterpret_cast<char16_t*>(work.m_Data2);
-        m_Window->setText(work.m_Message.m_Text, GetArgValue(work.m_Values[0]), buffer, REQUEST_TEXT_SIZE,
-                          "Txt_Request", REQUEST_TEXT_FLAGS, 1.0f);
-        m_Window->setText(work.m_Message.m_Text, GetArgValue(work.m_Values[0]), buffer, REQUEST_TEXT_SIZE,
-                          "Txt_Request_Sdw", REQUEST_TEXT_FLAGS, 1.0f);
+        m_Window->setText(work.m_Message.m_Text, GetArgValue(work.m_Values[0]),
+                          reinterpret_cast<char16_t*>(work.m_Data2), REQUEST_TEXT_SIZE, "Txt_Request",
+                          REQUEST_TEXT_FLAGS, 1.0f);
+        m_Window->setText(work.m_Message.m_Text, GetArgValue(work.m_Values[0]),
+                          reinterpret_cast<char16_t*>(work.m_Data2), REQUEST_TEXT_SIZE, "Txt_Request_Sdw",
+                          REQUEST_TEXT_FLAGS, 1.0f);
         m_Window->show();
         m_Check->show();
     }

@@ -14,7 +14,8 @@ ModelObj::~ModelObj() {
     m_Components.clear();
 }
 
-bool ModelObj::destroy() {
+// FAKE: noinline keeps the secondary-base thunk calling this function, as in the original.
+__attribute__((noinline)) bool ModelObj::destroy() {
     if (m_Scene != nullptr) {
         m_Scene->removeModel(this);
     } else {

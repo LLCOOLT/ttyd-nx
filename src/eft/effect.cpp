@@ -30,21 +30,41 @@ DataTable::~DataTable() {
     }
 }
 
+namespace {
+
+// Orders the table's entries against a name, as the table is sorted.
+struct EntryNameLess {
+    size_t m_Length;
+    bool operator()(const EffectData& entry, const char* name) const { return strncmp(entry.m_Name, name, m_Length) < 0; }
+    bool operator()(const char* name, const EffectData& entry) const { return strncmp(name, entry.m_Name, m_Length) < 0; }
+};
+
+}  // namespace
+
 // 0x7100927e84
 std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char* name, bool orDefault) {
+    if (m_Data != nullptr) {
+        if (name != nullptr) {
+            if (name[0] != '\0') {
+                auto it = m_Cache.find(std::string(name));
+                if (it != m_Cache.end()) {
+                    return it->second;
+                }
+                const EffectData* end = m_Data + m_DataCount;
+                std::pair<const EffectData*, const EffectData*> range =
+                    std::equal_range(m_Data, end, name, EntryNameLess{strlen(name)});
+                if (range.first != end) {
+                    m_Cache[name] = range;
+                    return range;
+                }
+                if (!orDefault) {
+                    m_Cache[name] = std::pair<const EffectData*, const EffectData*>(nullptr, nullptr);
+                }
+            }
+        }
+    }
     const EffectData* notFound = orDefault ? &g_DefaultEffectData : nullptr;
-    if (m_Data == nullptr || name == nullptr || name[0] == '\0') {
-        return {notFound, notFound};
-    }
-    std::string key(name);
-    auto it = m_Cache.find(key);
-    if (it != m_Cache.end()) {
-        return it->second;
-    }
-    const EffectData* data = search(name, notFound);
-    std::pair<const EffectData*, const EffectData*> range(data, data);
-    m_Cache[key] = range;
-    return range;
+    return {notFound, notFound};
 }
 
 bool DataTable::load() {

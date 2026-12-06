@@ -98,17 +98,17 @@ void SetBlurParams(CommandBuffer& buffer, const UniformBuffer& params) {
 
 }  // namespace
 
-// Draws the element filters' picks and the extra casters of cascade `index`; written from the
-// disassembly and not yet compared, so the function stays U.
+// Draws the element filters' picks and the extra casters of cascade `index`.
 // 0x7100919248
 void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, bool) {
+    u64 drawFlags = m_UsesExtNewMethod ? 2 : 0x25;
     shadow::Shadow* cascade = m_Cascades[index].get();
     element::Manager* elements = m_Elements[index].get();
     FrameBuffer* target = m_CasterFrames[index].get();
     u32 mapFlags = m_MapFlags;
-    u64 drawFlags = m_UsesExtNewMethod ? 2 : 0x25;
+    bool usesColor = (~mapFlags & 5) == 0;
     cascade->m_UsesAltFormat = (mapFlags & 1) != 0;
-    cascade->m_UsesColor = (~mapFlags & 5) == 0;
+    cascade->m_UsesColor = usesColor;
     if (!skips && target != nullptr) {
         nn::gfx::DepthStencilView* depth = target->getDepthTarget();
         if (depth != nullptr) {
@@ -122,8 +122,8 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
         cascade->m_IsDone = true;
         m_IsDrawn[index] = false;
     } else {
-        bool isDrawn = false;
         s32 baseCount = 0;
+        bool isDrawn = false;
         bool drawsNonBase = false;
         if (!m_DisablesBase) {
             if (cascade->m_UsesFilter) {
@@ -224,7 +224,9 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
                 if (drawnCount > 0) {
                     cascade->m_IsCleared = false;
                 }
-                bool isNonBaseDrawn = drawnCount != 0;
+                // FAKE: an int rather than a bool: the flag stays a byte-wide value that is stored
+                // and passed as it is and only tested against zero for the `||`, as in main.
+                s32 isNonBaseDrawn = drawnCount != 0;
                 for (s32 i = 0; i < EXTRA_CASTER_COUNT; i++) {
                     std::function<bool(CommandBuffer&)>& caster = extraCaster(index, i);
                     if (caster && caster(buffer)) {

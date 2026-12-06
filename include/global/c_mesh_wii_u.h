@@ -63,21 +63,25 @@ public:
     virtual const char* GetName() { return m_Name; }
     virtual void* GetWork() { return nullptr; }
 
-    char m_Name[NAME_SIZE];
+    // Every member but the matrices starts cleared (the constructor main inlines into
+    // CModelWiiU::Allocate, CollisionMap::createYLimit and the scene's).
+    char m_Name[NAME_SIZE] = {};
     // The collision kinds of the mesh (tested against the queries' exclude and include masks).
-    u64 m_Attribute;  // 0x48
+    u64 m_Attribute = 0;  // 0x48
     // The part flags of the mesh; hit_obj copies the word into each face's part word.
-    u32 m_Flags;  // 0x50
-    u32 m_VertexCount;
-    u32 m_VertexMax;
-    Vertex* m_Vertices;
-    u32 m_FaceCount;
-    u32 m_FaceMax;
-    Face* m_Faces;
+    u32 m_Flags = 0;  // 0x50
+    u32 m_VertexCount = 0;
+    u32 m_VertexMax = 0;
+    Vertex* m_Vertices = nullptr;
+    u32 m_FaceCount = 0;
+    u32 m_FaceMax = 0;
+    Face* m_Faces = nullptr;
 };
 
 class CMeshWiiU : public CMeshT {
 public:
+    // Inlined; `new CMeshWiiU()` clears the members one by one, not with a memset.
+    CMeshWiiU() {}
     virtual ~CMeshWiiU();
     virtual void Load(const void* data);
     virtual void Allocate(u32 vertexCount, u32 faceCount);
@@ -101,36 +105,39 @@ public:
     math::Vec3 m_Max;  // 0x90
     math::Vec3 m_Center;       // 0xa0: of the bounding box
     math::Vec3 m_HalfSize;     // 0xb0
-    f32 m_Radius;              // 0xc0: the length of m_HalfSize
+    f32 m_Radius = 0.0f;       // 0xc0: the length of m_HalfSize
     u8 pad_c4[0xd0 - 0xc4];
     math::Vec3 m_WorldCenter;  // 0xd0: m_Center through m_Matrix
     // A move not yet applied to the vertices (ApplyTranslate).
     math::Vec3 m_Translate;    // 0xe0
     // The point the segment queries take as the mesh's centre (moved back by ApplyTranslate).
     math::Vec3 m_Origin;       // 0xf0
-    u8 pad_100[0x110 - 0x100];
+    // The third vector of the file's mesh header, after the move (CMeshWiiU::Load).
+    math::Vec3 m_OriginExtra;  // 0x100
     math::Mtx43 m_InvMatrix;   // 0x110: the inverse of m_Matrix
     math::Mtx43 m_Matrix;      // 0x150
     // m_Matrix is neither the identity nor a scale (CCollisionScene::BuildFaceLists then bounds
     // the mesh by the sphere at m_WorldCenter instead of the box).
-    bool m_IsTransformed;      // 0x190
-    bool m_IsScaled;           // 0x191: m_Matrix is a scale only
-    bool m_IsNonUniform;       // 0x192: with different scales per axis
+    bool m_IsTransformed = false;  // 0x190
+    bool m_IsScaled = false;       // 0x191: m_Matrix is a scale only
+    bool m_IsNonUniform = false;   // 0x192: with different scales per axis
     u8 pad_193;
-    f32 m_Scale;               // 0x194: the largest scale
+    f32 m_Scale = 0.0f;            // 0x194: the largest scale
 
     // The collision group the mesh belongs to (CCollisionScene's group table).
-    u16 m_Group;  // 0x198
+    u16 m_Group = 0;  // 0x198
     u8 pad_19a[0x19c - 0x19a];
     // Set while the mesh's collision is switched off (the default mesh starts with it set).
-    u32 m_Disabled : 1;  // 0x19c
-    u32 pad_19c : 31;
+    u32 m_Disabled : 1 = 0;  // 0x19c
+    u32 pad_19c : 31 = 0;
     // 1 for a mesh that CollisionMap::addMesh moves into the field's model.
-    s32 m_Kind;  // 0x1a0
+    s32 m_Kind = 0;  // 0x1a0
     u8 pad_1a4[0x1a8 - 0x1a4];
-    void* m_Work;
-    bool m_OwnsBuffer : 1;
-    u8 pad_1b1[0xF];
-    u8* m_Buffer;
+    void* m_Work = nullptr;
+    // The constructor clears the whole word (0x1b0) and the next one.
+    u64 m_OwnsBuffer : 1 = 0;
+    u64 pad_1b0 : 63 = 0;
+    u64 pad_1b8 = 0;  // cleared by the constructor; no reader known
+    u8* m_Buffer = nullptr;
     u8 pad_1c8[0x8];
 };

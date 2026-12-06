@@ -882,21 +882,22 @@ void ScissorInit() {
     s_HalfY = GetParam("SAC_SCISSOR_HALF_Y");
     // The work from the flags to the star's rotation is cleared.
     ac->m_ScissorTimerFrame = 0.0f;
+    ac->m_ScissorTimer = 0.0f;
     memset(&ac->m_ScissorFlags, 0, offsetof(ACWork, m_ScissorDrawSe) - offsetof(ACWork, m_ScissorFlags));
-    ac->m_ScissorDrawSe = snd::VoiceHandle();
+    ac->m_ScissorDrawSe.Invalidate();
     ac->m_ScissorTimerStep = SAC_SCISSOR_TIMER_START;
-    ac->m_ScissorStarPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_ScissorStarStart = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_ScissorStarEnd = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_ScissorStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_ScissorStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    // The star's place, the start and end of its move, scale and rotation.
+    memset(&ac->m_ScissorStarPos, 0, offsetof(ACWork, m_ScissorStar) - offsetof(ACWork, m_ScissorStarPos));
     ac->m_ScissorTimerPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_ScissorPoints = nullptr;
     ac->m_ScissorTris = nullptr;
     ac->m_ScissorStep = 0;
     ac->m_ScissorStarFrame = 0.0f;
-    ac->m_ScissorStar.reset();
-    ac->m_ScissorStarSe = snd::VoiceHandle();
+    ac->m_ScissorStar.m_Index = util::HANDLE_INDEX_NONE;
+    ac->m_ScissorStar.m_Type = util::HANDLE_TYPE_NONE;
+    ac->m_ScissorStar.m_Serial = 0;
+    ac->m_ScissorStar.m_Object = nullptr;
+    ac->m_ScissorStarSe.Invalidate();
     ac->m_ScissorStrokeCount = 0;
     ac->m_ScissorSeIndex = 0;
     ac->m_ScissorQuad = nullptr;
@@ -912,14 +913,14 @@ void ScissorInit() {
 
     // The stroke's line and the loop's filled triangles, drawn in the 2D scene.
     gfx::models::PrimObj::CreateArg arg;
-    arg.m_Name = "scissor_lineobj";
-    arg.m_VertexCount = 0x200;
-    arg.m_LineWidth = 8.0f;
     arg.m_IsRainbow = true;
     arg.m_UsesTexture = false;
     arg.m_UseSrgb = false;
     arg.m_HasMask = true;
     arg.m_PrimitiveTopology = 2;
+    arg.m_Name = "scissor_lineobj";
+    arg.m_VertexCount = 0x200;
+    arg.m_LineWidth = 8.0f;
     gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     gfx::models::PrimObj* line = new gfx::models::PrimObj(*scene->m_Manager, scene, arg);
     scene->addModel(line);
@@ -927,9 +928,9 @@ void ScissorInit() {
     arg.m_Name = "scissor_quadobj";
     arg.m_VertexCount = 0x18;
     arg.m_IsRainbow = false;
+    arg.m_PrimitiveTopology = 3;
     arg.m_UsesTexture = true;
     arg.m_UseSrgb = true;
-    arg.m_PrimitiveTopology = 3;
     scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     gfx::models::PrimObj* quad = new gfx::models::PrimObj(*scene->m_Manager, scene, arg);
     scene->addModel(quad);

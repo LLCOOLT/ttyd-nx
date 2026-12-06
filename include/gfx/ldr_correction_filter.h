@@ -10,6 +10,7 @@
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
 #include "gfx/uniform_buffer.h"
+#include "math/vector.h"
 #include "types.h"
 
 namespace gfx {
@@ -18,14 +19,6 @@ class ColorBuffer;
 
 class LdrCorrectionFilter : public ScreenSpaceObj {
 public:
-    // A rectangle of the screen in 1920x1080 units.
-    struct Rect {
-        f32 m_X;       // 0x00
-        f32 m_Y;       // 0x04
-        f32 m_Width;   // 0x08
-        f32 m_Height;  // 0x0c
-    };
-
     explicit LdrCorrectionFilter(Manager& manager);  // 0x71003aebc8
     ~LdrCorrectionFilter() override;                 // 0x71003aeef8
 
@@ -43,9 +36,14 @@ public:
     f32 m_MaxStrength = 0.75f;                        // 0x6e8: at level 4
     f32 m_MinStrength = 1.25f;                        // 0x6ec: at level -4
     bool m_Enable = false;                            // 0x6f0
-    Rect m_CorrectRect = {0.0f, 0.0f, 1.0f, 1.0f};    // 0x6f4
+    // The rectangles in 1920x1080 units, as a corner and a size. Two members each, not one
+    // rectangle struct: the corner and the size are addressed from the object, which gives main's
+    // separate address for each half of the correction rectangle in the constructor.
+    math::Vec2 m_CorrectPos{0.0f, 0.0f};              // 0x6f4
+    math::Vec2 m_CorrectSize{1.0f, 1.0f};             // 0x6fc
     bool m_ShowsGradation = false;                    // 0x704
-    Rect m_GradationRect = {0.0f, 0.0f, 1.0f, 1.0f};  // 0x708
+    math::Vec2 m_GradationPos{0.0f, 0.0f};            // 0x708
+    math::Vec2 m_GradationSize{1.0f, 1.0f};           // 0x710
 };
 
 }  // namespace gfx

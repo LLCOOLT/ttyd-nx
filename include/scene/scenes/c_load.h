@@ -64,6 +64,8 @@ public:
     // Starts loading the seven layers, each with a callback that sets it up once built (inlined
     // into exec).
     void CreateSaveSlot();
+    // The slot window's step: its text, then the current mode (inlined into exec).
+    void updateSelect();
 
     // The states of exec (m_LoadStep).
     enum LoadStep : s32 {

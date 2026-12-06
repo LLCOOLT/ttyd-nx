@@ -164,8 +164,9 @@ static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
 // 0x710060b600
 static bool CheckInRight(wld::fld::mobj::MobjHandle mobj_handle, wld::chr::ChrHandle target_handle) {
     Mobj* mobj = mobj_handle.operator->();
-    math::Vec3 target = target_handle->m_Position;
+    wld::chr::Chr* chr = target_handle.operator->();
     math::Vec3 base = mobj->m_Position;
+    math::Vec3 target = chr->m_Position;
     math::Vec3 right = GetMobjAxis(mobj, 90.0f, 0);
     bool result = math::Vec3Static::Dot(target - base, right) >= 0.0f;
     as::Context::current()->done();
@@ -208,11 +209,13 @@ static void WaitIsReady(MobjHandle handle) {
     }
     Mobj* mobj = handle.get();
     if (mobj != nullptr) {
-        if (mobj->m_StateReady) {
-            as::Context::current()->done();
-        } else {
-            as::Context::current()->wait();
+        bool ready = mobj->m_StateReady;
+        as::Context* context = as::Context::current();
+        if (!ready) {
+            context->wait();
+            return;
         }
+        context->done();
         return;
     }
     as::Context::current()->done();
@@ -258,7 +261,7 @@ static const wld::fld::item::ItemLotData* FindItemLot(const char* name) {
 // 0x710060c360
 static bool IsNextSetOnceItem(MobjHandle handle) {
     as::Context::current()->done();
-    Mobj* mobj = handle.get();
+    Mobj* mobj = handle.operator->();
     dbg::mobj::ObjectKey* dispos = mobj->m_Dispos;
     if (dispos == nullptr || dispos->itemSetId == nullptr) {
         return false;
@@ -349,7 +352,7 @@ static math::Vec3 GetItemAppearLct(MobjHandle handle) {
 
 // 0x710060cbe0
 static as::string GetItemSetID(MobjHandle handle, s32 tableNo) {
-    Mobj* mobj = handle.get();
+    Mobj* mobj = handle.operator->();
     // The dispos record's item set, else the kind's.
     const wld::fld::mobj::MobjItemSet* sets = nullptr;
     if (mobj->m_Dispos != nullptr && mobj->m_Dispos->itemSetId != nullptr) {
@@ -359,11 +362,10 @@ static as::string GetItemSetID(MobjHandle handle, s32 tableNo) {
     }
     const wld::fld::mobj::MobjItemSet* set = sets != nullptr ? mobj->getItemSet(sets) : nullptr;
     if (set != nullptr) {
+        const wld::fld::mobj::MobjItemSet& entry = set[tableNo];
+        bool named = entry.id != nullptr;
         as::Context::current()->done();
-        if (set[tableNo].id != nullptr) {
-            return as::string(set[tableNo].id);
-        }
-        return as::string("");
+        return as::string(named ? entry.id : "");
     }
     as::Context::current()->done();
     return as::string("");
@@ -497,10 +499,11 @@ static as::string GetCallBack(MobjHandle handle, s32 no) {
 // 0x710060e3e0
 static void SetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no, as::string name) {
     as::Context::current()->done();
-    Mobj* mobj = handle.get();
-    std::string func(name.c_str());
-    if (static_cast<u8>(no) < 5) {
-        mobj->m_ReserveScriptFuncs[static_cast<u8>(no)] = func;
+    if (Mobj* mobj = handle.get()) {
+        std::string func(name.c_str());
+        if (static_cast<u8>(no) < 5) {
+            mobj->m_ReserveScriptFuncs[static_cast<u8>(no)] = func;
+        }
     }
 }
 
@@ -508,7 +511,8 @@ static void SetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no, as::
 static as::string GetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no) {
     as::string name("");
     if (Mobj* mobj = handle.get()) {
-        std::string func = static_cast<u8>(no) < 5 ? mobj->m_ReserveScriptFuncs[static_cast<u8>(no)] : std::string();
+        std::string func =
+            static_cast<u8>(no) >= 5 ? std::string("") : mobj->m_ReserveScriptFuncs[static_cast<u8>(no)];
         name = func.c_str();
     }
     as::Context::current()->done();
@@ -552,8 +556,8 @@ static bool FloorKururin_Check(wld::fld::mobj::MobjHandle handle) {
     // Whether something stands on the map object: a contact of its shapes at the foot.
     collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(mobj->m_HitShape);
     std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
-    for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
-        const collision::result::ResultHitPlace* place = (*it)->GetResult<collision::result::ResultHitPlace>();
+    for (collision::hit::HitInfoUnit* unit : units) {
+        const collision::result::ResultHitPlace* place = unit->GetResult<collision::result::ResultHitPlace>();
         if (place != nullptr && place->m_Place == 0) {
             return true;
         }
@@ -565,7 +569,7 @@ static bool FloorKururin_Check(wld::fld::mobj::MobjHandle handle) {
 static void SetMultimapTexture(wld::fld::mobj::MobjHandle handle, const as::string& textureName) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
-        mobj->setMultimapTexture(as::string(textureName.c_str()));
+        mobj->setMultimapTexture(as::basic_string(textureName.c_str()));
     }
 }
 
@@ -574,7 +578,7 @@ static void SetMultimapTextureDirect(wld::fld::mobj::MobjHandle handle, const as
                                      const as::string& textureName) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
-        mobj->setMultimapTextureDirect(as::string(materialName.c_str()), as::string(textureName.c_str()));
+        mobj->setMultimapTextureDirect(as::basic_string(materialName.c_str()), as::basic_string(textureName.c_str()));
     }
 }
 static void SetVisibilityAnimToScaleFlag(MobjHandle handle, bool enable) {
@@ -597,7 +601,8 @@ static bool IsKouraHitReaction(MobjHandle handle) {
     return false;
 }
 // 0x7100610380
-static bool IsActionName(const std::string& name) {
+// FAKE: noinline (docs/FAKES.md): main calls it from IsHoveChuchurinaItem.
+__attribute__((noinline)) static bool IsActionName(const std::string& name) {
     return name == "action";
 }
 

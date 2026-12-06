@@ -3,6 +3,7 @@
 // declarations. The helpers these call are in src/wld/btl/damage.cpp. The six largest
 // functions are drafted only in outline (TODO).
 
+#include <new>
 #include <cstring>
 #include <random>
 #include <string>
@@ -137,7 +138,8 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
         target->m_DamagePattern = pattern;
     }
 
-    auto spawnHitEffect = [&](u8 elem, f32 x, f32 y, f32 z) {
+    // FAKE: always_inline, as the game has it inlined at its calls.
+    auto spawnHitEffect = [&](u8 elem, f32 x, f32 y, f32 z) __attribute__((always_inline)) {
         effect::Manager* eff = g_BattleWork->m_EffectManager;
         math::Vec3 pos(x, y, z);
         math::Vec3 rot(0.0f, 0.0f, 0.0f);
@@ -463,11 +465,15 @@ const s32 DAMAGE_PATTERN_NO_ICE = 0x1e;
 const char* const s_PartyLvSuffixes[] = {"_Lv1", "_Lv2", "_Lv3"};
 
 inline s32 PartyLv(unit::BTLUNIT* unit) {
-    if (unit->m_KindId != 1 && unit->m_KindId != unit::KIND_ID_PARTY) {
-        return -1;
+    if (unit->m_KindId == 1) {
+        s32 id = g_BattleWork->getPartyId(unit->m_Kind);
+        return pouch::g_PouchData->party[id].lv;
     }
-    s32 id = g_BattleWork->getPartyId(unit->m_Kind);
-    return pouch::g_PouchData->party[id].lv;
+    if (unit->m_KindId == unit::KIND_ID_PARTY) {
+        s32 id = g_BattleWork->getPartyId(unit->m_Kind);
+        return pouch::g_PouchData->party[id].lv;
+    }
+    return -1;
 }
 
 inline bool IsFrozen(unit::BTLUNIT* unit) {
@@ -483,7 +489,7 @@ inline bool IsFrozen(unit::BTLUNIT* unit) {
 __attribute__((noinline)) static void MakeDamageSoundName(std::string* out, unit::BTLUNIT* attacker,
                                                           unit::BTLUNIT* target, const char* name, s32 kind,
                                                           s32 pattern) {
-    *out = name;
+    new (out) std::string(name);
     if (kind == DAMAGE_KIND_PARTY) {
         s32 lv = PartyLv(attacker);
         if (lv >= 0 && lv < 3) {
@@ -567,9 +573,8 @@ __attribute__((noinline)) static void MakeDamageSoundExtra(std::string* out, uni
 // 0x710046c110
 __attribute__((noinline)) static void MakeNoDamageSoundName(std::string* out, unit::BTLUNIT* target,
                                                             const char* name, s32 kind, s32 pattern) {
-    (void)kind;
-    *out = name;
-    if (pattern != DAMAGE_PATTERN_NO_ICE && IsFrozen(target)) {
+    new (out) std::string(name);
+    if ((kind == DAMAGE_KIND_PARTY || kind == DAMAGE_KIND_JUMP || pattern != DAMAGE_PATTERN_NO_ICE) && IsFrozen(target)) {
         out->append("_IceOutside");
     }
 }
@@ -827,9 +832,6 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
         return 0;
     }
 
-    auto weaponI32 = [weapon](size_t offset) -> s32 {
-        return *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(weapon) + offset);
-    };
     auto findParam = [](const char* name) -> s32 {
         data::ParamData* param = static_cast<data::ParamData*>(
             data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
@@ -846,7 +848,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
 
         switch (type) {
         case STATUS_ALLERGY:
-            turn = weaponI32(0x1e4);
+            turn = weapon->m_AllergyTurn;
             strength = turn;
             break;
         case STATUS_SLEEP:
@@ -862,7 +864,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             strength = turn;
             break;
         case STATUS_POISON: {
-            s32 minTurn = weaponI32(0x188);
+            s32 minTurn = weapon->m_PoisonTurnMin;
             s32 maxTurn = weapon->m_PoisonTurn;
             s32 diff = maxTurn - minTurn + 1;
             if (diff == 0) {
@@ -872,7 +874,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
                 std::uniform_int_distribution<s32> dist(0, n - 1);
                 turn = dist(math::g_RandomEngine) + minTurn;
             }
-            strength = weaponI32(0x190);
+            strength = weapon->m_PoisonStrength;
             break;
         }
         case STATUS_CONFUSION:
@@ -880,7 +882,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             strength = turn;
             break;
         case STATUS_BIRIBIRI:
-            turn = weaponI32(0x1a0);
+            turn = weapon->m_BiribiriTurn;
             strength = turn;
             break;
         case STATUS_DODGE:
@@ -932,15 +934,15 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             }
             break;
         case STATUS_CHARGE:
-            turn = weaponI32(0x1ec);
+            turn = weapon->m_ChargeTurn;
             strength = turn;
             break;
         case STATUS_OVERTURN:
-            turn = weaponI32(0x1f4);
+            turn = weapon->m_OverturnTurn;
             strength = turn;
             break;
         case STATUS_QUICK:
-            turn = weaponI32(0x214);
+            turn = weapon->m_QuickTurn;
             strength = turn;
             break;
         case STATUS_SLOW:
@@ -948,7 +950,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             strength = turn;
             break;
         case STATUS_COUNTER:
-            turn = weaponI32(0x208);
+            turn = weapon->m_CounterTurn;
             strength = turn;
             break;
         case STATUS_BOMB_COUNTER:
@@ -956,12 +958,12 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             strength = turn;
             break;
         case STATUS_REGENERATION_HP:
-            strength = weaponI32(0x21c);
-            turn = weaponI32(0x218);
+            strength = weapon->m_RegenerationHpStrength;
+            turn = weapon->m_RegenerationHpTurn;
             break;
         case STATUS_REGENERATION_FP:
-            strength = weaponI32(0x224);
-            turn = weaponI32(0x220);
+            strength = weapon->m_RegenerationFpStrength;
+            turn = weapon->m_RegenerationFpTurn;
             break;
         case STATUS_TERROR:
             turn = weapon->m_BikkuriRate;
@@ -1046,7 +1048,7 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
         s32 rate = 0;
         switch (type) {
         case STATUS_ALLERGY:
-            rate = weaponI32(0x1e0);
+            rate = weapon->m_AllergyRate;
             break;
         case STATUS_SLEEP:
             rate = weapon->m_SleepRate;
@@ -1064,10 +1066,10 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             rate = weapon->m_KonranRate;
             break;
         case STATUS_BIRIBIRI:
-            rate = weaponI32(0x19c);
+            rate = weapon->m_BiribiriRate;
             break;
         case STATUS_DODGE:
-            rate = weaponI32(0x1a4);
+            rate = weapon->m_YokeyokeRate;
             break;
         case STATUS_FIRE:
             rate = weapon->m_FireRate;
@@ -1108,28 +1110,28 @@ __attribute__((noinline)) u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* att
             }
             break;
         case STATUS_CHARGE:
-            rate = weaponI32(0x1ec) != 0 ? 100 : 0;
+            rate = weapon->m_ChargeTurn != 0 ? 100 : 0;
             break;
         case STATUS_OVERTURN:
-            rate = weaponI32(0x1f0);
+            rate = weapon->m_OverturnRate;
             break;
         case STATUS_QUICK:
-            rate = weaponI32(0x210);
+            rate = weapon->m_QuickRate;
             break;
         case STATUS_SLOW:
             rate = weapon->m_SlowRate;
             break;
         case STATUS_COUNTER:
-            rate = weaponI32(0x208) > 0 ? 100 : 0;
+            rate = weapon->m_CounterTurn > 0 ? 100 : 0;
             break;
         case STATUS_BOMB_COUNTER:
             rate = weapon->m_BombCounterTurn > 0 ? 100 : 0;
             break;
         case STATUS_REGENERATION_HP:
-            rate = weaponI32(0x218) > 0 ? 100 : 0;
+            rate = weapon->m_RegenerationHpTurn > 0 ? 100 : 0;
             break;
         case STATUS_REGENERATION_FP:
-            rate = weaponI32(0x220) > 0 ? 100 : 0;
+            rate = weapon->m_RegenerationFpTurn > 0 ? 100 : 0;
             break;
         case STATUS_TERROR:
             rate = weapon->m_BikkuriRate;
@@ -3127,9 +3129,9 @@ void BattleAttackDeclareAll(s32 index) {
         }
         RunAttackDeclare(unit);
     }
-    // TODO: the flag at + 0xc3 of what the first 8 bytes of the table point at (bit 0 kept
-    // the current position).
-    targets.m_Current = 0;
+    if (!(targets.m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
+        targets.m_Current = 0;
+    }
 }
 
 }  // namespace btl

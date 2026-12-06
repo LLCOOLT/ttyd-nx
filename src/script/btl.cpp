@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <list>
 #include <new>
 #include <random>
 #include <string>
@@ -615,9 +616,8 @@ static void CopyConstructEffectHandle(const effect::EffectHandle& other, effect:
 
 // 0x710065a000
 static void ConstructEffectHandle(const as::string& name, effect::EffectHandle* self) {
-    const char* id = name.c_str();
-    // TODO: EffectManager::find is inline in main (see effect.h).
-    effect::Effect* found = g_BattleWork->m_EffectManager->find(id);
+    effect::EffectManager* effects = g_BattleWork->m_EffectManager;
+    effect::Effect* found = effects->find(name.c_str());
     new (self) effect::EffectHandle(found);
 }
 
@@ -1017,13 +1017,13 @@ static void GetItemRecoverParam(const as::string& item, s32& hp, s32& fp, s32& s
 // The index of one of the lots p0 to p6, drawn by weight (a negative weight leaves its lot out).
 static s32 DrawLots(s32 num, s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32 p6) {
     s32* lots = static_cast<s32*>(g_BattleAllocator.Allocate(num * sizeof(s32), 0x20));
-    s32 count = 0;
     s32 total = 0;
+    s32 count = 0;
     const s32 weights[] = {p0, p1, p2, p3, p4, p5, p6};
     for (s32 weight : weights) {
         if (weight >= 0) {
-            lots[count++] = weight;
             total += weight;
+            lots[count++] = weight;
         }
     }
     s32 lot = 0;
@@ -1167,25 +1167,19 @@ static bool PadCHeckNow(s32 pad, s32 key) {
 // The unit data of the battle group's first unit, whose escape rate the escape natives use.
 static inline const data::UNITDATA* GetEscapeUnitData() {
     const char* kind = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Units->m_Kind;
-    u32 hash = snd::fnd::CalcCrc32(kind, 0);
     const data::UNITFIXDATA* fix =
-        (*data::g_UnitFixDataTable.Search(data::g_UnitFixDataTable.m_Sorted, data::g_UnitFixDataTable.m_Count, hash,
-                                          kind, 0))
-            ->m_Data;
+        (*data::g_UnitFixDataTable.SearchHash(kind, snd::fnd::CalcCrc32(kind, 0)))->m_Data;
     const char* param = fix->m_BasicParam;
-    hash = snd::fnd::CalcCrc32(param, 0);
-    return (*data::g_UnitDataTable.Search(data::g_UnitDataTable.m_Sorted, data::g_UnitDataTable.m_Count, hash, param,
-                                          0))
-        ->m_Data;
+    return (*data::g_UnitDataTable.SearchHash(param, snd::fnd::CalcCrc32(param, 0)))->m_Data;
 }
 
 // 0x710065e940
-// The escape rate, halved for each escape in a row (pouch::PouchData::escapeRate below 0).
+// The escape rate, halved (rounding up) for each escape in a row (pouch::PouchData::escapeRate below 0).
 static s32 _get_escape_rate() {
     s32 rate = GetEscapeUnitData()->m_EscapeRate;
     if (rate < 100) {
         for (s32 i = pouch::g_PouchData->escapeRate; i < 0; i++) {
-            rate /= 2;
+            rate = (rate + 1) / 2;
         }
     }
     as::Context::current()->done();
@@ -1205,11 +1199,10 @@ static void MissEscape() {
 // 0x710065ec80
 static void SuccessEscape() {
     if (GetEscapeUnitData()->m_EscapeRate < 100) {
-        f32 max = sac::GetParam("ESCAPE_RATE_HALF_MAX_COUNT");
-        pouch::PouchData* pouch = pouch::g_PouchData;
-        pouch->escapeRate--;
-        if (pouch->escapeRate < -static_cast<s32>(max)) {
-            pouch->escapeRate = -static_cast<s32>(max);
+        s32 max = static_cast<s32>(sac::GetParam("ESCAPE_RATE_HALF_MAX_COUNT"));
+        pouch::g_PouchData->escapeRate--;
+        if (pouch::g_PouchData->escapeRate < -max) {
+            pouch::g_PouchData->escapeRate = -max;
         }
     }
     as::Context::current()->done();
@@ -1239,16 +1232,21 @@ __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInlin
 // The charm's attack on Mario from the system unit with the weapon `weapon`; then one use of
 // the charm is gone (MajinaiPowerupDone, MajinaiDefenseupDone).
 // FAKE: always_inline (docs/FAKES.md); main inlines MajinaiDone into both wrappers.
-__attribute__((always_inline)) static inline void MajinaiDone(const char* weapon) {
-    g_BattleWork->m_MajinaiDone = 1;
-    BTLUNIT* system = nullptr;
+// The battle's system unit (UNITKIND_NPC_SYSTEM), or null.
+static inline BTLUNIT* FindSystemUnit() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && unit->m_Kind == "UNITKIND_NPC_SYSTEM") {
-            system = unit;
-            break;
+            return unit;
         }
     }
+    return nullptr;
+}
+
+// `done` tells which charm ended: 1 the attack one, 2 the defence one.
+__attribute__((always_inline)) static inline void MajinaiDone(s32 done, const char* weapon) {
+    g_BattleWork->m_MajinaiDone = done;
+    BTLUNIT* system = FindSystemUnit();
     BTLUNIT** it = g_BattleWork->m_Units;
     while (*it == nullptr || (*it)->m_KindId != unit::KIND_ID_MARIO || (*it)->m_Belong != unit::BTL_BELONG_PLAYER) {
         it++;
@@ -1268,12 +1266,12 @@ __attribute__((always_inline)) static inline void MajinaiDone(const char* weapon
 
 // 0x710065f8b0
 static void MajinaiPowerupDone() {
-    MajinaiDone("OTHER_WEAPON_MAJINAI_POWERUP");
+    MajinaiDone(1, "OTHER_WEAPON_MAJINAI_POWERUP");
 }
 
 // 0x710065fb30
 static void MajinaiDefenseupDone() {
-    MajinaiDone("OTHER_WEAPON_MAJINAI_DEFENSEUP");
+    MajinaiDone(2, "OTHER_WEAPON_MAJINAI_DEFENSEUP");
 }
 
 // 0x7100660530
@@ -1307,10 +1305,20 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
         dropped = 0;
         angle = 0.0f;
         room = coin;
-        // TODO: the room is 100 minus the field items that count against it: main gathers the
-        // item manager's live items (DynamicCast<item::Item>) in a std::list and counts those
-        // whose byte at 0xfbc is clear and whose virtual slot 16 returns true (neither mapped).
+        // The room is 100 minus the items on the field that are shown and not being picked up.
+        std::list<wld::fld::item::Item*> items;
+        for (wld::chr::Chr& chr : wld::fld::g_Manager->m_ItemManager->m_ChrList) {
+            bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+            if (active) {
+                items.push_back(wld::chr::DynamicCast<wld::fld::item::Item>(&chr));
+            }
+        }
         s32 counted = 0;
+        for (wld::fld::item::Item* item : items) {
+            if (!item->m_GetItem) {
+                counted += item->isVisible();
+            }
+        }
         room = 100 - counted;
     }
     f32 step = 360.0f / coin;
@@ -1319,12 +1327,10 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
     param.itemId = room > 0 ? "ITEM_USE_COIN" : "ITEM_IMM_COIN";
     param.pos = math::Vec3(x, y, z);
     param.dir = angle;
-    // TODO: the float at 0x34 is 0.1 (not mapped).
-    param.speed = 1.0f;
-    param.entryKind = 3;
+    param.moveSpeed = 0.1f;
     param.vanishState = 1;
     param.dropKind = 1;
-    param.entryCount = 1;
+    param.entryKind = 3;
     wld::fld::g_Manager->m_ItemManager->entry(&param);
     s32 left = room;
     dropped++;
@@ -1336,7 +1342,7 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
         dropped = coin;
         pouch::PouchData* pouch = pouch::g_PouchData;
         if (pouch->coin == 9999 && rest > 0) {
-            // TODO: sets the byte at 0x71026047fa (its owner is not known).
+            pouch::g_CoinOverflow = true;
         }
         s16 total = pouch->coin + rest;
         if (total < 0) {
@@ -1353,11 +1359,11 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
 
 // 0x7100661b10
 static snd::VoiceHandle PlaySE(s32 id, const as::string& flag, f32 x, f32 y, f32 z) {
-    snd::VoiceHandle handle;
     BTLUNIT* unit = GetUnit(id);
+    snd::VoiceHandle handle;
     if (unit != nullptr) {
-        std::string name = unit::GetSoundSignalName(unit, flag.c_str());
-        handle = snd::se::PlayPos("", name.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
+        handle = snd::se::PlayPos("", unit::GetSoundSignalName(unit, flag.c_str()).c_str(), x, y, z, snd::Fade(0.0f),
+                                  0.0f, 1.0f);
     }
     as::Context::current()->done();
     return handle;
@@ -1365,10 +1371,11 @@ static snd::VoiceHandle PlaySE(s32 id, const as::string& flag, f32 x, f32 y, f32
 
 // 0x7100661d40
 static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
-    snd::VoiceHandle handle;
     BTLUNIT* unit = GetUnit(id);
+    snd::VoiceHandle handle;
     if (unit != nullptr) {
-        handle = unit->getBodyParts()->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
+        const char* name = flag.c_str();
+        handle = unit->getBodyParts()->playSePos(name, 0.0f, 1.0f, 0.0f);
     }
     as::Context::current()->done();
     return handle;
@@ -1376,10 +1383,11 @@ static snd::VoiceHandle PlaySE(s32 id, const as::string& flag) {
 
 // 0x7100661f20
 static snd::VoiceHandle PlaySE(s32 id, s32 parts_id, const as::string& flag) {
-    snd::VoiceHandle handle;
     BTLUNIT* unit = GetUnit(id);
-    if (unit != nullptr) {
-        handle = unit->getParts(parts_id)->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
+    unit::UNITPARTS* parts = unit != nullptr ? unit->getParts(parts_id) : nullptr;
+    snd::VoiceHandle handle;
+    if (parts != nullptr) {
+        handle = parts->playSePos(flag.c_str(), 0.0f, 1.0f, 0.0f);
     }
     as::Context::current()->done();
     return handle;

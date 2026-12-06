@@ -253,7 +253,8 @@ namespace ui {
 namespace {
 
 // The status icons in the order they stack, with the frame of each one's icon (0x7100ee0320).
-const StatusIconDef s_StatusIconDefs[] = {
+// Not const: main's reset loops keep testing each entry's type against -1 (a const table folds the tests away).
+StatusIconDef s_StatusIconDefs[] = {
     {STATUS_SLEEP, CheckStatusIcon, 6.0f, 1},
     {STATUS_POISON, CheckStatusIcon, 15.0f, 1},
     {STATUS_COUNTER, CheckStatusIcon, 5.0f, 1},

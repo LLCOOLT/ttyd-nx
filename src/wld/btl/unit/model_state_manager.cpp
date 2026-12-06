@@ -156,15 +156,15 @@ const fld::data::ModelData* FindModelBattle(const char* id) {
 // 0x71007a370c
 void DispEntAnime(BTLUNIT* unit) {
     for (UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
-        const char* model = p->m_Data->m_ModelName;
-        if (p->m_PoseTable == nullptr || model == nullptr) {
-            p->m_Model = ModelHandle();
+        if (p->m_PoseTable == nullptr || p->m_Data->m_ModelName == nullptr) {
+            p->m_Model.set(nullptr);
             continue;
         }
+        const char* model = p->m_Data->m_ModelName;
         strcpy(p->m_PoseName, SearchPoseTable(p->m_PoseTable, POSETYPE_NORMAL));
         if (Model* old = p->m_Model.get()) {
             old->attach();  // slot 2: hands the old model back to its owner
-            p->m_Model = ModelHandle();
+            p->m_Model.set(nullptr);
         }
         if (FindModelBattle(model) == nullptr) {
             continue;
@@ -177,7 +177,7 @@ void DispEntAnime(BTLUNIT* unit) {
         for (s32 i = 0; i < 5; i++) {
             if (Model* old = p->m_BlurModels[i].get()) {
                 old->attach();  // slot 2: hands the old model back to its owner
-                p->m_BlurModels[i] = ModelHandle();
+                p->m_BlurModels[i].reset();
             }
             p->m_BlurModels[i] = g_BattleWork->m_UnitModelManager->entry(nullptr, model);
             if (Model* copy = p->m_BlurModels[i].get()) {
@@ -345,11 +345,11 @@ void BTLUNIT::disp() {
                 model->changeAnime(poseName, parts->m_PoseBlend, 0, force, false);
             } else {
                 if (model->changeAnime(poseName, 0.0f, 0, force, false)) {
-                    if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0]) {
+                    if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
                         anim->m_Speed = 1.0f;
                     }
                 } else {
-                    if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0]) {
+                    if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
                         if (anim->m_FrameCtrl != nullptr) {
                             anim->setFrame(0.0f);
                         }
@@ -441,7 +441,7 @@ void BTLUNIT::disp() {
         parts->m_Green = parts->m_BaseGreen;
         parts->m_Blue = parts->m_BaseBlue;
 
-        if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0]) {
+        if (gfx::ModelAnim* anim = model->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
             anim->m_Speed = parts->m_PoseSpeedRate * parts->m_PoseFrameRate * parts->m_MotionSpeed;
         }
         if (parts->m_MotionFrame >= 0.0f) {
@@ -701,7 +701,7 @@ void BTLUNIT::disp() {
                         continue;
                     }
                     blurModel->hide();
-                    UNITPARTS::BlurEntry& blurWork = parts->m_BlurWork[i];
+                    UNITPARTS::BlurEntry& blurWork = parts->m_Disp.m_BlurWork[i];
                     if (blurWork.pose2 != blurWork.anime2) {
                         if (blurModel->m_ModelLoads.m_MotionSource != nullptr &&
                             std::strcmp(blurModel->m_ModelLoads.m_MotionName.c_str(), blurWork.pose2.c_str()) != 0) {
@@ -715,7 +715,7 @@ void BTLUNIT::disp() {
                     blurModel->m_ModelLoads.m_Model.get()->disableSoundSignal(true, true);
                     blurModel->m_ModelLoads.m_Model.get()->setAnimeFrame(blurWork.frame, 0);
                     if (gfx::ModelAnim* blurAnim =
-                            blurModel->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0]) {
+                            blurModel->m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[0].get()) {
                         blurAnim->m_Speed = 0.0f;
                     }
                     blurModel->disableShadow();
@@ -904,7 +904,7 @@ void UNITPARTS::changePoseCh(s32 ch, const char* pose, bool force) {
     model->changeAnime(pose, 0.0f, ch, false, false);
     model->m_ModelLoads.m_Model.get()->setAnimeFrame(0.0f, ch);
     gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model.get()->getCurrentObj();
-    if (gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[ch]) {
+    if (gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[ch].get()) {
         anim->m_Speed = 1.0f;
     }
 }
@@ -966,7 +966,7 @@ void UNITPARTS::changeTalkPose(const char* pose, bool loop, bool immediate) {
 }
 
 // 0x71007a6ff8
-void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool keepRelative) {
+void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool ignoreHit) {
     Model* model = parts->m_Model.get();
     if (model == nullptr) {
         return;
@@ -975,10 +975,13 @@ void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, b
     if (followed == nullptr || model->m_ModelLoads.m_Model.get() == nullptr || followed->m_ModelLoads.m_Model.get() == nullptr) {
         return;
     }
-    chr::FollowParam param = {};
+    chr::FollowParam param;
+    chr::ChrHandle handle(followed);
     param.locator = locator;
-    param.keepRelative = keepRelative;
-    model->setFollow(chr::ChrHandle(followed), param);
+    param.keepRelative = false;
+    param.ignoreVisible = false;
+    param.ignoreHit = ignoreHit;
+    model->setFollow(handle, param);
 }
 
 // 0x71007a7178
@@ -991,28 +994,31 @@ __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
     }
     model->m_Ride->detach();
     model->m_FollowFlags &= ~0x4000000u;
-    // TODO: the model's two bytes at 0xa1 (not mapped) are cleared.
+    // The model's transform is built from its orders again.
+    gfx::Srt& srt = model->m_ModelLoads.m_Model->m_Srt;
+    srt.m_IsMatrixSet = false;
+    srt.m_KeepMatrix = false;
     model->updateRide();
-    model->m_StatusFlags &= ~0x1000000u;
+    model->m_HitResultFlags &= ~0x1000000u;
 }
 
 // 0x71007a7250
 void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, f32 rotation) {
     for (s32 i = 4; i > 0; i--) {
-        parts->m_BlurWork[i] = parts->m_BlurWork[i - 1];
+        parts->m_Disp.m_BlurWork[i] = parts->m_Disp.m_BlurWork[i - 1];
     }
-    UNITPARTS::BlurEntry& entry = parts->m_BlurWork[0];
+    UNITPARTS::BlurEntry& entry = parts->m_Disp.m_BlurWork[0];
     entry.flags = flags;
     entry.mtx = mtx;
     entry.alpha = 0.0f;
     entry.rotation = rotation;
-    memcpy(entry.blurColor, parts->m_BlurColor, sizeof(entry.blurColor));
-    if ((parts->m_BlurFlags & 1) && (parts->m_BlurWork[1].flags & 1)) {
+    memcpy(entry.blurColor, parts->m_Disp.m_BlurColor, sizeof(entry.blurColor));
+    if ((parts->m_Disp.m_BlurFlags & 1) && (parts->m_Disp.m_BlurWork[1].flags & 1)) {
         entry.flags = flags & ~1u;
     }
     Model* model = parts->m_Model.get();
     gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model.get()->getCurrentObj();
-    gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0].get();
     if (flags & 1) {
         // A drawn entry keeps the pose and the animation it was drawn with.
         entry.anime = model->m_ModelLoads.m_AnimeNames[0];
@@ -1024,17 +1030,17 @@ void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, f32 r
         entry.frame = anim != nullptr && anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_Frame : 0.0f;
     }
     // Entries that did not move are not drawn.
-    math::Vec3 pos0 = parts->m_BlurWork[0].mtx.get_axis_w();
-    math::Vec3 pos1 = parts->m_BlurWork[1].mtx.get_axis_w();
+    math::Vec3 pos0 = parts->m_Disp.m_BlurWork[0].mtx.get_axis_w();
+    math::Vec3 pos1 = parts->m_Disp.m_BlurWork[1].mtx.get_axis_w();
     if ((pos0 - pos1).Length() < 0.1f) {
-        parts->m_BlurWork[0].flags &= ~1u;
-        parts->m_BlurWork[1].flags &= ~1u;
+        parts->m_Disp.m_BlurWork[0].flags &= ~1u;
+        parts->m_Disp.m_BlurWork[1].flags &= ~1u;
     }
     for (s32 i = 1; i < 4; i++) {
-        math::Vec3 a = parts->m_BlurWork[i].mtx.get_axis_w();
-        math::Vec3 b = parts->m_BlurWork[i + 1].mtx.get_axis_w();
+        math::Vec3 a = parts->m_Disp.m_BlurWork[i].mtx.get_axis_w();
+        math::Vec3 b = parts->m_Disp.m_BlurWork[i + 1].mtx.get_axis_w();
         if ((a - b).Length() < 0.1f) {
-            parts->m_BlurWork[i + 1].flags &= ~1u;
+            parts->m_Disp.m_BlurWork[i + 1].flags &= ~1u;
         }
     }
 }

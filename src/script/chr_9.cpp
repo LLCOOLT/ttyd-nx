@@ -338,7 +338,7 @@ static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
         u64 filter = 0;
         world->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
         if (result.m_Object != nullptr) {
-            return result.m_Pos.get_y();
+            return result.m_Hit.m_Pos.get_y();
         }
     }
     return y;

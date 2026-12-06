@@ -55,12 +55,12 @@ static void SetOffscreenRenderType(const std::vector<ModelObj*>& models, s32 typ
 // 0x7100956aec
 MaskedOffscreenRenderer::MaskedOffscreenRenderer(Manager& manager) : RenderObj(manager) {
     util::InitializeDepthStencilState(&m_StencilWrite, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
-        info.SetStencilReadMask(1);
-        info.SetStencilWriteMask(1);
         info.SetDepthTestEnabled(false);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(true);
+        info.SetStencilReadMask(1);
+        info.SetStencilWriteMask(1);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
         front.SetStencilFailOperation(nn::gfx::StencilOperation_Keep);
         front.SetDepthFailOperation(nn::gfx::StencilOperation_Keep);
@@ -75,23 +75,23 @@ MaskedOffscreenRenderer::MaskedOffscreenRenderer(Manager& manager) : RenderObj(m
         back.SetStencilRef(1);
     });
     util::InitializeDepthStencilState(&m_StencilTest, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        info.SetStencilReadMask(1);
-        info.SetStencilWriteMask(0xfe);
         info.SetDepthTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         info.SetDepthWriteEnabled(true);
         info.SetStencilTestEnabled(true);
+        info.SetStencilReadMask(1);
+        info.SetStencilWriteMask(0xfe);
         nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
-        front.SetStencilFailOperation(nn::gfx::StencilOperation_Keep);
-        front.SetDepthFailOperation(nn::gfx::StencilOperation_Keep);
-        front.SetDepthPassOperation(nn::gfx::StencilOperation_Keep);
-        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-        front.SetStencilRef(1);
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
-        back.SetStencilFailOperation(nn::gfx::StencilOperation_Keep);
+        front.SetDepthFailOperation(nn::gfx::StencilOperation_Keep);
         back.SetDepthFailOperation(nn::gfx::StencilOperation_Keep);
-        back.SetDepthPassOperation(nn::gfx::StencilOperation_Keep);
+        front.SetStencilFailOperation(nn::gfx::StencilOperation_Keep);
+        front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+        back.SetStencilFailOperation(nn::gfx::StencilOperation_Keep);
+        back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
+        front.SetStencilRef(1);
         back.SetStencilRef(1);
     });
     util::InitializeDepthStencilState(&m_StencilClear, [](nn::gfx::DepthStencilStateInfo& info) {

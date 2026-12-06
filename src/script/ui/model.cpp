@@ -1,6 +1,8 @@
 // The script namespaces `ui::model`, `ui::hud` and `ui::kpa`: HUD layouts and the HUD, and the
 // layout item the ui::model natives drive (ui::hud::Model).
 
+// FAKE: see StringFind::Search (the item search's hash escapes, so UseItemOpen's done() is no tail call).
+#define SND_FND_STRING_FIND_HASH_ESCAPES
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -37,6 +39,7 @@
 #include "ui/manager.h"
 #include "util/color.h"
 #include "pouch/switch.h"
+#include "wld/btl/data/unit_data.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
 
@@ -181,6 +184,8 @@ bool Model::prepare() {
 __attribute__((noinline)) void Model::itemTextureReplace(const char* itemId) {
     Manager* manager = g_Manager;
     void* g3dModel = m_Layer.m_Model->m_Obj->getG3dModel();
+    // The manager is read again after the model's call; its first file holds the icon textures.
+    Manager* icons = g_Manager;
     const char* texture = nullptr;
     const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
     if (item != nullptr && item->icon != nullptr) {
@@ -188,7 +193,7 @@ __attribute__((noinline)) void Model::itemTextureReplace(const char* itemId) {
         const char* icon =
             strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
         s32 index = IconGetIndex(icon, false);
-        texture = nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[0]->getData())->GetTextureName(index);
+        texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
     }
     manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
 }
@@ -201,8 +206,7 @@ math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
         const math::Vec3& pos = locator->m_WorldPos;
         return math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
     }
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-    return s_Zero;
+    return math::Vec3Static::Zero();
 }
 
 // 0x710098050c
@@ -313,10 +317,10 @@ void Model::setCoinDigit(s32 digit, s32 value) {
             return;
         }
         gfx::ModelAnimSet* anims = part->m_Obj->m_AnimSet;
-        gfx::ModelAnim* anim = anims->m_Anims[0];
+        gfx::ModelAnim* anim = anims->m_Anims[0].get();
         if (strcmp(anim != nullptr ? anim->m_Name : "", "Count") != 0) {
             anims->play("Count", 0, 0);
-            anim = part->m_Obj->m_AnimSet->m_Anims[0];
+            anim = part->m_Obj->m_AnimSet->m_Anims[0].get();
         }
         // A digit not shown is moved out of sight.
         const float32x4_t hidden = {0.0f, 0.0f, -10000.0f, 0.0f};
@@ -324,7 +328,7 @@ void Model::setCoinDigit(s32 digit, s32 value) {
         float32x4_t translate;
         if (anim != nullptr) {
             anim->m_Speed = 0.0f;
-            anim = part->m_Obj->m_AnimSet->m_Anims[0];
+            anim = part->m_Obj->m_AnimSet->m_Anims[0].get();
             translate = value >= 0 ? shown : hidden;
             f32 frame = value >= 0 ? static_cast<f32>(value) : 0.0f;
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -381,17 +385,9 @@ void Model::update() {
         return;
     }
     if (m_Visible) {
-        for (const std::unique_ptr<BindModel>& part : m_Layer.m_Parts) {
-            part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
-        }
-        if (m_Layer.m_ScissorTop != nullptr) {
-            m_Layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
-        }
-        if (m_Layer.m_ScissorBottom != nullptr) {
-            m_Layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
-        }
+        m_Layer.show();
     } else {
-        m_Layer.refresh();
+        m_Layer.hide();
     }
     m_Layer.update();
 }
@@ -524,7 +520,7 @@ static bool IsLayoutAnimEnd(ui::Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return true;
     }
-    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim == nullptr || anim->isEnd();
 }
 
@@ -717,7 +713,7 @@ static void StatusItemOff_yuu() {
 
 // 0x7100983720
 static void ExplainSetItem(const as::string& itemId) {
-    const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId.c_str());
+    const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(itemId.c_str());
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
     if (!explain->m_Ending) {
         s32 kind = item->kind;
@@ -891,9 +887,10 @@ static as::string ShowKeyboard() {
 
 // 0x7100984b70
 static void BeginKeyboard(s32 type) {
+    bool first = as::Context::running()->isFirstCall();
     ui::Manager* manager = ui::g_Manager;
     ui::hud::Keyboard* keyboard = manager->m_Keyboard;
-    if (as::Context::current()->isFirstCall()) {
+    if (first) {
         if (keyboard == nullptr) {
             keyboard = new ui::hud::Keyboard(manager);
             manager->m_Items.push_back(*keyboard);
@@ -1030,25 +1027,46 @@ static s32 GetAcMasterPictureIndex(s32 dex) {
 
 // 0x7100985860
 static void OpenMap(const as::string& mapId) {
-    std::string area(mapId.c_str());
-    s32 index = wld::fld::data::GetAreaIndex(area);
-    // The map log opens up to the furthest group seen.
-    if (pouch::g_Switch->getGsw("GSW_LOG_MAP_OPEN") < index) {
-        pouch::g_Switch->setGsw("GSW_LOG_MAP_OPEN", index);
+    {
+        std::string area(mapId.c_str());
+        s32 index = wld::fld::data::GetAreaIndex(area);
+        // The map log opens up to the furthest group seen.
+        if (pouch::g_Switch->getGsw("GSW_LOG_MAP_OPEN") < index) {
+            pouch::g_Switch->setGsw("GSW_LOG_MAP_OPEN", index);
+        }
     }
     as::Context::current()->done();
 }
 
 // 0x7100985a10
+// The index of the item called `name` in the item table, or -1 (wld::fld::data::GetItemIndex,
+// inlined here with the hash on this function's stack).
+inline s32 FindItemIndex(const char* name) {
+    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
+    const Table& table = wld::btl::data::g_ItemDataTable;
+    if (table.m_Sorted == nullptr) {
+        return -1;
+    }
+    u32 hash = snd::fnd::CalcCrc32(name, 0);
+    Table::SearchData** found = Table::Search(table.m_Sorted, table.m_Count, hash, name, 0);
+    if (found == nullptr) {
+        return -1;
+    }
+    const u8* first = reinterpret_cast<const u8*>(table.m_SearchData);
+    return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
+}
+
 static void UseItemOpen(const as::string& itemId) {
     ui::hud::UseItem* use = ui::g_Manager->m_UseItem;
-    use->m_Item = wld::fld::data::GetItemIndex(itemId.c_str());
+    use->m_Item = FindItemIndex(itemId.c_str());
     // Opened from a script, the window sits a little below the item.
+    ui::Manager* manager = ui::g_Manager;
+    use = manager->m_UseItem;
     use->m_WindowOffset = math::Vec3(0.0f, -38.0f, 0.0f);
     if (use->m_Window.m_Model != nullptr) {
         use->m_Window.m_Model->m_Translate = vaddq_f32(use->m_Pos, use->m_WindowOffset._v);
     }
-    use->open(false);
+    manager->m_UseItem->open(false);
     as::Context::current()->done();
 }
 
@@ -1429,7 +1447,7 @@ static void SetAnimeSpeed(u64& work, f32 speed, s32 index) {
         return;
     }
     if (!model->m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index];
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index].get();
         if (anim != nullptr) {
             anim->m_Speed = speed;
         }
@@ -1445,7 +1463,7 @@ static void SetAnimeSpeed(u64& work, const as::string& lct, f32 step, s32 dex) {
     }
     ui::BindModel* bound = model->m_Layer.findPartModel(lct.c_str());
     if (bound != nullptr) {
-        gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex];
+        gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex].get();
         if (anim != nullptr) {
             anim->m_Speed = step;
         }
@@ -1460,7 +1478,7 @@ static void SetAnimeFrame(u64& work, f32 frame, s32 index) {
         return;
     }
     if (!model->m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index];
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
             ctrl->m_Frame = ctrl->m_PlayPolicy(frame, ctrl->m_StartFrame, ctrl->m_EndFrame, ctrl->m_UserData);
@@ -1486,7 +1504,7 @@ static f32 GetAnimeFrameNum(u64& work, s32 index) {
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
     f32 frameNum = 0.0f;
     if (model->prepare() && !model->m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index];
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[index].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             frameNum = anim->m_FrameCtrl->m_EndFrame;
         }
@@ -1501,7 +1519,7 @@ static f32 GetAnimeFrameNum(u64& work, const as::string& lct, s32 dex) {
     if (model->prepare()) {
         ui::BindModel* bound = model->m_Layer.findPartModel(lct.c_str());
         if (bound != nullptr) {
-            gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex];
+            gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex].get();
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 frameNum = anim->m_FrameCtrl->m_EndFrame;
             }
@@ -1531,7 +1549,7 @@ static void WaitAnimeEnd(u64& work, s32 dex) {
     }
     bool playing = false;
     if (!model->m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[dex];
+        gfx::ModelAnim* anim = model->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[dex].get();
         if (anim != nullptr) {
             gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
             bool ended = anim->m_IsEnded;
@@ -1554,7 +1572,7 @@ static void WaitAnimeEnd(u64& work, const as::string& lct, s32 dex) {
     bool playing = false;
     ui::BindModel* bound = model->m_Layer.findPartModel(lct.c_str());
     if (bound != nullptr) {
-        gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex];
+        gfx::ModelAnim* anim = bound->m_Obj->m_AnimSet->m_Anims[dex].get();
         if (anim != nullptr) {
             gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
             bool ended = anim->m_IsEnded;
@@ -1678,30 +1696,33 @@ static void CreateLocator(u64& work, const as::string& node, const as::string& l
 
 // 0x710098afd0
 static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node) {
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
-    if (!model->prepare()) {
-        as::Context::current()->wait();
-        return s_Zero;
+    bool ready = model->prepare();
+    as::Context* context = as::Context::current();
+    if (!ready) {
+        context->wait();
+        return math::Vec3Static::Zero();
     }
-    as::Context::current()->done();
-    gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(node.c_str());
+    context->done();
+    const char* name = node.c_str();
+    gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(name);
     if (locator != nullptr) {
         const math::Vec3& pos = locator->m_WorldPos;
         return math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
     }
-    return s_Zero;
+    return math::Vec3Static::Zero();
 }
 
 // 0x710098b1d0
 static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node, const as::string& lctNode) {
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
     ui::hud::Model* model = reinterpret_cast<ui::hud::Model*>(work);
-    if (!model->prepare()) {
-        as::Context::current()->wait();
-        return s_Zero;
+    bool ready = model->prepare();
+    as::Context* context = as::Context::current();
+    if (!ready) {
+        context->wait();
+        return math::Vec3Static::Zero();
     }
-    as::Context::current()->done();
+    context->done();
     return model->getLocatorWorldPos(node.c_str(), lctNode.c_str());
 }
 
@@ -1969,9 +1990,9 @@ static void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCa
     math::Vec3 clipPos(pos);
     math::Vec3 clipScale(scale);
     part->m_Clip.m_EveryTime = isCalcEveryTime;
-    part->m_Clip.m_Dirty = true;
     part->m_Clip.m_Pos = clipPos;
     part->m_Clip.m_Scale = clipScale;
+    part->m_Clip.m_Dirty = true;
     part->updateClip();
     as::Context::current()->done();
 }
@@ -1986,9 +2007,9 @@ static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin
     math::Vec3 clipPos = (aabbMax + aabbMin) * 0.5f;
     math::Vec3 clipScale = aabbMax - aabbMin;
     part->m_Clip.m_EveryTime = isCalcEveryTime;
-    part->m_Clip.m_Dirty = true;
     part->m_Clip.m_Pos = clipPos;
     part->m_Clip.m_Scale = clipScale;
+    part->m_Clip.m_Dirty = true;
     part->updateClip();
     as::Context::current()->done();
 }
@@ -2143,7 +2164,7 @@ static void SetCoin(s32 coin) {
 static void SetAnimeSpeed(f32 speed) {
     ui::hud::KpaUI* kpa = ui::g_Manager->m_KpaUI;
     if (!kpa->m_KeyLayer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = kpa->m_KeyLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = kpa->m_KeyLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = speed;
         }

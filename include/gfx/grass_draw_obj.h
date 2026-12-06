@@ -117,6 +117,7 @@ class GrassDrawObjOnForward : public RenderObj {
 public:
     // Inlined into wld::GfxObj::initialize ("GrassForward").
     GrassDrawObjOnForward(Manager& manager, GrassDrawObj* owner) : RenderObj(manager), m_Owner(owner) {}
+    ~GrassDrawObjOnForward() override;  // 0x710037a2b8
     // Nothing to wait for: the caller may delete the object at once (0x710037a4cc).
     bool destroy() override;
     // Nothing to update (0x710037a368).

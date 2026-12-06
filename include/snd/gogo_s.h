@@ -15,6 +15,7 @@
 #include "snd/custom_bgm.h"
 #include "snd/ff.h"
 #include "snd/fx/fx_mseq.h"
+#include "snd/fx/fx_sample.h"
 #include "snd/game.h"
 #include "snd/group_ctrl.h"
 #include "snd/handle_ptr.h"
@@ -26,39 +27,6 @@ class Battle;
 class CustomBGM;
 class Gobj;
 class VoiceBase;
-
-// The game's mono effect (constructor 0x7100866ddc; "mono", "mono_bgm" and "mono_bgm2"): it folds
-// its bus to mono at m_Rate, through a low-pass filter that is fully open at m_LpfMax. The
-// handles name it as snd::fx::FxBase; GogoS reaches it through its back end. Only the parts this
-// unit uses are declared.
-class FxMono : public fx::FxBase {
-public:
-    // What the effect thread reads.
-    struct Param {
-        u8 pad_00[0x90];
-        f32 m_Rate;    // 0x90
-        f32 m_LpfMax;  // 0x94
-    };
-    // The filter of the back end: a biquad over the mono signal.
-    struct Filter {
-        u8 pad_00[0x48];
-        coef::BiQuadCoef* m_Coef;  // 0x48
-    };
-    // The back end (FxBase::m_Target).
-    struct Target {
-        u8 pad_00[0x10];
-        Param* m_Param;    // 0x10
-        u8 pad_18[0x68 - 0x18];
-        Filter* m_Filter;  // 0x68
-        nn::os::MutexType m_Mutex;  // 0x70
-    };
-
-    FxMono(Manager* owner, const char* name, s32 type, s32 option);
-    SND_RUNTIME_TYPEINFO(FxBase)
-
-    // FIXME: Target is a view of the back end's object, not a class it derives from.
-    Target* GetMonoTarget() const { return reinterpret_cast<Target*>(m_Target); }
-};
 
 class Actor;
 class Voice;

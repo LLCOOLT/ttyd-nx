@@ -2,8 +2,7 @@
 //
 // Lambda numbers: draw's filters and sort functions are $_0-$_5 in main's numbering of what is
 // left ($_0-$_3 are the first two passes'), four lambdas left no code ($_4-$_7), and the
-// constructor's are $_8-$_11, so the constructor comes after draw here. The third pass (foremostCoating, whose filter
-// $_4 stays U on how the shape is taken from the owner) is written.
+// constructor's are $_8-$_11, so the constructor comes after draw here. The third pass (foremostCoating) is written.
 
 #include "gfx/deferred_coating.h"
 
@@ -173,7 +172,12 @@ void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
     s32 count = elements->pickup(
         [](const element::Element* e) {
             const Shape* owner = e->m_Owner.get<Shape>();
-            return owner != nullptr && (e->m_CollectType & 0x101) != 0 && (owner->m_SpecialMask & 0x2000) != 0;
+            bool noOwner = owner == nullptr;
+            bool drawn;
+            if (!noOwner) {
+                drawn = (e->m_CollectType & 0x101) != 0 && (owner->m_SpecialMask & 0x2000) != 0;
+            }
+            return !noOwner && drawn;
         },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0) {
@@ -204,7 +208,7 @@ DeferredCoating::DeferredCoating(Manager& manager) : RenderObj(manager) {
     util::InitializeBlendState(&m_AddTwoTargets, 2, 2, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int index) {
         if (index == 1) {
             info.SetDefault();
-            info.SetBlendEnabled(true);
+            info.SetChannelMask(nn::gfx::ChannelMask_Red);
         }
     });
     util::InitializeDepthStencilState(&m_DepthEqual, [](nn::gfx::DepthStencilStateInfo& info) {

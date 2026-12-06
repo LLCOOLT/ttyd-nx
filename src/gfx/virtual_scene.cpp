@@ -383,7 +383,9 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                     if (component == nullptr) {
                         return false;
                     }
-                    return (m_CollectMask & e->m_CollectType) != 0 && component->m_TargetMonitorId == i;
+                    bool onMonitor = component->m_TargetMonitorId == i;
+                    bool inMask = (e->m_CollectType & m_CollectMask) != 0;
+                    return inMask && onMonitor;
                 }),
                 1);
         } else {
@@ -393,7 +395,9 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                     if (component == nullptr) {
                         return false;
                     }
-                    return (m_CollectMask & e->m_CollectType) != 0 && component->m_TargetMonitorId == i;
+                    bool onMonitor = component->m_TargetMonitorId == i;
+                    bool inMask = (e->m_CollectType & m_CollectMask) != 0;
+                    return inMask && onMonitor;
                 }),
                 element::MakeCompare([](const element::Element* a, const element::Element* b) {
                     // The opaque elements first, front to back, then the blended ones back to
@@ -403,7 +407,7 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                     if (rankA < rankB) {
                         return true;
                     }
-                    if (rankA != rankB) {
+                    if (rankA > rankB) {
                         return false;
                     }
                     if (rankA == 0) {
@@ -424,7 +428,8 @@ void VirtualScene::draw(CommandBuffer& buffer) {
         util::DrawFullScreen(buffer, monitor.m_Texture.get(), m_BlurTexture.m_Texture.get(), m_Sampler,
                              [this](CommandBuffer& buffer, nn::gfx::ColorTargetView* target) {
                                  buffer.current().ClearColor(target, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
-                                 m_CopyShader->load(buffer.current());
+                                 nn::g3d::ResShaderProgram* program = m_CopyShader->m_Program;
+                                 program->Load(&buffer.current());
                                  buffer.current().SetDepthStencilState(&m_DepthStencil);
                                  buffer.current().SetRasterizerState(&m_Rasterizer);
                              });
@@ -458,7 +463,8 @@ void VirtualScene::draw(CommandBuffer& buffer) {
         util::DrawFullScreen(buffer, m_BlurTexture.m_Texture.get(), monitor.m_Texture.get(), m_Sampler,
                              [this](CommandBuffer& buffer, nn::gfx::ColorTargetView* target) {
                                  buffer.current().ClearColor(target, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
-                                 m_CopyShader->load(buffer.current());
+                                 nn::g3d::ResShaderProgram* program = m_CopyShader->m_Program;
+                                 program->Load(&buffer.current());
                              });
     }
     m_ElementManager->m_ElementCount = 0;

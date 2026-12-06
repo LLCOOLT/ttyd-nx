@@ -144,7 +144,7 @@ public:
     // value (0x71002eff70), or with the print starting at `origin`, the two print options and
     // the style `style` (0x71002efaac).
     void setText(const std::string& node, const std::string& msgLabel, s32 value);
-    void setTextBox(const std::string& node, const std::string& msgLabel, const math::Vec2& origin,
+    void setTextBox(const std::string& node, const std::string& msgLabel, math::Vec3 origin,
                     s32 option0, s32 option1, const std::string& style);
     // The text writer of the node `path` of setText's paths (inline in both).
     msg::TextWriter* findTextWriter(const std::string& path);
@@ -243,7 +243,7 @@ public:
 
     // Prints `text` (or `label` then `text`) on node `node` ("part/node" for a part's) from
     // `pos`, within width and height (0x71002ef6d8; name and parameter names invented).
-    void printText(const std::string& node, const std::string& text, const nn::util::Float2& pos, s32 width,
+    void printText(const std::string& node, const std::string& text, math::Vec3 pos, s32 width,
                    s32 height, const char* label);
 
     std::list<std::unique_ptr<Attachment> > m_Attachments;  // 0x00

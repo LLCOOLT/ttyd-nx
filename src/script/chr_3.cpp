@@ -14,6 +14,7 @@
 #include "math/math.h"
 #include "math/rounded_nonuniform_spline.h"
 #include "math/vector.h"
+#include "nn/util/util_MathEst.h"
 #include "script/game.h"
 #include "sys/time/manager.h"
 #include "wld/chr/chr.h"
@@ -540,12 +541,12 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
             math::Vec3 offset = chr->m_HitOffsetPos;
             CollisionSegment segment(chr->m_Position + offset, next + offset);
             if (testMap && g_CollisionScene->checkSegment(&result, segment, nullptr, ignoreFlag)) {
-                landing = result.m_Pos - offset;
+                landing = result.m_Hit.m_Pos - offset;
             } else {
                 math::Vec3 up(0.0f, chr->m_HitHeight * 0.8f, 0.0f);
                 CollisionSegment upper(chr->m_Position + up, next + up);
                 if (testMap && g_CollisionScene->checkSegment(&result, upper, nullptr, ignoreFlag)) {
-                    landing = result.m_Pos - up;
+                    landing = result.m_Hit.m_Pos - up;
                 } else {
                     // No hit: the fall lands only once the height stops going down.
                     as::Variable& stall = context->m_NativeWorks[9];
@@ -1009,7 +1010,7 @@ static void FlattenPath(ChrHandle handle, math::RoundedNonuniformSpline& path) {
     if (!as::Context::running()->isFirstCall()) {
         return;
     }
-    Chr* chr = handle.get();
+    Chr* chr = handle.operator->();
     std::vector<math::RoundedNonuniformSpline::Node>& nodes = path.getNodes();
     std::vector<math::Vec3> points(nodes.size());
     f32 y = chr->m_Position.get_y();
@@ -1890,7 +1891,8 @@ static math::Vec3 JUMP_STAY_POS(0.0f, -1000000.0f, 0.0f);
 class VerticalJumpParam : public as::Context::WorkMemoryBase {
 public:
     // 0x71005a0cd8
-    VerticalJumpParam() {}
+    // FAKE: noinline (docs/FAKES.md).
+    __attribute__((noinline)) VerticalJumpParam() {}
 
     // Starts a jump of `handle` to `endPos`: `type` 0 at the speed `move`, 1 in `move`
     // milliseconds. The form curves ease out on the way up and in on the way down, as do the
@@ -1938,7 +1940,8 @@ public:
 };
 
 // 0x71005a0b28
-void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                             f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                             s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
                             s32 endMoveCurveType) {
@@ -2216,7 +2219,8 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
 
 // On a native's first call: the context's work memory becomes a new jump to `endPos` (`type` 0 at
 // a speed, 1 over a time in milliseconds) with the curves and limits given.
-static void StartVerticalJump(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
+// FAKE: always_inline (docs/FAKES.md).
+static __attribute__((always_inline)) inline void StartVerticalJump(const ChrHandle& handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
                               f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
                               s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
                               s32 endMoveCurveType) {
@@ -2296,22 +2300,100 @@ HIDDEN void JumpSubLanding(ChrHandle handle) {
 
 // A flight of the character to `tpos` at the speed `spd` (or over `ms` milliseconds when the speed
 // is 0), along the direction to it unless `fixedDir`, walking or running ("歩き", "走り") by
-// `mode`, `slide` and `type`, the animation synced to the move with `syncAnime`.
+// the character's speeds, with a lift of `mode` and a sideways swing of `slide` at the
+// height of a half sine over the flight, `type` the interpolation of the move. Called once a
+// frame until it is there; the first call keeps the direction in the native work.
 // 0x710059a180
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, f32 ms, bool fixedDir, f32 mode,
                     f32 slide, s32 type, bool syncAnime) {
     Chr* chr = handle.get();
-    if (!fixedDir) {
-        chr->m_Dir = math::AngleABf(chr->m_Position, tpos);
+    // FAKE: `syncAnime` stays live, or the link-time optimiser drops the argument the callers
+    // pass (the original never reads it either, but keeps it).
+    asm volatile("" : : "r"(syncAnime));
+    wld::chr::Flight& fly = chr->m_Flight;
+    if (as::Context::running()->isFirstCall()) {
+        fly.start = chr->m_Position;
+        math::Vec3 start = fly.start;
+        f32 dir = math::AngleABf(start, tpos);
+        fly.dir = dir;
+        as::Context::current()->m_NativeWork.setFloat(dir);
+        f32 dist = math::Vec3Static::Distance(start, tpos);
+        bool flying = false;
+        if (dist != 0.0f) {
+            fly.distance = std::max(dist, 1.0f);
+            f32 msFrames = ms / FRAME_TO_MSEC;
+            f32 byDistance = dist / spd;
+            fly.duration = ms != 0.0f ? msFrames : byDistance;
+            fly.speed = ms != 0.0f ? dist / msFrames : spd;
+            flying = fly.duration != 0.0f;
+        }
+        if (!flying) {
+            as::Context::current()->done();
+            return;
+        }
+        fly.elapsed = 0.0f;
     }
-    // TODO: not drafted (2.5 KB): the move by intplGetValue(type, ...) over the time from the
-    // context's native work, the run or walk animation (ModelLoads::hasAnime, changeAnime),
-    // and the end of the native once the character is there.
-    // FAKE: the arguments stay live, or the link-time optimiser drops the ones the stub does not
-    // read from the callers (the original reads them all).
-    asm volatile("" : : "w"(spd), "w"(ms), "w"(mode), "w"(slide), "r"(type), "r"(syncAnime));
+    math::Vec3 pos = chr->m_Position;
+    f32 dir = as::Context::current()->m_NativeWork.getFloat();
+    const char* anime = chr->m_MoveSpeed < chr->m_RunSpeed ? "歩き" : "走り";
+    if (chr->m_ModelLoads.hasAnime(anime, chr->m_ModelLoads.m_ModelStyle, true)) {
+        chr->changeAnime(anime, 0.0f, 0, false, false);
+    }
+    f32 frames = chr->m_Owner->m_Clock->m_Frames;
+    f32 toRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+    f32 cosDir = nn::util::CosEst(dir * toRad);
+    f32 cosSide = nn::util::CosEst((dir + 90.0f) * toRad);
+    f32 prevX = pos.get_x();
+    f32 prevY = pos.get_y();
+    f32 prevZ = pos.get_z();
+    f32 newX = prevX;
+    f32 newY = prevY;
+    f32 newZ = prevZ;
+    while (frames > 0.0f) {
+        f32 step = std::fmin(frames, 1.0f);
+        fly.elapsed = fly.elapsed + step;
+        f32 x = ::intplGetValue(type, fly.start.get_x(), tpos.get_x(), fly.elapsed, fly.duration);
+        f32 y = ::intplGetValue(type, fly.start.get_y(), tpos.get_y(), fly.elapsed, fly.duration);
+        f32 z = ::intplGetValue(type, fly.start.get_z(), tpos.get_z(), fly.elapsed, fly.duration);
+        if (fly.elapsed >= fly.duration) {
+            chr->m_Position = math::Vec3(x, y, z);
+            bool quickNext = as::Context::current()->m_NativeWork2.refBool();
+            as::Context::current()->end(quickNext ? as::NATIVE_DONE : as::NATIVE_SUSPEND);
+            return;
+        }
+        f32 swing = nn::util::SinEst(toRad * (fly.elapsed / fly.duration * 180.0f));
+        frames -= step;
+        f32 lift = 0.0f;
+        if (mode != 0.0f) {
+            lift = swing * mode;
+        }
+        f32 side = 0.0f;
+        if (slide != 0.0f) {
+            side = swing * slide;
+        }
+        newY = y + lift;
+        newX = x + cosDir * side;
+        newZ = z - cosSide * side;
+        fly.prevDelta = fly.delta;
+        fly.delta = math::Vec3(newX - prevX, newY - prevY, newZ - prevZ);
+        prevX = newX;
+        prevY = newY;
+        prevZ = newZ;
+    }
+    math::Vec3 from = chr->m_Position;
+    math::Vec3 to(newX, newY, newZ);
+    f32 heading = math::AngleABf(from, to);
+    if (math::Vec3Static::XZ_Distance(from, to) < 0.1f) {
+        heading = chr->m_Dir;
+    }
+    fly.dir = heading;
+    if (!fixedDir) {
+        chr->m_Dir = heading;
+    }
+    chr->m_Position = to;
+    as::Context::current()->wait();
 }
 
 // A flight at the speed `spd` or over `ms` milliseconds; the QuickNext natives let _FlyPos go

@@ -20,6 +20,7 @@
 #include "snd/data/data.h"
 #include "snd/snd.h"
 #include "snd/voice.h"
+#include "wld/btl/ac.h"
 #include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/break_slot.h"
@@ -235,25 +236,99 @@ const u32 BTLPAD_KEY_MONOSIRI = 1;
 // The ring's automatic turn after B with the badge switch: -1 or 1 a step at a time, 0 when off
 // (0x71025b32b0; name invented).
 static s32 s_RingAutoTurn;
+
+// 0x71006cacb0
+void CommandWork::openRing(s32 mode) {
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
+        makeACMasterActClassTable();
+    } else {
+        makeActClassTable();
+    }
+    BattleWork* wp = g_BattleWork;
+    CommandCursor* cursor = &m_PartyActClass;
+    if (wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)]->m_KindId == unit::KIND_ID_MARIO) {
+        cursor = &m_MarioActClass;
+    }
+    wp->m_UIManager->getUI<ui::UIRingCommand>()->open(cursor, m_Ring, mode);
+    ui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>();
+    if (attack->m_State == 2) {
+        attack->m_Position = {0.0f, 0.0f, 0.0f};
+        attack->m_State = 1;
+    }
+    m_RingFlag = false;
+    m_RingWork = 0;
+    m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_RING;
+    if (mode == 0 && m_EventStarted == 0) {
+        // A new act starts the menus' cursors from the top.
+        if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
+            m_Cursors[COMMAND_CURSOR_JUMP].m_Index = 0;
+            m_Cursors[COMMAND_CURSOR_JUMP].m_Top = 0;
+            m_Cursors[COMMAND_CURSOR_PARTY_TECH].m_Index = 0;
+            m_Cursors[COMMAND_CURSOR_PARTY_TECH].m_Top = 0;
+            m_Cursors[COMMAND_CURSOR_HAMMER].m_Index = 0;
+            m_Cursors[COMMAND_CURSOR_HAMMER].m_Top = 0;
+            m_Cursors[COMMAND_CURSOR_SUPER_ACTION].m_Index = 0;
+            m_Cursors[COMMAND_CURSOR_SUPER_ACTION].m_Top = 0;
+        }
+        m_Cursors[COMMAND_CURSOR_MARIO_OPERATION].m_Index = 0;
+        m_Cursors[COMMAND_CURSOR_MARIO_OPERATION].m_Top = 0;
+        m_Cursors[COMMAND_CURSOR_PARTY_OPERATION].m_Index = 0;
+        m_Cursors[COMMAND_CURSOR_PARTY_OPERATION].m_Top = 0;
+        m_Cursors[COMMAND_CURSOR_ITEM].m_Index = 0;
+        m_Cursors[COMMAND_CURSOR_ITEM].m_Top = 0;
+    }
+    s_RingAutoTurn = 0;
+}
+
 // The audience's base flags that keep the tattle list shut (meaning not traced).
 const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI = 0xc0000;
+// The two halves of it: perAct does nothing with the first, and stops after the cheer with the second.
+const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI_ACT = 0x40000;
+const u32 AUDIENCE_BASE_FLAG_NO_MONOSIRI_CHEER = 0x80000;
 // BattleWork::m_BattleFlags bit that keeps the position change off (meaning not traced).
 const u32 BATTLEFLAG_NO_CHANGE_POSITION = 0x400000;
 
 // Turns the ring one step back or on, wrapping round.
 __attribute__((always_inline)) static inline void TurnRing(CommandCursor* cursor, s32 step) {
     PlayMenuSe("SE_BTL_SYS_Ring_Turn");
-    if (step < 0) {
+    if (step < 1) {
         cursor->m_Index = cursor->m_Index < 1 ? cursor->m_Num - 1 : cursor->m_Index - 1;
     } else {
         cursor->m_Index = cursor->m_Index >= cursor->m_Num - 1 ? 0 : cursor->m_Index + 1;
     }
 }
 
+// Sets the camera's mode 0 at the lowest priority, as BattleCamera::setMode does.
+__attribute__((always_inline)) static inline void ResetCameraMode(BattleCamera* camera) {
+    if (camera->m_PriLimit > 0) {
+        return;
+    }
+    camera->m_Mode = 0;
+    camera->m_Zoom = 0.0f;
+    camera->m_MoveSpeedLv = 1;
+    camera->m_ModeCount = 0;
+    camera->m_ZoomSpeedLv = 1;
+    camera->m_ModeReset = true;
+    camera->m_Limit = false;
+    camera->m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+    u32 flags = camera->m_Flags;
+    if (camera->m_PriLimit < 1) {
+        flags &= ~(CAMERA_FLAG_NO_MOVE_X | CAMERA_FLAG_NO_MOVE_Y | CAMERA_FLAG_NO_MOVE_Z | CAMERA_FLAG_POS_OFFSET);
+    }
+    camera->m_Flags = flags & ~CAMERA_FLAG_POS_OFFSET;
+    camera->m_ModeStep = 0;
+}
+
 // 0x71006cadd4
 s32 CommandWork::mainRing() {
     unit::BTLUNIT* act = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
-    // TODO: main first looks for a ring button in states 10 or 11 (the result is not used).
+    // Nothing happens while a button of the ring is coming back or growing back.
+    ui::UIRingCommand* ringUi = g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>();
+    for (s32 i = 0; i < ringUi->m_Cursor->m_Num; i++) {
+        if ((ringUi->m_ButtonState[i] & ~1) == ui::RING_BUTTON_STATE_BACK) {
+            return 0;
+        }
+    }
     CommandCursor* cursor =
         g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId)->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass
                                                                                               : &m_PartyActClass;
@@ -261,10 +336,19 @@ s32 CommandWork::mainRing() {
         !(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_CHANGE_POSITION)) {
         // Mario and the partner change places.
         PlayMenuSe("SE_BTL_SYS_Location_Change");
-        endRingKeepAttack();
+        g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
+        HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), 2);
+        EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
         m_ActKind = seq::ACTCLASS_CHANGE_POSITION;
+        m_Flags &= ~COMMAND_FLAG_RING;
         m_State = 0x24;
-        // TODO: main then runs the ring's updateOpen (unless its open step is 2) and updateClose.
+        // The ring plays out the frame it was cut off in.
+        ui::UIRingCommand* ring = g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>();
+        if (ring->m_State == ui::RING_COMMAND_STATE_CLOSE) {
+            ring->updateClose();
+        } else if (ring->m_State == ui::RING_COMMAND_STATE_OPEN) {
+            ring->updateOpen();
+        }
         return 1;
     }
     if (!IsCommandInputReady()) {
@@ -295,10 +379,47 @@ s32 CommandWork::mainRing() {
         }
         s_RingAutoTurn = 0;
     }
-    // TODO: the idle timer: while 0x7102558058 is clear the time at 0x1da0 (m_RingWork) grows by
-    // the frame step of the pouch (+0x4a78); at 900 the camera turns to mode 7 (BattleCamera
-    // setMode(0, 7), and the object at BattleWork 0x2590) and the audience's object at 0x2f2d0
-    // gets its look-around; when the flag is set both are put back and m_RingFlag is cleared.
+    // The idle timer: while no key is held it counts the field clock's steps; at 900 the camera
+    // looks at the stage from afar (mode 7) and the audience's noise swells; the next key held
+    // puts both back.
+    // FAKE: m_RingWork is a float (queued header change IB5-1 retypes it); read as one here.
+    f32& idle = reinterpret_cast<f32&>(m_RingWork);
+    if (g_BtlPads[0].m_Hold[0] != 0) {
+        idle = 0.0f;
+        if (m_RingFlag) {
+            m_RingFlag = false;
+            ResetCameraMode(g_BattleWork->m_Camera);
+            AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
+            if (sound->m_Noize) {
+                f32 volume = sound->m_NoizeVolume;
+                sound->m_Noize = false;
+                sound->m_NoizeTime = 0.0f;
+                sound->m_NoizeCount = 60.000004f;
+                sound->m_NoizeTo = 0.5f;
+                sound->m_NoizeFrom = volume;
+            }
+        }
+    } else {
+        idle += pouch::g_PouchData->fieldTimeStep;
+        if (idle >= 900.0f && !m_RingFlag) {
+            m_RingFlag = true;
+            BattleCamera* camera = g_BattleWork->m_Camera;
+            camera->setMode(0, 7);
+            if (camera->m_PriLimit <= 0) {
+                camera->m_MoveSpeedLv = 5;
+                camera->m_ZoomSpeedLv = 5;
+            }
+            AudienceSound* sound = g_BattleWork->m_Audience->m_Sound;
+            if (!sound->m_Noize) {
+                f32 volume = sound->m_NoizeVolume;
+                sound->m_NoizeTime = 0.0f;
+                sound->m_NoizeCount = 360.0f;
+                sound->m_NoizeTo = 1.0f;
+                sound->m_Noize = true;
+                sound->m_NoizeFrom = volume;
+            }
+        }
+    }
     // The cursor kept for the menu's return is let go when its class's shortcut is on.
     if (m_EventStarted != 0 && (u32)(m_RestoreCursor - COMMAND_STATE_MONOSIRI_LIST) > 4) {
         s32 kind = m_Ring[cursor->m_Index].m_Kind;
@@ -673,7 +794,7 @@ void CommandWork::changeFightingPose2() {
     if (unit::UNITPARTS* body = unit->getBodyParts()) {
         if (unit::Model* model = body->m_Model.get()) {
             if (model->m_StateReady) {
-                gfx::ModelAnim* anim = model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+                gfx::ModelAnim* anim = model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
                 ended = anim == nullptr || anim->m_IsLooped;
             }
         }
@@ -1124,6 +1245,9 @@ const s32 AUDIENCE_STATUS_PUNI_ENTRY = 0xd;
 
 // 0x71006cfba8
 void AudienceWork::perAct() {
+    if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI_ACT) {
+        return;
+    }
     // The cheer: the bigger after a clean stylish move.
     s32 cheer = 2;
     if (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_GOOD) {
@@ -1145,35 +1269,36 @@ void AudienceWork::perAct() {
             g_BattleWork->updateStatusWindow();
         }
     }
-    u32 flags = m_BaseFlags;
+    if (m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI_CHEER) {
+        return;
+    }
     if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET)) {
         f32 total = 0.0f;
         f32 delta = 0.0f;
-        if ((flags & (AUDIENCE_BASE_FLAG_ENEMY_DAMAGE | AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE)) ==
+        if ((m_BaseFlags & (AUDIENCE_BASE_FLAG_ENEMY_DAMAGE | AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE)) ==
             AUDIENCE_BASE_FLAG_ENEMY_NO_DAMAGE) {
             requestEvent(AUDIENCE_EVENT_LEAVE, -1);
             total = -5.0f;
         }
-        bool judged = false;
+        // The events of a good act, or of a bad guard (with the delta the action command left).
         bool good = false;
-        if (flags & (AUDIENCE_BASE_FLAG_AC_GOOD | AUDIENCE_BASE_FLAG_AC_BAD)) {
-            if (flags & AUDIENCE_BASE_FLAG_AC_GOOD) {
+        bool bad = false;
+        if (m_BaseFlags & (AUDIENCE_BASE_FLAG_AC_GOOD | AUDIENCE_BASE_FLAG_AC_BAD)) {
+            if (m_BaseFlags & AUDIENCE_BASE_FLAG_AC_GOOD) {
                 m_PleasedStreak = m_PleasedStreak < 2 ? m_PleasedStreak + 1 : 2;
                 m_DispleasedStreak = 0;
                 delta = m_LastApInfoReport.m_AcSuccessBonus * (f32)m_PleasedStreak;
                 total += delta;
-                judged = true;
-                good = true;
-            } else if (!(flags & AUDIENCE_BASE_FLAG_KILL_ENEMY)) {
+                good = !(m_BaseFlags & (AUDIENCE_BASE_FLAG_GUARD_GOOD | AUDIENCE_BASE_FLAG_GUARD_BAD));
+            } else if (!(m_BaseFlags & AUDIENCE_BASE_FLAG_KILL_ENEMY)) {
                 delta = -5.0f;
                 total += -5.0f;
                 m_PleasedStreak = 0;
                 m_DispleasedStreak = m_DispleasedStreak < 5 ? m_DispleasedStreak + 1 : 5;
             }
         }
-        if (flags & (AUDIENCE_BASE_FLAG_GUARD_GOOD | AUDIENCE_BASE_FLAG_GUARD_BAD)) {
-            judged = true;
-            if (flags & AUDIENCE_BASE_FLAG_GUARD_GOOD) {
+        if (m_BaseFlags & (AUDIENCE_BASE_FLAG_GUARD_GOOD | AUDIENCE_BASE_FLAG_GUARD_BAD)) {
+            if (m_BaseFlags & AUDIENCE_BASE_FLAG_GUARD_GOOD) {
                 m_PleasedStreak = m_PleasedStreak < 2 ? m_PleasedStreak + 1 : 2;
                 m_DispleasedStreak = 0;
                 delta = (f32)m_PleasedStreak;
@@ -1181,10 +1306,10 @@ void AudienceWork::perAct() {
                 good = true;
             } else {
                 m_PleasedStreak = 0;
-                good = false;
+                bad = true;
             }
         }
-        if (judged && good) {
+        if (good) {
             if (delta >= 25.0f) {
                 requestEvent(0, -1);
             }
@@ -1197,8 +1322,7 @@ void AudienceWork::perAct() {
             if (delta >= 15.0f) {
                 requestEvent(13, -1);
             }
-        } else if (judged) {
-            // FIXME: no bad act counts below -5, so these never run.
+        } else if (bad) {
             if (delta <= -15.0f) {
                 requestEvent(1, -1);
             }
@@ -1216,9 +1340,8 @@ void AudienceWork::perAct() {
                 requestEvent(13, -1);
             }
         }
-        flags = m_BaseFlags;
-        if (flags & (AUDIENCE_BASE_FLAG_ACROBAT_GOOD | AUDIENCE_BASE_FLAG_ACROBAT_BAD)) {
-            if (flags & AUDIENCE_BASE_FLAG_ACROBAT_GOOD) {
+        if (m_BaseFlags & (AUDIENCE_BASE_FLAG_ACROBAT_GOOD | AUDIENCE_BASE_FLAG_ACROBAT_BAD)) {
+            if (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_GOOD) {
                 delta = m_LastApInfoReport.m_AcrobatBonus * ((f32)m_ActReactionNum + (f32)m_ActReactionNum);
                 if (delta >= 30.0f) {
                     requestEvent(0, -1);
@@ -1235,6 +1358,7 @@ void AudienceWork::perAct() {
                 // Ten Punies come in, once a crystal star is in hand.
                 if (pouch::g_PouchData->starStones != 0 && m_PuniNum > 0 &&
                     !(g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA)) {
+#pragma clang loop unroll(disable)
                     for (s32 i = 0; i < 10; i++) {
                         s32 seat = pickEmptySeat();
                         if (seat == -1) {
@@ -1246,22 +1370,20 @@ void AudienceWork::perAct() {
                     }
                 }
                 total += delta;
-                flags = m_BaseFlags;
-            }
-            if (flags & AUDIENCE_BASE_FLAG_ACROBAT_BAD) {
+                    }
+            if (m_BaseFlags & AUDIENCE_BASE_FLAG_ACROBAT_BAD) {
                 total += -5.0f;
             }
         }
-        if (flags & AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE) {
+        if (m_BaseFlags & AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE) {
             m_Event = unit::RunEvent("msg_puni_all_escape", "btlaud_msg_puni_all_escape", 0);
-            flags = m_BaseFlags & ~AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
-            m_BaseFlags = flags;
+            m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PUNI_ALL_ESCAPE;
         }
         addTargetNum(total * 0.01f * m_BaseNum, 0.0f);
     }
     // The act's record is cleared.
     m_ActReactionNum = 0;
-    m_BaseFlags = flags & ~AUDIENCE_BASE_FLAG_ACT_MASK;
+    m_BaseFlags &= ~AUDIENCE_BASE_FLAG_ACT_MASK;
 }
 
 void AudienceWork::addTargetNum(f32 num, f32 exNum) {
@@ -1339,6 +1461,7 @@ const s32 PHASE_REACTION_PUNI_ESCAPE_WAIT = 11;
 const s32 PHASE_REACTION_RUN = 12;
 const s32 PHASE_REACTION_PICK = 13;
 const s32 PHASE_REACTION_END = 15;
+const s32 PHASE_REACTION_DONE = 20;  // (name invented) the end without the turn's countdowns
 
 // Whether member `member` is a free member of kind `kind` in status `status`.
 static inline bool IsFreeMemberIn(const AudienceMember& member, s32 kind, s32 status) {
@@ -1346,13 +1469,71 @@ static inline bool IsFreeMemberIn(const AudienceMember& member, s32 kind, s32 st
            member.m_Status == status;
 }
 
+const s32 PHASE_EVENT_SEATS = 60;  // the seats the events pick their members from
+// The events checkReactionPerPhase picks from (AudienceWork::m_EventKinds; the names tell what the
+// audience does, GameCube TTYD's names are not known).
+const s32 PHASE_EVENT_KINOPIO_ITEM = 0;
+const s32 PHASE_EVENT_NOKONOKO_SHELL = 1;
+const s32 PHASE_EVENT_HONENOKO_BONE = 2;
+const s32 PHASE_EVENT_PUNI_ENTER = 3;
+const s32 PHASE_EVENT_TERESA_TRANSFORM = 4;
+// 5 is AUDIENCE_EVENT_LEAVE (the Daisans throw bricks).
+const s32 PHASE_EVENT_DAISAN_ITEM = 6;
+// 7 is AUDIENCE_EVENT_HAMMER.
+const s32 PHASE_EVENT_HEIHO_ITEM = 8;
+const s32 PHASE_EVENT_HEIHO_INTRUDE = 9;
+const s32 PHASE_EVENT_PANSY_SING = 10;
+const s32 PHASE_EVENT_BOMB_IGNITE = 11;
+const s32 PHASE_EVENT_PAKKUN_EAT = 12;
+const s32 PHASE_EVENT_LUIGI_ITEM = 13;
+const s32 PHASE_EVENT_GUEST_PLAYER = 14;
+const s32 PHASE_EVENT_GUEST_ENEMY = 15;
+const s32 PHASE_EVENT_GUEST_ALL = 16;
+
+// Whether the member is in a status an event can interrupt and may throw items.
+static inline __attribute__((always_inline)) bool IsReactiveMember(const AudienceMember& member) {
+    return !(member.m_Status >= AUDIENCE_STATUS_ENTER && member.m_Status <= AUDIENCE_STATUS_SLEEP) &&
+           member.m_Status != AUDIENCE_STATUS_NO_GRAVITY && member.m_Status != AUDIENCE_STATUS_AUDBALL &&
+           (member.m_Flags & BATTLE_AUDIENCE_FLAG_ITEMTHROW);
+}
+
+// Whether a seat holds a reactive free member of kind `kind`.
+static inline __attribute__((always_inline)) bool HasReactiveMember(const AudienceMember* members, s32 kind) {
+    for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+        if ((members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && members[m].m_Kind == kind && IsReactiveMember(members[m])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Lists the seats of the reactive free members of kind `kind` and returns how many.
+static inline __attribute__((always_inline)) s32 CollectReactiveMembers(const AudienceMember* members, s32 kind, s32* seats) {
+    s32 num = 0;
+    for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+        if ((members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && members[m].m_Kind == kind && IsReactiveMember(members[m])) {
+            seats[num++] = m;
+        }
+    }
+    return num;
+}
+
+// Whether a guest's seat holds a reactive free member of kind `kind`.
+static inline __attribute__((always_inline)) bool IsGuestReady(const AudienceMember& member, s32 kind) {
+    return (member.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && member.m_Kind == kind && IsReactiveMember(member);
+}
+
 // 0x71006d07ac
 bool AudienceWork::checkReactionPerPhase() {
+    s32 kinds[AUDIENCE_EVENT_MAX];
+    s32 params[AUDIENCE_EVENT_MAX];
+    s32 candidates[AUDIENCE_MAX];
     if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET) || !(m_BaseFlags & AUDIENCE_BASE_FLAG_PHASE_REACTION)) {
         return false;
     }
     if (m_BaseFlags & AUDIENCE_BASE_FLAG_TURN_RESET) {
         m_BaseFlags &= ~AUDIENCE_BASE_FLAG_TURN_RESET;
+        return false;
     }
     switch (m_PhaseReactionState) {
     case PHASE_REACTION_START:
@@ -1417,133 +1598,451 @@ bool AudienceWork::checkReactionPerPhase() {
         }
         break;
     case PHASE_REACTION_PICK: {
-        s32 validKinds[AUDIENCE_EVENT_MAX];
-        s32 validParams[AUDIENCE_EVENT_MAX];
-        s32 validNum = 0;
-        for (s32 i = 0; i < m_EventNum; i++) {
-            s32 kind = m_EventKinds[i];
-            if (kind < 0 || kind > 16) {
-                continue;
-            }
+        s32 num = m_EventNum;
+        memcpy(kinds, m_EventKinds, static_cast<size_t>(num) * sizeof(s32));
+        memcpy(params, m_EventParams, static_cast<size_t>(num) * sizeof(s32));
+        m_EventNum = 0;
+        for (s32 i = 0; i < num; i++) {
+            s32 kind = kinds[i];
             bool ok = false;
             switch (kind) {
-            case 0:
-                for (s32 m = 0; m < 60; m++) {
+            case PHASE_EVENT_KINOPIO_ITEM:
+                for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
                     const AudienceMember& mem = m_Members[m];
                     if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
-                        (mem.m_Kind == 0 || mem.m_Kind == 1 || mem.m_Kind == 2)) {
-                        if (!(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
-                            (mem.m_Flags & 8)) {
+                        (mem.m_Kind == AUDIENCE_KIND_KINOPIO_L || mem.m_Kind == AUDIENCE_KIND_KINOPIO_M ||
+                         mem.m_Kind == AUDIENCE_KIND_KINOPIO) &&
+                        IsReactiveMember(mem)) {
+                        ok = true;
+                        break;
+                    }
+                }
+                break;
+            case PHASE_EVENT_NOKONOKO_SHELL:
+                for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                    const AudienceMember& mem = m_Members[m];
+                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == AUDIENCE_KIND_NOKONOKO && IsReactiveMember(mem) &&
+                        mem.m_Status != AUDIENCE_STATUS_SHELL) {
+                        ok = true;
+                        break;
+                    }
+                }
+                break;
+            case PHASE_EVENT_HONENOKO_BONE:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_HONENOKO);
+                break;
+            case PHASE_EVENT_PUNI_ENTER:
+                if (m_PuniNum != 0 && m_Max > 0) {
+                    s32 seat = 0;
+                    do {
+                        if ((m_Members[seat].m_Flags & AUDIENCE_FLAG_SEATED_MASK) != BATTLE_AUDIENCE_FLAG_ENABLE) {
+                            ok = true;
+                            break;
+                        }
+                        seat += (m_Members[seat].m_Flags & BATTLE_AUDIENCE_FLAG_L_SIZE) ? 2 : 1;
+                    } while (seat < m_Max);
+                }
+                break;
+            case PHASE_EVENT_TERESA_TRANSFORM:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_TERESA);
+                break;
+            case AUDIENCE_EVENT_LEAVE:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_DAISAN);
+                break;
+            case PHASE_EVENT_DAISAN_ITEM:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_DAISAN);
+                break;
+            case AUDIENCE_EVENT_HAMMER:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_HAMMER_BROS);
+                break;
+            case PHASE_EVENT_HEIHO_ITEM:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_HEIHO);
+                break;
+            case PHASE_EVENT_HEIHO_INTRUDE:
+                if (!(m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT)) {
+                    ok = HasReactiveMember(m_Members, AUDIENCE_KIND_HEIHO);
+                }
+                break;
+            case PHASE_EVENT_PANSY_SING:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_PANSY);
+                break;
+            case PHASE_EVENT_BOMB_IGNITE:
+                if (!(m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT)) {
+                    for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                        const AudienceMember& mem = m_Members[m];
+                        if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == AUDIENCE_KIND_HEAVY_BOMB && IsReactiveMember(mem) &&
+                            mem.m_Status != AUDIENCE_STATUS_IGNITE) {
                             ok = true;
                             break;
                         }
                     }
                 }
                 break;
-            case 1:
-                for (s32 m = 0; m < 60; m++) {
-                    const AudienceMember& mem = m_Members[m];
-                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 10 &&
-                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
-                        (mem.m_Flags & 8) && mem.m_Status != 21) {
-                        ok = true;
-                        break;
+            case PHASE_EVENT_PAKKUN_EAT:
+                if (!(m_BaseFlags & BATTLE_AUDIENCEBASE_FLAG_NO_BAD_EVENT)) {
+                    for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                        const AudienceMember& mem = m_Members[m];
+                        if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == AUDIENCE_KIND_PAKKUN && IsReactiveMember(mem) &&
+                            detectPakkunEatTarget(m) != -1) {
+                            ok = true;
+                            break;
+                        }
                     }
                 }
                 break;
-            case 2:
-                for (s32 m = 0; m < 60; m++) {
-                    const AudienceMember& mem = m_Members[m];
-                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 6 &&
-                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
-                        (mem.m_Flags & 8)) {
-                        ok = true;
-                        break;
-                    }
-                }
+            case PHASE_EVENT_LUIGI_ITEM:
+                ok = HasReactiveMember(m_Members, AUDIENCE_KIND_LUIGI);
+                break;
+            case PHASE_EVENT_GUEST_PLAYER:
+                ok = g_BattleWork->m_AC->m_DekaHitUnits[0] != 0 && IsGuestReady(m_Members[AUDIENCE_MAX + 0], AUDIENCE_KIND_BLACK_HEIHO_PLAYER2) &&
+                     IsGuestReady(m_Members[AUDIENCE_MAX + 1], AUDIENCE_KIND_BLACK_HEIHO_PLAYER);
+                break;
+            case PHASE_EVENT_GUEST_ENEMY:
+                ok = g_BattleWork->m_AC->m_DekaHitUnits[1] != 0 && IsGuestReady(m_Members[AUDIENCE_MAX + 2], AUDIENCE_KIND_BLACK_HEIHO_ENEMY2) &&
+                     IsGuestReady(m_Members[AUDIENCE_MAX + 3], AUDIENCE_KIND_BLACK_HEIHO_ENEMY);
+                break;
+            case PHASE_EVENT_GUEST_ALL:
+                ok = (g_BattleWork->m_AC->m_DekaHitUnits[0] != 0 || g_BattleWork->m_AC->m_DekaHitUnits[1] != 0) &&
+                     IsGuestReady(m_Members[AUDIENCE_MAX + 0], AUDIENCE_KIND_BLACK_HEIHO_PLAYER2) &&
+                     IsGuestReady(m_Members[AUDIENCE_MAX + 1], AUDIENCE_KIND_BLACK_HEIHO_PLAYER) &&
+                     IsGuestReady(m_Members[AUDIENCE_MAX + 2], AUDIENCE_KIND_BLACK_HEIHO_ENEMY2) &&
+                     IsGuestReady(m_Members[AUDIENCE_MAX + 3], AUDIENCE_KIND_BLACK_HEIHO_ENEMY);
                 break;
             default:
-                ok = true;
                 break;
             }
-            if (ok) {
-                validKinds[validNum] = kind;
-                validParams[validNum] = m_EventParams[i];
-                validNum++;
+            if (!ok) {
+                continue;
             }
-        }
-        m_EventNum = validNum;
-        for (s32 i = 0; i < validNum; i++) {
-            m_EventKinds[i] = validKinds[i];
-            m_EventParams[i] = validParams[i];
-        }
-        if (m_EventNum > 0) {
-            std::uniform_int_distribution<s32> idxDist(0, m_EventNum - 1);
-            for (s32 s = 0; s < 1000; s++) {
-                s32 a = idxDist(math::g_RandomEngine);
-                s32 b = idxDist(math::g_RandomEngine);
-                std::swap(m_EventKinds[a], m_EventKinds[b]);
-                std::swap(m_EventParams[a], m_EventParams[b]);
-            }
-            s32 pickedIdx = -1;
-            std::uniform_int_distribution<s32> pctDist(0, 99);
-            for (s32 i = 0; i < m_EventNum; i++) {
-                if (m_EventParams[i] >= 0 && pctDist(math::g_RandomEngine) < m_EventParams[i]) {
-                    pickedIdx = i;
+            // A kind already listed keeps its place; a forced (negative) value replaces its value.
+            s32 j = 0;
+            for (; j < m_EventNum; j++) {
+                if (m_EventKinds[j] == kind) {
                     break;
                 }
             }
-            if (pickedIdx >= 0) {
-                s32 kind = m_EventKinds[pickedIdx];
-                m_TurnEventRates[kind] = 0;
-                m_EventKinds[0] = kind;
-                m_EventNum = 1;
-                g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
-                m_PhaseReactionState = PHASE_REACTION_RUN;
-            } else {
-                m_EventNum = 0;
-                m_PhaseReactionState = PHASE_REACTION_END;
+            if (j < m_EventNum) {
+                if (params[i] < 0) {
+                    m_EventParams[j] = params[i];
+                }
+                continue;
             }
+            m_EventKinds[m_EventNum] = kind;
+            m_EventParams[m_EventNum] = params[i];
+            m_EventNum++;
+        }
+        s32 picked = -1;
+        if (m_EventNum > 0) {
+            for (s32 s = 0; s < 1000; s++) {
+                s32 a = Irand(m_EventNum);
+                s32 b = Irand(m_EventNum);
+                std::swap(m_EventKinds[a], m_EventKinds[b]);
+                std::swap(m_EventParams[a], m_EventParams[b]);
+            }
+            // A forced event (negative value) is taken first; the others by their chance.
+            for (s32 i = 0; i < m_EventNum; i++) {
+                if (m_EventParams[i] < 0) {
+                    picked = i;
+                    break;
+                }
+            }
+            if (picked < 0) {
+                for (s32 i = 0; i < m_EventNum; i++) {
+                    if (m_EventParams[i] >= 0 && Irand(100) < m_EventParams[i]) {
+                        picked = i;
+                        // The chance of the event drawn, and of its siblings, starts over.
+                        m_TurnEventRates[m_EventKinds[i]] = 0;
+                        switch (m_EventKinds[i]) {
+                        case 0:
+                        case 4:
+                        case 13:
+                            m_TurnEventRates[0] = 0;
+                            m_TurnEventRates[4] = 0;
+                            m_TurnEventRates[13] = 0;
+                            break;
+                        default:
+                            m_TurnEventRates[1] = 0;
+                            m_TurnEventRates[2] = 0;
+                            m_TurnEventRates[5] = 0;
+                            m_TurnEventRates[6] = 0;
+                            m_TurnEventRates[7] = 0;
+                            m_TurnEventRates[8] = 0;
+                            m_TurnEventRates[3] = 0;
+                            m_TurnEventRates[9] = 0;
+                            m_TurnEventRates[10] = 0;
+                            m_TurnEventRates[11] = 0;
+                            m_TurnEventRates[12] = 0;
+                            break;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        if (picked >= 0) {
+            m_EventKinds[0] = m_EventKinds[picked];
+            m_EventNum = 1;
+            g_BattleWork->m_BattleFlags2 &= ~BATTLE_FLAG2_STATUS_EFFECT;
         } else {
             m_EventNum = 0;
-            m_PhaseReactionState = PHASE_REACTION_END;
         }
-        if (m_PhaseReactionState == PHASE_REACTION_RUN && m_EventNum > 0) {
-            switch (m_EventKinds[0]) {
-            case 1:
+        m_PhaseReactionState = PHASE_REACTION_RUN;
+        m_PhaseReactionStep = 0;
+    }
+        // falls through
+    case PHASE_REACTION_RUN:
+        if (m_EventNum < 1) {
+            m_PhaseReactionState = PHASE_REACTION_END;
+            return true;
+        }
+    {
+        switch (m_EventKinds[0]) {
+        case PHASE_EVENT_KINOPIO_ITEM: {
+            s32 num = 0;
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                const AudienceMember& mem = m_Members[m];
+                if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                    (mem.m_Kind == AUDIENCE_KIND_KINOPIO_L || mem.m_Kind == AUDIENCE_KIND_KINOPIO_M ||
+                     mem.m_Kind == AUDIENCE_KIND_KINOPIO) &&
+                    IsReactiveMember(mem)) {
+                    candidates[num++] = m;
+                }
+            }
+            itemOn(candidates[Irand(num)], "ITEM_NULL", 1, false);
+            break;
+        }
+        case PHASE_EVENT_NOKONOKO_SHELL:
+            for (s32 m = 0; m < AUDIENCE_MAX; m++) {
+                AudienceMember& mem = m_Members[m];
+                if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == AUDIENCE_KIND_NOKONOKO && IsReactiveMember(mem) &&
+                    mem.m_Status != AUDIENCE_STATUS_SHELL) {
+                    changeStatus(m, AUDIENCE_STATUS_SHELL);
+                    mem.m_ShellTurn = 5;
+                }
+            }
+            break;
+        case PHASE_EVENT_HONENOKO_BONE:
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                AudienceMember& mem = m_Members[m];
+                if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                    mem.m_Kind == AUDIENCE_KIND_HONENOKO && IsReactiveMember(mem)) {
+                    itemOn(m, "ITEM_TRASH_BONE", 100, false);
+                }
+            }
+            break;
+        case PHASE_EVENT_PUNI_ENTER:
+            switch (m_PhaseReactionStep) {
+            case 0:
+                entryPuni(AUDIENCE_MAX);
+                m_PhaseReactionStep = 5;
+                return true;
+            case 5:
                 for (s32 m = 0; m < AUDIENCE_MAX; m++) {
-                    AudienceMember& mem = m_Members[m];
-                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 10 &&
-                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
-                        (mem.m_Flags & 8) && mem.m_Status != 21) {
-                        changeStatus(m, 21);
+                    if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                        (m_Members[m].m_Status & ~1) == AUDIENCE_STATUS_ENTER) {
+                        return true;
                     }
                 }
-                break;
-            case 2:
-                for (s32 m = 0; m < 60; m++) {
-                    AudienceMember& mem = m_Members[m];
-                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 6 &&
-                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
-                        (mem.m_Flags & 8)) {
-                        itemOn(m, "ITEM_TRASH_BONE", 100, false);
-                    }
+                m_PhaseReactionStep = 10;
+                return true;
+            case 10:
+                m_Event = unit::RunEvent("msg_puni_all_enter", "btlaud_msg_puni_all_enter", 0);
+                return true;
+            case 15:
+                if (unit::IsRunningEvent(m_Event)) {
+                    return true;
                 }
-                break;
-            case 4:
-                for (s32 m = 0; m < 60; m++) {
-                    AudienceMember& mem = m_Members[m];
-                    if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 3 &&
-                        !(mem.m_Status >= 12 && mem.m_Status <= 17) && mem.m_Status != 28 && mem.m_Status != 29 &&
-                        (mem.m_Flags & 8)) {
-                        itemOn(m, "ITEM_TRASH_BRICK", 100, true);
-                    }
-                }
+                m_Event = as::ContextHandle();
                 break;
             default:
-                break;
+                return true;
             }
+            break;
+        case PHASE_EVENT_TERESA_TRANSFORM:
+            if (m_PhaseReactionStep != 5) {
+                if (m_PhaseReactionStep != 0) {
+                    return true;
+                }
+                s32 num = CollectReactiveMembers(m_Members, AUDIENCE_KIND_TERESA, candidates);
+                changeStatus(candidates[Irand(num)], AUDIENCE_STATUS_TRANS_EVT);
+                m_PhaseReactionStep = 5;
+            }
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                    m_Members[m].m_Status == AUDIENCE_STATUS_TRANS_EVT) {
+                    return true;
+                }
+            }
+            break;
+        case AUDIENCE_EVENT_LEAVE:
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && m_Members[m].m_Kind == AUDIENCE_KIND_DAISAN && IsReactiveMember(m_Members[m])) {
+                    itemOn(m, "ITEM_TRASH_BRICK", 100, true);
+                }
+            }
+            break;
+        case PHASE_EVENT_DAISAN_ITEM: {
+            s32 num = CollectReactiveMembers(m_Members, AUDIENCE_KIND_DAISAN, candidates);
+            itemOn(candidates[Irand(num)], "ITEM_NULL", 1, false);
+            break;
         }
+        case AUDIENCE_EVENT_HAMMER: {
+            s32 num = CollectReactiveMembers(m_Members, AUDIENCE_KIND_HAMMER_BROS, candidates);
+            itemOn(candidates[Irand(num)], "ITEM_TRASH_HAMMER", 1, false);
+            break;
+        }
+        case PHASE_EVENT_HEIHO_ITEM: {
+            s32 num = CollectReactiveMembers(m_Members, AUDIENCE_KIND_HEIHO, candidates);
+            itemOn(candidates[Irand(num)], "ITEM_NULL", 1, false);
+            break;
+        }
+        case PHASE_EVENT_HEIHO_INTRUDE:
+            if (m_PhaseReactionStep != 5) {
+                if (m_PhaseReactionStep != 0) {
+                    return true;
+                }
+                s32 num = CollectReactiveMembers(m_Members, AUDIENCE_KIND_HEIHO, candidates);
+                changeStatus(candidates[Irand(num)], AUDIENCE_STATUS_INTRUDE);
+                m_PhaseReactionStep = 5;
+            }
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                    m_Members[m].m_Status == AUDIENCE_STATUS_INTRUDE) {
+                    return true;
+                }
+            }
+            break;
+        case PHASE_EVENT_PANSY_SING:
+            switch (m_PhaseReactionStep) {
+            case 0: {
+                s32 num = CollectReactiveMembers(m_Members, AUDIENCE_KIND_PANSY, candidates);
+                changeStatus(candidates[Irand(num)], AUDIENCE_STATUS_SING);
+                m_PhaseReactionStep = 5;
+            }
+                // falls through
+            case 5:
+                for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                    if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                        m_Members[m].m_Status == AUDIENCE_STATUS_SING) {
+                        return true;
+                    }
+                }
+                m_PhaseReactionStep = 10;
+                return true;
+            case 10: {
+                m_PhaseReactionStep = 15;
+                bool feverOn = m_Sound->m_FeverVoice.isValid();
+                soundNoize();
+                if (feverOn) {
+                    soundFever(true);
+                }
+                m_Event = unit::RunEvent("msg_pansy_sing", "btlaud_msg_pansy_sing", 0);
+                return true;
+            }
+            case 15:
+                if (unit::IsRunningEvent(m_Event)) {
+                    return true;
+                }
+                m_Event = as::ContextHandle();
+                break;
+            default:
+                return true;
+            }
+            break;
+        case PHASE_EVENT_BOMB_IGNITE: {
+            s32 num = 0;
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                const AudienceMember& mem = m_Members[m];
+                if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == AUDIENCE_KIND_HEAVY_BOMB && IsReactiveMember(mem) &&
+                    mem.m_Status != AUDIENCE_STATUS_IGNITE) {
+                    candidates[num++] = m;
+                }
+            }
+            s32 pick = candidates[Irand(num)];
+            changeStatus(pick, AUDIENCE_STATUS_IGNITE);
+            m_Members[pick].m_StatusTimer = 5;
+            break;
+        }
+        case PHASE_EVENT_PAKKUN_EAT:
+            if (m_PhaseReactionStep != 5) {
+                if (m_PhaseReactionStep != 0) {
+                    return true;
+                }
+                s32 num = 0;
+                for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                    if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && m_Members[m].m_Kind == AUDIENCE_KIND_PAKKUN && IsReactiveMember(m_Members[m]) &&
+                        detectPakkunEatTarget(m) != -1) {
+                        candidates[num++] = m;
+                    }
+                }
+                changeStatus(candidates[Irand(num)], AUDIENCE_STATUS_EAT);
+                m_PhaseReactionStep = 5;
+            }
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE &&
+                    m_Members[m].m_Status == AUDIENCE_STATUS_EAT) {
+                    return true;
+                }
+            }
+            break;
+        case PHASE_EVENT_LUIGI_ITEM:
+            for (s32 m = 0; m < PHASE_EVENT_SEATS; m++) {
+                if ((m_Members[m].m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && m_Members[m].m_Kind == AUDIENCE_KIND_LUIGI && IsReactiveMember(m_Members[m])) {
+                    itemOn(m, "ITEM_NULL", 1, false);
+                    break;
+                }
+            }
+            break;
+        case PHASE_EVENT_GUEST_PLAYER:
+            if (m_PhaseReactionStep != 5) {
+                if (m_PhaseReactionStep != 0) {
+                    return true;
+                }
+                changeStatus(AUDIENCE_MAX, AUDIENCE_STATUS_NOZZLE_RETURN);
+                changeStatus(AUDIENCE_MAX + 1, AUDIENCE_STATUS_NOZZLE_RETURN);
+                m_PhaseReactionStep = 5;
+            }
+            if (m_Members[AUDIENCE_MAX + 0].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN ||
+                m_Members[AUDIENCE_MAX + 1].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN) {
+                return true;
+            }
+            break;
+        case PHASE_EVENT_GUEST_ENEMY:
+            if (m_PhaseReactionStep != 5) {
+                if (m_PhaseReactionStep != 0) {
+                    return true;
+                }
+                changeStatus(AUDIENCE_MAX + 2, AUDIENCE_STATUS_NOZZLE_RETURN);
+                changeStatus(AUDIENCE_MAX + 3, AUDIENCE_STATUS_NOZZLE_RETURN);
+                m_PhaseReactionStep = 5;
+            }
+            if (m_Members[AUDIENCE_MAX + 2].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN ||
+                m_Members[AUDIENCE_MAX + 3].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN) {
+                return true;
+            }
+            break;
+        case PHASE_EVENT_GUEST_ALL:
+            if (m_PhaseReactionStep != 5) {
+                if (m_PhaseReactionStep != 0) {
+                    return true;
+                }
+                changeStatus(AUDIENCE_MAX, AUDIENCE_STATUS_NOZZLE_RETURN);
+                changeStatus(AUDIENCE_MAX + 1, AUDIENCE_STATUS_NOZZLE_RETURN);
+                changeStatus(AUDIENCE_MAX + 2, AUDIENCE_STATUS_NOZZLE_RETURN);
+                changeStatus(AUDIENCE_MAX + 3, AUDIENCE_STATUS_NOZZLE_RETURN);
+                m_PhaseReactionStep = 5;
+            }
+            if (m_Members[AUDIENCE_MAX + 0].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN ||
+                m_Members[AUDIENCE_MAX + 1].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN ||
+                m_Members[AUDIENCE_MAX + 2].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN ||
+                m_Members[AUDIENCE_MAX + 3].m_Status == AUDIENCE_STATUS_NOZZLE_RETURN) {
+                return true;
+            }
+            break;
+        default:
+            return true;
+        }
+        m_EventNum = 0;
         return true;
     }
     case PHASE_REACTION_END:
@@ -1556,13 +2055,23 @@ bool AudienceWork::checkReactionPerPhase() {
                 }
             }
         }
+        // The shells of the Koopas count down; a shell that runs out starts the member's
+        // sequence 4.
+        for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+            AudienceMember& mem = m_Members[i];
+            if ((mem.m_Flags & AUDIENCE_FLAG_FREE_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE && mem.m_Kind == 10 &&
+                mem.m_Status == 21 && --mem.m_ShellTurn <= 0) {
+                mem.m_Seq = 4;
+            }
+        }
         BattleBreakSlot_DecBreakTurn();
+        [[fallthrough]];
+    case PHASE_REACTION_DONE:
         m_BaseFlags &= ~AUDIENCE_BASE_FLAG_PHASE_REACTION;
         m_EventNum = 0;
         return false;
     default:
-        m_PhaseReactionState = PHASE_REACTION_END;
-        return false;
+        break;
     }
     return true;
 }
@@ -1655,7 +2164,7 @@ bool AudienceWork::entry(s32 no, s32 kind, s32 status) {
             return false;
         }
         resetMember(no);
-        new (member) AudienceMember();
+        member->clear();
         member->m_Flags = BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_DRAW;
         f32 x = (no % AUDIENCE_COLUMNS) * 25.0f + -235.0f;
         bool narrow = kind == AUDIENCE_KIND_PAKKUN;
@@ -1674,7 +2183,7 @@ bool AudienceWork::entry(s32 no, s32 kind, s32 status) {
         return false;
     }
     resetMember(no);
-    new (member) AudienceMember();
+    member->clear();
     member->m_Flags = BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_DRAW | BATTLE_AUDIENCE_FLAG_L_SIZE;
     f32 x = (no % AUDIENCE_COLUMNS) * 25.0f + -235.0f + 12.5f;
     bool narrow = kind == AUDIENCE_KIND_HEAVY_BOMB;
@@ -1686,7 +2195,7 @@ bool AudienceWork::entry(s32 no, s32 kind, s32 status) {
     setupMember(no, kind, status);
     AudienceMember* second = member + 1;
     resetMember(no + 1);
-    new (second) AudienceMember();
+    second->clear();
     second->m_Flags = BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED;
     return true;
 }
@@ -1736,10 +2245,21 @@ static const u32 AUDIENCE_NO_ITEMON_STATUS_MASK = 0x1e63fb;
 static const s32 AUDIENCE_ENTRY_KIND_NUM = 14;
 
 // 0x71006d2e88
-AudienceItem::AudienceItem()
-    : m_Flags(0), m_Seq(0), m_Count(0.0f), m_MemberNo(0), m_ItemNo(nullptr), m_Position(math::Vec3::Zero()),
-      m_Scale(0.0f), m_RotateZ(0.0f), m_Velocity(math::Vec3::Zero()), m_Target(math::Vec3::Zero()), m_TargetUnit(-1),
-      m_TargetPart(0), m_Force(false) {}
+void AudienceItem::clear() {
+    m_Flags = 0;
+    m_Seq = 0;
+    m_Count = 0.0f;
+    m_MemberNo = 0;
+    m_ItemNo = nullptr;
+    m_Position = math::Vec3::Zero();
+    m_Scale = 0.0f;
+    m_RotateZ = 0.0f;
+    m_Velocity = math::Vec3::Zero();
+    m_Target = math::Vec3::Zero();
+    m_TargetUnit = -1;
+    m_TargetPart = 0;
+    m_Force = false;
+}
 
 // 0x71006d2b08
 void AudienceWork::resetMember(s32 no) {
@@ -1855,22 +2375,31 @@ __attribute__((noinline)) s32 AudienceWork::pickEmptyCenterSeat() {
     s32 num = 0;
     s16 stageSet = pouch::g_PouchData->batStageSet;
     // The rows the stage set has: three, then six, eight and all ten.
-    s32 rowNum = 3;
-    if (stageSet != 0) {
-        rowNum = 6;
-        if ((stageSet & ~1) == 2) {
-            rowNum = 8;
-        }
-        if (stageSet == 3) {
-            rowNum = AUDIENCE_ROW_NUM;
-        }
-    }
-    for (s32 row = 0; row < rowNum; row++) {
-        s32 count = row < 8 ? s_RowSeats[stageSet][row] : AUDIENCE_COLUMNS;
-        s32 no = row * AUDIENCE_COLUMNS + (AUDIENCE_COLUMNS - count) / 2;
-        for (s32 i = 0; i < count; i++, no++) {
-            if (!(m_Members[no].m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED))) {
+    auto addRow = [&](s32 row) {
+        s32 count = s_RowSeats[stageSet][row];
+        s32 start = (AUDIENCE_COLUMNS - count) / 2;
+        AudienceMember* line = &m_Members[row * AUDIENCE_COLUMNS];
+        AudienceMember* member = line + start;
+        s32 no = row * AUDIENCE_COLUMNS + start;
+        for (s32 i = 0; i < count; i++, no++, member++) {
+            if (!(member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED))) {
                 seats[num++] = no;
+            }
+        }
+    };
+    addRow(0);
+    addRow(1);
+    addRow(2);
+    if (stageSet != 0) {
+        addRow(3);
+        addRow(4);
+        addRow(5);
+        if ((stageSet & ~1) == 2) {
+            addRow(6);
+            addRow(7);
+            if (stageSet == 3) {
+                addRow(8);
+                addRow(9);
             }
         }
     }
@@ -1947,7 +2476,7 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
     for (s32 i = 0; i < max; i++) {
         AudienceItem* slot = &m_Items[i];
         if (!(slot->m_Flags & 1)) {
-            new (slot) AudienceItem();
+            slot->clear();
             slot->m_MemberNo = no;
             slot->m_ItemNo = thrown;
             slot->m_Force = force;
@@ -3328,48 +3857,52 @@ void AudienceWork::soundFever(bool keepVolume) {
     }
 }
 
+// Restarts the fever loop with the voice that matches the number of awake members.
+static inline void RefreshFeverVoice(AudienceSound* fever) {
+    if (!fever->m_FeverVoice.isValid()) {
+        return;
+    }
+    s32 num = GetAwakeNum();
+    const char* name;
+    if (num == 0) {
+        return;
+    } else if (num == 1) {
+        name = "V_BTL_Audience_Fever1";
+    } else if (num < 6) {
+        name = "V_BTL_Audience_Fever2";
+    } else if (num < 16) {
+        name = "V_BTL_Audience_Fever3";
+    } else if (num < 31) {
+        name = "V_BTL_Audience_Fever4";
+    } else if (num < 51) {
+        name = "V_BTL_Audience_Fever5";
+    } else if (num < 76) {
+        name = "V_BTL_Audience_Fever6";
+    } else if (num < 101) {
+        name = "V_BTL_Audience_Fever7";
+    } else if (num < 151) {
+        name = "V_BTL_Audience_Fever8";
+    } else if (num <= AUDIENCE_MAX) {
+        name = "V_BTL_Audience_Fever9";
+    } else {
+        return;
+    }
+    if (fever->m_FeverName != nullptr && strcmp(fever->m_FeverName, name) == 0) {
+        return;
+    }
+    if (fever->m_FeverVoice.isValid()) {
+        StopVoiceNow(fever->m_FeverVoice.Get<snd::Voice>(), snd::Fade(500));
+    }
+    fever->m_FeverVoice =
+        snd::se::Play("audience_fever", AudienceVoiceName(name).c_str(), snd::Fade(500.0f), 0.0f, 1.0f);
+    fever->m_FeverName = name;
+}
+
 // 0x71006e0488
 void AudienceWork::refreshVoiceLoops() {
     AudienceSound* sound = m_Sound;
     if (sound->m_FeverVoice.isValid()) {
-        AudienceSound* fever = m_Sound;
-        if (!fever->m_FeverVoice.isValid()) {
-            return;
-        }
-        s32 num = GetAwakeNum();
-        const char* name;
-        if (num == 0) {
-            return;
-        } else if (num == 1) {
-            name = "V_BTL_Audience_Fever1";
-        } else if (num < 6) {
-            name = "V_BTL_Audience_Fever2";
-        } else if (num < 16) {
-            name = "V_BTL_Audience_Fever3";
-        } else if (num < 31) {
-            name = "V_BTL_Audience_Fever4";
-        } else if (num < 51) {
-            name = "V_BTL_Audience_Fever5";
-        } else if (num < 76) {
-            name = "V_BTL_Audience_Fever6";
-        } else if (num < 101) {
-            name = "V_BTL_Audience_Fever7";
-        } else if (num < 151) {
-            name = "V_BTL_Audience_Fever8";
-        } else if (num <= AUDIENCE_MAX) {
-            name = "V_BTL_Audience_Fever9";
-        } else {
-            return;
-        }
-        if (fever->m_FeverName != nullptr && strcmp(fever->m_FeverName, name) == 0) {
-            return;
-        }
-        if (fever->m_FeverVoice.isValid()) {
-            StopVoiceNow(fever->m_FeverVoice.Get<snd::Voice>(), snd::Fade(500));
-        }
-        fever->m_FeverVoice =
-            snd::se::Play("audience_fever", AudienceVoiceName(name).c_str(), snd::Fade(500.0f), 0.0f, 1.0f);
-        fever->m_FeverName = name;
+        RefreshFeverVoice(m_Sound);
         return;
     }
     f32 vol;
@@ -3569,7 +4102,7 @@ static inline bool IsSeatedMember(const AudienceMember* m) {
 void AudienceWork::init() {
     ui::UIAudience* ui = g_BattleWork->m_UIManager->getUI<ui::UIAudience>();
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
-    new (this) AudienceWork();
+    clear();
     initSound();
     SetupAudienceKindParams(strcmp(setData->m_Group->m_Id, "jon_100_02_off_1") == 0);
     settingAudience();
@@ -3617,6 +4150,9 @@ void AudienceWork::init() {
     }
     addNum(target - num);
 }
+
+// 0x71006d6674
+AudienceSound::~AudienceSound() = default;
 
 // 0x71006d294c
 void AudienceWork::end() {
@@ -4303,7 +4839,7 @@ static inline void SetupGuestBenchMember(AudienceWork* work, s32 no, AudienceMem
     if (!g_AudienceKindParams[kind].m_Large &&
         !(member->m_Flags & (BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED))) {
         work->resetMember(no);
-        new (member) AudienceMember();
+        member->clear();
         member->m_Flags = BATTLE_AUDIENCE_FLAG_ENABLE | BATTLE_AUDIENCE_FLAG_DRAW;
         f32 x = baseX + (irand(9) - 4);
         member->m_Position.set_x(x);
@@ -4483,9 +5019,9 @@ void AudienceWork::settingAudience() {
 
     std::memset(kindCounts, 0, sizeof(kindCounts));
     entry(AUDIENCE_MAX, AUDIENCE_KIND_BLACK_HEIHO_PLAYER2, AUDIENCE_STATUS_OUT_STAGE);
-    SetupGuestBenchMember(this, AUDIENCE_MAX + 1, &m_GuestMembers[1], AUDIENCE_KIND_BLACK_HEIHO_PLAYER, -210.0f);
+    SetupGuestBenchMember(this, AUDIENCE_MAX + 1, &m_Members[AUDIENCE_MAX + 1], AUDIENCE_KIND_BLACK_HEIHO_PLAYER, -210.0f);
     entry(AUDIENCE_MAX + 2, AUDIENCE_KIND_BLACK_HEIHO_ENEMY2, AUDIENCE_STATUS_OUT_STAGE);
-    SetupGuestBenchMember(this, AUDIENCE_MAX + 3, &m_GuestMembers[3], AUDIENCE_KIND_BLACK_HEIHO_ENEMY, -160.0f);
+    SetupGuestBenchMember(this, AUDIENCE_MAX + 3, &m_Members[AUDIENCE_MAX + 3], AUDIENCE_KIND_BLACK_HEIHO_ENEMY, -160.0f);
 
     if (totalRate == 0) {
         return;
@@ -5625,7 +6161,7 @@ inline mobj::Mobj* AttachMobj(StageObject* object) {
 
 // Stops the first animation of the render object of `mobj` where it is.
 inline void StopFirstAnim(mobj::Mobj* mobj) {
-    gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr) {
         anim->m_Speed = 0.0f;
     }
@@ -5661,7 +6197,7 @@ void StageWork::init() {
     BgSetMobj* parts = bgSet->m_Mobjs;
     s32 set = pouch::g_PouchData->batStageSet;
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
-        new (&m_Objects[i]) StageObject();
+        m_Objects[i].clear();
     }
 
     // The attack data of the stage set (data_Nozzle) and its falling objects (data_FallObj, a
@@ -6254,7 +6790,7 @@ void StageWork::main() {
 
         // The baked lighting the object's animations fade in (the theatre's lights coming on as
         // an object opens, and the like).
-        chr::ModelLoads& loads = mobj->m_ModelLoads;
+        chr::ModelCtrl& loads = mobj->m_ModelLoads;
 #pragma clang loop unroll(full)
         for (s32 j = 0; j < STAGE_OBJECT_BAKE_FADE_MAX; j++) {
             const StageObjectBakeFade& fade = object->m_FixData->m_BakeFades[j];
@@ -6263,7 +6799,7 @@ void StageWork::main() {
             }
             // The model's animation playing now on the first channel.
             const std::string& anime = loads.m_AnimeNames[0];
-            const chr::ModelLoads::AnimeEntry* entry =
+            const chr::ModelCtrl::AnimeEntry* entry =
                 loads.findAnime(loads.m_MotionName, loads.m_ModelStyle, anime, true);
             const char* playing = !entry->name.empty() ? entry->name.c_str() : anime.c_str();
             if (playing == nullptr || std::strcmp(playing, fade.m_Anime) != 0) {
@@ -6271,7 +6807,7 @@ void StageWork::main() {
             }
             // The frame of the render object's first animation (0 without one).
             f32 frame = 0.0f;
-            gfx::ModelAnim* anim = loads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = loads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 frame = anim->m_FrameCtrl->m_Frame;
             }

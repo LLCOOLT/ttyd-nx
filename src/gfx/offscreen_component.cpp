@@ -25,22 +25,32 @@ OffscreenComponent::OffscreenComponent()
       m_NonBlendPixelAlphaType(0) {
     m_Clip.m_EveryTime = false;
     m_Clip.m_Dirty = false;
-    m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
-    m_Shaders[0]->addOption("overWriteAlpha", 0);
-    m_Shaders[0]->selectProgram();
+    m_Shaders.m_Shaders[0] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
+    m_Shaders.m_Shaders[0]->addOption("overWriteAlpha", 0);
+    m_Shaders.m_Shaders[0]->selectProgram();
     for (s32 i = 1; i < SHADER_COUNT; i++) {
-        m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
-        m_Shaders[i]->addOption("overWriteAlpha", 1);
-        m_Shaders[i]->addOption("type", i - 1);
-        m_Shaders[i]->selectProgram();
+        m_Shaders.m_Shaders[i] = std::make_shared<Shader>("ui", "offscreen_overwrite_alpha");
+        m_Shaders.m_Shaders[i]->addOption("overWriteAlpha", 1);
+        m_Shaders.m_Shaders[i]->addOption("type", i - 1);
+        m_Shaders.m_Shaders[i]->selectProgram();
     }
     util::InitializeBlendState(&m_AlphaBlend, 0, 1, 8, false);
     util::InitializeBlendState(&m_FrameBufferBlend, 1, 1, 0xf, false);
     util::InitializeDepthStencilState(&m_DepthTest, [](nn::gfx::DepthStencilStateInfo& info) {
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
         info.SetDepthTestEnabled(true);
-        info.SetDepthWriteEnabled(false);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        // TODO: main also writes both stencil states (bytes 2, 1, 7 at 0x9 and 0x19).
+        info.SetDepthWriteEnabled(true);
+        info.SetStencilTestEnabled(false);
+        nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
+        front.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
+        front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        front.SetStencilRef(0);
+        nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
+        back.SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
+        back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+        back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+        back.SetStencilRef(0);
     });
     util::InitializeDepthStencilState(&m_DepthAlways, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(2);
@@ -184,7 +194,7 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         const nn::g3d::ResShaderAssign* assign;
         if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
             std::string shadingModel(assign->GetShadingModelName());
-            std::shared_ptr<Shader> shader = shadingModel == "offscreen_tear" ? m_Shaders[4] : m_Shaders[3];
+            std::shared_ptr<Shader> shader = shadingModel == "offscreen_tear" ? m_Shaders.m_Shaders[4] : m_Shaders.m_Shaders[3];
             if (shader != nullptr) {
                 shader->load(buffer.current());
             }
@@ -198,15 +208,15 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
             std::shared_ptr<Shader> shader;
             if (cloud ||
                 ((edgeArea = assign->FindShaderOption("use_edgearea_map")) != nullptr && *edgeArea == '1')) {
-                shader = m_Shaders[1];
+                shader = m_Shaders.m_Shaders[1];
             } else {
                 const char* albedoAlpha = assign->FindShaderOption("use_albedo_alpha");
                 if (albedoAlpha != nullptr && *albedoAlpha == '1') {
-                    shader = m_Shaders[2];
+                    shader = m_Shaders.m_Shaders[2];
                 } else if (albedoAlpha != nullptr && edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0') {
-                    shader = m_Shaders[3];
+                    shader = m_Shaders.m_Shaders[3];
                 } else {
-                    shader = m_Shaders[0];
+                    shader = m_Shaders.m_Shaders[0];
                 }
             }
             if (shader != nullptr) {

@@ -23,6 +23,7 @@ public:
     static const s32 FILE_COUNT = 32;
     static const s32 LEVEL_COUNT = 8;
     static const s32 NAME_LENGTH = 0x84;
+    static const s32 COMMAND_NAME_LENGTH = 0x81;
 
     // What a request does.
     enum CommandType {
@@ -32,17 +33,18 @@ public:
         COMMAND_POP = 3,
     };
 
+    // An aggregate: `new Command()` zeroes the whole object (its padding too) before the
+    // member initializers run.
     struct Command {
-        Command() : type(COMMAND_LOAD_ITEM), id(-1), archive(0), wait(0), name() {}
-
-        s32 type;
+        s32 type = COMMAND_LOAD_ITEM;
         // The item and its archive (COMMAND_LOAD_ITEM).
-        s32 id;
-        s32 archive;
+        s32 id = -1;
+        s32 archive = 0;
         // Updates to skip before it runs.
-        s32 wait;
-        // The group file (COMMAND_LOAD_GROUP) or the level (COMMAND_PUSH, COMMAND_POP).
-        char name[NAME_LENGTH];
+        s32 wait = 0;
+        // The group file (COMMAND_LOAD_GROUP) or the level (COMMAND_PUSH, COMMAND_POP): 128
+        // characters and the terminator.
+        char name[COMMAND_NAME_LENGTH] = {};
     };
 
     // The items of a group file, as the back end hands its data back: where each starts in the

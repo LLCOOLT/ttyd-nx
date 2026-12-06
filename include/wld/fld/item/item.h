@@ -3,6 +3,7 @@
 // An item on the field (RTTI wld::fld::item::Item, derived from wld::item::ItemBase, a
 // character; constructor 0x7100457428). Only what the natives use is mapped.
 
+#include <memory>
 #include <string>
 
 #include "eft/handle.h"
@@ -23,39 +24,46 @@ class Item;
 class Manager;
 struct ItemData;
 
-// What the item manager's entry sets an item up from (0x7100558e7c passes it to Item::setup;
-// the class name is not known). Only what setup reads is mapped.
-struct SetupParam {
-    u8 pad_0[0x8 - 0x0];
-    void* mobj;           // 0x8: the map object the item comes from, or null
-    const char* name;     // 0x10: the name scripts find the item by (item::Entry)
-    const char* itemId;   // 0x18: the item's name (IC_COIN when it has no data)
-    math::Vec3 pos;       // 0x20
-    f32 dir;              // 0x30
-    union {
-        f32 moveSpeed;    // 0x34
-        f32 unk34;        // 0x34
-    };
-    f32 speed;            // 0x38: 1 from the script entries
-    u8 pad_3c[0x40 - 0x3c];
-    const char* getFlag;  // 0x40: the flag that, once set, keeps the item from being made
-    s32 noEntry;          // 0x48
-    s32 entryKind;        // 0x4c
-    s32 vanishState;      // 0x50
-    s32 dropKind;         // 0x54: 1 from item::EntryDrop and EntryDropDiscard
-    u8 pad_58[0x59 - 0x58];
-    bool noTypeSetup;     // 0x59
-    u8 pad_5a;
-    bool noHitBox;        // 0x5b: sets ITEM_STATUS_NO_HIT_BOX
-    u8 pad_5c[0x60 - 0x5c];
-    void* dispos;         // 0x60
-    f32 unk_68;           // 0x68
-    bool outSideControl;  // 0x6c
-    bool gallery;         // 0x6d: set by item::EntryGallery
-    u8 pad_6e[0x70 - 0x6e];
-    s32 entryCount;       // 0x70: 1 from the script entries
-};
+// The zero vector the item set-ups start their position from (a function-local static,
+// guard 0x710251c960; main reaches the same one from several files).
+__attribute__((visibility("hidden"))) inline const math::Vec3& SetupZeroPos() {
+    static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
+    return s_Zero;
+}
 
+// What the item manager's entry sets an item up from (0x7100558e7c passes it to Item::setup;
+// the class name is not known). Only what setup reads is mapped. Main builds it member by
+// member (the gaps left as they are), with the speed and the entry count at 1.
+struct SetupParam {
+    u8 pad_0[0x8 - 0x0] = {};
+    void* mobj = nullptr;           // 0x8: the map object the item comes from, or null
+    const char* name = nullptr;     // 0x10: the name scripts find the item by (item::Entry)
+    const char* itemId = nullptr;   // 0x18: the item's name (IC_COIN when it has no data)
+    math::Vec3 pos = SetupZeroPos();  // 0x20
+    f32 dir = 0.0f;                 // 0x30
+    union {
+        f32 moveSpeed = 0.0f;       // 0x34
+        f32 unk34;                  // 0x34
+    };
+    f32 speed = 1.0f;               // 0x38: 1 from the script entries
+    u8 pad_3c[0x40 - 0x3c];
+    const char* getFlag = nullptr;  // 0x40: the flag that, once set, keeps the item from being made
+    s32 noEntry = 0;                // 0x48
+    s32 entryKind = 0;              // 0x4c
+    s32 vanishState = 0;            // 0x50
+    s32 dropKind = 0;               // 0x54: 1 from item::EntryDrop and EntryDropDiscard
+    u8 pad_58[0x59 - 0x58] = {};
+    bool noTypeSetup = false;       // 0x59
+    u8 pad_5a = 0;
+    bool noHitBox = false;          // 0x5b: sets ITEM_STATUS_NO_HIT_BOX
+    u8 pad_5c[0x60 - 0x5c];
+    void* dispos = nullptr;         // 0x60
+    f32 unk_68 = 0.0f;              // 0x68
+    bool outSideControl = false;    // 0x6c
+    bool gallery = false;           // 0x6d: set by item::EntryGallery
+    u8 pad_6e[0x70 - 0x6e];
+    s32 entryCount = 1;             // 0x70: 1 from the script entries
+};
 // What the item manager keeps for each item type (RTTI wld::fld::item::Action, abstract; the
 // derived ones are wld::fld::item::action::IconAction, KeyItemAction and PouchAction;
 // 0x7100558f9c gives it by type). Its own slots are defined in wld/fld/item/action.cpp.
@@ -69,7 +77,7 @@ public:
     virtual void onSetup(Item* item);  // slot 4 (0x7100557760): empty
     virtual void onUpdate(Item* item);  // slot 5 (0x7100557764): empty
     // Whether the item can be taken now (slot 6; a pouch item needs room in its list).
-    virtual bool isGettable(const ItemData* data) = 0;
+    virtual bool isGettable(const ItemData* data, s32* unused) = 0;
     // Gives the item to Mario (slot 7): whether it was got.
     virtual bool canGet(const ItemData* data, Item* item) = 0;
     virtual bool onGet(Item* item);  // slot 8 (0x7100557768): false
@@ -184,7 +192,7 @@ public:
     // Points the item's direction away from Mario (0x710045a4f0).
     void setDirAwayFromPlayer();
 
-    void getItemManual();  // 0x7100459c70
+    bool getItemManual();  // 0x7100459c70
     // Plays the effect and sound of getting the item (0x7100459ac8).
     void playGetEffect(bool useEffect, bool useSe);
     // Runs the get function of the map object the item came from (0x71004591d0).
@@ -196,7 +204,7 @@ public:
     // map "moo"; 0x7100459d48, Entry::enter).
     void setEntryJump();
 
-    ItemStateManager* m_StateManager;  // 0xf20
+    std::unique_ptr<ItemStateManager> m_StateManager;  // 0xf20
     const ItemData* m_Data;            // 0xf28
     void* m_Dispos;         // 0xf30: the map's placement of the item, null for a dropped one
     void* m_Mobj;           // 0xf38: the map object the item came from (runGetFuncForMobj)

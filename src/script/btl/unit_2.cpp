@@ -14,6 +14,7 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/models/pera_chara.h"
 #include "math/angle.h"
+#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
 #include "wld/angle.h"
@@ -1153,7 +1154,7 @@ extern __attribute__((visibility("hidden"))) wld::res::ResHandle g_BlendMMDataRe
 
 // The frame of the animation on channel 0 of the part's model (0 without one).
 static inline f32 GetPartsAnimeFrame(UNITPARTS* p) {
-    gfx::ModelAnim* anim = p->m_Model.get()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = p->m_Model.get()->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_Frame;
     }
@@ -1327,7 +1328,8 @@ static void CreateFloatLocator(s32 id, s32 parts, const as::string& locator) {
 
 // The locator `name` of the part's model, enabled, with m_HidesByScale set to `on`; nothing when
 // the skeleton has no such bone.
-static void SetDecalLocator(UNITPARTS* p, const char* name, bool on) {
+// FAKE: always_inline (docs/FAKES.md): main inlines both calls of OffDecalShadow.
+__attribute__((always_inline)) static inline void SetDecalLocator(UNITPARTS* p, const char* name, bool on) {
     Model* model = p->m_Model.get();
     if (model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->findBoneIndex(name) < 0) {
         return;
@@ -1553,7 +1555,7 @@ static as::Variable GetPartsWorkString(s32 id, s32 parts, s32 no) {
         const UnitWork& work = p->m_PartsWork[no];
         const char* str;
         if (work.m_Type == UNITWORK_POINTER || work.m_Type == UNITWORK_INT || work.m_Type == UNITWORK_STRING) {
-            str = work.m_Value.str;
+            str = p->m_PartsWork[no].m_Value.str;
         } else {
             str = nullptr;
         }
@@ -1595,14 +1597,17 @@ static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::strin
     std::strcpy(p->m_PoseName, pose.c_str());
     p->m_AnimeFlags &= ~clear;
     if (Model* model = p->m_Model.get()) {
-        if (GetObject(model->m_ModelLoads.m_Model) != nullptr) {
+        if (model->m_ModelLoads.m_Model.get() != nullptr) {
             model->changeAnime(pose.c_str(), blend, 0, true, false);
         }
     }
     p->m_DispMode = 1;
     s32 turn;
     s32 power;
-    unit->getStatus(STATUS_TRANS, &turn, &power);
+    // FAKE: noescape stands for the nocapture that link-time optimisation infers in main from
+    // BTLUNIT::getStatus's body; without it the closing done() is not a tail call (docs/FAKES.md).
+    using NoEscapeGetStatus = void (BTLUNIT::*)(s32, __attribute__((noescape)) s32*, __attribute__((noescape)) s32*);
+    (unit->*reinterpret_cast<NoEscapeGetStatus>(&BTLUNIT::getStatus))(STATUS_TRANS, &turn, &power);
     if (turn != 0) {
         p->m_DispMode = 7;
     }
@@ -1645,7 +1650,7 @@ static gfx::ModelAnim* GetPartsAnime(Model* model) {
     if (base == nullptr) {
         return nullptr;
     }
-    return base->getObj()->m_AnimSet->m_Anims[0];
+    return base->getObj()->m_AnimSet->m_Anims[0].get();
 }
 
 // Waits until the animation of the part's model has ended (always at least one frame, and while
@@ -1664,7 +1669,7 @@ static void AnimeWaitPlayComplete(s32 id, s32 parts) {
             return;
         }
         gfx::ModelAnim* anim = GetPartsAnime(model);
-        if (anim != nullptr && anim->m_FrameCtrl != nullptr && !anim->m_IsEnded) {
+        if (anim != nullptr && !anim->isEnd()) {
             as::Context::current()->wait();
             return;
         }
@@ -1811,7 +1816,7 @@ static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
     s32 frame = 0;
     if (p != nullptr) {
         if (Model* model = GetObject(p->m_Model)) {
-            gfx::ModelAnim* anim = model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = model->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 frame = anim->m_FrameCtrl->m_Frame;
             }
@@ -1929,14 +1934,14 @@ static bool CheckDefinePoseType(s32 id, s32 parts, s32 type) {
 static void SetPartsBlur(s32 id, s32 parts, s32 r0, s32 g0, s32 b0, s32 a0, s32 r1, s32 g1, s32 b1, s32 a1) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        p->m_BlurColor[0][0] = r0;
-        p->m_BlurColor[0][1] = g0;
-        p->m_BlurColor[0][2] = b0;
-        p->m_BlurColor[0][3] = a0;
-        p->m_BlurColor[1][0] = r1;
-        p->m_BlurColor[1][1] = g1;
-        p->m_BlurColor[1][2] = b1;
-        p->m_BlurColor[1][3] = a1;
+        p->m_Disp.m_BlurColor[0][0] = r0;
+        p->m_Disp.m_BlurColor[0][1] = g0;
+        p->m_Disp.m_BlurColor[0][2] = b0;
+        p->m_Disp.m_BlurColor[0][3] = a0;
+        p->m_Disp.m_BlurColor[1][0] = r1;
+        p->m_Disp.m_BlurColor[1][1] = g1;
+        p->m_Disp.m_BlurColor[1][2] = b1;
+        p->m_Disp.m_BlurColor[1][3] = a1;
     }
     as::Context::current()->done();
 }
@@ -2127,7 +2132,7 @@ static void SetBadgeColor(s32 id, s32 parts, s32 color) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
         if (Model* model = p->m_Model.get()) {
-            wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(model), color);
+            wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(model), static_cast<wld::chr::color::Color>(color));
         }
     }
     as::Context::current()->done();
@@ -2479,57 +2484,136 @@ static void MovePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame,
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-// The part dives to (x, y, z) in `frame` frames along the curve `type` of IntplValue, `depth`,
-// `mode` and `linetype` choosing the arch (btl::audience::DivePosition's for a part).
+// The height of the ground at depth `z`: the stage's floor, or the audience's area beyond the
+// stage's depth.
+static inline f32 GetGroundHeight(f32 z) {
+    StageData* stage = g_BattleWork->m_StageData;
+    return stage->m_Depth < z ? stage->m_AudienceAreaHeight : 0.0f;
+}
+
+// DivePartsPosition's `type` from this value on also stops the move on the ground.
+static const s32 DIVE_PARTS_TYPE_GROUND_STOP = 100;
+// The smallest difference Atan2 is given.
+static const f32 DIVE_PARTS_ATAN_MIN = 0.0001f;
+
+// The part moves to (ex, ey, ez) in `count` frames (or at the move speed) by the interpolation
+// `type` (modulo 100), with an arc of height `mode` up (linetype 0) or across the line of the move
+// (other linetypes), as btl::unit::DivePosition does for a unit. The ground stops it unless the
+// end is below it. `se_mode` is not read.
 // 0x71007c5960
-static void DivePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame, s32 depth, s32 type, s32 mode,
-                              s32 linetype) {
+static void DivePartsPosition(s32 id, s32 parts, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
+                              s32 linetype, s32 se_mode) {
     UNITPARTS* p = GetParts(id, parts);
+    s32 intpl = type < DIVE_PARTS_TYPE_GROUND_STOP ? type : type - DIVE_PARTS_TYPE_GROUND_STOP;
+    as::Context* context = as::Context::current();
     if (p == nullptr) {
+        context->done();
+        return;
+    }
+    if (context->isFirstCall()) {
+        p->m_JumpFrame = count;
+        p->m_MoveMode = MOVEMODE_MOVE;
+        math::Vec3 pos = p->m_Position;
+        SetKeep(p->m_MoveStartPosition, pos.get_x(), pos.get_y(), pos.get_z());
+        SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+        SetKeep(p->m_MoveTargetPosition, ex, ey, ez);
+        f32 dx = pos.get_x() - ex;
+        f32 dy = pos.get_y() - ey;
+        f32 dz = pos.get_z() - ez;
+        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
+        p->m_MoveDistance = distance;
+        f32 frame = p->m_JumpFrame;
+        if (frame == 0.0f) {
+            frame = static_cast<s32>(distance / p->m_MoveSpeed);
+            p->m_JumpFrame = frame;
+        } else {
+            p->m_MoveSpeed = distance / frame;
+        }
+        if (frame == 0.0f) {
+            as::Context::current()->done();
+            return;
+        }
+        p->m_MoveElapsed = 0.0f;
+        p->m_MoveAngle = 0.0f;
+        if (ex - pos.get_x() > 0.0f) {
+            p->m_MoveDirection = 1;
+        } else if (ex - pos.get_x() < 0.0f) {
+            p->m_MoveDirection = -1;
+        }
+    }
+    const math::Vec3& start = p->m_MoveStartPosition;
+    s32 elapsed = static_cast<s32>(p->m_MoveElapsed);
+    s32 frames = static_cast<s32>(p->m_JumpFrame);
+    f32 x = IntplSub(intpl, start.get_x(), p->m_MoveTargetPosition.get_x(), elapsed, frames);
+    f32 y = IntplSub(intpl, start.get_y(), p->m_MoveTargetPosition.get_y(), elapsed, frames);
+    f32 z = IntplSub(intpl, start.get_z(), p->m_MoveTargetPosition.get_z(), elapsed, frames);
+    p->m_MovePosition = math::Vec3(x, y, z);
+    if (type >= DIVE_PARTS_TYPE_GROUND_STOP) {
+        f32 ground = GetGroundHeight(z);
+        if (y < ground) {
+            p->m_MoveElapsed = p->m_JumpFrame;
+            SetKeep(p->m_MoveTargetPosition, x, ground, z);
+        }
+    }
+    p->m_MoveElapsed += pouch::g_PouchData->fieldTimeStep;
+    const math::Vec3& end = p->m_MoveTargetPosition;
+    if (static_cast<s32>(p->m_MoveElapsed) > static_cast<s32>(p->m_JumpFrame)) {
+        f32 ground = GetGroundHeight(end.get_z());
+        f32 end_y = end.get_y();
+        if (ground <= ey && ground > end_y) {
+            end_y = ground;
+        }
+        p->m_Position = math::Vec3(end.get_x(), end_y, end.get_z());
         as::Context::current()->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
-        p->m_MoveMode = MOVEMODE_MOVE;
-        p->m_JumpFrame = frame;
-        p->m_MoveStartPosition = p->m_Position;
-        SetKeep(p->m_MoveTargetPosition, x, y, z);
-        p->m_MoveElapsed = 0.0f;
-        p->m_MoveAngle = 0.0f;
-        f32 dx = x - p->m_Position.get_x();
-        if (dx > 0.0f) {
-            p->m_MoveDirection = 1;
-        } else if (dx < 0.0f) {
-            p->m_MoveDirection = -1;
+    // The arc: its height is the sine of how far along the move is (0 to 180 degrees).
+    f32 rx = end.get_x() - x;
+    f32 ry = end.get_y() - y;
+    f32 rz = end.get_z() - z;
+    f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
+    if (rest == 0.0f) {
+        rest = 1.0f;
+    }
+    if (p->m_MoveDistance == 0.0f) {
+        p->m_MoveDistance = 1.0f;
+    }
+    f32 arc_x = 0.0f;
+    f32 arc_y = 0.0f;
+    if (linetype != 0) {
+        f32 lx = end.get_x() - start.get_x();
+        f32 ly = end.get_y() - start.get_y();
+        bool forward = lx > 0.0f || (lx == 0.0f && ly >= 0.0f);
+        f32 angle = wld::Atan2(std::fabs(lx) < DIVE_PARTS_ATAN_MIN ? DIVE_PARTS_ATAN_MIN : lx,
+                               std::fabs(ly) < DIVE_PARTS_ATAN_MIN ? DIVE_PARTS_ATAN_MIN : ly) * 360.0f /
+                    6.2831855f;
+        if (!forward) {
+            angle += 180.0f;
         }
-        // TODO: (0x71007c5a40-0x71007c5cf8) the rest of the first call's setup.
+        f32 phase = nn::util::SinEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
+                                     (1.0f - rest / p->m_MoveDistance) * 180.0f);
+        if (mode != 0) {
+            f32 rad = (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+            arc_x = phase * nn::util::CosEst(rad * (angle + 180.0f)) * static_cast<f32>(mode);
+            arc_y = phase * nn::util::SinEst(rad * angle) * static_cast<f32>(mode);
+        }
+    } else {
+        f32 phase = nn::util::SinEst((nn::util::detail::FloatPi / nn::util::detail::FloatDegree180) *
+                                     (1.0f - rest / p->m_MoveDistance) * 180.0f);
+        if (mode < 0) {
+            arc_y = -phase * static_cast<f32>(-mode);
+        } else if (mode > 0) {
+            arc_y = phase * static_cast<f32>(mode);
+        }
     }
-    // Each axis follows the curve from the start to the target over the move's frames.
-    s32 elapsed = static_cast<s32>(p->m_MoveElapsed);
-    s32 count = static_cast<s32>(p->m_JumpFrame);
-    p->m_MovePosition.set_x(IntplValue(p->m_MoveStartPosition.get_x(), p->m_MoveTargetPosition.get_x(), type,
-                                       elapsed, count, false));
-    p->m_MovePosition.set_y(IntplValue(p->m_MoveStartPosition.get_y(), p->m_MoveTargetPosition.get_y(), type,
-                                       elapsed, count, false));
-    p->m_MovePosition.set_z(IntplValue(p->m_MoveStartPosition.get_z(), p->m_MoveTargetPosition.get_z(), type,
-                                       elapsed, count, false));
-    // TODO: (0x71007c5d2c-0x71007c5dd4) with `type` 100 and over the dive ends early on the floor or
-    // the audience's area (StageData::m_Depth, m_AudienceAreaHeight), the target taking the
-    // position reached.
-    p->m_MoveElapsed += pouch::g_PouchData->fieldTimeStep;
-    if (static_cast<s32>(p->m_MoveElapsed) <= static_cast<s32>(p->m_JumpFrame)) {
-        // TODO: (0x71007c5e00-0x71007c6400) the arch added to the position: with `mode` the sine of
-        // the part of the way left (by m_MoveDistance) turned by the facing (wld::Atan2 of the
-        // move on the XZ plane) and scaled by `depth`; `linetype` picks the other shape.
-        (void)depth;
-        (void)mode;
-        (void)linetype;
-        p->m_Position = p->m_MovePosition;
-        as::Context::current()->wait();
-        return;
+    f32 ground = GetGroundHeight(z);
+    f32 new_y = y + arc_y;
+    // The ground holds the part up unless the move ends below it.
+    if (new_y < ground && !(ey < ground)) {
+        new_y = ground;
     }
-    p->m_Position = p->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    p->m_Position = math::Vec3(x + arc_x, new_y, z);
+    as::Context::current()->wait();
 }
 
 

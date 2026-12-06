@@ -557,6 +557,8 @@ bool GrassDrawObj::onEvent(s32 event, const void* arg) {
 // 0x710037a2b8 (complete), 0x710037a2fc (deleting): GrassDrawObjOnForward's destructors are
 // RenderObj's.
 
+GrassDrawObjOnForward::~GrassDrawObjOnForward() = default;
+
 bool GrassDrawObjOnForward::destroy() {
     return true;
 }

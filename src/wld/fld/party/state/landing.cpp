@@ -34,7 +34,7 @@ void Landing::enter(Party* party) {
 
 // 0x7100574920
 void Landing::update(Party* party) {
-    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_IsLooped) {
         party->changeState(STATE_STAY);
     }

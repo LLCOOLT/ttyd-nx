@@ -211,25 +211,30 @@ void Model::disableSoundSignal(bool sound, bool effect) {
 }
 
 // 0x71003c7f00
-bool Model::destroy() {
+void Model::destroy() {
     disableSoundSignal(true, true);
     for (Node* node : m_Objs) {
         if (node == nullptr) {
             continue;
         }
+        // The node's allocator is read before its object is destroyed.
+        util::FastAllocLite<Node, 0>& alloc = g_Wld->m_NodeAlloc;
         if (node->obj != nullptr) {
             node->obj->destroy();
             node->obj = nullptr;
             node->m_TypeInfo = nullptr;
         }
-        g_Wld->m_NodeAlloc.Free(node);
+        alloc.Free(node);
     }
     m_Objs.clear();
     std::vector<gfx::UpdateObj*>& objs = m_Scene->m_UpdateObjs;
-    objs.erase(std::remove(objs.begin(), objs.end(), static_cast<gfx::UpdateObj*>(this)), objs.end());
+    struct IsSelf {
+        gfx::UpdateObj* self;
+        bool operator()(gfx::UpdateObj* obj) const { return obj == self; }
+    };
+    objs.erase(std::remove_if(objs.begin(), objs.end(), IsSelf{this}), objs.end());
     // The UpdateObj's deleting destructor, as a tail call.
     delete static_cast<gfx::UpdateObj*>(this);
-    return true;
 }
 
 // 0x71003c82b8
@@ -290,32 +295,7 @@ __attribute__((noinline)) void Model::updateShow() {
 // 0x71003c871c
 void Model::addObj(const char* name, res::ResModel* res, s32 type, const s32& option) {
     Node* node = new (g_Wld->m_NodeAlloc.Alloc()) Node(this, name, res, type, option);
-    m_Objs.push_back(node);
-}
-
-// 0x71003c91dc
-Node::Node(Model* model, const char* name, res::ResModel* res, s32 type, const s32& option) {
-    (void)option;
-    obj = nullptr;
-    gfx::SceneObj* scene = model->m_Scene;
-    gfx::models::DefaultObj::CreateArg arg;
-    arg.m_Name = name;
-    arg.m_File = res->m_File;
-    arg.m_Option = nullptr;
-    arg.m_Flags = 0;
-    arg.m_MemoryPoolSet = scene->m_MemoryPoolSet;
-    gfx::models::DefaultObj* created;
-    const gfx::RuntimeTypeInfo* typeInfo;
-    if (type == 1) {
-        created = new gfx::models::PeraChara(*scene->m_Manager, scene, arg);
-        typeInfo = gfx::models::PeraChara::getRuntimeTypeInfoStatic();
-    } else {
-        created = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
-        typeInfo = gfx::models::DefaultObj::getRuntimeTypeInfoStatic();
-    }
-    scene->addModel(created);
-    obj = created;
-    m_TypeInfo = typeInfo;
+    m_Objs.emplace_back(node);
 }
 
 // 0x71003c8890
@@ -339,12 +319,10 @@ void Model::destroyAnime(s32 index) {
         snd::EffectSignal::StopAnime(m_EffectSignal.Get<snd::EffectSignal>(), index, false);
     }
     gfx::ModelAnimSet* set = getObj()->m_AnimSet;
-    gfx::ModelAnim* anim = set->m_Anims[index];
+    gfx::ModelAnim* anim = set->m_Anims[index].get();
     if (anim != nullptr) {
         anim->unbind();
-        gfx::ModelAnim* old = set->m_Anims[index];
-        set->m_Anims[index] = nullptr;
-        delete old;
+        set->m_Anims[index].reset();
     }
 }
 
@@ -359,12 +337,10 @@ void Model::destroyAllAnime() {
             snd::EffectSignal::StopAnime(m_EffectSignal.Get<snd::EffectSignal>(), i, false);
         }
         gfx::ModelAnimSet* set = getObj()->m_AnimSet;
-        gfx::ModelAnim* anim = set->m_Anims[i];
+        gfx::ModelAnim* anim = set->m_Anims[i].get();
         if (anim != nullptr) {
             anim->unbind();
-            gfx::ModelAnim* old = set->m_Anims[i];
-            set->m_Anims[i] = nullptr;
-            delete old;
+            set->m_Anims[i].reset();
         }
     }
 }
@@ -377,7 +353,7 @@ void Model::setAnimeFrame(f32 frame, s32 index) {
     if (m_EffectSignal.isValid()) {
         snd::EffectSignal::SetAnimeFrame(m_EffectSignal.Get<snd::EffectSignal>(), frame, index);
     }
-    gfx::ModelAnim* anim = getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
         ctrl->m_Frame = ctrl->m_PlayPolicy(frame, ctrl->m_StartFrame, ctrl->m_EndFrame, ctrl->m_UserData);
@@ -421,7 +397,7 @@ bool SoundSignalTarget::isEnd() { return (m_Model->getObj()->m_HideFlags & 7) ==
 
 // 0x71003c92d4
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
-    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_Frame;
     }
@@ -430,7 +406,7 @@ f32 SoundSignalTarget::getAnimeFrame(s32 index) {
 
 // 0x71003c930c
 f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
-    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index];
+    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
     }

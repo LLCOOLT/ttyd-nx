@@ -506,10 +506,13 @@ static bool IsPause(as::Variable& work) {
 static math::Vec3 GetPos(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     w->prevBob = w->bob;
-    w->bob = BarrelBob(w);
-    math::Vec3 pos(w->pos[0], w->pos[1] + w->bob, w->pos[2]);
+    f32 bob = BarrelBob(w);
+    w->bob = bob;
+    f32 x = w->pos[0];
+    f32 y = w->pos[1];
+    f32 z = w->pos[2];
     as::Context::current()->done();
-    return pos;
+    return math::Vec3(x, y + bob, z);
 }
 
 static f32 UpdateTurn(as::Variable& work) {
@@ -530,10 +533,19 @@ static f32 UpdateTurn(as::Variable& work) {
 // How far the floor moved this frame, its bob included.
 static math::Vec3 GetNowBPoint(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
-    math::Vec3 delta(w->pos[0] - w->prevPos[0], (w->pos[1] + w->bob) - (w->prevPos[1] + w->prevBob),
-                     w->pos[2] - w->prevPos[2]);
+    f32 pos0 = w->pos[0];
+    f32 pos1 = w->pos[1];
+    f32 bob = w->bob;
+    f32 prevPos1 = w->prevPos[1];
+    f32 prevBob = w->prevBob;
+    f32 prevPos0 = w->prevPos[0];
+    f32 pos2 = w->pos[2];
+    f32 prevPos2 = w->prevPos[2];
     as::Context::current()->done();
-    return delta;
+    f32 y = (pos1 + bob) - (prevPos1 + prevBob);
+    f32 z = pos2 - prevPos2;
+    f32 x = pos0 - prevPos0;
+    return math::Vec3(x, y, z);
 }
 
 // 0x710069e6d0

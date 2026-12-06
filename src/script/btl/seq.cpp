@@ -2,6 +2,7 @@
 // menu (wld::btl::BattleWork, wld::btl::CommandWork).
 
 #include <random>
+#include <cstring>
 
 #include "as/context.h"
 #include "as/register.h"
@@ -325,12 +326,16 @@ extern const MarioRankEntry g_WinMarioRanks[];
 
 // 0x71007ae8c0
 static as::string _get_rank_up_msg() {
+    // The entry is re-addressed from its index each step (an index and a pointer stepping
+    // together keep the loop rotated, with the first entry tested before it).
+    s32 i = 0;
     const ::ui::hud::MarioRankEntry* rank = ::ui::hud::g_WinMarioRanks;
     while (rank->level != pouch::g_PouchData->level) {
-        rank++;
+        rank = &::ui::hud::g_WinMarioRanks[++i];
     }
+    const char* msg = rank->rankUpMsg;
     as::Context::current()->done();
-    return as::string(rank->rankUpMsg);
+    return as::string(msg);
 }
 
 // 0x71007ae9b0
@@ -356,20 +361,68 @@ static void _set_effect_luck() {
         if (unit == nullptr || unit->m_BadgeNanikaLucky == 0) {
             continue;
         }
-        s32 turn;
         s32 power;
+        s32 turn;
         unit->getStatus(STATUS_DEAD, &turn, &power);
         if (turn != 0) {
             continue;
         }
         std::uniform_int_distribution<s32> dist(0, 3);
         s32 pick = dist(math::g_RandomEngine);
-        // TODO: by `pick`, one pair of status rate and turns of `base` (WEAPON + 0x19c/0x1a0,
-        // 0x218/0x21c, 0x1a4/0x1a8 or 0x220/0x224) is copied into `lucky`, and the other three
-        // pairs of `lucky` are cleared (the WEAPON fields are pads).
-        (void)pick;
-        (void)base;
-        unit::UNITPARTS* parts = unit->getBodyParts();
+        // The picked effect is copied from `base`; two of the others are cleared.
+        // The picked effect's rate (or turns) and turns (or strength) are copied from `base`,
+        // and the other three effects of `lucky` are cleared (two of them lie side by side).
+        s32* fromFirst;
+        s32* toFirst;
+        s32* fromSecond;
+        s32* toSecond;
+        s32* clearFirst;
+        s32* clearSecond;
+        s32* clearPair;
+        switch (pick) {
+        case 0:
+            fromFirst = &base->m_BiribiriRate;
+            fromSecond = &base->m_BiribiriTurn;
+            toFirst = &lucky->m_BiribiriRate;
+            toSecond = &lucky->m_BiribiriTurn;
+            clearFirst = &lucky->m_YokeyokeRate;
+            clearSecond = &lucky->m_YokeyokeTurn;
+            clearPair = &lucky->m_RegenerationHpTurn;
+            break;
+        case 1:
+            fromFirst = &base->m_YokeyokeRate;
+            fromSecond = &base->m_YokeyokeTurn;
+            toFirst = &lucky->m_YokeyokeRate;
+            toSecond = &lucky->m_YokeyokeTurn;
+            clearFirst = &lucky->m_BiribiriRate;
+            clearSecond = &lucky->m_BiribiriTurn;
+            clearPair = &lucky->m_RegenerationHpTurn;
+            break;
+        case 2:
+            fromFirst = &base->m_RegenerationHpTurn;
+            fromSecond = &base->m_RegenerationHpStrength;
+            toFirst = &lucky->m_RegenerationHpTurn;
+            toSecond = &lucky->m_RegenerationHpStrength;
+            clearFirst = &lucky->m_RegenerationFpTurn;
+            clearSecond = &lucky->m_RegenerationFpStrength;
+            clearPair = &lucky->m_BiribiriRate;
+            break;
+        default:
+            fromFirst = &base->m_RegenerationFpTurn;
+            fromSecond = &base->m_RegenerationFpStrength;
+            toFirst = &lucky->m_RegenerationFpTurn;
+            toSecond = &lucky->m_RegenerationFpStrength;
+            clearFirst = &lucky->m_RegenerationHpTurn;
+            clearSecond = &lucky->m_RegenerationHpStrength;
+            clearPair = &lucky->m_BiribiriRate;
+            break;
+        }
+        *toFirst = *fromFirst;
+        *toSecond = *fromSecond;
+        *clearFirst = 0;
+        *clearSecond = 0;
+        memset(clearPair, 0, 4 * sizeof(s32));
+        unit::UNITPARTS* parts = unit->findBodyParts();
         unit::BTLUNIT* system = nullptr;
         for (s32 j = 0; j < UNIT_MAX; j++) {
             unit::BTLUNIT* other = g_BattleWork->m_Units[j];
@@ -379,9 +432,8 @@ static void _set_effect_luck() {
             }
         }
         BattleSetStatusDamageFromWeapon(system, unit, parts, lucky, 0x100);
-        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(10, unit->m_Position.get_x(),
-                                                                  unit->m_Position.get_y(),
-                                                                  unit->m_Position.get_z());
+        math::Vec3 pos = unit->m_Position;
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(10, pos.get_x(), pos.get_y(), pos.get_z());
     }
     as::Context::current()->done();
 }

@@ -732,8 +732,6 @@ BaseNX::BaseNX(Manager* owner)
       m_AudioOutBuffers(), m_AudioOutParameter(), m_AudioOut(), m_AudioOutFailed(false),
       m_AudioOutStopping(false), m_SinkBufferUsed(0), m_AudioOutChannelCount(6), m_CaptureSize(0),
       m_CaptureUsed(0), m_LastTick(0), m_FrameTime(0.0f), m_FrameCount(0.0f) {
-    // TODO: each of m_Profiles has its first 0x70 bytes and the 0xc10 at 0x90 cleared
-    // (SoundProfile's member initializers, not declared yet).
     m_StartInfos.Initialize(g_ProxyMem->GetVoiceCount());
     m_SoundHandles.Initialize(static_cast<u16>(g_ProxyMem->GetVoiceCount() * 2));
     m_Sound3DListeners.Initialize(g_ProxyMem->GetListenerCount());
@@ -765,7 +763,9 @@ BaseNX* BaseNX::Create(Manager* owner) {
 
 // 0x7100066b8c
 void BaseNX::Destroy() {
-    fnd::Delete(s_Instance);
+    // Written out: main reads the global again for the free after the destructor call.
+    s_Instance->~BaseNX();
+    snd::Free(s_Instance);
     s_Instance = nullptr;
 }
 
@@ -1744,12 +1744,14 @@ s32 BaseNX::HoldSound(SoundHandleNX* handle) {
 }
 
 // 0x710006ac64
-s32 BaseNX::PrepareSound(SoundHandleNX* handle) {
+s32 BaseNX::PrepareSound(SoundHandleNX* handle, StartInfo* info, Voice* voice) {
+    (void)voice;
     nn::atk::SoundThreadLock lock;
     if (GetActiveVoiceCount() < g_Proxy->GetPlayLimit() ||
         IsLoadedInGroup(handle->m_SoundId, handle->m_Archive, handle->m_GroupName)) {
         return m_Archives[handle->m_Archive].m_Player.PrepareSound(&handle->m_Handle, handle->m_SoundId,
-                                                                   handle->m_GroupName, nullptr);
+                                                                   handle->m_GroupName,
+                                                                   &static_cast<StartInfoNX*>(info)->m_Flags);
     }
     return 0x80;
 }
@@ -1915,8 +1917,6 @@ void BaseNX::UpdateVoice(Voice* voice) {
     // A switch sends the voice to one bus at full and, while on, takes it off the main bus; a
     // fixed switch keeps that routing while off. Switches 0-2 are the aux buses, 3 and 4 the
     // first two sub mix buses.
-    // TODO: the fixed flags are 0x989, 0x98b, ... 0x991: voice.h needs Switch m_Switches[5] at
-    // 0x988 (it has four at 0x98a and a bool m_Switch4).
     if ((voice->m_Switches[0].m_Fixed || voice->IsSwitch0()) && busCount > 3) {
         bool on = m_Switches[0] || voice->IsSwitch0();
         if (on) {
@@ -2121,13 +2121,16 @@ void BaseNX::DestroyFxCompressor(fx::FxCompressor* fx) { fnd::Delete(fx); }
 // 0x710006c540
 fx::FxFFT* BaseNX::CreateFxFFT(const char* name, Handle eq, s32 type, s32 option) {
     Manager* manager = m_Manager;
-    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(manager, name, eq, type, option);
+    Handle eqCopy = eq;
+    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(manager, name, eqCopy, type, option);
 }
 
 // 0x710006c5d8
 fx::FxFFT* BaseNX::CreateFxFFT(const char* name, Handle eq, Handle eq2, s32 type, s32 option) {
     Manager* manager = m_Manager;
-    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(manager, name, eq, eq2, type, option);
+    Handle eqCopy = eq;
+    Handle eq2Copy = eq2;
+    return new (snd::Alloc(0xaf0, 0x20)) FxFFTNX(manager, name, eqCopy, eq2Copy, type, option);
 }
 
 // 0x710006c68c
@@ -2154,7 +2157,8 @@ void BaseNX::DestroyFxMS(fx::FxMS* fx) { fnd::Delete(fx); }
 // 0x710006c840
 fx::FxMSCtrl* BaseNX::CreateFxMSCtrl(const char* name, Handle handle, s32 type, s32 option) {
     Manager* manager = m_Manager;
-    return new (snd::Alloc(0x8f8, 0x20)) FxMSCtrlNX(manager, name, handle, type, option);
+    Handle copy = handle;
+    return new (snd::Alloc(0x8f8, 0x20)) FxMSCtrlNX(manager, name, copy, type, option);
 }
 
 // 0x710006c8d8
@@ -2474,7 +2478,7 @@ s32 BaseNX::GetReleasedMemoryPoolCount() {
 bool BaseNX::IsArchiveOpen(s32 archive) { return m_Archives[archive].m_IsOpen; }
 
 // 0x710006dcc4
-bool BaseNX::IsSubArchive(const char* name) {
+s32 BaseNX::IsSubArchive(const char* name) {
     const char* label = name != nullptr ? name : "noname";
     if (m_Archives[0].m_IsOpen && strcmp(m_Archives[0].m_Name, label) == 0) {
         return false;
@@ -2625,9 +2629,10 @@ void StartInfoNX::SetSoundInfo(void* handle) {
     Voice* voice = static_cast<Voice*>(handle);
     SoundHandle* sound = voice->m_Sound;
     if (base->IsLoadedInGroup(sound->m_SoundId, sound->m_Archive, sound->m_GroupName)) {
-        FileStreamManager::File* cache = voice->m_StreamCache->m_File;
-        m_StreamData = const_cast<void*>(cache->m_Handle.Get<TargetFile>()->GetData());
-        m_StreamSize = static_cast<u32>(cache->m_Handle.Get<TargetFile>()->GetSize());
+        // The stream's file is read again after the first call, as the game does.
+        FileStreamManager::Stream* stream = voice->m_StreamCache;
+        m_StreamData = const_cast<void*>(stream->m_File->m_Handle.Get<TargetFile>()->GetData());
+        m_StreamSize = static_cast<u32>(stream->m_File->m_Handle.Get<TargetFile>()->GetSize());
     }
 }
 
@@ -3112,9 +3117,10 @@ s32 Sound3DActorNX::StartSound(SoundHandle* handle, StartInfo* info, Voice* voic
 // 0x7100061794
 fnd::Vec3 Sound3DActorNX::GetPosition() {
     nn::atk::SoundThreadLock lock;
-    nn::util::Float3 position;
-    nn::util::VectorStore(&position, m_Actor->m_Position);
-    return fnd::Vec3(position.x, position.y, position.z);
+    nn::util::Vector3fType source = m_Actor->m_Position;
+    fnd::Vec3 position;
+    nn::util::VectorStore(reinterpret_cast<nn::util::Float3*>(&position.x), source);
+    return position;
 }
 
 // 0x71000617ec
@@ -3138,9 +3144,10 @@ void Sound3DActorNX::SetVelocity(const fnd::Vec3& velocity) {
 // 0x71000618c4
 fnd::Vec3 Sound3DActorNX::GetVelocity() {
     nn::atk::SoundThreadLock lock;
-    nn::util::Float3 velocity;
-    nn::util::VectorStore(&velocity, m_Actor->m_Velocity);
-    return fnd::Vec3(velocity.x, velocity.y, velocity.z);
+    nn::util::Vector3fType source = m_Actor->m_Velocity;
+    fnd::Vec3 velocity;
+    nn::util::VectorStore(reinterpret_cast<nn::util::Float3*>(&velocity.x), source);
+    return velocity;
 }
 
 // 0x710006191c

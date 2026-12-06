@@ -20,6 +20,18 @@
 #include "wld/res/res.h"
 
 namespace pouch {
+// The standard maps under Switch's local word and flag maps.
+template <class V>
+using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::string>, std::equal_to<detail::string>,
+                                        detail::scoped_allocator<std::pair<const detail::string, V> > >;
+
+}  // namespace pouch
+
+// FAKE: (docs/FAKES.md) instantiated in src/pouch/switch.cpp, where main places them.
+extern template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
+extern template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
+
+namespace pouch {
 
 using namespace wld::fld::item;
 

@@ -92,7 +92,7 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEven
 
 namespace ui {
 namespace hud {
-bool OpenPartyMenu();
+void OpenPartyMenu();
 void OpenItemMenu();
 bool OpenBadgeMenu();
 void OpenJournalMenu();
@@ -834,7 +834,7 @@ void StateFieldMain::update() {
                 data = nullptr;
             }
         }
-        mario->m_JumpData = data;
+        mario->m_Jump.data = data;
         return;
     }
     if (player->m_Koopa2D || player->m_DisableMenu) {

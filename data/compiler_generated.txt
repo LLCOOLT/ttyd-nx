@@ -2019,13 +2019,13 @@
 0x710050a4c0  std::__vector_base_common<true>::__throw_out_of_range
 0x710050a4cc  res::ResHandle::getAs<ResTexture>
 0x710050a5fc  std::map<u32, ResSlot<ResTexture>> tree destroy
-0x710050a978  ModelLoads::Motion::~Motion (implicit)
+0x710050a978  ModelCtrl::Motion::~Motion (implicit)
 0x710050ae08  std::string::__throw_length_error
 0x710050ae14  std::__vector_base_common<true>::__throw_length_error
 0x710050ae20  std::map<std::string, u32> tree destroy
 0x710050ae80  std::vector<std::string>::__append
 0x710050b094  std::__vector_base_common<true>::__throw_length_error
-0x710050b0a0  std::vector<ModelLoads::AnimeEntry> copy constructor
+0x710050b0a0  std::vector<ModelCtrl::AnimeEntry> copy constructor
 0x710050b434  std::__vector_base_common<true>::__throw_length_error
 0x710050e7c8  _ZN3wld3chr14PeraCalculatorD2Ev (inline in wld/chr/pera_calculator.h, emitted out of line)
 0x7100510538

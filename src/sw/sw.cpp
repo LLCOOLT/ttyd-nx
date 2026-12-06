@@ -21,32 +21,23 @@ namespace sw {
 
 const as::string& SwitchName::GetName() const { return m_Name; }
 
-// The index as the name writes it.
-static as::basic_string IndexText(s32 index) {
-    char text[16];
-    snprintf(text, sizeof(text), "%d", index);
-    return as::basic_string(text);
-}
-
-// The name is `base`, then "_A<ia>", "B<ib>" and "C<ic>" for each index that is not negative.
-// FIXME: the game tests the three indices first and takes one of several paths; the order of the
-// parts is taken from the strings it appends.
+// The name is `base` with "_A<ia>" if `ia` is not negative, then "B<ib>" if `ib` is not either,
+// then "C<ic>" if `ic` is not.
 // 0x710086ddd8
 void SwitchName::SetName(const as::string& base, s32 ia, s32 ib, s32 ic) {
-    as::basic_string name(base.c_str());
-    if (ia >= 0) {
-        name.append("_A");
-        name.append(IndexText(ia).c_str());
+    if (ia < 0) {
+        m_Name = base;
+        return;
     }
-    if (ib >= 0) {
-        name.append("B");
-        name.append(IndexText(ib).c_str());
+    if (ib < 0) {
+        m_Name = as::string(base + "_A" + std::to_string(ia).c_str());
+        return;
     }
-    if (ic >= 0) {
-        name.append("C");
-        name.append(IndexText(ic).c_str());
+    if (ic < 0) {
+        m_Name = as::string(base + "_A" + std::to_string(ia).c_str() + "B" + std::to_string(ib).c_str());
+        return;
     }
-    m_Name = as::string(name);
+    m_Name = as::string(base + "_A" + std::to_string(ia).c_str() + "B" + std::to_string(ib).c_str() + "C" + std::to_string(ic).c_str());
 }
 
 bool SwitchName::IsValid() const { return m_Name != ""; }

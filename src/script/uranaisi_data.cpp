@@ -43,10 +43,12 @@ inline s32 FindFlag(const char* flag, const char* const* flags, s32 num) {
 // A table of data_ui.elf, or null.
 inline const void* GetUiTable(const char* name) {
     fs::ElfFile* file = ::g_Wld->m_UiData.getAs<wld::res::ResElf>()->m_File;
-    if (file == nullptr) {
-        return nullptr;
+    if (file != nullptr) {
+        if (const void* table = file->getSymbol(name)) {
+            return table;
+        }
     }
-    return file->getSymbol(name);
+    return nullptr;
 }
 inline const wld::fld::data::UIUranaisiNextData* GetNextTable() {
     return static_cast<const wld::fld::data::UIUranaisiNextData*>(
@@ -146,12 +148,14 @@ s32 GetNextCountRemain() {
         return 0;
     }
     s64 num = 0;
-    while (table[num].event != nullptr) {
+    do {
         num++;
-    }
+    } while (table[num].event != nullptr);
     s32 count = 0;
     for (s64 i = 0; i < num; i++) {
-        const wld::fld::data::UIUranaisiNextData& next = GetNextTable()[i];
+        // The table again, without the tests (it was there before the loop).
+        const wld::fld::data::UIUranaisiNextData& next = static_cast<const wld::fld::data::UIUranaisiNextData*>(
+            ::g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UIUranaisiNextData"))[i];
         s32 no = pouch::GetGswEventNo(next.event, 0);
         if (no == now) {
             // Told at the current event: left while its message is unread.
@@ -160,10 +164,17 @@ s32 GetNextCountRemain() {
             count += !msg::GetReadFlag(label);
         } else {
             // A later event's: still to come.
-            count += now < no;
+            count += no > now;
         }
     }
     return count;
+}
+
+// Whether the fortune message <prefix>_<index> has been read.
+inline bool IsFortuneRead(const char* prefix, u32 index) {
+    char label[128];
+    sprintf(label, "%s_%04d", prefix, index);
+    return msg::GetReadFlag(label);
 }
 
 // The fortunes of a collection table left to tell: those not found yet whose story event is
@@ -188,12 +199,10 @@ inline s32 GetCollectCountRemain(const wld::fld::data::UICollectData* (*getTable
             continue;
         }
         s32 no = pouch::GetGswEventNo(entry->event, 0);
-        if (now < no) {
+        if (no > now) {
             count++;
         } else {
-            char label[128];
-            sprintf(label, "%s_%04d", prefix, index);
-            count += !msg::GetReadFlag(label);
+            count += !IsFortuneRead(prefix, index);
         }
     }
     return count;

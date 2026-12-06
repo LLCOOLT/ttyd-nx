@@ -58,7 +58,7 @@ static mobj::MobjHandle FindMobj(const char* name) {
 }
 
 // Plays the animation and the light animation `name` on a stage light.
-static void ChangeLight(mobj::MobjHandle& light, const char* name) {
+static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& light, const char* name) {
     mobj::Mobj* object = light.get();
     if (object == nullptr) {
         return;
@@ -69,15 +69,19 @@ static void ChangeLight(mobj::MobjHandle& light, const char* name) {
 
 // Whether the light animation of `object`'s model has ended: main reads channel 0's playing flag
 // (+0x10) and its looped flag (+0x5d, kept once a one-shot animation ends).
-static bool IsLightAnimeEnd(mobj::Mobj* object) {
+static inline __attribute__((always_inline)) bool IsLightAnimeEnd(mobj::Mobj* object) {
     gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model.get()->getCurrentObj();
-    return obj->m_LightAnim == nullptr || !obj->m_LightAnim->m_Anims[0].m_IsPlaying ||
-           obj->m_LightAnim->m_Anims[0].m_IsLooped;
+    if (obj->m_LightAnim == nullptr) {
+        return true;
+    }
+    bool playing = obj->m_LightAnim->m_Anims[0].m_IsPlaying;
+    bool looped = obj->m_LightAnim->m_Anims[0].m_IsLooped;
+    return !(playing && !looped);
 }
 
 // Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and
 // one that has finished turning off to its dark one ("C1").
-static void UpdateLight(mobj::MobjHandle& light) {
+static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& light) {
     mobj::Mobj* object = light.get();
     if (object == nullptr) {
         return;
@@ -99,7 +103,7 @@ static void UpdateLight(mobj::MobjHandle& light) {
 
 // Closes the action command's help display.
 static inline void CloseHelp() {
-    g_ACHelpMessage = nullptr;
+    g_ACHelpDisp.m_Message = nullptr;
     if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
         g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
         g_ACHelpDisp.m_Closing = true;
@@ -171,7 +175,7 @@ void UILevelUp::update() {
         case LEVEL_UP_OBJECT_STATE_BOUND: {
             object.m_Time += pouch::g_PouchData->fieldTimeStep;
             f32 angle = IntplValue(0.0f, 180.0f, 0, static_cast<s32>(object.m_Time), 20, false);
-            object.m_Bounce = nn::util::SinEst(angle * (nn::util::FloatPi / 180.0f)) * 2.0f;
+            object.m_Bounce = nn::util::SinEst(angle * (nn::util::FloatPi / nn::util::detail::FloatDegree180)) * 2.0f;
             if (object.m_Time >= 20.0f) {
                 object.m_Layer->changeAnime("Result_LvUp_Unit_Decide2", 1, 0, 0.0f);
                 object.m_Visible = false;
@@ -262,7 +266,7 @@ void UILevelUp::draw() {
     default:
         return;
     }
-    g_ACHelpMessage = help;
+    g_ACHelpDisp.m_Message = help;
 }
 
 // 0x71007e1b5c
@@ -293,7 +297,7 @@ void UILevelUp::startEntryClose() {
     snd::se::Play("", "SE_BTL_CMN_LvUp_Caption", snd::Fade(0.0f), 50.0f, 1.0f);
     // The curtain comes down.
     StageObject* curtain = FindStageObject("curtain_b");
-    curtain->m_Mobj.get()->changeAnime("閉じる", 0.0f, 0, true, false);
+    curtain->m_Mobj.operator->()->changeAnime("閉じる", 0.0f, 0, true, false);
     curtain->m_Flags &= ~STAGE_OBJECT_FLAG_HIDE;
     snd::se::Play("", "SE_BTL_CMN_LvUp_Curtain_Close", snd::Fade(0.0f), 0.0f, 1.0f);
     g_BattleWork->m_StageData->changeSubRenderParams("C1", 500.0f);

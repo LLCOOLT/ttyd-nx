@@ -11,9 +11,20 @@ namespace wld {
 namespace chr {
 namespace color {
 
-void SetBadgeColor(ChrHandle handle);             // 0x710095c500
-void SetBadgeColor(ChrHandle handle, s32 color);  // 0x710095c710
-s32 GetBadgeColor();                              // 0x710095c850
+// The event SetBadgeColor sends the character (Chr::onEvent) once its textures changed.
+struct OnSetBadgeColor {};
+
+// Which super emblem badge tints the model: none, the L emblem, the W emblem or both.
+enum Color : s32 {
+    COLOR_NONE = 0,
+    COLOR_L = 1,
+    COLOR_W = 2,
+    COLOR_LW = 3,
+};
+
+void SetBadgeColor(ChrHandle handle);                // 0x710095c500
+void SetBadgeColor(ChrHandle handle, Color color);   // 0x710095c710
+Color GetBadgeColor();                               // 0x710095c850
 // Only inlined copies exist; its lambda is 0x710095cd98.
 void SetGoldTexture(ChrHandle handle);
 

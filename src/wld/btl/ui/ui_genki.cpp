@@ -407,12 +407,12 @@ void UIGenki::setup() {
         m_Arrow->createLocator("Export");
         m_Arrow->enableLocator("Export");
         m_Base->hide();
+#pragma clang loop unroll(disable)
         for (s32 i = 0; i < TARGET_MAX; i++) {
-            UILayer* icon = m_Targets[i].m_Icon;
-            icon->hide();
-            icon->changeAnime("AC_SpSkill1_6_TargetIcon_Type", 0, 0, 0.0f);
-            icon->setAnimeFrame(0.0f, 0);
-            icon->setAnimeSpeed(0.0f, 0);
+            m_Targets[i].m_Icon->hide();
+            m_Targets[i].m_Icon->changeAnime("AC_SpSkill1_6_TargetIcon_Type", 0, 0, 0.0f);
+            m_Targets[i].m_Icon->setAnimeFrame(0.0f, 0);
+            m_Targets[i].m_Icon->setAnimeSpeed(0.0f, 0);
         }
         m_Arrow->hide();
         m_HealIcons[0]->hide();

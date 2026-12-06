@@ -487,7 +487,8 @@ inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle&
 
 // The new context becomes a child of the starting one.
 inline __attribute__((always_inline)) static void SetParent(as::ContextHandle& handle) {
-    handle.get()->m_Parent = as::ContextHandle(as::Context::current());
+    as::ContextHandle parent(as::Context::current());
+    handle.get()->m_Parent = parent;
 }
 
 // The brother forms: stopping the starting context stops the new one too.
@@ -573,7 +574,11 @@ static as::ContextHandle run(const as::ScriptHandle& script, const as::string& f
     as::ContextHandle handle;
     char decl[256];
     sprintf(decl, "void %s(void)", func.c_str());
-    FindTarget(target, decl);
+    as::Manager* manager = as::g_Manager;
+    as::Script* caller = CallerScript(manager);
+    if (manager->findFunction(target.get(), decl, caller, false) == nullptr) {
+        target = RunningFunctionScript();
+    }
     if (target.get() != nullptr) {
         handle = CreateContext(target, decl, 2);
         if (handle.get() != nullptr) {

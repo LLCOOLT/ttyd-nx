@@ -76,8 +76,9 @@ void VivianHideEnd();
 s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32* z, f32* speed);
 
 // The strength of Ms. Mowz's monochrome, 0 to 255 (0x71025c0e78; mono_on raises it, mono_main
-// applies it, ChuchurinaMonoOff lowers it).
-extern f32 chuchurina_mono_alpha;
+// applies it, ChuchurinaMonoOff lowers it). Hidden: main reaches it directly (adrp) from the
+// natives' file too.
+extern __attribute__((visibility("hidden"))) f32 chuchurina_mono_alpha;
 
 // The bodies of Ms. Mowz's mono_capture_event (the screen captured into the event filter and the
 // part's model drawn in monochrome; 0x7100713d10) and mono_off (the monochrome faded out, 2 once

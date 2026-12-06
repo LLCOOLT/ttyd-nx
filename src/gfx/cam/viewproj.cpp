@@ -590,7 +590,8 @@ __attribute__((noinline)) bool Viewproj::calcWorldPos(math::Vec3* world, const m
     float32x4_t clip = nn::util::neon::VectorSet(screen.get_x(), screen.get_y(), depth + depth - 1.0f, 0.0f);
     float32x4_t point = nn::util::neon::VectorTransform(clip, invViewProj);
     f32 inv = 1.0f / vgetq_lane_f32(point, 3);
-    *world = math::Vec3(vmulq_n_f32(point, inv));
+    static const uint32x4_t kKeepXyz = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
+    world->_v = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(vmulq_n_f32(point, inv)), kKeepXyz));
     return true;
 }
 

@@ -15,6 +15,16 @@
 #include "wld/fld/item/data.h"
 #include "wld/item/item_base.h"
 #include "wld/res/manager.h"
+#include "fs/gfx_file.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "nn/g3d/g3d_ModelObj.h"
+#include "ui/hud/hud.h"
+
+namespace ui {
+namespace hud {
+s32 IconGetIndex(const char* name, bool is3d);
+}  // namespace hud
+}  // namespace ui
 
 template class wld::base::StateManager<wld::btl::item::Item, wld::btl::item::ItemStateId>;
 
@@ -72,7 +82,7 @@ void Item::setup(f32 time, f32 speed, f32 height, const char* name, const char* 
     // The model's files load into the battle's resources.
     res::PushCategory(1);
     const fld::data::ModelData* model = fld::data::FindModelItem(data->model);
-    // FIXME: ModelLoads::setup takes the chr view of the record (chr::ModelData).
+    // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), false, nullptr, true, nullptr);
     res::g_ResManager->popCategory();
 
@@ -111,9 +121,27 @@ void Item::setupModel() {
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
     gfx::models::DefaultObj* model = m_ModelLoads.m_Model->getCurrentObj();
 
-    // TODO: the icon of the item (data->icon, 0x710096db60 gives its index in the icon file) goes
-    // on the material "Mt_Item" as its texture (0x710079b4e0-0x710079b5f0).
+    // The item's icon is the texture of the material "Mt_Item".
+    if (static_cast<const fld::item::ItemData*>(m_Data)->icon != nullptr) {
+        s32 index = ::ui::hud::IconGetIndex(static_cast<const fld::item::ItemData*>(m_Data)->icon, true);
+        if (index >= 0) {
+            nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(g_Icon3dFile->getData());
+            const nn::gfx::ResTexture* texture = texFile->GetResTexture(index);
+            nn::g3d::TextureRef ref;
+            ref.pTextureView = texture->GetTextureView();
+            ref.descriptorSlot = texture->GetUserDescriptorSlot();
+            s32 count = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetMaterialCount();
+            for (s32 i = 0; i < count; i++) {
+                nn::g3d::MaterialObj* material = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetMaterial(i);
+                if (std::strcmp(material->GetResource()->GetName(), "Mt_Item") == 0) {
+                    material->SetTexture(0, ref);
+                    break;
+                }
+            }
+        }
+    }
 
+    data = static_cast<const fld::item::ItemData*>(m_Data);
     if (data->kind == 4) {
         // A star stone: its locator "Export" is shown, lowered, and the stone spins its highlight.
         gfx::lct::Locator* locator = m_ModelLoads.m_Model->getObj()->m_Locators->find("Export");

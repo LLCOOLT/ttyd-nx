@@ -97,11 +97,12 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
 // 0x71009f765c
 PlanarShadowReceiver::PlanarShadowReceiver(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
+      m_Renderer(m_Manager->m_Renderer),
       m_Target(nullptr),
       m_FrameBuffer(nullptr),
       m_Scene(nullptr),
+      m_Reserved(nullptr),
       m_ReceivesShadowOnBackground(false) {
-    m_Renderer = m_Manager->m_Renderer;
     m_Shader = std::make_shared<Shader>("receive_shadow", "receive_planar_shadow");
     m_Shader->selectProgram();
 
@@ -109,8 +110,8 @@ PlanarShadowReceiver::PlanarShadowReceiver(Manager& manager)
     arg.m_Flag = false;
     arg.m_FrontFace = 0;
     arg.m_DisablesDepthClip = true;
-    arg.m_Capacity = 0x400;
     arg.m_Name = nullptr;
+    arg.m_Capacity = 0x400;
     m_Elements.reset(new element::Manager(arg));
 
     m_Sampler.initialize(
@@ -119,8 +120,8 @@ PlanarShadowReceiver::PlanarShadowReceiver(Manager& manager)
     util::InitializeDepthStencilState(
         &m_DepthEqual,
         [](nn::gfx::DepthStencilStateInfo& info) {
-            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.SetDepthTestEnabled(true);
+            info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.SetDepthWriteEnabled(false);
             info.SetStencilTestEnabled(false);
         },

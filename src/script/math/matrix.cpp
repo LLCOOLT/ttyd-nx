@@ -212,10 +212,11 @@ Mtx44 Mtx44::OrthographicOffCenterRightHanded(f32 left, f32 right, f32 bottom, f
     f32 rcpWidth = 1.0f / (right - left);
     f32 rcpHeight = 1.0f / (top - bottom);
     f32 rcpDepth = -1.0f / (farClip - nearClip);
-    return Mtx44(rcpWidth + rcpWidth, 0.0f, 0.0f, 0.0f,  //
-                 0.0f, rcpHeight + rcpHeight, 0.0f, 0.0f,  //
-                 0.0f, 0.0f, rcpDepth, 0.0f,  //
-                 rcpWidth * -(left + right), rcpHeight * -(bottom + top), rcpDepth * nearClip, 1.0f);
+    float32x4x4_t m = {{{rcpWidth + rcpWidth, 0.0f, 0.0f, 0.0f},
+                        {0.0f, rcpHeight + rcpHeight, 0.0f, 0.0f},
+                        {0.0f, 0.0f, rcpDepth, 0.0f},
+                        {rcpWidth * -(left + right), rcpHeight * -(bottom + top), rcpDepth * nearClip, 1.0f}}};
+    return Mtx44(m);
 }
 
 }  // namespace math

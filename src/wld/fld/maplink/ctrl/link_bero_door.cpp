@@ -13,7 +13,10 @@
 #include "gfx/models/default_obj.h"
 #include "msg/manager.h"
 #include "msg/message.h"
+#include "script/game.h"
+#include "script/uranaisi.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "snd/fade.h"
@@ -81,6 +84,7 @@ LinkBeroDoor::~LinkBeroDoor() {}
 namespace gor_Irai {
 void PrepareHintLevel();
 const char* GetHintMsg();
+s32 GetProgressHintLevel();
 }  // namespace gor_Irai
 
 namespace ui {
@@ -110,7 +114,7 @@ inline void RewindAnim(Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return;
     }
-    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     if (anim != nullptr) {
         anim->m_Speed = 0.0f;
     }
@@ -487,7 +491,7 @@ s32 winMemoMain(WinWork* wp) {
             g_WinModel.m_LogMemo.setPartAnimFrame(scrollPart, 2, lenFrame);
             s32 line = static_cast<s32>(scroll / 70.0f) + (isQuest ? 8 : 10);
             winMemoPrintText(wp, isQuest ? "Txt_Body_Quest" : "Txt_Body_Next",
-                             isQuest ? wp->logMessage0 : wp->logMessage1, {0.0f, scroll - 70.0f},
+                             isQuest ? wp->logMessage0 : wp->logMessage1, math::Vec3(0.0f, scroll - 70.0f, 0.0f),
                              sys::g_Language == 3 ? 2 : 1, line,
                              isQuest ? "MainMenuLog_Memo_Quest_Body" : "MainMenuLog_Memo_Next_Body", true);
 
@@ -578,14 +582,14 @@ s32 winMemoListMain(WinWork* wp) {
         }
         std::vector<std::string>& list = starPiece ? wp->memoStarPieces : wp->memoShines;
         std::string label = (starPiece ? "un_starpiece_00" : "un_supercoin_00") + list[index];
-        static const math::Vec2 s_TitlePos(0.0f, 0.0f);
+        static const math::Vec3 s_TitlePos(nn::util::Vector3f::ConstantZero);
         winMemoTextBox(wp, starPiece ? "Txt_SubTitle_Starpiece" : "Txt_SubTitle_Shine", label, s_TitlePos, 1, 1,
                        "MainMenuLog_Memo_List_Title");
         std::string& detailMsg = starPiece ? wp->logMessage2 : wp->logMessage3;
         detailMsg = label;
         const char* bodyNode = starPiece ? "Txt_Body_Starpiece" : "Txt_Body_Shine";
         const char* bodyStyle = starPiece ? "MainMenuLog_Memo_Starpiece_Body" : "MainMenuLog_Memo_Shine_Body";
-        winMemoPrintText(wp, bodyNode, detailMsg, {0.0f, -70.0f}, 1, 6, bodyStyle, true);
+        winMemoPrintText(wp, bodyNode, detailMsg, math::Vec3(0.0f, -70.0f, 0.0f), 1, 6, bodyStyle, true);
         f32 height = winMemoTextHeight(wp, bodyNode, detailMsg);
         wp->memoDetailScrollMax[starPiece ? 0 : 1] = std::max(height - 420.0f - 70.0f, 0.0f);
         g_WinModel.m_LogMemo.playAnim(starPiece ? "MainMenu_Log_Memo_Starpiece_In" : "MainMenu_Log_Memo_Shine_In",
@@ -791,7 +795,7 @@ s32 winMemoDetailMain(WinWork* wp) {
         break;
     }
     if (msg != &emptyMsg) {
-        winMemoPrintText(wp, textNode, *msg, {0.0f, scroll - 70.0f}, 1, line, bodyStyle, true);
+        winMemoPrintText(wp, textNode, *msg, math::Vec3(0.0f, scroll - 70.0f, 0.0f), 1, line, bodyStyle, true);
     }
 
     if (fabsf(wp->memoScroll - prevScroll) >= 18.0f) {
@@ -804,61 +808,214 @@ s32 winMemoDetailMain(WinWork* wp) {
     return 0;
 }
 
+// Gives the fortunes loaded by uranaisi::DataAlloc back (the script function DataFree).
+static void FreeFortuneData() {
+    uranaisi::Data& data = uranaisi::g_Data;
+    if (data.m_Entries != nullptr) {
+        g_ScriptAllocator.Free(data.m_Entries);
+        data.m_Entries = nullptr;
+        data.m_Count = 0;
+        data.m_Prefix = nullptr;
+        data.m_Label = nullptr;
+        data.m_Index = 0;
+    }
+}
+
+// How many fortunes of the collection `prefix` ("un_starpiece" or "un_supercoin") the fortune
+// teller has told, from the loaded data.
+static s32 CountFortunesRead(const char* prefix) {
+    s32 count = 0;
+    for (s32 i = 0; i < uranaisi::g_Data.m_Count; i++) {
+        char label[0x40];
+        std::sprintf(label, "%s_%04d", prefix, uranaisi::g_Data.m_Entries[i].m_No);
+        count += msg::GetReadFlag(label) ? 1 : 0;
+    }
+    return count;
+}
+
 // Sets the memo page up: the request's texts and tip, the fortune teller's next goal, the lists
-// of the star pieces and shine sprites found, and the pages' scroll bars; then shows page
-// memoPage.
+// of the star pieces and shine sprites told about and not found yet, and the pages' scroll bars;
+// then shows page memoPage (the fortunes alone before the first request, the requests alone before
+// the first fortune).
 // 0x7100aaafc0
 void winMemoSetup(WinWork* wp) {
-    bool opened = pouch::g_Switch->getGswf("GSWF_IRI_1ST") || pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
-    wp->memoStarPieces.clear();
-    wp->memoShines.clear();
+    bool hasRequests = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
+    bool hasFortunes = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
+    // 0 the requests alone, 1 the fortunes alone, 2 both.
+    s32 pages = (hasRequests && hasFortunes) ? 2 : (hasRequests ? 0 : 1);
     wp->memoState = 0;
+    wp->memoPage = 0;
     wp->memoScroll = 0.0f;
     wp->memoScrollTo = 0.0f;
     wp->memoScrollMax[0] = 0.0f;
     wp->memoScrollMax[1] = 0.0f;
     wp->memoDetailScrollMax[0] = 0.0f;
     wp->memoDetailScrollMax[1] = 0.0f;
-    // TODO: the rest of the reset (the lists' rows and scrolls, logMessage0 to 3), the first
-    // page by `opened`, "MainMenu_Log_Memo_KeyAssign_Disable" and winMemoPagesIn/Out of memoPage.
-    static_cast<void>(opened);
-    g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Disable", 13, false, false, false);
+    wp->memoStarPieces.clear();
+    wp->memoStarPieceIndex = 0;
+    wp->memoStarPieceCursor = 0;
+    wp->memoStarPieceTop = 0;
+    wp->memoStarPieceRow = 0;
+    wp->memoStarPieceScroll = 0.0f;
+    wp->memoShines.clear();
+    wp->memoShineIndex = 0;
+    wp->memoShineCursor = 0;
+    wp->memoShineTop = 0;
+    wp->memoShineRow = 0;
+    wp->memoShineScroll = 0.0f;
+    wp->memoTipsPage = 0;
+    wp->logMessage0 = "";
+    wp->logMessage1 = "";
+    wp->logMessage2 = "";
+    wp->logMessage3 = "";
+    wp->memoPage = pages == 1 ? 1 : 0;
+
+    Layer* layer = &g_WinModel.m_LogMemo;
+    std::string anim = "MainMenu_Log_Memo_Select_" + std::to_string(wp->memoPage + 1);
+    layer->playAnim(anim.c_str(), 0, false, false, false);
+    layer->playAnim("MainMenu_Log_Memo_KeyAssign_Disable", 13, false, false, false);
     winMemoPagesIn(wp, wp->memoPage);
     winMemoPagesOut(wp, wp->memoPage);
+    anim = pages == 0   ? "MainMenu_Log_Memo_Open_QuestOnly"
+           : pages == 1 ? "MainMenu_Log_Memo_Open_FortuneOnly"
+                        : "MainMenu_Log_Memo_Open_All";
+    layer->playAnim(anim.c_str(), 1, false, false, false);
 
     // The request: its contents, client and help ("irai_contents_%02d", "irai_client_%02d",
-    // "irai_help_%02d" by GSW_IRI_NUM), and the tip of its hint level with its pages and check
-    // mark.
+    // "irai_help_%02d" by GSW_IRI_NUM).
     s32 request = pouch::g_Switch->getGsw("GSW_IRI_NUM");
-    if (request > 0) {
+    if (request >= 1) {
         char label[0x40];
         std::sprintf(label, "irai_contents_%02d", request);
-        // TODO: the nodes the three texts go to (setLayerText on m_LogMemo), the body
-        // ("MainMenuLog_Memo_Quest_Body" through winMemoPrintText, its height into
-        // memoScrollMax[0]), the tip's page count ("Lct_Tips": "Unit_Memo_Tips_PageMax" and
-        // "Unit_Memo_Tips_PageProgress" at msg::GetPageNum's frame, memoTipsPage,
-        // "Txt_Body_Tips") and "Unit_Memo_Tips_Check_On"/"_Off" by
-        // gor_Irai::GetProgressHintLevel.
-        gor_Irai::PrepareHintLevel();
+        setLayerText(&g_WinModel.m_LogMemo, "Txt_SubTitle_Quest", label);
+        std::sprintf(label, "irai_client_%02d", request);
+        setLayerText(&g_WinModel.m_LogMemo, "Txt_Client_Quest", label);
+        std::sprintf(label, "irai_help_%02d", request);
+        wp->logMessage0 = label;
+        winMemoPrintText(wp, "Txt_Body_Quest", wp->logMessage0, math::Vec3(0.0f, -70.0f, 0.0f), 0, 7,
+                         "MainMenuLog_Memo_Quest_Body", true);
+        wp->memoScrollMax[0] = std::max(winMemoTextHeight(wp, "Txt_Body_Quest", label) - 490.0f, 0.0f);
     }
 
-    // The next goal: "un_next" of uranaisi's data at GSW_URANAI_NEXT_NUM ("%s_%04d"), or none
-    // after STG8_END; printed as "MainMenuLog_Memo_Next_Body" with its height in
-    // memoScrollMax[1].
-    // TODO: the text and its height.
+    // The tip of the request's hint level, sliding in on the requests' page; with its page count,
+    // the page shown and a check mark when the hint is the latest.
+    gor_Irai::PrepareHintLevel();
+    s32 tipRequest = pouch::g_Switch->getGsw("GSW_IRI_NUM");
+    s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
+    std::string tip = level < 1 ? "" : g_IraiHintTips[tipRequest][level - 1];
+    anim = "MainMenu_Log_Memo_Quest_Tips_Out";
+    if (request >= 1 && tip.size() != 0) {
+        anim = wp->memoPage == 0 ? "MainMenu_Log_Memo_Quest_Tips_In" : "MainMenu_Log_Memo_Quest_Tips_Out";
+    }
+    layer->playAnim(anim.c_str(), 3, false, false, false);
+    if (tip.size() != 0) {
+        s32 tipPages = msg::GetPageNum(tip.c_str());
+        layer->playPartAnim("Lct_Tips", "Unit_Memo_Tips_PageMax", 1, false, false, false);
+        layer->setPartAnimSpeed("Lct_Tips", 1, 0.0f);
+        layer->setPartAnimFrame("Lct_Tips", 1, static_cast<f32>(tipPages));
+        layer->playPartAnim("Lct_Tips", "Unit_Memo_Tips_PageProgress", 0, false, false, false);
+        layer->setPartAnimSpeed("Lct_Tips", 0, 0.0f);
+        layer->setPartAnimFrame("Lct_Tips", 0, static_cast<f32>(wp->memoTipsPage));
+        layer->setPartText("Lct_Tips", "Txt_Body_Tips", tip.c_str(), wp->memoTipsPage);
+        gor_Irai::PrepareHintLevel();
+        s32 current = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
+        layer->playPartAnim("Lct_Tips",
+                            current == gor_Irai::GetProgressHintLevel() ? "Unit_Memo_Tips_Check_Off"
+                                                                       : "Unit_Memo_Tips_Check_On",
+                            2, false, false, false);
+    }
 
-    // The star pieces and shine sprites found: the numbers whose flag ("GSWF_STARPIECE_" or
-    // "GSWF_SHINE_" + number) is set, by uranaisi's labels ("un_starpiece", "un_supercoin";
-    // GetStarpieceReadLabel, GetSupercoinReadLabel and msg::GetReadFlag).
-    // TODO: the loops over uranaisi::DataAlloc's tables pushing into memoStarPieces and
-    // memoShines.
+    // The next goal: the fortune of uranaisi's data for GSW_URANAI_NEXT_NUM ("%s_%04d"), unless
+    // the story is past STG8_END; printed as "MainMenuLog_Memo_Next_Body".
+    std::string next;
+    pouch::GswEvent progress;
+    if (progress.CompareNo(as::string("STG8_END").c_str()) == -1) {
+        as::string prefix("un_next");
+        uranaisi::DataAlloc(MODE_NEXT, prefix);
+        if (uranaisi::g_Data.m_Count == 1) {
+            s32 number = pouch::g_Switch->getGsw("GSW_URANAI_NEXT_NUM");
+            as::string text;
+            if (number == uranaisi::g_Data.m_Entries[0].m_No) {
+                char label[0x40];
+                std::sprintf(label, "%s_%04d", uranaisi::g_Data.m_Prefix, number);
+                text = as::string(label);
+            } else {
+                text = as::string("");
+            }
+            next = text.c_str();
+        }
+        if (next.size() != 0) {
+            std::string node = "Txt_Body_Next";
+            wp->logMessage1 = next;
+            // German needs two lines more.
+            s32 lines = sys::g_Language == 3 ? 2 : 1;
+            winMemoPrintText(wp, node, wp->logMessage1, math::Vec3(0.0f, -70.0f, 0.0f), lines, 9,
+                             "MainMenuLog_Memo_Next_Body", true);
+            f32 height = winMemoTextHeight(wp, node, next);
+            wp->memoScrollMax[1] = std::max(height - 630.0f + static_cast<f32>(lines) * -70.0f, 0.0f);
+        }
+        FreeFortuneData();
+    }
 
-    // The windows and scroll bars put back.
-    g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_Starpiece_Out", 1, false, false, false);
-    g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_Shine_Out", 1, false, false, false);
-    // TODO: the four winMemoScrollBarReset calls (the pages' bars by memoScrollMax, the lists'
-    // "Lct_Scroll_Starpiece_Select" and "Lct_Scroll_Shine_Select" with "Scroll_L_Type_Log_Memo",
-    // or "Scroll_L_Off" for 8 rows or fewer).
+    // The star pieces and shine sprites the fortune teller told about and the player has not
+    // found: the numbers (the last two characters of the fortune's read label) whose flag
+    // ("GSWF_STARPIECE_" or "GSWF_SHINE_" + number) is not set.
+    bool anyStarPiece = false;
+    {
+        as::string prefix("un_starpiece");
+        uranaisi::DataAlloc(MODE_STARPIECE, prefix);
+        s32 told = CountFortunesRead("un_starpiece");
+        for (s32 i = 0; i < told; i++) {
+            std::string label = uranaisi::GetStarpieceReadLabel(i).c_str();
+            if (label != "") {
+                std::string number(label, label.size() - 2, 2);
+                if (!pouch::g_Switch->getGswf(("GSWF_STARPIECE_" + number).c_str())) {
+                    wp->memoStarPieces.push_back(number);
+                    anyStarPiece = true;
+                }
+            }
+        }
+        FreeFortuneData();
+    }
+    bool anyShine = false;
+    {
+        as::string prefix("un_supercoin");
+        uranaisi::DataAlloc(MODE_SUPERCOIN, prefix);
+        s32 told = CountFortunesRead("un_supercoin");
+        for (s32 i = 0; i < told; i++) {
+            std::string label = uranaisi::GetSupercoinReadLabel(i).c_str();
+            if (label != "") {
+                std::string number(label, label.size() - 2, 2);
+                if (!pouch::g_Switch->getGswf(("GSWF_SHINE_" + number).c_str())) {
+                    wp->memoShines.push_back(number);
+                    anyShine = true;
+                }
+            }
+        }
+        FreeFortuneData();
+    }
+
+    // Which of the request, goal, star piece and shine sprite windows have something to show.
+    anim = "MainMenu_Log_Memo_Category_";
+    anim += request > 0 ? "1" : "0";
+    anim += next.size() != 0 ? "1" : "0";
+    anim += anyStarPiece ? "1" : "0";
+    anim += anyShine ? "1" : "0";
+    layer->playAnim(anim.c_str(), 2, false, false, false);
+    layer->playAnim("MainMenu_Log_Memo_Starpiece_Out", 7, true, true, false);
+    layer->playAnim("MainMenu_Log_Memo_Shine_Out", 8, true, true, false);
+
+    // The scroll bars of the pages and lists put back (the lists' only when they have more than
+    // the 8 rows shown).
+    winMemoScrollBarReset(layer, "Lct_Scroll_Quest", "Scroll_Log_Memo_Size_M", wp->memoScrollMax[0] > 0.0f);
+    winMemoScrollBarReset(layer, "Lct_Scroll_Next", "Scroll_Log_Memo_Size_L", wp->memoScrollMax[1] > 0.0f);
+    layer->playPartAnim("Lct_Scroll_Starpiece_Select",
+                        wp->memoStarPieces.size() > 8 ? "Scroll_L_Type_Log_Memo" : "Scroll_L_Off", 0, false, false,
+                        false);
+    layer->playPartAnim("Lct_Scroll_Shine_Select", wp->memoShines.size() > 8 ? "Scroll_L_Type_Log_Memo" : "Scroll_L_Off",
+                        0, false, false, false);
+    winMemoScrollBarReset(layer, "Lct_Scroll_Starpiece", "Scroll_Log_Memo_Size_S", false);
+    winMemoScrollBarReset(layer, "Lct_Scroll_Shine", "Scroll_Log_Memo_Size_S", false);
     winMemoPageSet(wp, wp->memoPage);
 }
 
@@ -983,28 +1140,45 @@ void winArtUnitsSet(WinWork* wp, s32 row) {
 }
 
 // Opens the art list of the chosen chapter: its title, its units from the first row with the
-// cursor's selected, its scroll bar, and the chapter's art file loaded.
+// cursor's selected, its scroll bar, and the chapter's art file loaded (the viewer put away
+// first when another chapter's file is loaded).
+// FIXME: main passes the WinWork to winArtViewExit in x0 (it takes none); 1384 of 1388 bytes.
 // 0x7100aad690
 void winArtListOpen(WinWork* wp) {
-    wp->galleryState = 2;
+    wp->galleryState = 1;
+    s32 chapter = wp->artChapter;
     ui::g_Manager->m_Explain->out(1);
     char button[0x40];
-    std::sprintf(button, "MainMenuLog_Gallery_Btn_%02d", wp->artChapter + 1);
-    g_WinModel.m_LogGallery.setText("Txt_Art_Stage_title", "MainMenuLog_Gallery_Art_Stage", button, "", "", "");
-    wp->galleryCount = wld::fld::data::GetGalleryArtCount(wp->artChapter);
-    for (s32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
-        g_WinModel.m_ArtUnits[i].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
-    }
+    std::sprintf(button, "MainMenuLog_Gallery_Btn_%02d", chapter);
+    g_WinModel.m_LogGallery.setText("Txt_Art_Stage_title", "MainMenuLog_Gallery_Art_Stage", button, nullptr, nullptr, nullptr);
+    wp->galleryCount = wld::fld::data::GetGalleryArtCount(chapter);
     WinGalleryList& list = wp->artLists[wp->artChapter];
-    s32 selected = list.cursor - list.top * 4 + 4;
-    if (static_cast<u32>(selected) < WIN_ART_UNIT_COUNT) {
-        g_WinModel.m_ArtUnits[selected].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
+    s32 cursor = list.cursor;
+    s32 top = list.top;
+    s32 row = list.row;
+    for (s32 i = 0; i < WIN_ART_UNIT_COUNT; i++) {
+        if (!g_WinModel.m_ArtUnits[i].m_Parts.empty()) {
+            g_WinModel.m_ArtUnits[i].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+        }
     }
-    // TODO: the scroll bar ("Lct_Scroll_Art", winScrollBar with the rows of galleryCount), the
-    // viewer put away first (winArtViewExit) and the chapter's icon archive loaded into the art
-    // file (Manager::loadIconFile of artChapter + 1, kept at WinWork 0x15ac).
-    winArtViewExit();
-    ui::g_Manager->loadIconFile(wp->artChapter + 1);
+    u32 selected = cursor - row * 4 + 4;
+    u32 previous = wp->artLists[wp->artChapter].selected;
+    if (selected < WIN_ART_UNIT_COUNT) {
+        if (previous < WIN_ART_UNIT_COUNT) {
+            g_WinModel.m_ArtUnits[previous].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+        }
+        g_WinModel.m_ArtUnits[selected].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
+    } else if (previous < WIN_ART_UNIT_COUNT) {
+        g_WinModel.m_ArtUnits[previous].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+    }
+    wp->artLists[wp->artChapter].selected = selected;
+    s32 rows = (wp->galleryCount - 1) / 4 + 1;
+    winScrollBar(g_WinModel.m_LogGallery.findPartModel("Lct_Scroll_Art"), top, rows, 1, "Scroll_L");
+    if (ui::g_Manager->m_Files[2] != nullptr && wp->artSelected != chapter) {
+        winArtViewExit();
+    }
+    ui::g_Manager->loadIconFile(chapter);
+    wp->artSelected = chapter;
 }
 
 // Moves the cursor of the gallery's chapter buttons (two columns) by `dx` and `dy`; only the
@@ -1136,8 +1310,8 @@ s32 winArtGalleryOpen(WinWork* wp) {
         wp->galleryState = 0;
         g_WinWork.flags &= ~0x8000;
         Explain* explain = ui::g_Manager->m_Explain;
-        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
         explain->m_InRequested = true;
+        explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
         explain->m_Ending = true;
         explain->m_Shown = true;
     } else if (art->isFlag(fs::File::FLAG_READY)) {

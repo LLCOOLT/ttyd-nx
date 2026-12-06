@@ -68,7 +68,7 @@ public:
     ~Model() override;  // 0x71003c767c (deleting 0x71003c7a90)
     // The UpdateObj slots: releases the signals and the render objects and leaves the scene
     // (0x71003c7f00); copies the transform into every render object (0x71003c82b8).
-    bool destroy() override;
+    void destroy() override;
     void calc() override;
     // Shows the current render object (as m_Visible says) and hides the others, stopping their
     // light animations (0x71003c8404).

@@ -49,6 +49,8 @@ const f32 NO_HEIGHT = -100000.0f;
 // The milliseconds of a frame at 60 frames per second.
 const f32 FRAME_MSEC = 1000.0f / 60.0f;
 
+}  // namespace
+
 // 0x7100084000
 // Where the wind is heard from: the current listener's position, or the manager's fixed one;
 // (0, NO_HEIGHT, 0) without a listener.
@@ -63,8 +65,6 @@ fnd::Vec3 GetListenerPos() {
     }
     return pos;
 }
-
-}  // namespace
 
 // 0x7100082bb8
 Wind::~Wind() {

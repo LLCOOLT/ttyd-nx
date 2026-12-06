@@ -15,6 +15,7 @@
 #include "math/vector.h"
 #include "script/game.h"
 #include "sys/time/manager.h"
+#include "wld/handle_serial_first.h"
 #include "wld/base/model.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
@@ -145,12 +146,16 @@ static void Set2ndRotY(ChrHandle handle, f32 deg) {
     chr->updateAttached();
 }
 
-// 0x71005a71f0
-static void Set2ndRotZ(ChrHandle handle, f32 deg) {
-    Chr* chr = handle.get();
+// The setter stays a call while Set2ndRotZ is simplified, so that the lookup keeps its null tests.
+static void Set2ndRotZOf(Chr* chr, f32 deg) {
     chr->m_2ndRot.set_z(deg);
     as::Context::current()->done();
     chr->updateAttached();
+}
+
+// 0x71005a71f0
+static void Set2ndRotZ(ChrHandle handle, f32 deg) {
+    Set2ndRotZOf(handle.get(), deg);
 }
 
 static void SetRotX_Fast(ChrHandle handle, f32 x) {
@@ -430,7 +435,7 @@ HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRot
 
 // 0x71005a3f60
 static void Look(ChrHandle handle, s32 dir, bool flag) {
-    Chr* chr = handle.get();
+    Chr* chr = wld::GetSerialFirst(handle);
     if (chr != nullptr) {
         LookCore(chr, 0.0f, dir, flag, false);
     }
@@ -464,9 +469,10 @@ static void LookToAround(ChrHandle handle, const math::Vec3& target_pos, bool di
 // turned by as much).
 // 0x71005a46a0
 static void LookToAround(ChrHandle handle, ChrHandle target, bool direct) {
-    Chr* chr = handle.get();
+    Chr* chr = handle.unchecked();
+    Chr* targetChr = target.unchecked();
     math::Vec3 pos = chr->m_Position;
-    math::Vec3 diff = target.get()->m_Position - pos;
+    math::Vec3 diff = targetChr->m_Position - pos;
     f32 angle = math::CalcDir(diff.get_x(), diff.get_z());
     f32 prevDir = chr->m_Dir;
     chr->m_Dir = wld::chr::WrapDeg(angle);
@@ -481,7 +487,8 @@ static void LookToAround(ChrHandle handle, ChrHandle target, bool direct) {
 // the camera's angle to the right, 210 to the left.
 static inline void LookToSide(Chr* chr, const math::Vec3& pos, bool direct) {
     math::Vec3 chrPos = chr->m_Position;
-    math::Vec3 toPos = pos - chrPos;
+    math::Vec3 toPos = pos;
+    toPos -= chrPos;
     toPos.XZ_Normalize();
     math::Vec3 right = wld::cam::GetDirRight();
     f32 offset = !(toPos.Dot(right) >= 0.0f) ? 210.0f : 150.0f;
@@ -601,15 +608,19 @@ static bool CheckLookLeft(ChrHandle handle) {
     }
     return handle.get()->m_Direction.isLeft();
 }
-// 0x71005a5980
-static bool IsDoingPeraFlip(ChrHandle handle) {
-    as::Context::current()->done();
-    Chr* chr = handle.get();
+// A helper for the same reason as Set2ndRotZOf.
+static bool IsPeraFlipping(Chr* chr) {
     wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
     if (pera != nullptr) {
         return pera->getFlipRate() != 0.0f;
     }
     return (chr->m_Direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
+}
+
+// 0x71005a5980
+static bool IsDoingPeraFlip(ChrHandle handle) {
+    as::Context::current()->done();
+    return IsPeraFlipping(handle.get());
 }
 static void SetDir(ChrHandle handle, f32 dir, bool direct) {
     Chr* chr = LookupSerialFirst(handle);
@@ -625,7 +636,7 @@ static math::Vec3 CalcRotVec(ChrHandle handle, math::Vec3& vec) {
     as::Context::current()->done();
     Chr* chr = handle.operator->();
     wld::base::Model* model = chr->m_ModelLoads.m_Model.operator->();
-    const float32x4x4_t& m = model->getObj()->m_Srt->m_WorldMatrix._m;
+    const float32x4x4_t m = model->getObj()->m_Srt->m_WorldMatrix._m;
     return math::Vec3(nn::util::neon::VectorTransformNormal(vec._v, m));
 }
 
@@ -817,7 +828,7 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
             CollisionSegment segment(dest_pos + math::Vec3(0.0f, 1.0f, 0.0f), dest_pos + math::Vec3(0.0f, -4.0f, 0.0f));
             CollisionResult result;
             if (g_CollisionScene->checkSegment(&result, segment, nullptr)) {
-                up = result.m_Normal;
+                up = result.m_Hit.m_Normal;
             }
         }
         Chr* chr = handle.get();
@@ -920,7 +931,7 @@ HIDDEN bool ChaseLoopCore(Chr* chr, Chr* target);
 // The first animation of the character's model shown now (its speed survives the change to the
 // chase motion).
 static inline gfx::ModelAnim* GetFirstAnime(Chr* chr) {
-    return chr->m_ModelLoads.m_Model.operator->()->getObj()->m_AnimSet->m_Anims.data()[0];
+    return chr->m_ModelLoads.m_Model.operator->()->getObj()->m_AnimSet->m_Anims.data()[0].get();
 }
 
 // Runs (or walks, below the run speed) after `t_handle`, a frame of ChaseLoopCore per call.

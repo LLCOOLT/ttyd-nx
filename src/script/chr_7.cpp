@@ -467,11 +467,19 @@ static void HatenaShortUpsideDown(ChrHandle handle, bool no_sound) {
     as::Context::current()->done();
 }
 
+// Fades the balloon's effect out (the abort handler of DirectEmotionBalloonCtrl).
+static inline void FadeBalloonEffect(wld::chr::EmotionBalloon* balloon) {
+    if (balloon->m_Effect.isValid()) {
+        eft::g_Manager->fadeEffect(balloon->m_Effect.m_Effect);
+        balloon->m_Effect.m_Effect = nullptr;
+    }
+}
+
 // Shows a balloon (0 "!", 1 "?") at `pos` for `frame` frames and waits until it is gone. The
 // balloon lives in the native's work, from the map scripts' allocator; RTTI names the inlined
 // body DirectEmotionBalloonCtrl (with a view type, here EMOTION_BALLOON_VIEW_NORMAL).
-// 0x71005b47d0
-HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame, bool no_sound) {
+HIDDEN void DirectEmotionBalloonCtrl(const math::Vec3& pos, wld::chr::EmotionBalloonType type, f32 frame,
+                                     bool no_sound, wld::chr::EmotionBalloonViewType view) {
     as::Context* context = as::Context::current();
     wld::chr::EmotionBalloon* balloon;
     if (!context->isFirstCall()) {
@@ -483,14 +491,11 @@ HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame,
         balloon->m_Elapsed = 0.0f;
         balloon->m_Frame = 60.0f;
         as::Context::current()->m_NativeWork.setPointer(balloon);
-        balloon->start(frame, type, wld::chr::EMOTION_BALLOON_VIEW_NORMAL, false);
+        balloon->start(frame, type, view, false);
         // DirectEmotionBalloonCtrl's $_0 (0x71005b87ac): an abort fades the balloon's effect
         // out and frees the work.
         as::Context::current()->m_AbortHandler = [balloon]() {
-            if (balloon->m_Effect.isValid()) {
-                eft::g_Manager->fadeEffect(balloon->m_Effect.m_Effect);
-                balloon->m_Effect.m_Effect = nullptr;
-            }
+            FadeBalloonEffect(balloon);
             g_ScriptAllocator.Free(balloon);
         };
         if (type == wld::chr::EMOTION_BALLOON_BIKKURI) {
@@ -540,6 +545,13 @@ HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame,
     g_ScriptAllocator.Free(balloon);
     as::Context::current()->m_AbortHandler = nullptr;
     as::Context::current()->done();
+}
+
+// 0x71005b47d0 (the body is DirectEmotionBalloonCtrl, inlined)
+// FAKE: noinline (docs/FAKES.md): main keeps the wrapper out of line for the three natives.
+__attribute__((noinline)) HIDDEN void DirectEmotionBalloonWait(const math::Vec3& pos, s32 type, f32 frame, bool no_sound) {
+    DirectEmotionBalloonCtrl(pos, static_cast<wld::chr::EmotionBalloonType>(type), frame, no_sound,
+                             wld::chr::EMOTION_BALLOON_VIEW_NORMAL);
 }
 
 static void DirectBikkuriWait(const math::Vec3& pos, bool no_sound) {

@@ -265,10 +265,11 @@ FadeSubColor::~FadeSubColor() { m_Obj->destroy(); }
 bool FadeSubColor::exec() {
     nn::os::Tick elapsed = {sys::time::g_TimeManager->m_Timers[1].m_TotalTicks - m_StartTicks};
     nn::TimeSpan span = nn::os::ConvertToTimeSpan(elapsed);
+    s32 ms = span.GetMilliSeconds();
     f32 rate = 1.0f;
     if (m_TimeMs > 0) {
         f32 total = m_TimeMs;
-        rate = std::max(static_cast<f32>(static_cast<s32>(span.GetMilliSeconds())) / total, 0.0f);
+        rate = std::max(static_cast<f32>(ms) / total, 0.0f);
         if (rate > 1.0f) {
             rate = 1.0f;
         }
@@ -278,10 +279,10 @@ bool FadeSubColor::exec() {
             m_IsEnd = true;
         }
     }
-    if (m_Type == FADE_TYPE_IN) {
-        setAlpha(1.0f - rate);
-    } else if (m_Type == FADE_TYPE_OUT) {
+    if (m_Type == FADE_TYPE_OUT) {
         setAlpha(rate);
+    } else if (m_Type == FADE_TYPE_IN) {
+        setAlpha(1.0f - rate);
     }
     m_Obj->m_Color = m_Color;
     return true;
@@ -337,7 +338,7 @@ f32 FadeSubModel::getTime() {
     if (m_Model == nullptr) {
         return 0.0f;
     }
-    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
         return 0.0f;
     }
@@ -361,9 +362,8 @@ void FadeSubModel::setCenter(const f32* center) {
     if (!prepareModel()) {
         return;
     }
-    m_Center.set_x(center[0]);
-    m_Center.set_y(center[1]);
-    m_Center.set_z(center[2]);
+    // The script hands over a Vec3 (script/fade.cpp).
+    m_Center = *reinterpret_cast<const math::Vec3*>(center);
     m_IsCenterSet = true;
 }
 
@@ -541,8 +541,11 @@ Manager::Manager()
 // 0x710022fc7c
 bool NowLoading::exec() {
     if (!m_IsShown && m_File->isFlag(fs::File::FLAG_READY)) {
-        gfx::models::DefaultObj::CreateArg arg = {};
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_MemoryPoolSet = nullptr;
+        arg.m_Flags = 0;
         arg.m_Name = "NowLoading";
+        arg.m_Option = nullptr;
         arg.m_File = m_File;
         gfx::SceneObj* scene = gfx::g_Manager->m_Renderer->find<gfx::SceneObj>("fade_scene");
         gfx::models::DefaultObj* model = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
@@ -618,10 +621,7 @@ bool FadeSubModel::exec() {
     std::map<u16, gfx::ModelComponent*>::iterator it = model->m_Components.find(50);
     if (it != model->m_Components.end() && it->second != nullptr) {
         gfx::VatComponent* component = static_cast<gfx::VatComponent*>(it->second);
-        f32 frame = component->m_Frame;
-        f32 last = component->m_LastFrame;
-        bool ended = component->m_Speed < 0.0f ? frame <= 0.0f : frame >= last;
-        if (ended) {
+        if (component->isEnd()) {
             m_IsEnd = true;
             if (gfx::CaptureImage* capture =
                     gfx::g_Manager->m_Renderer->find<gfx::CaptureImage>("CaptureImage")) {
@@ -635,17 +635,16 @@ bool FadeSubModel::exec() {
         }
         return true;
     }
-    gfx::ModelAnimSet* animSet = model->m_AnimSet;
-    if (animSet != nullptr) {
-        gfx::anim::Anim* anim = animSet->m_Anims[0];
+    if (model->m_AnimSet != nullptr) {
+        gfx::anim::Anim* anim = model->m_AnimSet->m_Anims[0].get();
         if (anim == nullptr || anim->m_FrameCtrl == nullptr ||
             (anim->m_FrameCtrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime &&
-             anim->m_FrameCtrl->m_Frame >= anim->m_FrameCtrl->m_EndFrame)) {
+             anim->m_FrameCtrl->m_EndFrame <= anim->m_FrameCtrl->m_Frame)) {
             m_IsEnd = true;
             if (m_Type == FADE_TYPE_OUT && m_Param != nullptr) {
                 if (!m_IsSkipped) {
                     // A fade out with a second animation plays it once the first ends.
-                    animSet->play(m_Param, 0, 0);
+                    model->m_AnimSet->play(m_Param, 0, 0);
                     if (m_Sound.isValid()) {
                         snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundSignal, m_Param, 0);
                     }
@@ -694,7 +693,7 @@ void FadeSubModel::start(const FadeData* data, s32 msec, math::Vec3 center) {
     }
     // The animation is stretched over the fade's length.
     if (m_TimeMs != 0) {
-        if (gfx::anim::Anim* anim = m_Model->m_AnimSet->m_Anims[0]) {
+        if (gfx::anim::Anim* anim = m_Model->m_AnimSet->m_Anims[0].get()) {
             f32 endFrame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
             anim->m_Speed = endFrame / (m_TimeMs / 16.666666f);
         }
@@ -704,11 +703,15 @@ void FadeSubModel::start(const FadeData* data, s32 msec, math::Vec3 center) {
 
 // 0x7100231728
 void FadeSubModel::initModel() {
-    gfx::models::DefaultObj::CreateArg arg = {};
+    gfx::models::DefaultObj::CreateArg arg;
+    arg.m_MemoryPoolSet = nullptr;
+    arg.m_Flags = 0;
     arg.m_Name = m_Name;
+    arg.m_Option = nullptr;
     arg.m_File = m_ModelFile;
-    gfx::models::DefaultObj* model = new gfx::models::DefaultObj(*m_Scene->m_Manager, m_Scene, arg);
-    m_Scene->addModel(model);
+    gfx::SceneObj* scene = m_Scene;
+    gfx::models::DefaultObj* model = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+    scene->addModel(model);
     m_Model = model;
     model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
     if (m_IsKilled) {
@@ -736,7 +739,7 @@ void FadeSubModel::initModel() {
                 capture->m_CaptureIndex = 1;
                 capture->m_HoldsCapture = true;
             }
-            offscreen->setVisible(std::string(), false);
+            offscreen->setVisible(std::string(""), false);
             offscreen->setVisible(std::string(m_Anim), true);
             offscreen->setVisible(std::string("Evt_BG"), true);
             vat->m_Time = 0.0f;
@@ -759,8 +762,7 @@ void FadeSubModel::initModel() {
         }
     } else {
         if (m_SoundSignal == nullptr) {
-            m_SoundSignal = new SoundSignalTarget();
-            m_SoundSignal->m_Model = model;
+            m_SoundSignal = new SoundSignalTarget(model);
         }
         if (!m_Sound.isValid()) {
             m_Sound = snd::Manager::s_Instance->CreateSoundSignal(sys::proc::Proc::m_Name, 8, 1);
@@ -772,7 +774,7 @@ void FadeSubModel::initModel() {
             snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundSignal, m_Anim, 0);
         }
         if (m_TimeMs > 0) {
-            if (gfx::anim::Anim* anim = m_Model->m_AnimSet->m_Anims[0]) {
+            if (gfx::anim::Anim* anim = m_Model->m_AnimSet->m_Anims[0].get()) {
                 f32 endFrame = anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
                 anim->m_Speed = endFrame / (m_TimeMs / 16.666666f);
             }
@@ -813,6 +815,8 @@ void FadeSubModel::updateModel() {
         math::Vec3 pos = GetMarioScreenPos(mario);
         model = m_Model;
         SetModelTranslate(model, pos.get_x(), pos.get_y(), pos.get_z());
+        MarkLocatorChanged(model);
+        return;
     }
     MarkLocatorChanged(model);
 }

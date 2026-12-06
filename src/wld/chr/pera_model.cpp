@@ -27,7 +27,7 @@ struct ModelSetView {
     std::vector<TypedObj*> objs;   // 0x100
 };
 
-// The part of a ModelCtrl this reads (FIXME: ModelLoads in wld/chr/chr.h maps only 0x18 bytes).
+// The part of a ModelCtrl this reads (FIXME: ModelCtrl in wld/chr/chr.h maps only 0x18 bytes).
 struct ModelCtrlView {
     u8 pad_0[0x90];
     util::HandleBase modelSet;  // 0x90

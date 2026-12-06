@@ -360,7 +360,7 @@ bool IsAnimeEnd(const Handle& handle, s32 index) {
         if (anims == nullptr) {
             continue;
         }
-        gfx::ModelAnim* anim = anims->m_Anims[index];
+        gfx::ModelAnim* anim = anims->m_Anims[index].get();
         if (anim == nullptr) {
             return true;
         }
@@ -375,7 +375,7 @@ bool IsAnimeEnd(const Handle& handle, s32 index) {
         EffectEmitter* effectEmitter = dynamic_cast<EffectEmitter*>(emitter);
         if (effectEmitter != nullptr && effectEmitter->m_Handle.IsValid()) {
             nn::vfx::EmitterSet* set = effectEmitter->m_Handle.GetEmitterSet();
-            return set->m_EmitterCount < 1 || !set->m_IsReady;
+            return !set->IsAlive();
         }
     }
     return true;
@@ -396,7 +396,7 @@ void SetAnimeFrame(const Handle& handle, f32 frame, s32 index) {
         if (anims == nullptr) {
             continue;
         }
-        gfx::ModelAnim* anim = anims->m_Anims[index];
+        gfx::ModelAnim* anim = anims->m_Anims[index].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             anim->setFrame(frame);
         }
@@ -471,8 +471,6 @@ void SetDrawViewFlag(Effect* effect, s32 flag) {
     }
 }
 
-namespace {
-
 // The vfx system's descriptor callbacks: the texture and sampler slots come from gfx::Manager.
 // 0x710022b380
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
@@ -486,6 +484,8 @@ void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextur
                            void* userData) {
     gfx::g_Manager->unregisterTexture(&view);
 }
+
+namespace {
 
 // 0x710022b3d0
 bool RegisterSampler(nn::gfx::DescriptorSlot* slot, const nn::gfx::Sampler& sampler, void* userData) {
@@ -691,305 +691,6 @@ __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor
     nn::vfx::ViewParam viewParam;
     viewParam.Set(viewMtx, projMtx, view->m_Eye, near, far);
     m_System->SetViewParam(0, &viewParam);
-}
-
-// The effect resources. They are laid out after the script natives' unit, but they use this
-// file's descriptor callbacks.
-
-namespace {
-
-// The names of the effect data's categories (the resource files, by index).
-inline const char* GetCategoryName(const DataTable* table, s32 index) {
-    return static_cast<const char* const*>(table->m_Categories)[index];
-}
-
-// Whether the start-up textures and the effect data are there, which a resource needs to load.
-inline bool CanLoadResources() {
-    gfx::TextureLibrary* library = gfx::g_Manager->m_TextureLibrary;
-    if (library->m_Entries.empty()) {
-        return false;
-    }
-    if (!std::all_of(library->m_Entries.begin(), library->m_Entries.end(),
-                     [](const gfx::TextureLibrary::Entry& entry) { return entry.m_IsLoaded; })) {
-        return false;
-    }
-    return g_Manager->m_DataTable->m_Data != nullptr;
-}
-
-// Drops the files of a resource whose data did not come, once both are done.
-inline bool FinishLoad(Resource* resource) {
-    if ((resource->m_Files[0] != nullptr && !resource->m_Files[0]->isFlag(fs::File::FLAG_READY)) ||
-        (resource->m_Files[1] != nullptr && !resource->m_Files[1]->isFlag(fs::File::FLAG_READY))) {
-        return false;
-    }
-    if (resource->m_Files[1]->getData() == nullptr) {
-        resource->m_Files[1]->m_Manager->release(resource->m_Files[1]);
-        resource->m_Files[1] = nullptr;
-    }
-    if (resource->m_Files[0]->getData() == nullptr) {
-        resource->m_Files[0]->m_Manager->release(resource->m_Files[0]);
-        resource->m_Files[0] = nullptr;
-    }
-    resource->m_IsLoaded = true;
-    return true;
-}
-
-}  // namespace
-
-inline void ResourceManager::registerResource(Resource* resource) {
-    s32 index = resource->m_Index;
-    m_RegisteredResources[index >> 6] |= 1ull << (index & 63);
-    if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
-        nn::vfx::System* system = m_Manager->m_System;
-        system->EntryResource(m_Manager->m_Heap, resource->m_Files[0]->getData(), index, false, nullptr);
-        system->GetResource(index)->RegisterTextureViewToDescriptorPool(RegisterTextureView, nullptr);
-    }
-}
-
-// FAKE: always_inline forces inlining into clear/load/updateReload/request, matching main.
-__attribute__((always_inline)) inline void ResourceManager::releaseResource(Resource* resource) {
-    if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
-        nn::vfx::System* system = m_Manager->m_System;
-        s32 index = resource->m_Index;
-        system->GetResource(index)->UnregisterTextureViewFromDescriptorPool(UnregisterTextureView, nullptr);
-        system->ClearResource(m_Manager->m_Heap, index);
-    }
-    s32 index = resource->m_Index;
-    m_RegisteredResources[index >> 6] &= ~(1ull << (index & 63));
-    m_Resources.erase(*resource);
-    if (resource->m_Files[0] != nullptr) {
-        resource->m_Files[0]->m_Manager->release(resource->m_Files[0]);
-    }
-    if (resource->m_Files[1] != nullptr) {
-        resource->m_Files[1]->m_Manager->release(resource->m_Files[1]);
-    }
-    delete resource;
-}
-
-// FAKE: always_inline forces inlining into load/request, matching main.
-__attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 index) {
-    bool found = false;
-    for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end();) {
-        Resource& resource = *it++;
-        if (resource.m_Index == index) {
-            found = true;
-            resource.m_IsReleasable = false;
-            continue;
-        }
-        if (resource.m_IsReleasable) {
-            releaseResource(&resource);
-        }
-    }
-    return !found;
-}
-
-// 0x7100932658
-// FAKE: noinline matches orig call from eft::Manager::initialize (docs/FAKES.md)
-__attribute__((noinline)) void ResourceManager::clear() {
-    if (!m_Pending.empty()) {
-        return;
-    }
-    if (!m_Resources.empty()) {
-        for (Resource& resource : m_Resources) {
-            for (std::unique_ptr<Category>& category : m_Manager->m_Categories) {
-                category->killResource(resource.m_Index);
-            }
-            resource.m_IsReleasable = true;
-        }
-    }
-    for (s32 i = 0; i < RESIDENT_MAX; i++) {
-        m_ResidentIndices[i] = -1;
-    }
-    while (!m_Resources.empty()) {
-        Resource& resource = m_Resources.front();
-        resource.m_IsReleasable = true;
-        releaseResource(&resource);
-    }
-}
-
-// 0x710093287c
-void ResourceManager::update() {
-    if (!m_StartupRequested && m_Manager->m_DataTable->m_Data != nullptr) {
-        load("CMN");
-        load("MAR");
-        load("NPC");
-        load("EMY");
-        m_StartupRequested = true;
-    }
-    for (ResourceList::iterator it = m_Pending.begin(); it != m_Pending.end();) {
-        Resource& resource = *it++;
-        if (resource.loadAsync()) {
-            registerResource(&resource);
-            m_Pending.erase(resource);
-            m_Resources.push_back(resource);
-        }
-    }
-    updateReload();
-}
-
-// 0x7100932a0c
-void ResourceManager::load(const char* name) {
-    const DataTable* table = m_Manager->m_DataTable;
-    s32 index = -1;
-    for (s32 i = 0; i < static_cast<s32>(table->m_CategoryCount); i++) {
-        if (strcmp(GetCategoryName(table, i), name) == 0) {
-            index = i;
-            break;
-        }
-    }
-    if (index < 0) {
-        return;
-    }
-    for (Resource& resource : m_Pending) {
-        if (resource.m_Index == index) {
-            return;
-        }
-    }
-    if (!releaseOthers(index)) {
-        return;
-    }
-    m_Pending.push_back(*new Resource(index));
-}
-
-// 0x7100932c34
-void ResourceManager::updateReload() {
-    switch (m_ReloadState) {
-    case RELOAD_START:
-        m_ReloadState = RELOAD_RELEASE;
-        break;
-    case RELOAD_RELEASE: {
-        m_ReloadCount = m_Resources.size();
-        s32* indices = new s32[m_ReloadCount]();
-        delete[] m_ReloadIndices;
-        m_ReloadIndices = indices;
-        s32 i = 0;
-        for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end();) {
-            Resource& resource = *it++;
-            m_ReloadIndices[i++] = resource.m_Index;
-            releaseResource(&resource);
-        }
-        m_Resources.clear();
-        m_ReloadState++;
-        break;
-    }
-    case RELOAD_DATA: {
-        if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
-            return;
-        }
-        DataTable* table = m_Manager->m_DataTable;
-        fs::g_Manager->release(table->m_File);
-        table->m_File = nullptr;
-        table->m_File = fs::g_Manager->openNow<fs::ElfFile>("contents:/data/data_effect.elf", &fs::g_Memory);
-        table->m_Data = nullptr;
-        table->load();
-        for (u64 i = 0; i < m_ReloadCount; i++) {
-            m_Pending.push_back(*new Resource(m_ReloadIndices[i]));
-        }
-        delete[] m_ReloadIndices;
-        m_ReloadIndices = nullptr;
-        m_ReloadCount = 0;
-        m_ReloadState++;
-        break;
-    }
-    case RELOAD_WAIT:
-        if (!m_Pending.empty()) {
-            return;
-        }
-        m_ReloadState = RELOAD_NONE;
-        break;
-    default:
-        break;
-    }
-}
-
-// 0x7100932f70
-void ResourceManager::request(s32 index) {
-    for (Resource& resource : m_Pending) {
-        if (resource.m_Index == index) {
-            return;
-        }
-    }
-    if (!releaseOthers(index)) {
-        return;
-    }
-    Resource* resource = new Resource(index);
-    if (!resource->loadNow()) {
-        return;
-    }
-    registerResource(resource);
-    m_Resources.push_back(*resource);
-    for (s32 i = 0; i < RESIDENT_MAX; i++) {
-        if (m_ResidentIndices[i] < 0) {
-            m_ResidentIndices[i] = index;
-            return;
-        }
-    }
-}
-
-// 0x7100933208
-void ResourceManager::loadStartup() {
-    if (!m_Pending.empty() || m_ReloadState != RELOAD_NONE) {
-        return;
-    }
-    for (std::unique_ptr<Category>& category : m_Manager->m_Categories) {
-        category->clear();
-    }
-    m_ReloadState = RELOAD_START;
-}
-
-// 0x710093326c
-fs::File* ResourceManager::findModelFile(const EffectData* data) {
-    for (Resource& resource : m_Resources) {
-        if (!data->needsResource(resource.m_Index)) {
-            continue;
-        }
-        if (resource.m_IsReleasable) {
-            return nullptr;
-        }
-        nn::g3d::ResFile* file = nn::g3d::ResFile::ResCast(resource.m_Files[1]->getData());
-        const nn::g3d::ResDic* models = file->GetModelDic();
-        if (models != nullptr && models->FindIndex(data->m_ModelName) != -1 &&
-            file->GetModelArray() != nullptr) {
-            return resource.m_Files[1];
-        }
-    }
-    return nullptr;
-}
-
-// 0x71009333e0
-bool Resource::loadAsync() {
-    if (m_IsLoaded || !CanLoadResources()) {
-        return false;
-    }
-    if (!m_IsOpened) {
-        char path[0x80];
-        snprintf(path, sizeof(path), "contents:/effect/particle/%s.ptcl",
-                 GetCategoryName(g_Manager->m_DataTable, m_Index));
-        m_Files[0] = fs::g_Manager->open<fs::GfxFile>(path, &fs::g_Memory);
-        snprintf(path, sizeof(path), "contents:/effect/particle/%s.bfres",
-                 GetCategoryName(g_Manager->m_DataTable, m_Index));
-        m_Files[1] = fs::g_Manager->open<fs::ResFile>(path, &fs::g_Memory);
-        m_IsOpened = true;
-    }
-    return FinishLoad(this);
-}
-
-// 0x7100933754
-bool Resource::loadNow() {
-    if (m_IsLoaded || !CanLoadResources()) {
-        return false;
-    }
-    if (!m_IsOpened) {
-        char path[0x80];
-        snprintf(path, sizeof(path), "contents:/effect/particle/%s.ptcl",
-                 GetCategoryName(g_Manager->m_DataTable, m_Index));
-        m_Files[0] = fs::g_Manager->openNow<fs::GfxFile>(path, &fs::g_Memory);
-        snprintf(path, sizeof(path), "contents:/effect/particle/%s.bfres",
-                 GetCategoryName(g_Manager->m_DataTable, m_Index));
-        m_Files[1] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
-        m_IsOpened = true;
-    }
-    return FinishLoad(this);
 }
 
 }  // namespace eft

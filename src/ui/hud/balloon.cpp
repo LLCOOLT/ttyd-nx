@@ -34,7 +34,8 @@ namespace hud {
 // 0x71006a0e60
 // The balloon animation of the button `name` shows: A and Y as they are, X pointing at the side
 // of the screen the partner is not on.
-static const char* ButtonAnimeName(const char* name) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from Balloon::open.
+__attribute__((noinline)) static const char* ButtonAnimeName(const char* name) {
     if (strcmp(name, "Balloon_A") == 0) {
         return "Info_Access_Type_A_S";
     }
@@ -92,11 +93,11 @@ void Balloon::build() {
         return;
     }
     gfx::models::DefaultObj::CreateArg arg;
-    arg.m_Name = "access";
+    arg.m_MemoryPoolSet = nullptr;
     arg.m_File = m_File;
     arg.m_Option = nullptr;
     arg.m_Flags = 0;
-    arg.m_MemoryPoolSet = nullptr;
+    arg.m_Name = "access";
     gfx::SceneObj* scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     gfx::models::DefaultObj* model = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
     scene->addModel(model);
@@ -113,15 +114,59 @@ void Balloon::build() {
     m_Prepared = true;
 }
 
+// Prints message `label` once on the text of `ui` to measure it, in the message's colour.
+inline void MeasureLabel(UI* ui, const char* label) {
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    writer->SetDrawFlag(0x111);
+    writer->resetCursor();
+    writer->StartPrint();
+    writer->SetTextColor(msg::g_Manager->getTextColor(label));
+    msg::CalcLabelWidth(writer, label);
+    writer->EndPrint();
+}
+
 // 0x71006a094c
-// Shows the balloon of `button` with the message `label` over `player`; the size animation
-// (Info_Access_Size_Default or _Far) follows the distance to the camera.
-void Balloon::open(const char* button, const char* label, wld::fld::player::Player* player,
-                   const math::Vec3* offset) {
-    // TODO: 1300 bytes not drafted: plays ButtonAnimeName(button) and the size animation, writes
-    // `label` in the balloon's text pane and puts it over `player` (updatePosition).
-    m_Model->m_AnimSet->play(ButtonAnimeName(button), 0, 0);
-    m_State = BALLOON_STATE_OPEN;
+// Shows the balloon of `button` with the message `label`; the size animation (Info_Access_Size_Default
+// or _Far) follows the player's mode. A balloon already showing the same texts stays as it is,
+// else it waits to show anew.
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void Balloon::open(const char* button, const char* label, const math::Vec3* pos0, const math::Vec3* pos1) {
+    m_Pos0 = *pos0;
+    m_Pos1 = *pos1;
+    m_Flag90 = false;
+    if (button != nullptr) {
+        MeasureLabel(m_KeyUI, button);
+    }
+    MeasureLabel(m_ActionUI, label);
+    wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    const char* size = "Info_Access_Size_Default";
+    if (mario != nullptr) {
+        s32 type = mario->m_Pera->m_Type;
+        bool koopa2D = mario->m_Koopa2D;
+        if (!koopa2D && type == wld::chr::PERA_BACKGROUND) {
+            size = "Info_Access_Size_Far";
+        }
+    }
+    m_Model->m_AnimSet->play(size, 0, 0);
+    m_Model->m_AnimSet->play(ButtonAnimeName(button), 1, 0);
+    m_Model->m_AnimSet->play("Info_Access_In", 2, 0);
+    if (prepare()) {
+        m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+    }
+    m_KeepFirstPos = true;
+    bool same = m_ActionText == std::string(button) && m_KeyText == std::string(label);
+    m_ActionText.assign(button);
+    m_KeyText.assign(label);
+    if (same || m_State != BALLOON_STATE_OPEN) {
+        m_State = BALLOON_STATE_OPEN;
+    } else {
+        if (prepare()) {
+            m_Model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+        }
+        m_Unk910 = 4;
+        m_State = BALLOON_STATE_WAITING;
+    }
 }
 
 inline void RemoveBalloonUI(SceneNode* node, UI* ui) {
@@ -176,10 +221,10 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player*
     f32 x = screen.get_x() - 960.0f + 540.0f;
     f32 y = 540.0f - screen.get_y() + m_Pos0._v[1];
     x = std::fmin(std::fmax(x, -848.0f), 848.0f);
-    if (m_Unk8f0) {
-        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x8ec) = x;
-        *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x8e8) = y;
-        m_Unk8f0 = false;
+    if (m_KeepFirstPos) {
+        m_FirstX = x;
+        m_FirstY = y;
+        m_KeepFirstPos = false;
     }
     m_Model->m_AnimSet->play(ButtonAnimeName(m_ActionText.c_str()), 1, 0);
     if (m_State == BALLOON_STATE_WAITING) {

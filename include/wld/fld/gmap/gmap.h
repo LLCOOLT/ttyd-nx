@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "nn/util/util_Color.h"
+#include "math/matrix.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
 #include "wld/chr/chr.h"
@@ -103,7 +104,7 @@ public:
     // The world position and matrix of the model node called `name` (gmap::GetWorldPosNode,
     // GetWorldMtxNode; 0x7100514f28, 0x710051501c).
     math::Vec3 getNodeWorldPos(const char* name);
-    nn::util::MatrixRowMajor4x3fType getNodeWorldMtx(const char* name);
+    math::Mtx43 getNodeWorldMtx(const char* name);
     // Hides or shows the node `index`, and with `withSiblings` its next nodes and everything
     // below them (0x7100514a30, 0x7100514c18).
     void hideNodeTree(s32 index, bool withSiblings);

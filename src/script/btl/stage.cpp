@@ -672,7 +672,7 @@ static inline mobj::Mobj* GetMobj(s32 index) {
 
 // The animation on channel `index` of the map object's model, or null.
 static inline gfx::ModelAnim* GetMobjAnime(mobj::Mobj* object, s32 index) {
-    return object->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index];
+    return object->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
 }
 
 // Plays `name` on the map object of stage object `index` if its model has it.
@@ -703,19 +703,6 @@ static inline void WaitMobjAnime(s32 index, s32 ch) {
     as::Context::current()->done();
 }
 
-// Ends the animation on channel `ch` of stage object `index`.
-static inline void DestroyMobjAnime(s32 index, s32 ch) {
-    mobj::Mobj* object = GetMobj(index);
-    if (object != nullptr) {
-        std::string& name = object->m_ModelLoads.m_AnimeNames[ch];
-        if (!name.empty()) {
-            name = "";
-            object->m_ModelLoads.m_Model->destroyAnime(ch);
-        }
-    }
-    as::Context::current()->done();
-}
-
 // 0x71007567e0
 static bool CheckObjectHasAnime(s32 index, const as::string& name) {
     mobj::Mobj* object = GetMobj(index);
@@ -731,7 +718,7 @@ static as::string CheckObjectFindMayaAnime(s32 index, const as::string& name) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
         const char* str = name.c_str();
-        const wld::chr::ModelLoads::AnimeEntry* entry =
+        const wld::chr::ModelCtrl::AnimeEntry* entry =
             object->m_ModelLoads.findAnime(object->m_ModelLoads.m_MotionName, object->m_ModelLoads.m_ModelStyle, str, true);
         if (!entry->name.empty()) {
             anime = entry->name.c_str();
@@ -783,12 +770,28 @@ static void WaitObjectAnime(s32 index, s32 ch) {
 
 // 0x71007578c0
 static void DestroyObjectAnime(s32 index) {
-    DestroyMobjAnime(index, 0);
+    mobj::Mobj* object = GetMobj(index);
+    if (object != nullptr) {
+        std::string& name = object->m_ModelLoads.m_AnimeNames[0];
+        if (!name.empty()) {
+            name = "";
+            object->m_ModelLoads.m_Model->destroyAnime(0);
+        }
+    }
+    as::Context::current()->done();
 }
 
 // 0x7100757a20
 static void DestroyObjectAnime(s32 index, s32 ch) {
-    DestroyMobjAnime(index, ch);
+    mobj::Mobj* object = GetMobj(index);
+    if (object != nullptr) {
+        std::string& name = object->m_ModelLoads.m_AnimeNames[ch];
+        if (!name.empty()) {
+            name = "";
+            object->m_ModelLoads.m_Model->destroyAnime(ch);
+        }
+    }
+    as::Context::current()->done();
 }
 
 // 0x7100757b90
@@ -910,8 +913,9 @@ static void SetBakeFade(s32 index, const as::string& name, f32 rate) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
         const char* str = name.c_str();
-        if (object->m_ModelLoads.m_Model->hasCurrentObj()) {
-            object->m_ModelLoads.m_Model->getObj()->setBakeFade(str, rate);
+        gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model->getCurrentObj();
+        if (obj != nullptr) {
+            obj->setBakeFade(str, rate);
         }
     }
     as::Context::current()->done();
@@ -922,8 +926,9 @@ static void CreateLocatorObject(s32 index, const as::string& name) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
         const char* str = name.c_str();
-        if (object->m_ModelLoads.m_Model->hasCurrentObj()) {
-            object->m_ModelLoads.m_Model->getObj()->m_Locators->find(str);
+        gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model->getCurrentObj();
+        if (obj != nullptr) {
+            obj->m_Locators->find(str);
         }
     }
     as::Context::current()->done();
@@ -934,8 +939,8 @@ static void CreateLocatorObject(s32 index, const as::string& name) {
 // 0x7100759a90
 static void SetObjectDrawTranslucent(s32 index) {
     mobj::Mobj* object = GetMobj(index);
-    if (object != nullptr && object->m_ModelLoads.m_Model->hasCurrentObj()) {
-        gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model->getObj();
+    gfx::models::DefaultObj* obj = object != nullptr ? object->m_ModelLoads.m_Model->getCurrentObj() : nullptr;
+    if (obj != nullptr) {
         s32 count = obj->m_G3dModel.GetMaterialCount();
         for (s32 i = 0; i < count; i++) {
             gfx::models::ModelMaterial* material = obj->m_Materials[i];
@@ -950,10 +955,11 @@ static void SetObjectDrawTranslucent(s32 index) {
 
 // 0x7100759c30
 static void SetObjectModelFadeModeToOriginalOpacity(s32 index) {
-    mobj::Mobj* object = GetMobj(index);
+    StageObject& stageObject = g_BattleWork->m_StageWork->m_Objects[index];
+    mobj::Mobj* object = stageObject.m_Mobj.get();
     if (object != nullptr) {
         object->setModelFadeModeToOriginalOpacity();
-        wld::base::Model* model = static_cast<wld::base::Model*>(GetMobj(index)->m_ModelLoads.m_Model.get());
+        wld::base::Model* model = static_cast<wld::base::Model*>(stageObject.m_Mobj.operator->()->m_ModelLoads.m_Model.get());
         if (model != nullptr) {
             model->getObj()->m_CastShadow = false;
         }
@@ -1963,154 +1969,169 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
     (void)targetType;
     as::Context* context = as::Context::current();
     data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
-    static WeaponTargetWork s_TargetWork;
     if (!(weapon->m_TargetFlags & 0x1000000)) {
+        // FAKE: the work is zeroed by a constructor under a guard, as main does (memset of 0xf30 bytes).
+        struct ZeroedWork : WeaponTargetWork {
+            ZeroedWork() { std::memset(this, 0, sizeof(*this)); }
+        };
+        static ZeroedWork s_Work;
         f32& posX = context->m_NativeWork.refFloat();
         f32& stepX = context->m_NativeWork2.refFloat();
-        if (context->isFirstCall()) {
-            unit::BTLUNIT* sysUnit = FindSystemUnit();
-            s_TargetWork.m_Weapon = weapon;
-            s_TargetWork.m_AttackUnitId = sysUnit->m_Id;
-            s_TargetWork.m_TargetBelong = unit::BTL_BELONG_PLAYER;
-            s_TargetWork.m_TargetFlags = weapon->m_TargetFlags;
-            s_TargetWork.m_AttackFlags = weapon->m_AttackFlags;
-            s_TargetWork.m_Dir = -static_cast<s8>(g_BattleWork->m_Alliances[unit::BTL_BELONG_PLAYER].m_FaceDirection);
-            if (g_BattleWork->m_Units[sysUnit->m_Id]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
-                u32 sides = s_TargetWork.m_TargetFlags & 0x300;
+        if (as::Context::current()->isFirstCall()) {
+            unit::BTLUNIT* mario = g_BattleWork->getMario();
+            s_Work.m_Weapon = weapon;
+            s_Work.m_AttackUnitId = mario->m_Id;
+            s_Work.m_TargetBelong = unit::BTL_BELONG_PLAYER;
+            s_Work.m_TargetFlags = weapon->m_TargetFlags;
+            s_Work.m_AttackFlags = weapon->m_AttackFlags;
+            s_Work.m_Dir = -static_cast<s8>(g_BattleWork->m_Alliances[unit::BTL_BELONG_PLAYER].m_FaceDirection);
+            if (g_BattleWork->m_Units[mario->m_Id]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+                u32 sides = s_Work.m_TargetFlags & 0x300;
                 if (sides == 0x100) {
-                    s_TargetWork.m_TargetFlags = (s_TargetWork.m_TargetFlags & ~0x300u) | 0x200;
+                    s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x200;
                 } else if (sides == 0x200) {
-                    s_TargetWork.m_TargetFlags = (s_TargetWork.m_TargetFlags & ~0x300u) | 0x100;
+                    s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~0x300u) | 0x100;
                 }
             }
-            SamplingEnemy(&s_TargetWork);
+            SamplingEnemy(&s_Work);
             posX = 200.0f;
-            stepX = -21.0f;
+            stepX = -13.5f;
         }
-        if (s_TargetWork.m_TargetCount > 0) {
+        if (s_Work.m_TargetCount > 0) {
             posX += stepX;
             if (posX >= -200.0f) {
-                for (s32 i = 0; i < s_TargetWork.m_TargetCount; i++) {
-                    WeaponTarget& info = s_TargetWork.m_Targets[s_TargetWork.m_Order[i]];
+                bool done = false;
+                s32 guarded = 0;
+                for (s_Work.m_Current = 0; s_Work.m_Current < s_Work.m_TargetCount; s_Work.m_Current++) {
+                    WeaponTarget& info = s_Work.m_Targets[s_Work.m_Order[s_Work.m_Current]];
                     unit::BTLUNIT* target = g_BattleWork->getUnit(info.m_UnitId);
                     if (target == nullptr) {
                         continue;
                     }
-                    unit::UNITPARTS* parts = target->m_Parts;
-                    while (parts != nullptr && parts->m_Next != nullptr && parts->getId() != info.m_PartsId) {
-                        parts = parts->m_Next;
-                    }
-                    f32 targetX = (parts->m_Attribute & 0x10000000)
-                                      ? parts->m_Position.get_x()
-                                      : (target->m_Position.get_x() +
-                                         parts->m_OffsetPos.get_x() * static_cast<f32>(target->m_FaceDirection));
-                    targetX += parts->m_HitBaseOffset.get_x() * g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
-                    targetX += parts->m_HitOffset.get_x() * g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection;
+                    unit::UNITPARTS* body = target->findBodyParts();
+                    f32 targetX = (body->m_Attribute & 0x10000000)
+                                      ? body->m_Position.get_x()
+                                      : body->m_Unit->m_Position.get_x() +
+                                            body->m_OffsetPos.get_x() * static_cast<f32>(body->m_Unit->m_FaceDirection);
+                    f32 face = static_cast<f32>(g_BattleWork->m_Alliances[target->m_Belong].m_FaceDirection);
+                    f32 scale = target->m_Scale.get_x();
+                    targetX += body->m_HitBaseOffset.get_x() * scale * face;
+                    targetX += scale * body->m_HitOffset.get_x() * face;
                     targetX -= 15.0f;
-                    if (targetX <= posX && targetX > posX + stepX) {
-                        unit::BTLUNIT* npcSys = nullptr;
-                        for (s32 u = 0; u < 0x40; u++) {
-                            unit::BTLUNIT* cand = g_BattleWork->m_Units[u];
-                            if (cand != nullptr && cand->m_Kind == "UNITKIND_NPC_SYSTEM") {
-                                npcSys = cand;
-                                break;
-                            }
+                    bool inRange = targetX <= posX && posX + stepX < targetX;
+                    if (!inRange && !(done && (target->m_KindId | 2) == 6)) {
+                        continue;
+                    }
+                    unit::UNITPARTS* parts = nullptr;
+                    {
+                        unit::BTLUNIT* u = g_BattleWork->getUnit(info.m_UnitId);
+                        if (u != nullptr) {
+                            parts = u->getParts(info.m_PartsId);
                         }
-                        unit::UNITPARTS* dmgParts = target->m_Parts;
-                        if (info.m_PartsId >= 0) {
-                            while (dmgParts != nullptr && dmgParts->m_Next != nullptr &&
-                                   dmgParts->getId() != info.m_PartsId) {
-                                dmgParts = dmgParts->m_Next;
-                            }
-                        } else {
-                            dmgParts = nullptr;
+                    }
+                    s32 pre = BattlePreCheckDamage(FindSystemUnit(), target, parts, weapon, 0x100);
+                    switch (pre) {
+                    case 1: {
+                        if (target->m_Belong == unit::BTL_BELONG_PLAYER &&
+                            target->m_Kind != "UNITKIND_MARIO_KOURA" && target->m_Status.m_SleepTurn == 0 &&
+                            target->m_Status.m_StopTurn == 0 && target->m_Status.m_FreezeTurn == 0 &&
+                            target->m_Status.m_KoTurn == 0 && !(target->m_StatusFlags & 1) && target->m_Hp > 0 &&
+                            !(target->m_Attribute & 0x40) && guarded <= 0) {
+                            BattleActionCommandCheckDefence(g_BattleWork->m_AC, target, weapon);
+                            guarded = 1;
                         }
-                        s32 pre = BattlePreCheckDamage(npcSys, target, dmgParts, weapon, 0x100);
-                        switch (pre) {
-                            case 1:
-                            case 2: {
-                                if (target->m_Belong == unit::BTL_BELONG_PLAYER &&
-                                    target->m_Kind != "UNITKIND_MARIO_KOURA" && target->m_Status.m_SleepTurn == 0 &&
-                                    target->m_Status.m_StopTurn == 0 && target->m_Status.m_FreezeTurn == 0 &&
-                                    target->m_Status.m_KoTurn == 0 && !(target->m_StatusFlags & 1) &&
-                                    target->m_Hp > 0 && !(target->m_Attribute & 0x40)) {
-                                    BattleActionCommandCheckDefence(g_BattleWork->m_AC, target, weapon);
+                        s32 dmgResult = BattleCheckDamage(FindSystemUnit(), target, parts, weapon, 0x100);
+                        if (dmgResult == 0x13 && static_cast<u32>(target->m_KindId - 4) < 3) {
+                            for (s32 i = 0; i < 64; i++) {
+                                unit::BTLUNIT* enemy = g_BattleWork->getUnit(i);
+                                if (enemy == nullptr || enemy->m_KindId != 1) {
+                                    continue;
                                 }
-                                unit::BTLUNIT* atkSys = nullptr;
-                                for (s32 u = 0; u < 0x40; u++) {
-                                    unit::BTLUNIT* cand = g_BattleWork->m_Units[u];
-                                    if (cand != nullptr && cand->m_Kind == "UNITKIND_NPC_SYSTEM") {
-                                        atkSys = cand;
-                                        break;
-                                    }
-                                }
-                                s32 dmgRes = BattleCheckDamage(atkSys, target, dmgParts, weapon, 0x100);
-                                if (dmgRes == 0x13 && (target->m_Belong >= 4 && target->m_Belong <= 6)) {
-                                    for (s32 u = 0; u < 0x40; u++) {
-                                        unit::BTLUNIT* enemy = g_BattleWork->m_Units[u];
-                                        if (enemy == nullptr || enemy->m_Belong != unit::BTL_BELONG_MONSTER) {
-                                            continue;
-                                        }
-                                        s32 statusTurn = 0;
-                                        s32 statusPower = 0;
-                                        enemy->getStatus(0x1b, &statusTurn, &statusPower);
-                                        if (statusTurn != 0) {
-                                            continue;
-                                        }
-                                        if (enemy->m_DataTable != nullptr) {
-                                            for (const data::BATTLEDATA* dt = enemy->m_DataTable; dt->m_Index != 0;
-                                                 dt++) {
-                                                if (dt->m_Index == 0x3e) {
-                                                    unit::RunUnitEvent(
-                                                        enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName,
-                                                        enemy->m_Id, "enemy_reaction_event",
-                                                        reinterpret_cast<const char*>(dt->m_Data.getEventFunc()), 0);
-                                                    g_BattleWork->m_BattleFlags |= 0x20000000;
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                break;
-                            }
-                            case 3:
-                            case 4:
-                            case 5:
-                            case 6: {
-                                math::Vec3 pos = target->m_Position;
-                                pos.set_y(pos.get_y() + 40.0f);
-                                if ((target->m_Belong & ~2u) == 4) {
-                                    if (target->m_Belong == 6) {
-                                        for (s32 u = 0; u < 0x40; u++) {
-                                            unit::BTLUNIT* cand = g_BattleWork->m_Units[u];
-                                            if (cand != nullptr && !(cand->m_Attribute & 8) && cand->m_Belong == 6 &&
-                                                cand->m_KindId == 0 && cand->m_Position.get_x() >= pos.get_x()) {
-                                                pos.set_y(pos.get_y() + 20.0f);
+                                s32 turn = 0;
+                                s32 power = 0;
+                                enemy->getStatus(0x1b, &turn, &power);
+                                if (turn == 0 && enemy->m_AttackEventContext.get() == nullptr &&
+                                    enemy->m_DamageEventContext.get() == nullptr) {
+                                    const unit::UnitWork* reactionWork = nullptr;
+                                    if (enemy->m_DataTable != nullptr) {
+                                        for (const data::BATTLEDATA* dt = enemy->m_DataTable; dt->m_Index != 0; dt++) {
+                                            if (dt->m_Index == 0x3e) {
+                                                reactionWork = &dt->m_Data;
                                                 break;
                                             }
                                         }
                                     }
-                                    g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
-                                        10, pos.get_x(), pos.get_y(), pos.get_z());
-                                } else {
-                                    unit::UNITPARTS* missParts = target->m_Parts;
-                                    missParts->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
+                                    s64 reaction = reactionWork != nullptr ? reactionWork->m_Value.i : 0;
+                                    if (reactionWork != nullptr && reactionWork->getInt() != 0) {
+                                        as::ContextHandle ctx = unit::RunUnitEvent(
+                                            enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName, enemy->m_Id,
+                                            "enemy_reaction_event", reinterpret_cast<const char*>(reaction), 0);
+                                        if (ctx.get() != nullptr) {
+                                            ctx.get()->m_BattleUnitId = enemy->m_Id;
+                                            enemy->m_AttackEventContext = ctx;
+                                        }
+                                        g_BattleWork->m_BattleFlags |= 0x20000000;
+                                    }
                                 }
-                                break;
                             }
-                            default:
-                                info.m_UnitId = -1;
-                                break;
                         }
+                        break;
+                    }
+                    case 2: {
+                        target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
+                        break;
+                    }
+                    case 4: {
+                        target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
+                        break;
+                    }
+                    case 3: {
+                        math::Vec3 pos = target->m_Position;
+                        pos.set_y(pos.get_y() + 40.0f);
+                        if ((target->m_KindId & ~2) == 4) {
+                            if (target->m_KindId == 6) {
+                                for (s32 i = 0; i < 64; i++) {
+                                    unit::BTLUNIT* u = g_BattleWork->getUnit(i);
+                                    if (u != nullptr && u->m_KindId == 4 && u->m_Belong == unit::BTL_BELONG_PLAYER) {
+                                        if (pos.get_x() <= u->m_Position.get_x()) {
+                                            pos.set_y(pos.get_y() + 20.0f);
+                                        }
+                                        break;
+                                    }
+                                }
+                            } else if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
+                                if (pos.get_x() <= party->m_Position.get_x()) {
+                                    pos.set_y(pos.get_y() + 20.0f);
+                                }
+                            }
+                        }
+                        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
+                            10, pos.get_x(), pos.get_y(), pos.get_z());
+                        target->m_DamagePattern = 0;
+                        if (target->m_DamageEvent.m_Func.getInt() != 0) {
+                            target->runDamageEvent(0x128, target->m_DamageEvent.m_Func);
+                        }
+                        break;
+                    }
+                    case 6:
+                        target->m_DamagePattern = 0;
+                        if (target->m_DamageEvent.m_Func.getInt() != 0) {
+                            target->runDamageEvent(0x129, target->m_DamageEvent.m_Func);
+                        }
+                        break;
+                    }
+                    info.m_UnitId = -1;
+                    if ((target->m_KindId | 2) == 6) {
+                        done = true;
+                        s_Work.m_Current = -1;
                     }
                 }
-                context->wait();
+                as::Context::current()->wait();
                 return;
             }
         }
     }
-    context->done();
+    as::Context::current()->done();
 }
 
 static as::RegisterNamespace s_Namespace("btl::stage");

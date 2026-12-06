@@ -456,7 +456,10 @@ struct SystemCtrl {
     // speed (PlayerStateManager::updateStickMove; provisional names).
     f32 pushDir;    // 0xd0
     f32 pushSpeed;  // 0xd4
-    u8 pad_d8[0xe0 - 0xd8];
+    // While non-zero the stick move may reach twice the speed, or the speed plus twice the push
+    // (updateStickMove); set from the attribute of the map object stood on (provisional name).
+    f32 pushBoost;  // 0xd8
+    u8 pad_dc[0xe0 - 0xdc];
     math::Vec3 dispOffsetPos;  // 0xe0: chr::SetDispOffsetPos for Mario
     math::Vec3 dispOffsetMove;  // 0xf0: cleared with dispOffsetPos (Manager::encountStop)
     f32 dispOffsetTime;  // 0x100: cleared with it
@@ -488,7 +491,9 @@ struct SystemCtrl {
     s32 setPosCounter;     // 0x1e0: reset when the position is set
     u8 pad_1e4[0x1fc - 0x1e4];
     f32 dokanFrame;        // 0x1fc: frames pushing into a side pipe
-    u8 pad_200[0x20d - 0x200];
+    // While set updateStickMove does not hold the move to the speed (provisional name).
+    bool moveHeld;         // 0x200
+    u8 pad_201[0x20d - 0x201];
     bool hammerPrevStick;  // 0x20d
     u8 pad_20e[0x210 - 0x20e];
     // The down pipe the player stands over (PlayerStateManager::checkArea; provisional names):
@@ -732,12 +737,10 @@ public:
     void updateMove() override;        // 0x710052824c
     void updateHit() override;         // 0x7100528984
     void updateChildren() override;    // 0x7100528038
-    // Slot 9 (0x710052ebf8). FAKE: like party::Party's, it reads a {data, type} pair the base
-    // does not declare and hands it to the sub model when the type is
-    // wld::chr::color::OnSetBadgeColor.
-    void onUpdateEnd() override;
+    // A badge colour change replays the sub model's animations (0x710052ebf8).
+    void onEvent(const chr::ChrEvent& event) override;
     // Slot 42 (0x710053026c): the base's, then the sub model's four models.
-    void notifyEvent(const std::function<void(chr::ModelLoads&)>& func) override;
+    void notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) override;
     // 0x710052af00: the hits of Bowser's 2D stages (blocks, coins and enemies from below and
     // above).
     void updateKoopa2DHit();
@@ -1155,7 +1158,7 @@ public:
     bool m_DisableGameOver;         // 0x1121
     u8 pad_1122[0x1128 - 0x1122];
     std::string m_GameOverFunc;     // 0x1128: the declaration of the game over's function (SetGameOverFunc)
-    bool m_JumpDataOnce;            // 0x1140: m_JumpData was set for the next jump only (ChangeJumpParamOnce)
+    bool m_JumpDataOnce;            // 0x1140: m_Jump.data was set for the next jump only (ChangeJumpParamOnce)
     u8 pad_1141[0x1148 - 0x1141];
     bool m_DisableFollowItem;       // 0x1148
     bool m_FallFromWalk;            // 0x1149: the fall started in the walk or run state

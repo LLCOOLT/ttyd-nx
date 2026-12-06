@@ -86,6 +86,8 @@ void PartySelect::open() {
     mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true, true);
 }
 
+static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
+
 // 0x71009b0320
 void PartySelect::collectParty() {
     // The wheel's order of the partners.
@@ -94,8 +96,9 @@ void PartySelect::collectParty() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     for (s32 i = 0; i < 7; i++) {
         const pouch::PouchParty& party = pouch->party[ORDER[i]];
-        if (party.joined && !party.away) {
-            m_Party[m_Count++] = ORDER[i];
+        if (InParty(party)) {
+            m_Party[m_Count] = ORDER[i];
+            m_Count++;
         }
     }
 }
@@ -124,7 +127,7 @@ inline bool IsAnimPlaying(Layer& layer, s32 channel) {
     if (layer.m_Parts.empty()) {
         return false;
     }
-    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim != nullptr && !anim->isEnd();
 }
 
@@ -164,7 +167,7 @@ void PartySelect::update() {
             s32 frame = color != 0 && id == pouch::PARTY_YOSHI ? color + 6 : id - 1;
             m_Layer.setPartAnimFrame(lct, 0, frame);
             if (BindModel* model = m_Layer.findPartModel(lct)) {
-                if (gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[0]) {
+                if (gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[0].get()) {
                     anim->m_Speed = 0.0f;
                 }
             }
@@ -211,7 +214,7 @@ void PartySelect::update() {
         // Waits for the decision animation of the partner's icon.
         BindModel* model = m_Layer.findPartModel(PARTY_LOCATORS[m_Party[m_Cursor]]);
         if (model != nullptr) {
-            gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[3];
+            gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[3].get();
             if (anim != nullptr && !anim->isEnd()) {
                 break;
             }

@@ -87,7 +87,7 @@ inline BindModel* FindPartModelOrNull(Layer& layer, const char* name) {
 
 // Whether the animation on channel 0 of `obj` is running.
 inline bool IsObjAnimPlaying(gfx::models::DefaultObj* obj) {
-    gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[0].get();
     return anim != nullptr && !anim->isEnd();
 }
 

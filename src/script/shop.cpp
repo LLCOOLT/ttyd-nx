@@ -1107,12 +1107,12 @@ static void ListWinMain(shop::WinEntry* win) {
     u32 trigger = pouch::g_PouchData->stickTrigger;
     s32 cursor;
     if ((trigger & 0x100000) != 0) {
-        cursor = win->cursor > 1 ? win->cursor - 2 : 0;
+        cursor = win->cursor - 2 < 0 ? 0 : win->cursor - 2;
     } else if ((trigger & 0x200000) != 0) {
-        cursor = win->cursor + 2;
         if (static_cast<s32>((win->count + 1u) / 2 - 1) <= (win->cursor + 1) / 2) {
             return;
         }
+        cursor = win->cursor + 2;
     } else {
         return;
     }
@@ -1145,6 +1145,12 @@ static void ListWinDisp(shop::WinEntry* win) {
     }
 }
 
+// A function-local copy of the identity matrix, set up on first use.
+static inline const nn::util::MatrixRowMajor4x3fType& IdentityMatrix() {
+    static const nn::util::MatrixRowMajor4x3fType identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    return identity;
+}
+
 // The point window: the shop points shown run to the pouch's (as badgeshop's).
 // 0x7100682640
 static void PointWinDisp(shop::WinEntry* win) {
@@ -1152,12 +1158,16 @@ static void PointWinDisp(shop::WinEntry* win) {
         return;
     }
     pouch::PouchData* pouch = pouch::g_PouchData;
-    // TODO: three guarded copies of nn::util::MatrixRowMajor4x4f::ConstantIdentity into a
-    // function-local static, unused here.
+    // The identity matrix's function-local static is set up at each of three places in main
+    // (unused here).
+    IdentityMatrix();
+    IdentityMatrix();
+    IdentityMatrix();
     s32 diff = pouch->shopPoint - shop::g_ShopWork.m_PointShown;
     if (diff != 0) {
+        bool far = static_cast<u32>(diff + 9) > 18;
         s32 step = shop::g_ShopWork.m_PointShown < pouch->shopPoint ? 1 : -1;
-        if (static_cast<u32>(diff + 9) > 18) {
+        if (far) {
             step = diff / 10;
         }
         shop::g_ShopWork.m_PointShown += step;
@@ -1177,22 +1187,27 @@ __attribute__((noinline)) static void SetupShopPointWindow(ui::Layer* layer) {
 
 namespace shop {
 
+// Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
+inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+}
+
 // Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer` (as
 // badgeshop's).
 // 0x7100683670
 static void SetPriceText(ui::Layer* layer, s32 price) {
     msg::pm2::InsertValues values;
     values.values[0] = price;
-    char16_t buf[0x80];
+    char16_t buf[0x40];
     size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
     ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
     msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
     writer.StartPrint();
     writer.resetCursor();
     msg::SetTextStyle(&writer, "Shop_00");
-    nn::font::TextWriterBase<u16> printer(writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(buf), static_cast<s32>(length), 0, nullptr, nullptr);
-    writer.SetCursor(printer.GetCursorX(), printer.GetCursorY());
+    PrintPriceText(&writer, buf, static_cast<s32>(length));
     writer.EndPrint();
 }
 

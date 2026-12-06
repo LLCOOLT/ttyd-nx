@@ -52,7 +52,13 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
         // 0x7100a89138
         s32 count = elements->pickup(
             [component](const element::Element* e) {
-                return e->m_Owner.get<ModelTranslucentComponent>() == component && e->m_CollectType == 1;
+                const ModelTranslucentComponent* owner = e->m_Owner.get<ModelTranslucentComponent>();
+                bool noOwner = owner == nullptr;
+                bool drawn;
+                if (!noOwner) {
+                    drawn = owner == component && e->m_CollectType == 1;
+                }
+                return !noOwner && drawn;
             },
             1);
         if (count == 0) {

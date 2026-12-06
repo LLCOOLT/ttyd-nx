@@ -437,19 +437,11 @@ void Manager::periodState(f32 frames, f32 pow, math::bezier::EasingParam& easing
 }
 
 // 0x71003ccc20
-Manager::Manager(gfx::CameraController* controller) {
-    m_Controller = controller;
-    m_Camera = controller->m_Camera;
-    m_StateCapacity = 16;
-    m_ChangeFrames = 0.0f;
-    m_CharacterBlend = nullptr;
-    m_UseMoveRot = false;
-    m_ChangeCount = 0.0f;
-    m_PrevLevel = 0;
-    m_Level = 0;
-    m_ChangeAtOnce = false;
-    m_ForceUpdatePera = false;
-    // TODO: the handle at 0x2f8 (its vtable from the GOT, 0x7100f0cca0) starts empty.
+Manager::Manager(gfx::CameraController* controller)
+    : m_Controller(controller), m_Camera(controller->m_Camera), m_CharacterBlend(nullptr),
+      m_RoadData(nullptr), m_StateCapacity(16), m_ChangeFrames(0.0f), m_UseMoveRot(false),
+      m_ChangeCount(0.0f), m_PrevLevel(0), m_Level(0), m_ListenerPos(), m_ChangeAtOnce(false),
+      m_ForceUpdatePera(false) {
     m_States = new MainCamera*[m_StateCapacity];
     for (s32 i = 0; i < m_StateCapacity; i++) {
         m_States[i] = new MainCamera(controller);
@@ -670,10 +662,11 @@ void Manager::checkAnim() {
 
 // The rate of a swinging change of rotation at `count` of `frames`.
 // 0x71003d0b18
-static f32 CalcSwingRate(f32 count, f32 frames) {
+static __attribute__((noinline)) f32 CalcSwingRate(f32 count, f32 frames) {
     f32 angle = ((((count * count) / frames) * 3.141592f * 4.0f) / ((frames * 15.0f) / 100.0f)) * 0.3f;
+    f32 cosine = math::CosRad(angle);
     f32 d = frames - count;
-    return ((d * d * math::CosRad(angle)) / (frames * frames)) * 0.5f + 0.0f;
+    return ((d * (d * cosine)) / (frames * frames)) * 0.5f + 0.0f;
 }
 
 }  // namespace cam

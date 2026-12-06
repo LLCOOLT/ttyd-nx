@@ -202,8 +202,8 @@ void puniModeDamage(Puni* puni) {
             f32 height = (16.0f - std::fabs(z - 5.0f)) * 0.0625f;
             bool wall = false;
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
-                !(result.m_Attribute & 8) && static_cast<char>(result.m_Word28) != 'c') {
-                wall = !(result.m_Attribute & 0x80000000);
+                !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c') {
+                wall = !(result.m_Hit.m_Attribute & 0x80000000);
             }
             std::uniform_real_distribution<f32> chance(0.0f, 1.0f);
             s32 count = 0;
@@ -293,17 +293,18 @@ void puniModeDamagePose(Puni* puni) {
         break;
     case 2: {
         puni->m_Velocity.set_y(puni->m_Velocity.get_y() - PUNI_FALL_ADD_YSPEED);
-        math::Vec3 from(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 0.01f, puni->m_Pos.get_z());
-        wld::fld::g_Manager->m_PuniManager->fall(puni, from);
-        s32 hit0 = puni->m_HitKind[0];
-        s32 hit1 = puni->m_HitKind[1];
-        if (hit0 == PUNI_HIT_NONE && hit1 == PUNI_HIT_NONE) {
+        f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), puni->m_Velocity);
+        math::Vec3 from;
+        from = puni->m_Pos + math::Vec3(0.0f, 0.01f, 0.0f);
+        wld::fld::g_Manager->m_PuniManager->fall(puni, from, math::Vec3(0.0f, -1.0f, 0.0f), speed);
+        if (puni->m_HitKind[0] == PUNI_HIT_NONE && puni->m_HitKind[1] == PUNI_HIT_NONE) {
             if (puni->m_Pos.get_y() > -PUNI_NONE_PARAM) {
                 return;
             }
-            puniPositionRecover(puni);
-        } else if (hit0 != PUNI_HIT_FLOOR && hit1 != PUNI_HIT_FLOOR && hit0 != PUNI_HIT_UPDRAFT &&
-                   hit1 != PUNI_HIT_UPDRAFT && (hit0 == PUNI_HIT_WATER || hit1 == PUNI_HIT_WATER)) {
+            puniReturnHamari(puni);
+        } else if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
+        } else if (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT) {
+        } else if (puni->m_HitKind[0] == PUNI_HIT_WATER || puni->m_HitKind[1] == PUNI_HIT_WATER) {
             eft::g_Manager->entryByMap("Eff_CMN_FLD_Water_Drop", puni->m_Pos, math::Vec3::Zero(), 0.4f, true);
         }
         puni->m_SubMode = 3;
@@ -457,8 +458,8 @@ void puniModeRecover(Puni* puni) {
         CollisionSegment segment(start, start + math::Vec3(0.0f, -0.3f, 0.0f));
         CollisionResult result;
         if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
-            !(result.m_Attribute & 8) && static_cast<char>(result.m_Word28) != 'c' &&
-            (result.m_Attribute & 0x80000000)) {
+            !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c' &&
+            (result.m_Hit.m_Attribute & 0x80000000)) {
             const math::Vec3& spot = g_PuniSystem->m_HamariPos;
             puni->m_Pos = spot;
             puni->m_Pos.set_x(puni->m_Pos.get_x() + RandRange(-1.0f, 1.0f) * 0.1f);

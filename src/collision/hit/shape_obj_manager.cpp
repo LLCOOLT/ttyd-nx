@@ -410,11 +410,6 @@ RelayPoint* RelayTable::findKind(u32 group, s32 place) {
     return found;
 }
 
-RelayTable& GetRelayTable() {
-    static RelayTable s_Table;
-    return s_Table;
-}
-
 // 0x71002277d0
 u32 GetRelayMeshAttribute(u32 group) {
     RelayPoint* point = GetRelayTable().findKind(group, RELAY_PLACE_MESH);
@@ -519,7 +514,7 @@ static const char sShapeName[] = ".";
 
 // Gives `obj` an entry "." holding a default T, or turns its entry into one.
 template <class T>
-void PrepareShapeLocal(object::ObjRoot* obj) {
+__attribute__((always_inline)) void PrepareShapeBody(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
         std::string name(sShapeName);
         ShapeObj* entry = new ShapeObj;
@@ -535,6 +530,11 @@ void PrepareShapeLocal(object::ObjRoot* obj) {
     } else if (obj->FindShape(sShapeName)->m_ShapeKind != ShapeKindOf<T>::value) {
         obj->FindShape(sShapeName)->ReplaceShape<T>();
     }
+}
+
+template <class T>
+void PrepareShapeLocal(object::ObjRoot* obj) {
+    PrepareShapeBody<T>(obj);
 }
 
 // 0x7100223e20
@@ -655,7 +655,7 @@ void AACylinderCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {
 
 // 0x71002250f0
 void YAOBBCtrl::Create(object::ObjRoot* obj) {
-    PrepareShapeLocal<shape::YAOBB>(obj);
+    PrepareShapeBody<shape::YAOBB>(obj);
 }
 
 // 0x7100224f28

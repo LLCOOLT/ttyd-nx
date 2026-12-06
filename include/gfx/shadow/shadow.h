@@ -37,7 +37,8 @@ class Shadow : public Finalizer {
 public:
     // Inline; gfx::DepthShadowObj's file emits the copy at 0x710091bd18, and the implicit
     // destructor at 0x710091b878.
-    explicit Shadow(Manager* manager) : m_Manager(manager) {}
+    // FAKE: noinline (docs/FAKES.md).
+    __attribute__((noinline)) explicit Shadow(Manager* manager) : m_Manager(manager) {}
 
     // Sets the shadow up as number `index` with a `size` x `size` map; `second` adds the second
     // frame buffer (0x71009201e8).

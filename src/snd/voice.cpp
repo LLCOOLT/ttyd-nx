@@ -377,16 +377,17 @@ void Voice::StartSound() {
             g_Proxy->Print("#SoundLibrary warning : Play voice with randamOffset...%d : %s\n",
                              static_cast<s32>(m_Data->m_RandomOffset), m_Label);
             m_StartInfo->AddFlags(target::START_FLAG_START_OFFSET);
-            s32 offset = m_StartInfo->GetActorPlayerId();
+            target::StartInfo* info = m_StartInfo;
+            s32 offset = info->GetActorPlayerId();
             f32 range = m_Data->m_RandomOffset - static_cast<f32>(m_StartInfo->GetActorPlayerId());
-            m_StartInfo->SetActorPlayerId(
+            info->SetActorPlayerId(
                 offset + static_cast<s32>(rand() * 4.656613e-10f * (static_cast<s32>(range) + 0.9f)));
         }
         if (m_SkipTime > 0) {
             g_Proxy->Print("#SoundLibrary warning : Play voice with skiptime...%d : %s\n",
                              m_SkipTime, m_Label);
             m_StartInfo->AddFlags(target::START_FLAG_START_OFFSET);
-            m_StartInfo->SetActorPlayerId(m_SkipTime + m_StartInfo->GetActorPlayerId());
+            m_StartInfo->SetActorPlayerId(m_StartInfo->GetActorPlayerId() + m_SkipTime);
         }
         if (m_Data->m_ItemName[0] != '\0') {
             m_StartInfo->AddFlags(target::START_FLAG_SOUND_ID);
@@ -420,14 +421,12 @@ void Voice::StartSound() {
         }
         m_StartInfo->SetParams(this);
         if (m_SoundId != -1) {
-            Actor* actor = m_Actor.Get<Actor>();
             if (!m_UseVelocity && !m_Data->IsOption(data::VoiceBuffer::OPTION_FIXED_POSITION) &&
-                actor != nullptr) {
-                m_StartResult = actor->m_Sound3DActor->StartSound(m_Sound, m_StartInfo, this);
+                m_Actor.isValid()) {
+                m_StartResult = m_Actor.Get<Actor>()->m_Sound3DActor->StartSound(m_Sound, m_StartInfo, this);
             } else {
-                // FIXME: slot 51 (PrepareSound) is passed the sound and m_StartInfo here; Base
-                // declares it with the sound alone.
-                m_StartResult = target::g_Target->PrepareSound(static_cast<target::SoundHandleNX*>(m_Sound));
+                m_StartResult = target::g_Target->PrepareSound(static_cast<target::SoundHandleNX*>(m_Sound),
+                                                               m_StartInfo, this);
             }
             if (m_StartResult != 0) {
                 PrintStartError(m_StartResult, m_Label);
@@ -787,12 +786,20 @@ Handle Voice::GetChildHandle(u32 index) {
 // 0x710005d28c
 f32 Voice::CalcDistance() { return CalcMaxDistance(); }
 
+// Whether the voice still waits for its stream cache, or prepares without one (kept as one value:
+// main tests the result of the whole expression).
+static bool IsCachingOrPreparing(Voice* voice) {
+    bool caching = voice->m_Caching;
+    bool preparing = voice->m_Preparing;
+    return (voice->m_StreamCache != nullptr && caching) || (!caching && preparing);
+}
+
 // 0x710005d290
-f32 Voice::GetPlayTime(bool total) {
+f32 Voice::GetPlayTime(s32 offset) {
     if (m_Stopped) {
         return 0.0f;
     }
-    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
+    if (IsCachingOrPreparing(this)) {
         return 0.0f;
     }
     if (!IsPrepared()) {
@@ -801,7 +808,7 @@ f32 Voice::GetPlayTime(bool total) {
     if (m_Sound == nullptr || !m_Sound->IsAttached()) {
         return 0.0f;
     }
-    return m_Sound->GetPlayPosition(total);
+    return m_Sound->GetPlayPosition(offset);
 }
 
 // The three below wait as GetPlayTime does before they ask the sound.
@@ -811,7 +818,7 @@ bool Voice::IsPlayStarted() {
     if (m_Stopped) {
         return false;
     }
-    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
+    if (IsCachingOrPreparing(this)) {
         return false;
     }
     if (!IsPrepared()) {
@@ -828,7 +835,7 @@ void Voice::UpdatePlayState() {
     if (m_Stopped) {
         return;
     }
-    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
+    if (IsCachingOrPreparing(this)) {
         return;
     }
     if (!IsPrepared()) {
@@ -844,7 +851,7 @@ bool Voice::IsPlayFinished() {
     if (m_Stopped) {
         return false;
     }
-    if ((m_StreamCache != nullptr && m_Caching) || (!m_Caching && m_Preparing)) {
+    if (IsCachingOrPreparing(this)) {
         return false;
     }
     if (!IsPrepared()) {
@@ -1246,7 +1253,7 @@ bool Voice::IsSwitch4() {
             return true;
         }
     }
-    return m_Switch4;
+    return m_Switches[4].m_On;
 }
 
 // 0x710005e858

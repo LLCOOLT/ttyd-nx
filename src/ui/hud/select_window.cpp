@@ -19,6 +19,7 @@
 #include "gfx/scene_obj.h"
 #include "gfx/ldr_correction_filter.h"
 #include "gfx/shapes/text_pane.h"
+#include "gfx/ui_gray_scale_component.h"
 #include "hid/joy_vibration.h"
 #include "math/bezier.h"
 #include "math/interp.h"
@@ -47,6 +48,7 @@
 #include "ui/hud/win_model.h"
 #include "ui/manager.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/unit/parts.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/player.h"
@@ -79,7 +81,7 @@ inline bool IsAnimPlaying(Layer& layer) {
     if (layer.m_Parts.empty()) {
         return false;
     }
-    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
     return anim != nullptr && !anim->isEnd();
 }
 
@@ -598,7 +600,7 @@ void winSettingVibeOpen(WinWork* wp) {
     }
     vibe.playAnim("Wdw_Setting_Vibe_State", 0, false, false, false);
     if (!vibe.m_Parts.empty()) {
-        gfx::ModelAnim* anim = vibe.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = vibe.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = 0.0f;
         }
@@ -628,7 +630,7 @@ void winSettingBrightOpen(WinWork* wp) {
     }
     bright.playAnim("Wdw_Setting_Bright_State", 0, false, false, false);
     if (!bright.m_Parts.empty()) {
-        gfx::ModelAnim* anim = bright.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = bright.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = 0.0f;
         }
@@ -650,9 +652,9 @@ void winSettingTitleBackOpen(WinWork* wp) {
     g_Manager->m_Explain->out(1);
     wp->settingAnswer = 0;
     msg::MessageParam param = {};
+    param.flag = true;
     param.label = "MainMenuLog_Setting_TitleBack_Confirm";
-    // FIXME: the target is the object at GfxObj + 0x80 (the 2D camera after the scene).
-    param.target = g_Wld->m_GfxObj->m_Scenes[0].m_Camera2dAfter;
+    param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
     manager->m_Messages.push_back(*message);
@@ -1036,7 +1038,7 @@ bool Explain::prepare() {
     m_InRequested = true;
     m_Layer.playAnim("Wdw_Explain_Scroll_Hide", 1, false, false, false);
     if (!m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = 0.0f;
         }
@@ -1129,7 +1131,7 @@ void Explain::out(s32 mode) {
     // The window goes out only from its "in" animation (channel 2).
     const char* name = "";
     if (!m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[2];
+        gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[2].get();
         if (anim != nullptr) {
             name = anim->m_Name;
         }
@@ -1374,8 +1376,11 @@ bool IsCompleteMonosiri() {
 // The pencil sound of the tattle log's cursor, or its refusal (0x710099e0b0).
 // 0x710099e0b0
 void winLogEnemyCursorSe(bool ok) {
-    (ok ? snd::se::Play("", "SE_SYS_Menu_Pencil_Cursor", snd::Fade(0.0f), 0.0f, 1.0f)
-        : snd::se::Play("", "SE_SYS_Menu_Pencil_Cursor_NG", snd::Fade(0.0f), 0.0f, 1.0f));
+    if (ok) {
+        snd::se::Play("", "SE_SYS_Menu_Pencil_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+    } else {
+        snd::se::Play("", "SE_SYS_Menu_Pencil_Cursor_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
 }
 
 // The badge or recipe list's cursor a row down from `cursor` of `count` (seven to a row); from the
@@ -1778,7 +1783,7 @@ s32 winLogMapMain(WinWork* wp) {
     if (!g_WinModel.m_LogMapWorld.isPartAnimEnd(nullptr, 0)) {
         if (wp->logMapOpen) {
             s32 area = wld::fld::data::GetCurrentAreaIndex();
-            wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf;
+            wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf.get();
             const wld::fld::data::UIMapData* mapData =
                 fieldData != nullptr ? static_cast<const wld::fld::data::UIMapData*>(
                                            fieldData->getSymbol("wld::fld::data::s_UIMapData"))
@@ -1986,7 +1991,7 @@ void winLogMapOpen(WinWork* wp) {
 
     wp->logEntries.clear();
     if (openCount >= 0) {
-        wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf;
+        wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf.get();
         const wld::fld::data::UIMapData* mapData =
             fieldData != nullptr ? static_cast<const wld::fld::data::UIMapData*>(
                                        fieldData->getSymbol("wld::fld::data::s_UIMapData"))
@@ -2047,7 +2052,7 @@ void winLogMapOpen(WinWork* wp) {
     g_WinModel.m_LogMapWorld.setAnimFrame(2, starStoneFrame);
 
     s32 area = wld::fld::data::GetCurrentAreaIndex();
-    if (wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf) {
+    if (wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf.get()) {
         if (area == 0x1a) {
             area = 0;
         }
@@ -2730,7 +2735,7 @@ void Timer::close() {
     m_Layer.playAnim("Info_Timer_Out", 0, false, false, false);
     bool playing = false;
     if (!m_Layer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             playing = !anim->isEnd();
         }
@@ -2815,7 +2820,7 @@ __attribute__((always_inline)) inline void SetTimerDigit(Layer& layer, const cha
         if (strcmp(partName, it->first->m_Name) == 0) {
             BindModel* model = it->second;
             if (model != nullptr) {
-                gfx::ModelAnim* first = model->m_Obj->m_AnimSet->m_Anims[0];
+                gfx::ModelAnim* first = model->m_Obj->m_AnimSet->m_Anims[0].get();
                 if (first != nullptr) {
                     first->m_Speed = 0.0f;
                 }
@@ -2880,7 +2885,7 @@ void KpaUI::show() {
     }
     m_ButtonLayer.show();
     if (!m_KeyLayer.m_Parts.empty()) {
-        gfx::ModelAnim* anim = m_KeyLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = m_KeyLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = 1.0f;
         }
@@ -3315,6 +3320,12 @@ void SelectWindow::setArgTitle(const char* title) {
 }  // namespace hud
 }  // namespace ui
 
+// The requests' contents labels (src/script/gor_Irai.cpp) and the request client's label.
+extern const wld::btl::unit::UnitWork s_IraiContents[] __attribute__((visibility("hidden")));
+namespace gor_Irai {
+const char* GetIraiClient(s32 no);
+}  // namespace gor_Irai
+
 // FIXME: johoya::Entry and johoya::Data are defined in src/script/johoya.cpp (the same layout);
 // the select window reads the news numbers of the visit. Move them to a header.
 namespace johoya {
@@ -3325,6 +3336,14 @@ struct Entry {
     s16 m_No;
     u8 pad_16[0x18 - 0x16];
 };
+struct NewsEntry {
+    const char* code;
+    const char* title;
+    const char* list;
+    const char* event;
+};
+extern const NewsEntry g_KetiNews[];
+extern const NewsEntry g_PerfectNews[];
 struct Data {
     Entry* m_Entries;
     s32 m_Count;
@@ -3523,7 +3542,7 @@ void SelectWindow::update() {
             // Waits for the row's animation on channel 2 to end.
             std::string lct = RowLocator(m_EraseIndex);
             BindModel* model = m_WindowLayer.findPartModel(lct.c_str());
-            gfx::ModelAnim* anim = model != nullptr ? model->m_Obj->m_AnimSet->m_Anims[2] : nullptr;
+            gfx::ModelAnim* anim = model != nullptr ? model->m_Obj->m_AnimSet->m_Anims[2].get() : nullptr;
             if (anim == nullptr || anim->isEnd()) {
                 m_EraseRequest++;
             }
@@ -3590,7 +3609,7 @@ void SelectWindow::update() {
     case 4: {
         // Waits for the window's closing animation, then hides everything.
         if (!m_WindowLayer.m_Parts.empty()) {
-            gfx::ModelAnim* anim = m_WindowLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = m_WindowLayer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && !anim->isEnd()) {
                 break;
             }
@@ -3681,7 +3700,7 @@ void SelectWindow::playRowAnim(s32 index, const char* anim, s32 channel, s32 fra
         m_WindowLayer.setPartAnimFrame(lct.c_str(), channel, frame);
         // The row stays on that frame.
         if (BindModel* part = m_WindowLayer.findPartModel(lct.c_str())) {
-            if (gfx::ModelAnim* partAnim = part->m_Obj->m_AnimSet->m_Anims[channel]) {
+            if (gfx::ModelAnim* partAnim = part->m_Obj->m_AnimSet->m_Anims[channel].get()) {
                 partAnim->m_Speed = 0.0f;
             }
         }
@@ -3705,6 +3724,69 @@ void SelectWindow::hideRows() {
     }
 }
 
+// Pointers to Mario's max HP/FP/BP (src/ui/hud/selector.cpp).
+extern s16* s_MarioStats[3] __attribute__((visibility("hidden")));
+
+namespace {
+
+// The partners in row order (the GC party ids; the list the selector keeps is the same).
+const u16 s_RowPartyIds[7] = {1, 2, 5, 4, 6, 3, 7};
+
+// What each row of Mario's level-up window adds (HP, FP, BP).
+const s32 s_LevelGains[3] = {5, 5, 3};
+
+// The icons of the partners (the Yoshi's by his colour), and the labels of the rows' news.
+const char* const s_PartyIcons[7] = {"ICON_ID_BATTLE_KURIBO", "ICON_ID_BATTLE_KAME",   "ICON_ID_BATTLE_CLOUD",
+                                     "ICON_ID_BATTLE_YOSHI",  "ICON_ID_BATTLE_VIVIAN", "ICON_ID_BATTLE_BOMB",
+                                     "ICON_ID_BATTLE_CHUCHU"};
+const char* const s_YoshiIcons[6] = {"ICON_ID_BATTLE_YOSHI",        "ICON_ID_BATTLE_YOSHI_RED",
+                                     "ICON_ID_BATTLE_YOSHI_BLUE",   "ICON_ID_BATTLE_YOSHI_ORANGE",
+                                     "ICON_ID_BATTLE_YOSHI_PINK",   "ICON_ID_BATTLE_YOSHI_BLACK"};
+const char* const s_AfterLabels[7] = {"salari_after_009", "salari_after_010", "salari_after_011", "salari_after_012",
+                                      "salari_after_013", "salari_after_014", "salari_after_015"};
+
+// An entry of s_UIAcMasterData (0x38 bytes).
+struct AcMasterData {
+    const char* name;      // the master's message label
+    const char* readFlag;  // 0x8: the message that is read once the master is
+    u8 pad_10[0x28 - 0x10];
+    const char* icon;  // 0x28
+    u8 pad_30[0x38 - 0x30];
+};
+
+// FAKE: the message nodes of an entry of s_UISelectWindowData, which UISelectWindowData (a wide
+// header) leaves in its padding (docs/FAKES.md).
+struct KindNodes {
+    const char* nameNode;   // 0x38: the text node of a row's name
+    const char* extraNode;  // 0x40: the text node some kinds print a second text on
+    const char* nameLabel;  // 0x48: the message the row's name goes into, or null
+};
+inline const KindNodes& NodesOf(const UISelectWindowData& data) {
+    return *reinterpret_cast<const KindNodes*>(reinterpret_cast<const u8*>(&data) + 0x38);
+}
+
+// The node of the row's locator `lct` called `node`, as long as its text pane lives.
+inline gfx::shapes::TextPane* FindRowPane(Layer& layer, const char* lct, const char* node) {
+    UI* ui = layer.findUI(lct, node);
+    if (ui == nullptr) {
+        return nullptr;
+    }
+    return ui->m_TextPane.get();
+}
+
+// Prints message `label` with `values` through a copy of the pane's writer, in the label's style.
+__attribute__((always_inline)) inline void PrintRowLabel(gfx::shapes::TextPane* pane, const msg::pm2::InsertValues& values,
+                                                         const std::string& label) {
+    char16_t text[0x40];
+    s32 length = msg::pm2::ExpandText(values, text, 0x80, label.c_str());
+    msg::TextWriter writer(*pane->m_Writer);
+    msg::SetTextStyle(&writer, label.c_str());
+    nn::font::TextWriterBase<u16> printer = writer;
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+}
+
+}  // namespace
+
 // 0x71009a88e8
 void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
     const SelectWork::Item& row = m_Work->items[index];
@@ -3713,18 +3795,22 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     const wld::fld::item::ItemData* item = items != nullptr ? &items[static_cast<u16>(row.itemId)] : nullptr;
     // The price the row shows, by the window's kind; none for the others.
-    s32 price = -1;
+    s32 price = 0;
+    bool priceShown = false;
     switch (m_Work->getKindIndex()) {
     case WINMGR_SELECT_SHOP_SELL:
     case WINMGR_SELECT_SHOP_RECEIVE:
     case WINMGR_SELECT_MODE_BADGESELL:
         price = item->tradePrice;
+        priceShown = true;
         break;
     case WINMGR_SELECT_MODE_BADGEBUY:
         price = item->price;
+        priceShown = true;
         break;
     case WINMGR_SELECT_MODE_BADGECHANGE:
         price = item->starPiecePrice;
+        priceShown = true;
         break;
     case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
     case WINMGR_SELECT_MODE_BOTTAKURU100:
@@ -3732,6 +3818,7 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
     case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
     case WINMGR_SELECT_MODE_BTERESACHANGE:
         price = row.value;
+        priceShown = true;
         break;
     default:
         break;
@@ -3741,8 +3828,21 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
     if (from >= 0) {
         y += (1.0f - rate) * ((rowHeight * -from + 0.0f + m_Work->scroll) - y);
     }
-    if (y >= rowHeight + rowHeight || y <= -rowHeight * KindData(m_Work).rowCount) {
+    if (y >= rowHeight + rowHeight) {
         return;
+    }
+    if (y <= -rowHeight * KindData(m_Work).rowCount) {
+        return;
+    }
+    if (!priceShown) {
+        price = -1;
+    }
+    const UISelectWindowData& kind = KindData(m_Work);
+    const char* nameLabel = item->labelName;
+    const wld::fld::item::ItemData* iconItem = wld::fld::item::GetData(item->id);
+    const char* texture = nullptr;
+    if (iconItem != nullptr && iconItem->icon != nullptr) {
+        texture = g_Manager->getIconTextureName(iconItem->icon, true);
     }
     std::string lct = RowLocator(index);
     if (m_WindowLayer.m_Parts.empty()) {
@@ -3751,69 +3851,229 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
     m_WindowLayer.showLocator(lct.c_str());
     playRowAnim(index, (row.flags & 8) ? "Equip_On" : "Equip_Off", 5, -1);
 
+    std::string rowLabel;
     const char* priceAnim = "Price_Off";
     bool showIcon = true;
-    const char* iconName = item != nullptr ? item->icon : nullptr;
-    bool checkFlag = (row.flags & 0x10) != 0;
+    bool checked = (row.flags & ITEM_CHECKED) != 0;
     bool isNew = false;
 
     switch (m_Work->getKindIndex()) {
     case WINMGR_SELECT_SHOP_SELL:
-    case WINMGR_SELECT_SHOP_RECEIVE:
     case WINMGR_SELECT_MODE_BADGEBUY:
     case WINMGR_SELECT_MODE_BADGESELL:
-    case WINMGR_SELECT_MODE_BTERESACHANGE:
-        priceAnim = "Price_Coin";
-        break;
-    case WINMGR_SELECT_MODE_BADGECHANGE:
-        priceAnim = "Price_StarPiece";
-        break;
     case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
     case WINMGR_SELECT_MODE_BOTTAKURU100:
     case WINMGR_SELECT_MODE_BOTTAKURU_WIN:
     case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
+        priceAnim = "Price_Coin";
+        break;
+    case WINMGR_SELECT_MODE_PARTYSELECT:
+    case WINMGR_SELECT_MODE_PARTYUP:
+    case WINMGR_SELECT_MODE_PARTYDOWN: {
+        u32 partner = static_cast<u16>(row.itemId);
+        const char* name = nullptr;
+        switch (partner) {
+        case 0:
+            name = "name_party0";
+            break;
+        case 1:
+            name = "name_party1";
+            break;
+        case 2:
+            name = "name_party4";
+            break;
+        case 3:
+            name = pouch::g_PouchData->getYoshiName();
+            break;
+        case 4:
+            name = "name_party5";
+            break;
+        case 5:
+            name = "name_party2";
+            break;
+        case 6:
+            name = "name_party6";
+            break;
+        }
+        rowLabel.assign(name);
+        const char* icon = s_PartyIcons[partner];
+        if (strcmp(icon, "ICON_ID_BATTLE_YOSHI") == 0) {
+            u64 color = static_cast<s64>(static_cast<s8>(pouch::g_PouchData->party[pouch::PARTY_YOSHI].color));
+            icon = color < 6 ? s_YoshiIcons[color] : "ICON_ID_BATTLE_YOSHI_WHITE";
+        }
+        texture = g_Manager->getIconTextureName(icon, false);
+        playRowAnim(index, "Open", 6, pouch::g_PouchData->party[s_RowPartyIds[partner]].lv);
+        playRowAnim(index, "Open_Rank", 7, pouch::g_Switch->getGswf("GSWF_GOR_01_POWERUPYA_USTONE"));
+        break;
+    }
+    case WINMGR_SELECT_MODE_MARIOLEVELUP:
+    case WINMGR_SELECT_MODE_MARIOLEVELDOWN: {
+        u32 stat = static_cast<u16>(row.itemId);
+        s32 value = *s_MarioStats[stat];
+        bool up = m_Work->getKindIndex() == WINMGR_SELECT_MODE_MARIOLEVELUP;
+        m_WindowLayer.setPartText(lct.c_str(), "Txt_Num1", "Wdw_Select_Item_01",
+                                  up ? s_LevelGains[stat] + value : value - s_LevelGains[stat], 0, 0, 0);
+        m_WindowLayer.setPartText(lct.c_str(), "Txt_Num2", "Wdw_Select_Item_01", value, 0, 0, 0);
+        playRowAnim(index, up ? "Adjust_Up" : "Adjust_Down", 6, -1);
+        const char* icon;
+        const char* label;
+        s16 which = m_Work->items[index].itemId;
+        if (which == 2) {
+            icon = "ICON_ID_COMMON_BP_ITEM";
+            label = "MainMenuMario_Status_03";
+        } else if (which == 1) {
+            icon = "ICON_ID_COMMON_FP_ITEM";
+            label = "MainMenuMario_Status_02";
+        } else {
+            icon = "ICON_ID_COMMON_HP_ITEM";
+            label = "MainMenuMario_Status_01";
+        }
+        rowLabel.assign(label);
+        texture = g_Manager->getIconTextureName(icon, true);
+        break;
+    }
+    case WINMGR_SELECT_MODE_BADGECHANGE:
+        priceAnim = "Price_StarPiece";
+        break;
+    case WINMGR_SELECT_MODE_BTERESACHANGE:
         priceAnim = "Price_Monte";
         break;
-    case WINMGR_SELECT_MODE_QUEST: {
-        std::string seenFlag = getSeenFlag(index);
-        if (!seenFlag.empty()) {
-            isNew = !pouch::g_Switch->getGswf(seenFlag.c_str());
+    case WINMGR_SELECT_MODE_JOHOYAPERFECT: {
+        s16 no = johoya::g_Data.m_Entries[static_cast<u16>(row.itemId)].m_No;
+        rowLabel.append(johoya::g_PerfectNews[no].list);
+        bool seen = IsSeenFlag(this, index);
+        std::string code(johoya::g_PerfectNews[no].code);
+        isNew = !seen;
+        bool read = msg::GetReadFlag(code.c_str());
+        if (!read) {
+            priceAnim = "Price_Coin";
+            price = 5;
         }
-        priceAnim = "Txt2_On";
+        checked = read || checked;
         showIcon = false;
+        break;
+    }
+    case WINMGR_SELECT_MODE_LUIGI: {
+        rowLabel = "gor_luigi_title_000" + std::to_string(index);
+        bool seen = IsSeenFlag(this, index);
+        std::string flag = "gor_luigi_talk_000" + std::to_string(index);
+        isNew = !seen;
+        bool read = msg::GetReadFlag(flag.c_str());
+        checked = read || checked;
+        showIcon = false;
+        break;
+    }
+    case WINMGR_SELECT_MODE_SEVENWONDERS: {
+        rowLabel = "stg3_tou_hushigi_list_" + std::to_string(index + 1);
+        bool seen = IsSeenFlag(this, index);
+        std::string flag = "stg3_tou_hushigi_1" + std::to_string(index + 1);
+        isNew = !seen;
+        bool read = msg::GetReadFlag(flag.c_str());
+        checked = read || checked;
+        showIcon = false;
+        break;
+    }
+    case WINMGR_SELECT_MODE_MOKORIM: {
+        rowLabel = "salari_after_008_0" + std::to_string(index + 1);
+        if (NodesOf(KindData(m_Work)).extraNode != nullptr) {
+            m_WindowLayer.setPartText(lct.c_str(), NodesOf(KindData(m_Work)).extraNode, "salari_after_008_00", index + 1,
+                                      0, 0, 0);
+        }
+        bool seen = IsSeenFlag(this, index);
+        isNew = !seen;
+        bool read = msg::GetReadFlag(s_AfterLabels[index]);
+        priceAnim = "Txt2_On";
+        checked = read || checked;
+        showIcon = false;
+        break;
+    }
+    case WINMGR_SELECT_MODE_JOHOYAKETI:
+        rowLabel.assign(johoya::g_KetiNews[static_cast<u16>(row.itemId)].list);
+        showIcon = false;
+        break;
+    case WINMGR_SELECT_MODE_QUEST: {
+        const wld::btl::unit::UnitWork& title = s_IraiContents[static_cast<u16>(row.itemId) - 1];
+        rowLabel.assign(reinterpret_cast<const char*>(title.getEventFunc()));
+        bool seen = IsSeenFlag(this, index);
+        isNew = !seen;
+        if (NodesOf(KindData(m_Work)).extraNode != nullptr) {
+            m_WindowLayer.setPartText(lct.c_str(), NodesOf(KindData(m_Work)).extraNode,
+                                      gor_Irai::GetIraiClient(static_cast<u16>(m_Work->items[index].itemId)));
+        }
+        showIcon = false;
+        break;
+    }
+    case WINMGR_SELECT_MODE_ACMASTER: {
+        u32 no = static_cast<u16>(row.itemId);
+        bool seen = IsSeenFlag(this, index);
+        isNew = !seen;
+        const void* master = g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UIAcMasterData");
+        const AcMasterData* masters = static_cast<const AcMasterData*>(master);
+        if (masters != nullptr && masters[no].name != nullptr) {
+            rowLabel.assign(masters[no].name);
+            if (masters[no].readFlag != nullptr && msg::GetReadFlag(masters[no].readFlag)) {
+                checked = true;
+            }
+            if (masters[no].icon != nullptr) {
+                texture = g_Manager->getIconTextureName(masters[no].icon, true);
+            }
+        }
         break;
     }
     default:
         break;
     }
 
+    if (!rowLabel.empty()) {
+        nameLabel = rowLabel.c_str();
+    }
+    playRowAnim(index, m_Work->cursor == index ? "Select" : "Default", 0, -1);
+
+    std::string lct2 = RowLocator(index);
+    if (m_WindowLayer.isPartAnimEnd(lct2.c_str(), 1)) {
+        m_WindowLayer.removeAnime(lct2.c_str(), 1);
+    }
     playRowAnim(index, priceAnim, 3, -1);
     playRowAnim(index, showIcon ? "Icon_On" : "Icon_Off", 4, -1);
     const char* checkAnim =
-        (row.flags & 0x40) ? "Order_On" : (checkFlag ? ((row.flags & 0x20) ? "Check2_On" : "Check_On") : "Check_Off");
+        (row.flags & 0x40) ? "Order_On" : (checked ? ((row.flags & ITEM_CHECKED_MANY) ? "Check2_On" : "Check_On") : "Check_Off");
     playRowAnim(index, checkAnim, 8, -1);
     playRowAnim(index, isNew ? "New_On" : "New_Off", 9, -1);
 
-    BindModel* part = m_WindowLayer.findPartModel(lct.c_str());
-    if (showIcon && iconName != nullptr) {
-        if (std::strcmp(iconName, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0) {
-            iconName = "ICON_ID_EVENT_ENGAEDGE_RING";
-        }
-        const char* texture = g_Manager->getIconTextureName(iconName, true);
-        if (part != nullptr && part->m_Obj != nullptr) {
-            g_Manager->setIconTexture(part->m_Obj->getG3dModel(), "Cmn_Dummy_AM", texture);
+    if (showIcon) {
+        BindModel* part = m_WindowLayer.findPartModel(lct.c_str());
+        g_Manager->setIconTexture(part->m_Obj->getG3dModel(), "Cmn_Dummy_AM", texture);
+        part = m_WindowLayer.findPartModel(lct.c_str());
+        if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(part->m_Obj)) {
+            gray->setMaterialRate((row.flags & 1) ? 1.0f : 0.0f, "Mt_Icon");
         }
     }
 
-    if (price >= 0) {
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%d", price);
-        m_WindowLayer.setPartText(lct.c_str(), "Txt_Price", buf);
+    // The row's name, in the message of its kind or as it is.
+    if (gfx::shapes::TextPane* pane = FindRowPane(m_WindowLayer, lct.c_str(), NodesOf(KindData(m_Work)).nameNode)) {
+        if (NodesOf(KindData(m_Work)).nameLabel == nullptr) {
+            msg::TextWriter writer(*pane->m_Writer);
+            writer.printLabel(nameLabel);
+        } else {
+            std::string label(NodesOf(KindData(m_Work)).nameLabel);
+            msg::pm2::InsertValues values;
+            if (nameLabel != nullptr) {
+                values.values[0] = msg::Message::Value(nameLabel);
+            }
+            PrintRowLabel(pane, values, label);
+        }
     }
-
-    if (part != nullptr) {
-        part->m_Translate = (float32x4_t){0.0f, y, 0.0f, 0.0f};
+    // The price (the message turns a negative one into nothing).
+    if (gfx::shapes::TextPane* pane = FindRowPane(m_WindowLayer, lct.c_str(), "Txt_Price")) {
+        std::string label("Wdw_Select_Item_01");
+        msg::pm2::InsertValues values;
+        values.values[0].intValue = price;
+        PrintRowLabel(pane, values, label);
     }
+    if (BindModel* part = m_WindowLayer.findPartModel(lct.c_str())) {
+        part->m_Translate = (float32x4_t){0.0f, y + rowHeight * (index % 10), 0.0f, 0.0f};
+    }
+    (void)kind;
 }
 
 // 0x71009aac2c

@@ -66,7 +66,18 @@ public:
     bool ReadSoundUserParam(uint32_t* value, ItemId id, int index) const;
     bool ReadStreamSoundInfo(void* info, ItemId id) const;
 
-    void* pad_00[2];
+    // The slots of its vtable (0x7100eb5170); only the ones the add-on archive overrides are
+    // named.
+    virtual ~SoundArchive();
+    virtual void Slot2();
+    virtual void Slot3();
+    virtual void FileAccessBegin();
+    virtual void FileAccessEnd();
+    virtual bool IsAvailable() const;
+    virtual void Slot7();
+    virtual void Slot8();
+
+    void* pad_08;
     SoundArchiveParametersHook* m_ParametersHook;  // 0x10
 };
 
@@ -85,6 +96,8 @@ struct SoundArchiveFile {
 // the reader gives (0x7100189a88, 0x7100189a54); Close (0x710017d700).
 class FsSoundArchive : public SoundArchive {
 public:
+    // Its constructor (0x710017d614).
+    FsSoundArchive();
     bool Open(const char* path);
     void Close();
     bool LoadHeader(void* buffer, size_t size);
@@ -107,6 +120,10 @@ public:
 // streams; 0x710017dd00 is its destructor.
 class MemorySoundArchive : public SoundArchive {
 public:
+    // Its constructor (0x710017dcc8).
+    MemorySoundArchive();
+    // Out of line in the library (0x710017dd00).
+    ~MemorySoundArchive() override;
     bool Initialize(const void* data);
     void Finalize();
     void SetExternalFileRoot(const char* root);
@@ -114,10 +131,15 @@ public:
     uint8_t pad_18[0x2f0 - 0x18];
 };
 
-// TODO: its virtuals (the destructor, FileAccessBegin, FileAccessEnd, IsAvailable) are not
-// declared: SoundArchive's vtable pointer is in its pad_00, so declaring them here would add a
-// second one and move every member after it.
-class AddonSoundArchive : public MemorySoundArchive {};
+// The archive of an add-on: nothing to open or read at its end (the virtuals 0x710006e004,
+// 0x710006e028, 0x710006e02c, 0x710006e030).
+class AddonSoundArchive : public MemorySoundArchive {
+public:
+    ~AddonSoundArchive() override {}
+    void FileAccessBegin() override {}
+    void FileAccessEnd() override {}
+    bool IsAvailable() const override { return true; }
+};
 
 static_assert(sizeof(SoundArchive) == 0x18, "SoundArchive size");
 static_assert(sizeof(FsSoundArchive) == 0x610, "FsSoundArchive size");
@@ -129,6 +151,8 @@ static_assert(sizeof(AddonSoundArchive) == 0x2f0, "AddonSoundArchive size");
 // 0x71001806dc), and the three ways to start a sound (0x7100183784, 0x71001837e0, 0x7100183888).
 class SoundArchivePlayer {
 public:
+    // Its constructor (0x71001805ac).
+    SoundArchivePlayer();
     struct InitializeParam {
         const SoundArchive* soundArchive = nullptr;
         const void* soundDataManager = nullptr;
@@ -213,6 +237,8 @@ public:
 
 class SoundDataManager : public SoundDataManagerBase, public SoundArchiveLoader {
 public:
+    // Its constructor (0x7100181e2c).
+    SoundDataManager();
     size_t GetRequiredMemSize(const SoundArchive* archive) const;
     bool Initialize(const SoundArchive* archive, void* buffer, size_t size);
     void Finalize();
@@ -226,6 +252,8 @@ class Sound3DEngine;
 // (0x710017f550) and its engine (0x710017f45c).
 class Sound3DManager {
 public:
+    // Its constructor (0x710017f25c).
+    Sound3DManager();
     size_t GetRequiredMemSize(const SoundArchive* archive);
     bool Initialize(const SoundArchive* archive, void* buffer, size_t size);
     void Finalize();
@@ -292,7 +320,11 @@ public:
 // A frame's profile of the sound system (0xfa8 bytes), and the reader that keeps the last 32
 // (0x1f518 bytes; its constructor is 0x71001b62bc).
 struct SoundProfile {
-    uint8_t storage[0xfa8];
+    // The first 0x70 bytes and the 0xc10 at 0x90 start cleared; the rest is left as it is.
+    uint64_t m_Head[14] = {};
+    uint8_t pad_70[0x90 - 0x70];
+    uint8_t m_Samples[0xc10] = {};
+    uint8_t pad_ca0[0xfa8 - 0xca0];
 };
 
 class ProfileReader {

@@ -11,11 +11,8 @@
 namespace wld {
 namespace chr {
 
-// FIXME: the lambdas' mangled names call the object at Chr + 0x740 wld::chr::ModelCtrl; it is
-// mapped as ModelLoads (wld/chr/chr.h). The functions below take that type, as in the mangled
-// names; the overloads taking ModelLoads are the ones the callers use.
+// The object at Chr + 0x740 (wld/chr/chr.h).
 class ModelCtrl;
-class ModelLoads;
 
 namespace pera_model {
 
@@ -27,16 +24,10 @@ void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::Per
 // yflip bits (the lambda is 0x7100a800a4; main
 // reaches it through the callers, which ThinLTO inlines it into).
 void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable);
-inline void SetEffectEnable(ModelLoads* loads, gfx::models::PeraChara::EffectType type, bool enable) {
-    SetEffectEnable(reinterpret_cast<ModelCtrl*>(loads), type, enable);
-}
 
 // Sets the effect parameter (param_0f) of the paper models (the lambda is
 // 0x7100a801b0).
 void SetEffectParam(ModelCtrl* ctrl, f32 param);
-inline void SetEffectParam(ModelLoads* loads, f32 param) {
-    SetEffectParam(reinterpret_cast<ModelCtrl*>(loads), param);
-}
 
 }  // namespace pera_model
 }  // namespace chr

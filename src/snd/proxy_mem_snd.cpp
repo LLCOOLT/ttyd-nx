@@ -30,6 +30,16 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
+namespace wld {
+namespace fld {
+// Set while the field enters a battle and cleared by the field, the map loader and Setup
+// (0x7102545650 is defined here: the sound back end reaches it directly, the field through the
+// GOT). While it is set the sound back end reports four channels and output mode 2 and drops
+// voice occlusion.
+bool g_BattleEntryPending;
+}  // namespace fld
+}  // namespace wld
+
 namespace snd {
 namespace fnd {
 
@@ -63,8 +73,6 @@ static std::vector<VoiceDataElf> s_VoiceElfs;
 // The pools of the back end's files (0x71025455b0) and vibrations (0x7102545600).
 static fnd::FastAlloc<TargetFile, 32> s_FilePool;
 static fnd::FastAlloc<TargetVibration, 0> s_VibrationPool;
-// Cleared once Setup has started the setup thread (0x7102545650).
-static bool s_IsSetupRunning;
 // The 3D engines of the two archives (0x7102545660, 0x7102545668).
 static TargetSound3DEngine* s_Sound3DEngines[2];
 // The player silhouette's fade GetVoiceOcclusion last read (0x7102545670).
@@ -114,7 +122,7 @@ void Setup() {
                          nn::os::GetCurrentCoreNumber());
     nn::os::SetThreadName(&s_SetupThread, "sndSetup");
     nn::os::StartThread(&s_SetupThread);
-    s_IsSetupRunning = false;
+    wld::fld::g_BattleEntryPending = false;
 }
 
 // 0x71003bf170
@@ -586,10 +594,10 @@ s32 ProxySnd::GetTvOutputMode() {
 }
 
 // 0x71003bf580
-s32 ProxySnd::GetOutputMode() { return s_IsSetupRunning ? 2 : 1; }
+s32 ProxySnd::GetOutputMode() { return wld::fld::g_BattleEntryPending ? 2 : 1; }
 
 // 0x71003bf598
-s32 ProxySnd::GetOutputChannelCount() { return s_IsSetupRunning << 2; }
+s32 ProxySnd::GetOutputChannelCount() { return wld::fld::g_BattleEntryPending << 2; }
 
 // 0x71003bf5a8
 bool ProxySnd::IsMonoOutput() { return false; }
@@ -629,7 +637,7 @@ bool ProxySnd::IsVibrationEnabled() { return true; }
 
 // 0x71003bf9f4
 f32 ProxySnd::GetVoiceOcclusion(Voice* voice) {
-    if (s_IsSetupRunning || voice->m_IsSeqVoice || !voice->IsOption(0x11)) {
+    if (wld::fld::g_BattleEntryPending || voice->m_IsSeqVoice || !voice->IsOption(0x11)) {
         return 0.0f;
     }
     f32 occlusion = 0.0f;

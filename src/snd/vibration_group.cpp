@@ -5,8 +5,10 @@
 #include <new>
 
 #include "script/game.h"
+#include "snd/actor.h"
 #include "snd/data/data.h"
 #include "snd/file_manager.h"
+#include "snd/game.h"
 #include "snd/manager.h"
 #include "snd/proxy.h"
 #include "snd/slot.h"
@@ -35,8 +37,9 @@ struct GroupFileHeader {
 
 // 0x7100055ed0
 VibrationGroup::VibrationGroup(Manager* owner) {
-    for (s32 i = 0; i < GROUP_COUNT; i++) {
-        Group& group = m_Groups[i];
+    // FAKE: unroll(disable) (docs/FAKES.md): main keeps the loop over the groups rolled.
+#pragma clang loop unroll(disable)
+    for (Group& group : m_Groups) {
         std::memset(group.name, 0, sizeof(group.name));
         for (s32 j = 0; j < GROUP_FILE_COUNT; j++) {
             group.states[j] = FILE_STATE_NONE;
@@ -179,12 +182,11 @@ bool VibrationGroup::FindVibration(const char* name, const u8** data, s32* size)
 
 // 0x7100056718
 void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
-    const data::VoiceBuffer* data = m_Data;
-    SetRandomVolume(data->m_RandomVolume[0], data->m_RandomVolume[1]);
-    SetRandomPan(data->m_RandomPan[0], data->m_RandomPan[1]);
-    SetRandomSpan(data->m_RandomSpan[0], data->m_RandomSpan[1]);
-    SetRandomPitch(data->m_RandomPitch[0], data->m_RandomPitch[1]);
-    SetRandomDelay(data->m_RandomDelay[0], data->m_RandomDelay[1]);
+    SetRandomVolume(m_Data->m_RandomVolume[0], m_Data->m_RandomVolume[1]);
+    SetRandomPan(m_Data->m_RandomPan[0], m_Data->m_RandomPan[1]);
+    SetRandomSpan(m_Data->m_RandomSpan[0], m_Data->m_RandomSpan[1]);
+    SetRandomPitch(m_Data->m_RandomPitch[0], m_Data->m_RandomPitch[1]);
+    SetRandomDelay(m_Data->m_RandomDelay[0], m_Data->m_RandomDelay[1]);
     SetVolumeSwing(m_Data->m_VolumeSwing[0], m_Data->m_VolumeSwing[1], m_Data->m_VolumeSwing[2],
                    m_Data->m_VolumeSwing[3]);
     SetPitchSwing(m_Data->m_PitchSwing[0], m_Data->m_PitchSwing[1], m_Data->m_PitchSwing[2],
@@ -202,13 +204,13 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     SetPriority(m_Data->m_Priority);
     SetEnvelope(m_Data->m_Envelope.m_Attack, m_Data->m_Envelope.m_Hold, m_Data->m_Envelope.m_Decay,
                 m_Data->m_Envelope.m_Sustain, m_Data->m_Envelope.m_ReleaseTime);
-    // TODO: IProxy slot 50 (0x190) gives the flags; declare it.
     SetFlags(g_Proxy->GetOutputChannelCount());
     if (!m_Slot.isValid() && m_Data->m_SlotName[0] != '\0') {
         m_Slot = Handle(m_Owner->FindSlot(m_Data->m_SlotName));
     }
     if (!m_Slot.isValid()) {
-        m_Slot = m_Owner->m_SystemSlot;
+        Handle system = m_Owner->m_SystemSlot;
+        m_Slot = system;
     }
     m_Slot.Get<Slot>()->AddVoice(this);
     if (m_Data->m_SubSlotName[0] != '\0') {
@@ -218,12 +220,16 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
         m_SubSlot2 = Handle(m_Owner->FindSlot(m_Data->m_ThirdSlotName));
     }
     if (Actor* actor = m_Actor.Get<Actor>()) {
-        // TODO: the actor's primary-vtable slot 15 (0x78) gives flags for SetFlags; it takes the
-        // data's two values at +0x78 and, for a positional voice, is updated (slot 5) and moved by
-        // the proxy's frame time (0x7100027af4).
-        (void)actor;
+        SetFlags(actor->GetFlags());
+        actor->m_ScaleXZ = m_Data->m_ActorParamA;
+        actor->m_ScaleY = m_Data->m_ActorParamB;
+        if (m_OwnsActor) {
+            actor->Update();
+            actor->UpdateActor(g_Proxy->GetFrameMilliSeconds());
+        }
     }
-    m_PlayId = ++g_PlayId;
+    g_VoicePlayCount++;
+    m_PlayCount = g_VoicePlayCount;
     m_State = 1;
 }
 

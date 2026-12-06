@@ -21,13 +21,13 @@ void Jump::enter(Party* party) {
     party->m_Dir = dir;
     // FIXME: main copies the collision object and resets the copy (as Fall::enter).
     chr::HitObj hitObj(*party->m_HitObj);
-    const chr::JumpData* data = party->m_JumpData;
-    party->m_Culled = false;  // FIXME: chr::Jump::falling (0x9a0)
-    party->m_JumpStarted = false;
+    const chr::JumpData* data = party->m_Jump.data;
+    party->m_Jump.falling = false;
+    party->m_Jump.started = false;
     for (s32 i = 0; i < 4; i++) {
-        party->m_JumpParams[i] = data->params[i];
+        party->m_Jump.params[i] = data->params[i];
     }
-    party->m_JumpFrame = 0;
+    party->m_Jump.step = 0;
     party->m_AirTime = 0;
     party->m_Following = true;
     party->m_FollowJump = false;
@@ -87,7 +87,7 @@ void Jump::enter(Party* party) {
 void Jump::update(Party* party) {
     if (!party->isDrawn() && party->m_Following &&
         (party->m_FloatState == nullptr || !party->m_FloatState->floating) &&
-        party->m_Culled /* FIXME: chr::Jump::falling */) {
+        party->m_Jump.falling) {
         party->changeState(STATE_FALL);
     }
     ApplyMoonAnimeSpeed(party);

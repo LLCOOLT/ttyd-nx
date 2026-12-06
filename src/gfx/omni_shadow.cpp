@@ -390,52 +390,62 @@ void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
     }
 }
 
-// 0x71003906d0
-OmniShadow::OmniShadow(Manager& manager) : RenderObj(manager) {
-    m_Renderer = m_Manager->m_Renderer;
-    m_Scene = nullptr;
-    m_Camera = nullptr;
-    m_PointCount = 0;
-    m_SpotCount = 0;
-    m_Mode = 0;
-    m_Casters = nullptr;
-    for (Caster& caster : m_Picked) {
-        caster = {-1, -1, -1, 0};
-    }
-    m_SpotLightShadowDarkness = 100.0f;
-    m_OmniShadowBias = 0.25f;
-    m_ClipDistance = 0.5f;
-    m_HasShadow = false;
-    m_OffsetsOmniCameraDir = false;
+namespace {
 
+// util::InitializeRasterizerState with the setup called directly rather than through a
+// std::function: main inlines the lambda and keeps no function object for it.
+template <typename Setup>
+inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup setup, Finalizer* finalizer) {
+    nn::gfx::RasterizerStateInfo info = {};
+    info.SetDefault();
+    setup(info);
+    state->Initialize(&g_Manager->m_Device, info);
+    *finalizer += state;
+}
+
+}  // namespace
+
+static_assert(offsetof(OmniShadow, m_Sampler) == 0x6a0, "");
+static_assert(offsetof(OmniShadow, m_Casters) == 0x760, "");
+
+// 0x71003906d0
+OmniShadow::OmniShadow(Manager& manager)
+    : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_PointCount(0), m_SpotCount(0) {
     m_Sampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
-            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
-            info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
             info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
+            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+            info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
         },
         &m_Finalizer);
     util::InitializeBlendState(&m_BlendState, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     util::InitializeDepthStencilState(&m_DepthWriteState, nullptr, &m_Finalizer);
 
     // The shadow map and the blur map.
-    FrameBuffer::Info info = {};
+    // Every field set: the format and mip count arrays are cleared, not the whole description.
+    FrameBuffer::Info info;
     info.m_Width = 0x1c0;
     info.m_Height = 0x1c0;
+    for (nn::gfx::ImageFormat& format : info.m_ColorFormats) {
+        format = static_cast<nn::gfx::ImageFormat>(0);
+    }
     info.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1705);
     info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
     info.m_HasColor = true;
     info.m_HasDepth = true;
     info.m_ColorCount = 1;
+    for (s32& count : info.m_MipCounts) {
+        count = 0;
+    }
     info.m_ViewKind = 4;
     info.m_MipCounts[0] = 1;
-    m_ShadowMap.reset(new FrameBuffer(m_Manager));
+    m_ShadowMap = std::make_unique<FrameBuffer>(m_Manager);
     m_ShadowMap->initialize(info, nullptr);
     std::fill(m_ShadowMap->m_ClearColor, m_ShadowMap->m_ClearColor + 4, 1.0f);
     info.m_ViewKind = 1;
     info.m_HasDepth = false;
-    m_BlurMap.reset(new FrameBuffer(m_Manager));
+    m_BlurMap = std::make_unique<FrameBuffer>(m_Manager);
     m_BlurMap->initialize(info, nullptr);
     std::fill(m_BlurMap->m_ClearColor, m_BlurMap->m_ClearColor + 4, 1.0f);
 
@@ -449,33 +459,27 @@ OmniShadow::OmniShadow(Manager& manager) : RenderObj(manager) {
             info.SetDepthWriteEnabled(false);
         },
         &m_Finalizer);
-    util::InitializeRasterizerState(
+    InitializeRasterizerState(
         &m_Rasterizer,
         [](nn::gfx::RasterizerStateInfo& info) {
+            info.SetFillMode(nn::gfx::FillMode_Solid);
             info.SetCullMode(nn::gfx::CullMode_Back);
             info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
-            info.SetDepthClipEnabled(true);
+            info.SetDepthClipEnabled(false);
+            info.SetScissorEnabled(true);
         },
         &m_Finalizer);
 
-    m_Casters = new OmniShadowCasters();
-    for (OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
-        entry.m_Renderer = nullptr;
-        entry.m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-        entry.m_Near = 0.99f;
-        entry.m_Far = 1.0f;
-        entry.m_Kind = -1;
-        entry.m_Index = -1;
+    for (Caster& caster : m_Picked) {
+        caster = {-1, -1, -1, 0};
     }
-    m_Casters->m_Count = 0;
-    m_Casters->m_PointCount = 0;
-    m_Casters->m_SpotCount = 0;
+    m_Casters.reset(new OmniShadowCasters());
 
     for (std::unique_ptr<PointLightShadowRenderer>& renderer : m_PointRenderers) {
-        renderer.reset(new PointLightShadowRenderer(*m_Manager));
+        renderer = std::make_unique<PointLightShadowRenderer>(*m_Manager);
     }
     for (std::unique_ptr<SpotLightShadowRenderer>& renderer : m_SpotRenderers) {
-        renderer.reset(new SpotLightShadowRenderer(*m_Manager));
+        renderer = std::make_unique<SpotLightShadowRenderer>(*m_Manager);
     }
 }
 
@@ -484,7 +488,6 @@ OmniShadow::~OmniShadow() {
     m_BlurMap->finalize();
     m_ShadowMap->finalize();
     m_Finalizer.finalize();
-    delete m_Casters;
 }
 
 // 0x7100392238
@@ -663,7 +666,7 @@ void OmniShadow::draw(CommandBuffer& buffer) {
     m_ShadowMap->clearColors(buffer);
     buffer.current().SetBlendState(&m_BlendState);
     buffer.current().SetDepthStencilState(&m_DepthWriteState);
-    OmniShadowCasters* casters = m_Casters;
+    OmniShadowCasters* casters = m_Casters.get();
     for (OmniShadowCasters::Entry& entry : casters->m_Entries) {
         if (entry.m_Kind != -1) {
             entry.m_Renderer->draw(*m_Manager, *m_Renderer, buffer, m_Scene, m_ShadowMap.get());

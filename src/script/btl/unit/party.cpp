@@ -149,7 +149,7 @@ static void mono_capture_event() {
 static void mono_main() {
     as::Context::current();
     gfx::EventFilter::Layer& layer = g_Wld->m_GfxObj->m_EventFilter->m_Layers[0];
-    f32 strength = std::fmin(std::fmax(chuchurina_mono_alpha / 255.0f, 0.0f), 1.0f);
+    f32 strength = std::min(std::max(chuchurina_mono_alpha / 255.0f, 0.0f), 1.0f);
     layer.m_FillTypeChanged = layer.m_FillType != gfx::EventFilter::FILL_MONO;
     layer.m_FillType = gfx::EventFilter::FILL_MONO;
     layer.m_FillStrength = strength;

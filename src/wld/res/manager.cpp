@@ -115,16 +115,6 @@ static void LoadModuleNow(std::unique_ptr<res::ResElf>& module, const char* path
     }
 }
 
-// The same for the modules the manager holds by plain pointer (it deletes the one replaced).
-static void LoadModuleNow(res::ResElf*& module, const char* path) {
-    if (fs::g_Manager->exists(path)) {
-        res::ResElf* old = module;
-        module = new res::ResElf();
-        delete old;
-        module->loadNow(path);
-    }
-}
-
 // The map's id in its module paths: `map` with `variant` appended when there is one.
 static std::string MapModuleId(const char* map, const char* variant) {
     std::string id = map;
@@ -208,9 +198,7 @@ void Manager::loadMapData(const char* map) {
     if (!fs::g_Manager->exists(path)) {
         return;
     }
-    res::ResElf* old = m_FieldDataElf;
-    m_FieldDataElf = new res::ResElf();
-    delete old;
+    m_FieldDataElf.reset(new res::ResElf());
     m_FieldDataElf->loadNow(path);
 
     // The modules the parameters list, kept by name.
@@ -635,12 +623,8 @@ void Manager::releaseMapData() {
     m_EffectElf.reset();
     m_ItemElf.reset();
     m_BshapeElf.reset();
-    res::ResElf* mapElf = m_MapElf;
-    m_MapElf = nullptr;
-    delete mapElf;
-    res::ResElf* fieldDataElf = m_FieldDataElf;
-    m_FieldDataElf = nullptr;
-    delete fieldDataElf;
+    m_MapElf.reset();
+    m_FieldDataElf.reset();
     m_ExtraElfs.clear();
 }
 
@@ -1734,7 +1718,8 @@ void Manager::loadNextMap() {
     const char* link = m_MaplinkManager->m_ExitLink.nextNameOrNull();
     const gmap::MapData* mapData = gmap::FindMapData(map, g_Manager->m_MapData->m_Group);
     m_MapData = mapData;
-    pouch::g_PouchData->mapName = mapData->m_Name;
+    pouch::PouchData& pouchData = *pouch::g_PouchData;
+    pouchData.mapName = mapData->m_Name;
     pouch::g_PouchData->beroName = link;
     loadMapMessage();
     loadMapData(map);
@@ -2154,6 +2139,17 @@ void Manager::release(const ResHandle& handle) {
         return;
     }
     if (--it->m_RefCount == 0) {
+        Res* found = &*it;
+        m_Lists[m_Category].erase(*found);
+        found->~Res();
+        m_Alloc.Free(found);
+    }
+}
+
+void Manager::releasePath(const char* path) {
+    List& list = m_Lists[m_Category];
+    List::iterator it = std::find_if(list.begin(), list.end(), [path](Res& r) { return strcmp(path, r.m_Name) == 0; });
+    if (it != list.end() && --it->m_RefCount == 0) {
         Res* found = &*it;
         m_Lists[m_Category].erase(*found);
         found->~Res();

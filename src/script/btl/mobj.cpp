@@ -66,7 +66,7 @@ enum BlendMMState {
 
 // The frame of the animation on channel 0 of `mobj`'s model (0 without one).
 static inline f32 GetMobjAnimeFrame(Mobj* mobj) {
-    gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_Frame;
     }
@@ -391,7 +391,7 @@ static void ChangeAnimeForce(const MobjHandle& handle, const as::string& anime) 
 // 0x7100822850
 static void WaitAnime(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
-        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && !anim->isEnd()) {
             as::Context::running()->wait();
             return;
@@ -403,7 +403,7 @@ static void WaitAnime(const MobjHandle& handle) {
 // 0x71008229f0
 static void SetSpeedAnime(const MobjHandle& handle, f32 speed, s32 ch) {
     if (Mobj* mobj = handle.get()) {
-        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[ch];
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[ch].get();
         if (anim != nullptr) {
             anim->m_Speed = speed;
         }
@@ -487,7 +487,7 @@ static f32 GetFrameAnime(const MobjHandle& handle) {
 static f32 GetEndFrameAnime(const MobjHandle& handle) {
     f32 end = 0.0f;
     if (Mobj* mobj = handle.get()) {
-        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             end = anim->m_FrameCtrl->m_EndFrame;
         }
@@ -500,7 +500,7 @@ static f32 GetEndFrameAnime(const MobjHandle& handle) {
 static f32 GetSpeedAnime(const MobjHandle& handle) {
     f32 speed = 0.0f;
     if (Mobj* mobj = handle.get()) {
-        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
         speed = anim != nullptr ? anim->m_Speed : 1.0f;
     }
     as::Context::current()->done();

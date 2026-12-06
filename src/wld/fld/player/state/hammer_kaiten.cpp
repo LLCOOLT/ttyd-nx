@@ -16,8 +16,8 @@ namespace fld {
 namespace player {
 
 // FIXME: two words of the system's key lock (0x7102520818, 0x710252081c; player.cpp).
-extern u32 g_KeyLockRelease;
-extern u32 g_KeyLock;
+__attribute__((visibility("hidden"))) extern u32 g_KeyLockRelease;
+__attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 
 namespace state {
 

@@ -58,7 +58,7 @@ inline bool IsAnimEnd(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return true;
     }
-    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     if (anim == nullptr) {
         return true;
     }
@@ -70,7 +70,7 @@ inline const char* GetAnimName(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return "";
     }
-    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim != nullptr ? anim->m_Name : "";
 }
 
@@ -84,14 +84,14 @@ inline bool IsAnimPlaying(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return false;
     }
-    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim != nullptr && anim->m_Speed != 0.0f;
 }
 
 // Sets the speed of the layout's animation on channel `channel`.
 inline void SetAnimSpeed(Layer* layer, s32 channel, f32 speed) {
     if (!layer->m_Parts.empty()) {
-        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel]) {
+        if (gfx::ModelAnim* anim = layer->m_Model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
             anim->m_Speed = speed;
         }
     }
@@ -208,11 +208,11 @@ void StatusSetText(const std::string& node, const std::string& label, s32 value)
     }
     s_StatusTexts[node] = value;
     Layer* status = g_Manager->findBind("Info_Status");
-    size_t slash = node.find('/');
     UI* ui;
-    if (slash != std::string::npos) {
-        std::string part(node, 0, slash);
-        std::string name(node, slash + 1);
+    if (node.find("/") != std::string::npos) {
+        size_t slash = node.find("/");
+        std::string part = node.substr(0, slash);
+        std::string name = node.substr(slash + 1);
         ui = status->findUI(part.c_str(), name.c_str());
     } else {
         ui = status->findUI(node.c_str());
@@ -353,6 +353,219 @@ static inline void StepStatusVal(s16& cur, s16 target) {
     }
 }
 
+// The numbers the bar shows step towards the real ones (inlined into StatusWindowMain).
+static void StatusStepValues(wld::fld::Manager* fldMgr, s32& spBlinkCounter) {
+    StatusValues now;
+    GetStatusValues(&now);
+    spBlinkCounter = (spBlinkCounter + 1) % 0x4b0;
+    if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200 | STATUS_COIN_HOLD)) != 0) {
+        Layer* st = g_Manager->findBind("Info_Status");
+        g_StatusWork.shown.partyId = now.partyId;
+        bool inAnim = false;
+        bool coinInAnim = false;
+        if (!st->m_Parts.empty()) {
+            gfx::ModelAnim* a0 = st->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+            if (a0 == nullptr || a0->m_FrameCtrl == nullptr || a0->m_IsEnded) {
+                inAnim = (a0 != nullptr && std::strcmp(a0->m_Name, "Info_Status_In") == 0);
+            }
+            gfx::ModelAnim* a1 = st->m_Model->m_Obj->m_AnimSet->m_Anims[1].get();
+            if (a1 == nullptr || a1->m_FrameCtrl == nullptr || a1->m_IsEnded) {
+                coinInAnim = (a1 != nullptr && std::strcmp(a1->m_Name, "Info_Status_Coin_In") == 0);
+            }
+        }
+        if (now.coin == g_StatusWork.shown.coin) {
+            if (st->m_Parts.empty() || st->m_Model->m_Obj->m_AnimSet->m_Anims[4] == nullptr ||
+                st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_IsLooped) {
+                st->setAnimEnd(4);
+                if (!st->m_Parts.empty() && st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
+                    st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 0.0f;
+                }
+            }
+        } else if (coinInAnim && fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr) {
+            if (wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario")) {
+                if (mario->m_StopWait->isStop() || mario->m_StopWait->request) {
+                    const char* seName = nullptr;
+                    if (now.coin <= g_StatusWork.shown.coin) {
+                        st->playAnim("Info_Status_Change_Coin_Lost", 4, false, false, false);
+                        seName = "SE_SYS_Coin_Pay";
+                    } else {
+                        st->playAnim("Info_Status_Change_Coin_Get", 4, false, false, false);
+                        seName = "SE_SYS_Coin_Get";
+                    }
+                    if (!st->m_Parts.empty() &&
+                        st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
+                        st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 1.0f;
+                    }
+                    snd::se::Play("", seName, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
+        }
+
+        if (inAnim) {
+            StepStatusVal(g_StatusWork.shown.hp, now.hp);
+            StepStatusVal(g_StatusWork.shown.hp, now.hp);
+            StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
+            StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
+            StepStatusVal(g_StatusWork.shown.fp, now.fp);
+            StepStatusVal(g_StatusWork.shown.fp, now.fp);
+            StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
+            StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
+            StepStatusVal(g_StatusWork.shown.ap, now.ap);
+            StepStatusVal(g_StatusWork.shown.ap, now.ap);
+            StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
+            StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
+            if (g_StatusWork.shown.starPoint < now.starPoint) {
+                s32 d = now.starPoint - g_StatusWork.shown.starPoint;
+                if (d < 10) {
+                    g_StatusWork.shown.starPoint++;
+                } else {
+                    g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
+                }
+            } else {
+                g_StatusWork.shown.starPoint = now.starPoint;
+            }
+            if (g_StatusWork.shown.starPoint < now.starPoint) {
+                s32 d = now.starPoint - g_StatusWork.shown.starPoint;
+                if (d < 10) {
+                    g_StatusWork.shown.starPoint++;
+                } else {
+                    g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
+                }
+            } else {
+                g_StatusWork.shown.starPoint = now.starPoint;
+            }
+            if (g_StatusWork.shown.partyId != 0) {
+                StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
+                StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
+                StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
+                StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
+            }
+            if (coinInAnim) {
+                StepStatusVal(g_StatusWork.shown.coin, now.coin);
+                StepStatusVal(g_StatusWork.shown.coin, now.coin);
+            }
+        } else if (coinInAnim) {
+            StepStatusVal(g_StatusWork.shown.coin, now.coin);
+            StepStatusVal(g_StatusWork.shown.coin, now.coin);
+        }
+        if (g_StatusWork.shown.starPoint > 99) {
+            g_StatusWork.shown.starPoint = 99;
+        }
+        if (g_StatusWork.shown.coin > 9999) {
+            g_StatusWork.shown.coin = 9999;
+        }
+    }
+}
+
+// The bar's numbers, partner icon and star power gauge (inlined into StatusWindowMain).
+static void StatusDrawValues() {
+    StatusSetText("Lct_Fp/Txt_1", "Info_Status_00", g_StatusWork.shown.maxFp);
+    StatusSetText("Lct_Fp/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxFp);
+    StatusSetText("Lct_Fp/Txt_2", "Info_Status_01", g_StatusWork.shown.fp);
+    StatusSetText("Lct_Fp/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.fp);
+    StatusSetText("Lct_Hp_MAR/Txt_1", "Info_Status_00", g_StatusWork.shown.maxHp);
+    StatusSetText("Lct_Hp_MAR/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxHp);
+    StatusSetText("Lct_Hp_MAR/Txt_2", "Info_Status_01", g_StatusWork.shown.hp);
+    StatusSetText("Lct_Hp_MAR/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.hp);
+    StatusSetText("Lct_Hp_Party/Txt_1", "Info_Status_00", g_StatusWork.shown.partyMaxHp);
+    StatusSetText("Lct_Hp_Party/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.partyMaxHp);
+    StatusSetText("Lct_Hp_Party/Txt_2", "Info_Status_01", g_StatusWork.shown.partyHp);
+    StatusSetText("Lct_Hp_Party/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.partyHp);
+    StatusSetText("Txt_Sp", "Info_Status_01", g_StatusWork.shown.starPoint);
+    StatusSetText("Txt_Sp_Sdw", "Info_Status_01", g_StatusWork.shown.starPoint);
+    StatusSetText("Txt_Coin", "Info_Status_01", g_StatusWork.shown.coin);
+    StatusSetText("Txt_Coin_Sdw", "Info_Status_01", g_StatusWork.shown.coin);
+
+    // The partner's icon on its HP; Yoshi's in his color.
+    switch (g_StatusWork.shown.partyId) {
+        case 1:
+            StatusPartyHpIconSet(1);
+            break;
+        case 2:
+            StatusPartyHpIconSet(2);
+            break;
+        case 3:
+            StatusPartyHpIconSet(3);
+            break;
+        case pouch::PARTY_YOSHI:
+            switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
+                case 0:
+                    StatusPartyHpIconSet(4);
+                    break;
+                case 1:
+                    StatusPartyHpIconSet(8);
+                    break;
+                case 2:
+                    StatusPartyHpIconSet(9);
+                    break;
+                case 3:
+                    StatusPartyHpIconSet(10);
+                    break;
+                case 4:
+                    StatusPartyHpIconSet(11);
+                    break;
+                case 5:
+                    StatusPartyHpIconSet(12);
+                    break;
+                case 6:
+                    StatusPartyHpIconSet(13);
+                    break;
+            }
+            break;
+        case 5:
+            StatusPartyHpIconSet(5);
+            break;
+        case 6:
+            StatusPartyHpIconSet(6);
+            break;
+        case 7:
+            StatusPartyHpIconSet(7);
+            break;
+    }
+
+    s16 maxAp = pouch::g_PouchData->maxAp;
+    Layer* st = g_Manager->findBind("Info_Status");
+    st->setAnimFrame(2, static_cast<f32>(maxAp / 100));
+
+    s16 apShown = g_StatusWork.shown.apShown;
+    s16 apNow = g_StatusWork.shown.ap;
+    std::string spAnimName = st->getPartAnimName("Lct_Sp", 0);
+    bool spAnimEnded = st->isPartAnimEnd("Lct_Sp", 0);
+
+    s32 starLevel = apNow / 100;
+    s32 starFrac = apNow - starLevel * 100;
+    if (apNow == apShown) {
+        if (starFrac == 0) {
+            if (spAnimName == "Info_Status_Gauge_SpSkill_Out" && !spAnimEnded) {
+                goto set_sp_frame;
+            }
+            if (spAnimName != "Info_Status_Gauge_SpSkill_Hide") {
+                st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Hide", 0, false, false, false);
+            }
+        }
+    } else {
+        s32 prevLevel = apShown / 100;
+        if (starLevel < prevLevel) {
+            if (starFrac > 0 && spAnimName != "Info_Status_Gauge_SpSkill_In") {
+                st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_In", 0, false, false, false);
+            }
+            std::string se = "SE_BTL_SYS_Special_Gauge_Lamp_Off_Lv" + std::to_string(prevLevel);
+            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+        } else if (prevLevel < starLevel) {
+            st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Out", 0, false, false, false);
+            std::string se = "SE_BTL_SYS_Special_Gauge_Lamp_On_Lv" + std::to_string(starLevel);
+            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
+            return;
+        } else if (starFrac > 0 && spAnimName != "Info_Status_Gauge_SpSkill_In") {
+            st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_In", 0, false, false, false);
+        }
+    }
+
+set_sp_frame:
+    st->setAnimFrame(3, static_cast<f32>(starLevel));
+    st->setPartAnimFrame("Lct_Sp", 1, static_cast<f32>(starFrac));
+}
+
 // The status bar's frame (GameCube TTYD's statusWinMain): hidden while another side than
 // Mario's is played or STATUS_WIN_HIDDEN is set; otherwise it slides in and out, follows the
 // numbers and the key assignments.
@@ -371,14 +584,13 @@ void StatusWindowMain() {
         return;
     }
 
-    auto& slideTime = *reinterpret_cast<f32*>(StatusWorkPtr(0x4));
-    auto& slideStep = *reinterpret_cast<f32*>(StatusWorkPtr(0x8));
-    auto& slideStart = *reinterpret_cast<f32*>(StatusWorkPtr(0xc));
-    auto& slidePrev = *reinterpret_cast<f32*>(StatusWorkPtr(0x10));
-    auto& slideTarget = *reinterpret_cast<f32*>(StatusWorkPtr(0x14));
-    auto& idleStop = *reinterpret_cast<s32*>(StatusWorkPtr(0x88));
-    auto& coinMaxed = *reinterpret_cast<bool*>(StatusWorkPtr(0x9a));
-    auto& statusDisabled = *reinterpret_cast<bool*>(StatusWorkPtr(0x9b));
+    f32& slideTime = g_StatusWork.slideTime;
+    f32& slideStep = g_StatusWork.slideStep;
+    f32& slideStart = g_StatusWork.slidePos;
+    f32& slidePrev = g_StatusWork.slideFrom;
+    f32& slideTarget = g_StatusWork.slideTo;
+    s32& idleStop = g_StatusWork.idleStop;
+    bool& coinMaxed = g_StatusWork.coinMaxed;
     auto& spBlinkCounter = *reinterpret_cast<s32*>(StatusWorkPtr(0xc8));
 
     bool b7 = false;
@@ -513,8 +725,8 @@ after_field_check:
             if (g_StatusWork.coinOnly) {
                 bool animBusy = false;
                 if (!status->m_Parts.empty()) {
-                    gfx::ModelAnim* a0 = status->m_Model->m_Obj->m_AnimSet->m_Anims[0];
-                    gfx::ModelAnim* a1 = status->m_Model->m_Obj->m_AnimSet->m_Anims[1];
+                    gfx::ModelAnim* a0 = status->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+                    gfx::ModelAnim* a1 = status->m_Model->m_Obj->m_AnimSet->m_Anims[1].get();
                     if ((a0 != nullptr && a0->m_FrameCtrl != nullptr && !a0->m_IsEnded) ||
                         (a1 != nullptr && a1->m_FrameCtrl != nullptr && !a1->m_IsEnded)) {
                         animBusy = true;
@@ -599,10 +811,11 @@ after_field_check:
                 "Info_Status_OpenAll",
             };
             status->playAnim(idx < 3 ? s_OpenAnims[idx] : "Info_Status_Open1", 8, false, false, false);
-            const auto* gsw = reinterpret_cast<const pouch::GswEvent*>(pouch::g_PouchData->gswEvent);
-            bool hasParty = (gsw->CompareNo("STG0_07") < 2) || pouch::g_PouchData->party[1].joined;
-            bool hasBadge =
-                (gsw->CompareNo("STG0_17") < 2) || (pouch::g_PouchData->getHaveBadgeCount() > 0);
+            pouch::GswEvent gsw;
+            bool hasParty = static_cast<u32>(gsw.CompareNo(as::string("STG0_07").c_str())) < 2 ||
+                            pouch::g_PouchData->party[1].joined;
+            bool hasBadge = static_cast<u32>(gsw.CompareNo(as::string("STG0_17").c_str())) < 2 ||
+                            pouch::g_PouchData->getHaveBadgeCount() > 0;
             f32 keyFrame = hasParty ? (hasBadge ? 2.0f : 1.0f) : (hasBadge ? 2.0f : 0.0f);
             status->setPartAnimFrame("Lct_Key", 1, keyFrame);
             if (hasParty) {
@@ -694,7 +907,7 @@ after_field_check:
     for (auto& [loc, model] : status->m_PartModels) {
         if (std::strcmp(loc->m_Name, "Lct_Sp") == 0) {
             if (model != nullptr) {
-                gfx::ModelAnim* a0 = model->m_Obj->m_AnimSet->m_Anims[0];
+                gfx::ModelAnim* a0 = model->m_Obj->m_AnimSet->m_Anims[0].get();
                 if (a0 != nullptr && a0->m_FrameCtrl != nullptr && !a0->m_IsEnded) {
                     return;
                 }
@@ -704,199 +917,11 @@ after_field_check:
     }
 
     g_StatusWork.shown.apShown = g_StatusWork.shown.ap;
-    if (!statusDisabled) {
-        StatusValues now;
-        GetStatusValues(&now);
-        spBlinkCounter = (spBlinkCounter + 1) % 0x4b0;
-        if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200 | STATUS_COIN_HOLD)) != 0) {
-            Layer* st = g_Manager->findBind("Info_Status");
-            g_StatusWork.shown.partyId = now.partyId;
-            bool inAnim = false;
-            bool coinInAnim = false;
-            if (!st->m_Parts.empty()) {
-                gfx::ModelAnim* a0 = st->m_Model->m_Obj->m_AnimSet->m_Anims[0];
-                if (a0 == nullptr || a0->m_FrameCtrl == nullptr || a0->m_IsEnded) {
-                    inAnim = (a0 != nullptr && std::strcmp(a0->m_Name, "Info_Status_In") == 0);
-                }
-                gfx::ModelAnim* a1 = st->m_Model->m_Obj->m_AnimSet->m_Anims[1];
-                if (a1 == nullptr || a1->m_FrameCtrl == nullptr || a1->m_IsEnded) {
-                    coinInAnim = (a1 != nullptr && std::strcmp(a1->m_Name, "Info_Status_Coin_In") == 0);
-                }
-            }
-            if (now.coin == g_StatusWork.shown.coin) {
-                if (st->m_Parts.empty() || st->m_Model->m_Obj->m_AnimSet->m_Anims[4] == nullptr ||
-                    st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_IsLooped) {
-                    st->setAnimEnd(4);
-                    if (!st->m_Parts.empty() && st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
-                        st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 0.0f;
-                    }
-                }
-            } else if (coinInAnim && fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr) {
-                if (wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario")) {
-                    if (mario->m_StopWait->isStop() || mario->m_StopWait->request) {
-                        const char* seName = nullptr;
-                        if (now.coin <= g_StatusWork.shown.coin) {
-                            st->playAnim("Info_Status_Change_Coin_Lost", 4, false, false, false);
-                            seName = "SE_SYS_Coin_Pay";
-                        } else {
-                            st->playAnim("Info_Status_Change_Coin_Get", 4, false, false, false);
-                            seName = "SE_SYS_Coin_Get";
-                        }
-                        if (!st->m_Parts.empty() &&
-                            st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
-                            st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 1.0f;
-                        }
-                        snd::se::Play("", seName, snd::Fade(0.0f), 0.0f, 1.0f);
-                    }
-                }
-            }
-
-            if (inAnim) {
-                StepStatusVal(g_StatusWork.shown.hp, now.hp);
-                StepStatusVal(g_StatusWork.shown.hp, now.hp);
-                StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
-                StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
-                StepStatusVal(g_StatusWork.shown.fp, now.fp);
-                StepStatusVal(g_StatusWork.shown.fp, now.fp);
-                StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
-                StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
-                StepStatusVal(g_StatusWork.shown.ap, now.ap);
-                StepStatusVal(g_StatusWork.shown.ap, now.ap);
-                StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
-                StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
-                if (g_StatusWork.shown.starPoint < now.starPoint) {
-                    s32 d = now.starPoint - g_StatusWork.shown.starPoint;
-                    if (d < 10) {
-                        g_StatusWork.shown.starPoint++;
-                    } else {
-                        g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
-                    }
-                } else {
-                    g_StatusWork.shown.starPoint = now.starPoint;
-                }
-                if (g_StatusWork.shown.starPoint < now.starPoint) {
-                    s32 d = now.starPoint - g_StatusWork.shown.starPoint;
-                    if (d < 10) {
-                        g_StatusWork.shown.starPoint++;
-                    } else {
-                        g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
-                    }
-                } else {
-                    g_StatusWork.shown.starPoint = now.starPoint;
-                }
-                if (g_StatusWork.shown.partyId != 0) {
-                    StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
-                    StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
-                    StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
-                    StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
-                }
-                if (coinInAnim) {
-                    StepStatusVal(g_StatusWork.shown.coin, now.coin);
-                    StepStatusVal(g_StatusWork.shown.coin, now.coin);
-                }
-            } else if (coinInAnim) {
-                StepStatusVal(g_StatusWork.shown.coin, now.coin);
-                StepStatusVal(g_StatusWork.shown.coin, now.coin);
-            }
-            if (g_StatusWork.shown.starPoint > 99) {
-                g_StatusWork.shown.starPoint = 99;
-            }
-            if (g_StatusWork.shown.coin > 9999) {
-                g_StatusWork.shown.coin = 9999;
-            }
-        }
+    if (!g_StatusWork.winStopCheck) {
+        StatusStepValues(fldMgr, spBlinkCounter);
     }
 
-    StatusSetText("Lct_Fp/Txt_1", "Info_Status_00", g_StatusWork.shown.maxFp);
-    StatusSetText("Lct_Fp/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxFp);
-    StatusSetText("Lct_Fp/Txt_2", "Info_Status_01", g_StatusWork.shown.fp);
-    StatusSetText("Lct_Fp/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.fp);
-    StatusSetText("Lct_Hp_MAR/Txt_1", "Info_Status_00", g_StatusWork.shown.maxHp);
-    StatusSetText("Lct_Hp_MAR/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxHp);
-    StatusSetText("Lct_Hp_MAR/Txt_2", "Info_Status_01", g_StatusWork.shown.hp);
-    StatusSetText("Lct_Hp_MAR/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.hp);
-    StatusSetText("Lct_Hp_Party/Txt_1", "Info_Status_00", g_StatusWork.shown.partyMaxHp);
-    StatusSetText("Lct_Hp_Party/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.partyMaxHp);
-    StatusSetText("Lct_Hp_Party/Txt_2", "Info_Status_01", g_StatusWork.shown.partyHp);
-    StatusSetText("Lct_Hp_Party/Txt_2_Sdw", "Info_Status_01", g_StatusWork.shown.partyHp);
-    StatusSetText("Txt_Sp", "Info_Status_01", g_StatusWork.shown.starPoint);
-    StatusSetText("Txt_Sp_Sdw", "Info_Status_01", g_StatusWork.shown.starPoint);
-    StatusSetText("Txt_Coin", "Info_Status_01", g_StatusWork.shown.coin);
-    StatusSetText("Txt_Coin_Sdw", "Info_Status_01", g_StatusWork.shown.coin);
-
-    switch (g_StatusWork.shown.partyId) {
-        case 1:
-        case 2:
-        case 3:
-        case 5:
-        case 6:
-        case 7:
-            if (Layer* st = g_Manager->findBind("Info_Status")) {
-                st->setPartAnimFrame("Lct_Hp_Party", 2, static_cast<f32>(g_StatusWork.shown.partyId));
-            }
-            break;
-        case 4: {
-            static const s32 s_YoshiColors[7] = {4, 8, 9, 10, 11, 12, 13};
-            u8 color = pouch::g_PouchData->party[4].color;
-            if (color < 7) {
-                StatusPartyHpIconSet(s_YoshiColors[color]);
-            }
-            break;
-        }
-    }
-
-    s16 maxAp = pouch::g_PouchData->maxAp;
-    Layer* st = g_Manager->findBind("Info_Status");
-    st->setAnimFrame(2, static_cast<f32>(maxAp / 100));
-
-    s16 apShown = g_StatusWork.shown.apShown;
-    s16 apNow = g_StatusWork.shown.ap;
-    std::string spAnimName;
-    bool spAnimEnded = true;
-    for (auto& [loc, model] : st->m_PartModels) {
-        if (std::strcmp(loc->m_Name, "Lct_Sp") == 0) {
-            if (model != nullptr) {
-                if (gfx::ModelAnim* a0 = model->m_Obj->m_AnimSet->m_Anims[0]) {
-                    spAnimName = a0->m_Name;
-                    spAnimEnded = (a0->m_FrameCtrl == nullptr || a0->m_IsEnded);
-                }
-            }
-            break;
-        }
-    }
-
-    s32 starLevel = apNow / 100;
-    s32 starFrac = apNow - starLevel * 100;
-    if (apNow == apShown) {
-        if (starFrac == 0) {
-            if (spAnimName == "Info_Status_Gauge_SpSkill_Out" && !spAnimEnded) {
-                goto set_sp_frame;
-            }
-            if (spAnimName != "Info_Status_Gauge_SpSkill_Hide") {
-                st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Hide", 0, false, false, false);
-            }
-        }
-    } else {
-        s32 prevLevel = apShown / 100;
-        if (starLevel < prevLevel) {
-            if (starFrac > 0 && spAnimName != "Info_Status_Gauge_SpSkill_In") {
-                st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_In", 0, false, false, false);
-            }
-            std::string se = "SE_BTL_SYS_Special_Gauge_Lamp_Off_Lv" + std::to_string(prevLevel);
-            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
-        } else if (prevLevel < starLevel) {
-            st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_Out", 0, false, false, false);
-            std::string se = "SE_BTL_SYS_Special_Gauge_Lamp_On_Lv" + std::to_string(starLevel);
-            snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
-            return;
-        } else if (starFrac > 0 && spAnimName != "Info_Status_Gauge_SpSkill_In") {
-            st->playPartAnim("Lct_Sp", "Info_Status_Gauge_SpSkill_In", 0, false, false, false);
-        }
-    }
-
-set_sp_frame:
-    st->setAnimFrame(3, static_cast<f32>(starLevel));
-    st->setPartAnimFrame("Lct_Sp", 1, static_cast<f32>(starFrac));
+    StatusDrawValues();
 }
 
 void StatusFlashCoin() {

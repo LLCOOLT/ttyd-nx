@@ -361,7 +361,7 @@ bool ModelEmitter::calc() {
     }
     gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
     if (animSet != nullptr) {
-        gfx::ModelAnim* anim = animSet->m_Anims[0];
+        gfx::ModelAnim* anim = animSet->m_Anims[0].get();
         if (anim != nullptr) {
             gfx::AnimFrameCtrl* frameCtrl = anim->m_FrameCtrl;
             if (frameCtrl == nullptr) {
@@ -404,7 +404,7 @@ bool ModelEmitter::isLoop() {
     if (animSet == nullptr) {
         return true;
     }
-    gfx::ModelAnim* anim = animSet->m_Anims[0];
+    gfx::ModelAnim* anim = animSet->m_Anims[0].get();
     if (anim == nullptr) {
         return true;
     }
@@ -577,7 +577,7 @@ __attribute__((noinline)) EmitterLight CreatePointLight(Emitter* emitter) {
     EmitterLight light{EmitterLight::NoId()};
     light.m_PointLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createPointLight() : gfx::PointLight();
     light.m_Id = ++emitter->m_LightCount;
-    emitter->m_Lights.push_back(light);
+    emitter->m_Lights.emplace_back(light);
     return light;
 }
 
@@ -587,7 +587,7 @@ __attribute__((noinline)) EmitterLight CreateSpotLight(Emitter* emitter) {
     EmitterLight light{EmitterLight::NoId()};
     light.m_SpotLight = emitter->m_Scene->m_LightGroup != nullptr ? emitter->m_Scene->m_LightGroup->createSpotLight() : gfx::SpotLight();
     light.m_Id = ++emitter->m_LightCount;
-    emitter->m_Lights.push_back(light);
+    emitter->m_Lights.emplace_back(light);
     return light;
 }
 
@@ -1157,15 +1157,14 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
             for (s32 channel = 0; channel < 16; channel++) {
                 if (m_Model->m_AnimSet->m_Anims[channel] != nullptr) {
                     m_Model->m_AnimSet->m_Anims[channel]->unbind();
-                    delete m_Model->m_AnimSet->m_Anims[channel];
-                    m_Model->m_AnimSet->m_Anims[channel] = nullptr;
+                    m_Model->m_AnimSet->m_Anims[channel].reset();
                 }
             }
         }
         model->m_AnimSet->play(animName, i, 0);
         playedFirst = true;
         if (data->m_RandomStartFrame) {
-            gfx::ModelAnim* anim = model->m_AnimSet->m_Anims[i];
+            gfx::ModelAnim* anim = model->m_AnimSet->m_Anims[i].get();
             if (startFrame < 0) {
                 f32 end = anim != nullptr && anim->m_FrameCtrl != nullptr ? anim->m_FrameCtrl->m_EndFrame : 0.0f;
                 std::uniform_int_distribution<s32> dist(0, static_cast<s32>(end) - 1);

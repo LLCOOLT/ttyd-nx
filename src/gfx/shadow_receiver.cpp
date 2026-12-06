@@ -128,15 +128,15 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.SetStencilReadMask(all | bit);
             info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditFrontStencilStateInfo().SetStencilRef(bit);
-            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditBackStencilStateInfo().SetStencilRef(bit);
-            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.SetStencilWriteMask(one);
-            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditFrontStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
-            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
         // 0x7100964480
         util::InitializeDepthStencilState(&m_SecondBitStates[i], [bit](nn::gfx::DepthStencilStateInfo& info) {
@@ -166,15 +166,15 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.SetStencilReadMask(base | bit);
             info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditFrontStencilStateInfo().SetStencilRef(bit);
-            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditBackStencilStateInfo().SetStencilRef(bit);
-            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.SetStencilWriteMask(one);
-            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditFrontStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
-            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
         u8 high = 0x81;
         // 0x7100964818
@@ -203,15 +203,15 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.SetStencilReadMask(high | bit);
             info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditFrontStencilStateInfo().SetStencilRef(bit);
-            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditBackStencilStateInfo().SetStencilRef(bit);
-            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.SetStencilWriteMask(one);
-            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditFrontStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
-            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
         u8 mid = 0x21;
         // 0x7100964ac0
@@ -222,15 +222,15 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             info.SetStencilReadMask(mid | bit);
             info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditFrontStencilStateInfo().SetStencilRef(bit);
-            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
             info.EditBackStencilStateInfo().SetStencilRef(bit);
-            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             info.SetStencilWriteMask(one);
-            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditFrontStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
-            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditFrontStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
             info.EditBackStencilStateInfo().SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            info.EditBackStencilStateInfo().SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
         }, &m_Finalizer);
         // 0x7100964c10
         util::InitializeDepthStencilState(&m_MidRef20States[i], [mid, bit, one](nn::gfx::DepthStencilStateInfo& info) {
@@ -262,12 +262,12 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
     }, &m_Finalizer);
     // 0x7100964e24
     util::InitializeDepthStencilState(&m_MaskWriteState, [](nn::gfx::DepthStencilStateInfo& info) {
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-        info.SetStencilReadMask(1);
-        info.SetStencilWriteMask(1);
         info.SetDepthTestEnabled(true);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(true);
+        info.SetStencilReadMask(1);
+        info.SetStencilWriteMask(1);
         nn::gfx::StencilStateInfo* faces[] = {&info.EditFrontStencilStateInfo(), &info.EditBackStencilStateInfo()};
         for (nn::gfx::StencilStateInfo* face : faces) {
             face->SetDepthPassOperation(nn::gfx::StencilOperation_Replace);

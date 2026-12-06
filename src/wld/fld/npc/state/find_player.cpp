@@ -1,5 +1,7 @@
 // An NPC's FindPlayer state (wld::fld::npc::state::FindPlayer).
 
+#include "gfx/grass_draw_obj.h"
+#include "gfx/manager.h"
 #include "wld/fld/npc/state.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/manager.h"
@@ -49,14 +51,30 @@ void FindPlayer::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     u32 drawFlags = npc->m_DrawFlags;
     if ((npc->m_ReactionFlags & drawFlags) != 0 && npc->startReaction(drawFlags, nullptr)) {
-        // TODO: pauses the reaction's context (m_ActionScripts.m_Funcs[ACTION_TYPE_LOST]).
+        as::Context* find = npc->m_ActionScripts.m_Funcs[ACTION_TYPE_FIND].m_Context.get();
+        if (find != nullptr && find->m_State == as::Context::STATE_RUNNING) {
+            find->m_PauseCount++;
+        }
+        return;
+    }
+    if (npc->m_FallSpeed != 0.0f) {
         return;
     }
     if (npc->m_StateLocked) {
         npc->m_ChaseWaitFrames = npc->m_ChaseWaitFrames - 1 < 0 ? 0 : npc->m_ChaseWaitFrames - 1;
+        return;
     }
-    // TODO: the busy test of the running actions (paused, waiting or flagged contexts) and of the
-    // prowl route (0x1110) is not followed here.
+    for (u32 i = 0; i < npc->m_ActionScripts.m_Num; i++) {
+        as::Context* ctx = npc->m_ActionScripts.m_Funcs[i].m_Context.get();
+        if (ctx != nullptr && ctx->m_State == as::Context::STATE_RUNNING) {
+            if (ctx->m_PauseCount != 0 || IsHeld(ctx)) {
+                return;
+            }
+        }
+    }
+    if (npc->m_Prowl == nullptr) {
+        return;
+    }
     if (IsInsideArea(npc->m_TraceArea, npc)) {
         if (mario->isEnableEncount()) {
             if (!IsLostPlayer(npc, mario)) {
@@ -78,8 +96,11 @@ void FindPlayer::postCollision(Npc* npc) {
         npc->changeState(NPC_STATE_RETURN, false);
         npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
     }
-    // TODO: plays the "Grass" footstep effect of the field's effect set at the NPC's position
-    // (0x710037a13c) when the effect set has one.
+    f32 radius = npc->m_HitWidth;
+    math::Vec3 pos = npc->m_Position;
+    if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_GobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+        grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
+    }
 }
 
 }  // namespace state

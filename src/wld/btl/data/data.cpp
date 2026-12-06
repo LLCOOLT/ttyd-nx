@@ -88,10 +88,11 @@ static_assert(sizeof(DefenceData) == 0x20, "DefenceData layout");
 template <class T>
 inline void ClearTable(snd::fnd::StringFind<T>& table) {
     for (s32 i = 0; i < table.m_Capacity; i++) {
-        table.m_SearchData[i].m_Hash = 0;
-        table.m_SearchData[i].m_Name = nullptr;
-        table.m_SearchData[i].m_Data = nullptr;
-        table.m_SearchData[i].m_Info = nullptr;
+        typename snd::fnd::StringFind<T>::SearchData& entry = table.m_SearchData[i];
+        entry.m_Hash = 0;
+        entry.m_Name = nullptr;
+        entry.m_Data = nullptr;
+        entry.m_Info = nullptr;
         table.m_Sorted[i] = nullptr;
     }
     table.m_Count = 0;
@@ -484,6 +485,7 @@ void LoadData() {
     manager->popCategory();
 }
 
+
 // 0x71004dce10
 void SetupTables() {
     ClearTable(g_UnitDataTable);
@@ -695,10 +697,7 @@ void SetupTables() {
     g_UnitFixDataTable.Push("板クリボー", &unit::enemy::unit_board_kuribo, nullptr);
     g_UnitFixDataTable.Push("コブロン", &unit::unit_koburon, nullptr);
     g_UnitFixDataTable.Push("プリンス・マッシュ", &unit::unit_prince_mush, nullptr);
-    g_UnitFixDataTable.Push("プリンス・マッシュの分身", &unit::unit_prince_mush_bunshin, nullptr);
-    if (g_UnitFixDataTable.m_Sorted != nullptr) {
-        g_UnitFixDataTable.Sort();
-    }
+    g_UnitFixDataTable.Append("プリンス・マッシュの分身", &unit::unit_prince_mush_bunshin);
 
     AddModuleUnitData(g_UnitEnemyDataRes);
     AddModuleUnitData(g_UnitMapObjDataRes);
@@ -895,19 +894,19 @@ void SetupAudienceKindParams(bool baseOnly) {
 namespace data {
 
 // The placements of `area` and the common ones, into the current category.
-static void LoadDisposModules(res::Manager* manager, const char* area) {
+static void LoadDisposModules(const char* area) {
     char path[0x100];
     sprintf(path, "%s/dispos/%s/data_BattleDispos.elf", "contents:/data/battle", area);
-    g_DisposRes = manager->load<res::ResElf>(path);
+    g_DisposRes = res::g_ResManager->load<res::ResElf>(path);
     sprintf(path, "%s/dispos/bti/data_BattleDispos.elf", "contents:/data/battle");
-    g_DisposCommonRes = manager->load<res::ResElf>(path);
+    g_DisposCommonRes = res::g_ResManager->load<res::ResElf>(path);
 }
 
 // 0x71004e2310
 void LoadMapDispos(const char* area) {
     res::PushCategory(5);
     if (area != nullptr) {
-        LoadDisposModules(res::g_ResManager, area);
+        LoadDisposModules(area);
     }
     res::g_ResManager->popCategory();
 }
@@ -916,7 +915,7 @@ void LoadMapDispos(const char* area) {
 void PreloadDispos(const char* area) {
     res::PushCategory(10);
     if (area != nullptr) {
-        LoadDisposModules(res::g_ResManager, area);
+        LoadDisposModules(area);
     }
     res::g_ResManager->popCategory();
 }
@@ -1083,29 +1082,27 @@ void LoadDispos(const char* area) {
     }
     g_DisposArea = area;
     res::PushCategory(5);
-    LoadDisposModules(res::g_ResManager, area);
+    LoadDisposModules(area);
     res::g_ResManager->popCategory();
 }
 
-// The stage called `name` of a placements module, or null.
-static BattleStageData* FindBattleStageData(const res::ResHandle& handle, const char* name) {
+// 0x71004e3620: the stage called `name` of the area's placements module, else of the common one,
+// else null.
+BattleStageData* GetBattleStageData(const char* name) {
     BattleStageData* stage =
-        static_cast<BattleStageData*>(GetModuleSymbol(handle, "wld::btl::data::btlstage_tbl"));
+        static_cast<BattleStageData*>(GetModuleSymbol(g_DisposRes, "wld::btl::data::btlstage_tbl"));
+    for (; stage->m_Name != nullptr; stage++) {
+        if (strcmp(stage->m_Name, name) == 0) {
+            return stage;
+        }
+    }
+    stage = static_cast<BattleStageData*>(GetModuleSymbol(g_DisposCommonRes, "wld::btl::data::btlstage_tbl"));
     for (; stage->m_Name != nullptr; stage++) {
         if (strcmp(stage->m_Name, name) == 0) {
             return stage;
         }
     }
     return nullptr;
-}
-
-// 0x71004e3620
-BattleStageData* GetBattleStageData(const char* name) {
-    BattleStageData* stage = FindBattleStageData(g_DisposRes, name);
-    if (stage != nullptr) {
-        return stage;
-    }
-    return FindBattleStageData(g_DisposCommonRes, name);
 }
 
 // The audience setting called `name` (AUDIENCE_SETTING_*), AUDIENCE_SETTING_NORMAL for an

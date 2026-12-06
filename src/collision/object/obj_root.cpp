@@ -56,12 +56,12 @@ const hit::ShapeObj* ObjRoot::FindShape(std::string_view name) const {
 // the sphere around all the enabled shapes and that sphere in the world.
 // 0x71008cb9a8
 void ObjRoot::updateBounds() {
-    for (auto it = m_Shapes.begin(); it != m_Shapes.end(); ++it) {
-        hit::ShapeObj* shape = it->get();
+    for (auto& entry : m_Shapes) {
+        hit::ShapeObj* shape = entry.get();
         ObjRoot* owner = shape->m_Owner;
         if (owner == nullptr || !owner->m_FixedBounds) {
-            hit::VisitShape(shape->m_ShapeKind, shape->m_Shape,
-                            [&shape](auto& s) { hit::CalcShapeBounds(s, &shape); });
+            hit::ShapeObj* context = shape;
+            COLLISION_VISIT_SHAPE(hit::CalcShapeBounds, shape->m_ShapeKind, shape->m_Shape, &context);
         } else {
             shape->m_HitPos = owner->m_BoundsCenter;
             shape->m_HitDistance = owner->m_BoundsRadius;

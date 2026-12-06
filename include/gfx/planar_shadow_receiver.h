@@ -47,7 +47,8 @@ public:
     util::Sampler m_Sampler;            // 0x6c8
     std::unique_ptr<element::Manager> m_Elements;  // 0x748
     SceneObj* m_Scene;                  // 0x750: whose models are collected
-    u8 pad_758[0x760 - 0x758];
+    // Cleared by the constructor and never read (provisional name).
+    void* m_Reserved;                   // 0x758
     bool m_ReceivesShadowOnBackground;  // 0x760: "useReceiveShadowToBackGround"
 };
 

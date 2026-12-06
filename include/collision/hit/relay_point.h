@@ -92,8 +92,12 @@ public:
 };
 static_assert(sizeof(RelayTable) == 0x2108, "RelayTable layout");
 
-// The table of the frame (a function-local static at 0x7102502b20).
-RelayTable& GetRelayTable();
+// The table of the frame (a function-local static at 0x7102502b20, guard 0x7102504c28; main
+// reaches it inline from many files).
+__attribute__((visibility("hidden"))) inline RelayTable& GetRelayTable() {
+    static RelayTable s_Table;
+    return s_Table;
+}
 
 // The attribute of the mesh the point of group `group` with place RELAY_PLACE_MESH hit, or 0
 // (0x71002277d0).

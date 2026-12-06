@@ -92,3 +92,5 @@ MobjHandle Manager::entry(const char* name, const char* modelId) {
 
 // The manager's pool set-up, out of line here; BattleWork::init calls it (0x710079e3bc).
 template void util::FastAllocBase<wld::btl::mobj::Mobj, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
+// FAKE: explicit instantiation, the counterpart of the extern template in the field object unit.
+template class util::FastAllocLite<wld::btl::mobj::Mobj, 0>;

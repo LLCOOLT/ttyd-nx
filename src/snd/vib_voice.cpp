@@ -110,6 +110,18 @@ void VibVoice::StopRelease(f32 time, bool force) {
     }
 }
 
+// An amplitude the player takes: from 0 to 128.
+static inline f32 ClampAmplitude(f32 amplitude) {
+    if (amplitude >= 0.0f) {
+        if (amplitude > 128.0f) {
+            amplitude = 128.0f;
+        }
+    } else {
+        amplitude = 0.0f;
+    }
+    return amplitude;
+}
+
 // 0x71000577a4
 bool VibVoice::UpdateVoice(bool start) {
     if (m_Owner == nullptr || m_Stopped) {
@@ -125,8 +137,10 @@ bool VibVoice::UpdateVoice(bool start) {
     if (actor != nullptr) {
         if (!m_OwnsActor || actor->m_Following) {
             SetPos(actor->GetPos());
+            SetVelocity(actor->GetVelocity());
+        } else {
+            SetVelocity(actor->GetVelocity());
         }
-        SetVelocity(actor->GetVelocity());
         m_Owner->UpdateVelocity(this);
     }
 
@@ -156,20 +170,22 @@ bool VibVoice::UpdateVoice(bool start) {
             m_State = VOICE_STATE_STARTING;
         }
     }
-    if (m_State == VOICE_STATE_STARTING) {
+    switch (m_State) {
+    case VOICE_STATE_STARTING:
         if (m_Buffer->m_FileName[0] != '\0' && m_FileData != nullptr) {
             const VibrationFile* file = m_FileData;
+            const void* data = file->At(file->m_DataOffset);
             if (file->m_Type == VibrationFile::TYPE_LOOP) {
-                m_Player->SetVibration(file->At(file->m_DataOffset), file->m_DataSize,
-                                       file->At(file->m_LoopOffset), file->m_LoopSize);
+                m_Player->SetVibration(data, file->m_DataSize, file->At(file->m_LoopOffset),
+                                       file->m_LoopSize);
             } else {
-                m_Player->SetVibration(file->At(file->m_DataOffset), file->m_DataSize,
-                                       file->At(file->m_DataOffset), file->m_DataSize);
+                // A one-shot vibration loops its whole data.
+                m_Player->SetVibration(data, file->m_DataSize, data, file->m_DataSize);
             }
         }
         m_State = VOICE_STATE_STARTED;
-    }
-    if (m_State == VOICE_STATE_STARTED) {
+        // fallthrough
+    case VOICE_STATE_STARTED:
         if (!m_Caching) {
             if (!m_Prepared) {
                 m_Preparing = false;
@@ -179,6 +195,7 @@ bool VibVoice::UpdateVoice(bool start) {
                 m_State = VOICE_STATE_PREPARED;
             }
         }
+        break;
     }
 
     if (IsPositionVolume() && actor != nullptr) {
@@ -186,12 +203,13 @@ bool VibVoice::UpdateVoice(bool start) {
     }
 
     // The volume and the pan become the two amplitudes, the pitch the frequency ratio.
-    f32 volume = CalcVolume() * m_Owner->m_VibrationVolume;
+    Manager* owner = m_Owner;
+    f32 volume = CalcVolume() * owner->m_VibrationVolume;
     s32 mode = g_Proxy->GetTvOutputMode();
-    if (mode == 2) {
-        volume *= m_Owner->m_VibrationModeVolume[1];
-    } else if (mode == 1) {
-        volume *= m_Owner->m_VibrationModeVolume[0];
+    if (mode == 1) {
+        volume *= owner->m_VibrationModeVolume[0];
+    } else if (mode == 2) {
+        volume *= owner->m_VibrationModeVolume[1];
     }
     f32 pan = CalcPan();
     if (pan != pan) {
@@ -202,6 +220,7 @@ bool VibVoice::UpdateVoice(bool start) {
         pan = 2.0f;
     }
     f32 semitones = CalcPitch() * 12.0f;
+    f32 fraction = semitones - static_cast<s32>(semitones);
     s32 index = static_cast<s32>(semitones);
     if (index < -84) {
         index = -84;
@@ -209,52 +228,45 @@ bool VibVoice::UpdateVoice(bool start) {
     if (index > 84) {
         index = 84;
     }
-    f32 fraction = semitones - static_cast<s32>(semitones);
-    f32 ratio = g_SemitoneRatios[index + 84];
-    f32 step;
-    if (fraction <= 0.0f) {
-        s32 lower = index > -84 ? index - 1 : -84;
-        step = ratio - g_SemitoneRatios[lower + 84];
+    // The ratio of the whole semitone and the two around the fraction.
+    s32 entry = index + 84;
+    f32 ratio, from, to;
+    if (fraction > 0.0f) {
+        s32 next = entry >= 168 ? 168 : entry + 1;
+        from = g_SemitoneRatios[entry];
+        to = g_SemitoneRatios[next];
+        ratio = from;
     } else {
-        s32 upper = index < 84 ? index + 1 : 84;
-        step = g_SemitoneRatios[upper + 84] - ratio;
+        s32 prev = entry < 1 ? 0 : entry - 1;
+        from = g_SemitoneRatios[prev];
+        to = g_SemitoneRatios[entry];
+        ratio = to;
     }
+    f32 pitch = ratio + fraction * (to - from);
     f32 low, high;
-    if (pan >= 0.0f) {
-        high = 1.0f;
-        if (pan > 1.0f) {
-            low = 0.0f;
-        } else {
-            low = 1.0f - pan;
-        }
-    } else {
+    if (pan < 0.0f) {
         low = 1.0f;
         if (pan < -1.0f) {
             high = 0.0f;
         } else {
             high = pan + 1.0f;
         }
-    }
-    if (!start) {
-        f32 amplitude = volume * low;
-        if (amplitude < 0.0f) {
-            amplitude = 0.0f;
-        } else if (amplitude > 128.0f) {
-            amplitude = 128.0f;
-        }
-        m_Player->SetAmplitudeLow(amplitude);
-        amplitude = volume * high;
-        if (amplitude < 0.0f) {
-            amplitude = 0.0f;
-        } else if (amplitude > 128.0f) {
-            amplitude = 128.0f;
-        }
-        m_Player->SetAmplitudeHigh(amplitude);
-        m_Player->SetPitch(ratio + fraction * step);
     } else {
+        high = 1.0f;
+        if (pan > 1.0f) {
+            low = 0.0f;
+        } else {
+            low = 1.0f - pan;
+        }
+    }
+    if (start) {
         m_Player->SetAmplitudeLow(0.0f);
         m_Player->SetAmplitudeHigh(0.0f);
         m_Player->SetPitch(0.0f);
+    } else {
+        m_Player->SetAmplitudeLow(ClampAmplitude(volume * low));
+        m_Player->SetAmplitudeHigh(ClampAmplitude(volume * high));
+        m_Player->SetPitch(pitch);
     }
     m_Player->Update();
 
@@ -663,25 +675,33 @@ void Voice::OffFlags(u32 flags) { m_Flags &= ~flags; }
 // 0x7100058eb4
 void Voice::SetHold(bool hold) { m_Hold = hold; }
 
+// A handle to the parent voice, cleared index first.
+static inline Handle ParentHandle(VoiceBase* parent) {
+    Handle handle;
+    handle.Invalidate();
+    if (parent != nullptr) {
+        handle.Set(parent);
+    }
+    return handle;
+}
+
 // 0x7100058ec0
 VoiceBase::VoiceBase(Manager* owner, const char* name, bool restart, u32 playFlags,
                      VoiceBase* parent, s32 userId)
-    : Obj(owner, name), m_Data(nullptr), m_Info(nullptr), m_Sound(nullptr),
+    // The gaps between the members are cleared too (the stores of main cover them).
+    : Obj(owner, name), m_PlayCount(0), pad_8a8(), m_Data(nullptr), m_Info(nullptr), m_Sound(nullptr),
       m_StreamCache(nullptr), m_Label(nullptr), m_SubLabel(nullptr), m_StartInfo(nullptr),
       m_SoundId(-1), m_ArchiveId(0), m_ArchiveData(nullptr), m_StartResult(-1),
       m_Distance(0.0f), m_Restart(restart), m_State(VOICE_STATE_NONE), m_Slot(), m_SubSlot(),
-      m_SubSlot2(), m_Actor(), m_Parent(), m_Signal(), m_SlotSerial(0), m_Stopped(false),
+      m_SubSlot2(), m_Actor(), m_Parent(ParentHandle(parent)), m_Signal(), m_SlotSerial(0), m_Stopped(false),
       m_OwnsActor(false), m_ForcePosition(false), m_HasParent(false), m_NoSwitch(false),
-      m_SetUp(false), m_WaitStart(false), m_Invalid(false), m_TimeOver(false), m_Hold(false),
+      m_SetUp(false), m_WaitStart(false), pad_977(), m_Invalid(false), m_TimeOver(false), m_Hold(false),
       m_UpdateRequested(false), m_Caching(false), m_Cached(false), m_Preparing(false),
       m_Prepared(false), m_SkipTime(0), m_Muted(false), m_Paused(false), m_MutePending(false),
-      m_PausePending(false), m_Paused2(false), m_Switches(), m_Switch4(false), m_UseVelocity(false),
-      m_PlayFlags(playFlags), m_UserParam(0), m_PendingUserParam(0), m_UserId(userId),
-      m_StopTime(0.0f), m_Flags(0), m_Mutex(), m_BiquadType(0), m_EffectSignal(), m_Event(),
-      m_EventVolume(1.0f, 1.0f, 0.0f), m_Link(), m_LinkActive(false) {
-    if (parent != nullptr) {
-        m_Parent.Set(parent);
-    }
+      m_PausePending(false), m_Paused2(false), m_Switches(),
+      m_UseVelocity(false), m_PlayFlags(playFlags), m_UserParam(0), m_PendingUserParam(0),
+      m_UserId(userId), m_StopTime(0.0f), m_Flags(0), m_Mutex(), m_BiquadType(0), m_EffectSignal(),
+      m_Event(), m_EventVolume(1.0f, 1.0f, 0.0f), m_Link(), m_LinkActive(false) {
     m_Data = m_Owner->m_VoiceBuffers.Alloc();
     m_HasParent = m_Parent.isValid();
 }
@@ -725,6 +745,12 @@ void Voice::PrintStartError(s32 result, const char* name) {
     }
 }
 
+// A random index from 0 to `max` (each about as likely; `max` itself slightly less).
+static inline s32 RandomIndex(s32 max) {
+    f32 r = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
+    return static_cast<s32>((static_cast<f32>(max) + 0.9f) * r);
+}
+
 // 0x71000591b0
 void Voice::Initialize(const PlayParam& param) {
     // A voice that restarts has its sound's data loaded now.
@@ -759,53 +785,53 @@ void Voice::Initialize(const PlayParam& param) {
     if (m_Data->m_EffectSignalName[0] != '\0' && !param.m_NoSlot) {
         m_EffectSignal = m_Owner->m_TriggerManager->CreateTriggerSet(m_Data->m_EffectSignalName, GetName());
         if (m_EffectSignal.isValid()) {
-            evt::TriggerSet* set = m_EffectSignal.Get<evt::TriggerSet>();
-            Handle self(this);
-            set->SetVibVoice(self);
+            m_EffectSignal.Get<evt::TriggerSet>()->SetVibVoice(Handle(this));
         }
     }
     if (m_Data->m_EventName[0] != '\0' && !param.m_NoActor) {
         m_Event = m_Owner->m_ActionManager->CreateActionSet(m_Data->m_EventName, GetName());
         if (m_Event.isValid()) {
-            evt::ActionSet* set = m_Event.Get<evt::ActionSet>();
-            Handle self(this);
-            set->SetVoice(self);
+            m_Event.Get<evt::ActionSet>()->SetVoice(Handle(this));
         }
     }
 
-    switch (m_Data->m_Options[0]) {
-    case 1:
-        reinterpret_cast<u8*>(this)[0x989] = 1;
-        break;
-    case 2:
-        reinterpret_cast<u8*>(this)[0x98b] = 1;
-        break;
-    case 3:
-        reinterpret_cast<u8*>(this)[0x98d] = 1;
-        break;
-    case 4:
-        reinterpret_cast<u8*>(this)[0x98f] = 1;
-        break;
-    case 5:
-        reinterpret_cast<u8*>(this)[0x991] = 1;
-        break;
+    if (m_Data->m_Options[0] > 0) {
+        switch (m_Data->m_Options[0]) {
+        case 1:
+            m_Switches[0].m_Fixed = true;
+            break;
+        case 2:
+            m_Switches[1].m_Fixed = true;
+            break;
+        case 3:
+            m_Switches[2].m_Fixed = true;
+            break;
+        case 4:
+            m_Switches[3].m_Fixed = true;
+            break;
+        case 5:
+            m_Switches[4].m_Fixed = true;
+            break;
+        }
     }
-    switch (m_Data->m_Options[1]) {
-    case 1:
-        reinterpret_cast<u8*>(this)[0x98a] = 1;
-        break;
-    case 2:
-        reinterpret_cast<u8*>(this)[0x98c] = 1;
-        break;
-    case 3:
-        reinterpret_cast<u8*>(this)[0x98e] = 1;
-        break;
-    case 4:
-        reinterpret_cast<u8*>(this)[0x990] = 1;
-        break;
-    case 5:
-        reinterpret_cast<u8*>(this)[0x992] = 1;
-        break;
+    if (m_Data->m_Options[1] > 0) {
+        switch (m_Data->m_Options[1]) {
+        case 1:
+            m_Switches[0].m_On = true;
+            break;
+        case 2:
+            m_Switches[1].m_On = true;
+            break;
+        case 3:
+            m_Switches[2].m_On = true;
+            break;
+        case 4:
+            m_Switches[3].m_On = true;
+            break;
+        case 5:
+            m_Switches[4].m_On = true;
+            break;
+        }
     }
 
     SetFlags(g_Proxy->GetOutputChannelCount());
@@ -814,11 +840,10 @@ void Voice::Initialize(const PlayParam& param) {
         m_Slot = Handle(m_Owner->FindSlot(m_Data->m_SlotName));
     }
     if (!m_Slot.isValid()) {
-        m_Slot = m_Owner->m_SystemSlot;
+        Handle system = m_Owner->m_SystemSlot;
+        m_Slot = system;
     }
-    if (Slot* slot = m_Slot.Get<Slot>()) {
-        slot->AddVoice(this);
-    }
+    m_Slot.Get<Slot>()->AddVoice(this);
     if (m_Data->m_SubSlotName[0] != '\0') {
         m_SubSlot = Handle(m_Owner->FindSlot(m_Data->m_SubSlotName));
     }
@@ -828,12 +853,13 @@ void Voice::Initialize(const PlayParam& param) {
 
     if (!m_OwnsActor) {
         Actor* actor = m_Actor.Get<Actor>();
-        if (actor != nullptr && actor->m_Target != nullptr &&
-            *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(actor->m_Target) + 0xc) != m_ArchiveId) {
-            Handle newActor = m_Owner->GetActorHandle(nullptr, m_ArchiveId, -1);
-            if (Actor* a = newActor.Get<Actor>()) {
-                a->m_Parent = m_Actor;
-                m_Actor.Set(a);
+        // An actor of another archive's player cannot play the voice: it gets an actor of its
+        // own that follows that one.
+        if (actor != nullptr && m_ArchiveId != actor->m_Sound3DActor->m_Archive) {
+            if (Actor* a = m_Owner->GetActorHandle(nullptr, m_ArchiveId, -1).Get<Actor>()) {
+                Handle parent = m_Actor;
+                a->m_Parent = parent;
+                m_Actor = Handle(a);
                 m_OwnsActor = true;
                 m_ForcePosition = true;
             }
@@ -849,59 +875,44 @@ void Voice::Initialize(const PlayParam& param) {
         }
     }
 
+    // A voice of several variations (m_BaseVolume of them) plays one of them a time; the others
+    // are silenced: picked at random (1), in a random order (2) or in turn (3).
     if (m_Data->m_BaseVolume > 1.0f) {
         s32 count = static_cast<s32>(m_Data->m_BaseVolume);
-        switch (m_Data->m_DelayType) {
-        case 1: {
-            f32 r = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
-            s32 idx = static_cast<s32>((static_cast<f32>(count - 1) + 0.9f) * r);
-            s32 cur = m_Info->m_PlayCount;
-            if (idx == 0 && cur >= 1) {
+        bool silence = false;
+        if (m_Data->m_DelayType == 3) {
+            s32 played = m_Info->m_PlayCount;
+            m_Info->m_PlayCount = played + 1;
+            silence = played > 0;
+            if (m_Info->m_PlayCount >= count) {
+                m_Info->m_PlayCount = 0;
+            }
+        } else if (m_Data->m_DelayType == 2) {
+            s32 played = m_Info->m_PlayCount;
+            s32 target = m_Info->m_PlayTarget;
+            m_Info->m_PlayCount = played + 1;
+            silence = played != target;
+            if (m_Info->m_PlayCount >= count) {
+                m_Info->m_PlayCount = 0;
+                m_Info->m_PlayTarget = RandomIndex(count - 1);
+                if (!silence && m_Info->m_PlayTarget == 0) {
+                    m_Info->m_PlayTarget = count - 1;
+                }
+            }
+        } else if (m_Data->m_DelayType == 1) {
+            s32 index = RandomIndex(count - 1);
+            s32 played = m_Info->m_PlayCount;
+            if (index == 0 && played >= 1) {
                 m_Info->m_PlayCount = 0;
             } else {
-                m_Info->m_PlayCount = cur + 1;
+                m_Info->m_PlayCount = played + 1;
                 m_Data->m_NoSound = 1;
                 m_Data->m_Loop = 0;
             }
-            break;
         }
-        case 2: {
-            s32 cur = m_Info->m_PlayCount;
-            s32 target = m_Info->m_PlayTarget;
-            m_Info->m_PlayCount = cur + 1;
-            bool stop = (cur != target);
-            if (m_Info->m_PlayCount >= count) {
-                m_Info->m_PlayCount = 0;
-                s32 maxIdx = count - 1;
-                f32 r = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
-                m_Info->m_PlayTarget = static_cast<s32>((static_cast<f32>(maxIdx) + 0.9f) * r);
-                if (!stop) {
-                    if (m_Info->m_PlayTarget == 0) {
-                        m_Info->m_PlayTarget = maxIdx;
-                    }
-                } else {
-                    m_Data->m_NoSound = 1;
-                    m_Data->m_Loop = 0;
-                }
-            } else if (stop) {
-                m_Data->m_NoSound = 1;
-                m_Data->m_Loop = 0;
-            }
-            break;
-        }
-        case 3: {
-            s32 cur = m_Info->m_PlayCount;
-            m_Info->m_PlayCount = cur + 1;
-            bool stop = (cur > 0);
-            if (m_Info->m_PlayCount >= count) {
-                m_Info->m_PlayCount = 0;
-            }
-            if (stop) {
-                m_Data->m_NoSound = 1;
-                m_Data->m_Loop = 0;
-            }
-            break;
-        }
+        if (silence) {
+            m_Data->m_NoSound = 1;
+            m_Data->m_Loop = 0;
         }
     }
 
@@ -913,14 +924,15 @@ void Voice::Initialize(const PlayParam& param) {
         }
     }
 
-    if (Handle flag = evt::Manager::GetInstance()->GetFlag(m_Data->m_EventFlagName); flag.isValid()) {
-        s32* val = &flag.Get<evt::EventFlag>()->m_Value;
+    if (evt::EventFlag* flag =
+            evt::Manager::GetInstance()->GetFlag(m_Data->m_EventFlagName).Get<evt::EventFlag>()) {
+        s32* val = &flag->m_Value;
         if (m_Data->m_EventCountMode == 0) {
             *val = m_Data->m_EventValue;
         } else if (m_Data->m_EventCountMode == 1) {
-            *val += m_Data->m_EventValue;
+            *val = *val + m_Data->m_EventValue;
         } else if (m_Data->m_EventCountMode == 2) {
-            *val -= m_Data->m_EventValue;
+            *val = *val - m_Data->m_EventValue;
         }
     }
 
@@ -975,20 +987,19 @@ static void SetUpSound(Voice* voice) {
     voice->m_Sound = target::g_Target->CreateSoundHandle();
     *reinterpret_cast<Voice**>(reinterpret_cast<u8*>(voice->m_Sound) + 0x20) = voice;
     voice->m_StartInfo = target::g_Target->CreateStartInfo();
-    data::VoiceBuffer* data = voice->m_Data;
-    voice->m_Label = data->m_SoundLabel;
-    if (data->m_Name[0] == '\0') {
-        voice->m_SubLabel = data->m_LabelName;
+    voice->m_Label = voice->m_Data->m_SoundLabel;
+    if (voice->m_Data->m_Name[0] == '\0') {
+        voice->m_SubLabel = voice->m_Data->m_LabelName;
     }
-    voice->m_SoundId = target::g_Target->GetItemIdArchive(data->m_SoundLabel, &voice->m_ArchiveId,
+    voice->m_SoundId = target::g_Target->GetItemIdArchive(voice->m_Data->m_SoundLabel, &voice->m_ArchiveId,
                                                          &voice->m_ArchiveData);
-    if (voice->m_SoundId == -1 && data->m_NoSound == 0) {
+    if (voice->m_SoundId == -1 && voice->m_Data->m_NoSound == 0) {
         g_Proxy->PrintError("#SoundLibrary error : InvalidSoundId : %s\n", voice->m_Label);
         voice->m_Invalid = true;
     }
-    voice->m_Sound->m_Archive = voice->m_ArchiveId;
-    voice->m_Sound->m_GroupName = static_cast<const char*>(voice->m_ArchiveData);
-    voice->m_Sound->m_SoundId = voice->m_SoundId;
+    voice->m_Sound->SetArchive(voice->m_ArchiveId);
+    voice->m_Sound->SetGroupName(static_cast<const char*>(voice->m_ArchiveData));
+    voice->m_Sound->SetSoundId(voice->m_SoundId);
 }
 
 // Data that was not found plays nothing under the name it was asked for.
@@ -1007,7 +1018,7 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, const char* dataName,
              const char* subName, Actor* actor, const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = slot != nullptr ? Handle(slot) : Handle();
+    m_Slot = Handle(slot);
     m_Actor = actor != nullptr ? Handle(actor) : Handle();
     m_SkipTime = param.m_Mode;
     if (const data::VoiceData* data = data::FindVoiceData(dataName, hash, &m_Info)) {
@@ -1029,7 +1040,7 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, u32 id, const char* s
              Actor* actor, const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = slot != nullptr ? Handle(slot) : Handle();
+    m_Slot = Handle(slot);
     m_Actor = actor != nullptr ? Handle(actor) : Handle();
     m_SkipTime = param.m_Mode;
     if (const data::VoiceData* data = data::GetVoiceData(id, &m_Info, false)) {
@@ -1052,7 +1063,7 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData
              const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = slot != nullptr ? Handle(slot) : Handle();
+    m_Slot = Handle(slot);
     m_Actor = actor != nullptr ? Handle(actor) : Handle();
     m_SkipTime = param.m_Mode;
     if (data != nullptr) {
@@ -1074,7 +1085,7 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData
              const data::VoiceInfo* info, Actor* actor, const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = slot != nullptr ? Handle(slot) : Handle();
+    m_Slot = Handle(slot);
     m_Actor = actor != nullptr ? Handle(actor) : Handle();
     m_SkipTime = param.m_Mode;
     if (data != nullptr) {
@@ -1094,7 +1105,7 @@ Voice::Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
              VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = slot != nullptr ? Handle(slot) : Handle();
+    m_Slot = Handle(slot);
     m_SkipTime = param.m_Mode;
     if (const data::VoiceData* data = data::FindVoiceData(dataName, hash, &m_Info)) {
         m_Data->SetLabels(data);
@@ -1123,7 +1134,7 @@ Voice::Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
              const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = slot != nullptr ? Handle(slot) : Handle();
+    m_Slot = Handle(slot);
     m_SkipTime = param.m_Mode;
     m_Data->SetLabels(data);
     m_Info = const_cast<data::VoiceInfo*>(info);

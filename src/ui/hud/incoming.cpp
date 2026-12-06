@@ -25,6 +25,12 @@
 #include "wld/manager.h"
 #include "gfx/shapes/text_pane.h"
 
+namespace msg {
+// The width and height of the text with this label (0x71002a5780; until msg/text_writer.h
+// declares it so).
+math::Vec2 CalcTextSize(TextWriter* writer, const char* label);
+}  // namespace msg
+
 // An entry of the field's parameter table and its lookup (src/script/field.cpp). FIXME: declared
 // the same way in src/msg/message_file.cpp; move it to a header.
 struct FieldData {
@@ -86,7 +92,8 @@ Incoming::Incoming(Manager* manager) : Item(manager), m_Node(nullptr) {
 
 // 0x71009b1cc8
 // 0x71009b1eb4: the deleting destructor
-Incoming::~Incoming() {
+// FAKE: noinline keeps the deleting destructor calling this one, as in the original.
+__attribute__((noinline)) Incoming::~Incoming() {
     m_Layer.finalize();
     g_SceneNodes->removeNode(m_Node);
 }
@@ -164,16 +171,12 @@ void Incoming::update() {
                 m_TextWidth = 0.0f;
                 ui->m_TextPane.get()->m_Clip = true;
                 msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
-                math::Vec2 size;
                 if (mail->subject != nullptr) {
-                    msg::CalcTextSize(&size, writer, mail->subject);
-                    m_TextWidth += std::fabs(size.x);
+                    m_TextWidth += std::fabs(msg::CalcTextSize(writer, mail->subject).x);
                 }
                 if (mail->title != nullptr) {
-                    msg::CalcTextSize(&size, writer, "Info_NewMail_SenderTitle");
-                    m_TextWidth += std::fabs(size.x);
-                    msg::CalcTextSize(&size, writer, mail->title);
-                    m_TextWidth += std::fabs(size.x);
+                    m_TextWidth += std::fabs(msg::CalcTextSize(writer, "Info_NewMail_SenderTitle").x);
+                    m_TextWidth += std::fabs(msg::CalcTextSize(writer, mail->title).x);
                 }
             }
         }
@@ -206,7 +209,7 @@ void Incoming::update() {
     case 2:
         // Waits for the notice to come in.
         if (!m_Layer.m_Parts.empty()) {
-            gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && !anim->isEnd()) {
                 break;
             }
@@ -264,7 +267,7 @@ void Incoming::update() {
     }
     case 4:
         if (!m_Layer.m_Parts.empty()) {
-            gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && !anim->isEnd()) {
                 break;
             }

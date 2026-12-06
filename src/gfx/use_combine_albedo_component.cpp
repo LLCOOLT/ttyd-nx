@@ -38,7 +38,7 @@ void UseCombineAlbedoComponent::calc() {
         return;
     }
     for (Shape& shape : m_Shapes) {
-        CombineAlbedoCore* core = FindCore(scene, shape.m_Names[0]);
+        CombineAlbedoCore* core = FindCore(scene, shape.m_Name);
         if (core == nullptr || !(core->m_IsDrawn || core->m_IsDrawnShading)) {
             continue;
         }
@@ -58,7 +58,7 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
         if (shape.m_ShapeIndex != shapeIndex) {
             continue;
         }
-        CombineAlbedoCore* core = FindCore(scene, shape.m_Names[0]);
+        CombineAlbedoCore* core = FindCore(scene, shape.m_Name);
         if (core == nullptr || !(core->m_IsDrawn || core->m_IsDrawnShading)) {
             return;
         }
@@ -78,15 +78,15 @@ void UseCombineAlbedoComponent::addShape(models::DefaultObj* model, s32 shapeInd
     m_Model = model;
     Shape shape;
     shape.m_ShapeIndex = shapeIndex;
-    shape.m_Names[0].assign(name.data(), name.size());
-    shape.m_Names[1].assign(sub.data(), sub.size());
-    m_Shapes.push_back(shape);
+    shape.m_Name.assign(name.data(), name.size());
+    shape.m_SubName.assign(sub.data(), sub.size());
+    m_Shapes.emplace_back(shape);
 }
 
 // 0x7100a84c2c
 void UseCombineAlbedoComponent::replaceName(const std::string& from, const std::string& to) {
     for (Shape& shape : m_Shapes) {
-        std::string& name = shape.m_Names[0];
+        std::string& name = shape.m_Name;
         size_t at = name.find(from);
         if (at == std::string::npos) {
             continue;

@@ -61,7 +61,7 @@ public:
         entry.m_Hash = CalcCrc32(name, 0);
         entry.m_Data = data;
         entry.m_Info = info;
-        m_Sorted[m_Count] = &entry;
+        m_Sorted[m_Count] = &m_SearchData[m_Count];
         m_Count++;
     }
 
@@ -137,7 +137,7 @@ public:
         delete[] m_Sorted;
     }
 
-    void Sort() { std::sort(m_Sorted, m_Sorted + m_Count, Less()); }
+    void Sort() { Sort(m_Sorted, m_Count); }
 
     // Sorts the first `count` entries of an index.
     static void Sort(SearchData** sorted, u32 count) { std::sort(sorted, sorted + count, Less()); }

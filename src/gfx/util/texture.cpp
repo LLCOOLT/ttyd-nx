@@ -47,7 +47,7 @@ inline bool FindFileTexture(nn::g3d::TextureRef* ref, nn::gfx::ResTextureFile* f
     if (file == nullptr) {
         return false;
     }
-    int index = file->FindTextureIndex(name);
+    int index = file->GetTextureDic()->FindIndex(name);
     if (index == -1) {
         return false;
     }
@@ -61,8 +61,16 @@ inline bool FindFileTexture(nn::g3d::TextureRef* ref, nn::gfx::ResTextureFile* f
 // the texture library's.
 // 0x710024fee0
 nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
-    nn::g3d::TextureRef ref;
-    if (FindFileTexture(&ref, static_cast<nn::gfx::ResTextureFile*>(userData), name)) {
+    nn::gfx::ResTextureFile* file = static_cast<nn::gfx::ResTextureFile*>(userData);
+    if (file == nullptr) {
+        return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+    }
+    int index = file->GetTextureDic()->FindIndex(name);
+    if (index != -1) {
+        const nn::gfx::ResTexture* texture = file->GetResTexture(index);
+        nn::g3d::TextureRef ref;
+        ref.pTextureView = texture->GetTextureView();
+        ref.descriptorSlot = texture->GetUserDescriptorSlot();
         return ref;
     }
     return g_Manager->m_TextureLibrary->findTextureRef(0, name);
@@ -72,11 +80,26 @@ nn::g3d::TextureRef FindTextureRef(const char* name, void* userData) {
 // 0x7100250020
 nn::g3d::TextureRef FindLocalizedTextureRef(const char* name, void* userData) {
     nn::gfx::ResTextureFile** files = static_cast<nn::gfx::ResTextureFile**>(userData);
-    if (files != nullptr) {
-        nn::g3d::TextureRef ref;
-        if (FindFileTexture(&ref, files[0], name) || FindFileTexture(&ref, files[1], name)) {
-            return ref;
+    if (files == nullptr) {
+        return g_Manager->m_TextureLibrary->findTextureRef(0, name);
+    }
+    nn::gfx::ResTextureFile* file = files[0];
+    int index = -1;
+    if (file != nullptr) {
+        index = file->GetTextureDic()->FindIndex(name);
+    }
+    if (index == -1) {
+        file = files[1];
+        if (file != nullptr) {
+            index = file->GetTextureDic()->FindIndex(name);
         }
+    }
+    if (index != -1) {
+        const nn::gfx::ResTexture* texture = file->GetResTexture(index);
+        nn::g3d::TextureRef ref;
+        ref.pTextureView = texture->GetTextureView();
+        ref.descriptorSlot = texture->GetUserDescriptorSlot();
+        return ref;
     }
     return g_Manager->m_TextureLibrary->findTextureRef(0, name);
 }
@@ -91,7 +114,7 @@ void InitializeTextureFile(nn::gfx::ResTextureFile* file) {
 
 // 0x71002509e0
 void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
-    file->Finalize(&g_Manager->m_Device);
+    file->FinalizeEachPass(&g_Manager->m_Device);
     g_Manager->unregisterTextureFile(file);
 }
 

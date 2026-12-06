@@ -74,7 +74,8 @@ inline s32 RandPercent() {
 
 // Makes the reel stop on `item` next: its index goes to just before the item's card
 // (item_appear_force in the GameCube game).
-inline void ItemAppearForce(BreakSlotReel* reel, s32 item) {
+// FAKE: always_inline, as the game has it inlined at its call.
+__attribute__((always_inline)) inline void ItemAppearForce(BreakSlotReel* reel, s32 item) {
     for (s32 i = 0; i < reel->m_CardNum; i++) {
         if (reel->m_Cards[i] == item) {
             reel->m_Index = i - 1;
@@ -738,7 +739,7 @@ bool BattleBreakSlot_CheckReaction() {
     }
     // The fever loop quiets down after two seconds.
     if (sound->m_FeverVoice.isValid() && sound->m_FeverFullVolume) {
-        if (sound->m_FeverVoice.Get<snd::Voice>()->GetPlayTime(false) >= 2000.0f) {
+        if (sound->m_FeverVoice.Get<snd::Voice>()->GetPlayTime(0) >= 2000.0f) {
             snd::slot::SetVolume("SE_Voice_Audience_Fever", 0.3f, 2000.0f);
             sound->m_FeverFullVolume = false;
         }
@@ -1345,21 +1346,24 @@ using namespace wld::btl;
 static void Start(s32 id, f32 start, f32 end, f32 frame, f32 ngframe) {
     if (as::Context::running()->isFirstCall()) {
         s32 unit = BattleTransID(as::Context::current(), id);
+        s32 startI = static_cast<s32>(start);
+        s32 endI = static_cast<s32>(end);
+        s32 frameI = static_cast<s32>(frame);
         ACWork* ac = g_BattleWork->m_AC;
         ac->m_AcrobatFrame = 0.0f;
-        ac->m_AcrobatStart = static_cast<s32>(start);
-        ac->m_AcrobatEnd = static_cast<s32>(end);
-        ac->m_AcrobatFrameMax = static_cast<s32>(frame);
+        ac->m_AcrobatStart = startI;
+        ac->m_AcrobatEnd = endI;
+        ac->m_AcrobatFrameMax = frameI;
         ac->m_AcrobatUnit = unit;
         ac->m_AcrobatResult = 0;
         ac->m_AcrobatNgFrame = static_cast<s32>(ngframe);
         ac->m_AcrobatActive = true;
     }
-    s32 result = acrobat::Main();
-    if (result == 1) {
-        as::Context::current()->end(as::NATIVE_SUSPEND);
-    } else if (result == 2) {
+    s32 result = BattleAcrobatMain();
+    if (result == 2) {
         as::Context::current()->done();
+    } else if (result == 1) {
+        as::Context::current()->end(as::NATIVE_SUSPEND);
     } else {
         as::Context::running()->wait();
     }

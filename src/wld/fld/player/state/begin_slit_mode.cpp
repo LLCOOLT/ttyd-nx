@@ -2,6 +2,7 @@
 // thin paper, his hit size shrinking meanwhile. Its destructor is in states.cpp.
 
 #include <cstring>
+#include <string_view>
 
 #include "collision/dbg/debug_flag.h"
 #include "gfx/anim/anim_set.h"
@@ -10,6 +11,7 @@
 #include "script/game.h"
 #include "snd/data/data.h"
 #include "snd/gogo_s.h"
+#include "sys/time/manager.h"
 #include "wld/base/model.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
@@ -39,7 +41,7 @@ const PlayerStyle* FindPlayerData(const char* name) {
 
 // The frame control of the first animation of the player's model, or null.
 gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
 }
 
@@ -104,7 +106,10 @@ void BeginSlitMode::enter(Player* player) {
 // where it is). With the roll key and MoveWork::rollByButton, B starts the roll mode.
 // 0x71008f745c
 void BeginSlitMode::update(Player* player) {
-    // TODO: SystemCtrl's timer at 0x22c runs down by the field timer's rate while positive.
+    if (player->m_SystemCtrl->downDokanWait >= 0.0f) {
+        player->m_SystemCtrl->downDokanWait -=
+            sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    }
     PlayerStateManager* manager = player->m_StateManager;
     Player* owner = manager->m_Player;
     if (!manager->m_Changed && !owner->m_InDamageEvent && !Player::isRunning(owner->m_DamageEvent) &&
@@ -115,27 +120,51 @@ void BeginSlitMode::update(Player* player) {
         player->m_SlitFrame++;
     }
     manager->checkArea(player);
-    // TODO: SystemCtrl's move towards the position at 0x230 (as in EndSlitMode::update).
-    if (!(player->m_ModelLoads.m_AnimeNames[0] == "ペーパー変身")) {
+    SystemCtrl* ctrl = player->m_SystemCtrl;
+    if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
+        math::Vec3 pos = player->m_Position;
+        math::Vec3 diff = ctrl->downDokanPos - pos;
+        diff.set_y(0.0f);
+        f32 step = collision::dbg::g_DebugFlag.m_DownDokanStep;
+        if (diff.LengthSquared() > step) {
+            diff.Normalize();
+            diff *= step;
+        }
+        player->m_Position = pos + diff;
+        if (player->m_HitObj != nullptr) {
+            player->m_HitObj->noStepWalls = true;
+        }
+    } else if (player->m_HitObj != nullptr) {
+        player->m_HitObj->noStepWalls = false;
+    }
+    if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) != "ペーパー変身") {
         player->m_StateManager->change(STATE_STAY);
     } else {
         if (player->m_MoveSpeed > 0.0f) {
             player->m_SubModel->setMode(0);
-            player->m_SubModel->setAnime("歩き");
+            player->m_SubModel->setAnime("歩き", true);
         } else if (player->m_MoveSpeed == 0.0f) {
             player->m_SubModel->setMode(0);
-            player->m_SubModel->setAnime("静止");
+            player->m_SubModel->setAnime("静止", true);
         }
         const PlayerStyle* slit = FindPlayerData("MarioSlitMode");
         const PlayerStyle* normal = FindPlayerData("NormalMario");
-        f32 frame = 0.0f;
         f32 end = 0.0f;
+        f32 frame = 0.0f;
         if (gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player)) {
             frame = ctrl->m_Frame;
             end = ctrl->m_EndFrame;
         }
-        f32 rate = intplGetValue(6, 0.0f, 1.0f, frame, end);
-        SetHitSize(player, normal->m_HitSize + (slit->m_HitSize - normal->m_HitSize) * rate);
+        f32 rate = intplGetValue(3, 0.0f, 1.0f, frame, end);
+        math::Vec3 base = normal->m_HitSize;
+        math::Vec3 size = base + (slit->m_HitSize - base) * rate;
+        chr::HitObj* hit = player->m_HitObj;
+        f32 x = size.get_x();
+        f32 z = size.get_z();
+        hit->maxRadius = x < z ? z : x;
+        hit->baseSize = size;
+        hit->size = size;
+        hit->minRadius = z < x ? z : x;
         gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
         if (ctrl == nullptr || ctrl->m_EndFrame <= ctrl->m_Frame) {
             m_Finished = true;
@@ -144,10 +173,11 @@ void BeginSlitMode::update(Player* player) {
             ctrl = GetModelFrameCtrl(player);
             frame = ctrl != nullptr ? ctrl->m_Frame : 0.0f;
             end = ctrl != nullptr ? ctrl->m_EndFrame : 0.0f;
-            if (g_MoveWork.slitBeginCancelFrame < frame) {
+            if (frame > g_MoveWork.slitBeginCancelFrame) {
+                f32 left = end - frame;
                 m_Finished = true;
                 player->m_StateManager->change(STATE_SLIT_MODE_END);
-                player->m_ModelLoads.m_Model->setAnimeFrame(end - frame, 0);
+                player->m_ModelLoads.m_Model->setAnimeFrame(left, 0);
             }
         }
     }

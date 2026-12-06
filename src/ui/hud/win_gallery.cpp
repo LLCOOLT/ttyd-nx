@@ -101,7 +101,7 @@ inline void ShuffleTracks(std::vector<WinSoundTrack>& tracks) {
 inline void StopPartAnim(Layer& layer, const char* part, s32 channel) {
     BindModel* model = layer.findPartModel(part);
     if (model != nullptr) {
-        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel];
+        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
         if (anim != nullptr) {
             anim->m_Speed = 0.0f;
         }
@@ -542,7 +542,8 @@ void winSoundPlayModeChange(WinWork* wp) {
 void winSoundTrackPlay(const WinSoundTrack* track) {
     const char* music = track->data.music;
     const char* localized = track->data.musicLocalized;
-    if (sys::g_Language != 0 && localized != nullptr) {
+    bool lang = sys::g_Language != 0;
+    if (localized != nullptr && lang) {
         music = localized;
     }
     snd::g_GogoS->GetBGM()->PlayMusicBox(music, 0.0f);

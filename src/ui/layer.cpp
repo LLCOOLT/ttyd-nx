@@ -69,7 +69,7 @@ inline gfx::lct::Locator* GetLocator(BindModel* model, const char* name) {
 
 // The animation on channel `channel` of `model`.
 inline gfx::ModelAnim* GetAnim(BindModel* model, s32 channel) {
-    return model->m_Obj->m_AnimSet->m_Anims[channel];
+    return model->m_Obj->m_AnimSet->m_Anims[channel].get();
 }
 
 }  // namespace
@@ -135,7 +135,7 @@ bool Layer::isPartAnimEnd(const char* part, s32 channel) {
     if (model == nullptr) {
         return true;
     }
-    gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel];
+    gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
     if (anim == nullptr) {
         return true;
     }
@@ -148,7 +148,7 @@ void Layer::playAnim(const char* name, s32 channel, bool force, bool sync, bool 
     }
     BindModel* model = m_Model;
     if (!force) {
-        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel];
+        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
         if (strcmp(anim != nullptr ? anim->m_Name : "", name) == 0) {
             return;
         }
@@ -163,12 +163,12 @@ void Layer::playAnim(const char* name, s32 channel, bool force, bool sync, bool 
     }
     m_Model->m_Obj->m_AnimSet->play(name, channel, 0);
     if (sync) {
-        std::vector<gfx::ModelAnim*>& anims = m_Model->m_Obj->m_AnimSet->m_Anims;
+        std::vector<std::unique_ptr<gfx::ModelAnim>>& anims = m_Model->m_Obj->m_AnimSet->m_Anims;
         f32 frame = 0.0f;
         if (anims[0] != nullptr && anims[0]->m_FrameCtrl != nullptr) {
             frame = anims[0]->m_FrameCtrl->m_EndFrame;
         }
-        gfx::ModelAnim* anim = anims[channel];
+        gfx::ModelAnim* anim = anims[channel].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             anim->setFrame(frame);
         }
@@ -181,7 +181,7 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
         return;
     }
     if (!force) {
-        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel];
+        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
         if (strcmp(anim != nullptr ? anim->m_Name : "", name) == 0) {
             return;
         }
@@ -196,7 +196,7 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
     }
     model->m_Obj->m_AnimSet->play(name, channel, 0);
     if (sync) {
-        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel];
+        gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
         if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
             anim->setFrame(static_cast<s32>(anim->m_FrameCtrl->m_EndFrame));
         }
@@ -379,12 +379,64 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 // FAKE: always_inline (docs/FAKES.md): main inlines SetExpandedText and SetExpandedTextAt into
 // every setText/setPartText overload.
 __attribute__((always_inline)) inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
-                            const msg::pm2::InsertValues& values) {
-    char16_t text[TEXT_SIZE];
-    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
+                            const msg::pm2::InsertValues& values, char16_t* text) {
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
     msg::TextWriter* writer = GetWriter(GetTextUI(model, root, node));
     writer->resetCursor();
     writer->StartPrint();
+    PrintText(writer, text, length);
+    writer->EndPrint();
+}
+
+__attribute__((always_inline)) inline void SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
+                            const msg::pm2::InsertValues& values) {
+    char16_t text[TEXT_SIZE];
+    SetExpandedText(model, root, node, msgLabel, values, text);
+}
+
+// The same on the layout's own model: the model and its root are read after the expansion.
+__attribute__((always_inline)) inline void SetExpandedText(Layer* layer, const char* node, const char* msgLabel,
+                            const msg::pm2::InsertValues& values, char16_t* text) {
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
+    msg::TextWriter* writer = GetWriter(GetTextUI(layer->m_Model, layer->m_Root, node));
+    writer->resetCursor();
+    writer->StartPrint();
+    PrintText(writer, text, length);
+    writer->EndPrint();
+}
+
+// The model on locator `part`, or the layout's own when `part` is null.
+inline BindModel* GetPartOrModel(Layer* layer, const char* part) {
+    return part != nullptr ? layer->getPartModel(part) : layer->m_Model;
+}
+
+// The same on the model on locator `part` (or the layout's own).
+__attribute__((always_inline)) inline void SetExpandedTextPart(Layer* layer, const char* part, const char* node, const char* msgLabel,
+                            const msg::pm2::InsertValues& values, char16_t* text) {
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
+    BindModel** slot = &layer->m_Model;
+    if (part != nullptr) {
+        std::map<gfx::lct::Locator*, BindModel*>::iterator it = layer->m_PartModels.begin();
+        while (std::strcmp(part, it->first->m_Name) != 0) {
+            ++it;
+        }
+        slot = &it->second;
+    }
+    SceneNode* root = layer->m_Root;
+    msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
+    writer->resetCursor();
+    writer->StartPrint();
+    PrintText(writer, text, length);
+    writer->EndPrint();
+}
+
+// The same, printed from (x, y), on the layout's own model.
+__attribute__((always_inline)) inline void SetExpandedTextAt(Layer* layer, const char* node, const char* msgLabel,
+                              const msg::pm2::InsertValues& values, f32 x, f32 y, char16_t* text) {
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
+    msg::TextWriter* writer = GetWriter(GetTextUI(layer->m_Model, layer->m_Root, node));
+    writer->StartPrint();
+    writer->setOrigin(x, y);
     PrintText(writer, text, length);
     writer->EndPrint();
 }
@@ -401,16 +453,27 @@ __attribute__((always_inline)) inline void SetExpandedTextAt(BindModel* model, S
     writer->EndPrint();
 }
 
-// The model on locator `part`, or the layout's own when `part` is null.
-inline BindModel* GetPartOrModel(Layer* layer, const char* part) {
-    return part != nullptr ? layer->getPartModel(part) : layer->m_Model;
-}
+}  // namespace
 
+namespace {
+__attribute__((always_inline)) inline void SetValue(msg::pm2::InsertValues& values, s32 i, const char* text) {
+    if (text != nullptr) {
+        values.values[i] = msg::Message::Value(text);
+    }
+}
 }  // namespace
 
 // 0x71002eac9c
 UI* Layer::findUI(const char* part, const char* name) {
-    BindModel* model = part == nullptr ? m_Model : findPartModel(part);
+    BindModel* model;
+    if (part == nullptr) {
+        if (m_Model == nullptr || m_Root == nullptr) {
+            return nullptr;
+        }
+        model = m_Model;
+    } else {
+        model = findPartModel(part);
+    }
     return findUI(model, name);
 }
 
@@ -464,13 +527,10 @@ static void RemoveAnime(BindModel* model, s32 index) {
     if (model->m_SoundSignal.GetPtr() != nullptr) {
         snd::SoundSignal::StopAnime(GetSoundSignal(model), index, false, 0.0f);
     }
-    std::vector<gfx::ModelAnim*>& anims = model->m_Obj->m_AnimSet->m_Anims;
-    if (gfx::ModelAnim* anim = anims[index]) {
+    std::vector<std::unique_ptr<gfx::ModelAnim>>& anims = model->m_Obj->m_AnimSet->m_Anims;
+    if (gfx::ModelAnim* anim = anims[index].get()) {
         anim->unbind();
-        anims[index] = nullptr;
-        // FAKE: main deletes it through its vtable's deleting destructor (slot 1); ModelAnim's
-        // vtable is not declared yet.
-        delete anim;
+        anims[index].reset();
     }
 }
 
@@ -479,7 +539,15 @@ void Layer::removeAnime(s32 index) {
     if (m_Parts.empty() || GetAnim(m_Model, index) == nullptr) {
         return;
     }
-    RemoveAnime(m_Model, index);
+    // The model is read again at each step: the calls between may change it.
+    if (m_Model->m_SoundSignal.GetPtr() != nullptr) {
+        snd::SoundSignal::StopAnime(GetSoundSignal(m_Model), index, false, 0.0f);
+    }
+    std::vector<std::unique_ptr<gfx::ModelAnim>>& anims = m_Model->m_Obj->m_AnimSet->m_Anims;
+    if (gfx::ModelAnim* anim = anims[index].get()) {
+        anim->unbind();
+        anims[index].reset();
+    }
 }
 
 // 0x71002ecaa8
@@ -488,7 +556,10 @@ void Layer::removeAnime(const char* lct, s32 index) {
     if (model == nullptr || GetAnim(model, index) == nullptr) {
         return;
     }
-    RemoveAnime(findPartModel(lct), index);
+    model = findPartModel(lct);
+    if (model != nullptr) {
+        RemoveAnime(model, index);
+    }
 }
 
 // 0x71002eced8
@@ -504,13 +575,27 @@ void Layer::queueAnim(const char* name, s32 channel) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Layer::setScissor(const char* top, const char* bottom) {
     if (m_ScissorTop == nullptr) {
-        // TODO: makes two 0x640-byte "ScissorObj" objects (constructor 0x71009609cc, a 1920x1080
-        // create argument) in the scene of the graphics manager and adds them (0x71003310f4).
+        gfx::models::ScissorObj::InitArg arg;
+        arg.m_Name = "ScissorObj";
+        arg.m_Scissor[0] = 0;
+        arg.m_Scissor[1] = 0;
+        arg.m_Scissor[2] = 1920;
+        arg.m_Scissor[3] = 1080;
+        arg.m_Enable = false;
+        gfx::SceneObj* topScene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        gfx::models::ScissorObj* top = new gfx::models::ScissorObj(topScene->m_Manager, topScene, arg);
+        topScene->addModel(top);
+        m_ScissorTop = reinterpret_cast<Object*>(top);
+        gfx::SceneObj* bottomScene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+        gfx::models::ScissorObj* bottom =
+            new gfx::models::ScissorObj(bottomScene->m_Manager, bottomScene, arg);
+        bottomScene->addModel(bottom);
+        m_ScissorBottom = reinterpret_cast<Object*>(bottom);
     }
     m_ScissorTop->m_Flags &= ~OBJECT_DIRTY;
     m_ScissorBottom->m_Flags &= ~OBJECT_DIRTY;
-    gfx::lct::Manager* locators = m_Model->m_Obj->m_Locators;
-    if (locators->findBoneIndex(top) != -1 && locators->findBoneIndex(bottom) != -1) {
+    if (m_Model->m_Obj->m_Locators->findBoneIndex(top) != -1 &&
+        m_Model->m_Obj->m_Locators->findBoneIndex(bottom) != -1) {
         m_ScissorTopLocator = findLocator(top);
         m_ScissorBottomLocator = findLocator(bottom);
     }
@@ -529,28 +614,39 @@ void Layer::setText(const char* node, const char* msgLabel) {
 void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                     const char* text2, const char* text3) {
     msg::pm2::InsertValues values;
-    values.values[0] = msg::Message::Value(text0);
-    values.values[1] = msg::Message::Value(text1);
-    values.values[2] = msg::Message::Value(text2);
-    values.values[3] = msg::Message::Value(text3);
-    SetExpandedText(m_Model, m_Root, node, msgLabel, values);
+    SetValue(values, 0, text0);
+    SetValue(values, 1, text1);
+    SetValue(values, 2, text2);
+    SetValue(values, 3, text3);
+    char16_t text[TEXT_SIZE];
+    SetExpandedText(this, node, msgLabel, values, text);
 }
 
 // 0x71002edb3c
 void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                     const char* text2, const char* text3, const char* text4) {
     msg::pm2::InsertValues values;
-    values.values[0] = msg::Message::Value(text0);
-    values.values[1] = msg::Message::Value(text1);
-    values.values[2] = msg::Message::Value(text2);
-    values.values[3] = msg::Message::Value(text3);
-    values.values[4] = msg::Message::Value(text4);
-    SetExpandedText(m_Model, m_Root, node, msgLabel, values);
+    SetValue(values, 0, text0);
+    SetValue(values, 1, text1);
+    SetValue(values, 2, text2);
+    SetValue(values, 3, text3);
+    SetValue(values, 4, text4);
+    char16_t text[TEXT_SIZE];
+    SetExpandedText(this, node, msgLabel, values, text);
 }
 
 // 0x71002ee00c
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel) {
-    msg::TextWriter* writer = GetWriter(GetTextUI(GetPartOrModel(this, part), m_Root, node));
+    BindModel** slot = &m_Model;
+    if (part != nullptr) {
+        std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_PartModels.begin();
+        while (std::strcmp(part, it->first->m_Name) != 0) {
+            ++it;
+        }
+        slot = &it->second;
+    }
+    SceneNode* root = m_Root;
+    msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
     writer->StartPrint();
     writer->resetCursor();
     writer->printLabel(msgLabel);
@@ -563,31 +659,34 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
 __attribute__((noinline)) void Layer::setText(const char* node, const char* msgLabel, s32 value0, s32 value1, s32 value2, s32 value3,
                     s32 value4) {
     msg::pm2::InsertValues values;
-    values.values[0].intValue = value0;
-    values.values[1].intValue = value1;
-    values.values[2].intValue = value2;
-    values.values[3].intValue = value3;
-    values.values[4].intValue = value4;
-    SetExpandedText(m_Model, m_Root, node, msgLabel, values);
+    values.values[0] = msg::Value(value0);
+    values.values[1] = msg::Value(value1);
+    values.values[2] = msg::Value(value2);
+    values.values[3] = msg::Value(value3);
+    values.values[4] = msg::Value(value4);
+    char16_t text[TEXT_SIZE];
+    SetExpandedText(this, node, msgLabel, values, text);
 }
 
 // 0x71002ee3b0
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 value0, s32 value1,
                         s32 value2, s32 value3) {
     msg::pm2::InsertValues values;
-    values.values[0].intValue = value0;
-    values.values[1].intValue = value1;
-    values.values[2].intValue = value2;
-    values.values[3].intValue = value3;
-    SetExpandedText(GetPartOrModel(this, part), m_Root, node, msgLabel, values);
+    values.values[0] = msg::Value(value0);
+    values.values[1] = msg::Value(value1);
+    values.values[2] = msg::Value(value2);
+    values.values[3] = msg::Value(value3);
+    char16_t text[TEXT_SIZE];
+    SetExpandedTextPart(this, part, node, msgLabel, values, text);
 }
 
 // 0x71002ee678
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 value) {
     msg::pm2::InsertValues values;
-    values.values[0].intValue = value;
+    values.values[0] = msg::Value(value);
     // TODO: prints through 0x71002a5210 (a msg::TextWriter member) rather than PrintImpl.
-    SetExpandedText(GetPartOrModel(this, part), m_Root, node, msgLabel, values);
+    char16_t text[TEXT_SIZE];
+    SetExpandedTextPart(this, part, node, msgLabel, values, text);
 }
 
 // 0x71002ee8cc
@@ -613,23 +712,25 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
 void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                     const char* text2, const char* text3, f32 x, f32 y) {
     msg::pm2::InsertValues values;
-    values.values[0] = msg::Message::Value(text0);
-    values.values[1] = msg::Message::Value(text1);
-    values.values[2] = msg::Message::Value(text2);
-    values.values[3] = msg::Message::Value(text3);
-    SetExpandedTextAt(m_Model, m_Root, node, msgLabel, values, x, y);
+    SetValue(values, 0, text0);
+    SetValue(values, 1, text1);
+    SetValue(values, 2, text2);
+    SetValue(values, 3, text3);
+    char16_t text[TEXT_SIZE];
+    SetExpandedTextAt(this, node, msgLabel, values, x, y, text);
 }
 
 // 0x71002eee68
 void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                     const char* text2, const char* text3, const char* text4, f32 x, f32 y) {
     msg::pm2::InsertValues values;
-    values.values[0] = msg::Message::Value(text0);
-    values.values[1] = msg::Message::Value(text1);
-    values.values[2] = msg::Message::Value(text2);
-    values.values[3] = msg::Message::Value(text3);
-    values.values[4] = msg::Message::Value(text4);
-    SetExpandedTextAt(m_Model, m_Root, node, msgLabel, values, x, y);
+    SetValue(values, 0, text0);
+    SetValue(values, 1, text1);
+    SetValue(values, 2, text2);
+    SetValue(values, 3, text3);
+    SetValue(values, 4, text4);
+    char16_t text[TEXT_SIZE];
+    SetExpandedTextAt(this, node, msgLabel, values, x, y, text);
 }
 
 // 0x71002ef348
@@ -790,26 +891,25 @@ __attribute__((noinline)) bool Layer::isLoaded() {
             if (part.m_Locator != nullptr && part.m_Model != nullptr) {
                 if (const UIModelData* sub = FindUIModelData(part.m_Model)) {
                     std::string path = "contents:/" + std::string(sub->m_Dir) + "/" + std::string(sub->m_File) + ".bfres";
-                    m_Files.push_back(fs::g_Manager->open<fs::ResFile>(path.c_str(), &fs::g_Memory));
+                    fs::File* file = fs::g_Manager->open<fs::ResFile>(path.c_str(), &fs::g_Memory);
+                    m_Files.push_back(file);
                 }
             }
         }
-        if (m_Files.size() == 1) {
-            m_State = 2;
-            return true;
+        if (m_Files.size() != 1) {
+            m_State++;
+            return false;
         }
-        m_State++;
-        return false;
-    }
-    if (m_State == 1) {
+    } else if (m_State == 1) {
         for (fs::File* file : m_Files) {
             if (!file->isFlag(fs::File::FLAG_READY)) {
                 return false;
             }
         }
-        m_State = 2;
+    } else {
         return true;
     }
+    m_State = 2;
     return true;
 }
 
@@ -869,7 +969,7 @@ void Layer::build() {
     m_Model = model.get();
     const UIModelData* data = FindUIModelData(m_Name);
     if (m_Root != nullptr) {
-        m_Root->addUIs(m_Model->m_Obj, data);
+        m_Root->addUIs(model->m_Obj, data);
     }
     m_Parts.push_back(std::move(model));
     for (s32 i = 0; i < data->m_PartCount; i++) {
@@ -877,7 +977,7 @@ void Layer::build() {
         if (part.m_Locator == nullptr) {
             continue;
         }
-        UI* ui = (m_Model != nullptr && m_Root != nullptr) ? findUI(m_Model, part.m_Locator) : nullptr;
+        UI* ui = findUI(m_Model, part.m_Locator);
         SetupTextUI(ui, &part);
         if (part.m_Model == nullptr) {
             continue;
@@ -1007,7 +1107,7 @@ void Layer::update() {
     if (!m_AnimQueue.empty()) {
         AnimRequest& request = m_AnimQueue.front();
         if (request.m_Part.empty()) {
-            gfx::ModelAnim* anim = m_Parts.empty() ? nullptr : m_Model->m_Obj->m_AnimSet->m_Anims[request.m_Channel];
+            gfx::ModelAnim* anim = m_Parts.empty() ? nullptr : m_Model->m_Obj->m_AnimSet->m_Anims[request.m_Channel].get();
             if (anim == nullptr || anim->isEnd()) {
                 playAnim(request.m_Anim.c_str(), request.m_Channel, false, false, false);
                 m_AnimQueue.erase(m_AnimQueue.begin());
@@ -1015,7 +1115,7 @@ void Layer::update() {
         } else {
             BindModel* partModel = findPartModel(request.m_Part.c_str());
             gfx::ModelAnim* anim =
-                partModel == nullptr ? nullptr : partModel->m_Obj->m_AnimSet->m_Anims[request.m_Channel];
+                partModel == nullptr ? nullptr : partModel->m_Obj->m_AnimSet->m_Anims[request.m_Channel].get();
             if (anim == nullptr || anim->isEnd()) {
                 playPartAnim(request.m_Part.c_str(), request.m_Anim.c_str(), request.m_Channel, false, false, false);
                 m_AnimQueue.erase(m_AnimQueue.begin());
@@ -1128,7 +1228,7 @@ void Layer::update() {
 }
 
 // 0x71002ef6d8
-void Layer::printText(const std::string& node, const std::string& text, const nn::util::Float2& pos,
+void Layer::printText(const std::string& node, const std::string& text, math::Vec3 pos,
                       s32 width, s32 height, const char* label) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
@@ -1145,7 +1245,7 @@ void Layer::printText(const std::string& node, const std::string& text, const nn
     }
     msg::TextWriter* writer = GetWriter(ui);
     writer->StartPrint();
-    writer->setOrigin(pos.x, pos.y);
+    writer->setOrigin(pos.get_x(), pos.get_y());
     // 0x71002a4ee4 (a msg::TextWriter member): the label, if any, then the text.
     writer->printText(label != nullptr ? label : text.c_str(), width, height,
                       label != nullptr ? text.c_str() : "", "");
@@ -1175,7 +1275,7 @@ __attribute__((always_inline)) inline msg::TextWriter* Layer::findTextWriter(con
 }
 
 // 0x71002efaac
-void Layer::setTextBox(const std::string& node, const std::string& msgLabel, const math::Vec2& origin,
+void Layer::setTextBox(const std::string& node, const std::string& msgLabel, math::Vec3 origin,
                        s32 option0, s32 option1, const std::string& style) {
     msg::TextWriter* writer = findTextWriter(node);
     if (writer == nullptr) {
@@ -1183,9 +1283,9 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, con
     }
     writer->beginStyle(style.c_str());
     writer->StartPrint();
-    writer->SetCursor(origin.x, origin.y);
-    writer->m_OriginX = origin.x;
-    writer->m_OriginY = origin.y;
+    writer->SetCursor(origin.get_x(), origin.get_y());
+    writer->m_OriginX = origin.get_x();
+    writer->m_OriginY = origin.get_y();
     msg::pm2::InsertValues values;
     char16_t text[0x400];
     size_t length = msg::pm2::ExpandText(values, text, 0x400, msgLabel.c_str());
@@ -1229,9 +1329,8 @@ __attribute__((noinline)) void Layer::setBillboard(const char* node) {
             return;
         }
     }
-    gfx::Srt* srt = model->m_Obj->m_Srt;
-    srt->setBillboardType(1);
-    srt->setBillboard(g_Wld->m_GfxObj->getCamera3d());
+    model->m_Obj->m_Srt->setBillboardType(1);
+    model->m_Obj->m_Srt->setBillboard(g_Wld->m_GfxObj->getCamera3d());
 }
 
 BindModel::~BindModel() {

@@ -56,8 +56,6 @@ public:
     // The global symbols are m_Symbols[m_GlobalBegin] up to m_GlobalEnd (exclusive).
     s32 m_GlobalBegin;
     s32 m_GlobalEnd;
-    // The records of the table ElfFile::buildLookup indexed, by name.
-    std::unordered_map<std::string_view, void*> m_Lookup;
 };
 
 class ElfFile : public File, public Elf {
@@ -100,6 +98,8 @@ public:
         return nullptr;
     }
 
+    // The records of the table buildLookup indexed, by name.
+    std::unordered_map<std::string_view, void*> m_Lookup;
     // The table m_Lookup indexes.
     std::string m_Name;
 };

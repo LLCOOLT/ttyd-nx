@@ -404,17 +404,18 @@ Anim::~Anim() {
     m_ShaderParamAnims = nullptr;
 }
 
+// Evaluates `anim` if it has a resource (through its vtable, as main calls it).
+static inline void CalculateIfBound(nn::g3d::ModelAnimObj& anim) {
+    if (anim.HasResource()) {
+        anim.Calculate();
+    }
+}
+
 // 0x7100238f98
 void Anim::calc() {
-    if (m_BoneVisibilityAnim.HasResource()) {
-        m_BoneVisibilityAnim.Calculate();
-    }
-    if (m_ShapeAnim.HasResource()) {
-        m_ShapeAnim.Calculate();
-    }
-    if (m_VisibilityAnim.HasResource()) {
-        m_VisibilityAnim.Calculate();
-    }
+    CalculateIfBound(m_BoneVisibilityAnim);
+    CalculateIfBound(m_VisibilityAnim);
+    CalculateIfBound(m_ShapeAnim);
     for (s32 i = 0; i < m_ShaderParamAnimCount; i++) {
         if (m_ShaderParamAnims[i].HasResource()) {
             m_ShaderParamAnims[i].Calculate();
@@ -507,9 +508,9 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     : m_Model(arg.m_Model),
       m_ResFile(arg.m_ResFile),
       m_ModelObj(arg.m_Model->getG3dModel()),
-      m_Anims(8, nullptr),
+      m_Anims(8),
       m_Alphas(8, 1.0f),
-      m_SkeletalBlend(nullptr),
+      m_SkeletalBlend(),
       m_Callbacks(),
       m_Timer(&sys::time::g_Manager->m_Timers[1]),
       m_Table(nullptr) {
@@ -521,31 +522,22 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     }
     anim::SkeletalBlend* blend = new anim::SkeletalBlend();
     blend->m_AnimSet = this;
-    m_SkeletalBlend = blend;
+    m_SkeletalBlend.reset(blend);
     // TODO: initialize blend->m_Blender from m_Model->getG3dModel()->GetSkeleton() and bind the
     // skeletal, material, bone visibility and shape animations of m_ResFile to m_ModelObj.
 }
 
 // 0x7100239ebc
 ModelAnimSet::~ModelAnimSet() {
-    if (m_Model->m_GobjGroup == nullptr) {
+    if (m_Model->m_File == nullptr) {
         delete m_Table;
-    }
-    m_Callbacks.clear();
-    m_Callbacks.shrink_to_fit();
-    anim::SkeletalBlend* blend = m_SkeletalBlend;
-    m_SkeletalBlend = nullptr;
-    delete blend;
-    for (ModelAnim*& anim : m_Anims) {
-        ModelAnim* old = anim;
-        anim = nullptr;
-        delete old;
     }
 }
 
 // 0x710023a0ac
 void ModelAnimSet::calc() {
-    for (ModelAnim* anim : m_Anims) {
+    for (const std::unique_ptr<ModelAnim>& slot : m_Anims) {
+        ModelAnim* anim = slot.get();
         if (anim == nullptr) {
             continue;
         }
@@ -590,9 +582,7 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     static_cast<nn::g3d::ModelObj*>(m_ModelObj)->GetSkeleton()->ClearLocalMtx();
     if (m_Anims[index] != nullptr) {
         m_Anims[index]->unbind();
-        ModelAnim* old = m_Anims[index];
-        m_Anims[index] = nullptr;
-        delete old;
+        m_Anims[index].reset();
     }
     anim::Anim::CreateArg arg;
     arg.m_Owner = this;
@@ -627,9 +617,7 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     }
     m_Alphas[index] = 1.0f;
     ModelAnim* anim = new ModelAnim(arg);
-    ModelAnim* old = m_Anims[index];
-    m_Anims[index] = anim;
-    delete old;
+    m_Anims[index].reset(anim);
     // The first callback waiting for a channel follows this one.
     for (AnimChannelCallback& callback : m_Callbacks) {
         if (callback.m_Channel == -1) {
@@ -646,7 +634,11 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
         m_Model->m_BoundingType == models::DefaultObj::BOUNDING_TYPE_DEFAULT) {
         m_Model->m_LocatorChanged = true;
     }
-    return m_Anims[index];
+    return m_Anims[index].get();
+}
+
+ModelAnim* ModelAnimSet::getAnime(s32 index) const {
+    return m_Anims[index].get();
 }
 
 // 0x710023a4fc
@@ -657,7 +649,7 @@ bool ModelAnimSet::hasAnime(const char* name) {
 
 // 0x710023a634
 bool ModelAnimSet::hasCollectBox(s32 index) const {
-    const ModelAnim* anim = m_Anims[0];
+    const ModelAnim* anim = m_Anims[0].get();
     if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
         static_cast<u32>(anim->m_CollectBoxIndex) >= m_Table->m_CollectBoxes.size()) {
         return false;
@@ -671,7 +663,7 @@ bool ModelAnimSet::hasCollectBox(s32 index) const {
 
 // 0x710023a6ac
 void ModelAnimSet::getCollectBox(math::Vec3* box, s32 index) const {
-    const ModelAnim* anim = m_Anims[0];
+    const ModelAnim* anim = m_Anims[0].get();
     if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
         static_cast<u32>(anim->m_CollectBoxIndex) >= m_Table->m_CollectBoxes.size()) {
         return;
@@ -686,12 +678,7 @@ void ModelAnimSet::getCollectBox(math::Vec3* box, s32 index) const {
 
 // 0x710023a760
 void ModelAnimSet::setChannelCount(s32 count) {
-    while (m_Anims.size() > static_cast<size_t>(count)) {
-        ModelAnim* anim = m_Anims.back();
-        m_Anims.pop_back();
-        delete anim;
-    }
-    m_Anims.resize(count, nullptr);
+    m_Anims.resize(count);
     m_Anims.shrink_to_fit();
     m_Alphas.resize(count, 1.0f);
     m_Alphas.shrink_to_fit();

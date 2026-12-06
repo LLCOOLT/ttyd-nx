@@ -389,8 +389,8 @@ static bool CheckLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, co
     CollisionResult result;
     bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, ignore_flag);
     if (hit) {
-        out_normal = result.m_Normal;
-        out_hit_pos = result.m_Pos;
+        out_normal = result.m_Hit.m_Normal;
+        out_hit_pos = result.m_Hit.m_Pos;
     }
     return hit;
 }
@@ -406,10 +406,10 @@ static bool CheckDynamicCollisionLineSegment(math::Vec3& out_normal, math::Vec3&
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, ignore_flag)) {
         return false;
     }
-    out_normal = result.m_Normal;
-    out_hit_pos = result.m_Pos;
+    out_normal = result.m_Hit.m_Normal;
+    out_hit_pos = result.m_Hit.m_Pos;
     // The static map has no mesh index; the dynamic collisions do.
-    return static_cast<s16>(result.m_Material) >= 0;
+    return static_cast<s16>(result.m_Hit.m_Material) >= 0;
 }
 
 // 0x71005fea20
@@ -422,13 +422,13 @@ static bool CheckLineSegment(as::string& name, as::string& mesh_name, math::Vec3
     CollisionResult result;
     bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, ignore_flag);
     if (hit) {
-        out_normal = result.m_Normal;
-        hit_pos = result.m_Pos;
+        out_normal = result.m_Hit.m_Normal;
+        hit_pos = result.m_Hit.m_Pos;
         // FIXME: which CollisionResult members hold the object's and the mesh's names (two
         // const char* the native copies) is not mapped; m_Shape is the mesh part's.
         name = static_cast<const char*>(result.m_Object);
         mesh_name = result.m_Shape;
-        material = static_cast<u8>(result.m_Word28);
+        material = static_cast<u8>(result.m_Hit.m_Word28);
     }
     return hit;
 }
@@ -569,16 +569,19 @@ static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
 static bool CheckHitWaterSurface(wld::chr::ChrHandle handle) {
     wld::chr::Chr* chr = handle.operator->();
     // From the position last set down to the current one, against the water surfaces only.
-    CollisionSegment segment(chr->m_SetPos, chr->m_Position);
+    CollisionSegment segment;
+    segment.m_Start = chr->m_SetPos;
+    segment.m_End = chr->m_Position;
+    bool landed = false;
     if (segment.m_End.get_y() < segment.m_Start.get_y()) {
         CollisionResult result;
         bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, 0x1000000000002);
-        if (result.m_Object != nullptr && hit && static_cast<s32>(result.m_Attribute) < 0) {
-            chr->m_Position = result.m_Pos;
-            return true;
+        if (result.m_Object != nullptr && hit && static_cast<s32>(result.m_Hit.m_Attribute) < 0) {
+            chr->m_Position = math::Vec3(result.m_Hit.m_Pos);
+            landed = true;
         }
     }
-    return false;
+    return landed;
 }
 
 // 0x71005ffcb0

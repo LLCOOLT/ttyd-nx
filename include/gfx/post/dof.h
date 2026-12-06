@@ -26,10 +26,7 @@ namespace post {
 struct DofBuffer {
     // Made by wld::GfxObj::initialize (std::make_shared); creates the targets (inlined there).
     explicit DofBuffer(Manager* manager);
-    ~DofBuffer() {
-        m_Coc->finalize();
-        m_Coc.reset();
-    }
+    ~DofBuffer() { m_Coc->finalize(); }
 
     Manager* m_Manager;                   // 0x00
     std::unique_ptr<ColorBuffer> m_Coc;   // 0x08: the CoC pass's target (R16G16 float: depth key, coc)

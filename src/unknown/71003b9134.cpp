@@ -25,8 +25,8 @@ nn::gfx::DescriptorSlot FindTextureSlot(const void* file, const char* name) {
         return nn::gfx::DescriptorSlot();
     }
     const nn::gfx::ResTextureFile* textures = static_cast<const nn::gfx::ResTextureFile*>(file);
-    s32 index = textures->FindTextureIndex(name);
-    if (index < 0) {
+    s32 index = textures->GetTextureDic()->FindIndex(name);
+    if (index == -1) {
         return nn::gfx::DescriptorSlot();
     }
     return textures->GetResTexture(index)->GetUserDescriptorSlot();
@@ -251,7 +251,10 @@ nn::gfx::DescriptorSlot GridLightProbe::findTexture(const char* name) const {
 // 0x71003bae90
 nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const {
     size_t index = m_SubProbeIndex - 1;
-    const void* textures = index < m_SubProbes.size() ? m_SubProbes[index].m_Textures : m_Textures;
+    const void* textures = m_Textures;
+    if (index < m_SubProbes.size()) {
+        textures = m_SubProbes[index].m_Textures;
+    }
     return FindTextureSlot(textures, name);
 }
 

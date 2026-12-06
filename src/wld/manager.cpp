@@ -187,7 +187,14 @@ inline void Manager::startCamera() {
     m_CamManager = camera;
     m_GfxObj->getCamera3d()->m_Controller->m_State = camera;
     m_GfxObj->getCamera3d()->m_Controller->setMode(2);
-    camera->current()->m_Projection->setPerspective(25.0f, 16.0f / 9.0f, 1.0f, 1000.0f);
+    // setPerspective(25.0f, 16.0f / 9.0f, 1.0f, 1000.0f) with the angle stored first.
+    gfx::cam::Projection* projection = m_CamManager->current()->m_Projection;
+    projection->m_FovyDeg = 25.0f;
+    projection->m_Aspect = 16.0f / 9.0f;
+    projection->m_Near = 1.0f;
+    projection->m_Far = 1000.0f;
+    projection->m_FovyRad = nn::util::DegreeToRadian(25.0f);
+    projection->setTypeToPerspective(false);
 }
 
 // 0x71002f24f0

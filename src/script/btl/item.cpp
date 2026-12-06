@@ -190,7 +190,7 @@ static bool IsAlive(const ItemHandle& handle) {
 // 0x71007fbd10
 static void SetAnimeSpeed(const ItemHandle& handle, f32 speed) {
     if (Item* item = handle.get()) {
-        gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+        gfx::ModelAnim* anim = item->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = speed;
         }
@@ -269,15 +269,15 @@ static void JumpPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         f32 frame = item->m_MoveFrame;
         f32 speed;
         f32 moved;
-        if (frame == 0.0f) {
+        if (frame != 0.0f) {
+            speed = distance / frame;
+            moved = frame * speed;
+            item->m_MoveSpeed = speed;
+        } else {
             speed = item->m_MoveSpeed;
             frame = distance / speed;
             item->m_MoveFrame = frame;
             moved = speed * frame;
-        } else {
-            speed = distance / frame;
-            moved = frame * speed;
-            item->m_MoveSpeed = speed;
         }
         f32 rest = distance - moved;
         item->m_MoveDistance = rest;

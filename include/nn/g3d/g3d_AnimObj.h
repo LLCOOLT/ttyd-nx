@@ -48,12 +48,17 @@ public:
 };
 
 // Blends several skeletal animations into one result (inlined in main; the blend and apply
-// steps go through the member function tables s_pFuncBlend/s_pFuncApplyTo).
+// steps go through the member function tables s_pFuncBlend/s_pFuncApplyTo). 0x28 bytes (the
+// owner allocates it within a 0x30-byte object); only the work buffer is mapped.
 class SkeletalAnimBlender {
 public:
     void ClearResult();
     void Blend(SkeletalAnimObj* anim, f32 weight);
     void ApplyTo(SkeletonObj* skeleton) const;
+
+    u8 pad_00[0x10];
+    void* m_pBufferPtr;  // 0x10: the work buffer, freed by the owner
+    u8 pad_18[0x28 - 0x18];
 };
 
 // The model animations other than skeletal ones, as gfx::anim::Anim holds them: the work buffer
@@ -62,8 +67,7 @@ class ModelAnimObj {
 public:
     virtual ~ModelAnimObj();
     virtual void Reserved1();
-    virtual void Reserved2();
-    virtual void Calculate();  // slot 3
+    virtual void Calculate();  // slot 3 (+0x18)
 
     bool HasResource() const { return m_pRes != nullptr; }
     // Forgets the resource; the caller frees the buffer.
@@ -90,8 +94,7 @@ class MaterialAnimObj {
 public:
     virtual ~MaterialAnimObj();
     virtual void Reserved1();
-    virtual void Reserved2();
-    virtual void Calculate();  // slot 3
+    virtual void Calculate();  // slot 3 (+0x18)
 
     bool HasResource() const { return m_pRes != nullptr; }
 

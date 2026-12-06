@@ -205,10 +205,7 @@ static void SetFollow(const effect::EffectHandle& handle, s32 id, bool pos_only)
     s32 index = BattleTransID(context, id);
     unit::BTLUNIT* unit = g_BattleWork->getUnit(index);
     if (effect != nullptr && unit != nullptr) {
-        effect->m_FollowUnit.set(util::GetRegistered<util::HandlePtr>(unit));
-        effect->m_Follow = true;
-        effect->m_FollowScale = pos_only;
-        // TODO: main also clears the two bytes after m_FollowScale (0xcc2).
+        effect->setFollowUnit(unit, pos_only, false, false);
     }
     as::Context::current()->done();
 }
@@ -224,9 +221,12 @@ static void SetFollow(const effect::EffectHandle& handle, s32 id, s32 parts, con
     if (unit != nullptr) {
         unit::UNITPARTS* part = unit->getParts(parts);
         if (effect != nullptr && part != nullptr) {
-            // TODO: main first looks the locator up in the locator manager of the part's model
-            // (gfx::lct::Manager::find, 0x7100254d60, through ModelHandle m_Model) and drops the
-            // result.
+            // The locator is looked up in the part's model first and the result dropped.
+            const char* name = locator.c_str();
+            unit::Model* model = part->m_Model.get();
+            if (model != nullptr) {
+                model->m_ModelLoads.m_Model.get()->getObj()->m_Locators->find(name);
+            }
             effect->setFollowParts(part, locator.c_str(), pos_only, 0, 1);
         }
     }

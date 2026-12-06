@@ -135,7 +135,7 @@ __attribute__((always_inline)) inline void PrepareElementVoices(EnvBGM::Element*
         if (Voice* voice = handle.Get<Voice>()) {
             static_cast<Param*>(voice)->SetVolume(1.0f, Fade(0.0f));
             voice->SetFlags(1);
-            voice->m_IsEnvBGM = true;
+            voice->m_Switches[2].m_On = true;
             element->m_Range = voice->GetDistance();
             element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
         }
@@ -145,14 +145,14 @@ __attribute__((always_inline)) inline void PrepareElementVoices(EnvBGM::Element*
         if (Voice* voice = handle.Get<Voice>()) {
             static_cast<Param*>(voice)->SetVolume(0.0f, Fade(0.0f));
             voice->SetFlags(1);
-            voice->m_IsEnvBGM = true;
+            voice->m_Switches[2].m_On = true;
         }
         element->m_Preparing = true;
     } else if (element->m_Type == EnvBGM::ELEMENT_VOICE || element->m_Type == EnvBGM::ELEMENT_VOICE_2) {
         handle = se::PreparePos("EnvBGM", name, pos, Fade(0.0f), dly, 1.0f, 0, 0x10001, 0);
         if (Voice* voice = handle.Get<Voice>()) {
             voice->SetFlags(1);
-            voice->m_IsEnvBGM = true;
+            voice->m_Switches[2].m_On = true;
             element->m_Range = voice->GetDistance();
             element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
         }

@@ -17,6 +17,7 @@
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
 #include "sys/time/manager.h"
+#include "wld/handle_serial_first.h"
 #include "wld/base/model.h"
 #include "wld/cam/constants.h"
 #include "wld/cam/manager.h"
@@ -226,13 +227,14 @@ static void SetRoadTargetChr(ChrHandle chr) {
 
 // 0x71002b8cc0
 static ChrHandle GetRoadTargetChr() {
-    as::Context::current()->done();
     MainCamera* state = GetManager()->current();
     Target* target = state->m_Target.get();
     if (target == nullptr) {
         target = &state->m_StaticTarget;
     }
-    return ChrHandle(target->getChr());
+    ChrHandle chr(target->getChr());
+    as::Context::current()->done();
+    return chr;
 }
 
 
@@ -289,7 +291,8 @@ static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
 
 // 0x71002b93a0
 static void ResetCameraTarget(ChrHandle chr_handle) {
-    if (wld::chr::Chr* chr = chr_handle.get()) {
+    wld::chr::Chr* chr = wld::GetSerialFirst(chr_handle);
+    if (chr != nullptr) {
         chr->onPosSet();
     }
     as::Context::current()->done();
@@ -556,9 +559,9 @@ static void ResetRoadProjectionNear() {
 // Clears the offsets on top of the view and the zoom: the event cameras below start from a
 // plain view.
 static inline void ClearViewExt(gfx::cam::View* view) {
-    view->m_ExtTargetDistanceScale = 1.0f;
     view->m_ExtTargetRotDegOffset = math::Vec3();
     view->m_ExtPosOffset = math::Vec3();
+    view->m_ExtTargetDistanceScale = 1.0f;
 }
 
 // A camera exported from Maya: its position, its rotation in degrees and its vertical field of
@@ -1016,7 +1019,8 @@ static void SetViewTargetDistance(f32 distance) {
 
 // 0x71002bf910
 static void SetViewExtPosOffset(math::Vec3 offset) {
-    GetManager()->current()->m_View->m_ExtPosOffset._v = offset._v;
+    MainCamera* camera = GetManager()->current();
+    camera->m_View->m_ExtPosOffset._v = offset._v;
     as::Context::current()->done();
 }
 
@@ -1029,7 +1033,8 @@ static void SetViewExtTargetDistanceScale(f32 scale) {
 
 // 0x71002bfb10
 static void SetViewExtTargetRotDegOffset(math::Vec3 offsetDeg) {
-    GetManager()->current()->m_View->m_ExtTargetRotDegOffset._v = offsetDeg._v;
+    MainCamera* camera = GetManager()->current();
+    camera->m_View->m_ExtTargetRotDegOffset._v = offsetDeg._v;
     as::Context::current()->done();
 }
 

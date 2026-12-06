@@ -99,6 +99,11 @@ extern template void util::FastAllocBase<wld::btl::item::Item, 0, u16>::Pool::In
 extern template void util::FastAllocBase<wld::btl::mobj::Mobj, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
 extern template void util::FastAllocBase<wld::btl::unit::Model, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
 extern template void util::FastAllocBase<wld::btl::effect::Effect, 0, u16>::Pool::Initialize(u16 capacity, u32 alignment);
+// FAKE: extern template of the battle pools (docs/FAKES.md).
+extern template class util::FastAllocLite<wld::btl::item::Item, 0>;
+extern template class util::FastAllocLite<wld::btl::mobj::Mobj, 0>;
+extern template class util::FastAllocLite<wld::btl::unit::Model, 0>;
+extern template class util::FastAllocLite<wld::btl::effect::Effect, 0>;
 
 namespace msg {
 namespace pm2 {
@@ -258,7 +263,7 @@ void Mobj::updateVisibility() {
     }
     player::GetMario();
     if (m_Access != nullptr) {
-        reinterpret_cast<u8*>(&m_Access->flags_c)[1] = static_cast<u8>(m_Access->flags_c);
+        m_Access->offeredSeen = m_Access->offered;
     }
     m_ActionScripts.releaseEnded(1);
     MobjStateManager* states = m_StateManager;
@@ -395,7 +400,7 @@ void Mobj::updateBefore() {
     if (mario == nullptr) {
         return;
     }
-    mario->m_StandMobj = Handle<chr::Chr>(this);
+    mario->m_StandMobj.set(this);
 }
 
 // 0x7100438e78
@@ -1436,7 +1441,7 @@ void Mobj::runInit() {
     }
     if (m_Dispos->startAnimeRandom) {
         s32 endFrame = 0;
-        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0]) {
+        if (gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
             if (anim->m_FrameCtrl != nullptr) {
                 endFrame = static_cast<s32>(anim->m_FrameCtrl->m_EndFrame);
             }
@@ -1618,7 +1623,7 @@ static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char
 }
 
 // 0x7100442770
-void Mobj::setMultimapTexture(const as::string& textureName) {
+void Mobj::setMultimapTexture(const as::basic_string& textureName) {
     nn::g3d::ModelObj* g3dModel =
         static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel());
     if (g3dModel == nullptr) {
@@ -1674,7 +1679,7 @@ void Mobj::setMultimapTexture(const as::string& textureName) {
 }
 
 // 0x7100443a18
-void Mobj::setMultimapTextureDirect(const as::string& materialName, const as::string& textureName) {
+void Mobj::setMultimapTextureDirect(const as::basic_string& materialName, const as::basic_string& textureName) {
     nn::g3d::ModelObj* g3dModel =
         static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel());
     if (g3dModel == nullptr) {
@@ -1937,6 +1942,53 @@ void OnExitField() {
     }
 }
 
+
+
+// Puts a new stage work in its starting state: every object cleared, no scripts, attacks or
+// weapons, the nozzles and the fog reset (main inlines it right after the work's construction).
+static inline void ResetStageWork(StageWork* work) {
+    for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
+        work->m_Objects[i].clear();
+    }
+    work->m_ResetWords[0] = 0;
+    work->m_ResetWords[1] = 0;
+    work->m_ResetWords[2] = 0;
+    work->m_FogCount = 0;
+    work->m_BRotation = math::Vec3::Zero();
+    work->m_Flags = 0;
+    for (s32 i = 0; i < STAGE_EVENT_MAX; i++) {
+        work->m_Events[i].reset();
+    }
+    work->m_AttackData = nullptr;
+    work->m_FallData = nullptr;
+    work->m_Weapons[0] = nullptr;
+    work->m_Weapons[1] = nullptr;
+    std::memset(work->m_WeaponData, 0, sizeof(work->m_WeaponData));
+    work->m_NozzleDir[0] = 0;
+    work->m_NozzleDir[1] = 0;
+    work->m_NozzleTurn[0] = 0;
+    work->m_NozzleTurn[1] = 0;
+    work->m_NozzleType = 0;
+    work->m_NozzleWorkKind = 0;
+    for (s32 i = 0; i < STAGE_NOZZLE_MAX; i++) {
+        work->m_NozzleTurnEvent[i].reset();
+    }
+    work->m_NozzleTurnStarted = false;
+    work->m_NozzleWorkStarted = false;
+    work->m_NozzleBonusRate = 0;
+    work->m_FogType = 0;
+    work->m_FogTurnCountP = 0;
+    work->m_FogTurnCountE = 0;
+    work->m_CloseWallEvent.reset();
+    work->m_FallFrameEvent.reset();
+    work->m_ObjectFallEvent.reset();
+    work->m_ObjectFallWaitsEnemy = false;
+    work->m_MobjShakeWaitsEnemy = false;
+    work->m_FogWaitsEnemy = false;
+    work->m_NozzleWaitsEnemy = false;
+    work->m_SpeakerEvent.reset();
+    work->m_LastBRotation = math::Vec3::Zero();
+}
 // 0x7100446024
 void BattleWork::init(FieldBattleInfo* info) {
     m_Active = false;
@@ -1958,21 +2010,27 @@ void BattleWork::init(FieldBattleInfo* info) {
                               sizeof(m_StoredExp) + sizeof(m_ShownExp) + sizeof(m_ExpCountTime) +
                               sizeof(m_SeqInit) + sizeof(m_SeqFirstAct) + sizeof(m_SeqTurn) +
                               sizeof(m_Phase) + sizeof(m_SeqMove) + sizeof(m_SeqAct) +
-                              sizeof(m_SeqEnd) + sizeof(pad_574));
+                              sizeof(m_SeqEnd));
+    m_BattleFlags = 0;
     m_FieldBattleInfo = nullptr;
     m_StatusWindowEpilogue = false;
     m_StatusWindowLecture = false;
     m_StatusWindowSystem = false;
     m_StatusWindowOn = false;
     m_StatusWindowAPRecovery = false;
-    std::memset(m_PartyKeep, 0, sizeof(m_PartyKeep));
+    *reinterpret_cast<u32*>(&pad_18e9[3]) = 0;
+    #pragma clang loop unroll(full)
+    for (s32 i = 0; i < PARTY_KEEP_MAX; i++) {
+        // The disable turns are kept.
+        std::memset(&m_PartyKeep[i], 0, offsetof(BattlePartyKeep, m_SkillDisableTurn));
+    }
     std::memset(m_MonosiriFlags, 0, sizeof(m_MonosiriFlags) + sizeof(m_PoseStayFlags) +
                                         sizeof(m_MarioJumpMoves) * 32 + sizeof(m_TurnCount) +
                                         sizeof(m_SuccessCountAC) + sizeof(m_FailedCountAC) +
                                         sizeof(m_MarioFireDamageCount) +
                                         sizeof(m_PartyFireDamageCount) +
-                                        sizeof(m_AfterReactions) + sizeof(m_StatusChangeMsgs) +
-                                        sizeof(m_StatusChangeText));
+                                        sizeof(m_AfterReactions) + sizeof(m_StatusChangeMsgs));
+    m_StatusChangeText[0] = '\0';
     m_StatusChangeMsgMask = 0;
     m_PinchSoundTimer = 0.0f;
     m_MajinaiDone = 0;
@@ -1982,18 +2040,18 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_MarioItemDisableTurn = 0;
     m_MarioJumpDisableDisp = 0;
     m_MarioHammerDisableDisp = 0;
-    std::memset(pad_24b8, 0, sizeof(pad_24b8) + sizeof(m_NanikaLuckEvent));
+    *reinterpret_cast<u32*>(pad_24b8) = 0;
+    m_NanikaLuckEvent.reset();
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         m_ReserveItems[i].assign("ITEM_NULL");
     }
-    std::memset(&m_FirstActSe, 0, sizeof(m_FirstActSe));
+    m_FirstActSe.clear();
     m_SacFrankliACResult = 0;
     m_LectureFlags = 0;
     std::memset(pad_2550, 0, sizeof(pad_2550));
     m_ACMasterSelectAction = 0;
     m_ACMasterMode = 0;
-    m_ModelSetupCount = 0;
     m_GameSpeed = 1.0f;
     m_Command = nullptr;
     m_Audience = nullptr;
@@ -2075,12 +2133,12 @@ void BattleWork::init(FieldBattleInfo* info) {
     StageData* stageData = static_cast<StageData*>(::operator new(sizeof(StageData)));
     std::memset(stageData, 0, sizeof(StageData));
     stageData->m_Flags = 0;
-    stageData->m_Size = nn::util::Vector3f::ConstantZero;
-    stageData->m_AudienceArea = nn::util::Vector3f::ConstantZero;
+    stageData->m_Size = math::Vec3::Zero();
+    stageData->m_AudienceArea = math::Vec3::Zero();
     m_StageData = stageData;
 
-    StageWork* stageWork = new StageWork();
-    m_StageWork = stageWork;
+    m_StageWork = new StageWork();
+    ResetStageWork(m_StageWork);
 
     AudienceWork* audience = static_cast<AudienceWork*>(::operator new(sizeof(AudienceWork)));
     std::memset(audience, 0, sizeof(AudienceWork));
@@ -2093,14 +2151,13 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_FieldBattleInfo = info;
     std::memset(g_BtlPads, 0, sizeof(g_BtlPads));
 
-    const auto* table = static_cast<const std::pair<const char*, f32>*>(
-        data::g_ParamDataRes.getAs<res::ResElf>()->m_File->getSymbol("wld::btl::data::s_Data"));
-    for (s32 i = 0;; i++) {
-        if (table[i].first != nullptr && std::strcmp(table[i].first, "BTLPAD_INPUT_LEVEL_STICK") == 0) {
-            g_BtlPadStickThreshold = static_cast<s32>(table[i].second);
-            break;
-        }
+    const data::ParamData* param = static_cast<const data::ParamData*>(
+        data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+    data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
+    while (param->m_Name == nullptr || std::strcmp(param->m_Name, "BTLPAD_INPUT_LEVEL_STICK") != 0) {
+        param++;
     }
+    g_BtlPadStickThreshold = static_cast<s32>(param->m_Value);
 
     g_ACHelpOpen = false;
     std::memset(&g_ACHelpDisp, 0, sizeof(g_ACHelpDisp));
@@ -2158,9 +2215,9 @@ void BattleWork::init(FieldBattleInfo* info) {
     if (bgEvent != nullptr && bgEvent[0] != '\0') {
         static const char* const s_StagePrefixes[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
         char buf[264];
-        std::snprintf(buf, sizeof(buf), "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet],
-                      bgEvent);
-        if (scene::g_StartupData->hasProperty(0, buf, std::strlen(buf))) {
+        std::sprintf(buf, "%s_%s", s_StagePrefixes[pouch::g_PouchData->batStageSet], bgEvent);
+        std::string name(buf);
+        if (scene::g_StartupData->hasProperty(0, name.c_str(), name.size())) {
             hasBgProp = true;
         }
     }
@@ -2176,10 +2233,84 @@ void BattleWork::init(FieldBattleInfo* info) {
 }
 
 // 0x71004495d4
-AudienceWork::AudienceWork() {
-    // TODO: the 2.1 KB body: every member cleared, the members constructed
-    // (AudienceMember::AudienceMember for each seat), the Vec3 members set to
-    // nn::util::Vector3f::ConstantZero, and the kind data tables reset.
+// FAKE: noinline: main calls it.
+// The reserved slots between m_Event and m_Members (0x20 to 0x450, 19 entries of 0x38 bytes that
+// main zeroes field by field) have no members in audience.h yet (header queue).
+__attribute__((noinline)) void AudienceWork::clear() {
+    m_BaseFlags = 0;
+    m_Event.reset();
+
+    for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
+        m_Members[i].clear();
+    }
+
+    for (s32 i = 0; i < AUDIENCE_ITEM_MAX; i++) {
+        AudienceItem& item = m_Items[i];
+        item.m_Flags = 0;
+        item.m_Seq = 0;
+        item.m_Count = 0.0f;
+        item.m_MemberNo = 0;
+        item.m_ItemNo = nullptr;
+        item.m_Position = fld::item::SetupZeroPos();
+        item.m_Scale = 0.0f;
+        item.m_RotateZ = 0.0f;
+        item.m_Velocity = fld::item::SetupZeroPos();
+        item.m_Target = fld::item::SetupZeroPos();
+        item.m_TargetUnit = -1;
+        item.m_TargetPart = -1;
+        item.m_Model.reset();
+        item.m_Shadow.reset();
+        item.m_Effect.reset();
+        item.m_Force = false;
+        item.m_Sound.clear();
+    }
+
+    m_Sound = nullptr;
+    m_ApInfoReport = AudienceApInfoReport();
+    m_BaseNum = 0.0f;
+    m_TargetNum = 0.0f;
+    m_TargetExtraNum = 0.0f;
+    m_Num = 0;
+    m_RightNum = 0;
+    m_LeftNum = 0;
+    m_Max = 0;
+    for (s32 i = 0; i < 14; i++) {
+        m_EntryKindRates[i] = 0;
+    }
+    m_UpDownPP = 0;
+    m_CheerPP = 0;
+    m_UpDownPPTotal = 0;
+    m_LastApInfoReport = AudienceApInfoReport();
+    m_PleasedStreak = 0;
+    m_DispleasedStreak = 0;
+    m_ActReactionNum = 0;
+    m_MonsterPhaseCount = 0;
+    m_PhaseReactionStep = 0;
+    m_PresentItem = "ITEM_NULL";
+    m_PresentResult = 0;
+    m_PresentTargetId = 0;
+    m_ItemThrowCount = 0;
+    m_ItemThrowMax = 0;
+    m_PresentHitCount = 0;
+    std::memset(&m_PresentWeapon, 0, sizeof(m_PresentWeapon));
+    m_AttackAudienceNo = 0;
+    m_AttackAudienceX = 0.0f;
+    m_AttackAudienceY = 0.0f;
+    m_AttackAudienceZ = 0.0f;
+    for (s32 i = 0; i < AUDIENCE_EVENT_MAX; i++) {
+        m_EventKinds[i] = 0;
+        m_EventParams[i] = 0;
+    }
+    m_EventNum = 0;
+    for (s32 i = 0; i < AUDIENCE_TURN_EVENT_NUM; i++) {
+        m_TurnEventRates[i] = 0;
+    }
+    m_JoyEndingCount = 0;
+    m_LevelUpFever = false;
+    m_AttackedNum = 0;
+    m_AttackedPosition = fld::item::SetupZeroPos();
+    m_LoopSound.clear();
+    m_FrameCount = 0;
 }
 
 // 0x7100449e14
@@ -3049,86 +3180,87 @@ __attribute__((noinline)) BattleCamera::BattleCamera()
 // 0x710044ea78
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) AudienceMember::AudienceMember()
-    : m_Flags(0),
-      m_Seq(0),
-      m_StatusChanged(false),
-      m_Count(0.0f),
-      m_Params{},
-      m_Status(0),
-      m_Kind(0),
-      m_ItemOnIndex(-1),
-      m_ModelName(nullptr),
-      m_Anims(nullptr),
-      m_KindData(nullptr),
-      m_Anime(0),
-      m_Timer(0.0f),
-      m_PolyAnimCount(0.0f),
-      m_AnimeWork{},
-      m_AddColor{},
-      m_Position(math::Vec3::Zero()),
-      m_Scale(math::Vec3::Zero()),
-      m_Stretch(math::Vec3::Zero()),
-      m_Skew(math::Vec3::Zero()),
-      m_Move(math::Vec3::Zero()),
-      m_SubMove(math::Vec3::Zero()),
-      m_Front(math::Vec3::Zero()),
-      m_Rotate(math::Vec3::Zero()),
-      m_RotateOffset(math::Vec3::Zero()),
-      m_HomePosition(math::Vec3::Zero()),
-      m_DispPosition(math::Vec3::Zero()),
-      m_OffsetPosition(math::Vec3::Zero()),
-      m_SubOffsetPosition(math::Vec3::Zero()),
-      m_Gravity(0.0f),
-      m_Dir(0.0f),
-      m_Target(nullptr),
-      m_TargetAud(0),
-      m_SleepTurn(0),
-      m_GreatCheersStop(false),
-      m_SoundSignal(false),
-      m_OutOfScreen(false),
-      m_OutOfScreenCtrl(false),
-      m_EventShow(false),
-      m_EventShowTimer(0.0f),
-      m_WorkCount(0.0f),
-      m_WorkFrame(0.0f),
-      m_MoveStartX(0.0f),
-      m_MoveEndX(0.0f),
-      m_MoveStartY(0.0f),
-      m_MoveEndY(0.0f),
-      m_MoveStartZ(0.0f),
-      m_MoveEndZ(0.0f),
-      m_MoveDelta(math::Vec3::Zero()),
-      m_MoveGravity(0.0f),
-      m_MoveType(0),
-      m_ShellTurn(0),
-      m_Unk1B4(0.0f),
-      m_Unk1B8(0.0f),
-      m_SubEvent(),
-      m_StatusTimer(0),
-      m_PakkunDstNo(0),
-      m_Event(),
-      m_MoveStartPosition(math::Vec3::Zero()),
-      m_MovePosition(math::Vec3::Zero()),
-      m_MoveTargetPosition(math::Vec3::Zero()),
-      m_MoveFrame(0.0f),
-      m_MoveSpeed(0.0f),
-      m_FallAccel(0.0f),
-      m_JumpSpeed(0.0f),
-      m_MoveAngle(0.0f),
-      m_MoveDistance(0.0f),
-      m_DiveDepth(0.0f),
-      m_MoveDirection(0),
-      m_WorkVec(math::Vec3::Zero()),
-      m_MoveMode(0),
-      m_SoundHandle(),
-      m_GreatCheers(),
-      m_CrisisVoice(),
-      m_ModelRes(),
-      m_SubRes(),
-      m_Model(),
-      m_Scene(nullptr),
-      m_SceneIndex(5) {}
+__attribute__((noinline)) void AudienceMember::clear() {
+    m_Flags = 0;
+    m_Seq = 0;
+    m_StatusChanged = false;
+    m_Count = 0.0f;
+    std::memset(m_Params, 0, sizeof(m_Params));
+    m_Status = 0;
+    m_Kind = 0;
+    m_ItemOnIndex = -1;
+    m_ModelName = nullptr;
+    m_Anims = nullptr;
+    m_KindData = nullptr;
+    m_Anime = 0;
+    m_Timer = 0.0f;
+    m_PolyAnimCount = 0.0f;
+    std::memset(m_AnimeWork, 0, sizeof(m_AnimeWork));
+    m_AddColor = {};
+    m_Position = math::Vec3::Zero();
+    m_Scale = math::Vec3::Zero();
+    m_Stretch = math::Vec3::Zero();
+    m_Skew = math::Vec3::Zero();
+    m_Move = math::Vec3::Zero();
+    m_SubMove = math::Vec3::Zero();
+    m_Front = math::Vec3::Zero();
+    m_Rotate = math::Vec3::Zero();
+    m_RotateOffset = math::Vec3::Zero();
+    m_HomePosition = math::Vec3::Zero();
+    m_DispPosition = math::Vec3::Zero();
+    m_OffsetPosition = math::Vec3::Zero();
+    m_SubOffsetPosition = math::Vec3::Zero();
+    m_Gravity = 0.0f;
+    m_Dir = 0.0f;
+    m_Target = nullptr;
+    m_TargetAud = 0;
+    m_SleepTurn = 0;
+    m_GreatCheersStop = false;
+    m_SoundSignal = false;
+    m_OutOfScreen = false;
+    m_OutOfScreenCtrl = false;
+    m_EventShow = false;
+    m_EventShowTimer = 0.0f;
+    m_WorkCount = 0.0f;
+    m_WorkFrame = 0.0f;
+    m_MoveStartX = 0.0f;
+    m_MoveEndX = 0.0f;
+    m_MoveStartY = 0.0f;
+    m_MoveEndY = 0.0f;
+    m_MoveStartZ = 0.0f;
+    m_MoveEndZ = 0.0f;
+    m_MoveDelta = math::Vec3::Zero();
+    m_MoveGravity = 0.0f;
+    m_MoveType = 0;
+    m_ShellTurn = 0;
+    m_Unk1B4 = 0.0f;
+    m_Unk1B8 = 0.0f;
+    m_SubEvent.reset();
+    m_StatusTimer = 0;
+    m_PakkunDstNo = 0;
+    m_Event.reset();
+    m_MoveStartPosition = math::Vec3::Zero();
+    m_MovePosition = math::Vec3::Zero();
+    m_MoveTargetPosition = math::Vec3::Zero();
+    m_MoveFrame = 0.0f;
+    m_MoveSpeed = 0.0f;
+    m_FallAccel = 0.0f;
+    m_JumpSpeed = 0.0f;
+    m_MoveAngle = 0.0f;
+    m_MoveDistance = 0.0f;
+    m_DiveDepth = 0.0f;
+    m_MoveDirection = 0;
+    m_WorkVec = math::Vec3::Zero();
+    m_MoveMode = 0;
+    m_SoundHandle.Invalidate();
+    m_GreatCheers.Invalidate();
+    m_CrisisVoice.Invalidate();
+    m_ModelRes.reset();
+    m_SubRes.reset();
+    m_Model.reset();
+    m_Scene = nullptr;
+    m_SceneIndex = 5;
+}
 
 // 0x710044cd10
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
@@ -3176,13 +3308,25 @@ __attribute__((noinline)) bool BattleWork::updateStatusWindow() {
 
 // 0x710044e57c
 // FAKE: noinline (docs/FAKES.md): main calls it for each of the stage's objects.
-__attribute__((noinline)) StageObject::StageObject()
-    : m_Id(0), m_Position(math::Vec3::Zero()), m_OffsetPosition(math::Vec3::Zero()),
-      m_Rotation(math::Vec3::Zero()), m_Scale(1.0f, 1.0f, 1.0f), m_Shake(math::Vec3::Zero()),
-      m_LastPosition(math::Vec3::Zero()), m_LastOffsetPosition(math::Vec3::Zero()),
-      m_LastRotation(math::Vec3::Zero()), m_LastScale(1.0f, 1.0f, 1.0f),
-      m_LastShake(math::Vec3::Zero()), m_FixData(nullptr), m_Flags(0), m_TurnDelay(0.0f),
-      m_TurnCount(0.0f), pad_c8(), m_Shown(false) {}
+__attribute__((noinline)) void StageObject::clear() {
+    m_Id = 0;
+    m_Position = math::Vec3::Zero();
+    m_OffsetPosition = math::Vec3::Zero();
+    m_Rotation = math::Vec3::Zero();
+    m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    m_Shake = math::Vec3::Zero();
+    m_LastPosition = math::Vec3::Zero();
+    m_LastOffsetPosition = math::Vec3::Zero();
+    m_LastRotation = math::Vec3::Zero();
+    m_LastScale = math::Vec3(1.0f, 1.0f, 1.0f);
+    m_LastShake = math::Vec3::Zero();
+    m_FixData = nullptr;
+    m_Flags = 0;
+    m_TurnDelay = 0.0f;
+    m_TurnCount = 0.0f;
+    m_Mobj.reset();
+    m_Shown = false;
+}
 
 }  // namespace btl
 }  // namespace wld

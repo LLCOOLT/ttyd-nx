@@ -43,11 +43,10 @@ __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map
 }  // namespace
 
 // The members after the state manager start empty.
-// FIXME: the constructor also stores -1 to the eight bytes at 0x10a2, past m_IsSub: members
-// of the map not in the class yet.
 // 0x71007a8210
-Map::Map(Manager* manager, void* group)
-    : MapBase(reinterpret_cast<chr::Owner*>(manager)), m_Group(group), m_StateManager(this), m_InitDone(false), m_IsSub(false) {}
+// FAKE: noinline (docs/FAKES.md): main calls it from BattleWork::init.
+__attribute__((noinline)) Map::Map(Manager* manager, void* group)
+    : MapBase(reinterpret_cast<chr::Owner*>(manager)), m_Group(group), m_StateManager(this), m_ModelName(""), m_InitDone(false), m_IsSub(false) {}
 
 // 0x71007a8358 (the deleting destructor 0x71007a8718 follows it)
 Map::~Map() {

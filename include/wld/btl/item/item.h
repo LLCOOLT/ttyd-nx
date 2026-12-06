@@ -102,7 +102,10 @@ public:
     // The frames DivePosition has run.
     f32 m_MoveElapsed;    // 0x1018
     s32 m_MoveDirection;  // 0x101c: 1 toward +X, -1 toward -X
-    u8 pad_1020[0x1050 - 0x1020];
+    u8 pad_1020[0x1030 - 0x1020];
+    // As BTLUNIT::m_JumpStep (the same place in the move block, 0x980 bytes later).
+    math::Vec3 m_JumpStep;  // 0x1030
+    u8 pad_1040[0x1050 - 0x1040];
     // 1 once a move native has started (BTLUNIT's MOVEMODE_MOVE).
     s32 m_MoveMode;  // 0x1050
     u8 pad_1054[0x1060 - 0x1054];

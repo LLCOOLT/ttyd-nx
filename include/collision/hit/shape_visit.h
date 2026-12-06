@@ -113,6 +113,12 @@ void PlacePartB(T& shape, void* context);
 // The std::type_info of the kind (table 0x7100eea588).
 template <class T>
 const std::type_info* GetShapeType();
+
+// What main does for most of the visits: a table of the 11 instances of one function, indexed
+// by the kind (no range test; rodata), called through the table. `OP` is a function template
+// `void OP<T>(T&, void*)` (the shapes' address is passed as it is).
+typedef void (*ShapeVisitFn)(void* shape, void* context);
+#define COLLISION_SHAPE_TABLE(OP)                                                                          {                                                                                                          reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::SMesh>),                             reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::Segment>),                    reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::Sphere>),                     reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::AABB>),                       reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::AACylinder>),                 reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::YAOBB>),                      reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::OBB>),                        reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::Ellipse>),                    reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::Point>),                      reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::user::HammerShape>),                            reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::user::HammerKaitenShape>)                   }
 // CollisionStep's visits of the shapes (tables 0x7100eecd60-0x7100eecf10): the pair tests of a
 // shape against the other entries of its group, and the hammers' mesh tests.
 template <class T>
@@ -126,11 +132,17 @@ void CheckHitMeshC(T& shape, void* context);
 template <class T>
 void CheckHitMeshD(T& shape, void* context);
 
-// The std::type_info of the shape of kind `kind`.
+// Calls `OP<T>(shape, context)` for the shape of kind `kind`, through the table.
+#define COLLISION_VISIT_SHAPE(OP, kind, shape, context)                                          do {                                                                                             static const ::collision::hit::ShapeVisitFn visitTable_[] = COLLISION_SHAPE_TABLE(OP);         visitTable_[kind](shape, context);                                                       } while (0)
+
+// The std::type_info of the shape of kind `kind` (through main's table, 0x7100eea588).
 inline const std::type_info* ShapeType(s32 kind) {
-    const std::type_info* type = nullptr;
-    VisitShape(kind, nullptr, [&type](auto& shape) { type = GetShapeType<std::remove_reference_t<decltype(shape)>>(); });
-    return type;
+    static const std::type_info* (*const table[])() = {
+        &GetShapeType<SMesh>,          &GetShapeType<shape::Segment>, &GetShapeType<shape::Sphere>,
+        &GetShapeType<shape::AABB>,    &GetShapeType<shape::AACylinder>, &GetShapeType<shape::YAOBB>,
+        &GetShapeType<shape::OBB>,     &GetShapeType<shape::Ellipse>, &GetShapeType<shape::Point>,
+        &GetShapeType<user::HammerShape>, &GetShapeType<user::HammerKaitenShape>};
+    return table[kind]();
 }
 
 }  // namespace hit

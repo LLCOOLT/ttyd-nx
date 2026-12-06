@@ -108,6 +108,8 @@ public:
     std::string m_ModelName;  // 0x1088
     bool m_InitDone;  // 0x10a0: set when the Init state is left
     bool m_IsSub;     // 0x10a1
+    // Four halfwords the constructor sets to -1 (no reader found yet).
+    s16 m_Slots[4] = {-1, -1, -1, -1};  // 0x10a2
 };
 
 static_assert(offsetof(Map, m_StateManager) == 0xf40, "Map layout");

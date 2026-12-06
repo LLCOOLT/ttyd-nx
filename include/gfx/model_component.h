@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gfx/command_buffer.h"
+#include "gfx/sharpen_shaders.h"
 #include "gfx/uniform_buffer.h"
 #include "math/vector.h"
 #include "nn/g3d/g3d_MaterialObj.h"
@@ -146,7 +147,7 @@ public:
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     // The locator the model's light probe is sampled at (chr::SetLctForProbe).
-    lct::Locator* m_Locator = nullptr;      // 0x10
+    lct::Locator* m_Locator;                // 0x10
 };
 
 class StarEffectComponent : public ModelComponent {
@@ -629,8 +630,8 @@ public:
     s32 m_RenderType;     // 0x1a8
     s32 m_DepthCompType;  // 0x1ac
     // "ui"/"offscreen_overwrite_alpha": overWriteAlpha 0, then overWriteAlpha 1 with types 0-3.
-    static const s32 SHADER_COUNT = 5;
-    std::shared_ptr<Shader> m_Shaders[SHADER_COUNT];  // 0x1b0
+    static const s32 SHADER_COUNT = SharpenShaders::SHADER_COUNT;
+    SharpenShaders m_Shaders;  // 0x1b0
     math::Vec2 m_SettingSize;    // 0x200
     math::Vec2 m_SettingCenter;  // 0x208: 960 x 540 once the size is set
     // The blend rate of the capture taken before (index 0) and after (index 1) the frame.

@@ -28,8 +28,7 @@ namespace kpa {
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
     explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner) { m_Name = ""; }
-    // 0x7100ab7604
-    ~SortOrderCameraBind() override = default;
+    ~SortOrderCameraBind() override;
 
     // 0x7100ab7630
     void apply() override {
@@ -44,7 +43,7 @@ public:
         if (std::fabs(m_AnimSpeed) > 1.1920929e-07f) {
             wld::base::Model* model = m_Chr->get()->m_ModelLoads.m_Model.get();
             f32 length = 0.0f;
-            gfx::ModelAnim* anim = model->getObj()->m_AnimSet->m_Anims[0];
+            gfx::ModelAnim* anim = model->getObj()->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 length = anim->m_FrameCtrl->m_EndFrame;
             }
@@ -66,6 +65,9 @@ public:
     bool m_IsFollowX;  // 0x64
 };
 
+// 0x7100ab7604
+SortOrderCameraBind::~SortOrderCameraBind() {}
+
 }  // namespace kpa
 
 // Binds the scrolling background order to `handle`'s model.
@@ -74,7 +76,7 @@ static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
     kpa::SortOrderCameraBind* order = new kpa::SortOrderCameraBind(&model->m_Srt);
     model->m_Srt.m_Orders.push_back(*order);
-    *order->m_Chr = ChrHandle(handle.get());
+    order->m_Chr->set(handle.get());
     order->m_AnimSpeed = animSpeed;
     order->m_IsFollowX = isFollowX;
     as::Context::current()->done();

@@ -506,13 +506,18 @@ void Renderer::sendEvent(s32 event, const void* arg) {
 // 0x710034d528
 std::shared_ptr<LightGroup> Renderer::createLightGroup(const char* name) {
     std::shared_ptr<LightGroup> group = std::make_shared<LightGroup>(name);
-    m_LightGroups.push_back(group);
+    m_LightGroups.emplace_back(group);
     return group;
 }
 
 // 0x710034d720
 void Renderer::destroyLightGroup(const std::shared_ptr<LightGroup>& group) {
-    m_LightGroups.erase(std::remove(m_LightGroups.begin(), m_LightGroups.end(), group), m_LightGroups.end());
+    struct IsGroup {
+        const std::shared_ptr<LightGroup>& group;
+        bool operator()(const std::shared_ptr<LightGroup>& g) const { return group == g; }
+    };
+    m_LightGroups.erase(std::remove_if(m_LightGroups.begin(), m_LightGroups.end(), IsGroup{group}),
+                        m_LightGroups.end());
 }
 
 // 0x710034d8d4
@@ -625,7 +630,7 @@ void Renderer::startup() {
 }
 
 // 0x710034e04c
-void Renderer::reloadRenderParams(const std::string& id, bool apply, bool resetEnv) {
+bool Renderer::reloadRenderParams(const std::string& id, bool apply, bool resetEnv) {
     std::vector<fs::File*>& files = m_ParamsFiles[m_ParamsFileIndex];
     for (std::vector<fs::File*>::iterator it = files.begin(); it != files.end(); ++it) {
         (*it)->m_Manager->release(*it);
@@ -639,7 +644,7 @@ void Renderer::reloadRenderParams(const std::string& id, bool apply, bool resetE
         resetCharaSettings();
         resetItemSettings();
     }
-    m_HasRenderParams = loadRenderParams(id, apply, false);
+    return m_HasRenderParams = loadRenderParams(id, apply, false);
 }
 
 // 0x7100351e3c

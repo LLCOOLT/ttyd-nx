@@ -13,7 +13,8 @@ public:
     // Inlined into wld::base::Model's constructor (0x71003c7354).
     explicit UpdateObj(const char* name = nullptr) : m_State(0) { setName(name); }
     virtual ~UpdateObj();  // 0x71003c91bc
-    virtual bool destroy() = 0;
+    // Deletes the object (wld::base::Model::destroy ends with the deleting destructor as a tail call).
+    virtual void destroy() = 0;
     // The per-frame update; the scene's update tasks call it.
     virtual void calc() = 0;
 

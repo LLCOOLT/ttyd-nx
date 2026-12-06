@@ -461,8 +461,8 @@ static void SelectIndex_Create(s32 type, bool restoreCursor) {
 // Runs the window SelectIndex_Create opened and gives the row chosen (0 until then).
 static s32 SelectIndex_Select() {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
-    s32 index;
     std::string label;
+    s32 index;
     s32 decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
     as::Context* context = as::Context::current();
     if (!decided) {
@@ -474,11 +474,11 @@ static s32 SelectIndex_Select() {
 }
 
 // 0x7100697720
-// The same, giving the label of the row chosen ("" on cancel).
+// The same, giving the label the window left (the row chosen).
 static as::string SelectIndex_SelectLabel() {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
-    s32 index;
     std::string label;
+    s32 index;
     s32 decided = ui::hud::RunOpenedSelectWindow(as::Context::running()->isFirstCall(), &work, &index, &label);
     as::Context* context = as::Context::current();
     if (!decided) {
@@ -486,10 +486,7 @@ static as::string SelectIndex_SelectLabel() {
         return "";
     }
     context->done();
-    if (index >= 0) {
-        return label.c_str();
-    }
-    return "";
+    return label.c_str();
 }
 
 static void SelectIndex_Close() {

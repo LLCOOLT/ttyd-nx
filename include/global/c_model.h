@@ -29,11 +29,11 @@ public:
     // Slot 7.
     virtual void Reserved();
 
-    u32 m_MeshCount;    // 0x08
-    u32 m_IndexCount;   // 0x0c: three per face
-    u32 m_VertexCount;  // 0x10
+    u32 m_MeshCount = 0;    // 0x08
+    u32 m_IndexCount = 0;   // 0x0c: three per face
+    u32 m_VertexCount = 0;  // 0x10
     u8 pad_14[0x18 - 0x14];
-    CMeshWiiU* m_Meshes;  // 0x18: new[]
+    CMeshWiiU* m_Meshes = nullptr;  // 0x18: new[]
     math::Vec3 m_Min;     // 0x20
     math::Vec3 m_Max;     // 0x30
     // Meshes after the array, counted after it (CCollisionScene's mesh lookups); the destructor only

@@ -118,17 +118,17 @@ public:
         }
 
         u8 pad_00[0x04];
-        u32 m_Count;          // 0x04
-        u32* m_NameOffsets;   // 0x08: into m_NamePool
+        u32 m_Count = 0;                // 0x04
+        u32* m_NameOffsets = nullptr;   // 0x08: into m_NamePool
         // The first face of each part in the scene's mesh, with the face total after the last.
-        u32* m_FaceStarts;    // 0x10
-        u32* m_Words;         // 0x18
-        u64* m_Attributes;    // 0x20: one per part
-        u32* m_Flags;         // 0x28: one per part, cleared by the loader
-        u32* m_Disabled;      // 0x30: one per part
-        u16* m_Groups;        // 0x38: one per part
-        u32 m_NamePoolSize;   // 0x40
-        char* m_NamePool;     // 0x48
+        u32* m_FaceStarts = nullptr;    // 0x10
+        u32* m_Words = nullptr;         // 0x18
+        u64* m_Attributes = nullptr;    // 0x20: one per part
+        u32* m_Flags = nullptr;         // 0x28: one per part, cleared by the loader
+        u32* m_Disabled = nullptr;      // 0x30: one per part
+        u16* m_Groups = nullptr;        // 0x38: one per part
+        u32 m_NamePoolSize = 0;         // 0x40
+        char* m_NamePool = nullptr;     // 0x48
     };
 
     // A grid of the scene's meshes (0x60 bytes): a linear quadtree (or octree) over the scene's
@@ -250,40 +250,41 @@ public:
     CMeshWiiU m_Mesh;             // 0x100
     // Per-face records of the loader: 0x14 bytes, a u16 and 0x20 bytes per face.
     union {
-        u8* m_FaceInfo;               // 0x2d0
+        u8* m_FaceInfo = nullptr;     // 0x2d0
         // How far each part is moved up (wld::chr::CollectSceneFaces reads it so).
         f32* m_PartOffsetY;
     };
-    u16* m_FaceWords;             // 0x2d8
+    u16* m_FaceWords = nullptr;   // 0x2d8
     // The box of each face of the scene's mesh (0x20 bytes each).
     struct FaceBox {
         math::Vec3 m_Min;
         math::Vec3 m_Max;
     };
     union {
-        u8* m_FaceWork;               // 0x2e0
+        u8* m_FaceWork = nullptr;     // 0x2e0
         FaceBox* m_FaceBoxes;
     };
     u8 pad_2e8[0x2f0 - 0x2e8];
     CModelWiiU m_Model;           // 0x2f0
-    u16 m_GroupNodeCount;         // 0x350
-    GroupNode* m_GroupNodes;      // 0x358
-    FaceLists* m_FaceLists;       // 0x360
+    u16 m_GroupNodeCount = 0;          // 0x350
+    GroupNode* m_GroupNodes = nullptr; // 0x358
+    FaceLists* m_FaceLists = nullptr;  // 0x360
 };
 static_assert(sizeof(CCollisionScene::PartList) == 0x50, "PartList layout");
 static_assert(offsetof(CCollisionScene, m_Model) == 0x2f0, "CCollisionScene layout");
 
 class CCollisionSceneWiiU : public CCollisionScene {
 public:
-    // Inlined where a scene is made (0x710093b0c0); every member starts cleared.
-    CCollisionSceneWiiU();
+    // Inlined where a scene is made (MeshData's constructors, 0x710093b0c0): every member but
+    // the mesh's matrices starts cleared, one store at a time.
+    CCollisionSceneWiiU() {}
     virtual ~CCollisionSceneWiiU();  // 0x710021da50
 
     // Reads the scene from the collision file (0x710021cbe4).
     void Load(const void* data);
 
     // Set when the file starts with the mark 0x01000100 or 0x02000100 instead of a version.
-    bool m_Marked;  // 0x368
+    bool m_Marked = false;  // 0x368
     u8 pad_369[0x370 - 0x369];
     std::vector<u32> m_Buffer;  // 0x370: the CRC-32 of each group node's name
 };
@@ -634,10 +635,15 @@ struct FaceHitList {
 };
 static_assert(sizeof(FaceHitList) == 0x20, "FaceHitList layout");
 
-// Frees a FaceHitList and its faces.
+// Frees a FaceHitList and its faces (the buffer pointer is cleared first, as a member
+// unique_ptr would).
 struct FaceHitListDeleter {
     void operator()(FaceHitList* list) const {
-        mem::g_Manager->Free(list->m_Buffer);
+        CFaceHitQuery::Face* buffer = list->m_Buffer;
+        list->m_Buffer = nullptr;
+        if (buffer != nullptr) {
+            mem::g_Manager->Free(buffer);
+        }
         mem::g_Manager->Free(list);
     }
 };

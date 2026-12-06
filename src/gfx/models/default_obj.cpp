@@ -1741,13 +1741,25 @@ void DefaultObj::setTextureFile(s32 slot, nn::gfx::ResTextureFile* file) {
 // 0x710026be38
 float32x4_t DefaultObj::getShapeBoundingSphere(s32 shapeIndex) const {
     if (shapeIndex >= 0 || shapeIndex < m_G3dModel.GetShapeCount()) {
-        const nn::g3d::Aabb* box = nullptr;
-        if (m_BoundingType == BOUNDING_TYPE_ANIM) {
-            // TODO: the box of the shape in the animation's bounding table (m_AnimSet's
-            // animation at +0x18, its index at +0x308, the 0x20-byte tables at +0x70 +0x58 with
-            // 0x1c-byte records whose first byte marks them valid).
-        } else if (m_BoundingType == BOUNDING_TYPE_FIXED) {
-            box = &m_FixedBounds;
+        float32x4_t boxMin;
+        float32x4_t boxMax;
+        if (m_BoundingType == BOUNDING_TYPE_FIXED) {
+            boxMin = m_FixedBounds.min._v;
+            boxMax = m_FixedBounds.max._v;
+        } else if (m_BoundingType == BOUNDING_TYPE_ANIM) {
+            // The box of the shape in the collect boxes of the animation playing.
+            const ModelAnim* anim = m_AnimSet->m_Anims[0].get();
+            if (anim == nullptr || anim->m_CollectBoxIndex < 0 ||
+                static_cast<u32>(anim->m_CollectBoxIndex) >= m_AnimSet->m_Table->m_CollectBoxes.size()) {
+                return float32x4_t{0.0f, 0.0f, 0.0f, 1.0f};
+            }
+            const std::vector<AnimCollectBox>& boxes = m_AnimSet->m_Table->m_CollectBoxes[anim->m_CollectBoxIndex].m_Boxes;
+            if (static_cast<size_t>(shapeIndex) >= boxes.size() || !boxes[shapeIndex].m_IsValid) {
+                return float32x4_t{0.0f, 0.0f, 0.0f, 1.0f};
+            }
+            const AnimCollectBox& collect = boxes[shapeIndex];
+            boxMin = float32x4_t{collect.m_Min[0], collect.m_Min[1], collect.m_Min[2], 0.0f};
+            boxMax = float32x4_t{collect.m_Max[0], collect.m_Max[1], collect.m_Max[2], 0.0f};
         } else {
             const nn::g3d::Sphere* sphere = m_G3dModel.GetShape(shapeIndex)->GetBounding();
             if (sphere != nullptr) {
@@ -1757,19 +1769,12 @@ float32x4_t DefaultObj::getShapeBoundingSphere(s32 shapeIndex) const {
             }
             return float32x4_t{0.0f, 0.0f, 0.0f, 1.0f};
         }
-        if (box != nullptr) {
-            // The sphere around the box, moved by the model's translation.
-            f32 sizeX = box->max._v[0] - box->min._v[0];
-            f32 sizeY = box->max._v[1] - box->min._v[1];
-            f32 sizeZ = box->max._v[2] - box->min._v[2];
-            float32x4_t translate = m_Translate->m_Vec;
-            float32x4_t result;
-            result[0] = translate[0] + box->min._v[0] + sizeX * 0.5f;
-            result[1] = translate[1] + box->min._v[1] + sizeY * 0.5f;
-            result[2] = translate[2] + box->min._v[2] + sizeZ * 0.5f;
-            result[3] = std::max(std::max(sizeX, sizeY), sizeZ) * 0.5f;
-            return result;
-        }
+        // The sphere around the box, moved by the model's translation.
+        float32x4_t size = boxMax - boxMin;
+        float32x4_t translate = m_Translate->m_Vec;
+        float32x4_t result = translate + (boxMin + size * 0.5f);
+        result[3] = std::max(std::max(size[0], size[1]), size[2]) * 0.5f;
+        return result;
     }
     return float32x4_t{0.0f, 0.0f, 0.0f, 1.0f};
 }
@@ -1986,14 +1991,16 @@ void DefaultObj::setTranslucentOpacity(f32 opacity) {
 __attribute__((noinline)) void DefaultObj::calcAnim() {
     // A hidden model with an update optimisation mode leaves the skeleton to the chr update.
     bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() && m_UpdateOptimizeMode != 0;
-    for (ModelAnim* anim : m_AnimSet->m_Anims) {
+    for (const std::unique_ptr<gfx::anim::Anim>& animSlot : m_AnimSet->m_Anims) {
+        ModelAnim* anim = animSlot.get();
         if (anim != nullptr) {
             anim->calc();
         }
     }
     m_AnimSet->m_SkeletalBlend->calculate();
     if (!deferred) {
-        for (ModelAnim* anim : m_AnimSet->m_Anims) {
+        for (const std::unique_ptr<gfx::anim::Anim>& animSlot : m_AnimSet->m_Anims) {
+            ModelAnim* anim = animSlot.get();
             if (anim != nullptr) {
                 anim->applyModelAnims();
             }
@@ -2418,7 +2425,8 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
         } else if (type != BOUNDING_TYPE_DYNAMIC) {
             // Anything moving the skeleton, or the transform, makes it worth calculating.
             if (type != 0) {
-                for (ModelAnim* anim : m_AnimSet->m_Anims) {
+                for (const std::unique_ptr<gfx::anim::Anim>& animSlot : m_AnimSet->m_Anims) {
+                    ModelAnim* anim = animSlot.get();
                     if (anim == nullptr || !anim->m_SkeletalAnim.HasResource()) {
                         continue;
                     }
@@ -2447,7 +2455,7 @@ __attribute__((noinline)) void DefaultObj::calcAttachments() {
                     if (m_BoundingType != BOUNDING_TYPE_ANIM || m_AnimSet->m_Anims.empty()) {
                         return false;
                     }
-                    ModelAnim* anim = m_AnimSet->m_Anims[0];
+                    ModelAnim* anim = m_AnimSet->m_Anims[0].get();
                     if (anim == nullptr || anim->m_CollectBoxIndex < 0) {
                         return false;
                     }

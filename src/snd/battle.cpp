@@ -51,7 +51,7 @@ void Battle::StopAll() {
 // Marks a prepared track as battle music and keeps it out of the field's pauses.
 static void SetupTrack(Handle& handle) {
     if (handle.isValid()) {
-        handle.Get<Voice>()->m_IsEnvBGM = true;
+        handle.Get<Voice>()->m_Switches[2].m_On = true;
         handle.Get<Voice>()->SetFlags(4);
     }
 }
@@ -295,13 +295,16 @@ void Battle::Play(const char* flag_name, s32 start) {
     }
 }
 
+// By-value Fade gives each call's temporary its own stack slot.
+static inline void ApplySilent(Voice* voice, f32 vol, Fade fade) { voice->ApplySilent(vol, fade); }
+
 // 0x71007eaee0
 void Battle::SetVolume(f32 vol, f32 fade) {
     if (m_Voice.isValid()) {
-        m_Voice.Get<Voice>()->ApplySilent(vol, Fade(fade));
+        ApplySilent(m_Voice.Get<Voice>(), vol, Fade(fade));
     }
     if (m_SubVoice.isValid()) {
-        m_SubVoice.Get<Voice>()->ApplySilent(vol, Fade(fade));
+        ApplySilent(m_SubVoice.Get<Voice>(), vol, Fade(fade));
     }
 }
 
@@ -322,10 +325,13 @@ Handle Battle::PlayVariant(const char* slot, const char* name) {
         sprintf(variant, "%s_%s", name, m_StageSuffix[3]);
         break;
     }
+    Handle voice;
     if (g_Manager->FindData(variant) == 0xffffffff) {
-        return se::Play(slot, name, Fade(0.0f), 0.0f, 1.0f);
+        voice = se::Play(slot, name, Fade(0.0f), 0.0f, 1.0f);
+    } else {
+        voice = se::Play(slot, variant, Fade(0.0f), 0.0f, 1.0f);
     }
-    return se::Play(slot, variant, Fade(0.0f), 0.0f, 1.0f);
+    return voice;
 }
 
 // 0x71007eb0e8
@@ -355,7 +361,7 @@ void Battle::PlayFanfare(const char* name) {
     Battle* battle = g_Battle;
     battle->m_Fanfare = battle->PlayVariant("btlFF", name);
     if (Voice* voice = battle->m_Fanfare.Get<Voice>()) {
-        voice->m_IsEnvBGM = true;
+        voice->m_Switches[2].m_On = true;
         voice->SetFlags(4);
     }
 }
@@ -367,7 +373,7 @@ void Battle::PlayWinFanfare() {
         battle->Stop(100.0f);
         battle->m_Fanfare = battle->PlayVariant("btlFF", battle->m_FanfareWin);
         if (Voice* voice = battle->m_Fanfare.Get<Voice>()) {
-            voice->m_IsEnvBGM = true;
+            voice->m_Switches[2].m_On = true;
             voice->SetFlags(4);
         }
     }
@@ -380,7 +386,7 @@ void Battle::PlayFanfare2() {
         battle->Stop(100.0f);
         battle->m_Fanfare = battle->PlayVariant("btlFF", battle->m_Fanfare2);
         if (Voice* voice = battle->m_Fanfare.Get<Voice>()) {
-            voice->m_IsEnvBGM = true;
+            voice->m_Switches[2].m_On = true;
             voice->SetFlags(4);
         }
     }
@@ -389,10 +395,9 @@ void Battle::PlayFanfare2() {
 // 0x71007eb470
 void Battle::EnterBattle(f32 fade) {
     Battle* battle = g_Battle;
-    GogoS* gogo = g_GogoS;
-    f32 bgm_rate = gogo->m_MonoBGM.m_BgmTarget;
-    f32 lpf = gogo->m_MonoBGM.m_LpfMax;
-    f32 pera_rate = gogo->m_MonoBGM.m_PeraTarget;
+    f32 bgm_rate = g_GogoS->m_MonoBGM.m_BgmTarget;
+    f32 lpf = g_GogoS->m_MonoBGM.m_LpfMax;
+    f32 pera_rate = g_GogoS->m_MonoBGM.m_PeraTarget;
     battle->m_SavedBgmVolume = slot::GetVolume("BGM");
     battle->m_SavedMonoBgmRate = bgm_rate;
     battle->m_SavedMonoBgmLpf = lpf;
@@ -400,8 +405,8 @@ void Battle::EnterBattle(f32 fade) {
     battle->m_SavedMonoPeraLpf = lpf;
     battle->m_SavedAmbLpf = slot::GetLPF("AMB_Master");
     slot::SetVolume("BGM", 1.0f, fade);
-    gogo->SetMonoBgmEffectParam(0.0f, 0.0f, fade);
-    gogo->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
+    g_GogoS->SetMonoBgmEffectParam(0.0f, 0.0f, fade);
+    g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
     slot::SetLPF("AMB_Master", 0.0f, fade);
 }
 

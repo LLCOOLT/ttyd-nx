@@ -416,7 +416,11 @@ void SceneObj::_setup(u32 flags) {
 bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
-        m_UpdateObjs.erase(std::remove(m_UpdateObjs.begin(), m_UpdateObjs.end(), obj), m_UpdateObjs.end());
+        struct IsObj {
+            UpdateObj* obj;
+            bool operator()(UpdateObj* o) const { return o == obj; }
+        };
+        m_UpdateObjs.erase(std::remove_if(m_UpdateObjs.begin(), m_UpdateObjs.end(), IsObj{obj}), m_UpdateObjs.end());
         delete obj;
     }
     while (!m_Models.empty()) {
@@ -428,7 +432,12 @@ bool SceneObj::destroy() {
 
 // 0x710032fa54
 void SceneObj::removeModel(ModelObj* model) {
-    m_Models.erase(std::remove(m_Models.begin(), m_Models.end(), model), m_Models.end());
+    // The match is a predicate object: a lambda would take a `$_N` number from the unit's later ones.
+    struct IsModel {
+        ModelObj* model;
+        bool operator()(ModelObj* m) const { return m == model; }
+    };
+    m_Models.erase(std::remove_if(m_Models.begin(), m_Models.end(), IsModel{model}), m_Models.end());
     m_Manager->delayDelete(model);
 }
 
@@ -1356,11 +1365,13 @@ void SceneObjOffscreen::overWriteAlpha(CommandBuffer& buffer) {
     if (count <= 0) {
         return;
     }
-    nn::gfx::GpuAddress address;
-    m_Camera->m_Uniform.getGpuAddress(&address);
-    nn::gfx::CommandBuffer& current = buffer.current();
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    {
+        nn::gfx::GpuAddress address;
+        m_Camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& current = buffer.current();
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
     for (s32 i = 0; i < 2; i++) {
         ColorBuffer* target = capture->m_StackBuffers[i == 0 ? 1 - capture->m_StackIndex : capture->m_StackIndex];
         const nn::gfx::ColorTargetView* view = target->m_Targets.get();
@@ -1381,7 +1392,7 @@ void SceneObjOffscreen::overWriteAlpha(CommandBuffer& buffer) {
 // the depth stencil state as it is, else m_MaskWrite is set first.
 // 0x7100337174
 void SceneObjOffscreen::writeStencilMask(CommandBuffer& buffer, bool first, bool second) {
-    SceneObj* scene = m_MaskScenes[first ? 0 : 1];
+    SceneObj* scene = first ? m_MaskScenes[0] : m_MaskScenes[1];
     s32 count = scene->m_ElementManager->pickup(
         m_Elements.get(), element::MakeFilter([](const element::Element* e) { return e->m_ShaderType == 0x25; }),
         element::MakeCompare([](const element::Element* a, const element::Element* b) { return CompareByRank(a, b); }));
@@ -1646,6 +1657,21 @@ bool SceneObjOffscreen::findModelCaptureParams(CaptureParams* out) {
     return false;
 }
 
+// CaptureImage::requestCapture with the copy type set after the request (the order main's
+// SceneObjOffscreen::draw stores them in).
+static inline void RequestCaptureAfterDraw(CaptureImage* capture, s32 copyType) {
+    if (!capture->m_IsCaptureRequested) {
+        if (capture->m_IsCaptured) {
+            capture->m_IsCaptured = false;
+        }
+        capture->m_CreateMaskType = 0;
+        capture->m_ExtMaskType = 0;
+        capture->m_IsCaptureRequested = true;
+        capture->m_CaptureIndex = capture->m_StackIndex;
+    }
+    capture->m_CopyType = copyType;
+}
+
 // 0x71003369f0
 void SceneObjOffscreen::draw(CommandBuffer& buffer) {
     m_Camera = m_Cameras[m_CameraIndex];
@@ -1656,7 +1682,7 @@ void SceneObjOffscreen::draw(CommandBuffer& buffer) {
     }
     CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage");
     if (m_CapturesAfterDraw) {
-        capture->requestCapture(2);
+        RequestCaptureAfterDraw(capture, 2);
         capture->draw(buffer);
         m_CapturesAfterDraw = false;
     }
@@ -1717,7 +1743,13 @@ void SceneObjAfterReflection::prepareDraw() {
         return;
     }
     SceneObj::prepareDraw();
-    if (SceneObj::_pickupCore(getElementScene()->m_ElementManager.get()) > 0) {
+    // The scene whose elements are counted: the model scene, or this one (written out as getElementScene
+    // is, but with the null test first, which main keeps as branches).
+    SceneObj* scene = m_ModelScene;
+    if (scene == nullptr || m_CollectsModelScene) {
+        scene = this;
+    }
+    if (SceneObj::_pickupCore(scene->m_ElementManager.get()) > 0) {
         m_Renderer->m_HasAfterReflection = true;
     }
 }

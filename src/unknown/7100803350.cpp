@@ -17,6 +17,7 @@
 #include "wld/chr/chr.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/map/mri.h"
+#include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/player/manager.h"
@@ -284,26 +285,14 @@ s32 CountMapLinks() {
     return count < 1 ? 0 : count;
 }
 
-// The label of the sound by the number of punis it is played for (1, 2, 3-5, 6-10, 11-50, more).
-static const char* PuniCountLabel(const char* const labels[6], s32 count) {
-    if (count == 1) {
-        return labels[0];
-    }
-    if (count < 3) {
-        return labels[1];
-    }
-    if (count < 6) {
-        return labels[2];
-    }
-    if (count < 11) {
-        return labels[3];
-    }
-    return count > 50 ? labels[5] : labels[4];
-}
+// The label of the sound by the number of punis it is played for (1, 2-5, 6-10, 11-50, more):
+// main writes the six names out in each place it chooses one.
+#define PUNI_COUNT_LABEL(count, prefix, suffix)                                                               ((count) == 1                                                                                                   ? prefix "1" suffix                                                                                        : (count) < 3 ? prefix "2" suffix                                                                                        : (count) < 6 ? prefix "3" suffix                                                                                        : (count) < 11 ? prefix "4" suffix                                                                                        : (count) < 51 ? prefix "5" suffix : prefix "6" suffix)
 
 // Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already;
 // with `onlyIdle` a playing sound is never replaced.
-static void PlayPuniSe(snd::Handle& handle, const char* label, const math::Vec3& pos, bool onlyIdle) {
+// FAKE: always_inline (docs/FAKES.md): main expands it at each of the call sites.
+__attribute__((always_inline)) static inline void PlayPuniSe(snd::Handle& handle, const char* label, const math::Vec3& pos, bool onlyIdle) {
     if (handle.isValid()) {
         if (onlyIdle || strcmp(handle.Get<snd::VoiceBase>()->m_SubLabel, label) == 0) {
             return;
@@ -315,34 +304,17 @@ static void PlayPuniSe(snd::Handle& handle, const char* label, const math::Vec3&
 }
 
 // Stops the sound of `handle`, leaving it empty.
-static void StopPuniSe(snd::Handle& handle) {
+// FAKE: always_inline (docs/FAKES.md): main expands it at each of the call sites.
+__attribute__((always_inline)) static inline void StopPuniSe(snd::Handle& handle) {
     if (handle.isValid()) {
         snd::se::Stop(handle, snd::Fade(0.0f));
         handle = snd::Handle();
     }
 }
 
-static const char* const s_DokanInLabels[6] = {
-    "SE_PNI_FS_Dokan_In_1", "SE_PNI_FS_Dokan_In_2", "SE_PNI_FS_Dokan_In_3",
-    "SE_PNI_FS_Dokan_In_4", "SE_PNI_FS_Dokan_In_5", "SE_PNI_FS_Dokan_In_6",
-};
-static const char* const s_DokanOutLabels[6] = {
-    "SE_PNI_FS_Dokan_Out_1", "SE_PNI_FS_Dokan_Out_2", "SE_PNI_FS_Dokan_Out_3",
-    "SE_PNI_FS_Dokan_Out_4", "SE_PNI_FS_Dokan_Out_5", "SE_PNI_FS_Dokan_Out_6",
-};
-static const char* const s_SurpriseLabels[6] = {
-    "SE_PNI_Surprise_Jump_1", "SE_PNI_Surprise_Jump_2", "SE_PNI_Surprise_Jump_3",
-    "SE_PNI_Surprise_Jump_4", "SE_PNI_Surprise_Jump_5", "SE_PNI_Surprise_Jump_6",
-};
-static const char* const s_FollowLabels[6] = {
-    "SE_PNI_FS_Follows_1_lp", "SE_PNI_FS_Follows_2_lp", "SE_PNI_FS_Follows_3_lp",
-    "SE_PNI_FS_Follows_4_lp", "SE_PNI_FS_Follows_5_lp", "SE_PNI_FS_Follows_6_lp",
-};
-
 // The sounds of the punis as a crowd, on the handles of the first character: the pipe sounds
 // as punis go into or out of a pipe, the surprise jump, and the follow loop of the walking and
 // running punis, each at the middle of the punis it is played for and chosen by their number.
-// The labels are written out in each branch in main (the tables here are FAKE).
 // 0x71008062d0
 void puniSound() {
     Puni* leader = &g_Punis[0];
@@ -363,18 +335,11 @@ void puniSound() {
             jumps++;
             jumpPos = firstJump ? puni->m_Pos : (jumpPos + puni->m_Pos) * 0.5f;
             firstJump = false;
-            continue;
-        }
-        // FIXME: the f32 at 0xcc must also be above 0 for a puni coming out of a pipe.
-        if (puni->m_Mode == PUNI_MODE_ENTER && puni->m_ExitShrink) {
+        } else if (puni->m_Mode == PUNI_MODE_ENTER && puni->m_ExitShrink && puni->m_Scale > 0.0f) {
             outs++;
-            continue;
-        }
-        if (puni->m_Mode == PUNI_MODE_EXIT && puni->m_DokanEnabled) {
+        } else if (puni->m_Mode == PUNI_MODE_EXIT && puni->m_DokanEnabled) {
             ins++;
-            continue;
-        }
-        if (static_cast<u32>(puni->m_Anim - POSE_WLK_NUM) < 4) {
+        } else if (static_cast<u32>(puni->m_Anim - POSE_WLK_NUM) < 4) {
             follows++;
             followPos = firstFollow ? puni->m_Pos : (followPos + puni->m_Pos) * 0.5f;
             firstFollow = false;
@@ -385,34 +350,36 @@ void puniSound() {
     } else {
         if (leader->m_DokanInCount < ins) {
             leader->m_DokanInCount = ins;
-            PlayPuniSe(leader->m_DokanInSe, PuniCountLabel(s_DokanInLabels, ins), leader->m_Pos, false);
+            PlayPuniSe(leader->m_DokanInSe, PUNI_COUNT_LABEL(ins, "SE_PNI_FS_Dokan_In_", ""), leader->m_Pos, false);
         }
         StopPuniSe(leader->m_WindSe);
     }
     if (outs >= 1) {
         if (leader->m_DokanOutCount < outs) {
             leader->m_DokanOutCount = outs;
-            PlayPuniSe(leader->m_DokanOutSe, PuniCountLabel(s_DokanOutLabels, outs), leader->m_Pos, false);
+            PlayPuniSe(leader->m_DokanOutSe, PUNI_COUNT_LABEL(outs, "SE_PNI_FS_Dokan_Out_", ""), leader->m_Pos, false);
         }
-        StopPuniSe(leader->m_WindSe);
-        return;
+    } else {
+        leader->m_DokanOutCount = 0;
+        // No crowd sounds while a pipe sound plays, a battle runs or starts, the battle entries
+        // are not empty or the game is over.
+        wld::fld::Manager* field = wld::fld::g_Manager;
+        if (outs == 0 && ins == 0 && !field->m_InBattle && field->m_NpcManager->m_BattleEntries.size() <= 0 &&
+            !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck) {
+            if (jumps > 0 && !leader->m_SurpriseSe.isValid()) {
+                PlayPuniSe(leader->m_SurpriseSe, PUNI_COUNT_LABEL(jumps, "SE_PNI_Surprise_Jump_", ""), jumpPos, true);
+            }
+            if (follows < 1) {
+                StopPuniSe(leader->m_WindSe);
+            } else {
+                PlayPuniSe(leader->m_WindSe, PUNI_COUNT_LABEL(follows, "SE_PNI_FS_Follows_", "_lp"), followPos, false);
+            }
+        }
     }
-    leader->m_DokanOutCount = 0;
-    // No crowd sounds while a pipe sound plays, the field is busy (an event, the menu, a talk) or
-    // the game is paused.
-    // TODO: the tests of wld::fld::g_Manager +0x79, the vector at +0x78 of the object at +0x20,
-    // +0x1cc, and the byte 0x49a5 of the object behind GOT 0x7100f0c0f0.
-    if (outs != 0 || ins != 0) {
-        return;
+    // The follow loop goes along with the crowd.
+    if (leader->m_WindSe.isValid()) {
+        snd::se::SetPos(leader->m_WindSe, followPos.get_x(), followPos.get_y(), followPos.get_z());
     }
-    if (jumps > 0 && !leader->m_SurpriseSe.isValid()) {
-        PlayPuniSe(leader->m_SurpriseSe, PuniCountLabel(s_SurpriseLabels, jumps), jumpPos, true);
-    }
-    if (follows < 1) {
-        StopPuniSe(leader->m_WindSe);
-        return;
-    }
-    PlayPuniSe(leader->m_WindSe, PuniCountLabel(s_FollowLabels, follows), followPos, false);
 }
 
 }  // namespace mri

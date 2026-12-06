@@ -94,12 +94,12 @@ void TracingPaperObj::_groupDraw(CommandBuffer& buffer) {
                 if (e->m_CollectType == 0x400) {
                     return false;
                 }
-                Shape* shape = e->m_Owner.get<Shape>();
-                if (e->m_ShaderType != 0x22) {
+                bool isPaper = e->m_ShaderType == 0x22;
+                s32 group = e->m_Owner.get<Shape>()->m_TracingPaperGroup;
+                if (!isPaper) {
                     return false;
                 }
                 s32 layer = m_IsDebugLayer ? m_DebugLayer : m_Layer;
-                s32 group = shape->m_TracingPaperGroup;
                 bool matches = group == layer;
                 if (group == -1) {
                     m_HasUngrouped = true;

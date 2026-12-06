@@ -391,11 +391,9 @@ static void SetLightProbeBaseOffsetDirect(math::Vec3 pos) {
 }
 
 // 0x71005de410
-// FIXME: the zero vector is a function-local static shared with chr_8, chr_11 and gmap (guard
-// 0x710251c960), so one header inline in the original.
 static void ResetLightProbeBaseOffsetDirect() {
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-    gfx::g_Manager->m_Renderer->m_LightProbeBaseOffset = s_Zero;
+    gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    renderer->m_LightProbeBaseOffset = math::Vec3Static::Zero();
     as::Context::current()->done();
 }
 
@@ -428,11 +426,12 @@ static void SetFilterNoDepthTestWhenMask(bool enable) {
 
 // Shows the event filter with its layers, masks and dark frames reset (inlined into the
 // BeginFilter natives; the same reset as EventFilter::onEvent's event 1, without the hiding).
-static inline void ResetEventFilter(gfx::EventFilter* filter) {
-    filter->setHiddenByScript(false);
+static inline void ResetEventFilter(wld::GfxObj* gfx) {
+    gfx->m_EventFilter->setHiddenByScript(false);
+    gfx::EventFilter* filter = gfx->m_EventFilter;
     for (gfx::EventFilter::Layer& layer : filter->m_Layers) {
         layer.m_Brightness = 0.0f;
-        layer.m_Color = {nn::util::neon::VectorZero()};
+        layer.m_Color = nn::util::Vector3f::ConstantZero;
         layer.m_Alpha = 0.0f;
         layer.m_FillStrength = 0.0f;
         layer.m_FillType = gfx::EventFilter::FILL_NONE;
@@ -445,7 +444,7 @@ static inline void ResetEventFilter(gfx::EventFilter* filter) {
     filter->m_LayerCount = 1;
     filter->m_SpecialDarkAlpha = 1.0f;
     filter->m_UsesSpecialDarkFrame = false;
-    filter->m_SpecialDarkColor = {nn::util::neon::VectorZero()};
+    filter->m_SpecialDarkColor = nn::util::Vector3f::ConstantZero;
     for (gfx::EventFilter::DarkFrame& frame : filter->m_DarkFrames) {
         frame.m_Position = {0.0f, 0.0f, 0.0f};
         frame.m_Radius = -1.0f;
@@ -456,7 +455,7 @@ static inline void ResetEventFilter(gfx::EventFilter* filter) {
 // 0x71005de9d0
 static void BeginFilter() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    ResetEventFilter(gfx->m_EventFilter);
+    ResetEventFilter(gfx);
     // The effects drawn over the filter get a category of their own until EndFilter.
     eft::g_Manager->pushCategory(gfx->getSceneObj(), gfx->m_Scenes[0].m_SceneObj2d, gfx->m_Scenes[0].m_Scene2dEarly);
     gfx->m_PushedEftCategory = true;
@@ -467,7 +466,7 @@ static void BeginFilter() {
 // 0x71005deb90
 static void BeginFilter_NoPushEffect() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    ResetEventFilter(gfx->m_EventFilter);
+    ResetEventFilter(gfx);
     gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     as::Context::current()->done();
 }
@@ -476,7 +475,7 @@ static void BeginFilter_NoPushEffect() {
 // 0x71005ded20
 static void BeginFilterKeepEffectScene() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    ResetEventFilter(gfx->m_EventFilter);
+    ResetEventFilter(gfx);
     gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     as::Context::current()->done();
 }

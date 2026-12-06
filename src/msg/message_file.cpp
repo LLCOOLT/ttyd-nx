@@ -187,11 +187,11 @@ const UIStyleData* Manager::getStyleData(const char* label) {
     return data;
 }
 
-// 0x71002899fc
-// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
-// would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
-    for (const FileEntry& entry : m_Files) {
+// The size of the text with this label in the first ready file that has it, or of a space. The
+// copies of a label's text have it in place; the other callers call getTextSize.
+static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector<Manager::FileEntry>& files,
+                                                              const char* label, s32 missing) {
+    for (const Manager::FileEntry& entry : files) {
         MessageFile* file = entry.first;
         if (file->isFlag(fs::File::FLAG_READY)) {
             s32 index = LMS_GetTextIndexByLabel(file->m_Binary, label);
@@ -200,7 +200,14 @@ __attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
             }
         }
     }
-    return sizeof(u" ");
+    return missing;
+}
+
+// 0x71002899fc
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
+    return LabelTextSize(m_Files, label, sizeof(u" "));
 }
 
 // 0x7100289788
@@ -219,7 +226,7 @@ void Manager::loadMapSlot(const char* fileName) {
 __attribute__((noinline)) size_t Manager::copyLabelText(u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
                               bool unused) {
     const u16* text = getText(label);
-    return copyText(out, outSize, text, getTextSize(label), pageBreaks, kana);
+    return copyText(out, outSize, text, LabelTextSize(m_Files, label, sizeof(char16_t)), pageBreaks, kana);
 }
 
 namespace {
@@ -331,7 +338,7 @@ s32 Manager::copyLabelCaseText(u16* out, s32 outSize, const char* label, bool lo
         return 0;
     }
     const u16* text = getText(label);
-    return copyCaseText(out, outSize, text, getTextSize(label), lower, upper);
+    return copyCaseText(out, outSize, text, LabelTextSize(m_Files, label, sizeof(char16_t)), lower, upper);
 }
 
 namespace {
@@ -467,7 +474,17 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
 // 0x710028a658
 s32 Manager::getCharNum(const char* label) {
     const u16* text = getText(label);
-    s32 units = getTextSize(label);
+    s32 units = sizeof(u" ");
+    for (const FileEntry& entry : m_Files) {
+        MessageFile* file = entry.first;
+        if (file->isFlag(fs::File::FLAG_READY)) {
+            s32 index = LMS_GetTextIndexByLabel(file->m_Binary, label);
+            if (index >= 0) {
+                units = LMS_GetTextSize(file->m_Binary, index);
+                break;
+            }
+        }
+    }
     s32 count = 0;
     for (s32 i = 0; i < units; i++, text++) {
         switch (*text) {

@@ -141,8 +141,8 @@ __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* m
     if (!m_KeepsBounds) {
         CalcShapeBounds(G3dModelOf(m_Manager)->GetShape(m_ShapeIndex), min, max);
     } else {
-        *min = m_BoundsMin;
-        *max = m_BoundsMax;
+        min->_v = m_BoundsMin._v;
+        max->_v = m_BoundsMax._v;
     }
 }
 
@@ -195,7 +195,7 @@ bool Manager::isBoneVisible(s32 boneIndex, bool recursive) {
         if (locator != nullptr && !locator->m_IsVisible) {
             return false;
         }
-        bone = m_Skeleton->GetResource()->GetBone(bone)->GetParentIndex();
+        bone = m_Skeleton->GetBoneArray()[bone].GetParentIndex();
         if (bone >= count) {
             return true;
         }

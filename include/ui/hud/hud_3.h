@@ -175,8 +175,6 @@ void winMenuScrollBar(WinWork* wp, s32 menu, const char* part, s32 top, s32 coun
 // Plays the animation `name`_Type_`type` of `model` (0x71004a1ee0).
 void winPlayTypeAnim(BindModel* model, const std::string& name, const std::string& type);
 
-// The name of the sort window's button `index` of `count` (0x71004a17e0).
-std::string winSortButtonName(s32 count, s32 index);
 // Closes the sort window (0x71004a1ab0); closes it once it is done and says whether it is still
 // open (0x71004a1a00).
 void winSortClose();

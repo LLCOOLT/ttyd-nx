@@ -151,8 +151,10 @@ static_assert(offsetof(StageObjectFixData, m_SetAnimeChannel) == 0x1c0, "StageOb
 static_assert(offsetof(StageObjectFixData, m_FlipSide) == 0x4e, "StageObjectFixData::m_FlipSide");
 
 struct StageObject {
-    // Clears the object: zero vectors, unit scales, no fix data or map object (0x710044e57c).
-    StageObject();
+    // Clears the object: zero vectors, unit scales, no fix data or map object (0x710044e57c). The
+    // object itself has only its members' constructors (zero vectors, an empty handle): `new
+    // StageWork()` runs them for every object before the objects are cleared.
+    void clear();
 
     // Positive while the object exists.
     s32 m_Id;
@@ -242,7 +244,8 @@ public:
     bool nozzleWorkCheck(bool aftereffect, u32 kind);
 
     StageObject m_Objects[STAGE_OBJECT_MAX];
-    u8 pad_2000[0x200c - 0x2000];
+    // Cleared with the fog count when the stage work is reset (meaning not traced).
+    u32 m_ResetWords[3];
     // The fogs the stage's attacks made so far (against FOG_MAX_COUNT).
     s32 m_FogCount;  // 0x200c
     s32 m_NozzleDoneCount;

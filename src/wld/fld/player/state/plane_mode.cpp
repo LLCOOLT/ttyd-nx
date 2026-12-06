@@ -3,6 +3,8 @@
 #include <cmath>
 #include <memory>
 
+#include "collision/hit/hit_info.h"
+#include "collision/hit/result_area_hit.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/lct/locator.h"
 #include "global/c_collision_scene.h"
@@ -14,6 +16,7 @@
 #include "snd/voice.h"
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
+#include "wld/fld/player/gold_texture.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 #include "wld/manager.h"
@@ -77,13 +80,13 @@ void PlaneMode::enter(Player* player) {
     }
     player->changeAnime("ジャンプ", 0.0f, 0, false, false);
     player->playSE("V_MAR_Jump_PaperPlane", 1.0f, 0.0f);
-    const chr::JumpData* jump = player->m_JumpData;
-    player->m_Culled = false;
-    player->m_JumpStarted = false;
+    const chr::JumpData* jump = player->m_Jump.data;
+    player->m_Jump.falling = false;
+    player->m_Jump.started = false;
     for (s32 i = 0; i < 4; i++) {
-        player->m_JumpParams[i] = jump->params[i];
+        player->m_Jump.params[i] = jump->params[i];
     }
-    player->m_JumpFrame = 0;
+    player->m_Jump.step = 0;
     ResetHitObj(player->m_HitObj);
     player->m_StatusFlags = (player->m_StatusFlags & 0xfffffe78) | chr::STATUS_JUMP;
 
@@ -116,8 +119,7 @@ void PlaneMode::enter(Player* player) {
     }
     m_KeepSpeed = false;
     m_FixedRotate = 0.0f;
-    // TODO: when the player's handle is still valid, notifyEvent runs a lambda on its models
-    // (its __func vtable is 0x7100ef1488; its body is not traced).
+    SetGoldTextureInline(player);
 }
 
 namespace {
@@ -176,7 +178,7 @@ inline f32 PlaneStickAngle(f32 x, f32 z) {
 }
 
 inline bool IsPlaneAnimeAtEnd(Player* player) {
-    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0];
+    gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr || anim->m_FrameCtrl == nullptr) {
         return true;
     }
@@ -212,7 +214,7 @@ void PlaneMode::update(Player* player) {
     switch (m_Step) {
     case 1:
         player->m_StateManager->updateHeight();
-        if (player->m_Culled) {
+        if (player->m_Jump.falling) {
             m_Step = 2;
         }
         return;
@@ -331,7 +333,7 @@ void PlaneMode::update(Player* player) {
         CollisionSegment segment(pos10 * 0.1f + math::Vec3(0.0f, 0.1f, 0.0f),
                                  pos10 * 0.1f + math::Vec3(0.0f, -8.0f, 0.0f));
         bool ground = g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK) &&
-                      result.m_Attribute == 0x2000000000000000ull;
+                      result.m_Hit.m_Attribute == 0x2000000000000000ull;
         f32 stepFrames = halfFrames + halfFrames;
         math::Vec3 stepVec(0.0f, 0.0f, 0.0f);
         f32 centerRotZ = 0.0f;
@@ -500,7 +502,7 @@ void PlaneMode::update(Player* player) {
                 CollisionSegment stepSeg(posNew * 0.1f + math::Vec3(0.0f, 0.1f, 0.0f),
                                          posNew * 0.1f + math::Vec3(0.0f, -8.0f, 0.0f));
                 stepGround = g_CollisionScene->checkSegment(&stepResult, stepSeg, nullptr, PLANE_GROUND_COLLISION_MASK) &&
-                             stepResult.m_Attribute == 0x2000000000000000ull;
+                             stepResult.m_Hit.m_Attribute == 0x2000000000000000ull;
 
                 Glide* glide = m_Work.get();
                 if (glideStick != 0.0f) {
@@ -810,6 +812,7 @@ void PlaneMode::postCollision(Player* player) {
     if (m_Step != PLANE_STEP_SHORTCUT) {
         return;
     }
+    u32 drawFlags = player->m_DrawFlags;
     if (!player->m_LectureMode) {
         StopWait* stop = player->m_StopWait;
         if (stop->isStop() || stop->request) {
@@ -819,30 +822,30 @@ void PlaneMode::postCollision(Player* player) {
     if (m_KeepPos) {
         return;
     }
-    if (player->m_DrawFlags & 0x200) {
+    if (drawFlags & 0x200) {
         // A wall.
         m_EndReason = 5;
         m_Step = PLANE_STEP_SHORTCUT + 1;
-    } else if (player->m_DrawFlags & 0x80) {
+    } else if (drawFlags & 0x80) {
         // The ground.
         m_EndReason = 3;
         m_Step = PLANE_STEP_SHORTCUT + 1;
     }
     chr::HitShape* shape = player->m_HitShape;
-    for (chr::HitShape::Contact* contact : shape->contacts) {
+    for (const collision::hit::HitInfo* info : shape->hitInfos().m_Units) {
         // The plane ends against a part that faces it more than the wall angle allows, or
         // against a "Bero" (house door) part.
-        f32 limit = std::cos(s_Params.m_WallAngle * (static_cast<f32>(M_PI) / 180.0f));
+        f32 limit = nn::util::CosEst(s_Params.m_WallAngle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180));
         bool facing = false;
-        bool door = false;
-        if (contact->place == 8) {
-            // TODO: the normal is the vector at 0x30 of the contact's shape (its word at 0x18) cast
-            // (slot 2) to the shape type at 0x7100f0bf78; the classes are not mapped.
-            math::Vec3 normal(0.0f, 0.0f, 0.0f);
+        if (info->m_Group == 8) {
+            const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
+            math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3(0.0f, 0.0f, 0.0f);
             math::Vec3 dir = player->getDirVec();
             facing = normal.Dot(dir) < limit;
-            // TODO: a cast to the type at 0x7100f0bf68 whose first word is 3: door is then
-            // whether the hit's name (collision::hit::HitInfo::getName) starts with "Bero".
+        }
+        bool door = false;
+        if (info->getType() == 3) {
+            door = info->getName().find("Bero") == 0;
         }
         if (facing || door) {
             m_EndReason = 4;

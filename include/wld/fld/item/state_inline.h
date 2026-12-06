@@ -79,7 +79,7 @@ inline bool IsTouchedByMario(Item* item) {
             }
         }
     }
-    return (item->m_ReactionFlags & item->m_DrawFlags) != 0;
+    return (item->m_DrawFlags & item->m_ReactionFlags) != 0;
 }
 
 // The item can be taken this frame: no other get event runs, Mario lives and the status
@@ -143,10 +143,11 @@ void PlayBoundSE(Item* item);
 
 // The item hit a ceiling while rising: its jump goes on as a fall.
 inline void CheckCeiling(Item* item) {
-    if (item->m_Position.get_y() > item->m_SetPos.get_y() && (item->m_DrawFlags & ITEM_HIT_CEILING) != 0) {
-        std::memcpy(item->m_JumpParams, item->m_JumpData->fallParams, sizeof(item->m_JumpParams));
-        item->m_JumpFrame = 0;
-        item->m_Culled = true;
+    u32 hits = item->m_DrawFlags;
+    if (item->m_Position.get_y() > item->m_SetPos.get_y() && (hits & ITEM_HIT_CEILING) != 0) {
+        std::memcpy(item->m_Jump.params, item->m_Jump.data->fallParams, sizeof(item->m_Jump.params));
+        item->m_Jump.step = 0;
+        item->m_Jump.falling = true;
     }
 }
 

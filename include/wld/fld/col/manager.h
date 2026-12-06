@@ -112,6 +112,10 @@ public:
     std::vector<Entry> m_Entries;  // 0x10
 };
 
+// The field manager's findHitShape (src/wld/fld/col/manager.cpp). Callers in other files go
+// through it: inlined, its call never sets `this` and keeps no destructor of the keyword.
+std::string_view FindHitShape(const std::string& keyword, const math::Vec3& pos, f32 expand);
+
 // The field's bounding shapes, while a field exists (0x71025468b0).
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
