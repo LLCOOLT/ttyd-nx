@@ -54,7 +54,7 @@ public:
     // Names the item `name`, gives it the data of item `id` and loads its model; `time` (in
     // milliseconds), `speed` and `height` drive its entry jump (0x710079b1b4; the meaning of the
     // three floats is guessed from the callers).
-    void setup(f32 time, f32 speed, f32 height, const char* name, const char* id);
+    void setup(const char* name, const char* id, f32 time, f32 speed, f32 height);
     // Builds the model of the item's data: its "Mt_Item" icon texture, the star stone's and the
     // coin's materials, no shadows, and the reflection off (0x710079b460; the Init state, once
     // the model is loaded).

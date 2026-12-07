@@ -103,7 +103,7 @@ void JabaraJump::update(Player* player) {
     }
     f32 y = player->m_HitOffsetY;
     f32 z = player->m_HitOffsetZ;
-    f32 turns = player->m_StateManager->m_StickSpin.update(y, z);
+    f32 turns = player->getStateManager()->m_StickSpin.update(y, z);
     f32 charge = std::fmin(m_Duration, std::fmax(turns - 0.5f, 0.0f));
     if (m_Step == 0) {
         if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
@@ -172,7 +172,7 @@ void JabaraJump::update(Player* player) {
 
 // 0x71008f1374
 void JabaraJump::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !(sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO)) {
         player->m_StateManager->change(STATE_FALL);
     }
@@ -194,7 +194,7 @@ void JabaraJump::exit(Player* player) {
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
     blend->m_Target = 0.0f;
     blend->m_Step = step;
-    StickSpin& spin = player->m_StateManager->m_StickSpin;
+    StickSpin& spin = player->getStateManager()->m_StickSpin;
     spin.turned = 0.0f;
     spin.active = false;
     spin.done = false;
@@ -214,12 +214,12 @@ void JabaraJump::exit(Player* player) {
 void JabaraHitFall::enter(Player* player) {
     player->changeAnime("ジャバラジャンプ激突1", 0.0f, 0, false, false);
     player->m_SubModel->setMode(1);
-    player->m_SubModel->setAnime("ジャンプ");
+    player->m_SubModel->setAnime("ジャンプ", true);
     gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
-    shake.m_Count = 6.0f;
-    shake.m_Frames = 6.0f;
     shake.m_Width = 0.1f;
     shake.m_Height = 0.1f;
+    shake.m_Count = 6.0f;
+    shake.m_Frames = 6.0f;
     shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
     snd::se::Play("SE_MAR_BellowsJump_Clash", "SE_MAR_BellowsJump_Clash", snd::Fade(0.0f), 0.0f, 1.0f, 0,
                   0x10001, 0);
@@ -289,7 +289,7 @@ void JabaraHitFall::update(Player* player) {
         return;
     }
     case 4:
-        player->m_StateManager->updateHeight();
+        player->getStateManager()->updateHeight();
         if (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B)) {
             player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
             player->m_SystemCtrl->shipModeEnded = true;
@@ -344,7 +344,7 @@ void JabaraHitFall::postCollision(Player* player) {
         player->m_LandingSE = true;
         snd::ResetSeqVoice("SE_MAR_Bellows_Swing");
     }
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
     if (m_Step == 4 && m_Landed) {
         m_Step = 5;
     }

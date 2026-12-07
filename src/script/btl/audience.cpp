@@ -1625,17 +1625,24 @@ static void DeclareACResult(const as::string& weapon, s32 result) {
     data::WEAPON* data = data::GetWeapon(weapon.c_str());
     BattleWork* work = g_BattleWork;
     s32 success;
-    if (result == -1) {
-        success = 0;
-        if (static_cast<u32>(work->m_FailedCountAC) < 200) {
-            work->m_FailedCountAC++;
+    // Both counters stop at 200; the increment is shared by the two branches.
+    s32* count;
+    if (result != -1) {
+        success = 1;
+        count = &work->m_SuccessCountAC;
+        if (static_cast<u32>(*count) < 200) {
+        } else {
+            goto done;
         }
     } else {
-        success = 1;
-        if (static_cast<u32>(work->m_SuccessCountAC) < 200) {
-            work->m_SuccessCountAC++;
+        success = 0;
+        count = &work->m_FailedCountAC;
+        if (static_cast<u32>(*count) >= 200) {
+            goto done;
         }
     }
+    (*count)++;
+done:
     work->m_SacFrankliACResult = success;
     BattleActionCommandDeclareACResult(work->m_AC, data, result);
     as::Context::current()->done();

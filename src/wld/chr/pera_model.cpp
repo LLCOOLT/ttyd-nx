@@ -61,9 +61,11 @@ void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::Per
 }
 
 void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable) {
-    ForEachPeraChara(ctrl, [type, enable](gfx::models::PeraChara* chara) {
+    s32 index = type;
+    u8 on = enable;
+    ForEachPeraChara(ctrl, [index, on](gfx::models::PeraChara* chara) {
         if (!chara->m_KeepsYFlipBits) {
-            chara->m_YFlipBits[type] = enable;
+            chara->m_YFlipBits[index] = on != 0;
         }
     });
 }

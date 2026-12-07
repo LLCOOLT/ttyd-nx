@@ -24,8 +24,8 @@ void LodChangeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     if (shaderType != 0x15 || !m_Enable) {
         return;
     }
-    const nn::gfx::Buffer& constants = collectType != 0x12 ? m_Constants.m_Buffers[m_Constants.m_Current]
-                                                    : m_SecondConstants.m_Buffers[m_SecondConstants.m_Current];
+    const nn::gfx::Buffer& constants = collectType != 0x12 ? m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer
+                                                    : m_SecondConstants.m_Buffers[m_SecondConstants.m_Current].m_Buffer;
     nn::gfx::GpuAddress address;
     constants.GetGpuAddress(&address);
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, CONSTANTS_SIZE);
@@ -72,11 +72,11 @@ void LodChangeComponent::calc() {
     float32x4_t value = vdupq_n_f32(0.0f);
     value = vsetq_lane_f32(rate, value, 0);
     value = vsetq_lane_f32(1.0f - rate, value, 1);
-    *static_cast<float32x4_t*>(m_Constants.m_Buffers[m_Constants.m_Current].Map()) = value;
+    *static_cast<float32x4_t*>(m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer.Map()) = value;
     m_Constants.unmap();
 
     value = vsetq_lane_f32(1.0f, value, 2);
-    *static_cast<float32x4_t*>(m_SecondConstants.m_Buffers[m_SecondConstants.m_Current].Map()) = value;
+    *static_cast<float32x4_t*>(m_SecondConstants.m_Buffers[m_SecondConstants.m_Current].m_Buffer.Map()) = value;
     m_SecondConstants.unmap();
 
     if (m_Time > m_Duration) {

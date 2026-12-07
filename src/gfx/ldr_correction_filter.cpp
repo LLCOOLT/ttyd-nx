@@ -26,6 +26,16 @@ struct LdrCorrectionEvent {
     s32 m_Type = 2;         // 0x28
     CommandBuffer* m_Buffer = nullptr;  // 0x30
     std::string m_Name;     // 0x38
+
+    LdrCorrectionEvent() {}
+    LdrCorrectionEvent& setEnable(bool enable) {
+        m_Enable = enable ? 1.0f : 0.0f;
+        return *this;
+    }
+    LdrCorrectionEvent& setStrength(f32 strength) {
+        m_Strength = strength;
+        return *this;
+    }
 };
 
 // Sets the viewport and scissor to the rectangle at `pos` of `size`, scaled from 1920x1080 to the
@@ -77,7 +87,6 @@ LdrCorrectionFilter::~LdrCorrectionFilter() {
 }
 
 // 0x71003af020
-// TODO: stays U: the stores of the event's copy pair up differently (0.92).
 void LdrCorrectionFilter::calc() {
     s32 width = g_Manager->m_Width;
     s32 height = g_Manager->m_Height;
@@ -93,8 +102,7 @@ void LdrCorrectionFilter::calc() {
         m_Constants.unmap();
     }
     // FAKE: the event is copied from a temporary, which dies before the event is sent.
-    LdrCorrectionEvent event =
-        static_cast<const LdrCorrectionEvent&>(LdrCorrectionEvent{m_Enable ? 1.0f : 0.0f, m_Strength});
+    LdrCorrectionEvent event = LdrCorrectionEvent().setEnable(m_Enable).setStrength(m_Strength);
     m_Manager->m_Renderer->sendEvent(7, &event);
 }
 

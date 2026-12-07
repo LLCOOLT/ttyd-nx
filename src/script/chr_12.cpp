@@ -241,7 +241,7 @@ static void SetScaleZ(ChrHandle handle, f32 z) {
 static void SetMatrix(ChrHandle handle, const math::Mtx43& matrix) {
     Chr* chr = handle.get();
     as::Context::current()->done();
-    chr->m_ModelLoads.m_Model->m_Srt.setWorldMatrix(matrix);
+    chr->m_ModelLoads.m_Model->getSrt().setWorldMatrix(matrix);
 }
 
 static as::Variable& GetPrivWork(ChrHandle handle, s32 no) {

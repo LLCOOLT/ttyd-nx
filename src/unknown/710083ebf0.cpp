@@ -893,7 +893,7 @@ static inline void AdvanceRetraceCounters() {
 static inline f32 GetTerritoryScale(s32 count, bool allowRival) {
     if (count == 0) {
         if (allowRival && strcmp(pouch::g_PouchData->mapName.c_str(), "mri_01") == 0) {
-            wld::fld::player::StopWait* stop = wld::fld::g_Manager->m_PlayerManager->find("mario")->m_StopWait;
+            wld::fld::player::StopWait* stop = wld::fld::g_Manager->m_PlayerManager->find("mario")->m_StopWait.get();
             if (stop->isStop() && strcmp(stop->name.c_str(), "rival_nakama") == 0) {
                 return 1.5f;
             }
@@ -1081,7 +1081,7 @@ void UpdatePuniCallback(Puni* puni) {
     g_PuniFallCheckC = strcmp(mapName, "mri_16") == 0;
     g_PuniMoveAreaB = strcmp(mapName, "mri_17") == 0;
 
-    wld::fld::player::StopWait* stopWait = wld::fld::player::g_Manager->find("mario")->m_StopWait;
+    wld::fld::player::StopWait* stopWait = wld::fld::player::g_Manager->find("mario")->m_StopWait.get();
     g_PuniTurnWin = stopWait->name == "item_bomb" && (stopWait->isStop() || stopWait->request);
 
     // Both branches match the original binary (an identical counter step in each).
@@ -1402,7 +1402,7 @@ bool IsInCrossArea(f32 size, f32 x, f32 z) {
     bool inZ2 = !(size + 0.0f < z);
     bool inZ = inZ2 & inZ1;
     f32 dx = x - 35.0f;
-    f32 angle = nn::util::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
+    f32 angle = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
     f32 s = sinf(angle);
     f32 c = cosf(angle);
     f32 rx = dx * c - s * z + 35.0f;
@@ -1414,8 +1414,8 @@ bool IsInCrossArea(f32 size, f32 x, f32 z) {
     bool inRotZ2 = !(size + 0.0f < rz);
     bool inRotZ = inRotZ2 & inRotZ1;
     bool inRot = inRotZ & inRotX;
-    bool res = inRot & inZ;
-    return res & inX;
+    bool res = inRot && inZ;
+    return res && inX;
 }
 
 // 0x71008432a0

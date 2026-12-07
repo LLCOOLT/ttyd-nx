@@ -258,4 +258,9 @@ nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const
     return FindTextureSlot(textures, name);
 }
 
+// Whether the probes have their header and textures loaded (every copy is inlined).
+bool AreProbesLoaded(const GridLightProbe& probes) {
+    return (probes.m_Header != nullptr) & (probes.m_Textures != nullptr);
+}
+
 }  // namespace gfx

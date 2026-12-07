@@ -19,29 +19,29 @@ void Dash::exit(Party* party) {}
 void Dash::enter(Party* party) {
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     party->changeAnime(IsTired(party) ? "走り(ヘロヘロ)" : "走り", 4.0f, 0, false, false);
+    // The slit mode's slower speed is stored once for both arms (main shares that store).
+    f32 slow;
     if (mario->isMoonGravity()) {
         f32 scale = player::g_MoveWork.moonSpeedScale;
         party->m_MoveSpeed = scale * 0.45f;
         party->m_BaseSpeed = scale * 0.45f;
-        if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-            party->m_MoveSpeed = scale * 0.2f;
-            party->m_BaseSpeed = scale * 0.2f;
+        if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
+            goto done;
         }
+        party->m_MoveSpeed = scale * 0.2f;
+        slow = scale * 0.2f;
     } else {
         party->m_MoveSpeed = 0.45f;
         party->m_BaseSpeed = 0.45f;
-        if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-            party->m_MoveSpeed = 0.2f;
-            party->m_BaseSpeed = 0.2f;
+        if (!(party->m_StyleFlags & chr::STYLE_SLIT_MODE)) {
+            goto done;
         }
+        party->m_MoveSpeed = 0.2f;
+        slow = 0.2f;
     }
-    // FIXME: main copies the collision object here and drops the copy.
-    chr::HitObj hitObj(*party->m_HitObj);
-    ResetJump(party);
-    party->m_Following = false;
-    party->m_StepJump = false;
-    party->m_StepJumpUp = false;
-    party->m_AirTime = 0;
+    party->m_BaseSpeed = slow;
+done:
+    StopJump(party);
     party->m_FollowJumpCount = 0;
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
         party->changeAnime("走り", 0.0f, 0, false, false);

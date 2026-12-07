@@ -90,7 +90,7 @@ void BeginSlitMode::update(Party* party) {
     }
     // While Mario's own slit mode has not begun, the partner holds the transformation's last
     // frames back.
-    if (mario->m_StateManager->canBeginSlitMode()) {
+    if (mario->getStateManager()->canBeginSlitMode()) {
         return;
     }
     if (mario->m_StyleFlags & chr::STYLE_SLIT_MODE) {

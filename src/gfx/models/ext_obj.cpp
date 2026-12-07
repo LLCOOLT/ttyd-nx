@@ -513,7 +513,7 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
 
         const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
         if (skeleton->GetMtxBlockSize() != 0) {
-            const nn::gfx::Buffer& skelBuf = set.m_SkeletonBlock->m_Buffers[set.m_SkeletonBlock->m_Current];
+            const nn::gfx::Buffer& skelBuf = set.m_SkeletonBlock->m_Buffers[set.m_SkeletonBlock->m_Current].m_Buffer;
             nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 5, nvnBufferGetAddress(skelBuf.GetNvnBuffer()),
                                               skeleton->GetMtxBlockSize());
         }
@@ -544,7 +544,7 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
                 }
                 prevMatIndex = matIndex;
             }
-            const nn::gfx::Buffer& shapeBuf = set.m_ShapeBlocks[shapeIndex].m_Buffers[set.m_ShapeBlocks[shapeIndex].m_Current];
+            const nn::gfx::Buffer& shapeBuf = set.m_ShapeBlocks[shapeIndex].m_Buffers[set.m_ShapeBlocks[shapeIndex].m_Current].m_Buffer;
             nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, nvnBufferGetAddress(shapeBuf.GetNvnBuffer()),
                                               0x100);
             nn::gfx::GpuAddress matAddr;
@@ -623,12 +623,12 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
 
             const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
             if (skeleton->GetMtxBlockSize() != 0) {
-                const nn::gfx::Buffer& skelBuf = set.m_SkeletonBlock->m_Buffers[set.m_SkeletonBlock->m_Current];
+                const nn::gfx::Buffer& skelBuf = set.m_SkeletonBlock->m_Buffers[set.m_SkeletonBlock->m_Current].m_Buffer;
                 nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 5,
                                                   nvnBufferGetAddress(skelBuf.GetNvnBuffer()),
                                                   skeleton->GetMtxBlockSize());
             }
-            const nn::gfx::Buffer& shapeBuf = set.m_ShapeBlocks[shapeIndex].m_Buffers[set.m_ShapeBlocks[shapeIndex].m_Current];
+            const nn::gfx::Buffer& shapeBuf = set.m_ShapeBlocks[shapeIndex].m_Buffers[set.m_ShapeBlocks[shapeIndex].m_Current].m_Buffer;
             nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, nvnBufferGetAddress(shapeBuf.GetNvnBuffer()),
                                               0x100);
             nn::gfx::GpuAddress matAddr;
@@ -663,7 +663,7 @@ void ExtObj::drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceS
 
     const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
     if (skeleton->GetMtxBlockSize() != 0) {
-        const nn::gfx::Buffer& skelBuf = set->m_SkeletonBlock->m_Buffers[set->m_SkeletonBlock->m_Current];
+        const nn::gfx::Buffer& skelBuf = set->m_SkeletonBlock->m_Buffers[set->m_SkeletonBlock->m_Current].m_Buffer;
         nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 5, nvnBufferGetAddress(skelBuf.GetNvnBuffer()),
                                           skeleton->GetMtxBlockSize());
     }
@@ -672,7 +672,7 @@ void ExtObj::drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceS
     s32 matIndex = resShape->GetMaterialIndex();
     m_InstanceShaders[matIndex]->load(buffer.current());
 
-    const nn::gfx::Buffer& shapeBuf = set->m_ShapeBlocks[shapeIndex].m_Buffers[set->m_ShapeBlocks[shapeIndex].m_Current];
+    const nn::gfx::Buffer& shapeBuf = set->m_ShapeBlocks[shapeIndex].m_Buffers[set->m_ShapeBlocks[shapeIndex].m_Current].m_Buffer;
     nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, nvnBufferGetAddress(shapeBuf.GetNvnBuffer()), 0x100);
 
     nn::gfx::GpuAddress matAddr;

@@ -112,19 +112,18 @@ static void SetKaitenHitSize(Player* player, const math::Vec3& size) {
 void HammerKaitenSwing::enter(Player* player) {
     player->m_Flags->action |= 0x2;
     u32 level = GetHammerLevel();
-    static const math::Vec3 sEffectOffset = math::Vec3::Zero();
     switch (m_Level) {
     case 3:
         player->changeAnime(s_KaitenSwing3Anime[level].name, 0.0f, 0, false, false);
-        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv3", sEffectOffset);
+        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv3", math::Vec3::Zero());
         break;
     case 2:
         player->changeAnime(s_KaitenSwing2Anime[level].name, 0.0f, 0, false, false);
-        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv2", sEffectOffset);
+        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv2", math::Vec3::Zero());
         break;
     case 1:
         player->changeAnime(s_KaitenSwing1Anime[level].name, 0.0f, 0, false, false);
-        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv1", sEffectOffset);
+        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv1", math::Vec3::Zero());
         break;
     default:
         player->changeAnime("かいてんハンマータメ1回転", 0.0f, 0, false, false);
@@ -310,7 +309,7 @@ __attribute__((always_inline)) static void CutGrass(Player* player, const user::
 // passes over.
 void HammerKaitenSwing::postCollision(Player* player) {
     m_Locked = false;
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     m_Locked = true;
     if ((player->m_DrawFlags & 0x84) == 0 && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
         m_Locked = false;
@@ -675,8 +674,7 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
                     if (!(apart.LengthSquared() < reach * reach) || meets == 0) {
                         continue;
                     }
-                    static const math::Mtx43 s_Identity = math::Mtx43::Identity();
-                    if (!collision::hit::HitShapeObj(probe, *other, s_Identity, theirs->m_Matrix, nullptr)) {
+                    if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix, nullptr)) {
                         continue;
                     }
                     if ((other->m_Group & static_cast<u32>(self->m_HitIndices[2])) != 0 &&

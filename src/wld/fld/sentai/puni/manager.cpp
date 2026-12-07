@@ -497,7 +497,7 @@ void Manager::turn(mri::Puni* puni) {
             left = puni->m_Velocity.get_x() < 0.0f;
         } else {
             player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
-            player::StopWait* stop = mario->m_StopWait;
+            player::StopWait* stop = mario->m_StopWait.get();
             if (stop->isStop() && strcmp(stop->name.c_str(), "puni_win") == 0) {
                 math::Vec3 dir(puni->m_Velocity.get_x(), 0.0f, puni->m_Velocity.get_z());
                 f32 angle = math::CorrectDeg(math::AngleABf(math::Vec3::Zero(), dir) - wld::GetCamDir());

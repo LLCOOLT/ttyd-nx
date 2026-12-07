@@ -24,6 +24,7 @@
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/state.h"
+#include "wld/fld/party/state_common.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/manager.h"
@@ -58,21 +59,10 @@ void Command::enter(Party* party) {
     }
     party->changeAnime("静止", 0.0f, 0, false, false);
     party->m_MoveSpeed = 0.0f;
-    // TODO: a copy of the partner's hit object is made here (chr::HitObj's copy constructor,
-    // 0x710042d100) and not used.
-    party->m_Jump.step = 0;
-    for (f32& param : party->m_Jump.params) {
-        param = 0.0f;
-    }
-    party->m_Jump.falling = false;
-    // TODO: the byte after m_Jump.falling (0x9a1) is cleared with it.
-    party->m_Following = false;
-    party->m_StepJump = false;
-    // TODO: the byte after m_StepJump (0x2431) is cleared with it.
-    party->m_AirTime = 0;
-    if ((party->m_StatusFlags & 0x200) != 0) {
+    StopJump(party);
+    if ((party->m_StyleFlags & 0x200) != 0) {
         party->changeAnime("静止", 0.0f, 0, false, false);
-        party->m_SlitModel->setAnime("静止");
+        party->m_SlitModel->setAnime("静止", true);
     }
     party->m_StayTime = 0;
     party->m_StatusFlags |= 1;

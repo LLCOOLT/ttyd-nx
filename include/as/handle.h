@@ -79,8 +79,8 @@ public:
     bool operator==(const Handle& handle) const;
 
     void reset() {
-        m_Serial = 0;
         m_Index = HandlePtr::INVALID_INDEX;
+        m_Serial = 0;
         m_Ptr = nullptr;
     }
 

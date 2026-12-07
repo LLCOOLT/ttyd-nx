@@ -509,16 +509,20 @@ static void FixPeraDir(s32 index, bool is_fix) {
     as::Context::current()->done();
 }
 
+static inline void SetPeraDirFix(Paper* paper, bool fix) {
+    if (paper->fixPeraDir != fix) {
+        paper->fixPeraDir = fix;
+        paper->fixPeraDirChanged = true;
+    }
+}
+
 // 0x710066c320
 static void ArrayFixPeraDir(s32 start_index, s32 num, bool is_fix) {
     // FAKE: guard and zero-extended bound steer the loop's widened counter
     if (num > 0) {
         for (s64 i = 0; i < (u32)num; i++) {
             Paper* paper = Find(start_index + i)->paper;
-            if (paper->fixPeraDir != is_fix) {
-                paper->fixPeraDir = is_fix;
-                paper->fixPeraDirChanged = true;
-            }
+            SetPeraDirFix(paper, is_fix);
         }
     }
     as::Context::current()->done();

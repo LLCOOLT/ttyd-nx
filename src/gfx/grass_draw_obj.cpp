@@ -420,7 +420,7 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             f32 x = vgetq_lane_f32(influencer.m_PositionRadius._v, 0);
             f32 z = vgetq_lane_f32(influencer.m_PositionRadius._v, 2);
             f32 radius = vgetq_lane_f32(influencer.m_PositionRadius._v, 3);
-            nn::util::Vector4fType* data = static_cast<nn::util::Vector4fType*>(constants.m_Buffers[constants.m_Current].Map());
+            nn::util::Vector4fType* data = static_cast<nn::util::Vector4fType*>(constants.m_Buffers[constants.m_Current].m_Buffer.Map());
             if (data != nullptr) {
                 *data = influencer.m_PositionRadius;
             }

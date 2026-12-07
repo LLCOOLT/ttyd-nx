@@ -213,7 +213,8 @@ public:
     nn::gfx::RasterizerState m_Rasterizers[2];      // 0x790
     nn::gfx::DepthStencilState m_DepthStencils[2];  // 0x7f0
     // The receive-mask states, ten kinds for each variant (provisional name).
-    nn::gfx::DepthStencilState m_MaskStates[10][MASK_VARIANT_COUNT];  // 0x828
+    // Kept as arrays of four (the destructor destroys them a group at a time).
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskStates[10];  // 0x828
     nn::gfx::DepthStencilState m_DepthTest;     // 0xc88
     nn::gfx::DepthStencilState m_DepthTestOff;  // 0xca4
     // The unit box the decals are drawn with: x and z from -0.5 to 0.5, y from -1 to 0.

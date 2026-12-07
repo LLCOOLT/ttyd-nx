@@ -37,9 +37,17 @@ __attribute__((always_inline)) static inline void MuteGaugeSe(snd::VoiceHandle& 
     voice->SetVolume(0.0f, snd::Fade(0.0f));
 }
 
+// Stops the gauge sound of the plate while it plays.
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) static inline void StopGaugeSe(UIDekaPlate& plate) {
+    if (plate.m_GaugeSe.isValid()) {
+        snd::se::Stop(plate.m_GaugeSe, snd::Fade(0.0f));
+    }
+}
+
 // Starts the plate's meter from empty with the next gauge sound.
-// (inlined in draw for steps 2 and 4)
-inline void OpenDekaPlate(UIDekaPlate& plate, s32& seLv) {
+// FAKE: always_inline, as the game has it inlined at its call.
+__attribute__((always_inline)) inline void OpenDekaPlate(UIDekaPlate& plate, s32& seLv) {
     plate.m_Layer->changeAnime("AC_SpSkill2_Meter_Up", 0, 0, 0.0f);
     plate.m_Layer->setAnimeSpeed(0.0f, 0);
     plate.m_Layer->setAnimeFrame(0.0f, 0);
@@ -89,9 +97,7 @@ void UIDeka::draw() {
                 next.m_Layer->setAnimeFrame(0.0f, 0);
                 next.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
                 next.m_Layer->show();
-                if (plate.m_GaugeSe.isValid()) {
-                    snd::se::Stop(plate.m_GaugeSe, snd::Fade(0.0f));
-                }
+                StopGaugeSe(plate);
                 next.m_GaugeSe = snd::se::Play("", s_GaugeSe[m_GaugeSeLv], snd::Fade(0.0f), 0.0f, 1.0f);
                 MuteGaugeSe(next.m_GaugeSe);
                 m_GaugeSeLv++;
@@ -111,9 +117,7 @@ void UIDeka::draw() {
                 }
                 // fallthrough
             case 5:
-                if (plate.m_GaugeSe.isValid()) {
-                    snd::se::Stop(plate.m_GaugeSe, snd::Fade(0.0f));
-                }
+                StopGaugeSe(plate);
                 break;
             }
             // The meter shows the gauge, a little ahead.

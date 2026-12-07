@@ -122,7 +122,7 @@ void Manager::DestroyEvent(const Handle& event) {
         return;
     }
     m_Events.Erase(obj);
-    m_EventPool.Free(obj);
+    m_EventPool.FreeIndexFirst(obj);
 }
 
 // 0x710008e460
@@ -236,7 +236,7 @@ void Manager::DestroyScript(const Handle& script) {
         return;
     }
     m_Scripts.Erase(obj);
-    m_ScriptPool.Free(obj);
+    m_ScriptPool.FreeIndexFirst(obj);
 }
 
 // 0x710008ed1c
@@ -258,7 +258,7 @@ Handle Manager::FindScript(const char* name) {
 // 0x710008eda8
 void Manager::DestroyEvent(Event* event) {
     m_Events.Erase(event);
-    m_EventPool.Free(event);
+    m_EventPool.FreeIndexFirst(event);
 }
 
 // 0x710008ee74

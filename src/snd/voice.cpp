@@ -380,8 +380,9 @@ void Voice::StartSound() {
             target::StartInfo* info = m_StartInfo;
             s32 offset = info->GetActorPlayerId();
             f32 range = m_Data->m_RandomOffset - static_cast<f32>(m_StartInfo->GetActorPlayerId());
-            info->SetActorPlayerId(
-                offset + static_cast<s32>(rand() * 4.656613e-10f * (static_cast<s32>(range) + 0.9f)));
+            f32 r = rand() * 4.656613e-10f;
+            f32 scaled = r * (static_cast<s32>(range) + 0.9f);
+            info->SetActorPlayerId(offset + static_cast<s32>(scaled));
         }
         if (m_SkipTime > 0) {
             g_Proxy->Print("#SoundLibrary warning : Play voice with skiptime...%d : %s\n",
@@ -496,7 +497,7 @@ void Voice::ApplyLevels() {
     if (m_Sound != nullptr && m_Sound->IsAttached()) {
         m_Sound->StartPrepared();
         for (s32 i = 0; i < LEVEL_COUNT; i++) {
-            m_Sound->SetTrackVolume(m_Levels[i], 1 << i, 0);
+            m_Sound->SetTrackVolume(1 << i, m_Levels[i], 0);
         }
     }
 }

@@ -62,12 +62,11 @@ snd::fnd::Vec3 SoundSignalTarget::getPosition() {
 // 0x7100868eec
 snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
     if (bone[0] != '*') {
-        gfx::models::DefaultObj* obj = m_Model;
-        if (gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, bone) != -1) {
-            gfx::lct::Locator* locator = obj->m_Locators->findLocator(bone);
+        if (gfx::lct::FindBoneIndex(m_Model->m_Locators->m_Skeleton, bone) != -1) {
+            gfx::lct::Locator* locator = m_Model->m_Locators->findLocator(bone);
             if (locator == nullptr) {
-                locator = obj->m_Locators->find(bone);
-                obj->calcAnimOnce();
+                locator = m_Model->m_Locators->find(bone);
+                m_Model->calcAnimOnce();
             }
             if (locator != nullptr) {
                 const math::Vec3& pos = locator->m_WorldPos;
@@ -75,7 +74,7 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
             }
         }
     }
-    return snd::fnd::Vec3(0.0f, 0.0f, 0.0f);
+    return snd::fnd::Vec3();
 }
 
 // 0x7100868ffc

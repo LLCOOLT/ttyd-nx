@@ -95,10 +95,10 @@ inline __attribute__((always_inline)) void ExchangeText(ParamArchive& archive, c
         u32 hash = table->getHash(name);
         if (ParamTable::StringEntry* entry = table->findString(hash)) {
             strncpy(text, entry->m_Value, sizeof(text));
-            text[sizeof(text) - 1] = '\0';
         } else {
             std::memset(text, 0, sizeof(text));
         }
+        text[sizeof(text) - 1] = '\0';
     }
 }
 
@@ -556,8 +556,10 @@ bool EnvObj::onEvent(s32 event, const void* arg) {
 }
 
 // 0x710032d378
-// TODO: written from main's control flow (5.3 KB), not matched. The four text keys are inlined
-// in main (ExchangeText here); the renderer light writes go through the lights' weak pointers.
+// TODO: not matched (5084 against 5340 bytes). The four text keys are inlined in main
+// (ExchangeText here); the renderer light writes go through the lights' weak pointers. Left: the
+// order of the default stores, and main keeps the strncpy of a property text apart from the
+// table's (ours shares one copy) and repeats the m_IsReading test after each path.
 //
 // The "env" lights are not EnvObj's own: reading them sets the renderer's lights ("Sun
 // Directional Light", "Effect Directional Light" and the ambient and IBL multipliers), which
@@ -568,10 +570,12 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     const LightData* effect = renderer->m_EffectLight.m_Light;
     f32 azimuth = sun->m_Azimuth;
     f32 altitude = sun->m_Altitude;
-    nn::util::Vector3fType sunColor = sun->m_Color;
+    nn::util::Vector3fType sunColor;
+    sunColor._v = sun->m_Color._v;
     f32 effectAzimuth = effect->m_Azimuth;
     f32 effectAltitude = effect->m_Altitude;
-    nn::util::Vector3fType effectColor = effect->m_Color;
+    nn::util::Vector3fType effectColor;
+    effectColor._v = effect->m_Color._v;
     f32 indirectIntensity = renderer->m_IndirectIntensity;
     f32 indirectSaturation = renderer->m_IndirectSaturation;
     f32 probeShadowIntensity = renderer->m_ProbeShadowIntensity;
@@ -587,7 +591,7 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
         sunColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
         effectAzimuth = 180.0f;
         effectAltitude = 0.0f;
-        effectColor = sunColor;
+        effectColor._v = sunColor._v;
         indirectIntensity = 1.0f;
         indirectSaturation = 0.0f;
         probeShadowIntensity = 1.0f;
@@ -602,9 +606,9 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
         m_AoMixAlbedo = 0.5f;
         m_DynamicShadowMulBakeShadowRatio = 0.0f;
         m_GlobalLightAmbient._v = nn::util::neon::VectorZero();
-        m_GlobalLightSpecAmbient = sunColor;
-        m_GlobalLightSpecAmbientMetal = sunColor;
-        m_GlobalLightDiffIblIntensity = sunColor;
+        m_GlobalLightSpecAmbient._v = sunColor._v;
+        m_GlobalLightSpecAmbientMetal._v = sunColor._v;
+        m_GlobalLightDiffIblIntensity._v = sunColor._v;
         m_EffectLightAmbient._v = nn::util::neon::VectorZero();
         m_SceneParams = nn::util::Vector4f::ConstantZero;
         m_GlobalExposureBias = 0.0f;
@@ -720,38 +724,59 @@ void EnvObj::exchangeParams(ParamArchive& archive) {
     m_Manager->m_Renderer->m_ProbeShadowEnhanceLow = probeShadowLow;
     m_Manager->m_Renderer->m_ProbeShadowEnhanceHigh = probeShadowHigh;
     m_Manager->m_Renderer->m_EnablesDepthShadow = sunShadowEnable;
-    m_Manager->m_Renderer->m_GlobalLight.setDirection(azimuth, altitude);
-    if (m_Manager->m_Renderer->m_GlobalLight.isValid()) {
-        m_Manager->m_Renderer->m_GlobalLight.m_Light->m_Color = sunColor;
+    {
+        LightBase& light = m_Manager->m_Renderer->m_GlobalLight;
+        light.setDirection(azimuth, altitude);
+        if (light.isValid()) {
+            light.m_Light->m_Color = sunColor;
+        }
     }
     m_GlobalLightAzimuth = azimuth;
     m_GlobalLightAltitude = altitude;
     m_GlobalLightDirection = CalcLightDirection(azimuth, altitude);
     m_DirtyCount = 2;
     m_GlobalLightColor = sunColor;
-    if (m_Manager->m_Renderer->m_DiffuseAmbientLight.isValid()) {
-        m_Manager->m_Renderer->m_DiffuseAmbientLight.m_Light->m_Color = m_GlobalLightAmbient;
+    {
+        LightBase& light = m_Manager->m_Renderer->m_DiffuseAmbientLight;
+        if (light.isValid()) {
+            light.m_Light->m_Color = m_GlobalLightAmbient;
+        }
     }
-    if (m_Manager->m_Renderer->m_SpecularIblMultiplier.isValid()) {
-        m_Manager->m_Renderer->m_SpecularIblMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbient;
+    {
+        LightBase& light = m_Manager->m_Renderer->m_SpecularIblMultiplier;
+        if (light.isValid()) {
+            light.m_Light->m_Color = m_GlobalLightSpecAmbient;
+        }
     }
-    if (m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.isValid()) {
-        m_Manager->m_Renderer->m_SpecularIblMetalMultiplier.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
+    {
+        LightBase& light = m_Manager->m_Renderer->m_SpecularIblMetalMultiplier;
+        if (light.isValid()) {
+            light.m_Light->m_Color = m_GlobalLightSpecAmbientMetal;
+        }
     }
-    if (m_Manager->m_Renderer->m_DiffuseIblMultiplier.isValid()) {
-        m_Manager->m_Renderer->m_DiffuseIblMultiplier.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
+    {
+        LightBase& light = m_Manager->m_Renderer->m_DiffuseIblMultiplier;
+        if (light.isValid()) {
+            light.m_Light->m_Color = m_GlobalLightDiffIblIntensity;
+        }
     }
-    m_Manager->m_Renderer->m_EffectLight.setDirection(effectAzimuth, effectAltitude);
-    if (m_Manager->m_Renderer->m_EffectLight.isValid()) {
-        m_Manager->m_Renderer->m_EffectLight.m_Light->m_Color = effectColor;
+    {
+        LightBase& light = m_Manager->m_Renderer->m_EffectLight;
+        light.setDirection(effectAzimuth, effectAltitude);
+        if (light.isValid()) {
+            light.m_Light->m_Color = effectColor;
+        }
     }
     m_EffectLightAzimuth = effectAzimuth;
     m_EffectLightAltitude = effectAltitude;
     m_EffectLightDirection = CalcLightDirection(effectAzimuth, effectAltitude);
     m_DirtyCount = 2;
     m_EffectLightColor = effectColor;
-    if (m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.isValid()) {
-        m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color = m_EffectLightAmbient;
+    {
+        LightBase& light = m_Manager->m_Renderer->m_EffectDiffuseAmbientLight;
+        if (light.isValid()) {
+            light.m_Light->m_Color = m_EffectLightAmbient;
+        }
     }
     m_DirtyCount = 2;
 }

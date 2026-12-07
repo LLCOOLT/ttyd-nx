@@ -43,6 +43,12 @@ void FindPlayer::exit(Npc* npc) {
     }
 }
 
+// The trace area copy lives in the helper: its temporary is scoped to the inlined call, so the
+// position copy below shares its slot.
+static inline bool IsInTraceArea(const Npc* npc) {
+    return IsInsideArea(npc->m_TraceArea, npc);
+}
+
 // 0x7100546458
 void FindPlayer::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
@@ -50,7 +56,7 @@ void FindPlayer::postCollision(Npc* npc) {
     }
     player::Player* mario = player::GetMario();
     u32 drawFlags = npc->m_DrawFlags;
-    if ((npc->m_ReactionFlags & drawFlags) != 0 && npc->startReaction(drawFlags, nullptr)) {
+    if ((npc->m_ReactionFlags & drawFlags) != 0 && npc->access(drawFlags, nullptr)) {
         as::Context* find = npc->m_ActionScripts.m_Funcs[ACTION_TYPE_FIND].m_Context.get();
         if (find != nullptr && find->m_State == as::Context::STATE_RUNNING) {
             find->m_PauseCount++;
@@ -75,8 +81,9 @@ void FindPlayer::postCollision(Npc* npc) {
     if (npc->m_Prowl == nullptr) {
         return;
     }
-    if (IsInsideArea(npc->m_TraceArea, npc)) {
+    if (IsInTraceArea(npc)) {
         if (mario->isEnableEncount()) {
+
             if (!IsLostPlayer(npc, mario)) {
                 npc->m_ChaseWaitFrames = 30;
             } else {

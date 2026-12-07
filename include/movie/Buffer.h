@@ -2,6 +2,8 @@
 
 // movie::Buffer from the NintendoSDK's movie library (imports, 0x40 bytes): a block of memory with
 // a valid range and the data the decoder attaches to it (the presentation time and the flags).
+// The storage is 8-byte words: the object starts with the data pointer, so a cast of a `Buffer*` to
+// `void*` (a vector's deallocation) is a plain pointer cast, as in the original.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -33,7 +35,7 @@ public:
     void SetUint32Data(uint32_t value);
 
 private:
-    uint8_t m_Storage[0x40];
+    uint64_t m_Storage[8];
 };
 
 // The flag of the buffer that ends the stream.

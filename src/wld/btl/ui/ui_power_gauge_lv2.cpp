@@ -61,6 +61,18 @@ void UIPowerGaugeLv2::update() {
 }
 
 // 0x710081993c
+// Plays the sound of a gauge level reached.
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) static inline void PlayLevelSe(const char* name) {
+    snd::se::Play("lv", name, snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// Stops a sound.
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) static inline void StopSe(snd::Handle& handle) {
+    snd::se::Stop(handle, snd::Fade(0.0f));
+}
+
 void UIPowerGaugeLv2::draw() {
     if (m_State == POWER_GAUGE_LV2_STATE_SHOWN || m_State == POWER_GAUGE_LV2_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
@@ -97,7 +109,7 @@ void UIPowerGaugeLv2::draw() {
                 }
             }
             if (ac->m_Result != 1 && m_PushSound.isValid()) {
-                snd::se::Stop(m_PushSound, snd::Fade(0.0f));
+                StopSe(m_PushSound);
             }
             // The gauge's sound rises with it while the command runs.
             f32 gauge = ac->m_PowerLv2Gauge / 100.0f;
@@ -110,7 +122,7 @@ void UIPowerGaugeLv2::draw() {
                 }
             } else {
                 if (m_GaugeSound.isValid()) {
-                    snd::se::Stop(m_GaugeSound, snd::Fade(0.0f));
+                    StopSe(m_GaugeSound);
                 }
                 m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 9, 0, 0.0f);
             }
@@ -194,7 +206,7 @@ void UIPowerGaugeLv2::draw() {
                     m_Gauge->setAnimeFrame(level0 * 100.0f + 1.0f, 5);
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
                     if (m_PrevGauge < level0) {
-                        snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f);
+                        PlayLevelSe("SE_BTL_SYS_Gauge_Lv1");
                     }
                 }
                 break;
@@ -217,7 +229,7 @@ void UIPowerGaugeLv2::draw() {
                     m_Gauge->setAnimeFrame(level0 * 100.0f + 1.0f, 5);
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
                     if (m_PrevGauge < level0) {
-                        snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f);
+                        PlayLevelSe("SE_BTL_SYS_Gauge_Lv1");
                     }
                 } else if (gauge < level2) {
                     m_Gauge->setAnimeFrame(2.0f, 10);
@@ -225,7 +237,7 @@ void UIPowerGaugeLv2::draw() {
                     m_Gauge->setAnimeFrame(level1 * 100.0f, 6);
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 7);
                     if (m_PrevGauge < level1) {
-                        snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv2", snd::Fade(0.0f), 0.0f, 1.0f);
+                        PlayLevelSe("SE_BTL_SYS_Gauge_Lv2");
                     }
                 } else {
                     m_Gauge->setAnimeFrame(3.0f, 10);

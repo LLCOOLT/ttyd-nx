@@ -111,13 +111,13 @@ void Env2dObj::apply(s32 index, const Env& env) {
     m_LightDirection = CalcLightDirection(env.m_LightAzimuth, env.m_LightAltitude);
     const Constants* base;
     if (m_Base == nullptr) {
-        std::memset(uniform.m_Buffers[uniform.m_Current].Map(), 0, uniform.m_Size);
-        uniform.m_Buffers[uniform.m_Current].Unmap();
+        std::memset(uniform.m_Buffers[uniform.m_Current].m_Buffer.Map(), 0, uniform.m_Size);
+        uniform.m_Buffers[uniform.m_Current].m_Buffer.Unmap();
         base = nullptr;
     } else {
-        base = static_cast<const Constants*>(m_Base->m_Uniform.m_Buffers[m_Base->m_Uniform.m_Current].Map());
+        base = static_cast<const Constants*>(m_Base->m_Uniform.m_Buffers[m_Base->m_Uniform.m_Current].m_Buffer.Map());
     }
-    Constants* constants = static_cast<Constants*>(uniform.m_Buffers[uniform.m_Current].Map());
+    Constants* constants = static_cast<Constants*>(uniform.m_Buffers[uniform.m_Current].m_Buffer.Map());
     if (base == nullptr) {
         constants->m_Values[0x75] = -1.0f;
         constants->m_Values[0x76] = -1.0f;

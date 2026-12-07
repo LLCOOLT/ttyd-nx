@@ -91,7 +91,7 @@ void PlaneMode::enter(Player* player) {
     player->m_StatusFlags = (player->m_StatusFlags & 0xfffffe78) | chr::STATUS_JUMP;
 
     // The plane's hit is half the size of the style's.
-    PlayerStyle* style = player->m_Style;
+    PlayerStyle* style = player->m_Style.get();
     f32 width = style->m_HitSize.get_x() + style->m_HitSize.get_x();
     f32 height = (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * 0.5f;
     player->setHitSize(math::Vec3(width, height * 2.0f, width));
@@ -104,7 +104,7 @@ void PlaneMode::enter(Player* player) {
     f32 z = size.get_z();
     hit->maxRadius = x < z ? z : x;
     hit->minRadius = z < x ? z : x;
-    player->m_StateManager->updateHeight();
+    player->getStateManager()->updateHeight();
 
     TouchedVec().clear();
     player->m_Direction.m_CorrectAngle = 0.0f;
@@ -213,7 +213,7 @@ inline f32 WrapPlaneDeg(f32 angle) {
 void PlaneMode::update(Player* player) {
     switch (m_Step) {
     case 1:
-        player->m_StateManager->updateHeight();
+        player->getStateManager()->updateHeight();
         if (player->m_Jump.falling) {
             m_Step = 2;
         }
@@ -298,7 +298,7 @@ void PlaneMode::update(Player* player) {
         f32 stickLen = std::sqrt(stickX * stickX + stickY * stickY);
         bool noStick = stickLen < s_Params.m_StickDeadZone;
         if (s_Params.m_UseStickLevel) {
-            noStick = player->m_StateManager->getStickLevel(stickX, stickY) == 0;
+            noStick = player->getStateManager()->getStickLevel(stickX, stickY) == 0;
         }
         if (noStick) {
             stickX = 0.0f;
@@ -814,7 +814,7 @@ void PlaneMode::postCollision(Player* player) {
     }
     u32 drawFlags = player->m_DrawFlags;
     if (!player->m_LectureMode) {
-        StopWait* stop = player->m_StopWait;
+        StopWait* stop = player->m_StopWait.get();
         if (stop->isStop() || stop->request) {
             return;
         }
@@ -855,23 +855,31 @@ void PlaneMode::postCollision(Player* player) {
     }
 }
 
+// The fade by value: its temporary has no lifetime markers, so it keeps a slot of its own apart
+// from the vector of setHitSize (as in the original).
+static inline void StopVoiceBy(snd::Voice* voice, snd::Fade fade, bool release) {
+    voice->Stop(fade, release);
+}
+
 // 0x71008df35c
-void PlaneMode::exit(Player* player) {
+void PlaneMode::exit
+(Player* player) {
     if (m_Se.isValid()) {
-        m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
+        StopVoiceBy(m_Se.Get<snd::Voice>(), snd::Fade(0), false);
     }
     m_KeepPos = false;
-    PlayerStyle* style = player->m_Style;
+    PlayerStyle* style = player->m_Style.get();
     f32 width = style->m_HitSize.get_x() * 2.0f;
     player->setHitSize(math::Vec3(width, style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f, width));
-    player->m_HitObj->offsetY = player->m_Style->m_HitOffsetY;
+    chr::HitObj* hitFirst = player->m_HitObj;
+    hitFirst->offsetY = player->m_Style->m_HitOffsetY;
     math::Vec3 size = player->m_Style->m_HitSize;
     chr::HitObj* hit = player->m_HitObj;
+    hit->baseSize = size;
+    hit->size = size;
     f32 x = size.get_x();
     f32 z = size.get_z();
     hit->maxRadius = x < z ? z : x;
-    hit->baseSize = size;
-    hit->size = size;
     hit->minRadius = z < x ? z : x;
     player->m_SystemCtrl->shipModeEnded = true;
     player->m_Scale.set_z(1.0f);

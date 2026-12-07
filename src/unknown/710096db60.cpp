@@ -30,7 +30,24 @@ extern fs::BntxFile* g_BattleIconFile;
 extern fs::BntxFile* g_Icon3dFile;
 
 // The help text, as UTF-8 (0x7102604890).
-extern char g_HelpText[0xa00];
+extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
+
+namespace msg {
+namespace pm2 {
+// Puts message `label` as UTF-8 into g_HelpText, or empties it for none. Out of line: the
+// shops' list windows inline it at link time and keep their last call a tail call.
+void SetHelpText(const char* label) {
+    if (label != nullptr) {
+        u16 text[0x400];
+        msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
+        nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
+    } else {
+        g_HelpText[0] = '\0';
+    }
+}
+
+}  // namespace pm2
+}  // namespace msg
 
 namespace ui {
 namespace hud {
@@ -323,9 +340,11 @@ s32 AddCore(bool first, s32* window, s32 reserved, const char* label) {
                 msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);
                 nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
             }
-            ui::hud::AddMessage(g_HelpText, *window, &param);
+            WindowParam copy = param;
+            ui::hud::AddMessage(g_HelpText, *window, &copy);
         } else {
-            ui::hud::AddMessage(label, *window, &param);
+            WindowParam copy = param;
+            ui::hud::AddMessage(label, *window, &copy);
         }
     }
     return (~ui::hud::g_MessageWindowManager->m_Windows[*window].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;

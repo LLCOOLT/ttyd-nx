@@ -631,28 +631,30 @@ void winSoundButtonSelect(WinWork* wp, s32 button) {
     WinGalleryList& list = wp->soundLists[chapter];
     u32 prev = list.selected;
     s32 prevTune = prev + list.row - 1;
-    if (static_cast<u32>(button) < SOUND_BUTTON_COUNT) {
-        s32 cursor = list.cursor;
+    s32 cursor = list.cursor;
+    if (static_cast<u32>(button) >= SOUND_BUTTON_COUNT) {
         if (prev < SOUND_BUTTON_COUNT) {
             const wld::fld::data::UIGallerySoundData* sound =
-                wld::fld::data::GetGallerySound(chapter, wp->soundArranged, prevTune);
+                wld::fld::data::GetGallerySound(wp->soundChapter, wp->soundArranged, prevTune);
             if (sound != nullptr) {
                 g_WinModel.m_SoundButtons[prev].playAnim(SoundButtonAnim(false, winSoundIsLocked(wp, sound)), 0,
                                                          false, false, false);
             }
         }
-        const wld::fld::data::UIGallerySoundData* sound =
-            wld::fld::data::GetGallerySound(chapter, wp->soundArranged, cursor);
-        if (sound != nullptr) {
-            g_WinModel.m_SoundButtons[button].playAnim(SoundButtonAnim(true, winSoundIsLocked(wp, sound)), 0,
-                                                       false, false, false);
+    } else {
+        Layer* buttons = g_WinModel.m_SoundButtons;
+        Layer& next = buttons[button];
+        if (prev < SOUND_BUTTON_COUNT) {
+            const wld::fld::data::UIGallerySoundData* sound =
+                wld::fld::data::GetGallerySound(wp->soundChapter, wp->soundArranged, prevTune);
+            if (sound != nullptr) {
+                buttons[prev].playAnim(SoundButtonAnim(false, winSoundIsLocked(wp, sound)), 0, false, false, false);
+            }
         }
-    } else if (prev < SOUND_BUTTON_COUNT) {
         const wld::fld::data::UIGallerySoundData* sound =
-            wld::fld::data::GetGallerySound(chapter, wp->soundArranged, prevTune);
+            wld::fld::data::GetGallerySound(wp->soundChapter, wp->soundArranged, cursor);
         if (sound != nullptr) {
-            g_WinModel.m_SoundButtons[prev].playAnim(SoundButtonAnim(false, winSoundIsLocked(wp, sound)), 0, false,
-                                                     false, false);
+            next.playAnim(SoundButtonAnim(true, winSoundIsLocked(wp, sound)), 0, false, false, false);
         }
     }
     list.selected = button;
@@ -768,8 +770,8 @@ s32 winSoundChapterCursorMove(WinWork* wp, s32 dx, s32 dy, bool wrap) {
     s32 count = winGetChapter();
     // The last row of the button's column and the last column; past either end the cursor stops,
     // or wraps round with `wrap`.
-    s32 lastRow = (count - column - 1) / 2;
     s32 lastColumn = count > 1 ? 1 : 0;
+    s32 lastRow = (count - column - 1) / 2;
     s32 next = chapter;
     s32 prev = chapter;
     do {
@@ -788,12 +790,12 @@ s32 winSoundChapterCursorMove(WinWork* wp, s32 dx, s32 dy, bool wrap) {
         }
         prev = next;
     } while (next >= count);
-    if (next != chapter) {
-        PlayMenuSe("SE_SYS_Menu_Cursor");
+    if (chapter != next) {
+        snd::se::Play("", "SE_SYS_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         return next;
     }
     if (wrap) {
-        PlayMenuSe("SE_SYS_Menu_Cursor_NG");
+        snd::se::Play("", "SE_SYS_Menu_Cursor_NG", snd::Fade(0.0f), 0.0f, 1.0f);
     }
     return chapter;
 }

@@ -117,8 +117,8 @@ void SoundVoiceNX::Acquire(s32 id, s32 channelCount) {
         return;
     }
     nn::audio::AudioRendererConfig* config = &AudioSystem::GetInstance()->m_RendererConfig;
-    s32 bytes;
     nn::audio::SampleFormat format;
+    s32 bytes;
     switch (m_Format) {
     case FORMAT_PCM8:
         format = nn::audio::SampleFormat_PcmInt8;
@@ -1219,15 +1219,20 @@ void BaseNX::AddArchive(const void* info, const char* path, bool content) {
     *open = true;
     strcpy(archive.m_Name, name);
     archive.m_UseMemoryArchive = false;
-    snprintf(s_PathBuffer, sizeof(s_PathBuffer), "%s%s", g_Proxy->GetSoundDirectory(),
+    Sprintf(s_PathBuffer, sizeof(s_PathBuffer), "%s%s", g_Proxy->GetSoundDirectory(),
              static_cast<const char*>(info));
     archive.m_FsArchive.m_IsUserFile = !content;
     archive.m_FsArchive.Open(s_PathBuffer);
     size_t headerSize = archive.m_FsArchive.GetHeaderSize();
     archive.m_FsArchive.LoadHeader(ReplaceBuffer(archive.m_HeaderBuffer, headerSize, 0x40), headerSize);
     size_t labelSize = archive.m_FsArchive.GetLabelStringDataSize();
-    archive.m_FsArchive.LoadLabelStringData(ReplaceBuffer(archive.m_LabelBuffer, labelSize, 0x40),
-                                            labelSize);
+    void* label = snd::Alloc(labelSize, 0x40);
+    void* old = archive.m_LabelBuffer;
+    archive.m_LabelBuffer = label;
+    if (old != nullptr) {
+        snd::Free(old);
+    }
+    archive.m_FsArchive.LoadLabelStringData(archive.m_LabelBuffer, labelSize);
     SetupArchive(&archive, &archive.m_FsArchive);
 }
 
@@ -1714,7 +1719,7 @@ f32 BaseNX::GetReleaseVolume(const char* voice, f32 x, f32 y, f32 z) {
 }
 
 // 0x710006aa74
-void BaseNX::SetSonicVelocity(s32 archive, s32 index, f32 velocity) {
+void BaseNX::SetSonicVelocity(f32 velocity, s32 archive, s32 index) {
     nn::os::LockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
     m_Archives[archive].m_Sound3DManagers[index].m_SonicVelocity = velocity;
     nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
@@ -2403,10 +2408,14 @@ s32 BaseNX::GetOutputMode() { return AudioSystem::GetInstance()->m_OutputMode; }
 // 0x710006da90
 void BaseNX::SetMasterVolume(f32 volume) { AudioSystem::GetInstance()->SetMasterVolume(volume, 0); }
 
+// Whether the sound heap holds memory. Taking the heap by reference keeps the frame heap's address
+// out of the test, so it is computed again after the lock.
+static inline bool IsHeapValid(const nn::atk::SoundHeap& heap) { return heap.m_FrameHeap.m_Handle != nullptr; }
+
 // 0x710006dab8
 size_t BaseNX::GetSoundHeapFreeSize() {
     size_t size = 0;
-    if (m_SoundHeap.m_FrameHeap.m_Handle != nullptr) {
+    if (IsHeapValid(m_SoundHeap)) {
         nn::os::LockMutex(&m_SoundHeap.m_Mutex);
         size = m_SoundHeap.m_FrameHeap.GetFreeSize();
         nn::os::UnlockMutex(&m_SoundHeap.m_Mutex);
@@ -2417,7 +2426,7 @@ size_t BaseNX::GetSoundHeapFreeSize() {
 // 0x710006db18
 size_t BaseNX::GetSoundHeapSize() {
     size_t size = 0;
-    if (m_SoundHeap.m_FrameHeap.m_Handle != nullptr) {
+    if (IsHeapValid(m_SoundHeap)) {
         nn::os::LockMutex(&m_SoundHeap.m_Mutex);
         size = m_SoundHeap.m_FrameHeap.GetSize();
         nn::os::UnlockMutex(&m_SoundHeap.m_Mutex);
@@ -2794,7 +2803,7 @@ void SoundHandleNX::Stop(s32 frames) {
 }
 
 // 0x7100060688
-void SoundHandleNX::SetTrackVolume(f32 volume, u32 tracks, s32 frames) {
+void SoundHandleNX::SetTrackVolume(u32 tracks, f32 volume, s32 frames) {
     nn::atk::SoundThreadLock lock;
     nn::atk::detail::SequenceSoundRef sequence(&m_Handle);
     if (sequence.m_Sound != nullptr) {
@@ -2966,7 +2975,7 @@ void Sound3DListenerNX::SetUnitDistance(f32 distance) {
 
 // 0x7100061074
 void Sound3DListenerNX::SetSonicVelocity(f32 velocity) {
-    BaseNX::GetInstance()->SetSonicVelocity(m_Archive, m_Index, velocity);
+    BaseNX::GetInstance()->SetSonicVelocity(velocity, m_Archive, m_Index);
 }
 
 // 0x7100061090

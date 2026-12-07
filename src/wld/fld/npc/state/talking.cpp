@@ -33,9 +33,9 @@ void Talking::update(Npc* npc) {
     if (!npc->m_TalkCanceled && npc->m_ActionScripts.isBusy()) {
         return;
     }
-    player::GetMario();
+    player::Player* mario = player::GetMario();
     if (npc->m_Access != nullptr) {
-        npc->m_Access->update();
+        npc->m_Access->update(mario);
     }
     npc->changeState(NPC_STATE_TALKABLE, false);
 }

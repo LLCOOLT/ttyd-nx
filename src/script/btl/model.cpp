@@ -361,15 +361,15 @@ static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
         f32 frame = model->m_MoveFrame;
         f32 speed;
         f32 moved;
-        if (frame == 0.0f) {
+        if (frame != 0.0f) {
+            speed = distance / frame;
+            moved = frame * speed;
+            model->m_MoveSpeed = speed;
+        } else {
             speed = model->m_MoveSpeed;
             frame = distance / speed;
             model->m_MoveFrame = frame;
             moved = speed * frame;
-        } else {
-            speed = distance / frame;
-            moved = frame * speed;
-            model->m_MoveSpeed = speed;
         }
         f32 rest = distance - moved;
         model->m_MoveDistance = rest;
@@ -384,8 +384,9 @@ static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     if (step > 0.0f) {
         do {
             f32 t = std::fmin(step, 1.0f);
-            model->m_MovePosition.set_y(model->m_MovePosition.get_y() + model->m_JumpSpeed * t);
-            model->m_JumpSpeed -= t * model->m_FallAccel;
+            f32 speed = model->m_JumpSpeed;
+            model->m_MovePosition.set_y(model->m_MovePosition.get_y() + speed * t);
+            model->m_JumpSpeed = speed - t * model->m_FallAccel;
             if (model->m_JumpSpeed < 0.0f &&
                 model->m_MovePosition.get_y() < model->m_MoveTargetPosition.get_y()) {
                 model->m_MovePosition.set_y(model->m_MoveTargetPosition.get_y());

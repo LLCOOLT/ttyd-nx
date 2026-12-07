@@ -13,6 +13,7 @@
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "wld/angle.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/nannpc.h"
 #include "wld/fld/player/manager.h"
@@ -147,7 +148,7 @@ void hei_10::prepareChorobons() {
 }
 
 // TODO: the chorobons' frame (0xc1c bytes): towards Mario ("mario"), each jumping chorobon
-// (state 100) rises by m_SpeedY, which m_Gravity slows, and turns to m_Target (math::AngleABf);
+// (state 100) rises by m_SpeedY, which m_Gravity slows, and turns to m_Target (wld::AngleABf);
 // the others wait, hop round and, in state 1, run away until they are gone (99).
 static inline f32 randRange(f32 min, f32 max) {
     s32 r = std::uniform_int_distribution<s32>(0, 0x7ffe)(math::g_RandomEngine);
@@ -164,8 +165,8 @@ void hei_10::updateChorobons() {
         if (chorobon.m_State == 100) {
             npc.pos.set_y(npc.pos.get_y() + chorobon.m_SpeedY);
             chorobon.m_SpeedY -= chorobon.m_Gravity;
-            f32 angle = math::AngleABf(npc.pos.get_x(), npc.pos.get_z(), chorobon.m_Target.get_x(),
-                                       chorobon.m_Target.get_z());
+            f32 angle = wld::AngleABf(npc.pos.get_x(), npc.pos.get_z(), chorobon.m_Target.get_x(),
+                                      chorobon.m_Target.get_z());
             f32 s, c;
             nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(angle));
             npc.pos.set_x(npc.pos.get_x() + chorobon.m_Speed * s);
@@ -190,8 +191,8 @@ void hei_10::updateChorobons() {
             f32 dx = npc.pos.get_x() - mario->m_Position.get_x();
             f32 dz = npc.pos.get_z() - mario->m_Position.get_z();
             if (std::sqrt(dx * dx + dz * dz) < 80.0f) {
-                f32 dir = math::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(),
-                                         npc.pos.get_x(), npc.pos.get_z());
+                f32 dir = wld::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(),
+                                        npc.pos.get_x(), npc.pos.get_z());
                 f32 angle = dir + randRange(-45.0f, 45.0f);
                 f32 s, c;
                 nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(angle));

@@ -137,7 +137,7 @@ public:
     virtual void UnlockSoundThread();
     virtual f32 GetReleaseTime(const char* name);
     virtual f32 GetReleaseVolume(const char* voice, f32 x, f32 y, f32 z);
-    virtual void SetSonicVelocity(s32 archive, s32 index, f32 velocity);
+    virtual void SetSonicVelocity(f32 velocity, s32 archive, s32 index);
     virtual s32 StartSound(SoundHandleNX* handle);
     virtual s32 HoldSound(SoundHandleNX* handle);
     // Prepares the sound with the voice's start info (the toolkit's starts at info + 8).

@@ -1,6 +1,7 @@
 // The field's NPC manager (wld::fld::npc::Manager) and the NPC tests the states share
 // (0x7100548d70-0x710054c0f4).
 
+#include "wld/chr/kind_cast.h"
 #include "wld/fld/npc/manager.h"
 
 #include <cmath>
@@ -57,10 +58,8 @@ Manager::~Manager() {
 
 // 0x7100549164
 void Manager::remove(chr::Chr* chr) {
-    if (static_cast<nn::util::IntrusiveListBaseNode<chr::Chr>*>(chr)->IsLinked()) {
-        m_ChrList.erase(m_ChrList.iterator_to(*chr));
-    }
-    Npc* npc = chr::DynamicCast<Npc>(chr);
+    m_ChrList.erase(*chr);
+    Npc* npc = chr::KindCast<Npc>(chr);
     npc->~Npc();
     m_Pool.Free(npc);
 }
@@ -171,8 +170,14 @@ void Manager::drawDebugName() {
 std::list<Npc*> Manager::getNpcList() {
     std::list<Npc*> list;
     for (chr::Chr& chr : m_ChrList) {
-        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
-            list.push_back(chr::DynamicCast<Npc>(&chr));
+        bool active = chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady;
+        if (active) {
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            Npc* npc = static_cast<Npc*>(&chr);
+            if (!type->isKindOf(Npc::GetStaticType())) {
+                npc = nullptr;
+            }
+            list.push_back(npc);
         }
     }
     return list;
@@ -376,7 +381,9 @@ bool IsBlocked(const Npc* npc, const player::Player* player) {
             reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
         const collision::hit::HitInfo* hit = obj->m_HitInfos.find(
             [player](const collision::hit::HitInfo& info) {
-                return GetShapeOwner(info.m_Other) == player && ((1u << (info.m_Group & 0x1f)) & 0xc) != 0;
+                bool owned = GetShapeOwner(info.m_Other) == player;
+                bool inGroup = ((1u << (info.m_Group & 0x1f)) & 0xc) != 0;
+                return owned && inGroup;
             });
         if (hit != nullptr) {
             return true;
@@ -432,12 +439,31 @@ __attribute__((always_inline)) static inline const collision::hit::ShapeObj* Get
     return part;
 }
 
+// The tests of IsFindPlayer, written as main's helpers: the flag pairs read through references
+// (both bytes loaded and or-ed, no branch between), the area and view copied inside the helpers
+// (their by-value copies then share one stack slot).
+static inline bool IsFindStopped(const Npc& npc) {
+    return npc.m_FindDisabled || npc.m_FindPaused;
+}
+
+static inline bool IsStarMode(const player::Player& player) {
+    return player.m_Star || player.m_StarRequest;
+}
+
+static inline bool IsInTraceArea(const Npc* npc, const chr::Chr* target) {
+    return IsInsideArea(npc->m_TraceArea, target);
+}
+
+static inline bool IsInView(const Npc* npc, const chr::Chr* target) {
+    return IsInsideView(npc->m_View, npc, target);
+}
+
 // 0x710054b9c0
 bool IsFindPlayer(const Npc* npc, const player::Player* player) {
-    if (!npc->m_IsEnemy || (npc->m_FindDisabled | npc->m_FindPaused)) {
+    if (!npc->m_IsEnemy || IsFindStopped(*npc)) {
         return false;
     }
-    if (player->m_Star | player->m_StarRequest) {
+    if (IsStarMode(*player)) {
         return false;
     }
     if ((player->m_StatusFlags & 0x40) != 0) {
@@ -458,15 +484,15 @@ bool IsFindPlayer(const Npc* npc, const player::Player* player) {
     if (npc->m_ViewLine) {
         return false;
     }
-    if (!IsInsideArea(npc->m_TraceArea, player)) {
+    if (!IsInTraceArea(npc, player)) {
         return false;
     }
-    return IsInsideView(npc->m_View, npc, player);
+    return IsInView(npc, player);
 }
 
 // 0x710054bb70
 bool IsLostPlayer(const Npc* npc, const player::Player* player) {
-    if (!npc->m_IsEnemy || (npc->m_FindDisabled | npc->m_FindPaused)) {
+    if (!npc->m_IsEnemy || IsFindStopped(*npc)) {
         return true;
     }
     if ((player->m_StatusFlags & 0x40) != 0 || (player->m_Flags->event & 0x1000) != 0) {

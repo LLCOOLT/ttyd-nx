@@ -20,20 +20,6 @@ namespace wld {
 namespace chr {
 namespace color {
 
-namespace {
-
-// Asks for the texture `texture` of the model's character directory for render object `index`,
-// when the file exists.
-inline void RequestMarioTexture(ModelCtrl& loads, s32 index, const char* texture) {
-    char path[0x80] = {};
-    std::snprintf(path, sizeof(path), "contents:/%s/%s.bntx", "character/pera", texture);
-    if (fs::g_Manager->exists(path)) {
-        loads.m_Set->requestTexture(index, path, true);
-    }
-}
-
-}  // namespace
-
 // 0x710095c500
 void SetBadgeColor(ChrHandle handle) {
     SetBadgeColor(handle, GetBadgeColor());

@@ -2856,7 +2856,7 @@ void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit,
     }
     // The icon of an item that cannot be used is grey.
     if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(unit->m_Model->m_Obj)) {
-        gray->setMaterialRate(enabled ? 0.0f : 1.0f, "Mt_Icon");
+        gray->setMaterialRate("Mt_Icon", enabled ? 0.0f : 1.0f);
     }
 }
 

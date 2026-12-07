@@ -140,7 +140,7 @@ void HammerKaiten::update(Player* player) {
 
 // 0x71008e3428
 void HammerKaiten::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && ((g_KeyLock & ~g_KeyLockRelease) & 2) == 0) {
         player->m_StateManager->change(STATE_FALL);
     }
@@ -154,8 +154,8 @@ void HammerKaiten::exit(Player* player) {
     }
     player->m_Flags->action &= ~0x2u;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
-    blend->m_Step = -g_MoveWork.kaitenCameraEndStep;
     blend->m_Target = 0.0f;
+    blend->m_Step = -g_MoveWork.kaitenCameraEndStep;
     snd::se::Stop(m_Se, snd::Fade(0.0f));
 }
 

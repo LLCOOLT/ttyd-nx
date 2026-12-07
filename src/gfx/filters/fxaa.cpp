@@ -110,7 +110,7 @@ void Fxaa::calc() {
     bool is2160High = manager->m_Height == 2160;
     bool docked = manager->m_IsDocked;
     bool is4k = is3840Wide && is2160High;
-    FxaaParams* params = static_cast<FxaaParams*>(m_Uniform.m_Buffers[m_Uniform.m_Current].Map());
+    FxaaParams* params = static_cast<FxaaParams*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map());
     params->m_TexelSize[0] = (is4k ? 1.0f / 3840.0f : (docked ? 1.0f / 1920.0f : 1.0f / 1280.0f)) * m_TexelScaleX;
     params->m_TexelSize[1] = (is4k ? 1.0f / 2160.0f : (docked ? 1.0f / 1080.0f : 1.0f / 720.0f)) * m_TexelScaleY;
     bool bt709 = m_UsesBt709Luma;

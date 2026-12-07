@@ -438,9 +438,9 @@ void UICommandList::draw() {
         if (base::Model* model = btn.m_Layout->getModel()) {
             if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(model->getObj())) {
                 if (btn.m_Enable) {
-                    gray->setMaterialRate(0.0f, "Mt_Icon");
+                    gray->setMaterialRate("Mt_Icon", 0.0f);
                 } else {
-                    gray->setMaterialRate(1.0f, "Mt_Icon");
+                    gray->setMaterialRate("Mt_Icon", 1.0f);
                 }
             }
         }

@@ -31,9 +31,9 @@ namespace {
 template <class T>
 void FillFlushed(UniformBuffer& buffer, const std::function<void(T*)>& setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        setup(static_cast<T*>(buffer.m_Buffers[buffer.m_Current].Map()));
-        buffer.m_Buffers[buffer.m_Current].FlushMappedRange(0, buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].Unmap();
+        setup(static_cast<T*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map()));
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.FlushMappedRange(0, buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
         buffer.m_Current ^= 1;
     }
 }
@@ -42,7 +42,7 @@ void FillFlushed(UniformBuffer& buffer, const std::function<void(T*)>& setup) {
 // doubles with each size) and the tap step.
 void FillBlurParams(UniformBuffer& buffer, s32 level, f32 stepX, f32 stepY) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        Bloom::BlurParams* params = static_cast<Bloom::BlurParams*>(buffer.m_Buffers[buffer.m_Current].Map());
+        Bloom::BlurParams* params = static_cast<Bloom::BlurParams*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
         params->m_TexelStep[0] = stepX;
         params->m_TexelStep[1] = stepY;
         f32 scale = std::ldexp(1.0, level);
@@ -63,8 +63,8 @@ void FillBlurParams(UniformBuffer& buffer, s32 level, f32 stepX, f32 stepY) {
         params->m_Weights[3] = weights[1] * norm;
         params->m_Weights[4] = weights[0] * norm;
         params->m_Weights[5] = weights[0] * norm;
-        buffer.m_Buffers[buffer.m_Current].FlushMappedRange(0, buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].Unmap();
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.FlushMappedRange(0, buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
         buffer.m_Current ^= 1;
     }
 }
@@ -284,7 +284,7 @@ void Bloom::calc() {
             buffer.m_Current ^= 1;
         }
     }
-    Params* params = static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].Map());
+    Params* params = static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
     params->m_Threshold.x = m_Settings.m_Threshold;
     params->m_Threshold.z = m_Settings.m_CustomThreshold;
     params->m_Threshold.y = m_Settings.m_Power;
@@ -297,7 +297,7 @@ void Bloom::calc() {
         s32 height = m_Manager->m_Height / (2 << level) / 2 * 2;
         for (s32 dir = 0; dir < 2; dir++) {
             UniformBuffer& buffer = m_BlurBuffers[level][dir];
-            BlurParams* blur = static_cast<BlurParams*>(buffer.m_Buffers[buffer.m_Current].Map());
+            BlurParams* blur = static_cast<BlurParams*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
             if (dir == 0) {
                 blur->m_TexelStep[0] = 1.0f / width;
                 blur->m_TexelStep[1] = 0.0f;

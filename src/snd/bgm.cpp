@@ -534,7 +534,7 @@ void BGM::PlaySync(const bgm::NameList& list, f32 fade, f32 dly, f32 vol) {
             }
             s32 time = static_cast<s32>(voice->GetPlayTime(0));
             Stop(fade, false);
-            PlaySyncNew(list, fade, dly, vol, time);
+            PlaySyncNew(list, time, fade, dly, vol);
             m_Stack.back().m_StartOnPrepared = true;
             return;
         }
@@ -559,7 +559,7 @@ void BGM::PlayAddSync(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol,
                 }
                 StopChannel(ch, 500.0f);
             }
-            PlayAddSyncNew(ch, flag_name, fade, dly, vol, static_cast<s32>(GetPlayTime()));
+            PlayAddSyncNew(ch, flag_name, static_cast<s32>(GetPlayTime()), fade, dly, vol);
             return;
         }
     } else if (ch != 0) {
@@ -573,7 +573,7 @@ void BGM::PlayAddSync(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol,
 }
 
 // 0x71000722bc
-void BGM::PlayAddSyncNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time) {
+void BGM::PlayAddSyncNew(s32 ch, const char* flag_name, s32 skip_time, f32 fade, f32 dly, f32 vol) {
     Channel& channel = m_Stack.back().GetChannel(ch);
     strcpy(channel.m_FlagName, flag_name);
     channel.m_Voice = se::Play("BGM", flag_name, Fade(fade), dly, 1.0f, skip_time);
@@ -1122,28 +1122,7 @@ void BGM::Prepare(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 ski
 // 0x71000700a4
 void BGM::PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 no) {
     Entry entry;
-    if (list.m_Count != 0) {
-        Channel& channel = entry.m_Channels[0];
-        const char* name = list.m_Names[0];
-        strcpy(channel.m_FlagName, name);
-        if (no < 0 || no == 0) {
-            channel.m_Voice = se::Prepare("BGM", name, Fade(fade), dly, 1.0f, skip_time);
-        } else {
-            channel.m_Voice = se::Prepare("BGM", name, Fade(fade), dly, 1.0f, 0);
-        }
-        Voice* voice = channel.m_Voice.Get<Voice>();
-        if (voice != nullptr) {
-            // Only the first channel is heard at first.
-            voice->SetFlags(1);
-            channel.m_LpfBase = voice->GetLpf();
-            voice->SetVolume(vol, Fade(0.0f));
-            channel.m_Volume = vol;
-            channel.m_TrackVolume = 1.0f;
-            channel.m_VolumeEx = 1.0f;
-            OnPrepare(voice, list.m_Names[0]);
-        }
-    }
-    for (u32 i = 1; i < list.m_Count; i++) {
+    for (u32 i = 0; i < list.m_Count; i++) {
         Channel& channel = entry.m_Channels[i];
         const char* name = list.m_Names[i];
         strcpy(channel.m_FlagName, name);
@@ -1156,8 +1135,14 @@ void BGM::PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 
         if (voice != nullptr) {
             voice->SetFlags(1);
             channel.m_LpfBase = voice->GetLpf();
-            voice->SetVolume(0.0f, Fade(0.0f));
-            channel.m_Volume = 0.0f;
+            if (i == 0) {
+                // Only the first channel is heard at first.
+                voice->SetVolume(vol, Fade(0.0f));
+                channel.m_Volume = vol;
+            } else {
+                voice->SetVolume(0.0f, Fade(0.0f));
+                channel.m_Volume = 0.0f;
+            }
             channel.m_TrackVolume = 1.0f;
             channel.m_VolumeEx = 1.0f;
             OnPrepare(voice, list.m_Names[i]);
@@ -1166,60 +1151,42 @@ void BGM::PrepareNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 
     m_Stack.push_back(entry);
 }
 
+// Stops a voice through a by-value fade: its temporary keeps a stack slot of its own, apart from the handle
+// that Prepare returns.
+static inline void StopOld(Voice* voice, Fade fade) { voice->Stop(fade, false); }
+
 // 0x710007058c
 void BGM::PrepareReplace(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time, s32 no) {
     if (list.m_Count == 0) {
         return;
     }
     Entry& entry = m_Stack.back();
-    {
-        Channel& channel = entry.m_Channels[0];
-        const char* name = list.m_Names[0];
-        if (strcmp(channel.m_FlagName, name) != 0) {
-            Voice* old = channel.m_Voice.Get<Voice>();
-            if (old != nullptr) {
-                old->Stop(Fade(500), false);
-            }
-            strcpy(channel.m_FlagName, name);
-            if (no < 0 || no == 0) {
-                channel.m_Voice = se::Prepare("BGM", name, Fade(fade), dly, 1.0f, skip_time);
-            } else {
-                channel.m_Voice = se::Prepare("BGM", name, Fade(fade), dly, 1.0f, 0);
-            }
-            Voice* voice = channel.m_Voice.Get<Voice>();
-            if (voice != nullptr) {
-                voice->SetFlags(1);
-                channel.m_LpfBase = voice->GetLpf();
-                voice->SetVolume(vol, Fade(0.0f));
-                channel.m_Volume = vol;
-                channel.m_TrackVolume = 1.0f;
-                channel.m_VolumeEx = 1.0f;
-                OnPrepare(voice, list.m_Names[0]);
-            }
-        }
-    }
-    for (u32 i = 1; i < list.m_Count; i++) {
+    for (u32 i = 0; i < list.m_Count; i++) {
         Channel& channel = entry.m_Channels[i];
-        const char* name = list.m_Names[i];
-        if (strcmp(channel.m_FlagName, name) == 0) {
+        if (strcmp(channel.m_FlagName, list.m_Names[i]) == 0) {
             continue;
         }
         Voice* old = channel.m_Voice.Get<Voice>();
         if (old != nullptr) {
-            old->Stop(Fade(500), false);
+            StopOld(old, Fade(500));
         }
-        strcpy(channel.m_FlagName, name);
+        strcpy(channel.m_FlagName, list.m_Names[i]);
         if (no < 0 || static_cast<s32>(i) == no) {
-            channel.m_Voice = se::Prepare("BGM", name, Fade(fade), dly, 1.0f, skip_time);
+            channel.m_Voice = se::Prepare("BGM", list.m_Names[i], Fade(fade), dly, 1.0f, skip_time);
         } else {
-            channel.m_Voice = se::Prepare("BGM", name, Fade(fade), dly, 1.0f, 0);
+            channel.m_Voice = se::Prepare("BGM", list.m_Names[i], Fade(fade), dly, 1.0f, 0);
         }
         Voice* voice = channel.m_Voice.Get<Voice>();
         if (voice != nullptr) {
             voice->SetFlags(1);
             channel.m_LpfBase = voice->GetLpf();
-            voice->SetVolume(0.0f, Fade(0.0f));
-            channel.m_Volume = 0.0f;
+            if (i == 0) {
+                voice->SetVolume(vol, Fade(0.0f));
+                channel.m_Volume = vol;
+            } else {
+                voice->SetVolume(0.0f, Fade(0.0f));
+                channel.m_Volume = 0.0f;
+            }
             channel.m_TrackVolume = 1.0f;
             channel.m_VolumeEx = 1.0f;
             OnPrepare(voice, list.m_Names[i]);
@@ -1381,25 +1348,9 @@ void BGM::PlayBeat(const char* id, f32 fade, f32 dly, f32 vol, s32 skip_time) {
 }
 
 // 0x7100071cd0
-void BGM::PlaySyncNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time) {
+void BGM::PlaySyncNew(const bgm::NameList& list, s32 skip_time, f32 fade, f32 dly, f32 vol) {
     Entry entry;
-    if (list.m_Count != 0) {
-        Channel& channel = entry.m_Channels[0];
-        const char* name = list.m_Names[0];
-        strcpy(channel.m_FlagName, name);
-        channel.m_Voice = se::Play("BGM", name, Fade(fade), dly, 1.0f, skip_time);
-        Voice* voice = channel.m_Voice.Get<Voice>();
-        if (voice != nullptr) {
-            voice->SetFlags(1);
-            channel.m_LpfBase = voice->GetLpf();
-            voice->SetVolume(vol, Fade(0.0f));
-            channel.m_Volume = vol;
-            channel.m_TrackVolume = 1.0f;
-            channel.m_VolumeEx = 1.0f;
-            OnPlay(voice, list.m_Names[0]);
-        }
-    }
-    for (u32 i = 1; i < list.m_Count; i++) {
+    for (u32 i = 0; i < list.m_Count; i++) {
         Channel& channel = entry.m_Channels[i];
         const char* name = list.m_Names[i];
         strcpy(channel.m_FlagName, name);
@@ -1408,8 +1359,14 @@ void BGM::PlaySyncNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32
         if (voice != nullptr) {
             voice->SetFlags(1);
             channel.m_LpfBase = voice->GetLpf();
-            voice->SetVolume(0.0f, Fade(0.0f));
-            channel.m_Volume = 0.0f;
+            if (i == 0) {
+                // Only the first channel is heard at first.
+                voice->SetVolume(vol, Fade(0.0f));
+                channel.m_Volume = vol;
+            } else {
+                voice->SetVolume(0.0f, Fade(0.0f));
+                channel.m_Volume = 0.0f;
+            }
             channel.m_TrackVolume = 1.0f;
             channel.m_VolumeEx = 1.0f;
             OnPlay(voice, list.m_Names[i]);

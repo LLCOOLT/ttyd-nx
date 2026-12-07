@@ -2353,17 +2353,16 @@ snd::VoiceHandle BTLUNIT::playSePos(const char* name, f32 delay, f32 volume, f32
 
 // 0x710071a430
 math::Vec3 BTLUNIT::getHitPos(UNITPARTS* parts) {
-    f32 dir = g_BattleWork->m_Alliances[m_Belong].m_FaceDirection;
+    s32 dir = g_BattleWork->m_Alliances[m_Belong].m_FaceDirection;
     f32 x, y, z;
     parts->getPosition(&x, &y, &z);
-    f32 scale = m_StatusMg;
     math::Vec3 pos;
-    pos.set_x(x + parts->m_HitBaseOffset.get_x() * scale * dir);
-    pos.set_y(y + parts->m_HitBaseOffset.get_y() * scale);
-    pos.set_z(z + parts->m_HitBaseOffset.get_z() * scale);
-    pos.set_x(pos.get_x() + scale * parts->m_HitOffset.get_x() * dir);
-    pos.set_y(pos.get_y() + scale * parts->m_HitOffset.get_y());
-    pos.set_z(pos.get_z() + scale * parts->m_HitOffset.get_z());
+    pos.set_x(x + parts->m_HitBaseOffset.get_x() * m_StatusMg * dir);
+    pos.set_y(y + parts->m_HitBaseOffset.get_y() * m_StatusMg);
+    pos.set_z(z + parts->m_HitBaseOffset.get_z() * m_StatusMg);
+    pos.set_x(pos.get_x() + m_StatusMg * parts->m_HitOffset.get_x() * dir);
+    pos.set_y(pos.get_y() + m_StatusMg * parts->m_HitOffset.get_y());
+    pos.set_z(pos.get_z() + m_StatusMg * parts->m_HitOffset.get_z());
     return pos;
 }
 
@@ -2713,13 +2712,35 @@ void BTLUNIT::payWeaponCost(data::WEAPON* weapon) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) BTLUNIT* BTLUNIT::getGuardKoura() {
-    // TODO: main compares the shell's unit work 0 with the unit's id by the work's type (a
-    // pointer or string by its 64-bit value, a float truncated); -250000000 is matched as a
-    // value of its own.
+    s32 id = m_Id;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* koura = g_BattleWork->m_Units[i];
-        if (koura != nullptr && koura->m_Kind == "UNITKIND_MARIO_KOURA" && koura->m_UnitWork[0].getInt() == m_Id) {
-            return koura;
+        if (koura != nullptr && koura->m_Kind == "UNITKIND_MARIO_KOURA") {
+            // The shell's unit work 0 against the unit's id: a pointer or string in 64 bits, an
+            // integer or truncated float in 32, and -250000000 for a work of none.
+            const UnitWork& work = koura->m_UnitWork[0];
+            bool same;
+            switch (work.m_Type) {
+            case UNITWORK_POINTER:
+            case UNITWORK_STRING:
+                same = work.m_Value.i == id;
+                break;
+            case UNITWORK_INT:
+                same = static_cast<s32>(work.m_Value.i) == id;
+                break;
+            case UNITWORK_FLOAT:
+                same = static_cast<s32>(work.m_Value.f) == id;
+                break;
+            case -250000000:
+                same = id == -250000000;
+                break;
+            default:
+                same = false;
+                break;
+            }
+            if (same) {
+                return koura;
+            }
         }
     }
     return nullptr;
@@ -3106,7 +3127,7 @@ __attribute__((always_inline)) static inline void LoadKindScript(res::ResHandle&
     res::PushCategory(SUB_SCRIPT_CATEGORY);
     char path[0x100];
     sprintf(path, "contents:/script/wld/btl/unit/%s/%s.bin", dir, name);
-    res::ResHandle loaded = res::g_ResManager->load<res::ResScript>(path);
+    res::ResHandle loaded = res::g_ResManager->loadNow<res::ResScript>(path);
     res::g_ResManager->popCategory();
     handle = loaded;
 }
@@ -3481,26 +3502,30 @@ void BattleActionCommandGuardMain(ACWork* ac) {
 
 // 0x7100723ac8
 void BattleActionCommandDeclareACResult(ACWork* ac, data::WEAPON* weapon, s32 result) {
-    AudienceWork* audience = g_BattleWork->m_Audience;
     if (result == -1) {
-        audience->declareACBad(weapon);
+        g_BattleWork->m_Audience->declareACBad(weapon);
         return;
     }
     // The bonus of the action command, by its result.
-    AudienceApInfoReport& report = audience->m_ApInfoReport;
+    AudienceApInfoReport& report = g_BattleWork->m_Audience->m_ApInfoReport;
     report.m_Weapon = weapon;
     f32 rate = result * 0.25f + 0.5f;
     report.m_AcSuccessRate = rate * weapon->m_AcSuccessRate;
     report.m_AcSuccessBonus = rate * weapon->m_AcSuccessBonus;
     report.m_AcSuccessWork = weapon->m_AcSuccessWork;
     report.m_BingoRate = weapon->m_BingoRate;
+    AudienceWork* audience = g_BattleWork->m_Audience;
     s32 num = 0;
-    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
-        const AudienceMember* member = &audience->m_Members[i];
-        if ((member->m_Flags & AUDIENCE_FLAG_FREE_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE && member->m_ItemOnIndex == -1 &&
-            static_cast<u32>(member->m_Status) <= audience::AUDIENCE_STATUS_WAIT_JUMP) {
-            num++;
+    s64 i = 0;
+    const AudienceMember* member = audience->m_Members;
+    while (i < AUDIENCE_MAX) {
+        bool counted = false;
+        if ((member->m_Flags & AUDIENCE_FLAG_FREE_MASK) == audience::BATTLE_AUDIENCE_FLAG_ENABLE && member->m_ItemOnIndex == -1) {
+            counted = static_cast<u32>(member->m_Status) <= audience::AUDIENCE_STATUS_WAIT_JUMP;
         }
+        num += counted;
+        member++;
+        i++;
     }
     if (num != 0) {
         audience->joy(100, 0, 0, 0);

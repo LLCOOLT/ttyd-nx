@@ -14,13 +14,16 @@ bool Check_HitObjTrigger::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
     if (point != nullptr) {
-        bool touching = ContactHasAll(point->m_Flags, ContactStayMask(obj, point));
-        if (touching) {
+        u32 flags = point->m_Flags;
+        u32 mask = ContactStayMask(obj, point);
+        if (ContactHasAll(flags, mask)) {
             KeepContactChr(obj, point);
         }
         if (chr::Chr* other = ContactChr(point)) {
-            obj->m_HitPos.Set(other->m_Position.get_x(), other->m_Position.get_y(), other->m_Position.get_z());
+            obj->m_HitPos._v = other->m_Position._v;
+            obj->m_HitPos._v = vsetq_lane_f32(0.0f, obj->m_HitPos._v, 3);
         }
+        bool touching = ContactHasAll(flags, mask);
         if (!param->m_Touching && touching) {
             param->m_Pending = true;
             param->m_Touching = true;

@@ -19,7 +19,9 @@ inline f32 Random(f32 a, f32 b) {
     f32 high = a > b ? a : b;
     f32 low = a > b ? b : a;
     f32 range = fabsf(high - low);
-    return low + (static_cast<f32>(rand()) * (1.0f / 2147483648.0f)) * range;
+    f32 unit = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
+    f32 offset = unit * range;
+    return low + offset;
 }
 
 inline f32 RandomIfRange(f32 min, f32 max) {
@@ -30,17 +32,19 @@ inline f32 RandomIfRange(f32 min, f32 max) {
 }
 
 // Starts the swing `ctrl` with the settings kept in `param`.
-inline void StartSwing(Fade::CtrlTypeTime& ctrl, Param::Swing& param, f32 min, f32 max, f32 timeMin,
-                       f32 timeMax) {
+inline void StartSwing(Param* self, Fade::CtrlTypeTime Param::*ctrl, Param::Swing Param::*param, f32 min,
+                       f32 max, f32 timeMin, f32 timeMax) {
     if (timeMin == 0.0f) {
-        ctrl.Reset(0.0f, 0.0f, 0.0f);
+        (self->*ctrl).Reset(0.0f, 0.0f, 0.0f);
         return;
     }
-    param.min = min;
-    param.max = max;
-    param.timeMin = timeMin;
-    param.timeMax = timeMax;
-    ctrl.Set(RandomIfRange(min, max), RandomIfRange(timeMin, timeMax));
+    (self->*param).min = min;
+    (self->*param).max = max;
+    (self->*param).timeMin = timeMin;
+    (self->*param).timeMax = timeMax;
+    f32 target = RandomIfRange(min, max);
+    f32 time = RandomIfRange(timeMin, timeMax);
+    (self->*ctrl).Set(target, time);
 }
 
 }  // namespace
@@ -50,7 +54,7 @@ Param::Param()
       m_VolumeExEx(1.0f, 1.0f, 0.0f), m_ElementVolume(1.0f, 1.0f, 0.0f), m_UserVolume(1.0f, 1.0f, 0.0f),
       m_FadeVolume(1.0f, 0.0f), m_DataVolume(1.0f), m_Pan(0.0f, 0.0f, 0.0f), m_Span(0.0f, 0.0f, 0.0f),
       m_Pitch(0.0f, 0.0f), m_Silent(1.0f, 0.0f), m_MuteVolume(1.0f, 1.0f, 0.0f), m_PauseVolume(1.0f, 1.0f, 0.0f),
-      m_Pos(), m_Velocity(), m_StartTime(0.0f), m_Delay(0.0f), m_Priority(0), m_RandomVolume(0.0f),
+      m_Pos(0.0f, 0.0f, 0.0f), m_Velocity(0.0f, 0.0f, 0.0f), m_StartTime(0.0f), m_Delay(0.0f), m_Priority(0), m_RandomVolume(0.0f),
       m_RandomPan(0.0f), m_RandomSpan(0.0f), m_RandomPitch(0.0f), m_RandomDelay(0.0f),
       m_VolumeSwing(0.0f, 0.0f, 0.0f), m_VolumeSwingParam(), m_PitchSwing(0.0f, 0.0f, 0.0f), m_PitchSwingParam(),
       m_SpanSwing(0.0f, 0.0f, 0.0f), m_SpanSwingParam(), m_PlayFrames(0.0f), m_TotalFrames(0.0f), m_Envelope(),
@@ -110,17 +114,17 @@ void Param::SetRandomDelay(f32 min, f32 max) { m_RandomDelay = RandomIfRange(min
 
 // 0x710004114c
 void Param::SetVolumeSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
-    StartSwing(m_VolumeSwing, m_VolumeSwingParam, min, max, timeMin, timeMax);
+    StartSwing(this, &Param::m_VolumeSwing, &Param::m_VolumeSwingParam, min, max, timeMin, timeMax);
 }
 
 // 0x7100041238
 void Param::SetPitchSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
-    StartSwing(m_PitchSwing, m_PitchSwingParam, min, max, timeMin, timeMax);
+    StartSwing(this, &Param::m_PitchSwing, &Param::m_PitchSwingParam, min, max, timeMin, timeMax);
 }
 
 // 0x7100041324
 void Param::SetSpanSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
-    StartSwing(m_SpanSwing, m_SpanSwingParam, min, max, timeMin, timeMax);
+    StartSwing(this, &Param::m_SpanSwing, &Param::m_SpanSwingParam, min, max, timeMin, timeMax);
 }
 
 void Param::SetEnvelope(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release) {

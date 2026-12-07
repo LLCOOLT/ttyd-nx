@@ -35,9 +35,8 @@ static const s32 MOVE_FLOOR_KIND_UZU = 2;
 // Starts the script of the moving floor `mapobj` ("MoveFloor_<mapobj>", running
 // movefloor::moving_floor), handing it its values in the local work variables.
 static inline __attribute__((always_inline)) as::Context* StartFloorScript(const as::string& mapobj, const as::string& hitobj) {
-    as::string name = "MoveFloor_" + mapobj;
     as::Context* context = as::g_Manager
-                               ->createNamedContext(name.c_str(), as::Context::current()->m_Script,
+                               ->createNamedContext(("MoveFloor_" + mapobj).c_str(), as::Context::current()->m_Script,
                                                     "void movefloor::moving_floor()", 0, 0x10, 2)
                                .get();
     if (context != nullptr) {
@@ -552,12 +551,7 @@ static math::Vec3 GetNowBPoint(as::Variable& work) {
 static bool IsEnd(as::Variable& work) {
     Work* w = static_cast<Work*>(work.getPointer());
     as::Context::current()->done();
-    s32 stage = w->stage;
-    f32 elapsed = w->elapsed;
-    f32 speed = w->speed;
-    s32 elapsedInt = (s32)elapsed;
-    s32 total = (s32)(speed * w->moveMsec[stage]);
-    return elapsedInt >= total;
+    return (s32)w->elapsed >= (s32)(w->moveMsec[w->stage] * w->speed);
 }
 
 static f32 GetStopFrame(as::Variable& work) {

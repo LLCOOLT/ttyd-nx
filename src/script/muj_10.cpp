@@ -28,6 +28,7 @@
 #include "ui/layer.h"
 #include "ui/ui.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/fld/data/item_data.h"
 #include "wld/fld/data/ui_data.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/nannpc.h"
@@ -387,13 +388,15 @@ Data* g_Data;
 
 namespace {
 
-// The item table index of `item`: 0 for a key of another kind.
+// The item table index of `item`: 0 for a key of another kind. The name lookup is the item data's own
+// function: it is inlined only at link time, so the callers here stay small enough to be imported by the
+// script natives (whose key then stays on the stack only for the call).
 inline s32 ItemIndex(const ItemKey& item) {
     switch (item.type) {
     case ITEM_KEY_INDEX:
         return static_cast<s32>(reinterpret_cast<intptr_t>(item.id));
     case ITEM_KEY_STRING:
-        return GetItemIndex(item.id);
+        return wld::fld::data::GetItemIndex(item.id);
     default:
         return 0;
     }

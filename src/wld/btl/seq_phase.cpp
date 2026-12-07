@@ -148,9 +148,11 @@ namespace unit {
 extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
 }  // namespace unit
 
-// The weapons of the first strikes, by kind 1-8 (0x7100edcbf0; name invented): each entry points
-// at the weapon's name.
-__attribute__((visibility("hidden"))) extern const char* const* const s_FirstAttackWeapons[8];
+// The names of the weapons of the first strikes (kinds 1-8 pick one each: GetFirstAttackWeapon).
+extern const char* g_MarioWeaponJump[3];
+extern const char* g_MarioWeaponHammer[3];
+extern const char* PARTY_WEAPON_PNK_FIRST_ATTACK;
+extern const char* PARTY_WEAPON_PBM_FIRST;
 
 // BattleWork::m_SeqInit's steps (GameCube TTYD's SEQ_INIT values).
 const s32 BTLSEQ_INIT_START = 0x1000000;
@@ -438,15 +440,14 @@ inline void StartEnemyHPGauges() {
 
 // 0x71006b2fac
 void CommandWork::startCommandInput() {
-    BattleWork* wp = g_BattleWork;
-    BTLUNIT* attacker = wp->getUnit(wp->m_AttackUnitId);
+    BTLUNIT* attacker = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
     m_State = 0;
-    wp->m_BattleFlags |= BATTLEFLAG_COMMAND;
-    wp->m_AC->m_AttackAC = 0;
+    g_BattleWork->m_BattleFlags |= BATTLEFLAG_COMMAND;
+    g_BattleWork->m_AC->m_AttackAC = 0;
     // The status bar shows the HP of the unit choosing, Mario's when no partner can choose.
     BTLUNIT* party = nullptr;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = wp->m_Units[i];
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
             unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             party = unit;
@@ -477,8 +478,9 @@ void CommandWork::startCommandInput() {
         while (param->m_Name == nullptr || std::strcmp(param->m_Name, "AUDIENCE_LECTURE_X_WAIT_FRAME") != 0) {
             param++;
         }
+        f32 waitFrame = param->m_Value;
         m_State = 3;
-        m_ActWaitTime = param->m_Value;
+        m_ActWaitTime = waitFrame;
         audience = g_BattleWork->m_Audience;
     }
     audience->soundNoize();
@@ -2500,9 +2502,18 @@ void CommandWork::seqEnd() {
         wp->m_AC->m_CounterButtonMode = false;
 
         s32 myBelong = mario->m_Belong;
-        s32 otherBelong = (myBelong == unit::BTL_BELONG_MONSTER)
-                              ? unit::BTL_BELONG_PLAYER
-                              : (myBelong == unit::BTL_BELONG_PLAYER ? unit::BTL_BELONG_MONSTER : myBelong);
+        s32 otherBelong;
+        switch (myBelong) {
+        case unit::BTL_BELONG_MONSTER:
+            otherBelong = unit::BTL_BELONG_PLAYER;
+            break;
+        case unit::BTL_BELONG_PLAYER:
+            otherBelong = unit::BTL_BELONG_MONSTER;
+            break;
+        default:
+            otherBelong = myBelong;
+            break;
+        }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT_DEBUG) {
             info->m_Unk488 = 4;
         } else if (g_BattleWork->m_BattleFlags & BATTLEFLAG_INTERRUPT) {
@@ -3198,8 +3209,7 @@ void CommandWork::seqEnd() {
             s_LvupMarioHpRecovered = mario->m_Hp < mario->m_MaxHp;
         }
         if (m_LvupStatusCursor != ui::LEVEL_UP_SELECT_FP) {
-            unit::BTLUNIT* mario = g_BattleWork->getMario();
-            s_LvupMarioFpRecovered = mario->getFp() < mario->getMaxFp();
+            s_LvupMarioFpRecovered = g_BattleWork->getMario()->getFp() < g_BattleWork->getMario()->getMaxFp();
         }
         s_LvupPartyHpRecovered = false;
         if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
@@ -3333,9 +3343,10 @@ void CommandWork::seqEnd() {
     }
     case 0x7000020: {
         unit::BTLUNIT* mario = g_BattleWork->getMario();
-        mario->getBodyParts()->m_SoundSignalDisabled = true;
         unit::BTLUNIT* party = g_BattleWork->getParty();
-        if (party != nullptr) {
+        mario->getBodyParts()->m_SoundSignalDisabled = true;
+        // The partner is looked up again for the test; the call uses the one found first.
+        if (g_BattleWork->getParty() != nullptr) {
             party->disableSoundSignal();
         }
         for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -3349,7 +3360,7 @@ void CommandWork::seqEnd() {
             g_BattleWork->m_SeqEnd = 0x7000023;
             break;
         }
-        mario->changePose("M_V_1");
+        g_BattleWork->getMario()->changePose("M_V_1");
         m_EndTimer = 60.0f;
         g_BattleWork->m_SeqEnd = 0x7000021;
         break;
@@ -3475,10 +3486,34 @@ void CommandWork::seqEnd() {
 
 // 0x71006bd260
 static data::WEAPON* GetFirstAttackWeapon(s32 kind) {
-    if (kind < 1 || kind > 8) {
+    const char* const* weapon;
+    switch (kind) {
+    case 1:
+    case 3:
+        weapon = &g_MarioWeaponJump[0];
+        break;
+    case 2:
+        weapon = &g_MarioWeaponJump[1];
+        break;
+    case 4:
+        weapon = &g_MarioWeaponHammer[2];
+        break;
+    case 5:
+        weapon = &g_MarioWeaponHammer[0];
+        break;
+    case 6:
+        weapon = &g_MarioWeaponHammer[1];
+        break;
+    case 7:
+        weapon = &PARTY_WEAPON_PNK_FIRST_ATTACK;
+        break;
+    case 8:
+        weapon = &PARTY_WEAPON_PBM_FIRST;
+        break;
+    default:
         return nullptr;
     }
-    const char* name = *s_FirstAttackWeapons[kind - 1];
+    const char* name = *weapon;
     snd::fnd::StringFind<data::WEAPON>& table = data::g_WeaponTable;
     if (name == nullptr || table.m_Sorted == nullptr) {
         return nullptr;

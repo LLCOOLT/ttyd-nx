@@ -48,7 +48,7 @@ Camera::Camera(Manager* manager, const InitArg& arg) : cam::Viewproj(), DelayDel
         for (s32 j = 0; j < UniformBuffer::BUFFER_COUNT; j++) {
             size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
             ptrdiff_t offset = memory->allocate(alignment, info.GetSize());
-            m_Uniform.m_Buffers[j].Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
+            m_Uniform.m_Buffers[j].m_Buffer.Initialize(device, info, &memory->m_Pool, offset, info.GetSize());
         }
     } else {
         m_Uniform.initialize(arg.m_Memory, sizeof(Uniform));
@@ -118,7 +118,7 @@ void Camera::calc() {
     }
     math::Mtx44 viewProj = m_ViewMtx * m_ProjMtx;
 
-    Uniform* uniform = static_cast<Uniform*>(m_Uniform.m_Buffers[m_Uniform.m_Current].Map());
+    Uniform* uniform = static_cast<Uniform*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map());
     // TODO: the matrices main writes are read off the store offsets only (0x71002485f4 is 2 KB of
     // NEON); the inverses and the shake view in particular are not checked.
     math::Mtx43 invView(m_ViewMtx);
@@ -146,7 +146,7 @@ void Camera::calc() {
 // 0x7100248ddc
 void Camera::setConstantBuffer(CommandBuffer& buffer, bool vertex, bool pixel, bool geometry, bool compute) const {
     nn::gfx::GpuAddress address;
-    m_Uniform.m_Buffers[m_Uniform.m_Current].GetGpuAddress(&address);
+    m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.GetGpuAddress(&address);
     nn::gfx::CommandBuffer& commands = buffer.current();
     if (vertex) {
         commands.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Uniform));

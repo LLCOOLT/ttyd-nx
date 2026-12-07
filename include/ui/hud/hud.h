@@ -236,7 +236,22 @@ struct WinWork {
     s32 sortKind;  // 0x200: the kind of list sorted (g_WinSortData)
     bool sortUsed[8];  // 0x204: by kind, a sort has run since the menu opened
     s32 sortTypes[8];  // 0x20c: by kind, the last sort: its button times two, plus one when descending
-    u8 pad_22c[0x258 - 0x22c];
+    u8 pad_22c[0x230 - 0x22c];
+    // The Mario menu's work: the first and third are cleared when the menu opens and when a
+    // special move's window opens, the state is WIN_MARIO_STATE_*, and the count is how many
+    // special moves it shows (winRootMain sets it from the partners that have joined).
+    s32 marioWork0;       // 0x230 (names invented)
+    s32 marioState;       // 0x234
+    s32 marioSkillWork;   // 0x238
+    s32 marioSkillCount;  // 0x23c
+    // The controller demo's three moves (UpdateControllerDemos): the step of each and the
+    // frames it has waited.
+    s32 marioHammerState;   // 0x240
+    s32 marioSpinState;     // 0x244
+    s32 marioJumpState;     // 0x248
+    f32 marioHammerTimer;   // 0x24c
+    f32 marioSpinTimer;     // 0x250
+    f32 marioJumpTimer;     // 0x254
     s32 partyChanged;  // 0x258: set once a partner was chosen in the party menu
     // The party menu's partners (party ids) in the order of its wheel, and their count.
     s32 partyIds[7];   // 0x25c

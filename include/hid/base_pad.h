@@ -16,6 +16,9 @@ public:
     static const s32 REPEAT_DELAY = 20;
     static const s32 REPEAT_INTERVAL = 4;
 
+    // Starts with no button held and nothing to forward to.
+    BasePad() : m_Hold(0), m_Repeat(), m_Trigger(0), m_Release(0), m_HoldFrames(), m_RepeatFrames(), m_Sticks(), m_Source(nullptr) {}
+
     virtual void read(u32* hold, f32 (*sticks)[4]) = 0;
 
     // Reads the buttons and works out which were pressed, released and repeated since the last

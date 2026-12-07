@@ -26,6 +26,7 @@
 #include "nn/util/util_MathEst.h"
 #include "wld/base/model.h"
 #include "wld/chr/chr.h"
+#include "wld/chr/color.h"
 #include "wld/chr/talk_anim.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/npc.h"
@@ -1170,7 +1171,9 @@ inline gfx::ModelAnimSet* GetAnimSet(Chr* chr) {
 
 // Sets the blend alpha of channel `index` when an animation plays there.
 inline void SetAnimeAlpha(Chr* chr, s32 index, f32 alpha) {
-    gfx::ModelAnimSet* set = GetAnimSet(chr);
+    // The object is indexed through data() in one expression (the table index loads first).
+    gfx::ModelAnimSet* set = chr->m_ModelLoads.m_Model->m_Objs
+                                 .data()[chr->m_ModelLoads.m_Model->m_CurrentObj]->obj->m_AnimSet;
     if (set->m_Anims[index] != nullptr) {
         set->m_Alphas[index] = alpha;
     }
@@ -1203,7 +1206,7 @@ inline void ChangeMotion(Chr* chr, const char* name) {
 }
 
 // 0x7100501720
-void Access::update() {
+void Access::update(Chr* player) {
     if (balloonSubType == 0) {
         return;
     }
@@ -1616,7 +1619,7 @@ inline const nn::util::MatrixRowMajor4x3fType* Ride::getFollowMtx(base::Model* r
             return &boneMtx;
         }
     }
-    return &rideModel->m_Srt.m_WorldMatrix;
+    return &rideModel->getSrt().m_WorldMatrix;
 }
 
 // 0x71005035dc
@@ -1664,18 +1667,18 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
     const nn::util::MatrixRowMajor4x3fType* follow;
     if (locator[0] == '\0') {
         ridden->updateShadow();
-        follow = &ridden->m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix;
+        follow = &ridden->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
     } else {
         ridden->updateAttached();
         base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
         nn::util::MatrixRowMajor4x3fType boneLocalMtx;
         const nn::util::MatrixRowMajor4x3fType* bone;
         if (boneIndex < 0) {
-            follow = &rideModel->m_Srt.m_WorldMatrix;
+            follow = &rideModel->getSrt().m_WorldMatrix;
         } else if (boneLocal) {
             bone = rideModel->getObj()->m_Locators->getBoneLocalMatrix(&boneLocalMtx, boneIndex);
             if (bone == nullptr) {
-                follow = &rideModel->m_Srt.m_WorldMatrix;
+                follow = &rideModel->getSrt().m_WorldMatrix;
             } else {
                 boneMtx = math::Mtx43(bone->_m);
                 follow = &boneMtx;
@@ -1758,7 +1761,7 @@ void Ride::update() {
         if (boneIndex >= 0) {
             follow = getFollowMtx(rideModel);
         } else {
-            follow = &rideModel->m_Srt.m_WorldMatrix;
+            follow = &rideModel->getSrt().m_WorldMatrix;
         }
     } else {
         base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
@@ -1977,7 +1980,7 @@ namespace {
 
 // The animations of the render object shown now of `model`.
 inline gfx::ModelAnimSet* GetObjAnimSet(base::Model* model) {
-    return model->getObj()->m_AnimSet;
+    return model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet;
 }
 
 // Whether `name` is the animation `motion` names (an empty one matches an empty motion).
@@ -2119,7 +2122,7 @@ void ModelCtrl::setup(const ModelData* data, bool now, const char* textureSuffix
 // assignment's first part).
 static inline void ReleaseSlotHandle(res::ResHandle& handle) {
     if (handle.get() != nullptr) {
-        res::g_Manager->release(res::ResHandle(handle.get()));
+        res::g_ResManager->release(res::ResHandle(handle.get()));
         handle = res::ResHandle();
     }
 }
@@ -2129,25 +2132,34 @@ static inline void ReleaseSlotHandle(res::ResHandle& handle) {
 // destructor, ModelSet::load and the texture map's node destroy).
 template <>
 __attribute__((noinline)) ResSlot<res::ResTexture>::~ResSlot() {
-    ReleaseSlotHandle(handle);
+    if (handle.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(handle.get()));
+        handle = res::ResHandle();
+    }
 }
 template <>
 __attribute__((noinline)) ResSlot<res::ResModel>::~ResSlot() {
-    ReleaseSlotHandle(handle);
+    if (handle.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(handle.get()));
+        handle = res::ResHandle();
+    }
 }
 template <>
 __attribute__((noinline)) ResSlot<res::ResLight>::~ResSlot() {
-    ReleaseSlotHandle(handle);
+    if (handle.get() != nullptr) {
+        res::g_ResManager->release(res::ResHandle(handle.get()));
+        handle = res::ResHandle();
+    }
 }
 
 // 0x710050989c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the move constructor of the texture slot.
 template <>
 __attribute__((noinline)) ResSlot<res::ResTexture>& ResSlot<res::ResTexture>::operator=(ResSlot&& other) {
-    if (this != &other) {
+    if (&other != this) {
         ReleaseSlotHandle(handle);
         handle = other.handle;
-        name.assign(other.name);
+        name = other.name;
         loadNow = other.loadNow;
         other.handle.reset();
     }
@@ -2224,9 +2236,9 @@ bool ResSlot<res::ResLight>::isReady() {
 // (0x710050989c).
 template <class T>
 ResSlot<T>::ResSlot(ResSlot&& other) {
-    if (this != &other) {
+    if (&other != this) {
         handle = other.handle;
-        name.assign(other.name);
+        name = other.name;
         loadNow = other.loadNow;
         other.handle.reset();
     }
@@ -2354,10 +2366,23 @@ void ModelSet::copyExtraTextures(base::Model* model) {
         }
     }
     if (extra.handle.get() != nullptr) {
-        res::g_Manager->release(res::ResHandle(extra.handle.get()));
+        res::g_ResManager->release(res::ResHandle(extra.handle.get()));
         extra.handle = res::ResHandle();
     }
 }
+
+namespace color {
+
+// wld::chr::color's texture request (see color.h).
+void RequestMarioTexture(ModelCtrl& loads, s32 index, const char* texture) {
+    char path[0x80] = {};
+    std::snprintf(path, sizeof(path), "contents:/%s/%s.bntx", "character/pera", texture);
+    if (fs::g_Manager->exists(path)) {
+        loads.m_Set->requestTexture(index, path, true);
+    }
+}
+
+}  // namespace color
 
 // Asks for the texture `name` of render object `index` (chr::SetBadgeColor);
 // applyTextures puts it on once it has loaded.
@@ -2679,7 +2704,10 @@ bool ModelCtrl::hasAnime(const char* name, s32 style, bool fallback) {
     if (anime != nullptr && !anime->name.empty()) {
         return true;
     }
-    return GetObjAnimSet(m_Model.get())->hasAnime(name);
+    // The slot array is read before the slot index (main's order of the two loads).
+    base::Model* model = m_Model.get();
+    base::ModelUnit* const* objs = model->m_Objs.data();
+    return objs[model->m_CurrentObj]->obj->m_AnimSet->hasAnime(name);
 }
 
 // The motion entry of the current motion, or end (inlined into the style tests).

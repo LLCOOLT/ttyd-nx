@@ -320,7 +320,9 @@ void Manager::createUIs() {
 void Manager::clearWork() {
     for (s32 i = 0; i < WORK_COUNT; i++) {
         Work& work = m_Works[i];
-        work.m_Id = 0;
+        work.m_Place.m_X = 0;
+        work.m_Place.m_Y = 0;
+        work.m_Place.m_Window = 0;
         for (s32 j = 0; j < 4; j++) {
             work.m_Values[j].m_Type = wld::btl::unit::UNITWORK_INT;
             work.m_Values[j].m_Value = 0;
@@ -332,7 +334,7 @@ void Manager::clearWork() {
 }
 
 // The objects update() enters one after another at the start of the battle (0x7100d32840).
-static const s32 s_EntryOrder[13] = {
+static const u32 s_EntryOrder[13] = {
     UI_INDEX_TIMING_A, UI_INDEX_KEEP_LEFT, UI_INDEX_ELEMENT_AP, UI_INDEX_HELP_AC, UI_INDEX_MESSAGE,
     UI_INDEX_ENEMY_HP, UI_INDEX_ENEMY_NAME, UI_INDEX_KEY_ASSIGN, UI_INDEX_RING_COMMAND, UI_INDEX_COMMAND_LIST,
     UI_INDEX_AUDIENCE_ATTACK, UI_INDEX_STATUS_ICON, UI_INDEX_UP_DOWN,
@@ -343,20 +345,20 @@ static const s32 SEQ_INIT_UI_ENTRY = 0x1000005;
 
 // 0x71006a8e90
 void Manager::update() {
-    for (std::vector<std::unique_ptr<UIBase> >::iterator it = m_UIs.begin(); it != m_UIs.end(); ++it) {
+    for (std::vector<std::unique_ptr<UIBase> >::iterator it = m_UIs.begin(), end = m_UIs.end(); it != end; ++it) {
         if (*it != nullptr && (*it)->isEntried()) {
             (*it)->update();
         }
     }
     if (g_PouchData->gameoverNoCheck && g_BattleWork->m_SeqInit == SEQ_INIT_UI_ENTRY && m_EntryStep >= 0) {
-        if (m_EntryState == 1) {
-            if (m_UIs[s_EntryOrder[m_EntryStep]]->isReady()) {
-                m_EntryState = 0;
-                m_EntryStep = m_EntryStep < 12 ? m_EntryStep + 1 : -1;
-            }
-        } else if (m_EntryState == 0) {
+        if (m_EntryState == 0) {
             m_UIs[s_EntryOrder[m_EntryStep]]->entry();
             m_EntryState++;
+        } else if (m_EntryState == 1) {
+            if (m_UIs[s_EntryOrder[m_EntryStep]]->isReady()) {
+                m_EntryState = 0;
+                m_EntryStep = m_EntryStep > 11 ? -1 : m_EntryStep + 1;
+            }
         }
     }
 }
@@ -610,10 +612,10 @@ void UIModel::release() {
         m_Model = gfx::Handle<base::Model>();
     }
     if (m_ModelRes.get() != nullptr) {
-        res::g_ResManager->release(res::ResHandle(m_ModelRes.get()));
+        res::ReleaseHandle(res::g_ResManager, res::ResHandle(m_ModelRes.get()));
     }
     if (m_TextureRes.get() != nullptr) {
-        res::g_ResManager->release(res::ResHandle(m_TextureRes.get()));
+        res::ReleaseHandle(res::g_ResManager, res::ResHandle(m_TextureRes.get()));
     }
     UIBase::release();
     m_Model = gfx::Handle<base::Model>();
@@ -663,7 +665,7 @@ void UIModel::draw() {
         model->m_Visible = false;
         return;
     }
-    base::Srt& srt = static_cast<base::Srt&>(model->m_Srt);
+    base::Srt& srt = model->getSrt();
     if (m_FixAngle) {
         srt.setWorldMatrix(m_Matrix);
         srt.m_KeepMatrix = true;
@@ -749,13 +751,13 @@ void UIModel::createModel() {
         obj->setTextureFile(0, nn::gfx::ResTextureFile::ResCast(m_TextureRes.getAs<res::ResTexture>()->m_File->getData()));
     }
 
-    gfx::SrtOrderRotateVec3* rotate = static_cast<base::Srt&>(m_Model->m_Srt).m_Rotate1;
+    gfx::SrtOrderRotateVec3* rotate = m_Model->getSrt().m_Rotate1;
     if (rotate->m_AxisOrder != 3) {
         rotate->m_AxisOrder = 3;
         *rotate->m_OwnerDirty = true;
     }
-    static_cast<base::Srt&>(m_Model->m_Srt).m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
-    m_Model->m_Srt.update();
+    m_Model->getSrt().m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
+    m_Model->getSrt().update();
     m_Model->m_Visible = false;
     m_ModelCreated = true;
     if (m_FollowCamera) {
@@ -941,8 +943,7 @@ gfx::lct::Locator* UIModel::createLocator(const char* name) {
 // 0x71006ab0d0
 void UIModel::setDefaultRotateOrder() {
     if (m_ModelCreated) {
-        // FIXME: Model::m_Srt is a wld::base::Srt (its first rotation sits at 0xc8 of the model).
-        gfx::SrtOrderRotateVec3* rotate = static_cast<base::Srt&>(m_Model->m_Srt).m_Rotate1;
+        gfx::SrtOrderRotateVec3* rotate = m_Model->getSrt().m_Rotate1;
         if (rotate->m_AxisOrder != 3) {
             rotate->m_AxisOrder = 3;
             *rotate->m_OwnerDirty = true;

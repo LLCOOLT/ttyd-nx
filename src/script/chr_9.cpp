@@ -329,10 +329,9 @@ static inline CollisionWorld* GetMapMeshCollision() {
 static f32 GetFloorHeight(f32 x, f32 y, f32 z, f32 length) {
     f32 top = y + 1.0f;
     as::Context::current()->done();
-    static const math::Vec3 s_Up = math::Vec3Static::UnitY();
     CollisionSegment segment;
     segment.m_Start = math::Vec3(x, top, z);
-    segment.m_End = segment.m_Start + s_Up * -length;
+    segment.m_End = segment.m_Start + math::Vec3Static::UnitY() * -length;
     CollisionResult result;
     if (CollisionWorld* world = GetMapMeshCollision()) {
         u64 filter = 0;

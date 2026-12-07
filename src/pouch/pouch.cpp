@@ -332,6 +332,17 @@ s32 PouchData::checkItem(const char* id) {
     return count;
 }
 
+// The name of the badge `data` in UTF-8 into `name` (0x80 bytes); empty without a label.
+static inline void CopyBadgeName(char* name, const ItemData* data) {
+    u16 text[0x400];
+    if (data->labelName != nullptr) {
+        msg::g_Manager->copyLabelText(text, sizeof(text), data->labelName, false, true, false);
+        nn::util::ConvertStringUtf16NativeToUtf8(name, 0x80, text);
+    } else {
+        name[0] = '\0';
+    }
+}
+
 // 0x71002a9824
 void PouchData::sortItems(s32 type) {
     PouchData* pouch = g_PouchData;
@@ -441,25 +452,17 @@ void PouchData::sortItems(s32 type) {
                 const ItemData* dataB = GetData(b.c_str());
                 char nameA[0x80];
                 char nameB[0x80];
-                u16 text[0x400];
-                if (dataA->labelName != nullptr) {
-                    msg::g_Manager->copyLabelText(text, sizeof(text), dataA->labelName, false, true, false);
-                    nn::util::ConvertStringUtf16NativeToUtf8(nameA, sizeof(nameA), text);
-                } else {
-                    nameA[0] = '\0';
-                }
-                if (dataB->labelName != nullptr) {
-                    msg::g_Manager->copyLabelText(text, sizeof(text), dataB->labelName, false, true, false);
-                    nn::util::ConvertStringUtf16NativeToUtf8(nameB, sizeof(nameB), text);
-                } else {
-                    nameB[0] = '\0';
-                }
+                CopyBadgeName(nameA, dataA);
+                CopyBadgeName(nameB, dataB);
                 u16 indexA = 0;
                 u16 indexB = 0;
                 if (sortTable) {
                     indexA = msg::g_Manager->getSortIndex(dataA->labelName);
                     indexB = msg::g_Manager->getSortIndex(dataB->labelName);
                 }
+                // The BP costs are read before the order is chosen.
+                s32 bpA = dataA->needBp;
+                s32 bpB = dataB->needBp;
                 bool swap = false;
                 switch (type) {
                 case POUCH_SORT_BADGE_AIUEO:
@@ -473,9 +476,9 @@ void PouchData::sortItems(s32 type) {
                     swap = dataA->kindOrder > dataB->kindOrder;
                     break;
                 case POUCH_SORT_BADGE_BP:
-                    if (dataA->needBp > dataB->needBp) {
+                    if (bpA > bpB) {
                         swap = true;
-                    } else if (dataA->needBp == dataB->needBp) {
+                    } else if (bpA == bpB) {
                         swap = dataA->kindOrder > dataB->kindOrder;
                     }
                     break;
@@ -490,9 +493,9 @@ void PouchData::sortItems(s32 type) {
                     swap = dataA->kindOrder < dataB->kindOrder;
                     break;
                 case POUCH_SORT_BADGE_BP + POUCH_SORT_REVERSE:
-                    if (dataA->needBp < dataB->needBp) {
+                    if (bpA < bpB) {
                         swap = true;
-                    } else if (dataA->needBp == dataB->needBp) {
+                    } else if (bpA == bpB) {
                         swap = dataA->kindOrder < dataB->kindOrder;
                     }
                     break;

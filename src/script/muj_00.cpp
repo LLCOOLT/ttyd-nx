@@ -1000,7 +1000,7 @@ static inline bool IsInCameraWay(const math::Vec3& pos) {
 }
 
 // The table the field's octant arctangent scales by (0x7100d18094).
-extern "C" const f32 g_AtanOctantTable[];
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 // The angle (0 to 360 degrees) of the direction (dx, dz), by the field's octant approximation.
 static inline f32 GetAngleXZ(f32 dx, f32 dz) {

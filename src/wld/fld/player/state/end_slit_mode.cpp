@@ -83,17 +83,17 @@ void EndSlitMode::update(Player* player) {
         player->m_SystemCtrl->downDokanWait -=
             sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     }
-    PlayerStateManager* manager = player->m_StateManager;
+    PlayerStateManager* manager = player->getStateManager();
     Player* owner = manager->m_Player;
     if (!manager->m_Changed && !owner->m_InDamageEvent && !Player::isRunning(owner->m_DamageEvent) &&
         !Player::isRunning(owner->m_SystemCtrlEvent)) {
         manager->updateMoveSpeed();
         manager->updateGroundMove();
-        manager = player->m_StateManager;
+        manager = player->getStateManager();
         player->m_SlitFrame++;
     }
     manager->checkArea(player);
-    SystemCtrl* ctrl = player->m_SystemCtrl;
+    SystemCtrl* ctrl = player->m_SystemCtrl.get();
     if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
         math::Vec3 pos = player->m_Position;
         math::Vec3 diff = ctrl->downDokanPos - pos;
@@ -141,7 +141,7 @@ void EndSlitMode::update(Player* player) {
             return;
         }
     }
-    manager = player->m_StateManager;
+    manager = player->getStateManager();
     if (manager->m_Prev != nullptr && manager->m_Prev->m_Id == STATE_STOP) {
         manager->change(STATE_STOP);
     } else {
@@ -152,17 +152,17 @@ void EndSlitMode::update(Player* player) {
 // Off the ground (unless stopped) the fall.
 // 0x71008f838c
 void EndSlitMode::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !player->m_StopWait->isStop()) {
         player->m_StateManager->change(STATE_FALL);
     }
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
 }
 
 // 0x71008f8440
 void EndSlitMode::exit(Player* player) {
     player->setDirFromCamera(true);
-    player->m_StateManager->endSlitModeImmediate();
+    player->getStateManager()->endSlitModeImmediate();
     if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
         player->m_HitObj->slopeSet = false;
     }

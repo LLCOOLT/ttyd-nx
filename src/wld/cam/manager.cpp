@@ -596,7 +596,7 @@ void Manager::update(f32 step) {
 void Manager::updateAnim() {}
 
 // 0x71003d086c
-void Manager::playAnim(f32 frames, util::HandlePtr* target, u32 frame, const char* name) {
+void Manager::playAnim(util::HandlePtr* target, u32 frame, const char* name, f32 frames) {
     // Back to the bottom state at once, then a copy of it on top, also at once.
     if (m_Level != 0) {
         revertState(0, 0.0f, 1.0f, 0);
@@ -627,11 +627,9 @@ void Manager::playAnim(f32 frames, util::HandlePtr* target, u32 frame, const cha
     current()->m_UseAnim = true;
     MainCamera* state = current();
     // The handle to `target`, worked out before it is stored.
-    // TODO: main sets the two empty-handle constants in the other order (2 instructions), and
-    // keeps `this` before `target` in the prologue.
     u64 serial = 0;
-    u32 index = util::HANDLE_INDEX_NONE;
     u32 type = util::HANDLE_TYPE_NONE;
+    u32 index = util::HANDLE_INDEX_NONE;
     if (target != nullptr && (index = target->m_Index) != util::HANDLE_INDEX_NONE &&
         util::g_HandleSlots[type = target->m_Type][index].object == target) {
         serial = util::g_HandleSlots[type][index].serial;

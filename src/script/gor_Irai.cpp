@@ -63,7 +63,7 @@ static const wld::btl::unit::UnitWork s_IraiTitles[gor_Irai::IRAI_MAX] = {
 };
 
 // The text of the last message read, as UTF-8 (0x7102604890).
-extern char g_HelpText[0xa00];
+extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
 
 // The key items each request gives Mario, taken back when it is cancelled (0x7100f00c68).
 static const char* const s_ItemsNone[] = {""};

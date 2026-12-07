@@ -42,5 +42,9 @@ public:
     void update(KeyState* state) override;  // 0x710041fb74
 };
 
+// The holder of the field keys every player shares (wld::fld::player::Player's constructor
+// makes the holder and the keys on first use).
+extern KeyField** g_KeyFieldHolder;
+
 }  // namespace chr
 }  // namespace wld

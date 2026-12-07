@@ -816,15 +816,21 @@ static void SetScissorOffAreaUI(UIHandle handle, f32 z) {
 }
 
 // Turns layer `handle`'s clipping on or off.
+// Shows or hides a scissor by script, inline in the original: the flag word is read before the bool is
+// negated.
+static inline void SetScissorVisible(gfx::models::ScissorObj* scissor, bool visible) {
+    scissor->m_HideFlags = (scissor->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) | !visible;
+}
+
 // 0x7100786490
 static void SetScissorVisibleUI(UIHandle handle, bool visible) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
     if (layer != nullptr) {
         if (layer->m_Scissor != nullptr) {
-            layer->m_Scissor->setHiddenByScript(!visible);
+            SetScissorVisible(layer->m_Scissor, visible);
         }
         if (layer->m_ScissorOff != nullptr) {
-            layer->m_ScissorOff->setHiddenByScript(!visible);
+            SetScissorVisible(layer->m_ScissorOff, visible);
         }
     }
     as::Context::current()->done();
@@ -836,10 +842,10 @@ static void SetScissorVisibleUI(UIHandle handle, bool vis_on, bool vis_off) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
     if (layer != nullptr) {
         if (layer->m_Scissor != nullptr) {
-            layer->m_Scissor->setHiddenByScript(!vis_on);
+            SetScissorVisible(layer->m_Scissor, vis_on);
         }
         if (layer->m_ScissorOff != nullptr) {
-            layer->m_ScissorOff->setHiddenByScript(!vis_off);
+            SetScissorVisible(layer->m_ScissorOff, vis_off);
         }
     }
     as::Context::current()->done();

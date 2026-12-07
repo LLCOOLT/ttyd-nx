@@ -132,7 +132,7 @@ static void WaitStartPlaneMode() {
 static void ToShipMode(const math::Vec3& toPos, f32 dir) {
     Player* mario = GetMario();
     if (as::Context::running()->isFirstCall()) {
-        PlayerStateManager* manager = mario->m_StateManager;
+        wld::base::StateManager<Player, PlayerStateId>* manager = mario->m_StateManager.get();
         state::BeginShipMode* begin =
             static_cast<state::BeginShipMode*>(manager->m_States[STATE_SHIP_MODE_START].get());
         begin->m_Pos = toPos;
@@ -154,7 +154,7 @@ static void ToShipMode(const math::Vec3& toPos, f32 dir) {
 // 0x71008ec820
 static void EndShipMode(const math::Vec3& toPos, f32 dir) {
     Player* mario = GetMario();
-    PlayerStateManager* manager = mario->m_StateManager;
+    PlayerStateManager* manager = mario->getStateManager();
     if (as::Context::running()->isFirstCall()) {
         state::EndShipMode* end =
             static_cast<state::EndShipMode*>(manager->m_States[STATE_SHIP_MODE_END].get());
@@ -184,7 +184,7 @@ static bool IsKaitenHammerCharge() {
 static bool IsNormalMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    PlayerStateManager* manager = mario->m_StateManager;
+    PlayerStateManager* manager = mario->getStateManager();
     State* current = manager->m_Current;
     s32 type = mario->m_Pera->m_Type;
     bool paperType = (u32)(type - wld::chr::PERA_SLIT) < 3;  // slit, roll or ship
@@ -218,14 +218,14 @@ static bool IsNormalMode() {
 static void RollModeMoveReset() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    mario->m_StateManager->m_Roll.reset(mario);
+    mario->getStateManager()->m_Roll.reset(mario);
 }
 static bool IsRollNarrowArea() {
     as::Context::current()->done();
     Player* mario = GetMario();
     if (mario->isPeraType(wld::chr::PERA_ROLL) || mario->isState(STATE_ROLL_MODE_START) ||
         mario->isState(STATE_ROLL_MODE_END)) {
-        return !mario->m_StateManager->canEndRollMode();
+        return !mario->getStateManager()->canEndRollMode();
     }
     return false;
 }
@@ -255,7 +255,7 @@ static void ToNormalMode() {
         }
         return;
     } else {
-        PlayerStateManager* manager = mario->m_StateManager;
+        PlayerStateManager* manager = mario->getStateManager();
         State* current = manager->m_Current;
         if (current != nullptr && current->m_Id == STATE_PLANE_MODE) {
             Player* player = manager->m_Player;
@@ -330,7 +330,7 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
     Player* mario = GetMario();
     wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
     s32 type = mario->m_Pera->m_Type;
-    PlayerStateManager* manager = mario->m_StateManager;
+    PlayerStateManager* manager = mario->getStateManager();
     State* current = manager->m_Current;
     if (type == wld::chr::PERA_SLIT ||
         (current != nullptr && (current->m_Id & ~1) == STATE_SLIT_MODE_START)) {
@@ -522,7 +522,7 @@ static void WaitPartyChange() {
 static bool IsJabaraGrab() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    PlayerStateManager* manager = mario->m_StateManager;
+    PlayerStateManager* manager = mario->getStateManager();
     State* current = manager->m_Current;
     if (current == nullptr) {
         return false;
@@ -543,7 +543,7 @@ static bool IsJabaraGrab() {
 static bool IsJabaraGrabMove() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    PlayerStateManager* manager = mario->m_StateManager;
+    PlayerStateManager* manager = mario->getStateManager();
     State* current = manager->m_Current;
     if (current == nullptr) {
         return false;

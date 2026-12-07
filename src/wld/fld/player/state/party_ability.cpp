@@ -119,6 +119,11 @@ void PartyAbility::update(Player* player) {
     }
 }
 
+// The shape named `name` that holds `at`; the name's string is the helper's own temporary.
+static inline std::string_view FindBox(const char* name, const math::Vec3& at) {
+    return fld::g_Manager->m_ColManager->findHitShape(name, at, 0.0f);
+}
+
 // 0x71008e2604
 void PartyAbility::postCollision(Player* player) {
     if (!IsVivianHide(player)) {
@@ -128,7 +133,10 @@ void PartyAbility::postCollision(Player* player) {
     std::string_view box;
     {
         math::Vec3 at = math::Vec3(0.0f, player->m_Style->m_HitSize.get_y() * 0.5f, 0.0f) + player->m_Position;
-        box = fld::g_Manager->m_ColManager->findHitShape("BB_Vivian", at, 0.0f);
+
+
+        box = FindBox("BB_Vivian", at);
+
     }
     if (!box.empty()) {
         m_Anime.assign(box.data(), box.size());

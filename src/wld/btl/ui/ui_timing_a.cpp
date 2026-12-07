@@ -197,6 +197,14 @@ const UIType* UITimingA::getType() {
 namespace wld {
 namespace btl {
 
+// Ends the acrobat command with `result` (0x71007e5600's shared tail).
+static inline s32 EndAcrobat(ACWork* ac, s32 result) {
+    ac->m_AcrobatResult = result;
+    ac->m_AcrobatResultAcrobat = result;
+    ac->m_AcrobatActive = false;
+    return 1;
+}
+
 // 0x71007e5600
 s32 BattleAcrobatMain() {
     BattleWork* work = g_BattleWork;
@@ -204,53 +212,44 @@ s32 BattleAcrobatMain() {
     unit::BTLUNIT* unit = work->getUnit(ac->m_AcrobatUnit);
     f32 last = ac->m_AcrobatFrame;
     ac->m_AcrobatFrame = last + pouch::g_PouchData->fieldTimeStep;
-    s32 result;
     if (unit == nullptr || (unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-        result = 1;
-    } else {
-        // The timing tutor marks the window, four frames early.
-        f32 frame = static_cast<f32>(static_cast<s32>(ac->m_AcrobatFrame));
-        if (static_cast<f32>(ac->m_AcrobatStart) + -4.0f <= frame &&
-            frame <= static_cast<f32>(ac->m_AcrobatEnd) + -4.0f &&
-            ((work->m_PoseStayFlags & 4) || (work->m_BattleFlags & ui::BATTLEFLAG_AC_MASTER))) {
-            math::Vec3 pos = unit->m_Position;
-            s32 height = unit->m_Height;
-            ui::UIAcrobat* mark = work->m_UIManager->getUI<ui::UIAcrobat>();
-            mark->m_Show = true;
-            mark->m_MarkPosition = math::Vec3(pos.get_x() + 15.0f, pos.get_y() + static_cast<f32>(height + 5),
-                                          pos.get_z());
-        }
-        // On the first frame, a press in the frames before the start is too early.
-        if (last == 0.0f) {
-            for (s32 i = 0; i < ac->m_AcrobatNgFrame; i++) {
-                if ((g_BtlPads[0].m_Trigger[i] >> 8) & 1) {
-                    result = -1;
-                    goto done;
-                }
+        return EndAcrobat(ac, 1);
+    }
+    // The timing tutor marks the window, four frames early.
+    f32 frame = static_cast<f32>(static_cast<s32>(ac->m_AcrobatFrame));
+    if (static_cast<f32>(ac->m_AcrobatStart) + -4.0f <= frame && frame <= static_cast<f32>(ac->m_AcrobatEnd) + -4.0f &&
+        ((work->m_PoseStayFlags & 4) || (work->m_BattleFlags & ui::BATTLEFLAG_AC_MASTER))) {
+        math::Vec3 pos = unit->m_Position;
+        f32 y = pos.get_y() + static_cast<f32>(unit->m_Height + 5);
+        f32 x = pos.get_x() + 15.0f;
+        ui::UIAcrobat* mark = work->m_UIManager->getUI<ui::UIAcrobat>();
+        mark->m_Show = true;
+        mark->m_MarkPosition = math::Vec3(x, y, pos.get_z());
+    }
+    // On the first frame, a press in the frames before the start is too early.
+    if (last == 0.0f) {
+        for (s32 i = 0; i < ac->m_AcrobatNgFrame; i++) {
+            if ((g_BtlPads[0].m_Trigger[i] >> 8) & 1) {
+                return EndAcrobat(ac, -1);
             }
-        }
-        s32 now = static_cast<s32>(ac->m_AcrobatFrame);
-        if (!((g_BtlPads[0].m_Trigger[0] >> 8) & 1)) {
-            if (now < ac->m_AcrobatFrameMax) {
-                return 0;
-            }
-            ac->m_AcrobatResult = 1;
-            ac->m_AcrobatActive = false;
-            return 1;
-        }
-        if (now < ac->m_AcrobatStart) {
-            result = -1;
-        } else if (ac->m_AcrobatEnd < now) {
-            result = -2;
-        } else {
-            result = 2;
         }
     }
-done:
-    ac->m_AcrobatResult = result;
-    ac->m_AcrobatResultAcrobat = result;
-    ac->m_AcrobatActive = false;
-    return 1;
+    s32 now = static_cast<s32>(ac->m_AcrobatFrame);
+    if (!((g_BtlPads[0].m_Trigger[0] >> 8) & 1)) {
+        if (now < ac->m_AcrobatFrameMax) {
+            return 0;
+        }
+        ac->m_AcrobatResult = 1;
+        ac->m_AcrobatActive = false;
+        return 1;
+    }
+    if (now < ac->m_AcrobatStart) {
+        return EndAcrobat(ac, -1);
+    }
+    if (ac->m_AcrobatEnd < now) {
+        return EndAcrobat(ac, -2);
+    }
+    return EndAcrobat(ac, 2);
 }
 
 }  // namespace btl

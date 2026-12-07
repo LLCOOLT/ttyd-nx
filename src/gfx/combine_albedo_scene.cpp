@@ -27,7 +27,7 @@ static_assert(offsetof(CombineAlbedoScene, m_TargetCount) == 0x900, "");
 static_assert(offsetof(CombineAlbedoScene, m_DrawsToSharedFrameBuffer) == 0x904, "");
 static_assert(offsetof(CombineAlbedoScene, m_SkipsMipmaps) == 0x905, "");
 static_assert(offsetof(CombineAlbedoCore, m_IsSuppressed) == 0x166, "");
-static_assert(offsetof(CombineAlbedoTarget, m_Targets) == 0xc8, "");
+static_assert(offsetof(CombineAlbedoCore, m_Camera) == 0x148, "");
 
 namespace {
 
@@ -102,7 +102,7 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
             // Cleared to transparent black and a far depth; without elements the core's own texture
             // is the one cleared.
             nn::gfx::ColorTargetView* color =
-                count > 0 ? target->m_Colors[0]->m_Targets.get() : core->m_Target->m_Targets.get();
+                count > 0 ? target->m_Colors[0]->m_Targets.get() : core->m_Target.m_Texture->m_Targets.get();
             nn::gfx::DepthStencilView* depth = target->getDepthTarget();
             buffer.current().ClearColor(color, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
             buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
@@ -143,11 +143,11 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
                 dstRegion.SetWidth(target->m_Colors[0]->m_Info->GetWidth());
                 dstRegion.SetHeight(target->m_Colors[0]->m_Info->GetHeight());
                 // The raw NVN copy flags: a linear filter, and the vertical flip for a mirror.
-                buffer.current().BlitImage(core->m_Target->m_Texture, dstRegion, source, srcRegion, mirror ? 0xc : 8);
+                buffer.current().BlitImage(core->m_Target.m_Texture->m_Texture.get(), dstRegion, source, srcRegion, mirror ? 0xc : 8);
             }
         }
         const s32 barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
-        if (!m_SkipsMipmaps && core->m_Target->m_MipCount > 1) {
+        if (!m_SkipsMipmaps && core->m_Target.m_Texture->m_ViewCount > 1) {
             if (usesShared) {
                 nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
                 _makeMipmap(buffer, component);
@@ -258,25 +258,17 @@ void CombineAlbedoScene::prepareDraw() {
     m_Manager->m_UpdateFlags |= 0x40;
 }
 
-// The mip `index` image slot of `target`, or an invalid one.
-static inline nn::gfx::DescriptorSlot GetMipSlot(const CombineAlbedoTarget* target, s32 index) {
-    if (target->m_MipSlots.empty() || target->m_MipCount < index + 1) {
-        return nn::gfx::DescriptorSlot();
-    }
-    return target->m_MipSlots[index];
-}
-
 // 0x7100a82734
 void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const {
-    const CombineAlbedoTarget* target = component->m_Core->m_Target.get();
-    if (target->m_MipCount <= 1) {
+    const ColorBuffer* target = component->m_Core->m_Target.m_Texture.get();
+    if (target->m_ViewCount <= 1) {
         return;
     }
     m_MipmapShader->load(buffer.current());
-    nn::gfx::DescriptorSlot source = GetMipSlot(target, 0);
+    nn::gfx::DescriptorSlot source = target->getImageSlot(0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Compute, source, m_Sampler.m_Slot);
     for (s32 i = 1; i < 4; i++) {
-        nn::gfx::DescriptorSlot image = GetMipSlot(component->m_Core->m_Target.get(), i);
+        nn::gfx::DescriptorSlot image = target->getImageSlot(i);
         buffer.current().SetImage(i - 1, nn::gfx::ShaderStage_Compute, image);
     }
     // TODO: the dispatch's group counts (TCommandBuffer 0x71001fe4b8).

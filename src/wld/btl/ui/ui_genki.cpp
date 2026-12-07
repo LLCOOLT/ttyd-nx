@@ -140,72 +140,84 @@ void UIGenki::update() {
     }
 }
 
+// The heal icons: Mario's HP and FP and the partner's HP (its frame by the partner's kind, Yoshi by
+// colour), with the amounts.
+static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* party) {
+    if (ac->m_GenkiStep != 0) {
+        if (ac->m_GenkiStep != 3) {
+            if (std::strcmp(genki->m_HealIcons[1]->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
+                genki->m_HealIcons[1]->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
+            }
+            if (std::strcmp(genki->m_HealIcons[0]->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
+                genki->m_HealIcons[0]->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
+            }
+        }
+        genki->m_HealIcons[1]->show();
+        genki->m_HealIcons[0]->show();
+        genki->m_HealIcons[1]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp),
+                                       genki->m_FpText, 0x100, "Txt_HealNum", 0x10004, 1.0f);
+        genki->m_HealIcons[1]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp),
+                                       genki->m_FpText, 0x100, "Txt_HealNum_Sdw", 0x10004, 1.0f);
+        genki->m_HealIcons[0]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp),
+                                       genki->m_HpText, 0x100, "Txt_HealNum", 0x10004, 1.0f);
+        genki->m_HealIcons[0]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp),
+                                       genki->m_HpText, 0x100, "Txt_HealNum_Sdw", 0x10004, 1.0f);
+        if (genki->m_HasParty) {
+            if (ac->m_GenkiStep != 3 &&
+                std::strcmp(genki->m_HealIcons[2]->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
+                genki->m_HealIcons[2]->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
+            }
+            f32 frame = 0.0f;
+            if (party->m_Kind == "UNITKIND_PARTY_CHRISTINE") {
+                frame = 1.0f;
+            } else if (party->m_Kind == "UNITKIND_PARTY_NOKOTAROU") {
+                frame = 2.0f;
+            } else if (party->m_Kind == "UNITKIND_PARTY_CLAUDA") {
+                frame = 3.0f;
+            } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
+                switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
+                case 0: frame = 4.0f; break;
+                case 1: frame = 9.0f; break;
+                case 2: frame = 10.0f; break;
+                case 3: frame = 6.0f; break;
+                case 4: frame = 5.0f; break;
+                case 5: frame = 7.0f; break;
+                case 6: frame = 8.0f; break;
+                default: frame = 9.0f; break;
+                }
+            } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
+                frame = 11.0f;
+            } else if (party->m_Kind == "UNITKIND_PARTY_BARREL") {
+                frame = 12.0f;
+            } else if (party->m_Kind == "UNITKIND_PARTY_CHUCHURINA") {
+                frame = 13.0f;
+            }
+            genki->m_HealIcons[2]->setAnimeFrame(frame, 0);
+            genki->m_HealIcons[2]->show();
+            genki->m_HealIcons[2]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiPhpDisp),
+                                           genki->m_PhpText, 0x100, "Txt_HealNum", 0x10004, 1.0f);
+            genki->m_HealIcons[2]->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiPhpDisp),
+                                           genki->m_PhpText, 0x100, "Txt_HealNum_Sdw", 0x10004, 1.0f);
+        }
+    } else {
+        genki->m_HealIcons[1]->hide();
+        genki->m_HealIcons[0]->hide();
+        genki->m_HealIcons[2]->hide();
+    }
+}
+
 // 0x71007f3630
 void UIGenki::draw() {
     if (m_State == GENKI_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
         unit::BTLUNIT* party = FindGenkiParty();
-        UILayer* hp = m_HealIcons[0];
-        UILayer* fp = m_HealIcons[1];
-        UILayer* php = m_HealIcons[2];
-        if (ac->m_GenkiStep == 0) {
-            fp->hide();
-            hp->hide();
-            php->hide();
-        } else {
-            if (ac->m_GenkiStep != 3) {
-                if (std::strcmp(fp->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
-                    fp->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
-                }
-                if (std::strcmp(hp->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
-                    hp->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
-                }
-            }
-            fp->show();
-            hp->show();
-            fp->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp), m_FpText, 0x100,
-                        "Txt_HealNum", 0x10004, 1.0f);
-            fp->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiFpDisp), m_FpText, 0x100,
-                        "Txt_HealNum_Sdw", 0x10004, 1.0f);
-            hp->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp), m_HpText, 0x100,
-                        "Txt_HealNum", 0x10004, 1.0f);
-            hp->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiHpDisp), m_HpText, 0x100,
-                        "Txt_HealNum_Sdw", 0x10004, 1.0f);
-            if (m_HasParty) {
-                if (ac->m_GenkiStep != 3 &&
-                    std::strcmp(php->getAnimeName(3), "AC_SpSkill1_6_HealIcon_In") != 0) {
-                    php->changeAnime("AC_SpSkill1_6_HealIcon_In", 3, 0, 0.0f);
-                }
-                static const f32 s_YoshiFrames[7] = {4.0f, 9.0f, 10.0f, 6.0f, 5.0f, 7.0f, 8.0f};
-                f32 frame = 0.0f;
-                if (party->m_Kind == "UNITKIND_PARTY_CHRISTINE") {
-                    frame = 1.0f;
-                } else if (party->m_Kind == "UNITKIND_PARTY_NOKOTAROU") {
-                    frame = 2.0f;
-                } else if (party->m_Kind == "UNITKIND_PARTY_CLAUDA") {
-                    frame = 3.0f;
-                } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
-                    s8 color = static_cast<s8>(pouch::g_PouchData->party[pouch::PARTY_YOSHI].color);
-                    frame = static_cast<u64>(color) < 7 ? s_YoshiFrames[color] : 9.0f;
-                } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
-                    frame = 11.0f;
-                } else if (party->m_Kind == "UNITKIND_PARTY_BARREL") {
-                    frame = 12.0f;
-                } else if (party->m_Kind == "UNITKIND_PARTY_CHUCHURINA") {
-                    frame = 13.0f;
-                }
-                php->setAnimeFrame(frame, 0);
-                php->show();
-                php->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiPhpDisp), m_PhpText, 0x100,
-                             "Txt_HealNum", 0x10004, 1.0f);
-                php->setText("AC_SpSkill1_6_Heal", static_cast<s32>(ac->m_GenkiPhpDisp), m_PhpText, 0x100,
-                             "Txt_HealNum_Sdw", 0x10004, 1.0f);
-            }
-        }
-        u16 frame = 0;
+        DrawHealIcons(this, ac, party);
+        // The icon frame carries over from the previous target when a type or Yoshi colour has none
+        // (main never initialises it).
+        u16 frame;
         for (s32 i = 0; i < TARGET_MAX; i++) {
             const SacGenkiObject& obj = ac->m_GenkiObjects[i];
-            UILayer* icon = m_Targets[i].m_Icon;
+            UILayer*& icon = m_Targets[i].m_Icon;
             if (obj.m_State == 2) {
                 bool big = false;
                 switch (obj.m_Type) {
@@ -249,11 +261,7 @@ void UIGenki::draw() {
                     frame = 14;
                     break;
                 case 6:
-                    big = false;
                     frame = 15;
-                    break;
-                default:
-                    big = false;
                     break;
                 }
                 icon->changeAnime("AC_SpSkill1_6_TargetIcon_Type", 0, 0, 0.0f);
@@ -262,8 +270,10 @@ void UIGenki::draw() {
                     icon->changeAnime("AC_SpSkill1_6_TargetIcon_Big", 1, 0, 0.0f);
                 }
                 icon->setAnimeFrame(static_cast<f32>(frame), 0);
-                icon->m_Position = obj.m_Pos * g_DispScale;
-                icon->m_Scale = math::Vec3(0.1f, 0.1f, 1.0f);
+                // Scaled per component; main multiplies z with the scale first.
+                icon->m_Position = math::Vec3(obj.m_Pos.get_x() * g_DispScale, obj.m_Pos.get_y() * g_DispScale,
+                                              g_DispScale * obj.m_Pos.get_z());
+                icon->m_Scale = math::Vec3(0.025f, 0.025f, 1.0f);
                 icon->show();
             } else {
                 icon->hide();
@@ -288,7 +298,7 @@ void UIGenki::draw() {
                 m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
             } else {
                 m_Stick->changeAnime("AC_Parts_Stick_Left_Repeat", 0, 0, 0.0f);
-                if (m_StickTime <= 0.0f) {
+                if (!(m_StickTime > 0.0f)) {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
                 } else {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
@@ -308,7 +318,7 @@ void UIGenki::draw() {
                 } else {
                     m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
                 }
-                if (m_StickTime <= 0.0f) {
+                if (!(m_StickTime > 0.0f)) {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
                 } else {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);

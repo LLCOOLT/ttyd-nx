@@ -1520,14 +1520,20 @@ static void SetReflectionFaceTarget(ChrHandle handle, bool enable) {
     as::Context::current()->done();
 }
 
+// The settings' enable setter, inline in the original: the bool is converted where it is stored.
+template <class T>
+static inline void SetEnableFlag(T* setting, bool enable) {
+    setting->m_Enable = enable;
+}
+
 // 0x71005ca970
 static void SetAfterReflectionEnable(ChrHandle handle, bool enable) {
     DefaultObj* model = handle.get()->m_ModelLoads.m_Model->getCurrentObj();
     if (gfx::AfterReflectionComponent* reflection = FindModelComponent<gfx::AfterReflectionComponent>(model)) {
         gfx::AfterReflectionSetting* setting = reflection->m_Setting.get();
-        setting->m_Enable = enable;
+        SetEnableFlag(setting, enable);
         if (setting->m_Link != nullptr) {
-            setting->m_Link->m_Target->m_Enable = enable;
+            SetEnableFlag(setting->m_Link->m_Target, enable);
         }
     }
     as::Context::current()->done();

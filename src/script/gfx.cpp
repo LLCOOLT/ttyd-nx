@@ -193,9 +193,17 @@ static void DestroyLight(gfx::PointLight handle) {
     as::Context::current()->done();
 }
 
+// The light's visibility setter, inline in the original: the bool is converted where it is stored, after
+// the light is checked and loaded.
+static inline void SetLightDataVisible(gfx::LightData* light, bool visible) {
+    light->m_Visible = visible;
+}
+
 // 0x71005dc7d0
 static void SetLightVisible(gfx::PointLight handle, bool visible) {
-    handle.setVisible(visible);
+    if (handle.isValid()) {
+        SetLightDataVisible(handle.m_Light, visible);
+    }
     as::Context::current()->done();
 }
 
@@ -265,7 +273,9 @@ static void DestroyLight(gfx::SpotLight handle) {
 
 // 0x71005dd2f0
 static void SetLightVisible(gfx::SpotLight handle, bool visible) {
-    handle.setVisible(visible);
+    if (handle.isValid()) {
+        SetLightDataVisible(handle.m_Light, visible);
+    }
     as::Context::current()->done();
 }
 
@@ -672,9 +682,15 @@ static void ResumeGobjAnime() {
     as::Context::current()->done();
 }
 
+// The setter of the flag, inline in the original: the bool is converted where it is stored, after the
+// manager is loaded.
+static inline void SetDrawsModel(gfx::GobjManager* gobj, bool draws) {
+    gobj->m_DrawsModel = draws;
+}
+
 // 0x71005e0b20
 static void SetGobjDrawModelEnable(bool enable) {
-    gfx::g_Manager->m_GobjManager->m_DrawsModel = enable;
+    SetDrawsModel(gfx::g_Manager->m_GobjManager, enable);
 }
 
 static void SetWaterAlbedoFilterLut(const as::string& name) {

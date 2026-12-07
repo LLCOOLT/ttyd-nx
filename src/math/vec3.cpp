@@ -863,7 +863,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                     for (u64 j = 0; j < shapes.CountAabbs(); j++) {
                         CBShapeData::Shape shape = shapes.GetAabb(j);
                         std::string name = shape.m_Name;
-                        if (std::strlen(locate) == name.size() && name.compare(locate) == 0) {
+                        if (name == locate) {
                             index = static_cast<s32>(j);
                             break;
                         }

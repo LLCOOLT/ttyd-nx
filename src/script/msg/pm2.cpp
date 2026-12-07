@@ -826,14 +826,17 @@ static const char* const s_BattlePartyMessageSuffix[] = {
     "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
 };
 
-// The following party member's version of a message.
-static as::string PartyMessage(const as::string& msg) {
-    return msg + s_PartyMessageSuffix[pouch::g_PouchData->followingParty];
+// A party member's version of a message (`suffix` from s_PartyMessageSuffix).
+static as::string PartyMessage(const as::string& msg, const char* suffix) {
+    return msg + suffix;
 }
 
 // 0x710068c280
 static void PrintAddPartyAuto(const as::string& msg) {
-    PrintAdd(PartyMessage(msg));
+    // The suffix is read before the message temporaries begin: the string's zeroing then follows
+    // their lifetime start directly (main's order of its three 8-byte stores).
+    const char* suffix = s_PartyMessageSuffix[pouch::g_PouchData->followingParty];
+    PrintAdd(PartyMessage(msg, suffix));
 }
 
 static void PrintPartyAuto(const as::string& msg, const as::string& talk, const as::string& stay) {

@@ -30,7 +30,7 @@ extern const float AtanCoefficients[8];
 // angle was reflected about +-pi/2 (cosine changes sign), +1 otherwise.
 inline float ReduceRadian(float* sign, float radian) {
     float rounding = radian >= 0.0f ? 0.5f : -0.5f;
-    int turns = static_cast<int>(radian * Float1Divided2Pi + rounding);
+    float turns = static_cast<float>(static_cast<int>(radian * Float1Divided2Pi + rounding));
     radian -= Float2Pi * turns;
     if (radian > FloatPiDivided2) {
         radian = FloatPi - radian;

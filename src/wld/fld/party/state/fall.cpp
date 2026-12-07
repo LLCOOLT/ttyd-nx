@@ -1,6 +1,7 @@
 // A partner's Fall state (wld::fld::party::state::Fall).
 
 #include <cstring>
+#include <string_view>
 
 #include "sys/time/manager.h"
 #include "wld/fld/party/state.h"
@@ -22,7 +23,7 @@ void Fall::postCollision(Party* party) {
 
 // 0x7100573690
 void Fall::enter(Party* party) {
-    // FIXME: main copies the collision object and resets the copy (not the object).
+    // Main copies the collision object and resets the copy (not the object).
     chr::HitObj hitObj(*party->m_HitObj);
     hitObj.isResolved = false;
     hitObj.m_Rising = false;
@@ -32,14 +33,12 @@ void Fall::enter(Party* party) {
     }
     hitObj.pushCount = 0;
     const chr::JumpData* data = party->m_Jump.data;
+    std::memcpy(party->m_Jump.params, data->fallParams, sizeof(party->m_Jump.params));
     party->m_Jump.step = 0;
     party->m_AirTime = 0;
-    for (s32 i = 0; i < 4; i++) {
-        party->m_Jump.params[i] = data->fallParams[i];
-    }
-    party->m_Jump.falling = true;
     party->m_Following = true;
     party->m_FollowJump = false;
+    party->m_Jump.falling = true;
     base::State<Party>* prev = party->m_StateManager->m_Prev;
     if (prev == nullptr || prev->m_Id != STATE_JUMP) {
         m_ChangeAnime = true;
@@ -58,8 +57,9 @@ void Fall::enter(Party* party) {
 // 0x71005737ac
 void Fall::update(Party* party) {
     player::Player* mario = player::GetMario();
+    bool stopped = mario->m_StopWait->isStop();
     sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD];
-    if (!mario->m_StopWait->isStop()) {
+    if (!stopped) {
         m_Time += timer.m_Rate;
     }
     m_AnimeTime += timer.m_Rate;
@@ -70,10 +70,11 @@ void Fall::update(Party* party) {
             m_ChangeAnime = false;
         }
     }
-    bool notJumpAnime = std::strcmp(party->m_ModelLoads.m_AnimeNames[0].c_str(), "ジャンプ") != 0;
+    bool notJumpAnime = std::string_view(party->m_ModelLoads.m_AnimeNames[0].c_str()) != "ジャンプ";
     base::State<Party>* prev = party->m_StateManager->m_Prev;
     if (prev != nullptr &&
-        !((prev->m_Id != STATE_JUMP || player::g_MoveWork.jumpFallSpeed <= party->m_Jump.params[0]) | notJumpAnime)) {
+        !(((prev->m_Id != STATE_JUMP) | !(party->m_Jump.params[0] < player::g_MoveWork.jumpFallSpeed)) ||
+          notJumpAnime)) {
         party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
         m_ChangeAnime = false;
     }

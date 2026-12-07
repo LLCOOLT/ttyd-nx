@@ -81,6 +81,35 @@ void ForEachVoice(Func func) {
     }
 }
 
+// Stops every voice of every slot that `pred` accepts, list by list. The fade goes to Voice::Stop
+// through a by-value argument: such a temporary has no lifetime markers, and the ones of this
+// helper's three loops are all scoped to the whole inlined call, so each loop keeps a stack slot
+// of its own (main's frames of 0x1e0 bytes).
+static inline void StopVoice(Voice* voice, Fade fade, bool force) {
+    voice->Stop(fade, force);
+}
+
+template <typename Pred>
+void StopVoicesIf(f32 fade, bool force, Pred pred) {
+    for (Slot* slot = Manager::s_Instance->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
+            if (pred(voice)) {
+                StopVoice(voice, Fade(fade), force);
+            }
+        }
+        for (SeqVoice* voice = slot->m_SeqVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
+            if (pred(voice)) {
+                StopVoice(voice, Fade(fade), force);
+            }
+        }
+        for (VibVoice* voice = slot->m_VibVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
+            if (pred(voice)) {
+                StopVoice(voice, Fade(fade), force);
+            }
+        }
+    }
+}
+
 // The listener the game moves.
 Listener* GetListener() {
     return Manager::s_Instance->GetListenerHandle().Get<Listener>();
@@ -288,10 +317,8 @@ void Game::ExitFieldSE(f32 fade) {
     m_Wind->Stop(fade);
     m_FF->Stop(fade);
     Manager::s_Instance->m_Effect->SetParamAll(effect::PARAM_RETURN_GAIN, 0.0f, fade);
-    ForEachVoice([fade](Voice* voice) {
-        if (!voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsOption(VOICE_DATA_FLAG_KEEP_ON_EXIT)) {
-            voice->Stop(Fade(fade), true);
-        }
+    StopVoicesIf(fade, true, [](Voice* voice) {
+        return !voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsOption(VOICE_DATA_FLAG_KEEP_ON_EXIT);
     });
     for (SoundSignal* signal = Manager::s_Instance->m_ReleasedSignals.Front(); signal != nullptr;
          signal = signal->m_Node.next) {
@@ -320,11 +347,7 @@ void Game::StopAllBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
     }
-    ForEachVoice([fade](Voice* voice) {
-        if (voice->IsFlags(VOICE_FLAG_BATTLE)) {
-            voice->Stop(Fade(fade), false);
-        }
-    });
+    StopVoicesIf(fade, false, [](Voice* voice) { return voice->IsFlags(VOICE_FLAG_BATTLE); });
 }
 
 // 0x7100086a3c
@@ -337,7 +360,7 @@ void Game::StopAll(f32 fade) {
     m_Wind->Stop(fade);
     m_FF->Stop(fade);
     m_BGM->Clear(fade);
-    ForEachVoice([fade](Voice* voice) { voice->Stop(Fade(fade), false); });
+    StopVoicesIf(fade, false, [](Voice*) { return true; });
 }
 
 // 0x7100086ba0
@@ -357,10 +380,8 @@ void Game::StopFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
     }
-    ForEachVoice([fade](Voice* voice) {
-        if (!voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused()) {
-            voice->Stop(Fade(fade), false);
-        }
+    StopVoicesIf(fade, false, [](Voice* voice) {
+        return !voice->IsFlags(VOICE_FLAG_PERSISTENT) && !voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
     });
 }
 
@@ -369,10 +390,8 @@ void Game::StopBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
     }
-    ForEachVoice([fade](Voice* voice) {
-        if (!voice->IsFlags(VOICE_FLAG_PERSISTENT) && voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused()) {
-            voice->Stop(Fade(fade), false);
-        }
+    StopVoicesIf(fade, false, [](Voice* voice) {
+        return !voice->IsFlags(VOICE_FLAG_PERSISTENT) && voice->IsFlags(VOICE_FLAG_BATTLE) && !voice->IsPaused();
     });
 }
 
@@ -666,7 +685,7 @@ void Game::SetupEvent(const char* name) {
         for (s32 i = 0; i < DISPOS_EVENT_COUNT; i++) {
             if (m_ActionSets[i].isValid()) {
                 Manager::GetInstance()->m_ActionManager->DestroyActionSet(m_ActionSets[i]);
-                m_ActionSets[i].clear();
+                m_ActionSets[i].Invalidate();
             }
         }
         return;
@@ -734,11 +753,12 @@ void SetupGroup(const char* name) {
         game->m_Group = nullptr;
         return;
     }
-    if (dispos->group != nullptr) {
-        game->m_Group = data::GetGroupData(dispos->group);
-    } else {
+    if (dispos->group == nullptr) {
         game->m_Group = nullptr;
+        game->m_GroupCtrl->Push(FIELD_CTRL, name);
+        return;
     }
+    game->m_Group = data::GetGroupData(dispos->group);
     game->m_GroupCtrl->Push(FIELD_CTRL, name);
 }
 
@@ -881,9 +901,9 @@ void Reset() {
 // 0x7100088b70
 void StartSkipPoint() {
     Game* game = Game::s_Instance;
+    game->m_SkipStart = g_VoicePlayCount;
     game->m_SkipPause = 0;
     game->m_SkipResume = 0;
-    game->m_SkipStart = g_VoicePlayCount;
 }
 
 // 0x7100088ba0

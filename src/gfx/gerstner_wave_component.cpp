@@ -125,7 +125,7 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
 void GerstnerWaveComponent::calc() {
     for (Shape& shape : m_Shapes) {
         shape.m_Uniform->m_Current ^= 1;
-        Constants* constants = static_cast<Constants*>(shape.m_Uniform->m_Buffers[shape.m_Uniform->m_Current].Map());
+        Constants* constants = static_cast<Constants*>(shape.m_Uniform->m_Buffers[shape.m_Uniform->m_Current].m_Buffer.Map());
         for (s32 i = 0; i < WAVE_COUNT; i++) {
             Wave& wave = constants->m_Waves[i].m_Wave;
             wave.m_Amplitude = m_Waves[i].m_Amplitude;
@@ -175,7 +175,8 @@ void GerstnerWaveComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
     buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Pixel, address, CONSTANTS_SIZE);
     nn::gfx::DescriptorSlot depthSlot =
         std::shared_ptr<FrameBuffer>(g_Manager->m_FrameBuffer)->getDepthSlot();
-    buffer.current().SetTextureAndSampler(5, nn::gfx::ShaderStage_Pixel, depthSlot, m_Sampler.m_Slot);
+    const nn::gfx::DescriptorSlot& samplerSlot = m_Sampler.m_Slot;
+    buffer.current().SetTextureAndSampler(5, nn::gfx::ShaderStage_Pixel, depthSlot, samplerSlot);
 }
 
 }  // namespace gfx

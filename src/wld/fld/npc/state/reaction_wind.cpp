@@ -25,7 +25,7 @@ void ReactionWind::postCollision(Npc* npc) {
     u32 drawFlags = npc->m_DrawFlags;
     u32 hit = npc->m_ReactionFlags & drawFlags;
     if ((drawFlags & 0x10000000) == 0 && hit != 0) {
-        npc->startReaction(drawFlags, nullptr);
+        npc->access(drawFlags, nullptr);
     }
 }
 

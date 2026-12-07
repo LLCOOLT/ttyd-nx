@@ -71,12 +71,11 @@ void Mobj::updateBefore() {
             gfx::models::DefaultObj* obj = target->m_ModelLoads.m_Model.get()->getCurrentObj();
             obj->calcAnim();
             obj->m_SkipsAnim = true;
-            static const math::Mtx43 s_Identity = math::Mtx43::Identity();
             math::Vec3 rotate = m_RideRotate * 0.017453292f;
             math::Mtx43 rotation = math::Mtx43::MakeRotation(rotate);
             if (m_Ride != nullptr) {
                 // FIXME: the product is written out field by field in the original.
-                m_Ride->relativeMtx = s_Identity * rotation;
+                m_Ride->relativeMtx = math::Mtx43::Identity() * rotation;
                 m_Ride->relativeMtx.SetTranslate(rotation.get_axis_w() + m_RideOffset);
             }
             const math::Mtx43& mtx = m_Ride->getMtx();

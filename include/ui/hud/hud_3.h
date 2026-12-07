@@ -284,7 +284,8 @@ struct WinMarioCursor {
     const char* explain;  // 0x10: its explanation (winExplainSet)
     u8 pad_18[0x48 - 0x18];
 };
-extern const WinMarioCursor g_WinMarioCursors[];
+// Defined with the Mario menu in main (reached directly), not decompiled yet.
+extern __attribute__((visibility("hidden"))) const WinMarioCursor g_WinMarioCursors[];
 // The Mario menu's cursor place of the special moves' button (Lct_Btn).
 const s32 WIN_MARIO_CURSOR_SKILLS = 0x11;
 

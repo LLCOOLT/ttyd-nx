@@ -1592,7 +1592,7 @@ void DecalRenderer::calc() {
 
             // The decal's constants (the buffer flipped above).
             UniformBuffer& constants = m_DecalConstants[m_DecalTableCount];
-            if (UniformBlock* block = static_cast<UniformBlock*>(constants.m_Buffers[constants.m_Current].Map())) {
+            if (UniformBlock* block = static_cast<UniformBlock*>(constants.m_Buffers[constants.m_Current].m_Buffer.Map())) {
                 nn::util::MatrixStore(&block->m_Matrices[0], box);
                 nn::util::MatrixStore(&block->m_Matrices[1], table.m_InvBox);
                 // The normal in view space.

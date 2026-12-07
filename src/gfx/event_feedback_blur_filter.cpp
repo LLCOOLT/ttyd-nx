@@ -61,7 +61,7 @@ void EventFeedbackBlurFilter::calc() {
             rate = (1.0f - std::pow(t, 8.0f)) * 0.8f;
         }
     }
-    Params* params = static_cast<Params*>(m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].Map());
+    Params* params = static_cast<Params*>(m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.Map());
     params->m_Rate = rate;
     m_UniformBuffer.unmap();
 }

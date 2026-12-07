@@ -58,8 +58,7 @@ static bool s_CheerActive;
 // the audience gets louder.
 static inline void UpdateCheer() {
     s_CheerTimer = s_CheerInterval;
-    std::uniform_int_distribution<s32> extra(0, 1);
-    s_CheerTimer += extra(math::g_RandomEngine);
+    s_CheerTimer += math::Randi(0, 1);
     if (s_CheerInterval < 25) {
         s_CheerInterval = 24;
     }
@@ -455,11 +454,12 @@ static void end_deka() {
 // 0x71007f7630
 static void get_ride_pos(s32 side, f32& x, f32& y, f32& z) {
     ACWork* ac = g_BattleWork->m_AC;
+    f32 posX = ac->m_DekaStarStonePos.get_x();
     f32 half = ac->m_DekaStarStoneScale.get_x() * 64.0f * 0.25f * 0.5f;
     if (side != 0) {
         half = -half;
     }
-    x = ac->m_DekaStarStonePos.get_x() + half;
+    x = posX + half;
     y = ac->m_DekaStarStonePos.get_y() + ac->m_DekaStarStoneScale.get_y() * 64.0f * 0.25f * 0.25f;
     z = ac->m_DekaStarStonePos.get_z() + 5.0f + ac->m_DekaStarStoneScale.get_z() * 4.0f;
     as::Context::current()->done();

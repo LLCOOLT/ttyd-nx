@@ -441,7 +441,7 @@ void EventFilter::calc() {
         const Layer& layer = m_Layers[i];
         switch (layer.m_FillType) {
         case FILL_NONE:
-            if (f32* params = static_cast<f32*>(m_LayerParams[i].m_Buffers[m_LayerParams[i].m_Current].Map())) {
+            if (f32* params = static_cast<f32*>(m_LayerParams[i].m_Buffers[m_LayerParams[i].m_Current].m_Buffer.Map())) {
                 params[3] = std::exp2(layer.m_Brightness);
                 m_LayerParams[i].unmap();
             }

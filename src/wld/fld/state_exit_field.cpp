@@ -210,6 +210,12 @@ void StateGameOverForBattle::update() {
     m_Step++;
 }
 
+// Starts the system event script `name`. Through this helper the name's string temporary (run takes
+// it by value) shares a stack slot with the earlier ContextHandle temporary, as in main.
+static inline void RunSystemEvent(SystemEvent* event, const char* name) {
+    event->run(name);
+}
+
 // 0x7100553700
 void StateGameOverForField::update() {
     player::Player* mario = player::GetMario();
@@ -218,7 +224,7 @@ void StateGameOverForField::update() {
         player::Player* p = player::GetMario();
         p->m_StopWait->requestStop(p, "gameover", as::ContextHandle(), true, true, 100, true, true,
                                    true, true);
-        g_Manager->m_SystemEvent->run(player::GetMario()->m_GameOverFunc.c_str());
+        RunSystemEvent(g_Manager->m_SystemEvent.get(), player::GetMario()->m_GameOverFunc.c_str());
         break;
     }
     case 1:
@@ -1100,15 +1106,15 @@ void EndBattle() {
             player->m_MoveSpeed = 0.0f;
             player->m_Rot.set_y(0.0f);
             player->m_Rot.set_z(0.0f);
-            player->m_StateManager->m_Roll.unused2c = 0.0f;
-            player->m_StateManager->m_Roll.dir = player->m_Dir;
-            player->m_StateManager->m_Roll.reset(player);
-            player->m_StateManager->m_Roll.updateLct(player);
-            player->m_StateManager->m_RollSpin.angle = 0.0f;
-            player->m_StateManager->m_RollSpin.turned = 0.0f;
-            player->m_StateManager->m_RollSpin.active = false;
-            player->m_StateManager->m_RollSpin.frames = 0.0f;
-            player->m_StateManager->m_RollSpin.done = false;
+            player->getStateManager()->m_Roll.unused2c = 0.0f;
+            player->getStateManager()->m_Roll.dir = player->m_Dir;
+            player->getStateManager()->m_Roll.reset(player);
+            player->getStateManager()->m_Roll.updateLct(player);
+            player->getStateManager()->m_RollSpin.angle = 0.0f;
+            player->getStateManager()->m_RollSpin.turned = 0.0f;
+            player->getStateManager()->m_RollSpin.active = false;
+            player->getStateManager()->m_RollSpin.frames = 0.0f;
+            player->getStateManager()->m_RollSpin.done = false;
         }
     }
 

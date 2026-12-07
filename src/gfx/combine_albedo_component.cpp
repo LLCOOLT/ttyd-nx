@@ -14,6 +14,11 @@
 
 namespace gfx {
 
+namespace {
+template <class F>
+inline void StandIn(F) {}
+}  // namespace
+
 CombineAlbedoComponent::CombineAlbedoComponent() : m_Model(nullptr) {}
 
 CombineAlbedoComponent::~CombineAlbedoComponent() {}
@@ -26,14 +31,17 @@ void CombineAlbedoComponent::calc() {
         return;
     }
     core->m_LastCounter = sys::g_Counter;
-    core->m_ViewSize = core->m_Size;
-    core->m_ViewCenter = core->m_Center;
+    core->m_ViewSize.x = core->m_Size.x;
+    core->m_ViewSize.y = core->m_Size.y;
+    core->m_ViewCenter.x = core->m_Center.x;
+    core->m_ViewCenter.y = core->m_Center.y;
     // Fitted to the model's bounds, when asked.
     util::ModelBounds bounds;
     if (core->m_FitBounds && util::CalcModelBounds(&bounds, static_cast<models::DefaultObj*>(m_Model), true)) {
-        core->m_ViewSize = math::Vec2(nn::util::VectorGetX(bounds.m_Box.max) - nn::util::VectorGetX(bounds.m_Box.min), nn::util::VectorGetY(bounds.m_Box.max) - nn::util::VectorGetY(bounds.m_Box.min));
-        core->m_ViewCenter = math::Vec2((nn::util::VectorGetX(bounds.m_Box.min) + nn::util::VectorGetX(bounds.m_Box.max)) * 0.5f,
-                                        (nn::util::VectorGetY(bounds.m_Box.min) + nn::util::VectorGetY(bounds.m_Box.max)) * 0.5f);
+        core->m_ViewSize.x = nn::util::VectorGetX(bounds.m_Box.max) - nn::util::VectorGetX(bounds.m_Box.min);
+        core->m_ViewSize.y = nn::util::VectorGetY(bounds.m_Box.max) - nn::util::VectorGetY(bounds.m_Box.min);
+        core->m_ViewCenter.x = (nn::util::VectorGetX(bounds.m_Box.min) + nn::util::VectorGetX(bounds.m_Box.max)) * 0.5f;
+        core->m_ViewCenter.y = (nn::util::VectorGetY(bounds.m_Box.min) + nn::util::VectorGetY(bounds.m_Box.max)) * 0.5f;
     }
     // A tessellated model is drawn wider (the enabled component of key 0x34 whose model is not
     // hidden or has its byte 0x940 set).
@@ -79,56 +87,101 @@ void CombineAlbedoComponent::setup(models::DefaultObj* model, const CombineAlbed
     if (share != nullptr) {
         m_Core = share->m_Core;
     } else {
-        // CombineAlbedoCore::setup, inlined.
         m_Core = std::make_shared<CombineAlbedoCore>();
-        CombineAlbedoCore* core = m_Core.get();
-        core->m_Flip = arg.m_Flip;
-        core->m_FollowModel = arg.m_FollowModel;
-        core->m_Unk1a = arg.m_Unk2f;
-        core->m_FitBounds = arg.m_FitBounds;
-        core->m_Category = arg.m_Category;
-        core->m_Flags = arg.m_Flags;
-        core->m_MipCount = arg.m_MipCount;
-        core->m_Size = arg.m_Size;
-        core->m_Center = arg.m_Center;
-        core->m_Offset = arg.m_Flip ? math::Vec2(-0.02f, -0.2f) : math::Vec2(0.0f, 0.0f);
-        core->m_Width = arg.m_Width;
-        core->m_Height = arg.m_Height;
-        // TODO: 0x7100a83a54-0x7100a83c74: a GpuMemory "<arg.m_Name>" (property 0xa1) of the size
-        // a m_Width x m_Height texture of format 0xb01 with mips needs (0x7100206d2c) is made and
-        // added to the manager (m_Memory); the TextureSet at 0xb0 (m_Target) is initialized on it
-        // with the setup lambda $_1 (it captures the core); its target then has a mip view per mip
-        // (m_MipSlots, registered with Manager::registerImage) and the Finalizer takes the set.
-        // The camera that draws the albedo: orthographic over the volume, 1 to 200 deep.
-        Camera::InitArg cameraArg = {};
-        cameraArg.m_Name = "CombineAlbedo";
-        cameraArg.m_IsOrtho = true;
-        cameraArg.m_FovyRad = nn::util::FloatPi / 180.0f * 45.0f;
-        cameraArg.m_Aspect = 16.0f / 9.0f;
-        cameraArg.m_Near = 1.0f;
-        cameraArg.m_Far = 200.0f;
-        f32 halfWidth = arg.m_Size.x * 0.5f;
-        f32 halfHeight = arg.m_Size.y * -0.5f;
-        cameraArg.m_Left = arg.m_Center.x - halfWidth;
-        cameraArg.m_Right = arg.m_Center.x + halfWidth;
-        cameraArg.m_Bottom = arg.m_Center.y - halfHeight;
-        cameraArg.m_Top = arg.m_Center.y + halfHeight;
-        cameraArg.m_Unk2c = 0.0f;
-        cameraArg.m_Scale = 1.0f;
-        cameraArg.m_Memory = model->m_BufferMemory;
-        core->m_CameraHolder.reset(new Camera(g_Manager, cameraArg));
-        Camera* camera = core->m_CameraHolder.get();
-        cam::View* view = camera->m_View;
-        nn::util::VectorSet(&view->m_Eye, 0.0f, 0.0f, 100.0f);
-        nn::util::VectorSet(&view->m_At, 0.0f, 0.0f, 0.0f);
-        nn::util::VectorSet(&view->m_Up, 0.0f, 1.0f, 0.0f);
-        view->calcLookAt();
-        camera->calc();
-        // FIXME: the byte at 0x36c of the camera (cleared by its constructor) is set.
-        core->m_Camera = camera;
+        m_Core->setup(::util::PtrHolder<models::DefaultObj>{model}, arg);
     }
     m_Model = model;
     m_Name.assign(arg.m_Name);
+}
+
+// Inlined into CombineAlbedoComponent::setup in main (by ThinLTO: the call is a tail-call candidate
+// there, which an inline definition in this unit's own bitcode would have prevented).
+void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const InitArg& arg) {
+    // FAKE: a lambda that takes the number $_0 of main's first one, which is gone after inlining.
+    StandIn([] {});
+    m_Flip = arg.m_Flip;
+    m_FollowModel = arg.m_FollowModel;
+    m_Unk1a = arg.m_Unk2f;
+    m_FitBounds = arg.m_FitBounds;
+    m_Category = arg.m_Category;
+    m_Flags = arg.m_Flags;
+    m_MipCount = arg.m_MipCount;
+    math::Vec2 volumeSize = arg.m_Size;
+    math::Vec2 volumeCenter = arg.m_Center;
+    m_Size = volumeSize;
+    m_Center = volumeCenter;
+    m_Offset = arg.m_Flip ? math::Vec2(-0.02f, -0.2f) : math::Vec2(0.0f, 0.0f);
+    s32 width = arg.m_Width;
+    s32 height = arg.m_Height;
+    m_Width = width;
+    // The texture gets a memory of its own, sized for it.
+    GpuMemory* memory;
+    {
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    nn::gfx::TextureInfo info = {};
+    info.SetDefault();
+    m_Height = height;
+    info.SetTileMode(2);
+    info.SetMultisampleCount(arg.m_MipCount);
+    info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
+    info.SetGpuAccessFlags(0xa0);
+    info.SetWidth(width);
+    info.SetHeight(height);
+    info.SetDepth(1);
+    info.SetArrayLength(1);
+    size_t size = nn::gfx::Texture::CalculateMipDataSize(device, info);
+    nn::gfx::Texture::CalculateMipDataAlignment(device, info);
+    GpuMemory::InitArg memoryArg;
+    memoryArg.m_Name = arg.m_Name;
+    memoryArg.m_Property = 0xa1;
+    memoryArg.m_Size = size;
+    Manager* manager = g_Manager;
+    memory = new GpuMemory(manager, memoryArg);
+    manager->addGpuMemory(memory);
+    m_Memory = memory;
+    }
+    m_Target.initialize(m_Width, m_Height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, memory,
+                        [this](TextureInitArg& textureArg) { textureArg.m_MultisampleCount = m_MipCount; });
+    // The mips are written as images (_makeMipmap).
+    ColorBuffer* texture = m_Target.m_Texture.get();
+    texture->m_HasImageSlots = true;
+    if (texture->m_ImageSlots.empty() && texture->m_ViewCount != 0) {
+        texture->m_ImageSlots.resize(texture->m_ViewCount);
+        for (s32 i = 0; i < texture->m_ViewCount; i++) {
+            texture->m_ImageSlots[i] = texture->m_Manager->registerImage(&texture->m_Views[i]);
+        }
+    }
+    m_Finalizer += &m_Target;
+    // The camera that draws the albedo: orthographic over the volume, 1 to 200 deep.
+    Camera* camera;
+    {
+    Camera::InitArg cameraArg = {};
+    cameraArg.m_Name = "CombineAlbedo";
+    cameraArg.m_IsOrtho = true;
+    cameraArg.m_FovyRad = nn::util::FloatPi / 180.0f * 45.0f;
+    cameraArg.m_Aspect = 16.0f / 9.0f;
+    cameraArg.m_Near = 1.0f;
+    cameraArg.m_Far = 200.0f;
+    f32 halfWidth = volumeSize.x * 0.5f;
+    f32 halfHeight = volumeSize.y * -0.5f;
+    cameraArg.m_Left = volumeCenter.x - halfWidth;
+    cameraArg.m_Right = volumeCenter.x + halfWidth;
+    cameraArg.m_Bottom = volumeCenter.y - halfHeight;
+    cameraArg.m_Top = volumeCenter.y + halfHeight;
+    cameraArg.m_Unk2c = 0.0f;
+    cameraArg.m_Scale = 1.0f;
+    cameraArg.m_Memory = model.get()->m_BufferMemory;
+    m_CameraHolder.reset(new Camera(g_Manager, cameraArg));
+    }
+    camera = m_CameraHolder.get();
+    cam::View* view = camera->m_View;
+    nn::util::VectorSet(&view->m_Eye, 0.0f, 0.0f, 100.0f);
+    nn::util::VectorSet(&view->m_At, 0.0f, 0.0f, 0.0f);
+    nn::util::VectorSet(&view->m_Up, 0.0f, 1.0f, 0.0f);
+    view->calcLookAt();
+    camera->calc();
+    camera->m_IsCalcedByOwner = true;
+    m_Camera = camera;
 }
 
 // 0x7100a83e14
@@ -161,7 +214,7 @@ void CombineAlbedoCore::copyResult(CommandBuffer& buffer) const {
     dstSubresource.SetDefault();
     std::shared_ptr<FrameBuffer> shared = g_Manager->m_SharedFrameBuffer;
     // Into the shared frame buffer's first colour target.
-    buffer.current().CopyImage(shared->m_Colors[0]->m_Texture.get(), dstSubresource, 0, 0, 0, m_Target->m_Texture, region);
+    buffer.current().CopyImage(shared->m_Colors[0]->m_Texture.get(), dstSubresource, 0, 0, 0, m_Target.m_Texture->m_Texture.get(), region);
 }
 
 }  // namespace gfx

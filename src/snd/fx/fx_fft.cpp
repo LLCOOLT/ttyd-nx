@@ -13,16 +13,11 @@ namespace snd {
 namespace fx {
 
 // 0x71000a91f0
-FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, s32 type, s32 option) : FxBase(owner, name, type, option) {
-    m_EQ = eq;
-}
+FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, s32 type, s32 option) : FxBase(owner, name, type, option), m_EQ(eq) {}
 
 // 0x71000a9260
 FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option)
-    : FxBase(owner, name, type, option) {
-    m_EQ = eq;
-    m_EQ2 = eq2;
-}
+    : FxBase(owner, name, type, option), m_EQ(eq), m_EQ2(eq2) {}
 
 void FxFFT::Release() { FxBase::Release(); }
 

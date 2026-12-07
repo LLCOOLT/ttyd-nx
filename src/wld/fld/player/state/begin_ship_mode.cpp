@@ -58,7 +58,7 @@ void BeginShipMode::enter(Player* player) {
     hit->pushCount = 0;
     player->m_HitObj->m_Airborne = false;
     player->m_StatusFlags = (player->m_StatusFlags & ~0x187u) | chr::STATUS_JUMP;
-    player->m_StateManager->updateHeight();
+    player->getStateManager()->updateHeight();
     player->m_Direction.m_CorrectAngle = 0.0f;
     if (!player->m_LectureMode) {
         cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
@@ -79,7 +79,7 @@ void BeginShipMode::update(Player* player) {
     angle = std::fmod(angle + 360.0f, 360.0f);
     switch (m_Step) {
     case 1:
-        player->m_StateManager->updateHeight();
+        player->getStateManager()->updateHeight();
         if (!player->m_Jump.falling) {
             return;
         }

@@ -38,6 +38,10 @@ void Return::exit(Npc* npc) {
     }
 }
 
+static inline bool IsInTraceArea(const Npc* npc) {
+    return IsInsideArea(npc->m_TraceArea, npc);
+}
+
 // 0x7100547f24
 void Return::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
@@ -46,7 +50,7 @@ void Return::postCollision(Npc* npc) {
     player::Player* mario = player::GetMario();
     u32 drawFlags = npc->m_DrawFlags;
     if ((npc->m_ReactionFlags & drawFlags) != 0) {
-        if (npc->startReaction(drawFlags, nullptr)) {
+        if (npc->access(drawFlags, nullptr)) {
             return;
         }
     } else if (npc->m_Access != nullptr && npc->m_Access->offered && npc->m_Access->offeredSeen &&
@@ -61,7 +65,7 @@ void Return::postCollision(Npc* npc) {
     for (u32 i = 0; i < npc->m_ActionScripts.m_Num; i++) {
         as::Context* ctx = npc->m_ActionScripts.m_Funcs[i].m_Context.get();
         if (ctx != nullptr && ctx->m_State == as::Context::STATE_RUNNING) {
-            if (ctx->m_PauseCount != 0 || (ctx->m_FrameRunCtrl & ctx->m_RunCtrl) != 0 ||
+            if (ctx->m_PauseCount != 0 || (ctx->m_RunCtrl & ctx->m_FrameRunCtrl) != 0 ||
                 (ctx->m_HeldRunCtrl & ctx->m_RunCtrl) != 0 || (ctx->m_Flags & 0xf) != 0) {
                 return;
             }
@@ -72,7 +76,7 @@ void Return::postCollision(Npc* npc) {
     }
     // The NPC that stays in its trace area while the player is found waits out the chase, then
     // goes after the player.
-    if (IsFindPlayer(npc, mario) && IsInsideArea(npc->m_TraceArea, npc)) {
+    if (IsFindPlayer(npc, mario) && IsInTraceArea(npc)) {
         npc->m_ChaseWaitFrames = npc->m_ChaseWaitFrames > 0 ? npc->m_ChaseWaitFrames - 1 : 0;
         if (npc->m_ChaseWaitFrames <= 0) {
             npc->changeState(NPC_STATE_FIND_PLAYER, false);
@@ -81,9 +85,11 @@ void Return::postCollision(Npc* npc) {
     } else {
         npc->m_ChaseWaitFrames = 0;
     }
+    auto* manager = gfx::g_Manager;
     f32 radius = npc->m_HitWidth;
     math::Vec3 pos = npc->m_Position;
-    if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_GobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+    auto* renderer = manager->m_GobjManager->m_Manager->m_Renderer;
+    if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
         grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
     }
 }

@@ -436,6 +436,19 @@ inline const T* GetUiTable(const char* name) {
     return static_cast<const T*>(elf->getSymbol(name));
 }
 
+// The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or
+// the table is missing. The two tests are one condition: that keeps the result a three-way merge
+// (no select of the address), as in the original.
+template <class T>
+inline const T* GetUiEntry(const char* name, s32 index) {
+    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    const T* table;
+    if (elf->m_File != nullptr && (table = static_cast<const T*>(elf->getSymbol(name))) != nullptr) {
+        return &table[index];
+    }
+    return nullptr;
+}
+
 // What the system keyboard returns: the text typed and whether it was decided.
 struct SoftwareKeyboardResult {
     std::string text;
@@ -759,7 +772,7 @@ static void SkipOff() {
 
 // 0x7100983d00
 static void CreateSkip() {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         ui::Manager* manager = ui::g_Manager;
         if (manager->m_Skip == nullptr) {
             ui::hud::Skip* skip = new ui::hud::Skip(manager);
@@ -853,17 +866,18 @@ static void OpenTelop(const as::string& msgLabel, s32 posIndex, s32 msec) {
             telop->m_Msec = msec;
             telop->m_Holding = true;
             // A banner on its way in or shown already goes on as it is.
-            if (static_cast<u32>(telop->m_State - 1) >= 3) {
-                telop->m_State = 1;
+            if (static_cast<u32>(telop->m_State - 1) < 3) {
+                goto done;
             }
         } else {
             telop->m_MsgLabel = label;
             telop->m_PosIndex = posIndex;
             telop->m_Msec = msec;
             telop->m_Holding = true;
-            telop->m_State = 1;
         }
+        telop->m_State = 1;
     }
+done:
     as::Context::current()->done();
 }
 
@@ -910,7 +924,7 @@ static void BeginKeyboard(s32 type) {
 
 // 0x7100984d50
 static as::string WaitKeyboard() {
-    bool first = as::Context::current()->isFirstCall();
+    bool first = as::Context::running()->isFirstCall();
     ui::Manager* manager = ui::g_Manager;
     if (first) {
         manager->m_Keyboard->m_Waited = true;
@@ -943,9 +957,10 @@ static void SetupToOffScreenKeyboard() {
 
 // 0x71009850c0
 static void BeginTouRanking(s32 type) {
+    bool first = as::Context::running()->isFirstCall();
     ui::Manager* manager = ui::g_Manager;
     ui::hud::TouRanking* ranking = manager->m_TouRanking;
-    if (as::Context::current()->isFirstCall()) {
+    if (first) {
         if (ranking == nullptr) {
             ranking = new ui::hud::TouRanking(manager);
             manager->m_Items.push_back(*ranking);
@@ -986,9 +1001,8 @@ static void EndTouRanking() {
 
 // 0x7100985470
 static as::string GetAcMasterMessage(s32 dex) {
-    const wld::fld::data::UIAcMasterData* table =
-        GetUiTable<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
-    const wld::fld::data::UIAcMasterData* data = table != nullptr ? &table[dex] : nullptr;
+    const wld::fld::data::UIAcMasterData* data =
+        GetUiEntry<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData", dex);
     as::Context::current()->done();
     return as::string(data->message);
 }
@@ -1018,9 +1032,8 @@ static void AcMasterSetFlag() {
 
 // 0x7100985770
 static s32 GetAcMasterPictureIndex(s32 dex) {
-    const wld::fld::data::UIAcMasterData* table =
-        GetUiTable<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
-    const wld::fld::data::UIAcMasterData* data = table != nullptr ? &table[dex] : nullptr;
+    const wld::fld::data::UIAcMasterData* data =
+        GetUiEntry<wld::fld::data::UIAcMasterData>("wld::fld::data::s_UIAcMasterData", dex);
     as::Context::current()->done();
     return data->pictureIndex;
 }

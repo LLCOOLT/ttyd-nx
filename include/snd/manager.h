@@ -23,6 +23,7 @@ namespace snd {
 class Actor;
 class Archive;
 class EffectSignal;
+class IEffectSignal;
 class FileManager;
 class FileStreamManager;
 class Group;
@@ -412,7 +413,8 @@ public:
     // Takes an effect of the final mix back (0x7100039f60).
     void ReleaseFinalMixFx(fx::FxBase* fx);
     // Effect signals: made (0x710003a2d4) and taken back (0x710003a498).
-    Handle CreateEffectSignal(const Handle& target, const char* name, bool loop);
+    // `factory` makes the effects (the effect manager's signal interface); `channelNum` channels.
+    Handle CreateEffectSignal(IEffectSignal* factory, const char* name, s32 channelNum);
     void ReleaseEffectSignal(Handle& signal);
     // The names of the signals' sounds, printed into static buffers (0x710003a574-0x710003a6ac).
     const char* MakeSoundSignalName(const char* type, const char* name, s32 index);

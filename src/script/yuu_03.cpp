@@ -1395,15 +1395,19 @@ static void setRunner(s32 kino, s32 chu, s32 bom, s32 l, s32 n, s32 j) {
     yuu_03::g_Runners.m_J = j;
 }
 
+void SetRaceVoicesFullVolume() {
+    for (s32 i = 0; i < 3; i++) {
+        if (yuu_03::g_RaceVoices[i].isValid()) {
+            snd::se::SetVolume(yuu_03::g_RaceVoices[i], 1.0f, snd::Fade(0.0f));
+        }
+    }
+}
+
 // 0x7100a24710
 static void setPlaying(bool playing) {
     yuu_03::g_RacePlaying = playing;
     if (playing) {
-        for (s32 i = 0; i < 3; i++) {
-            if (yuu_03::g_RaceVoices[i].isValid()) {
-                snd::se::SetVolume(yuu_03::g_RaceVoices[i], 1.0f, snd::Fade(0.0f));
-            }
-        }
+        SetRaceVoicesFullVolume();
     }
     as::Context::current()->done();
 }

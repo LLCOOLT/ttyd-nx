@@ -14,6 +14,7 @@
 #include "types.h"
 #include "util/handle.h"
 #include "wld/btl/handle.h"
+#include "wld/chr/chr.h"
 #include "wld/handle.h"
 
 namespace eft {
@@ -83,7 +84,9 @@ extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 const s32 EFFECT_MOVE_MODE_NONE = 0;
 const s32 EFFECT_MOVE_MODE_MOVE = 1;
 
-class Effect : public HandlePtr, public nn::util::IntrusiveListBaseNode<Effect> {
+class Effect : public nn::util::IntrusiveListBaseNode<Effect>,
+               public wld::chr::Param,
+               public HandlePtr {
 public:
     // An effect of `manager`, not started yet (0x71007a9734; Entry places it in the pool).
     explicit Effect(Manager* manager);
@@ -175,16 +178,7 @@ public:
     // The first emitter of the eft effect that shows a model, or null.
     eft::ModelEmitter* getModelEmitter() const;
 
-    // 0x10: the node in the manager's list (Manager::m_List)
-    u8 pad_20[0x30 - 0x20];
-    // Where the effect is, in display units (ui::g_DispScale).
-    math::Vec3 m_Position;  // 0x30
-    math::Vec3 m_OffsetPosition;  // 0x40
-    u8 pad_50[0xc0 - 0x50];
-    math::Vec3 m_Scale;  // 0xc0
-    u8 pad_d0[0xe0 - 0xd0];
-    math::Vec3 m_Rotate;  // 0xe0
-    u8 pad_f0[0x6a8 - 0xf0];
+    // 0x00: HandlePtr (primary base), 0x10: IntrusiveListBaseNode<Effect>, 0x20: wld::chr::Param
     // The manager's owner (Manager + 0x8) and the manager.
     void* m_Owner;       // 0x6a8
     Manager* m_Manager;  // 0x6b0

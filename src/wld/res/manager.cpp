@@ -1842,9 +1842,9 @@ void Manager::setupViewerMap() {
 // 0x71003efe84
 void Manager::clearSwitchGroups() {
     const gmap::MapData* next =
-        gmap::FindMapData(m_MaplinkManager->m_ExitLink.nextMapOrNull(), g_Manager->m_MapData->m_Group);
-    bool sameCourse = pouch::g_PouchData->courseName == next->m_CourseId;
-    const char* groups = m_MaplinkManager->m_ExitLink.m_DirSub.c_str();
+        gmap::FindMapData(m_MaplinkManager->getExitLink()->nextMapOrNull(), g_Manager->m_MapData->m_Group);
+    bool sameCourse = strcmp(pouch::g_PouchData->courseName.c_str(), next->m_CourseId) == 0;
+    const char* groups = g_Manager->m_MaplinkManager->getExitLink()->m_DirSub.c_str();
     if (groups == nullptr) {
         if (!sameCourse) {
             pouch::g_Switch->clearGroup("COURCE");
@@ -1864,8 +1864,7 @@ void Manager::clearSwitchGroups() {
             if (!sameCourse) {
                 pouch::g_Switch->clearGroup("COURCE");
             }
-        } else if (sameCourse || group != "wind") {
-            // TODO: 0xc40-0xd80: the "wind" group is kept within a course.
+        } else {
             pouch::g_Switch->clearGroup(group.c_str());
         }
     }
@@ -2129,12 +2128,15 @@ bool Manager::isLoaded() {
     return true;
 }
 
+// The name test reads the resource through the handle (the lambda takes the handle by
+// reference): the handle is then not known to stay inside release, so the callers keep both
+// vtable stores of the temporary handles they pass.
 void Manager::release(const ResHandle& handle) {
     Res* res = handle.operator->();
     u32 category = res->m_Category == 0 ? m_Category : res->m_Category;
     List& list = m_Lists[category];
     List::iterator it =
-        std::find_if(list.begin(), list.end(), [res](Res& r) { return strcmp(res->m_Name, r.m_Name) == 0; });
+        std::find_if(list.begin(), list.end(), [&](Res& r) { return strcmp(handle->m_Name, r.m_Name) == 0; });
     if (it == list.end()) {
         return;
     }

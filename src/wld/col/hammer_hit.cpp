@@ -509,8 +509,7 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
         if (!(apart.LengthSquared() < reach * reach) || meets == 0) {
             continue;
         }
-        static const math::Mtx43 s_Identity = math::Mtx43::Identity();
-        if (!collision::hit::HitShapeObj(probe, *other, s_Identity, theirs->m_Matrix, nullptr)) {
+        if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix, nullptr)) {
             continue;
         }
         f32 frame = (static_cast<f32>(cursor.m_Frame) + cursor.m_From) * 0.5f;

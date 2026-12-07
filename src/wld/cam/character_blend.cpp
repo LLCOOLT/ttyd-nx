@@ -43,7 +43,9 @@ CharacterBlend::CharacterBlend() {
     SetPair(m_Follow.m_Out, math::Vec2Static::Zero());
     SetPair(m_Smooth.m_From, math::Vec2Static::Zero());
     SetPair(m_Smooth.m_To, math::Vec2Static::Zero());
-    SetPair(m_Smooth.m_Out, math::Vec2Static::Zero());
+    // FAKE: the smoothing output is overwritten below; main keeps the static's guard check but no store,
+    // while SetPair here leaves a store that is scheduled ahead of the rest.
+    (void)math::Vec2Static::Zero();
     m_ScaleMax = 2.0f;
     m_ScaleBlend = 0.0f;
     m_FollowAccel = 0.0f;

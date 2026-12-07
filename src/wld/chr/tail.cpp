@@ -172,8 +172,7 @@ void Tail::update() {
     GroundInfoEx* ground = reinterpret_cast<GroundInfoEx*>(chr->m_GroundInfo);
     bool hasGround = ground != nullptr && ground->isResolved;
 
-    base::Srt& srt = reinterpret_cast<base::Srt&>(
-        self->m_Chr->m_ModelLoads.m_Model.get()->m_Srt);
+    base::Srt& srt = self->m_Chr->m_ModelLoads.m_Model.get()->getSrt();
     math::Vec3 modelPos(srt.m_Pos->m_Vec);
 
     math::Vec3 botPos(nn::util::Vector3f::ConstantZero._v);
@@ -306,10 +305,10 @@ void Tail::update() {
     }
 
     if (base::Model* m = self->m_Chr->m_ModelLoads.m_Model.get()) {
-        reinterpret_cast<base::Srt&>(m->m_Srt).update();
+        m->getSrt().update();
         for (base::ModelUnit* unit : m->m_Objs) {
             if (unit != nullptr) {
-                unit->obj->setMatrix(m->m_Srt.m_WorldMatrix);
+                unit->obj->setMatrix(m->getSrt().m_WorldMatrix);
             }
         }
         m->getCurrentObj()->calcLocators();

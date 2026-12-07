@@ -62,13 +62,13 @@ static void ResetRollDir(Player* player) {
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
     player->m_Rot.set_y(0.0f);
     player->m_Dir = camera + 270.0f;
-    RollWork& roll = player->m_StateManager->m_Roll;
+    RollWork& roll = player->getStateManager()->m_Roll;
     roll.lctAngleX = 0.0f;
     roll.lctAngleZ = 0.0f;
     roll.dirLeft = false;
     roll.dir = player->m_Dir;
     roll.reset(player);
-    player->m_StateManager->m_Roll.updateLct(player);
+    player->getStateManager()->m_Roll.updateLct(player);
 }
 
 // 0x71008f91bc
@@ -148,7 +148,7 @@ void BeginRollMode::exit(Player* player) {
     ChangeMotionInline(player, "ロールモード");
     player->changeAnime("静止", 0.0f, 0, false, false);
     ResetRollDir(player);
-    StickSpin& spin = player->m_StateManager->m_RollSpin;
+    StickSpin& spin = player->getStateManager()->m_RollSpin;
     spin.turned = 0.0f;
     spin.active = false;
     spin.done = false;

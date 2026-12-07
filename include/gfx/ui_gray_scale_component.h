@@ -23,7 +23,7 @@ public:
     // Binds the component to `model`, every material at rate 0 (0x7100946e68).
     void initialize(models::DefaultObj* model);
     // Sets the rate of the material called `material` (0x7100947034).
-    void setMaterialRate(f32 rate, const char* material);
+    void setMaterialRate(const char* material, f32 rate);
 
     models::DefaultObj* m_Model = nullptr;    // 0x08
     std::unique_ptr<f32[]> m_MaterialRates;   // 0x10: one per g3d material

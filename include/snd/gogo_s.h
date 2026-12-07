@@ -217,7 +217,7 @@ public:
     void Reset();
     // Folds the channels of a music entry into its first one, when the first two play the same
     // music (the Paper Mario 2 badge's set) (0x71003c560c).
-    void MergeChannels(f32 fade, BGM::Entry& entry);
+    void MergeChannels(BGM::Entry& entry, f32 fade);
     // The track volume of channel `ch`, through the merged first channel in the badge's set
     // (0x71003c5868).
     void SetTrackVolume(s32 ch, f32 vol, f32 fade);

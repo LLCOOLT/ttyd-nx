@@ -71,8 +71,8 @@ void SunlightObj::apply() {
 // 0x7100aa63b0
 static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f32 limit_z, const math::Vec3& offset) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.operator->();
-    sunlight::SunlightObj* order = new sunlight::SunlightObj(&model->m_Srt);
-    model->m_Srt.m_Orders.push_back(*order);
+    sunlight::SunlightObj* order = new sunlight::SunlightObj(&model->getSrt());
+    model->getSrt().m_Orders.push_back(*order);
     order->m_Id = id;
     order->m_Dist = dist;
     order->m_LimitZ = limit_z;

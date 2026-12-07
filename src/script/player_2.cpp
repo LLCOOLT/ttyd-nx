@@ -126,13 +126,13 @@ static void SetLectureModeForKaitenHammer() {
 static s32 GetRollModeChargeLevel() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    return mario->m_StateManager->m_RollSpin.turned / 360.0f;
+    return mario->getStateManager()->m_RollSpin.turned / 360.0f;
 }
 
 static s32 GetRollModeChargeRawLevel() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    return mario->m_StateManager->m_RollSpin.turned;
+    return mario->getStateManager()->m_RollSpin.turned;
 }
 
 static void SetLectureModeForRollMode() {
@@ -379,12 +379,17 @@ static void UnfixPlaneModeRotate() {
     plane->m_KeepSpeed = false;
     plane->m_FixedRotate = 0.0f;
 }
+// The flag's setter, inline in the original: the bool is converted where it is stored, after the
+// object is loaded.
+static inline void SetKeepPos(state::PlaneMode* plane, bool keep) {
+    plane->m_KeepPos = keep;
+}
+
 // 0x71008e9830
 static void SetPlaneModeStop(bool stop) {
     Player* mario = GetMario();
     as::Context::current()->done();
-    state::PlaneMode* plane = GetPlaneModeState(mario);
-    plane->m_KeepPos = stop;
+    SetKeepPos(GetPlaneModeState(mario), stop);
 }
 // 0x71008e9910
 static void StartPlaneModeLoopSound() {
@@ -1072,7 +1077,7 @@ __attribute__((noinline)) void RollWork::finish(Player* player) {
     }
 }
 
-extern "C" const f32 g_AtanOctantTable[];
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 static f32 StickAngle(f32 x, f32 z) {
     f32 ax = std::fabs(x);

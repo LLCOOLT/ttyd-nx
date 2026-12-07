@@ -30,7 +30,7 @@ void LostPlayer::postCollision(Npc* npc) {
     if (flags & chr::DRAW_FLAG_DRAWN) {
         npc->m_FallSpeed = 0.0f;
     }
-    if ((npc->m_ReactionFlags & flags) && npc->startReaction(flags, nullptr)) {
+    if ((npc->m_ReactionFlags & flags) && npc->access(flags, nullptr)) {
         as::Context* lost = npc->m_ActionScripts.m_Funcs[ACTION_TYPE_LOST].m_Context.get();
         if (lost != nullptr && lost->m_State == as::Context::STATE_RUNNING) {
             lost->m_PauseCount++;

@@ -66,8 +66,8 @@ GAME_FLAGS = ["--target=aarch64-linux-musl", "-fsigned-char", "-fno-builtin-bcmp
 # through the GOT. These snd units are the game's own sound code, after the library, built with
 # LTO like the rest of the game.
 SND_GAME = ["battle", "custom_bgm", "custom_ff", "fnd/vec3", "fx/fx_sample", "gobj", "gogo_s", "memory",
-            "proxy_mem_snd", "ray_voice", "sound3d_engine_gogo_s", "target_elf_file", "target_file",
-            "target_sound3d_engine", "target_sound3_d_engine", "target_vibration"]
+            "proxy_mem_snd", "ray_voice", "sound3_d_engine_gogo_s", "target_elf_file", "target_file",
+            "target_sound3_d_engine", "target_vibration"]
 
 # Per-area settings: (glob, header set, extra flags, LTO). The first match wins.
 # Header sets (docs/TOOLCHAIN.md, "System headers"):
@@ -99,6 +99,19 @@ LTO_FLAG = "-flto=thin"
 LTO_LINK = ["-m", "aarch64linux", "-pie", "--export-dynamic", "--unresolved-symbols=ignore-all",
             "--lto-O2", "--save-temps"]
 LTO_OUT = "build/lto/game.elf"
+
+# Units built with full debug information (-g). main was compiled with -g: the DBG_VALUEs of named
+# locals end the multiply chains of the A57 FP load-balancing pass, which decides some float registers. Only units
+# whose sources have been checked against it are listed; -g leaves the code of the others unchanged
+# or changes it where their locals do not yet follow main's.
+DEBUG_INFO = [
+    "src/math/bezier_curve.cpp",
+    "src/snd/data/data.cpp",
+    "src/snd/param.cpp",
+    "src/snd/seq_voice.cpp",
+    "src/snd/voice.cpp",
+    "src/unknown/710083ebf0.cpp",
+]
 
 # Units that are not built yet.
 DISABLED = []
@@ -161,7 +174,7 @@ def main():
             src = posix(src)
             if src in disabled or any(u[0] == src for u in units):
                 continue
-            units.append((src, headers[hdrs] + extra, lto))
+            units.append((src, headers[hdrs] + extra + (["-g"] if src in DEBUG_INFO else []), lto))
 
     with open(os.path.join(ROOT, "build.ninja"), "w", newline="\n") as f:
         n = ninja_syntax.Writer(f, width=120)

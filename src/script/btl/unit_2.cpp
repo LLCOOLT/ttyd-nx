@@ -570,9 +570,9 @@ static void AnimeSetMotionFrame(s32 id, s32 parts, f32 frame) {
 // 0x71007bb810
 static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
     UNITPARTS* p = GetParts(id, parts);
-    f32 px = 0.0f;
-    f32 py = 0.0f;
     f32 pz = 0.0f;
+    f32 py = 0.0f;
+    f32 px = 0.0f;
     if (p != nullptr) {
         if (p->m_Attribute & PARTSATTR_Independence) {
             px = p->m_Position.get_x();
@@ -580,12 +580,15 @@ static void GetPartsPosition(s32 id, s32 parts, f32& x, f32& y, f32& z) {
             pz = p->m_Position.get_z();
         } else {
             BTLUNIT* unit = p->m_Unit;
+            f32 ux = unit->m_Position.get_x();
+            f32 uy = unit->m_Position.get_y();
+            f32 uz = unit->m_Position.get_z();
             f32 ox = p->m_OffsetPos.get_x();
             f32 oy = p->m_OffsetPos.get_y();
             f32 oz = p->m_OffsetPos.get_z();
-            px = unit->m_Position.get_x() + ox * unit->m_FaceDirection;
-            py = unit->m_Position.get_y() + oy;
-            pz = unit->m_Position.get_z() + oz;
+            px = ux + ox * unit->m_FaceDirection;
+            py = uy + oy;
+            pz = uz + oz;
         }
     }
     x = px;
@@ -616,8 +619,10 @@ static void SetPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z) {
                 }
                 p->m_Position = math::Vec3(px, py, pz);
             } else {
-                SetKeep(p->m_OffsetPos, x - unit->m_Position.get_x(), y - unit->m_Position.get_y(),
-                        z - unit->m_Position.get_z());
+                f32 ux = unit->m_Position.get_x();
+                f32 uy = unit->m_Position.get_y();
+                f32 uz = unit->m_Position.get_z();
+                SetKeep(p->m_OffsetPos, x - ux, y - uy, z - uz);
             }
         }
     }
@@ -1681,19 +1686,19 @@ static void AnimeWaitPlayComplete(s32 id, s32 parts) {
 // 0x71007b8d60
 static void AnimeWaitPlayLoopTiming(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
-    if (as::Context::current()->isFirstCall()) {
-        as::Context::current()->wait();
+    if (as::Context::running()->isFirstCall()) {
+        as::Context::running()->wait();
         return;
     }
     if (p != nullptr) {
         Model* model = p->m_Model.get();
         if (model == nullptr || !model->m_StateReady) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
         gfx::ModelAnim* anim = GetPartsAnime(model);
         if (anim != nullptr && !anim->m_IsLooped) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
     }
@@ -1828,6 +1833,11 @@ static s32 AnimeGetLocalFrame(s32 id, s32 parts) {
 
 // Turns the charge glow (gfx::ChargeComponent) of the part's model on or off; its model's default
 // shader becomes the charge's (0x23) while it is on.
+// Inline in the original: the bool is converted where it is stored.
+static inline void SetChargeEnable(gfx::ChargeComponent* charge, bool enable) {
+    charge->m_Enable = enable;
+}
+
 // 0x71007bb5c0
 static void SetGfxCharge(s32 id, s32 parts, bool enable) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1836,7 +1846,7 @@ static void SetGfxCharge(s32 id, s32 parts, bool enable) {
             if (gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj()) {
                 gfx::ChargeComponent* charge = gfx::FindComponent<gfx::ChargeComponent>(obj);
                 if (charge != nullptr && charge->m_Enable != enable) {
-                    charge->m_Enable = enable;
+                    SetChargeEnable(charge, enable);
                     if (charge->m_Model != nullptr) {
                         charge->m_Model->m_DefaultShaderType = static_cast<gfx::ModelShaderType>(enable ? 0x23 : 0);
                     }

@@ -63,6 +63,7 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/state.h"
+#include "wld/btl/weapon/clear.h"
 #include "wld/res/res.h"
 #include "wld/btl/unit/unit_fix_data.h"
 #include "wld/res/res_script.h"
@@ -194,17 +195,14 @@ Mobj::Mobj(Manager* manager)
       m_StateId2(MOBJ_STATE_REACTION),
       m_ReactionPermitted(true),
       m_KouraHitReaction(false),
-      m_ReactionNoCheckPlayer(false) {
+      m_ReactionNoCheckPlayer(false),
+      m_SwitchAction("") {
     m_ReactionMask = 0;
     m_SubActionScripts.m_Funcs = nullptr;
     std::memset(m_SubActionScripts.m_RunWords, 0, sizeof(m_SubActionScripts.m_RunWords));
     m_SubActionScripts.m_Num = 0;
     m_SubActionScripts.m_Last = nullptr;
     m_SubActionScripts.m_LastType = 0;
-    for (s32 i = 0; i < 3; i++) {
-        m_ScriptFuncs[i].m_Arg = nullptr;
-        m_ScriptFuncs[i].m_Started = false;
-    }
     setWorkCount(0x10);
     m_UseWorkCount = true;
 }
@@ -1014,7 +1012,7 @@ void Mobj::init(const EntryParam& param) {
             chr::SyncBones* old = m_SyncBones;
             m_SyncBones = sync;
             delete old;
-            nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix;
+            nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
             mtx._m.val[3] = m_Position._v;
             m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
             fitHitSizeToModel(m_MapMesh.get());
@@ -1026,18 +1024,19 @@ void Mobj::init(const EntryParam& param) {
             FindPart(root, ".")->setCollideMask(0x31005);
 
             // Model kinds whose meshes are marked for the map's own checks.
+            using namespace std::string_view_literals;
             std::string_view modelId(m_Data->model);
-            if (modelId == "ヒコーキパネル" || modelId == "ボートパネル") {
+            if (modelId == "ヒコーキパネル"sv || modelId == "ボートパネル"sv) {
                 SetMeshAttribute(m_MapMesh, 1ull << 61);
             }
-            if (modelId == "ブロックＬ１特大") {
+            if (modelId == "ブロックＬ１特大"sv) {
                 SetMeshAttribute(m_MapMesh, 1ull << 62);
             }
-            if (modelId == "ブロックＬ２特大") {
+            if (modelId == "ブロックＬ２特大"sv) {
                 SetMeshAttribute(m_MapMesh, 1ull << 63);
             }
-            if (modelId == "クルリン床通常" || modelId == "クルリン床金属" || modelId == "Mobj_AnimalBeachA" ||
-                modelId == "Mobj_AnimalBeachB") {
+            if (modelId == "クルリン床通常"sv || modelId == "クルリン床金属"sv || modelId == "Mobj_AnimalBeachA"sv ||
+                modelId == "Mobj_AnimalBeachB"sv) {
                 chr::HitShape::Part* meshPart = FindPart(root, "mesh");
                 meshPart->setCollideMask(meshPart->collideMask | 0x450);
                 std::shared_ptr<collision::mesh::MeshData> mapMesh = m_MapMesh;
@@ -1280,13 +1279,15 @@ const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
 // 0x7100440484
 void Mobj::incItemSetEntryCount() {
     std::string name = ItemCountName(m_Dispos);
+    bool global = m_ItemCountGlobal;
     pouch::Switch* sw = pouch::g_Switch;
-    if (m_ItemCountGlobal) {
-        s32 count = sw->getGsw(name.c_str());
-        sw->setGsw(name.c_str(), count < 99999 ? count + 1 : 99999);
+    const char* key = name.c_str();
+    if (global) {
+        s32 count = sw->getGsw(key);
+        sw->setGsw(key, count < 99999 ? count + 1 : 99999);
     } else {
-        s32 count = sw->getLsw("COURCE", name.c_str());
-        sw->setLsw("COURCE", name.c_str(), count < 99999 ? count + 1 : 99999);
+        s32 count = sw->getLsw("COURCE", key);
+        sw->setLsw("COURCE", key, count < 99999 ? count + 1 : 99999);
     }
 }
 
@@ -1615,9 +1616,10 @@ __attribute__((noinline)) static bool HasFunction(as::ScriptHandle script, const
 // 0x7100442520
 static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char* altName,
                              const char* fallback, const as::ScriptHandle& script) {
+    as::ScriptHandle module(script.get());
     const char* chosen = name;
-    if (!HasFunction(as::ScriptHandle(script.get()), name)) {
-        chosen = HasFunction(as::ScriptHandle(script.get()), altName) ? altName : fallback;
+    if (!HasFunction(as::ScriptHandle(module.get()), name)) {
+        chosen = HasFunction(as::ScriptHandle(module.get()), altName) ? altName : fallback;
     }
     func->set(name, chosen, as::ScriptHandle(script.get()), true, false, nullptr);
 }
@@ -2239,6 +2241,18 @@ void BattleWork::init(FieldBattleInfo* info) {
 __attribute__((noinline)) void AudienceWork::clear() {
     m_BaseFlags = 0;
     m_Event.reset();
+    m_Spare = 0;
+    for (s32 i = 0; i < AUDIENCE_KIND_NUM; i++) {
+        AudienceKindParam& param = m_KindParams[i];
+        param.m_Flags = 0;
+        param.m_Model = nullptr;
+        param.m_Items = nullptr;
+        param.m_ItemOffsetX = 0.0f;
+        param.m_ItemOffsetY = 0.0f;
+        param.m_SpWeight = 0.0f;
+        param.m_Anims = nullptr;
+        param.m_KindData = nullptr;
+    }
 
     for (s32 i = 0; i < AUDIENCE_MAX + AUDIENCE_GUEST_MAX; i++) {
         m_Members[i].clear();
@@ -2257,16 +2271,23 @@ __attribute__((noinline)) void AudienceWork::clear() {
         item.m_Velocity = fld::item::SetupZeroPos();
         item.m_Target = fld::item::SetupZeroPos();
         item.m_TargetUnit = -1;
-        item.m_TargetPart = -1;
+        item.m_TargetPart = 0;
         item.m_Model.reset();
         item.m_Shadow.reset();
         item.m_Effect.reset();
         item.m_Force = false;
-        item.m_Sound.clear();
+        item.m_Sound.Invalidate();
     }
 
     m_Sound = nullptr;
-    m_ApInfoReport = AudienceApInfoReport();
+    m_ApInfoReport.m_Weapon = nullptr;
+    m_ApInfoReport.m_AcSuccessRate = 0.0f;
+    m_ApInfoReport.m_AcrobatRate = 0.0f;
+    m_ApInfoReport.m_AcSuccessBonus = 0.0f;
+    m_ApInfoReport.m_AcrobatBonus = 0.0f;
+    m_ApInfoReport.m_AcSuccessWork = 0;
+    m_ApInfoReport.m_BingoRate = 0;
+    m_ApInfoReport.m_Count = 0;
     m_BaseNum = 0.0f;
     m_TargetNum = 0.0f;
     m_TargetExtraNum = 0.0f;
@@ -2280,10 +2301,18 @@ __attribute__((noinline)) void AudienceWork::clear() {
     m_UpDownPP = 0;
     m_CheerPP = 0;
     m_UpDownPPTotal = 0;
-    m_LastApInfoReport = AudienceApInfoReport();
+    m_LastApInfoReport.m_Weapon = nullptr;
+    m_LastApInfoReport.m_AcSuccessRate = 0.0f;
+    m_LastApInfoReport.m_AcrobatRate = 0.0f;
+    m_LastApInfoReport.m_AcSuccessBonus = 0.0f;
+    m_LastApInfoReport.m_AcrobatBonus = 0.0f;
+    m_LastApInfoReport.m_AcSuccessWork = 0;
+    m_LastApInfoReport.m_BingoRate = 0;
+    m_LastApInfoReport.m_Count = 0;
     m_PleasedStreak = 0;
     m_DispleasedStreak = 0;
     m_ActReactionNum = 0;
+    m_ActReactionWork = 0;
     m_MonsterPhaseCount = 0;
     m_PhaseReactionStep = 0;
     m_PresentItem = "ITEM_NULL";
@@ -2292,7 +2321,12 @@ __attribute__((noinline)) void AudienceWork::clear() {
     m_ItemThrowCount = 0;
     m_ItemThrowMax = 0;
     m_PresentHitCount = 0;
-    std::memset(&m_PresentWeapon, 0, sizeof(m_PresentWeapon));
+    // The weapon's words are cleared in another unit's function, inlined after the link: the
+    // call keeps the stage rates and the attack fields out of the weapon's zero runs (main
+    // stores them after the weapon's two memsets).
+    data::ClearWeaponFields(&m_PresentWeapon);
+    m_PresentWeapon.m_StageEffectRates[0] = 0;
+    m_PresentWeapon.m_StageEffectRates[7] = 0;
     m_AttackAudienceNo = 0;
     m_AttackAudienceX = 0.0f;
     m_AttackAudienceY = 0.0f;
@@ -3330,3 +3364,8 @@ __attribute__((noinline)) void StageObject::clear() {
 
 }  // namespace btl
 }  // namespace wld
+
+// Main has gfx::Handle<wld::base::Model>'s members (0x710044e9ac, 0x710044e9d4) with this file's
+// code, and every later file reaches its vtable through the GOT: the instance is this file's.
+// FAKE: explicit instantiation (docs/FAKES.md): main's code here that used the class is not known.
+template class gfx::Handle<wld::base::Model>;

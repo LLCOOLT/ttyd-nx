@@ -102,7 +102,10 @@ public:
     f32 m_MoveDistance;  // 0xff4
     f32 m_MoveFrame;  // 0xff8
     s32 m_MoveSide;   // 0xffc: 1 toward +x, -1 toward -x
-    u8 pad_1000[0x1030 - 0x1000];
+    u8 pad_1000[0x1010 - 0x1000];
+    // As BTLUNIT::m_JumpStep (the same place in the move block, 0x960 bytes later).
+    math::Vec3 m_JumpStep;  // 0x1010
+    u8 pad_1020[0x1030 - 0x1020];
     s32 m_Moving;  // 0x1030
     u8 pad_1034[0x1040 - 0x1034];
 };

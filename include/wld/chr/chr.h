@@ -1019,7 +1019,8 @@ struct Access {
     // Offers or withdraws the access as the character is drawn and as the balloon type's bit of
     // `state` allows (0x7100501720; Chr::updateHit and the NPC's normal and talking states).
     // field_8 is 0 while not offered, 1 while offered and 2 once the character was hidden.
-    void update();
+    // `player` (Mario, as every caller passes) is not read.
+    void update(Chr* player);
 
     Chr* chr;  // 0x0: the owner
     s32 field_8;   // 0x8: cleared by the constructor
@@ -1939,7 +1940,7 @@ public:
     void fitHitSizeToModel(const collision::mesh::MeshData* mesh);
     // Pushes the character and `other` apart (0x710041c7a0), or the party apart (0x710041ca80).
     void correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, bool half, bool force);
-    void correctOverlapParty(f32 range, f32 push, bool a, bool b, bool c, bool checkMode);
+    void correctOverlapParty(bool a, f32 range, f32 push, bool b, bool c, bool checkMode);
 
     // Param members (0x20..0x6a8) live in Param above.
     Owner* m_Owner;  // 0x6a8: what the character belongs to (attach() forwards to it)

@@ -587,44 +587,25 @@ static void _save_param(s32 data_unit_id, s32 id) {
 // 0x710080bad0
 static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) {
     // Orders the three Shadow Sirens' ids by their HP, the most first.
-    s32 a = id0;
-    s32 b = id1;
-    s32 c = id2;
-    s32 hi;
-    s32 hiId;
-    s32 lo;
-    s32 loId;
-    if (hp0 < hp1) {
-        hi = hp1;
-        hiId = b;
-        lo = hp0;
-        loId = a;
-    } else {
-        hi = hp0;
-        hiId = a;
-        lo = hp1;
-        loId = b;
+    struct Entry {
+        s32 id;
+        s32 hp;
+    };
+    Entry e0 = {id0, hp0};
+    Entry e1 = {id1, hp1};
+    Entry e2 = {id2, hp2};
+    if (e0.hp < e1.hp) {
+        std::swap(e0, e1);
     }
-    s32 mid;
-    s32 midId;
-    s32 lastId;
-    if (hp2 <= lo) {
-        mid = lo;
-        midId = loId;
-        lastId = c;
-    } else {
-        mid = hp2;
-        midId = c;
-        lastId = loId;
+    if (e1.hp < e2.hp) {
+        std::swap(e1, e2);
     }
-    if (mid <= hi) {
-        id0 = hiId;
-        id1 = midId;
-    } else {
-        id0 = midId;
-        id1 = hiId;
+    if (e0.hp < e1.hp) {
+        std::swap(e0, e1);
     }
-    id2 = lastId;
+    id0 = e0.id;
+    id1 = e1.id;
+    id2 = e2.id;
     as::Context::current()->done();
 }
 // 0x710080bbe0

@@ -880,12 +880,38 @@ struct PuniTexEntry {
     char m_Texture[0x20];  // 0x20
     f32 m_Index;           // 0x40
 };
-// The table (0x71025e1f40) and the names it is filled from (std::string globals from
-// 0x71025de908, set up by a static initializer not traced; provisional names).
+// The table (0x71025e1f40) and the names it is filled from: separate std::string globals from
+// 0x71025de908 to 0x71025deb30, 0x18 apart (MakePuniTexBuf reaches each by its own address), set
+// up by a static initializer not traced; provisional names, numbered in address order.
 // FIXME: src/script/mri_puni.cpp declares the same global as g_PuniGroupName (const char*);
 // MakePuniTexBuf writes 0x44-byte entries through it, so one of the two is wrong.
 extern __attribute__((visibility("hidden"))) PuniTexEntry* g_PuniTexEntries;
-extern __attribute__((visibility("hidden"))) std::string g_PuniTexNames[];
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName00;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName01;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName02;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName03;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName04;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName05;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName06;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName07;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName08;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName09;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName10;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName11;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName12;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName13;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName14;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName15;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName16;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName17;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName18;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName19;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName20;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName21;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName22;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName23;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName24;
+extern __attribute__((visibility("hidden"))) std::string g_PuniTexName25;
 // The pose of `puni` for this frame (0x7100803b90) and the sounds of the punis (0x71008062d0);
 // the GameCube game's puniAnimation and puniSound.
 void puniAnimation(Puni* puni, PuniPose* pose);
@@ -894,9 +920,72 @@ void puniSound();
 void InitPuniSystem();
 // Allocates the texture buffer of the puni counter (0x7100804a60).
 void MakePuniTexBuf();
-// The animation names of the puni characters (63 std::string globals from 0x71025debc0, set up
-// by a static initializer not traced; provisional name).
-extern std::string g_PuniAnimNames[63];
+// The animation names of the puni characters: 63 separate std::string globals from 0x71025debc0,
+// 0x18 apart (each reached at its own address), set up by a static initializer not traced;
+// provisional names, numbered in address order.
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName00;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName01;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName02;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName03;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName04;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName05;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName06;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName07;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName08;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName09;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName10;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName11;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName12;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName13;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName14;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName15;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName16;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName17;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName18;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName19;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName20;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName21;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName22;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName23;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName24;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName25;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName26;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName27;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName28;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName29;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName30;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName31;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName32;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName33;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName34;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName35;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName36;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName37;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName38;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName39;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName40;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName41;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName42;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName43;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName44;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName45;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName46;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName47;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName48;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName49;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName50;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName51;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName52;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName53;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName54;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName55;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName56;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName57;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName58;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName59;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName60;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName61;
+extern __attribute__((visibility("hidden"))) std::string g_PuniAnimName62;
 
 // The map state of the puni system the modes test (0x71025e1f70-0x71025e1fa8).
 // UNKNOWN: what sets them; the names follow how the modes use them.

@@ -305,7 +305,7 @@ void UIRingCommand::draw() {
             // The icon turns gray for an entry that is not enabled.
             if (base::Model* model = button.m_Layer->getModel()) {
                 if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(model->getObj())) {
-                    gray->setMaterialRate(m_Items[index].m_Enable ? 0.0f : 1.0f, "Mt_Icon");
+                    gray->setMaterialRate("Mt_Icon", m_Items[index].m_Enable ? 0.0f : 1.0f);
                 }
             }
         }
@@ -862,8 +862,14 @@ void UIRingCommand::hidePinch() {
     m_PinchPanel->deleteAnime(0);
     m_PartyPinchPanel->hide();
     m_PartyPinchPanel->deleteAnime(0);
-    StopLoop(m_DangerSe);
-    StopLoop(m_PinchSe);
+    if (m_DangerSe.isValid()) {
+        snd::se::Stop(m_DangerSe, snd::Fade(0.0f));
+        m_DangerSe.clear();
+    }
+    if (m_PinchSe.isValid()) {
+        snd::se::Stop(m_PinchSe, snd::Fade(0.0f));
+        m_PinchSe.clear();
+    }
 }
 
 // 0x71007cfa00

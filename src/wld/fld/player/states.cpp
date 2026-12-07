@@ -217,9 +217,9 @@ void Damage::update(Player* player) {
 }
 
 void Jump::update(Player* player) {
-    player->m_StateManager->updateHeight();
-    player->m_StateManager->updateStickMove();
-    player->m_StateManager->updateAirStick();
+    player->getStateManager()->updateHeight();
+    player->getStateManager()->updateStickMove();
+    player->getStateManager()->updateAirStick();
     if (player->isJabaraJumpData()) {
         static_cast<AirUp*>(player->m_StateManager->m_States[STATE_AIR_UP].get())->m_JabaraTime = 0.0f;
         player->m_JabaraJumping = true;
@@ -228,7 +228,7 @@ void Jump::update(Player* player) {
 }
 
 void Stay::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | 0x2)) &&
         !player->isDamageEvent(true)) {
         player->m_StateManager->change(STATE_FALL);
@@ -236,7 +236,7 @@ void Stay::postCollision(Player* player) {
             g_MoveWork.fallCount++;
         }
     }
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
 }
 
 void KnockBack::enter(Player* player) {
@@ -253,19 +253,19 @@ void KnockBack::update(Player* player) {
 }
 
 void Run::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !player->isDamageEvent(true)) {
         player->m_StateManager->change(STATE_FALL);
     }
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
 }
 
 void Walk::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     if (!player->isOnGround() && !player->isDamageEvent(true)) {
         player->m_StateManager->change(STATE_FALL);
     }
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
 }
 
 void Fall::update(Player* player) {}
@@ -305,8 +305,8 @@ void Stop::enter(Player* player) {
     g_Manager->m_Param->reset();
     player->m_SystemCtrl->stopTime = 0.0f;
     if (player->m_StopWait->keepFlags == 1 && !(player->m_StatusFlags & chr::STATUS_GROUND)) {
-        player->m_StateManager->updateHeight();
-        player->m_StateManager->updateStickMove();
+        player->getStateManager()->updateHeight();
+        player->getStateManager()->updateStickMove();
     }
     if (!player->m_FixAnime) {
         player->setSubModelAnime("静止", true);
@@ -361,7 +361,7 @@ void Stop::exit(Player* player) {
         silhouette->m_FadeState = 2;
     }
     silhouette->setHiddenByScript(false);
-    StopWait* stopWait = player->m_StopWait;
+    StopWait* stopWait = player->m_StopWait.get();
     stopWait->silhouette = false;
     stopWait->keepStar = false;
     if (player->m_StateManager->m_Request != STATE_STAY) {
@@ -448,7 +448,7 @@ namespace {
 // Whether Bowser stands in the 2D stages' water ("BB_Water" boxes), looked for `scale` of his
 // height above his feet.
 bool IsKoopaInWater(Player* player, f32 scale) {
-    PlayerStyle* style = player->m_Style;
+    PlayerStyle* style = player->m_Style.get();
     math::Vec3 pos = player->m_Position +
                      math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
@@ -543,15 +543,15 @@ void Walk::update(Player* player) {
         player->m_SystemCtrl->downDokanWait -=
             sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     }
-    PlayerStateManager* manager = player->m_StateManager;
+    PlayerStateManager* manager = player->getStateManager();
     manager->checkModeChange();
-    manager = player->m_StateManager;
+    manager = player->getStateManager();
     if (!manager->m_Changed) {
         Player* owner = manager->m_Player;
         if (!owner->m_InDamageEvent && !Player::isRunning(owner->m_DamageEvent) &&
             !Player::isRunning(owner->m_SystemCtrlEvent)) {
             manager->updateMoveLevel();
-            manager = player->m_StateManager;
+            manager = player->getStateManager();
             manager->updateMoveSpeed();
             manager->updateGroundMove();
             u32 limit = g_ActionParam.ototoCount;
@@ -576,8 +576,8 @@ void Walk::update(Player* player) {
             }
         }
     }
-    player->m_StateManager->checkArea(player);
-    SystemCtrl* ctrl = player->m_SystemCtrl;
+    player->getStateManager()->checkArea(player);
+    SystemCtrl* ctrl = player->m_SystemCtrl.get();
     if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
         math::Vec3 diff = (ctrl->downDokanPos - player->m_Position).XZ();
         f32 step = collision::dbg::g_DebugFlag.m_DownDokanStep;

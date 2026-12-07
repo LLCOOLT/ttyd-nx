@@ -208,7 +208,8 @@ struct StageFallData {
     // The weights _object_fall_choice_targe picks the target by, for each kind: the player's
     // side, the enemies, the audience (BTLFALLOBJ_TARGETTYPE_*).
     s32 m_TargetRates[9][3];  // 0x2c
-    const char* m_ObjectWeapons[1];
+    const char* m_ObjectWeapons[9];  // 0x98: by BTLFALLOBJECT_KIND_*
+    u8 pad_e0[0x128 - 0xe0];
 };
 
 class StageWork {

@@ -271,6 +271,21 @@ s32 GetType(const char* id) {
     return GetCollectState(data);
 }
 
+// FAKE: the body of as::Manager::findScript, which main inlines into UseItem, as in party.cpp.
+static inline as::ScriptHandle FindScript(as::Manager* manager, const char* name) {
+    if (name != nullptr && name[0] != '\0') {
+        manager->m_ScriptMutex.Lock();
+        for (as::Script* script = manager->m_Scripts; script != nullptr; script = script->m_Next) {
+            if (script->m_BuildState >= 0 && strcmp(script->m_Name, name) == 0) {
+                manager->m_ScriptMutex.Unlock();
+                return as::ScriptHandle(script);
+            }
+        }
+        manager->m_ScriptMutex.Unlock();
+    }
+    return as::ScriptHandle();
+}
+
 // 0x7100559360
 void UseItem(ItemHandle item, const std::string& id) {
     const ItemData* data = GetData(id.c_str());
@@ -284,8 +299,9 @@ void UseItem(ItemHandle item, const std::string& id) {
     as::ContextHandle ctx;
     if (data->hpGain != 0) {
         static s32 s_HpCount = 0;
-        std::string prefix = "item" + std::to_string(++s_HpCount);
-        as::ScriptHandle script = as::g_Manager->findScript("player_default");
+        std::string prefix = "item";
+        prefix.append(std::to_string(++s_HpCount));
+        as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         char name[256];
         sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
         ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
@@ -297,8 +313,9 @@ void UseItem(ItemHandle item, const std::string& id) {
         ctx.get()->m_ScriptContext->SetArgDWord(2, data->hpGain);
     } else if (data->fpGain != 0) {
         static s32 s_FpCount = 0;
-        std::string prefix = "item" + std::to_string(++s_FpCount);
-        as::ScriptHandle script = as::g_Manager->findScript("player_default");
+        std::string prefix = "item";
+        prefix.append(std::to_string(++s_FpCount));
+        as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         char name[256];
         sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
         ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,
@@ -310,8 +327,9 @@ void UseItem(ItemHandle item, const std::string& id) {
         ctx.get()->m_ScriptContext->SetArgDWord(2, data->fpGain);
     } else if (data->spGain != 0) {
         static s32 s_SpCount = 0;
-        std::string prefix = "item" + std::to_string(++s_SpCount);
-        as::ScriptHandle script = as::g_Manager->findScript("player_default");
+        std::string prefix = "item";
+        prefix.append(std::to_string(++s_SpCount));
+        as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         char name[256];
         sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
         ctx = as::g_Manager->createNamedContext(as::string(name).c_str(), script,

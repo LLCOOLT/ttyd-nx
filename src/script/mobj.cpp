@@ -113,10 +113,15 @@ static void SetOriginalPos(MobjHandle handle, math::Vec3 vec) {
     handle->setPos(vec.get_x(), vec.get_y(), vec.get_z());
     as::Context::current()->done();
 }
+// The flag's setter, inline in the original: the bool is converted where it is stored, after the
+// object is loaded.
+static inline void SetReactionPlayableFlag(Mobj* mobj, bool playable) {
+    mobj->m_ReactionPlayable = playable;
+}
+
 // 0x710060b3c0
 static void SetReactionPlayable(MobjHandle handle, bool is_reaction_playable) {
-    Mobj* mobj = handle.get();
-    mobj->m_ReactionPlayable = is_reaction_playable;
+    SetReactionPlayableFlag(handle.get(), is_reaction_playable);
     as::Context::current()->done();
 }
 static void LockHole(MobjHandle handle) {
@@ -153,7 +158,7 @@ static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
     case 0:
     case 5: {
         math::Vec3 axis;
-        axis._v = vsetq_lane_f32(0.0f, mobj->m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m.val[row], 3);
+        axis._v = vsetq_lane_f32(0.0f, mobj->m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m.val[row], 3);
         return axis;
     }
     default:
@@ -337,8 +342,8 @@ static math::Vec3 GetItemAppearLct(MobjHandle handle) {
     as::Context::current()->done();
     Mobj* mobj = handle.get();
     const char* name = mobj->m_Dispos->itemAppearLct;
-    gfx::lct::Manager* locators = mobj->m_ModelLoads.m_Model->getObj()->m_Locators;
     math::Vec3 pos;
+    gfx::lct::Manager* locators = mobj->m_ModelLoads.m_Model->getObj()->m_Locators;
     s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
     bool found = bone >= 0 && bone < locators->m_Skeleton->GetBoneCount() &&
                  locators->m_Skeleton->GetWorldMtxArray() != nullptr;
@@ -518,10 +523,15 @@ static as::string GetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no
     as::Context::current()->done();
     return name;
 }
+// Inline in the original: the bool is converted where it is stored, after the work is loaded.
+static inline void SetResultBool(as::Variable* work, bool result) {
+    work->refBool() = result;
+}
+
 // 0x710060e760
 static void SetResult(MobjHandle handle, bool result) {
     if (Mobj* mobj = handle.get()) {
-        mobj->m_Works[0]->refBool() = result;
+        SetResultBool(mobj->m_Works[0], result);
     }
     as::Context::current()->done();
 }
@@ -543,10 +553,16 @@ static void EnableShapeHitMaskPlayerOnly(MobjHandle handle) {
     }
     as::Context::current()->done();
 }
+// The flag's setter, inline in the original: the bool is converted where it is stored, after the
+// object is loaded.
+static inline void SetAccessFromPartyDisabled(wld::fld::mobj::Manager* manager, bool disable) {
+    manager->m_AccessFromPartyDisabled = disable;
+}
+
 // 0x710060ecd0
 static void SetDisableAccessFromPartyAbility(bool disable) {
     as::Context::current()->done();
-    wld::fld::mobj::g_Manager->m_AccessFromPartyDisabled = disable;
+    SetAccessFromPartyDisabled(wld::fld::mobj::g_Manager, disable);
 }
 
 // 0x710060ed90

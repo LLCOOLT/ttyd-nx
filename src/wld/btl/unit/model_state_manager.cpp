@@ -153,6 +153,14 @@ const fld::data::ModelData* FindModelBattle(const char* id) {
     return nullptr;
 }
 
+// Names nothing again, the index first (the blur models' handles).
+static inline void InvalidateHandle(util::HandleBase& handle) {
+    handle.m_Index = util::HANDLE_INDEX_NONE;
+    handle.m_Serial = 0;
+    handle.m_Type = util::HANDLE_TYPE_NONE;
+    handle.m_Object = nullptr;
+}
+
 // 0x71007a370c
 void DispEntAnime(BTLUNIT* unit) {
     for (UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
@@ -177,7 +185,7 @@ void DispEntAnime(BTLUNIT* unit) {
         for (s32 i = 0; i < 5; i++) {
             if (Model* old = p->m_BlurModels[i].get()) {
                 old->attach();  // slot 2: hands the old model back to its owner
-                p->m_BlurModels[i].reset();
+                InvalidateHandle(p->m_BlurModels[i]);
             }
             p->m_BlurModels[i] = g_BattleWork->m_UnitModelManager->entry(nullptr, model);
             if (Model* copy = p->m_BlurModels[i].get()) {
@@ -683,11 +691,11 @@ void BTLUNIT::disp() {
                 std::memcpy(&blurColorFloat, parts->m_DrawColor, sizeof(f32));
                 if (parts->m_Attribute & PARTSATTR_BlurOn) {
                     PartsBlurControl(parts, 1,
-                                     math::Mtx43(model->m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix._m),
+                                     math::Mtx43(model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix._m),
                                      blurColorFloat);
                 } else {
                     PartsBlurControl(parts, 0,
-                                     math::Mtx43(model->m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix._m),
+                                     math::Mtx43(model->m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix._m),
                                      blurColorFloat);
                 }
             }
@@ -764,8 +772,8 @@ void BTLUNIT::disp() {
                     math::Mtx43 mtx = blurWork.mtx;
                     mtx._m.val[3] = vaddq_f32(float32x4_t{0.0f, 0.0f, static_cast<f32>(i + 1) * -0.1f, 0.0f},
                                               mtx._m.val[3]);
-                    blurModel->m_ModelLoads.m_Model.get()->m_Srt.setWorldMatrix(mtx);
-                    blurModel->m_ModelLoads.m_Model.get()->m_Srt.m_KeepMatrix = true;
+                    blurModel->m_ModelLoads.m_Model.get()->getSrt().setWorldMatrix(mtx);
+                    blurModel->m_ModelLoads.m_Model.get()->getSrt().m_KeepMatrix = true;
                 }
             }
         }
@@ -995,7 +1003,7 @@ __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
     model->m_Ride->detach();
     model->m_FollowFlags &= ~0x4000000u;
     // The model's transform is built from its orders again.
-    gfx::Srt& srt = model->m_ModelLoads.m_Model->m_Srt;
+    gfx::Srt& srt = model->m_ModelLoads.m_Model->getSrt();
     srt.m_IsMatrixSet = false;
     srt.m_KeepMatrix = false;
     model->updateRide();

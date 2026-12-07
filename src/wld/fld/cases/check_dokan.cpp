@@ -50,10 +50,7 @@ bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
 // 0x7100570218
 bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     player::PlayerParam* param = player::g_Manager->m_Param;
-    std::string_view name(obj->m_Name, strlen(obj->m_Name));
-    std::string_view locate(obj->m_Locate, strlen(obj->m_Locate));
-    bool current = param->m_DokanCaseName.size() == name.size() &&
-                   (name.empty() || memcmp(param->m_DokanCaseName.data(), name.data(), name.size()) == 0);
+    bool current = param->m_DokanCaseName == obj->m_Name;
     collision::hit::RelayTable& table = collision::hit::GetRelayTable();
     collision::hit::RelayPoint* point = table.find(0xd, 0, obj->m_Locate);
     if (point != nullptr && (point->m_Flags & 0x22) != 0) {
@@ -61,7 +58,7 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     }
     point = table.find(0, 0, obj->m_Locate);
     if (point == nullptr) {
-        player::CancelAccess(name, locate);
+        player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
         if (current) {
             player::g_Manager->m_Param->m_DokanCaseName.assign("");
         }
@@ -71,14 +68,14 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     param = player::g_Manager->m_Param;
     if (param->m_SEVariant.empty()) {
         if ((flags & collision::hit::RELAY_FLAG_STAY) != 0 && !current) {
-            g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(name, locate, 8, &obj->m_Pos, nullptr, "");
+            g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate), 8, &obj->m_Pos, nullptr, "");
         }
     } else {
         if (current) {
             param->m_DokanCaseName.assign("");
         }
         if ((flags & collision::hit::RELAY_FLAG_LEAVE) != 0 || !player::g_Manager->m_Param->canAccess(8)) {
-            player::CancelAccess(name, locate);
+            player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
         }
     }
     return false;

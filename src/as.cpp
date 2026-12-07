@@ -47,14 +47,19 @@ static void DestroyPool(FastAlloc<T, 0>& pool) {
     pool.m_Initialized = false;
 }
 
-// A free block of `pool`, or null when it is full or has no storage.
+// Takes a free block of `pool` into `block`; false when it is full or has no storage.
+// FAKE: always_inline: main inlines the list's alloc for all six pools; clang keeps the last two calls.
 template <class T>
-static void* TakeBlock(FastAlloc<T, 0>& pool) {
+__attribute__((always_inline)) static bool TakeBlock(FastAlloc<T, 0>& pool, void*& block) {
     if (pool.m_List.m_Used == pool.m_List.m_Capacity) {
-        return nullptr;
+        return false;
     }
-    T* block = pool.m_List.alloc();
-    return pool.m_List.m_Buffer != nullptr ? block : nullptr;
+    T* taken = pool.m_List.alloc();
+    if (pool.m_List.m_Buffer == nullptr) {
+        return false;
+    }
+    block = taken;
+    return true;
 }
 
 // Gives `ptr` back to `pool` if it is one of its blocks.
@@ -97,31 +102,42 @@ void FinalizePools() {
 
 // 0x71003bdfb0
 void* PoolAlloc(size_t size) {
-    if (!g_ManagerExists) {
-        return mem::g_Manager->Alloc(size, 0x10, 0);
-    }
-    if (s_Pool32.m_Initialized) {
-        s_PoolAllocCount++;
-        void* block = nullptr;
-        if (size <= 32) {
-            block = TakeBlock(s_Pool32);
-        } else if (size <= 64) {
-            block = TakeBlock(s_Pool64);
-        } else if (size <= 128) {
-            block = TakeBlock(s_Pool128);
-        } else if (size <= 256) {
-            block = TakeBlock(s_Pool256);
-        } else if (size <= 384) {
-            block = TakeBlock(s_Pool384);
-        } else if (size <= 512) {
-            block = TakeBlock(s_Pool512);
+    // Before the manager exists every block comes from the default heap.
+    s32 heap = 0;
+    if (g_ManagerExists) {
+        if (s_Pool32.m_Initialized) {
+            s_PoolAllocCount++;
+            void* block;
+            if (size <= 32) {
+                if (TakeBlock(s_Pool32, block)) {
+                    return block;
+                }
+            } else if (size <= 64) {
+                if (TakeBlock(s_Pool64, block)) {
+                    return block;
+                }
+            } else if (size <= 128) {
+                if (TakeBlock(s_Pool128, block)) {
+                    return block;
+                }
+            } else if (size <= 256) {
+                if (TakeBlock(s_Pool256, block)) {
+                    return block;
+                }
+            } else if (size <= 384) {
+                if (TakeBlock(s_Pool384, block)) {
+                    return block;
+                }
+            } else if (size <= 512) {
+                if (TakeBlock(s_Pool512, block)) {
+                    return block;
+                }
+            }
         }
-        if (block != nullptr) {
-            return block;
-        }
+        s_HeapAllocCount++;
+        heap = POOL_HEAP;
     }
-    s_HeapAllocCount++;
-    return mem::g_Manager->Alloc(size, 0x10, POOL_HEAP);
+    return mem::g_Manager->Alloc(size, 0x10, heap);
 }
 
 // 0x71003be2b0

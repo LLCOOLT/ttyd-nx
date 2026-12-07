@@ -544,6 +544,31 @@ inline const T* GetUiTable(const char* name) {
     return static_cast<const T*>(elf->getSymbol(name));
 }
 
+// The same with the two failures merged into one null edge, so that a test of the result after it
+// stays a select over a three-way merge, as in the original's loops.
+template <class T>
+inline const T* GetUiTableMerged(const char* name) {
+    res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
+    const T* table;
+    if (elf->m_File == nullptr || (table = static_cast<const T*>(elf->getSymbol(name))) == nullptr) {
+        table = nullptr;
+    }
+    return table;
+}
+
+// The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or
+// the table is missing. The two tests are one condition, which keeps the result a three-way merge
+// (no select of the address) as in the original.
+template <class T>
+inline const T* GetUiEntry(const char* name, s32 index) {
+    res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
+    const T* table;
+    if (elf->m_File != nullptr && (table = static_cast<const T*>(elf->getSymbol(name))) != nullptr) {
+        return &table[index];
+    }
+    return nullptr;
+}
+
 // The item table of data_character_item.elf.
 inline const item::ItemData* GetItemTable() {
     return static_cast<const item::ItemData*>(
@@ -759,7 +784,7 @@ inline void ClearCollectFlags(const char* tableName) {
     }
     s64 count = CountEntries(table, &UICollectData::flag);
     for (s64 i = 0; i < count; i++) {
-        const UICollectData* entries = GetUiTable<UICollectData>(tableName);
+        const UICollectData* entries = GetUiTableMerged<UICollectData>(tableName);
         const UICollectData* entry = entries != nullptr ? &entries[i] : nullptr;
         pouch::g_Switch->setGswf(entry->flag, false);
     }
@@ -987,8 +1012,9 @@ bool IsShineAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UISh
 
 // 0x71003e1bd0
 bool IsAcMasterOpen(s32 index) {
-    const UIAcMasterData* table = GetUiTable<UIAcMasterData>("wld::fld::data::s_UIAcMasterData");
-    const UIAcMasterData* data = table != nullptr ? &table[index] : nullptr;
+    // Held as a void pointer and cast at the use: the null path then keeps its test of the entry.
+    const void* entry = GetUiEntry<UIAcMasterData>("wld::fld::data::s_UIAcMasterData", index);
+    const UIAcMasterData* data = static_cast<const UIAcMasterData*>(entry);
     if (data->event != nullptr) {
         as::string event(data->event);
         // FAKE: CompareNo never reads its object and main passes none (as in ui/hud.cpp's

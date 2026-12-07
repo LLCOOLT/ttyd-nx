@@ -46,14 +46,14 @@ gfx::AnimFrameCtrl* GetModelFrameCtrl(Player* player) {
 }
 
 // The collision object takes `size` (its radii from x and z).
-void SetHitSize(Player* player, const math::Vec3& size) {
+void SetHitSize(Player* player, math::Vec3 size) {
     chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
     f32 z = size.get_z();
-    hit->maxRadius = x >= z ? x : z;
+    hit->maxRadius = x < z ? z : x;
+    hit->minRadius = z < x ? z : x;
     hit->baseSize = size;
     hit->size = size;
-    hit->minRadius = z >= x ? x : z;
 }
 
 // Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion
@@ -110,17 +110,17 @@ void BeginSlitMode::update(Player* player) {
         player->m_SystemCtrl->downDokanWait -=
             sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     }
-    PlayerStateManager* manager = player->m_StateManager;
+    PlayerStateManager* manager = player->getStateManager();
     Player* owner = manager->m_Player;
     if (!manager->m_Changed && !owner->m_InDamageEvent && !Player::isRunning(owner->m_DamageEvent) &&
         !Player::isRunning(owner->m_SystemCtrlEvent)) {
         manager->updateMoveSpeed();
         manager->updateGroundMove();
-        manager = player->m_StateManager;
+        manager = player->getStateManager();
         player->m_SlitFrame++;
     }
     manager->checkArea(player);
-    SystemCtrl* ctrl = player->m_SystemCtrl;
+    SystemCtrl* ctrl = player->m_SystemCtrl.get();
     if (ctrl->onDownDokan && ctrl->downDokanWait > 0.0f) {
         math::Vec3 pos = player->m_Position;
         math::Vec3 diff = ctrl->downDokanPos - pos;
@@ -169,7 +169,7 @@ void BeginSlitMode::update(Player* player) {
         if (ctrl == nullptr || ctrl->m_EndFrame <= ctrl->m_Frame) {
             m_Finished = true;
             player->m_StateManager->change(STATE_STAY);
-        } else if (!player->m_StateManager->canBeginSlitMode()) {
+        } else if (!player->getStateManager()->canBeginSlitMode()) {
             ctrl = GetModelFrameCtrl(player);
             frame = ctrl != nullptr ? ctrl->m_Frame : 0.0f;
             end = ctrl != nullptr ? ctrl->m_EndFrame : 0.0f;
@@ -191,12 +191,12 @@ void BeginSlitMode::update(Player* player) {
 // Off the ground the fall (the slit mode stays set).
 // 0x71008f7b64
 void BeginSlitMode::postCollision(Player* player) {
-    player->m_StateManager->checkGroundChange();
+    player->getStateManager()->checkGroundChange();
     if (!player->isOnGround()) {
         m_Finished = true;
         player->m_StateManager->change(STATE_FALL);
     }
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
 }
 
 // Finished: the slit mode's hit size and motion set for good; else the slit mode undone at once.
@@ -204,13 +204,13 @@ void BeginSlitMode::postCollision(Player* player) {
 void BeginSlitMode::exit(Player* player) {
     player->m_ModeMask &= ~1u;
     if (!m_Finished) {
-        player->m_StateManager->endSlitModeImmediate();
+        player->getStateManager()->endSlitModeImmediate();
         return;
     }
     const PlayerStyle* slit = FindPlayerData("MarioSlitMode");
     SetHitSize(player, slit->m_HitSize);
-    player->changeMotion("ペーパーモード");
-    StickSpin& spin = player->m_StateManager->m_RollSpin;
+    ChangeMotion(player, "ペーパーモード");
+    StickSpin& spin = player->getStateManager()->m_RollSpin;
     spin.turned = 0.0f;
     spin.active = false;
     spin.done = false;

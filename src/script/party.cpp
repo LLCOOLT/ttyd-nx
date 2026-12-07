@@ -1191,7 +1191,7 @@ __attribute__((always_inline)) static inline void CancelFollowingAction(bool for
         bool busy = IsCommandBusy(party);
         wld::fld::player::Player* player = wld::fld::player::g_Manager->find("mario");
         if ((player->m_Flags->action & CANCEL_BLOCK_ACTIONS) != 0 || busy ||
-            std::strcmp(mario->m_Style->m_Name, "MarioYoshiRide") == 0) {
+            std::string_view(mario->m_Style->m_Name) == "MarioYoshiRide") {
             if (force) {
                 party->forceCancelAction();
             } else {
@@ -1241,7 +1241,7 @@ static void CancelActionWithIndependentlyAction() {
             return;
         }
         if (IsRunning(party->m_CancelAction) ||
-            std::strcmp(mario->m_Style->m_Name, "MarioYoshiRide") == 0 ||
+            std::string_view(mario->m_Style->m_Name) == "MarioYoshiRide" ||
             (mario->m_Flags->action & 0xb800) != 0) {
             s_SavedDisableMoveStickXSys = mario->m_DisableMoveStickXSys;
             s_SavedDisableMoveStickYSys = mario->m_DisableMoveStickYSys;
@@ -1425,6 +1425,7 @@ static const s16 PINCH_HP = 6;
 // The partner looks pinched: a member with little HP that may show it, while Mario is not stopped.
 static inline bool IsPinchParty(Party* party) {
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
+    bool stopped = mario->m_StopWait->isStop();
     bool pinch;
     if (party->m_PartyMemberType < pouch::PARTY_COUNT + 1 &&
         (party->m_StatusFlags & wld::chr::STATUS_NO_PINCH) == 0) {
@@ -1432,7 +1433,7 @@ static inline bool IsPinchParty(Party* party) {
     } else {
         pinch = false;
     }
-    return pinch & !mario->m_StopWait->isStop();
+    return pinch && !stopped;
 }
 
 // 0x710063b440

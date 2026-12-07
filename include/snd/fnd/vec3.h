@@ -10,13 +10,15 @@ namespace fnd {
 
 class Vec3 {
 public:
-    constexpr Vec3() : x(0.0f), y(0.0f), z(0.0f) {}
+    // Not user-provided: `Vec3()` value-initializes, zeroing the whole object (padding included)
+    // before the vtable store, as main's `return Vec3()` and `m_Pos()` do (`str xzr` at +0x10).
+    Vec3() = default;
     Vec3(f32 x_, f32 y_, f32 z_) : x(x_), y(y_), z(z_) {}
     virtual ~Vec3() {}
 
-    f32 x;
-    f32 y;
-    f32 z;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
 };
 
 // The distances and angles of the sound library's placements, angles in degrees (0x71000971c0,

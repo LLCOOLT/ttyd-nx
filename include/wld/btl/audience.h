@@ -581,7 +581,11 @@ public:
     // The audience's event that the sequence waits for (the Punies' escape, the reaction after
     // an act).
     as::ContextHandle m_Event;  // 0x8
-    u8 pad_20[0x450 - 0x20];
+    // Cleared by clear with the kind parameters below; nothing else reads it.
+    u64 m_Spare;  // 0x20
+    // A copy of the kinds' parameters per audience kind (clear zeroes it; the battle reads
+    // g_AudienceKindParams).
+    AudienceKindParam m_KindParams[AUDIENCE_KIND_NUM];  // 0x28
     // The seats, then the guests' benches (from AUDIENCE_MAX, 0x28e50): one array, constructed by
     // one loop.
     AudienceMember m_Members[AUDIENCE_MAX + AUDIENCE_GUEST_MAX];
@@ -622,7 +626,8 @@ public:
     s32 m_DispleasedStreak;  // 0x2f38c
     // Cleared when a unit's act starts (CommandWork::seqAct).
     s32 m_ActReactionNum;  // 0x2f390
-    u8 pad_2f394[0x2f398 - 0x2f394];
+    // Cleared with the count above; not read.
+    s32 m_ActReactionWork;  // 0x2f394
     // Cleared when the enemies' phase starts (changePhase).
     // FIXME: the step of checkReactionPerPhase (GameCube TTYD's checkPhaseReactionState).
     union {
@@ -673,7 +678,9 @@ public:
     u32 m_FrameCount;  // 0x2f750
 };
 // The members' array, as the audience natives index it (0x710076ecd0).
+static_assert(offsetof(AudienceWork, m_KindParams) == 0x28, "AudienceWork layout");
 static_assert(offsetof(AudienceWork, m_Members) == 0x450, "AudienceWork layout");
+static_assert(offsetof(AudienceWork, m_ActReactionWork) == 0x2f394, "AudienceWork layout");
 static_assert(offsetof(AudienceMember, m_Position) == 0x70, "AudienceMember layout");
 
 }  // namespace btl

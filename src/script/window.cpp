@@ -42,12 +42,13 @@ static s32 GetItemIndex(const char* name) {
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
 }
 
+static void SetKindValue(ui::hud::SelectValue& kind, s32 type);
 static ui::hud::SelectValue KindValue(s32 type);
 
 // Gives the select window the kind `type` and makes it build itself again.
 static void ChangeKind(ui::hud::SelectWindow* window, s32 type) {
     window->m_WindowLayer.finalize();
-    window->m_Work->kind = KindValue(type);
+    SetKindValue(window->m_Work->kind, type);
     window->buildWindow(type);
     window->m_Prepared = false;
     window->m_BuildStep = 0;
@@ -64,16 +65,19 @@ static const char* ItemName(s32 index) {
     return data->id;
 }
 
-// The value of the select window's kind a native passes: wld::btl::Same stands for none.
+// Sets the select window's kind to the value a native passes: wld::btl::Same stands for none (written
+// in place: main selects each half separately rather than copying a built value).
+static void SetKindValue(ui::hud::SelectValue& kind, s32 type) {
+    bool same = type == wld::btl::Same;
+    s32 tag = same ? wld::btl::Same : ui::hud::SELECT_VALUE_INT;
+    s64 value = same ? 0 : type;
+    kind.type = tag;
+    kind.value.i = value;
+}
+
 static ui::hud::SelectValue KindValue(s32 type) {
     ui::hud::SelectValue kind;
-    kind.type = ui::hud::SELECT_VALUE_INT;
-    kind.value.i = 0;
-    if (type == wld::btl::Same) {
-        kind.type = wld::btl::Same;
-    } else {
-        kind.value.i = type;
-    }
+    SetKindValue(kind, type);
     return kind;
 }
 

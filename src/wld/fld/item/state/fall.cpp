@@ -33,7 +33,8 @@ void Fall::exit(Item* item) {
 void Fall::enter(Item* item) {
     item->show();
     item->setBoundJump();
-    std::memcpy(item->m_Jump.params, item->m_Jump.data->fallParams, sizeof(item->m_Jump.params));
+    const chr::JumpData* data = item->m_Jump.data;
+    std::memcpy(item->m_Jump.params, data->fallParams, sizeof(item->m_Jump.params));
     item->m_Jump.step = 0;
     item->m_FallStartY = item->m_Position.get_y();
     item->m_Jump.falling = true;

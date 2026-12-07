@@ -108,13 +108,13 @@ static void SetSoundSignalCtrlNameNoPlay(ChrHandle handle, as::string name, bool
 }
 
 // 0x71005d9890
+namespace wld::base {
+void FadeOutSoundSignal(Model* model, f32 fade);
+}
+
 static void StopSoundSignal(ChrHandle handle, f32 fade) {
     if (Chr* chr = handle.get()) {
-        Model* model = chr->m_ModelLoads.m_Model.operator->();
-        if (model->hasCurrentObj()) {
-            snd::Handle signal = model->m_SoundSignal;
-            snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), fade);
-        }
+        wld::base::FadeOutSoundSignal(chr->m_ModelLoads.m_Model.operator->(), fade);
     }
     as::Context::current()->done();
 }

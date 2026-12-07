@@ -11,6 +11,7 @@
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "script/game.h"
+#include "snd/manager.h"
 #include "snd/snd.h"
 #include "wld/base/model.h"
 #include "wld/base/srt.h"
@@ -68,9 +69,8 @@ const s32 BAKU_HEIHO_ANIME_STAND = 0;
 const s32 BAKU_HEIHO_ANIME_WALK = 7;
 
 // The transform of a world model, with its fixed orders.
-// FAKE: Model keeps it as a gfx::Srt member (see base::Model::m_Srt); main has a wld::base::Srt.
 inline base::Srt& ModelSrt(base::Model* model) {
-    return *reinterpret_cast<base::Srt*>(&model->m_Srt);
+    return model->getSrt();
 }
 
 // The camera's vertical shake by `amount` for `frames` frames, `count` times, unless a camera
@@ -407,8 +407,8 @@ void BakuGameEnd() {
     ACWork* ac = g_BattleWork->m_AC;
     DeleteModel(ac->m_BakuStar);
     if (res::Res* heiho = ac->m_BakuHeihoRes.get()) {
-        res::g_ResManager->release(res::ResHandle(heiho));
-        ac->m_BakuHeihoRes.reset();
+        g_Wld->m_ResManager->release(res::ResHandle(heiho));
+        ac->m_BakuHeihoRes.set(nullptr);
     }
 }
 
@@ -876,7 +876,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
             *srt.m_Rotate1->m_OwnerDirty = true;
         }
         ModelSrt(ac->m_BakuHeiho.operator->()).m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
-        ac->m_BakuHeiho->m_Srt.update();
+        ModelSrt(ac->m_BakuHeiho.operator->()).update();
         ac->m_BakuHeiho->m_Visible = false;
         ac->m_BakuHeiho->changeAnime(g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[BAKU_HEIHO_ANIME_STAND], 0, 0);
     }
@@ -1726,7 +1726,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
             ShakeCameraH(ac->m_BakuBombScale, 10, 10.0f);
             f32 scale = ui::g_DispScale;
             math::Vec4 bombPos = ac->m_BakuBombPos;
-            if (!snd::GetVoiceHandle("SE_BTL_CMN_Sp_Jikan_Bomb_Landing").isValid()) {
+            if (!snd::Manager::s_Instance->GetVoiceHandle("SE_BTL_CMN_Sp_Jikan_Bomb_Landing").isValid()) {
                 math::Vec4 sePos = bombPos * scale;
                 snd::se::PlayPos("SE_BTL_CMN_Sp_Jikan_Bomb_Landing", "SE_BTL_CMN_Sp_Jikan_Bomb_Landing", sePos.get_x(),
                                  sePos.get_y(), sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);

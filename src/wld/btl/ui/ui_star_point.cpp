@@ -10,6 +10,17 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// The scale is set before the position (the other order merges the first star's zero stores).
+// 0x71007dc608
+UIStarPoint::UIStarPoint(Manager* manager) : UIBase(manager), m_Base(nullptr) {
+    for (s32 i = 0; i < STAR_POINT_STAR_MAX; i++) {
+        m_Stars[i].m_Layer = nullptr;
+        m_Stars[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+        m_Stars[i].m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    }
+    m_State = STAR_POINT_STATE_NONE;
+}
+
 UIStarPoint::~UIStarPoint() {}
 
 void UIStarPoint::entry() {

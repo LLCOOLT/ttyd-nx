@@ -447,7 +447,7 @@ void TracingPaperObj::calc() {
 
     m_SceneBuffer.m_Current ^= 1;
     SceneConstants* constants =
-        static_cast<SceneConstants*>(m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].Map());
+        static_cast<SceneConstants*>(m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.Map());
     constants->m_AlbedoMulColor[0] = SrgbToLinear(m_AlbedoMulColor._v[0]);
     constants->m_AlbedoMulColor[1] = SrgbToLinear(m_AlbedoMulColor._v[1]);
     constants->m_AlbedoMulColor[2] = SrgbToLinear(m_AlbedoMulColor._v[2]);
@@ -458,8 +458,8 @@ void TracingPaperObj::calc() {
     SetSceneLight(constants, 3, m_AddLights[1], 0.0f, 1.0f, 0.0f);
     constants->m_MaxLayerAlpha = m_MaxLayerAlpha;
     constants->m_LayerAlphaScale = m_LayerAlphaScale;
-    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].FlushMappedRange(0, m_SceneBuffer.m_Size);
-    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].Unmap();
+    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.FlushMappedRange(0, m_SceneBuffer.m_Size);
+    m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.Unmap();
 
     s32 index = 0;
     for (auto group : m_Groups) {
@@ -476,13 +476,13 @@ void TracingPaperObj::calc() {
         const f32 bottom[3] = {center[0], center[1] - half[1], center[2]};
         UniformBuffer& buffer = m_LayerBuffers[index];
         buffer.m_Current ^= 1;
-        LayerConstants* layer = static_cast<LayerConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
+        LayerConstants* layer = static_cast<LayerConstants*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
         SetLightPosition(layer, 0, front, m_Lights[LIGHT_FRONT].m_Absorption, 0.0f, 0.0f, -1.0f);
         SetLightPosition(layer, 1, back, m_Lights[LIGHT_BACK].m_Absorption, 0.0f, 0.0f, 1.0f);
         SetLightPosition(layer, 2, top, m_AddLights[0].m_Absorption, 0.0f, -1.0f, 0.0f);
         SetLightPosition(layer, 3, bottom, m_AddLights[1].m_Absorption, 0.0f, 1.0f, 0.0f);
-        buffer.m_Buffers[buffer.m_Current].FlushMappedRange(0, buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].Unmap();
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.FlushMappedRange(0, buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
         index++;
     }
 }

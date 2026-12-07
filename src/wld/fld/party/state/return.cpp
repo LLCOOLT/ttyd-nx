@@ -23,13 +23,7 @@ void Return::enter(Party* party) {
     party->m_ReturnCount = 0;
     party->m_Returned = false;
     party->m_ReturnPos = party->m_ValidHomePos;
-    // FIXME: main copies the collision object here and drops the copy.
-    chr::HitObj hitObj(*party->m_HitObj);
-    party->m_Following = false;
-    party->m_StepJump = false;
-    party->m_StepJumpUp = false;
-    ResetJump(party);
-    party->m_AirTime = 0;
+    StopJump(party);
     party->changeAnime(IsTired(party) ? "走り(ヘロヘロ)" : "走り", 4.0f, 0, false, false);
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
         party->changeAnime("走り", 0.0f, 0, false, false);

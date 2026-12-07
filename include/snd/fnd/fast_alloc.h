@@ -71,11 +71,12 @@ public:
         }
 
         // Takes a free slot; aborts when none is left.
+        // FAKE: noinline (docs/FAKES.md): main keeps List::Take out of line for its two callers in snd/manager.cpp.
         template <typename U = T>
-        U* Take() {
+        __attribute__((noinline)) U* Take() {
             nn::os::LockMutex(&m_Mutex);
             if (!HasFree()) {
-                nn::os::UnlockMutex(&m_Mutex);
+                AbortFull(&m_Mutex);
                 nn::diag::detail::AbortImpl();
             }
             u16 index = m_Indices[m_Used];
@@ -102,6 +103,20 @@ public:
             u16 used = m_Used;
             used--;
             u16 index = static_cast<u16>((reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) / (sizeof(T) + N));
+            m_Used = used;
+            m_Indices[used] = index;
+            nn::os::UnlockMutex(&m_Mutex);
+        }
+
+        // Give with the slot's index worked out before the count is read (the destructor of
+        // snd::Slot).
+        template <typename U = T>
+        void GiveIndexFirst(U* obj) {
+            T* slot = obj;
+            nn::os::LockMutex(&m_Mutex);
+            u16 index = static_cast<u16>((reinterpret_cast<uintptr_t>(slot) - reinterpret_cast<uintptr_t>(m_Buffer)) / (sizeof(T) + N));
+            u16 used = m_Used;
+            used--;
             m_Used = used;
             m_Indices[used] = index;
             nn::os::UnlockMutex(&m_Mutex);
@@ -206,6 +221,12 @@ public:
     void Free(U* obj) {
         obj->~U();
         m_List.Give(obj);
+    }
+    // Free with GiveIndexFirst.
+    template <typename U = T>
+    void FreeIndexFirst(U* obj) {
+        obj->~U();
+        m_List.GiveIndexFirst(obj);
     }
     template <typename U = T>
     void Destroy(U* obj) {

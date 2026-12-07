@@ -59,10 +59,10 @@ void EndShipMode::enter(Player* player) {
         snd::slot::SetLPF("BGM", 0.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
     }
     const chr::JumpData* jump = player->m_Jump.data;
+    memcpy(player->m_Jump.params, jump->params, sizeof(player->m_Jump.params));
     player->m_Jump.falling = false;
     player->m_Jump.started = false;
     player->m_Jump.step = 0;
-    memcpy(player->m_Jump.params, jump->params, sizeof(player->m_Jump.params));
     chr::HitObj* hit = player->m_HitObj;
     hit->m_Rising = true;
     hit->isResolved = false;
@@ -74,16 +74,16 @@ void EndShipMode::enter(Player* player) {
     player->m_StatusFlags = (player->m_StatusFlags & ~0x187u) | chr::STATUS_JUMP;
     cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
     if (blend->m_NextStep != 0.0f) {
+        blend->m_Target = blend->m_NextTarget;
         blend->m_Step = blend->m_NextStep;
         blend->m_NextStep = 0.0f;
-        blend->m_Target = blend->m_NextTarget;
         blend->m_NextTarget = 0.0f;
     }
 }
 
 // Back to the stop state when the ship mode began from it (outside a lecture), else to Stay.
 static void ReturnToStop(Player* player) {
-    PlayerStateManager* manager = player->m_StateManager;
+    PlayerStateManager* manager = player->getStateManager();
     if (manager->m_Prev != nullptr && manager->m_Prev->m_Id == STATE_STOP) {
         if (!player->m_LectureMode) {
             manager->change(STATE_STOP);

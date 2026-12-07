@@ -221,12 +221,18 @@ void Bound::update() {
     }
 }
 
+// Whether `pos` lies in a hit shape whose name contains `keyword` (the keyword's string is built
+// inside the helper: its stack slot is above the caller's copy of the position, as in main).
+static inline bool IsInHitShape(const char* keyword, const math::Vec3& pos) {
+    return !fld::col::FindHitShape(keyword, pos, 0.0f).empty();
+}
+
 // Each STYLE_* mode bit and the mode it selects; the duct mode wins over them.
 // 0x71004215f8
 void StyleMode::update() {
     static const u32 MODE_BITS[] = {0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000};
     math::Vec3 pos = m_Chr->m_Position;
-    bool inDuct = !fld::col::FindHitShape("BB_Duct", pos, 0.0f).empty();
+    bool inDuct = IsInHitShape("BB_Duct", pos);
     u32 style = m_Chr->m_StyleFlags;
     bool any = inDuct;
     for (u32 bit : MODE_BITS) {

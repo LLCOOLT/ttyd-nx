@@ -125,15 +125,6 @@ const UIType* UIAudience::getType() {
     return GetStaticType();
 }
 
-// The star points' object is constructed at the end of this unit in main.
-// 0x71007dc608
-UIStarPoint::UIStarPoint(Manager* manager) : UIBase(manager), m_Base(nullptr), m_State(STAR_POINT_STATE_NONE) {
-    for (s32 i = 0; i < STAR_POINT_STAR_MAX; i++) {
-        m_Stars[i].m_Layer = nullptr;
-        m_Stars[i].m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_Stars[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-    }
-}
 
 }  // namespace ui
 }  // namespace btl

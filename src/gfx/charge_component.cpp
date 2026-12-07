@@ -39,17 +39,16 @@ void ChargeComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelSha
 }
 
 // 0x7100a8d574
-TaskManager::TaskManager() {
-    g_TaskManager = this;
-    nn::os::InitializeMutex(&m_Mutex, false, 0);
-    nn::os::InitializeEvent(&m_Flushed, false, nn::os::EventClearMode_ManualClear);
-    std::memset(m_Queue, 0, sizeof(m_Queue));
-    m_Count = 0;
-    m_Remaining = 0;
-    m_Next = 0;
-    m_Shared = 0;
-    m_Exit = 0;
+TaskManagerSelf::TaskManagerSelf(TaskManager* manager) {
+    g_TaskManager = manager;
 }
+
+TaskManagerSelf::~TaskManagerSelf() {
+    g_TaskManager = nullptr;
+}
+
+TaskManager::TaskManager()
+    : TaskManagerSelf(this), m_Threads(), m_Queue(), m_Count(), m_Remaining(), m_Next(), m_Shared(), m_Exit() {}
 
 // 0x7100a8d6a8
 TaskManager::~TaskManager() {
@@ -60,8 +59,6 @@ TaskManager::~TaskManager() {
         nn::os::DestroyThread(&thread.m_Thread);
     }
     nn::os::FinalizeEvent(&m_Flushed);
-    nn::os::FinalizeMutex(&m_Mutex);
-    g_TaskManager = nullptr;
 }
 
 // 0x7100a8d870

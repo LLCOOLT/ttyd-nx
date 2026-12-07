@@ -526,7 +526,9 @@ public:
     s32 m_Result = 0;  // 0x2180
     f32 m_Scroll = 0.0f;  // 0x2184: eases half way to the first row shown each frame
     s32 m_Top = 0;     // 0x2188: the first of the seven rows shown
+    u8 pad_218c[0x21c0 - 0x218c];
 };
+static_assert(sizeof(TouRanking) == 0x21c0, "TouRanking size");
 
 // A HUD layout that a script shows (script handle ui::model, unit 0x710097fb58; RTTI
 // ui::hud::Model, derived from ui::hud::Item).

@@ -137,13 +137,13 @@ static inline CommandCursor* GetCursor(CommandWork* command, s32 kind) {
         return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
     case command::ACTCLASS_CHANGE_PARTY:
         return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
     case ACTKIND_SELECT_ACT_CLASS:
         if (unit->m_KindId == unit::KIND_ID_MARIO) {
             return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
         }
         return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
+    case ACTKIND_SPECIAL:
+        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
     }
     return nullptr;
 }

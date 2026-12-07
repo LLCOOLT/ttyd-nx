@@ -171,9 +171,15 @@ static void SetItemFlgs(ItemHandle handle, u32 flgs, bool set) {
     as::Context::current()->done();
 }
 
+// The flag's setter, inline in the original: the bool is converted where it is stored, after the
+// object is loaded.
+static inline void SetVanishCount(wld::fld::item::Manager* manager, bool flag) {
+    manager->m_VanishCount = flag;
+}
+
 // 0x7100608390
 static void SetVanishCountFlag(bool flag) {
-    wld::fld::item::g_Manager->m_VanishCount = flag;
+    SetVanishCount(wld::fld::item::g_Manager, flag);
     as::Context::current()->done();
 }
 
@@ -198,11 +204,15 @@ static void EnableDropItem() {
     as::Context::current()->done();
 }
 
+// The flag's setter, inline in the original: the bool is converted where it is stored, after the
+// object is loaded.
+static inline void SetCommonEventDisabled(wld::fld::item::Manager* manager, bool disable) {
+    manager->m_CommonEventDisabled = disable;
+}
+
 // 0x71006086c0
 static void DisableCommonEvent(bool disable) {
-    bool value = disable;
-    wld::fld::item::Manager* manager = wld::fld::item::g_Manager;
-    manager->m_CommonEventDisabled = value;
+    SetCommonEventDisabled(wld::fld::item::g_Manager, disable);
     as::Context::current()->done();
 }
 

@@ -28,7 +28,7 @@ static bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    PlayerStyle* style = player->m_Style;
+    PlayerStyle* style = player->m_Style.get();
     f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
     math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
     if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
@@ -60,45 +60,34 @@ static const chr::JumpData* FindJumpData(const char* name) {
 // 0x71008fa39c
 void WaterDown::enter(Player* player) {
     f32 speed = player->m_Jump.params[0];
-    player->m_StateManager->setSwimJumpData(true);
+    player->getStateManager()->setSwimJumpData(true);
     player->changeAnime("水中下降", 0.0f, 0, false, false);
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_FALL;
+    player->m_HitObj->m_Rising = false;
     chr::HitObj* hit = player->m_HitObj;
-    hit->m_Rising = false;
     hit->isResolved = false;
+    hit->m_Airborne = true;
     hit->pushCount = 0;
     for (s32 i = 0; i < 5; i++) {
         hit->pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
     }
-    player->m_HitObj->m_Airborne = true;
     const chr::JumpData* data = player->m_Jump.data;
     player->m_Jump.falling = true;
     player->m_Jump.step = 0.0f;
-    for (s32 i = 0; i < 4; i++) {
-        player->m_Jump.params[i] = data->fallParams[i];
-    }
+    std::memcpy(&player->m_Jump.params, &data->fallParams, sizeof(player->m_Jump.params));
     // Already falling faster than the fall starts: the fall goes on from the frame it reaches
-    // that speed (the jump steps every other frame).
-    if (speed < 0.0f && player->m_Jump.params[0] > speed) {
-        f32 frame = 0.0f;
-        do {
-            frame += 1.0f;
-            if (static_cast<s32>(frame) & 1) {
-                player->m_Jump.params[2] += player->m_Jump.params[3];
-                player->m_Jump.params[1] += player->m_Jump.params[2];
-                player->m_Jump.params[0] += player->m_Jump.params[1];
-            }
-        } while (player->m_Jump.params[0] > speed);
-        player->m_Jump.step = frame;
+    // that speed.
+    if (speed < 0.0f) {
+        player->m_Jump.skipTo(speed);
     }
     m_Time = 0.0f;
 }
 
 // 0x71008fa4d4
 void WaterDown::update(Player* player) {
-    player->m_StateManager->updateMoveSpeed();
-    player->m_StateManager->updateHeight();
-    player->m_StateManager->updateStickMove();
+    player->getStateManager()->updateMoveSpeed();
+    player->getStateManager()->updateHeight();
+    player->getStateManager()->updateStickMove();
     m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     f32 y = player->m_Position.get_y();
     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;

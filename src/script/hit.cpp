@@ -346,7 +346,7 @@ static bool IsHitChr(as::string col_name, bool begin_match) {
     bool back = IsHitChr(HIT_PLACE_BACK, col_name, begin_match);
     bool place4 = IsHitChr(4, col_name, begin_match);
     bool place5 = IsHitChr(5, col_name, begin_match);
-    return foot | (head | (front | (back | (place4 | place5))));
+    return place5 || place4 || back || front || head || foot;
 }
 
 // Whether a contact of `chr`'s shapes with Mario's that has not ended passes `test` on its group.
@@ -590,7 +590,7 @@ static bool SearchSafetyZone(const math::Vec3& base_pos, f32 length) {
     if (mario == nullptr) {
         return false;
     }
-    const wld::fld::player::PlayerStyle* style = mario->m_Style;
+    const wld::fld::player::PlayerStyle* style = mario->m_Style.get();
     math::Vec3 size = style->m_HitSize;
     f32 height = style->m_HitOffsetY + size.get_y() + size.get_y();
     u64 mask = mario->getCollisionMask();

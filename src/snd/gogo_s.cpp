@@ -107,6 +107,35 @@ void ForEachVoice(Func func) {
     }
 }
 
+// Stops every voice of every slot that `pred` accepts, list by list. The fade goes to Voice::Stop
+// through a by-value argument: such a temporary has no lifetime markers, and the ones of this
+// helper's three loops are all scoped to the whole inlined call, so each loop keeps a stack slot
+// of its own (main's frames of 0x1e0 bytes).
+static inline void StopVoice(Voice* voice, Fade fade, bool force) {
+    voice->Stop(fade, force);
+}
+
+template <typename Pred>
+void StopVoicesIf(f32 fade, bool force, Pred pred) {
+    for (Slot* slot = g_Manager->m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
+        for (Voice* voice = slot->m_Voices.Front(); voice != nullptr; voice = voice->m_SlotNode.next) {
+            if (pred(voice)) {
+                StopVoice(voice, Fade(fade), force);
+            }
+        }
+        for (SeqVoice* voice = slot->m_SeqVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
+            if (pred(voice)) {
+                StopVoice(voice, Fade(fade), force);
+            }
+        }
+        for (VibVoice* voice = slot->m_VibVoices.Front(); voice != nullptr; voice = voice->m_SlotSubNode.next) {
+            if (pred(voice)) {
+                StopVoice(voice, Fade(fade), force);
+            }
+        }
+    }
+}
+
 // Runs `func` on every active sound signal.
 template <typename Func>
 void ForEachSignal(Func func) {
@@ -650,10 +679,8 @@ void GogoS::StopFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
     }
-    ForEachVoice([&](Voice* voice) {
-        if (!voice->IsFlags(1) && !voice->IsFlags(4) && !voice->IsPaused()) {
-            voice->Stop(Fade(fade), false);
-        }
+    StopVoicesIf(fade, false, [](Voice* voice) {
+        return !voice->IsFlags(1) && !voice->IsFlags(4) && !voice->IsPaused();
     });
 }
 
@@ -662,10 +689,8 @@ void GogoS::StopBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
     }
-    ForEachVoice([&](Voice* voice) {
-        if (!voice->IsFlags(1) && voice->IsFlags(4) && !voice->IsPaused()) {
-            voice->Stop(Fade(fade), false);
-        }
+    StopVoicesIf(fade, false, [](Voice* voice) {
+        return !voice->IsFlags(1) && voice->IsFlags(4) && !voice->IsPaused();
     });
 }
 
@@ -864,7 +889,7 @@ f32 GogoS::GetVolumeForCrossFade(s32 ch) {
 }
 
 // 0x71003c560c
-void GogoS::MergeChannels(f32 fade, BGM::Entry& entry) {
+void GogoS::MergeChannels(BGM::Entry& entry, f32 fade) {
     if (!IsMergedEntry(entry)) {
         return;
     }
@@ -946,10 +971,8 @@ void GogoS::StopAfterSkip(f32 fade) {
     if (!m_Initialized) {
         return;
     }
-    ForEachVoice([&](Voice* voice) {
-        if (!voice->IsFlags(1) && !voice->IsFlags(8) && !voice->IsFlags(0x10)) {
-            voice->Stop(Fade(fade), false);
-        }
+    StopVoicesIf(fade, false, [](Voice* voice) {
+        return !voice->IsFlags(1) && !voice->IsFlags(8) && !voice->IsFlags(0x10);
     });
 }
 
@@ -1033,7 +1056,7 @@ void GogoS::ChangeBadgeBGM() {
             strcpy(pending->m_FlagName, channel.m_FlagName);
             bgm->m_PendingVoices.push_back(pending);
         }
-        MergeChannels(fade, entry);
+        MergeChannels(entry, fade);
         entry.m_StartOnPrepared = true;
         index++;
     }

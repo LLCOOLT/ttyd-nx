@@ -68,6 +68,10 @@ struct LightProbesLoadedArg {
 f32 Lerp(f32 from, f32 to, f32 rate) {
     return from + rate * (to - from);
 }
+// A vector the same way, lane by lane.
+float32x4_t VectorLerp(float32x4_t from, float32x4_t to, f32 rate) {
+    return vaddq_f32(from, vmulq_n_f32(vsubq_f32(to, from), rate));
+}
 // An angle in degrees, the short way round (unless the blend is done).
 f32 LerpAngle(f32 from, f32 to, f32 rate) {
     if (rate == 1.0f) {
@@ -80,7 +84,7 @@ f32 LerpAngle(f32 from, f32 to, f32 rate) {
     while (delta < -180.0f) {
         delta += 360.0f;
     }
-    return from + rate * delta;
+    return Lerp(from, from + delta, rate);
 }
 s32 LerpInt(s32 from, s32 to, f32 rate) {
     return static_cast<s32>(static_cast<f32>(from) + rate * static_cast<f32>(to - from));
@@ -1181,18 +1185,21 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
 }
 
 // 0x710034bda4
+// The members are blended in main's order (not the layout's); the bloom and fog flags are the
+// end's. TODO: stays U: main reads m_From, m_To and m_Rate again before m_SsrColorIntensityLinearRatio
+// (and m_To before m_EnableCustomBloom), which ours keeps from the first reads.
 const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     const RenderParams& from = *m_From;
     const RenderParams& to = *m_To;
     f32 rate = m_Rate;
-    m_BakeSunIntensityMultiplier._v = nn::util::neon::VectorLerp(from.m_BakeSunIntensityMultiplier._v, to.m_BakeSunIntensityMultiplier._v, rate);
-    m_GlobalLightColor._v = nn::util::neon::VectorLerp(from.m_GlobalLightColor._v, to.m_GlobalLightColor._v, rate);
-    m_GlobalLightAmbient._v = nn::util::neon::VectorLerp(from.m_GlobalLightAmbient._v, to.m_GlobalLightAmbient._v, rate);
-    m_GlobalLightSpecAmbient._v = nn::util::neon::VectorLerp(from.m_GlobalLightSpecAmbient._v, to.m_GlobalLightSpecAmbient._v, rate);
-    m_GlobalLightDiffIblIntensity._v = nn::util::neon::VectorLerp(from.m_GlobalLightDiffIblIntensity._v, to.m_GlobalLightDiffIblIntensity._v, rate);
-    m_GlobalLightMetalIblIntensity._v = nn::util::neon::VectorLerp(from.m_GlobalLightMetalIblIntensity._v, to.m_GlobalLightMetalIblIntensity._v, rate);
+    m_BakeSunIntensityMultiplier._v = VectorLerp(from.m_BakeSunIntensityMultiplier._v, to.m_BakeSunIntensityMultiplier._v, rate);
+    m_GlobalLightColor._v = VectorLerp(from.m_GlobalLightColor._v, to.m_GlobalLightColor._v, rate);
     m_GlobalLightAzimuth = LerpAngle(from.m_GlobalLightAzimuth, to.m_GlobalLightAzimuth, rate);
     m_GlobalLightAltitude = Lerp(from.m_GlobalLightAltitude, to.m_GlobalLightAltitude, rate);
+    m_GlobalLightAmbient._v = VectorLerp(from.m_GlobalLightAmbient._v, to.m_GlobalLightAmbient._v, rate);
+    m_GlobalLightSpecAmbient._v = VectorLerp(from.m_GlobalLightSpecAmbient._v, to.m_GlobalLightSpecAmbient._v, rate);
+    m_GlobalLightDiffIblIntensity._v = VectorLerp(from.m_GlobalLightDiffIblIntensity._v, to.m_GlobalLightDiffIblIntensity._v, rate);
+    m_GlobalLightMetalIblIntensity._v = VectorLerp(from.m_GlobalLightMetalIblIntensity._v, to.m_GlobalLightMetalIblIntensity._v, rate);
     m_IndirectIntensity = dipIndirect ? DipLerp(from.m_IndirectIntensity, to.m_IndirectIntensity, rate) : Lerp(from.m_IndirectIntensity, to.m_IndirectIntensity, rate);
     m_IndirectSaturation = Lerp(from.m_IndirectSaturation, to.m_IndirectSaturation, rate);
     m_ProbeShadowIntensity = Lerp(from.m_ProbeShadowIntensity, to.m_ProbeShadowIntensity, rate);
@@ -1204,26 +1211,10 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     m_ShadowCorrectBrightBegin = Lerp(from.m_ShadowCorrectBrightBegin, to.m_ShadowCorrectBrightBegin, rate);
     m_HighLuminanceIntensity = Lerp(from.m_HighLuminanceIntensity, to.m_HighLuminanceIntensity, rate);
     m_HighLuminanceBufferLevel = LerpInt(from.m_HighLuminanceBufferLevel, to.m_HighLuminanceBufferLevel, rate);
-    m_SunShadowEnable = LerpBool(from.m_SunShadowEnable, to.m_SunShadowEnable, rate);
     m_SunShadowDarkness = Lerp(from.m_SunShadowDarkness, to.m_SunShadowDarkness, rate);
-    m_GlobalExposureBias = Lerp(from.m_GlobalExposureBias, to.m_GlobalExposureBias, rate);
-    m_BloomParams._v = nn::util::neon::VectorLerp(from.m_BloomParams._v, to.m_BloomParams._v, rate);
-    m_CustomBloomThreshold = Lerp(from.m_CustomBloomThreshold, to.m_CustomBloomThreshold, rate);
-    m_CustomBloomPower = Lerp(from.m_CustomBloomPower, to.m_CustomBloomPower, rate);
-    m_EnableCustomBloom = LerpBool(from.m_EnableCustomBloom, to.m_EnableCustomBloom, rate);
-    m_DistortionAmplitude = Lerp(from.m_DistortionAmplitude, to.m_DistortionAmplitude, rate);
+    m_SunShadowEnable = LerpBool(from.m_SunShadowEnable, to.m_SunShadowEnable, rate);
     m_AoMixAlbedo = Lerp(from.m_AoMixAlbedo, to.m_AoMixAlbedo, rate);
-    m_ExpFogDistFogStart = Lerp(from.m_ExpFogDistFogStart, to.m_ExpFogDistFogStart, rate);
-    m_ExpFogDistFogEnd = Lerp(from.m_ExpFogDistFogEnd, to.m_ExpFogDistFogEnd, rate);
-    m_ExpFogDistFogExp1 = Lerp(from.m_ExpFogDistFogExp1, to.m_ExpFogDistFogExp1, rate);
-    m_ExpFogHeightFogStart = Lerp(from.m_ExpFogHeightFogStart, to.m_ExpFogHeightFogStart, rate);
-    m_ExpFogHeightFogEnd = Lerp(from.m_ExpFogHeightFogEnd, to.m_ExpFogHeightFogEnd, rate);
-    m_ExpFogHeightFogExp1 = Lerp(from.m_ExpFogHeightFogExp1, to.m_ExpFogHeightFogExp1, rate);
-    m_ExpFogIntensity = Lerp(from.m_ExpFogIntensity, to.m_ExpFogIntensity, rate);
-    m_ExpFogColor._v = nn::util::neon::VectorLerp(from.m_ExpFogColor._v, to.m_ExpFogColor._v, rate);
-    m_ExpFogVisible = LerpBool(from.m_ExpFogVisible, to.m_ExpFogVisible, rate);
-    m_Param3f._v = nn::util::neon::VectorLerp(from.m_Param3f._v, to.m_Param3f._v, rate);
-    m_Param4f._v = nn::util::neon::VectorLerp(from.m_Param4f._v, to.m_Param4f._v, rate);
+    m_GlobalExposureBias = Lerp(from.m_GlobalExposureBias, to.m_GlobalExposureBias, rate);
     m_SpecIblExposure = Lerp(from.m_SpecIblExposure, to.m_SpecIblExposure, rate);
     m_DiffIblExposure = Lerp(from.m_DiffIblExposure, to.m_DiffIblExposure, rate);
     m_MetalIblExposure = Lerp(from.m_MetalIblExposure, to.m_MetalIblExposure, rate);
@@ -1240,11 +1231,11 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     m_ItemNonMetalBeautyLightingRatio = LerpInt(from.m_ItemNonMetalBeautyLightingRatio, to.m_ItemNonMetalBeautyLightingRatio, rate);
     m_ItemNonMetalExposureOnUnlit = Lerp(from.m_ItemNonMetalExposureOnUnlit, to.m_ItemNonMetalExposureOnUnlit, rate);
     m_ItemMetalIBLToGray = LerpInt(from.m_ItemMetalIBLToGray, to.m_ItemMetalIBLToGray, rate);
-    m_ItemMetalIBLIntensity._v = nn::util::neon::VectorLerp(from.m_ItemMetalIBLIntensity._v, to.m_ItemMetalIBLIntensity._v, rate);
+    m_ItemMetalIBLIntensity._v = VectorLerp(from.m_ItemMetalIBLIntensity._v, to.m_ItemMetalIBLIntensity._v, rate);
     m_ItemCoatIBLToGray = LerpInt(from.m_ItemCoatIBLToGray, to.m_ItemCoatIBLToGray, rate);
-    m_ItemCoatIBLIntensity._v = nn::util::neon::VectorLerp(from.m_ItemCoatIBLIntensity._v, to.m_ItemCoatIBLIntensity._v, rate);
+    m_ItemCoatIBLIntensity._v = VectorLerp(from.m_ItemCoatIBLIntensity._v, to.m_ItemCoatIBLIntensity._v, rate);
+    m_ItemStarstoneIBLIntensity._v = VectorLerp(from.m_ItemStarstoneIBLIntensity._v, to.m_ItemStarstoneIBLIntensity._v, rate);
     m_ItemReduceSceneEV = LerpBool(from.m_ItemReduceSceneEV, to.m_ItemReduceSceneEV, rate);
-    m_ItemStarstoneIBLIntensity._v = nn::util::neon::VectorLerp(from.m_ItemStarstoneIBLIntensity._v, to.m_ItemStarstoneIBLIntensity._v, rate);
     m_TonemapMaxBrightness = Lerp(from.m_TonemapMaxBrightness, to.m_TonemapMaxBrightness, rate);
     m_TonemapContrast = Lerp(from.m_TonemapContrast, to.m_TonemapContrast, rate);
     m_TonemapLinearSectionStart = Lerp(from.m_TonemapLinearSectionStart, to.m_TonemapLinearSectionStart, rate);
@@ -1316,34 +1307,50 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     m_SsrOnlyImageCharaMipOfs = Lerp(from.m_SsrOnlyImageCharaMipOfs, to.m_SsrOnlyImageCharaMipOfs, rate);
     m_SsrOnlyImageCharaMipScale = Lerp(from.m_SsrOnlyImageCharaMipScale, to.m_SsrOnlyImageCharaMipScale, rate);
     m_SsrOnlyImageCharaMipUse = LerpBool(from.m_SsrOnlyImageCharaMipUse, to.m_SsrOnlyImageCharaMipUse, rate);
-    m_SsrMrefAmbient._v = nn::util::neon::VectorLerp(from.m_SsrMrefAmbient._v, to.m_SsrMrefAmbient._v, rate);
-    m_SsrFaceTargetEye._v = nn::util::neon::VectorLerp(from.m_SsrFaceTargetEye._v, to.m_SsrFaceTargetEye._v, rate);
-    m_SsrFaceTargetAt._v = nn::util::neon::VectorLerp(from.m_SsrFaceTargetAt._v, to.m_SsrFaceTargetAt._v, rate);
-    m_SsrFaceTargetRenderSize._v = nn::util::neon::VectorLerp(from.m_SsrFaceTargetRenderSize._v, to.m_SsrFaceTargetRenderSize._v, rate);
+    m_SsrMrefAmbient._v = VectorLerp(from.m_SsrMrefAmbient._v, to.m_SsrMrefAmbient._v, rate);
+    m_SsrFaceTargetEye._v = VectorLerp(from.m_SsrFaceTargetEye._v, to.m_SsrFaceTargetEye._v, rate);
+    m_SsrFaceTargetAt._v = VectorLerp(from.m_SsrFaceTargetAt._v, to.m_SsrFaceTargetAt._v, rate);
+    m_SsrFaceTargetRenderSize._v = VectorLerp(from.m_SsrFaceTargetRenderSize._v, to.m_SsrFaceTargetRenderSize._v, rate);
     m_SsrRmapIntensity = Lerp(from.m_SsrRmapIntensity, to.m_SsrRmapIntensity, rate);
-    m_SsrRmapIntensityV._v = nn::util::neon::VectorLerp(from.m_SsrRmapIntensityV._v, to.m_SsrRmapIntensityV._v, rate);
+    m_SsrRmapIntensityV._v = VectorLerp(from.m_SsrRmapIntensityV._v, to.m_SsrRmapIntensityV._v, rate);
     m_SsrRmapUseDetailTex = LerpBool(from.m_SsrRmapUseDetailTex, to.m_SsrRmapUseDetailTex, rate);
     m_SsrRmapBakeShadowIntensity = Lerp(from.m_SsrRmapBakeShadowIntensity, to.m_SsrRmapBakeShadowIntensity, rate);
     m_SsrRmapDynamicShadowIntensity = Lerp(from.m_SsrRmapDynamicShadowIntensity, to.m_SsrRmapDynamicShadowIntensity, rate);
     m_SsrIsActiveModelReflection = LerpBool(from.m_SsrIsActiveModelReflection, to.m_SsrIsActiveModelReflection, rate);
     m_SsrIsActiveModelReflectionFaceTarget = LerpBool(from.m_SsrIsActiveModelReflectionFaceTarget, to.m_SsrIsActiveModelReflectionFaceTarget, rate);
     m_SsrIsActiveModelReflectionRealTarget = LerpBool(from.m_SsrIsActiveModelReflectionRealTarget, to.m_SsrIsActiveModelReflectionRealTarget, rate);
-    m_PeraShadowUsePeraShadowDarkness = LerpBool(from.m_PeraShadowUsePeraShadowDarkness, to.m_PeraShadowUsePeraShadowDarkness, rate);
-    m_PeraShadowShadowDarkness = LerpInt(from.m_PeraShadowShadowDarkness, to.m_PeraShadowShadowDarkness, rate);
-    m_PeraShadowEnableDarknessFade = LerpBool(from.m_PeraShadowEnableDarknessFade, to.m_PeraShadowEnableDarknessFade, rate);
-    m_PeraShadowDarknessFadeMin = Lerp(from.m_PeraShadowDarknessFadeMin, to.m_PeraShadowDarknessFadeMin, rate);
-    m_PeraShadowDarknessFadeMax = Lerp(from.m_PeraShadowDarknessFadeMax, to.m_PeraShadowDarknessFadeMax, rate);
-    m_PeraShadowEnableBlurFade = LerpBool(from.m_PeraShadowEnableBlurFade, to.m_PeraShadowEnableBlurFade, rate);
-    m_PeraShadowBlurFadeMin = Lerp(from.m_PeraShadowBlurFadeMin, to.m_PeraShadowBlurFadeMin, rate);
-    m_PeraShadowBlurFadeMax = Lerp(from.m_PeraShadowBlurFadeMax, to.m_PeraShadowBlurFadeMax, rate);
-    m_PeraShadowUsePeraShadowLightDir = LerpBool(from.m_PeraShadowUsePeraShadowLightDir, to.m_PeraShadowUsePeraShadowLightDir, rate);
-    m_PeraShadowAzimuth = LerpAngle(from.m_PeraShadowAzimuth, to.m_PeraShadowAzimuth, rate);
+    m_BloomParams._v = VectorLerp(from.m_BloomParams._v, to.m_BloomParams._v, rate);
+    m_CustomBloomThreshold = Lerp(from.m_CustomBloomThreshold, to.m_CustomBloomThreshold, rate);
+    m_CustomBloomPower = Lerp(from.m_CustomBloomPower, to.m_CustomBloomPower, rate);
+    m_EnableCustomBloom = m_To->m_EnableCustomBloom;
+    m_Param3f._v = VectorLerp(from.m_Param3f._v, to.m_Param3f._v, rate);
+    m_Param4f._v = VectorLerp(from.m_Param4f._v, to.m_Param4f._v, rate);
+    m_DistortionAmplitude = Lerp(from.m_DistortionAmplitude, to.m_DistortionAmplitude, rate);
+    m_ExpFogDistFogStart = Lerp(from.m_ExpFogDistFogStart, to.m_ExpFogDistFogStart, rate);
+    m_ExpFogDistFogEnd = Lerp(from.m_ExpFogDistFogEnd, to.m_ExpFogDistFogEnd, rate);
+    m_ExpFogDistFogExp1 = Lerp(from.m_ExpFogDistFogExp1, to.m_ExpFogDistFogExp1, rate);
+    m_ExpFogHeightFogStart = Lerp(from.m_ExpFogHeightFogStart, to.m_ExpFogHeightFogStart, rate);
+    m_ExpFogHeightFogEnd = Lerp(from.m_ExpFogHeightFogEnd, to.m_ExpFogHeightFogEnd, rate);
+    m_ExpFogHeightFogExp1 = Lerp(from.m_ExpFogHeightFogExp1, to.m_ExpFogHeightFogExp1, rate);
+    m_ExpFogIntensity = Lerp(from.m_ExpFogIntensity, to.m_ExpFogIntensity, rate);
+    m_ExpFogColor._v = VectorLerp(from.m_ExpFogColor._v, to.m_ExpFogColor._v, rate);
+    m_ExpFogVisible = m_To->m_ExpFogVisible;
     m_PeraShadowAltitude = Lerp(from.m_PeraShadowAltitude, to.m_PeraShadowAltitude, rate);
-    m_PeraShadowUseOffsetLightDir = LerpBool(from.m_PeraShadowUseOffsetLightDir, to.m_PeraShadowUseOffsetLightDir, rate);
-    m_PeraShadowThresholdAngleDeg = Lerp(from.m_PeraShadowThresholdAngleDeg, to.m_PeraShadowThresholdAngleDeg, rate);
-    m_PeraShadowBlurSamplingCount = LerpInt(from.m_PeraShadowBlurSamplingCount, to.m_PeraShadowBlurSamplingCount, rate);
-    m_PeraShadowBlurIntensity = Lerp(from.m_PeraShadowBlurIntensity, to.m_PeraShadowBlurIntensity, rate);
+    m_PeraShadowAzimuth = LerpAngle(from.m_PeraShadowAzimuth, to.m_PeraShadowAzimuth, rate);
     m_PeraShadowBlurBias = Lerp(from.m_PeraShadowBlurBias, to.m_PeraShadowBlurBias, rate);
+    m_PeraShadowBlurFadeMax = Lerp(from.m_PeraShadowBlurFadeMax, to.m_PeraShadowBlurFadeMax, rate);
+    m_PeraShadowBlurFadeMin = Lerp(from.m_PeraShadowBlurFadeMin, to.m_PeraShadowBlurFadeMin, rate);
+    m_PeraShadowBlurIntensity = Lerp(from.m_PeraShadowBlurIntensity, to.m_PeraShadowBlurIntensity, rate);
+    m_PeraShadowBlurSamplingCount = LerpInt(from.m_PeraShadowBlurSamplingCount, to.m_PeraShadowBlurSamplingCount, rate);
+    m_PeraShadowDarknessFadeMax = Lerp(from.m_PeraShadowDarknessFadeMax, to.m_PeraShadowDarknessFadeMax, rate);
+    m_PeraShadowDarknessFadeMin = Lerp(from.m_PeraShadowDarknessFadeMin, to.m_PeraShadowDarknessFadeMin, rate);
+    m_PeraShadowEnableBlurFade = LerpBool(from.m_PeraShadowEnableBlurFade, to.m_PeraShadowEnableBlurFade, rate);
+    m_PeraShadowEnableDarknessFade = LerpBool(from.m_PeraShadowEnableDarknessFade, to.m_PeraShadowEnableDarknessFade, rate);
+    m_PeraShadowShadowDarkness = LerpInt(from.m_PeraShadowShadowDarkness, to.m_PeraShadowShadowDarkness, rate);
+    m_PeraShadowThresholdAngleDeg = Lerp(from.m_PeraShadowThresholdAngleDeg, to.m_PeraShadowThresholdAngleDeg, rate);
+    m_PeraShadowUseOffsetLightDir = LerpBool(from.m_PeraShadowUseOffsetLightDir, to.m_PeraShadowUseOffsetLightDir, rate);
+    m_PeraShadowUsePeraShadowDarkness = LerpBool(from.m_PeraShadowUsePeraShadowDarkness, to.m_PeraShadowUsePeraShadowDarkness, rate);
+    m_PeraShadowUsePeraShadowLightDir = LerpBool(from.m_PeraShadowUsePeraShadowLightDir, to.m_PeraShadowUsePeraShadowLightDir, rate);
     m_UseHighLevelShadowTexForNPC = LerpBool(from.m_UseHighLevelShadowTexForNPC, to.m_UseHighLevelShadowTexForNPC, rate);
     return this;
 }

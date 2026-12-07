@@ -44,11 +44,16 @@ void Manager::remove(chr::Chr* chr) {
     m_MobjAlloc.Free(mobj);
 }
 
+// Whether the chr is in the scene and ready (not removed).
+static inline bool IsLive(const chr::Chr& obj) {
+    return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
+}
+
 // 0x7100568b44
 void Manager::runExit() {
     std::list<Mobj*> list;
     for (chr::Chr& chr : m_ChrList) {
-        if (chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady) {
+        if (IsLive(chr)) {
             list.push_back(chr::DynamicCast<Mobj>(&chr));
         }
     }
@@ -89,7 +94,7 @@ void Manager::drawDebugName() {
     style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<Mobj*> mobjs;
     for (chr::Chr& chr : m_ChrList) {
-        if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || !chr.m_StateReady) {
+        if (!IsLive(chr)) {
             continue;
         }
         mobjs.push_back(chr::DynamicCast<Mobj>(&chr));

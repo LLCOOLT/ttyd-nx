@@ -216,8 +216,7 @@ void TouRanking::update() {
         if (m_Layer.m_Model != nullptr) {
             m_Layer.m_Model->m_Translate = math::Vec3Static::Zero()._v;
         }
-        static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-        m_Window.attach("Lct_IO", &m_Layer, s_Zero);
+        m_Window.attach("Lct_IO", &m_Layer, math::Vec3Static::Zero());
         if (m_Type == 1) {
             // The exhibition list: the fighters who take part in exhibition matches.
             s32 count = 0;
@@ -325,7 +324,7 @@ void TouRanking::update() {
         } else if (trigger & hid::PAD_B) {
             m_State = 7;
             m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
-            PlaySe("SE_SYS_Arena_Window_Close");
+            snd::se::Play("", "SE_SYS_Arena_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         // The rows shown follow the cursor, and the list eases there.
         f32 rowHeight = m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.get_y() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();
@@ -351,7 +350,7 @@ void TouRanking::update() {
                 m_Units[prev].playAnim("Btn_Select_Default", 0, false, false, false);
             }
             m_Layer.playAnim(tou_main::GetListFighterSelectMsg(m_Choice, m_Type != 0), 1, false, false, false);
-            PlaySe("SE_SYS_Arena_Menu_Cursor");
+            snd::se::Play("", "SE_SYS_Arena_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         // The cursor finger points at the chosen row, kept within the rows shown.
         f32 topY = m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();

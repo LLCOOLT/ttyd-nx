@@ -146,8 +146,8 @@ void FillObj::draw(CommandBuffer& buffer) {
         vertices[i].m_Color[2] = m_Color.v[2];
         vertices[i].m_Color[3] = m_Color.v[3];
     }
-    m_ConstantBuffer.m_Buffers[m_ConstantBuffer.m_Current].FlushMappedRange(0, m_ConstantBuffer.m_Size);
-    m_ConstantBuffer.m_Buffers[m_ConstantBuffer.m_Current].Unmap();
+    m_ConstantBuffer.m_Buffers[m_ConstantBuffer.m_Current].m_Buffer.FlushMappedRange(0, m_ConstantBuffer.m_Size);
+    m_ConstantBuffer.m_Buffers[m_ConstantBuffer.m_Current].m_Buffer.Unmap();
     {
         nn::gfx::GpuAddress address;
         m_ConstantBuffer.getGpuAddress(&address);

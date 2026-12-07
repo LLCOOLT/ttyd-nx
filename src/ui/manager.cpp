@@ -26,7 +26,4 @@ SceneNode* SceneNodes::findRoot() {
     return node;
 }
 
-// 0x71002e8380
-bool SceneNodes::exec() { return true; }
-
 }  // namespace ui

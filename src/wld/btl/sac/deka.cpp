@@ -444,7 +444,8 @@ static void DekaStarStone(ACWork* ac) {
         }
         if (ac->m_DekaStarStonePos.get_y() < ac->m_DekaStarStoneEnd.get_y()) {
             if (ac->m_DekaQuakeCount == 0) {
-                s32 floorIdx = g_BattleWork->m_StageWork->findObject("floor");
+                StageWork* stage = g_BattleWork->m_StageWork;
+                s32 floorIdx = stage->findObject("floor");
                 if (floorIdx >= 0) {
                     static const char* const s_DokkanAnimes[] = {
                         "C1_Special_Dokkan1",
@@ -454,9 +455,9 @@ static void DekaStarStone(ACWork* ac) {
                         "C1_Special_Dokkan5",
                         "C1_Special_Dokkan6",
                     };
-                    mobj::Mobj* floor = g_BattleWork->m_StageWork->m_Objects[floorIdx].m_Mobj.get();
-                    floor->changeAnime(s_DokkanAnimes[ac->m_DekaResult], 0.0f, 2, true, false);
-                    floor->changeAnime("C2", 0.0f, 0, true, false);
+                    StageObject& floor = stage->m_Objects[floorIdx];
+                    floor.m_Mobj->changeAnime(s_DokkanAnimes[ac->m_DekaResult], 0.0f, 2, true, false);
+                    floor.m_Mobj->changeAnime("C2", 0.0f, 0, true, false);
                 }
             }
             ac->m_DekaQuakeCount++;

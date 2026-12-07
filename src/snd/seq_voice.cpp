@@ -30,7 +30,8 @@ inline Voice* GetChild(Handle& handle) { return handle.Get<Voice>(); }
 // A random index up to `max`.
 inline s32 RandomIndex(s32 max) {
     f32 r = static_cast<f32>(rand()) * (1.0f / 2147483648.0f);
-    return static_cast<s32>((static_cast<f32>(max) + 0.9f) * r);
+    f32 scaled = (static_cast<f32>(max) + 0.9f) * r;
+    return static_cast<s32>(scaled);
 }
 
 // By-value Fade gives each switch branch's temporary its own stack slot.
@@ -277,7 +278,7 @@ SeqVoice::~SeqVoice() {
             snd::Free(buffer->m_Elements);
             buffer->m_Elements = nullptr;
         }
-        m_Owner->m_SeqVoiceBufferAlloc.Free(m_Buffer);
+        m_Owner->m_SeqVoiceBufferAlloc.FreeIndexFirst(m_Buffer);
         m_Buffer = nullptr;
     }
     if (m_EffectSignal.isValid()) {
@@ -773,9 +774,11 @@ void SeqVoice::UpdateSequence() {
             return;
         }
         if (!IsEnvelopeEnd()) {
-            u8 element = m_Info->m_Order[m_Children->m_SequenceIndex];
+            s32 index = m_Children->m_SequenceIndex;
+            data::SeqVoiceBuffer* buffer = m_Buffer;
+            u8 element = m_Info->m_Order[index];
             m_Children->m_Sequence =
-                PlayChild(&m_Buffer->m_Elements[element], &m_Info->m_Elements[element], &m_Length, false);
+                PlayChild(&buffer->m_Elements[element], &m_Info->m_Elements[element], &m_Length, false);
         }
         m_State = STATE_PLAY;
     }
@@ -993,8 +996,9 @@ void SeqVoice::UpdateEvent() {
         }
         if (!IsEnvelopeEnd()) {
             for (s32 i = 0; i < m_Info->m_Count; i++) {
+                const data::VoiceBuffer* elements = m_Buffer->m_Elements;
                 u8 element = m_Info->m_Order[i];
-                const data::VoiceBuffer* data = &m_Buffer->m_Elements[element];
+                const data::VoiceBuffer* data = &elements[element];
                 m_Children->m_EventFlag[i] = evt::Manager::GetInstance()->GetFlag(data->m_EventFlagName);
                 m_Children->m_EventStarted[i] = false;
             }
@@ -1011,8 +1015,9 @@ void SeqVoice::UpdateEvent() {
         SEQ_VOICE_END_SINGLE();
     } else {
         for (s32 i = 0; i < m_Info->m_Count; i++) {
+            const data::VoiceBuffer* elements = m_Buffer->m_Elements;
             u8 element = m_Info->m_Order[i];
-            const data::VoiceBuffer* data = &m_Buffer->m_Elements[element];
+            const data::VoiceBuffer* data = &elements[element];
             if (evt::EventFlag* flag = m_Children->m_EventFlag[i].Get<evt::EventFlag>()) {
                 if (m_Children->m_EventStarted[i]) {
                     if (flag->m_Value != data->m_EventValue) {
@@ -1652,7 +1657,7 @@ f32 SeqVoice::GetStopTime() const {
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
                 f32 childTime = child->GetStopTime();
-                if (time < childTime) {
+                if (childTime > time) {
                     time = childTime;
                 }
             }
@@ -1672,7 +1677,7 @@ f32 SeqVoice::GetStopTime() const {
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Distance[i])) {
                 f32 childTime = child->GetStopTime();
-                if (time < childTime) {
+                if (childTime > time) {
                     time = childTime;
                 }
             }
@@ -1687,7 +1692,7 @@ f32 SeqVoice::GetStopTime() const {
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Layer[i])) {
                 f32 childTime = child->GetStopTime();
-                if (time < childTime) {
+                if (childTime > time) {
                     time = childTime;
                 }
             }
@@ -1697,7 +1702,7 @@ f32 SeqVoice::GetStopTime() const {
         for (s32 i = 0; i < m_Info->m_Count; i++) {
             if (Voice* child = GetChild(m_Children->m_Event[i])) {
                 f32 childTime = child->GetStopTime();
-                if (time < childTime) {
+                if (childTime > time) {
                     time = childTime;
                 }
             }

@@ -349,8 +349,8 @@ static const u32 ACTION_PARTY_HITTING = 0x2800;
 void tou_02::ext_fan_main() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     FanWork* work = g_FanWork;
-    if ((mario->m_StateManager->m_Player->m_StopWait->flags & 0x400) == 0 &&
-        mario->m_StateManager->m_Player->m_Hammer->m_State == 0) {
+    if ((mario->getStateManager()->m_Player->m_StopWait->flags & 0x400) == 0 &&
+        mario->getStateManager()->m_Player->m_Hammer->m_State == 0) {
         work->hammerTimer = 0;
     } else {
         work->hammerTimer = static_cast<s32>(pouch::g_PouchData->fieldTimeStep + static_cast<f32>(work->hammerTimer));

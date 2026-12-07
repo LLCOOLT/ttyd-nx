@@ -38,7 +38,7 @@ void UiGrayScaleComponent::calc() {
 }
 
 // 0x7100947034
-void UiGrayScaleComponent::setMaterialRate(f32 rate, const char* material) {
+void UiGrayScaleComponent::setMaterialRate(const char* material, f32 rate) {
     const nn::g3d::ResDic* materials = GetG3dModel(m_Model)->GetResource()->GetMaterialDic();
     if (materials == nullptr) {
         return;

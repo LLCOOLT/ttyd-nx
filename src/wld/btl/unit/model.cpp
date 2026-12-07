@@ -40,9 +40,18 @@ inline gfx::models::DefaultObj* GetObj(Model* model) {
 
 // The suffixes of a footstep's sound by the stage's ground, for a model under and over y -2.5
 // (0x7100ee1a88, 0x7100ee1aa8).
-// TODO: the eight names of each table.
-extern const char* const s_FootstepSuffixLow[];
-extern const char* const s_FootstepSuffixHigh[];
+const char* const s_FootstepSuffixLow[] = {
+    "_AudienceGymnasium",
+    "_AudienceSmallTheater",
+    "_AudienceLargeTheater",
+    "_AudienceOperaHouse",
+};
+const char* const s_FootstepSuffixHigh[] = {
+    "_Gymnasium",
+    "_SmallTheater",
+    "_LargeTheater",
+    "_OperaHouse",
+};
 
 }  // namespace
 
@@ -78,29 +87,36 @@ void Model::updateVisibility() {
     }
 }
 
+// Plays the footstep the battle model's sound signal asked for: "<label><ground suffix>", else
+// "<label>_Plain" (Model::updateBefore; inlined there at link time, after the
+// caller's call to Chr::updateBefore was marked as a tail call).
+void PlayFootstep(Model* chr) {
+    wld::base::Model* model = chr->m_ModelLoads.m_Model.get();
+    if (model != nullptr) {
+        snd::SoundSignal* signal = static_cast<snd::SoundSignal*>(snd::Handle(model->m_SoundSignal).GetPtr());
+        if (signal != nullptr && signal->m_LastFrame == 1) {
+            f32 y = chr->m_Position.GetY();
+            s32 set = pouch::g_PouchData->batStageSet;
+            const char* suffix = (y < -2.5f ? s_FootstepSuffixLow : s_FootstepSuffixHigh)[set];
+            char seName[0x100];
+            strcpy(seName, signal->m_LastLabel);
+            strcat(seName, suffix);
+            if (snd::g_Manager->FindData(seName) == -1) {
+                strcpy(seName, signal->m_LastLabel);
+                strcat(seName, "_Plain");
+            }
+            snd::se::Play("FS", seName, snd::Handle(chr->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+            signal->m_LastFrame = 0;
+            signal->m_LastLabel[0] = '\0';
+            signal->m_LastName[0] = '\0';
+        }
+    }
+}
+
 // 0x71007a0a6c
 void Model::updateBefore() {
     if (m_FootstepEnabled) {
-        wld::base::Model* model = m_ModelLoads.m_Model.get();
-        if (model != nullptr) {
-            snd::Handle signalHandle = model->m_SoundSignal;
-            snd::SoundSignal* signal = static_cast<snd::SoundSignal*>(signalHandle.GetPtr());
-            if (signal != nullptr && signal->m_LastFrame == 1) {
-                const char* suffix =
-                    (m_Position.GetY() < -2.5f ? s_FootstepSuffixLow : s_FootstepSuffixHigh)[pouch::g_PouchData->batStageSet];
-                char seName[0x100];
-                strcpy(seName, signal->m_LastLabel);
-                strcat(seName, suffix);
-                if (snd::g_Manager->FindData(seName) == -1) {
-                    strcpy(seName, signal->m_LastLabel);
-                    strcat(seName, "_Plain");
-                }
-                snd::se::Play("FS", seName, snd::Handle(m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
-                signal->m_LastFrame = 0;
-                signal->m_LastLabel[0] = '\0';
-                signal->m_LastName[0] = '\0';
-            }
-        }
+        PlayFootstep(this);
     }
     Chr::updateBefore();
 }
@@ -161,7 +177,7 @@ void Model::init(const char* name, const char* modelId) {
     m_HitShape = nullptr;
     m_HitObject = nullptr;
     m_RotOrder = 3;
-    onPosSet();
+    hide();
     m_UpdateEnabled = true;
     m_StateManager.change(MODEL_STATE_INIT);
 }

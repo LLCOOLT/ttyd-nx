@@ -1065,7 +1065,8 @@ static as::string GetSelectItem(msg::Handle<msg::Message> handle) {
             // The item table's entry of the choice.
             const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
                 g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
-            id = (table != nullptr ? &table[index] : nullptr)->id;
+            const wld::fld::item::ItemData* data = table != nullptr ? &table[index] : nullptr;
+            id = data->id;
         }
         (void)message;
         return as::string(id);

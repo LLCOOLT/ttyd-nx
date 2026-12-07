@@ -148,7 +148,10 @@ struct SceneNode {
 struct SceneNodes : public sys::proc::Proc {
     // Deletes every node (0x71002e8214; the complete-object one is 0x71002e8104).
     ~SceneNodes() override;
-    bool exec() override;  // 0x71002e8380
+    // Inline: a translation unit that only constructs the class then cannot emit an
+    // available_externally copy of the vtable, which would make the vtable preemptible (reached
+    // through the GOT) in the destructors' unit.
+    bool exec() override { return true; }  // 0x71002e8380
     // The node called "root" (0x71002e833c).
     SceneNode* findRoot();
 

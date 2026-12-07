@@ -213,7 +213,7 @@ void DefaultObj::calcModelWorld() {
         draw = m_ShapeDraws[i].get();
         if (draw->m_ParamsWriteCount >= 1) {
             UniformBuffer& uniform = draw->m_ParamBuffer;
-            std::memcpy(uniform.m_Buffers[uniform.m_Current].Map(), draw->m_Params.get(), uniform.m_Size);
+            std::memcpy(uniform.m_Buffers[uniform.m_Current].m_Buffer.Map(), draw->m_Params.get(), uniform.m_Size);
             uniform.unmap();
             draw->m_ParamsWriteCount = draw->m_ParamsWriteCount > 0 ? draw->m_ParamsWriteCount - 1 : 0;
         }
@@ -241,13 +241,13 @@ void DefaultObj::updateQueryResults() {
         // Each buffer is reached from the shape's draw data again (main reloads it after every
         // call).
         u64 visibleCount = *static_cast<u64*>(
-            m_ShapeDraws[i]->m_VisibleSamples.m_Buffers[m_ShapeDraws[i]->m_VisibleSamples.m_Current].Map());
+            m_ShapeDraws[i]->m_VisibleSamples.m_Buffers[m_ShapeDraws[i]->m_VisibleSamples.m_Current].m_Buffer.Map());
         visible = std::max(visibleCount, visible);
-        m_ShapeDraws[i]->m_VisibleSamples.m_Buffers[m_ShapeDraws[i]->m_VisibleSamples.m_Current].Unmap();
+        m_ShapeDraws[i]->m_VisibleSamples.m_Buffers[m_ShapeDraws[i]->m_VisibleSamples.m_Current].m_Buffer.Unmap();
         u64 hiddenCount = *static_cast<u64*>(
-            m_ShapeDraws[i]->m_HiddenSamples.m_Buffers[m_ShapeDraws[i]->m_HiddenSamples.m_Current].Map());
+            m_ShapeDraws[i]->m_HiddenSamples.m_Buffers[m_ShapeDraws[i]->m_HiddenSamples.m_Current].m_Buffer.Map());
         hidden = std::max(hiddenCount, hidden);
-        m_ShapeDraws[i]->m_HiddenSamples.m_Buffers[m_ShapeDraws[i]->m_HiddenSamples.m_Current].Unmap();
+        m_ShapeDraws[i]->m_HiddenSamples.m_Buffers[m_ShapeDraws[i]->m_HiddenSamples.m_Current].m_Buffer.Unmap();
     }
     u64 total = hidden + visible;
     f32 ratio = 0.0f;
@@ -1574,7 +1574,7 @@ void DefaultObj::writeShapeParams() {
         draw = m_ShapeDraws[i].get();
         if (draw->m_ParamsWriteCount >= 1) {
             UniformBuffer& uniform = draw->m_ParamBuffer;
-            std::memcpy(uniform.m_Buffers[uniform.m_Current].Map(), draw->m_Params.get(), uniform.m_Size);
+            std::memcpy(uniform.m_Buffers[uniform.m_Current].m_Buffer.Map(), draw->m_Params.get(), uniform.m_Size);
             uniform.unmap();
             draw->m_ParamsWriteCount = draw->m_ParamsWriteCount > 0 ? draw->m_ParamsWriteCount - 1 : 0;
         }
@@ -2743,11 +2743,8 @@ void CalcViewArg::addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRo
     m_BoxRadii.emplace_back(radius);
 }
 
-// Hands the pools of `pools` back to their manager and deletes the set (inlined in main).
+// Deletes the set; its destructor hands the pools back to their manager (inlined in main).
 inline void MemoryPoolSetDeleter::operator()(MemoryPoolSet* pools) const {
-    for (GpuMemory* memory : pools->m_Pools) {
-        memory->m_Manager->removeGpuMemory(memory);
-    }
     delete pools;
 }
 
@@ -2799,7 +2796,7 @@ DefaultObj::~DefaultObj() {
 }
 
 // The label the debug menu gives an "ExtraSampler" sampler, by the sampler's name.
-static const char* ExtraSamplerLabel(const char* name) {
+static std::string_view ExtraSamplerLabel(const char* name) {
     if (strlen(name) == 3) {
         if (memcmp(name, "_a0", 3) == 0) {
             return "アルベドマップ";
@@ -3184,8 +3181,10 @@ void DefaultObj::_createExtraSamplers() {
                 }
                 const nn::g3d::ResShadingModel* shadingModel =
                     m_Materials[i]->m_Shaders[SHADER_SLOT_BASE]->m_ShadingModel;
-                for (s32 sampler = 0; sampler < shadingModel->GetSamplerCount(); sampler++) {
-                    const char* name = shadingModel->GetSamplerName(sampler);
+                s32 samplerCount = shadingModel->GetSamplerCount();
+                for (s32 sampler = 0; sampler < samplerCount; sampler++) {
+                    const char* name =
+                        shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(sampler) : nullptr;
                     auto it = values.find(std::string(name));
                     if (it == values.end() || material->GetSamplerDic() == nullptr) {
                         continue;
@@ -3194,8 +3193,8 @@ void DefaultObj::_createExtraSamplers() {
                     if (index < 0 || material->GetSamplerArray() == nullptr) {
                         continue;
                     }
-                    const char* label = ExtraSamplerLabel(name);
-                    SamplerEntry* entry = new SamplerEntry(label, strlen(label), m_Manager,
+                    std::string_view label = ExtraSamplerLabel(name);
+                    SamplerEntry* entry = new SamplerEntry(label.data(), label.size(), m_Manager,
                                                            &material->GetSamplerArray()[index], it->second, name,
                                                            strlen(name));
                     samplers[sampler].reset(entry);

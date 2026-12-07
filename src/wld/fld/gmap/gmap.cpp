@@ -80,10 +80,6 @@ gfx::lct::Locator* GetBoneLocator(gfx::models::DefaultObj* obj, s32 bone, const 
 
 // 0x7100513b1c
 Gmap::Gmap(Manager* manager) : MapBase(reinterpret_cast<chr::Owner*>(manager)) {
-    m_BlendColor = nn::util::Color4u8{0xff, 0xff, 0xff, 0xff};
-    m_BlendColor2 = nn::util::Color4u8{0xff, 0xff, 0xff, 0xff};
-    m_Data = nullptr;
-    m_StateManager = nullptr;
     m_Preparing = false;
     m_ExitActionRun = false;
     setWorkCount(0x10);

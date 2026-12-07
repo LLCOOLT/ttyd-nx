@@ -18,25 +18,12 @@ __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 inline ItemHandle::ItemHandle(Item* object) : Handle<Item>(object) {}
 
 // Inlined into every entry: the item's members, then its link at the end of the manager's list.
-inline Item::Item(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_StateManager(this) {
-    m_Group = manager->m_Group;
-    m_Manager = manager;
-    m_GetOnLand = false;
-    m_Landed = false;
-    m_NextState = ITEM_STATE_MAIN;
-    m_EntryFrame = 0.0f;
-    m_EntrySpeed = 0.0f;
-    m_EntryHeight = 0.0f;
-    m_FallGroundY = 0.0f;
-    m_FirstBoundPos = math::Vec3();
-    m_BoundCount = 0;
-    m_Count = 0;
-    m_Data = nullptr;
-    m_MoveStartPosition = math::Vec3();
-    m_MovePosition = math::Vec3();
-    m_MoveTargetPosition = math::Vec3();
-    m_JumpStep = math::Vec3();
-}
+inline Item::Item(Manager* manager)
+    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_Group(manager->m_Group), m_Manager(manager),
+      m_StateManager(this), m_NextState(ITEM_STATE_MAIN), m_GetOnLand(false), m_Landed(false), m_EntryFrame(0.0f),
+      m_EntrySpeed(0.0f), m_EntryHeight(0.0f), m_FallGroundY(0.0f), m_FirstBoundPos(math::Vec3()),
+      m_BoundCount(0), m_Count(0), m_Data(nullptr), m_MoveStartPosition(math::Vec3()),
+      m_MovePosition(math::Vec3()), m_MoveTargetPosition(math::Vec3()), m_JumpStep(math::Vec3()) {}
 
 // 0x710079c068
 Manager::~Manager() {
@@ -87,31 +74,31 @@ void Manager::remove(chr::Chr* chr) {
 ItemHandle Manager::entry(f32 time, const char* name, const char* id) {
     Item* item = new (m_ItemAlloc.Alloc()) Item(this);
     m_ChrList.push_back(*item);
+    char buf[16];
     std::string label;
     if (name != nullptr) {
         label.assign(name);
     } else {
-        char buf[16];
         sprintf(buf, "item%d", m_EntryCount++);
         label = std::string(buf);
     }
-    item->setup(time, 0.0f, 100.0f, label.c_str(), id);
+    item->setup(label.c_str(), id, time, 0.0f, 80.0f);
     return ItemHandle(item);
 }
 
 // 0x710079c740
-ItemHandle Manager::entryBound(f32 time, f32 speed, f32 height, const char* name, const char* id) {
+ItemHandle Manager::entryBound(const char* name, const char* id, f32 time, f32 speed, f32 height) {
     Item* item = new (m_ItemAlloc.Alloc()) Item(this);
     m_ChrList.push_back(*item);
+    char buf[16];
     std::string label;
     if (name != nullptr) {
         label.assign(name);
     } else {
-        char buf[16];
         sprintf(buf, "item%d", m_EntryCount++);
         label = std::string(buf);
     }
-    item->setup(time, speed, height, label.c_str(), id);
+    item->setup(label.c_str(), id, time, speed, height);
     item->m_GetOnLand = true;
     item->m_NextState = ITEM_STATE_BOUND;
     return ItemHandle(item);
@@ -121,15 +108,15 @@ ItemHandle Manager::entryBound(f32 time, f32 speed, f32 height, const char* name
 ItemHandle Manager::entryFallGet(f32 time, const char* name, const char* id) {
     Item* item = new (m_ItemAlloc.Alloc()) Item(this);
     m_ChrList.push_back(*item);
+    char buf[16];
     std::string label;
     if (name != nullptr) {
         label.assign(name);
     } else {
-        char buf[16];
         sprintf(buf, "item%d", m_EntryCount++);
         label = std::string(buf);
     }
-    item->setup(time, 0.0f, 100.0f, label.c_str(), id);
+    item->setup(label.c_str(), id, time, 0.0f, 80.0f);
     item->m_GetOnLand = true;
     item->m_NextState = ITEM_STATE_FALL;
     return ItemHandle(item);
@@ -139,15 +126,15 @@ ItemHandle Manager::entryFallGet(f32 time, const char* name, const char* id) {
 ItemHandle Manager::entryFall(f32 time, const char* name, const char* id) {
     Item* item = new (m_ItemAlloc.Alloc()) Item(this);
     m_ChrList.push_back(*item);
+    char buf[16];
     std::string label;
     if (name != nullptr) {
         label.assign(name);
     } else {
-        char buf[16];
         sprintf(buf, "item%d", m_EntryCount++);
         label = std::string(buf);
     }
-    item->setup(time, 0.0f, 100.0f, label.c_str(), id);
+    item->setup(label.c_str(), id, time, 0.0f, 80.0f);
     item->m_NextState = ITEM_STATE_FALL;
     return ItemHandle(item);
 }
@@ -166,12 +153,15 @@ btl::item::Item* DynamicCast<btl::item::Item>(Chr* chr) {
     }
     const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
     const ChrType* target = btl::item::Item::GetStaticType();
-    for (; type != nullptr; type = type->m_Parent) {
-        if (type == target) {
-            return static_cast<btl::item::Item*>(chr);
+    if (type != target) {
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return nullptr;
         }
     }
-    return nullptr;
+    return static_cast<btl::item::Item*>(chr);
 }
 }  // namespace chr
 }  // namespace wld

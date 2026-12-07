@@ -21,7 +21,8 @@ bool Check_NpcOtherTalk::check(Obj* obj, chr::Chr* chr) {
         }
     }
     if (!param->m_ByChr) {
-        collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, 0, obj->m_Locate);
+        const char* locate = obj->m_Locate;
+        collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, chr, locate);
         if (point != nullptr && (point->m_Flags & 0x22) != 0) {
             return true;
         }

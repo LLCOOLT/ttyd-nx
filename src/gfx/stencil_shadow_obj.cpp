@@ -225,7 +225,7 @@ void StencilShadowObj::calc() {
                             bool isCircle) __attribute__((always_inline)) {
         VolumeKind& vk = m_Kinds[kind];
         vk.m_Count = 0;
-        nn::gfx::Buffer& buf = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current];
+        nn::gfx::Buffer& buf = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer;
         RichShapeSkeletonBlock* block = static_cast<RichShapeSkeletonBlock*>(buf.Map());
         size_t n = std::min<size_t>(arg->m_BoxMtxs.size(), RichShapeSkeletonBlock::BONE_COUNT);
         for (size_t i = 0; i < n; i++) {
@@ -300,7 +300,7 @@ void StencilShadowObj::calc() {
     {
         VolumeKind& vk = m_Kinds[KIND_BOX];
         vk.m_Count = 0;
-        nn::gfx::Buffer& buf = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current];
+        nn::gfx::Buffer& buf = vk.m_Skeleton.m_Buffers[vk.m_Skeleton.m_Current].m_Buffer;
         BoxSkeletonBlock* block = static_cast<BoxSkeletonBlock*>(buf.Map());
         size_t n = std::min<size_t>(boxArg->m_BoxMtxs.size(), BoxSkeletonBlock::BONE_COUNT);
         for (size_t i = 0; i < n; i++) {
@@ -322,7 +322,7 @@ void StencilShadowObj::calc() {
     fillRichKind(KIND_CIRCLE, circleArg, false, true);
 
     {
-        nn::gfx::Buffer& buf = m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current];
+        nn::gfx::Buffer& buf = m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer;
         f32* params = static_cast<f32*>(buf.Map());
         const f32* src = reinterpret_cast<const f32*>(pad_fd4 + (0xfe0 - 0xfd4));
         params[0] = src[0];

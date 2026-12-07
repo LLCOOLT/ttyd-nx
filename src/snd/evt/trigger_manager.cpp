@@ -59,7 +59,7 @@ void TriggerManager::DestroyTriggerSet(TriggerSet* set) {
     nn::os::LockMutex(&m_Mutex);
     m_TriggerSets.Erase(set);
     nn::os::UnlockMutex(&m_Mutex);
-    m_TriggerSetPool.Delete(set);
+    m_TriggerSetPool.FreeIndexFirst(set);
 }
 
 // 0x7100094bf0
@@ -67,7 +67,7 @@ void TriggerManager::DestroyTrigger(Trigger* trigger) {
     nn::os::LockMutex(&m_Mutex);
     m_Triggers.Erase(trigger);
     nn::os::UnlockMutex(&m_Mutex);
-    m_TriggerPool.Delete(trigger);
+    m_TriggerPool.FreeIndexFirst(trigger);
 }
 
 // 0x7100094cd0

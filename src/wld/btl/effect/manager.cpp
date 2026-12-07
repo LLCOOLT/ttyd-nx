@@ -74,7 +74,7 @@ EffectHandle Entry(f32 scale, Manager* owner, const char* name, const char* labe
     std::strcpy(effect->m_Label, label);
     effect->m_Position = pos;
     effect->m_Scale = math::Vec3(scale, scale, scale);
-    effect->m_Rotate = rot;
+    effect->m_Rot = rot;
     effect->m_Handle = eft::g_Manager->entry(label, pos, rot, scale, false);
     effect->setDefaultRotateOrder();
     return Finish(owner, effect);

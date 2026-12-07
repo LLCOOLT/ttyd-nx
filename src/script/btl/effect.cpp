@@ -140,7 +140,7 @@ static void GetPosition(const effect::EffectHandle& handle, f32& x, f32& y, f32&
 static void SetOffsetPosition(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
-        effect->m_OffsetPosition = math::Vec3(x, y, z);
+        effect->m_DispOffsetPos = math::Vec3(x, y, z);
     }
     as::Context::current()->done();
 }
@@ -149,7 +149,7 @@ static void SetOffsetPosition(const effect::EffectHandle& handle, f32 x, f32 y, 
 static void SetRotate(const effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect != nullptr) {
-        effect->m_Rotate = math::Vec3(x, y, z);
+        effect->m_Rot = math::Vec3(x, y, z);
     }
     as::Context::current()->done();
 }

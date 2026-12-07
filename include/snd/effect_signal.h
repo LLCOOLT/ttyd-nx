@@ -52,9 +52,6 @@ public:
 
     // (0x710002a284)
     EffectSignal(Manager* owner, IEffectSignal* factory, const char* name, s32 channelNum);
-    // FIXME: the constructor Manager::CreateEffectSignal's pool calls (0x710003a3cc passes the
-    // manager, the target's handle, the name and the loop flag); not decompiled yet.
-    EffectSignal(Manager* owner, Handle target, const char* name, bool loop);
     // (0x710002a400)
     ~EffectSignal() override;
 

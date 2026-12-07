@@ -74,13 +74,13 @@ void* Item::getDefaultParam() {
 }
 
 // 0x710079b1b4
-void Item::setup(f32 time, f32 speed, f32 height, const char* name, const char* id) {
+void Item::setup(const char* name, const char* id, f32 time, f32 speed, f32 height) {
     std::strcpy(m_Name, name);
     m_Data = fld::item::GetData(id);
-    const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
 
     // The model's files load into the battle's resources.
     res::PushCategory(1);
+    const fld::item::ItemData* data = static_cast<const fld::item::ItemData*>(m_Data);
     const fld::data::ModelData* model = fld::data::FindModelItem(data->model);
     // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(model), false, nullptr, true, nullptr);

@@ -66,7 +66,7 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
         if (env == nullptr) {
             return;
         }
-        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, core->m_Sampler.m_Slot,
+        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, core->m_Target.m_TextureSlot,
                                               env->m_RainbowSampler.m_Slot);
         return;
     }

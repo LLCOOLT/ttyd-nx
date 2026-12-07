@@ -30,7 +30,7 @@ VibVoice::~VibVoice() {
         m_Actor.clear();
     }
     if (m_Buffer != nullptr) {
-        m_Owner->m_VibrationBuffers.Free(m_Buffer);
+        m_Owner->m_VibrationBuffers.FreeIndexFirst(m_Buffer);
         m_Buffer = nullptr;
     }
     if (m_File.isValid()) {

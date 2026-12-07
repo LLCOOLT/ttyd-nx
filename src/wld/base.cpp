@@ -228,10 +228,15 @@ void ResetEntryAnime(s32 index) {
     }
 }
 
+// Inline in the original: the bool is converted where it is stored, after the set is found.
+static inline void SetPlayAnime(gfx::models::ExtObj::InstanceSet* set, bool play) {
+    set->m_PlayAnime = play;
+}
+
 // 0x710045f170
 void SetEntryAnimePlay(s32 index, bool play) {
     MassWork& work = GetMassWork();
-    GetEntryModel(work, index)->m_InstanceSets[work.entrySets[index]].m_PlayAnime = play;
+    SetPlayAnime(&GetEntryModel(work, index)->m_InstanceSets[work.entrySets[index]], play);
 }
 
 }  // namespace nannpc

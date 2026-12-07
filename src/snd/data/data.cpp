@@ -99,7 +99,8 @@ inline s32 IndexOf(const Find* find, typename Find::SearchData** found) {
 inline s32 RandomIndex(s32 count) {
     s32 last = count - 1;
     f32 r = static_cast<f32>(rand()) * (1.0f / RAND_MAX);
-    return static_cast<s32>((static_cast<f32>(last) + 0.9f) * r);
+    f32 scaled = (static_cast<f32>(last) + 0.9f) * r;
+    return static_cast<s32>(scaled);
 }
 
 // The two signal data modules (0x7100e925a8, 0x7100e925b8).

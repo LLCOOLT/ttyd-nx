@@ -92,6 +92,20 @@ void AuroraCoatingComponent::initialize(models::DefaultObj* model, s32 shapeInde
     m_Shader->selectProgram();
 }
 
+// The scope's property and name from the startup data; the archive reads or writes it.
+template <typename Scope>
+static inline void FindEffect(Scope& scope, const char* id, size_t length, bool immediate) {
+    std::string& name = scope.name;
+    scene::StartupData::PropertyRef effect = scene::g_StartupData->getProperty(scope.kind, id, length, immediate);
+    scope.property = effect.m_Property;
+    name = effect.m_Name;
+    if (effect.m_Property != nullptr) {
+        scope.archive.m_Property = effect.m_Property;
+        scope.archive.m_Table = nullptr;
+        scope.archive.m_IsReading = immediate;
+    }
+}
+
 // 0x71009ecf0c
 bool EffectParamsSet::change(const char* id, size_t length, bool immediate, bool tryOther) {
     if (tryOther && !scene::g_StartupData->hasProperty(scene::StartupData::KIND_EFFECT, id, length)) {
@@ -106,26 +120,18 @@ bool EffectParamsSet::change(const char* id, size_t length, bool immediate, bool
         m_ReduceSceneEV = false;
         m_Id.clear();
     }
-    // TODO: main keeps the kind, the archive, the property and the name in one block at the bottom of the
-    // frame, with the property ref above it; here the ref comes out below (frame size is right, 8 bytes over).
+    // Main keeps the kind, the archive, the property and the name in one block at the bottom of the
+    // frame, with the property ref above it (the ref lives in the inline FindEffect).
+    // TODO: main loads the GOT entry of the string deallocation once for both destructor sites (8 bytes over).
+
     struct {
-        s32 kind;
-        ParamArchive archive;
-        fs::ArchiveProperties::Property* property;
+        s32 kind = scene::StartupData::KIND_EFFECT;
+        ParamArchive archive = {nullptr, nullptr, false};
+        fs::ArchiveProperties::Property* property = nullptr;
         std::string name;
-    } scope = {scene::StartupData::KIND_EFFECT, {nullptr, nullptr, false}, nullptr, std::string()};
+    } scope;
     ParamArchive& archive = scope.archive;
-    {
-        scene::StartupData::PropertyRef effect =
-            scene::g_StartupData->getProperty(scope.kind, id, length, immediate);
-        scope.property = effect.m_Property;
-        scope.name = effect.m_Name;
-        if (scope.property != nullptr) {
-            archive.m_Property = scope.property;
-            archive.m_Table = nullptr;
-            archive.m_IsReading = immediate;
-        }
-    }
+    FindEffect(scope, id, length, immediate);
     if (scope.property != nullptr) {
         archive.pushPrefix("0");
         archive.exchange("metalIBLIntensity", &m_MetalIBLIntensity, m_MetalIBLIntensity);

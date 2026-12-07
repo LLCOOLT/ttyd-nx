@@ -161,13 +161,17 @@ static void chorogun_approach_target() {
         }
     }
     bool moving = false;
-    s32 num = wld::fld::nannpc::GetMassWork().num;
-    for (s32 i = 0; i < num; i++) {
-        enemy::Chorogun* c = &enemy::chorogun[i];
-        if ((c->m_Flags & enemy::CHOROGUN_FLAG_ALIVE) && c->m_State != enemy::CHOROGUN_STATE_APPROACHED) {
-            moving = true;
-            break;
-        }
+    s64 num = wld::fld::nannpc::GetMassWork().num;
+    enemy::Chorogun* list = enemy::chorogun;
+    if (num > 0) {
+        s64 i = 0;
+        do {
+            enemy::Chorogun* c = &list[i];
+            if ((c->m_Flags & enemy::CHOROGUN_FLAG_ALIVE) && c->m_State != enemy::CHOROGUN_STATE_APPROACHED) {
+                moving = true;
+                break;
+            }
+        } while (++i < num);
     }
     as::Context* context = as::Context::current();
     if (moving) {

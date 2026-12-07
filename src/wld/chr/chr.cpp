@@ -1,6 +1,7 @@
 // wld::chr::Chr: members the chr natives call that the game inlined into them at link time; it
 // has no out-of-line copies.
 
+#include "wld/chr/kind_cast.h"
 #include "wld/chr/chr.h"
 
 #include <cfloat>
@@ -636,8 +637,9 @@ __attribute__((noinline)) bool Chr::getLocatorPos(math::Vec3* pos, const char* n
 // The name of the animation `name` of the motion for the current model style, or null.
 // 0x7100418968
 const char* Chr::getMotionAnimeName(const char* name) {
+    s32 style = m_ModelLoads.m_ModelStyle;
     const ModelCtrl::AnimeEntry* entry =
-        m_ModelLoads.findAnime(m_ModelLoads.m_MotionName, m_ModelLoads.m_ModelStyle, std::string_view(name, std::strlen(name)), true);
+        m_ModelLoads.findAnime(m_ModelLoads.m_MotionName, style, std::string_view(name, std::strlen(name)), true);
     if (entry->name.empty()) {
         return nullptr;
     }
@@ -879,7 +881,7 @@ void Chr::updateHitShapeMtx() {
     math::Vec3 pos = m_Position;
     s32 peraType = m_Direction.m_PeraType;
     const nn::util::MatrixRowMajor4x3fType& rot =
-        (peraType == PeraType_3D || peraType == PeraType_Nothing) ? m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix : s_Identity;
+        (peraType == PeraType_3D || peraType == PeraType_Nothing) ? m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix : s_Identity;
     collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
     root->m_Matrix._m.val[0] = rot._m.val[0];
     root->m_Matrix._m.val[1] = rot._m.val[1];
@@ -1075,7 +1077,7 @@ void Chr::updateHitChr() {
 // Pushes the character out of the partner. With `checkMode`, unless Mario's action flags 0xa00 are
 // set or the partner runs its command or cancel action, it only halves the sub offset's x and z.
 // 0x710041ca80
-void Chr::correctOverlapParty(f32 range, f32 push, bool a, bool b, bool c, bool checkMode) {
+void Chr::correctOverlapParty(bool a, f32 range, f32 push, bool b, bool c, bool checkMode) {
     fld::party::Party* party = fld::party::g_Manager->m_Following;
     if (party == nullptr) {
         return;
@@ -1120,8 +1122,7 @@ template ChrHandle::ChrHandle(const Handle<fld::gmap::Gmap>& h);
 // The same as an assignment.
 template <class T>
 ChrHandle& ChrHandle::operator=(const Handle<T>& h) {
-    T* object = h.get();
-    Chr* chr = (object != nullptr) ? DynamicCast<Chr>(object) : nullptr;
+    Chr* chr = KindCast<Chr>(h.get());
     set(chr);
     return *this;
 }
@@ -1343,6 +1344,9 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
 // FAKE: the empty statement makes the body non-trivial, so clang keeps the vtable store the
 // original has (as FxBase's destructor).
 KeyControl::~KeyControl() { ; }
+
+// 0x7102554d88: no function of this file reads it; the player makes it on first use.
+KeyField** g_KeyFieldHolder;
 
 // 0x710041fb74
 void KeyField::update(KeyState* state) {
@@ -1639,11 +1643,11 @@ static __attribute__((always_inline)) void CalcModelPose(base::Model* model) {
     animSet->m_SkeletalBlend->applyTo();
     // A call through the pointer stays virtual (the member's own call would be resolved at
     // compile time).
-    gfx::Srt* srt = &model->m_Srt;
+    gfx::Srt* srt = &model->getSrt();
     srt->update();
     for (base::ModelUnit* unit : model->m_Objs) {
         if (unit != nullptr) {
-            unit->obj->setMatrix(model->m_Srt.m_WorldMatrix);
+            unit->obj->setMatrix(model->getSrt().m_WorldMatrix);
         }
     }
     model->getObj()->calcLocators();
@@ -2402,10 +2406,10 @@ eft::Handle Chr::entryFootstepEffect(std::string_view label) {
         if (index >= 0) {
             m_EffectMtx = math::Mtx43(locators->m_Skeleton->GetWorldMtxArray()[index]._m);
         } else {
-            m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m);
+            m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m);
         }
     } else {
-        m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m);
+        m_EffectMtx = math::Mtx43(m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m);
     }
     if (m_SurfaceFound) {
         m_EffectMtx._m.val[3] = vaddq_f32(
@@ -2446,7 +2450,7 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
     if (ride != nullptr) {
         if (ride->chr.get() != nullptr && param.keepRelative) {
             // The model's transform, taken into the frame of the ridden character's locator.
-            placement._m = m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m;
+            placement._m = m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m;
             if (ride->field_7b) {
                 math::Mtx43 inv = ride->relativeMtx;
                 inv.Inverse();
@@ -2457,8 +2461,8 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
         ride->detach();
         m_FollowFlags &= ~0x04000000u;
         base::Model* model = m_ModelLoads.m_Model.get();
-        model->m_Srt.m_IsMatrixSet = false;
-        model->m_Srt.m_KeepMatrix = false;
+        model->getSrt().m_IsMatrixSet = false;
+        model->getSrt().m_KeepMatrix = false;
         updateRide();
         m_HitResultFlags &= ~0x01000000u;
     }
@@ -2522,7 +2526,7 @@ void Chr::applyRideMtx() {
         return;
     }
     base::Model* model = m_ModelLoads.m_Model.get();
-    base::Srt& srt = reinterpret_cast<base::Srt&>(model->m_Srt);
+    base::Srt& srt = model->getSrt();
     if ((m_StatusFlags & 0x01000000u) == 0 || !m_Ride->field_7b) {
         srt.m_IsMatrixSet = false;
         srt.m_KeepMatrix = false;
@@ -2831,7 +2835,7 @@ void Chr::updateShadow() {
     if (m_Wind != nullptr) {
         totalRot._v = vaddq_f32(totalRot._v, m_Wind->m_Offset._v);
     }
-    base::Srt& srt = reinterpret_cast<base::Srt&>(model->m_Srt);
+    base::Srt& srt = model->getSrt();
     f32 scaleX = dirScale * totalScale.get_x();
     f32 scaleZ = (flipScale * dirScale) * (dirScale * totalScale.get_z());
     srt.m_Pos->set(pos);
@@ -3429,9 +3433,9 @@ void Chr::checkHit(void* data, s32 kind) {
                 auto* st = mario->m_StateManager->m_Current;
                 if (st != nullptr && st->m_Id == 0x10) {
                     s32 mode = *reinterpret_cast<const s32*>(
-                        reinterpret_cast<const u8*>(mario->m_StateManager->m_Player) + 0x58);
+                        reinterpret_cast<const u8*>(mario->getStateManager()->m_Player) + 0x58);
                     s64 val = *reinterpret_cast<const s64*>(
-                        reinterpret_cast<const u8*>(mario->m_StateManager->m_Player) + 0x50);
+                        reinterpret_cast<const u8*>(mario->getStateManager()->m_Player) + 0x50);
                     if (mode == 1 || mode == 2 || (mode == 3 && val <= 50)) {
                         info->m_Group = 21;
                         goto post_reaction;
@@ -3455,7 +3459,7 @@ void Chr::checkHit(void* data, s32 kind) {
                     if (mobj != nullptr && !otherIsNotParty) {
                         goto check_mesh_up;
                     }
-                    if (!(*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(mario->m_Flags) + 1) & 8)) {
+                    if (!(*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(mario->m_Flags.get()) + 1) & 8)) {
                         info->m_Group = 10;
                         goto post_reaction;
                     }
@@ -3463,7 +3467,7 @@ void Chr::checkHit(void* data, s32 kind) {
                     goto post_reaction;
                 } else {
                     info->m_Group = (otherChr->m_Position.get_y() > m_Position.get_y()) ? 10 : 2;
-                    if ((*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(mario->m_Flags) + 2) & 1) ||
+                    if ((*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(mario->m_Flags.get()) + 2) & 1) ||
                         mario->isPlaneModeAll()) {
                         goto post_reaction;
                     }
@@ -3491,7 +3495,7 @@ post_reaction:
                                                 reinterpret_cast<const u8*>(&fld::player::g_ActionParam) + 0x10f))) {
             info->m_Group = static_cast<u32>(-1);
         }
-    } else if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(mario->m_Flags) + 0x228)) {
+    } else if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(mario->m_Flags.get()) + 0x228)) {
         fld::npc::Npc* selfNpc = DynamicCast<fld::npc::Npc>(this);
         if (selfNpc != nullptr && otherChr == mario && selfNpc->m_IsEnemy &&
             mario->m_Position.get_y() > selfNpc->m_Position.get_y()) {
@@ -3627,7 +3631,7 @@ __attribute__((noinline)) void Chr::updateMove() {
     }
 
     // The model's rotation with the character's position.
-    math::Mtx43 mtx(m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix._m);
+    math::Mtx43 mtx(m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix._m);
     mtx.SetTranslate(m_Position);
 
     if (m_SyncBones != nullptr) {
@@ -3707,7 +3711,7 @@ __attribute__((noinline)) void Chr::updateMove() {
             CBShapeData& shapes = mapMesh->m_Scene->m_ShapeData;
             u32 shapeCount = shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count;
             if (!(reinterpret_cast<Chr*>(fld::g_Manager->m_GmapManager->getGmap()) == this || shapeCount == 0)) {
-                const nn::util::MatrixRowMajor4x3fType& world = m_ModelLoads.m_Model->m_Srt.m_WorldMatrix;
+                const nn::util::MatrixRowMajor4x3fType& world = m_ModelLoads.m_Model->getSrt().m_WorldMatrix;
                 math::Vec3 axisX(world._m.val[0]);
                 math::Vec3 axisY(world._m.val[1]);
                 math::Vec3 axisZ(world._m.val[2]);
@@ -3799,105 +3803,25 @@ static __attribute__((always_inline)) inline void UpdatePaperLoopEffect(Chr* chr
         }
         if (chr->m_Pera->m_Type == PERA_ROLL) {
             gfx::lct::Locator* loc = fld::player::FindLocator(chr, "Export");
-            handle.m_Effect->setRotateY(loc->m_Rotate->m_Vec[1] + 90.0f);
+            f32 rotateY = loc->m_Rotate->m_Vec[1] + 90.0f;
+            handle.m_Effect->setRotateY(rotateY);
         }
     }
     if (isStop) {
         if (chr->isBeginSlitMode() || chr->isEndSlitMode()) {
-            handle.m_Effect->setScaleX(chr->isModeDirLeft() ? 1.0f : -1.0f);
+            f32 scaleX = chr->isModeDirLeft() ? 1.0f : -1.0f;
+            handle.m_Effect->setScaleX(scaleX);
         }
     } else {
         if (chr->isSlitMode()) {
-            handle.m_Effect->setRotateY(chr->isModeDirLeft() ? 0.0f : 180.0f);
+            f32 rotateY = chr->isModeDirLeft() ? 0.0f : 180.0f;
+            handle.m_Effect->setRotateY(rotateY);
         }
     }
 }
 
-static inline void UpdateLoopStopState(Chr* chr, const char* modeName) {
-    chr->m_StyleFlags &= ~0x20u;
-    if (chr->m_LoopSEHandle.isValid()) {
-        StopVoice(chr->m_LoopSEHandle.Get<snd::Voice>(), snd::Fade(0.0f));
-    }
-    if (chr->m_LoopEffectHandle.isValid()) {
-        eft::g_Manager->fadeEffect(chr->m_LoopEffectHandle.m_Effect);
-    }
-    if (chr->m_LoopEffectSub) {
-        if (!chr->m_LoopStopEffectHandle.isValid()) {
-            if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
-                  chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
-                const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
-                chr->m_LoopStopEffectHandle = chr->playMaterialEffect(
-                    chr->m_LoopStopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);
-                if (attr != nullptr) {
-                    chr->m_WasFlowAttr = (std::strcmp(attr, "Flow") == 0);
-                } else {
-                    chr->m_WasFlowAttr = false;
-                }
-            }
-        }
-        UpdatePaperLoopEffect(chr, chr->m_LoopStopEffectHandle, true);
-    }
-    if (chr->m_LoopStopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
-        SetSurfaceEffectY(chr, chr->m_LoopStopEffectHandle.m_Effect);
-        if (chr->m_WasFlowAttr) {
-            chr->m_LoopStopEffectHandle.m_Effect->setRotateY(180.0f - math::CalcDir(chr->m_SurfaceMove));
-        }
-    }
-}
-
-static inline void UpdateLoopMoveState(Chr* chr, const char* modeName) {
-    chr->m_StyleFlags |= 0x20u;
-    if (chr->m_WasWalkSpeed != chr->isWalkSpeed()) {
-        chr->m_WasWalkSpeed = chr->isWalkSpeed();
-        if (chr->m_LoopSEHandle.isValid()) {
-            StopVoice(chr->m_LoopSEHandle.Get<snd::Voice>(), snd::Fade(0.0f));
-            chr->m_LoopSEHandle.clear();
-        }
-        if (chr->m_LoopEffectHandle.isValid()) {
-            eft::g_Manager->fadeEffect(chr->m_LoopEffectHandle.m_Effect);
-        }
-    }
-    if (!chr->m_LoopEffectAttr.empty()) {
-        const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
-        if (attr == nullptr || chr->m_LoopEffectAttr != attr) {
-            chr->m_LoopEffectAttr = "";
-            if (chr->m_LoopEffectHandle.isValid()) {
-                eft::g_Manager->fadeEffect(chr->m_LoopEffectHandle.m_Effect);
-            }
-        }
-    }
-    if (chr->m_LoopSE && !chr->m_LoopSEHandle.isValid()) {
-        chr->m_LoopSEHandle =
-            chr->playMaterialSE(chr->m_LoopSELabel.c_str(), nullptr, chr->m_GroundHitIndex, false, 1.0f, 0.0f);
-    }
-    if (chr->m_LoopStopEffectHandle.isValid()) {
-        eft::g_Manager->fadeEffect(chr->m_LoopStopEffectHandle.m_Effect);
-    }
-    if (chr->m_LoopEffect) {
-        if (!chr->m_LoopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
-            if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
-                  chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
-                const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
-                chr->m_LoopEffectHandle = chr->playMaterialEffect(
-                    chr->m_LoopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);
-                chr->m_LoopEffectAttr = attr != nullptr ? attr : "";
-                if (attr != nullptr) {
-                    chr->m_WasFlowAttr = (std::strcmp(attr, "Flow") == 0);
-                } else {
-                    chr->m_WasFlowAttr = false;
-                }
-            }
-        }
-        UpdatePaperLoopEffect(chr, chr->m_LoopEffectHandle, false);
-    }
-    if (chr->m_LoopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
-        SetSurfaceEffectY(chr, chr->m_LoopEffectHandle.m_Effect);
-        if (chr->m_WasFlowAttr) {
-            chr->m_LoopEffectHandle.m_Effect->setRotateY(360.0f - math::CalcDir(chr->m_SurfaceMove));
-        }
-    }
-}
-
+// The move and stop states are written out here, not in helpers: their Fade temporaries are this
+// function's own (after the changed-stop one), which is main's stack slot order.
 static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32 prevMode, const char* modeName) {
     u32 modeGroup = mode & 6;
     bool changed = false;
@@ -3928,9 +3852,94 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
     }
 
     if (chr->m_MoveVec.LengthSquared() > FLT_EPSILON && modeGroup != 2) {
-        UpdateLoopMoveState(chr, modeName);
+        chr->m_StyleFlags |= 0x20u;
+        if (chr->m_WasWalkSpeed != chr->isWalkSpeed()) {
+            chr->m_WasWalkSpeed = chr->isWalkSpeed();
+            if (chr->m_LoopSEHandle.isValid()) {
+                StopVoice(chr->m_LoopSEHandle.Get<snd::Voice>(), snd::Fade(0.0f));
+                chr->m_LoopSEHandle.clear();
+            }
+            if (chr->m_LoopEffectHandle.isValid()) {
+                eft::g_Manager->fadeEffect(chr->m_LoopEffectHandle.m_Effect);
+            }
+        }
+        if (!chr->m_LoopEffectAttr.empty()) {
+            const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
+            if (attr == nullptr || chr->m_LoopEffectAttr != attr) {
+                chr->m_LoopEffectAttr = "";
+                if (chr->m_LoopEffectHandle.isValid()) {
+                    eft::g_Manager->fadeEffect(chr->m_LoopEffectHandle.m_Effect);
+                }
+            }
+        }
+        if (chr->m_LoopSE && !chr->m_LoopSEHandle.isValid()) {
+            chr->m_LoopSEHandle =
+                chr->playMaterialSE(chr->m_LoopSELabel.c_str(), nullptr, chr->m_GroundHitIndex, false, 1.0f, 0.0f);
+        }
+        if (chr->m_LoopStopEffectHandle.isValid()) {
+            eft::g_Manager->fadeEffect(chr->m_LoopStopEffectHandle.m_Effect);
+        }
+        if (chr->m_LoopEffect) {
+            if (!chr->m_LoopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
+                if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
+                      chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
+                    const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
+                    chr->m_LoopEffectHandle = chr->playMaterialEffect(
+                        chr->m_LoopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);
+                    chr->m_LoopEffectAttr = attr != nullptr ? attr : "";
+                    if (attr != nullptr) {
+                        chr->m_WasFlowAttr = (std::strcmp(attr, "Flow") == 0);
+                    } else {
+                        chr->m_WasFlowAttr = false;
+                    }
+                }
+            }
+            UpdatePaperLoopEffect(chr, chr->m_LoopEffectHandle, false);
+        }
+        if (chr->m_LoopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
+            SetSurfaceEffectY(chr, chr->m_LoopEffectHandle.m_Effect);
+            if (chr->m_WasFlowAttr) {
+                eft::Effect* effect = chr->m_LoopEffectHandle.m_Effect;
+                f32 dir;
+                // FAKE: nomerge (docs/FAKES.md): keeps the two CalcDir calls out of the common tail.
+                [[clang::nomerge]] dir = math::CalcDir(chr->m_SurfaceMove);
+                effect->setRotateY(360.0f - dir);
+            }
+        }
     } else {
-        UpdateLoopStopState(chr, modeName);
+        chr->m_StyleFlags &= ~0x20u;
+        if (chr->m_LoopSEHandle.isValid()) {
+            StopVoice(chr->m_LoopSEHandle.Get<snd::Voice>(), snd::Fade(0.0f));
+        }
+        if (chr->m_LoopEffectHandle.isValid()) {
+            eft::g_Manager->fadeEffect(chr->m_LoopEffectHandle.m_Effect);
+        }
+        if (chr->m_LoopEffectSub) {
+            if (!chr->m_LoopStopEffectHandle.isValid()) {
+                if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
+                      chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
+                    const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
+                    chr->m_LoopStopEffectHandle = chr->playMaterialEffect(
+                        chr->m_LoopStopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);
+                    if (attr != nullptr) {
+                        chr->m_WasFlowAttr = (std::strcmp(attr, "Flow") == 0);
+                    } else {
+                        chr->m_WasFlowAttr = false;
+                    }
+                }
+            }
+            UpdatePaperLoopEffect(chr, chr->m_LoopStopEffectHandle, true);
+        }
+        if (chr->m_LoopStopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
+            SetSurfaceEffectY(chr, chr->m_LoopStopEffectHandle.m_Effect);
+            if (chr->m_WasFlowAttr) {
+                eft::Effect* effect = chr->m_LoopStopEffectHandle.m_Effect;
+                f32 dir;
+                // FAKE: nomerge (docs/FAKES.md): keeps the two CalcDir calls out of the common tail.
+                [[clang::nomerge]] dir = math::CalcDir(chr->m_SurfaceMove);
+                effect->setRotateY(180.0f - dir);
+            }
+        }
     }
 }
 
@@ -3943,9 +3952,10 @@ void UpdateLoopEffects(Chr* chr) {
                     eft::Effect* effect = chr->m_LoopEffectHandle.m_Effect;
                     SetSurfaceEffectY(chr, effect);
                     if (chr->m_WasFlowAttr) {
+                        eft::Effect* flowEffect = chr->m_LoopEffectHandle.m_Effect;
                         f32 y = 360.0f - math::CalcDir(chr->m_SurfaceMove.get_x(), chr->m_SurfaceMove.get_z());
-                        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
-                            eft::Emitter* emitter = effect->getEmitter(i);
+                        for (u32 i = 0; i < static_cast<u32>(flowEffect->m_EmitterCount); i++) {
+                            eft::Emitter* emitter = flowEffect->getEmitter(i);
                             if (emitter != nullptr) {
                                 eft::SetOrderY(emitter->m_Rotate, y);
                             }
@@ -3956,9 +3966,10 @@ void UpdateLoopEffects(Chr* chr) {
                     eft::Effect* effect = chr->m_LoopStopEffectHandle.m_Effect;
                     SetSurfaceEffectY(chr, effect);
                     if (chr->m_WasFlowAttr) {
+                        eft::Effect* flowEffect = chr->m_LoopStopEffectHandle.m_Effect;
                         f32 y = 180.0f - math::CalcDir(chr->m_SurfaceMove.get_x(), chr->m_SurfaceMove.get_z());
-                        for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
-                            eft::Emitter* emitter = effect->getEmitter(i);
+                        for (u32 i = 0; i < static_cast<u32>(flowEffect->m_EmitterCount); i++) {
+                            eft::Emitter* emitter = flowEffect->getEmitter(i);
                             if (emitter != nullptr) {
                                 eft::SetOrderY(emitter->m_Rotate, y);
                             }
@@ -3993,14 +4004,17 @@ void UpdateLoopEffects(Chr* chr) {
                 u32 material = chr->getFootMaterial();
                 if (fld::player::Player* player = CastPlayer(chr)) {
                     if (player->m_Koopa2D) {
-                        fld::player::PlayerStyle* style = player->m_Style;
+                        fld::player::PlayerStyle* style = player->m_Style.get();
+                        f32 offset = style->m_HitOffsetY;
+                        math::Vec3 size = style->m_HitSize;
                         math::Vec3 pos = chr->m_Position;
                         if ((chr->m_StatusFlags & STATUS_GROUND) != 0) {
                             pos.set_y(pos.get_y() + 1.5f);
                         } else {
-                            pos.set_y(pos.get_y() + (style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f) * 0.5f);
+                            f32 height = (offset + size.get_y() * 2.0f) * 0.5f;
+                            pos.set_y(pos.get_y() + height);
                         }
-                        if (!fld::col::FindHitShape("WATER_BB", pos, 0.0f).empty()) {
+                        if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
                             material = SURFACE_WATER;
                         }
                     }
@@ -4065,8 +4079,9 @@ void Chr::updateHit() {
             m_OverrideMaterialSet = false;
             if (m_MapMesh != nullptr) {
                 CollisionResult result;
-                CollisionSegment seg(m_Position + math::Vec3(0.0f, 0.01f, 0.0f),
-                                     m_Position + math::Vec3(0.0f, -10.0f, 0.0f));
+                CollisionSegment seg;
+                seg.m_Start = m_Position + math::Vec3(0.0f, 0.01f, 0.0f);
+                seg.m_End = m_Position + math::Vec3(0.0f, -10.0f, 0.0f);
                 {
                     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
                     std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
@@ -4097,9 +4112,9 @@ void Chr::updateHit() {
         m_PosChangeHistory[1] = m_PosChangeHistory[0];
         m_PosChangeHistory[0] = static_cast<u8>(m_PosChangeCount);
 
-        fld::player::g_Manager->find("mario");
+        fld::player::Player* mario = fld::player::g_Manager->find("mario");
         if (m_Access != nullptr) {
-            m_Access->update();
+            m_Access->update(mario);
             if (m_Access != nullptr && m_Access->field_8 == 2) {
                 m_Access->field_8 = 0;
             }
@@ -4122,22 +4137,23 @@ void Chr::updateHit() {
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             u64 flags = (mesh != nullptr) ? mesh->flags : 0;
             bool flag6 = ((flags >> 6) & 1);
-            if (((info->m_State != collision::hit::HIT_STATE_LEAVE) & (group == 2)) & flag6) {
+            if (info->m_State != collision::hit::HIT_STATE_LEAVE && group == 2 && flag6) {
                 break;
             }
         }
 
         if (!(m_DrawFlags & DRAW_FLAG_ACCESS)) {
             if (m_AccessExpanded) {
-                HitShape::Part* part = m_HitShape->findPart("access");
-                bool box = part->reactionActive && part->kind == 5;
-                if (box && part->shape != nullptr) {
-                    part->shape->sizeRead = true;
+                collision::hit::ShapeObj* part =
+                    reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
+                bool box = part->m_Active && part->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB;
+                if (box) {
+                    part->MarkChanged();
                 }
                 m_AccessExpanded = false;
                 AccessShape shape;
-                m_AccessSize = m_AccessBaseSize;
                 m_AccessOffsetPos = m_AccessBaseOffsetPos;
+                m_AccessSize = m_AccessBaseSize;
                 shape.size[0] = m_AccessBaseSize.get_x();
                 shape.size[1] = m_AccessBaseSize.get_y();
                 shape.size[2] = m_AccessBaseSize.get_z();
@@ -4147,14 +4163,15 @@ void Chr::updateHit() {
                 setupAccessShape(shape, box);
             }
         } else if (!m_AccessExpanded) {
-            HitShape::Part* part = m_HitShape->findPart("access");
-            bool box = part->reactionActive && part->kind == 5;
-            if (box && part->shape != nullptr) {
-                part->shape->sizeRead = true;
+            collision::hit::ShapeObj* part =
+                reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
+            bool box = part->m_Active && part->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB;
+            if (box) {
+                part->MarkChanged();
             }
             m_AccessExpanded = true;
-            m_AccessBaseSize = m_AccessSize;
             m_AccessBaseOffsetPos = m_AccessOffsetPos;
+            m_AccessBaseSize = m_AccessSize;
             AccessShape shape;
             shape.size[0] = m_AccessSize.get_x() + m_AccessRangePlus;
             shape.size[1] = m_AccessSize.get_y();
@@ -4170,8 +4187,8 @@ void Chr::updateHit() {
         if (m_ModelLoads.m_Model.get() != nullptr) {
             bool hide = m_DistanceHidden;
             if (!hide) {
-                math::Vec3 screen(0.0f, 0.0f, 0.0f);
                 math::Vec3 world = m_Position + math::Vec3(0.0f, m_HitHeight * 0.5f, 0.0f);
+                math::Vec3 screen(0.0f, 0.0f, 0.0f);
                 if (m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, world)) {
                     if (screen.get_x() < -1.2f || screen.get_x() > 1.2f || screen.get_y() < -1.2f ||
                         screen.get_y() > 1.2f) {

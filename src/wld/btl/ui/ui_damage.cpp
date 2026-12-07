@@ -260,9 +260,9 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, s32 num, bool mode) {
         return;
     }
     UILayer* layer = number->m_Recovery;
+    number->m_Position = math::Vec3(x, y + 2.5f, z);
     number->m_Kind = DAMAGE_NUMBER_KIND_HEAL_HP;
     number->m_Value = num;
-    number->m_Position = math::Vec3(x, y + 2.5f, z);
     if (layer == nullptr) {
         return;
     }
@@ -289,9 +289,9 @@ void UIDamage::healHP(f32 x, f32 y, f32 z, f32 scale, s32 num, bool mode) {
         return;
     }
     UILayer* layer = number->m_Recovery;
+    number->m_Position = math::Vec3(x, y + 2.5f, z);
     number->m_Kind = DAMAGE_NUMBER_KIND_HEAL_HP;
     number->m_Value = num;
-    number->m_Position = math::Vec3(x, y + 2.5f, z);
     if (layer == nullptr) {
         return;
     }
@@ -318,9 +318,9 @@ void UIDamage::healFP(f32 x, f32 y, f32 z, s32 num, bool mode) {
         return;
     }
     UILayer* layer = number->m_Recovery;
+    number->m_Position = math::Vec3(x, y + 2.5f, z);
     number->m_Kind = DAMAGE_NUMBER_KIND_HEAL_FP;
     number->m_Value = num;
-    number->m_Position = math::Vec3(x, y + 2.5f, z);
     if (layer == nullptr) {
         return;
     }

@@ -137,6 +137,21 @@ void UIRepeatDlyLv::update() {
     }
 }
 
+// The sound of a push of the mashed key.
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) static inline void PlayPushSe(const char* sound) {
+    snd::se::Play("push", sound, snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+}
+
+// The sound volume and pitch of the mashed key.
+// FAKE: always_inline, as the game has them inlined at its sites.
+__attribute__((always_inline)) static inline void SetVolumeSe(snd::Handle& handle, f32 volume, f32 frames) {
+    snd::se::SetVolume(handle, volume, snd::Fade(frames));
+}
+__attribute__((always_inline)) static inline void SetPitchSe(snd::Handle& handle, f32 pitch) {
+    snd::se::SetPitch(handle, pitch, snd::Fade(0.0f));
+}
+
 // 0x710080e5a8
 void UIRepeatDlyLv::draw() {
     if (m_State == REPEAT_DLY_LV_STATE_SHOWN || m_State == REPEAT_DLY_LV_STATE_END) {
@@ -168,8 +183,7 @@ void UIRepeatDlyLv::draw() {
                     m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                     m_Mash->show();
                     if (m_PrevCount != ac->m_RepeatLvCount) {
-                        snd::se::Play("push", "SE_BTL_SYS_Button_Push_Rush", snd::Fade(0.0f), 0.0f, 1.0f, 0,
-                                      0x10001, 0);
+                        PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
                     }
                 }
                 break;
@@ -231,8 +245,7 @@ void UIRepeatDlyLv::draw() {
                     m_Mash->setAnimeFrame(3.0f, 0);
                     m_Mash->show();
                     if (m_PrevCount != ac->m_RepeatLvCount) {
-                        snd::se::Play("push", "SE_BTL_SYS_TYUR_Stick_Rush", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001,
-                                      0);
+                        PlayPushSe("SE_BTL_SYS_TYUR_Stick_Rush");
                     }
                 } else {
                     m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
@@ -251,8 +264,7 @@ void UIRepeatDlyLv::draw() {
                 m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
                 m_Mash->show();
                 if (m_PrevCount != ac->m_RepeatLvCount) {
-                    snd::se::Play("push", "SE_BTL_SYS_Button_Push_Rush", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001,
-                                  0);
+                    PlayPushSe("SE_BTL_SYS_Button_Push_Rush");
                 }
                 break;
             }
@@ -265,7 +277,7 @@ void UIRepeatDlyLv::draw() {
                                                 0, 0x10001, 0);
                 }
                 if (m_Sounds[0].isValid()) {
-                    snd::se::SetPitch(m_Sounds[0], gauge, snd::Fade(0.0f));
+                    SetPitchSe(m_Sounds[0], gauge);
                 }
                 if (!m_Sounds[1].isValid()) {
                     if (ac->m_Params[0] == 14) {
@@ -275,7 +287,7 @@ void UIRepeatDlyLv::draw() {
                     }
                 }
                 if (m_Sounds[1].isValid()) {
-                    snd::se::SetPitch(m_Sounds[1], gauge, snd::Fade(0.0f));
+                    SetPitchSe(m_Sounds[1], gauge);
                 }
             } else {
                 if (m_Sounds[0].isValid()) {
@@ -294,40 +306,40 @@ void UIRepeatDlyLv::draw() {
                     if (ac->m_Params[0] == 14 || (ac->m_Flag & 0x20)) {
                         m_Sounds[2] = ac->m_Unit->m_Parts->playSe("V_BTL_TYUR_Slap_Charge_lp", 0.0f, 1.0f, 0.0f);
                         if (m_Sounds[2].isValid()) {
-                            snd::se::SetVolume(m_Sounds[2], 0.0f, snd::Fade(0.0f));
+                            SetVolumeSe(m_Sounds[2], 0.0f, 0.0f);
                         }
                         m_ChargeVoiceTime = 0.0f;
                     }
                 }
                 if (m_Sounds[2].isValid()) {
-                    snd::se::SetPitch(m_Sounds[2], gauge * 0.5f, snd::Fade(0.0f));
+                    SetPitchSe(m_Sounds[2], gauge * 0.5f);
                     f32 vol = IntplValue(0.3f, 1.0f, 0, static_cast<s32>(gauge * 100.0f), 100, false);
                     if (gauge > 0.0f && ac->m_RepeatLvPressed) {
-                        snd::se::SetVolume(m_Sounds[2], vol, snd::Fade(0.0f));
+                        SetVolumeSe(m_Sounds[2], vol, 0.0f);
                         m_ChargeVoiceTime = 0.0f;
                     } else {
                         m_ChargeVoiceTime += pouch::g_PouchData->fieldTimeStep;
                         if (m_ChargeVoiceTime > 8.0f) {
-                            snd::se::SetVolume(m_Sounds[2], 0.0f, snd::Fade(200.0f));
+                            SetVolumeSe(m_Sounds[2], 0.0f, 200.0f);
                         }
                     }
                 }
                 if (!m_Sounds[3].isValid() && ac->m_Params[0] == 15) {
                     m_Sounds[3] = ac->m_Unit->m_Parts->playSe("V_BTL_YOSB_Charge_lp", 0.0f, 1.0f, 0.0f);
                     if (m_Sounds[3].isValid()) {
-                        snd::se::SetVolume(m_Sounds[3], 0.0f, snd::Fade(0.0f));
+                        SetVolumeSe(m_Sounds[3], 0.0f, 0.0f);
                     }
                     m_ChargeVoiceTime2 = 0.0f;
                 }
                 if (m_Sounds[3].isValid()) {
                     f32 vol = IntplValue(0.3f, 1.0f, 0, static_cast<s32>(gauge * 100.0f), 100, false);
                     if (gauge > 0.0f && ac->m_RepeatLvPressed) {
-                        snd::se::SetVolume(m_Sounds[3], vol, snd::Fade(0.0f));
+                        SetVolumeSe(m_Sounds[3], vol, 0.0f);
                         m_ChargeVoiceTime2 = 0.0f;
                     } else {
                         m_ChargeVoiceTime2 += pouch::g_PouchData->fieldTimeStep;
                         if (m_ChargeVoiceTime2 > 8.0f) {
-                            snd::se::SetVolume(m_Sounds[3], 0.0f, snd::Fade(200.0f));
+                            SetVolumeSe(m_Sounds[3], 0.0f, 200.0f);
                         }
                     }
                 }

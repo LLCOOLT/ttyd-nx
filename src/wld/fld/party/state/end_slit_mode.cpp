@@ -1,5 +1,7 @@
 // A partner's EndSlitMode state (wld::fld::party::state::EndSlitMode).
 
+#include <string_view>
+
 #include <cstring>
 
 #include "gfx/anim/anim_set.h"
@@ -64,32 +66,34 @@ void EndSlitMode::update(Party* party) {
     if (!party->m_ModelLoads.hasAnime("ペーパー解除", party->m_ModelLoads.m_ModelStyle, true)) {
         party->m_StateManager->change(STATE_STAY);
     }
-    if (party->m_ModelLoads.m_AnimeNames[0] == "ペーパー解除") {
+    if (std::string_view(party->m_ModelLoads.m_AnimeNames[0].c_str()) == "ペーパー解除") {
         // The hit box grows back from the slit mode's 0.6 to the model's as the animation plays.
         const data::ModelData* model = data::FindModelNpc(party->m_FloatState->dataName);
-        f32 frame = 0.0f;
         f32 end = 0.0f;
+        f32 frame = 0.0f;
         gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(party);
         if (ctrl != nullptr) {
             frame = ctrl->m_Frame;
             end = ctrl->m_EndFrame;
         }
         f32 rate = intplGetValue(14, 0.0f, 1.0f, frame, end);
+        f32 widthGrow = model->m_HitWidth - 0.6f;
         f32 height = model->m_HitHeight;
+        f32 depthGrow = model->m_HitDepth - 0.6f;
         party->m_HitHeight = height;
-        f32 width = rate * (model->m_HitWidth - 0.6f) + 0.6f;
+        f32 width = rate * widthGrow + 0.6f;
         party->m_HitWidth = width;
-        party->m_HitDepth = rate * (model->m_HitDepth - 0.6f) + 0.6f;
+        party->m_HitDepth = rate * depthGrow + 0.6f;
         party->refreshHitShape();
-        party->m_StatusFlags = (party->m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) |
-                               (height * width == 0.0f ? chr::STATUS_NO_HIT_SIZE : 0);
+        party->m_StatusFlags = (height * width == 0.0f ? chr::STATUS_NO_HIT_SIZE : 0) |
+                               (party->m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE);
         if (party->m_MoveSpeed > 0.0f) {
-            party->m_SlitModel->setAnime("歩き");
+            party->m_SlitModel->setAnime("歩き", true);
         } else if (party->m_MoveSpeed == 0.0f) {
-            party->m_SlitModel->setAnime("静止");
+            party->m_SlitModel->setAnime("静止", true);
         }
         ctrl = GetModelFrameCtrl(party);
-        if (ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame) {
+        if (ctrl != nullptr && !(ctrl->m_EndFrame <= ctrl->m_Frame)) {
             return;
         }
     }

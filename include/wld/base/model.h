@@ -19,6 +19,7 @@
 #include "snd/sound_signal_target.h"
 #include "types.h"
 #include "util/handle.h"
+#include "wld/base/srt.h"
 
 namespace gfx {
 class SceneObj;
@@ -57,9 +58,7 @@ typedef Node ModelUnit;
 
 // A model of the world (RTTI wld::base::Model: gfx::HandlePtr at 0, gfx::UpdateObj at 0x10 and
 // wld::base::Srt, a gfx::Srt, at 0x40).
-// FAKE: the Srt is a member here (m_Srt); main has it as a third base, whose tail padding the
-// members from 0xe8 on reuse.
-class Model : public gfx::HandlePtr, public gfx::UpdateObj {
+class Model : public gfx::HandlePtr, public gfx::UpdateObj, public Srt {
 public:
     // Registers the model's handle and builds its transform; with a field camera (no battle and
     // no game over in progress) it keeps the camera manager for getCameraAngle. Creates the
@@ -126,9 +125,8 @@ public:
     // Moves the animation in slot `index` to `frame` (0x71003c8b58).
     void setAnimeFrame(f32 frame, s32 index);
 
-    // The transform (RTTI wld::base::Srt, a gfx::Srt).
-    gfx::Srt m_Srt;  // 0x40
-    u8 pad_c0[0xe8 - 0xc0];
+    // The transform (the wld::base::Srt base at 0x40).
+    Srt& getSrt() { return *this; }
     gfx::SceneObj* m_Scene;  // 0xe8
     // The field camera, kept by the constructor (getCameraAngle).
     cam::Manager* m_CamManager;  // 0xf0

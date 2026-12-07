@@ -416,7 +416,7 @@ void _StopWaitPlayer(as::Context* context, const char* name, bool wait_ground, b
         step = 11;
     }
     if (step == 11) {
-        wld::fld::player::StopWait* stop = mario->m_StopWait;
+        wld::fld::player::StopWait* stop = mario->m_StopWait.get();
         if (stop->isStop()) {
             if (!stay_anim && !mario->m_FixAnime && !Player::isRunning(mario->m_StayEvent) &&
                 !mario->m_InDamageEvent && !Player::isRunning(mario->m_DamageEvent) &&
@@ -463,7 +463,7 @@ bool _WeakStopWaitPlayer(const as::string& name, bool wait_ground, bool no_move,
         mario->m_StopWait->requestStop(mario, std::string_view(name.c_str()), as::ContextHandle(),
                                        wait_ground, no_move, pri, wait_state, no_hit, keepui, auto_fall);
     }
-    wld::fld::player::StopWait* stop = mario->m_StopWait;
+    wld::fld::player::StopWait* stop = mario->m_StopWait.get();
     if (stop->isStop()) {
         std::string_view target(name.c_str());
         if (std::string_view(stop->name) != target ||
@@ -953,7 +953,7 @@ static void SetStealth(bool stealth) {
 }
 
 static void HammerKeep(bool keep) {
-    wld::fld::player::StopWait* stop = GetMario()->m_StopWait;
+    wld::fld::player::StopWait* stop = GetMario()->m_StopWait.get();
     stop->keepFlags = (stop->keepFlags & ~wld::fld::player::STOP_KEEP_HAMMER) |
                       (keep ? wld::fld::player::STOP_KEEP_HAMMER : 0);
     as::Context::current()->done();
@@ -968,7 +968,7 @@ static bool ActionFlgCheck(s32 flg) {
 
 static void SetActionFlg(s32 flg, bool set) {
     if (Player* mario = GetMario()) {
-        wld::fld::player::Flags* flags = mario->m_Flags;
+        wld::fld::player::Flags* flags = mario->m_Flags.get();
         flags->action = !set ? flags->action & ~flg : flags->action | flg;
     }
     as::Context::current()->done();
@@ -1168,7 +1168,7 @@ static bool WeakStopWaitKeepUI(const as::string& stop_name, bool wait_ground, bo
 }
 // 0x710063f760
 static as::string GetStopName() {
-    wld::fld::player::StopWait* stop = GetMario()->m_StopWait;
+    wld::fld::player::StopWait* stop = GetMario()->m_StopWait.get();
     bool is_stop = stop->isStop();
     as::string name(stop->name.c_str());
     as::Context::current()->done();
@@ -1178,7 +1178,7 @@ static as::string GetStopName() {
     return as::string("");
 }
 static as::string GetStopRequestName() {
-    wld::fld::player::StopWait* stop = GetMario()->m_StopWait;
+    wld::fld::player::StopWait* stop = GetMario()->m_StopWait.get();
     bool request = stop->request;
     as::string name(stop->name.c_str());
     as::Context::current()->done();
@@ -1192,7 +1192,7 @@ static as::string GetStopRequestName() {
 static bool IsRestart(const as::string& stop_name) {
     Player* mario = GetMario();
     const char* name = stop_name.c_str();
-    wld::fld::player::StopWait* stop = mario->m_StopWait;
+    wld::fld::player::StopWait* stop = mario->m_StopWait.get();
     std::string_view view(name);
     if (std::string_view(stop->name) != view) {
         return false;
@@ -1331,9 +1331,9 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
         f32 startY = mario->m_Position.get_y();
         as::Context::current()->m_NativeWork2.setFloat(startY);
         as::Context::current()->m_NativeWorks[0].setFloat(0.0f);
-        mario->m_StateManager->updateHeight();
+        mario->getStateManager()->updateHeight();
         if (move_xz) {
-            mario->m_StateManager->updateStickMove();
+            mario->getStateManager()->updateStickMove();
         }
         as::Context::running()->wait();
         return;
@@ -1344,9 +1344,9 @@ static void Fall(const as::string& fall_anime, const as::string& land_anime, f32
         mario->m_StopWait->keepFlags &= ~wld::fld::player::STOP_KEEP_FALL;
         as::Context::current()->done();
     } else if (step == 0) {
-        mario->m_StateManager->updateHeight();
+        mario->getStateManager()->updateHeight();
         if (move_xz) {
-            mario->m_StateManager->updateStickMove();
+            mario->getStateManager()->updateStickMove();
         }
         f32& frames = as::Context::current()->m_NativeWorks[0].refFloat();
         frames += 1.0f;
@@ -1576,7 +1576,8 @@ static wld::chr::ChrHandle GetAccessWaitChara() {
 // 0x71006462b0
 static wld::fld::npc::NpcHandle GetAccessWaitNpc() {
     as::Context::current()->done();
-    if (wld::chr::Chr* chr = wld::fld::player::g_Manager->m_Param->m_AccessWait.get()) {
+    wld::chr::ChrHandle wait = wld::fld::player::g_Manager->m_Param->m_AccessWait;
+    if (wld::chr::Chr* chr = wait.get()) {
         return wld::fld::npc::NpcHandle(wld::chr::DynamicCast<wld::fld::npc::Npc>(chr));
     }
     return wld::fld::npc::NpcHandle();
@@ -1587,11 +1588,13 @@ static wld::fld::npc::NpcHandle GetAccessWaitNpc() {
 // background, slit and 2D modes. The state the stick asks for.
 static s32 CheckStickState() {
     Player* mario = wld::fld::player::g_Manager->find("mario");
-    wld::fld::player::PlayerStateManager* states = mario->m_StateManager;
+    wld::fld::player::PlayerStateManager* states = mario->getStateManager();
     Player* owner = states->m_Player;
     wld::fld::player::PlayerKey& key = owner->getKey();
     bool noWalk = (key.keys.hold & wld::fld::player::KEY_WALK) == 0 || (key.disabled & wld::fld::player::KEY_WALK) != 0;
-    bool noY = owner->isPeraType(wld::chr::PERA_BACKGROUND) || owner->m_Koopa2D;
+    bool inBackground = owner->isPeraType(wld::chr::PERA_BACKGROUND);
+    bool koopa2D = owner->m_Koopa2D;
+    bool noY = inBackground || koopa2D;
     s32 state = states->updateStick(noWalk, noY || noWalk);
     as::Context::current()->done();
     return state;
@@ -1689,7 +1692,8 @@ static void WaitSystemCtrlTypeDamage() {
 // 0x7100646500
 static wld::fld::mobj::MobjHandle GetAccessWaitMobj() {
     as::Context::current()->done();
-    if (wld::chr::Chr* chr = wld::fld::player::g_Manager->m_Param->m_AccessWait.get()) {
+    wld::chr::ChrHandle wait = wld::fld::player::g_Manager->m_Param->m_AccessWait;
+    if (wld::chr::Chr* chr = wait.get()) {
         return wld::fld::mobj::MobjHandle(wld::chr::DynamicCast<wld::fld::mobj::Mobj>(chr));
     }
     return wld::fld::mobj::MobjHandle();
@@ -1788,7 +1792,7 @@ static bool IsKoopaBreath() {
 static void ResetKoopaBreath() {
     as::Context::current()->done();
     if (Player* mario = GetMario()) {
-        wld::fld::player::PlayerStateManager* states = mario->m_StateManager;
+        wld::fld::player::PlayerStateManager* states = mario->getStateManager();
         if (states->m_Current != nullptr && states->m_Current->m_Id == wld::fld::player::STATE_KOOPA_BREATH) {
             wld::fld::player::state::KoopaBreath* breath = static_cast<wld::fld::player::state::KoopaBreath*>(
                 states->m_States[wld::fld::player::STATE_KOOPA_BREATH].get());

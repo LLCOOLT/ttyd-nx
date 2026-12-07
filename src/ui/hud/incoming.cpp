@@ -303,7 +303,7 @@ bool Incoming::isBlocked() {
                                           ? wld::fld::g_Manager->m_PlayerManager->find("mario")
                                           : nullptr;
     if (mario != nullptr) {
-        wld::fld::player::StopWait* stop = mario->m_StopWait;
+        wld::fld::player::StopWait* stop = mario->m_StopWait.get();
         if (stop->isStop() || stop->request) {
             return true;
         }

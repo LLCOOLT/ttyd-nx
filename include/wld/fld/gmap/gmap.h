@@ -134,10 +134,10 @@ public:
     // The links of the model's nodes (built by init from the skeleton).
     std::vector<NodeLink> m_NodeLinks;  // 0xf38
     // The colours blended over the map (gmap::SetBlendColor, SetBlendColor2).
-    nn::util::Color4u8 m_BlendColor;   // 0xf50
-    nn::util::Color4u8 m_BlendColor2;  // 0xf54
-    const MapData* m_Data;             // 0xf58
-    GmapStateManager* m_StateManager;  // 0xf60
+    nn::util::Color4u8 m_BlendColor = nn::util::Color4u8{0xff, 0xff, 0xff, 0xff};   // 0xf50
+    nn::util::Color4u8 m_BlendColor2 = nn::util::Color4u8{0xff, 0xff, 0xff, 0xff};  // 0xf54
+    const MapData* m_Data = nullptr;             // 0xf58
+    GmapStateManager* m_StateManager = nullptr;  // 0xf60
     res::ResHandle m_ScriptRes;        // 0xf68: the map's script (the last place a partner's action is looked up)
     // The functions of the map's actions (GMAP_ACTION_*; m_ActionScripts runs them).
     chr::ScriptFunc m_ActionFuncs[GMAP_ACTION_NUM];  // 0xf88

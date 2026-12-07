@@ -49,7 +49,7 @@ void JabaraGrab::enter(Player* player) {
 // backwards with the speed.
 // 0x71008f2210
 void JabaraGrab::update(Player* player) {
-    StopWait* stop = player->m_StopWait;
+    StopWait* stop = player->m_StopWait.get();
     if (stop->isStop() || stop->request) {
         return;
     }
@@ -58,7 +58,7 @@ void JabaraGrab::update(Player* player) {
         m_Locked = false;
         player->m_StateManager->change(STATE_FALL);
     }
-    PlayerStateManager* manager = player->m_StateManager;
+    PlayerStateManager* manager = player->getStateManager();
     if (manager->m_Changed) {
         return;
     }

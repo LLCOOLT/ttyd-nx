@@ -9,6 +9,9 @@
 
 namespace wld {
 namespace chr {
+
+class ModelCtrl;
+
 namespace color {
 
 // The event SetBadgeColor sends the character (Chr::onEvent) once its textures changed.
@@ -25,6 +28,10 @@ enum Color : s32 {
 void SetBadgeColor(ChrHandle handle);                // 0x710095c500
 void SetBadgeColor(ChrHandle handle, Color color);   // 0x710095c710
 Color GetBadgeColor();                               // 0x710095c850
+// Asks for the texture `texture` of the "character/pera" directory for render object `index`
+// when its file exists. Defined beside ModelSet::requestTexture, so SetBadgeColor's lambda inlines
+// it only at link time.
+void RequestMarioTexture(ModelCtrl& loads, s32 index, const char* texture);
 // Only inlined copies exist; its lambda is 0x710095cd98.
 void SetGoldTexture(ChrHandle handle);
 

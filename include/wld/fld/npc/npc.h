@@ -452,7 +452,7 @@ public:
     }
     // Runs the reactions registered for the hit flags `flags` (the handlers looked up through
     // the object at 0xaf0); true when one ran (0x710040ba5c).
-    bool startReaction(u32 flags, void* other);
+    bool access(u32 flags, Npc* other);
     void pushActionPrev();                     // 0x7100409470
     void pushActionFirst();                    // 0x71004094f8
     void popActionPrev(bool state, bool anime, bool dir, bool prevClear);  // 0x7100409590

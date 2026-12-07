@@ -39,6 +39,14 @@ public:
             Set(ptr);
         }
     }
+    // The same from an object of a class derived from HandlePtr: the cast to the base comes after
+    // the member initialisers (main stores the serial before it computes the base pointer).
+    template <typename T>
+    explicit Handle(T* obj) : m_Serial(0), m_Index(HandlePtr::INVALID_INDEX) {
+        if (obj != nullptr) {
+            Set(obj);
+        }
+    }
     Handle& operator=(const Handle& handle) {
         m_Serial = handle.m_Serial;
         m_Index = handle.m_Index;

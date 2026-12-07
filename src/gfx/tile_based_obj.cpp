@@ -329,7 +329,7 @@ void TileBasedObj::calc() {
         m_DrawsDepthFirst = false;
     }
 
-    TileParams* params = static_cast<TileParams*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].Map());
+    TileParams* params = static_cast<TileParams*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
     if (params == nullptr) {
         return;
     }
@@ -382,8 +382,8 @@ void TileBasedObj::calcPost() {
     Renderer* renderer = m_Manager->m_Renderer;
     if (renderer->m_StartupSwitches[0]) {
         LightRecord* records = static_cast<LightRecord*>(
-            m_LightListBuffer.m_Buffers[m_LightListBuffer.m_Current].Map());
-        LmtxCaustics* matrices = static_cast<LmtxCaustics*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].Map());
+            m_LightListBuffer.m_Buffers[m_LightListBuffer.m_Current].m_Buffer.Map());
+        LmtxCaustics* matrices = static_cast<LmtxCaustics*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
         (void)matrices;
         // Point lamps first, then spot lamps, from every enabled light group, until the list is
         // full.
@@ -437,7 +437,7 @@ void TileBasedObj::calcPost() {
     }
 
     // The pass's constants: the lamp count and the dark flame's colour.
-    TileConstants* constants = static_cast<TileConstants*>(m_LightBuffer.m_Buffers[m_LightBuffer.m_Current].Map());
+    TileConstants* constants = static_cast<TileConstants*>(m_LightBuffer.m_Buffers[m_LightBuffer.m_Current].m_Buffer.Map());
     constants->m_LightCount = m_LightCount;
     constants->m_Reserved0c = 0;
     constants->m_DarkFlameHSV = {m_DarkFlameHSV[0], m_DarkFlameHSV[1], m_DarkFlameHSV[2], 0.0f};

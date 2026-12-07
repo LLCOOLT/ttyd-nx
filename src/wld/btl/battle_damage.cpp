@@ -2617,7 +2617,7 @@ after_damage:
                 effect::EffectHandle eff = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "recovery_rotate",
                                                          "Eff_CMN_BTL_Recovery_Status", pos * ui::g_DispScale,
                                                          math::Vec3(0.0f, 0.0f, 0.0f));
-                eff.get()->m_Rotate.set_y(static_cast<f32>(i) * 36.0f);
+                eff.get()->m_Rot.set_y(static_cast<f32>(i) * 36.0f);
             }
             target->getBodyParts()->playSe("SE_EFF_Status_Cure", 0.0f, 1.0f, 0.0f);
         }
@@ -3138,21 +3138,24 @@ void BattleAttackDeclareAll(s32 index) {
 }  // namespace wld
 
 // Plays the miss effect of status `status` over `unit` (Eff_CMN_BTL_Condition_*_Miss, the _L
-// ones for Mario and partners); the bats' effect is placed under them.
+// ones for Mario and partners); the bats' effect is placed under them. The cases are in the
+// original's order (their result slots follow it); the upward branch is written twice, inside
+// and outside the ceiling test, as the original keeps it.
 // 0x710046c250
 // FAKE: noinline (docs/FAKES.md): BattleSetStatusDamage calls it out of line.
 __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNIT* unit, s32 status) {
     using namespace wld::btl;
-    math::Vec3 off = unit->m_StatusEffectOffset;
-    f32 mg = unit->m_StatusMg;
-    f32 offX = mg * off.get_x();
-    f32 ex = unit->m_Position.get_x() + offX;
+    f32 ex = unit->m_Position.get_x();
     f32 ey = unit->m_Position.get_y();
     f32 ez = unit->m_Position.get_z();
-    if ((unit->m_Attribute & unit::UNITATTR_Ceil) &&
-        (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
-         unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN")) {
-        ey -= unit->m_StatusMg * unit->m_StatusEffectOffset.get_y();
+    ex += unit->m_StatusEffectOffset.get_x() * unit->m_StatusMg;
+    if (unit->m_Attribute & unit::UNITATTR_Ceil) {
+        if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
+            unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
+            ey -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+        } else {
+            ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+        }
     } else {
         ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
     }
@@ -3160,15 +3163,15 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
 
     if (unit->m_KindId == unit::KIND_ID_MARIO || unit->m_KindId == unit::KIND_ID_PARTY) {
         switch (status) {
-        case STATUS_ALLERGY:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "allergy",
-                          "Eff_CMN_BTL_Condition_Invalid_Miss_L",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
         case STATUS_SLEEP:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "sleep",
                           "Eff_CMN_BTL_Condition_Sleep_Miss_L",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case STATUS_CONFUSION:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "confusion",
+                          "Eff_CMN_BTL_Condition_Confusion_Miss_L",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
@@ -3190,33 +3193,21 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_CONFUSION:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "confusion",
-                          "Eff_CMN_BTL_Condition_Confusion_Miss_L",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
         case STATUS_BIRIBIRI:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "sleep",
                           "Eff_CMN_BTL_Condition_Spark_Wave_Miss_L",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_DODGE:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "dodge",
-                          "Eff_CMN_BTL_Condition_Avoid_Miss_L",
+        case STATUS_BOMB_COUNTER:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
+                          "Eff_CMN_BTL_Condition_Bomb_Miss_L",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_FIRE:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "fire",
-                          "Eff_CMN_BTL_Condition_Fire_Miss_L",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
-        case STATUS_FREEZE:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "freeze",
-                          "Eff_CMN_BTL_Condition_Ice_Miss_L",
+        case STATUS_COUNTER:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
+                          "Eff_CMN_BTL_Condition_Revenge_Miss_L",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
@@ -3256,12 +3247,6 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_TRANS:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "trans",
-                          "Eff_CMN_BTL_Condition_Transparent_Miss_L",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
         case STATUS_QUICK:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "quick",
                           "Eff_CMN_BTL_Condition_Fast_Miss_L",
@@ -3274,15 +3259,27 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_COUNTER:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
-                          "Eff_CMN_BTL_Condition_Revenge_Miss_L",
+        case STATUS_FIRE:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "fire",
+                          "Eff_CMN_BTL_Condition_Fire_Miss_L",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_BOMB_COUNTER:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
-                          "Eff_CMN_BTL_Condition_Bomb_Miss_L",
+        case STATUS_FREEZE:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "freeze",
+                          "Eff_CMN_BTL_Condition_Ice_Miss_L",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case STATUS_ALLERGY:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "allergy",
+                          "Eff_CMN_BTL_Condition_Invalid_Miss_L",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case STATUS_TRANS:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "trans",
+                          "Eff_CMN_BTL_Condition_Transparent_Miss_L",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
@@ -3298,6 +3295,12 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
+        case STATUS_DODGE:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "dodge",
+                          "Eff_CMN_BTL_Condition_Avoid_Miss_L",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
         case STATUS_TERROR:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "dead",
                           "Eff_CMN_BTL_Condition_Fear_Miss_L",
@@ -3309,15 +3312,15 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
         }
     } else {
         switch (status) {
-        case STATUS_ALLERGY:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "allergy",
-                          "Eff_CMN_BTL_Condition_Invalid_Miss",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
         case STATUS_SLEEP:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "sleep",
                           "Eff_CMN_BTL_Condition_Sleep_Miss",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case STATUS_CONFUSION:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "confusion",
+                          "Eff_CMN_BTL_Condition_Confusion_Miss",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
@@ -3339,33 +3342,21 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_CONFUSION:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "confusion",
-                          "Eff_CMN_BTL_Condition_Confusion_Miss",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
         case STATUS_BIRIBIRI:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "sleep",
                           "Eff_CMN_BTL_Condition_Spark_Wave_Miss",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_DODGE:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "dodge",
-                          "Eff_CMN_BTL_Condition_Avoid_Miss",
+        case STATUS_BOMB_COUNTER:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
+                          "Eff_CMN_BTL_Condition_Bomb_Miss",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_FIRE:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "fire",
-                          "Eff_CMN_BTL_Condition_Fire_Miss",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
-        case STATUS_FREEZE:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "freeze",
-                          "Eff_CMN_BTL_Condition_Ice_Miss",
+        case STATUS_COUNTER:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
+                          "Eff_CMN_BTL_Condition_Revenge_Miss",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
@@ -3405,12 +3396,6 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_TRANS:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "trans",
-                          "Eff_CMN_BTL_Condition_Transparent_Miss",
-                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
-                          math::Vec3(0.0f, 0.0f, 0.0f));
-            break;
         case STATUS_QUICK:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "quick",
                           "Eff_CMN_BTL_Condition_Fast_Miss",
@@ -3423,15 +3408,27 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_COUNTER:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
-                          "Eff_CMN_BTL_Condition_Revenge_Miss",
+        case STATUS_FIRE:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "fire",
+                          "Eff_CMN_BTL_Condition_Fire_Miss",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
-        case STATUS_BOMB_COUNTER:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "counter",
-                          "Eff_CMN_BTL_Condition_Bomb_Miss",
+        case STATUS_FREEZE:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "freeze",
+                          "Eff_CMN_BTL_Condition_Ice_Miss",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case STATUS_ALLERGY:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "allergy",
+                          "Eff_CMN_BTL_Condition_Invalid_Miss",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case STATUS_TRANS:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "trans",
+                          "Eff_CMN_BTL_Condition_Transparent_Miss",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;
@@ -3444,6 +3441,12 @@ __attribute__((noinline)) static void StatusMissEffectSet(wld::btl::unit::BTLUNI
         case STATUS_REGENERATION_FP:
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "fp",
                           "Eff_CMN_BTL_Condition_Fpup_Miss",
+                          math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            break;
+        case STATUS_DODGE:
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "dodge",
+                          "Eff_CMN_BTL_Condition_Avoid_Miss",
                           math::Vec3(ex, ey, ez + 10.0f) * wld::btl::ui::g_DispScale,
                           math::Vec3(0.0f, 0.0f, 0.0f));
             break;

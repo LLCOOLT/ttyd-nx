@@ -30,7 +30,8 @@ public:
 
     // The same without the tests of an empty handle, for a handle known to be set.
     T* operator->() const {
-        util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][this->m_Index];
+        u32 index = this->m_Index;
+        util::HandleSlot& slot = util::g_HandleSlots[this->m_Type][index];
         T* object = static_cast<T*>(static_cast<msg::HandlePtr*>(slot.object));
         return slot.serial == this->m_Serial ? object : nullptr;
     }

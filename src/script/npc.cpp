@@ -1586,11 +1586,16 @@ static void ChangeStateLost(NpcHandle handle) {
     as::Context::current()->done();
 }
 
+// Inline in the original: the bool is converted where it is stored.
+static inline void SetEventWaitKeep(Npc* npc, bool keep) {
+    npc->m_EventWaitKeep = keep;
+}
+
 // 0x7100627da0
 static void ChangeStateEventWait(NpcHandle handle, bool manual_mode) {
     if (handle->m_IsEnemy) {
         handle->m_ActionScripts.reset();
-        handle->m_EventWaitKeep = manual_mode;
+        SetEventWaitKeep(handle.get(), manual_mode);
         handle->changeState(wld::fld::npc::NPC_STATE_EVENT_WAIT, false);
     }
     as::Context::current()->done();
@@ -1660,7 +1665,7 @@ static void PlayEncountAnim(NpcHandle handle) {
     if (!handle->m_EncountAnimDisabled) {
         handle->changeAnime("静止", 0.0f, 0, false, false);
         wld::base::Model* model = handle->m_ModelLoads.m_Model.get();
-        gfx::ModelAnim* anim = model->m_Objs[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[0].get();
+        gfx::ModelAnim* anim = model->m_Objs.data()[model->m_CurrentObj]->obj->m_AnimSet->m_Anims[0].get();
         if (anim != nullptr) {
             anim->m_Speed = 1.0f;
         }

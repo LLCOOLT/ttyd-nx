@@ -216,7 +216,7 @@ std::string Caption::getCourseName() {
 // Mario stands where the caption may open: he is not stopped by a script (or the stop lets the
 // caption through), or the system holds him for damage.
 inline bool CaptionCanOpen(wld::fld::player::Player* mario) {
-    wld::fld::player::StopWait* stop = mario->m_StopWait;
+    wld::fld::player::StopWait* stop = mario->m_StopWait.get();
     wld::base::State<wld::fld::player::Player>* state = mario->m_StateManager->m_Current;
     if (!stop->isStop() && (state == nullptr || state->m_Id != wld::fld::player::STATE_STOP)) {
         return true;
@@ -2151,15 +2151,6 @@ void winLogMapOpen(WinWork* wp) {
     wp->logWindowOffset = 170.0f;
 }
 
-// Releases a valid deferred resource handle and resets it to empty.
-__attribute__((always_inline)) inline void ReleaseWinRes(wld::res::ResHandle& handle) {
-    if (handle.isValid()) {
-        wld::res::g_ResManager->release(
-            wld::res::ResHandle(handle.get(), util::Handle<wld::res::Res>::DeferredTag()));
-        handle = wld::res::ResHandle();
-    }
-}
-
 // 0x710099b540
 void winLogMonosiriExit(WinWork* wp) {
     winLogMapExit(wp);
@@ -2183,8 +2174,14 @@ void winLogMonosiriExit(WinWork* wp) {
         }
         model.m_Model->m_Obj->m_AnimSet->play("N_WaitA1", 0, 0);
     }
-    ReleaseWinRes(g_WinModel.m_Res0);
-    ReleaseWinRes(g_WinModel.m_Res1);
+    if (g_WinModel.m_Res0.isValid()) {
+        wld::res::ReleaseHandle(wld::res::g_ResManager, wld::res::ResHandle(g_WinModel.m_Res0.get()));
+        g_WinModel.m_Res0 = wld::res::ResHandle();
+    }
+    if (g_WinModel.m_Res1.isValid()) {
+        wld::res::ReleaseHandle(wld::res::g_ResManager, wld::res::ResHandle(g_WinModel.m_Res1.get()));
+        g_WinModel.m_Res1 = wld::res::ResHandle();
+    }
 }
 
 // 0x710099bda0
@@ -3631,19 +3628,26 @@ void SelectWindow::update() {
 
 // 0x71009a7d70
 void SelectWindow::setSelectValue(s32 kind, s32 index) {
+    const SelectWork::Item& item = m_Work->items[index];
     switch (kind) {
     case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
+        m_Price = item.value;
+        break;
     case WINMGR_SELECT_MODE_BOTTAKURU100:
+        m_Price = item.value;
+        break;
     case WINMGR_SELECT_MODE_BOTTAKURU_WIN:
+        m_Price = item.value;
+        break;
     case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
-        m_Price = m_Work->items[index].value;
+        m_Price = item.value;
         break;
     case WINMGR_SELECT_MODE_BTERESACHANGE: {
-        const SelectWork::Item& item = m_Work->items[index];
+        u16 itemId = item.itemId;
         m_Price = item.value;
         const wld::fld::item::ItemData* data = static_cast<const wld::fld::item::ItemData*>(
             g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
-        m_NeedBp = data[static_cast<u16>(item.itemId)].needBp;
+        m_NeedBp = data[itemId].needBp;
         break;
     }
     default:
@@ -4045,7 +4049,7 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
         g_Manager->setIconTexture(part->m_Obj->getG3dModel(), "Cmn_Dummy_AM", texture);
         part = m_WindowLayer.findPartModel(lct.c_str());
         if (gfx::UiGrayScaleComponent* gray = gfx::FindComponent<gfx::UiGrayScaleComponent>(part->m_Obj)) {
-            gray->setMaterialRate((row.flags & 1) ? 1.0f : 0.0f, "Mt_Icon");
+            gray->setMaterialRate("Mt_Icon", (row.flags & 1) ? 1.0f : 0.0f);
         }
     }
 

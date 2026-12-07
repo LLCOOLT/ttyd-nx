@@ -40,7 +40,7 @@ public:
     // An attached action.
     struct ActionNode {
         Handle m_Action;
-        ActionNode* m_Next;
+        ActionNode* m_Next = nullptr;
     };
 
     Trigger(TriggerManager* manager, const char* name = nullptr);

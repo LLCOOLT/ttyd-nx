@@ -769,10 +769,11 @@ void ZakogunStartSukima(s32 arg) {
     // The soldiers not dead (80-89) hold still where they stand, shaking when `arg` is 1.
     for (s32 i = 0; i < 6; i++) {
         ZakoGun* zako = &zakogun[i];
-        if (zako->state < 80 || zako->state >= 90) {
+        if (zako->state >= 80 && zako->state < 90) {
+        } else {
             if (arg == 1) {
-                zako->timer = 0.0f;
                 zako->state = 96;
+                zako->timer = 0.0f;
             } else {
                 zako->state = 95;
             }

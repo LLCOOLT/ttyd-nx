@@ -102,7 +102,15 @@ public:
 typedef std::array<Task, 8> TaskArray;
 
 // Queues tasks for the worker threads ("gfx::ParallelManager", one per core).
-class TaskManager {
+class TaskManager;
+// Makes the manager the one in use (g_TaskManager) before its members are made, and clears it
+// after they are destroyed.
+struct TaskManagerSelf {
+    explicit TaskManagerSelf(TaskManager* manager);
+    ~TaskManagerSelf();
+};
+
+class TaskManager : private TaskManagerSelf {
 public:
     static const s32 THREAD_COUNT = 3;
     static const s32 QUEUE_SIZE = 0x100;
@@ -144,10 +152,19 @@ public:
     static void ThreadMain(void* arg);
 
     std::array<Thread, THREAD_COUNT> m_Threads;  // 0x000
-    nn::os::MutexType m_Mutex;                   // 0x5e8
-    TaskEvent m_TaskDone;                        // 0x608
-    TaskEvent m_TaskDone2;                       // 0x614
-    nn::os::EventType m_Flushed;                 // 0x620: cleared while kick waits for the workers
+    // The queue's mutex, made with the manager's members.
+    struct QueueMutex : nn::os::MutexType {
+        QueueMutex() { nn::os::InitializeMutex(this, false, 0); }
+        ~QueueMutex() { nn::os::FinalizeMutex(this); }
+    };
+    // The flush event.
+    struct FlushEvent : nn::os::EventType {
+        FlushEvent() { nn::os::InitializeEvent(this, false, nn::os::EventClearMode_ManualClear); }
+    };
+    QueueMutex m_Mutex;                          // 0x5e8
+    TaskEvent m_TaskDone{false, nn::os::EventClearMode_AutoClear};   // 0x608
+    TaskEvent m_TaskDone2{false, nn::os::EventClearMode_AutoClear};  // 0x614
+    FlushEvent m_Flushed;                        // 0x620: cleared while kick waits for the workers
     Task* m_Queue[QUEUE_SIZE];                   // 0x648
     std::atomic<s32> m_Count;                    // 0xe48: the tasks pushed
     std::atomic<s32> m_Remaining;                // 0xe4c: the tasks not run yet

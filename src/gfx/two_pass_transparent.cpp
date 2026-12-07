@@ -25,7 +25,7 @@ static_assert(offsetof(TwoPassTransparent, m_Constants) == 0x630, "");
 // 0x71003ad998
 void TwoPassTransparent::calc() {
     std::memset(m_Constants.map<void>(), 0, m_Constants.m_Size);
-    m_Constants.m_Buffers[m_Constants.m_Current].Unmap();
+    m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer.Unmap();
 }
 
 // 0x71003ad9ec

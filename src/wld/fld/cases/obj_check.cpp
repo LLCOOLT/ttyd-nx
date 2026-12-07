@@ -98,8 +98,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                             checkBranch = false;
                         } else {
                             chr::Chr* other = ContactChr(found);
-                            if (other != nullptr && name.size() == strlen(other->m_Name) &&
-                                name.compare(other->m_Name) == 0) {
+                            if (other != nullptr && name == other->m_Name) {
                                 matched = true;
                             } else {
                                 checkBranch = false;
@@ -160,8 +159,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                 std::string name(path, 0, slash);
                 std::string branch(path, slash + 1, std::string::npos);
                 chr::Chr* other = ContactChr(point);
-                if (other != nullptr && name.size() == strlen(other->m_Name) &&
-                    name.compare(other->m_Name) == 0 &&
+                if (other != nullptr && name == other->m_Name &&
                     collision::hit::CheckBranch(other, branch, node)) {
                     found = point;
                 }
@@ -198,18 +196,17 @@ void ObjCheck::run(Obj* obj, chr::Chr* chr) {
 // 0x710056f1ac
 bool ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
     player::PlayerParam* param = player::g_Manager->m_Param;
-    std::string_view name(obj->m_Name);
-    std::string_view locate(obj->m_Locate);
     if (!touch) {
         // Only while the player's access names the case's locator.
         const std::string& current = param->m_SEVariant;
         if (current.empty() || current.c_str() == nullptr) {
             return false;
         }
-        if (strlen(current.c_str()) != locate.size() || memcmp(current.c_str(), obj->m_Locate, locate.size()) != 0) {
+        if (strlen(current.c_str()) != std::string_view(obj->m_Locate).size() ||
+            memcmp(current.c_str(), obj->m_Locate, std::string_view(obj->m_Locate).size()) != 0) {
             return false;
         }
-        player::CancelAccess(name, locate);
+        player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
         return false;
     }
     collision::hit::RelayPoint* point = _isHit(obj, chr);
@@ -228,14 +225,14 @@ bool ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
                 return true;
             }
             const math::Vec3* prevPos = obj->m_HasPos ? &obj->m_PrevPos : nullptr;
-            return g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(name, locate, balloon, &obj->m_Pos,
+            return g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate), balloon, &obj->m_Pos,
                                                                               prevPos, obj->m_Text.c_str());
         }
         if ((first & flags) == 0 && param->canAccess(balloon)) {
             return true;
         }
     }
-    player::CancelAccess(name, locate);
+    player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
     return false;
 }
 

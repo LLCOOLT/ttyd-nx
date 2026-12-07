@@ -47,19 +47,19 @@ Slot::~Slot() {
     while ((vibVoice = m_VibVoices.Back()) != nullptr) {
         vibVoice->Kill();
         m_VibVoices.Erase(vibVoice);
-        m_Owner->m_VibVoicePool.Free(vibVoice);
+        m_Owner->m_VibVoicePool.FreeIndexFirst(vibVoice);
     }
     SeqVoice* seqVoice;
     while ((seqVoice = m_SeqVoices.Back()) != nullptr) {
         seqVoice->Kill();
         m_SeqVoices.Erase(seqVoice);
-        m_Owner->m_SeqVoicePool.Free(seqVoice);
+        m_Owner->m_SeqVoicePool.FreeIndexFirst(seqVoice);
     }
     Voice* voice;
     while ((voice = m_Voices.Back()) != nullptr) {
         voice->Kill();
         m_Voices.Erase(voice);
-        m_Owner->m_VoicePool.Free(voice);
+        m_Owner->m_VoicePool.FreeIndexFirst(voice);
     }
     for (s32 i = 0; i < EVENT_SET_COUNT; i++) {
         if (m_TriggerSets[i].isValid()) {
@@ -213,7 +213,7 @@ void Slot::RemoveVoice(Voice* voice) {
     for (Voice* v = m_Voices.Front(); v != nullptr; v = v->m_SlotNode.next) {
         if (v == voice) {
             m_Voices.Erase(voice);
-            m_Owner->m_VoicePool.Free(voice);
+            m_Owner->m_VoicePool.FreeIndexFirst(voice);
             break;
         }
     }
@@ -247,7 +247,7 @@ void Slot::RemoveVoice(SeqVoice* voice) {
     for (SeqVoice* v = m_SeqVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
         if (v == voice) {
             m_SeqVoices.Erase(voice);
-            m_Owner->m_SeqVoicePool.Free(voice);
+            m_Owner->m_SeqVoicePool.FreeIndexFirst(voice);
             break;
         }
     }
@@ -281,7 +281,7 @@ void Slot::RemoveVoice(VibVoice* voice) {
     for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
         if (v == voice) {
             m_VibVoices.Erase(voice);
-            m_Owner->m_VibVoicePool.Free(voice);
+            m_Owner->m_VibVoicePool.FreeIndexFirst(voice);
             break;
         }
     }

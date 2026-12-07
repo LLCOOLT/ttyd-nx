@@ -6,6 +6,7 @@
 #include <list>
 #include <mutex>
 #include <string>
+#include <typeinfo>
 
 #include "gfx/camera.h"
 #include "gfx/command_buffer.h"
@@ -19,6 +20,13 @@
 namespace gfx {
 
 namespace {
+
+// Takes a lambda at parse time (FAKE, docs/FAKES.md): its deduced return type makes clang mangle the
+// closure type, and so number it, while the function is parsed.
+template <class F>
+auto StandIn(F f) {
+    return f;
+}
 
 // The test the list removals pass to std::remove_if: whether an entry is `target`.
 template <class T>
@@ -329,45 +337,7 @@ void Manager::initialize() {
     SetFastClearColor(nvnDevice, GRAY, 0x3d);
     nvnDeviceSetFastClearDepth(nvnDevice, 1.0f);
 
-    // _initializeGeneralBuffer: the shared targets that follow the render resolution.
-    // 0x7100310fe0
-    createColorBuffer("full_r11g11b10", m_Width, m_Height, nn::gfx::ImageFormat_R11_G11_B10_Float,
-                      [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
-                      std::function<void(TextureInitArg&)>(),
-                      std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
-    // 0x7100311110
-    createColorBuffer("full_r8g8b8a8", m_Width, m_Height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm,
-                      [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
-                      std::function<void(TextureInitArg&)>(),
-                      std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
-    // 0x7100311240
-    std::function<void(DepthBuffer*, s32, s32)> resizeDepth = [](DepthBuffer* buffer, s32 width, s32 height) {
-        buffer->resize(width, height);
-    };
-    // "full_d24s8" goes into the first free depth slot.
-    for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
-        GeneralBuffer<DepthBuffer>& general = m_GeneralDepthBuffers[i];
-        if (general.m_Buffer != nullptr) {
-            continue;
-        }
-        general.m_Name = "full_d24s8";
-        DepthBuffer* depth = new DepthBuffer(this);
-        general.m_Buffer = depth;
-        TextureInitArg arg = {};
-        arg.m_Width = 1600;
-        arg.m_Height = 900;
-        arg.m_Depth = 1;
-        arg.m_ArrayLength = 1;
-        arg.m_Format = DEPTH_FORMAT_D24S8;
-        arg.m_GpuAccessFlags = 0x120;
-        arg.m_MemoryIndex = 2;
-        arg.m_TileMode = 2;
-        arg.m_MultisampleCount = 1;
-        depth->initialize(arg);
-        depth->createTargets(arg.m_ArrayLength);
-        general.m_Resize = resizeDepth;
-        break;
-    }
+    _initializeGeneralBuffer();
 
     // The viewport-scissor states of the three draw threads: scissor on, one viewport and one
     // scissor of the screen's size.
@@ -432,6 +402,56 @@ void Manager::initialize() {
     FinalObj* final = new FinalObj(*m_Renderer->m_Manager);
     m_Renderer->add(final, "Final", 0xff);
     final->m_HideFlags &= ~1u;
+}
+
+// The shared targets that follow the render resolution (inlined into initialize).
+void Manager::_initializeGeneralBuffer() {
+    // FAKE: six lambdas of main's file that leave no code (docs/FAKES.md); they give the
+    // std::function lambdas below their numbers ($_6 to $_8).
+    [[maybe_unused]] auto standIn0 = StandIn([] {});
+    [[maybe_unused]] auto standIn1 = StandIn([] {});
+    [[maybe_unused]] auto standIn2 = StandIn([] {});
+    [[maybe_unused]] auto standIn3 = StandIn([] {});
+    [[maybe_unused]] auto standIn4 = StandIn([] {});
+    [[maybe_unused]] auto standIn5 = StandIn([] {});
+    // 0x7100310fe0
+    createColorBuffer("full_r11g11b10", m_Width, m_Height, nn::gfx::ImageFormat_R11_G11_B10_Float,
+                      [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
+                      std::function<void(TextureInitArg&)>(),
+                      std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
+    // 0x7100311110
+    createColorBuffer("full_r8g8b8a8", m_Width, m_Height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm,
+                      [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
+                      std::function<void(TextureInitArg&)>(),
+                      std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
+    // 0x7100311240
+    std::function<void(DepthBuffer*, s32, s32)> resizeDepth = [](DepthBuffer* buffer, s32 width, s32 height) {
+        buffer->resize(width, height);
+    };
+    // "full_d24s8" goes into the first free depth slot.
+    for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
+        GeneralBuffer<DepthBuffer>& general = m_GeneralDepthBuffers[i];
+        if (general.m_Buffer != nullptr) {
+            continue;
+        }
+        general.m_Name = "full_d24s8";
+        DepthBuffer* depth = new DepthBuffer(this);
+        general.m_Buffer = depth;
+        TextureInitArg arg = {};
+        arg.m_Width = 1600;
+        arg.m_Height = 900;
+        arg.m_Depth = 1;
+        arg.m_ArrayLength = 1;
+        arg.m_Format = DEPTH_FORMAT_D24S8;
+        arg.m_GpuAccessFlags = 0x120;
+        arg.m_MemoryIndex = 2;
+        arg.m_TileMode = 2;
+        arg.m_MultisampleCount = 1;
+        depth->initialize(arg);
+        depth->createTargets(arg.m_ArrayLength);
+        general.m_Resize = resizeDepth;
+        break;
+    }
 }
 
 // 0x710030b52c
@@ -520,9 +540,10 @@ void Manager::unregisterTextureView(nn::gfx::TextureView* view) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
     std::unordered_map<nn::gfx::TextureView*, s32>::iterator it = m_TextureViewSlots.find(view);
     if (it != m_TextureViewSlots.end()) {
+        s32 slot = it->second;
         {
             std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-            m_TextureSlotBits.release(it->second - m_TextureSlotBase);
+            m_TextureSlotBits.release(slot - m_TextureSlotBase);
         }
         m_TextureViewSlots.erase(it);
     }

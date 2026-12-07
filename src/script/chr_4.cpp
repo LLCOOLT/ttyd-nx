@@ -819,9 +819,8 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
     as::Context* context = as::Context::current();
     if (as::Context::running()->isFirstCall()) {
         // The landing point and its up vector.
-        static const math::Vec3 s_Zero = math::Vec3::Zero();
         math::Vec3 up = dest_up_pos;
-        if (dest_up_pos == s_Zero) {
+        if (dest_up_pos == math::Vec3::Zero()) {
             up = math::Vec3(0.0f, 1.0f, 0.0f);
             // FIXME: main tests the segment with CollisionWorld::checkSegmentScene on the scene
             // at 0x20 of g_CollisionScene's object, with no mask.
@@ -1050,9 +1049,12 @@ static void ChaseHeight(ChrHandle handle, ChrHandle t_handle, f32 y_offset) {
         f32 frames = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         math::Vec3 pos = chr->m_Position;
         for (;;) {
-            f32 dx = target->m_Position.get_x() - pos.get_x();
-            f32 dy = target->m_Position.get_y() - pos.get_y();
-            f32 dz = target->m_Position.get_z() - pos.get_z();
+            f32 tx = target->m_Position.get_x();
+            f32 ty = target->m_Position.get_y();
+            f32 tz = target->m_Position.get_z();
+            f32 dx = tx - pos.get_x();
+            f32 dy = ty - pos.get_y();
+            f32 dz = tz - pos.get_z();
             dy += y_offset;
             f32 dist = std::sqrt(dx * dx + dy * dy + dz * dz);
             if (dist == 0.0f) {

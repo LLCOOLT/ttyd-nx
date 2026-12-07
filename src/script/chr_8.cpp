@@ -148,8 +148,8 @@ static void ClearFollow(ChrHandle handle) {
         chr->m_Ride->detach();
         chr->m_FollowFlags &= ~0x4000000u;
         wld::base::Model* model = chr->m_ModelLoads.m_Model.operator->();
-        model->m_Srt.m_IsMatrixSet = false;
-        model->m_Srt.m_KeepMatrix = false;
+        model->getSrt().m_IsMatrixSet = false;
+        model->getSrt().m_KeepMatrix = false;
         chr->updateRide();
         chr->m_HitResultFlags &= ~0x1000000u;
     }

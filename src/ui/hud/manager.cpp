@@ -114,7 +114,7 @@ void Manager::main() {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && m_StatusAuto) {
         if (IsPlayerInput()) {
-            if (IsRestarting(mario->m_StopWait)) {
+            if (IsRestarting(mario->m_StopWait.get())) {
                 m_StatusTimer = 0;
             }
         }
@@ -180,6 +180,18 @@ void Manager::main() {
     }
 }
 
+static gfx::SceneDrawEvent makeResetSceneDrawEvent(s32 arg) {
+    gfx::SceneDrawEvent ev;
+    ev.m_Width = 0.0f;
+    ev.m_Height = 0.0f;
+    ev.pad_08[0] = 0;
+    ev.pad_08[1] = 0;
+    ev.pad_08[2] = 0;
+    ev.pad_08[3] = 0;
+    ev.m_Arg = arg;
+    return ev;
+}
+
 // 0x71006a219c
 void Manager::reset() {
     while (!m_Items.empty()) {
@@ -209,11 +221,7 @@ void Manager::reset() {
     releaseFiles();
 
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    {
-        gfx::SceneDrawEvent ev;
-        ev.m_Arg = 1;
-        gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
-    }
+    gfx::g_Manager->m_Renderer->sendEvent(0xe, &static_cast<const gfx::SceneDrawEvent&>(makeResetSceneDrawEvent(1)));
     gfx->m_Scenes[0].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex);
     gfx->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex ^ 1);
 }
@@ -235,20 +243,44 @@ void Manager::releaseFiles() {
     }
 }
 
-// The texture archive of each chapter's gallery page (0x7100edc538), and the special one.
-static const char* const s_IconArchives[10] = {
-    "contents:/ui/gallery/stage0.bntx", "contents:/ui/gallery/stage1.bntx", "contents:/ui/gallery/stage2.bntx",
-    "contents:/ui/gallery/stage3.bntx", "contents:/ui/gallery/stage4.bntx", "contents:/ui/gallery/stage5.bntx",
-    "contents:/ui/gallery/stage6.bntx", "contents:/ui/gallery/stage7.bntx", "contents:/ui/gallery/stage8.bntx",
-    "contents:/ui/gallery/special.bntx",
-};
-
 // 0x71006a2444
 void Manager::loadIconFile(u32 index) {
+    // The texture archive of each chapter's gallery page, and the special one (a lookup table of
+    // the names at 0x7100edc538, indexed after the range test).
     std::string path;
-    s32 chapter = static_cast<s32>(index);
-    if (index < 10) {
-        path.assign(s_IconArchives[chapter]);
+    switch (index) {
+    case 0:
+        path.assign("contents:/ui/gallery/stage0.bntx");
+        break;
+    case 1:
+        path.assign("contents:/ui/gallery/stage1.bntx");
+        break;
+    case 2:
+        path.assign("contents:/ui/gallery/stage2.bntx");
+        break;
+    case 3:
+        path.assign("contents:/ui/gallery/stage3.bntx");
+        break;
+    case 4:
+        path.assign("contents:/ui/gallery/stage4.bntx");
+        break;
+    case 5:
+        path.assign("contents:/ui/gallery/stage5.bntx");
+        break;
+    case 6:
+        path.assign("contents:/ui/gallery/stage6.bntx");
+        break;
+    case 7:
+        path.assign("contents:/ui/gallery/stage7.bntx");
+        break;
+    case 8:
+        path.assign("contents:/ui/gallery/stage8.bntx");
+        break;
+    case 9:
+        path.assign("contents:/ui/gallery/special.bntx");
+        break;
+    default:
+        break;
     }
     if (!path.empty()) {
         m_Files[2] = fs::g_Manager->open<fs::BntxFile>(path.c_str(), &fs::g_Memory);

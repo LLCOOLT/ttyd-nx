@@ -424,7 +424,7 @@ void PeraObjShadow::calc() {
         {
             UniformBuffer& buffer = m_ReceiveConstants[caster.m_Index];
             buffer.m_Current ^= 1;
-            ReceiveConstants* constants = static_cast<ReceiveConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
+            ReceiveConstants* constants = static_cast<ReceiveConstants*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
             nn::util::MatrixStore(&constants->m_ViewProj, viewProjMatrix);
             nn::util::MatrixStore(&constants->m_InverseViewProj, inverseMatrix);
             channel.m_DarknessMinRate =
@@ -453,7 +453,7 @@ void PeraObjShadow::calc() {
         {
             UniformBuffer& buffer = m_CasterConstants[caster.m_Index];
             buffer.m_Current ^= 1;
-            CasterConstants* constants = static_cast<CasterConstants*>(buffer.m_Buffers[buffer.m_Current].Map());
+            CasterConstants* constants = static_cast<CasterConstants*>(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map());
             nn::util::MatrixStore(&constants->m_ViewProj, viewProjMatrix);
             constants->m_Mapping[0] = channel.m_ShaderValue0;
             constants->m_Mapping[1] = channel.m_ShadowMappingNear;

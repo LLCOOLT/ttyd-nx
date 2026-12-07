@@ -15,6 +15,7 @@
 #include "gfx/model_component.h"
 #include "gfx/scene_obj.h"
 #include "gfx/shader.h"
+#include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
 #include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
@@ -22,6 +23,7 @@
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "types.h"
+#include "util/ptr_holder.h"
 
 namespace gfx {
 
@@ -31,21 +33,6 @@ class ModelObj;
 namespace models {
 class DefaultObj;
 }
-
-// The colour buffer a CombineAlbedoCore combines into (its class is not mapped; only what the
-// decompiled code reads).
-struct CombineAlbedoTarget {
-    virtual ~CombineAlbedoTarget();
-    u8 pad_8[0x30 - 0x8];
-    nn::gfx::Texture* m_Texture;  // 0x30
-    u8 pad_38[0x4c - 0x38];
-    s32 m_MipCount;               // 0x4c
-    u8 pad_50[0x88 - 0x50];
-    std::vector<nn::gfx::DescriptorSlot> m_MipSlots;  // 0x88: an image slot per mip
-    u8 pad_a0[0xc8 - 0xa0];
-    // The view the target is drawn through when the frame buffer of its size has nothing to draw.
-    std::unique_ptr<nn::gfx::ColorTargetView[]> m_Targets;  // 0xc8
-};
 
 // The drawing state of a CombineAlbedoComponent (RTTI name; made with std::make_shared by
 // CombineAlbedoCore::setup). Only what the decompiled code reads is mapped.
@@ -68,8 +55,21 @@ public:
         bool m_Unk2f;        // 0x2f
     };
 
+    // Sets the core up from `arg`: the texture and its memory, and the camera (inlined into
+    // CombineAlbedoComponent::setup in main).
+    void setup(::util::PtrHolder<models::DefaultObj> model, const InitArg& arg);
+
     // Copies the combined albedo into the manager's shared frame buffer (0x7100a83200).
     void copyResult(CommandBuffer& buffer) const;
+
+    // User-provided: the object is not cleared before its members are set (main's make_shared stores
+    // each one; the view's size and centre are left as they are).
+    CombineAlbedoCore() {
+        m_VolumeMtx._m.val[0] = nn::util::neon::VectorSet(1.0f, 0.0f, 0.0f, 0.0f);
+        m_VolumeMtx._m.val[1] = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+        m_VolumeMtx._m.val[2] = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f, 0.0f);
+        m_VolumeMtx._m.val[3] = nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f, 0.0f);
+    }
 
     ~CombineAlbedoCore() {
         if (m_CameraHolder != nullptr) {
@@ -83,43 +83,41 @@ public:
     }
 
     Finalizer m_Finalizer;            // 0x00
-    bool m_Flip;                      // 0x18: InitArg::m_Flip
-    bool m_FollowModel;               // 0x19
-    bool m_Unk1a;                     // 0x1a
+    bool m_Flip = false;              // 0x18: InitArg::m_Flip
+    bool m_FollowModel = false;       // 0x19
+    bool m_Unk1a = false;             // 0x1a
     u8 pad_1b;
-    math::Vec2 m_Size;                // 0x1c: InitArg::m_Size (SlitModelCtrl::setMode)
+    math::Vec2 m_Size = math::Vec2(1.0f, 1.0f);  // 0x1c: InitArg::m_Size (SlitModelCtrl::setMode)
     math::Vec2 m_Center;              // 0x24
     math::Vec2 m_Offset;              // 0x2c: (-0.02, -0.2) when flipped
     u8 pad_34[0x38 - 0x34];
-    math::Vec2 m_ViewSize;            // 0x38: what calc fits the camera to
-    math::Vec2 m_ViewCenter;          // 0x40
+    nn::util::Float2 m_ViewSize;      // 0x38: what calc fits the camera to
+    nn::util::Float2 m_ViewCenter;    // 0x40
     u8 pad_48[0x50 - 0x48];
     // The camera volume in the world (calc, when following the model; columns x, y, z, origin).
     math::Mtx44 m_VolumeMtx;          // 0x50
-    bool m_Behind;                    // 0x90: the camera looks at the model's back
+    bool m_Behind = false;            // 0x90: the camera looks at the model's back
     u8 pad_91[0x94 - 0x91];
-    s32 m_Category;                   // 0x94
-    s32 m_Flags;                      // 0x98
-    bool m_FitBounds;                 // 0x9c
-    bool m_Mirror;                    // 0x9d
+    s32 m_Category = 0;               // 0x94
+    s32 m_Flags = 0;                  // 0x98
+    bool m_FitBounds = false;         // 0x9c
+    bool m_Mirror = false;            // 0x9d
     u8 pad_9e[0xa0 - 0x9e];
-    s32 m_Width;                      // 0xa0
-    s32 m_Height;                     // 0xa4
-    s32 m_MipCount;                   // 0xa8: InitArg::m_MipCount
+    s32 m_Width = 0;                  // 0xa0
+    s32 m_Height = 0;                 // 0xa4
+    s32 m_MipCount = 0;               // 0xa8: InitArg::m_MipCount
     u8 pad_ac[0xb0 - 0xac];
-    // What the albedo is combined in (a util::TextureSet whose first member points at it).
-    std::unique_ptr<CombineAlbedoTarget> m_Target;  // 0xb0
-    util::Sampler m_Sampler;                        // 0xb8 (m_Slot at 0x130)
-    u8 pad_138[0x148 - 0x138];
+    // The texture the albedo is combined in, and its sampler (initialized by setup).
+    util::TextureSet m_Target;         // 0xb0
     // The orthographic camera "CombineAlbedo" (owned by m_CameraHolder); its constants are what
     // bindConstants binds. FIXME: mapped before as a std::shared_ptr<Shader> m_Shader.
-    Camera* m_Camera;                  // 0x148
+    Camera* m_Camera = nullptr;        // 0x148
     std::unique_ptr<Camera> m_CameraHolder;  // 0x150
-    GpuMemory* m_Memory;               // 0x158: the texture's memory
-    u32 m_LastCounter;                 // 0x160: the sys::g_Counter of the last calc
-    bool m_IsDrawn;                    // 0x164
-    bool m_IsDrawnShading;             // 0x165
-    bool m_IsSuppressed;               // 0x166: the core is not drawn while it is set (provisional name)
+    GpuMemory* m_Memory = nullptr;     // 0x158: the texture's memory
+    u32 m_LastCounter = 0;             // 0x160: the sys::g_Counter of the last calc
+    bool m_IsDrawn = false;            // 0x164
+    bool m_IsDrawnShading = false;     // 0x165
+    bool m_IsSuppressed = false;       // 0x166: the core is not drawn while it is set (provisional name)
 };
 
 // The component of a model drawn by CombineAlbedoScene (RTTI name; its destructor is in

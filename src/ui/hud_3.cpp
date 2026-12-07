@@ -309,7 +309,7 @@ s32 winRootMain(WinWork* wp) {
     auto& menuTextTimer = *reinterpret_cast<s32*>(wp->pad_18c + 16);
     auto& cursorPosX = *reinterpret_cast<f32*>(&wp->mailSaveCursorX);
     auto& cursorPosY = *reinterpret_cast<f32*>(&wp->mailSaveCursorY);
-    auto& partyDispCount = *reinterpret_cast<s32*>(wp->pad_22c + 0x10);
+    auto& partyDispCount = wp->marioSkillCount;
 
     s32 result = 0;
     switch (wp->state) {
@@ -409,8 +409,9 @@ s32 winRootMain(WinWork* wp) {
         menuTextX = 0.0f;
         menuTextY = 0.0f;
         wp->menuText = "";
-        *reinterpret_cast<u64*>(wp->pad_22c + 4) = 0;
-        *reinterpret_cast<u32*>(wp->pad_22c + 12) = 0;
+        wp->marioWork0 = 0;
+        wp->marioState = 0;
+        wp->marioSkillWork = 0;
         partyDispCount = 0;
         for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
             if (pouch::g_PouchData->party[i].joined) {
@@ -903,7 +904,8 @@ s32 winRootMain(WinWork* wp) {
 }
 
 // 0x71004af180
-void winMarioSkillPush(WinWork* wp, s32 cursor) {
+// FAKE: weak (docs/FAKES.md): main passes `wp` though the body never reads it.
+__attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
     if (cursor >= WIN_MARIO_CURSOR_SKILL) {
         std::string part = "Lct_Sp_Skill" + std::to_string(cursor - WIN_MARIO_CURSOR_SKILL + 1);
         g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Push", 0, true, false, false);
@@ -963,18 +965,6 @@ void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
     wp->marioCursor = to;
 }
 
-namespace {
-
-// Gives back a resource the Mario menu holds, once.
-inline void ReleaseWinRes(wld::res::ResHandle& handle) {
-    if (handle.isValid()) {
-        wld::res::g_ResManager->release(wld::res::ResHandle(handle.get()));
-        handle = wld::res::ResHandle();
-    }
-}
-
-}  // namespace
-
 // 0x71004acb10
 void winMarioExit() {
     WinModel& model = g_WinModel;
@@ -999,8 +989,14 @@ void winMarioExit() {
         }
         chr.m_Model->m_Obj->m_AnimSet->play("N_WaitA1", 0, 0);
     }
-    ReleaseWinRes(model.m_Res0);
-    ReleaseWinRes(model.m_Res1);
+    if (model.m_Res0.isValid()) {
+        wld::res::ReleaseHandle(wld::res::g_ResManager, wld::res::ResHandle(model.m_Res0.get()));
+        model.m_Res0 = wld::res::ResHandle();
+    }
+    if (model.m_Res1.isValid()) {
+        wld::res::ReleaseHandle(wld::res::g_ResManager, wld::res::ResHandle(model.m_Res1.get()));
+        model.m_Res1 = wld::res::ResHandle();
+    }
     g_Manager->removeBind("MainMenu_MAR_Controller");
     g_Manager->removeBind("MainMenu_MAR_Controller_Parent");
     g_Manager->removeBind("Wdw_AcImg");
@@ -1010,7 +1006,7 @@ namespace {
 
 // The number of special moves Mario holds (the cursor places that show a name).
 inline s32 WinMarioSkillCount(const WinWork* wp) {
-    return *reinterpret_cast<const s32*>(wp->pad_22c + (0x23c - 0x22c));
+    return wp->marioSkillCount;
 }
 
 // The weapon of Mario's special move `index`.
@@ -1248,7 +1244,7 @@ void winMarioInit(WinWork* wp) {
         explainLabel = s_HammerExplain[lv];
     }
     winExplainSet(wp, WIN_MENU_MARIO, explainLabel, "", "", -1);
-    memset(&wp->pad_22c[4], 0, 12);
+    memset(&wp->marioWork0, 0, 12);
 
     for (s32 i = 0; i < WIN_MARIO_SKILL_COUNT; i++) {
         std::string part = MarioCursorPart(WIN_MARIO_CURSOR_SKILL + i);
@@ -4672,15 +4668,6 @@ const u32 WIN_MARIO_PAD_DOWN = 0x20000;
 const u32 WIN_MARIO_PAD_LEFT = 0x40000;
 const u32 WIN_MARIO_PAD_RIGHT = 0x80000;
 
-// Returns a mutable reference to an unmapped field in `WinWork::pad_22c`.
-inline s32& WinMarioFieldS32(WinWork* wp, size_t offsetFrom22c) {
-    return *reinterpret_cast<s32*>(wp->pad_22c + offsetFrom22c);
-}
-
-inline f32& WinMarioFieldF32(WinWork* wp, size_t offsetFrom22c) {
-    return *reinterpret_cast<f32*>(wp->pad_22c + offsetFrom22c);
-}
-
 // Reads the unmapped requirement item (+0x30), explain label (+0x38), and directional neighbor (+0x40 + dir)
 // from `g_WinMarioCursors[index]`.
 inline const char* MarioCursorReqItem(s32 index) {
@@ -4739,9 +4726,10 @@ inline void SwitchControllerPart(Layer* layer, const char* fromPart, const char*
     layer->playPartAnim(toPart, anim, 0, false, false, false);
 }
 
-// Resolves the current boots or hammer explanation label when `cursor` is on those rows.
-inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor) {
-    const char* explainLabel = MarioCursorExplain(cursor);
+// Resolves the current boots or hammer explanation label when `cursor` is on those rows; on the
+// other rows the own label of `place` (the place the frame started on).
+inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor, s32 place) {
+    const char* explainLabel;
     if (cursor == 2) {
         pouch::PouchData* pouch = pouch::g_PouchData;
         u32 lv = 0;
@@ -4768,51 +4756,62 @@ inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor) {
         pouch->bootsLv = static_cast<char>(lv);
         static const char* const s_BootsExplain[] = {nullptr, "msg_boots_1", "msg_boots_2", "msg_boots_3"};
         explainLabel = s_BootsExplain[lv];
+    } else {
+        explainLabel = MarioCursorExplain(place);
     }
     return explainLabel;
 }
 
-// Walks `g_WinMarioCursors` in direction `dir` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
-__attribute__((always_inline)) inline void StepMarioCursor(WinWork* wp, s32 dir, u32 padMask) {
+// The place a sideways step lands on in the special-move row: `place`, or the last move's place when
+// `skillIdx` is past the `count` moves.
+inline s32 SkillRowPlace(s32 place, s32 count, s32 skillIdx) {
+    return count > skillIdx ? place : count + WIN_MARIO_CURSOR_SKILL - 1;
+}
+
+// Walks `g_WinMarioCursors` in direction `kDir` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
+// False when the first place that way is closed to a held stick: the menu then skips the rest of its frame.
+template <s32 kDir>
+__attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padMask) {
     s64 next = wp->marioCursor;
     bool freshPress = (wp->repeat & padMask) != 0;
-    bool horizontal = dir >= 2;
+    bool horizontal = kDir >= 2;
+    u32 raw = MarioCursorDir(static_cast<s32>(next), kDir);
+    if ((raw & 0x80) != 0 && !freshPress) {
+        return false;
+    }
     for (;;) {
-        u8 raw = MarioCursorDir(static_cast<s32>(next), dir);
-        if ((raw & 0x80) != 0 && !freshPress) {
-            return;
-        }
         next = raw & 0x7f;
         if (next == 11) {
             if (WinMarioSkillCount(wp) != 0) {
                 break;
             }
-            continue;
-        }
-        s32 skillIdx = static_cast<s32>(next) - WIN_MARIO_CURSOR_SKILL;
-        if (static_cast<u32>(skillIdx) < WIN_MARIO_SKILL_COUNT) {
-            s32 count = WinMarioSkillCount(wp);
-            if (horizontal) {
-                if (count <= 0) {
-                    continue;
+        } else {
+            s32 skillIdx = static_cast<s32>(next) - WIN_MARIO_CURSOR_SKILL;
+            if (static_cast<u32>(skillIdx) < WIN_MARIO_SKILL_COUNT) {
+                s32 count = WinMarioSkillCount(wp);
+                if (horizontal) {
+                    if (count > 0) {
+                        next = SkillRowPlace(static_cast<s32>(next), count, skillIdx);
+                        break;
+                    }
+                } else if (count > skillIdx) {
+                    break;
                 }
-                if (count <= skillIdx) {
-                    next = count + WIN_MARIO_CURSOR_SKILL - 1;
+            } else {
+                const u64 noReqMask = 0x03fff873ull;
+                if (((noReqMask >> next) & 1) != 0 ||
+                    pouch::g_PouchData->checkItem(MarioCursorReqItem(static_cast<s32>(next))) != 0) {
+                    break;
                 }
-                break;
             }
-            if (count > skillIdx) {
-                break;
-            }
-            continue;
         }
-        const u64 noReqMask = 0x03fff873ull;
-        if (((noReqMask >> next) & 1) != 0 ||
-            pouch::g_PouchData->checkItem(MarioCursorReqItem(static_cast<s32>(next))) != 0) {
-            break;
+        raw = MarioCursorDir(static_cast<s32>(next), kDir);
+        if ((raw & 0x80) != 0 && !freshPress) {
+            return true;
         }
     }
     winMarioCursorMove(wp, wp->marioCursor, static_cast<s32>(next));
+    return true;
 }
 
 // Updates the three animated Mario demonstrations inside `MainMenu_MAR_Controller`.
@@ -4824,12 +4823,12 @@ inline void UpdateControllerDemos(WinWork* wp) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 hammerLv = pouch->getHammerLv();
 
-    s32& hammerState = WinMarioFieldS32(wp, 0x240 - 0x22c);
-    s32& spinState = WinMarioFieldS32(wp, 0x244 - 0x22c);
-    s32& jumpState = WinMarioFieldS32(wp, 0x248 - 0x22c);
-    f32& hammerTimer = WinMarioFieldF32(wp, 0x24c - 0x22c);
-    f32& spinTimer = WinMarioFieldF32(wp, 0x250 - 0x22c);
-    f32& jumpTimer = WinMarioFieldF32(wp, 0x254 - 0x22c);
+    s32& hammerState = wp->marioHammerState;
+    s32& spinState = wp->marioSpinState;
+    s32& jumpState = wp->marioJumpState;
+    f32& hammerTimer = wp->marioHammerTimer;
+    f32& spinTimer = wp->marioSpinTimer;
+    f32& jumpTimer = wp->marioJumpTimer;
 
     switch (hammerState) {
     case 0:
@@ -4971,7 +4970,7 @@ inline void UpdateControllerDemos(WinWork* wp) {
 // its closures come after the sorts' ($_0-$_5) in this one.
 // 0x71004acef0
 s32 winMarioMain(WinWork* wp) {
-    s32& state = WinMarioFieldS32(wp, 0x234 - 0x22c);
+    s32& state = wp->marioState;
     switch (state) {
     case WIN_MARIO_STATE_IDLE: {
         if (g_WinWork.sheets[0].timer == 100) {
@@ -4982,12 +4981,12 @@ s32 winMarioMain(WinWork* wp) {
                     g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim("Lct_Btn", "Btn_Common_MAR_Push", 0, true, false,
                                                                     false);
                     state = WIN_MARIO_STATE_CTRL_LOAD;
-                    WinMarioFieldS32(wp, 0x240 - 0x22c) = 0;
-                    WinMarioFieldS32(wp, 0x244 - 0x22c) = 0;
-                    WinMarioFieldS32(wp, 0x248 - 0x22c) = 0;
-                    WinMarioFieldF32(wp, 0x24c - 0x22c) = 0.0f;
-                    WinMarioFieldF32(wp, 0x250 - 0x22c) = 0.0f;
-                    WinMarioFieldF32(wp, 0x254 - 0x22c) = 0.0f;
+                    wp->marioHammerState = 0;
+                    wp->marioSpinState = 0;
+                    wp->marioJumpState = 0;
+                    wp->marioHammerTimer = 0.0f;
+                    wp->marioSpinTimer = 0.0f;
+                    wp->marioJumpTimer = 0.0f;
                     snd::se::Play("", "SE_SYS_Menu_Operation_Window_In", snd::Fade(0.0f), 0.0f, 1.0f);
                     Layer* parent = g_Manager->addBind("MainMenu_MAR_Controller_Parent");
                     SetupWinLayer(parent, "Wdw_Common", false);
@@ -5066,7 +5065,7 @@ s32 winMarioMain(WinWork* wp) {
                 } else if (static_cast<u32>(cursor - WIN_MARIO_CURSOR_SKILL) < WIN_MARIO_SKILL_COUNT) {
                     winMarioSkillPush(wp, cursor);
                     state = WIN_MARIO_STATE_SKILL_IN;
-                    WinMarioFieldS32(wp, 0x238 - 0x22c) = 0;
+                    wp->marioSkillWork = 0;
                     snd::se::Play("", "SE_SYS_Menu_Special_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
                     s32 skill = wp->marioCursor - WIN_MARIO_CURSOR_SKILL;
                     Layer* picture = g_Manager->addBind("Wdw_AcImg");
@@ -5115,13 +5114,21 @@ s32 winMarioMain(WinWork* wp) {
             } else if (trigger & WIN_MARIO_PAD_CLOSE) {
                 return -2;
             } else if (wp->stickRepeat & WIN_MARIO_PAD_UP) {
-                StepMarioCursor(wp, 0, WIN_MARIO_PAD_UP);
+                if (!StepMarioCursor<0>(wp, WIN_MARIO_PAD_UP)) {
+                    break;
+                }
             } else if (wp->stickRepeat & WIN_MARIO_PAD_DOWN) {
-                StepMarioCursor(wp, 1, WIN_MARIO_PAD_DOWN);
+                if (!StepMarioCursor<1>(wp, WIN_MARIO_PAD_DOWN)) {
+                    break;
+                }
             } else if (wp->stickRepeat & WIN_MARIO_PAD_LEFT) {
-                StepMarioCursor(wp, 2, WIN_MARIO_PAD_LEFT);
+                if (!StepMarioCursor<2>(wp, WIN_MARIO_PAD_LEFT)) {
+                    break;
+                }
             } else if (wp->stickRepeat & WIN_MARIO_PAD_RIGHT) {
-                StepMarioCursor(wp, 3, WIN_MARIO_PAD_RIGHT);
+                if (!StepMarioCursor<3>(wp, WIN_MARIO_PAD_RIGHT)) {
+                    break;
+                }
             }
         }
         s32 cursorNow = wp->marioCursor;
@@ -5141,7 +5148,8 @@ s32 winMarioMain(WinWork* wp) {
             wp->cursorX = x;
             wp->cursorY = y;
         }
-        winExplainSet(wp, WIN_MENU_MARIO, ResolveMarioExplain(wp, wp->marioCursor), "", "", -1);
+        winExplainSet(wp, WIN_MENU_MARIO, ResolveMarioExplain(wp, wp->marioCursor, cursorNow),
+                      "", "", -1);
         break;
     }
     case WIN_MARIO_STATE_SKILL_IN: {

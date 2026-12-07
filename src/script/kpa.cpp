@@ -74,8 +74,8 @@ SortOrderCameraBind::~SortOrderCameraBind() {}
 // 0x7100ab7370
 static void SetupScrollBg(ChrHandle handle, f32 animSpeed, bool isFollowX) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
-    kpa::SortOrderCameraBind* order = new kpa::SortOrderCameraBind(&model->m_Srt);
-    model->m_Srt.m_Orders.push_back(*order);
+    kpa::SortOrderCameraBind* order = new kpa::SortOrderCameraBind(&model->getSrt());
+    model->getSrt().m_Orders.push_back(*order);
     order->m_Chr->set(handle.get());
     order->m_AnimSpeed = animSpeed;
     order->m_IsFollowX = isFollowX;

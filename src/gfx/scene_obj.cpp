@@ -874,8 +874,8 @@ namespace {
 // Lets `setup` write both buffers of `buffer`.
 void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>& setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        setup(buffer.m_Buffers[buffer.m_Current].Map(), buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].Unmap();
+        setup(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map(), buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
         buffer.m_Current ^= 1;
     }
 }
@@ -1894,8 +1894,8 @@ void SceneObjAfterPP::calc() {
     if (!renderer->m_StartupSwitches[0] || !m_IsReady) {
         // Nothing is lit before the renderer has started: the buffer is cleared.
         m_Uniform.m_Current ^= 1;
-        std::memset(m_Uniform.m_Buffers[m_Uniform.m_Current].Map(), 0, m_Uniform.m_Size);
-        m_Uniform.m_Buffers[m_Uniform.m_Current].Unmap();
+        std::memset(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map(), 0, m_Uniform.m_Size);
+        m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Unmap();
         return;
     }
     m_Uniform.m_Current ^= 1;
@@ -1931,7 +1931,7 @@ void SceneObjAfterPP::calc() {
             }
         }
     }
-    f32* data = static_cast<f32*>(m_Uniform.m_Buffers[m_Uniform.m_Current].Map());
+    f32* data = static_cast<f32*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map());
     for (s32 i = 0; i < CONSTANT_COUNT; i++) {
         data[i * 4 + 0] = vgetq_lane_f32(m_Constants[i]._v, 0);
         data[i * 4 + 1] = vgetq_lane_f32(m_Constants[i]._v, 1);

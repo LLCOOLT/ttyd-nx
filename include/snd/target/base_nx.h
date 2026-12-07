@@ -271,6 +271,15 @@ public:
 // plays queued wave buffers. SoundVoiceNX calls the renderer under the AudioSystem's mutex.
 class SoundVoice {
 public:
+    SoundVoice()
+        : m_SampleRate(48000),
+          m_ChannelCount(1),
+          m_Format(FORMAT_PCM16),
+          m_Priority(-1),
+          m_FrameSize(2),
+          m_Pan(0.0f),
+          m_ChannelPan(),
+          m_Acquired(false) {}
     virtual ~SoundVoice();
     // Takes a slot of the renderer for `channelCount` channels of the format m_Format.
     virtual void Acquire(s32 id, s32 channelCount) {}
@@ -311,6 +320,16 @@ public:
 
 class SoundVoiceNX : public SoundVoice {
 public:
+    SoundVoiceNX() {
+        memset(&m_Voice, 0, sizeof(m_Voice));
+        for (s32 i = 0; i < 4; i++) {
+            memset(&m_WaveSlots[i].m_Data, 0, sizeof(m_WaveSlots[i].m_Data));
+        }
+        m_ChannelPan[0] = 1.0f;
+        m_ChannelPan[1] = 0.0f;
+        m_ChannelPan[2] = 0.0f;
+        m_ChannelPan[3] = 0.0f;
+    }
     // (0x71000619b4, 0x7100061a24)
     ~SoundVoiceNX() override;
 
@@ -376,7 +395,7 @@ public:
     virtual void Pause(bool pause, s32 frames) = 0;
     virtual void Stop(s32 frames) = 0;
     // The volume of the tracks in `tracks` (9).
-    virtual void SetTrackVolume(f32 volume, u32 tracks, s32 frames) = 0;
+    virtual void SetTrackVolume(u32 tracks, f32 volume, s32 frames) = 0;
     // The play position in milliseconds, less `offset` frames (10).
     virtual f32 GetPlayPosition(s32 offset) = 0;
     virtual bool IsDurationKnown() = 0;
@@ -418,7 +437,7 @@ public:
     void Mute(bool mute, s32 frames) override;
     void Pause(bool pause, s32 frames) override;
     void Stop(s32 frames) override;
-    void SetTrackVolume(f32 volume, u32 tracks, s32 frames) override;
+    void SetTrackVolume(u32 tracks, f32 volume, s32 frames) override;
     f32 GetPlayPosition(s32 offset) override;
     // Whether m_Duration holds a value (slot 11, 0x71000608dc).
     bool IsDurationKnown() override;
@@ -583,7 +602,7 @@ public:
     void UnlockSoundThread() override;
     f32 GetReleaseTime(const char* name) override;
     f32 GetReleaseVolume(const char* voice, f32 x, f32 y, f32 z) override;
-    void SetSonicVelocity(s32 archive, s32 index, f32 velocity) override;
+    void SetSonicVelocity(f32 velocity, s32 archive, s32 index) override;
     s32 StartSound(SoundHandleNX* handle) override;
     s32 HoldSound(SoundHandleNX* handle) override;
     s32 PrepareSound(SoundHandleNX* handle, StartInfo* info, Voice* voice) override;

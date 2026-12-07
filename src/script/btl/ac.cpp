@@ -372,6 +372,7 @@ static void OverrideDefenseCommand(s32 result, s32 key) {
 // 0x710077c650
 static void ACHelpSetDispType(s32 type) {
     if (g_ACHelpDisp.m_State != type) {
+        g_ACHelpDisp.m_State = type;
         switch (type) {
         case 0:
         case 2:
@@ -385,7 +386,6 @@ static void ACHelpSetDispType(s32 type) {
             break;
         }
         g_ACHelpDisp.m_Speed = 10.0f;
-        g_ACHelpDisp.m_State = type;
     }
     as::Context::current()->done();
 }

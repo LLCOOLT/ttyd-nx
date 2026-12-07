@@ -74,8 +74,8 @@ template class FastAlloc<Slot, 0>;
 
 // The compiler's instances of the signals' and the play lists' creation (0x710003a3cc, 0x710003b624). The
 // voices' (0x7100033d58-0x710003717c) wait for their constructors.
-template EffectSignal* FastAlloc<EffectSignal, 0>::Create<Manager*, Handle, const char*, bool>(Manager*, Handle,
-                                                                                               const char*, bool);
+template EffectSignal* FastAlloc<EffectSignal, 0>::Create<Manager*, IEffectSignal*, const char*, s32>(
+    Manager*, IEffectSignal*, const char*, s32);
 template Manager::PlayList* FastAlloc<Manager::PlayList, 0>::Create<const char*, bool, bool, bool>(const char*, bool,
                                                                                                     bool, bool);
 
@@ -588,7 +588,7 @@ void Manager::DestroySoundSignal(SoundSignal* signal) {
         m_StoppedSignals.Erase(signal);
         signal->m_State = SIGNAL_STOPPED;
         s_Created->m_Mutex.Unlock();
-        m_SoundSignalPool.Destroy(signal);
+        m_SoundSignalPool.FreeIndexFirst(signal);
         return;
     }
     if (signal->m_State == SIGNAL_RELEASED) {
@@ -596,7 +596,7 @@ void Manager::DestroySoundSignal(SoundSignal* signal) {
         m_ReleasedSignals.Erase(signal);
         signal->m_State = SIGNAL_STOPPED;
         s_Created->m_Mutex.Unlock();
-        m_SoundSignalPool.Destroy(signal);
+        m_SoundSignalPool.FreeIndexFirst(signal);
         return;
     }
     if (signal->m_State == SIGNAL_ACTIVE) {
@@ -604,7 +604,7 @@ void Manager::DestroySoundSignal(SoundSignal* signal) {
         m_ActiveSignals.Erase(signal);
         signal->m_State = SIGNAL_STOPPED;
         s_Created->m_Mutex.Unlock();
-        m_SoundSignalPool.Destroy(signal);
+        m_SoundSignalPool.FreeIndexFirst(signal);
     }
 }
 
@@ -633,7 +633,7 @@ void Manager::DestroyEffectSignal(EffectSignal* signal) {
             s_Created->m_Mutex.Lock();
             m_StoppedEffectSignals.Erase(signal);
             s_Created->m_Mutex.Unlock();
-            m_EffectSignalPool.Destroy(signal);
+            m_EffectSignalPool.FreeIndexFirst(signal);
             return;
         }
     }
@@ -642,7 +642,7 @@ void Manager::DestroyEffectSignal(EffectSignal* signal) {
             s_Created->m_Mutex.Lock();
             m_ActiveEffectSignals.Erase(signal);
             s_Created->m_Mutex.Unlock();
-            m_EffectSignalPool.Destroy(signal);
+            m_EffectSignalPool.FreeIndexFirst(signal);
             return;
         }
     }
@@ -651,7 +651,7 @@ void Manager::DestroyEffectSignal(EffectSignal* signal) {
             s_Created->m_Mutex.Lock();
             m_ReleasedEffectSignals.Erase(signal);
             s_Created->m_Mutex.Unlock();
-            m_EffectSignalPool.Destroy(signal);
+            m_EffectSignalPool.FreeIndexFirst(signal);
             return;
         }
     }
@@ -2238,11 +2238,11 @@ void Manager::ReleaseSoundSignal(Handle& signal) {
 }
 
 // 0x710003a2d4
-Handle Manager::CreateEffectSignal(const Handle& target, const char* name, bool loop) {
+Handle Manager::CreateEffectSignal(IEffectSignal* factory, const char* name, s32 channelNum) {
     if (m_Finalized) {
         return Handle();
     }
-    EffectSignal* signal = m_EffectSignalPool.Create(this, target, name, loop);
+    EffectSignal* signal = m_EffectSignalPool.Create(this, factory, name, channelNum);
     s_Created->m_Mutex.Lock();
     m_ActiveEffectSignals.PushBack(signal);
     s_Created->m_Mutex.Unlock();
@@ -2548,7 +2548,7 @@ void Manager::AddPlayHistory(const char* name, bool start, bool loop, bool stop)
     }
     PlayList* last = m_PlayHistory[PLAY_HISTORY_COUNT - 1];
     if (last != nullptr) {
-        m_PlayListPool.Free(last);
+        m_PlayListPool.FreeIndexFirst(last);
     }
     memmove(&m_PlayHistory[1], &m_PlayHistory[0], sizeof(m_PlayHistory) - sizeof(m_PlayHistory[0]));
     m_PlayHistory[0] = m_PlayListPool.Create(name, start, loop, stop);

@@ -31,7 +31,7 @@ public:
     ItemHandle entry(f32 time, const char* name, const char* id);
     // The same for an item that bounces away and is got when it lands (Mario's items thrown back
     // by GetBackItem; 0x710079c740).
-    ItemHandle entryBound(f32 time, f32 speed, f32 height, const char* name, const char* id);
+    ItemHandle entryBound(const char* name, const char* id, f32 time, f32 speed, f32 height);
     // The same for an item that falls and is got when it lands (0x710079ca5c).
     ItemHandle entryFallGet(f32 time, const char* name, const char* id);
     // The same for an item that falls and stays (0x710079cd6c).

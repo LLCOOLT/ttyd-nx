@@ -6,6 +6,7 @@
 #include <new>
 #include <string>
 
+#include "wld/chr/kind_cast.h"
 #include "snd/manager.h"
 #include "wld/btl/unit/model.h"
 
@@ -19,20 +20,20 @@ __attribute__((visibility("hidden"))) ModelManager* g_ModelManager = nullptr;
 inline Model::Model(ModelManager* manager)
     : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_Group(manager->m_Group), m_Manager(manager),
       m_StateManager(this) {
-    m_NextState = MODEL_STATE_MAIN;
     m_BoneWorldPos = nullptr;
     m_BoneNum = 0;
-    m_StarEffectSerial = 0;
-    m_StarEffectIndex = 0;
-    m_StarEffectTable = 0;
-    m_StarEffect = nullptr;
+    m_MoveStartPosition = math::Vec3();
+    m_MovePosition = math::Vec3();
+    m_MoveTargetPosition = math::Vec3();
+    // The non-zero store ends the scan that makes one memset of the zeros above; the model data's zeros
+    // below are another (main emits the two blocks in this order).
+    m_NextState = MODEL_STATE_MAIN;
     m_ModelData = nullptr;
     m_Placement = nullptr;
     m_FootstepEnabled = false;
     m_ShadowDisabled = false;
     m_ShadowOn = false;
-    // TODO: the words at 0xfa8-0xfb0, 0xfd0-0xfd8 and 0x1010-0x1018 are cleared too (not
-    // mapped).
+    m_JumpStep = math::Vec3();
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
@@ -79,7 +80,7 @@ void ModelManager::updateBefore() {
 // 0x71007a2790
 void ModelManager::remove(chr::Chr* chr) {
     m_ChrList.erase(m_ChrList.iterator_to(*chr));
-    Model* model = chr::DynamicCast<Model>(chr);
+    Model* model = chr::KindCast<Model>(chr);
     model->~Model();
     m_ModelAlloc.Free(model);
 }
@@ -88,11 +89,11 @@ void ModelManager::remove(chr::Chr* chr) {
 ModelHandle ModelManager::entry(const char* name, const char* file) {
     Model* model = new (m_ModelAlloc.Alloc()) Model(this);
     m_ChrList.push_back(*model);
+    char buf[16];
     std::string label;
     if (name != nullptr) {
         label.assign(name);
     } else {
-        char buf[16];
         sprintf(buf, "unitmodel%d", m_EntryCount++);
         label = std::string(buf);
     }
@@ -100,11 +101,35 @@ ModelHandle ModelManager::entry(const char* name, const char* file) {
     return ModelHandle(model);
 }
 
+// The chr as a battle model, or null when it is none (KindCast with the failed walk tested first).
+static inline Model* CastToModel(chr::Chr* chr) {
+    if (chr != nullptr) {
+        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+        const chr::ChrType* target = Model::GetStaticType();
+        if (type == target) {
+            return static_cast<Model*>(chr);
+        }
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
+            return nullptr;
+        }
+        return static_cast<Model*>(chr);
+    }
+    return nullptr;
+}
+
+// Whether the chr is in the scene and ready (not removed).
+static inline bool IsLive(const chr::Chr& obj) {
+    return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
+}
+
 // 0x71007a2c00
 Model* ModelManager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
-        Model* model = chr::DynamicCast<Model>(&chr);
-        if (model->m_ExistState != chr::EXIST_STATE_REMOVED && model->m_StateReady &&
+        Model* model = CastToModel(&chr);
+        if (IsLive(*model) &&
             strcmp(model->m_Name, name) == 0) {
             return model;
         }

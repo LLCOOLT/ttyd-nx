@@ -19,18 +19,26 @@ void Jump::enter(Party* party) {
     f32 dir = party->m_Dir;
     party->changeAnime("ジャンプ", 0.0f, 0, false, false);
     party->m_Dir = dir;
-    // FIXME: main copies the collision object and resets the copy (as Fall::enter).
-    chr::HitObj hitObj(*party->m_HitObj);
-    const chr::JumpData* data = party->m_Jump.data;
-    party->m_Jump.falling = false;
-    party->m_Jump.started = false;
-    for (s32 i = 0; i < 4; i++) {
-        party->m_Jump.params[i] = data->params[i];
+    // Main copies the collision object and resets the copy (not the object). The copy's scope
+    // ends before the sound calls, so its stack slot is shared with their handles.
+    {
+        chr::HitObj hitObj(*party->m_HitObj);
+        hitObj.isResolved = false;
+        hitObj.m_Rising = true;
+        hitObj.m_Airborne = false;
+        for (s32 i = 0; i < 5; i++) {
+            hitObj.pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
+        }
+        hitObj.pushCount = 0;
+        const chr::JumpData* data = party->m_Jump.data;
+        std::memcpy(party->m_Jump.params, data->params, sizeof(party->m_Jump.params));
+        party->m_Jump.falling = false;
+        party->m_Jump.started = false;
+        party->m_Jump.step = 0;
+        party->m_Following = true;
+        party->m_FollowJump = false;
+        party->m_AirTime = 0;
     }
-    party->m_Jump.step = 0;
-    party->m_AirTime = 0;
-    party->m_Following = true;
-    party->m_FollowJump = false;
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
         party->changeAnime("ジャンプ", 0.0f, 0, false, false);
         party->m_SlitModel->setAnime("ジャンプ", true);
@@ -43,44 +51,42 @@ void Jump::enter(Party* party) {
     if (party->m_JumpSE && party->m_JumpSELabel[0] != '\0') {
         party->playSE(party->m_JumpSELabel, 1.0f, 0.0f);
     }
-    const char* se;
     switch (party->m_PartyMemberType) {
     case 1:
     case 14:
-        se = "SE_KURS_Jump";
+        party->playSE("SE_KURS_Jump", 1.0f, 0.0f);
         break;
     case 2:
-        se = "SE_NOKT_Jump";
+        party->playSE("SE_NOKT_Jump", 1.0f, 0.0f);
         break;
     case 3:
     case 16:
-        se = "SE_BOMB_Jump";
+        party->playSE("SE_BOMB_Jump", 1.0f, 0.0f);
         break;
     case 4:
-        se = "SE_YOSB_Jump";
+        party->playSE("SE_YOSB_Jump", 1.0f, 0.0f);
         break;
     case 5:
-        se = "SE_CLDA_Jump";
+        party->playSE("SE_CLDA_Jump", 1.0f, 0.0f);
         break;
     case 6:
-        se = "SE_VVA_Jump";
+        party->playSE("SE_VVA_Jump", 1.0f, 0.0f);
         break;
     case 7:
-        se = "SE_TYUR_Jump";
+        party->playSE("SE_TYUR_Jump", 1.0f, 0.0f);
         break;
     case 10:
-        se = "SE_MRK_Jump";
+        party->playSE("SE_MRK_Jump", 1.0f, 0.0f);
         break;
     case 11:
-        se = "SE_PNIG_Jump";
+        party->playSE("SE_PNIG_Jump", 1.0f, 0.0f);
         break;
     case 12:
-        se = "SE_KURF_Jump";
+        party->playSE("SE_KURF_Jump", 1.0f, 0.0f);
         break;
     default:
-        return;
+        break;
     }
-    party->playSE(se, 1.0f, 0.0f);
 }
 
 // 0x7100574264

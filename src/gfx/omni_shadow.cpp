@@ -52,7 +52,7 @@ nn::gfx::DepthStencilView* LayerDepthTarget(const FrameBuffer& frameBuffer, s32 
 void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3fType& matrix, const f32& nearZ,
                       const f32& farZ, const s32& layer) {
     PointLightShadowRenderer::ShadowBlock* block =
-        static_cast<PointLightShadowRenderer::ShadowBlock*>(uniform.m_Buffers[uniform.m_Current].Map());
+        static_cast<PointLightShadowRenderer::ShadowBlock*>(uniform.m_Buffers[uniform.m_Current].m_Buffer.Map());
     if (block == nullptr) {
         return;
     }
@@ -67,7 +67,7 @@ void WriteShadowBlock(UniformBuffer& uniform, const nn::util::MatrixRowMajor4x3f
 template <bool IsY>
 void WriteBlurBlock(UniformBuffer& uniform, s32 size, const s32& layer) {
     PointLightShadowRenderer::BlurBlock* block =
-        static_cast<PointLightShadowRenderer::BlurBlock*>(uniform.m_Buffers[uniform.m_Current].Map());
+        static_cast<PointLightShadowRenderer::BlurBlock*>(uniform.m_Buffers[uniform.m_Current].m_Buffer.Map());
     if (block == nullptr) {
         return;
     }
@@ -153,10 +153,10 @@ PointLightShadowRenderer::PointLightShadowRenderer(Manager& manager) {
         blur.clear<BlurBlock>();
     }
     // No light yet: the origin, no layers, a range of 1 and both faces looking down the axes.
-    m_Position = nn::util::Vector4fType{};
-    m_Type = 0;
     m_Near = NearOfRange(1.0f);
+    m_Type = 0;
     m_Far = 1.0f;
+    m_Position = nn::util::Vector4fType{};
     m_FaceLayers[0] = -1;
     m_FaceLayers[1] = -1;
     m_ViewMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;

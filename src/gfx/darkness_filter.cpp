@@ -55,8 +55,8 @@ namespace {
 // Lets `setup` write both buffers of `buffer`.
 void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>& setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        setup(buffer.m_Buffers[buffer.m_Current].Map(), buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].Unmap();
+        setup(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map(), buffer.m_Size);
+        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
         buffer.m_Current ^= 1;
     }
 }

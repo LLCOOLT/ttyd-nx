@@ -363,8 +363,9 @@ public:
     // Set while the ring menu stands still, cleared while it turns or opens (UIRingCommand).
     bool m_RingTurning = false;  // 0x1d9c
     u8 pad_1d9d[0x1da0 - 0x1d9d];
-    // Cleared when the ring opens (openRing; meaning not traced).
-    s32 m_RingWork = 0;   // 0x1da0
+    // The ring menu's idle timer (mainRing): cleared when it opens, counts the field clock's steps
+    // while no key is held.
+    f32 m_RingWork = 0.0f;   // 0x1da0
     bool m_RingFlag = false;  // 0x1da4
     u8 pad_1da5[0x1da8 - 0x1da5];
     // Why the command chosen cannot be used, 1 to 6 (the btl_msg_cmderror_* messages the native

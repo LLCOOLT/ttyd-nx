@@ -616,19 +616,19 @@ static void ListWinMain(shop::WinEntry* win) {
 }
 
 // The help text, as UTF-8 (0x7102604890).
-extern char g_HelpText[0xa00];
+extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
+namespace msg {
+namespace pm2 {
+// Puts message `label` as UTF-8 into g_HelpText, or empties it for none (src/unknown/710096db60.cpp).
+void SetHelpText(const char* label);
+}  // namespace pm2
+}  // namespace msg
 
 // The list window's display: the help of the goods, and the explanation window with its BP.
 // 0x7100677a00
 static void ListWinDisp(shop::WinEntry* win) {
     const wld::fld::item::ItemData* data = badgeshop::CurrentGoods();
-    if (data->contentsLabel == nullptr) {
-        g_HelpText[0] = '\0';
-    } else {
-        u16 text[0x400];
-        msg::g_Manager->copyLabelText(text, 0x800, data->contentsLabel, false, false, false);
-        nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), text);
-    }
+    msg::pm2::SetHelpText(data->contentsLabel);
     win->help.assign(g_HelpText);
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
     if (explain != nullptr && !explain->m_Ending) {

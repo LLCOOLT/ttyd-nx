@@ -67,21 +67,48 @@ inline void SetStatusDisp(BTLUNIT* unit, const StatusIconDef* def, StatusIconDis
     disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
     disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
-    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     disp->m_Color = 0xffffffff;
     disp->m_Flags = def->m_Flags;
+    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
 // Fills in `disp` for a command the unit cannot use: `turn` turns, the icon at rest.
-inline void SetDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, s32 turn, f32 frame) {
+inline void SetDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, const s32& turn, const f32& frame) {
     disp->m_Type = def->m_Type;
     disp->m_Turn = turn;
+    disp->m_Frame = frame;
+    disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
     disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
     disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
-    disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-    disp->m_Frame = frame;
-    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     disp->m_Flags = def->m_Flags;
+    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+}
+
+// Fills in `disp` for a charm's raise: the power is the parameter `param`, for one turn.
+inline void SetCharmDisp(const StatusIconDef* def, StatusIconDisp* disp, const char* param) {
+    disp->m_Type = def->m_Type;
+    disp->m_Power = static_cast<s32>(FindParamValue(param));
+    disp->m_Turn = 1;
+    disp->m_Frame = def->m_Frame;
+    disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Flags = def->m_Flags;
+    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+}
+
+// Fills in `disp` for Mario's disabled jump (`boots`) or hammer: the turns left and the icon of the
+// equipment's level.
+inline void SetEquipDisableDisp(const StatusIconDef* def, StatusIconDisp* disp, bool boots) {
+    disp->m_Type = def->m_Type;
+    disp->m_Turn = boots ? g_BattleWork->m_MarioJumpDisableTurn : g_BattleWork->m_MarioHammerDisableTurn;
+    disp->m_Frame =
+        def->m_Frame + (boots ? pouch::g_PouchData->getBootsLv() : pouch::g_PouchData->getHammerLv()) - 1.0f;
+    disp->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    disp->m_Translate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Rotate = math::Vec3(0.0f, 0.0f, 0.0f);
+    disp->m_Flags = def->m_Flags;
+    disp->m_RotateOffset = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
 }  // namespace
@@ -194,9 +221,7 @@ static bool CheckNoJumpIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
     if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioJumpDisableTurn <= 0) {
         return false;
     }
-    s32 turn = g_BattleWork->m_MarioJumpDisableTurn;
-    u8 level = pouch::g_PouchData->getBootsLv();
-    SetDisableDisp(def, disp, turn, def->m_Frame + level - 1.0f);
+    SetEquipDisableDisp(def, disp, true);
     return true;
 }
 
@@ -206,9 +231,7 @@ static bool CheckNoHammerIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIco
     if (unit->m_KindId != wld::btl::unit::KIND_ID_MARIO || g_BattleWork->m_MarioHammerDisableTurn <= 0) {
         return false;
     }
-    s32 turn = g_BattleWork->m_MarioHammerDisableTurn;
-    u8 level = pouch::g_PouchData->getHammerLv();
-    SetDisableDisp(def, disp, turn, def->m_Frame + level - 1.0f);
+    SetEquipDisableDisp(def, disp, false);
     return true;
 }
 
@@ -229,8 +252,7 @@ static bool CheckMajinaiPowerUpIcon(BTLUNIT* unit, const StatusIconDef* def, Sta
         (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
         return false;
     }
-    disp->m_Power = static_cast<s32>(FindParamValue("MAJINAI_UP_POWER"));
-    SetDisableDisp(def, disp, 1, def->m_Frame);
+    SetCharmDisp(def, disp, "MAJINAI_UP_POWER");
     return true;
 }
 
@@ -241,8 +263,7 @@ static bool CheckMajinaiDefenseUpIcon(BTLUNIT* unit, const StatusIconDef* def, S
         (g_BattleWork->m_BattleFlags & wld::btl::BATTLE_FLAG_AC_MASTER)) {
         return false;
     }
-    disp->m_Power = static_cast<s32>(FindParamValue("MAJINAI_UP_DEFENCE"));
-    SetDisableDisp(def, disp, 1, def->m_Frame);
+    SetCharmDisp(def, disp, "MAJINAI_UP_DEFENCE");
     return true;
 }
 
@@ -1073,12 +1094,14 @@ void SetMonosiriFlag(const std::string& kind) {
 
 // 0x7100790e90
 s32 GetMonosiriPlaceIndex(const char* kind) {
-    return pouch::g_Switch->getGsw(("GSW_BTL_MONOSIRI_PLACE_" + std::string(kind)).c_str());
+    std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
+    return pouch::g_Switch->getGsw(key.c_str());
 }
 
 // 0x7100791000
 void SetMonosiriPlaceIndex(const char* kind, s32 index) {
-    pouch::g_Switch->setGsw(("GSW_BTL_MONOSIRI_PLACE_" + std::string(kind)).c_str(), index);
+    std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
+    pouch::g_Switch->setGsw(key.c_str(), index);
 }
 
 }  // namespace hud

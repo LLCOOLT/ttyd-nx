@@ -144,10 +144,10 @@ void HipAttack::update(Player* player) {
     case 1:
         // Falling.
         player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
-        player->m_StateManager->updateHeight();
-        if (player->m_StateManager->updateHeight() && player->m_Koopa2D) {
+        player->getStateManager()->updateHeight();
+        if (player->getStateManager()->updateHeight() && player->m_Koopa2D) {
             // Bowser sinks into the 2D stages' water.
-            PlayerStyle* style = player->m_Style;
+            PlayerStyle* style = player->m_Style.get();
             f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
             math::Vec3 pos(player->m_Position.get_x() + 0.0f,
                            player->m_Position.get_y() + height * g_MoveWork.koopaWaterCheckScale,
@@ -165,7 +165,7 @@ void HipAttack::update(Player* player) {
             !Player::isRunning(player->m_SystemCtrlEvent)) {
             player->changeAnime("クルリンジャンプ着地", 0.0f, 0, false, false);
         }
-        if (player->m_StateManager->canHammerHitEffect()) {
+        if (player->getStateManager()->canHammerHitEffect()) {
             gfx::cam::Shake* cameraShake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
             cameraShake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
             cameraShake->m_Channels[0].m_Count = 6.0f;
@@ -288,7 +288,7 @@ void HipAttack::postCollision(Player* player) {
     }
 afterLanding:
     m_PrevY = player->m_Position.get_y();
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
     bool deep = player->m_Koopa2D && player->getKoopa2DLevel() > 1;
     if (deep && (drawFlags & 0x80) && !m_YSaved && !m_NoSave) {
         m_YSaved = true;

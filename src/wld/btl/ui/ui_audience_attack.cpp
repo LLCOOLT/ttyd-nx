@@ -38,6 +38,17 @@ void UIAudienceAttack::update() {
     }
 }
 
+// Plays the sound of the throw's warning.
+static inline void PlayThrowSe(const char* name) {
+    snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
+}
+
+// The screen position of the point above `pos`, where the button is shown.
+static inline bool ProjectAbove(math::Vec3* screen, const math::Vec3& pos) {
+    math::Vec3 at = math::Vec3(pos.get_x(), pos.get_y() + 60.0f, pos.get_z() + 3.0f) * g_DispScale;
+    return g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(screen, at);
+}
+
 // Shows the button over the first audience member about to throw something, and sounds the
 // caution as the button appears: "Bad" when the thrown item is of kind 12, else "Good".
 // 0x710086bb8c
@@ -60,10 +71,13 @@ void UIAudienceAttack::draw() {
             continue;
         }
         audience->m_AttackAudienceNo = i;
-        audience->m_AttackAudienceX = member.m_Position.get_x();
-        audience->m_AttackAudienceY = member.m_Position.get_y();
-        audience->m_AttackAudienceZ = member.m_Position.get_z() + 3.0f;
-        memberPos = member.m_Position;
+        f32 x = member.m_Position.get_x();
+        f32 y = member.m_Position.get_y();
+        f32 z = member.m_Position.get_z();
+        audience->m_AttackAudienceX = x;
+        audience->m_AttackAudienceY = y;
+        audience->m_AttackAudienceZ = z + 3.0f;
+        memberPos = math::Vec3(x, y, z);
         found = true;
 
         const fld::item::ItemData* itemData = fld::data::GetItemData(item.m_ItemNo);
@@ -76,18 +90,19 @@ void UIAudienceAttack::draw() {
         m_Button->hide();
         return;
     }
-    math::Vec3 at = math::Vec3(memberPos.get_x(), memberPos.get_y() + 60.0f, memberPos.get_z() + 3.0f) * g_DispScale;
-    math::Vec3 screen;
     math::Vec3 pos(0.0f, 0.0f, 0.0f);
-    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, at)) {
-        pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
+    {
+        math::Vec3 screen;
+        if (ProjectAbove(&screen, memberPos)) {
+            pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
+        }
     }
     m_Button->m_Position = pos;
     if (strcmp(m_Button->getAnimeName(0), "Action_XY_Xin") != 0) {
         if (bad) {
-            snd::se::Play("", "SE_BTL_SYS_Caution_Throw_Bad", snd::Fade(0.0f), 0.0f, 1.0f);
+            PlayThrowSe("SE_BTL_SYS_Caution_Throw_Bad");
         } else {
-            snd::se::Play("", "SE_BTL_SYS_Caution_Throw_Good", snd::Fade(0.0f), 0.0f, 1.0f);
+            PlayThrowSe("SE_BTL_SYS_Caution_Throw_Good");
         }
         m_Button->changeAnime("Action_XY_Xon", 1, 0, 0.0f);
     }

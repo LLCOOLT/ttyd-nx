@@ -97,8 +97,8 @@ public:
 
     // Names nothing again.
     void reset() {
-        m_Serial = 0;
         m_Index = HANDLE_INDEX_NONE;
+        m_Serial = 0;
         m_Type = HANDLE_TYPE_NONE;
         m_Object = nullptr;
     }

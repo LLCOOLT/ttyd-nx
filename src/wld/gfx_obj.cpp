@@ -372,6 +372,14 @@ static inline bool GetMapCollisionBox(nn::util::Vector3f& min, nn::util::Vector3
 // decals, the after-reflection pass and its copies of the deferred passes, the coating, the event
 // filters, the transparent and special-material renderers and the screen filters. The numbers
 // are each object's priority in the renderer (its draw order).
+// Fills `event` with the screen size (the argument of the renderer's event 0) and returns it.
+static const gfx::SceneDrawEvent& ScreenSizeEvent(gfx::SceneDrawEvent&& event) {
+    event.m_Width = static_cast<f32>(gfx::g_Manager->m_Width);
+    event.m_Height = static_cast<f32>(gfx::g_Manager->m_Height);
+    event.m_Arg = 2;
+    return event;
+}
+
 // 0x710035960c
 void GfxObj::initialize() {
     {
@@ -471,10 +479,9 @@ void GfxObj::initialize() {
     m_Scenes[1].m_Scene2dEarly = btlScene2dEarly;
 
     // The monitor's scene: the field's 2D layer seen through the monitor model (hidden).
-    gfx::Camera* monitorCamera = m_Scenes[0].m_Camera2d;
     gfx::MonitorScene* monitorScene = AddRenderObj<gfx::MonitorScene>("monitorScene", 0x18);
     m_MapObj = monitorScene;
-    monitorScene->m_Camera = monitorCamera;
+    monitorScene->m_Camera = m_Scenes[0].m_Camera2d;
     monitorScene->m_CollectMask = 0x3ff;
     static_cast<gfx::SceneObj*>(m_MapObj)->m_Pass = 10;
     SetDepthTest(static_cast<gfx::SceneObj*>(m_MapObj), false);
@@ -669,12 +676,11 @@ void GfxObj::initialize() {
     LookAt(btl3dAfter2dCamera, math::Vec3(0.0f, 0.0f, 100.0f));
     m_Scenes[1].m_Camera2dAfter = btl3dAfter2dCamera;
     gfx::SceneObj* btl3dAfter2d = AddRenderObj<gfx::SceneObj>("btl3dAfter2d", 0xee, 0u);
-    gfx::SceneObj* btlScene3d = m_Scenes[1].m_SceneObj;
     btl3dAfter2d->m_Camera = btl3dAfter2dCamera;
     btl3dAfter2d->m_CollectMask = 0x10;
     btl3dAfter2d->m_Pass = 10;
+    btl3dAfter2d->m_ModelScene = m_Scenes[1].m_SceneObj;
     SetDepthTest(btl3dAfter2d, true);
-    btl3dAfter2d->m_ModelScene = btlScene3d;
     SetSharedTarget(btl3dAfter2d, true, false);
     SetFrameBuffer(btl3dAfter2d, gfx::g_Manager->m_SceneFrameBuffer);
     m_Scenes[1].m_Scene2dAfter = btl3dAfter2d;
@@ -1180,11 +1186,7 @@ void GfxObj::initialize() {
 
     // Tell the render objects the screen size (event 0) and size the general buffers to it.
     gfx::g_Manager->m_Renderer->m_ExtraMaterials->m_Count = 0;
-    gfx::SceneDrawEvent sizeEvent;
-    sizeEvent.m_Width = static_cast<f32>(gfx::g_Manager->m_Width);
-    sizeEvent.m_Height = static_cast<f32>(gfx::g_Manager->m_Height);
-    sizeEvent.m_Arg = 2;
-    gfx::SceneDrawEvent event = sizeEvent;
+    gfx::SceneDrawEvent event = ScreenSizeEvent(gfx::SceneDrawEvent{});
     gfx::g_Manager->m_Renderer->sendEvent(0, &event);
     gfx::g_Manager->resizeGeneralColorBuffers(gfx::g_Manager->m_Width, gfx::g_Manager->m_Height, false);
     gfx::g_Manager->resizeGeneralDepthBuffers(gfx::g_Manager->m_Width, gfx::g_Manager->m_Height);

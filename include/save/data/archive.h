@@ -53,10 +53,20 @@ public:
     // A map is read from an object: each of its keys becomes an entry (0x7100a197f4 for
     // <string, s32>, 0x7100a1a34c for <string, bool>).
     template <class K, class V>
-    void load(NameValue<pouch::detail::unordered_map<K, V> > field);
+    JsonReader& operator&(NameValue<pouch::detail::unordered_map<K, V> > field) {
+        load(field);
+        return *this;
+    }
+    template <class K, class V>
+    void load(NameValue<pouch::detail::unordered_map<K, V> >& field);
     // A vector is read from an array.
     template <class T>
-    void load(NameValue<pouch::detail::vector<T> > field);
+    JsonReader& operator&(NameValue<pouch::detail::vector<T> > field) {
+        load(field);
+        return *this;
+    }
+    template <class T>
+    void load(NameValue<pouch::detail::vector<T> >& field);
 
     // The object holding `field`: the current one for an unnamed field, else its member of that
     // name; null when there is none.
@@ -135,7 +145,8 @@ template <class T>
 void JsonReader::load(NameValue<T>& field) {
     if constexpr (IsRecord<T>::value) {
         if (!field.name().empty()) {
-            m_Stack.push(m_Stack.top()->GetMapObject(field.name().c_str()));
+            MpObject* object = m_Stack.top()->GetMapObject(field.name().c_str());
+            m_Stack.push(object);
         }
         field.m_Value->serialize(*this);
         if (!field.name().empty()) {
@@ -172,7 +183,7 @@ void JsonReader::load(NameValue<T[N]> field) {
 
 // Each entry of a map object is read as a value named "" and stored under its key.
 template <class K, class V>
-void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> > field) {
+void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> >& field) {
     MpObject* object = m_Stack.top();
     if (object == nullptr) {
         return;
@@ -198,7 +209,7 @@ void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> > field) {
 
 // TODO: not traced against main; reads what the writer writes.
 template <class T>
-void JsonReader::load(NameValue<pouch::detail::vector<T> > field) {
+void JsonReader::load(NameValue<pouch::detail::vector<T> >& field) {
     MpObject* object = m_Stack.top();
     if (object == nullptr) {
         return;

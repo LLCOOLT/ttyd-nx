@@ -36,6 +36,15 @@ void UIAcrobat::update() {
     }
 }
 
+// The 1920x1080 layout position of the world point `world`, left in `pos` when the camera cannot
+// project it. Its screen vector sits above the caller's locals in the frame, as in main.
+static inline void GetScreenPos(math::Vec3* pos, const math::Vec3& world) {
+    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
+        *pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
+    }
+}
+
 // Shows the mark on the frames BattleAcrobatMain asks for it, over m_MarkPosition on the
 // screen.
 // 0x71008334c0
@@ -43,11 +52,8 @@ void UIAcrobat::draw() {
     if (m_State == ACROBAT_UI_STATE_OPEN) {
         if (m_Show) {
             math::Vec3 world = m_MarkPosition * g_DispScale;
-            math::Vec3 screen(0.0f, 0.0f, 0.0f);
             math::Vec3 pos(0.0f, 0.0f, 0.0f);
-            if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-                pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
-            }
+            GetScreenPos(&pos, world);
             m_Icon->changeAnime("Acrobat_Icon_On", 0, 0, 0.0f);
             m_Icon->m_Position = math::Vec3(pos.get_x(), pos.get_y(), 60.0f);
             m_Icon->setAnimeSpeed(3.0f, 0);

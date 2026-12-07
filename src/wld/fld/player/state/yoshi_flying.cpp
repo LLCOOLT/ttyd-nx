@@ -88,7 +88,7 @@ void YoshiFlying::update(Player* player) {
     player->m_SystemCtrl->dispOffsetTime = 0.0f;
     // The flight ends without control, under a key lock, in a stop, with the jump button let go
     // or after a second.
-    StopWait* stop = player->m_StopWait;
+    StopWait* stop = player->m_StopWait.get();
     if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) || ((g_KeyLock & ~g_KeyLockRelease) & 2) ||
         stop->isStop() || stop->request || !(hid::g_Manager->m_PadHold & PAD_JUMP) || m_Time > 60.0f) {
         const chr::JumpData* data = player->m_Jump.data;
@@ -96,7 +96,7 @@ void YoshiFlying::update(Player* player) {
         player->m_Jump.step = 0;
         player->m_Jump.falling = true;
     }
-    player->m_StateManager->updateStickMove();
+    player->getStateManager()->updateStickMove();
     if (m_Effect.isValid()) {
         eft::Effect* effect = m_Effect.m_Effect;
         f32 camDir = GetCamDir();
@@ -104,7 +104,7 @@ void YoshiFlying::update(Player* player) {
         f32 side = player->m_Direction.isLeft() ? -1.0f : 1.0f;
         ForEachEmitter(m_Effect.m_Effect, [side](eft::Emitter* emitter) { emitter->m_Scale->setX(side); });
     }
-    PlayerStateManager* manager = player->m_StateManager;
+    PlayerStateManager* manager = player->getStateManager();
     if (manager->m_Player->m_Jump.falling) {
         manager->change(STATE_AIR_DOWN);
     }
@@ -121,7 +121,7 @@ void YoshiFlying::postCollision(Player* player) {
         bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
         if (!player->m_NoLandSlide && (ice || flags.m_SlideAlways) && !flags.m_NoSlide) {
-            math::Vec3 move(0.0f, 0.0f, 0.0f);
+            math::Vec3 move = math::Vec3::Zero();
             for (const math::Vec3& step : player->m_MoveHistory) {
                 move = move + step;
             }
@@ -137,7 +137,7 @@ void YoshiFlying::postCollision(Player* player) {
         }
         player->m_SystemCtrl->fallLimitY = __builtin_inff();
     }
-    player->m_StateManager->postCollisionCommon();
+    player->getStateManager()->postCollisionCommon();
 }
 
 // 0x71008e3e8c

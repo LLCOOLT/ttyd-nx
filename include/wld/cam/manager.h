@@ -415,7 +415,7 @@ public:
     virtual void reset(s32 option);
     // Slot 4: drops back to the bottom state, pushes one at once and starts a camera animation
     // in it over `frames` frames, following `target` (0x71003d086c).
-    virtual void playAnim(f32 frames, util::HandlePtr* target, u32 frame, const char* name);
+    virtual void playAnim(util::HandlePtr* target, u32 frame, const char* name, f32 frames);
     // Slot 5: drops back to the bottom state once the animation's target is gone (0x71003d0ab4).
     virtual void checkAnim();
     // Slot 6: nothing (0x71003d0868).

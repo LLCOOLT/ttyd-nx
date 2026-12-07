@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "eft/manager.h"
+#include "eft/sound_signal.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/camera.h"
 #include "gfx/lct/locator.h"
@@ -140,7 +141,7 @@ f32 GetAngleXZ(f32 dx, f32 dz) {
 
 // 0x71003c7354
 Model::Model(gfx::SceneObj* scene) : gfx::UpdateObj(nullptr) {
-    // TODO: main builds a wld::base::Srt (0x71003c9d08) at 0x40 and sets 0x119 and 0x11a.
+    // TODO: main sets 0x119 and 0x11a.
     m_CurrentObj = 0;
     m_Visible = true;
     m_SoundSignalTarget = nullptr;
@@ -182,9 +183,7 @@ void Model::enableSoundSignal(bool sound, bool effect) {
         snd::SoundSignal::SetAddName(m_SoundSignal.Get<snd::SoundSignal>(), m_SignalAddName);
     }
     if (effect && !m_EffectSignal.isValid()) {
-        // FIXME: snd::Manager::CreateEffectSignal takes the effect manager's signal interface
-        // and a group here (x1 = eft::g_Manager->m_EffectSignal, w3 = 8), not a Handle.
-        m_EffectSignal = snd::g_Manager->CreateEffectSignal(*reinterpret_cast<const snd::Handle*>(eft::g_Manager->m_EffectSignal), m_Name, 8);
+        m_EffectSignal = snd::g_Manager->CreateEffectSignal(eft::g_Manager->m_EffectSignal, m_Name, 8);
     }
 }
 
@@ -240,18 +239,18 @@ void Model::destroy() {
 // 0x71003c82b8
 void Model::calc() {
     updateShow();
-    m_Srt.update();
+    Srt::update();
     for (Node* node : m_Objs) {
         if (node == nullptr) {
             continue;
         }
         gfx::models::DefaultObj* obj = node->obj;
         gfx::SrtOrderMtx43* matrix = obj->m_Matrix;
-        matrix->m_Mtx = m_Srt.m_WorldMatrix;
+        matrix->m_Mtx = m_WorldMatrix;
         *matrix->m_OwnerDirty = true;
         bool dirty = obj->m_Srt->m_IsDirty;
         obj->m_Srt->m_IsDirty = false;
-        const float32x4_t& row = m_Srt.m_WorldMatrix._m.val[3];
+        const float32x4_t& row = m_WorldMatrix._m.val[3];
         obj->m_Translate->setX(row[0]);
         obj->m_Translate->setY(row[1]);
         obj->m_Translate->setZ(row[2]);
@@ -269,18 +268,18 @@ __attribute__((noinline)) void Model::updateShow() {
     // and their light animations stopped.
     bool hidden = !m_Visible;
     s32 index = -1;
-    for (Node* node : m_Objs) {
+    for (auto it = m_Objs.begin(), end = m_Objs.end(); it != end; ++it) {
         index++;
-        if (node == nullptr) {
+        if (*it == nullptr) {
             continue;
         }
-        gfx::models::DefaultObj* obj = node->obj;
+        gfx::models::DefaultObj* obj = (*it)->obj;
         if (m_CurrentObj == static_cast<u32>(index)) {
             obj->setHiddenByScript(hidden);
             continue;
         }
         obj->setHiddenByScript(true);
-        gfx::LightAnimSet* lights = node->obj->m_LightAnim;
+        gfx::LightAnimSet* lights = (*it)->obj->m_LightAnim;
         if (lights == nullptr) {
             continue;
         }
@@ -547,6 +546,14 @@ Srt::Srt() {
 // 0x71003ca0b4
 // 0x71003ca148
 Srt::~Srt() {}
+
+// Fades out the model's sound signal; the chr script natives call it from another unit.
+void FadeOutSoundSignal(Model* model, f32 fade) {
+    if (model->hasCurrentObj()) {
+        snd::Handle signal = model->m_SoundSignal;
+        snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), fade);
+    }
+}
 
 }  // namespace base
 }  // namespace wld

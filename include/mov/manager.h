@@ -68,7 +68,10 @@ struct MovieEvent {
 struct MovieQueue {
     static const s32 CAPACITY = 0x80;
 
-    MovieQueue() { nn::os::InitializeLightMessageQueue(&m_Queue, m_Buffer, CAPACITY); }
+    MovieQueue() {
+        uintptr_t* buffer = m_Buffer;
+        nn::os::InitializeLightMessageQueue(&m_Queue, buffer, CAPACITY);
+    }
     ~MovieQueue() { nn::os::FinalizeLightMessageQueue(&m_Queue); }
 
     uintptr_t m_Buffer[CAPACITY];          // 0x000

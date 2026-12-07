@@ -180,7 +180,8 @@ struct VoiceDataElf {
 // is declared.
 class Sound3DEngineGogoS : public nn::atk::Sound3DEngine {
 public:
-    Sound3DEngineGogoS();
+    // Inline: SetupThread calls the toolkit constructor and stores the vtable itself.
+    Sound3DEngineGogoS() {}
     ~Sound3DEngineGogoS() override {}
     // The toolkit's calculation, with the distance to the listener scaled by the actor's rate
     // when GogoS::m_Flag524 is set (0x7100868a78).

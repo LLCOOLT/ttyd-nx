@@ -131,5 +131,12 @@ inline void PushCategory(u32 category) {
     g_ResManager->m_Category = category;
 }
 
+// Releases the resource of a handle passed by value (the callers that release two resources one
+// after the other give each temporary handle its own stack slot: an argument passed by value has
+// no lifetime markers, so the two slots are not shared).
+inline void ReleaseHandle(Manager* manager, ResHandle handle) {
+    manager->release(handle);
+}
+
 }  // namespace res
 }  // namespace wld

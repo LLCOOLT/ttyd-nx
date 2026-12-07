@@ -208,23 +208,24 @@ static inline CommandCursor* GetActCursor(CommandWork* command, s32 kind) {
         return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
     case seq::ACTCLASS_CHANGE_PARTY:
         return &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    case ACTKIND_SPECIAL:
-        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
     case ACTKIND_SELECT_ACT_CLASS:
         if (unit->m_KindId == unit::KIND_ID_MARIO) {
             return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
         }
         return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
+    case ACTKIND_SPECIAL:
+        return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
     }
     return nullptr;
 }
 
 // Ends a native that waits: done once `end`, called again otherwise.
 static inline void DoneOrWait(bool end) {
+    as::Context* context = as::Context::current();
     if (end) {
-        as::Context::current()->done();
+        context->done();
     } else {
-        as::Context::current()->wait();
+        context->wait();
     }
 }
 
@@ -294,11 +295,17 @@ static void _lvup_object_select_move() {
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>()->startSelectMove();
     }
     wld::btl::ui::UILevelUp* lvup = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UILevelUp>();
-    bool end = true;
+    // Waits while the cursor is off the objects or the selected object is still moving.
+    bool wait = true;
     if (lvup->m_SelectIndex != 3) {
-        end = lvup->m_SelectObjects[lvup->m_SelectIndex].m_State == 3;
+        wait = lvup->m_SelectObjects[lvup->m_SelectIndex].m_State == 3;
     }
-    DoneOrWait(end);
+    as::Context* context = as::Context::current();
+    if (wait) {
+        context->wait();
+    } else {
+        context->done();
+    }
 }
 
 // 0x71007ae770

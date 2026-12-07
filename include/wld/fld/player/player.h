@@ -4,9 +4,11 @@
 // 0x710052373c). Only the members the script natives use are mapped; offsets in comments are
 // from the player.
 
+#include <stddef.h>
 #include <deque>
 #include <functional>
-#include <functional>
+#include <list>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,7 +17,9 @@
 #include "as/handle.h"
 #include "as/manager.h"
 #include "eft/handle.h"
+#include "math/rounded_nonuniform_spline.h"
 #include "math/vector.h"
+#include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/base/state.h"
 #include "wld/chr/chr.h"
@@ -349,12 +353,12 @@ typedef chr::SlitModelCtrl SubModel;
 
 // The player's blinking (the object at 0x1088; the class is not mapped).
 struct Blink {
-    s32 mode;  // BLINK_MODE_*
-    s32 timer;
-    bool enabled;  // player::IsBlink
-    s32 frame;
-    s32 interval;  // frames shown or hidden
-    s32 period;    // twice the interval
+    s32 mode = BLINK_MODE_END;  // BLINK_MODE_*
+    s32 timer = 0;
+    bool enabled = false;  // player::IsBlink
+    s32 frame = 0;
+    s32 interval = 0;  // frames shown or hidden
+    s32 period = 0;    // twice the interval
 };
 
 // A stop that restarts when its script ends (an element of StopWait::restarts, 0x38 bytes).
@@ -383,23 +387,23 @@ struct StopWait {
 
     std::vector<StopRestart> restarts;  // 0x0
     std::string name;  // 0x18: the stop's name (GetStopName, GetStopRequestName)
-    s32 priority;  // 0x30: requestStop's priority
+    s32 priority = 0;  // 0x30: requestStop's priority
     // 0x7100543128: one frame of the stop: restarts the stops whose script ended.
     void update(Player* player);
-    u32 flags;  // STOP_WAIT_*
-    u32 keepFlags;  // 0x38: STOP_KEEP_*
-    bool request;
-    bool stopped;
+    u32 flags = 0;  // STOP_WAIT_*
+    u32 keepFlags = 0;  // 0x38: STOP_KEEP_*
+    bool request = false;
+    bool stopped = false;
     // 0x3e: also keeps the stop state from counting its stay time (player::state::Stop).
-    bool restarting;
+    bool restarting = false;
     // 0x3f: cleared by player::EndPartyAbilityStop while the player is in the stop state.
-    bool partyAbilityStop;
-    bool nextNoWaitAccess;
+    bool partyAbilityStop = false;
+    bool nextNoWaitAccess = false;
     u8 pad_41[0x48 - 0x41];
-    bool silhouette;  // player::EnableSilhouette, DisableSilhouette
-    bool keepStar;
+    bool silhouette = false;  // player::EnableSilhouette, DisableSilhouette
+    bool keepStar = false;
     u8 pad_4a[0x4c - 0x4a];
-    s32 stopFrames;  // 0x4c: cleared as a stop is taken (requestStop)
+    s32 stopFrames = 0;  // 0x4c: cleared as a stop is taken (requestStop)
 };
 
 // The stick levels of the player's moves (the object at 0x1010; the class is not mapped; only the
@@ -411,37 +415,38 @@ struct StickParam {
 
 // What the player is made to do by the system (the object at 0x1008; the class is not mapped).
 struct SystemCtrl {
-    bool stickOnPrev;  // 0x0: stickOn last frame
+    bool stickOnPrev = false;  // 0x0: stickOn last frame
     u8 pad_1[0x4 - 0x1];
-    f32 stickAnglePrev;  // 0x4: stickAngle last frame
-    bool stickOn;  // 0x8: the stick is out of its dead zone (PlayerStateManager::updateStick)
+    f32 stickAnglePrev = 0.0f;  // 0x4: stickAngle last frame
+    bool stickOn = false;  // 0x8: the stick is out of its dead zone (PlayerStateManager::updateStick)
     u8 pad_9[0xc - 0x9];
-    f32 stickAngle;  // 0xc
-    f32 lastStickX;  // 0x10: the stick as it was last held out
-    f32 lastStickY;  // 0x14
-    u8 pad_18[0x20 - 0x18];
-    f32 stickX;  // 0x20: the stick now (PlayerStateManager::updateStickDir)
-    f32 stickY;  // 0x24
-    u8 pad_28[0x30 - 0x28];
-    f32 rawStickX;  // 0x30: the stick as read last frame, before updateStickDir smoothed it
-    f32 rawStickY;  // 0x34
-    u8 pad_38[0x40 - 0x38];
-    f32 stopTime;  // 0x40: cleared when the stop state starts
-    u8 pad_44[0x4c - 0x44];
-    f32 fallLimitY;  // 0x4c: +infinity once the falling state ends
+    f32 stickAngle = 0.0f;  // 0xc
+    f32 lastStickX = 0.0f;  // 0x10: the stick as it was last held out
+    f32 lastStickY = 0.0f;  // 0x14
+    u8 reserved_18[0x20 - 0x18] = {};
+    f32 stickX = 0.0f;  // 0x20: the stick now (PlayerStateManager::updateStickDir)
+    f32 stickY = 0.0f;  // 0x24
+    u8 reserved_28[0x30 - 0x28] = {};
+    f32 rawStickX = 0.0f;  // 0x30: the stick as read last frame, before updateStickDir smoothed it
+    f32 rawStickY = 0.0f;  // 0x34
+    u8 reserved_38[0x40 - 0x38] = {};
+    f32 stopTime = 0.0f;  // 0x40: cleared when the stop state starts
+    u8 reserved_44[0x4c - 0x44] = {};
+    f32 fallLimitY = __builtin_inff();  // 0x4c: +infinity once the falling state ends
     // 0x50: a move of the player that Bowser's breath clears as it starts (provisional name).
     math::Vec3 moveVec;
-    bool staying;  // 0x60: cleared when the stay state ends
+    bool staying = false;  // 0x60: cleared when the stay state ends
     // 0x61: a jump asked for while staying, started the next frame (checkModeChange).
-    bool jumpQueued;
-    bool shipModeEnded;  // 0x62: set when the ship mode's end state is left
+    bool jumpQueued = false;
+    bool shipModeEnded = false;  // 0x62: set when the ship mode's end state is left
     // 0x63: set while player::ToNormalModeImmediateEx ends the plane mode at once (provisional
     // name).
-    bool immediateEnd;
-    u32 hammerHitAttribute;  // 0x64: the attribute of the mesh the hammer hit
+    bool immediateEnd = false;
+    u32 hammerHitAttribute = 0;  // 0x64: the attribute of the mesh the hammer hit
     std::string hammerHitModel;  // 0x68: the model the hammer hit (Player::playHammerHitEffect)
-    s32 type;  // SYSTEM_CTRL_*
-    u8 pad_84[0xc0 - 0x84];
+    s32 type = 0;  // SYSTEM_CTRL_*
+    u8 pad_84[0x90 - 0x84];
+    u8 reserved_90[0xc0 - 0x90] = {};
     // 0xc4: the speed of the rise; a rise at or below 0 turns into a fall (KoopaBreath::update;
     // provisional name).
     union {
@@ -454,59 +459,71 @@ struct SystemCtrl {
     SystemCtrl() : moveDiff() {}
     // A push added to the stick move while pushSpeed is above 0: its direction (degrees) and
     // speed (PlayerStateManager::updateStickMove; provisional names).
-    f32 pushDir;    // 0xd0
-    f32 pushSpeed;  // 0xd4
+    f32 pushDir = 0.0f;    // 0xd0
+    f32 pushSpeed = 0.0f;  // 0xd4
     // While non-zero the stick move may reach twice the speed, or the speed plus twice the push
     // (updateStickMove); set from the attribute of the map object stood on (provisional name).
-    f32 pushBoost;  // 0xd8
+    f32 pushBoost = 0.0f;  // 0xd8
     u8 pad_dc[0xe0 - 0xdc];
     math::Vec3 dispOffsetPos;  // 0xe0: chr::SetDispOffsetPos for Mario
     math::Vec3 dispOffsetMove;  // 0xf0: cleared with dispOffsetPos (Manager::encountStop)
-    f32 dispOffsetTime;  // 0x100: cleared with it
-    f32 moveDir;         // 0x104
-    f32 hammerDir;       // 0x108
+    f32 dispOffsetTime = 0.0f;  // 0x100: cleared with it
+    f32 moveDir = 0.0f;         // 0x104
+    f32 hammerDir = 0.0f;       // 0x108
     // 0x10c: the side of the camera the stick points to: -1, 0 (towards or away) or 1
     // (PlayerStateManager::updateMoveSpeed).
-    s32 stickSide;
+    s32 stickSide = 0;
     math::Vec3 hammerHeadPos;  // 0x110: where the head of the hammer is
-    u8 pad_120[0x148 - 0x120];
-    u32 blinkCount;  // 0x148 (StartBlink; cleared by EndBlink)
-    bool blinkBusy;  // 0x14c: StartBlink leaves the blink state alone while set; EndBlink clears it
-    u8 pad_14d[0x170 - 0x14d];
-    u32 edgeCount;  // 0x170: frames spent on an edge (the Ototo state starts at ActionParam::ototoCount)
+    u8 reserved_120[0x145 - 0x120] = {};
+    u8 pad_145[0x148 - 0x145];
+    u32 blinkCount = 0;  // 0x148 (StartBlink; cleared by EndBlink)
+    bool blinkBusy = false;  // 0x14c: StartBlink leaves the blink state alone while set; EndBlink clears it
+    u8 pad_14d[0x150 - 0x14d];
+    u8 reserved_150[0x158 - 0x150] = {};
+    u8 pad_158[0x160 - 0x158];
+    u8 reserved_160[0x170 - 0x160] = {};
+    u32 edgeCount = 0;  // 0x170: frames spent on an edge (the Ototo state starts at ActionParam::ototoCount)
     union {
-        f32 edgeSpeed;  // 0x174
+        f32 edgeSpeed = 0.0f;  // 0x174
         s32 edgeFrame;  // 0x174
     };
-    u8 pad_178[0x190 - 0x178];
+    u8 reserved_178[0x180 - 0x178] = {};
+    bool reserved_180 = false;
+    u8 pad_181[0x190 - 0x181];
     math::Vec3 pos;        // 0x190: the player's position (getPosX, ...)
     math::Vec3 prevPos;    // 0x1a0
     math::Vec3 centerPos;  // 0x1b0: one unit above the position
-    bool stopHold;         // 0x1c0: cleared as the stop ends (StopWait::update)
-    u8 pad_1c1[0x1c4 - 0x1c1];
+    bool stopHold = false;         // 0x1c0: cleared as the stop ends (StopWait::update)
+    bool reserved_1c1 = false;
+    u8 pad_1c2[0x1c4 - 0x1c2];
     f32 setPosY;           // 0x1c4: the height last set from outside
-    u8 pad_1c8[0x1d4 - 0x1c8];
-    f32 setPosOffsetY;     // 0x1d4: added to the height when the player is put back (the partner's ability)
-    u8 pad_1d8[0x1e0 - 0x1d8];
+    u8 pad_1c8[0x1d0 - 0x1c8];
+    u8 reserved_1d0[0x1d4 - 0x1d0] = {};
+    f32 setPosOffsetY = 0.0f;     // 0x1d4: added to the height when the player is put back (the partner's ability)
+    u8 reserved_1d8[0x1e0 - 0x1d8] = {};
     s32 setPosCounter;     // 0x1e0: reset when the position is set
-    u8 pad_1e4[0x1fc - 0x1e4];
-    f32 dokanFrame;        // 0x1fc: frames pushing into a side pipe
+    u8 reserved_1e4[0x1e6 - 0x1e4] = {};
+    u8 pad_1e6[0x1e8 - 0x1e6];
+    u8 reserved_1e8[0x1fc - 0x1e8] = {};
+    f32 dokanFrame = 0.0f;        // 0x1fc: frames pushing into a side pipe
     // While set updateStickMove does not hold the move to the speed (provisional name).
-    bool moveHeld;         // 0x200
-    u8 pad_201[0x20d - 0x201];
-    bool hammerPrevStick;  // 0x20d
+    bool moveHeld = false;         // 0x200
+    u8 pad_201[0x204 - 0x201];
+    u8 reserved_204[0x20c - 0x204] = {};
+    bool reserved_20c = true;
+    bool hammerPrevStick = false;  // 0x20d
     u8 pad_20e[0x210 - 0x20e];
     // The down pipe the player stands over (PlayerStateManager::checkArea; provisional names):
     // its locate name, empty when none.
     std::string downDokanName;  // 0x210
-    bool onDownDokan;           // 0x228
-    bool downDokanEntered;      // 0x229: set as the pipe is found, cleared once the player moves
+    bool onDownDokan = false;           // 0x228
+    bool downDokanEntered = false;      // 0x229: set as the pipe is found, cleared once the player moves
     u8 pad_22a[0x22c - 0x22a];
     // FIXME: checkArea sets the f32 to CollisionParam::m_DownDokanWait as a pipe is found and
     // clears it as it is left, and updateGroundMove holds the player while it is above 0; the
     // jump's count and this wait are one member or two to tell apart.
     union {
-        s32 jumpCount;        // 0x22c: cleared when the rising state starts
+        s32 jumpCount = 0;        // 0x22c: cleared when the rising state starts
         f32 downDokanWait;    // 0x22c
     };
     math::Vec3 downDokanPos;  // 0x230: the centre of the pipe's area box
@@ -514,28 +531,29 @@ struct SystemCtrl {
 
 // Event and outside flags (the object at 0x1018; the class is not mapped).
 struct Flags {
-    u32 action;   // the script's player::ACTION_* (ActionFlgCheck, SetActionFlg)
-    u32 event;    // EventOn, EventOff, EventFlgCheck
-    u32 outside;  // OUTSIDE_*
+    u32 action = 0;   // the script's player::ACTION_* (ActionFlgCheck, SetActionFlg)
+    u32 event = 0;    // EventOn, EventOff, EventFlgCheck
+    u32 outside = 0;  // OUTSIDE_*
+    u8 pad_c[0x10 - 0xc];  // main allocates 0x10 bytes (Player::Player)
 };
 
 // The player's current style (the object at 0x1000; the class is not mapped).
 struct PlayerStyle {
     const char* m_Name;  // "MarioYoshiRide", "MarioBarrelLift"
-    u8 pad_8[0x10 - 0x8];
-    const char* m_JumpDataName;  // 0x10: the style's entry of wld::chr::s_jumpData
-    f32 m_HitOffsetY;  // 0x18: the HitObj's offsetY
-    f32 m_GroundRingRadius;  // 0x1c
+    u8 pad_8[0x10 - 0x8] = {};
+    const char* m_JumpDataName = nullptr;  // 0x10: the style's entry of wld::chr::s_jumpData
+    f32 m_HitOffsetY = 0.0f;  // 0x18: the HitObj's offsetY
+    f32 m_GroundRingRadius = 0.0f;  // 0x1c
     math::Vec3 m_HitSize;  // 0x20: the HitObj's size; x is its radius
     math::Vec3 m_SubSize;  // 0x30: copied with the style (use not known)
-    f32 m_WalkSpeed;  // 0x40 (Player::getWalkSpeed)
-    f32 m_RunSpeed;   // 0x44 (Player::getRunSpeed)
-    f32 m_SpeedMax;   // 0x48 (Player::getMoveSpeedMax)
-    f32 m_StickSpeedScale;  // 0x4c: scales the stick's target speed (updateStickMove; provisional name)
+    f32 m_WalkSpeed = 0.0f;  // 0x40 (Player::getWalkSpeed)
+    f32 m_RunSpeed = 0.0f;   // 0x44 (Player::getRunSpeed)
+    f32 m_SpeedMax = 0.0f;   // 0x48 (Player::getMoveSpeedMax)
+    f32 m_StickSpeedScale = 0.0f;  // 0x4c: scales the stick's target speed (updateStickMove; provisional name)
     // 0x50: the frames the move speed takes to change, walking, running and stopping
     // (PlayerStateManager::updateMoveSpeed).
-    u32 m_SpeedFrames[3];
-    u32 m_KeyMask;  // 0x5c: keys the style ignores (PlayerKey::update)
+    u32 m_SpeedFrames[3] = {};
+    u32 m_KeyMask = 0;  // 0x5c: keys the style ignores (PlayerKey::update)
 };
 
 // A state of the player's state machine (RTTI wld::base::State<wld::fld::player::Player>).
@@ -716,6 +734,36 @@ const u32 KEY_ACCESS = 0xa;
 const u32 KEY_HAMMER = 0x4;
 const u32 KEY_WALK = 0x10;
 
+// The shared field keys at Player + 0xfa8 (the first word of the PlayerKey): the player takes
+// them from chr::g_KeyFieldHolder, and its destructor deletes the keys and the holder.
+struct SharedKeys {
+    chr::KeyControl* control = nullptr;
+
+    ~SharedKeys() {
+        if (chr::g_KeyFieldHolder != nullptr) {
+            delete *chr::g_KeyFieldHolder;
+            *chr::g_KeyFieldHolder = nullptr;
+            delete chr::g_KeyFieldHolder;
+            chr::g_KeyFieldHolder = nullptr;
+        }
+    }
+};
+
+// The handle of the player's damage event: the destructor stops the event if it still runs.
+class DamageEventHandle : public as::ContextHandle {
+public:
+    DamageEventHandle() {}
+    ~DamageEventHandle() {
+        if (get() != nullptr) {
+            as::g_Manager->stopContext(*this, true);
+        }
+    }
+    DamageEventHandle& operator=(const as::ContextHandle& handle) {
+        as::ContextHandle::operator=(handle);
+        return *this;
+    }
+};
+
 class Player : public chr::Chr {
 public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Player, chr::Chr>(); }
@@ -821,6 +869,11 @@ public:
     // 0x710053971c: records the frame's position and run in the histories.
     void updatePosHistory(f32 speed, const math::Vec3& move);
 
+    // The state machine, as the player's own manager.
+    PlayerStateManager* getStateManager() const {
+        return static_cast<PlayerStateManager*>(m_StateManager.get());
+    }
+
     // Whether the state machine is in the state `id`.
     bool isState(PlayerStateId id) const {
         State* state = m_StateManager->m_Current;
@@ -900,6 +953,7 @@ public:
         m_StatusFlags &= ~chr::STATUS_MUTEKI;
         m_SystemCtrl->blinkCount = 0;
         if (m_Blink.mode == BLINK_MODE_SCRIPT) {
+            m_StyleFlags &= ~chr::STYLE_BLINK;
             m_Blink.enabled = false;
             m_HouseOut = true;
             m_Blink.mode = BLINK_MODE_END;
@@ -907,7 +961,6 @@ public:
             m_Blink.frame = 0;
             m_Blink.interval = 0;
             m_Blink.period = 0;
-            m_StyleFlags &= ~chr::STYLE_BLINK;
         }
         m_SystemCtrl->blinkBusy = false;
     }
@@ -1038,91 +1091,97 @@ public:
     }
     // Starts the roll mode's turning again from the player's direction.
     void resetRoll() {
-        m_StateManager->m_Roll.stop();
-        m_StateManager->m_Roll.setDir(m_StateManager->m_Player, 0.0f);
+        getStateManager()->m_Roll.stop();
+        getStateManager()->m_Roll.setDir(getStateManager()->m_Player, 0.0f);
     }
 
-    bool m_SucceededHipAttack;      // 0xf20
-    bool m_SucceededHipAttackNow;   // 0xf21
-    bool m_FailedHipAttack;         // 0xf22
-    bool m_SucceededKaitenHammer;   // 0xf23
-    bool m_SucceededJabaraJump;     // 0xf24
-    bool m_SucceededPartyAbility;   // 0xf25
-    bool m_LectureMode;             // 0xf26
-    bool m_MinigameRollMode;        // 0xf27
-    bool m_MinigameSlitMode;        // 0xf28
-    bool m_MinigameMode;            // 0xf29
-    bool m_DisablePinchAnim;        // 0xf2a
+    struct {
+    bool m_SucceededHipAttack = false;      // 0xf20
+    bool m_SucceededHipAttackNow = false;   // 0xf21
+    bool m_FailedHipAttack = false;         // 0xf22
+    bool m_SucceededKaitenHammer = false;   // 0xf23
+    bool m_SucceededJabaraJump = false;     // 0xf24
+    bool m_SucceededPartyAbility = false;   // 0xf25
+    bool m_LectureMode = false;             // 0xf26
+    bool m_MinigameRollMode = false;        // 0xf27
+    bool m_MinigameSlitMode = false;        // 0xf28
+    bool m_MinigameMode = false;            // 0xf29
+    bool m_DisablePinchAnim = false;        // 0xf2a
     u8 pad_f2b;
-    u32 m_LectureMask;              // 0xf2c (LECTURE_*)
-    bool m_DisableJump;             // 0xf30
-    bool m_DisableAccess;           // 0xf31
-    bool m_DisableWalk;             // 0xf32
-    bool m_DisableHammer;           // 0xf33
-    u8 pad_f34[0xf37 - 0xf34];
-    bool m_ForcePartyAbility;       // 0xf37: isStartPartyAbility succeeds at once
-    bool m_ForceMenu;               // 0xf38: isEnableMenu succeeds at once
-    bool m_ForceShortcut[4];        // 0xf39: isEnableShortcut1 ... 4 succeed at once
-    bool m_ForceQuickMenu;          // 0xf3d: isEnableQuickMenu succeeds at once
-    u8 pad_f3e[0xf40 - 0xf3e];
-    bool m_DisableMenu;             // 0xf40
-    bool m_DisableMenuBy[2];        // 0xf41: two more switches that close the shortcuts
-    bool m_DisableMenuForParty;     // 0xf43
-    bool m_DisableShortcut;         // 0xf44
-    bool m_DisableShortcutBy;       // 0xf45: one more switch that closes the quick menu
-    bool m_ForceEnableHelp;         // 0xf46
-    bool m_MenuStopSE;              // 0xf47
-    bool m_ShortcutStopSE;          // 0xf48
-    bool m_DisableCallParty;        // 0xf49
-    bool m_DisableCallPartyHint;    // 0xf4a
-    bool m_ForceCallPartyHint;      // 0xf4b: isEnableCallPartyHint succeeds (the hint is not shut)
-    bool m_DisableMoveStickX;       // 0xf4c
-    bool m_DisableMoveStickY;       // 0xf4d
-    bool m_DisableMoveStickXSys;    // 0xf4e
-    bool m_DisableMoveStickYSys;    // 0xf4f
-    bool m_LockHammerDir;           // 0xf50
+    u32 m_LectureMask = 0;              // 0xf2c (LECTURE_*)
+    bool m_DisableJump = false;             // 0xf30
+    bool m_DisableAccess = false;           // 0xf31
+    bool m_DisableWalk = false;             // 0xf32
+    bool m_DisableHammer = false;           // 0xf33
+    bool m_SpareSwitchF34[3] = {};  // 0xf34: false from construction; no reader found
+    bool m_ForcePartyAbility = false;       // 0xf37: isStartPartyAbility succeeds at once
+    bool m_ForceMenu = false;               // 0xf38: isEnableMenu succeeds at once
+    bool m_ForceShortcut[4] = {};        // 0xf39: isEnableShortcut1 ... 4 succeed at once
+    bool m_ForceQuickMenu = false;          // 0xf3d: isEnableQuickMenu succeeds at once
+    bool m_SpareSwitchF3E[2] = {};  // 0xf3e: the same
+    bool m_DisableMenu = false;             // 0xf40
+    bool m_DisableMenuBy[2] = {};        // 0xf41: two more switches that close the shortcuts
+    bool m_DisableMenuForParty = false;     // 0xf43
+    bool m_DisableShortcut = false;         // 0xf44
+    bool m_DisableShortcutBy = false;       // 0xf45: one more switch that closes the quick menu
+    bool m_ForceEnableHelp = false;         // 0xf46
+    bool m_MenuStopSE = false;              // 0xf47
+    bool m_ShortcutStopSE = false;          // 0xf48
+    bool m_DisableCallParty = false;        // 0xf49
+    bool m_DisableCallPartyHint = false;    // 0xf4a
+    bool m_ForceCallPartyHint = false;      // 0xf4b: isEnableCallPartyHint succeeds (the hint is not shut)
+    bool m_DisableMoveStickX = false;       // 0xf4c
+    bool m_DisableMoveStickY = false;       // 0xf4d
+    bool m_DisableMoveStickXSys = false;    // 0xf4e
+    bool m_DisableMoveStickYSys = false;    // 0xf4f
+    bool m_LockHammerDir = false;           // 0xf50
     u8 pad_f51[0xf54 - 0xf51];
-    f32 m_HammerDir;                // 0xf54
-    bool m_LockConfettiDir;         // 0xf58
+    };
+    f32 m_HammerDir = 0.0f;                // 0xf54
+    bool m_LockConfettiDir = false;         // 0xf58
     u8 pad_f59[0xf5c - 0xf59];
-    f32 m_ConfettiDir;              // 0xf5c
-    f32 m_LockHammerDirValue;       // 0xf60
-    bool m_DisableSysAnime;         // 0xf64
+    f32 m_ConfettiDir = 0.0f;              // 0xf5c
+    f32 m_LockHammerDirValue = 0.0f;       // 0xf60
+    bool m_DisableSysAnime = false;         // 0xf64
     u8 pad_f65[0xf68 - 0xf65];
     res::ResHandle m_ScriptRes;     // 0xf68: the player's script file (the damage event runs in it)
     // 0xf88: "party_api.bin", which init loads beside the player's script (FIXME: by the file
     // names init loads; the order of the two handles is not checked).
     res::ResHandle m_PartyScriptRes;
     // 0xfa8: the start of the PlayerKey (FIXME: see PlayerKey).
-    chr::KeyControl* m_KeyControl;
+    SharedKeys m_KeyControl;
     // FIXME: the keys are reached as a PlayerKey from here until the members above are merged.
     PlayerKey& getKey() { return *reinterpret_cast<PlayerKey*>(&m_KeyControl); }
-    u8 pad_fb0[0xfb2 - 0xfb0];
-    u8 m_PartyAbilityButtons;       // 0xfb2 (PARTY_ABILITY_BUTTON_*)
-    u8 pad_fb3;
-    u32 m_Buttons;                  // 0xfb4: the buttons the player's actions read
-    u8 pad_fb8[0xfc0 - 0xfb8];
-    u32 m_HintFlags;                // 0xfc0: bit 5 shuts the hint of the partner's call
-    u8 pad_fc4[0xfcc - 0xfc4];
-    f32 m_HitOffsetY;               // 0xfcc (getHitOffsetY)
-    f32 m_HitOffsetZ;               // 0xfd0 (getHitOffsetZ)
-    bool m_StickLimit;              // 0xfd4 (SetStickLimit)
-    u8 pad_fd5[0xfd8 - 0xfd5];
+    u8 pad_fb0[0xfb2 - 0xfb0] = {};
+    u8 m_PartyAbilityButtons = 0;   // 0xfb2 (PARTY_ABILITY_BUTTON_*)
+    u8 pad_fb3 = 0;
+    u32 m_Buttons = 0;              // 0xfb4: the buttons the player's actions read
+    u8 pad_fb8[0xfc0 - 0xfb8] = {};
+    u32 m_HintFlags = 0;            // 0xfc0: bit 5 shuts the hint of the partner's call
+    u8 pad_fc4[0xfcc - 0xfc4] = {};
+    f32 m_HitOffsetY = 0.0f;        // 0xfcc (getHitOffsetY)
+    f32 m_HitOffsetZ = 0.0f;        // 0xfd0 (getHitOffsetZ)
+    bool m_StickLimit = false;      // 0xfd4 (SetStickLimit)
+    u8 pad_fd5[0xfd8 - 0xfd5] = {};
     math::Vec2 m_StickLimitDir;     // 0xfd8: the stick direction the limit allows
-    u32 m_ModeMask;                 // 0xfe0 (MINIGAME_*, IRAI_*, LOCKER_*)
-    u32 m_DisabledButtons;          // 0xfe4: the buttons whose action is turned off
-    u8 pad_fe8[0xff8 - 0xfe8];
-    PlayerStateManager* m_StateManager;  // 0xff8
-    PlayerStyle* m_Style;           // 0x1000
-    SystemCtrl* m_SystemCtrl;       // 0x1008
-    StickParam* m_StickParam;       // 0x1010
-    Flags* m_Flags;                 // 0x1018
-    Hammer* m_Hammer;               // 0x1020
-    StopWait* m_StopWait;           // 0x1028
-    bool m_InDamageEvent;           // 0x1030: cleared by ExitDamageEvent
+    u32 m_ModeMask = 0;             // 0xfe0 (MINIGAME_*, IRAI_*, LOCKER_*)
+    u32 m_DisabledButtons = 0;      // 0xfe4: the buttons whose action is turned off
+    // 0xfe8: PlayerKey::forceTimer and forceMask, then a flag the constructor clears.
+    s32 m_KeyForceTimer = 0;        // 0xfe8
+    u32 m_KeyForceMask = 0;         // 0xfec
+    bool m_KeyWork = false;         // 0xff0
+    u8 pad_ff1[0xff8 - 0xff1];
+    std::unique_ptr<base::StateManager<Player, PlayerStateId>> m_StateManager;  // 0xff8: a PlayerStateManager
+    std::unique_ptr<PlayerStyle> m_Style;  // 0x1000
+    std::unique_ptr<SystemCtrl> m_SystemCtrl;  // 0x1008
+    std::unique_ptr<StickParam> m_StickParam;  // 0x1010
+    std::unique_ptr<Flags> m_Flags;  // 0x1018
+    std::unique_ptr<Hammer> m_Hammer;  // 0x1020
+    std::unique_ptr<StopWait> m_StopWait;  // 0x1028
+    bool m_InDamageEvent = false;   // 0x1030: cleared by ExitDamageEvent
     u8 pad_1031[0x1034 - 0x1031];
-    s32 m_DamageType;               // 0x1034
-    as::ContextHandle m_DamageEvent;  // 0x1038: the script player::Damage runs ("player_damage_event")
+    s32 m_DamageType = 0;           // 0x1034
+    DamageEventHandle m_DamageEvent;  // 0x1038: the script player::Damage runs ("player_damage_event")
     chr::ChrHandle m_DamageChr;     // 0x1050 (GetDamageChr)
     union {
         struct {
@@ -1137,43 +1196,51 @@ public:
             bool m_OtotoSide;               // 0x107c: set by Ototo::enter when |m_HitOffsetZ| > |m_HitOffsetY|
         };
     };
-    bool m_Star;                    // 0x1080
-    bool m_StarRequest;             // 0x1081
-    u8 pad_1082[0x1084 - 0x1082];
-    s32 m_StarTimer;                // 0x1084: cleared by player::StarCancel
+    bool m_Star = false;            // 0x1080
+    bool m_StarRequest = false;     // 0x1081
+    bool m_StarEnding = false;      // 0x1082: cleared by the constructor; no reader found
+    u8 pad_1083;
+    s32 m_StarTimer = 0;            // 0x1084: cleared by player::StarCancel
     // The blink lives in a buffer of words.
     Blink m_Blink;                  // 0x1088
     Blink& getBlink() { return m_Blink; }
-    party::Party* m_Party;          // 0x10a0: the partner with the player, null when none
-    u8 pad_10a8[0x10b0 - 0x10a8];
-    math::Vec3 m_FollowPos;         // 0x10b0 (getPos)
-    u8 pad_10c0[0x10e1 - 0x10c0];
-    bool m_PartyNoFollowArea;       // 0x10e1
+    party::Party* m_Party = nullptr;  // 0x10a0: the partner with the player, null when none
+    bool m_PartySpare = false;      // 0x10a8: cleared by the constructor; no reader found
+    u8 pad_10a9[0x10b0 - 0x10a9];
+    math::Vec3 m_FollowPos = math::Vec3::Zero();  // 0x10b0 (getPos)
+    math::Vec3 m_PartyNoFollowAreaMin;  // 0x10c0 (provisional)
+    math::Vec3 m_PartyNoFollowAreaMax;  // 0x10d0
+    bool m_PartyNoFollowAreaSet = false;  // 0x10e0
+    bool m_PartyNoFollowArea = false;  // 0x10e1
     u8 pad_10e2[0x10f0 - 0x10e2];
     math::Vec3 m_PartyNoFollowWarpPos;  // 0x10f0
-    bool m_PartyForceRecoverArea;   // 0x1100
+    bool m_PartyForceRecoverArea = false;  // 0x1100
     u8 pad_1101[0x1110 - 0x1101];
     math::Vec3 m_PartyForceRecoverWarpPos;  // 0x1110
-    bool m_GameOver;                // 0x1120
-    bool m_DisableGameOver;         // 0x1121
+    bool m_GameOver = false;        // 0x1120
+    bool m_DisableGameOver = false;  // 0x1121
     u8 pad_1122[0x1128 - 0x1122];
-    std::string m_GameOverFunc;     // 0x1128: the declaration of the game over's function (SetGameOverFunc)
-    bool m_JumpDataOnce;            // 0x1140: m_Jump.data was set for the next jump only (ChangeJumpParamOnce)
-    u8 pad_1141[0x1148 - 0x1141];
-    bool m_DisableFollowItem;       // 0x1148
-    bool m_FallFromWalk;            // 0x1149: the fall started in the walk or run state
+    std::string m_GameOverFunc = "void player_gameover()";  // 0x1128: the declaration of the game over's function (SetGameOverFunc)
+    bool m_JumpDataOnce = false;    // 0x1140: m_Jump.data was set for the next jump only (ChangeJumpParamOnce)
+    bool m_JumpDataKeep = false;    // 0x1141: cleared by the constructor; no reader found
+    u8 pad_1142[0x1144 - 0x1142];
+    f32 m_JumpScale = 1.0f;         // 0x1144: 1.0 from construction; no reader found
+    bool m_DisableFollowItem = false;  // 0x1148
+    bool m_FallFromWalk = false;    // 0x1149: the fall started in the walk or run state
     u8 pad_114a[0x1150 - 0x114a];
     math::Vec3 m_MovePower;         // 0x1150 (SetMovePower: x, 0, z)
-    f32 m_MovePowerY;               // 0x1160
-    bool m_MovePowerForPaperModeGame;  // 0x1164
+    f32 m_MovePowerY = 0.0f;        // 0x1160
+    bool m_MovePowerForPaperModeGame = false;  // 0x1164
     u8 pad_1165[0x1168 - 0x1165];
-    f32 m_StickMoveScale;           // 0x1168
-    bool m_DisableMoveX[2];         // 0x116c: negative, positive
+    f32 m_StickMoveScale = 1.0f;    // 0x1168
+    bool m_DisableMoveX[2] = {};    // 0x116c: negative, positive
     u8 pad_116e[0x1170 - 0x116e];
-    f32 m_NoStickUpAngle;           // 0x1170
-    u8 pad_1174[0x1180 - 0x1174];
+    f32 m_NoStickUpAngle = 0.0f;    // 0x1170
+    bool m_StickSpare = false;      // 0x1174: cleared by the constructor, set by the function that places the player (name provisional)
+    u8 pad_1175[0x1180 - 0x1175];
     math::Vec3 m_RecoverPos;        // 0x1180 (SetRecoverPos)
-    u8 pad_1190[0x1198 - 0x1190];
+    bool m_RecoverSpare = false;    // 0x1190: cleared by the constructor; no reader found
+    u8 pad_1191[0x1198 - 0x1191];
     std::deque<bool> m_RunHistory;  // 0x1198: whether the player ran, by frame (CheckRun)
     std::deque<math::Vec3> m_PosHistory;  // 0x11c8: the positions of the last frames (GetFallPower)
     u8 pad_11f8[0x1200 - 0x11f8];
@@ -1182,40 +1249,69 @@ public:
     // 0x1220: the move of each of the last frames on the ground (updatePosHistory; at most
     // collision::dbg::DebugFlag::m_MoveHistoryMax).
     std::deque<math::Vec3> m_MoveHistory;
-    bool m_NoLandSlide;             // 0x1250: the hip attack's landing keeps no slide on ice
-    u8 pad_1251[0x1288 - 0x1251];
+    bool m_NoLandSlide = false;     // 0x1250: the hip attack's landing keeps no slide on ice
+    u8 pad_1251[0x1258 - 0x1251];
+    // 0x1258: a deque of unknown element type that the constructor leaves empty (provisional).
+    std::deque<math::Vec3> m_SlideHistory;
     // 0x1288: the slide's friction is taken with the stick held too (postCollisionCommon).
-    bool m_SlideWithStick;
+    bool m_SlideWithStick = false;
     u8 pad_1289[0x1290 - 0x1289];
     as::ContextHandle m_StayEvent;  // 0x1290: "player_stay"
     as::ContextHandle m_SystemCtrlEvent;  // 0x12a8: the script of a SYSTEM_CTRL_DAMAGE ("<name>_fall")
     as::ContextHandle m_PartyEvent;  // 0x12c0: "system_party_hello"; stopped when a partner's damage reaction starts
     as::ContextHandle m_PartyByeEvent;  // 0x12d8: "system_party_bye"
-    bool m_JabaraJumping;           // 0x12f0: set when the jump is the "mario_jabarajump"
-    bool m_DisablePartyAbility;     // 0x12f1: the partner's ability cannot start
+    bool m_JabaraJumping = false;   // 0x12f0: set when the jump is the "mario_jabarajump"
+    bool m_DisablePartyAbility = false;  // 0x12f1: the partner's ability cannot start
     u8 pad_12f2[0x12f4 - 0x12f2];
-    f32 m_DisablePartyAbilityDir;   // 0x12f4
-    bool m_Koopa2D;                 // 0x12f8: Bowser's 2D stages (setKoopa2DMode)
+    f32 m_DisablePartyAbilityDir = 0.0f;  // 0x12f4
+    bool m_Koopa2D = false;         // 0x12f8: Bowser's 2D stages (setKoopa2DMode)
     u8 pad_12f9[0x12fc - 0x12f9];
     // 0x12fc: the height the fall started at (five above the position from the ground); Bowser's
     // big landings in the 2D stages are those from 4.8 higher (updateDispModel).
-    f32 m_FallStartY;
-    u8 pad_1300[0x1304 - 0x1300];
-    bool m_UsePushAnime;            // 0x1304
-    u8 pad_1305[0x1320 - 0x1305];
+    f32 m_FallStartY = 0.0f;
+    f32 m_FallStartYWork = 0.0f;    // 0x1300: cleared by the constructor; no reader found
+    bool m_UsePushAnime = false;    // 0x1304
+    u8 pad_1305[0x1308 - 0x1305];
+    snd::Handle m_ShipSe;           // 0x1308: the ship mode's loop sound (updateDispModel)
+    bool m_InWaterSe = false;       // 0x1318: the water sound was played (updateDispModel)
+    u8 pad_1319[0x131c - 0x1319];
+    f32 m_LastShipY = 0.0f;         // 0x131c: the height while out of the water (updateDispModel)
     eft::Handle m_ShipEffect;       // 0x1320: killed by player::EraseEffectForShipModeGame
-    bool m_ShipEffectShown;         // 0x1338: cleared with it
-    bool m_EraseEffectForPlaceShip;  // 0x1339
-    bool m_StopShipModeLoopSound;    // 0x133a
-    u8 pad_133b[0x1340 - 0x133b];
-    SubModel* m_SubModel;            // 0x1340
-    bool m_DisablePaperModeBgmControl;  // 0x1348
+    bool m_ShipEffectShown = false;  // 0x1338: cleared with it
+    bool m_EraseEffectForPlaceShip = false;  // 0x1339
+    bool m_StopShipModeLoopSound = false;    // 0x133a
+    bool m_ShipSpare = false;        // 0x133b: cleared by the constructor; no reader found
+    u8 pad_133c[0x1340 - 0x133c];
+    std::unique_ptr<SubModel> m_SubModel;  // 0x1340
+    bool m_DisablePaperModeBgmControl = false;  // 0x1348
     u8 pad_1349[0x1350 - 0x1349];
     std::unique_ptr<fs::ResFile, std::function<void(fs::ResFile*)>> m_YoshiColorFile;  // 0x1350
-    u8 pad_1390[0x1480 - 0x1390];
+    // 0x1390-0x1480: set up by the constructor; most of it is not traced (names invented).
+    bool m_AutoDisposFlags[2] = {};  // 0x1390
+    u8 pad_1392[0x1398 - 0x1392];
+    u8 reserved_1398[0x13aa - 0x1398] = {};
+    u8 pad_13aa[0x13b0 - 0x13aa];
+    // A list of unknown element type that the constructor leaves empty, and an iterator at its end.
+    std::list<void*> m_AutoDisposList;  // 0x13b0
+    std::list<void*>::iterator m_AutoDisposEnd = m_AutoDisposList.end();  // 0x13c8
+    // A position, a value and a path through nodes that the constructor makes empty (not traced).
+    math::Vec3 m_AutoDisposPos = math::Vec3(nn::util::Vector3f::ConstantZero);  // 0x13d0
+    f32 m_AutoDisposTime = 0.0f;                                                // 0x13e0
+    u8 pad_13e4[0x13e8 - 0x13e4];
+    math::RoundedNonuniformSpline m_AutoDisposPath;                             // 0x13e8
+    // The spot the player's auto-disposed items are put at (the string is built by the constructor).
+    std::string m_AutoDisposSpot = "__AutoDisposItem__Spot";  // 0x1400
+    // A sound handle and a character handle the constructor leaves empty (not traced).
+    snd::Handle m_ExtraSe;           // 0x1418
+    chr::ChrHandle m_ExtraChr;       // 0x1428
+    u8 pad_1448[0x1450 - 0x1448];
+    // 0x1450: six words the constructor zeroes and the destructor leaves alone (not traced).
+    u64 reserved_1450[6] = {};
     // 0x1480: set to 10 as the flight on Yoshi ends. FIXME: what reads it is not traced.
-    f32 m_YoshiFlyEndValue;
+    f32 m_YoshiFlyEndValue = 0.0f;
 };
+static_assert(offsetof(Player, m_AutoDisposList) == 0x13b0, "Player layout");
+static_assert(offsetof(Player, m_YoshiFlyEndValue) == 0x1480, "Player layout");
 
 // 0x71008e763c: the roll's top speed and acceleration now (RollWork::updateSpeed; name invented).
 void GetRollSpeedParams(Player* player, f32* speed, f32* accel);

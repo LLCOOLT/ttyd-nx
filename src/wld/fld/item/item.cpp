@@ -96,27 +96,47 @@ inline void StartJump(Item* item, const chr::JumpData* data) {
     item->m_Jump.step = 0;
 }
 
+// The table the octant arctangent below scales by (0x7100d18094).
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
+
 // The direction (degrees, 0 along -Z, 90 along +X) of the vector (dx, dz) on the XZ plane, by
-// the table of the arc tangent (FIXME: main reads the table inline; math::AtanDeg stands in).
+// the octant approximation of the field.
 inline f32 AngleXZ(f32 dx, f32 dz) {
-    f32 ax = dx < 0.0f ? -dx : dx;
-    f32 az = dz < 0.0f ? -dz : dz;
-    f32 angle;
-    if (ax <= az) {
-        if (dz == 0.0f) {
-            return 0.0f;
+    f32 ax = std::fabs(dx);
+    f32 az = std::fabs(dz);
+    if (ax > az) {
+        f32 angle = (az / ax) * 45.0f;
+        f32 t = angle + angle;
+        s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
+        angle *= g_AtanOctantTable[index];
+        if (dx >= 0.0f) {
+            if (dz >= 0.0f) {
+                return 90.0f + angle;
+            }
+            return 90.0f - angle;
         }
-        angle = math::AtanDeg(ax / az);
         if (dz >= 0.0f) {
-            return dx < 0.0f ? angle + 180.0f : 180.0f - angle;
+            return 270.0f - angle;
         }
-        return dx >= 0.0f ? angle : 360.0f - angle;
+        return 270.0f + angle;
     }
-    angle = math::AtanDeg(az / ax);
+    if (dz == 0.0f) {
+        return 0.0f;
+    }
+    f32 angle = (ax / az) * 45.0f;
+    f32 t = angle + angle;
+    s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
+    angle *= g_AtanOctantTable[index];
+    if (dz >= 0.0f) {
+        if (dx >= 0.0f) {
+            return 180.0f - angle;
+        }
+        return 180.0f + angle;
+    }
     if (dx >= 0.0f) {
-        return dz < 0.0f ? 90.0f - angle : angle + 90.0f;
+        return angle;
     }
-    return dz >= 0.0f ? 270.0f - angle : angle + 270.0f;
+    return 360.0f - angle;
 }
 
 inline std::string VoidFuncDecl(const char* name) {
@@ -566,8 +586,7 @@ void Item::setup(const SetupParam* param) {
         if (m_StayEffect.isValid()) {
             eft::g_Manager->killEffect(m_StayEffect.m_Effect);
         }
-        static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-        m_StayEffect = entryEffect(m_Data->btlEffect, s_Zero);
+        m_StayEffect = entryEffect(m_Data->btlEffect, math::Vec3Static::Zero());
     }
 
     if (m_Dispos != nullptr) {
@@ -790,8 +809,8 @@ void Item::setBoundJump() {
 void Item::setEscapeJump() {
     StartJump(this, FindJumpData("super_star_entry"));
     player::Player* mario = player::GetMario();
-    f32 angle = AngleXZ(m_Position.get_x() - mario->m_Position.get_x(),
-                        m_Position.get_z() - mario->m_Position.get_z());
+    math::Vec3 marioPos = mario->m_Position;
+    f32 angle = AngleXZ(m_Position.get_x() - marioPos.get_x(), m_Position.get_z() - marioPos.get_z());
     m_Dir = 180.0f - angle;
 }
 
@@ -799,8 +818,8 @@ void Item::setEscapeJump() {
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line from EscapeBound::postCollision.
 __attribute__((noinline)) void Item::setDirAwayFromPlayer() {
     player::Player* mario = player::GetMario();
-    m_Dir = AngleXZ(m_Position.get_x() - mario->m_Position.get_x(),
-                    m_Position.get_z() - mario->m_Position.get_z());
+    math::Vec3 marioPos = mario->m_Position;
+    m_Dir = AngleXZ(m_Position.get_x() - marioPos.get_x(), m_Position.get_z() - marioPos.get_z());
 }
 
 // 0x710045a62c

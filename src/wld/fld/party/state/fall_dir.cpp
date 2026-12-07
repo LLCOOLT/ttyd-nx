@@ -1,6 +1,12 @@
 // A partner's FallDir state (wld::fld::party::state::FallDir).
 
+// FAKE: sinf and cosf declared const before <cmath>, so the calls are the llvm.sin/llvm.cos intrinsics
+// (no errno) and Reassociate keeps `x * cos + z * sin` in source order, as main has it.
+extern "C" float sinf(float) __attribute__((const));
+extern "C" float cosf(float) __attribute__((const));
+
 #include <cmath>
+#include <cstring>
 
 #include "nn/util/util_MathEst.h"
 #include "sys/time/manager.h"
@@ -19,17 +25,22 @@ void FallDir::enter(Party* party) {
     f32 dir = party->m_Dir;
     party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
     party->m_Dir = dir;
-    // FIXME: main copies the collision object and resets the copy (as Fall::enter).
+    // Main copies the collision object and resets the copy (not the object).
     chr::HitObj hitObj(*party->m_HitObj);
-    const chr::JumpData* data = party->m_Jump.data;
-    party->m_Jump.step = 0;
-    party->m_AirTime = 0;
-    for (s32 i = 0; i < 4; i++) {
-        party->m_Jump.params[i] = data->fallParams[i];
+    hitObj.isResolved = false;
+    hitObj.m_Rising = false;
+    hitObj.m_Airborne = true;
+    for (s32 i = 0; i < 5; i++) {
+        hitObj.pushes[i] = math::Vec3(0.0f, 0.0f, 0.0f);
     }
+    hitObj.pushCount = 0;
+    const chr::JumpData* data = party->m_Jump.data;
+    std::memcpy(party->m_Jump.params, data->fallParams, sizeof(party->m_Jump.params));
+    party->m_Jump.step = 0;
     party->m_Jump.falling = true;
     party->m_Following = true;
     party->m_FollowJump = false;
+    party->m_AirTime = 0;
     if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
         party->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
         party->m_SlitModel->setAnime("ジャンプ下り", true);

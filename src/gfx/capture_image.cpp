@@ -227,8 +227,8 @@ CaptureImage::CaptureImage(Manager& manager)
         &m_Finalizer);
     m_BlendConstants.initialize(m_Manager->m_BufferMemory, 8);
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        *static_cast<u64*>(m_BlendConstants.m_Buffers[m_BlendConstants.m_Current].Map()) = 0;
-        m_BlendConstants.m_Buffers[m_BlendConstants.m_Current].Unmap();
+        *static_cast<u64*>(m_BlendConstants.m_Buffers[m_BlendConstants.m_Current].m_Buffer.Map()) = 0;
+        m_BlendConstants.m_Buffers[m_BlendConstants.m_Current].m_Buffer.Unmap();
         m_BlendConstants.m_Current ^= 1;
     }
     m_Finalizer += &m_BlendConstants;

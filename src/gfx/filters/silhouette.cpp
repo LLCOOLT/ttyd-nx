@@ -213,7 +213,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
         region.EditTextureCopyRegion().SetOffsetU(x);
         region.EditTextureCopyRegion().SetOffsetV(y);
         std::shared_ptr<FrameBuffer> gbuf = m_Manager->m_GBuffer;
-        buffer.current().CopyImageToBuffer(&m_FillUniform.m_Buffers[m_FillUniform.m_Current],
+        buffer.current().CopyImageToBuffer(&m_FillUniform.m_Buffers[m_FillUniform.m_Current].m_Buffer,
                                            gbuf->m_Colors[0]->m_Texture.get(), region);
     }
 }
@@ -403,7 +403,7 @@ void Silhouette::calc() {
                                 break;
                             }
                         }
-                        m_FillUniform.m_Buffers[m_FillUniform.m_Current].Unmap();
+                        m_FillUniform.m_Buffers[m_FillUniform.m_Current].m_Buffer.Unmap();
                     }
                 }
             } else {
@@ -425,7 +425,7 @@ void Silhouette::calc() {
             m_FadeState--;
         }
     }
-    f32* color = static_cast<f32*>(m_Uniform.m_Buffers[m_Uniform.m_Current].Map());
+    f32* color = static_cast<f32*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map());
     if (color == nullptr) {
         return;
     }

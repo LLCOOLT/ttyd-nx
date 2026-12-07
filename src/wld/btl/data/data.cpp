@@ -14,6 +14,7 @@
 #include "wld/btl/audience.h"
 #include "wld/btl/break_slot.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/weapon/clear.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/btl/unit/unit_fix_data.h"
@@ -1237,6 +1238,71 @@ void AddUnitData(const char* name, UNITDATA* data) { g_UnitDataTable.Add(name, d
 void AddBattleData(const char* name, BATTLEDATA* data) { g_BattleDataTable.Add(name, data); }
 
 void AddEntryUnit(const char* name, ENTRYUNIT* data) { g_EntryUnitTable.Add(name, data); }
+
+
+// FAKE (docs/FAKES.md): AudienceWork::clear's reset of its present weapon, in this unit so that it
+// is inlined only after the link. Main clears the fields one by one; the padding between them has
+// no member in unit_data.h yet, so the words are written through casts.
+void ClearWeaponFields(WEAPON* weapon) {
+    u64* words = reinterpret_cast<u64*>(weapon);
+    words[1] = 0;
+    words[2] = 0;
+    words[3] = 0;
+    words[4] = 0;
+    words[5] = 0;
+    words[6] = 0;
+    words[7] = 0;
+    words[8] = 0;
+    words[9] = 0;
+    words[10] = 0;
+    words[11] = 0;
+    words[12] = 0;
+    words[13] = 0;
+    words[14] = 0;
+    words[15] = 0;
+    words[16] = 0;
+    words[17] = 0;
+    words[18] = 0;
+    words[19] = 0;
+    words[20] = 0;
+    words[21] = 0;
+    words[22] = 0;
+    words[23] = 0;
+    words[24] = 0;
+    words[25] = 0;
+    words[26] = 0;
+    words[27] = 0;
+    words[28] = 0;
+    words[29] = 0;
+    words[31] = 0;
+    words[42] = 0;
+    words[43] = 0;
+    words[44] = 0;
+    words[45] = 0;
+    words[46] = 0;
+    words[47] = 0;
+    words[48] = 0;
+    words[49] = 0;
+    words[50] = 0;
+    words[51] = 0;
+    words[52] = 0;
+    words[53] = 0;
+    words[54] = 0;
+    words[55] = 0;
+    words[56] = 0;
+    words[57] = 0;
+    words[58] = 0;
+    words[59] = 0;
+    words[60] = 0;
+    words[61] = 0;
+    words[62] = 0;
+    words[63] = 0;
+    words[64] = 0;
+    words[65] = 0;
+    words[66] = 0;
+    words[67] = 0;
+    words[68] = 0;
+}
 
 }  // namespace data
 }  // namespace btl

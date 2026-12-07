@@ -155,9 +155,9 @@ void BattleBreakSlot_Init(BreakSlotWork* work) {
         reel->m_SpinAccel = 0.0f;
         reel->m_Alpha = 0;
     }
-    work->m_SpinSe = snd::Handle();
-    work->m_MsgEvent = as::ContextHandle();
-    work->m_EffectEvent = as::ContextHandle();
+    work->m_SpinSe.Invalidate();
+    work->m_MsgEvent.reset();
+    work->m_EffectEvent.reset();
     work->m_BingoIn = false;
 }
 
@@ -776,10 +776,7 @@ void BattleBreakSlot_DecBreakTurn() {
     if (work.m_BreakTurn-- <= 0) {
         work.m_BreakTurn = 0;
         // The boost is over: the fever loop stops.
-        AudienceSound* sound = audience->m_Sound;
-        snd::se::Stop(sound->m_FeverVoice, snd::Fade(500.0f));
-        sound->m_FeverVoice.Invalidate();
-        snd::slot::SetVolume("SE_Voice_Audience_Fever", 1.0f, 500.0f);
+        StopFeverVoice();
         audience->soundNoize();
     }
 }

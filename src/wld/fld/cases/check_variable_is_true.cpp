@@ -21,7 +21,7 @@ namespace cases {
 void Check_VariableIsTrue::Param::setGetter(asIScriptFunction* getter) {
     getter->AddRef();
     m_Getter = getter;
-    m_Script = as::Context::current()->m_Script;
+    m_Script = as::Context::running()->m_Script;
     const char* decl = m_Getter->GetDeclaration(true, true, false);
     size_t size = strlen(decl) + 1;
     m_GetterContext = new u8[size];
@@ -41,12 +41,14 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
     bool value;
     if (variable != nullptr) {
         switch (variable->m_Type) {
-        case as::Variable::TYPE_FLOAT:
-            value = variable->m_Value.f != 0.0f;
-            break;
         case as::Variable::TYPE_HEX:
+            value = variable->m_Value.i != 0;
+            break;
         case as::Variable::TYPE_INT:
             value = variable->m_Value.i != 0;
+            break;
+        case as::Variable::TYPE_FLOAT:
+            value = variable->m_Value.f != 0.0f;
             break;
         default:
             value = variable->m_Value.boolean;

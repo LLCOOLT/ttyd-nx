@@ -48,7 +48,9 @@ __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as
 }
 
 // 0x71005af8a0
-static void ChangeAnimeXFadeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
+// FAKE: noinline (docs/FAKES.md): main calls it out of line; inlined, Context::current() is inlined late
+// and its null tests are dropped.
+__attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
                                  bool noEffectSignal, f32 fadeFrame) {
     Chr* chr = handle.get();
     const char* name = anime.c_str();
@@ -355,9 +357,15 @@ static void SetAnimeStopSystemFlag(ChrHandle handle, u32 sys_flag) {
     as::Context::current()->done();
 }
 
+// The flag's setter, inline in the original: the bool is converted where it is stored, after the
+// object is loaded.
+static inline void SetFixAnime(Chr* chr, bool fix) {
+    chr->m_FixAnime = fix;
+}
+
 // 0x71005b1980
 static void FixAnime(ChrHandle handle, bool is_fix) {
-    handle.unchecked()->m_FixAnime = is_fix;
+    SetFixAnime(handle.unchecked(), is_fix);
     as::Context::current()->done();
 }
 

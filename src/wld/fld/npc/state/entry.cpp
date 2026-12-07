@@ -18,7 +18,7 @@ void Entry::enter(Npc* npc) {
 void Entry::postCollision(Npc* npc) {
     u32 flags = npc->m_DrawFlags;
     if (npc->m_ReactionFlags & flags) {
-        npc->startReaction(flags, nullptr);
+        npc->access(flags, nullptr);
     }
 }
 

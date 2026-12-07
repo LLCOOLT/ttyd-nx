@@ -51,10 +51,16 @@ void Talkable::update(Npc* npc) {
             // FIXME: main reads the eye through the camera manager (+0x8, its camera at 0x18 or
             // 0xb8 by the flag at 0x480, the eye at +0x208), not through the field's 3D camera.
             math::Vec3 eye = cam::GetCamera()->m_View->m_Eye;
-            math::Vec3 npcPos = npc->m_Position;
-            math::Vec3 marioPos = mario->m_Position;
-            f32 npcAngle = math::AngleABf(npcPos, eye);
-            f32 marioAngle = math::AngleABf(marioPos, eye);
+            f32 npcAngle;
+            {
+                math::Vec3 from = npc->m_Position;
+                npcAngle = math::AngleABf(from, eye);
+            }
+            f32 marioAngle;
+            {
+                math::Vec3 from = mario->m_Position;
+                marioAngle = math::AngleABf(from, eye);
+            }
             npcAngle = std::fmod(std::fmod(npcAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
             marioAngle = std::fmod(std::fmod(marioAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
             if (std::fabs(marioAngle - npcAngle) >= 180.0f) {
@@ -65,13 +71,12 @@ void Talkable::update(Npc* npc) {
         }
         npc->m_Dir = dir;
     }
-    bool held = (mario->m_Flags->action & TALKABLE_ACTION_MASK) != 0;
     if (npc->m_TalkablePhase == 1) {
-        if (!held) {
+        if ((mario->m_Flags->action & TALKABLE_ACTION_MASK) == 0) {
             npc->m_TalkablePhase = 2;
         }
     } else if (npc->m_TalkablePhase == 0) {
-        if (held) {
+        if ((mario->m_Flags->action & TALKABLE_ACTION_MASK) != 0) {
             npc->m_TalkablePhase = 1;
         }
     }
@@ -83,7 +88,11 @@ void Talkable::update(Npc* npc) {
 __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
     const chr::Access* access = npc->m_Access;
     if (access != nullptr) {
-        if ((access->offered | access->offeredSeen) != 0 && access->balloonSubType == 2) {
+        bool offered = access->offered;
+        bool seen = access->offeredSeen;
+        bool either = offered || seen;
+        s32 subType = access->balloonSubType;
+        if (either && subType == 2) {
             return true;
         }
     }
@@ -108,7 +117,7 @@ void Talkable::postCollision(Npc* npc) {
     u32 reaction = reactionFlags & drawFlags;
     if (reaction != 0) {
         m_Locked = false;
-        npc->startReaction(reaction, nullptr);
+        npc->access(reaction, nullptr);
         return;
     }
     if (!npc->m_Direction.isPeraEnd()) {

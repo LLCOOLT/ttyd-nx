@@ -42,8 +42,8 @@ public:
     template <class T>
     void clear() {
         for (s32 i = 0; i < BUFFER_COUNT; i++) {
-            *static_cast<T*>(m_Buffers[m_Current].Map()) = T();
-            m_Buffers[m_Current].Unmap();
+            *static_cast<T*>(m_Buffers[m_Current].m_Buffer.Map()) = T();
+            m_Buffers[m_Current].m_Buffer.Unmap();
             m_Current ^= 1;
         }
     }
@@ -51,8 +51,8 @@ public:
     // Fills both buffers with zeros.
     void zero() {
         for (s32 i = 0; i < BUFFER_COUNT; i++) {
-            std::memset(m_Buffers[m_Current].Map(), 0, m_Size);
-            m_Buffers[m_Current].Unmap();
+            std::memset(m_Buffers[m_Current].m_Buffer.Map(), 0, m_Size);
+            m_Buffers[m_Current].m_Buffer.Unmap();
             m_Current ^= 1;
         }
     }
@@ -61,8 +61,8 @@ public:
     template <class T>
     void fill(const std::function<void(T*)>& setup) {
         for (s32 i = 0; i < BUFFER_COUNT; i++) {
-            setup(static_cast<T*>(m_Buffers[m_Current].Map()));
-            m_Buffers[m_Current].Unmap();
+            setup(static_cast<T*>(m_Buffers[m_Current].m_Buffer.Map()));
+            m_Buffers[m_Current].m_Buffer.Unmap();
             m_Current ^= 1;
         }
     }
@@ -71,19 +71,19 @@ public:
     template <class T>
     T* map() {
         m_Current ^= 1;
-        return static_cast<T*>(m_Buffers[m_Current].Map());
+        return static_cast<T*>(m_Buffers[m_Current].m_Buffer.Map());
     }
 
     // Flushes and unmaps the buffer map() returned.
     void unmap() {
         size_t size = m_Size;
-        nn::gfx::Buffer& buffer = m_Buffers[m_Current];
+        nn::gfx::Buffer& buffer = m_Buffers[m_Current].m_Buffer;
         buffer.FlushMappedRange(0, size);
         buffer.Unmap();
     }
 
     // The GPU address of the buffer written last.
-    void getGpuAddress(nn::gfx::GpuAddress* address) const { m_Buffers[m_Current].GetGpuAddress(address); }
+    void getGpuAddress(nn::gfx::GpuAddress* address) const { m_Buffers[m_Current].m_Buffer.GetGpuAddress(address); }
 
     // Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages,
     // `size` bytes (src/gfx/uniform_buffer.cpp; only inlined copies exist in main). Defined in
@@ -93,9 +93,16 @@ public:
     // The same, returned (src/gfx/uniform_buffer.cpp; only inlined copies exist in main).
     nn::gfx::GpuAddress gpuAddress() const;
 
+    // Each buffer sits in a struct of its own. finalize() then reaches a buffer as the first member
+    // of its slot, so the inlined finalize's buffer addresses stay apart from the ones the owner's
+    // member destructors use (main computes them again after the finalize).
+    struct Slot {
+        nn::gfx::Buffer m_Buffer;
+    };
+
     s32 m_Current = 0;                        // 0x00: the buffer the CPU writes this frame
     size_t m_Size = 0;                        // 0x08: of each buffer
-    nn::gfx::Buffer m_Buffers[BUFFER_COUNT];  // 0x10
+    Slot m_Buffers[BUFFER_COUNT];             // 0x10
 };
 
 namespace util {

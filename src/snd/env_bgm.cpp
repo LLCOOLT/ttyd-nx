@@ -61,7 +61,9 @@ inline f32 ClampHeight(const EnvBGM::Pos* pos, f32 y) {
         if (y < pos->m_Pos1.y) {
             return pos->m_Pos1.y;
         }
-        return y > pos->m_Pos2.y ? pos->m_Pos2.y : y;
+        if (y > pos->m_Pos2.y) {
+            return pos->m_Pos2.y;
+        }
     }
     return y;
 }
@@ -125,41 +127,42 @@ __attribute__((always_inline)) inline EnvBGM::Element* NewElement(EnvBGM* envBGM
 
 // Prepares the voices of a voice element at `pos`; `dly` is the delay of the prepare. Both
 // channel voices are written to m_Voices[0], as the original code does.
-// FAKE: always_inline (docs/FAKES.md): main inlines it into AddElement and PlayElement.
-__attribute__((always_inline)) inline void PrepareElementVoices(EnvBGM::Element* element, const char* name, const fnd::Vec3& pos, f32 dly) {
-    Handle& handle = element->m_Voices[0];
-    if (element->m_Type == EnvBGM::ELEMENT_CHANNELS || element->m_Type == EnvBGM::ELEMENT_CHANNELS_2) {
-        char channelName[0x200];
-        sprintf(channelName, "%s_0ch", name);
-        handle = se::PreparePos("EnvBGM_0ch", channelName, pos, Fade(0.0f), dly, 1.0f, 0, 0x10001, 0);
-        if (Voice* voice = handle.Get<Voice>()) {
-            static_cast<Param*>(voice)->SetVolume(1.0f, Fade(0.0f));
-            voice->SetFlags(1);
-            voice->m_Switches[2].m_On = true;
-            element->m_Range = voice->GetDistance();
-            element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
-        }
-        sprintf(channelName, "%s_1ch", name);
-        handle = element->m_Voices[1];
-        handle = se::PreparePos("EnvBGM_1ch", channelName, pos, Fade(0.0f), dly, 1.0f, 0, 0x10001, 0);
-        if (Voice* voice = handle.Get<Voice>()) {
-            static_cast<Param*>(voice)->SetVolume(0.0f, Fade(0.0f));
-            voice->SetFlags(1);
-            voice->m_Switches[2].m_On = true;
-        }
-        element->m_Preparing = true;
-    } else if (element->m_Type == EnvBGM::ELEMENT_VOICE || element->m_Type == EnvBGM::ELEMENT_VOICE_2) {
-        handle = se::PreparePos("EnvBGM", name, pos, Fade(0.0f), dly, 1.0f, 0, 0x10001, 0);
-        if (Voice* voice = handle.Get<Voice>()) {
-            voice->SetFlags(1);
-            voice->m_Switches[2].m_On = true;
-            element->m_Range = voice->GetDistance();
-            element->m_Lpf = static_cast<Param*>(voice)->GetLpf();
-        }
-        element->m_Preparing = true;
-    }
-}
-
+// FAKE: a macro (docs/FAKES.md): main writes it out in AddElement and PlayElement, and its by-value Fade
+// temporaries keep a stack slot per site.
+#define PREPARE_ELEMENT_VOICES(element, name, pos, dly)                                                               \
+    do {                                                                                                              \
+        Handle& handle = (element)->m_Voices[0];                                                                      \
+        if ((element)->m_Type == EnvBGM::ELEMENT_CHANNELS || (element)->m_Type == EnvBGM::ELEMENT_CHANNELS_2) {       \
+            char channelName[0x100];                                                                                  \
+            sprintf(channelName, "%s_0ch", (name));                                                                   \
+            handle = se::PreparePos("EnvBGM_0ch", channelName, (pos), Fade(0.0f), (dly), 1.0f, 0, 0x10001, 0);        \
+            if (Voice* voice = handle.Get<Voice>()) {                                                                 \
+                static_cast<Param*>(voice)->SetVolume(1.0f, Fade(0.0f));                                              \
+                voice->SetFlags(1);                                                                                   \
+                voice->m_Switches[2].m_On = true;                                                                     \
+                (element)->m_Range = voice->GetDistance();                                                            \
+                (element)->m_Lpf = static_cast<Param*>(voice)->GetLpf();                                              \
+            }                                                                                                         \
+            sprintf(channelName, "%s_1ch", (name));                                                                   \
+            handle = (element)->m_Voices[1];                                                                          \
+            handle = se::PreparePos("EnvBGM_1ch", channelName, (pos), Fade(0.0f), (dly), 1.0f, 0, 0x10001, 0);        \
+            if (Voice* voice = handle.Get<Voice>()) {                                                                 \
+                static_cast<Param*>(voice)->SetVolume(0.0f, Fade(0.0f));                                              \
+                voice->SetFlags(1);                                                                                   \
+                voice->m_Switches[2].m_On = true;                                                                     \
+            }                                                                                                         \
+            (element)->m_Preparing = true;                                                                            \
+        } else if ((element)->m_Type == EnvBGM::ELEMENT_VOICE || (element)->m_Type == EnvBGM::ELEMENT_VOICE_2) {      \
+            handle = se::PreparePos("EnvBGM", (name), (pos), Fade(0.0f), (dly), 1.0f, 0, 0x10001, 0);                 \
+            if (Voice* voice = handle.Get<Voice>()) {                                                                 \
+                voice->SetFlags(1);                                                                                   \
+                voice->m_Switches[2].m_On = true;                                                                     \
+                (element)->m_Range = voice->GetDistance();                                                            \
+                (element)->m_Lpf = static_cast<Param*>(voice)->GetLpf();                                              \
+            }                                                                                                         \
+            (element)->m_Preparing = true;                                                                            \
+        }                                                                                                             \
+    } while (0)
 // Mix mode 1 (EnvBGM::MIX_LAYERS), for a music whose channel layers may not all play: when
 // channels of both masks play, all of them take the element's `level`; otherwise the playing
 // channels of the mask (or, when none of them plays, those of the inverse mask) play at full
@@ -330,8 +333,10 @@ void EnvBGM::StartGroup(Group* group) {
                         bgm::GetInstance()->SetTrackVolume(ch, element->m_Value, 0.0f);
                     }
                 }
+                element->m_Stopped = false;
+            } else {
+                element->m_Stopped = true;
             }
-            element->m_Stopped = element != nearest;
         }
     }
 
@@ -345,7 +350,15 @@ void EnvBGM::StartGroup(Group* group) {
         fnd::Vec3 elementPos;
         CalcElementPos(element, elementPos, pos);
         f32 rate = CalcMixRate(element, elementPos, pos);
-        if (rate <= 0.0f) {
+        if (rate > 0.0f) {
+            for (s32 ch = 0; ch < 8; ch++) {
+                if ((element->m_ChannelMask & (1 << ch)) != 0) {
+                    bgm::GetInstance()->SetTrackVolume(ch, rate * element->m_Value, 0.0f);
+                }
+            }
+            element->m_Stopped = false;
+            found = true;
+        } else {
             if (!found) {
                 for (s32 ch = 0; ch < 8; ch++) {
                     if ((element->m_ChannelMask & (1 << ch)) != 0) {
@@ -354,14 +367,6 @@ void EnvBGM::StartGroup(Group* group) {
                 }
             }
             element->m_Stopped = true;
-        } else {
-            for (s32 ch = 0; ch < 8; ch++) {
-                if ((element->m_ChannelMask & (1 << ch)) != 0) {
-                    bgm::GetInstance()->SetTrackVolume(ch, rate * element->m_Value, 0.0f);
-                }
-            }
-            element->m_Stopped = false;
-            found = true;
         }
     }
 
@@ -721,7 +726,7 @@ void EnvBGM::AddElement(const char* name, Element* element, const Handle& slot) 
         fnd::Vec3 pos = GetListenerPos();
         fnd::Vec3 elementPos;
         CalcElementPos(element, elementPos, pos);
-        PrepareElementVoices(element, name, elementPos, 200.0f);
+        PREPARE_ELEMENT_VOICES(element, name, elementPos, 200.0f);
         element->m_Stopped = false;
         break;
     }
@@ -1024,7 +1029,7 @@ void EnvBGM::PlayElement(const char* name, f32 fade) {
             }
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos);
-            PrepareElementVoices(element, element->m_Name, elementPos, 100.0f);
+            PREPARE_ELEMENT_VOICES(element, element->m_Name, elementPos, 100.0f);
         }
     }
 }

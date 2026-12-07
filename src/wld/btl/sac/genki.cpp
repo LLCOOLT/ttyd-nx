@@ -73,6 +73,533 @@ inline void DecayBlink(f32& blink) {
 
 }  // namespace
 
+// Step helpers are split as static inline functions so each helper's snd::Fade and Vec3 lifetimes
+// produce main's stack slot coloring (0x300 frame and separated Fade groups) when inlined into MainGenki.
+static inline void weapon_step(s32 i) {
+    ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    SacGenkiWeapon& weapon = ac->m_GenkiWeapons[i];
+    weapon.m_TrailPos[2] = weapon.m_TrailPos[1];
+    weapon.m_TrailPos[1] = weapon.m_TrailPos[0];
+    weapon.m_TrailPos[0] = weapon.m_Pos;
+
+    switch (weapon.m_State) {
+    case 0:
+        weapon.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        break;
+    case 1:
+        weapon.m_Timer -= pouch::g_PouchData->fieldTimeStep;
+        if (weapon.m_Timer >= 0.0f) {
+            break;
+        }
+        weapon.m_State = 2;
+        {
+            f32 rad = (ac->m_GenkiArrowAngle * 2.0f) * 3.141592f / 360.0f;
+            weapon.m_Pos.set_x(mario->m_Position.get_x());
+            weapon.m_Pos.set_y(mario->m_Position.get_y());
+            weapon.m_Pos.set_z(mario->m_Position.get_z());
+            weapon.m_Pos.set_x(weapon.m_Pos.get_x() + mario->m_StatusMg * 20.0f);
+            weapon.m_Pos.set_y(weapon.m_Pos.get_y() + mario->m_StatusMg * 10.0f);
+            weapon.m_Vel = math::Vec3(nn::util::CosEst(rad) * 10.0f, nn::util::SinEst(rad) * 10.0f, 0.0f);
+            for (s32 j = 0; j < SAC_GENKI_WEAPON_MAX; j++) {
+                if (ac->m_GenkiMarks[j].m_Timer <= 0) {
+                    ac->m_GenkiMarks[j].m_Timer = 30;
+                    ac->m_GenkiMarks[j].m_Pos = ac->m_GenkiCursorPos;
+                    ac->m_GenkiMarks[j].m_Angle = ac->m_GenkiCursorRot * 2.0f;
+                    break;
+                }
+            }
+            f32 scale = ui::g_DispScale;
+            weapon.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Star_Shot", weapon.m_Pos.get_x() * scale, weapon.m_Pos.get_y() * scale, weapon.m_Pos.get_z() * scale, snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        // fall through
+    case 2:
+        for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
+            f32 step = fminf(dt, 1.0f);
+            dt -= step;
+            weapon.m_Pos.set_x(weapon.m_Pos.get_x() + weapon.m_Vel.get_x() * step);
+            weapon.m_Pos.set_y(weapon.m_Pos.get_y() + weapon.m_Vel.get_y() * step);
+            weapon.m_Vel.set_y(weapon.m_Vel.get_y() - 0.15f * step);
+        }
+        if (weapon.m_Pos.get_x() >= 250.0f || weapon.m_Pos.get_y() >= 180.0f ||
+            weapon.m_Pos.get_y() <= mario->m_Position.get_y()) {
+            weapon.m_State = 3;
+        } else {
+            f32 minDistSq = 10000000.0f;
+            s32 hitIdx = -1;
+            for (s32 j = 0; j < SAC_GENKI_OBJECT_MAX; j++) {
+                if (ac->m_GenkiObjects[j].m_State == 2) {
+                    f32 dx = weapon.m_Pos.get_x() - ac->m_GenkiObjects[j].m_Pos.get_x();
+                    f32 dy = weapon.m_Pos.get_y() - ac->m_GenkiObjects[j].m_Pos.get_y();
+                    f32 distSq = dx * dx + dy * dy;
+                    if (distSq < minDistSq) {
+                        minDistSq = distSq;
+                        hitIdx = j;
+                    }
+                }
+            }
+            if (hitIdx != -1) {
+                SacGenkiObject& obj = ac->m_GenkiObjects[hitIdx];
+                f32 hitDistSq;
+                switch (obj.m_Type) {
+                case 0:
+                case 2:
+                case 4:
+                    hitDistSq = 576.0f;
+                    break;
+                case 1:
+                case 3:
+                case 5:
+                    hitDistSq = 1296.0f;
+                    break;
+                case 6:
+                    hitDistSq = 344.0f;
+                    break;
+                default:
+                    hitDistSq = 1296.0f;
+                    break;
+                }
+                f32 scale = ui::g_DispScale;
+                math::Vec3 screenPos;
+                {
+                    math::Vec3 screen(0.0f, 0.0f, 0.0f);
+                    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, obj.m_Pos * scale)) {
+                        screenPos = math::Vec3((screen.get_x() * 1920.0f) * 0.5f, (screen.get_y() * 1080.0f) * 0.5f, 0.0f);
+                    } else {
+                        screenPos = math::Vec3(0.0f, 0.0f, 0.0f);
+                    }
+                }
+                f32 maxScreenY;
+                switch (obj.m_Type) {
+                case 1:
+                case 3:
+                case 5:
+                    maxScreenY = 375.0f;
+                    break;
+                default:
+                    maxScreenY = 325.0f;
+                    break;
+                }
+                if (minDistSq <= hitDistSq && screenPos.get_y() < maxScreenY) {
+                    weapon.m_State = 3;
+                    obj.m_State = 3;
+                    scale = ui::g_DispScale;
+                    effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira",
+                                  obj.m_Pos * scale, math::Vec3(0.0f, 0.0f, 0.0f));
+                    effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou",
+                                  obj.m_Pos * scale, math::Vec3(0.0f, 0.0f, 0.0f));
+                    scale = ui::g_DispScale;
+                    f32 sx = weapon.m_Pos.get_x() * scale;
+                    f32 sy = weapon.m_Pos.get_y() * scale;
+                    f32 sz = weapon.m_Pos.get_z() * scale;
+                    switch (obj.m_Type) {
+                    case 0:
+                        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
+                        ac->m_GenkiHp++;
+                        if (ac->m_GenkiHp >= 99) {
+                            ac->m_GenkiHp = 99;
+                        }
+                        ac->m_GenkiHitCount++;
+                        break;
+                    case 1:
+                        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
+                        ac->m_GenkiHp += 3;
+                        if (ac->m_GenkiHp >= 99) {
+                            ac->m_GenkiHp = 99;
+                        }
+                        ac->m_GenkiHitCount++;
+                        break;
+                    case 2:
+                        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
+                        ac->m_GenkiPhp++;
+                        if (ac->m_GenkiPhp >= 99) {
+                            ac->m_GenkiPhp = 99;
+                        }
+                        ac->m_GenkiHitCount++;
+                        break;
+                    case 3:
+                        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
+                        ac->m_GenkiPhp += 3;
+                        if (ac->m_GenkiPhp >= 99) {
+                            ac->m_GenkiPhp = 99;
+                        }
+                        ac->m_GenkiHitCount++;
+                        break;
+                    case 4:
+                        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_FP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
+                        ac->m_GenkiFp++;
+                        if (ac->m_GenkiFp >= 99) {
+                            ac->m_GenkiFp = 99;
+                        }
+                        ac->m_GenkiHitCount++;
+                        break;
+                    case 5:
+                        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_FP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
+                        ac->m_GenkiFp += 3;
+                        if (ac->m_GenkiFp >= 99) {
+                            ac->m_GenkiFp = 99;
+                        }
+                        ac->m_GenkiHitCount++;
+                        break;
+                    case 6:
+                        snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_Poison", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
+                        scale = ui::g_DispScale;
+                        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Genki_Poison",
+                                      obj.m_Pos * scale, math::Vec3(0.0f, 0.0f, 0.0f));
+                        ac->m_GenkiMarioState = 3;
+                        break;
+                    }
+                    if (obj.m_Type < 6) {
+                        if (ac->m_GenkiMarioState != 4 && ac->m_ResultAC != 4 &&
+                            (ac->m_GenkiHitCount % 3) == 0) {
+                            ac->m_AttackAC = (ac->m_GenkiMode == 0) ? 29 : 34;
+                            ac->m_ResultAC = 3;
+                        }
+                    } else if (obj.m_Type == 6) {
+                        ac->m_AttackAC = (ac->m_GenkiMode == 0) ? 29 : 34;
+                        ac->m_ResultAC = 4;
+                    }
+                }
+            }
+        }
+        break;
+    case 3:
+        snd::se::Stop(weapon.m_Se, snd::Fade(0.0f));
+        weapon.m_State = 0;
+        break;
+    }
+
+    if (unit::Model* model = weapon.m_Model.get(); model != nullptr && model->m_StateReady) {
+        model->m_Position = weapon.m_Pos * ui::g_DispScale;
+        model->m_Scale = math::Vec3(1.125f, 1.125f, 1.125f);
+    }
+    if (weapon.m_Se.isValid() && weapon.m_State == 2) {
+        f32 scale = ui::g_DispScale;
+        snd::se::SetPos(weapon.m_Se, weapon.m_Pos.get_x() * scale, weapon.m_Pos.get_y() * scale,
+                        weapon.m_Pos.get_z() * scale);
+    }
+    for (s32 j = 0; j < 3; j++) {
+        if (unit::Model* trail = weapon.m_Trails[j].get(); trail != nullptr && trail->m_StateReady) {
+            trail->m_Position = weapon.m_TrailPos[j] * ui::g_DispScale;
+            trail->m_Scale = math::Vec3(1.125f, 1.125f, 1.125f);
+        }
+    }
+}
+
+static inline void object_step(s32 i) {
+    ACWork* ac = g_BattleWork->m_AC;
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    SacGenkiObject& obj = ac->m_GenkiObjects[i];
+    switch (obj.m_State) {
+    case 1:
+        obj.m_State = 2;
+        obj.m_Frame = 0.0f;
+        {
+            s32 maxTable = (ac->m_GenkiMode == 0) ? s_GenkiTableNum : s_SuperGenkiTableNum;
+            if (ac->m_GenkiTableIndex < maxTable) {
+                obj.m_Type = ac->m_GenkiTable[ac->m_GenkiTableIndex];
+            } else {
+                s32 r = std::uniform_int_distribution<s32>(0, ac->m_GenkiMode == 0 ? 6 : 13)(math::g_RandomEngine);
+                if (r == 0) {
+                    obj.m_Type = 6;
+                } else {
+                    static const s32 s_Types[] = {0, 4, 2};
+                    obj.m_Type =
+                        s_Types[std::uniform_int_distribution<s32>(0, ac->m_GenkiPartyId != -1 ? 2 : 1)(
+                            math::g_RandomEngine)];
+                    if (std::uniform_int_distribution<s32>(0, 4)(math::g_RandomEngine) == 0 &&
+                        ac->m_GenkiMode == 1) {
+                        if (obj.m_Type == 0) {
+                            obj.m_Type = 1;
+                        } else if (obj.m_Type == 2) {
+                            obj.m_Type = 3;
+                        } else if (obj.m_Type == 4) {
+                            obj.m_Type = 5;
+                        }
+                    }
+                }
+            }
+            if (ac->m_GenkiPartyId == -1) {
+                if (obj.m_Type == 2) {
+                    obj.m_Type = 0;
+                } else if (obj.m_Type == 3) {
+                    obj.m_Type = 1;
+                }
+            }
+            ac->m_GenkiTableIndex++;
+            s32 starIdx = (ac->m_GenkiMode == 0)
+                              ? std::uniform_int_distribution<s32>(0, 6)(math::g_RandomEngine)
+                              : 0;
+            const math::Vec3& starPos = ac->m_GenkiStars[starIdx].m_Pos;
+            obj.m_Pos.set_x(starPos.get_x());
+            obj.m_Pos.set_y(starPos.get_y());
+            obj.m_Pos.set_z(mario->m_Position.get_z() + static_cast<f32>(i) - 5.0f);
+        }
+        // fall through
+    case 2:
+        obj.m_Pos.set_y(obj.m_Pos.get_y() -
+                        ((ac->m_GenkiMode == 0) ? 1.32f : 1.98f) * pouch::g_PouchData->fieldTimeStep);
+        if (obj.m_Pos.get_y() <= mario->m_Position.get_y() + 15.0f) {
+            obj.m_State = 3;
+            math::Vec3 pos = obj.m_Pos * ui::g_DispScale;
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira", pos,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Vanish", pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+        obj.m_Frame += pouch::g_PouchData->fieldTimeStep;
+        if (obj.m_Frame > 120.0f) {
+            obj.m_Frame = 0.0f;
+        }
+        break;
+    case 3:
+        obj.m_State = 0;
+        break;
+    }
+}
+
+static inline void super_star_step(ACWork* ac) {
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    SacGenkiStar& star = ac->m_GenkiStars[0];
+    switch (star.m_Active) {
+    case 1:
+        star.m_Active = 2;
+        star.m_Frame = 0.0f;
+        star.m_Model = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 4, false);
+        star.m_Pos.set_x(mario->m_Position.get_x());
+        star.m_Pos.set_y(mario->m_Position.get_y());
+        star.m_Pos.set_z(mario->m_Position.get_z());
+        star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+        star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+        star.m_Pos.set_y(star.m_Pos.get_y() + mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f);
+        star.m_Start = star.m_Pos;
+        star.m_End = math::Vec3(star.m_Pos.get_x() + 1.0f, star.m_Pos.get_y() + 50.0f, star.m_Pos.get_z() - 1.0f);
+        // fall through
+    case 2:
+        star.m_Frame += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(star.m_Frame) <= 100) {
+            star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 0,
+                                        static_cast<s32>(star.m_Frame), 100, false));
+            star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0,
+                                        static_cast<s32>(star.m_Frame), 100, false));
+            star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), 0,
+                                        static_cast<s32>(star.m_Frame), 100, false));
+            f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
+            star.m_Scale = math::Vec3(s, s, s);
+        } else {
+            star.m_Pos = star.m_End;
+            star.m_Scale = math::Vec3(2.0f, 2.0f, 2.0f);
+        }
+        star.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
+        if (static_cast<s32>(star.m_Frame) >= 120) {
+            star.m_Active = 3;
+            star.m_Frame = 0.0f;
+            star.m_Start = star.m_Pos;
+            s32 r = std::uniform_int_distribution<s32>(0, 0x7fff)(math::g_RandomEngine);
+            star.m_End = math::Vec3((static_cast<f32>(r) * 200.0f) / 32767.0f, 180.0f, star.m_Start.get_z());
+            star.m_Vel =
+                math::Vec3(0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (0.2f * 60.0f) * 60.0f) / 120.0f, 0.0f);
+        }
+        break;
+    case 3:
+        for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
+            f32 step = fminf(dt, 1.0f);
+            dt -= step;
+            star.m_Frame += step;
+            star.m_Pos.set_x(
+                IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(star.m_Frame), 60, false));
+            star.m_Pos.set_y(star.m_Pos.get_y() + star.m_Vel.get_y() * step);
+            star.m_Vel.set_y(star.m_Vel.get_y() + 0.2f * step);
+        }
+        star.m_Rot.set_y(0.0f);
+        star.m_Scale = math::Vec3(2.0f, 2.0f, 2.0f);
+        if (static_cast<s32>(star.m_Frame) >= 60) {
+            f32 scale = ui::g_DispScale;
+            star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_ChoGenki_Shine_lp", star.m_Pos.get_x() * scale, star.m_Pos.get_y() * scale, star.m_Pos.get_z() * scale, snd::Fade(0.0f), 0.0f, 1.0f);
+            star.m_Active = 4;
+            if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
+                star.m_Vel.set_x(-2.0f);
+            }
+            star.m_Vel.set_x(2.0f);
+            star.m_Vel.set_y(0.0f);
+        }
+        break;
+    case 4:
+        star.m_Pos.set_x(star.m_Pos.get_x() + star.m_Vel.get_x());
+        if (star.m_Pos.get_x() < 0.0f) {
+            star.m_Vel.set_x(3.0f);
+        }
+        if (star.m_Pos.get_x() > 200.0f) {
+            star.m_Vel.set_x(-3.0f);
+        }
+        star.m_Vel.set_y(star.m_Vel.get_y() + 0.1f * pouch::g_PouchData->fieldTimeStep);
+        if (star.m_Vel.get_y() >= 6.283184f) {
+            star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
+        }
+        {
+            star.m_Pos.set_y(nn::util::SinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
+            f32 scale = ui::g_DispScale;
+            snd::se::SetPos(star.m_Se, star.m_Pos.get_x() * scale, star.m_Pos.get_y() * scale,
+                            star.m_Pos.get_z() * scale);
+        }
+        if (ac->m_GenkiTimeLeft <= 0.0f) {
+            snd::se::Stop(star.m_Se, snd::Fade(0.0f));
+            star.m_Active = 5;
+            star.m_Frame = 0.0f;
+            star.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        }
+        break;
+    }
+    if (unit::Model* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
+        model->m_Position = star.m_Pos * ui::g_DispScale;
+        model->m_2ndRot.set_x(star.m_Rot.get_x());
+        model->m_2ndRot.set_y(star.m_Rot.get_y());
+        model->m_2ndRot.set_z(star.m_Rot.get_z());
+        f32 s = star.m_Scale.get_x() * 1.5f;
+        model->m_Scale = math::Vec3(s, s, s);
+    }
+}
+
+static inline void star_step(ACWork* ac, s32 i) {
+    unit::BTLUNIT* mario = g_BattleWork->getMario();
+    SacGenkiStar& star = ac->m_GenkiStars[i];
+    switch (star.m_Active) {
+    case 1:
+        star.m_Active = 2;
+        star.m_Frame = 0.0f;
+        star.m_Model = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, i, false);
+        star.m_Pos.set_x(mario->m_Position.get_x());
+        star.m_Pos.set_y(mario->m_Position.get_y());
+        star.m_Pos.set_z(mario->m_Position.get_z());
+        star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
+        star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+        star.m_Radius = 0.0f;
+        {
+            f32 baseY = star.m_Pos.get_y() + (mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f);
+            star.m_Start = math::Vec3(star.m_Pos.get_x(), baseY, star.m_Pos.get_z());
+            star.m_Pos.set_y(baseY);
+            star.m_End = math::Vec3(star.m_Pos.get_x(), baseY + 30.0f, star.m_Pos.get_z());
+        }
+        star.m_Phase = (static_cast<f32>(i) * 6.283184f) / 7.0f;
+        star.m_PhaseSpeed = 0.1f;
+        // fall through
+    case 2:
+        star.m_Frame += pouch::g_PouchData->fieldTimeStep;
+        if (static_cast<s32>(star.m_Frame) <= 100) {
+            star.m_Pos.set_y(
+                IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0, static_cast<s32>(star.m_Frame), 100,
+                           false));
+            star.m_Radius = IntplValue(0.0f, 40.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
+            star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
+            star.m_Pos.set_x(mario->m_Position.get_x() + star.m_Radius * nn::util::CosEst(star.m_Phase));
+            star.m_Pos.set_z((mario->m_Position.get_z() + star.m_Radius * nn::util::SinEst(star.m_Phase)) -
+                             20.0f);
+            f32 sc = IntplValue(0.0f, 0.75f, 0, static_cast<s32>(star.m_Frame), 100, false);
+            star.m_Scale = math::Vec3(sc, sc, sc);
+        } else {
+            star.m_Pos.set_y(star.m_End.get_y());
+            star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
+            star.m_Pos.set_x(mario->m_Position.get_x() + star.m_Radius * nn::util::CosEst(star.m_Phase));
+            star.m_Pos.set_z(mario->m_Position.get_z() + star.m_Radius * nn::util::SinEst(star.m_Phase));
+            star.m_Scale = math::Vec3(0.75f, 0.75f, 0.75f);
+        }
+        star.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
+        if (static_cast<s32>(star.m_Frame) >= 120) {
+            star.m_Active = 3;
+            star.m_Frame = 0.0f;
+            star.m_Start = star.m_Pos;
+            s32 r = std::uniform_int_distribution<s32>(0, 0x7fff)(math::g_RandomEngine);
+            star.m_End = math::Vec3((static_cast<f32>(r) * 200.0f) / 32767.0f, 180.0f, star.m_Start.get_z());
+            f32 acc = 0.2f - static_cast<f32>(i) * 0.01f;
+            star.m_Vel = math::Vec3(
+                0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (acc * 60.0f) * 60.0f) / 120.0f, 0.0f);
+        }
+        break;
+    case 3:
+        for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
+            f32 step = fminf(dt, 1.0f);
+            dt -= step;
+            star.m_Frame += step;
+            star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4,
+                                        static_cast<s32>(star.m_Frame), 60, false));
+            f32 acc = 0.2f - static_cast<f32>(i) * 0.01f;
+            star.m_Pos.set_y(star.m_Pos.get_y() + star.m_Vel.get_y() * step);
+            star.m_Vel.set_y(star.m_Vel.get_y() + acc * step);
+        }
+        star.m_Rot.set_y(0.0f);
+        star.m_Scale = math::Vec3(0.75f, 0.75f, 0.75f);
+        if (static_cast<s32>(star.m_Frame) >= 60) {
+            if (i == 0) {
+                ac->m_GenkiStars[0].m_Se =
+                    snd::se::Play("", "SE_BTL_CMN_Sp_Genki_Shine_lp", snd::Fade(0.0f), 0.0f, 1.0f);
+            }
+            star.m_Active = 4;
+            star.m_Frame = 0.0f;
+            if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
+                star.m_Vel.set_x(-2.0f - static_cast<f32>(i) * 0.05f);
+            }
+            star.m_Vel.set_x(2.0f + static_cast<f32>(i) * 0.05f);
+            star.m_Vel.set_y(0.0f);
+        }
+        break;
+    case 4:
+        star.m_Pos.set_x(star.m_Pos.get_x() + star.m_Vel.get_x());
+        if (star.m_Pos.get_x() < 0.0f) {
+            star.m_Vel.set_x(3.0f + static_cast<f32>(i) * 0.05f);
+        }
+        if (star.m_Pos.get_x() > 200.0f) {
+            star.m_Vel.set_x(-3.0f - static_cast<f32>(i) * 0.05f);
+        }
+        star.m_Vel.set_y(star.m_Vel.get_y() +
+                         (0.1f + static_cast<f32>(i) * 0.01f) * pouch::g_PouchData->fieldTimeStep);
+        if (star.m_Vel.get_y() >= 6.283184f) {
+            star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
+        }
+        star.m_Pos.set_y(nn::util::SinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
+        if (ac->m_GenkiTimeLeft <= 0.0f) {
+            if (i == 0) {
+                snd::se::Stop(ac->m_GenkiStars[0].m_Se, snd::Fade(0.0f));
+            }
+            star.m_Active = 5;
+            star.m_Frame = 0.0f;
+            star.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+        }
+        break;
+    }
+    if (unit::Model* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
+        model->m_Position = star.m_Pos * ui::g_DispScale;
+        model->m_2ndRot.set_x(star.m_Rot.get_x());
+        model->m_2ndRot.set_y(star.m_Rot.get_y());
+        model->m_2ndRot.set_z(star.m_Rot.get_z());
+        f32 s = star.m_Scale.get_x() * 1.5f;
+        model->m_Scale = math::Vec3(s, s, s);
+    }
+}
+
+static inline void main_weapon() {
+    ACWork* ac = g_BattleWork->m_AC;
+    for (s32 i = 0; i < ac->m_GenkiWeaponNum; i++) {
+        weapon_step(i);
+    }
+}
+
+static inline void main_object() {
+    ACWork* ac = g_BattleWork->m_AC;
+    for (s32 i = 0; i < SAC_GENKI_OBJECT_MAX; i++) {
+        object_step(i);
+    }
+}
+
+static inline void main_star() {
+    ACWork* ac = g_BattleWork->m_AC;
+    if (ac->m_GenkiMode != 0) {
+        super_star_step(ac);
+    } else {
+        for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
+            star_step(ac, i);
+        }
+    }
+}
+
 // 0x71004cb9f0
 s32 MainGenki(bool first, s32 partyId, s32 mode) {
     ACWork* ac = g_BattleWork->m_AC;
@@ -420,507 +947,9 @@ s32 MainGenki(bool first, s32 partyId, s32 mode) {
         break;
     }
 
-    for (s32 i = 0; i < ac->m_GenkiWeaponNum; i++) {
-        unit::BTLUNIT* mario = g_BattleWork->getMario();
-        SacGenkiWeapon& weapon = ac->m_GenkiWeapons[i];
-        weapon.m_TrailPos[2] = weapon.m_TrailPos[1];
-        weapon.m_TrailPos[1] = weapon.m_TrailPos[0];
-        weapon.m_TrailPos[0] = weapon.m_Pos;
-
-        switch (weapon.m_State) {
-        case 0:
-            weapon.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-            break;
-        case 1:
-            weapon.m_Timer -= pouch::g_PouchData->fieldTimeStep;
-            if (weapon.m_Timer >= 0.0f) {
-                break;
-            }
-            weapon.m_State = 2;
-            {
-                f32 rad = (ac->m_GenkiArrowAngle * 2.0f) * 3.141592f / 360.0f;
-                weapon.m_Pos.set_x(mario->m_Position.get_x());
-                weapon.m_Pos.set_y(mario->m_Position.get_y());
-                weapon.m_Pos.set_z(mario->m_Position.get_z());
-                weapon.m_Pos.set_x(weapon.m_Pos.get_x() + mario->m_StatusMg * 20.0f);
-                weapon.m_Pos.set_y(weapon.m_Pos.get_y() + mario->m_StatusMg * 10.0f);
-                weapon.m_Vel = math::Vec3(nn::util::CosEst(rad) * 10.0f, nn::util::SinEst(rad) * 10.0f, 0.0f);
-                for (s32 j = 0; j < SAC_GENKI_WEAPON_MAX; j++) {
-                    if (ac->m_GenkiMarks[j].m_Timer <= 0) {
-                        ac->m_GenkiMarks[j].m_Timer = 30;
-                        ac->m_GenkiMarks[j].m_Pos = ac->m_GenkiCursorPos;
-                        ac->m_GenkiMarks[j].m_Angle = ac->m_GenkiCursorRot * 2.0f;
-                        break;
-                    }
-                }
-                f32 scale = ui::g_DispScale;
-                weapon.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Star_Shot", weapon.m_Pos.get_x() * scale,
-                                               weapon.m_Pos.get_y() * scale, weapon.m_Pos.get_z() * scale,
-                                               snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            // fall through
-        case 2:
-            for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
-                f32 step = fminf(dt, 1.0f);
-                dt -= step;
-                weapon.m_Pos.set_x(weapon.m_Pos.get_x() + weapon.m_Vel.get_x() * step);
-                weapon.m_Pos.set_y(weapon.m_Pos.get_y() + weapon.m_Vel.get_y() * step);
-                weapon.m_Vel.set_y(weapon.m_Vel.get_y() - 0.15f * step);
-            }
-            if (weapon.m_Pos.get_x() >= 250.0f || weapon.m_Pos.get_y() >= 180.0f ||
-                weapon.m_Pos.get_y() <= mario->m_Position.get_y()) {
-                weapon.m_State = 3;
-            } else {
-                f32 minDistSq = 10000000.0f;
-                s32 hitIdx = -1;
-                for (s32 j = 0; j < SAC_GENKI_OBJECT_MAX; j++) {
-                    if (ac->m_GenkiObjects[j].m_State == 2) {
-                        f32 dx = weapon.m_Pos.get_x() - ac->m_GenkiObjects[j].m_Pos.get_x();
-                        f32 dy = weapon.m_Pos.get_y() - ac->m_GenkiObjects[j].m_Pos.get_y();
-                        f32 distSq = dx * dx + dy * dy;
-                        if (distSq < minDistSq) {
-                            minDistSq = distSq;
-                            hitIdx = j;
-                        }
-                    }
-                }
-                if (hitIdx != -1) {
-                    SacGenkiObject& obj = ac->m_GenkiObjects[hitIdx];
-                    f32 hitDistSq;
-                    switch (obj.m_Type) {
-                    case 0:
-                    case 2:
-                    case 4:
-                        hitDistSq = 576.0f;
-                        break;
-                    case 1:
-                    case 3:
-                    case 5:
-                        hitDistSq = 1296.0f;
-                        break;
-                    case 6:
-                        hitDistSq = 344.0f;
-                        break;
-                    default:
-                        hitDistSq = 1296.0f;
-                        break;
-                    }
-                    f32 scale = ui::g_DispScale;
-                    math::Vec3 screen(0.0f, 0.0f, 0.0f);
-                    if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, obj.m_Pos * scale)) {
-                        screen = math::Vec3((screen.get_x() * 1920.0f) * 0.5f, (screen.get_y() * 1080.0f) * 0.5f, 0.0f);
-                    } else {
-                        screen = math::Vec3(0.0f, 0.0f, 0.0f);
-                    }
-                    f32 maxScreenY;
-                    switch (obj.m_Type) {
-                    case 1:
-                    case 3:
-                    case 5:
-                        maxScreenY = 375.0f;
-                        break;
-                    default:
-                        maxScreenY = 325.0f;
-                        break;
-                    }
-                    if (minDistSq <= hitDistSq && screen.get_y() < maxScreenY) {
-                        weapon.m_State = 3;
-                        obj.m_State = 3;
-                        scale = ui::g_DispScale;
-                        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira",
-                                      obj.m_Pos * scale, math::Vec3(0.0f, 0.0f, 0.0f));
-                        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Hit_Hanyou",
-                                      obj.m_Pos * scale, math::Vec3(0.0f, 0.0f, 0.0f));
-                        scale = ui::g_DispScale;
-                        f32 sx = weapon.m_Pos.get_x() * scale;
-                        f32 sy = weapon.m_Pos.get_y() * scale;
-                        f32 sz = weapon.m_Pos.get_z() * scale;
-                        switch (obj.m_Type) {
-                        case 0:
-                            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
-                            ac->m_GenkiHp++;
-                            if (ac->m_GenkiHp >= 99) {
-                                ac->m_GenkiHp = 99;
-                            }
-                            ac->m_GenkiHitCount++;
-                            break;
-                        case 1:
-                            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
-                            ac->m_GenkiHp += 3;
-                            if (ac->m_GenkiHp >= 99) {
-                                ac->m_GenkiHp = 99;
-                            }
-                            ac->m_GenkiHitCount++;
-                            break;
-                        case 2:
-                            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
-                            ac->m_GenkiPhp++;
-                            if (ac->m_GenkiPhp >= 99) {
-                                ac->m_GenkiPhp = 99;
-                            }
-                            ac->m_GenkiHitCount++;
-                            break;
-                        case 3:
-                            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_HP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
-                            ac->m_GenkiPhp += 3;
-                            if (ac->m_GenkiPhp >= 99) {
-                                ac->m_GenkiPhp = 99;
-                            }
-                            ac->m_GenkiHitCount++;
-                            break;
-                        case 4:
-                            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_FP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
-                            ac->m_GenkiFp++;
-                            if (ac->m_GenkiFp >= 99) {
-                                ac->m_GenkiFp = 99;
-                            }
-                            ac->m_GenkiHitCount++;
-                            break;
-                        case 5:
-                            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_FP", sx, sy, sz, snd::Fade(0.0f), 0.0f, 1.0f);
-                            ac->m_GenkiFp += 3;
-                            if (ac->m_GenkiFp >= 99) {
-                                ac->m_GenkiFp = 99;
-                            }
-                            ac->m_GenkiHitCount++;
-                            break;
-                        case 6:
-                            snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Get_Poison", sx, sy, sz, snd::Fade(0.0f), 0.0f,
-                                             1.0f);
-                            scale = ui::g_DispScale;
-                            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_CMN_BTL_Genki_Poison",
-                                          obj.m_Pos * scale, math::Vec3(0.0f, 0.0f, 0.0f));
-                            ac->m_GenkiMarioState = 3;
-                            break;
-                        }
-                        if (obj.m_Type < 6) {
-                            if (ac->m_GenkiMarioState != 4 && ac->m_ResultAC != 4 &&
-                                (ac->m_GenkiHitCount % 3) == 0) {
-                                ac->m_AttackAC = (ac->m_GenkiMode == 0) ? 29 : 34;
-                                ac->m_ResultAC = 3;
-                            }
-                        } else if (obj.m_Type == 6) {
-                            ac->m_AttackAC = (ac->m_GenkiMode == 0) ? 29 : 34;
-                            ac->m_ResultAC = 4;
-                        }
-                    }
-                }
-            }
-            break;
-        case 3:
-            snd::se::Stop(weapon.m_Se, snd::Fade(0.0f));
-            weapon.m_State = 0;
-            break;
-        }
-
-        if (unit::Model* model = weapon.m_Model.get(); model != nullptr && model->m_StateReady) {
-            model->m_Position = weapon.m_Pos * ui::g_DispScale;
-            model->m_Scale = math::Vec3(1.125f, 1.125f, 1.125f);
-        }
-        if (weapon.m_Se.isValid() && weapon.m_State == 2) {
-            f32 scale = ui::g_DispScale;
-            snd::se::SetPos(weapon.m_Se, weapon.m_Pos.get_x() * scale, weapon.m_Pos.get_y() * scale,
-                            weapon.m_Pos.get_z() * scale);
-        }
-        for (s32 j = 0; j < 3; j++) {
-            if (unit::Model* trail = weapon.m_Trails[j].get(); trail != nullptr && trail->m_StateReady) {
-                trail->m_Position = weapon.m_TrailPos[j] * ui::g_DispScale;
-                trail->m_Scale = math::Vec3(1.125f, 1.125f, 1.125f);
-            }
-        }
-    }
-
-    for (s32 i = 0; i < SAC_GENKI_OBJECT_MAX; i++) {
-        unit::BTLUNIT* mario = g_BattleWork->getMario();
-        SacGenkiObject& obj = ac->m_GenkiObjects[i];
-        switch (obj.m_State) {
-        case 1:
-            obj.m_State = 2;
-            obj.m_Frame = 0.0f;
-            {
-                s32 maxTable = (ac->m_GenkiMode == 0) ? s_GenkiTableNum : s_SuperGenkiTableNum;
-                if (ac->m_GenkiTableIndex < maxTable) {
-                    obj.m_Type = ac->m_GenkiTable[ac->m_GenkiTableIndex];
-                } else {
-                    s32 r = std::uniform_int_distribution<s32>(0, ac->m_GenkiMode == 0 ? 6 : 13)(math::g_RandomEngine);
-                    if (r == 0) {
-                        obj.m_Type = 6;
-                    } else {
-                        static const s32 s_Types[] = {0, 4, 2};
-                        obj.m_Type =
-                            s_Types[std::uniform_int_distribution<s32>(0, ac->m_GenkiPartyId != -1 ? 2 : 1)(
-                                math::g_RandomEngine)];
-                        if (std::uniform_int_distribution<s32>(0, 4)(math::g_RandomEngine) == 0 &&
-                            ac->m_GenkiMode == 1) {
-                            if (obj.m_Type == 0) {
-                                obj.m_Type = 1;
-                            } else if (obj.m_Type == 2) {
-                                obj.m_Type = 3;
-                            } else if (obj.m_Type == 4) {
-                                obj.m_Type = 5;
-                            }
-                        }
-                    }
-                }
-                if (ac->m_GenkiPartyId == -1) {
-                    if (obj.m_Type == 2) {
-                        obj.m_Type = 0;
-                    } else if (obj.m_Type == 3) {
-                        obj.m_Type = 1;
-                    }
-                }
-                ac->m_GenkiTableIndex++;
-                s32 starIdx = (ac->m_GenkiMode == 0)
-                                  ? std::uniform_int_distribution<s32>(0, 6)(math::g_RandomEngine)
-                                  : 0;
-                const math::Vec3& starPos = ac->m_GenkiStars[starIdx].m_Pos;
-                obj.m_Pos.set_x(starPos.get_x());
-                obj.m_Pos.set_y(starPos.get_y());
-                obj.m_Pos.set_z(mario->m_Position.get_z() + static_cast<f32>(i) - 5.0f);
-            }
-            // fall through
-        case 2:
-            obj.m_Pos.set_y(obj.m_Pos.get_y() -
-                            ((ac->m_GenkiMode == 0) ? 1.32f : 1.98f) * pouch::g_PouchData->fieldTimeStep);
-            if (obj.m_Pos.get_y() <= mario->m_Position.get_y() + 15.0f) {
-                obj.m_State = 3;
-                math::Vec3 pos = obj.m_Pos * ui::g_DispScale;
-                effect::Entry(1.0f, g_BattleWork->m_EffectManager, "", "Eff_MAR_BTL_Kirakira", pos,
-                              math::Vec3(0.0f, 0.0f, 0.0f));
-                snd::se::PlayPos("", "SE_BTL_CMN_Sp_Genki_Vanish", pos.get_x(), pos.get_y(), pos.get_z(),
-                                 snd::Fade(0.0f), 0.0f, 1.0f);
-            }
-            obj.m_Frame += pouch::g_PouchData->fieldTimeStep;
-            if (obj.m_Frame > 120.0f) {
-                obj.m_Frame = 0.0f;
-            }
-            break;
-        case 3:
-            obj.m_State = 0;
-            break;
-        }
-    }
-
-    ac = g_BattleWork->m_AC;
-    if (ac->m_GenkiMode != 0) {
-        unit::BTLUNIT* mario = g_BattleWork->getMario();
-        SacGenkiStar& star = ac->m_GenkiStars[0];
-        switch (star.m_Active) {
-        case 1:
-            star.m_Active = 2;
-            star.m_Frame = 0.0f;
-            star.m_Model = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 4, false);
-            star.m_Pos.set_x(mario->m_Position.get_x());
-            star.m_Pos.set_y(mario->m_Position.get_y());
-            star.m_Pos.set_z(mario->m_Position.get_z());
-            star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-            star.m_Pos.set_y(star.m_Pos.get_y() + mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f);
-            star.m_Start = star.m_Pos;
-            star.m_End = math::Vec3(star.m_Pos.get_x() + 1.0f, star.m_Pos.get_y() + 50.0f, star.m_Pos.get_z() - 1.0f);
-            // fall through
-        case 2:
-            star.m_Frame += pouch::g_PouchData->fieldTimeStep;
-            if (static_cast<s32>(star.m_Frame) <= 100) {
-                star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 0,
-                                            static_cast<s32>(star.m_Frame), 100, false));
-                star.m_Pos.set_y(IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0,
-                                            static_cast<s32>(star.m_Frame), 100, false));
-                star.m_Pos.set_z(IntplValue(star.m_Start.get_z(), star.m_End.get_z(), 0,
-                                            static_cast<s32>(star.m_Frame), 100, false));
-                f32 s = IntplValue(0.0f, 2.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
-                star.m_Scale = math::Vec3(s, s, s);
-            } else {
-                star.m_Pos = star.m_End;
-                star.m_Scale = math::Vec3(2.0f, 2.0f, 2.0f);
-            }
-            star.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
-            if (static_cast<s32>(star.m_Frame) >= 120) {
-                star.m_Active = 3;
-                star.m_Frame = 0.0f;
-                star.m_Start = star.m_Pos;
-                s32 r = std::uniform_int_distribution<s32>(0, 0x7fff)(math::g_RandomEngine);
-                star.m_End = math::Vec3((static_cast<f32>(r) * 200.0f) / 32767.0f, 180.0f, star.m_Start.get_z());
-                star.m_Vel =
-                    math::Vec3(0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (0.2f * 60.0f) * 60.0f) / 120.0f, 0.0f);
-            }
-            break;
-        case 3:
-            for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
-                f32 step = fminf(dt, 1.0f);
-                dt -= step;
-                star.m_Frame += step;
-                star.m_Pos.set_x(
-                    IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4, static_cast<s32>(star.m_Frame), 60, false));
-                star.m_Pos.set_y(star.m_Pos.get_y() + star.m_Vel.get_y() * step);
-                star.m_Vel.set_y(star.m_Vel.get_y() + 0.2f * step);
-            }
-            star.m_Rot.set_y(0.0f);
-            star.m_Scale = math::Vec3(2.0f, 2.0f, 2.0f);
-            if (static_cast<s32>(star.m_Frame) >= 60) {
-                f32 scale = ui::g_DispScale;
-                star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_ChoGenki_Shine_lp", star.m_Pos.get_x() * scale,
-                                             star.m_Pos.get_y() * scale, star.m_Pos.get_z() * scale, snd::Fade(0.0f),
-                                             0.0f, 1.0f);
-                star.m_Active = 4;
-                if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
-                    star.m_Vel.set_x(-2.0f);
-                }
-                star.m_Vel.set_x(2.0f);
-                star.m_Vel.set_y(0.0f);
-            }
-            break;
-        case 4:
-            star.m_Pos.set_x(star.m_Pos.get_x() + star.m_Vel.get_x());
-            if (star.m_Pos.get_x() < 0.0f) {
-                star.m_Vel.set_x(3.0f);
-            }
-            if (star.m_Pos.get_x() > 200.0f) {
-                star.m_Vel.set_x(-3.0f);
-            }
-            star.m_Vel.set_y(star.m_Vel.get_y() + 0.1f * pouch::g_PouchData->fieldTimeStep);
-            if (star.m_Vel.get_y() >= 6.283184f) {
-                star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
-            }
-            {
-                star.m_Pos.set_y(nn::util::SinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
-                f32 scale = ui::g_DispScale;
-                snd::se::SetPos(star.m_Se, star.m_Pos.get_x() * scale, star.m_Pos.get_y() * scale,
-                                star.m_Pos.get_z() * scale);
-            }
-            if (ac->m_GenkiTimeLeft <= 0.0f) {
-                snd::se::Stop(star.m_Se, snd::Fade(0.0f));
-                star.m_Active = 5;
-                star.m_Frame = 0.0f;
-                star.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-            }
-            break;
-        }
-        if (unit::Model* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
-            model->m_Position = star.m_Pos * ui::g_DispScale;
-            model->m_2ndRot.set_x(star.m_Rot.get_x());
-            model->m_2ndRot.set_y(star.m_Rot.get_y());
-            model->m_2ndRot.set_z(star.m_Rot.get_z());
-            f32 s = star.m_Scale.get_x() * 1.5f;
-            model->m_Scale = math::Vec3(s, s, s);
-        }
-    } else {
-        for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
-            unit::BTLUNIT* mario = g_BattleWork->getMario();
-            SacGenkiStar& star = ac->m_GenkiStars[i];
-            switch (star.m_Active) {
-            case 1:
-                star.m_Active = 2;
-                star.m_Frame = 0.0f;
-                star.m_Model = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, i, false);
-                star.m_Pos.set_x(mario->m_Position.get_x());
-                star.m_Pos.set_y(mario->m_Position.get_y());
-                star.m_Pos.set_z(mario->m_Position.get_z());
-                star.m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
-                star.m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
-                star.m_Radius = 0.0f;
-                {
-                    f32 baseY = star.m_Pos.get_y() + (mario->m_StatusMg * static_cast<f32>(mario->m_Height) + 37.0f);
-                    star.m_Start = math::Vec3(star.m_Pos.get_x(), baseY, star.m_Pos.get_z());
-                    star.m_Pos.set_y(baseY);
-                    star.m_End = math::Vec3(star.m_Pos.get_x(), baseY + 30.0f, star.m_Pos.get_z());
-                }
-                star.m_Phase = (static_cast<f32>(i) * 6.283184f) / 7.0f;
-                star.m_PhaseSpeed = 0.1f;
-                // fall through
-            case 2:
-                star.m_Frame += pouch::g_PouchData->fieldTimeStep;
-                if (static_cast<s32>(star.m_Frame) <= 100) {
-                    star.m_Pos.set_y(
-                        IntplValue(star.m_Start.get_y(), star.m_End.get_y(), 0, static_cast<s32>(star.m_Frame), 100,
-                                   false));
-                    star.m_Radius = IntplValue(0.0f, 40.0f, 0, static_cast<s32>(star.m_Frame), 100, false);
-                    star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
-                    star.m_Pos.set_x(mario->m_Position.get_x() + star.m_Radius * nn::util::CosEst(star.m_Phase));
-                    star.m_Pos.set_z((mario->m_Position.get_z() + star.m_Radius * nn::util::SinEst(star.m_Phase)) -
-                                     20.0f);
-                    f32 sc = IntplValue(0.0f, 0.75f, 0, static_cast<s32>(star.m_Frame), 100, false);
-                    star.m_Scale = math::Vec3(sc, sc, sc);
-                } else {
-                    star.m_Pos.set_y(star.m_End.get_y());
-                    star.m_Phase += star.m_PhaseSpeed * pouch::g_PouchData->fieldTimeStep;
-                    star.m_Pos.set_x(mario->m_Position.get_x() + star.m_Radius * nn::util::CosEst(star.m_Phase));
-                    star.m_Pos.set_z(mario->m_Position.get_z() + star.m_Radius * nn::util::SinEst(star.m_Phase));
-                    star.m_Scale = math::Vec3(0.75f, 0.75f, 0.75f);
-                }
-                star.m_Rot.set_y(IntplValue(0.0f, 2160.0f, 4, static_cast<s32>(star.m_Frame), 120, false));
-                if (static_cast<s32>(star.m_Frame) >= 120) {
-                    star.m_Active = 3;
-                    star.m_Frame = 0.0f;
-                    star.m_Start = star.m_Pos;
-                    s32 r = std::uniform_int_distribution<s32>(0, 0x7fff)(math::g_RandomEngine);
-                    star.m_End = math::Vec3((static_cast<f32>(r) * 200.0f) / 32767.0f, 180.0f, star.m_Start.get_z());
-                    f32 acc = 0.2f - static_cast<f32>(i) * 0.01f;
-                    star.m_Vel = math::Vec3(
-                        0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (acc * 60.0f) * 60.0f) / 120.0f, 0.0f);
-                }
-                break;
-            case 3:
-                for (f32 dt = pouch::g_PouchData->fieldTimeStep; dt > 0.0f;) {
-                    f32 step = fminf(dt, 1.0f);
-                    dt -= step;
-                    star.m_Frame += step;
-                    star.m_Pos.set_x(IntplValue(star.m_Start.get_x(), star.m_End.get_x(), 4,
-                                                static_cast<s32>(star.m_Frame), 60, false));
-                    f32 acc = 0.2f - static_cast<f32>(i) * 0.01f;
-                    star.m_Pos.set_y(star.m_Pos.get_y() + star.m_Vel.get_y() * step);
-                    star.m_Vel.set_y(star.m_Vel.get_y() + acc * step);
-                }
-                star.m_Rot.set_y(0.0f);
-                star.m_Scale = math::Vec3(0.75f, 0.75f, 0.75f);
-                if (static_cast<s32>(star.m_Frame) >= 60) {
-                    if (i == 0) {
-                        ac->m_GenkiStars[0].m_Se =
-                            snd::se::Play("", "SE_BTL_CMN_Sp_Genki_Shine_lp", snd::Fade(0.0f), 0.0f, 1.0f);
-                    }
-                    star.m_Active = 4;
-                    star.m_Frame = 0.0f;
-                    if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
-                        star.m_Vel.set_x(-2.0f - static_cast<f32>(i) * 0.05f);
-                    }
-                    star.m_Vel.set_x(2.0f + static_cast<f32>(i) * 0.05f);
-                    star.m_Vel.set_y(0.0f);
-                }
-                break;
-            case 4:
-                star.m_Pos.set_x(star.m_Pos.get_x() + star.m_Vel.get_x());
-                if (star.m_Pos.get_x() < 0.0f) {
-                    star.m_Vel.set_x(3.0f + static_cast<f32>(i) * 0.05f);
-                }
-                if (star.m_Pos.get_x() > 200.0f) {
-                    star.m_Vel.set_x(-3.0f - static_cast<f32>(i) * 0.05f);
-                }
-                star.m_Vel.set_y(star.m_Vel.get_y() +
-                                 (0.1f + static_cast<f32>(i) * 0.01f) * pouch::g_PouchData->fieldTimeStep);
-                if (star.m_Vel.get_y() >= 6.283184f) {
-                    star.m_Vel.set_y(star.m_Vel.get_y() - 6.283184f);
-                }
-                star.m_Pos.set_y(nn::util::SinEst(star.m_Vel.get_y()) * 10.0f + 180.0f);
-                if (ac->m_GenkiTimeLeft <= 0.0f) {
-                    if (i == 0) {
-                        snd::se::Stop(ac->m_GenkiStars[0].m_Se, snd::Fade(0.0f));
-                    }
-                    star.m_Active = 5;
-                    star.m_Frame = 0.0f;
-                    star.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
-                }
-                break;
-            }
-            if (unit::Model* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
-                model->m_Position = star.m_Pos * ui::g_DispScale;
-                model->m_2ndRot.set_x(star.m_Rot.get_x());
-                model->m_2ndRot.set_y(star.m_Rot.get_y());
-                model->m_2ndRot.set_z(star.m_Rot.get_z());
-                f32 s = star.m_Scale.get_x() * 1.5f;
-                model->m_Scale = math::Vec3(s, s, s);
-            }
-        }
-    }
+    main_weapon();
+    main_object();
+    main_star();
     return 0;
 }
 

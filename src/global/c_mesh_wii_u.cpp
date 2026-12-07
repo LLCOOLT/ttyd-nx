@@ -60,8 +60,7 @@ void CMeshWiiU::Free() {
 
 // The identity the matrix setters compare with (a function-local copy, 0x7102505180).
 static const math::Mtx43& GetIdentity() {
-    static const math::Mtx43 s_Identity = math::Mtx43::Identity();
-    return s_Identity;
+    return math::Mtx43::Identity();
 }
 
 // 0x710020f654

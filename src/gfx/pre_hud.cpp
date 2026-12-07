@@ -101,7 +101,7 @@ void PreHUD::calc() {
     m_FillBuffer.m_Current ^= 1;
 
     {
-        Params* params = static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].Map());
+        Params* params = static_cast<Params*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
         params->m_Brightness = m_Brightness;
         params->m_RoundColorLimit = m_RoundColorLimit;
         params->m_Contrast = m_Contrast;
@@ -123,7 +123,7 @@ void PreHUD::calc() {
         m_ParamBuffer.unmap();
     }
     {
-        BlurStep* step = static_cast<BlurStep*>(m_HorizontalBuffer.m_Buffers[m_HorizontalBuffer.m_Current].Map());
+        BlurStep* step = static_cast<BlurStep*>(m_HorizontalBuffer.m_Buffers[m_HorizontalBuffer.m_Current].m_Buffer.Map());
         step->m_Y = 0.0f;
         f32 texel = m_Manager->m_IsDocked ? 1.0f / 1920.0f : 1.0f / 1280.0f;
         if (Is4K(m_Manager)) {
@@ -136,7 +136,7 @@ void PreHUD::calc() {
         m_HorizontalBuffer.unmap();
     }
     {
-        BlurStep* step = static_cast<BlurStep*>(m_VerticalBuffer.m_Buffers[m_VerticalBuffer.m_Current].Map());
+        BlurStep* step = static_cast<BlurStep*>(m_VerticalBuffer.m_Buffers[m_VerticalBuffer.m_Current].m_Buffer.Map());
         step->m_X = 0.0f;
         f32 texel = m_Manager->m_IsDocked ? 1.0f / 1080.0f : 1.0f / 720.0f;
         if (Is4K(m_Manager)) {
@@ -149,7 +149,7 @@ void PreHUD::calc() {
         m_VerticalBuffer.unmap();
     }
     {
-        nn::util::Float4* color = static_cast<nn::util::Float4*>(m_FillBuffer.m_Buffers[m_FillBuffer.m_Current].Map());
+        nn::util::Float4* color = static_cast<nn::util::Float4*>(m_FillBuffer.m_Buffers[m_FillBuffer.m_Current].m_Buffer.Map());
         f32 alpha = m_Step >= m_StepCount ? m_FillAlpha : m_Step / m_StepCount * m_FillAlpha;
         color->x = 0.0f;
         color->y = 0.0f;

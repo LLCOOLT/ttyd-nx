@@ -53,7 +53,7 @@ void EnableBreathHit(Player* player, bool enable) {
 // Bowser stands in the 2D stages' water ("BB_Water"), looked for `scale` of his height above
 // his feet.
 bool IsInWater(Player* player, f32 scale) {
-    PlayerStyle* style = player->m_Style;
+    PlayerStyle* style = player->m_Style.get();
     math::Vec3 pos = player->m_Position +
                      math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
@@ -91,7 +91,7 @@ void KoopaBreath::enter(Player* player) {
 // 0x71008efc04
 void KoopaBreath::update(Player* player) {
     if (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) {
-        player->m_StateManager->updateHeight();
+        player->getStateManager()->updateHeight();
         if ((player->m_StatusFlags & (chr::STATUS_GROUND | chr::STATUS_JUMP)) == chr::STATUS_JUMP &&
             player->m_SystemCtrl->riseSpeed <= 0.0f) {
             player->m_StatusFlags =
@@ -219,7 +219,7 @@ void KoopaBreath::update(Player* player) {
         return;
     }
     // In the air (swimming) the breath ends in the water's fall, else in the stay.
-    PlayerStateManager* manager = player->m_StateManager;
+    PlayerStateManager* manager = player->getStateManager();
     if (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) {
         manager->change(STATE_WATER_DOWN);
     } else {
@@ -245,7 +245,7 @@ void KoopaBreath::postCollision(Player* player) {
                 return;
             }
         }
-        player->m_StateManager->setSwimJumpData(true);
+        player->getStateManager()->setSwimJumpData(true);
         const chr::JumpData* jump = player->m_Jump.data;
         player->m_Jump.falling = true;
         player->m_Jump.step = 0;

@@ -1191,39 +1191,33 @@ s32 winGalleryCursorMove(WinWork* wp, s32 dx, s32 dy, bool trigger) {
     s32 col = cursor % 2;
     s32 chapters = winGetChapter();
     s32 maxCol = chapters > 1 ? 1 : 0;
-    s32 maxRow = (chapters - 1 - col) / 2;
+    s32 maxRow = (chapters - col - 1) / 2;
     s32 next = cursor;
+    s32 prev = cursor;
     do {
-        s32 prev = next;
         if (dx != 0) {
-            col += dx;
-            if (col < 0) {
-                col = trigger ? maxCol : 0;
-            } else if (col > maxCol) {
-                col = trigger ? 0 : maxCol;
-            }
+            s32 to = col + dx;
+            col = to < 0 ? (trigger ? maxCol : 0) : (to > maxCol ? (trigger ? 0 : maxCol) : to);
         }
         if (dy != 0) {
-            row += dy;
-            if (row < 0) {
-                row = trigger ? maxRow : 0;
-            } else if (row > maxRow) {
-                row = trigger ? 0 : maxRow;
-            }
+            s32 to = row + dy;
+            row = to < 0 ? (trigger ? maxRow : 0) : (to > maxRow ? (trigger ? 0 : maxRow) : to);
         }
-        next = row * 2 + col;
+        next = col + row * 2;
         if (next == prev) {
+            next = cursor;
             break;
         }
+        prev = next;
     } while (next >= chapters);
-    if (next == cursor) {
-        if (trigger) {
-            PlayMenuSe("SE_SYS_Menu_Cursor_NG");
-        }
-        return cursor;
+    if (cursor != next) {
+        snd::se::Play("", "SE_SYS_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
+        return next;
     }
-    PlayMenuSe("SE_SYS_Menu_Cursor");
-    return next;
+    if (trigger) {
+        snd::se::Play("", "SE_SYS_Menu_Cursor_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+    }
+    return cursor;
 }
 
 // The art gallery's chapter choice: the stick moves the chapter, A opens an open chapter's list,

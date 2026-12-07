@@ -1086,6 +1086,8 @@ public:
     // Creates the GPU memories, the descriptor pools, the general buffers and the renderer
     // (0x7100309eac; inlines _initializeGeneralBuffer).
     void initialize();
+    // The shared colour and depth buffers that follow the screen size (inlined into initialize).
+    void _initializeGeneralBuffer();
     // Makes a descriptor pool of `slotCount` slots in m_BufferMemory (inline in initialize).
     void InitializeDescriptorPool(nn::gfx::DescriptorPool& pool, nn::gfx::DescriptorPoolType type, s32 slotCount);
     // Runs the delayed work, updates the cameras and the renderer (0x710030d924), records and

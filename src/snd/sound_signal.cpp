@@ -312,7 +312,7 @@ void SoundSignal::UpdateRangeVoices() {
         f32 distance = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
         if (distance > channel.range + 5.0f && voice != nullptr) {
             g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n", voice->m_Label);
-            voice->Stop(Fade(0.0f), false);
+            StopVoice(voice, Fade(0.0f));
             voice = nullptr;
             channel.voice.clear();
         }

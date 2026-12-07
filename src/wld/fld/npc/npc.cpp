@@ -521,8 +521,7 @@ Npc::~Npc() {
     // TODO: releases the battle set's strings, the action functions (0x1808 on), the children,
     // the state machine and the model's resources, then Chr's destructor.
     if (res::Res* scriptRes = static_cast<res::Res*>(m_Script.get())) {
-        res::ResHandle handle(scriptRes, util::Handle<res::Res>::DeferredTag{});
-        res::g_Manager->release(handle);
+        res::g_ResManager->release(res::ResHandle(scriptRes));
     }
     base::StateManager<Npc, NpcStateId>* machine = m_StateMachine;
     m_StateMachine = nullptr;
@@ -758,7 +757,7 @@ void Npc::updateHit() {
         correctOverlap(player::g_Manager->find("mario"), 0.4f, 1.2f, false, true, true);
     }
     if (m_CorrectOverlapParty) {
-        correctOverlapParty(0.8f, 1.2f, false, false, true, true);
+        correctOverlapParty(false, 0.8f, 1.2f, false, true, true);
     }
     Chr::updateHit();
     if (m_HitMapDisabled) {
@@ -1421,13 +1420,20 @@ void Npc::selectBattleSet() {
     std::string names[10];
     s32 weights[10];
 
-    auto addCandidate = [&](const char* name, const s32& weight, bool cond) {
-        if (name != nullptr && weight >= 1 && (flag ? cond : !cond)) {
-            names[count] = name;
-            weights[count] = weight;
-            count++;
+    // A local class and not a lambda: the lambdas of Npc::access are numbered from $_1.
+    struct AddCandidate {
+        bool flag;
+        std::string* names;
+        s32* weights;
+        s32& count;
+        void operator()(const char* name, const s32& weight, bool cond) const {
+            if (name != nullptr && weight >= 1 && (flag ? cond : !cond)) {
+                names[count] = name;
+                weights[count] = weight;
+                count++;
+            }
         }
-    };
+    } addCandidate = {flag, names, weights, count};
     addCandidate(m_BattleSetName0, m_BattleSetWeight0, m_BattleSetCond0);
     addCandidate(m_BattleSetName1, m_BattleSetWeight1, m_BattleSetCond1);
     addCandidate(m_BattleSetName2, m_BattleSetWeight2, m_BattleSetCond2);
@@ -1976,22 +1982,27 @@ void Npc::switchDefault(s32 type) {
 // 0x710040ba5c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) bool Npc::startReaction(u32 flags, void* other) {
+__attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
     u32 playerAction = mario->m_Flags->action;
-    const collision::object::ObjRoot* obj = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape);
-    const collision::hit::HitInfo* hit1 = obj->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
-        return info.m_Self != nullptr && info.m_Self->m_Owner != nullptr &&
-               (info.m_Self->m_Owner->m_Group & 1) != 0 && (flags & info.m_Group) != 0;
+    const collision::hit::HitInfo* hit1 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+        u32 group = info.m_Group;
+        bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
+                     (info.m_Other->m_Owner->m_Group & 1) != 0;
+        bool hit = ((flags >> group) & 1) != 0;
+        return hit & match;
     });
-    const collision::hit::HitInfo* hit2 = obj->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
-        return info.m_Self != nullptr && info.m_Self->m_Group == 0x10000 && (flags & info.m_Group) != 0;
+    const collision::hit::HitInfo* hit2 = reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+        u32 group = info.m_Group;
+        bool match = info.m_Other != nullptr && info.m_Other->m_Group == 0x10000;
+        bool hit = ((flags >> group) & 1) != 0;
+        return hit && match;
     });
     bool isVehicleHorn = (playerAction & 0x10000) != 0;
     const collision::hit::HitInfo* hit3 =
-        obj->m_HitInfos.find([flags, isVehicleHorn](const collision::hit::HitInfo& info) {
-            return info.m_Self != nullptr && info.m_Self->m_Group == 0x40 &&
-                   (flags & info.m_Group) != 0 && isVehicleHorn;
+        reinterpret_cast<const collision::object::ObjRoot*>(m_HitShape)->m_HitInfos.find([flags, isVehicleHorn](const collision::hit::HitInfo& info) {
+            return info.m_Other != nullptr && info.m_Other->m_Group == 0x40 &&
+                   (flags & (1u << info.m_Group)) != 0 && isVehicleHorn;
         });
 
     if (!m_IsEnemy) {

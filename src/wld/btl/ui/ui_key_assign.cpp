@@ -50,20 +50,17 @@ void UIKeyAssign::draw() {
             m_Layout->setText("Battle_KeyAssign_2", "Txt_KeyAssign", 0x20002, 1.0f);
         } else if (!g_BattleWork->m_UIManager->getUI<UIHelpAC>()->isShow()) {
             const char* group = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
-            pouch::PouchData* data = pouch::g_PouchData;
-            // FIXME: party[2] by its offset (0x4794); the member Tattle needs.
-            const pouch::PouchParty& goombella = data->party[2];
-            const char* anime;
+            // Without Goombella (party 1), whose Tattle needs her, the key help leaves Tattle out.
             if (std::strcmp(group, "jin_01_faker_mario") == 0 || std::strcmp(group, "gra_00_01_off_1") == 0 ||
-                ((!goombella.joined || goombella.away) && !data->kagemarioMode) ||
+                ((!pouch::g_PouchData->party[1].joined || pouch::g_PouchData->party[1].away) &&
+                 !pouch::g_PouchData->kagemarioMode) ||
                 (g_BattleWork->m_Audience->m_BaseFlags & 0xc0000) != 0) {
                 m_Layout->setText("Battle_KeyAssign_1_MonosiriOff", "Txt_KeyAssign", 0x20002, 1.0f);
-                anime = "Command_Layout_KeyAssign_S";
+                m_Layout->changeAnime("Command_Layout_KeyAssign_S", 0, 0, 0.0f);
             } else {
                 m_Layout->setText("Battle_KeyAssign_1", "Txt_KeyAssign", 0x20002, 1.0f);
-                anime = "Command_Layout_KeyAssign_L";
+                m_Layout->changeAnime("Command_Layout_KeyAssign_L", 0, 0, 0.0f);
             }
-            m_Layout->changeAnime(anime, 0, 0, 0.0f);
         }
     }
     UIBase::draw();

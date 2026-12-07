@@ -476,8 +476,36 @@ void puniModeDead(Puni* puni) {
     if (puni->m_SubMode != 0) {
         return;
     }
-    PlayVoice(puni, "SE_EVT_mri_PuniToge_PNI_Down", "SE_EVT_mri_PuniToge_PNIG_Down", "SE_EVT_mri_PuniToge_PNIS_Down",
-              "SE_EVT_mri_PuniToge_TGET_Down", "SE_EVT_mri_PuniToge_PNIR_Down", "SE_EVT_mri_PuniToge_TGE_Down");
+    // The Down voice, written out per kind (each call with a sound fade of its own); an inactive puni
+    // leaves its state as it is.
+    s32 no = puni->m_Random;
+    if (no < DUMMY_NUM) {
+        if (!(puni->m_Flags & PUNI_FLAG_Active)) {
+            return;
+        }
+        if (no >= PUNI_NUM) {
+            snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNI_Down", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                             puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        } else if (no == GUIDE_NUM) {
+            snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIG_Down", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                             puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        } else if (no == GUIDESIS_NUM) {
+            snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIS_Down", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                             puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        } else if (no == CHIBITOGE_NUM) {
+            snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGET_Down", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                             puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        } else if (no == RIVAL_NUM) {
+            snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIR_Down", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                             puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        }
+    } else if (no >= TOGE_NUM) {
+        if (!(puni->m_Flags & PUNI_FLAG_Active)) {
+            return;
+        }
+        snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGE_Down", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                         puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+    }
     puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
     puni->m_Anim = POSE_DWN_NUM;
     puni->m_SubMode = 1;

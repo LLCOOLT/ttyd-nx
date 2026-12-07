@@ -146,7 +146,7 @@ void StartHintCommand() {
 // 0x7100aa4b90
 // FAKE: noinline (docs/FAKES.md).
 __attribute__((noinline)) static bool IsHintFlagSet(const std::string& name) {
-    bool global = std::string(name, 0, 4) == "GSWF" || std::string(name, 0, 2) == "GF";
+    bool global = name.substr(0, 4) == "GSWF" || name.substr(0, 2) == "GF";
     if (global) {
         return pouch::g_Switch->getGswf(name.c_str());
     }

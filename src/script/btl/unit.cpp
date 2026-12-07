@@ -3191,8 +3191,9 @@ static as::string GetBackItem(s32 id) {
             if (unit->m_StolenCoin != 0) {
                 item::ItemHandle last;
                 for (u32 i = 0; i < static_cast<u32>(unit->m_StolenCoin); i++) {
-                    item::ItemHandle coin = items->entryBound(static_cast<f32>(i) * BACK_COIN_INTERVAL, 1.0f,
-                                                        BACK_COIN_HEIGHT, BACK_ITEM_NAME, item.c_str());
+                    item::ItemHandle coin = items->entryBound(BACK_ITEM_NAME, item.c_str(),
+                                                        static_cast<f32>(i) * BACK_COIN_INTERVAL, 1.0f,
+                                                        BACK_COIN_HEIGHT);
                     if (coin.get() != nullptr) {
                         PlaceBackItem(coin, unit);
                         last = coin;
@@ -3209,7 +3210,7 @@ static as::string GetBackItem(s32 id) {
                 item = "ITEM_NULL";
             }
         } else {
-            item::ItemHandle back = items->entryBound(0.0f, 1.0f, BACK_ITEM_HEIGHT, BACK_ITEM_NAME, item.c_str());
+            item::ItemHandle back = items->entryBound(BACK_ITEM_NAME, item.c_str(), 0.0f, 1.0f, BACK_ITEM_HEIGHT);
             PlaceBackItem(back, unit);
             const wld::fld::item::ItemData* data = wld::fld::item::GetData(item.c_str());
             if (data == nullptr || data->kind < wld::fld::item::ITEM_KIND_BADGE_JUMP ||
@@ -3274,7 +3275,7 @@ static as::Variable GetUnitWork(s32 id, s32 no) {
             value.setString(as::string(work.m_Value.str));
             break;
         case UNITWORK_FLOAT:
-            value.setFloat(work.m_Value.f);
+            value.refFloat() = work.m_Value.f;
             break;
         case UNITWORK_INT:
             value.setInt(static_cast<s32>(work.m_Value.i));
@@ -3323,9 +3324,8 @@ static bool CheckGuardMotionEnable(s32 id) {
         enable = !HasStatusTurn(unit, STATUS_SLEEP) && !HasStatusTurn(unit, STATUS_STAN) &&
                  !HasStatusTurn(unit, STATUS_FREEZE) && !HasStatusTurn(unit, STATUS_SMALL) &&
                  !HasStatusTurn(unit, STATUS_DEAD) && !HasStatusTurn(unit, STATUS_TRANS);
-        if (unit->m_StatusFlags & STATUSFLAG_TURN) {
-            enable = false;
-        }
+        bool turn = unit->m_StatusFlags & STATUSFLAG_TURN;
+        enable = enable && !turn;
     }
     as::Context::current()->done();
     return enable;

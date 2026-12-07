@@ -20,13 +20,7 @@ void Stop::postCollision(Party* party) {}
 void Stop::enter(Party* party) {
     party->m_MoveSpeed = 0.0f;
     party->m_BaseSpeed = 0.0f;
-    // FIXME: main copies the collision object here and drops the copy.
-    chr::HitObj hitObj(*party->m_HitObj);
-    ResetJump(party);
-    party->m_Following = false;
-    party->m_StepJump = false;
-    party->m_StepJumpUp = false;
-    party->m_AirTime = 0;
+    StopJump(party);
     party->m_SlitModel->setAnime("静止", true);
     if (party->m_PartyMemberType > 8 && std::strcmp(party->m_ModelLoads.m_AnimeNames[0].c_str(), "ダメージ") != 0) {
         party->changeAnime("静止", 0.0f, 0, false, false);
@@ -58,12 +52,12 @@ void Stop::update(Party* party) {
 
 // 0x7100576210
 void Stop::exit(Party* party) {
-    party->m_CorrectOverlapPlayer = true;
     party->m_NoFollowMove = false;
     party->m_StepEffectWhileStop = false;
     party->m_StopFall = false;
     party->m_StopResolve = false;
     party->m_StrongStopResolve = false;
+    party->m_CorrectOverlapPlayer = true;
     if (party->m_FloatState != nullptr && party->m_FloatState->floating) {
         party->m_StatusFlags = (party->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
                                chr::STATUS_GROUND;

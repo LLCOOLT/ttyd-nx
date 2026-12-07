@@ -15,8 +15,8 @@ void LowShelf::Calc() {
         alpha = sin / (2.0f * m_Q);
     }
     f32 beta = 2.0f * std::sqrt(amplitude) * alpha;
-    f32 am1 = amplitude - 1.0f;
     f32 ap1 = amplitude + 1.0f;
+    f32 am1 = amplitude - 1.0f;
     f32 am1Cos = am1 * cos;
     f32 ap1Cos = ap1 * cos;
     f32 b0 = amplitude * (ap1 - am1Cos + beta);

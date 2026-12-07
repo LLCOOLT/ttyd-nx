@@ -186,23 +186,23 @@ __attribute__((always_inline)) static inline bool MoveListCursor(CommandCursor* 
     if (index < cursor->m_Num - 1) {
         if (PadRepeat() & PAD_KEY_DOWN) {
             cursor->m_Index = index + 1;
-            PlayMenuSe("SE_BTL_SYS_Command_Cursor");
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
             return true;
         }
     } else if (PadTrigger() & PAD_KEY_DOWN) {
         cursor->m_Index = 0;
-        PlayMenuSe("SE_BTL_SYS_Command_Cursor");
+        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         return true;
     }
     if (index < 1) {
         if (PadTrigger() & PAD_KEY_UP) {
             cursor->m_Index = cursor->m_Num - 1;
-            PlayMenuSe("SE_BTL_SYS_Command_Cursor");
+            snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
             return true;
         }
     } else if (PadRepeat() & PAD_KEY_UP) {
         cursor->m_Index = index - 1;
-        PlayMenuSe("SE_BTL_SYS_Command_Cursor");
+        snd::se::Play("", "SE_BTL_SYS_Command_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         return true;
     }
     return false;
@@ -245,8 +245,9 @@ void CommandWork::openRing(s32 mode) {
         makeActClassTable();
     }
     BattleWork* wp = g_BattleWork;
+    s32 kind = wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)]->m_KindId;
     CommandCursor* cursor = &m_PartyActClass;
-    if (wp->m_Units[static_cast<u32>(wp->m_AttackUnitId)]->m_KindId == unit::KIND_ID_MARIO) {
+    if (kind == unit::KIND_ID_MARIO) {
         cursor = &m_MarioActClass;
     }
     wp->m_UIManager->getUI<ui::UIRingCommand>()->open(cursor, m_Ring, mode);
@@ -256,7 +257,7 @@ void CommandWork::openRing(s32 mode) {
         attack->m_State = 1;
     }
     m_RingFlag = false;
-    m_RingWork = 0;
+    m_RingWork = 0.0f;
     m_Flags |= COMMAND_FLAG_OPENED | COMMAND_FLAG_RING;
     if (mode == 0 && m_EventStarted == 0) {
         // A new act starts the menus' cursors from the top.
@@ -335,7 +336,7 @@ s32 CommandWork::mainRing() {
     if ((PadTrigger() & BTLPAD_Y) && checkChangePositionEnable() &&
         !(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_CHANGE_POSITION)) {
         // Mario and the partner change places.
-        PlayMenuSe("SE_BTL_SYS_Location_Change");
+        snd::se::Play("", "SE_BTL_SYS_Location_Change", snd::Fade(0.0f), 0.0f, 1.0f);
         g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(0, 0);
         HideAudienceAttack(g_BattleWork->m_UIManager->getUI<ui::UIAudienceAttack>(), 2);
         EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
@@ -374,7 +375,23 @@ s32 CommandWork::mainRing() {
     // The automatic turn after B (with the badge switch) goes on to the lecture's end entry.
     if (s_RingAutoTurn != 0 && (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH)) {
         if (m_Ring[cursor->m_Index].m_Kind != seq::ACTCLASS_LECTURE_END) {
-            TurnRing(cursor, s_RingAutoTurn);
+            if (s_RingAutoTurn < 1) {
+                if (cursor->m_Index < 1) {
+                    cursor->m_Index = cursor->m_Num - 1;
+                    snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                } else {
+                    cursor->m_Index--;
+                    snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            } else {
+                if (cursor->m_Index >= cursor->m_Num - 1) {
+                    cursor->m_Index = 0;
+                    snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                } else {
+                    cursor->m_Index++;
+                    snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+            }
             return 0;
         }
         s_RingAutoTurn = 0;
@@ -382,8 +399,7 @@ s32 CommandWork::mainRing() {
     // The idle timer: while no key is held it counts the field clock's steps; at 900 the camera
     // looks at the stage from afar (mode 7) and the audience's noise swells; the next key held
     // puts both back.
-    // FAKE: m_RingWork is a float (queued header change IB5-1 retypes it); read as one here.
-    f32& idle = reinterpret_cast<f32&>(m_RingWork);
+    f32& idle = m_RingWork;
     if (g_BtlPads[0].m_Hold[0] != 0) {
         idle = 0.0f;
         if (m_RingFlag) {
@@ -443,7 +459,7 @@ s32 CommandWork::mainRing() {
             if (christine.joined && !christine.away &&
                 !(g_BattleWork->m_Audience->m_BaseFlags & AUDIENCE_BASE_FLAG_NO_MONOSIRI)) {
                 if (!restore) {
-                    PlayMenuSe("SE_BTL_SYS_Ring_Decide");
+                    snd::se::Play("", "SE_BTL_SYS_Ring_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 m_ActKind = ACTKIND_SPECIAL;
                 m_State = COMMAND_STATE_MONOSIRI_LIST;
@@ -455,7 +471,7 @@ s32 CommandWork::mainRing() {
         CommandRingItem& item = m_Ring[cursor->m_Index];
         if (!item.m_Enable) {
             if (!restore) {
-                PlayMenuSe("SE_SYS_NG");
+                snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             m_EventStarted = 0;
             if (item.m_Disable != 0) {
@@ -468,7 +484,7 @@ s32 CommandWork::mainRing() {
             }
         } else {
             if (!restore) {
-                PlayMenuSe("SE_BTL_SYS_Ring_Decide");
+                snd::se::Play("", "SE_BTL_SYS_Ring_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             s32 kind = item.m_Kind;
             m_ActKind = kind;
@@ -525,7 +541,7 @@ s32 CommandWork::mainRing() {
         CommandRingItem& item = m_Ring[cursor->m_Index];
         if (item.m_Enable) {
             if (item.m_Kind == seq::ACTCLASS_LECTURE_END) {
-                PlayMenuSe("SE_BTL_SYS_Ring_Cancel");
+                snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
                 m_ActKind = item.m_Kind;
                 m_State = 0x24;
                 endRing();
@@ -535,12 +551,24 @@ s32 CommandWork::mainRing() {
         }
     }
     if (PadRepeat() & PAD_KEY_RIGHT) {
-        TurnRing(cursor, 1);
+        if (cursor->m_Index >= cursor->m_Num - 1) {
+            cursor->m_Index = 0;
+            snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+        } else {
+            cursor->m_Index++;
+            snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
     } else if (PadRepeat() & PAD_KEY_LEFT) {
-        TurnRing(cursor, -1);
+        if (cursor->m_Index < 1) {
+            cursor->m_Index = cursor->m_Num - 1;
+            snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+        } else {
+            cursor->m_Index--;
+            snd::se::Play("", "SE_BTL_SYS_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+        }
     } else if (!isCommandEventEnd() && (PadTrigger() & BTLPAD_Y) &&
                !(g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_CHANGE_POSITION) && checkChangePositionEnable()) {
-        PlayMenuSe("SE_BTL_SYS_Location_Change");
+        snd::se::Play("", "SE_BTL_SYS_Location_Change", snd::Fade(0.0f), 0.0f, 1.0f);
         endRingKeepAttack();
         m_ActKind = seq::ACTCLASS_CHANGE_POSITION;
         m_State = 0x24;
@@ -557,7 +585,7 @@ bool CommandWork::mainSubList() {
     if ((PadTrigger() & BTLPAD_A) || m_EventStarted != 0) {
         CommandParty& entry = m_ChangeParty[cursor->m_Index];
         if (entry.m_Enable) {
-            PlayMenuSe("SE_BTL_SYS_Command_Decide2");
+            snd::se::Play("", "SE_BTL_SYS_Command_Decide2", snd::Fade(0.0f), 0.0f, 1.0f);
             m_ChangePartyKind = entry.m_Kind;
             m_State = 0x24;
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
@@ -567,7 +595,7 @@ bool CommandWork::mainSubList() {
             return true;
         }
         if (m_EventStarted == 0) {
-            PlayMenuSe("SE_SYS_NG");
+            snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
             PushDisabledButtons(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
         }
         m_EventStarted = 0;
@@ -576,7 +604,7 @@ bool CommandWork::mainSubList() {
         return false;
     }
     if (PadTrigger() & BTLPAD_B) {
-        PlayMenuSe("SE_BTL_SYS_Command_Cancel");
+        snd::se::Play("", "SE_BTL_SYS_Command_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) {
             closeSubList();
             m_State = 1;
@@ -674,7 +702,7 @@ s32 CommandWork::mainRingList() {
             return 0;
         }
         if (PadTrigger() & BTLPAD_B) {
-            PlayMenuSe("SE_BTL_SYS_Ring_Cancel");
+            snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
             m_State = 1;
             m_Flags &= ~COMMAND_FLAG_RING_LIST;
@@ -688,7 +716,7 @@ s32 CommandWork::mainRingList() {
     }
     CommandMultiItem& entry = m_MultiItems[cursor->m_Index];
     if (entry.m_Enable) {
-        PlayMenuSe("SE_BTL_SYS_Command_Decide");
+        snd::se::Play("", "SE_BTL_SYS_Command_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
         m_MultiItemKind = m_MultiItems[cursor->m_Index].m_Kind;
         m_State = 6;
         g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
@@ -696,7 +724,7 @@ s32 CommandWork::mainRingList() {
         return 1;
     }
     if (input) {
-        PlayMenuSe("SE_SYS_NG");
+        snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
     }
     m_EventStarted = 0;
     if (m_MultiItems[cursor->m_Index].m_Disable != 0) {
@@ -731,14 +759,14 @@ bool CommandWork::mainSubListOverRing() {
             }
             return false;
         }
-        PlayMenuSe("SE_BTL_SYS_Ring_Cancel");
+        snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
         m_State = 1;
         m_Flags &= ~COMMAND_FLAG_SUB_LIST;
         return true;
     }
     if (!m_Operations[index].m_Enable) {
-        PlayMenuSe("SE_SYS_NG");
+        snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
         m_EventStarted = 0;
         if (m_Operations[cursor->m_Index].m_Disable == 0) {
             return false;
@@ -752,11 +780,11 @@ bool CommandWork::mainSubListOverRing() {
     m_OperationKind = kind;
     if ((u32)(kind - 1) < 7) {
         // An operation with an event of its own.
-        PlayMenuSe("SE_BTL_SYS_Command_Decide2");
+        snd::se::Play("", "SE_BTL_SYS_Command_Decide2", snd::Fade(0.0f), 0.0f, 1.0f);
         m_State = 0x24;
     } else if (kind == seq::ACT_OPERATION_CHANGE) {
         // The partner change: its list follows.
-        PlayMenuSe("SE_BTL_SYS_Command_Decide");
+        snd::se::Play("", "SE_BTL_SYS_Command_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
         m_State = 0x1c;
     }
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
@@ -940,14 +968,14 @@ bool CommandWork::mainOperationList(s32 kind) {
             return false;
         }
         if (kind != seq::ACTCLASS_ITEM || (act->m_Badge2kaiItem == 0 && act->m_Badge3kaiItem == 0)) {
-            PlayMenuSe("SE_BTL_SYS_Ring_Cancel");
+            snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
             closeOperationList();
             m_State = 1;
             return true;
         }
         // The items with a Double or Triple Dip: back to the multi-item list.
         if (act->m_MultiItemState == 0) {
-            PlayMenuSe("SE_BTL_SYS_Command_Cancel");
+            snd::se::Play("", "SE_BTL_SYS_Command_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
             cancelOperationList();
             m_State = 0x11;
         } else {
@@ -957,7 +985,7 @@ bool CommandWork::mainOperationList(s32 kind) {
         return true;
     }
     if (!m_Weapons[cursor->m_Index].m_Enable) {
-        PlayMenuSe("SE_SYS_NG");
+        snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
         m_EventStarted = 0;
         if (m_Weapons[cursor->m_Index].m_Disable == 0) {
             return false;
@@ -967,7 +995,7 @@ bool CommandWork::mainOperationList(s32 kind) {
         m_CmdError = m_Weapons[cursor->m_Index].m_Disable;
         return true;
     }
-    PlayMenuSe("SE_BTL_SYS_Command_Decide");
+    snd::se::Play("", "SE_BTL_SYS_Command_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
     g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
     // The ring's button of the class slides out with the ring's change button.
     ui::UIRingCommand* ring = g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>();
@@ -2270,11 +2298,11 @@ void AudienceWork::resetMember(s32 no) {
         member->m_Model.reset();
     }
     if (member->m_ModelRes.get() != nullptr) {
-        res::g_ResManager->release(res::ResHandle(member->m_ModelRes.get()));
+        res::ReleaseHandle(g_Wld->m_ResManager, res::ResHandle(member->m_ModelRes.get()));
         member->m_ModelRes.reset();
     }
     if (member->m_SubRes.get() != nullptr) {
-        res::g_ResManager->release(res::ResHandle(member->m_SubRes.get()));
+        res::ReleaseHandle(g_Wld->m_ResManager, res::ResHandle(member->m_SubRes.get()));
         member->m_SubRes.reset();
     }
     as::Context* event = member->m_Event.get();
@@ -4607,11 +4635,15 @@ void AudienceWork::mainSound() {
                 for (s32 j = 0; j < memberNum; j++) {
                     AudienceMember* member = group[j];
                     if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == BATTLE_AUDIENCE_FLAG_ENABLE) {
-                        StopVoice(member->m_CrisisVoice, 0.0f);
+                        // Written here, the fade has a slot of its own (main keeps it apart from playVoice's).
+                        if (member->m_CrisisVoice.isValid()) {
+                            snd::se::Stop(member->m_CrisisVoice, snd::Fade(0.0f));
+                        }
                     }
                 }
             }
         } else {
+
             for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
                 std::vector<AudienceMember*>& group = sound->m_CrisisGroups[i];
                 s32 memberNum = group.size();
@@ -4632,9 +4664,10 @@ void AudienceWork::mainSound() {
     }
     if (sound->m_NoizeVoice.isValid()) {
         snd::se::SetVolume(sound->m_NoizeVoice, sound->m_NoizeVolume, snd::Fade(0.0f));
-        sound->m_NoizeVoice.Get<snd::Voice>()->SetVolumeEx(num != 0 ? 1.0f : 0.0f, 500.0f);
+        sound->m_NoizeVoice.Get<snd::Voice>()->SetVolumeExEx(num != 0 ? 1.0f : 0.0f, 500.0f);
     }
     // The entering voice stops once no member is on the screen.
+
     if (sound->m_SubVoice.isValid()) {
         s32 onScreen = 0;
         for (s32 i = 0; i < AUDIENCE_MAX; i++) {
@@ -4642,11 +4675,12 @@ void AudienceWork::mainSound() {
             if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) != BATTLE_AUDIENCE_FLAG_ENABLE) {
                 continue;
             }
-            math::Vec3 world = member->m_Position * ui::g_DispScale;
             math::Vec3 screen(0.0f, 0.0f, 0.0f);
+            math::Vec3 world = member->m_Position * ui::g_DispScale;
             math::Vec2 pos(0.0f, 0.0f);
             if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
                 pos.x = screen.get_x() * 1920.0f * 0.5f;
+
                 pos.y = screen.get_y() * 1080.0f * 0.5f;
             }
             onScreen += -960.0f < pos.x && pos.x < 960.0f;
@@ -5927,7 +5961,7 @@ void AudienceWork::dispAudience() {
             worldMtx.set_axis_y(rotMtx.get_axis_y() * (s.get_y() * dispScale));
             worldMtx.set_axis_z(rotMtx.get_axis_z() * (s.get_z() * dispScale));
             worldMtx.set_axis_w(pos * dispScale);
-            model->m_Srt.setWorldMatrix(reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(worldMtx._m));
+            model->getSrt().setWorldMatrix(reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(worldMtx._m));
             member->m_Model->m_Visible = true;
             if (member->m_EventShow) {
                 member->m_EventShow = false;
@@ -6098,17 +6132,18 @@ inline wld::btl::mobj::MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(objec
 namespace wld {
 namespace btl {
 
-namespace {
-
-// The first stage object not in use (m_Id below 1), or null.
-inline StageObject* FindFreeObject(StageWork* stage) {
-    for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
-        if (stage->m_Objects[i].m_Id < 1) {
-            return &stage->m_Objects[i];
+// The first of the `num` stage objects `objects` not in use (m_Id below 1), or null. The search
+// is unrolled where it is inlined, with the count known.
+inline StageObject* FindFreeObject(StageObject* objects, s32 num) {
+    for (s32 i = 0; i < num; i++) {
+        if (objects[i].m_Id < 1) {
+            return &objects[i];
         }
     }
     return nullptr;
 }
+
+namespace {
 
 // The battle's map object called `name` that is set up and not being removed, or null (what the
 // script's MobjHandle(name) finds).
@@ -6167,11 +6202,10 @@ inline void StopFirstAnim(mobj::Mobj* mobj) {
     }
 }
 
-// Plays `anime` on channel 0 of `mobj` and holds it at `frame`.
-inline void HoldAnime(mobj::Mobj* mobj, const char* anime, f32 frame) {
-    mobj->changeAnime(anime, 0.0f, 0, false, false);
-    mobj->m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
-    StopFirstAnim(mobj);
+// Holds channel 0 of `object`'s map object at `frame`.
+inline void HoldFrame(StageObject* object, f32 frame) {
+    object->m_Mobj->m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
+    StopFirstAnim(object->m_Mobj.operator->());
 }
 
 // Runs the function `func` of the stage's script as the event `name` in `event` when `count`
@@ -6184,35 +6218,66 @@ inline void RunCtrlEvent(as::ContextHandle& event, s32 count, const char* func, 
 
 }  // namespace
 
+// The lighting rig's entry in a stage set's stage data (null without one).
+static inline StageObjectFixData* FindLightingData(const char* stage) {
+    data::BattleStageData* data = data::GetBattleStageData(stage);
+    for (u32 i = 0; i < data->m_ObjectNum; i++) {
+        if (std::strcmp(data->m_Objects[i].m_Name, "lighting") == 0) {
+            return &data->m_Objects[i];
+        }
+    }
+    return nullptr;
+}
+
+// A speaker of stage set 0: its decal, and its cone lit or not.
+static inline void SetSpeakerDecal(StageObject* object, const char* decal, f32 lit) {
+    object->m_Mobj->changeAnime(decal, 0.0f, 1, false, false);
+    if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
+        obj->setBakeFade("Mt_Speaker", lit);
+    }
+}
+
+// A speaker of stage set 2: its inner and outer cones lit or not.
+static inline void SetSpeakerCones(StageObject* object, f32 lit) {
+    if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
+        obj->setBakeFade("Mt_SpeakerBIn", lit);
+    }
+    if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
+        obj->setBakeFade("Mt_SpeakerBOut", lit);
+    }
+}
+
 // The stage's set-up for a battle: the stage objects of the battle set (the background walls
 // with their sides), the nozzles, spotlight, seats, curtains, cover, rope, speakers, floor and
 // lighting rig of the stage set, each holding its first pose, then the stage's scripts and the
 // walls that count as down from the start.
-// TODO: written from main, not compared instruction by instruction: main keeps every object's
-// slot search unrolled (32 tests each time) and its counters on the stack.
+// TODO: not matching yet: getMotionAnimeName / changeLightAnime are inlined here (cold site in
+// main), StageAttackData uses the 0x58 stride once stage.h is updated, and the battle set loop's
+// block order / stack slots differ.
 // 0x71006e8238
 void StageWork::init() {
     const BgSetAttackData* bgSet = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack;
     u32 partNum = bgSet->m_MobjNum;
     BgSetMobj* parts = bgSet->m_Mobjs;
-    s32 set = pouch::g_PouchData->batStageSet;
+    s64 set = pouch::g_PouchData->batStageSet;
     for (s32 i = 0; i < STAGE_OBJECT_MAX; i++) {
         m_Objects[i].clear();
     }
 
     // The attack data of the stage set (data_Nozzle) and its falling objects (data_FallObj, a
     // table ended by an entry without a frame weapon).
-    if (static_cast<u16>(pouch::g_PouchData->batStageSet) <= 3) {
+    if (static_cast<u16>(set) <= 3) {
         const StageAttackData* attack = static_cast<const StageAttackData*>(
             data::g_NozzleDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
-        m_AttackData = &attack[static_cast<u16>(pouch::g_PouchData->batStageSet)];
+        m_AttackData = &attack[static_cast<u16>(set)];
     } else {
         m_AttackData = nullptr;
     }
     s32 fallSet = pouch::g_PouchData->batStageSet;
-    res::ResElf* fallElf =
-        data::g_FallObjDataRes.get() != nullptr ? data::g_FallObjDataRes.getAs<res::ResElf>() : nullptr;
-    const StageFallData* fall = static_cast<const StageFallData*>(fallElf->getSymbol("wld::btl::data::s_Data"));
+    fs::ElfFile* fallFile = data::g_FallObjDataRes.isValid()
+                                ? data::g_FallObjDataRes.getAs<res::ResElf>()->m_File
+                                : nullptr;
+    const StageFallData* fall = static_cast<const StageFallData*>(fallFile->getSymbol("wld::btl::data::s_Data"));
     m_FallData = nullptr;
     for (s32 i = 0; fall[i].m_FrameWeapon != nullptr; i++) {
         if (i == fallSet) {
@@ -6220,7 +6285,8 @@ void StageWork::init() {
             break;
         }
     }
-    m_CloseWallEvent.m_Ptr = nullptr;
+    m_FogTurnCountP = 0;
+    m_FogTurnCountE = 0;
     m_NozzleType = -1;
 
     // The battle set's own objects. Its curtain and lighting entries only give their timing (and
@@ -6232,111 +6298,215 @@ void StageWork::init() {
     u32 curtainDelay = 60;
     u32 lightingDelay = 0;
     const char* curtainPattern = "Ptn1";
-    for (u32 i = 0; i < partNum; i++) {
-        BgSetMobj* part = &parts[i];
-        if (part->m_Belong == stage::BTLBGSETBELONG_LIGHTING) {
-            lightingDelay = part->m_OpenDelay;
-            continue;
-        }
-        if (part->m_Belong == stage::BTLBGSETBELONG_CURTAIN) {
-            curtainDelay = part->m_OpenDelay;
-            if (part->m_Kind == 6 && static_cast<u16>(set) <= 3) {
-                const char* pattern = part->m_PatternNames[static_cast<u16>(set)];
-                if (pattern != nullptr && pattern[0] != '\0') {
-                    curtainPattern = pattern;
+    if (parts != nullptr) {
+        for (u32 i = 0; i < partNum; i++, parts++) {
+            BgSetMobj* part = parts;
+            if (part->m_Belong == stage::BTLBGSETBELONG_LIGHTING) {
+                lightingDelay = part->m_OpenDelay;
+                continue;
+            }
+            if (part->m_Belong == stage::BTLBGSETBELONG_CURTAIN) {
+                curtainDelay = part->m_OpenDelay;
+                if (part->m_Kind == 6) {
+                    const char* pattern;
+                    switch (static_cast<u16>(set)) {
+                    case 0:
+                        pattern = part->m_PatternNames[0];
+                        break;
+                    case 1:
+                        pattern = part->m_PatternNames[1];
+                        break;
+                    case 2:
+                        pattern = part->m_PatternNames[2];
+                        break;
+                    case 3:
+                        pattern = part->m_PatternNames[3];
+                        break;
+                    default:
+                        pattern = nullptr;
+                        break;
+                    }
+                    if (pattern != nullptr && pattern[0] != '\0') {
+                        curtainPattern = pattern;
+                    }
                 }
+                continue;
             }
-            continue;
-        }
-        StageObject* object = FindFreeObject(this);
-        if (object == nullptr) {
-            break;
-        }
-        object->m_FixData = part;
-        object->m_Id = id;
-        s32 belong = part->m_Belong;
-        object->m_Belong = belong;
-        switch (belong) {
-        case stage::BTLBGSETBELONG_A1:
-        case stage::BTLBGSETBELONG_A2:
-        case stage::BTLBGSETBELONG_A2R:
-        case stage::BTLBGSETBELONG_B:
-            // P (left), E (right) or PE (centre) after the x position, kept in the data too.
-            if (part->m_Position[0] == 0.0f) {
-                belong += 3;
-            } else if (part->m_Position[0] >= 0.0f) {
-                belong += 2;
-            } else {
-                belong += 1;
+            StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX);
+            if (object == nullptr) {
+                break;
             }
+            object->m_FixData = part;
+            object->m_Id = id;
+            s32 belong = part->m_Belong;
             object->m_Belong = belong;
-            part->m_Belong = belong;
-            counts[belong]++;
-            break;
-        case stage::BTLBGSETBELONG_A1P:
-        case stage::BTLBGSETBELONG_A1E:
-        case stage::BTLBGSETBELONG_A1PE:
-        case stage::BTLBGSETBELONG_A2P:
-        case stage::BTLBGSETBELONG_A2E:
-        case stage::BTLBGSETBELONG_A2PE:
-        case stage::BTLBGSETBELONG_A2RP:
-        case stage::BTLBGSETBELONG_A2RE:
-        case stage::BTLBGSETBELONG_A2RPE:
-        case stage::BTLBGSETBELONG_BP:
-        case stage::BTLBGSETBELONG_BE:
-        case stage::BTLBGSETBELONG_BPE:
-        case stage::BTLBGSETBELONG_C:
-            counts[belong]++;
-            break;
-        case stage::BTLBGSETBELONG_IRON_FRAME:
-            // The iron frame is half as deep.
-            hasIronFrame = true;
-            object->m_Scale = math::Vec3(object->m_Scale.get_x(), object->m_Scale.get_y(), 0.5f);
-            break;
-        }
-        // Where the object stands: its data's position (the iron frame 70 higher); a nozzle and
-        // the props from the curtain on stay at the origin.
-        belong = object->m_Belong;
-        if ((belong >= stage::BTLBGSETBELONG_A1 && belong <= stage::BTLBGSETBELONG_C) ||
-            belong == stage::BTLBGSETBELONG_SPOT_LIGHT) {
-            object->m_Position = math::Vec3(part->m_Position);
-        } else if (belong == stage::BTLBGSETBELONG_IRON_FRAME) {
-            object->m_Position = math::Vec3(part->m_Position) + math::Vec3(0.0f, 70.0f, 0.0f);
-        }
-        ResetLastTransform(object);
-        object->m_Rotation = math::Vec3(0.0f, 0.0f, 0.0f);
-        object->m_Mobj = mobj::MobjHandle(FindStageMobj(part->m_Name));
-        object->m_Shown = true;
+            switch (belong) {
+            case stage::BTLBGSETBELONG_A1:
+                // P (left), E (right) or PE (centre) after the x position, kept in the data too.
+                if (part->m_Position[0] == 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_A1PE;
+                    part->m_Belong = stage::BTLBGSETBELONG_A1PE;
+                    counts[stage::BTLBGSETBELONG_A1PE]++;
+                } else if (part->m_Position[0] >= 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_A1E;
+                    part->m_Belong = stage::BTLBGSETBELONG_A1E;
+                    counts[stage::BTLBGSETBELONG_A1E]++;
+                } else {
+                    object->m_Belong = stage::BTLBGSETBELONG_A1P;
+                    part->m_Belong = stage::BTLBGSETBELONG_A1P;
+                    counts[stage::BTLBGSETBELONG_A1P]++;
+                }
+                break;
+            case stage::BTLBGSETBELONG_A2:
+                // P (left), E (right) or PE (centre) after the x position, kept in the data too.
+                if (part->m_Position[0] == 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_A2PE;
+                    part->m_Belong = stage::BTLBGSETBELONG_A2PE;
+                    counts[stage::BTLBGSETBELONG_A2PE]++;
+                } else if (part->m_Position[0] >= 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_A2E;
+                    part->m_Belong = stage::BTLBGSETBELONG_A2E;
+                    counts[stage::BTLBGSETBELONG_A2E]++;
+                } else {
+                    object->m_Belong = stage::BTLBGSETBELONG_A2P;
+                    part->m_Belong = stage::BTLBGSETBELONG_A2P;
+                    counts[stage::BTLBGSETBELONG_A2P]++;
+                }
+                break;
+            case stage::BTLBGSETBELONG_A2R:
+                // P (left), E (right) or PE (centre) after the x position, kept in the data too.
+                if (part->m_Position[0] == 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_A2RPE;
+                    part->m_Belong = stage::BTLBGSETBELONG_A2RPE;
+                    counts[stage::BTLBGSETBELONG_A2RPE]++;
+                } else if (part->m_Position[0] >= 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_A2RE;
+                    part->m_Belong = stage::BTLBGSETBELONG_A2RE;
+                    counts[stage::BTLBGSETBELONG_A2RE]++;
+                } else {
+                    object->m_Belong = stage::BTLBGSETBELONG_A2RP;
+                    part->m_Belong = stage::BTLBGSETBELONG_A2RP;
+                    counts[stage::BTLBGSETBELONG_A2RP]++;
+                }
+                break;
+            case stage::BTLBGSETBELONG_B:
+                // P (left), E (right) or PE (centre) after the x position, kept in the data too.
+                if (part->m_Position[0] == 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_BPE;
+                    part->m_Belong = stage::BTLBGSETBELONG_BPE;
+                    counts[stage::BTLBGSETBELONG_BPE]++;
+                } else if (part->m_Position[0] >= 0.0f) {
+                    object->m_Belong = stage::BTLBGSETBELONG_BE;
+                    part->m_Belong = stage::BTLBGSETBELONG_BE;
+                    counts[stage::BTLBGSETBELONG_BE]++;
+                } else {
+                    object->m_Belong = stage::BTLBGSETBELONG_BP;
+                    part->m_Belong = stage::BTLBGSETBELONG_BP;
+                    counts[stage::BTLBGSETBELONG_BP]++;
+                }
+                break;
+            case stage::BTLBGSETBELONG_A1P:
+                counts[stage::BTLBGSETBELONG_A1P]++;
+                break;
+            case stage::BTLBGSETBELONG_A1E:
+                counts[stage::BTLBGSETBELONG_A1E]++;
+                break;
+            case stage::BTLBGSETBELONG_A1PE:
+                counts[stage::BTLBGSETBELONG_A1PE]++;
+                break;
+            case stage::BTLBGSETBELONG_A2P:
+                counts[stage::BTLBGSETBELONG_A2P]++;
+                break;
+            case stage::BTLBGSETBELONG_A2E:
+                counts[stage::BTLBGSETBELONG_A2E]++;
+                break;
+            case stage::BTLBGSETBELONG_A2PE:
+                counts[stage::BTLBGSETBELONG_A2PE]++;
+                break;
+            case stage::BTLBGSETBELONG_A2RP:
+                counts[stage::BTLBGSETBELONG_A2RP]++;
+                break;
+            case stage::BTLBGSETBELONG_A2RE:
+                counts[stage::BTLBGSETBELONG_A2RE]++;
+                break;
+            case stage::BTLBGSETBELONG_A2RPE:
+                counts[stage::BTLBGSETBELONG_A2RPE]++;
+                break;
+            case stage::BTLBGSETBELONG_BP:
+                counts[stage::BTLBGSETBELONG_BP]++;
+                break;
+            case stage::BTLBGSETBELONG_BE:
+                counts[stage::BTLBGSETBELONG_BE]++;
+                break;
+            case stage::BTLBGSETBELONG_BPE:
+                counts[stage::BTLBGSETBELONG_BPE]++;
+                break;
+            case stage::BTLBGSETBELONG_C:
+                counts[stage::BTLBGSETBELONG_C]++;
+                break;
+            case stage::BTLBGSETBELONG_IRON_FRAME:
+                // The iron frame is half as deep.
+                hasIronFrame = true;
+                object->m_Scale = math::Vec3(object->m_Scale.get_x(), object->m_Scale.get_y(), 0.5f);
+                break;
+            }
+            // Where the object stands: its data's position (the iron frame 70 higher); a nozzle and
+            // the props from the curtain on stay at the origin.
+            belong = object->m_Belong;
+            if ((belong >= stage::BTLBGSETBELONG_A1 && belong <= stage::BTLBGSETBELONG_C) ||
+                belong == stage::BTLBGSETBELONG_SPOT_LIGHT) {
+                object->m_Position = math::Vec3(part->m_Position);
+            } else if (belong == stage::BTLBGSETBELONG_IRON_FRAME) {
+                object->m_Position = math::Vec3(part->m_Position) + math::Vec3(0.0f, 70.0f, 0.0f);
+            }
+            ResetLastTransform(object);
+            object->m_Rotation = math::Vec3(0.0f, 0.0f, 0.0f);
+            object->m_Mobj = mobj::MobjHandle(FindStageMobj(part->m_Name));
+            object->m_Shown = true;
 
-        // A flipped object's decal faces the other way.
-        if (object->m_FixData->m_FlipSide) {
-            gfx::models::DefaultObj* obj = object->m_Mobj.get()->m_ModelLoads.m_Model->getCurrentObj();
-            if (obj != nullptr) {
-                if (gfx::lct::Locator* decal = obj->m_Locators->find("Evt_Decal")) {
-                    decal->m_Scale->setX(-1.0f);
-                    decal->m_IsEnabled = true;
+            // A flipped object's decal faces the other way.
+            if (object->m_FixData->m_FlipSide) {
+                gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj();
+                if (obj != nullptr) {
+                    if (gfx::lct::Locator* decal = obj->m_Locators->find("Evt_Decal")) {
+                        decal->m_Scale->setX(-1.0f);
+                        decal->m_IsEnabled = true;
+                    }
                 }
             }
-        }
 
-        // The walls start held at the start of their opening, on their stage set's animation,
-        // with their pre-opening light.
-        if (object->m_Belong <= stage::BTLBGSETBELONG_C) {
-            if (mobj::Mobj* mobj = object->m_Mobj.get()) {
-                HoldAnime(mobj, "展開", 0.0f);
-                const StageObjectFixData* fix = object->m_FixData;
-                if (fix->m_SetAnimeChannel != 0 && static_cast<u16>(set) <= 3) {
-                    object->m_Mobj.get()->changeAnime(fix->m_SetAnimes[static_cast<u16>(set)], 0.0f,
-                                                      fix->m_SetAnimeChannel, false, false);
-                }
-                mobj = object->m_Mobj.get();
-                if (mobj->m_ModelLoads.hasAnime("展開前ライト", mobj->m_ModelLoads.m_ModelStyle, true)) {
-                    mobj = object->m_Mobj.get();
-                    mobj->changeLightAnime(mobj->getMotionAnimeName("展開前ライト"), 0);
+            // The walls start held at the start of their opening, on their stage set's animation,
+            // with their pre-opening light.
+            if (static_cast<u32>(object->m_Belong) <= stage::BTLBGSETBELONG_C) {
+                if (mobj::Mobj* mobj = object->m_Mobj.get()) {
+                    mobj->changeAnime("展開", 0.0f, 0, false, false);
+                    HoldFrame(object, 0.0f);
+                    const StageObjectFixData* fix = object->m_FixData;
+                    if (fix->m_SetAnimeChannel != 0) {
+                        switch (static_cast<u16>(set)) {
+                        case 0:
+                            object->m_Mobj->changeAnime(fix->m_SetAnimes[0], 0.0f, fix->m_SetAnimeChannel, false, false);
+                            break;
+                        case 1:
+                            object->m_Mobj->changeAnime(fix->m_SetAnimes[1], 0.0f, fix->m_SetAnimeChannel, false, false);
+                            break;
+                        case 2:
+                            object->m_Mobj->changeAnime(fix->m_SetAnimes[2], 0.0f, fix->m_SetAnimeChannel, false, false);
+                            break;
+                        case 3:
+                            object->m_Mobj->changeAnime(fix->m_SetAnimes[3], 0.0f, fix->m_SetAnimeChannel, false, false);
+                            break;
+                        }
+                    }
+                    mobj = object->m_Mobj.operator->();
+                    if (mobj->m_ModelLoads.hasAnime("展開前ライト", mobj->m_ModelLoads.m_ModelStyle, true)) {
+                        mobj = object->m_Mobj.get();
+                        mobj->changeLightAnime(mobj->getMotionAnimeName("展開前ライト"), 0);
+                    }
                 }
             }
+            id++;
         }
-        id++;
     }
 
     // The nozzles, from stage set 1 on and without the badge switch; otherwise their
@@ -6353,7 +6523,7 @@ void StageWork::init() {
         // FIXME: the second name is that of the stage data's entry after the first one found.
         fix = s_NozzleFixData;
         for (s32 i = 0; i < 2; i++, fix++) {
-            StageObject* object = FindFreeObject(this);
+            StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX);
             if (object == nullptr) {
                 break;
             }
@@ -6380,11 +6550,12 @@ void StageWork::init() {
     }
 
     // The seats: held at the start of their opening, or still with BATTLESET_FLAG_SEAT_STILL.
-    if (StageObject* object = FindFreeObject(this)) {
+    if (StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX)) {
         SetupObject(object, FindStageFixData(s_StageDataNames[set], "seat"), id);
         if (mobj::Mobj* mobj = AttachMobj(object)) {
             if (!(g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags & BATTLESET_FLAG_SEAT_STILL)) {
-                HoldAnime(mobj, "展開", 0.0f);
+                mobj->changeAnime("展開", 0.0f, 0, false, false);
+                HoldFrame(object, 0.0f);
             } else {
                 mobj->changeAnime("静止", 0.0f, 0, false, false);
             }
@@ -6395,16 +6566,17 @@ void StageWork::init() {
 
     // The curtain: the battle set's timing and pattern (channel 2), held at the start of its
     // opening, its middle drop down (channel 1).
-    if (StageObject* object = FindFreeObject(this)) {
+    if (StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX)) {
         StageObjectFixData* curtain = FindStageFixData(s_StageDataNames[set], "curtain");
         curtain->m_Kind = 6;
         curtain->m_OpenDelay = curtainDelay;
         SetupObject(object, curtain, id);
         if (mobj::Mobj* mobj = AttachMobj(object)) {
-            HoldAnime(mobj, "展開", 0.0f);
-            object->m_Mobj.get()->changeAnime("下がった状態(真ん中の緞帳)", 0.0f, 1, false, false);
+            mobj->changeAnime("展開", 0.0f, 0, false, false);
+            HoldFrame(object, 0.0f);
+            object->m_Mobj->changeAnime("下がった状態(真ん中の緞帳)", 0.0f, 1, false, false);
             if (curtainPattern != nullptr) {
-                object->m_Mobj.get()->changeAnime(curtainPattern, 0.0f, 2, false, false);
+                object->m_Mobj->changeAnime(curtainPattern, 0.0f, 2, false, false);
             }
         }
         id++;
@@ -6412,7 +6584,7 @@ void StageWork::init() {
     }
 
     // The cover over the back of the stage.
-    if (StageObject* object = FindFreeObject(this)) {
+    if (StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX)) {
         SetupObject(object, &s_CoverFixData, id);
         AttachMobj(object);
         id++;
@@ -6420,10 +6592,11 @@ void StageWork::init() {
     }
 
     // The back curtain, held open (frame 999) and hidden.
-    if (StageObject* object = FindFreeObject(this)) {
+    if (StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX)) {
         SetupObject(object, FindStageFixData(s_StageDataNames[set], "curtain_b"), id);
         if (mobj::Mobj* mobj = AttachMobj(object)) {
-            HoldAnime(mobj, "開く", 999.0f);
+            mobj->changeAnime("開く", 0.0f, 0, false, false);
+            HoldFrame(object, 999.0f);
         }
         id++;
         object->m_Shown = true;
@@ -6431,10 +6604,11 @@ void StageWork::init() {
     }
 
     // The rope trap, still.
-    if (StageObject* object = FindFreeObject(this)) {
+    if (StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX)) {
         SetupObject(object, FindStageFixData(s_StageDataNames[set], "rope"), id);
         if (mobj::Mobj* mobj = AttachMobj(object)) {
-            HoldAnime(mobj, "静止", 0.0f);
+            mobj->changeAnime("静止", 0.0f, 0, false, false);
+            HoldFrame(object, 0.0f);
         }
         id++;
         object->m_Shown = true;
@@ -6443,40 +6617,42 @@ void StageWork::init() {
     // The speakers of stage sets 0 to 2, still and turned towards the stage (the last set has
     // none). Set 0 also shows the decal of each side and lights the cone of the left speaker only;
     // set 2 lights the inner and outer cones of the left one only.
-    if (set == 0 || set == 1 || set == 2) {
+    if (set == 0 || set == 1) {
+        fix = s_SpeakerFixData;
+        goto speaker_loop;
+    } else if (set == 2) {
+        fix = s_TheaterSpeakerFixData;
+    speaker_loop:
         // FIXME: as for the nozzles, the second name is that of the entry after the first found.
-        fix = set == 2 ? s_TheaterSpeakerFixData : s_SpeakerFixData;
         for (s32 i = 0; i < 2; i++, fix++) {
-            StageObject* object = FindFreeObject(this);
+            StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX);
             if (object == nullptr) {
                 break;
             }
-            f32 turn;
             if (set == 0) {
-                turn = i == 0 ? 20.0f : -20.0f;
+                object->m_Rotation.set_y(i == 0 ? 20.0f : -20.0f);
             } else if (set == 1) {
-                turn = 0.0f;
-            } else {
-                turn = i == 0 ? 10.0f : -10.0f;
+                object->m_Rotation.set_y(0.0f);
+            } else if (static_cast<u16>(set) == 2) {
+                object->m_Rotation.set_y(i == 0 ? 10.0f : -10.0f);
             }
             fix = FindStageFixData(s_StageDataNames[set], fix->m_Name);
             SetupObject(object, fix, id);
-            object->m_Rotation = math::Vec3(fix->m_Rotation[0], turn, fix->m_Rotation[2]);
+            object->m_Rotation = math::Vec3(fix->m_Rotation);
             if (mobj::Mobj* mobj = AttachMobj(object)) {
-                HoldAnime(mobj, "静止", 0.0f);
-                f32 lit = object->m_Position.get_x() >= 0.0f ? 0.0f : 1.0f;
+                mobj->changeAnime("静止", 0.0f, 0, false, false);
+                HoldFrame(object, 0.0f);
                 if (set == 0) {
-                    object->m_Mobj.get()->changeAnime(object->m_Position.get_x() >= 0.0f ? "Decal_R" : "Decal_L",
-                                                      0.0f, 1, false, false);
-                    if (gfx::models::DefaultObj* obj = object->m_Mobj.get()->m_ModelLoads.m_Model->getCurrentObj()) {
-                        obj->setBakeFade("Mt_Speaker", lit);
+                    if (object->m_Position.get_x() >= 0.0f) {
+                        SetSpeakerDecal(object, "Decal_R", 0.0f);
+                    } else {
+                        SetSpeakerDecal(object, "Decal_L", 1.0f);
                     }
                 } else if (set == 2) {
-                    if (gfx::models::DefaultObj* obj = object->m_Mobj.get()->m_ModelLoads.m_Model->getCurrentObj()) {
-                        obj->setBakeFade("Mt_SpeakerBIn", lit);
-                    }
-                    if (gfx::models::DefaultObj* obj = object->m_Mobj.get()->m_ModelLoads.m_Model->getCurrentObj()) {
-                        obj->setBakeFade("Mt_SpeakerBOut", lit);
+                    if (object->m_Position.get_x() >= 0.0f) {
+                        SetSpeakerCones(object, 0.0f);
+                    } else {
+                        SetSpeakerCones(object, 1.0f);
                     }
                 }
             }
@@ -6491,11 +6667,12 @@ void StageWork::init() {
     // The floor, still, with its stage set's pattern on channel 1 (切り替え1 to 4); its 39 floor
     // locators ("Lct_Floor1" on) are made.
     fix = &s_FloorFixData;
-    if (StageObject* object = FindFreeObject(this)) {
+    if (StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX)) {
         fix = FindStageFixData(s_StageDataNames[set], fix->m_Name);
         SetupObject(object, fix, id);
         if (mobj::Mobj* mobj = AttachMobj(object)) {
-            HoldAnime(mobj, "静止", 0.0f);
+            mobj->changeAnime("静止", 0.0f, 0, false, false);
+            HoldFrame(object, 0.0f);
             const char* pattern;
             if (set == 0) {
                 pattern = "切り替え1";
@@ -6506,14 +6683,14 @@ void StageWork::init() {
             } else {
                 pattern = "切り替え4";
             }
-            object->m_Mobj.get()->changeAnime(pattern, 0.0f, 1, false, false);
-            object->m_Mobj.get()->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
-            StopFirstAnim(object->m_Mobj.get());
+            object->m_Mobj->changeAnime(pattern, 0.0f, 1, false, false);
+            object->m_Mobj->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
+            StopFirstAnim(object->m_Mobj.operator->());
         }
         for (s32 i = 1; i < 40; i++) {
             char name[0x40];
             std::sprintf(name, "Lct_Floor%d", i);
-            if (gfx::models::DefaultObj* obj = object->m_Mobj.get()->m_ModelLoads.m_Model->getCurrentObj()) {
+            if (gfx::models::DefaultObj* obj = object->m_Mobj->m_ModelLoads.m_Model->getCurrentObj()) {
                 obj->m_Locators->find(name);
             }
         }
@@ -6525,32 +6702,22 @@ void StageWork::init() {
     // The lighting rig of stage sets 1 to 3, from its set's own stage data, stopped with its
     // lights off; the battle set's lighting timing becomes its stay delay.
     if (FindStageMobj("lighting") != nullptr) {
-        const char* lightingData = nullptr;
-        if (set == 3) {
-            lightingData = "bti_04";
-        } else if (set == 2) {
-            lightingData = "bti_03";
-        } else if (set == 1) {
-            lightingData = "bti_02";
-        }
         // FIXME: with stage set 0 (which has no lighting map object) the entry after the floor's
         // would be taken.
-        if (lightingData != nullptr) {
-            data::BattleStageData* stage = data::GetBattleStageData(lightingData);
-            fix = nullptr;
-            for (u32 i = 0; i < stage->m_ObjectNum; i++) {
-                if (std::strcmp(stage->m_Objects[i].m_Name, "lighting") == 0) {
-                    fix = &stage->m_Objects[i];
-                    break;
-                }
-            }
+        if (set == 3) {
+            fix = FindLightingData("bti_04");
+        } else if (set == 2) {
+            fix = FindLightingData("bti_03");
+        } else if (set == 1) {
+            fix = FindLightingData("bti_02");
         }
-        if (StageObject* object = FindFreeObject(this)) {
+        if (StageObject* object = FindFreeObject(m_Objects, STAGE_OBJECT_MAX)) {
             StageObjectFixData* lighting = const_cast<StageObjectFixData*>(fix);
             lighting->m_StayDelay = lightingDelay;
             SetupObject(object, lighting, id);
             if (mobj::Mobj* mobj = AttachMobj(object)) {
-                HoldAnime(mobj, "停止、消灯", 0.0f);
+                mobj->changeAnime("停止、消灯", 0.0f, 0, false, false);
+                HoldFrame(object, 0.0f);
             }
             object->m_Shown = true;
         }
@@ -7433,6 +7600,15 @@ void BattleSetSeq(BattleWork* work, s32 type, s32 seq) {
         work->m_SeqEnd = seq;
         break;
     }
+}
+
+// Whether the unit is dead (its STATUS_DEAD turns are not 0; the stage's fog and falling-object
+// waits, inlined into them at link time).
+bool IsUnitDead(unit::BTLUNIT* unit) {
+    s32 turn;
+    s32 power;
+    unit->getStatus(STATUS_DEAD, &turn, &power);
+    return turn != 0;
 }
 
 }  // namespace btl

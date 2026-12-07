@@ -127,7 +127,9 @@ bool ModelTranslucentComponent::isTranslucent() const {
     if (ctrl->m_UsesAlpha && !ctrl->m_IsOpaque && ctrl->calcAlpha() < 1.0f) {
         return true;
     }
-    return (ctrl->m_ForceTranslucent[0] | ctrl->m_ForceTranslucent[1]) != 0;
+    bool first = ctrl->m_ForceTranslucent[0] != 0;
+    bool second = ctrl->m_ForceTranslucent[1] != 0;
+    return first || second;
 }
 
 ModelTranslucentComponent::ModelTranslucentComponent() {

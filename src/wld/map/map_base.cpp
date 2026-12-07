@@ -120,7 +120,7 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
             sync->setup(&m_MapMesh, m_ModelLoads.m_Model.get()->getCurrentObj());
             delete m_SyncBones;
             m_SyncBones = sync;
-            nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->m_Srt.m_WorldMatrix;
+            nn::util::MatrixRowMajor4x3fType mtx = m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
             mtx._m.val[3] = m_Position._v;
             m_SyncBones->update(&mtx, (m_AttributeFlags >> 29) & 1, true);
         }

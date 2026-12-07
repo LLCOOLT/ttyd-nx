@@ -363,8 +363,14 @@ void UIElementAP::update() {
 // 0x71007f1d70
 void UIElementAP::draw() {
     if (m_State == 1) {
-        for (s32 i = 0; i < 100; i++) {
-            Star* star = &m_Stars[i];
+        // The counter and the pointer advance together at the top of the body (main's loop keeps a
+        // 32-bit count with the pointer stepping beside it).
+        s32 i = 0;
+        Star* next = m_Stars;
+        while (i < 100) {
+            Star* star = next;
+            i++;
+            next++;
             if (!(star->m_Active & 1)) {
                 continue;
             }
@@ -388,9 +394,9 @@ void UIElementAP::hide() {
 
 // 0x71007f1eec
 void UIElementAP::setup() {
-    m_Ready = true;
     m_Position = math::Vec3();
     m_State = 1;
+    m_Ready = true;
 }
 
 // 0x71007f1f04

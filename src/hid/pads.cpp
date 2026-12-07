@@ -36,15 +36,14 @@ struct JoyPad::Device : public JoyVibration {};
 // 0x71003116d0
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from Manager::Manager().
 __attribute__((noinline)) JoyPad::JoyPad() : m_Device(nullptr), m_IsJoyDual(false), m_IsHandheld(false), m_IsFullKey(false) {
-    m_Hold = 0;
-    m_Source = nullptr;
     nn::hid::InitializeNpad();
     nn::hid::SetSupportedNpadIdType(s_NpadIds, 2);
     nn::hid::SetSupportedNpadStyleSet(7);
     nn::hid::SetNpadJoyHoldType(1);
     JoyVibration::initialize();
+    Device* device = new Device;
     Device* old = m_Device;
-    m_Device = new Device();
+    m_Device = device;
     delete old;
 }
 

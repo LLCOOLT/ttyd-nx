@@ -6,6 +6,7 @@
 #include <new>
 #include <string>
 
+#include "wld/chr/kind_cast.h"
 #include "as/manager.h"
 #include "dbg/draw_manager.h"
 #include "gfx/cam/viewproj.h"
@@ -67,34 +68,50 @@ std::list<Party*> Manager::getActivePartyList() {
     return list;
 }
 
-// The partner the wind comes from: the following one, when it is the wind partner and its
-// command runs or Mario uses the wind; null otherwise.
-static inline Party* GetBlowingParty() {
+// Whether the wind partner is currently blowing wind.
+static inline bool IsBlowingWind() {
     player::Player* mario = player::g_Manager->find("mario");
     if (mario == nullptr) {
-        return nullptr;
+        return false;
     }
     Party* party = g_Manager->m_Following;
     if (party == nullptr || party->m_PartyMemberType != PARTY_MEMBER_WIND) {
-        return nullptr;
+        return false;
     }
     bool running = IsContextRunning(party->m_Command);
     if (IsContextRunning(party->m_CancelAction)) {
         running = true;
     }
-    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0) {
-        if (!running) {
+    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0 && !running) {
+        return false;
+    }
+    return true;
+}
+
+// The chr as a partner, or null when it is none (KindCast with the failed walk tested first).
+static inline Party* CastToParty(chr::Chr* chr) {
+    if (chr != nullptr) {
+        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+        const chr::ChrType* target = Party::GetStaticType();
+        if (type == target) {
+            return static_cast<Party*>(chr);
+        }
+        do {
+            type = type->m_Parent;
+        } while (type != nullptr && type != target);
+        if (type == nullptr) {
             return nullptr;
         }
+        return static_cast<Party*>(chr);
     }
-    return party;
+    return nullptr;
 }
 
 // 0x710055c3d0
 Party* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         if (strcmp(chr.m_Name, name) == 0) {
-            return chr::DynamicCast<Party>(&chr);
+            return CastToParty(&chr);
         }
     }
     return nullptr;
@@ -140,7 +157,7 @@ bool Manager::canStartAbility() {
 // 0x710055c4ec
 void Manager::remove(chr::Chr* chr) {
     m_ChrList.erase(*chr);
-    Party* party = chr::DynamicCast<Party>(chr);
+    Party* party = chr::KindCast<Party>(chr);
     party->~Party();
     m_PartyAlloc.Free(party);
 }
@@ -396,15 +413,15 @@ void Manager::checkCancelAction() {
 
 // 0x710055d4f0
 void Manager::startCloudWind() {
-    Party* party = GetBlowingParty();
-    if (party == nullptr) {
+    if (!IsBlowingWind()) {
         return;
     }
+    Party* party = g_Manager->m_Following;
     chr::HitShape::Part* wind = party->m_HitShape->findPart("wind_hit");
     f32 power = m_CloudWindPower;
     m_CloudWindTime = 0.0f;
     m_CloudWindPowerMax = power;
-    if (wind->group != PART_GROUP_WIND) {
+    if (wind->kind != 5) {
         return;
     }
     if (wind->shape != nullptr) {
@@ -424,39 +441,19 @@ void Manager::startCloudWind() {
 
 // 0x710055d680
 void Manager::addCloudWindTime(f32 time) {
-    Party* party = GetBlowingParty();
-    if (party == nullptr) {
+    if (!IsBlowingWind()) {
         return;
     }
+    Party* party = g_Manager->m_Following;
     chr::HitShape::Part* wind = party->m_HitShape->findPart("wind_hit");
     f32 next = m_CloudWindTime + time;
     f32 power = (next / m_CloudWindTimeMax) * 0.8f + 0.2f;
-    if (m_CloudWindPowerMax < power) {
+    if (power > m_CloudWindPowerMax) {
         power = m_CloudWindPowerMax;
     }
     if (!wind->isHitMap(power, wind)) {
-        m_CloudWindTime = next <= m_CloudWindTimeMax ? next : m_CloudWindTimeMax;
+        m_CloudWindTime = next > m_CloudWindTimeMax ? m_CloudWindTimeMax : next;
     }
-}
-
-// Whether the wind partner is currently blowing wind.
-static inline bool IsBlowingWind() {
-    player::Player* mario = player::g_Manager->find("mario");
-    if (mario == nullptr) {
-        return false;
-    }
-    Party* party = g_Manager->m_Following;
-    if (party == nullptr || party->m_PartyMemberType != PARTY_MEMBER_WIND) {
-        return false;
-    }
-    bool running = IsContextRunning(party->m_Command);
-    if (IsContextRunning(party->m_CancelAction)) {
-        running = true;
-    }
-    if ((player::g_Manager->find("mario")->m_Flags->action & PLAYER_ACTION_WIND) == 0 && !running) {
-        return false;
-    }
-    return true;
 }
 
 // 0x710055d808

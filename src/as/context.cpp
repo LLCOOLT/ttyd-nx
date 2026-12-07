@@ -120,20 +120,21 @@ void Manager::setGlobalSearch(Script* script, bool global) {
 inline void Manager::waitForBuilds() {
     if (m_ThreadBuild) {
         m_ScriptMutex.Lock();
-        for (;;) {
-            Script* script = m_Scripts;
-            for (; script != nullptr; script = script->m_Next) {
+        bool building = false;
+        do {
+            if (building) {
+                m_ScriptMutex.Unlock();
+                g_ProxyAS->Sleep(1);
+                m_ScriptMutex.Lock();
+            }
+            building = false;
+            for (Script* script = m_Scripts; script != nullptr; script = script->m_Next) {
                 if (script->m_BuildState < 1) {
+                    building = true;
                     break;
                 }
             }
-            if (script == nullptr) {
-                break;
-            }
-            m_ScriptMutex.Unlock();
-            g_ProxyAS->Sleep(1);
-            m_ScriptMutex.Lock();
-        }
+        } while (building);
         m_ScriptMutex.Unlock();
     }
 }

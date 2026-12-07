@@ -189,7 +189,7 @@ void CustomBGM::ResumeForMusicBox(f32 fade) {
         PushPendingVoice(m_PendingVoices, voice, channel.m_FlagName);
     }
     if (m_Stack.size() != 0) {
-        g_GogoS->MergeChannels(fade, g_GogoS->GetBGM()->m_Stack.front());
+        g_GogoS->MergeChannels(g_GogoS->GetBGM()->m_Stack.front(), fade);
     }
     entry.m_Keep = false;
     entry.m_StartOnPrepared = true;

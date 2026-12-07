@@ -67,7 +67,7 @@ void EndRollMode::enter(Player* player) {
         snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_ROLLMODE_OUT")->value.f);
         snd::slot::SetLPFEx("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_ROLLMODE_OUT")->value.f);
     }
-    player->m_StateManager->m_Roll.finish(player);
+    player->getStateManager()->m_Roll.finish(player);
     ChangeMotionInline(player, "ロールモード");
     player->changeAnime("ロール解除", 0.0f, 0, false, false);
     player->m_Direction.setPeraType(chr::PeraType_PaperMode);
@@ -78,9 +78,9 @@ void EndRollMode::enter(Player* player) {
         pera->finish();
     }
     player->m_Direction.m_Angle = player->m_Direction.m_TargetAngle;
-    player->m_StateManager->m_Roll.setDir(player, player->m_Rot.get_y());
-    player->m_StateManager->m_Roll.updateLct(player);
-    bool left = player->m_StateManager->m_Roll.isLeft(player);
+    player->getStateManager()->m_Roll.setDir(player, player->m_Rot.get_y());
+    player->getStateManager()->m_Roll.updateLct(player);
+    bool left = player->getStateManager()->m_Roll.isLeft(player);
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
     f32 side = left ? 270.0f : 90.0f;
     player->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL | chr::STATUS_AIRBORNE | 0x100);
@@ -98,7 +98,7 @@ void EndRollMode::enter(Player* player) {
 
 // 0x71008f9d98
 void EndRollMode::update(Player* player) {
-    player->m_StateManager->m_Roll.updateEnd(player);
+    player->getStateManager()->m_Roll.updateEnd(player);
     // The collision object grows from the roll mode's size back to the plain one as the
     // animation plays.
     const PlayerStyle* roll = FindPlayerData("MarioRollMode");
@@ -138,20 +138,24 @@ void EndRollMode::update(Player* player) {
 
 // 0x71008fa0c8
 void EndRollMode::exit(Player* player) {
-    player->m_StateManager->m_Roll.finish(player);
+    player->getStateManager()->m_Roll.finish(player);
     player->m_StyleFlags &= ~(chr::STYLE_SLIT_MODE | chr::STYLE_SLIT_NARROW);
     if (player->m_Pera != nullptr) {
         player->m_Pera->update();
     }
     // Left before its end: the plain motion at once.
     gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
-    if (ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame) {
+    if (ctrl != nullptr && ctrl->m_EndFrame > ctrl->m_Frame) {
         ChangeMotionInline(player, "通常");
         player->changeAnime("静止", 0.0f, 0, false, false);
     }
     player->updateDispModel(true);
-    s32 type = (player->m_ModelLoads.m_ModelKind == 1 && player->m_ModelLoads.hasBackModel()) ? chr::PeraType_HaveBackModel
-                                                                                  : chr::PeraType_Normal;
+    s32 type;
+    if (player->m_ModelLoads.m_ModelKind == 1 && player->m_ModelLoads.hasBackModel()) {
+        type = chr::PeraType_HaveBackModel;
+    } else {
+        type = chr::PeraType_Normal;
+    }
     player->m_Direction.setPeraType(type);
     player->m_Direction.m_CheckFront = player->m_ModelLoads.hasBackModel();
     player->m_Direction.m_FrontOnly = player->m_ModelLoads.hasNoBackModel();

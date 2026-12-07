@@ -632,7 +632,7 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
 }
 
 // The table the field's octant arctangent scales by (0x7100d18094).
-extern "C" const f32 g_AtanOctantTable[];
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 static inline s32 OctantRoundToInt(f32 value) {
     return value >= 0.0f ? static_cast<s32>(value + 0.5f) : -static_cast<s32>(0.5f - value);

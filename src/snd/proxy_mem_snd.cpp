@@ -536,7 +536,7 @@ TargetVibration* ProxySnd::CreateVibration(Manager* owner, s32 npad) {
 }
 
 // 0x71003c01c0
-void ProxySnd::DestroyVibration(TargetVibration* vibration) { s_VibrationPool.Destroy(vibration); }
+void ProxySnd::DestroyVibration(TargetVibration* vibration) { s_VibrationPool.FreeIndexFirst(vibration); }
 
 // 0x71003c02c0
 s32 ProxyMemSnd::GetFxCount() { return 0x40; }

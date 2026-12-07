@@ -112,6 +112,12 @@ __attribute__((always_inline)) inline void OpenSukiPlate(UILayer* base, UISukiPl
     plate.m_Layer->show();
 }
 
+// Stops `target` following a locator of `base` (UILayer::clearFollow).
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) inline void ClearFollow(UILayer* base, UIBase* target) {
+    base->clearFollow(target);
+}
+
 }  // namespace
 
 // 0x710082f208
@@ -120,20 +126,9 @@ void UISuki::draw() {
         ACWork* ac = g_BattleWork->m_AC;
         s32 step = ac->m_SukiStep;
         if (static_cast<u32>(step - 1) < 6 && ac->m_SukiStarStoneStep == 4) {
-            if (step == 5) {
-                m_DispStep = 5;
-            } else {
-                UISukiPlate& plate = m_Plates[m_Plate];
-                if (step == 4) {
-                    if (m_DispStep != 4) {
-                        m_DispStep = 4;
-                        m_Base->clearFollow(m_Plates[0].m_Layer);
-                        m_Base->clearFollow(m_Plates[1].m_Layer);
-                        m_Base->setFollow("Lct_SpSkill7_Out", plate.m_Layer, false);
-                        m_Base->changeAnime("AC_Layout_SpSkill7_Out", 2, 1, 0.0f);
-                        m_Base->deleteAnime(1);
-                    }
-                } else if (step == 2 && m_DispStep != 2) {
+            UISukiPlate& plate = m_Plates[m_Plate];
+            if (step == 2) {
+                if (m_DispStep != 2) {
                     m_DispStep = 2;
                     s32 round = ac->m_SukiResult;
                     if (round == 0) {
@@ -147,11 +142,22 @@ void UISuki::draw() {
                             m_Plate = next;
                             OpenSukiPlate(m_Base, m_Plates[next], round);
                         } else {
-                            m_Base->clearFollow(m_Plates[next].m_Layer);
+                            ClearFollow(m_Base, m_Plates[next].m_Layer);
                             m_Plates[next].m_Layer->hide();
                         }
                     }
                 }
+            } else if (step == 4) {
+                if (m_DispStep != 4) {
+                    m_DispStep = 4;
+                    ClearFollow(m_Base, m_Plates[0].m_Layer);
+                    ClearFollow(m_Base, m_Plates[1].m_Layer);
+                    m_Base->setFollow("Lct_SpSkill7_Out", plate.m_Layer, false);
+                    m_Base->changeAnime("AC_Layout_SpSkill7_Out", 2, 1, 0.0f);
+                    m_Base->deleteAnime(1);
+                }
+            } else if (step == 5) {
+                m_DispStep = 5;
             }
         }
         if (static_cast<u32>(ac->m_SukiStep - 1) < 6) {

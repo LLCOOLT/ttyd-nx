@@ -32,9 +32,6 @@
 // SpecialFunctionsTemplate; until they are, an explicit instantiation emits its members.
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::Point>;
 
-// FAKE: CheckCTree is created with std::make_shared by code not decompiled yet; until it is, an
-// explicit instantiation emits the control block's members.
-template class std::__1::__shared_ptr_emplace<collision::hit::CheckCTree, std::allocator<collision::hit::CheckCTree> >;
 
 // FAKE: CheckCTree's area hits (not decompiled yet) are stored in these tuples; until they are, an
 // explicit instantiation emits the members.
@@ -377,7 +374,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
                         if (player == nullptr) {
                             return static_cast<HitPlace>(0);
                         }
-                        wld::fld::player::PlayerStateManager* stateMgr = player->m_StateManager;
+                        wld::fld::player::PlayerStateManager* stateMgr = player->getStateManager();
                         wld::base::State<wld::fld::player::Player>* current = stateMgr->m_Current;
                         if (player->m_Koopa2D) {
                             if (current == nullptr || current->m_Id != wld::fld::player::STATE_HIP_ATTACK) {

@@ -87,7 +87,7 @@ public:
     u8 pad_20[0x24 - 0x20];
     s32 m_HitKind;            // 0x24 (HammerHitKind)
     std::string m_HitOwner;   // 0x28: the name of the object the hammer hit
-    u32 m_HitFlags;           // 0x40 (HAMMER_*)
+    u32 m_HitFlags = 0;       // 0x40 (HAMMER_*)
     u8 pad_44[0x50 - 0x44];
     math::Vec3 m_HitNormal;   // 0x50 (hit::GetHammerHitNormal)
     math::Vec3 m_HitPos;      // 0x60 (hit::GetHammerHitPos)
@@ -97,18 +97,19 @@ public:
     bool m_Silent;            // 0x92: no shake, impact or effects
     bool m_AnimeStarted;      // 0x93
     bool m_SilentStarted;     // 0x94
-    u8 pad_95[0xd0 - 0x95];
+    u8 pad_95[0xb0 - 0x95];
+    u8 reserved_b0[0xd0 - 0xb0] = {};
     s32 m_HitStep;            // 0xd0
     f32 m_SwingTime;          // 0xd4: positive while the hammer swings (hit::IsHammerSwingAny)
     u8 pad_d8[0xe0 - 0xd8];
-    f32 m_DamageTime;         // 0xe0
+    f32 m_DamageTime = 0.0f;  // 0xe0
     bool m_HitThrough;        // 0xe4: bit 31 of the mesh the swing passed
     bool m_HitThroughDone;    // 0xe5
-    bool m_Kept;              // 0xe6: left out when its state ended (STOP_KEEP_HAMMER)
+    bool m_Kept = false;      // 0xe6: left out when its state ended (STOP_KEEP_HAMMER)
     u8 pad_e7;
     std::string m_HitNode;    // 0xe8: the mesh the hammer hit (hit::GetHammerHitNode)
     // The height of the shake the hammer's hit gave the player (HammerHitCheck::entryShapeHit).
-    f32 m_ShakeHeight;  // 0x100
+    f32 m_ShakeHeight = 0.0f;  // 0x100
     u8 pad_104[0x110 - 0x104];
 };
 

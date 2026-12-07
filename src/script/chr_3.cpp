@@ -856,8 +856,8 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
 // 0x710058ec80
 HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walkAnime, const char* runAnime,
                              f32 dist) {
-    math::Vec3 pos;
     math::Vec3 dir;
+    math::Vec3 pos;
     if (as::Context::running()->isFirstCall()) {
         Chr* chr = LookupSerialFirst(handle);
         f32 rad = chr->m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
@@ -872,8 +872,8 @@ HIDDEN void WalkDistanceCore(ChrHandle handle, bool alwaysWalk, const char* walk
 // 0x710058eef0
 HIDDEN void WalkDistanceMSecCore(ChrHandle handle, f32 msec, f32 dist, bool alwaysWalk, const char* walkAnime,
                                  const char* runAnime) {
-    math::Vec3 pos;
     math::Vec3 dir;
+    math::Vec3 pos;
     if (as::Context::running()->isFirstCall()) {
         Chr* chr = LookupSerialFirst(handle);
         f32 rad = chr->m_Dir * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);

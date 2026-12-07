@@ -119,10 +119,11 @@ static void StartShake_Step(f32 w, f32 h, f32 steps, u32 channel) {
 // 0x71002b7f80
 static void StartShake_Msec(f32 w, f32 h, f32 msec, u32 channel) {
     gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
+    f32 frames = msec * MSEC_TO_FRAMES;
     shake.m_Width = w;
     shake.m_Height = h;
-    shake.m_Count = msec * MSEC_TO_FRAMES;
-    shake.m_Frames = msec * MSEC_TO_FRAMES;
+    shake.m_Count = frames;
+    shake.m_Frames = frames;
     shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
     as::Context::current()->done();
 }
@@ -154,10 +155,11 @@ static void StartShakeTypeWind_Step(f32 w, f32 h, f32 steps, u32 channel) {
 // 0x71002b8350
 static void StartShakeTypeWind_Msec(f32 w, f32 h, f32 msec, u32 channel) {
     gfx::cam::Shake::Channel& shake = GetCamera()->m_Shake->m_Channels[channel];
+    f32 frames = msec * MSEC_TO_FRAMES;
     shake.m_Width = w;
     shake.m_Height = h;
-    shake.m_Count = msec * MSEC_TO_FRAMES;
-    shake.m_Frames = msec * MSEC_TO_FRAMES;
+    shake.m_Count = frames;
+    shake.m_Frames = frames;
     shake.m_Type = gfx::cam::Shake::TYPE_WIND;
     as::Context::current()->done();
 }
@@ -263,9 +265,8 @@ static math::Vec3 GetRoadTargetPos() {
 static void RoadReset(bool callResetCameraTarget) {
     GetManager()->current()->reset(-1);
     if (callResetCameraTarget) {
-        ChrHandle mario(wld::fld::player::GetMario());
-        if (wld::chr::Chr* chr = mario.get()) {
-            chr->onPosSet();
+        if (wld::fld::player::Player* mario = util::GetRegistered(wld::fld::player::GetMario())) {
+            mario->onPosSet();
         }
     }
     as::Context::current()->done();
@@ -277,9 +278,8 @@ static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
     Manager* manager = GetManager();
     manager->current()->reset(-1);
     if (callResetCameraTarget) {
-        ChrHandle mario(wld::fld::player::GetMario());
-        if (wld::chr::Chr* chr = mario.get()) {
-            chr->onPosSet();
+        if (wld::fld::player::Player* mario = util::GetRegistered(wld::fld::player::GetMario())) {
+            mario->onPosSet();
         }
     }
     if (recoverPlaySearch) {
@@ -738,7 +738,7 @@ static void SetModeDefaultAlwaysHomingPlayer(bool v) {
 // `type` (intplGetValue). The native work holds the frame count, the second work the length.
 // 0x71002bce60
 static void MoveListener(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1, f32 ms, s32 type) {
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         as::Context::current()->m_NativeWork.setInt(0);
         f32 frames = ms / 16.666666f;
         as::Context::current()->m_NativeWork2.setInt(static_cast<s32>(frames));
@@ -2008,7 +2008,7 @@ static math::Vec3 GetResultDirFoward() {
 }
 
 // The table the octant arctangent below scales by (0x7100d18094).
-extern "C" const f32 g_AtanOctantTable[];
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 // The angle (0 to 360 degrees) of the direction (dx, dz) on the ground, by the octant
 // approximation the field uses (the same as wld::base's).

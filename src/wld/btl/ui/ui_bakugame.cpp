@@ -101,24 +101,25 @@ void UIBakugame::setup() {
 namespace {
 
 // One grow step of the bomb: inside the ten frames from `at`, the bomb grows from one size to
-// the next once (with its sound at the bomb) and then loops the new size.
-// FAKE: always_inline (docs/FAKES.md): main has the four steps written out one after the other.
-__attribute__((always_inline)) inline void GrowBomb(UIBakugame* ui, ACWork* ac, s32 at, s32 stage, const char* grow, const char* loop,
-                     const char* se) {
-    s32 fuse = static_cast<s32>(ac->m_BakuFuse);
-    if (at > fuse || fuse >= at + 10) {
-        return;
-    }
-    if (ui->m_BombStage == stage) {
-        ui->m_BombStage = stage + 1;
-        ui->m_Bomb->changeAnime(grow, 0, 0, 0.0f);
-        math::Vec4 pos = ac->m_BakuBombPos * g_DispScale;
-        snd::se::PlayPos("", se, pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-    }
-    if (std::strcmp(ui->m_Bomb->getAnimeName(0), grow) == 0 && ui->m_Bomb->isAnimeLooped(0)) {
-        ui->m_Bomb->changeAnime(loop, 0, 0, 0.0f);
-    }
-}
+// the next once (with its sound at the bomb) and then loops the new size. Main has the four steps
+// written out one after the other, each with its own stack slot for the Fade.
+// FAKE: a macro instead of an inline helper (docs/FAKES.md).
+#define GROW_BOMB(ui, ac, at, stage, grow, loop, sound)                                                             \
+    do {                                                                                                          \
+        s32 fuse = static_cast<s32>((ac)->m_BakuFuse);                                                            \
+        if ((at) > fuse || fuse >= (at) + 10) {                                                                   \
+            break;                                                                                                \
+        }                                                                                                         \
+        if ((ui)->m_BombStage == (stage)) {                                                                       \
+            (ui)->m_BombStage = (stage) + 1;                                                                      \
+            (ui)->m_Bomb->changeAnime(grow, 0, 0, 0.0f);                                                          \
+            math::Vec4 pos = (ac)->m_BakuBombPos * g_DispScale;                                                   \
+            snd::se::PlayPos("", sound, pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);       \
+        }                                                                                                         \
+        if (std::strcmp((ui)->m_Bomb->getAnimeName(0), grow) == 0 && (ui)->m_Bomb->isAnimeLooped(0)) {            \
+            (ui)->m_Bomb->changeAnime(loop, 0, 0, 0.0f);                                                          \
+        }                                                                                                         \
+    } while (0)
 
 }  // namespace
 
@@ -150,13 +151,13 @@ void UIBakugame::update() {
     }
     if (ac->m_BakuPhase < 11) {
         f32 start = ac->m_BakuFuseStart;
-        GrowBomb(this, ac, static_cast<s32>(start * 4.0f / 5.0f), 0, "C1_Grow_C2", "C2",
+        GROW_BOMB(this, ac, static_cast<s32>(start * 4.0f / 5.0f), 0, "C1_Grow_C2", "C2",
                  "SE_BTL_CMN_Sp_Jikan_Bomb_Grow1");
-        GrowBomb(this, ac, static_cast<s32>(start * 3.0f / 5.0f), 1, "C2_Grow_C3", "C3",
+        GROW_BOMB(this, ac, static_cast<s32>(start * 3.0f / 5.0f), 1, "C2_Grow_C3", "C3",
                  "SE_BTL_CMN_Sp_Jikan_Bomb_Grow2");
-        GrowBomb(this, ac, static_cast<s32>((start + start) / 5.0f), 2, "C3_Grow_C4", "C4",
+        GROW_BOMB(this, ac, static_cast<s32>((start + start) / 5.0f), 2, "C3_Grow_C4", "C4",
                  "SE_BTL_CMN_Sp_Jikan_Bomb_Grow3");
-        GrowBomb(this, ac, static_cast<s32>(start / 5.0f), 3, "C4_Grow_C5", "C5", "SE_BTL_CMN_Sp_Jikan_Bomb_Grow4");
+        GROW_BOMB(this, ac, static_cast<s32>(start / 5.0f), 3, "C4_Grow_C5", "C5", "SE_BTL_CMN_Sp_Jikan_Bomb_Grow4");
         // The bomb's light: brighter as the fuse runs down.
         s32 fuse = static_cast<s32>(ac->m_BakuFuse);
         f32 total = ac->m_BakuFuseStart;

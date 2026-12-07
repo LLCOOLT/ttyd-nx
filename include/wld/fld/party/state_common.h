@@ -59,6 +59,10 @@ inline f32 FollowRadius(Party* party) {
 // The collision kinds of the follow states' segment tests.
 const u64 FOLLOW_COLLISION_MASK = 0x0213b6e080318b0dULL;
 
+// The jump and step state back to rest as a moving, resting or returning state starts, after a copy of the
+// collision object that is dropped (party.cpp; inlined into the states at link time).
+void StopJump(Party* party);
+
 // The jump state of the character (Chr + 0x9a0) back to rest.
 inline void ResetJump(Party* party) {
     party->m_Jump.step = 0;

@@ -56,6 +56,12 @@ static void SetupTrack(Handle& handle) {
     }
 }
 
+// Sets the volume of a track, fading to it.
+// FAKE: always_inline, as the game has it inlined at its calls.
+__attribute__((always_inline)) static inline void SetTrackVolume(Handle& handle, f32 volume, f32 frames) {
+    static_cast<Param*>(handle.Get<Voice>())->SetVolume(volume, Fade(frames));
+}
+
 // 0x71007ea3e8
 void Battle::Update() {
     s32 state = m_State;
@@ -92,11 +98,11 @@ void Battle::Update() {
             }
             if (m_Voice.isValid()) {
                 m_Voice.Get<Voice>()->Start();
-                static_cast<Param*>(m_Voice.Get<Voice>())->SetVolume(0.0f, Fade(0.0f));
+                SetTrackVolume(m_Voice, 0.0f, 0.0f);
             }
             if (m_SubVoice.isValid()) {
                 m_SubVoice.Get<Voice>()->Start();
-                static_cast<Param*>(m_SubVoice.Get<Voice>())->SetVolume(1.0f, Fade(0.0f));
+                SetTrackVolume(m_SubVoice, 1.0f, 0.0f);
                 static_cast<Param*>(m_SubVoice.Get<Voice>())->SetVolumeEx(1.0f, 0.0f);
             }
             m_State = STATE_INTRO;
@@ -119,7 +125,7 @@ void Battle::Update() {
             if (!m_Voice.isValid()) {
                 m_SubVoice.isValid();
             } else {
-                static_cast<Param*>(m_Voice.Get<Voice>())->SetVolume(0.0f, Fade(m_CrossFadeTime));
+                SetTrackVolume(m_Voice, 0.0f, m_CrossFadeTime);
                 if (m_SubVoice.isValid()) {
                     static_cast<Param*>(m_SubVoice.Get<Voice>())->SetVolume(m_VolumeEx, Fade(m_CrossFadeTime));
                 }
@@ -142,12 +148,12 @@ void Battle::Update() {
             if (main) {
                 if (command) {
                     if (m_SubVoice.isValid()) {
-                        static_cast<Param*>(m_SubVoice.Get<Voice>())->SetVolume(0.0f, Fade(m_CrossFadeTime));
+                        SetTrackVolume(m_SubVoice, 0.0f, m_CrossFadeTime);
                     }
-                    static_cast<Param*>(m_Voice.Get<Voice>())->SetVolume(1.0f, Fade(m_CrossFadeTime));
+                    SetTrackVolume(m_Voice, 1.0f, m_CrossFadeTime);
                 }
             } else if (command) {
-                static_cast<Param*>(m_Voice.Get<Voice>())->SetVolume(1.0f, Fade(m_CrossFadeTime));
+                SetTrackVolume(m_Voice, 1.0f, m_CrossFadeTime);
             }
             m_State = STATE_COMMAND;
             break;

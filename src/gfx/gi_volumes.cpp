@@ -95,22 +95,16 @@ void GIVolumes::calc() {
         for (s32 i = 0; i < VOLUME_COUNT; i++) {
             UniformBuffer& buffer = m_VolumeBuffers[i];
             std::memset(buffer.map<void>(), 0, buffer.m_Size);
-            buffer.m_Buffers[buffer.m_Current].Unmap();
+            buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
         }
         m_ResetRequest = 0;
         m_IsDirty = true;
     }
 }
 
-namespace {
-
-// The probes have their data and textures loaded. The callers read the flag through a copy of the
-// manager's shared pointer.
-bool AreProbesLoaded(const std::shared_ptr<LightProbeManager>& probes) {
-    return (probes->m_Header != nullptr) & (probes->m_Textures != nullptr);
-}
-
-}  // namespace
+// The probes have their data and textures loaded (src/unknown/71003b9134.cpp). The callers read
+// the flag through a copy of the manager's shared pointer.
+bool AreProbesLoaded(const GridLightProbe& probes);
 
 // 0x7100383490
 void GIVolumes::draw(CommandBuffer& buffer) {
@@ -125,20 +119,20 @@ void GIVolumes::draw(CommandBuffer& buffer) {
         texture.SetDepth(1);
         for (s32 i = 0; i < VOLUME_COUNT; i++) {
             UniformBuffer& source = m_VolumeBuffers[i];
-            buffer.current().CopyBufferToImage(m_Volumes[i]->m_Texture.get(), &source.m_Buffers[source.m_Current],
+            buffer.current().CopyBufferToImage(m_Volumes[i]->m_Texture.get(), &source.m_Buffers[source.m_Current].m_Buffer,
                                                region);
         }
         buffer.current().CopyBufferToImage(m_DefaultWeight->m_Texture.get(),
-                                           &m_DefaultWeightBuffer.m_Buffers[m_DefaultWeightBuffer.m_Current], region);
+                                           &m_DefaultWeightBuffer.m_Buffers[m_DefaultWeightBuffer.m_Current].m_Buffer, region);
         texture.SetWidth(1);
         texture.SetHeight(1);
         texture.SetDepth(1);
-        buffer.current().CopyBufferToImage(m_Weight->m_Texture.get(), &m_WeightBuffer.m_Buffers[m_WeightBuffer.m_Current],
+        buffer.current().CopyBufferToImage(m_Weight->m_Texture.get(), &m_WeightBuffer.m_Buffers[m_WeightBuffer.m_Current].m_Buffer,
                                            region);
         m_IsDirty = false;
     }
     std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes);
-    bool loaded = AreProbesLoaded(std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
+    bool loaded = AreProbesLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
     if (!loaded) {
         // Without probes the volumes are read.
         nn::gfx::DescriptorSlot weight = m_Weight->getSlot();
@@ -216,7 +210,7 @@ bool GIVolumes::onEvent(s32 event, const void* arg) {
 // 0x710038409c
 void GIVolumes::applyProbeShadow(CommandBuffer& buffer) {
     std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes);
-    bool loaded = AreProbesLoaded(std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
+    bool loaded = AreProbesLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
     if (!loaded) {
         nn::gfx::DescriptorSlot shadow = m_DefaultWeight->getSlot();
         buffer.current().SetTextureAndSampler(22, nn::gfx::ShaderStage_Compute, shadow, m_LinearSampler.m_Slot);

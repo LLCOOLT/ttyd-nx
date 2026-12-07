@@ -82,7 +82,7 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
     m_Params.initialize(m_Manager->m_BufferMemory, sizeof(Params));
     *this += &m_Params;
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        *static_cast<Params*>(m_Params.m_Buffers[m_Params.m_Current].Map()) = Params();
+        *static_cast<Params*>(m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map()) = Params();
         m_Params.unmap();
         m_Params.m_Current ^= 1;
     }
@@ -790,11 +790,11 @@ void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::ut
     box.Set(m_Vectors, 8);
     m_RenderView.SetBoxAndPlanes(box, m_Vectors);
 
-    Params* params = static_cast<Params*>(m_Params.m_Buffers[m_Params.m_Current].Map());
+    Params* params = static_cast<Params*>(m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map());
     nn::util::MatrixStore(&params->m_ViewProjections[0], *viewProj);
     m_Params.unmap();
     nn::util::Vector4fType* second = static_cast<nn::util::Vector4fType*>(
-        m_SecondParams.m_Buffers[m_SecondParams.m_Current].Map());
+        m_SecondParams.m_Buffers[m_SecondParams.m_Current].m_Buffer.Map());
     *second = m_SecondValue;
     m_SecondParams.unmap();
 }

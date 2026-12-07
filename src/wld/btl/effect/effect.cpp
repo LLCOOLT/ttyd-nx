@@ -308,12 +308,12 @@ void Effect::update() {
                 SetVec3(m_Position, target->m_Position);
             } else {
                 math::Vec3 pos = target->m_Position;
-                math::Vec3 off = target->m_OffsetPosition;
-                math::Vec3 rot = target->m_Rotate;
+                math::Vec3 off = target->m_DispOffsetPos;
+                math::Vec3 rot = target->m_Rot;
                 math::Vec3 scale = target->m_Scale;
                 SetVec3(m_Position, pos);
-                SetVec3(m_OffsetPosition, off);
-                SetVec3(m_Rotate, rot);
+                SetVec3(m_DispOffsetPos, off);
+                SetVec3(m_Rot, rot);
                 SetVec3(m_Scale, scale);
             }
             m_UseFollowMtx = false;
@@ -344,7 +344,7 @@ after_follow_effect:
                                                           : 270.0f;
                     f32 ry = WrapDeg360(m_FollowRotate.get_y() + dirY);
                     f32 rz = WrapDeg360(unitRot.get_z() + m_FollowRotate.get_z());
-                    SetVec3(m_Rotate, math::Vec3(rx, ry, rz));
+                    SetVec3(m_Rot, math::Vec3(rx, ry, rz));
                     m_Scale = scale;
                 }
                 hiddenByFollow = false;
@@ -400,11 +400,11 @@ after_follow_effect:
                 m_UseFollowMtx = false;
             } else {
                 if (parts->m_Model.get()->m_ModelLoads.m_Model.get() != nullptr) {
-                    gfx::Srt& srt = parts->m_Model->m_ModelLoads.m_Model->m_Srt;
+                    gfx::Srt& srt = parts->m_Model->m_ModelLoads.m_Model->getSrt();
                     srt.update();
                     m_FollowMtx = CalcFollowMatrix<false>(
                         this,
-                        math::Mtx43(parts->m_Model->m_ModelLoads.m_Model->m_Srt.m_WorldMatrix._m));
+                        math::Mtx43(parts->m_Model->m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m));
                     hiddenByFollow = false;
                     m_UseFollowMtx = true;
                 } else {
@@ -452,10 +452,10 @@ after_follow_effect:
                 m_UseFollowMtx = false;
             } else {
                 if (uiModel->getModel() != nullptr) {
-                    gfx::Srt& srt = uiModel->getModel()->m_Srt;
+                    gfx::Srt& srt = uiModel->getModel()->getSrt();
                     srt.update();
                     m_FollowMtx = CalcFollowMatrix<false>(
-                        this, math::Mtx43(uiModel->getModel()->m_Srt.m_WorldMatrix._m));
+                        this, math::Mtx43(uiModel->getModel()->getSrt().m_WorldMatrix._m));
                     hiddenByFollow = false;
                     m_UseFollowMtx = true;
                 } else {
@@ -492,7 +492,7 @@ after_follow_effect:
                 } else {
                     wld::base::Model* model = chr->m_ModelLoads.m_Model.get();
                     if (model != nullptr) {
-                        SetMtx43(m_FollowMtx, math::Mtx43(model->m_Srt.m_WorldMatrix._m));
+                        SetMtx43(m_FollowMtx, math::Mtx43(model->getSrt().m_WorldMatrix._m));
                         hiddenByFollow = false;
                         m_UseFollowMtx = true;
                     } else {
@@ -534,7 +534,7 @@ after_follow_effect:
                 } else {
                     wld::base::Model* model = item->m_ModelLoads.m_Model.get();
                     if (model != nullptr) {
-                        SetMtx43(m_FollowMtx, math::Mtx43(model->m_Srt.m_WorldMatrix._m));
+                        SetMtx43(m_FollowMtx, math::Mtx43(model->getSrt().m_WorldMatrix._m));
                         m_UseFollowMtx = true;
                     }
                 }
@@ -576,7 +576,7 @@ after_follow_effect:
                 } else {
                     wld::base::Model* model = mobj->m_ModelLoads.m_Model.get();
                     if (model != nullptr) {
-                        SetMtx43(m_FollowMtx, math::Mtx43(model->m_Srt.m_WorldMatrix._m));
+                        SetMtx43(m_FollowMtx, math::Mtx43(model->getSrt().m_WorldMatrix._m));
                         m_UseFollowMtx = true;
                     }
                 }
@@ -605,11 +605,11 @@ after_follow_effect:
             }
         }
     } else {
-        math::Vec3 rot = m_Rotate;
+        math::Vec3 rot = m_Rot;
         if (m_Hold) {
             rot.set_y(360.0f - static_cast<BattleWork*>(m_Owner)->m_Camera->m_ViewAngle);
         }
-        math::Vec3 pos = m_Position + m_OffsetPosition;
+        math::Vec3 pos = m_Position + m_DispOffsetPos;
         for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
             eft::Emitter* emitter = effect->getEmitter(i);
             if (emitter != nullptr) {

@@ -18,6 +18,9 @@
 #include "wld/chr/manager.h"
 #include "wld/res/res.h"
 
+// Names `object` (as in src/wld/btl/mobj/manager.cpp; the class is complete here).
+inline wld::btl::mobj::MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}
+
 namespace wld {
 namespace btl {
 namespace unit {
@@ -44,13 +47,17 @@ static StageObject* FindStageObject(const char* name) {
     return object;
 }
 
+// Whether the chr is in the scene and ready (not removed).
+static inline bool IsLive(const chr::Chr& obj) {
+    return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
+}
+
 // The battle map object called `name`, or none.
 static mobj::MobjHandle FindMobj(const char* name) {
     auto& list = g_BattleWork->m_MobjManager->m_ChrList;
     for (auto it = list.begin(); it != list.end(); ++it) {
         mobj::Mobj* object = chr::DynamicCast<mobj::Mobj>(&*it);
-        // FIXME: main also requires the flag of the object at 0xc7b (not mapped).
-        if (object->m_ExistState != 2 && std::strcmp(object->m_Name, name) == 0) {
+        if (IsLive(*object) && std::strcmp(object->m_Name, name) == 0) {
             return mobj::MobjHandle(object);
         }
     }

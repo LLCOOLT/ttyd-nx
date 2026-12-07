@@ -1526,14 +1526,29 @@ void Message::addText(const MessageParam& param) {
     m_State = STATE_NEXT_PAGE;
 }
 
+// The object `handle` names, as the table's HandlePtr (as::Handle<T>::get() before its cast).
+// FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the
+// null result typed as HandlePtr keeps main's null test before the m_Parent store
+static inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
+    if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
+        return nullptr;
+    }
+    as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
+    if (entry.ptr == nullptr) {
+        return nullptr;
+    }
+    return entry.serial == handle.m_Serial ? entry.ptr : nullptr;
+}
+
 // Runs the script function `decl` ("void name(void)") of the script `context` runs, or of the
 // script of its function's module when that has none, in a child context that takes over the
 // context's characters and work variables (0x710029e500).
 // 0x710029e500
 static void RunCallback(as::Context* context, const char* decl) {
     as::ScriptHandle script(context->m_Script.get());
+    as::Manager* manager = as::g_Manager;
     as::Script* caller = static_cast<as::Script*>(context->m_Module->GetCustomPointer());
-    if (as::g_Manager->findFunction(script.get(), decl, caller, false) == nullptr) {
+    if (manager->findFunction(script.get(), decl, caller, false) == nullptr) {
         const char* module = context->m_ScriptContext->GetFunction(0)->GetModuleName();
         script = as::g_Manager->findScript(module);
     }
@@ -1565,7 +1580,7 @@ static void RunCallback(as::Context* context, const char* decl) {
     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
         child.get()->m_LocalWork[i].setVariable(context->m_LocalWork[i]);
     }
-    child.get()->m_Parent = as::ContextHandle(context);
+    static_cast<as::Context*>(GetHandlePtr(child))->m_Parent = as::ContextHandle(context);
     child.get()->m_Flags |= as::Context::FLAG_CHILD;
 }
 

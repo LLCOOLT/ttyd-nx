@@ -2,6 +2,8 @@
 
 #include "gfx/hologram_component.h"
 
+#include <cstring>
+
 #include "gfx/manager.h"
 #include "gfx/srt.h"
 #include "sys/time/manager.h"
@@ -35,7 +37,8 @@ void HologramComponent::calc() {
         }
     }
     if (m_FadeDuration > 0.0f) {
-        f32 elapsed = m_FadeElapsed + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * 16.666666f;
+        f32 step = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * 16.666666f;
+        f32 elapsed = m_FadeElapsed + step;
         if (elapsed >= m_FadeDuration) {
             elapsed = m_FadeDuration;
         }
@@ -46,7 +49,8 @@ void HologramComponent::calc() {
         }
     }
     Constants* constants = m_UniformBuffer.map<Constants>();
-    constants->m_Shader = m_Levels[m_LevelIndex].m_Shader;
+    std::memcpy(&constants->m_Shader.m_Values[0], &m_Levels[m_LevelIndex].m_Shader.m_Values[0], 16);
+    std::memcpy(&constants->m_Shader.m_Values[4], &m_Levels[m_LevelIndex].m_Shader.m_Values[4], 16);
     constants->m_Shader.m_Values[7] = m_HideRate;
     float32x4_t position = m_Model->m_Translate->m_Vec;
     constants->m_Position[0] = position[0];

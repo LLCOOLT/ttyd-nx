@@ -479,32 +479,42 @@ static inline bool IsSameBelong(s32 objectBelong, s32 belong) {
         switch (objectBelong) {
         case BTLBGSETBELONG_A1P:
         case BTLBGSETBELONG_A1E:
-            return true;
+            break;
+        default:
+            return false;
         }
         break;
     case BTLBGSETBELONG_A2PE:
         switch (objectBelong) {
         case BTLBGSETBELONG_A2P:
         case BTLBGSETBELONG_A2E:
-            return true;
+            break;
+        default:
+            return false;
         }
         break;
     case BTLBGSETBELONG_A2RPE:
         switch (objectBelong) {
         case BTLBGSETBELONG_A2RP:
         case BTLBGSETBELONG_A2RE:
-            return true;
+            break;
+        default:
+            return false;
         }
         break;
     case BTLBGSETBELONG_BPE:
         switch (objectBelong) {
         case BTLBGSETBELONG_BP:
         case BTLBGSETBELONG_BE:
-            return true;
+            break;
+        default:
+            return false;
         }
         break;
+    default:
+        return false;
     }
-    return false;
+    return true;
 }
 
 // 0x7100755010
@@ -688,25 +698,14 @@ __attribute__((always_inline)) static inline void ChangeMobjAnime(s32 index, con
     as::Context::current()->done();
 }
 
-// Waits while the animation on channel `ch` of stage object `index` plays (one that does not
-// loop and has frames).
-static inline void WaitMobjAnime(s32 index, s32 ch) {
-    mobj::Mobj* object = GetMobj(index);
-    if (object != nullptr) {
-        gfx::ModelAnim* anim = GetMobjAnime(object, ch);
-        if (anim != nullptr && anim->m_FrameCtrl != nullptr && anim->m_FrameCtrl->m_EndFrame > 0.0f &&
-            !anim->m_IsLooped) {
-            as::Context::running()->wait();
-            return;
-        }
-    }
-    as::Context::current()->done();
-}
-
 // 0x71007567e0
 static bool CheckObjectHasAnime(s32 index, const as::string& name) {
     mobj::Mobj* object = GetMobj(index);
-    bool has = object != nullptr && object->m_ModelLoads.hasAnime(name.c_str(), object->m_ModelLoads.m_ModelStyle, true);
+    bool has = false;
+    if (object != nullptr) {
+        const char* str = name.c_str();
+        has = object->m_ModelLoads.hasAnime(str, object->m_ModelLoads.m_ModelStyle, true);
+    }
     as::Context::current()->done();
     return has;
 }
@@ -758,14 +757,35 @@ static void ChangeObjectAnimeForce(s32 index, const as::string& name, s32 ch) {
     ChangeMobjAnime(index, name, 0.0f, ch, true);
 }
 
+// Waits while the animation on channel 0 of stage object `index` plays (one that does not loop
+// and has frames).
 // 0x7100757540
 static void WaitObjectAnime(s32 index) {
-    WaitMobjAnime(index, 0);
+    mobj::Mobj* object = GetMobj(index);
+    if (object != nullptr) {
+        gfx::ModelAnim* anim = GetMobjAnime(object, 0);
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr && anim->m_FrameCtrl->m_EndFrame > 0.0f &&
+            !anim->m_IsLooped) {
+            as::Context::running()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
 }
 
+// The same for channel `ch`.
 // 0x7100757700
 static void WaitObjectAnime(s32 index, s32 ch) {
-    WaitMobjAnime(index, ch);
+    mobj::Mobj* object = GetMobj(index);
+    if (object != nullptr) {
+        gfx::ModelAnim* anim = GetMobjAnime(object, ch);
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr && anim->m_FrameCtrl->m_EndFrame > 0.0f &&
+            !anim->m_IsLooped) {
+            as::Context::running()->wait();
+            return;
+        }
+    }
+    as::Context::current()->done();
 }
 
 // 0x71007578c0
@@ -1018,8 +1038,8 @@ public:
 static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dist, f32 limitZ,
                           const math::Vec3& offset) {
     wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.operator->();
-    SortOrderCameraBind* order = new SortOrderCameraBind(&model->m_Srt);
-    model->m_Srt.m_Orders.push_back(*order);
+    SortOrderCameraBind* order = new SortOrderCameraBind(&model->getSrt());
+    model->getSrt().m_Orders.push_back(*order);
     order->m_Id = id;
     order->m_Dist = dist;
     order->m_LimitZ = limitZ;
@@ -1050,18 +1070,36 @@ static inline bool CheckEventRunning(as::ContextHandle& handle) {
     if (context->m_HandleIndex != as::HandlePtr::INVALID_INDEX && as::g_HandleTable[context->m_HandleIndex].ptr == context) {
         return true;
     }
-    handle.reset();
+    // Assigned an empty handle (the out-of-line assignment, inlined at link time): the calls after
+    // it are not tail calls.
+    handle = as::ContextHandle();
     return false;
 }
 
-// In the enemies' phase: whether an enemy that is not dead and has moves left is still to act
-// (the wait natives hold until it has).
-static inline bool IsEnemyToAct() {
+// Whether the script `handle` names runs and is still registered (the handle is left as it is).
+static inline bool IsEventRunning(const as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    return context != nullptr && context->m_State == as::Context::STATE_RUNNING &&
+           context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
+           as::g_HandleTable[context->m_HandleIndex].ptr == context;
+}
+
+namespace wld {
+namespace btl {
+// Whether the unit is dead (src/wld/btl/work.cpp, inlined at link time).
+bool IsUnitDead(unit::BTLUNIT* unit);
+}  // namespace btl
+}  // namespace wld
+
+// Whether every enemy has acted: outside the enemies' phase, or when no enemy that is not dead
+// has moves left (the wait natives hold until then).
+static inline bool AllEnemiesActed() {
     BattleWork* wp = g_BattleWork;
     if (wp->m_Phase != seq::BTLSEQ_PHASE_MONSTER) {
-        return false;
+        return true;
     }
-    for (s32 i = 0; i < UNIT_MAX; i++) {
+    s32 i;
+    for (i = 0; i != UNIT_MAX; i++) {
         unit::BTLUNIT* unit = wp->getUnit(wp->m_UnitOrder[i]);
         if (unit == nullptr || unit->m_KindId != 1) {
             continue;
@@ -1069,11 +1107,38 @@ static inline bool IsEnemyToAct() {
         s32 turn;
         s32 power;
         unit->getStatus(STATUS_DEAD, &turn, &power);
-        if (turn == 0 && unit->m_MultiItemState != 11 && unit->m_MoveCount > 0) {
-            return true;
+        bool dead = turn != 0;
+        // The battle work is read again after the status call.
+        wp = g_BattleWork;
+        if (!dead && unit->m_MultiItemState != 11 && unit->m_MoveCount > 0) {
+            break;
         }
     }
-    return false;
+    return i >= UNIT_MAX;
+}
+
+// AllEnemiesActed with the death test through IsUnitDead (the fog and falling-object waits). The
+// status call's out-parameters live in IsUnitDead, which is inlined only at link time, so the
+// waits' last calls stay tail calls.
+static inline bool EnemiesDoneActing() {
+    BattleWork* wp = g_BattleWork;
+    if (wp->m_Phase != seq::BTLSEQ_PHASE_MONSTER) {
+        return true;
+    }
+    s32 i;
+    for (i = 0; i != UNIT_MAX; i++) {
+        unit::BTLUNIT* unit = wp->getUnit(wp->m_UnitOrder[i]);
+        if (unit == nullptr || unit->m_KindId != 1) {
+            continue;
+        }
+        bool dead = IsUnitDead(unit);
+        // The battle work is read again after the status call.
+        wp = g_BattleWork;
+        if (!dead && unit->m_MultiItemState != 11 && unit->m_MoveCount > 0) {
+            break;
+        }
+    }
+    return i >= UNIT_MAX;
 }
 
 // Whether the units' events and the status messages are done.
@@ -1086,15 +1151,15 @@ static inline bool AreUnitEventsDone() {
 // 0x710074def0
 static void _set_mobj_shake_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
-    if (IsEnemyToAct()) {
+    if (!AllEnemiesActed()) {
         stage->m_MobjShakeWaitsEnemy = true;
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     stage->m_MobjShakeWaitsEnemy = false;
-    if (!AreUnitEventsDone() || CheckEventRunning(stage->m_FogEvent) ||
-        CheckEventRunning(stage->m_NozzleTurnEvent[2]) || CheckEventRunning(stage->m_FallFrameEvent)) {
-        as::Context::current()->wait();
+    if (!AreUnitEventsDone() || IsEventRunning(stage->m_FogEvent) ||
+        IsEventRunning(stage->m_NozzleTurnEvent[2]) || IsEventRunning(stage->m_FallFrameEvent)) {
+        as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();
@@ -1203,17 +1268,17 @@ static void _nozzle_work_wait(bool arg) {
     StageWork* stage = g_BattleWork->m_StageWork;
     (void)arg;
     if (!AreUnitEventsDone() || CheckEventRunning(stage->m_FogEvent)) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
-    if (IsEnemyToAct()) {
+    if (!AllEnemiesActed()) {
         stage->m_NozzleWaitsEnemy = true;
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     stage->m_NozzleWaitsEnemy = false;
     if (CheckEventRunning(stage->m_NozzleTurnEvent[0]) || CheckEventRunning(stage->m_NozzleTurnEvent[1])) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();
@@ -1225,7 +1290,7 @@ static void _nozzle_work_wait(bool arg) {
 static void _nozzle_turn_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!g_BattleWork->m_Command->waitAllActiveEvtEndEx(false, true)) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     if (g_BattleWork->m_Command->checkConcluded(false) || (g_BattleWork->m_BattleFlags & BATTLEFLAG_TURN_RESET)) {
@@ -1233,12 +1298,12 @@ static void _nozzle_turn_wait() {
         return;
     }
     if (CheckEventRunning(stage->m_FogEvent)) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
-    if (IsEnemyToAct()) {
+    if (!AllEnemiesActed()) {
         stage->m_NozzleWaitsEnemy = true;
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     stage->m_NozzleWaitsEnemy = false;
@@ -1304,12 +1369,12 @@ static void _fall_frame_wait_unit_ready() {
 static void _fog_work_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
     if (!AreUnitEventsDone()) {
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
-    if (IsEnemyToAct()) {
+    if (!EnemiesDoneActing()) {
         stage->m_FogWaitsEnemy = true;
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     stage->m_FogWaitsEnemy = false;
@@ -1321,16 +1386,19 @@ static void _fog_work_wait() {
 // 0x71007506e0
 static void _object_fall_wait() {
     StageWork* stage = g_BattleWork->m_StageWork;
-    if (IsEnemyToAct()) {
+    if (!EnemiesDoneActing()) {
         stage->m_ObjectFallWaitsEnemy = true;
-        as::Context::current()->wait();
+        as::Context::running()->wait();
         return;
     }
     stage->m_ObjectFallWaitsEnemy = false;
-    if (!AreUnitEventsDone() || CheckEventRunning(stage->m_FogEvent) ||
-        CheckEventRunning(stage->m_NozzleTurnEvent[2]) || CheckEventRunning(stage->m_FallFrameEvent) ||
-        CheckEventRunning(stage->m_Events[0])) {
-        as::Context::current()->wait();
+    if (!AreUnitEventsDone()) {
+        as::Context::running()->wait();
+        return;
+    }
+    if (CheckEventRunning(stage->m_FogEvent) || CheckEventRunning(stage->m_NozzleTurnEvent[2]) ||
+        CheckEventRunning(stage->m_FallFrameEvent) || CheckEventRunning(stage->m_Events[0])) {
+        as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();

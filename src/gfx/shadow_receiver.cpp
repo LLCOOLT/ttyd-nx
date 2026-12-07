@@ -339,7 +339,7 @@ void ShadowReceiver::calc() {
         }
     }
 
-    Constants* constants = static_cast<Constants*>(m_Constants.m_Buffers[m_Constants.m_Current].Map());
+    Constants* constants = static_cast<Constants*>(m_Constants.m_Buffers[m_Constants.m_Current].m_Buffer.Map());
     if (constants == nullptr) {
         return;
     }

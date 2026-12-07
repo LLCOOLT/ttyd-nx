@@ -57,7 +57,7 @@ void Normal::postCollision(Npc* npc) {
             if (npc->m_PrevAnime.empty()) {
                 npc->pushActionPrev();
             }
-            if (npc->startReaction(drawFlags, nullptr)) {
+            if (npc->access(drawFlags, nullptr)) {
                 return;
             }
         }
@@ -66,7 +66,7 @@ void Normal::postCollision(Npc* npc) {
         if (npc->m_PrevAnime.empty()) {
             npc->pushActionPrev();
         }
-        npc->m_Access->update();
+        npc->m_Access->update(mario);
         npc->changeState(NPC_STATE_TALKABLE, false);
         return;
     } else if (!npc->m_RangeAction) {

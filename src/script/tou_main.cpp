@@ -335,18 +335,18 @@ static void rankingInit() {
 // Writes the ranking back to the save and frees it. The log line it builds is not printed.
 // 0x7100a35220
 static void rankingExit() {
-    char text[128];
+    char name[128];
     char line[512];
-    char name[136];
-    const tou_main::Fighter* fighters = tou_main::g_Ranking.fighters;
-    for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
-        const tou_main::Fighter& fighter = fighters[i];
+    char text[128];
+    const tou_main::Fighter* entry = tou_main::g_Ranking.fighters;
+    for (s32 i = 0; i < tou_main::g_Ranking.count; i++, entry++) {
+        const tou_main::Fighter& fighter = *entry;
         line[0] = '\0';
         std::sprintf(text, "%02d:", i);
         std::strcat(line, text);
         std::sprintf(name, "GSWF_TOU_MATCH_WIN_R%02d", fighter.id);
         bool won = fighter.won;
-        std::sprintf(text, won ? " gswfSet[%s]" : " gswfClear[%s]", name);
+        std::sprintf(text, won == false ? " gswfClear[%s]" : " gswfSet[%s]", name);
         std::strcat(line, text);
         pouch::g_Switch->setGswf(name, won);
         std::sprintf(name, "GSW_TOU_MATCH_POINT_R%02d_%1d", fighter.id, 0);
@@ -606,60 +606,82 @@ static s32 evt_tou_get_fighter_num(s32 idx) {
 static void evt_tou_get_fighter_tribe(s32 idx, s32 num, as::string& tribe) {
     const char* kind = FindFighterGroup(idx)->units[num].kindName;
     tribe = "クリボー";
-    const char* name;
-    if (std::strcmp(kind, "ヒンニャー") == 0 || std::strcmp(kind, "ハンニャー") == 0 ||
-        std::strcmp(kind, "バサバサ") == 0) {
-        name = kind;
+    if (std::strcmp(kind, "ヒンニャー") == 0) {
+        tribe = "ヒンニャー";
+    } else if (std::strcmp(kind, "ハンニャー") == 0) {
+        tribe = "ハンニャー";
+    } else if (std::strcmp(kind, "バサバサ") == 0) {
+        tribe = "バサバサ";
     } else if (std::strcmp(kind, "クリクリ３兄弟") == 0) {
-        name = "クリボーゴロ";
+        tribe = "クリボーゴロ";
     } else if (std::strcmp(kind, "ノコノコファイター") == 0) {
-        name = "ノコファイター";
+        tribe = "ノコファイター";
     } else if (std::strcmp(kind, "パタパタファイター") == 0) {
-        name = "パタファイター";
-    } else if (std::strcmp(kind, "サンボ") == 0 || std::strcmp(kind, "ホネノコ") == 0 ||
-               std::strcmp(kind, "トゲゾー") == 0 || std::strcmp(kind, "ジュゲム") == 0) {
-        name = kind;
+        tribe = "パタファイター";
+    } else if (std::strcmp(kind, "サンボ") == 0) {
+        tribe = "サンボ";
+    } else if (std::strcmp(kind, "ホネノコ") == 0) {
+        tribe = "ホネノコ";
+    } else if (std::strcmp(kind, "トゲゾー") == 0) {
+        tribe = "トゲゾー";
+    } else if (std::strcmp(kind, "ジュゲム") == 0) {
+        tribe = "ジュゲム";
     } else if (std::strcmp(kind, "モノクロパックン") == 0) {
-        name = "パックンフラワー（灰）";
-    } else if (std::strcmp(kind, "モノクロクロクモーン") == 0 || std::strcmp(kind, "パイダース") == 0 ||
-               std::strcmp(kind, "ハイパーシンノスケ") == 0) {
-        name = kind;
+        tribe = "パックンフラワー（灰）";
+    } else if (std::strcmp(kind, "モノクロクロクモーン") == 0) {
+        tribe = "モノクロクロクモーン";
+    } else if (std::strcmp(kind, "パイダース") == 0) {
+        tribe = "パイダース";
+    } else if (std::strcmp(kind, "ハイパーシンノスケ") == 0) {
+        tribe = "ハイパーシンノスケ";
     } else if (std::strcmp(kind, "ボムへい") == 0) {
-        name = "NPCボム兵２";
-    } else if (std::strcmp(kind, "ボロドー") == 0 || std::strcmp(kind, "ボロドーキング") == 0 ||
-               std::strcmp(kind, "アイアンシンエモン") == 0) {
-        name = kind;
+        tribe = "NPCボム兵２";
+    } else if (std::strcmp(kind, "ボロドー") == 0) {
+        tribe = "ボロドー";
+    } else if (std::strcmp(kind, "ボロドーキング") == 0) {
+        tribe = "ボロドーキング";
+    } else if (std::strcmp(kind, "アイアンシンエモン") == 0) {
+        tribe = "アイアンシンエモン";
     } else if (std::strcmp(kind, "アイアンシンエモン２") == 0) {
-        name = "アイアンシンエモン2";
+        tribe = "アイアンシンエモン2";
     } else if (std::strcmp(kind, "クリムゾントゲメット") == 0) {
-        name = "NPCハイパートゲメット";
-    } else if (std::strcmp(kind, "トゲダルマー") == 0 || std::strcmp(kind, "ウラノコ") == 0 ||
-               std::strcmp(kind, "ウラパタ") == 0 || std::strcmp(kind, "チョロボン") == 0 ||
-               std::strcmp(kind, "グリーンチョロボン") == 0 || std::strcmp(kind, "フラワーチョロボン") == 0) {
-        name = kind;
+        tribe = "NPCハイパートゲメット";
+    } else if (std::strcmp(kind, "トゲダルマー") == 0) {
+        tribe = "トゲダルマー";
+    } else if (std::strcmp(kind, "ウラノコ") == 0) {
+        tribe = "ウラノコ";
+    } else if (std::strcmp(kind, "ウラパタ") == 0) {
+        tribe = "ウラパタ";
+    } else if (std::strcmp(kind, "チョロボン") == 0) {
+        tribe = "チョロボン";
+    } else if (std::strcmp(kind, "グリーンチョロボン") == 0) {
+        tribe = "グリーンチョロボン";
+    } else if (std::strcmp(kind, "フラワーチョロボン") == 0) {
+        tribe = "フラワーチョロボン";
     } else if (std::strcmp(kind, "赤カメック") == 0) {
-        name = "カメック赤";
+        tribe = "カメック赤";
     } else if (std::strcmp(kind, "白カメック") == 0) {
-        name = "カメック白";
+        tribe = "カメック白";
     } else if (std::strcmp(kind, "緑カメック") == 0) {
-        name = "カメック緑空";
+        tribe = "カメック緑空";
     } else if (std::strcmp(kind, "ダークキーパー") == 0) {
-        name = kind;
+        tribe = "ダークキーパー";
     } else if (std::strcmp(kind, "ハンマーブロス") == 0) {
-        name = "NPCハンマーブロス";
-    } else if (std::strcmp(kind, "ファイアブロス") == 0 || std::strcmp(kind, "ブーメランブロス") == 0 ||
-               std::strcmp(kind, "バーストワンワン") == 0 || std::strcmp(kind, "トゲノコエース") == 0) {
-        name = kind;
+        tribe = "NPCハンマーブロス";
+    } else if (std::strcmp(kind, "ファイアブロス") == 0) {
+        tribe = "ファイアブロス";
+    } else if (std::strcmp(kind, "ブーメランブロス") == 0) {
+        tribe = "ブーメランブロス";
+    } else if (std::strcmp(kind, "バーストワンワン") == 0) {
+        tribe = "バーストワンワン";
+    } else if (std::strcmp(kind, "トゲノコエース") == 0) {
+        tribe = "トゲノコエース";
     } else if (std::strcmp(kind, "チャンピオン") == 0) {
         // The champion wears the belt until Mario has taken it.
-        name = tou_main::GetPlayerRank() == 0 ? "ゴールド・ホークNPC" : "ゴールド・ホークベルト";
+        tribe = tou_main::GetPlayerRank() == 0 ? "ゴールド・ホークNPC" : "ゴールド・ホークベルト";
     } else if (std::strcmp(kind, "プリンス・マッシュ") == 0) {
-        name = "キノシチョフ";
-    } else {
-        as::Context::current()->done();
-        return;
+        tribe = "キノシチョフ";
     }
-    tribe = name;
     as::Context::current()->done();
 }
 

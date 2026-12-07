@@ -46,7 +46,7 @@ const s32 MOAMOAWORK_FLAG_NoHitCheck = 4;  // 0x7100d50758
 const s32 MOAMOAWORK_FLAG_Fusion = 8;  // 0x7100d5075c
 
 // The table the field's octant arctangent scales by (0x7100d18094).
-extern "C" const f32 g_AtanOctantTable[];
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
 
 // Rounded half away from zero (through a double).
 static inline s32 OctantRoundToInt(f32 value) {
@@ -458,15 +458,13 @@ void eki_00::initMoamoa() {
             part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
         }
         npc->flags |= 0x13;
-        static const math::Mtx43 s_Identity = math::Mtx43::Identity();
-        npc->mtx = s_Identity;
+        npc->mtx = math::Mtx43::Identity();
         f32 x = s_Center.get_x() + ((math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f);
         npc->pos.set_x(x);
         npc->pos.set_y(s_Center.get_y());
         f32 z = s_Center.get_z() + ((math::Randi(0, 0x7fff) / 32767.0f) * 20.0f - 10.0f);
         npc->pos.set_z(z);
-        static const math::Vec3 s_Origin = math::Vec3::Zero();
-        math::Vec3 up = s_Origin + math::Vec3(0.0f, 1.0f, 0.0f);
+        math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
         f32 length = up.Length();
         if (std::isnan(length)) {
             length = 0.0f;

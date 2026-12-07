@@ -36,7 +36,7 @@ void RangeAction::postCollision(Npc* npc) {
     u32 reaction = npc->m_DrawFlags & npc->m_ReactionFlags;
     if (reaction != 0) {
         m_Locked = false;
-        npc->startReaction(reaction, nullptr);
+        npc->access(reaction, nullptr);
         return;
     }
     if (!npc->m_Direction.isPeraEnd()) {

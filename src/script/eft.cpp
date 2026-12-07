@@ -136,10 +136,9 @@ static void SetColor(eft::Handle handle, const math::Vec3& color) {
         s32 count = handle.m_Effect->m_EmitterCount;
         for (s32 i = 0; i < count; i++) {
             eft::Emitter* emitter = handle.m_Effect->getEmitter(i);
-            if (emitter == nullptr) {
-                break;
+            if (emitter != nullptr) {
+                emitter->m_Color = rgba;
             }
-            emitter->m_Color = rgba;
         }
     }
     as::Context::current()->done();
@@ -152,10 +151,9 @@ static void SetColorAndAlpha(eft::Handle handle, const math::Vec3& color, const 
         s32 count = handle.m_Effect->m_EmitterCount;
         for (s32 i = 0; i < count; i++) {
             eft::Emitter* emitter = handle.m_Effect->getEmitter(i);
-            if (emitter == nullptr) {
-                break;
+            if (emitter != nullptr) {
+                emitter->m_Color = rgba;
             }
-            emitter->m_Color = rgba;
         }
     }
     as::Context::current()->done();
@@ -223,11 +221,11 @@ static void AttachAnime(eft::Handle handle, const as::string& name, s32 idx) {
         for (s32 i = 0; i < count; i++) {
             eft::Emitter* emitter = handle.m_Effect->getEmitter(i);
             if (emitter == nullptr) {
-                break;
+                continue;
             }
             eft::ModelEmitter* model = dynamic_cast<eft::ModelEmitter*>(emitter);
             if (model == nullptr) {
-                break;
+                continue;
             }
             model->m_Model->m_AnimSet->play(anime, idx, 0);
         }
@@ -243,11 +241,11 @@ static void AppendAnime(eft::Handle handle, const as::string& name, s32 idx) {
         for (s32 i = 0; i < count; i++) {
             eft::Emitter* emitter = handle.m_Effect->getEmitter(i);
             if (emitter == nullptr) {
-                break;
+                continue;
             }
             eft::ModelEmitter* model = dynamic_cast<eft::ModelEmitter*>(emitter);
             if (model == nullptr) {
-                break;
+                continue;
             }
             model->m_Model->m_AnimSet->play(anime, idx, 0);
         }
@@ -267,19 +265,19 @@ static void SetAnimeSpeed(eft::Handle handle, f32 speed, s32 idx) {
         for (s32 i = 0; i < count; i++) {
             eft::Emitter* emitter = handle.m_Effect->getEmitter(i);
             if (emitter == nullptr) {
-                break;
+                continue;
             }
             eft::ModelEmitter* model = dynamic_cast<eft::ModelEmitter*>(emitter);
             if (model == nullptr) {
-                break;
+                continue;
             }
             gfx::ModelAnimSet* anims = model->m_Model->m_AnimSet;
             if (anims == nullptr) {
-                break;
+                continue;
             }
             gfx::ModelAnim* anim = anims->m_Anims.data()[idx].get();
             if (anim == nullptr) {
-                break;
+                continue;
             }
             anim->m_Speed = speed;
         }
@@ -521,15 +519,31 @@ static void SetSkip(bool skip) {
     as::Context::current()->done();
 }
 
+// The effect's visibility setter, inline in the original: the bool is converted where it is stored,
+// inside the loop.
+static inline void SetEffectVisible(eft::Effect* effect, bool visible) {
+    effect->m_IsVisible = visible;
+}
+
 // 0x7100936b10
 static void SetVisibleAll(const as::string& name, bool visible) {
     eft::EffectList& effects = g_Manager->m_Categories.back()->m_Effects;
     for (eft::EffectList::iterator it = effects.begin(); it != effects.end(); ++it) {
         if (name.compare(it->m_Data->m_Name) == 0) {
-            it->m_IsVisible = visible;
+            SetEffectVisible(&*it, visible);
         }
     }
     as::Context::current()->done();
+}
+
+// Inline in the original: the bool is converted where it is stored, inside the loop.
+static inline void SetEffectSkip(eft::Effect* effect, bool skip) {
+    effect->m_IsSkip = skip;
+    for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {
+        if (effect->m_Emitters[i] != nullptr) {
+            effect->m_Emitters[i]->m_IsSkip = skip;
+        }
+    }
 }
 
 // 0x7100936c90
@@ -537,12 +551,7 @@ static void SetSkipFlagAll(const as::string& label, bool skip) {
     eft::EffectList& effects = g_Manager->m_Categories.back()->m_Effects;
     for (eft::EffectList::iterator it = effects.begin(); it != effects.end(); ++it) {
         if (label.compare(it->m_Data->m_Name) == 0) {
-            it->m_IsSkip = skip;
-            for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {
-                if (it->m_Emitters[i] != nullptr) {
-                    it->m_Emitters[i]->m_IsSkip = skip;
-                }
-            }
+            SetEffectSkip(&*it, skip);
         }
     }
     as::Context::current()->done();

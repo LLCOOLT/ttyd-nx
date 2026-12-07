@@ -3,6 +3,7 @@
 // A partner on the field (RTTI wld::fld::party::Party, a character; constructor 0x7100423090).
 // Only what the natives use is mapped.
 
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -326,7 +327,9 @@ public:
     FloatState* m_FloatState;     // 0x12f0
     u8 pad_12f8[0x1300 - 0x12f8];
     Target m_Target;              // 0x1300 (GetTargetChr)
-    u8 pad_1318[0x1330 - 0x1318];
+    u8 pad_1318[0x1320 - 0x1318];
+    // The target's position as last seen drawn (updateVisibility; a floating partner follows its height).
+    math::Vec3 m_TargetGroundPos;  // 0x1320
     // The partner that follows this one (party::Manager::add), null for the last.
     Party* m_NextFollower;        // 0x1330
     // How far the partner is from its target (the Dash, Walk and Stay states compare it with
@@ -335,9 +338,12 @@ public:
     u8 pad_133c[0x1340 - 0x133c];
     // Where the partner heads: its target's position, or the follow point it jumps to.
     math::Vec3 m_FollowDest;      // 0x1340
-    u8 pad_1350[0x1360 - 0x1350];
+    // The last safe place beside the target (or under the partner) updateVisibility found.
+    math::Vec3 m_HomePosCandidate;  // 0x1350
     math::Vec3 m_ValidHomePos;    // 0x1360 (CalcHomePos, GetValidHomePos, SetValidHomePos)
-    u8 pad_1370[0x137c - 0x1370];
+    f32 m_PrevMoveDir;            // 0x1370: the follow move's direction last frame
+    f32 m_GroundY;                // 0x1374: the height the partner was last drawn at
+    f32 m_StepDistance;           // 0x1378: how far the partner moved (or is from its target)
     f32 m_FollowHeight;           // 0x137c: half the hit height plus 1 (Party::init)
     f32 m_NowDir;                 // 0x1380 (Update_m_nowDir)
     u8 pad_1384[0x1390 - 0x1384];
@@ -346,7 +352,14 @@ public:
     // leaving the Fall and FallDir states does not show the model again.
     bool m_KeepHidden;            // 0x13a0
     bool m_JumpDisabled;          // 0x13a1 (party::DisableJump)
-    u8 pad_13a2[0x13f0 - 0x13a2];
+    // The follow point reached was a jump point (FollowPoint::mode 1): the partner jumps there.
+    bool m_FollowPointJump;       // 0x13a2
+    u8 pad_13a3[0x13a8 - 0x13a3];
+    snd::VoiceHandle m_JumpVoice;  // 0x13a8: Vivian's or Flurrie's jump sound
+    f32 m_SlimTimer;              // 0x13b8: Flurrie stays slim this long after leaving BB_PartSlim
+    u8 pad_13bc[0x13c0 - 0x13bc];
+    // The partner's last positions while it walks or dashes (the stuck test averages them).
+    std::deque<math::Vec3> m_FollowHistory;  // 0x13c0
     // The path the partner follows: the free points and the points in use, oldest first.
     FollowPointList m_FollowFree;     // 0x13f0
     FollowPointList m_FollowPath;     // 0x1400
@@ -377,7 +390,8 @@ public:
     Affect m_Affect;              // 0x2448 (SetAffect)
     as::ContextHandle m_ActionContext;  // 0x2598: the action script (IsActioinBusy)
     s32 m_ActionId;               // 0x25b0: the action startAction ran, -1 for none
-    u8 pad_25b4[0x25b8 - 0x25b4];
+    bool m_ActionRunning;         // 0x25b4: m_ActionContext ran last frame
+    u8 pad_25b5[0x25b8 - 0x25b5];
     // The declarations of the action scripts' functions: "void <name>(string)" for each action
     // (switchAction; party::ResetAction sets "void hammer_hit(string)" in the second).
     std::string m_ActionDecls[3]; // 0x25b8
@@ -404,7 +418,9 @@ public:
     u8 pad_262a[0x2630 - 0x262a];
     s32 m_LostLevel;              // 0x2630 (ResetLostLevel)
     bool m_StepEffectWhileStop;   // 0x2634 (EnableStepEffectWhileStop)
-    u8 pad_2635[0x2638 - 0x2635];
+    u8 pad_2635[0x2636 - 0x2635];
+    bool m_NoStuckAction;         // 0x2636: a stuck partner does not start the return action
+    u8 pad_2637[0x2638 - 0x2637];
     bool m_StopFall;              // 0x2638
     bool m_StopResolve;           // 0x2639
     bool m_StrongStopResolve;     // 0x263a
@@ -420,21 +436,33 @@ public:
     s32 m_SeparateTime;           // 0x2644
     f32 m_SeparateDistance;       // 0x2648
     bool m_Separating;            // 0x264c
-    u8 pad_264d[0x2670 - 0x264d];
+    u8 pad_264d[0x2650 - 0x264d];
+    s32 m_StuckCount;             // 0x2650: frames the partner was found stuck in a row
+    u8 pad_2654[0x2660 - 0x2654];
+    math::Vec3 m_StuckTargetPos;  // 0x2660: the target's position at the last stuck test
     s32 m_AirTime;                // 0x2670: cleared as the jump, fall, stop and moving states start
     u8 pad_2674[0x2678 - 0x2674];
     // The names of the stops in force ("#no_name" for an unnamed one).
     std::vector<std::string> m_StopNames;  // 0x2678
     s32 m_StopTime;               // 0x2690: reset by the first stop
-    u8 pad_2694[0x269e - 0x2694];
+    s32 m_FollowWait;             // 0x2694: frames before a lost partner counts as lost again
+    s32 m_LostCount;              // 0x2698: frames the lost partner stayed away from its target
+    // Debug draws (nothing in the game sets them): one with no draw left, the follow path, the follow rays.
+    bool m_DebugDraw;             // 0x269c
+    bool m_DebugDrawFollowPath;   // 0x269d
     bool m_IsFollower;            // 0x269e: EntryParam::follower
-    u8 pad_269f[0x26b0 - 0x269f];
+    bool m_DebugDrawFollowRays;   // 0x269f
+    u8 pad_26a0[0x26b0 - 0x26a0];
     // Where the Return state heads: m_ValidHomePos as it started.
     math::Vec3 m_ReturnPos;       // 0x26b0
     s32 m_StayTime;               // 0x26c0: cleared as the Stay state starts
     s32 m_ReturnCount;           // 0x26c4: advanced by the Return state's update; cleared by its enter and by Stay's exit
     s32 m_ReturnLimit;            // 0x26c8: the updates the Return state steps toward m_ReturnPos
-    u8 pad_26cc[0x2748 - 0x26cc];
+    u8 pad_26cc[0x2730 - 0x26cc];
+    // Vivian's and Flurrie's move loop, its pitch phase and fade-out time.
+    snd::VoiceHandle m_MoveVoice;  // 0x2730
+    f32 m_MoveVoicePhase;         // 0x2740
+    f32 m_MoveVoiceFadeTime;      // 0x2744
     bool m_MoveSound;             // 0x2748 (EnableMoveSound)
     u8 pad_2749[0x2750 - 0x2749];
     // The model shown in the slit mode (party::ChangeSlitAnime).
@@ -443,6 +471,9 @@ public:
     bool m_ReleaseAbilityKeep;    // 0x2778
 };
 static_assert(offsetof(Party, m_ActionContext) == 0x2598 && offsetof(Party, m_LostLevel) == 0x2630, "Party layout");
+static_assert(offsetof(Party, m_FollowHistory) == 0x13c0 && offsetof(Party, m_FollowFree) == 0x13f0 &&
+                  offsetof(Party, m_ReturnPos) == 0x26b0 && offsetof(Party, m_MoveSound) == 0x2748,
+              "Party layout");
 
 // The script type party::Handle: wld/fld/handles.h. Its constructors:
 inline PartyHandle::PartyHandle(Party* party) : Handle<Party>(party) {}

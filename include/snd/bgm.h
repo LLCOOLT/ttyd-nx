@@ -217,8 +217,8 @@ public:
     // The parts of PlayAdd, PlaySync and PlayAddSync that start the voices (0x7100071a28,
     // 0x7100071cd0, 0x71000722bc).
     void PlayAddNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
-    void PlaySyncNew(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 skip_time);
-    void PlayAddSyncNew(s32 ch, const char* flag_name, f32 fade, f32 dly, f32 vol, s32 skip_time);
+    void PlaySyncNew(const bgm::NameList& list, s32 skip_time, f32 fade, f32 dly, f32 vol);
+    void PlayAddSyncNew(s32 ch, const char* flag_name, s32 skip_time, f32 fade, f32 dly, f32 vol);
     void SetMuteVolume(f32 vol, f32 fade);
     // Whether a channel of the top music plays unmuted and unpaused, and that channel's stop time
     // (0x7100073ebc, 0x71000740ec).
