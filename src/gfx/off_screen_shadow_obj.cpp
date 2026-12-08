@@ -66,7 +66,7 @@ f32 FindPlayDepth(SceneObj* scene) {
             continue;
         }
         lct::Locator* locator = target->m_Locators->findLocator("Lct_Play");
-        depth = locator != nullptr ? locator->m_WorldPos.get_z() : 0.0f;
+        depth = locator != nullptr ? locator->m_WorldPos.GetZ() : 0.0f;
     }
     return depth;
 }
@@ -381,17 +381,24 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
 
 // 0x71009d7558
 OffScreenShadowObj::~OffScreenShadowObj() {
-    for (s32 i = 0; i < 2; i++) {
-        if (m_BlurImagesA[i]) {
-            m_BlurImagesA[i]->finalize();
-        }
-        if (m_BlurImagesB[i]) {
-            m_BlurImagesB[i]->finalize();
-        }
-        m_ShadowBuffers[i]->finalize();
-        m_BlurBuffers[i]->finalize();
+    if (m_BlurImagesA[0]) {
+        m_BlurImagesA[0]->finalize();
     }
+    if (m_BlurImagesB[0]) {
+        m_BlurImagesB[0]->finalize();
+    }
+    m_ShadowBuffers[0]->finalize();
+    m_BlurBuffers[0]->finalize();
+    if (m_BlurImagesA[1]) {
+        m_BlurImagesA[1]->finalize();
+    }
+    if (m_BlurImagesB[1]) {
+        m_BlurImagesB[1]->finalize();
+    }
+    m_ShadowBuffers[1]->finalize();
+    m_BlurBuffers[1]->finalize();
     m_Finalizer.finalize();
+    m_Constants.finalize();
 }
 
 // The off-screen view and its projection are worked out on the stack and only their product

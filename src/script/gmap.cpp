@@ -293,7 +293,10 @@ static as::string GetAnimeName(s32 index) {
     }
     const char* name = gmap->m_ModelLoads.m_AnimeNames[index].c_str();
     as::Context::current()->done();
-    return as::string(name != nullptr ? name : "");
+    if (name == nullptr) {
+        return as::string("");
+    }
+    return as::string(name);
 }
 
 // 0x71005f5330
@@ -689,14 +692,22 @@ static as::string LinkGetNextFadeIn(const as::string& link_id) {
 }
 
 // 0x71005f8b60
+static inline void SetLinkExitFadeOut(wld::fld::maplink::Manager* mgr, const char* id, const char* fade) {
+    if (LinkNode* link = mgr->find(id)) {
+        link->m_ExitFadeOut = fade;
+    }
+}
+
+static inline void SetLinkNextFadeIn(wld::fld::maplink::Manager* mgr, const char* id, const char* fade) {
+    if (LinkNode* link = mgr->find(id)) {
+        link->m_NextFadeIn = fade;
+    }
+}
+
 static void LinkSetFade(const as::string& linkId, const as::string& exitFadeOut, const as::string& nextFadeIn) {
-    if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(linkId.c_str())) {
-        link->m_ExitFadeOut = exitFadeOut.c_str();
-    }
-    if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(linkId.c_str())) {
-        link->m_NextFadeIn = nextFadeIn.c_str();
-    }
     as::Context::current()->done();
+    SetLinkExitFadeOut(wld::fld::g_Manager->m_MaplinkManager, linkId.c_str(), exitFadeOut.c_str());
+    SetLinkNextFadeIn(wld::fld::g_Manager->m_MaplinkManager, linkId.c_str(), nextFadeIn.c_str());
 }
 
 // The background link types (LINK_TYPE_*).
@@ -708,19 +719,22 @@ static const s32 LINK_TYPE_BERO_DOOR_BG = 2;
 static bool IsEnterMapBG(const as::string& linkId) {
     LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(linkId.c_str());
     as::Context::current()->done();
-    if (link == nullptr) {
-        return false;
+    if (link != nullptr) {
+        if (link->getType() == LINK_TYPE_DOKAN_BG || link->getType() == LINK_TYPE_BERO_BG ||
+            link->getType() == LINK_TYPE_BERO_DOOR_BG || link->getType() == 10) {
+            return true;
+        }
     }
-    return link->getType() == LINK_TYPE_DOKAN_BG || link->getType() == LINK_TYPE_BERO_BG ||
-           link->getType() == LINK_TYPE_BERO_DOOR_BG || link->getType() == 10;
+    return false;
 }
 
 // 0x71005f9070
 static void LinkSetNextName(const as::string& linkId, const as::string& nextMap) {
-    if (LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(linkId.c_str())) {
+    LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->find(linkId.c_str());
+    as::Context::current()->done();
+    if (link != nullptr) {
         link->m_NextMap = nextMap.c_str();
     }
-    as::Context::current()->done();
 }
 
 static as::string GetLastMapId() {
@@ -1038,9 +1052,8 @@ static void SetBoundingTypeDefault() {
 // The script of the field's map (Gmap::getScript, inlined).
 // 0x71005fbda0
 static as::ScriptHandle GetScript() {
-    as::ScriptHandle script = GetFieldGmap()->getScript();
     as::Context::current()->done();
-    return script;
+    return GetFieldGmap()->getScript();
 }
 
 static void SelectSameLocateLink(const as::string& link_id) {

@@ -9,11 +9,8 @@
 
 #include "global/c_collision_scene.h"
 #include "global/c_tree_wii_u.h"
+#include "fs/file.h"
 #include "types.h"
-
-namespace fs {
-class File;
-}  // namespace fs
 
 namespace collision {
 namespace mesh {
@@ -23,12 +20,17 @@ public:
     // Reads the scene from `mesh` and the octree from `tree` (0x71008c63ec).
     MeshData(const fs::File& mesh, const fs::File& tree);
     // Reads the scene from `mesh` alone (inlined in the one-file Create).
-    explicit MeshData(const fs::File& mesh);
+    explicit inline MeshData(const fs::File& mesh)
+        : m_Scene(new CCollisionSceneWiiU()), m_Tree(new CTreeWiiU()) {
+        if (mesh.getData() != nullptr) {
+            m_Scene->Load(mesh.getData());
+        }
+    }
     virtual ~MeshData();
 
-    // The mesh of the one file `mesh`, named after it; null when the file is empty
-    // (0x71008c6748; Mobj::init).
-    static std::shared_ptr<MeshData> Create(const fs::File& mesh);
+    // The mesh of the one file `mesh`, named `name` (or after `mesh` when `name` is null); null
+    // when the file is empty (0x71008c6748; Mobj::init).
+    static std::shared_ptr<MeshData> Create(const fs::File& mesh, const char* name);
 
     // A mesh named `name`, or after the mesh file when `name` is null; null when the mesh file
     // is empty (0x71008c665c).

@@ -201,25 +201,24 @@ struct AudienceMember {
     bool m_EventShow;  // 0x15c
     u8 pad_15d[0x160 - 0x15d];
     f32 m_EventShowTimer;  // 0x160
-    u8 pad_164[0x170 - 0x164];
-    f32 m_WorkCount;
-    f32 m_WorkFrame;
-    // The scripted moves (the GameCube release's interp members): the start and end of each
-    // axis, the step of the speed and jump moves, the gravity of the jumps and the easing.
-    f32 m_MoveStartX;  // 0x178
-    f32 m_MoveEndX;
-    f32 m_MoveStartY;
-    f32 m_MoveEndY;
-    f32 m_MoveStartZ;
-    f32 m_MoveEndZ;
-    math::Vec3 m_MoveDelta;  // 0x190
-    f32 m_MoveGravity;       // 0x1a0
-    s32 m_MoveType;          // 0x1a4
-    u8 pad_1a8[0x1b0 - 0x1a8];
+    struct {
+        f32 m_WorkCount;
+        f32 m_WorkFrame;
+        // The scripted moves (the GameCube release's interp members): the start and end of each
+        // axis, the step of the speed and jump moves, the gravity of the jumps and the easing.
+        f32 m_MoveStartX;  // 0x178
+        f32 m_MoveEndX;
+        f32 m_MoveStartY;
+        f32 m_MoveEndY;
+        f32 m_MoveStartZ;
+        f32 m_MoveEndZ;
+        math::Vec3 m_MoveDelta;  // 0x190
+        f32 m_MoveGravity;       // 0x1a0
+        s32 m_MoveType;          // 0x1a4
+    };
     s32 m_ShellTurn;
     f32 m_Unk1B4;  // 0x1b4: float phase for m_Kind == 4
     f32 m_Unk1B8;  // 0x1b8: extra Y offset for m_Kind == 4 in dispAudience
-    u8 pad_1bc[0x1c0 - 0x1bc];
     as::ContextHandle m_SubEvent;  // 0x1c0
     // The phases a lit Bulky Bob-omb waits before it goes off (checkReactionPerPhase; GameCube
     // TTYD's statusTimer).
@@ -227,30 +226,30 @@ struct AudienceMember {
     s32 m_PakkunDstNo;
     // The script the member runs.
     as::ContextHandle m_Event;
-    u8 pad_1f8[0x200 - 0x1f8];
     // A move of the script (JumpPosition, MovePosition, FallPosition, DivePosition; laid out as
     // the battle units' moves): where it started, the position it has reached, where it ends,
     // the frames left, the speeds, the direction on the XZ plane (degrees) and the length there,
     // the facing, and the kind of move (BTLUNIT::m_MoveMode's values).
-    math::Vec3 m_MoveStartPosition;   // 0x200
-    math::Vec3 m_MovePosition;        // 0x210
-    math::Vec3 m_MoveTargetPosition;  // 0x220
-    f32 m_MoveFrame;                  // 0x230
-    f32 m_MoveSpeed;
-    f32 m_FallAccel;
-    f32 m_JumpSpeed;
-    f32 m_MoveAngle;     // 0x240
-    f32 m_MoveDistance;  // 0x244
-    // DivePosition's depth below the line (provisional).
-    f32 m_DiveDepth;     // 0x248
-    s32 m_MoveDirection;  // 0x24c
-    u8 pad_250[0x260 - 0x250];
-    math::Vec3 m_WorkVec;  // 0x260
-    u8 pad_270[0x280 - 0x270];
+    struct {
+        math::Vec3 m_MoveStartPosition;   // 0x200
+        math::Vec3 m_MovePosition;        // 0x210
+        math::Vec3 m_MoveTargetPosition;  // 0x220
+        f32 m_MoveFrame;                  // 0x230
+        f32 m_MoveSpeed;
+        f32 m_FallAccel;
+        f32 m_JumpSpeed;
+        f32 m_MoveAngle;     // 0x240
+        f32 m_MoveDistance;  // 0x244
+        // DivePosition's depth below the line (provisional).
+        f32 m_DiveDepth;     // 0x248
+        s32 m_MoveDirection;  // 0x24c
+        u64 pad_250;
+        math::Vec3 m_WorkVec;  // 0x260
+        u64 pad_270[2];
+    };
     s32 m_MoveMode;  // 0x280
-    u8 pad_284[0x290 - 0x284];
     // The sound actor the member's voices play at.
-    snd::Handle m_SoundHandle;
+    alignas(16) snd::Handle m_SoundHandle;
     // A second sound handle, constructed with the others (no use traced).
     snd::Handle m_SubSoundHandle;  // 0x2a0
     // The member's own great cheers (soundGreatCheersEx).
@@ -267,7 +266,6 @@ struct AudienceMember {
     // g_Wld->m_GfxObj + 0x20 (0x20 bytes an entry); the type is not traced.
     gfx::SceneObj* m_Scene = nullptr;  // 0x330
     s32 m_SceneIndex = 5;              // 0x338
-    u8 pad_33c[0x340 - 0x33c];
 };
 // From the btl::audience move natives (JumpPositionFirstSp 0x710076ecd0, MovePositionFrame
 // 0x710076f330): a 0x340 stride and these members.

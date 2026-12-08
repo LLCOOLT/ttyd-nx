@@ -101,7 +101,7 @@ static void chorogun_appear() {
     }
     s32 num = wld::fld::nannpc::GetMassWork().num;
     s32 i;
-    for (i = 0; i < num; i++) {
+    for (i = 0; i < static_cast<s64>(num); i++) {
         if (enemy::chorogun[i].m_State != enemy::CHOROGUN_STATE_SETTLED) {
             break;
         }
@@ -135,9 +135,9 @@ static void chorogun_escape() {
 
 // 0x71007c8ba0
 static s32 chorogun_get_alive_num() {
-    s32 num = wld::fld::nannpc::GetMassWork().num;
     s32 alive = 0;
-    for (s32 i = 0; i < num; i++) {
+    s64 num = wld::fld::nannpc::GetMassWork().num;
+    for (s64 i = 0; i < num; i++) {
         alive += enemy::chorogun[i].m_Flags & enemy::CHOROGUN_FLAG_ALIVE;
     }
     as::Context::current()->done();

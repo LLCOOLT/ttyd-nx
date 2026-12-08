@@ -1,8 +1,8 @@
 // The flight on Yoshi (wld::fld::player::state::YoshiFlying). The link placed it after the spin
 // hammer's charge.
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "collision/dbg/debug_flag.h"
@@ -45,12 +45,11 @@ static void ForEachEmitter(eft::Effect* effect, F func) {
 
 // 0x71008e360c
 void YoshiFlying::enter(Player* player) {
-    const char* style = player->m_Style->m_Name;
-    const char* anime = "ジャンプ";
-    if (std::strcmp(style, "MarioYoshiRide") == 0 && pouch::g_PouchData->isSlowGo()) {
-        anime = "乗せてふんばりノロノロ";
+    if (player->isYoshiRide() && pouch::g_PouchData->isSlowGo()) {
+        player->changeAnime("乗せてふんばりノロノロ", 0.0f, 0, false, false);
+    } else {
+        player->changeAnime("ジャンプ", 0.0f, 0, false, false);
     }
-    player->changeAnime(anime, 0.0f, 0, false, false);
     // Yoshi jumps too.
     party::Party* yoshi = fld::g_Manager->m_PartyManager->m_Following;
     if (yoshi != nullptr) {
@@ -121,13 +120,17 @@ void YoshiFlying::postCollision(Player* player) {
         bool ice = material < 57 && ((0x100000000008001ull >> material) & 1) != 0;
         collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
         if (!player->m_NoLandSlide && (ice || flags.m_SlideAlways) && !flags.m_NoSlide) {
-            math::Vec3 move = math::Vec3::Zero();
-            for (const math::Vec3& step : player->m_MoveHistory) {
-                move = move + step;
-            }
-            if (!player->m_MoveHistory.empty()) {
+            math::Vec3 move;
+            if (player->m_MoveHistory.empty()) {
+                move = math::Vec3::Zero();
+            } else {
+                move = math::Vec3::Zero();
+                for (const math::Vec3& step : player->m_MoveHistory) {
+                    move = move + step;
+                }
                 move = move * (1.0f / static_cast<f32>(player->m_MoveHistory.size()));
             }
+            move.set_y(0.0f);
             f32 speed = move.Length();
             f32 scale = 0.1f;
             if (speed > 0.1f) {

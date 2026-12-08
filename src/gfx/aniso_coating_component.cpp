@@ -71,7 +71,7 @@ void AnisoCoatingComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     if (const nn::g3d::ResUserData* data = material->FindUserData("FakeViewIntensity")) {
         fakeViewIntensity = data->GetFloat()[0];
     }
-    MaterialParams& params = m_Materials[m_MaterialIndex];
+    MaterialParams& params = m_Materials[materialIndex];
     params.m_Effect[0] = loopTime;
     params.m_Effect[1] = highLightTime;
     params.m_Effect[2] = changeIntensity;

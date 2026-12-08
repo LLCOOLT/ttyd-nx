@@ -287,8 +287,8 @@ f32 Atan2(f32 y, f32 x) {
 // 0x71003ff030
 void MovePos(f32 dist, f32 degree, f32* x, f32* z) {
     f32 rad = degree * 6.2831855f / 360.0f;
-    f32 c = nn::util::CosEst(rad);
     f32 s = nn::util::SinEst(rad);
+    f32 c = nn::util::CosEst(rad);
     *x += s * dist;
     *z -= c * dist;
 }
@@ -304,18 +304,10 @@ s32 Irand(s32 max) {
 
 static u32 ConvertPadButtons(u32 pad) {
     u32 out = pad & 0x3000;
-    if ((pad & 0x1) != 0) {
-        out |= 0x100;
-    }
-    if ((pad & 0x2) != 0) {
-        out |= 0x200;
-    }
-    if ((pad & 0x4) != 0) {
-        out |= 0x400;
-    }
-    if ((pad & 0x8) != 0) {
-        out |= 0x800;
-    }
+    out |= (pad & 0x1) << 8;
+    out |= (pad & 0x2) << 8;
+    out |= (pad & 0x4) << 8;
+    out |= (pad & 0x8) << 8;
     out |= (pad >> 13) & 0x10;
     out |= (pad >> 13) & 0x20;
     out |= (pad >> 9) & 0x40;
@@ -333,8 +325,8 @@ void MakeKey() {
     pouch::PouchData* pouch = pouch::g_PouchData;
     hid::Manager* hid = hid::g_Manager;
 
-    u32 prevStick = pouch->stickHold[0];
     u32 stick = (hid->m_PadHold >> 3) & 0xff0000;
+    u32 prevStick = pouch->stickHold[0];
     u32 stickTrig = stick & ~prevStick;
     pouch->stickTriggers[0] = stickTrig;
     pouch->stickRepeat[0] = stickTrig;

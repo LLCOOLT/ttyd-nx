@@ -21,28 +21,35 @@ public:
     // Sizes the work memory of an animation object (inlined into gfx::LightAnimSet::bindAnim).
     class Builder {
     public:
-        Builder() : m_CurveCount(0), m_HasLoop(false), m_IsBuilt(false), m_WorkMemorySize(0) {}
+        struct MemoryBlock {
+            size_t m_Size = 0;        // 0x00
+            size_t m_Alignment = 8;   // 0x08
+            void* m_Ptr = nullptr;    // 0x10
+            ptrdiff_t m_Offset = -1;  // 0x18
+        };
+
+        Builder() {}
         void Reserve(const ResLightAnim* pRes) {
             m_CurveCount = pRes->m_CurveCount;
-            m_HasLoop = true;
             m_IsBuilt = (~pRes->m_Flag & 1) != 0;
         }
         // 0x71001f18e0
         void CalculateMemorySize();
         size_t GetWorkMemorySize() const { return m_WorkMemorySize; }
         // Initialises `pObj` over `buffer` (0x71001f1944).
-        bool Build(LightAnimObj* pObj, void* buffer, size_t size) const;
+        static bool Build(LightAnimObj* pObj, const Builder& builder, void* buffer, size_t size);
 
     private:
-        u32 m_CurveCount;
-        bool m_HasLoop;
-        bool m_IsBuilt;
-        size_t m_WorkMemorySize;
-        u8 pad[0x50 - 0x10];
+        s32 m_CurveCount = -1;             // 0x00
+        bool m_HasLoop = true;             // 0x04
+        bool m_IsBuilt = false;            // 0x05
+        size_t m_WorkMemorySize = 0;       // 0x08
+        size_t m_WorkMemoryAlignment = 0;  // 0x10
+        MemoryBlock m_MemoryBlocks[2];     // 0x18
     };
 
     // Slots 0 and 1: the complete and the deleting destructor (0x71001f1d3c).
-    virtual ~LightAnimObj();
+    virtual ~LightAnimObj() {}
     virtual void Reserved1();
     // Evaluates the animation at its frame (slot 3).
     virtual void Calculate();

@@ -168,13 +168,6 @@ inline u32 MortonCode(u8 a, u8 b) {
     return SpreadBits(a) | (SpreadBits(b) << 1);
 }
 
-// The deepest level of a tree `depth` levels deep whose cells hold both corners, from the bits
-// their codes differ in.
-inline s32 CommonLevel(u32 diff, s32 depth) {
-    s32 bits = diff == 0 ? 0 : -(32 - __builtin_clz(diff));
-    return (bits + depth * 2) / 2;
-}
-
 // The number of leading zero bits of `x`, by successive halving.
 inline u32 LeadingZeros(u32 x) {
     u32 n = 0;
@@ -200,6 +193,13 @@ inline u32 LeadingZeros(u32 x) {
     return n;
 }
 
+// The deepest level of a tree `depth` levels deep whose cells hold both corners, from the bits
+// their codes differ in.
+inline s32 CommonLevel(u32 diff, s32 depth) {
+    s32 bits = diff == 0 ? 0 : static_cast<s32>(LeadingZeros(diff)) - 32;
+    return (bits + depth * 2) / 2;
+}
+
 }  // namespace
 
 // 0x7100914c9c
@@ -209,7 +209,7 @@ s32 CCollisionScene::FaceLists::GetCellIndex(const u8* code) const {
     s32 sum = CommonLevel(low ^ high, m_Depth) * 2;
     s32 level = sum / 2;
     s32 shift = static_cast<s32>(m_Depth) - level;
-    u32 mask = ~(~0u << (sum & 0x1e));
+    u32 mask = ~(~0u << sum);
     u8 coordMask = mask & 0xff;
     u32 index = MortonCode((code[1] >> shift) & coordMask, (code[3] >> shift) & coordMask);
     // The cells of the shallower levels come first: (4^level - 1) / 3 of them.

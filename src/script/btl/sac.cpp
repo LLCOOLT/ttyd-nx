@@ -218,19 +218,19 @@ static void end_genki() {
     s32& step = as::Context::current()->m_NativeWork.refInt();
     if (as::Context::running()->isFirstCall()) {
         step = 0;
-    } else if (step == 1) {
+    }
+    switch (step) {
+    case 0:
+        sac::GenkiEnd();
+        step++;
+        break;
+    case 1:
         if (gfx::g_Manager->m_DelayQueue.m_List.size() == 0) {
             as::Context::current()->done();
             return;
         }
-        as::Context::current()->wait();
-        return;
-    } else if (step != 0) {
-        as::Context::current()->wait();
-        return;
+        break;
     }
-    sac::GenkiEnd();
-    step++;
     as::Context::current()->wait();
 }
 static void start_game_genki() {
@@ -305,7 +305,7 @@ static void star_stone_appear() {
 }
 // 0x71007f66e0
 static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
-    bool isFirst = as::Context::running()->isFirstCall();
+    as::Context::current();
     u32 mario = FindMario()->m_Id;
     u32 party = 0xffffffff;
     for (s32 i = 0; i < 64; i++) {
@@ -316,7 +316,7 @@ static void bakuGameMain(s32& holder, s32& gauge, s32& level) {
             break;
         }
     }
-    s32 result = sac::BakuGameMain(isFirst, mario, party, holder, gauge, level);
+    s32 result = sac::BakuGameMain(as::Context::running()->isFirstCall(), mario, party, holder, gauge, level);
     as::Context* context = as::Context::current();
     if (result == 0) {
         context->wait();
@@ -425,11 +425,10 @@ static void yuka_end() {
     if (deka->isDeleteRequested()) {
         deka->release();
     }
-    // TODO: m_DekaWave points to the waves and their count (the s32 after the pointer, also
-    // cleared); the waves go back to the heap with operator delete.
     SacDekaWave** waves = ac->m_DekaWave;
-    delete[] *waves;
+    delete *waves;
     *waves = nullptr;
+    *reinterpret_cast<s32*>(waves + 1) = 0;
     *ac->m_DekaWave = nullptr;
     step++;
     as::Context::current()->wait();
@@ -757,12 +756,13 @@ static as::string get_img_name(s32 index) {
 static void star_stone_attack_suki(s32 index) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_SukiStarStoneStep = 9;
-    const math::Vec3& point = ac->m_SukiAttackPoints[index];
-    math::Vec4 pos(point.get_x(), point.get_y() + 20.0f, point.get_z(), 0.0f);
-    ac->m_SukiStarStonePos = pos;
-    ac->m_SukiStarStoneFrom = pos;
+    ac->m_SukiStarStoneFrom.set_x(ac->m_SukiAttackPoints[index].get_x());
+    ac->m_SukiStarStoneFrom.set_y(ac->m_SukiAttackPoints[index].get_y() + 20.0f);
+    ac->m_SukiStarStoneFrom.set_z(ac->m_SukiAttackPoints[index].get_z());
+    ac->m_SukiStarStoneFrom.set_w(0.0f);
+    ac->m_SukiStarStonePos = ac->m_SukiStarStoneFrom;
     math::Vec3 eye =
-        math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) * (1.0f / wld::btl::ui::g_DispScale);
+        math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) / wld::btl::ui::g_DispScale;
     ac->m_SukiStarStoneTo = math::Vec4(eye.get_x(), eye.get_y() + 50.0f, eye.get_z() + 10.0f, 0.0f);
     as::Context::current()->done();
 }

@@ -50,13 +50,12 @@ bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
 // 0x7100570218
 bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     player::PlayerParam* param = player::g_Manager->m_Param;
-    bool current = param->m_DokanCaseName == obj->m_Name;
-    collision::hit::RelayTable& table = collision::hit::GetRelayTable();
-    collision::hit::RelayPoint* point = table.find(0xd, 0, obj->m_Locate);
+    bool current = std::string_view(obj->m_Name) == param->m_DokanCaseName;
+    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, chr, obj->m_Locate);
     if (point != nullptr && (point->m_Flags & 0x22) != 0) {
         return true;
     }
-    point = table.find(0, 0, obj->m_Locate);
+    point = collision::hit::GetRelayTable().find(0, chr, obj->m_Locate);
     if (point == nullptr) {
         player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
         if (current) {
@@ -66,9 +65,12 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
     }
     u32 flags = point->m_Flags;
     param = player::g_Manager->m_Param;
-    if (param->m_SEVariant.empty()) {
+    const char* cur = param->m_SEVariant.c_str();
+    if (param->m_SEVariant.empty() || cur == nullptr) {
         if ((flags & collision::hit::RELAY_FLAG_STAY) != 0 && !current) {
-            g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate), 8, &obj->m_Pos, nullptr, "");
+            std::string_view name(obj->m_Name);
+            std::string_view locate(obj->m_Locate);
+            g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(name, locate, 8, &obj->m_Pos, nullptr, std::string_view(""));
         }
     } else {
         if (current) {
@@ -95,20 +97,14 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
     }
     u32 hitFlags = point->m_Flags;
     player::State* state = player->m_StateManager->m_Current;
-    if (state == nullptr) {
-        if (peraType == 3) {
-            return false;
-        }
-    } else {
-        if ((static_cast<u32>(state->m_Id) & ~1u) == 0x1c) {
-            return false;
-        }
-        if (peraType == 3) {
-            return false;
-        }
-        if ((static_cast<u32>(state->m_Id) & ~1u) == 0x1a) {
-            return false;
-        }
+    if (state != nullptr && (static_cast<u32>(state->m_Id) & ~1u) == 0x1c) {
+        return false;
+    }
+    if (peraType == 3) {
+        return false;
+    }
+    if (state != nullptr && (static_cast<u32>(state->m_Id) & ~1u) == 0x1a) {
+        return false;
     }
     party::Party* party = player->m_Party;
     if (party != nullptr && party->m_PartyMemberType == 4) {
@@ -144,19 +140,20 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
                     player->m_SystemCtrl->dokanFrame = 0.0f;
                     return true;
                 }
-                std::string locate(obj->m_Locate);
                 col::Manager* colMgr = fld::g_Manager->m_ColManager;
-                if (colMgr->isExistBoundingShape(locate)) {
-                    math::Vec3 shapePos = colMgr->getBoundingShapePos(locate);
+                if (colMgr->isExistBoundingShape(obj->m_Locate)) {
+                    math::Vec3 shapePos = colMgr->getBoundingShapePos(obj->m_Locate);
                     f32 px = player->m_Position.get_x();
                     f32 pz = player->m_Position.get_z();
-                    f32 nx = px + 0.25f;
-                    if (nx < shapePos.get_x() || (nx = px - 0.25f, shapePos.get_x() < nx)) {
-                        px = nx;
+                    if (shapePos.get_x() > px + 0.25f) {
+                        px += 0.25f;
+                    } else if (shapePos.get_x() < px - 0.25f) {
+                        px -= 0.25f;
                     }
-                    f32 nz = pz + 0.25f;
-                    if (nz < shapePos.get_z() || (nz = pz - 0.25f, shapePos.get_z() < nz)) {
-                        pz = nz;
+                    if (shapePos.get_z() > pz + 0.25f) {
+                        pz += 0.25f;
+                    } else if (shapePos.get_z() < pz - 0.25f) {
+                        pz -= 0.25f;
                     }
                     player->m_Position.set_x(px);
                     player->m_Position.set_z(pz);

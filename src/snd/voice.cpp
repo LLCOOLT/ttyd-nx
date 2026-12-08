@@ -349,18 +349,17 @@ bool Voice::AutoStopOutOfRange() {
         return false;
     }
     f32 x, y, z;
-    actor->GetPos(x, y, z);
-    Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_ListenerIndex);
-    Listener* listener = listenerHandle.Get<Listener>();
+    actor->GetVelocity(x, y, z);
+    Listener* listener = m_Owner->GetListenerHandle(actor->m_Target->m_Index).Get<Listener>();
     f32 lx, ly, lz;
     listener->GetPos(lx, ly, lz);
     f32 distance = fnd::CalcDistance(x, y, z, lx, ly, lz);
-    if (distance <= CalcDistance()) {
-        return false;
+    if (distance > GetDistance()) {
+        g_Proxy->Print("#SoundLibrary warning : Voice AutoStop Out of range : %s\n", m_Label);
+        StopNow();
+        return true;
     }
-    g_Proxy->Print("#SoundLibrary warning : Voice AutoStop Out of range : %s\n", m_Label);
-    StopNow();
-    return true;
+    return false;
 }
 
 // 0x710005bd4c

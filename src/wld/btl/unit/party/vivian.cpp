@@ -35,7 +35,7 @@ void VivianHideStart() {
 }
 
 // The partner's moves (0x7100edf978).
-const char* partyVivian_weapons[] = {
+__attribute__((used)) const char* partyVivian_weapons[] = {
     "PARTY_WEAPON_PTR_NORMAL",
     "PARTY_WEAPON_PTR_LV1",
     "PARTY_WEAPON_PTR_LV2",
@@ -46,7 +46,7 @@ const char* partyVivian_weapons[] = {
 // them in `*num`.
 // 0x7100715420
 __attribute__((visibility("hidden"))) void partyVivianMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyVivian_weapons[0], partyVivian_weapons[1], partyVivian_weapons[2], partyVivian_weapons[3]);
+    MakePartyWeaponTable(work, num, partyVivian_weapons);
 }
 
 data::BATTLEDATA vivian_data_table[] = {

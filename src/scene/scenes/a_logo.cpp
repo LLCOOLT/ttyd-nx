@@ -14,6 +14,7 @@
 #include "scene/manager.h"
 #include "sys/proc/proc.h"
 #include "sys/time/manager.h"
+#include "wld/fld/manager.h"
 #include "wld/res/manager.h"
 
 namespace scene {
@@ -97,8 +98,6 @@ A_Logo::A_Logo(Manager* manager)
     view->m_Eye = math::Vec3(0.0f, 0.0f, 200.0f);
     view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
     view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
-    view->m_TwistDeg = 0.0f;
-    view->m_TwistRad = 0.0f;
     view->calcLookAt(false);
 
     // The scene the logos are drawn in.
@@ -241,14 +240,16 @@ bool A_Logo::exec() {
     // TODO: waits for the messages as STEP_SKIP does.
     if (m_IsDemo) {
         // The title demo: the field's dmo_00 through the "demo_title" link.
-        // TODO: clears the byte at +0xc of the field manager (0x7100f0bf38).
+        wld::fld::g_Manager->m_SceneMap = false;
         m_Manager->m_Params->set("mapId", "dmo_00");
         m_Manager->m_Params->set("linkId", "demo_title");
-        m_Manager->m_NextLabel = "D_GamePlay";
+        pouch::g_PouchData->titleSeq = 1;
+        m_Manager->m_NextLabel = "*客待ちデモへ";
     } else {
-        m_Manager->m_NextLabel = "B_Title";
+        pouch::g_PouchData->titleSeq = 0;
+        m_Manager->m_NextLabel = "*タイトルへ";
     }
-    // TODO: the tail after the label (the scene change's flags at +0x88 on) is not traced.
+    m_Manager->m_ChangeRequest = true;
     return true;
 }
 

@@ -9,6 +9,8 @@
 #include "fs/gfx_file.h"
 #include "gfx/anim/skeletal_blend.h"
 #include "gfx/camera.h"
+#include <cstring>
+
 #include "gfx/models/default_obj.h"
 #include "mem/manager.h"
 #include "nn/g3d/g3d_ModelObj.h"
@@ -31,7 +33,7 @@ namespace {
 // Frees a model animation work buffer (they come from the manager second heap).
 inline void FreeAnimBuffer(void* buffer) {
     if (buffer != nullptr) {
-        mem::g_Manager->Free(buffer);
+        mem::g_Manager->GetAllocator(3)->Free(buffer);
     }
 }
 
@@ -59,16 +61,20 @@ __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* loca
     f32 cx = vgetq_lane_f32(c, 0);
     f32 cy = vgetq_lane_f32(c, 1);
     f32 cz = vgetq_lane_f32(c, 2);
-    local->mtx._m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy, 0.0f);
-    local->mtx._m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy, 0.0f);
-    local->mtx._m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy, 0.0f);
-    nn::util::Vector3fType pos;
-    nn::util::VectorLoad(&pos, bone.GetTranslate());
-    local->mtx._m.val[3] = pos._v;
+    float32x2_t czsz = {cz, sz};
+    float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
+    float32x4_t q = vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    local->mtx._m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+    local->mtx._m.val[1] = row1;
+    local->mtx._m.val[2] = row2;
+    const nn::util::Float3& pos = bone.GetTranslate();
+    local->mtx._m.val[3] = nn::util::neon::VectorSet(pos.x, pos.y, pos.z, 0.0f);
 }
 
 // Frees the buffers of `count` material animations, then the array.
-inline void ReleaseMaterialAnims(nn::g3d::MaterialAnimObj*& anims, s32 count) {
+inline void ReleaseMaterialAnims(nn::g3d::MaterialAnimObj*& anims, const s32& count) {
     for (s32 i = 0; i < count; i++) {
         void* buffer = anims[i].m_pBufferPtr;
         anims[i].m_pRes = nullptr;
@@ -364,7 +370,7 @@ Anim::Anim(const CreateArg& arg)
                 builder.CalculateMemorySize();
                 size_t size = builder.GetWorkMemorySize();
                 void* buf = mem::g_Manager->Alloc(size, 8, 3);
-                builder.Build(&arr[i], buf, size);
+                nn::g3d::LightAnimObj::Builder::Build(&arr[i], builder, buf, size);
                 arr[i].SetResource(res);
                 ShareFrameCtrl(m_FrameCtrl, arr[i].m_pFrameCtrl);
             }
@@ -391,17 +397,20 @@ Anim::~Anim() {
     ReleaseMaterialAnims(m_MatVisibilityAnims, m_MatVisibilityAnimCount);
     ReleaseMaterialAnims(m_TexPatternAnims, m_TexPatternAnimCount);
     ReleaseMaterialAnims(m_ShaderParamAnims, m_ShaderParamAnimCount);
-    ReleaseAnimObj(m_VisibilityAnim);
     ReleaseAnimObj(m_ShapeAnim);
+    ReleaseAnimObj(m_VisibilityAnim);
     ReleaseAnimObj(m_BoneVisibilityAnim);
-    // The skeletal animation (its buffer at 0xd8, its resource at 0xf0, its flags at 0xe8).
-    // TODO: SkeletalAnimObj does not map those members yet.
-    delete[] m_MatVisibilityAnims;
+    m_SkeletalAnim.ResetResource();
+    FreeAnimBuffer(m_SkeletalAnim.m_pBufferPtr);
+    nn::g3d::MaterialAnimObj* matVis = m_MatVisibilityAnims;
     m_MatVisibilityAnims = nullptr;
-    delete[] m_TexPatternAnims;
+    delete[] matVis;
+    nn::g3d::MaterialAnimObj* texPat = m_TexPatternAnims;
     m_TexPatternAnims = nullptr;
-    delete[] m_ShaderParamAnims;
+    delete[] texPat;
+    nn::g3d::MaterialAnimObj* shaderParam = m_ShaderParamAnims;
     m_ShaderParamAnims = nullptr;
+    delete[] shaderParam;
 }
 
 // Evaluates `anim` if it has a resource (through its vtable, as main calls it).
@@ -508,8 +517,8 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     : m_Model(arg.m_Model),
       m_ResFile(arg.m_ResFile),
       m_ModelObj(arg.m_Model->getG3dModel()),
-      m_Anims(8),
-      m_Alphas(8, 1.0f),
+      m_Anims(16),
+      m_Alphas(16, 1.0f),
       m_SkeletalBlend(),
       m_Callbacks(),
       m_Timer(&sys::time::g_Manager->m_Timers[1]),
@@ -522,9 +531,24 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     }
     anim::SkeletalBlend* blend = new anim::SkeletalBlend();
     blend->m_AnimSet = this;
+    nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+    *reinterpret_cast<void**>(&blend->m_Blender.pad_18[8]) = modelObj->GetSkeleton();
+    u16 maxBones = static_cast<u16>(
+        static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetResource()->GetSkeleton()->GetBoneCount());
+    void* buf = mem::g_Manager->Alloc(maxBones != 0 ? maxBones * 0x50 : 0, 0x10, 3);
+    blend->m_Blender.m_pBufferPtr = buf;
+    *reinterpret_cast<u16*>(&blend->m_Blender.pad_00[8]) = maxBones;
+    *reinterpret_cast<u16*>(&blend->m_Blender.pad_00[10]) = maxBones;
+    *reinterpret_cast<void**>(&blend->m_Blender.pad_00[0]) = (buf != nullptr && maxBones != 0) ? buf : nullptr;
+    blend->m_Blender.m_Flag = 8;
+    u16 boneCount = static_cast<u16>(
+        static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetSkeleton()->GetResource()->GetBoneCount());
+    *reinterpret_cast<u16*>(&blend->m_Blender.pad_00[10]) = boneCount;
+    blend->m_Blender.m_Flag = (blend->m_Blender.m_Flag & ~0xfu) | 0xeu;
+    std::memset(*reinterpret_cast<void**>(&blend->m_Blender.pad_00[0]), 0, boneCount * 0x50);
     m_SkeletalBlend.reset(blend);
-    // TODO: initialize blend->m_Blender from m_Model->getG3dModel()->GetSkeleton() and bind the
-    // skeletal, material, bone visibility and shape animations of m_ResFile to m_ModelObj.
+    // TODO: bind the skeletal, bone visibility, material and shape animations of m_ResFile to m_ModelObj
+    // (nnSdk PreBind calls 0x71001f14cc, 0x71001ed894, 0x71001ef31c, 0x71001f0e48).
 }
 
 // 0x7100239ebc
@@ -669,11 +693,15 @@ void ModelAnimSet::getCollectBox(math::Vec3* box, s32 index) const {
         return;
     }
     const std::vector<AnimCollectBox>& boxes = m_Table->m_CollectBoxes[anim->m_CollectBoxIndex].m_Boxes;
-    if (static_cast<size_t>(index) >= boxes.size() || !boxes[index].m_IsValid) {
+    if (boxes.size() <= static_cast<size_t>(index)) {
         return;
     }
-    box[0] = math::Vec3(boxes[index].m_Min);
-    box[1] = math::Vec3(boxes[index].m_Max);
+    const AnimCollectBox& collectBox = boxes[index];
+    if (!collectBox.m_IsValid) {
+        return;
+    }
+    box[0].Set(collectBox.m_Min[0], collectBox.m_Min[1], collectBox.m_Min[2]);
+    box[1].Set(collectBox.m_Max[0], collectBox.m_Max[1], collectBox.m_Max[2]);
 }
 
 // 0x710023a760
@@ -700,10 +728,10 @@ void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state,
     }
     const CameraController::Input* input = static_cast<const CameraController::Input*>(state);
     f32 scale = (input->m_Flags & CameraController::Input::FLAG_FAST) ? 3.0f : 1.0f;
-    float32x4_t offset = look->m_Offset._v;
     if (input->m_Flags & CameraController::Input::FLAG_LIFT_ZOOM) {
         f32 lift = (input->m_Move.y * *look->m_Speed * 0.1f) * 50.0f;
-        offset = vsetq_lane_f32(vgetq_lane_f32(offset, 1) + scale * ((step * 0.5f) * lift), offset, 1);
+        look->m_Offset._v = vsetq_lane_f32(vgetq_lane_f32(look->m_Offset._v, 1) + scale * ((step * 0.5f) * lift),
+                                           look->m_Offset._v, 1);
     } else {
         // The camera's right and forward directions on the ground, from its view matrix.
         const float32x4_t row0 = camera->m_ViewMtx._m.val[0];
@@ -716,18 +744,15 @@ void UpdateCameraLook(CameraLook* look, const Camera* camera, const void* state,
         if (!forward.Normalize()) {
             forward = math::Vec3(0.0f, 0.0f, -1.0f);
         }
-        f32 sideways = input->m_Move.x;
-        f32 ahead = input->m_Move.y;
-        f32 moveX = right.get_x() * sideways - forward.get_x() * ahead;
-        f32 moveZ = right.get_z() * sideways - forward.get_z() * ahead;
-        f32 half = step * 0.5f;
-        f32 x = vgetq_lane_f32(offset, 0) + scale * (half * (((*look->m_Speed * moveX) * 0.1f) * 50.0f));
-        offset = vsetq_lane_f32(x, offset, 0);
-        f32 z = vgetq_lane_f32(offset, 2) + scale * (half * (((*look->m_Speed * moveZ) * 0.1f) * 50.0f));
-        offset = vsetq_lane_f32(z, offset, 2);
-        offset = vsetq_lane_f32(0.0f, offset, 3);
+        f32 moveX = (right * input->m_Move.x - forward * input->m_Move.y).get_x();
+        look->m_Offset._v = vsetq_lane_f32(
+            vgetq_lane_f32(look->m_Offset._v, 0) + scale * ((step * 0.5f) * (((*look->m_Speed * moveX) * 0.1f) * 50.0f)),
+            look->m_Offset._v, 0);
+        f32 moveZ = (right * input->m_Move.x - forward * input->m_Move.y).get_z();
+        look->m_Offset._v = vsetq_lane_f32(
+            vgetq_lane_f32(look->m_Offset._v, 2) + scale * ((step * 0.5f) * (((*look->m_Speed * moveZ) * 0.1f) * 50.0f)),
+            look->m_Offset._v, 2);
     }
-    look->m_Offset._v = offset;
 }
 
 // The blended look-at point, target rotation and distance, remade from the view after it was

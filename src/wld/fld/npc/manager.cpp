@@ -406,16 +406,10 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
     const collision::object::ObjRoot* obj =
         reinterpret_cast<const collision::object::ObjRoot*>(npc->m_HitShape);
     const collision::hit::ShapeObj* access = obj->FindShape("access");
-    auto isAccess = [access](const collision::hit::HitInfo& info) {
-        return info.m_Self == access && info.m_State != 3;
-    };
     const std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
-    std::vector<collision::hit::HitInfoUnit*>::const_iterator it = units.begin();
-    for (; it != units.end(); ++it) {
-        if (isAccess(**it)) {
-            break;
-        }
-    }
+    std::vector<collision::hit::HitInfoUnit*>::const_iterator it = std::find_if(
+        units.begin(), units.end(),
+        [access](const collision::hit::HitInfoUnit* unit) { return (unit->m_Self == access) & (unit->m_State != 3); });
     const collision::hit::HitInfo* hit = it != units.end() ? *it : nullptr;
     if (hit == nullptr) {
         return false;
@@ -523,10 +517,12 @@ __attribute__((noinline)) void Npc::updateFreeFall() {
         }
         f32 range = std::fabsf(m_FloorOffset) + 10.0f;
         math::Vec3 offset(0.0f, range, 0.0f);
-        CollisionSegment seg(m_Position + offset, m_Position - offset);
+        CollisionSegment seg;
+        seg.m_Start = m_Position + offset;
+        seg.m_End = m_Position - offset;
         CollisionResult res;
         if (g_CollisionScene->checkSegment(&res, seg, nullptr, 0x0210b6c084318b15ULL)) {
-            m_Position = res.m_Hit.m_Pos + math::Vec3(math::Vec3Static::UnitY()) * m_FloorOffset;
+            m_Position = res.m_Hit.m_Pos + math::Vec3Static::UnitY() * m_FloorOffset;
         }
         return;
     }

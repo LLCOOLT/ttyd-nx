@@ -8,6 +8,7 @@
 #include <random>
 #include <string>
 
+#include "gfx/charge_component.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
@@ -120,8 +121,9 @@ static inline s32 CountElementAPStars(ui::UIElementAP* ui) {
     return num;
 }
 
+// FAKE: noinline (docs/FAKES.md)
 // 0x71006c59c0
-static bool IsVivian(const std::string& kind) {
+__attribute__((noinline)) static bool IsVivian(const std::string& kind) {
     return kind == "UNITKIND_PARTY_VIVIAN";
 }
 
@@ -394,15 +396,31 @@ void CommandWork::seqMove() {
 
 // 0x71006c3f5c
 bool CommandWork::isPhaseEnd(bool kindOneOnly) {
-    s32 i;
-    for (i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_UnitOrder[i]);
-        if (unit == nullptr || (kindOneOnly && unit->m_KindId != 1)) {
-            continue;
+    s32 i = 0;
+    if (kindOneOnly) {
+        for (; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_UnitOrder[i]);
+            if (unit == nullptr || unit->m_KindId != 1) {
+                continue;
+            }
+            s32 turn, power;
+            unit->getStatus(STATUS_DEAD, &turn, &power);
+            if (turn != 0 || unit->m_MultiItemState == UNIT_MOVE_STATE_DONE || unit->m_MoveCount <= 0) {
+                continue;
+            }
+            break;
         }
-        s32 turn, power;
-        unit->getStatus(STATUS_DEAD, &turn, &power);
-        if (turn == 0 && unit->m_MultiItemState != UNIT_MOVE_STATE_DONE && unit->m_MoveCount > 0) {
+    } else {
+        for (; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = g_BattleWork->getUnit(g_BattleWork->m_UnitOrder[i]);
+            if (unit == nullptr) {
+                continue;
+            }
+            s32 turn, power;
+            unit->getStatus(STATUS_DEAD, &turn, &power);
+            if (turn != 0 || unit->m_MultiItemState == UNIT_MOVE_STATE_DONE || unit->m_MoveCount <= 0) {
+                continue;
+            }
             break;
         }
     }
@@ -542,8 +560,7 @@ void CommandWork::seqAct() {
     case 0x6000008: {
         BTLUNIT* unit = GetActUnit();
         ui::UIAC* ac = wp->m_UIManager->getUI<ui::UIAC>();
-        // TODO: byte 0x640 of the object getUI<UIAC> returns is set (past UIAC's mapped size).
-        (void)ac;
+        ac->m_AddAudience = true;
         BattleWork* work = g_BattleWork;
         ResetGuardInput(work->m_AC);
         if (unit->m_KindId == 1) {
@@ -679,9 +696,26 @@ void CommandWork::seqAct() {
                 // The charge is used up.
                 unit->setStatus(STATUS_CHARGE, 1, -99);
                 unit->m_Token &= ~unit::UNITTOKEN_CHARGE_USED;
-                // TODO: for each part in m_PartsTable, the effect of key 0x3b (the charge's
-                // glow) found through the part's model handle (part 0x9a8, the model's map at
-                // 0x5c0) is turned off (its byte 0x28 cleared, its object's 0x900 nulled).
+                for (s32 i = 0; i < unit::UNIT_PARTS_MAX; i++) {
+                    unit::UNITPARTS* parts = unit->m_PartsTable[i];
+                    if (parts == nullptr || parts->m_Model.get() == nullptr) {
+                        continue;
+                    }
+                    gfx::models::DefaultObj* obj = parts->m_Model.get()->m_ModelLoads.m_Model->getCurrentObj();
+                    if (obj != nullptr) {
+                        std::map<u16, gfx::ModelComponent*>::iterator it =
+                            obj->m_Components.find(gfx::ChargeComponent::KIND);
+                        if (it != obj->m_Components.end()) {
+                            gfx::ChargeComponent* charge = static_cast<gfx::ChargeComponent*>(it->second);
+                            if (charge != nullptr && charge->m_Enable) {
+                                charge->m_Enable = false;
+                                if (charge->m_Model != nullptr) {
+                                    charge->m_Model->m_DefaultShaderType = static_cast<gfx::ModelShaderType>(0);
+                                }
+                            }
+                        }
+                    }
+                }
             }
             unit->m_DamageParts = nullptr;
             switch (unit->m_MultiItemState) {
@@ -1425,9 +1459,8 @@ void CommandWork::makeActClassTable() {
         }
         if (wp->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_JUMP) {
             // The shortcut takes the first jump at once: it needs a target.
-            // FIXME: main samples the targets inline, as checkWeaponTargetNum does.
             makeSelectWeaponTable(seq::ACTCLASS_JUMP);
-            if (checkWeaponTargetNum(unit, m_Weapons[0].m_Weapon) < 1) {
+            if (CountWeaponTargets(unit, m_Weapons[0].m_Weapon) < 1) {
                 DisableRingItem(item, RING_DISABLE_NO_JUMP_TARGET);
             }
         }
@@ -1477,7 +1510,7 @@ void CommandWork::makeActClassTable() {
         }
         if (wp->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_HAMMER) {
             makeSelectWeaponTable(seq::ACTCLASS_HAMMER);
-            if (checkWeaponTargetNum(unit, m_Weapons[0].m_Weapon) < 1) {
+            if (CountWeaponTargets(unit, m_Weapons[0].m_Weapon) < 1) {
                 DisableRingItem(item, RING_DISABLE_NO_HAMMER_TARGET);
             }
         }

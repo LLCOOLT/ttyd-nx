@@ -4,6 +4,8 @@
 // resource, its shader parameters, and the material object that holds their values. Only what
 // game code uses is here; the offsets are read off the inlined accessors.
 
+#include <cstring>
+
 #include "nn/g3d/g3d_ResFile.h"
 #include "nn/g3d/g3d_ResUserData.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -162,7 +164,8 @@ public:
         m_pTextureArray[textureIndex] = textureRef.pTextureView;
         m_pTextureSlotArray[textureIndex] = textureRef.descriptorSlot;
         if (m_pTextureChangeCallback != nullptr &&
-            (oldView != textureRef.pTextureView || oldSlot != textureRef.descriptorSlot)) {
+            (oldView != textureRef.pTextureView ||
+             std::memcmp(&oldSlot, &m_pTextureSlotArray[textureIndex], sizeof(nn::gfx::DescriptorSlot)) != 0)) {
             m_pTextureChangeCallback(this, textureIndex);
         }
     }

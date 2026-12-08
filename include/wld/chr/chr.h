@@ -39,6 +39,7 @@ class SyncBones;
 }  // namespace chr
 }  // namespace wld
 #include "wld/handle.h"
+#include "wld/res/manager.h"
 #include "wld/res/res.h"
 
 // The map's octree (global/c_tree_wii_u.h); HitObj walks it.
@@ -197,6 +198,7 @@ public:
                       const math::Vec3& view, bool fixPeraDir);  // 0x710050c7b0
     void calc3D(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
                 const math::Vec3& view, bool fixPeraDir);  // 0x710050c868
+    void setFixFront(f32 angle);
 
     s32 m_PeraType;   // 0x0 (PeraType_*; chr::GetPeraType)
     s32 m_PrevPeraType;  // 0x4: the type chr::FixFrontDir replaced (UnfixFrontDir restores it)
@@ -395,7 +397,8 @@ public:
     GroundInfo* m_GroundInfo;  // 0x350
     u8 pad_358[0x35c - 0x358];
     bool m_FixAnime;           // 0x35c (chr::FixAnime, IsFixAnime)
-    u8 pad_35d[0x364 - 0x35d];
+    u8 pad_35d[0x360 - 0x35d];
+    f32 m_Unk360;              // 0x360
     // Sound and effect switches and labels (EnableSE, SetLandingSE, EnableEffect, ...).
     bool m_SE;                    // 0x364
     bool m_FootstepSE;            // 0x365
@@ -414,13 +417,17 @@ public:
     char m_HammerHitEffectLabel2[0x40];  // 0x473
     bool m_HammerEffect;          // 0x4b3 (player::EnableHammerEffect)
     f32 m_HammerEffectScale;      // 0x4b4
-    u8 pad_4b8;
+    bool m_Unk4b8;                // 0x4b8
     char m_HammerEffectLabel[0x40];  // 0x4b9 (party::ChangeEffectSESet)
-    u8 pad_4f9[0x520 - 0x4f9];
+    u8 pad_4f9[0x4fc - 0x4f9];
+    f32 m_Unk4fc;                 // 0x4fc
+    f32 m_Unk500;                 // 0x500
+    u8 pad_504[0x510 - 0x504];
+    math::Vec3 m_Unk510;          // 0x510 (Param + 0x4f0)
     char m_LandingEffectLabel[0x40];  // 0x520
-    u8 pad_560[0x564 - 0x560];
+    f32 m_Unk560;                 // 0x560
     bool m_FootstepEffect;        // 0x564
-    u8 pad_565;
+    bool m_Unk565;                // 0x565
     bool m_LandingEffect;         // 0x566
     bool m_JumpEffect;            // 0x567
     bool m_MainLoopEffect;        // 0x568
@@ -457,7 +464,8 @@ public:
     std::string m_DistEraseParent;  // 0x680
     bool m_CorrectOverlapPlayer;    // 0x698
     bool m_CorrectOverlapParty;     // 0x699
-    u8 pad_69a[0x6a0 - 0x69a];
+    u8 pad_69a[0x69c - 0x69a];
+    s32 m_Unk69c;                   // 0x69c
     s32 m_SlitFrame;  // 0x6a0: cleared when the player's stop state starts
     u8 pad_6a4[0x6a8 - 0x6a4];
 };
@@ -968,8 +976,8 @@ public:
     struct Data {
         const char* m_FileR;   // 0x00: "contents:/mobj/bom/Mobj_Footprints..."
         const char* m_FileL;   // 0x08
-        // 0x10, 0x14: 10 and 0.2 (bom); not read by these functions.
-        u8 pad_10[0x18 - 0x10];
+        f32 m_Scale;           // 0x10
+        f32 m_FootOffset;      // 0x14
         f32 m_FadeMsec;        // 0x18
         f32 m_StepMin;         // 0x1c: the step length at rest
         f32 m_StepMax;         // 0x20: the step length at full speed
@@ -1119,6 +1127,13 @@ struct ResSlot {
     bool loadNow = false;   // 0x38: asked for with loadNow
 };
 
+template <>
+bool ResSlot<res::ResModel>::isReady();
+template <>
+bool ResSlot<res::ResTexture>::isReady();
+template <>
+bool ResSlot<res::ResLight>::isReady();
+
 // The files of a character's model set (the object ModelCtrl::m_Set points at, 0x30 bytes; the
 // class name is invented).
 struct ModelSet {
@@ -1135,6 +1150,45 @@ struct ModelSet {
     };
 
     // Whether every file asked for has loaded (0x71005070d0; the battle states' Init updates).
+    ~ModelSet() {
+        for (Load& load : loads) {
+            if (load.model.isReady()) {
+                if (res::Res* res = load.model.handle.get()) {
+                    res::g_ResManager->release(res::ResHandle(res));
+                    load.model.handle = res::ResHandle();
+                }
+            }
+            if (load.texture.isReady()) {
+                if (res::Res* res = load.texture.handle.get()) {
+                    res::g_ResManager->release(res::ResHandle(res));
+                    load.texture.handle = res::ResHandle();
+                }
+            }
+            if (load.light.isReady()) {
+                if (res::Res* res = load.light.handle.get()) {
+                    res::g_ResManager->release(res::ResHandle(res));
+                    load.light.handle = res::ResHandle();
+                }
+            }
+            if (load.extra.isReady()) {
+                if (res::Res* res = load.extra.handle.get()) {
+                    res::g_ResManager->release(res::ResHandle(res));
+                    load.extra.handle = res::ResHandle();
+                }
+            }
+        }
+        for (std::map<s32, ResSlot<res::ResTexture>>::iterator it = textures.begin();
+             it != textures.end(); ++it) {
+            if (it->second.isReady()) {
+                if (res::Res* res = it->second.handle.get()) {
+                    res::g_ResManager->release(res::ResHandle(res));
+                    it->second.handle = res::ResHandle();
+                }
+            }
+        }
+        loads.clear();
+        textures.clear();
+    }
     bool isDone() const;
     // Asks for the files of one render object (0x7100506808; empty paths for none).
     void load(const char* model, const char* texture, const char* light, const char* extra,
@@ -1164,7 +1218,8 @@ struct ModelData {
         const char* name;     // 0x8
         const char* texture;  // 0x10: the texture variant (<name>.<texture>.bntx) loaded when the
                               // caller names none or its own is missing; null for none
-        u8 pad_18[0x20 - 0x18];
+        u32 pad_18;
+        s32 slitPart;         // 0x1c: 1=front, 2=back (SlitModelCtrl::initialize)
     };
     // One animation: the name a motion asks for and the model's animation it plays.
     struct Anime {
@@ -1275,7 +1330,7 @@ public:
     const Motion* findMotion() const;
     void selectObj(const AnimeEntry* anime, s32 index);
 
-    ModelSet* m_Set;                   // 0x000: owned
+    std::unique_ptr<ModelSet> m_Set;   // 0x000: owned
     Variant m_Variants[8];             // 0x008
     s32 m_Variant;                     // 0x088
     u8 pad_8c[0x90 - 0x8c];
@@ -1292,7 +1347,7 @@ public:
     // light animation playing on each (chr::ChangeLightAnime; 2).
     std::vector<std::string> m_AnimeNames;       // 0x0c8
     std::vector<std::string> m_LightAnimeNames;  // 0x0e0
-    u8 pad_f8[0x110 - 0xf8];
+    std::string m_UnkF8;                         // 0x0f8
     // What m_MotionName follows, or null.
     const ModelData* m_MotionSource;             // 0x110
     std::map<s32, s32> m_ObjIndices;             // 0x118: render objects by model index
@@ -1310,7 +1365,12 @@ struct FrameClock {
 
 // What a character belongs to (the object Chr + 0x6a8 points at; the class is not mapped).
 struct Owner {
-    u8 pad_0[0x20];
+    virtual void ownerSlot0() = 0;
+    virtual void ownerSlot1() = 0;
+    virtual void ownerSlot2() = 0;
+    virtual void ownerSlot3() = 0;
+    virtual void attach(class Chr* chr) = 0;
+    u8 pad_8[0x20 - 0x8];
     FrameClock* m_Clock;  // 0x20
 };
 
@@ -1427,7 +1487,6 @@ struct Ride {
     bool boneLocal;  // 0x7a (FollowParam::boneLocal)
     bool field_7b;   // 0x7b: cleared by the constructor
     bool field_7c;   // 0x7c: cleared by the constructor
-    u8 pad_7d[0x80 - 0x7d];
     // The rider's placement relative to the locator it follows (chr::ClearRelativeFollowMtx,
     // ClearRelativeFollowTranslate).
     math::Mtx43 relativeMtx;  // 0x80
@@ -1438,7 +1497,10 @@ struct Ride {
     const nn::util::MatrixRowMajor4x3fType* locatorMtx;  // 0x1c0: the matrix followed, or null
     f32 flipDir;    // 0x1c8: the ridden model's flip direction
     f32 flipScale;  // 0x1cc: its flip scale (negative: the rider's model is flipped)
-    // FIXME: read by apply at 0x1d0, past the 0x1d0 bytes Chr::setFollow allocates.
+};
+
+// Extended Ride layout whose trailing pointer at 0x1d0 is read by Ride::apply.
+struct Rider : Ride {
     RiderSrt* riderSrt;  // 0x1d0
 };
 
@@ -1543,6 +1605,26 @@ enum PeraType {
     PeraType_DotMode = 11,
     PeraType_NoFlip_ForPeraDirCheck = 12,
 };
+
+// FAKE: FixFrontDir and EntryVirtualScene inline the PeraType_FixFront setup instead of calling
+// setPeraType out of line (the member pointer assignment uses a GOT load there, so it came from
+// this header).
+inline void Direction::setFixFront(f32 angle) {
+    m_FixFrontAngle = angle;
+    s32 type = m_PeraType;
+    m_Started = false;
+    std::unique_ptr<PeraCalculator> prev = std::move(m_Pera);
+    m_PeraType = PeraType_FixFront;
+    u32 flags = m_Flags;
+    flags = (flags & ~DIRECTION_PERA_MASK) | DIRECTION_PERA_DEFAULT;
+    m_Calc = &Direction::calcFixFront;
+    m_PrevPeraType = type;
+    m_FlipScale = 1.0f;
+    m_FlipDir = 1.0f;
+    m_Flags = flags | DIRECTION_PERA_MASK;
+    m_BaseFlipDir = m_FlipDir;
+    m_BaseFlipScale = m_FlipScale;
+}
 
 // Bits of Chr::m_StyleFlags.
 const u32 STYLE_LOCATOR_VISIBILITY = 0x1;  // chr::SetLctVisible, TrySetLctVisible

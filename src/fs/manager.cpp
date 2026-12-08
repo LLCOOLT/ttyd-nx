@@ -311,14 +311,14 @@ void Manager::release(File* file) {
         memory->deallocate(file, 0, 0x10);
         return;
     }
-    m_DyingFiles.push_front(*file);
+    m_DyingFiles.push_back(*file);
     gfx::Manager::DelayQueue& queue = gfx::g_Manager->m_DelayQueue;
-    queue.m_List.push_back(new FileDeleter(file));
-    gfx::Manager::Delay* deleter = queue.m_List.back();
+    std::unique_ptr<gfx::Manager::Delay>& deleter = queue.m_List.emplace_back(new FileDeleter(file));
     deleter->m_Target = gfx::Manager::toDelayTarget(static_cast<void*>(file));
+    gfx::Manager::Delay* d = deleter.get();
     s64 serial = queue.m_Serial;
     queue.m_Serial = serial < -1 ? 0 : serial + 1;
-    deleter->m_Serial = serial;
+    d->m_Serial = serial;
 }
 
 // 0x710030496c
@@ -424,27 +424,26 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
                     std::string directory = "contents:/script/wld/fld/map/";
                     directory.append(map->m_CourseId);
                     directory.append("/");
-                    nn::fs::DirectoryHandle handle;
-                    if (nn::fs::OpenDirectory(&handle, directory.c_str(), nn::fs::OpenDirectoryMode_File).IsFailure()) {
-                        return;
-                    }
-                    int64_t count = 0;
-                    nn::fs::GetDirectoryEntryCount(&count, handle);
-                    nn::fs::DirectoryEntry* entries = new nn::fs::DirectoryEntry[count]();
-                    int64_t read = 0;
-                    nn::fs::ReadDirectory(&read, entries, handle, count);
                     std::vector<std::string> paths;
-                    for (int64_t j = 0; j < read; j++) {
-                        std::string path = directory;
-                        path.append(entries[j].name);
-                        size_t zst = path.find(".zst");
-                        if (zst != std::string::npos) {
-                            path.erase(zst);
+                    nn::fs::DirectoryHandle handle;
+                    if (nn::fs::OpenDirectory(&handle, directory.c_str(), nn::fs::OpenDirectoryMode_File).IsSuccess()) {
+                        int64_t count = 0;
+                        nn::fs::GetDirectoryEntryCount(&count, handle);
+                        nn::fs::DirectoryEntry* entries = new nn::fs::DirectoryEntry[count]();
+                        int64_t read = 0;
+                        nn::fs::ReadDirectory(&read, entries, handle, count);
+                        for (int64_t j = 0; j < read; j++) {
+                            std::string path = directory;
+                            path.append(entries[j].name);
+                            size_t zst = path.find(".zst");
+                            if (zst != std::string::npos) {
+                                path.erase(zst);
+                            }
+                            paths.push_back(path);
                         }
-                        paths.push_back(path);
+                        nn::fs::CloseDirectory(handle);
+                        delete[] entries;
                     }
-                    nn::fs::CloseDirectory(handle);
-                    delete[] entries;
                     for (std::vector<std::string>::iterator it = paths.begin(); it != paths.end(); ++it) {
                         load(it->c_str());
                     }
@@ -643,6 +642,7 @@ void Manager::autoPreLoad() {
         }
         maps.push_back(link.m_NextMap);
     }
+    std::sort(maps.begin(), maps.end());
     maps.erase(std::unique(maps.begin(), maps.end()), maps.end());
     std::sort(maps.begin(), maps.end());
 
@@ -657,7 +657,7 @@ void Manager::autoPreLoad() {
     }
     for (size_t i = 0; i < count; i++) {
         if (!m_AutoPreLoadLimit || count - m_AutoPreLoadLimitCount <= i) {
-            g_Manager->preLoad(maps[i].c_str(), g_Manager->m_AutoPreLoadDispos, false, false);
+            preLoad(maps[i].c_str(), g_Manager->m_AutoPreLoadDispos, false, false);
         }
     }
 }

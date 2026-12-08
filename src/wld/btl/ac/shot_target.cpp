@@ -118,10 +118,10 @@ s32 ShotTargetMain() {
             if (time > 0.0f) {
                 // The sway and the stick, in steps of at most a frame (the stick is interpolated
                 // between the last frame and this one).
-                s32 prevX = g_BtlPads[0].m_Data[1].stickX;
-                s32 prevY = g_BtlPads[0].m_Data[1].stickY;
-                s32 nowX = g_BtlPads[0].m_Data[0].stickX;
-                s32 nowY = g_BtlPads[0].m_Data[0].stickY;
+                s8 prevX = static_cast<s8>(g_BtlPads[0].m_Data[1].stickX);
+                s8 prevY = static_cast<s8>(g_BtlPads[0].m_Data[1].stickY);
+                s8 nowX = static_cast<s8>(g_BtlPads[0].m_Data[0].stickX);
+                s8 nowY = static_cast<s8>(g_BtlPads[0].m_Data[0].stickY);
                 s32 total = static_cast<s32>(time * 1000.0f);
                 f32 rate = static_cast<f32>(sway) / 100.0f;
                 f32 done = 0.0f;

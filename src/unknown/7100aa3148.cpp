@@ -87,8 +87,8 @@ __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
 // The record `index` of the hint table.
 static inline const HintData* GetHintData(s32 index) {
-    fs::Elf* file = g_Wld->m_PartyHintData.getAs<res::ResElf>()->m_File;
-    const HintData* data = static_cast<const HintData*>(file->getSymbol("wld::fld::data::s_data"));
+    const HintData* data = static_cast<const HintData*>(
+        g_Wld->m_PartyHintData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
     return data != nullptr ? &data[index] : nullptr;
 }
 
@@ -96,12 +96,13 @@ static inline const HintData* GetHintData(s32 index) {
 // 0x7100aa3180
 void LoadHintData() {
     s_HintEntries.clear();
-    fs::Elf* file = g_Wld->m_PartyHintData.getAs<res::ResElf>()->m_File;
-    const s32* num = static_cast<const s32*>(file->getSymbol("wld::fld::data::s_data_num"));
-    if (num == nullptr || *num <= 0) {
-        return;
+    const s32* num = static_cast<const s32*>(
+        g_Wld->m_PartyHintData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data_num"));
+    s32 count = 0;
+    if (num != nullptr) {
+        count = *num;
     }
-    for (s32 i = 0; i < *num; i++) {
+    for (s32 i = 0; i < count; i++) {
         const HintData* data = GetHintData(i);
         HintEntry entry;
         entry.eventFrom = pouch::GetGswEventNo(data->eventFrom, 0);

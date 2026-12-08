@@ -295,8 +295,8 @@ void Manager::setIconTexture(void* model, const char* material, const char* samp
     }
     nn::gfx::ResTexture* tex = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetResTexture(index);
     nn::g3d::TextureRef ref;
-    ref.pTextureView = tex->GetTextureView();
     ref.descriptorSlot = tex->GetUserDescriptorSlot();
+    ref.pTextureView = tex->GetTextureView();
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
     for (s32 i = 0; i < modelObj->GetMaterialCount(); i++) {
         nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
@@ -323,9 +323,11 @@ void Manager::setIconTexture(void* model, const char* sampler, const char* textu
     ref.pTextureView = tex->GetTextureView();
     ref.descriptorSlot = tex->GetUserDescriptorSlot();
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
-    for (s32 i = 0; i < modelObj->GetMaterialCount(); i++) {
+    s32 matCount = modelObj->GetMaterialCount();
+    for (s32 i = 0; i < matCount; i++) {
         nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
-        for (s32 j = 0; j < mat->GetResource()->GetTextureCount(); j++) {
+        s32 texCount = mat->GetResource()->GetTextureCount();
+        for (s32 j = 0; j < texCount; j++) {
             if (std::strcmp(mat->GetResource()->GetTextureName(j), sampler) == 0) {
                 mat->SetTexture(j, ref);
             }
@@ -356,9 +358,11 @@ void Manager::bindTexture(void* model, const char* sampler, const char* texture,
     ref.pTextureView = tex->GetTextureView();
     ref.descriptorSlot = tex->GetUserDescriptorSlot();
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
-    for (s32 i = 0; i < modelObj->GetMaterialCount(); i++) {
+    s32 matCount = modelObj->GetMaterialCount();
+    for (s32 i = 0; i < matCount; i++) {
         nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
-        for (s32 j = 0; j < mat->GetResource()->GetTextureCount(); j++) {
+        s32 texCount = mat->GetResource()->GetTextureCount();
+        for (s32 j = 0; j < texCount; j++) {
             if (std::strcmp(mat->GetResource()->GetTextureName(j), sampler) == 0) {
                 mat->SetTexture(j, ref);
             }
@@ -510,28 +514,20 @@ void OpenItemMenu() {
 // 0x71006a372c
 // The item page on the item `item`.
 void Manager::openItemMenu(const as::string& item) {
-    g_MenuOpenItem = item;
+    g_MenuOpenItem = reinterpret_cast<const std::string&>(item);
     RequestMenu(MENU_PAGE_ITEM);
 }
 
 // 0x71006a37f0
 // The badge page, once the story has passed STG0_17 and Mario has a badge.
-bool OpenBadgeMenu() {
-    // FIXME: the story test calls pouch::GswEvent::CompareNo (0x71006593fc); the object it is
-    // called on is not identified (Ghidra shows the text as both arguments).
-    as::string stage("STG0_17");
-    if (reinterpret_cast<const pouch::GswEvent*>(stage.c_str())->CompareNo(stage.c_str()) >= 2) {
-        s32 count = 0;
-        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->haveBadges[i] != pouch::ITEM_NULL) {
-                count++;
-            }
-        }
-        if (count < 1) {
-            return false;
-        }
+void OpenBadgeMenu() {
+    // FIXME: the story test calls pouch::GswEvent::CompareNo (0x71006593fc); main passes no
+    // GswEvent object.
+    const pouch::GswEvent* gsw;
+    if (static_cast<u32>(gsw->CompareNo(as::string("STG0_17").c_str())) < 2 ||
+        pouch::g_PouchData->getHaveBadgeCount() > 0) {
+        RequestMenu(MENU_PAGE_BADGE);
     }
-    return RequestMenu(MENU_PAGE_BADGE);
 }
 
 // 0x71006a3998

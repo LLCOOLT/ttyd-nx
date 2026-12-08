@@ -1879,7 +1879,7 @@
 0x710041e19c  ChrHandle::ChrHandle<item::Item> (template instance)
 0x710041e30c  ChrHandle::ChrHandle<gmap::Gmap> (template instance)
 0x710041f530  basic_string::__throw_length_error
-0x710041fa2c  snd::Handle::DynamicCast<snd::RayVoice> (template instance)
+0x710041fa2c  snd::Handle::DynamicCast<snd::SeqVoice> (template instance)
 0x710041fcf0  KeyField D0
 0x710041fd28  KeyControl D0 (abstract: trap)
 0x710041fd30  Manager D0

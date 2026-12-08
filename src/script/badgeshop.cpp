@@ -39,6 +39,7 @@
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
+#include "wld/gfx_obj.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
 
@@ -684,24 +685,75 @@ void name_disp_all() {
         if (item.get() == nullptr) {
             continue;
         }
-        u16 soldOut = s_Work.soldOut[i];
-        u16 price = s_Work.prices[i];
-        std::string unit = "Unit_Price" + std::to_string(static_cast<s32>(i));
+        bool show = (s_Work.soldOut[i] & 1) == 0;
+        math::Vec3 pos = item.get()->m_Position;
+        gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
+        math::Mtx43 view = camera->m_ViewMtx;
+        math::Mtx44 proj = camera->m_ProjMtx;
+        s32 price = s_Work.prices[i];
+        std::string unit = std::move(std::to_string(static_cast<s32>(i)).insert(0, "Unit_Price"));
         ui::Layer* layer = ui::g_Manager->findBind(unit.c_str());
-        if (layer == nullptr) {
-            // TODO (0x7100678040-0x7100678500): binds a new layer "Unit_Price" to the scene
-            // "fldScene3d" under "root" and gives it the hook $_0, which keeps the unit over the
-            // item while the item is shown:
-            std::function<void()> follow = [item]() {
-                // 0x7100679a18
-                // TODO: places the unit at the item's position, hidden while the item is.
-            };
+        if (layer != nullptr) {
+            if (!layer->m_Parts.empty()) {
+                if (show) {
+                    layer->show();
+                } else {
+                    layer->hide();
+                }
+                if (layer->m_Model != nullptr) {
+                    layer->m_Model->m_Translate = (item.get()->m_Position + math::Vec3(0.0f, 1.0f, 0.0f))._v;
+                }
+                layer->playAnim("Unit_Price_In", 0, false, false, false);
+                SetPriceText(layer, price);
+            }
             continue;
         }
-        if ((~soldOut & 1) != 0) {
+        layer = ui::g_Manager->addBind(unit.c_str());
+        ui::SceneNode* root = ui::g_SceneNodes->m_First;
+        while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
+            root = root->m_Next;
+        }
+        std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+        gfx::SceneObj* scene = nullptr;
+        for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
+            if (std::strcmp(it->m_Name, "fldScene3d") == 0) {
+                if (it->m_Obj != nullptr) {
+                    scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+                }
+                break;
+            }
+        }
+        layer->setup("Unit_Price", root, scene);
+        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
+        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
+        s32 idx = static_cast<s32>(i);
+        std::function<void()> follow = [layer, screen, price, item, idx, show]() {
+            // 0x7100679a18
+            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+                part->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+            }
+            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+                part->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_LDR;
+            }
+            if (show) {
+                layer->show();
+            } else {
+                layer->hide();
+            }
+            if (layer->m_Model != nullptr) {
+                layer->m_Model->m_Obj->m_Srt->setBillboardType(1);
+                layer->m_Model->m_Obj->m_Srt->setBillboard(::g_Wld->m_GfxObj->getCamera3d());
+            }
+            wld::fld::item::Item* pItem = item.get();
+            if (layer->m_Model != nullptr) {
+                layer->m_Model->m_Translate = vsetq_lane_f32(0.0f, pItem->m_Position._v, 3);
+            }
+            float32x4_t scale = {0.0225f, 0.0225f, 0.0225f, 0.0f};
+            layer->m_Model->m_Scale = scale;
             layer->playAnim("Unit_Price_In", 0, false, false, false);
             SetPriceText(layer, price);
-        }
+        };
+        layer->setOnLoaded(follow);
     }
 }
 

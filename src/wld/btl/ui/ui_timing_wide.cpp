@@ -25,13 +25,10 @@ namespace ui {
 // centre when it is not in view.
 static inline math::Vec2 GetScreenPosition(const math::Vec3& world) {
     math::Vec3 screen;
-    f32 x = 0.0f;
-    f32 y = 0.0f;
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-        x = screen.get_x() * 1920.0f * 0.5f;
-        y = screen.get_y() * 1080.0f * 0.5f;
+        return math::Vec2(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f);
     }
-    return math::Vec2(x, y);
+    return math::Vec2(0.0f, 0.0f);
 }
 
 // The number of targets the command shows keys for (ACWork::m_TargetPositionCount, at most
@@ -115,14 +112,14 @@ void UITimingWide::draw() {
                 // A key over each target; the one for the current target (m_Params[4]) shows.
                 s32 count = GetKeyCount(ac);
                 for (s32 i = 0; i < count; i++) {
-                    math::Vec3 target = g_DispScale * math::Vec3(ac->m_TargetPositions[i]._v);
-                    math::Vec2 pos = GetScreenPosition(target);
+                    math::Vec2 pos = GetScreenPosition(g_DispScale * math::Vec3(ac->m_TargetPositions[i]._v));
                     m_Keys[i].m_Plate->m_Position = math::Vec3(pos.get_x() + 0.0f, pos.get_y() + 100.0f, 0.0f);
                     if (ac->m_Params[4] < TIMING_WIDE_KEY_MAX && i == ac->m_Params[4]) {
                         m_Keys[i].m_Plate->show();
                         m_Keys[i].m_Button->show();
                         if (ac->m_OutputParams[2] == 1 &&
                             std::strcmp(m_Keys[i].m_Plate->getAnimeName(1), "AC_VVA4_In") != 0) {
+                            math::Vec3 target = g_DispScale * math::Vec3(ac->m_TargetPositions[i]._v);
                             snd::se::PlayPos("", "SE_BTL_VVA_Mero_Heart", target.get_x(), target.get_y(),
                                              target.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
                             m_Keys[i].m_Plate->changeAnime("AC_VVA4_In", 1, 0, 0.0f);

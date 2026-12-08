@@ -46,27 +46,32 @@ static void BeginCapture(CommandBuffer& buffer, ColorBuffer* target) {
 // The scene's elements collected with flag 0x80 are drawn opaque into the newest capture of
 // "CaptureImage", at its size, then blended into the other capture.
 void CaptureImageUI::draw(CommandBuffer& buffer) {
-    s32 count = m_Scene->m_ElementManager->pickup(
+    if (!m_IsCaptureRequested && !m_IsCaptureKept) {
+        return;
+    }
+    SceneObj* scene = m_Scene;
+    s32 count = scene->m_ElementManager->pickup(
         [](const element::Element* e) { return (e->m_CollectType & 0x80) != 0; }, 1);
     if (count >= 1) {
         CaptureImage* capture = m_Manager->m_Renderer->find<CaptureImage>("CaptureImage");
         if (capture != nullptr) {
             ColorBuffer* target = capture->m_StackBuffers[capture->m_StackIndex];
             BeginCapture(buffer, target);
-            m_Scene->m_HasCustomSize = true;
-            m_Scene->m_CustomWidth = target->m_Info->GetWidth();
-            m_Scene->m_CustomHeight = target->m_Info->GetHeight();
+            const nn::gfx::TextureInfo* info = target->m_Info.get();
+            scene->m_HasCustomSize = true;
+            scene->m_CustomWidth = info->GetWidth();
+            scene->m_CustomHeight = info->GetHeight();
             BindCamera(buffer, m_Camera);
             ResetDrawCache(m_Manager);
-            m_Scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
+            scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
 
             BeginCapture(buffer, capture->m_StackBuffers[1 - capture->m_StackIndex]);
             buffer.current().SetBlendState(&m_Blend);
             ResetDrawCache(m_Manager);
-            m_Scene->m_ElementManager->drawPicked(buffer, 1, 0x1d);
-            m_Scene->m_HasCustomSize = false;
-            m_Scene->m_CustomWidth = 0;
-            m_Scene->m_CustomHeight = 0;
+            scene->m_ElementManager->drawPicked(buffer, 1, 0x1d);
+            scene->m_HasCustomSize = false;
+            scene->m_CustomWidth = 0;
+            scene->m_CustomHeight = 0;
         }
     }
     m_IsCaptureRequested = false;

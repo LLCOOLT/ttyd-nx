@@ -296,10 +296,8 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         s32 elapsed = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
         s32 duration = npc->subMode;
         if (elapsed < duration) {
-            npc->pos.set_x(math::intplGetValue(0, npc->hpos.get_x(), npc->moveStart.get_x(),
-                                               static_cast<f32>(elapsed), static_cast<f32>(duration)));
-            npc->pos.set_z(math::intplGetValue(0, npc->hpos.get_z(), npc->moveStart.get_z(),
-                                               static_cast<f32>(elapsed), static_cast<f32>(duration)));
+            npc->pos.set_x(IntplValue(npc->hpos.get_x(), npc->moveStart.get_x(), 0, elapsed, duration, false));
+            npc->pos.set_z(IntplValue(npc->hpos.get_z(), npc->moveStart.get_z(), 0, elapsed, duration, false));
             f32 t = static_cast<f32>(elapsed) / static_cast<f32>(duration);
             npc->pos.set_y(t * (t * npc->jumpA + npc->jumpB) + npc->hpos.get_y());
         } else {
@@ -372,11 +370,10 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         f32 radius = static_cast<f32>(r + 120);
         s32 deg = math::Randi(0, 359);
         f32 angle = static_cast<f32>(deg) * 6.2831855f / 360.0f;
-        f32 dx = radius * 0.1f * nn::util::SinEst(angle) * 0.9f + 3.0f + s_SuifuBasePos.get_x();
+        npc->moveStart.set_x(radius * 0.1f * nn::util::SinEst(angle) * 0.9f + 3.0f + s_SuifuBasePos.get_x());
+        npc->moveStart.set_z(s_SuifuBasePos.get_z() + radius * 0.1f * nn::util::CosEst(angle) * 0.5f + -30.0f);
         math::Vec3 d = npc->hpos - npc->pos;
         f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
-        npc->moveStart.set_z(s_SuifuBasePos.get_z() + radius * 0.1f * nn::util::CosEst(angle) * 0.5f + -30.0f);
-        npc->moveStart.set_x(dx);
         f32 dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), npc->hpos.get_x(), npc->hpos.get_z());
         s32 extra = math::Randi(0, 179);
         npc->frame = 0.0f;

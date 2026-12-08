@@ -196,19 +196,22 @@ static void SetAnimeFrameNoSetSoundSignal(ChrHandle handle, f32 frame, s32 index
 
 // A random whole frame between `start_frame` and `end_frame`, both clamped to the
 // animation; an `end_frame` of 0 or less means the animation's end.
-// 0x71005b1000
-static void SetAnimeRandFrame(ChrHandle handle, f32 start_frame, f32 end_frame, s32 index) {
-    Chr* chr = handle.get();
+static void SetAnimeRandFrameOf(Chr* chr, f32 start_frame, f32 end_frame, s32 index) {
     f32 total = 0.0f;
     gfx::ModelAnim* anim = chr->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         total = anim->m_FrameCtrl->m_EndFrame;
     }
     f32 lo = std::fmin(std::fmax(start_frame, 0.0f), total);
-    f32 hi = end_frame > 0.0f ? std::fmin(std::fmax(end_frame, lo), total) : total;
-    std::uniform_real_distribution<f32> dist(lo, hi);
-    chr->m_ModelLoads.m_Model->setAnimeFrame(std::floor(dist(math::g_RandomEngine)), index);
+    f32 hi = end_frame <= 0.0f ? total : std::fmin(std::fmax(end_frame, lo), total);
+    f32 frame = std::floor(math::Randf(lo, hi));
+    chr->m_ModelLoads.m_Model->setAnimeFrame(frame, index);
     as::Context::current()->done();
+}
+
+// 0x71005b1000
+static void SetAnimeRandFrame(ChrHandle handle, f32 start_frame, f32 end_frame, s32 index) {
+    SetAnimeRandFrameOf(handle.get(), start_frame, end_frame, index);
 }
 
 // Changes the motion the animations follow and takes its animations again.

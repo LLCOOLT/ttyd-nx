@@ -162,15 +162,17 @@ static void MovePosition2(s32 num, math::Vec3 pos, f32 speed) {
         Puni& puni = punis[num];
         puni.m_StartTime = pouch::g_PouchData->fieldTime;
         puni.m_MoveStart = puni.m_Pos;
-        puni.m_MoveEnd = math::Vec3(pos.get_x(), puni.m_Pos.get_y(), pos.get_z());
+        puni.m_MoveEnd = puni.m_Pos;
+        puni.m_MoveEnd.set_x(pos.get_x());
+        puni.m_MoveEnd.set_z(pos.get_z());
     }
     Puni& puni = punis[num];
+    f32 step = speed / 60.0f;
     f32 distance = math::Vec3Static::Distance(puni.m_MoveStart, puni.m_MoveEnd);
     if (std::isnan(distance)) {
         distance = 0.0f;
     }
     f32 frames = static_cast<f32>(mri::FieldMsecSince(puni.m_StartTime)) * 60.0f / 1000.0f;
-    f32 step = speed / 60.0f;
     if (frames < distance / step) {
         // Along the unit direction from the start to the end.
         f32 travelled = step * frames;
@@ -199,25 +201,29 @@ static void DispInfoSub() {
             count += stray ? 0 : 1;
         }
     }
-    bool guide = pouch::g_Switch->getGswf("GSWF_MRI_GUIDE");
-    bool guideSis = pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS");
-    bool rival = pouch::g_Switch->getGswf("GSWF_MRI_RIVAL");
-    u32 max = static_cast<u32>(guideSis) + static_cast<u32>(guide) + static_cast<u32>(rival) +
+    u32 max = static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_GUIDE")) +
+              static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) +
+              static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) +
               pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX");
-    mri::PuniSystem* system = mri::g_PuniSystem;
-    bool blink;
-    if (system->m_AreaCode == 12) {
-        blink = pouch::g_Switch->getGswf("GSWF_MRI_11_WIN") && count != max;
-    } else if (system->m_AreaCode == 9) {
-        blink = pouch::g_Switch->getGswf("GSWF_MRI_08_WIN") && count != max;
-    } else {
-        blink = count != max;
+    bool ok = true;
+    if (mri::g_PuniSystem->m_AreaCode == 9) {
+        ok = pouch::g_Switch->getGswf("GSWF_MRI_08_WIN");
     }
-    system = mri::g_PuniSystem;
-    system->m_PuniNumMode[0] = blink;
-    system->m_PuniNumMode[1] = 0;
-    system->m_PuniNumMode[2] = 0;
-    system->m_PuniNumMode[3] = 0;
+    if (mri::g_PuniSystem->m_AreaCode == 12) {
+        ok &= pouch::g_Switch->getGswf("GSWF_MRI_11_WIN");
+    }
+    mri::PuniSystem* system = mri::g_PuniSystem;
+    if (ok && count != max) {
+        system->m_PuniNumMode[0] = 1;
+        system->m_PuniNumMode[1] = 0;
+        system->m_PuniNumMode[2] = 0;
+        system->m_PuniNumMode[3] = 0;
+    } else {
+        system->m_PuniNumMode[0] = 0;
+        system->m_PuniNumMode[1] = 0;
+        system->m_PuniNumMode[2] = 0;
+        system->m_PuniNumMode[3] = 0;
+    }
     if (((system->m_SystemMode >> 1) & 1) == 0 || mri::g_PuniDispInfoFreeze) {
         // The counter shows the saved numbers.
         count = pouch::g_Switch->getGsw("GSW_MRI_PUNI_NUM_NOW");
@@ -767,11 +773,11 @@ static void InitPuniSub(s32 num, u16 mode, s32 check, f32 x, f32 y, f32 z) {
     }
     // FAKE: the character is addressed again by a byte offset from the same base.
     Puni& p = *reinterpret_cast<Puni*>(reinterpret_cast<u8*>(punis) + num * sizeof(Puni));
-    p.m_Anim = 0;
     p.m_AnimTime = 1000;
+    p.m_Mode = mode;
+    p.m_Anim = 0;
     p.m_Radius = 0.6f;
     p.m_Height = 0.2f;
-    p.m_Mode = mode;
     p.m_SubMode = 0;
     p.m_Weight = 0.3f;
     p.m_Hp = mri::PUNI_PARA_HP;
@@ -914,13 +920,12 @@ static void JumpPosition(s32 num, math::Vec3 pos, f32 height, s32 msec) {
     }
     s32 elapsed = mri::FieldMsecSince(jumper.m_StartTime);
     if (elapsed < msec) {
+        f32 t = static_cast<f32>(elapsed) / static_cast<f32>(msec);
         f32 x = IntplValue(jumper.m_MoveStart.get_x(), pos.get_x(), 0, elapsed, msec, false);
         jumper.m_Pos.set_x(x);
         f32 z = IntplValue(jumper.m_MoveStart.get_z(), pos.get_z(), 0, elapsed, msec, false);
         jumper.m_Pos.set_z(z);
-        f32 t1 = static_cast<f32>(elapsed) / static_cast<f32>(msec);
-        f32 t2 = static_cast<f32>(elapsed) / static_cast<f32>(msec);
-        jumper.m_Pos.set_y(t1 * (t2 * jumper.m_JumpBaseY + jumper.m_JumpA) + jumper.m_MoveStart.get_y());
+        jumper.m_Pos.set_y(t * (t * jumper.m_JumpBaseY + jumper.m_JumpA) + jumper.m_MoveStart.get_y());
         as::Context::running()->wait();
         return;
     }
@@ -1032,9 +1037,10 @@ static void SetDokanOff(const as::string& name) {
 // A place for a puni near `pos`, on the nearest floor.
 // 0x7100a94260
 static math::Vec3 PuniRandPos(math::Vec3 pos) {
-    math::Vec3 result(mri::RandRange(pos.get_x() - 1.0f, pos.get_x() + 1.0f),
-                      mri::g_PuniSystem->nearestFloor(pos.get_y()),
-                      mri::RandRange(pos.get_z() - 1.0f, pos.get_z() + 1.0f));
+    f32 x = mri::RandRange(pos.get_x() - 1.0f, pos.get_x() + 1.0f);
+    f32 y = mri::g_PuniSystem->nearestFloor(pos.get_y());
+    f32 z = mri::RandRange(pos.get_z() - 1.0f, pos.get_z() + 1.0f);
+    math::Vec3 result(x, y, z);
     as::Context::current()->done();
     return result;
 }
@@ -1135,8 +1141,7 @@ static void AllFallCheck() {
             continue;
         }
         CollisionResult result;
-        math::Vec3 start = puni.m_Pos;
-        start.set_y(start.get_y() + 0.1f);
+        math::Vec3 start(puni.m_Pos.get_x(), puni.m_Pos.get_y() + 0.1f, puni.m_Pos.get_z());
         CollisionSegment segment(start, start + down);
         if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
             mri::ResetPuni(&puni);

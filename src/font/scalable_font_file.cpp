@@ -42,18 +42,7 @@ bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureV
     s32 index;
     {
         std::lock_guard<nn::os::Mutex> lock(mgr->m_DescriptorMutex);
-        s32 bit = 0;
-        s32 count = mgr->m_TextureSlotBits.m_Count;
-        u64* words = mgr->m_TextureSlotBits.m_Words;
-        for (s32 i = 0; i < count; i++) {
-            u64 mask = 1ull << (i & 63);
-            if ((words[i >> 6] & mask) == 0) {
-                words[i >> 6] |= mask;
-                bit = i;
-                break;
-            }
-        }
-        index = mgr->m_TextureSlotBase + bit;
+        index = mgr->m_TextureSlotBits.acquire(mgr->m_TextureSlotBase);
     }
     nn::gfx::DescriptorPool& pool = gfx::g_Manager->m_TexturePool;
     pool.BeginUpdate();

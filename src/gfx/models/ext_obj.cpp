@@ -37,8 +37,25 @@ static_assert(offsetof(ExtObj, m_InstanceSets) == 0xa28, "");
 
 // Incomplete: only the elements and their draw functions are written, without the visibility
 // tests, the instances' depths and the shadow conditions. TODO: the rest.
+static bool IsInDrawPasses(u32 drawPass, u32 mask, u32 maxPass) {
+    return drawPass <= maxPass && ((1u << drawPass) & mask) != 0;
+}
+
 // 0x7100941844
 bool ExtObj::collect(element::Manager& manager, CollectType type) const {
+    if (type <= COLLECT_TYPE_SHADOW_CASCADE_2 && castsPeraShadow() && g_Manager->m_Renderer->m_HasPeraShadow) {
+        return true;
+    }
+    bool hasShadow = false;
+    for (const InstanceSet& set : m_InstanceSets) {
+        if (set.m_ShadowCount >= 1) {
+            hasShadow = true;
+            break;
+        }
+    }
+    if (!hasShadow) {
+        return true;
+    }
     if (type == 9) {
         {
             element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -47,13 +64,40 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             element::ElementArg arg;
             arg.m_Name = m_Name;
             arg.m_CollectType = 1;
+            arg.m_Priority = 0x40;
+            arg.m_Flags = m_ReflectionFlags;
             arg.m_Depth = m_ElementDepth;
             manager.add(std::move(draw), arg);
         }
         for (const InstanceSet& set : m_InstanceSets) {
             const InstanceSet* instances = &set;
+            if (set.m_First < 1) {
+                continue;
+            }
+            const math::Mtx44* matrices =
+                static_cast<const math::Mtx44*>(set.m_Matrices->m_Buffers[set.m_Matrices->m_Current].m_Buffer.Map());
+            if (matrices == nullptr) {
+                continue;
+            }
             for (s32 shapeIndex = 0; shapeIndex < m_G3dModel.GetShapeCount(); shapeIndex++) {
-                for (s32 index = 0; index < set.m_Count; index++) {
+                if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0xefc, 11)) {
+                    continue;
+                }
+                if (!set.m_ShapeVisible[shapeIndex]) {
+                    continue;
+                }
+                s32 matIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+                u64 matBit = 1ULL << matIndex;
+                if ((m_HiddenMaterials & matBit) == 0) {
+                    continue;
+                }
+                for (s32 index = 0; index < set.m_First; index++) {
+                    float32x4x4_t mtx;
+                    nn::util::neon::MatrixTranspose4x3(&mtx, matrices[index]._m.val[0], matrices[index]._m.val[1],
+                                                       matrices[index]._m.val[2]);
+                    math::Vec3 pos;
+                    pos._v = nn::util::neon::VectorTransform(
+                        *reinterpret_cast<const float32x4_t*>(&set.m_ShapeBounds[shapeIndex]), mtx);
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
                         // FAKE: the copy loads the set's capture before the shape index, as main does.
@@ -62,15 +106,39 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     };
                     element::ElementArg arg;
                     arg.m_Name = m_Name;
-                    arg.m_CollectType = 1;
+                    arg.m_CollectType = 2;
+                    arg.m_SubType = (m_OpaqueMaterials & matBit) ? 0 : 2;
+                    arg.m_Pass = m_Materials[matIndex]->m_CullMode;
+                    arg.m_Position = &pos;
+                    arg.m_SortIndex = m_TranslucencyRenderOrder;
                     manager.add(std::move(draw), arg);
                 }
             }
         }
         for (const InstanceSet& set : m_InstanceSets) {
             const InstanceSet* instances = &set;
+            if (set.m_Count < 1) {
+                continue;
+            }
+            const math::Mtx44* matrices =
+                static_cast<const math::Mtx44*>(set.m_Matrices->m_Buffers[set.m_Matrices->m_Current].m_Buffer.Map());
+            if (matrices == nullptr) {
+                continue;
+            }
             for (s32 shapeIndex = 0; shapeIndex < m_G3dModel.GetShapeCount(); shapeIndex++) {
+                if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0xefc, 11)) {
+                    continue;
+                }
+                if (!set.m_ShapeVisible[shapeIndex]) {
+                    continue;
+                }
                 for (s32 index = 0; index < set.m_Count; index++) {
+                    const math::Mtx44& m = matrices[set.m_First + index];
+                    float32x4x4_t mtx;
+                    nn::util::neon::MatrixTranspose4x3(&mtx, m._m.val[0], m._m.val[1], m._m.val[2]);
+                    math::Vec3 pos;
+                    pos._v = nn::util::neon::VectorTransform(
+                        *reinterpret_cast<const float32x4_t*>(&set.m_ShapeBounds[shapeIndex]), mtx);
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
                                                                                        ModelShaderType shaderType) {
                         drawInstance(buffer, shapeIndex, instances, instances->m_First + index);
@@ -78,16 +146,35 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     element::ElementArg arg;
                     arg.m_Name = m_Name;
                     arg.m_CollectType = 2;
+                    arg.m_SubType = 2;
+                    arg.m_Pass = m_Materials[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->m_CullMode;
+                    arg.m_Position = &pos;
+                    arg.m_SortIndex = m_TranslucencyRenderOrder;
                     manager.add(std::move(draw), arg);
                 }
             }
+            set.m_Matrices->unmap();
         }
     } else if (type <= 2) {
+        if (!m_CastShadow) {
+            return true;
+        }
+        bool hasShadowShape = false;
+        for (s32 shapeIndex = 0; shapeIndex < m_G3dModel.GetShapeCount(); shapeIndex++) {
+            if (IsInDrawPasses(m_Shapes[shapeIndex]->m_DrawPass, 0x382, 9)) {
+                hasShadowShape = true;
+                break;
+            }
+        }
+        if (!hasShadowShape) {
+            return true;
+        }
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
             drawShapes(buffer, static_cast<ModelShaderType>(0x25));
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
+        arg.m_CollectType = 1;
         arg.m_Depth = m_ElementDepth;
         manager.add(std::move(draw), arg);
     } else if (type == 0x15) {
@@ -96,6 +183,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         };
         element::ElementArg arg;
         arg.m_Name = m_Name;
+        arg.m_CollectType = 1;
         arg.m_Depth = m_ElementDepth;
         manager.add(std::move(draw), arg);
     }
@@ -113,10 +201,7 @@ void ExtObj::calc() {
 void ExtObj::calcView(const void* view) {
     const CalcViewArg* arg = static_cast<const CalcViewArg*>(view);
     s32 type = arg->m_Type;
-    if (type != 0xc) {
-        if (type != 1 && (type < 7 || type > 9)) {
-            return;
-        }
+    if (type == 1 || (type >= 7 && type <= 9)) {
         // A paper shadow that casts is drawn by its own pass.
         if (g_Manager->m_Renderer->m_HasPeraShadow) {
             PeraShadowComponent* shadow = FindComponent<PeraShadowComponent>(this);
@@ -124,9 +209,15 @@ void ExtObj::calcView(const void* view) {
                 return;
             }
         }
+    } else if (type != 0xc) {
+        return;
+    }
+    if (type == 1 || (type >= 7 && type <= 9)) {
         if (!m_CastShadow) {
             return;
         }
+    } else if (type != 0xc) {
+        return;
     }
     for (s32 i = 0; i < m_InstanceCount; i++) {
         const Instance& instance = m_Instances[i];
@@ -138,11 +229,16 @@ void ExtObj::calcView(const void* view) {
                          reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(instance.m_Mtx));
         f32 r = sphere.radius;
         nn::g3d::Aabb box;
-        box.min._v = float32x4_t{sphere.center._v[0] - r, sphere.center._v[1] - r, sphere.center._v[2] - r, 0.0f};
-        box.max._v = float32x4_t{sphere.center._v[0] + r, sphere.center._v[1] + r, sphere.center._v[2] + r, 0.0f};
-        if (box.min._v[1] >= -500.0f) {
-            const_cast<CalcViewArg*>(arg)->addBox(box);
+        box.min._v[0] = sphere.center._v[0] - r;
+        box.min._v[1] = sphere.center._v[1] - r;
+        box.min._v[2] = sphere.center._v[2] - r;
+        box.max._v[0] = sphere.center._v[0] + r;
+        box.max._v[1] = sphere.center._v[1] + r;
+        box.max._v[2] = sphere.center._v[2] + r;
+        if (box.min._v[1] < -500.0f) {
+            continue;
         }
+        const_cast<CalcViewArg*>(arg)->addBox(box);
     }
 }
 
@@ -158,12 +254,20 @@ void ExtObj::bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeInde
 ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
     : DefaultObj(*scene->m_Manager, scene, DefaultObj::CreateArg()),
       m_Instances(nullptr),
+      m_InstanceMemory(nullptr),
+      m_InstanceMax(arg.m_InstanceMax),
+      m_SetCount(arg.m_SetCount),
       m_InstanceCount(0),
+      m_OpaqueMaterials(0),
       m_HiddenMaterials(0),
       m_IsLot(arg.m_IsLot),
       m_EmissionScale(1.0f) {
     (void)sceneData;
-    std::strncpy(m_Name, arg.m_Name != nullptr ? arg.m_Name : "<noname>", sizeof(m_Name));
+    {
+        std::string name = std::string("ExtObj:") + (arg.m_Name != nullptr ? arg.m_Name : "<noname>");
+        std::strncpy(m_Name, name.c_str(), sizeof(m_Name) - 1);
+        m_Name[sizeof(m_Name) - 1] = '\0';
+    }
 
     {
         nn::gfx::RasterizerStateInfo info;
@@ -189,22 +293,113 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
     m_PeraShadowShader = std::make_shared<Shader>("ext", "chara_pera_pera_shadow");
     m_PeraShadowShader->selectProgram();
 
-    m_Instances = new Instance[arg.m_InstanceMax];
-    m_InstanceSets.reserve(arg.m_SetCount);
-    for (s32 i = 0; i < arg.m_SetCount; i++) {
+    s32 matCount = m_G3dModel.GetMaterialCount();
+    const nn::g3d::ResShaderArchive* extArchive = g_Manager->m_ShaderLibrary->find("ext");
+    for (s32 i = 0; i < matCount; i++) {
+        const nn::g3d::ResShaderAssign* assign = m_Materials[i]->m_ShaderAssign;
+        std::string baseName = assign->GetShadingModelName();
+        std::string transName = baseName + "_translucent";
+        std::string depthName = baseName + "_depth";
+        if (extArchive == nullptr || extArchive->FindShadingModel(baseName.c_str()) == nullptr) {
+            baseName = "chara_pera";
+        }
+        if (extArchive == nullptr || extArchive->FindShadingModel(transName.c_str()) == nullptr) {
+            transName = baseName;
+        }
+        if (extArchive == nullptr || extArchive->FindShadingModel(depthName.c_str()) == nullptr) {
+            baseName = "chara_pera";
+            transName = "chara_pera_translucent";
+            depthName = "chara_pera_depth";
+        }
+
+        std::shared_ptr<Shader> baseShader = std::make_shared<Shader>("ext", baseName.c_str());
+        std::shared_ptr<Shader> transShader = std::make_shared<Shader>("ext", transName.c_str());
+        std::shared_ptr<Shader> depthShader = std::make_shared<Shader>("ext", depthName.c_str());
+        for (s32 j = 0; j < assign->GetShaderOptionCount(); j++) {
+            const char* key = assign->GetShaderOptionName(j);
+            s32 val = std::atoi(assign->GetShaderOptionValue(j));
+            baseShader->addOption(key, val);
+            transShader->addOption(key, val);
+            depthShader->addOption(key, val);
+        }
+        baseShader->selectProgram();
+        transShader->selectProgram();
+        depthShader->selectProgram();
+        m_BaseShaders.push_back(baseShader);
+        m_InstanceShaders.push_back(transShader);
+        m_AltShaders.push_back(depthShader);
+    }
+
+    m_Instances = new Instance[m_InstanceMax]();
+
+    size_t skelAlign = 0x100;
+    size_t skelSize = (m_G3dModel.GetSkeleton()->GetMtxBlockSize() + skelAlign - 1) & ~(skelAlign - 1);
+    size_t setMemSize = skelSize + 0x10000;
+    s32 shapeCount = m_G3dModel.GetShapeCount();
+    for (s32 i = 0; i < shapeCount; i++) {
+        size_t shapeAlign = 0x100;
+        setMemSize += (0x100 + shapeAlign - 1) & ~(shapeAlign - 1);
+    }
+    for (s32 i = 0; i < matCount; i++) {
+        nn::g3d::MaterialObj* mat = m_G3dModel.GetMaterial(i);
+        size_t matAlign = 0x100;
+        setMemSize += (mat->GetMaterialBlockSize() + matAlign - 1) & ~(matAlign - 1);
+    }
+
+    for (s32 i = 0; i < matCount; i++) {
+        const nn::g3d::ResShaderAssign* assign = m_Materials[i]->m_ShaderAssign;
+        std::string archive = assign->GetShaderArchiveName();
+        std::string model = assign->GetShadingModelName();
+        if (archive == "forward" && model == "base") {
+            m_HiddenMaterials |= (1ULL << i);
+        }
+        if (archive == "chara" && model == "kag") {
+            s32 drawType = m_Materials[i]->m_DrawType;
+            bool opaque = (drawType == -1) ? (((1 << m_Materials[i]->m_DefaultDrawType) & 0x600e) == 0) : (drawType == 0);
+            if (opaque) {
+                m_OpaqueMaterials |= (1ULL << i);
+            }
+            m_HiddenMaterials |= (1ULL << i);
+        }
+    }
+
+    GpuMemory::InitArg poolArg;
+    poolArg.m_Name = nullptr;
+    poolArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+    poolArg.m_Size = ((setMemSize * 2 + 0x1ff) & ~0x1ff) * m_SetCount;
+    m_InstanceMemory = new GpuMemory(m_Manager, poolArg);
+    m_Manager->addGpuMemory(m_InstanceMemory);
+
+    for (s32 i = 0; i < m_SetCount; i++) {
         InstanceSet set = {};
         ModelAnimSet::CreateArg animArg;
         animArg.m_Model = this;
         animArg.m_ResFile = m_G3dFile;
         set.m_AnimSet = new ModelAnimSet(animArg);
         set.m_Matrices = new UniformBuffer();
-        set.m_SkeletonBlock = new UniformBuffer();
-        set.m_ShapeVisible = new bool[m_G3dModel.GetShapeCount()];
-        std::memset(set.m_ShapeVisible, 1, m_G3dModel.GetShapeCount());
-        set.m_ShadowCount = 0;
-        set.m_First = 0;
-        set.m_Count = 0;
-        set.m_PlayAnime = false;
+        set.m_Matrices->initialize(m_InstanceMemory, 0x10000);
+        size_t skelBufSize = m_G3dModel.GetSkeleton()->GetMtxBlockSize();
+        if (skelBufSize != 0) {
+            set.m_SkeletonBlock = new UniformBuffer();
+            set.m_SkeletonBlock->initialize(m_InstanceMemory, skelBufSize);
+        }
+        set.m_ShapeBlocks = new UniformBuffer[shapeCount]();
+        for (s32 j = 0; j < shapeCount; j++) {
+            set.m_ShapeBlocks[j].initialize(m_InstanceMemory, 0x100);
+        }
+        set.m_ShapeBounds = new nn::util::Float4[shapeCount];
+        set.m_MaterialBlocks = new UniformBuffer[matCount]();
+        for (s32 j = 0; j < matCount; j++) {
+            size_t matBufSize = m_G3dModel.GetMaterial(j)->GetMaterialBlockSize();
+            if (matBufSize != 0) {
+                set.m_MaterialBlocks[j].initialize(m_InstanceMemory, matBufSize);
+            }
+        }
+        set.m_ShapeVisible = new bool[shapeCount];
+        std::memset(set.m_ShapeVisible, 0, shapeCount);
+        set.m_MaterialTextures = new std::vector<nn::g3d::TextureRef>[matCount]();
+        set.m_MaterialSamplers =
+            new std::vector<std::pair<const nn::gfx::Sampler*, nn::gfx::DescriptorSlot>>[matCount]();
         m_InstanceSets.push_back(std::move(set));
     }
 }
@@ -212,9 +407,23 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
 // Finalizes the rasterizer states and buffers, frees the instances and the sets.
 // 0x7100940260
 ExtObj::~ExtObj() {
-    // TODO: the rasterizer states (nn::gfx::RasterizerState::Finalize), the constant buffers
-    // (nn::gfx::Buffer::Finalize) and their GpuMemory; m_InstanceSets is destroyed with the
-    // object.
+    for (InstanceSet& set : m_InstanceSets) {
+        set.m_Matrices->finalize();
+        if (set.m_SkeletonBlock != nullptr) {
+            set.m_SkeletonBlock->finalize();
+        }
+        for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
+            set.m_ShapeBlocks[i].finalize();
+        }
+        for (s32 i = 0; i < m_G3dModel.GetMaterialCount(); i++) {
+            set.m_MaterialBlocks[i].finalize();
+        }
+    }
+    m_InstanceMemory->destroy();
+    m_CullBackRasterizer.Finalize(&g_Manager->m_Device);
+    m_CullNoneRasterizer.Finalize(&g_Manager->m_Device);
+    delete[] m_Instances;
+    m_Instances = nullptr;
 }
 
 // 0x71009408c8

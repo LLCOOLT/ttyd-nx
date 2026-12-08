@@ -228,9 +228,13 @@ s32 BattleAcrobatMain() {
     }
     // On the first frame, a press in the frames before the start is too early.
     if (last == 0.0f) {
-        for (s32 i = 0; i < ac->m_AcrobatNgFrame; i++) {
-            if ((g_BtlPads[0].m_Trigger[i] >> 8) & 1) {
-                return EndAcrobat(ac, -1);
+        s32 count = ac->m_AcrobatNgFrame;
+        if (count >= 1) {
+            const u32* trigger = g_BtlPads[0].m_Trigger;
+            for (u64 i = 0; i < static_cast<u64>(count); i++, trigger++) {
+                if ((*trigger >> 8) & 1) {
+                    return EndAcrobat(ac, -1);
+                }
             }
         }
     }

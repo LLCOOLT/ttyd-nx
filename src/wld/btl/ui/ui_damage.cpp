@@ -29,18 +29,16 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 // Bursts `count` effects `label` from `pos` over a fan from `angle`, `step` degrees apart, while
 // the effect manager has room.
 static inline void BurstEffects(const char* label, const math::Vec3& pos, s32 count, f32 angle, f32 step) {
-    effect::EffectManager* manager = g_BattleWork->m_EffectManager;
-    s32 limit = manager->m_EffectMax - 100;
     while (true) {
         count--;
-        if (manager->m_EffectCount < limit) {
+        effect::EffectManager* manager = g_BattleWork->m_EffectManager;
+        if (manager->m_EffectCount < manager->m_EffectMax - 100) {
             effect::Entry(1.0f, manager, "damage_star", label, pos, math::Vec3(0.0f, 0.0f, angle));
         }
         if (count == 0) {
             break;
         }
         angle += step;
-        manager = g_BattleWork->m_EffectManager;
     }
 }
 
@@ -177,7 +175,8 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     number->m_Value = num;
     UILayer* layer = number->m_Damage;
     f32 side = isPlayer ? -20.0f : 20.0f;
-    number->m_Position = math::Vec3(x + side * g_DispScale, y + g_DispScale * 35.0f, z + 0.0f);
+    math::Vec3 pos(x, y, z);
+    number->m_Position = pos + math::Vec3(side * g_DispScale, g_DispScale * 35.0f, 0.0f);
     if (layer != nullptr) {
         layer->changeAnime("Eff_Damage_IO", 0, 1, 0.0f);
         layer->changeAnime("Eff_Damage_Star", 1, 1, 0.0f);
@@ -188,7 +187,7 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
             number->m_Damage->hideLocator("Txt_Num");
         }
     }
-    BurstDamageEffects("Eff_CMN_GEN_Star_Hit", math::Vec3(x, y, z), num, isPlayer);
+    BurstDamageEffects("Eff_CMN_GEN_Star_Hit", pos, num, isPlayer);
 }
 
 // 0x710083da34
@@ -239,7 +238,8 @@ void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     number->m_Value = num;
     UILayer* layer = number->m_Damage;
     f32 side = isPlayer ? -20.0f : 20.0f;
-    number->m_Position = math::Vec3(x + side * g_DispScale, y + g_DispScale * 35.0f, z + 0.0f);
+    math::Vec3 pos(x, y, z);
+    number->m_Position = pos + math::Vec3(side * g_DispScale, g_DispScale * 35.0f, 0.0f);
     if (layer != nullptr) {
         layer->changeAnime("Eff_Damage_IO", 0, 1, 0.0f);
         layer->changeAnime("Eff_Damage_Flower", 1, 1, 0.0f);
@@ -250,7 +250,7 @@ void UIDamage::damageFP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
             number->m_Damage->hideLocator("Txt_Num");
         }
     }
-    BurstDamageEffects("Eff_CMN_BTL_Damage_Flower", math::Vec3(x, y, z), num, isPlayer);
+    BurstDamageEffects("Eff_CMN_BTL_Damage_Flower", pos, num, isPlayer);
 }
 
 // 0x710083e31c

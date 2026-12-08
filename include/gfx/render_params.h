@@ -7,14 +7,18 @@
 // the archive. RenderParams has a constructor, so its derived structs place their members in its
 // tail padding (its data ends at 0x46d, which is all its assignment copies).
 
+#include <cstring>
+
 #include "nn/util/util_Vector.h"
 #include "types.h"
 
 namespace gfx {
 
 struct RenderParams {
-    // The defaults (inlined into RenderParamsEntry's constructor, 0x71003532c4).
-    RenderParams();
+    // The defaults (inlined into RenderParamsEntry's constructor, 0x71003532c4, and
+    // RenderParamsBlend's constructor).
+    RenderParams() {}
+    void init();
 
     bool m_IsLoaded;  // 0x00: set for each category the archive has
     u8 pad_1[0x10 - 0x1];
@@ -185,6 +189,144 @@ struct RenderParams {
     char m_IblNameMetal[0x40];  // 0x42d: "iblName_metal"
 };
 
+inline void RenderParams::init() {
+    m_IsLoaded = false;
+    m_BakeSunIntensityMultiplier = {1.0f, 1.0f, 1.0f};
+    m_GlobalLightColor = {0.0f, 0.0f, 0.0f};
+    m_GlobalLightAmbient = {0.0f, 0.0f, 0.0f};
+    m_GlobalLightSpecAmbient = {0.0f, 0.0f, 0.0f};
+    m_GlobalLightDiffIblIntensity = {0.0f, 0.0f, 0.0f};
+    m_GlobalLightMetalIblIntensity = {0.0f, 0.0f, 0.0f};
+    m_GlobalLightAzimuth = 0.0f;
+    m_GlobalLightAltitude = 90.0f;
+    m_IndirectIntensity = 1.0f;
+    m_IndirectSaturation = 0.0f;
+    m_ProbeShadowIntensity = 1.0f;
+    m_ProbeShadowIntensityAsBright = false;
+    m_ProbeShadowEnhanceLow = 0.0f;
+    m_ProbeShadowEnhanceHigh = 0.0f;
+    m_DynamicShadowMulBakeShadowRatio = 0.0f;
+    m_ShadowCorrectBrightScale = 1.0f;
+    m_ShadowCorrectBrightBegin = 0.0f;
+    m_HighLuminanceIntensity = 0.0f;
+    m_HighLuminanceBufferLevel = 0;
+    m_SunShadowEnable = true;
+    m_SunShadowDarkness = 1.0f;
+    m_GlobalExposureBias = 0.0f;
+    m_BloomParams = {1.0f, 1.0f, 1.0f, 0.0f};
+    m_CustomBloomThreshold = 1.0f;
+    m_CustomBloomPower = 1.0f;
+    m_EnableCustomBloom = false;
+    m_DistortionAmplitude = 0.0f;
+    m_AoMixAlbedo = 0.5f;
+    m_ExpFogDistFogStart = 0.0f;
+    m_ExpFogDistFogEnd = 100.0f;
+    m_ExpFogDistFogExp1 = 2.0f;
+    m_ExpFogHeightFogStart = 0.0f;
+    m_ExpFogHeightFogEnd = 100.0f;
+    m_ExpFogHeightFogExp1 = 2.0f;
+    m_ExpFogIntensity = 1.0f;
+    m_ExpFogColor = {1.0f, 1.0f, 1.0f};
+    m_ExpFogVisible = false;
+    m_Param3f = {0.0f, 0.0f, 0.0f};
+    m_Param4f = {0.0f, 0.0f, 0.0f, 0.0f};
+    m_SpecIblExposure = 1.0f;
+    m_DiffIblExposure = 1.0f;
+    m_MetalIblExposure = 1.0f;
+    m_IblRotateH = 0.0f;
+    m_IblRotateV = 0.0f;
+    m_IblRotateHMetal = 0.0f;
+    m_IblRotateVMetal = 0.0f;
+    m_PeraIndirectScale = 1.0f;
+    m_PeraCharaProbeShadowIntensity = 1.0f;
+    m_PeraEmission = 1.0f;
+    m_PeraIsHalfLambert = 1.0f;
+    m_PeraLightingRatio = 100;
+    m_PeraCharaDirectScale = 1.0f;
+    m_ItemNonMetalBeautyLightingRatio = 100;
+    m_ItemNonMetalExposureOnUnlit = 0.0f;
+    m_ItemMetalIBLToGray = 0;
+    m_ItemMetalIBLIntensity = {1.0f, 1.0f, 1.0f};
+    m_ItemCoatIBLToGray = 0;
+    m_ItemCoatIBLIntensity = {1.0f, 1.0f, 1.0f};
+    m_ItemReduceSceneEV = false;
+    m_ItemStarstoneIBLIntensity = {1.0f, 1.0f, 1.0f};
+    m_TonemapMaxBrightness = 1.0f;
+    m_TonemapContrast = 1.0f;
+    m_TonemapLinearSectionStart = 0.22f;
+    m_TonemapLinearSectionLength = 0.4f;
+    m_TonemapBlackTightness = 1.33f;
+    m_TonemapBlackPedestal = 0.0f;
+    m_TonemapExponent = 1.0f;
+    m_ArEnable = false;
+    m_ArEnableSsrImageShading = false;
+    m_SsrColorRange = 1.0f;
+    m_SsrMaxTickness = 1.0f;
+    m_SsrMaxTicknessLong = 1.0f;
+    m_SsrNormalYThreshold = 1.0f;
+    m_SsrRayZThreshold = 1.0f;
+    m_SsrRayMaxLength = 1.0f;
+    m_SsrRayMaxLength2 = 1.0f;
+    m_SsrBufferDiv = 1;
+    m_SsrBufferDivY = 0;
+    m_SsrSkipSunSpecular = false;
+    m_SsrPrevOtherReflection = false;
+    m_SsrOnlyIBL = false;
+    m_SsrBaseBlurMin = 0.0f;
+    m_SsrBaseBlurMax = 0.0f;
+    m_SsrIncBlurPer1cm = 0.0f;
+    m_SsrBlurSizeMax = 0.0f;
+    m_SsrBlurSampleCountMax = 32;
+    m_SsrRayMaxLengthShort = 0.0f;
+    m_SsrRayThicknessShort = 0.0f;
+    m_SsrRayMaxLengthLong = 0.0f;
+    m_SsrRayThicknessLong = 0.0f;
+    m_SsrRayMaxLengthSide = 0.0f;
+    m_SsrColorIntensityBegin = 0.0f;
+    m_SsrColorIntensityEnd = 0.0f;
+    m_SsrColorIntensityDistance = 0.0f;
+    m_SsrColorIntensityLinearRatio = 0.0f;
+    m_SsrColorIntensityCharaEnable = false;
+    m_SsrColorIntensityCharaBegin = 0.0f;
+    m_SsrColorIntensityCharaEnd = 0.0f;
+    m_SsrColorIntensityCharaDistance = 0.0f;
+    m_SsrDirectColorRatio = -1.0f;
+    m_SsrSideFaceBrightness = 0.0f;
+    m_SsrHideShortStep = 0;
+    m_SsrLengthFadeShort = 0.0f;
+    m_SsrLengthFadeLong = 0.0f;
+    m_SsrScreenEndCorrect = 0.0f;
+    m_SsrRmapIntensity = 1.0f;
+    m_SsrRmapUseDetailTex = false;
+    m_SsrRmapBakeShadowIntensity = 1.0f;
+    m_SsrRmapDynamicShadowIntensity = 1.0f;
+    m_SsrIsActiveModelReflection = false;
+    m_SsrIsActiveModelReflectionFaceTarget = false;
+    m_SsrIsActiveModelReflectionRealTarget = false;
+    m_PeraShadowUsePeraShadowDarkness = false;
+    m_PeraShadowShadowDarkness = 100;
+    m_PeraShadowEnableDarknessFade = false;
+    m_PeraShadowDarknessFadeMin = 0.0f;
+    m_PeraShadowDarknessFadeMax = 0.0f;
+    m_PeraShadowEnableBlurFade = false;
+    m_PeraShadowBlurFadeMin = 0.0f;
+    m_PeraShadowBlurFadeMax = 0.0f;
+    m_PeraShadowUsePeraShadowLightDir = false;
+    m_PeraShadowAzimuth = 125.0f;
+    m_PeraShadowAltitude = 70.0f;
+    m_PeraShadowUseOffsetLightDir = false;
+    m_PeraShadowThresholdAngleDeg = 60.0f;
+    m_PeraShadowBlurSamplingCount = 8;
+    m_PeraShadowBlurIntensity = 10.0f;
+    m_PeraShadowBlurBias = 20.0f;
+    m_UseHighLevelShadowTexForNPC = false;
+    std::memset(m_SubProbe, 0, sizeof(m_SubProbe));
+    std::memset(m_Place, 0, sizeof(m_Place));
+    std::memset(m_IblNameSpec, 0, sizeof(m_IblNameSpec));
+    std::memset(m_IblNameDiff, 0, sizeof(m_IblNameDiff));
+    std::memset(m_IblNameMetal, 0, sizeof(m_IblNameMetal));
+}
+
 // The parameters of one category of the archive (0x480 bytes): "default" and the others the
 // renderer's vectors of twelve hold. Assigning one keeps its category.
 struct RenderParamsEntry : public RenderParams {
@@ -198,10 +340,15 @@ struct RenderParamsEntry : public RenderParams {
     char m_Category[0x8];  // 0x46d: the prefix of its keys ("default", ...)
 };
 static_assert(sizeof(RenderParamsEntry) == 0x480, "RenderParamsEntry size");
+static_assert(offsetof(RenderParamsEntry, m_Category) == 0x46d, "RenderParamsEntry m_Category offset");
 
 // A blend of two parameter sets: calc writes the parameters `m_Rate` of the way from `m_From`
 // to `m_To` into the base and returns it.
 struct RenderParamsBlend : public RenderParams {
+    RenderParamsBlend() {
+        std::memset(static_cast<RenderParams*>(this), 0, sizeof(RenderParams));
+        init();
+    }
     // 0x710034bda4. `snap` is not traced yet.
     const RenderParams* calc(bool snap);
 

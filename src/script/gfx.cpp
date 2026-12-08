@@ -653,12 +653,15 @@ static void DisableBloom() {
     as::Context::current()->done();
 }
 
+template <class T>
+static T* FindModelComponent(gfx::models::DefaultObj* model) {
+    return gfx::FindComponent<T>(model);
+}
+
 // 0x71005e06f0
 static void SetExEmissionParam(wld::fld::mobj::MobjHandle handle, f32 colorBlend, f32 emission) {
     gfx::models::DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
-    auto it = model->m_Components.find(gfx::ExEmissionComponent::KIND);
-    if (it != model->m_Components.end() && it->second != nullptr) {
-        gfx::ExEmissionComponent* ex = static_cast<gfx::ExEmissionComponent*>(it->second);
+    if (gfx::ExEmissionComponent* ex = FindModelComponent<gfx::ExEmissionComponent>(model)) {
         ex->m_Emission = emission;
         ex->m_ColorBlend = colorBlend;
         ex->m_Enable = true;
@@ -1893,7 +1896,7 @@ static void StartDarknessFilter() {
         // FIXME: 0xd90-0xdd8 is one 0x48-byte state and 0xdd8-0xe20 its saved copy (the members
         // there are mapped one by one); the copy runs from 0xd90 to 0xdd8.
         memcpy(&filter->m_EventState, &filter->m_TexAnimFrame, sizeof(filter->m_EventState));
-        if (gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer) {
+        if (gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer.get()) {
             player->restart();
         }
     }
@@ -1905,7 +1908,7 @@ static void StartDarknessFilter() {
 static void SetFillMode_DarknssFilter(bool enable) {
     if (gfx::DarknessFilter* filter = FindRenderObj<gfx::DarknessFilter>("DarknessFilter")) {
         s32 mode = enable ? 7 : 3;
-        gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer;
+        gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer.get();
         filter->m_Applied.m_Mode = mode;
         if (static_cast<s32>(player->m_Events.size()) != 0) {
             for (s32 i = 0; i < 1000; i++) {

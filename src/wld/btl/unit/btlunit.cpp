@@ -2266,14 +2266,8 @@ void UNITPARTS::setPoseSpeedRate(f32 rate) {
     }
     gfx::ModelAnim* anim = base->getCurrentObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr) {
-        anim->m_Speed = m_PoseFrameRate * rate * m_MotionSpeed;
-    }
-}
-
-// Changes the pitch of the sound `voice` just started, unless `pitch` is 0.
-static inline void SetSePitch(snd::VoiceHandle& voice, f32 pitch) {
-    if (voice.isValid() && pitch != 0.0f) {
-        static_cast<snd::Param*>(voice.Get<snd::Voice>())->SetPitch(pitch, snd::Fade(0.0f));
+        f32 speed = m_PoseFrameRate * rate * m_MotionSpeed;
+        anim->m_Speed = speed;
     }
 }
 
@@ -2284,23 +2278,26 @@ snd::VoiceHandle UNITPARTS::playSe(const char* name, f32 delay, f32 volume, f32 
     if (model == nullptr) {
         return voice;
     }
-    std::string flag = GetSoundSignalName(m_Unit, name);
-    snd::Handle actor = model->m_SoundActor;
-    voice = snd::se::Play(name, flag.c_str(), actor, snd::Fade(0.0f), delay, volume);
-    SetSePitch(voice, pitch);
+    voice = snd::se::Play(name, GetSoundSignalName(m_Unit, name).c_str(), snd::Handle(model->m_SoundActor),
+                          snd::Fade(0.0f), delay, volume);
+    if (voice.isValid() && pitch != 0.0f) {
+        voice.Get<snd::Voice>()->SetPitch(pitch, snd::Fade(0.0f));
+    }
     return voice;
 }
 
 // 0x7100721e6c
 snd::VoiceHandle UNITPARTS::playSePos(const char* name, f32 delay, f32 volume, f32 pitch) {
     snd::VoiceHandle voice;
+    BTLUNIT* unit = m_Unit;
     f32 x, y, z;
     getPosition(&x, &y, &z);
     math::Vec3 pos = math::Vec3(x, y, z) * ui::g_DispScale;
-    std::string flag = GetSoundSignalName(m_Unit, name);
-    voice = snd::se::PlayPos(name, flag.c_str(), pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), delay,
-                             volume);
-    SetSePitch(voice, pitch);
+    voice = snd::se::PlayPos(name, GetSoundSignalName(unit, name).c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                             snd::Fade(0.0f), delay, volume);
+    if (voice.isValid() && pitch != 0.0f) {
+        voice.Get<snd::Voice>()->SetPitch(pitch, snd::Fade(0.0f));
+    }
     return voice;
 }
 
@@ -2311,17 +2308,17 @@ snd::VoiceHandle UNITPARTS::playSeVecPos(const char* name, f32 delay, f32 volume
     if (model == nullptr) {
         return voice;
     }
-    snd::Handle actor = model->m_SoundActor;
-    // The model's sound position, its depth kept within 20 of the stage's middle.
-    snd::fnd::Vec3 pos = actor.Get<snd::Actor>()->GetPos();
-    if (pos.z < -20.0f) {
-        pos.z = -20.0f;
-    } else if (pos.z > 20.0f) {
-        pos.z = 20.0f;
+    // The model's sound position, its horizontal coordinate kept within 20 of the stage's middle.
+    snd::fnd::Vec3 pos = snd::Handle(model->m_SoundActor).Get<snd::Actor>()->GetVelocity();
+    if (pos.x < -20.0f) {
+        pos.x = -20.0f;
+    } else if (pos.x > 20.0f) {
+        pos.x = 20.0f;
     }
-    std::string flag = GetSoundSignalName(m_Unit, name);
-    voice = snd::se::PlayPos(name, flag.c_str(), pos, snd::Fade(0.0f), delay, volume);
-    SetSePitch(voice, pitch);
+    voice = snd::se::PlayPos(name, GetSoundSignalName(m_Unit, name).c_str(), pos, snd::Fade(0.0f), delay, volume);
+    if (voice.isValid() && pitch != 0.0f) {
+        voice.Get<snd::Voice>()->SetPitch(pitch, snd::Fade(0.0f));
+    }
     return voice;
 }
 
@@ -2337,7 +2334,7 @@ snd::VoiceHandle BTLUNIT::playSe(const char* name, f32 delay, f32 volume, f32 pi
 // 0x710071c910
 snd::VoiceHandle BTLUNIT::playSePos(const char* name, f32 delay, f32 volume, f32 pitch) {
     UNITPARTS* body = findBodyParts();
-    if (body == nullptr || body->m_Model.get() == nullptr) {
+    if (body->m_Model.get() == nullptr) {
         // The first part with the sound attribute, or the first part.
         s32 id = -1;
         for (UNITPARTS* parts = m_Parts; parts != nullptr; parts = parts->m_Next) {
@@ -2752,17 +2749,19 @@ void BTLUNIT::hpGaugeMain() {
     if (m_HpGaugeTimer > 0.0f) {
         f32 timer = m_HpGaugeTimer - step;
         m_HpGaugeTimer = timer;
-        f32 rate = static_cast<f32>(m_Hp) / m_MaxHp;
         if (timer <= 0.0f) {
             m_HpGaugeFrom = m_HpGaugeTo;
+            f32 rate = static_cast<f32>(m_Hp) / m_MaxHp;
             m_HpGaugeRateFrom = rate;
             m_HpGaugeRateTo = rate;
         } else if (m_HpGaugeMode == 1) {
+            f32 rate = static_cast<f32>(m_Hp) / m_MaxHp;
             m_HpGaugeRateTo = rate;
             f32 t = IntplValue(0.0f, 1.0f, 2, static_cast<s32>(timer), m_HpGaugeTime, false);
             m_HpGaugeRateFrom = rate + t * (m_HpGaugeFrom - m_HpGaugeTo) / m_MaxHp;
         } else {
             m_HpGaugeRateFrom = 0.0f;
+            f32 rate = static_cast<f32>(m_Hp) / m_MaxHp;
             f32 t = IntplValue(0.0f, 1.0f, 0, static_cast<s32>(timer), m_HpGaugeTime, false);
             m_HpGaugeRateTo = rate + t * (m_HpGaugeFrom - m_HpGaugeTo) / m_MaxHp;
         }
@@ -3068,45 +3067,42 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
     return context;
 }
 
+static inline std::string FormatEventName(const char* kind, u32 id, const char* event) {
+    char buf[0x100];
+    sprintf(buf, "%s_%d_%s", kind, id, event);
+    return std::string(buf);
+}
+
+static inline std::string FormatEventDecl(const char* func) {
+    char buf[0x100];
+    sprintf(buf, "void %s(void)", func);
+    return std::string(buf);
+}
+
 // 0x7100725f40
 as::ContextHandle RunEvent(const char* name, const char* func, s32 arg) {
     as::ContextHandle context;
-    char buf[0x100];
-    sprintf(buf, "%s_%d_%s", name, 0, "none");
-    std::string context_name(buf);
-    as::ScriptHandle module;
-    sprintf(buf, "void %s(void)", func);
-    std::string decl(buf);
-    context = as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
-                                              EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(FormatEventName(name, 0, "none").c_str(), as::ScriptHandle(),
+                                              FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                              EVENT_CREATE_FLAGS);
     return context;
 }
 
 // 0x71007261e0
 as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg) {
     as::ContextHandle context;
-    char buf[0x100];
-    sprintf(buf, "%s_%d_%s", name, id, "none");
-    std::string context_name(buf);
-    as::ScriptHandle module;
-    sprintf(buf, "void %s(void)", func);
-    std::string decl(buf);
-    context = as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
-                                              EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(FormatEventName(name, id, "none").c_str(), as::ScriptHandle(),
+                                              FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                              EVENT_CREATE_FLAGS);
     return context;
 }
 
 // 0x7100726480
 as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg) {
     as::ContextHandle context;
-    char buf[0x100];
-    sprintf(buf, "%s_%d_%s", kind, id, event);
-    std::string context_name(buf);
-    as::ScriptHandle module;
-    sprintf(buf, "void %s(void)", func);
-    std::string decl(buf);
-    context = as::g_Manager->createNamedContext(context_name.c_str(), module, decl.c_str(), arg,
-                                              EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+    context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(), as::ScriptHandle(),
+                                              FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                              EVENT_CREATE_FLAGS);
     return context;
 }
 
@@ -3621,19 +3617,20 @@ clear:
 
 // 0x71007240b8
 void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
-    ACGuardWindow* window;
-    if (unit->m_KindId == unit::KIND_ID_PARTY) {
-        window = &ac->m_PartyGuard;
-    } else if (unit->m_KindId == unit::KIND_ID_MARIO) {
-        window = &ac->m_MarioGuard;
-    } else {
-        return;
-    }
-    if (window->m_GuardTime > 0.0f) {
-        window->m_GuardTime = window->m_GuardFrames;
-    }
-    if (window->m_CounterTime > 0.0f) {
-        window->m_CounterTime = window->m_CounterFrames;
+    if (unit->m_KindId == unit::KIND_ID_MARIO) {
+        if (ac->m_MarioGuard.m_GuardTime > 0.0f) {
+            ac->m_MarioGuard.m_GuardTime = ac->m_MarioGuard.m_GuardFrames;
+        }
+        if (ac->m_MarioGuard.m_CounterTime > 0.0f) {
+            ac->m_MarioGuard.m_CounterTime = ac->m_MarioGuard.m_CounterFrames;
+        }
+    } else if (unit->m_KindId == unit::KIND_ID_PARTY) {
+        if (ac->m_PartyGuard.m_GuardTime > 0.0f) {
+            ac->m_PartyGuard.m_GuardTime = ac->m_PartyGuard.m_GuardFrames;
+        }
+        if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
+            ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames;
+        }
     }
 }
 

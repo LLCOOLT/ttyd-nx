@@ -24,7 +24,7 @@ namespace {
 
 // The renderer's Env2dObj (its event target).
 Env2dObj* GetEnv2dObj() {
-    return static_cast<Env2dObj*>(g_Manager->m_Renderer->m_EventTarget);
+    return static_cast<Env2dObj*>(g_Manager->m_Renderer->m_EventTarget.get());
 }
 
 }  // namespace

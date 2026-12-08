@@ -295,8 +295,8 @@ static void ApplyGlowFilter(ModelHandle handle, const as::string& node_name, boo
 // 0x710084cc10
 static void SetFollow(ModelHandle handle, ModelHandle target, const as::string& node, bool pos_only) {
     if (Model* model = handle.get()) {
+        wld::chr::FollowParam param = {};
         wld::chr::ChrHandle targetHandle(target.get());
-        wld::chr::FollowParam param;
         param.locator = node.c_str();
         param.keepRelative = true;
         param.ignoreVisible = false;

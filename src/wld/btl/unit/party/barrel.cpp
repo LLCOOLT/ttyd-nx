@@ -90,13 +90,21 @@ s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32
     return 1;
 }
 
+__attribute__((used)) const char* partyBarrel_weapons[] = {
+    "PARTY_WEAPON_PBM_NORMAL",
+    "PARTY_WEAPON_PBM_LV1",
+    "PARTY_WEAPON_PBM_LV2",
+    "PARTY_WEAPON_PBM_LV3",
+};
+
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on,
 // counting them in `*num`.
 // 0x7100abb4c0
 __attribute__((visibility("hidden"))) void partyBarrelMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, "PARTY_WEAPON_PBM_NORMAL", "PARTY_WEAPON_PBM_LV1", "PARTY_WEAPON_PBM_LV2",
-                         "PARTY_WEAPON_PBM_LV3");
+    MakePartyWeaponTable(work, num, partyBarrel_weapons);
 }
+
+data::ENTRYUNIT entry_npc_barrel = {"NPCボムゾウ", 2, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 data::BATTLEDATA barrel_data_table[] = {
     {5, "barrel_appeal_event"},
@@ -111,9 +119,6 @@ data::BATTLEDATA barrel_data_table[] = {
     {8, "partyBarrel_recovery_event"},
     {0, 0},
 };
-
-// TODO: the static initialiser (0x7100abb920) also fills an object at 0x7102616e70 before the
-// table: the name "NPCボムゾウ", the words 2 and 0x4000001, two 1000.0f and zeros (not mapped).
 
 data::UNITFIXDATA unit_barrel("PARTY_BARREL_BASIC_PARAM", 0x2000000, "PARTY_BARREL_REGIST_STATUS", 1,
                               "unitpartsdata_Party_Barrel", "partyBarrel_init_event", barrel_data_table);

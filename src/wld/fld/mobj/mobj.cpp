@@ -83,6 +83,7 @@
 #include "scene/startup_data.h"
 #include "collision/mesh/mesh_data.h"
 #include "collision/hit/shape_obj_manager.h"
+#include "collision/hit/check_c_tree.h"
 #include "collision/object/obj_root.h"
 #include "fs/manager.h"
 #include "fs/memory.h"
@@ -605,9 +606,11 @@ void Mobj::init(const EntryParam& param) {
         if (std::strcmp(fld::g_Manager->m_MapData->m_MapId, "las_06") == 0 && name.compare("Mobj_DoorPalaceB2") == 0) {
             objName.assign("Mobj_DoorPalaceB");
         }
-        for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
+        s32 materialCount = g3dModel->GetMaterialCount();
+        for (s32 i = 0; i < materialCount; i++) {
             nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
-            for (s32 j = 0; j < material->GetResource()->GetTextureCount(); j++) {
+            s32 texCount = material->GetResource()->GetTextureCount();
+            for (s32 j = 0; j < texCount; j++) {
                 // The texture's name without its extensions.
                 const char* texName = material->GetResource()->GetTextureName(j);
                 size_t len = std::strlen(texName);
@@ -648,7 +651,8 @@ void Mobj::init(const EntryParam& param) {
                     if (material == nullptr) {
                         continue;
                     }
-                    for (s32 j = 0; j < material->GetResource()->GetTextureCount(); j++) {
+                    s32 texCount = material->GetResource()->GetTextureCount();
+                    for (s32 j = 0; j < texCount; j++) {
                         const char* texName = material->GetResource()->GetTextureName(j);
                         if (std::strcmp(texName + std::strlen(texName) - 2, entry.suffix) != 0) {
                             continue;
@@ -710,17 +714,33 @@ void Mobj::init(const EntryParam& param) {
     // The access box: the record's, or the hit box widened.
     auto setupAccess = [this, model]() {
         const chr::AccessShape* access = reinterpret_cast<const chr::AccessShape*>(&model->m_AccessType);
-        chr::AccessShape box;
-        if (static_cast<u8>(model->m_AccessType) == 0) {
-            box.size[0] = m_HitWidth + 1.5f;
-            box.size[1] = m_HitHeight + 0.1f;
-            box.size[2] = m_HitDepth + 1.5f;
-            box.offset[0] = m_HitOffsetPos.get_x();
-            box.offset[1] = m_HitOffsetPos.get_y();
-            box.offset[2] = m_HitOffsetPos.get_z();
-            access = &box;
+        u16 hitObjType = model->m_HitObjType;
+        if (static_cast<u8>(model->m_AccessType) != 0) {
+            setupAccessShape(*access, hitObjType == 4);
+        } else {
+            f32 sx = m_HitWidth + 1.5f;
+            f32 sy = m_HitHeight + 0.1f;
+            f32 sz = m_HitDepth + 1.5f;
+            if (hitObjType == 4) {
+                chr::AccessShape box;
+                box.size[0] = sx;
+                box.size[1] = sy;
+                box.size[2] = sz;
+                box.offset[0] = m_HitOffsetPos.get_x();
+                box.offset[1] = m_HitOffsetPos.get_y();
+                box.offset[2] = m_HitOffsetPos.get_z();
+                setupAccessShape(box, true);
+            } else {
+                chr::AccessShape box;
+                box.size[0] = sx;
+                box.size[1] = sy;
+                box.size[2] = sz;
+                box.offset[0] = m_HitOffsetPos.get_x();
+                box.offset[1] = m_HitOffsetPos.get_y();
+                box.offset[2] = m_HitOffsetPos.get_z();
+                setupAccessShape(box, false);
+            }
         }
-        setupAccessShape(*access, model->m_HitObjType == 4);
     };
     if (model->m_HasAccess) {
         setupAccess();
@@ -802,10 +822,11 @@ void Mobj::init(const EntryParam& param) {
 
     // The placement's shadow, fade and model options.
     gfx::models::DefaultObj* modelObj = m_ModelLoads.m_Model->getCurrentObj();
-    if (dispos != nullptr) {
-        if (!dispos->noShadow) {
+    if (param.dispos != nullptr) {
+        const dbg::mobj::ObjectKey* shadowDispos = static_cast<const dbg::mobj::ObjectKey*>(param.dispos);
+        if (!shadowDispos->noShadow) {
             if (!modelObj->m_StencilShadows.empty()) {
-                if (dispos->shadowModel == nullptr) {
+                if (shadowDispos->shadowModel == nullptr) {
                     modelObj->m_CastShadow = false;
                     modelObj->m_CastStencilShadow = true;
                     if (m_ItemCountGlobal) {
@@ -821,13 +842,13 @@ void Mobj::init(const EntryParam& param) {
             modelObj->m_CastStencilShadow = false;
             m_FollowFlags |= 0x14;
         }
-        f32 length = dispos->shadowLength;
+        f32 length = shadowDispos->shadowLength;
         if (length != 0.0f) {
             for (gfx::models::StencilShadow& shadow : m_ModelLoads.m_Model->getObj()->m_StencilShadows) {
                 shadow.m_Length = std::min(std::max(length, 0.5f), 1000.0f);
             }
         }
-        f32 darkness = dispos->shadowDarkness;
+        f32 darkness = shadowDispos->shadowDarkness;
         if (darkness >= 0.0f) {
             for (gfx::models::StencilShadow& shadow : m_ModelLoads.m_Model->getObj()->m_StencilShadows) {
                 shadow.m_Darkness = std::min(std::max(darkness, 0.0f), 1.0f);
@@ -908,33 +929,41 @@ void Mobj::init(const EntryParam& param) {
                     if (std::strcmp(lot->name, lotId) != 0) {
                         continue;
                     }
-                    s32 pick = -1;
-                    if (static_cast<s32>(lot->totalWeight) < 1) {
-                        if (lot->fixedNum > 0) {
-                            pick = 0;
-                        }
-                    } else {
-                        u32 rest = 0;
-                        for (u32 i = 0; i < lot->entryNum; i++) {
-                            if (static_cast<s32>(i) < lot->fixedNum) {
-                                if (i == 0) {
-                                    pick = i;
-                                    break;
-                                }
-                            } else {
-                                if (rest < lot->entries[i].weight) {
-                                    pick = i;
-                                    break;
-                                }
-                                rest -= lot->entries[i].weight;
+                    {
+                        s32 idx;
+                        if (static_cast<s32>(lot->totalWeight) > 0) {
+                            s32 entryNum = static_cast<s32>(lot->entryNum);
+                            if (entryNum < 1) {
+                                break;
                             }
+                            u32 rest = 0;
+                            s32 i = 0;
+                            for (; i < entryNum; i++) {
+                                if (i < lot->fixedNum) {
+                                    if (i == 0) {
+                                        break;
+                                    }
+                                } else {
+                                    if (rest < lot->entries[i].weight) {
+                                        break;
+                                    }
+                                    rest -= lot->entries[i].weight;
+                                }
+                            }
+                            if (i >= entryNum) {
+                                break;
+                            }
+                            idx = i;
+                        } else {
+                            if (lot->fixedNum < 1) {
+                                break;
+                            }
+                            idx = 0;
                         }
-                    }
-                    if (pick >= 0) {
-                        const char* itemId = lot->entries[pick].itemId;
+                        const char* itemId = lot->entries[idx].itemId;
                         if (itemId != nullptr && item::GetType(itemId) == 4) {
                             m_ItemSetFromData = true;
-                            if (!item::IsCollected(as::string(lot->entries[pick].itemId))) {
+                            if (!item::IsCollected(as::string(lot->entries[idx].itemId))) {
                                 dbg::mobj::SetFlag(m_Dispos, false);
                                 dbg::mobj::SetSwitch(m_Dispos, 0);
                             }
@@ -973,7 +1002,7 @@ void Mobj::init(const EntryParam& param) {
     if (file->m_Name[0] != '\0') {
         std::string csbPath = std::string("contents:/") + file->m_Directory + "/" + file->m_Name + ".csb";
         fs::File* csb = fs::g_Manager->openNow<fs::File>(csbPath.c_str(), &fs::g_Memory);
-        std::shared_ptr<collision::mesh::MeshData> mesh = collision::mesh::MeshData::Create(*csb);
+        std::shared_ptr<collision::mesh::MeshData> mesh = collision::mesh::MeshData::Create(*csb, param.name);
         fs::g_Manager->release(csb);
         if (mesh != nullptr) {
             m_MapMesh = mesh;
@@ -984,7 +1013,8 @@ void Mobj::init(const EntryParam& param) {
             f32 radius = 0.0f;
             for (u32 i = 0; i < meshes.m_MeshCount; i++) {
                 const CMeshWiiU& part = meshes.m_Meshes[i];
-                math::Vec3 partCenter = part.m_WorldCenter + part.m_Translate;
+                math::Vec3 partCenter;
+                partCenter = part.m_WorldCenter + part.m_Translate;
                 f32 partRadius = part.m_Radius;
                 if (radius != 0.0f && partRadius != 0.0f) {
                     math::Vec3 diff = partCenter - center;
@@ -992,6 +1022,9 @@ void Mobj::init(const EntryParam& param) {
                     if (distSq >= (radius - partRadius) * (radius - partRadius)) {
                         f32 merged = (radius + partRadius + diff.Length()) * 0.5f;
                         diff.Normalize();
+                        if (distSq == 0.0f) {
+                            diff = math::Vec3(0.0f, 0.0f, 0.0f);
+                        }
                         center += diff * (merged - radius);
                         radius = merged;
                         continue;
@@ -1006,9 +1039,12 @@ void Mobj::init(const EntryParam& param) {
             desc.data = mesh;
             desc.offset = center;
             desc.radius = radius;
+            desc.enabled = false;
+            desc.extra = center;
             m_HitShape->addPart("mesh", desc, 8, 0x18037);
+            gfx::models::DefaultObj* syncModelObj = m_ModelLoads.m_Model->getCurrentObj();
             chr::SyncBones* sync = new chr::SyncBones();
-            sync->setup(&mesh, m_ModelLoads.m_Model.get()->getCurrentObj());
+            sync->setup(&mesh, syncModelObj);
             chr::SyncBones* old = m_SyncBones;
             m_SyncBones = sync;
             delete old;
@@ -1103,26 +1139,22 @@ namespace chr {
 // 0x710043fb04
 HitShape::Part* HitShape::addPart(std::string_view name, const PartDesc& desc, u32 group, u32 mask) {
     std::string partName(name);
-    // FAKE: HitShape::Part and BoundingShape are one class mapped twice (see col/manager.h).
-    std::unique_ptr<fld::col::BoundingShape> shape(new fld::col::BoundingShape());
-    shape->m_Enabled = true;
-    shape->m_Active = true;
-    // The description is the part's shape (kind 0). TODO: m_Kind is the kind's static object
-    // (GOT 0x7100f0cee0).
-    new (&shape->m_Sphere) PartDesc(desc);
-    shape->m_Type = 0;
-    fld::col::BoundingShape& part = *reinterpret_cast<fld::col::BoundingShape*>(
-        parts.emplace_back(reinterpret_cast<Part*>(shape.release())));
-    sizeRead = true;
-    part.m_Name.assign(partName.c_str());
-    part.m_Owner = this;
-    dirty = true;
-    part.m_Group = group;
-    if (part.m_Owner != nullptr) {
-        part.m_Owner->dirty = true;
-    }
-    part.m_Mask = mask;
-    return reinterpret_cast<Part*>(&part);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
+    new (&raw->GetShape<collision::SMesh>())
+        collision::SMesh(*reinterpret_cast<const collision::SMesh*>(&desc));
+    raw->m_ShapeKind = collision::hit::SHAPE_KIND_SMESH;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::SMesh>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
+    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    part->m_Name.assign(sv.data(), sv.size());
+    part->m_Owner = root;
+    root->m_Dirty = true;
+    part->SetGroup(group);
+    part->m_CollideMask = mask;
+    return reinterpret_cast<Part*>(part);
 }
 
 }  // namespace chr
@@ -1206,9 +1238,8 @@ __attribute__((noinline)) bool Mobj::canReact() {
 
 // 0x7100440124
 const MobjItemSet* Mobj::getItemSet(const MobjItemSet* sets) {
-    std::string name = ItemCountName(m_Dispos);
-    s32 count = m_ItemCountGlobal ? pouch::g_Switch->getGsw(name.c_str())
-                                  : pouch::g_Switch->getLsw("COURCE", name.c_str());
+    s32 count = m_ItemCountGlobal ? pouch::g_Switch->getGsw(ItemCountName(m_Dispos).c_str())
+                                  : pouch::g_Switch->getLsw("COURCE", ItemCountName(m_Dispos).c_str());
     if (!m_ItemSetFromData) {
         if (sets[0].id == nullptr || count < sets[0].count) {
             return &sets[0];
@@ -1304,9 +1335,8 @@ void Mobj::resetItemSetEntryCount() {
 // Starts the context "<name>_<event>" for the script function `func` of `script`, gives it the
 // map object and the map and runs it (inlined into each run function).
 static inline __attribute__((always_inline)) void RunEvent(Mobj* mobj, as::ContextHandle* out,
-                                                           const as::ScriptHandle& script, const char* func,
+                                                           const as::ScriptHandle& script, const std::string& decl,
                                                            const char* event) {
-    std::string decl = FunctionDecl(func);
     char name[0x100];
     sprintf(name, "%s_%s", mobj->m_Name, event);
     as::ContextHandle context =
@@ -1334,12 +1364,7 @@ static inline __attribute__((always_inline)) void RunEvent(Mobj* mobj, as::Conte
 // Inlined into each run function.
 static inline __attribute__((always_inline)) as::ScriptHandle FindEventScript(Mobj* mobj, const char* decl) {
     (void)mobj;
-    if (gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap()) {
-        as::ScriptHandle script = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
-        if (as::g_Manager->findFunction(script, decl) != nullptr) {
-            return script;
-        }
-    }
+    (void)decl;
     as::g_Manager->m_ScriptMutex.Lock();
     for (as::Script* s = as::g_Manager->m_Scripts; s != nullptr; s = s->m_Next) {
         if (s->m_BuildState >= 0 && strcmp(s->m_Name, "mobj_default") == 0) {
@@ -1422,17 +1447,19 @@ void Mobj::runAction() {
 
 // 0x7100440ed8
 void Mobj::runInit() {
-    const char* func = (m_Dispos != nullptr && m_Dispos->funcInit != nullptr) ? m_Dispos->funcInit
-                                                                              : m_Data->funcInit;
-    if (func == nullptr) {
-        func = "init";
+    std::string decl;
+    if (m_Dispos != nullptr && m_Dispos->funcInit != nullptr) {
+        decl = FunctionDecl(m_Dispos->funcInit);
+    } else if (m_Data->funcInit != nullptr) {
+        decl = FunctionDecl(m_Data->funcInit);
+    } else {
+        decl = FunctionDecl("init");
     }
-    std::string decl = FunctionDecl(func);
     as::ScriptHandle script = m_Script;
     if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
         script = FindEventScript(this, decl.c_str());
     }
-    RunEvent(this, nullptr, script, func, "init");
+    RunEvent(this, nullptr, script, decl, "init");
     if (m_Dispos == nullptr) {
         return;
     }
@@ -1454,16 +1481,18 @@ void Mobj::runInit() {
 
 // 0x71004415c0
 void Mobj::runMain() {
-    if (m_MainContext.get() != nullptr) {
-        as::g_Manager->stopContext(m_MainContext, false);
+    if (m_MainContext.get() != nullptr && m_MainContext->m_State == as::Context::STATE_RUNNING) {
+        as::g_Manager->stopContext(m_MainContext, true);
     }
     m_MainContext.reset();
-    const char* func = (m_Dispos != nullptr && m_Dispos->funcMain != nullptr) ? m_Dispos->funcMain
-                                                                              : m_Data->funcMain;
-    if (func == nullptr) {
+    std::string decl;
+    if (m_Dispos != nullptr && m_Dispos->funcMain != nullptr) {
+        decl = FunctionDecl(m_Dispos->funcMain);
+    } else if (m_Data->funcMain != nullptr) {
+        decl = FunctionDecl(m_Data->funcMain);
+    } else {
         return;
     }
-    std::string decl = FunctionDecl(func);
     as::ScriptHandle script = m_Script;
     if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
         script = FindEventScript(this, decl.c_str());
@@ -1471,7 +1500,7 @@ void Mobj::runMain() {
             return;
         }
     }
-    RunEvent(this, &m_MainContext, script, func, "main");
+    RunEvent(this, &m_MainContext, script, decl, "main");
 }
 
 // 0x7100441ca8
@@ -1564,14 +1593,19 @@ math::Vec3 Mobj::getItemLct(s32 index) {
     if (m_ItemLctNames.empty()) {
         return m_Position;
     }
+    math::Vec3 result;
     const char* name = m_ItemLctNames.at(index).c_str();
-    const nn::g3d::SkeletonObj* skeleton =
-        static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel())->GetSkeleton();
-    s32 bone = gfx::lct::FindBoneIndex(skeleton, name);
-    if (bone < 0 || bone >= skeleton->GetBoneCount() || skeleton->GetWorldMtxArray() == nullptr) {
-        return m_Position;
+    gfx::lct::Manager* locators = m_ModelLoads.m_Model->getObj()->m_Locators;
+    s32 bone = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
+    const math::Vec3* out;
+    if (bone >= 0 && bone < locators->m_Skeleton->GetBoneCount() &&
+        locators->m_Skeleton->GetWorldMtxArray() != nullptr) {
+        result = math::Vec3(locators->m_Skeleton->GetWorldMtxArray()[static_cast<u32>(bone)]._m.val[3]);
+        out = &result;
+    } else {
+        out = &m_Position;
     }
-    return math::Vec3(skeleton->GetWorldMtxArray()[static_cast<u32>(bone)]._m.val[3]);
+    return *out;
 }
 
 // 0x71004423bc
@@ -1609,8 +1643,10 @@ __attribute__((noinline)) static bool HasFunction(as::ScriptHandle script, const
     if (name == nullptr) {
         return false;
     }
+    as::Manager* mgr = as::g_Manager;
     std::string decl = FunctionDecl(name);
-    return as::g_Manager->findFunction(script.get(), decl.c_str(), nullptr, false) != nullptr;
+    const char* declStr = decl.c_str();
+    return mgr->findFunction(script.get(), declStr, nullptr, false) != nullptr;
 }
 
 // 0x7100442520
@@ -1681,7 +1717,7 @@ void Mobj::setMultimapTexture(const as::basic_string& textureName) {
 }
 
 // 0x7100443a18
-void Mobj::setMultimapTextureDirect(const as::basic_string& materialName, const as::basic_string& textureName) {
+void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::string& textureName) {
     nn::g3d::ModelObj* g3dModel =
         static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel());
     if (g3dModel == nullptr) {
@@ -1956,7 +1992,7 @@ static inline void ResetStageWork(StageWork* work) {
     work->m_ResetWords[1] = 0;
     work->m_ResetWords[2] = 0;
     work->m_FogCount = 0;
-    work->m_BRotation = math::Vec3::Zero();
+    work->m_BRotation = fld::item::SetupZeroPos();
     work->m_Flags = 0;
     for (s32 i = 0; i < STAGE_EVENT_MAX; i++) {
         work->m_Events[i].reset();
@@ -1965,7 +2001,12 @@ static inline void ResetStageWork(StageWork* work) {
     work->m_FallData = nullptr;
     work->m_Weapons[0] = nullptr;
     work->m_Weapons[1] = nullptr;
-    std::memset(work->m_WeaponData, 0, sizeof(work->m_WeaponData));
+    data::ClearWeaponFields(&work->m_WeaponData[0]);
+    work->m_WeaponData[0].m_StageEffectRates[0] = 0;
+    work->m_WeaponData[0].m_StageEffectRates[7] = 0;
+    data::ClearWeaponFields(&work->m_WeaponData[1]);
+    work->m_WeaponData[1].m_StageEffectRates[0] = 0;
+    work->m_WeaponData[1].m_StageEffectRates[7] = 0;
     work->m_NozzleDir[0] = 0;
     work->m_NozzleDir[1] = 0;
     work->m_NozzleTurn[0] = 0;
@@ -1989,14 +2030,12 @@ static inline void ResetStageWork(StageWork* work) {
     work->m_FogWaitsEnemy = false;
     work->m_NozzleWaitsEnemy = false;
     work->m_SpeakerEvent.reset();
-    work->m_LastBRotation = math::Vec3::Zero();
+    work->m_LastBRotation = fld::item::SetupZeroPos();
 }
 // 0x7100446024
 void BattleWork::init(FieldBattleInfo* info) {
     m_Active = false;
     m_Running = false;
-    m_ContinueFieldBGM = false;
-    m_ContinueFieldEnv = false;
     m_Turn = 0;
     *reinterpret_cast<u32*>(pad_8) = 0;
     m_SeqStage = 0;
@@ -2020,19 +2059,13 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_StatusWindowSystem = false;
     m_StatusWindowOn = false;
     m_StatusWindowAPRecovery = false;
-    *reinterpret_cast<u32*>(&pad_18e9[3]) = 0;
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < PARTY_KEEP_MAX; i++) {
         // The disable turns are kept.
         std::memset(&m_PartyKeep[i], 0, offsetof(BattlePartyKeep, m_SkillDisableTurn));
     }
-    std::memset(m_MonosiriFlags, 0, sizeof(m_MonosiriFlags) + sizeof(m_PoseStayFlags) +
-                                        sizeof(m_MarioJumpMoves) * 32 + sizeof(m_TurnCount) +
-                                        sizeof(m_SuccessCountAC) + sizeof(m_FailedCountAC) +
-                                        sizeof(m_MarioFireDamageCount) +
-                                        sizeof(m_PartyFireDamageCount) +
-                                        sizeof(m_AfterReactions) + sizeof(m_StatusChangeMsgs));
-    m_StatusChangeText[0] = '\0';
+    std::memset(m_MonosiriFlags, 0,
+                offsetof(BattleWork, m_StatusChangeText) - offsetof(BattleWork, m_MonosiriFlags) + 1);
     m_StatusChangeMsgMask = 0;
     m_PinchSoundTimer = 0.0f;
     m_MajinaiDone = 0;
@@ -2048,6 +2081,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     for (s32 i = 0; i < 4; i++) {
         m_ReserveItems[i].assign("ITEM_NULL");
     }
+    *reinterpret_cast<u32*>(&pad_18e9[3]) = 0;
     m_FirstActSe.clear();
     m_SacFrankliACResult = 0;
     m_LectureFlags = 0;
@@ -2068,9 +2102,8 @@ void BattleWork::init(FieldBattleInfo* info) {
 
     std::memset(&g_WeaponTargetWork, 0, sizeof(g_WeaponTargetWork));
 
-    void* owner = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(sys::time::g_Manager) + 0x58);
-
     map::Manager* mapMgr = new map::Manager();
+    void* owner = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(sys::time::g_Manager) + 0x58);
     *reinterpret_cast<void**>(reinterpret_cast<u8*>(mapMgr) + 0x20) = owner;
     mapMgr->m_Group = this;
     mapMgr->m_Main = nullptr;
@@ -2078,11 +2111,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     map::g_Manager = mapMgr;
     m_MapManager = mapMgr;
 
-    mobj::Manager* mobjMgr = static_cast<mobj::Manager*>(::operator new(sizeof(mobj::Manager)));
-    std::memset(mobjMgr, 0, sizeof(mobj::Manager));
-    new (&mobjMgr->m_ChrList)
-        nn::util::IntrusiveList<chr::Chr, nn::util::IntrusiveListBaseNodeTraits<chr::Chr>>();
-    new (&mobjMgr->m_MobjAlloc) util::FastAllocLite<mobj::Mobj, 0>();
+    mobj::Manager* mobjMgr = new mobj::Manager;
     *reinterpret_cast<void**>(reinterpret_cast<u8*>(mobjMgr) + 0x20) = owner;
     mobjMgr->m_Group = this;
     mobjMgr->m_MobjAlloc.Initialize(0x200, 0x20);
@@ -2090,11 +2119,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     mobj::g_Manager = mobjMgr;
     m_MobjManager = mobjMgr;
 
-    item::Manager* itemMgr = static_cast<item::Manager*>(::operator new(sizeof(item::Manager)));
-    std::memset(itemMgr, 0, sizeof(item::Manager));
-    new (&itemMgr->m_ChrList)
-        nn::util::IntrusiveList<chr::Chr, nn::util::IntrusiveListBaseNodeTraits<chr::Chr>>();
-    new (&itemMgr->m_ItemAlloc) util::FastAllocLite<item::Item, 0>();
+    item::Manager* itemMgr = new item::Manager;
     *reinterpret_cast<void**>(reinterpret_cast<u8*>(itemMgr) + 0x20) = owner;
     itemMgr->m_Group = this;
     itemMgr->m_ItemAlloc.Initialize(0x400, 0x20);
@@ -2115,13 +2140,7 @@ void BattleWork::init(FieldBattleInfo* info) {
     unit::g_ModelManager = modelMgr;
     m_UnitModelManager = modelMgr;
 
-    effect::Manager* effectMgr =
-        static_cast<effect::Manager*>(::operator new(sizeof(effect::Manager)));
-    std::memset(effectMgr, 0, sizeof(effect::Manager));
-    new (&effectMgr->m_List)
-        nn::util::IntrusiveList<effect::Effect,
-                                nn::util::IntrusiveListBaseNodeTraits<effect::Effect>>();
-    new (&effectMgr->m_Alloc) util::FastAllocLite<effect::Effect, 0>();
+    effect::Manager* effectMgr = new effect::Manager();
     effectMgr->m_Owner = this;
     effectMgr->m_Alloc.Initialize(0x200, 0x20);
     effect::g_Manager = effectMgr;
@@ -2135,21 +2154,60 @@ void BattleWork::init(FieldBattleInfo* info) {
     StageData* stageData = static_cast<StageData*>(::operator new(sizeof(StageData)));
     std::memset(stageData, 0, sizeof(StageData));
     stageData->m_Flags = 0;
-    stageData->m_Size = math::Vec3::Zero();
-    stageData->m_AudienceArea = math::Vec3::Zero();
+    stageData->m_Size = fld::item::SetupZeroPos();
+    stageData->m_AudienceArea = fld::item::SetupZeroPos();
     m_StageData = stageData;
 
-    m_StageWork = new StageWork();
+    StageWork* stageWork = static_cast<StageWork*>(::operator new(sizeof(StageWork)));
+    std::memset(stageWork, 0, sizeof(StageWork));
+    new (stageWork) StageWork();
+    m_StageWork = stageWork;
     ResetStageWork(m_StageWork);
 
     AudienceWork* audience = static_cast<AudienceWork*>(::operator new(sizeof(AudienceWork)));
     std::memset(audience, 0, sizeof(AudienceWork));
     new (audience) AudienceWork();
     m_Audience = audience;
+    m_Audience->clear();
 
-    ACWork* ac = new ACWork();
+    ACWork* ac = static_cast<ACWork*>(::operator new(sizeof(ACWork)));
+    std::memset(ac, 0, sizeof(ACWork));
+    new (ac) ACWork();
     m_AC = ac;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x00) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x08) = 0;
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x10) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x20) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x28) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x30) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x38) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x44) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a0) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8a8) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b0) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8b8) = 0;
+    std::memset(reinterpret_cast<u8*>(ac) + 0x50, 0, 0x848);
+    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(ac) + 0x8c0) = fld::item::SetupZeroPos();
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8d0) = 0;
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x8d8) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x8e0) = 0;
+    std::memset(ac->m_TargetPositions, 0, sizeof(ac->m_TargetPositions));
+    ac->m_AcrobatActive = false;
+    ac->m_ResultACDefence = 0;
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0x4c) = 0;
+    *reinterpret_cast<u32*>(reinterpret_cast<u8*>(ac) + 0xaf4) = 0;
+    *reinterpret_cast<u16*>(reinterpret_cast<u8*>(ac) + 0xaf8) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a7c) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a84) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a40) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a48) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a50) = 0;
+    *reinterpret_cast<u64*>(reinterpret_cast<u8*>(ac) + 0x4a58) = 0;
+    reinterpret_cast<unit::ModelHandle*>(reinterpret_cast<u8*>(ac) + 0x4a98)->reset();
+    reinterpret_cast<unit::ModelHandle*>(reinterpret_cast<u8*>(ac) + 0x4ab8)->reset();
 
+    m_FirstActSe.clear();
+    m_LectureUnitId = -1;
     m_FieldBattleInfo = info;
     std::memset(g_BtlPads, 0, sizeof(g_BtlPads));
 
@@ -2166,36 +2224,49 @@ void BattleWork::init(FieldBattleInfo* info) {
     g_ACHelpDisp.m_ClosingApplied = true;
     g_ACHelpDisp.m_Closing = true;
 
-    #pragma clang loop unroll(full)
+    ACWork* guardAc = g_BattleWork->m_AC;
+    guardAc->m_GuardInputCount = 0;
+    guardAc->m_GuardInputTime = 0;
+    std::memset(&guardAc->m_GuardInput, 0, sizeof(guardAc->m_GuardInput));
+    guardAc->m_MainFunc = nullptr;
+    guardAc->m_ResultFunc = nullptr;
+    guardAc->m_DispFunc = nullptr;
+    guardAc->m_StopFunc = nullptr;
+    guardAc->m_ResultAC = 0;
+    guardAc->m_ResultACDefence = 0;
+
     for (s32 i = 0; i < UNIT_MAX; i++) {
         m_AfterReactions[i].m_UnitId = -1;
-        m_AfterReactions[i].m_DataIndex = -1;
+        m_AfterReactions[i].m_DataIndex = 0;
     }
-    m_StatusChangeMsgMask = 0;
-    std::memset(m_StatusChangeMsgs, 0, sizeof(m_StatusChangeMsgs) + sizeof(m_StatusChangeText));
+    BattleWork* msgWork = g_BattleWork;
+    msgWork->m_StatusChangeMsgMask = 0;
+    std::memset(msgWork->m_StatusChangeMsgs, 0, sizeof(msgWork->m_StatusChangeMsgs) + 1);
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < STATUS_CHANGE_MSG_MAX; i++) {
         m_StatusChangeMsgs[i].m_Type = -1;
     }
 
-    new (m_Camera) BattleCamera();
-    m_Camera->m_Flags = 0;
+    BattleCamera* cam = g_BattleWork->m_Camera;
+    new (cam) BattleCamera();
+    cam->m_Flags = 0;
+    ui::g_DispScale = 0.1f;
     static const s32 s_InitModes[10] = {17, 18, 18, 18, 18, 18, 18, 18, 18, 19};
-    if (static_cast<u32>(m_FieldBattleInfo->m_FirstAttack) < 10) {
-        m_Camera->m_Mode = s_InitModes[m_FieldBattleInfo->m_FirstAttack];
+    if (static_cast<u32>(g_BattleWork->m_FieldBattleInfo->m_FirstAttack) < 10) {
+        cam->m_Mode = s_InitModes[g_BattleWork->m_FieldBattleInfo->m_FirstAttack];
     }
-    m_Camera->m_ModeStep = 0;
-    m_Camera->m_PriLimit = 0;
-    m_Camera->m_MoveSpeedLv = 1;
-    m_Camera->m_ZoomSpeedLv = 1;
-    m_Camera->m_DefaultAt[0] = 0.0f;
-    m_Camera->m_DefaultAt[1] = 60.0f;
-    m_Camera->m_DefaultAt[2] = 0.0f;
-    m_Camera->m_DefaultPos[0] = -32.0f;
-    m_Camera->m_DefaultPos[1] = 109.0f;
-    m_Camera->m_DefaultPos[2] = 717.0f;
-    m_Camera->m_PosOffset = math::Vec3::Zero();
-    m_BattleFlags2 |= BATTLE_FLAG2_NO_PINCH_DANGER;
+    cam->m_ModeStep = 0;
+    cam->m_PriLimit = 0;
+    cam->m_MoveSpeedLv = 1;
+    cam->m_ZoomSpeedLv = 1;
+    cam->m_DefaultAt[0] = 0.0f;
+    cam->m_DefaultAt[1] = 60.0f;
+    cam->m_DefaultAt[2] = 0.0f;
+    cam->m_DefaultPos[0] = -32.0f;
+    cam->m_DefaultPos[1] = 109.0f;
+    cam->m_DefaultPos[2] = 717.0f;
+    cam->m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
+    g_BattleWork->m_BattleFlags2 |= 4;
 
     map::Map* mainMap = new map::Map(m_MapManager, m_MapManager->m_Group);
     mainMap->init("main", info->m_StageModelName.c_str(), false);
@@ -2224,12 +2295,11 @@ void BattleWork::init(FieldBattleInfo* info) {
         }
     }
     if (!hasBgProp) {
-        m_BattleFlags2 |= BATTLE_FLAG2_NO_GFX_SUB_PARAM;
+        g_BattleWork->m_BattleFlags2 |= BATTLE_FLAG2_NO_GFX_SUB_PARAM;
     }
 
-    #pragma clang loop unroll(full)
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        m_Units[i] = nullptr;
+        g_BattleWork->m_Units[i] = nullptr;
     }
     m_Active = true;
 }
@@ -2762,7 +2832,7 @@ bool UnitSetup() {
 }
 
 // 0x710044ba0c
-BTLUNIT* GetParty() {
+BTLUNIT* GetParty(BattleWork*) {
     return g_BattleWork->getParty();
 }
 
@@ -3066,7 +3136,7 @@ static inline void DropFieldItem(const char* itemId, const math::Vec3& pos, f32 
 }
 
 // 0x710044ce8c
-void BattleWork::drop(fld::npc::NpcHandle npc) {
+void BattleWork::drop(const fld::npc::NpcHandle& npc) {
     fld::npc::Npc* npcPtr = npc.get();
     if (npcPtr == nullptr || m_FieldBattleInfoIndex < 1) {
         return;
@@ -3358,6 +3428,10 @@ __attribute__((noinline)) void StageObject::clear() {
     m_Flags = 0;
     m_TurnDelay = 0.0f;
     m_TurnCount = 0.0f;
+    unk_c8[0] = 0;
+    unk_c8[1] = 0;
+    unk_c8[2] = 0;
+    unk_c8[3] = 0;
     m_Mobj.reset();
     m_Shown = false;
 }

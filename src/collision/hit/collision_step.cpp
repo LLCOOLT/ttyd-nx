@@ -95,20 +95,34 @@ inline s32 LevelStart(s32 level) { return ~(-1 << (level * 2)) / 3; }
 void CellCode(const CollisionMap::ObjTree& grid, const math::Vec3& min, const math::Vec3& max, u8* code) {
     math::Vec3 from = max - grid.m_Min;
     math::Vec3 to = min - grid.m_Min;
-    s32 a;
+    f32 sizeA;
+    f32 sizeB;
+    f32 fromA;
+    f32 toA;
     s32 b;
-    if (grid.m_Plane == 1) {
-        a = 0;
+    switch (grid.m_Plane) {
+    case 1:
+        sizeA = grid.m_Size.get_x();
+        sizeB = grid.m_Size.get_y();
+        fromA = from.get_x();
+        toA = to.get_x();
         b = 1;
-    } else if (grid.m_Plane == 2) {
-        a = 2;
+        break;
+    case 2:
+        sizeA = grid.m_Size.get_z();
+        sizeB = grid.m_Size.get_y();
+        fromA = from.get_z();
+        toA = to.get_z();
         b = 1;
-    } else {
-        a = 0;
+        break;
+    default:
+        sizeA = grid.m_Size.get_x();
+        sizeB = grid.m_Size.get_z();
+        fromA = from.get_x();
+        toA = to.get_x();
         b = 2;
+        break;
     }
-    f32 sizeA = Axis(grid.m_Size, a);
-    f32 sizeB = Axis(grid.m_Size, b);
     if (sizeA == 0.0f) {
         sizeA = 0.01f;
     }
@@ -121,8 +135,8 @@ void CellCode(const CollisionMap::ObjTree& grid, const math::Vec3& min, const ma
         f32 c = std::fmin(std::fmax(v / size * width, 0.0f), last);
         return static_cast<u8>(static_cast<s32>(c));
     };
-    code[0] = cell(Axis(from, a), sizeA);
-    code[1] = cell(Axis(to, a), sizeA);
+    code[0] = cell(fromA, sizeA);
+    code[1] = cell(toA, sizeA);
     code[2] = cell(Axis(from, b), sizeB);
     code[3] = cell(Axis(to, b), sizeB);
 }
@@ -172,17 +186,16 @@ void CollisionStep::updatePositions() {
         return;
     }
     std::vector<std::pair<u32, object::ObjRoot*>> order;
-    for (auto it = m_Objects.begin(); it != m_Objects.end(); ++it) {
-        object::ObjRoot* obj = *it;
+    for (object::ObjRoot* obj : m_Objects) {
         if (obj == nullptr || obj->m_User == nullptr) {
-            order.push_back(std::make_pair(0u, obj));
+            order.emplace_back(0u, obj);
         } else {
-            order.push_back(std::make_pair(static_cast<wld::chr::Chr*>(obj->m_User)->getFollowDepth(0), obj));
+            order.emplace_back(static_cast<wld::chr::Chr*>(obj->m_User)->getFollowDepth(0), obj);
         }
     }
     std::sort(order.begin(), order.end());
-    for (auto it = order.begin(); it != order.end(); ++it) {
-        wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(it->second->m_User);
+    for (const auto& entry : order) {
+        wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(entry.second->m_User);
         if (chr != nullptr) {
             chr->updatePosition();
         }
@@ -594,7 +607,7 @@ void CollisionStep::checkShapes(u32 flags) {
             if (index % 4 != 3) {
                 break;
             }
-            index >>= 2;
+            index /= 4;
             level--;
         }
         index++;

@@ -205,31 +205,7 @@ const UIType* UIStarPoint::getType() {
 
 // The result's star points are constructed at the end of this unit in main.
 // 0x71007dd8a8
-UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_State(0) {
-    m_Layout = nullptr;
-    std::memset(m_StarPointText, 0, sizeof(m_StarPointText));
-    std::memset(m_BonusText, 0, sizeof(m_BonusText));
-    m_StarPoints = 0;
-    m_Bonus = 0;
-    m_Moving = false;
-    for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
-        m_Stars[i].m_Layer = nullptr;
-        m_Stars[i].m_Offset = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_Stars[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        m_Stars[i].m_Alpha = 0;
-        m_Stars[i].m_Time = 0.0f;
-        m_Stars[i].m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
-    for (s32 i = 0; i < RESULT_STAR_POINT_STAR_MAX; i++) {
-        m_FlyStars[i].m_From = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_FlyStars[i].m_Time = 0.0f;
-        m_FlyStars[i].m_MoveTypeX = 0;
-        m_FlyStars[i].m_MoveTypeY = 0;
-        m_FlyStars[i].m_Arrived = false;
-        m_FlyStars[i].m_Active = false;
-        m_FlyStars[i].m_CountTime = 0.0f;
-    }
-}
+UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_State(0) {}
 
 }  // namespace ui
 }  // namespace btl

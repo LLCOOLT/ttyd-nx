@@ -4,6 +4,7 @@
 // the RTTI of its job lambda gives.
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -12,6 +13,7 @@
 
 #include "fs/gfx_file.h"
 #include "fs/manager.h"
+#include "fs/memory.h"
 #include "gfx/anim/anim_set.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/camera.h"
@@ -22,6 +24,10 @@
 #include "mem/manager.h"
 #include "pouch/pouch.h"
 #include "sys/system.h"
+#include "wld/btl/unit/model.h"
+#include "wld/cam/manager.h"
+#include "wld/fld/data.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/nannpc.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
@@ -80,28 +86,38 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         }
         const char* chr = entry->chr;
         char path[0x100];
+        const fld::data::ModelData* modelData = fld::data::FindModelNpc(chr);
+        if (fld::g_Manager->isBattle()) {
+            modelData = btl::unit::FindModelBattle(chr);
+        }
         bool lot = true;
-        // TODO: the field's (0x7100567f60) or the battle's (0x71007a3660) model data of `chr`,
-        // whose directory and name give "contents:/%s/%s_Lot.bfres" or "contents:/%s/%s.bfres".
-        snprintf(path, sizeof(path), "contents:/character/pera/%s_Lot.bfres", chr);
-        if (!fs::g_Manager->exists(path)) {
-            snprintf(path, sizeof(path), "contents:/character/pera/%s.bfres", chr);
+        if (modelData != nullptr) {
+            snprintf(path, sizeof(path), "contents:/%s/%s_Lot.bfres", modelData->m_Files->m_Directory,
+                     modelData->m_Files->m_Name);
             if (!fs::g_Manager->exists(path)) {
-                lot = false;
-                snprintf(path, sizeof(path), "contents:/character/tofu/%s.bfres", chr);
+                snprintf(path, sizeof(path), "contents:/%s/%s.bfres", modelData->m_Files->m_Directory,
+                         modelData->m_Files->m_Name);
+            }
+        } else {
+            snprintf(path, sizeof(path), "contents:/character/pera/%s_Lot.bfres", chr);
+            if (!fs::g_Manager->exists(path)) {
+                snprintf(path, sizeof(path), "contents:/character/pera/%s.bfres", chr);
                 if (!fs::g_Manager->exists(path)) {
-                    snprintf(path, sizeof(path), "contents:/character/tofu/%s_lite.bfres", chr);
+                    lot = false;
+                    snprintf(path, sizeof(path), "contents:/character/tofu/%s.bfres", chr);
                     if (!fs::g_Manager->exists(path)) {
-                        snprintf(path, sizeof(path), "contents:/character/test/%s.bfres", chr);
+                        snprintf(path, sizeof(path), "contents:/character/tofu/%s_lite.bfres", chr);
                         if (!fs::g_Manager->exists(path)) {
-                            snprintf(path, sizeof(path), "contents:/character/tofu/%s.bfres", "aud_kinopio");
+                            snprintf(path, sizeof(path), "contents:/character/test/%s.bfres", chr);
+                            if (!fs::g_Manager->exists(path)) {
+                                snprintf(path, sizeof(path), "contents:/character/tofu/%s.bfres", "aud_kinopio");
+                            }
                         }
                     }
                 }
             }
         }
-        // TODO: the memory resource (the GOT slot 0x7100f0c0d8).
-        fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, nullptr);
+        fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
 
         gfx::models::ExtObj::InitArg arg = {};
         arg.m_Name = chr;
@@ -109,9 +125,8 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         arg.m_InstanceMax = count;
         arg.m_SetCount = setCounts[std::string(chr)];
         arg.m_IsLot = lot;
-        // TODO: the battle's scene while a battle is shown (the conditions on the object at the
-        // GOT slot 0x7100f0bf38 and PouchData + 0x49a5), else the field's.
-        gfx::SceneObj* scene = g_Wld->m_GfxObj->getSceneObj();
+        gfx::SceneObj* scene = fld::g_Manager->isBattle() ? g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj
+                                                         : g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
         gfx::models::ExtObj* model = new gfx::models::ExtObj(nullptr, scene, arg);
         scene->addModel(model);
         work.models[std::string(chr)] = model;
@@ -247,6 +262,48 @@ namespace base {
 using fld::nannpc::MassNpc;
 using fld::nannpc::MassWork;
 
+static inline math::Mtx43 MakeIdentityMtx() {
+    return math::Mtx43(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+}
+
+static inline math::Mtx43 MakeRotationXyz(const math::Vec3& v) {
+    float32x4_t s, c;
+    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 sz = vgetq_lane_f32(s, 2);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    f32 cz = vgetq_lane_f32(c, 2);
+    float32x2_t czsz = {cz, sz};
+    float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
+    float32x4_t q = vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    math::Mtx43 m = MakeIdentityMtx();
+    m._m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+    m._m.val[1] = row1;
+    m._m.val[2] = row2;
+    return m;
+}
+
+static inline f32 Wrap360(f32 deg) {
+    while (deg < 0.0f) {
+        deg += 360.0f;
+    }
+    while (deg >= 360.0f) {
+        deg -= 360.0f;
+    }
+    return deg;
+}
+
+static inline f32 GetCameraRy() {
+    gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
+    const gfx::cam::View* view = camera->m_View;
+    return Wrap360(Atan2(-(view->m_At.GetX() - view->m_Eye.GetX()), -(view->m_At.GetZ() - view->m_Eye.GetZ())) *
+                   57.29579f);
+}
+
 // 0x710045e910
 void extMain() {
     MassWork* work = &fld::nannpc::GetMassWork();
@@ -258,24 +315,20 @@ void extMain() {
 
     // The camera's direction on the ground, in degrees from 0 to 360, and whether it looks
     // from behind.
-    gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
-    const gfx::cam::View* view = camera->m_View;
-    f32 cameraRy = Atan2(-(view->m_At.GetX() - view->m_Eye.GetX()), -(view->m_At.GetZ() - view->m_Eye.GetZ())) *
-                   57.29579f;
-    while (cameraRy >= 360.0f) {
-        cameraRy -= 360.0f;
-    }
-    if (cameraRy < 0.0f) {
-        cameraRy += 360.0f;
-    }
-    bool cameraBack = false;
-    // TODO: the bool at + 0x2f1 of the camera controller's state (camera->m_Controller->m_State).
+    f32 cameraRy = GetCameraRy();
+    bool cameraBack = wld::cam::GetManager()->m_ForceUpdatePera;
+    struct {
+        f32* ry;
+        void* unused;
+        bool* back;
+    } camInfo = {&cameraRy, nullptr, &cameraBack};
 
     if (work->num >= 1) {
         // 0x710045f798
-        // Each worker takes the poses by the counter and builds their matrices (the closure holds
-        // two references, work and cameraRy; cameraBack is not captured).
-        gfx::WorkerPool::run([&work, &cameraRy](std::atomic<int>* counter) {
+        // Each worker takes the poses by the counter and builds their matrices.
+        gfx::WorkerPool::run([&work, &camInfo](std::atomic<int>* counter) {
+            f32& cameraRy = *camInfo.ry;
+            bool& cameraBack = *camInfo.back;
             s32 next = (*counter)++;
             for (s32 i = 0; i < work->num; i++) {
                 if (i != next) {
@@ -283,14 +336,100 @@ void extMain() {
                 }
                 MassNpc& pose = work->table[i];
                 if (!(pose.flags & 2)) {
-                    // TODO: a pose that does not face the camera: the matrix from the scale,
-                    // the rotation about the rotation centre (MassNpc + 0x98..0xa4) and the
-                    // position; flag 8 keeps the rotation, the byte at + 0xac sets the
-                    // rotation with math::Mtx43::SetRotate.
+                    if (pose.setRotate) {
+                        f32 angle = Wrap360(pose.angle);
+                        pose.mtx = MakeIdentityMtx();
+                        pose.mtx.set_axis_w(pose.pos);
+                        pose.mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(angle), 0.0f));
+                        f32 rel = Wrap360(angle - cameraRy);
+                        pose.mtx = pose.mtx * math::Mtx43::MakeScale(pose.scale);
+                        if (rel > 90.0f && rel <= 270.0f) {
+                            pose.mtx = pose.mtx * math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f));
+                        }
+                    } else if (pose.flags & 8) {
+                        pose.mtx = math::Mtx43::MakeTranslation(pose.pos) * pose.mtx;
+                    } else {
+                        math::Mtx43 rot = MakeRotationXyz(
+                            math::Vec3(0.0f, 0.0f, nn::util::DegreeToRadian(pose.rotY)));
+                        math::Mtx43 pre = math::Mtx43::MakeTranslation(math::Vec3(-pose.pivotX, -pose.pivotY, 0.0f));
+                        math::Mtx43 post = math::Mtx43::MakeTranslation(
+                            math::Vec3(pose.pivotX - pose.offsetX, pose.pivotY - pose.offsetY, 0.0f));
+                        math::Mtx43 trans = math::Mtx43::MakeTranslation(pose.pos);
+                        math::Mtx43 scale = math::Mtx43::MakeScale(pose.scale);
+                        pose.mtx = MakeIdentityMtx() * (trans * post * rot * pre * scale);
+                    }
                 } else {
-                    // TODO: a billboard: the turn toward cameraRy (+180 when it shows its back,
-                    // by MassNpc::dir and cameraBack), eased into ry by the flags at + 0xa9..0xab,
-                    // then the matrix as above.
+                    bool flagA8 = pose.flagA8;
+                    bool flagA9 = pose.flagA9;
+                    bool flagAA = pose.flagAA;
+                    f32 offset = flagAA ? -100.0f : 0.0f;
+                    f32 diff = Wrap360(cameraRy - pose.dir + 90.0f);
+                    f32 target;
+                    if ((diff > 90.0f && diff <= 270.0f) || (diff < -90.0f && diff >= -270.0f)) {
+                        target = Wrap360(cameraRy + 180.0f);
+                    } else {
+                        target = GetCameraRy();
+                    }
+                    pose.reqRy = target;
+                    f32 ry;
+                    if (cameraBack) {
+                        pose.ry = target;
+                        ry = target;
+                    } else if (!flagA8 && flagA9) {
+                        ry = cameraRy + offset;
+                        pose.ry = ry;
+                    } else {
+                        f32 cur = pose.ry;
+                        f32 d = target - cur;
+                        while (d > 180.0f) {
+                            cur += 360.0f;
+                            d = target - cur;
+                            pose.ry = cur;
+                        }
+                        while (d < -180.0f) {
+                            cur -= 360.0f;
+                            d = target - cur;
+                            pose.ry = cur;
+                        }
+                        f32 nextRy = cur + d * 0.1f * pouch::g_PouchData->fieldTimeStep;
+                        pose.ry = nextRy;
+                        ry = (flagA8 && !flagA9) ? (cameraRy + offset) : nextRy;
+                    }
+                    ry = Wrap360(ry);
+                    pose.mtx = MakeIdentityMtx();
+                    pose.mtx.set_axis_w(pose.pos);
+                    pose.mtx.SetRotate(math::Vec3(0.0f, nn::util::DegreeToRadian(ry), 0.0f));
+                    f32 rel = Wrap360(ry - cameraRy);
+                    bool back1;
+                    bool back2;
+                    if (!flagA8 || flagA9) {
+                        back1 = flagAA;
+                        back2 = pose.flagAB;
+                    } else {
+                        back1 = (rel > 90.0f && rel <= 270.0f);
+                        f32 d2 = std::fmodf(std::fmodf(cameraRy - (pose.dir + 180.0f), 360.0f) + 360.0f, 360.0f);
+                        if (d2 > 180.0f) {
+                            d2 -= 360.0f;
+                        }
+                        back2 = (d2 > -90.0f && d2 <= 90.0f);
+                    }
+                    if (flagA8 && flagA9) {
+                        pose.flagA9 = false;
+                        pose.flagAA = back1;
+                        pose.flagAB = back2;
+                    } else if (flagA9) {
+                        pose.flagA9 = false;
+                    }
+                    f32 rx = (back1 != back2) ? -pose.rotX : pose.rotX;
+                    math::Mtx43 rot = MakeRotationXyz(
+                        math::Vec3(nn::util::DegreeToRadian(rx), 0.0f, nn::util::DegreeToRadian(pose.rotY)));
+                    math::Mtx43 pre = math::Mtx43::MakeTranslation(math::Vec3(-pose.pivotX, -pose.pivotY, 0.0f));
+                    math::Mtx43 post = math::Mtx43::MakeTranslation(
+                        math::Vec3(pose.pivotX - pose.offsetX, pose.pivotY - pose.offsetY, 0.0f));
+                    pose.mtx = pose.mtx * (post * rot * pre) * math::Mtx43::MakeScale(pose.scale);
+                    if (back1) {
+                        pose.mtx = pose.mtx * math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f));
+                    }
                 }
                 next = (*counter)++;
             }

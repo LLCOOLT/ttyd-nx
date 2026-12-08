@@ -99,12 +99,8 @@ HitInfoList::~HitInfoList() {
 
 // 0x7100221c50
 void HitInfoList::entry(const HitInfo& info) {
-    std::vector<HitInfoUnit*>::iterator it = m_Units.begin();
-    for (; it != m_Units.end(); ++it) {
-        if ((*it)->IsSame(info)) {
-            break;
-        }
-    }
+    std::vector<HitInfoUnit*>::iterator it =
+        std::find_if(m_Units.begin(), m_Units.end(), [&](const HitInfoUnit* unit) { return unit->IsSame(info); });
     if (it != m_Units.end()) {
         HitInfoUnit* unit = *it;
         if (unit->m_Updated) {
@@ -170,9 +166,9 @@ const HitInfo* HitInfoList::find(std::function<bool(const HitInfo&)> pred) const
 
 // 0x710022270c
 std::string RelayPoint::getPath() const {
-    std::string name(m_Shape == nullptr ? m_Info->getName() : m_Name);
+    std::string name(m_Shape == nullptr ? m_Info->getName().c_str() : m_Name.c_str());
     const std::string& mesh = m_Info->getMeshName();
-    if (mesh.empty() && mesh.compare("") == 0) {
+    if (mesh == "") {
         return name;
     }
     return name + "/" + m_Info->getMeshName();
@@ -185,22 +181,21 @@ bool RelayPoint::isHit(const char* path) const {
 
 // 0x7100222ba0
 bool RelayPoint::isHit(const std::string& path) const {
-    const std::string& ownName = m_Shape == nullptr ? m_Info->getName() : m_Name;
     size_t slash = path.find('/');
     if (slash != std::string::npos && m_Info->getType() == HIT_TYPE_MESH) {
-        std::string name(path, 0, slash);
-        std::string mesh(path, slash + 1);
+        std::string name = path.substr(0, slash);
+        std::string mesh = path.substr(slash + 1);
         bool hit = false;
-        if (name.size() == 3 && name.compare("map") == 0) {
+        if (name == "map") {
             if (m_ShapeGroup == 0x100 || (m_ShapeGroup == 0 && m_Info->getType() == HIT_TYPE_MESH)) {
-                hit = mesh == m_Info->getMeshName();
+                hit = mesh == m_Info->getMeshName().c_str();
             }
-        } else if (name == ownName) {
-            hit = mesh == m_Info->getMeshName();
+        } else if (name == (m_Shape == nullptr ? m_Info->getName().c_str() : m_Name.c_str())) {
+            hit = mesh == m_Info->getMeshName().c_str();
         }
         return hit;
     }
-    return path == ownName;
+    return path == (m_Shape == nullptr ? m_Info->getName().c_str() : m_Name.c_str());
 }
 
 // 0x7100222f34
@@ -707,9 +702,11 @@ void OBBCtrl::Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32
 void OBBCtrl::Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,
                      f32 offsetZ) {
     shape::OBB& box = shape->SetShape<shape::OBB>();
-    box.extent = math::Vec3(width * 0.5f, height * 0.5f, depth * 0.5f);
+    f32 halfHeight = height * 0.5f;
+    box.extent = math::Vec3(width * 0.5f, halfHeight, depth * 0.5f);
+    math::Vec3 translate(offsetX, halfHeight + offsetY, offsetZ);
     box.matrix = math::Mtx43::Identity();
-    box.matrix.SetTranslate(math::Vec3(offsetX, height * 0.5f + offsetY, offsetZ));
+    box.matrix.SetTranslate(translate);
 }
 
 // 0x7100225984

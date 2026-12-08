@@ -58,7 +58,7 @@ void MonitorScene::draw(CommandBuffer& buffer) {
             event.m_Buffer = &buffer;
             m_Renderer->sendEvent(12, &event);
         }
-        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
         buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());

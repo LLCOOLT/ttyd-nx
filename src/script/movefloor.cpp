@@ -115,9 +115,8 @@ static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 en
 static as::ContextHandle SetupRidedown(const as::string& mobjname, f32 start, f32 end, f32 speed, s32 kind,
                                        const as::string& seid_stop, const as::string& seid_up,
                                        const as::string& seid_down, CScriptAny* shareValue) {
-    std::string name = "MoveFloor_" + std::string(mobjname.c_str());
     as::Context* context = as::g_Manager
-                               ->createNamedContext(name.c_str(), as::Context::current()->m_Script,
+                               ->createNamedContext(("MoveFloor_" + mobjname).c_str(), as::Context::current()->m_Script,
                                                     "void movefloor::ridedown_floor()", 0, 0x10, 2)
                                .get();
     if (context != nullptr) {
@@ -454,11 +453,12 @@ static math::Vec3 Main(as::Variable& work) {
     as::Context* context = as::Context::current();
     context->m_InheritData += g_PouchData->frameTicks;
     nn::os::Tick ticks = {static_cast<s64>(context->m_InheritData - w->startTick)};
+    f32 dt = (f32)(s32)(nn::os::ConvertToTimeSpan(ticks).m_NanoSeconds / 1000) / 1000.0f;
     f32 prevElapsed = w->elapsed;
-    f32 elapsed = prevElapsed + (f32)(s32)(nn::os::ConvertToTimeSpan(ticks).m_NanoSeconds / 1000) / 1000.0f;
+    f32 elapsed = prevElapsed + dt;
     w->elapsed = elapsed;
     f32 duration = w->speed * (f32)w->moveMsec[w->stage];
-    if ((s32)duration <= (s32)elapsed) {
+    if ((s32)elapsed >= (s32)duration) {
         w->elapsed = duration;
         elapsed = duration;
     }
@@ -469,9 +469,12 @@ static math::Vec3 Main(as::Variable& work) {
     w->value = w->value + (w->velocity * (elapsed - prevElapsed) * 1000.0f) / 1000.0f;
     w->bob = BarrelBob(w);
     w->pos[w->stage] = w->value;
-    math::Vec3 pos(w->pos[0], w->pos[1] + w->bob, w->pos[2]);
+    f32 x = w->pos[0];
+    f32 y = w->pos[1];
+    f32 bob = w->bob;
+    f32 z = w->pos[2];
     as::Context::current()->done();
-    return pos;
+    return math::Vec3(x, y + bob, z);
 }
 
 // 0x710069e050

@@ -45,7 +45,8 @@ struct Category {
     ~Category();
 
     // Destroys every effect and emitter of the category.
-    void clear();
+    // FAKE: noinline (docs/FAKES.md): ResourceManager::loadStartup calls it out of line.
+    __attribute__((noinline)) void clear();
     // Resumes a suspended category, destroying the emitters created since, or destroys
     // everything in an active one (0x71009380b8).
     void reset();

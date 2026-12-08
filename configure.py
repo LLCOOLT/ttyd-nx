@@ -105,12 +105,18 @@ LTO_OUT = "build/lto/game.elf"
 # whose sources have been checked against it are listed; -g leaves the code of the others unchanged
 # or changes it where their locals do not yet follow main's.
 DEBUG_INFO = [
+    "lib/angelscript/source/as_module.cpp",
+    "lib/angelscript/source/as_objecttype.cpp",
+    "src/collision/shape/hit_test.cpp",
     "src/math/bezier_curve.cpp",
+    "src/script/party.cpp",
     "src/snd/data/data.cpp",
     "src/snd/param.cpp",
     "src/snd/seq_voice.cpp",
     "src/snd/voice.cpp",
     "src/unknown/710083ebf0.cpp",
+    "src/wld/btl/unit/btlunit.cpp",
+    "src/wld/fld/party/state/begin_slit_mode.cpp",
 ]
 
 # Units that are not built yet.

@@ -1321,11 +1321,11 @@ static void CreateFloatLocator(s32 id, s32 parts, const as::string& locator) {
             as::Context::running()->wait();
             return;
         }
-        Model* model = p->m_Model.get();
-        gfx::lct::Manager* locators = model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators;
-        if (locators->findBoneIndex(locator.c_str()) >= 0) {
-            model->m_Placement = reinterpret_cast<ModelPlacement*>(
-                model->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->find(locator.c_str()));
+        if (p->m_Model.get()->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->findBoneIndex(locator.c_str()) >= 0) {
+            Model* m = p->m_Model.get();
+            gfx::models::DefaultObj* obj = m->m_ModelLoads.m_Model->getCurrentObj();
+            const char* name = locator.c_str();
+            m->m_Placement = reinterpret_cast<ModelPlacement*>(obj->m_Locators->find(name));
         }
     }
     as::Context::current()->done();
@@ -1409,6 +1409,13 @@ static void SetTranslucencyRenderOrder(s32 id, s32 parts, s32 order) {
     as::Context::current()->done();
 }
 
+// FAKE (docs/FAKES.md): calls gfx::FindComponent through a file-local template so SimplifyCFG
+// keeps getCurrentObj()'s empty test and passes a null model into the component search.
+template <class T>
+static T* FindModelComponent(gfx::models::DefaultObj* model) {
+    return gfx::FindComponent<T>(model);
+}
+
 // 0x71007b2d30
 static void AfterReflectionDisableTexture(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
@@ -1419,7 +1426,7 @@ static void AfterReflectionDisableTexture(s32 id, s32 parts) {
         }
         if (Model* model = p->m_Model.get()) {
             gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model->getCurrentObj();
-            if (gfx::AfterReflectionComponent* reflection = gfx::FindComponent<gfx::AfterReflectionComponent>(obj)) {
+            if (gfx::AfterReflectionComponent* reflection = FindModelComponent<gfx::AfterReflectionComponent>(obj)) {
                 reflection->m_Setting->m_DisableTexture = true;
             }
         }
@@ -1737,7 +1744,7 @@ static bool AnimeCmpPoseType(s32 id, s32 parts, s32 type1, s32 type2) {
     UNITPARTS* p = GetParts(id, parts);
     bool differ = false;
     if (p != nullptr) {
-        const char* pose = FindPose(p, type1);
+        const char* pose = FindPoseEntry(p, type1);
         differ = std::strcmp(pose, FindPoseUnchecked(p, type2)) != 0;
     }
     as::Context::current()->done();
@@ -1857,25 +1864,31 @@ static void SetGfxCharge(s32 id, s32 parts, bool enable) {
     as::Context::current()->done();
 }
 
-// `value` brought back into 0 to 360 degrees by one turn.
-static inline f32 WrapDegree(f32 value) {
-    if (value > 360.0f) {
-        value -= 360.0f;
-    } else if (value < 0.0f) {
-        value += 360.0f;
-    }
-    return value;
-}
-
 // Turns the part by (x, y, z) degrees.
 // 0x71007bc940
 static void AddPartsRotate(s32 id, s32 parts, f32 x, f32 y, f32 z) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        f32 rx = WrapDegree(p->m_Rotate.get_x() + x);
-        f32 ry = WrapDegree(p->m_Rotate.get_y() + y);
-        f32 rz = WrapDegree(p->m_Rotate.get_z() + z);
-        p->m_Rotate = math::Vec3(rx, ry, rz);
+        math::Vec3 rot = p->m_Rotate;
+        rot.set_x(rot.get_x() + x);
+        if (rot.get_x() > 360.0f) {
+            rot.set_x(rot.get_x() - 360.0f);
+        } else if (rot.get_x() < 0.0f) {
+            rot.set_x(rot.get_x() + 360.0f);
+        }
+        rot.set_y(rot.get_y() + y);
+        if (rot.get_y() > 360.0f) {
+            rot.set_y(rot.get_y() - 360.0f);
+        } else if (rot.get_y() < 0.0f) {
+            rot.set_y(rot.get_y() + 360.0f);
+        }
+        rot.set_z(rot.get_z() + z);
+        p->m_Rotate = rot;
+        if (p->m_Rotate.get_z() > 360.0f) {
+            p->m_Rotate.set_z(p->m_Rotate.get_z() - 360.0f);
+        } else if (p->m_Rotate.get_z() < 0.0f) {
+            p->m_Rotate.set_z(p->m_Rotate.get_z() + 360.0f);
+        }
     }
     as::Context::current()->done();
 }
@@ -2378,13 +2391,13 @@ static void JumpPartsContinue(s32 id, s32 parts) {
         p->m_JumpSpeed = speedY - t * p->m_FallAccel;
         // As in main, the rise is not scaled by the frame's time.
         p->m_MovePosition.set_y(p->m_MovePosition.get_y() + speedY);
-        StepPartsMove(p, t * p->m_MoveSpeed);
+        wld::btl::MovePos(t * p->m_MoveSpeed, p->m_MoveAngle, p->m_MovePosition);
         step -= t;
         p->m_Position = p->m_MovePosition;
     }
     StageData* stage = g_BattleWork->m_StageData;
-    f32 floor = p->m_MovePosition.get_z() > stage->m_Depth ? stage->m_AudienceAreaHeight : 0.0f;
-    if (floor <= p->m_MovePosition.get_y()) {
+    f32 floor = stage->m_Depth < p->m_MovePosition.get_z() ? stage->m_AudienceAreaHeight : 0.0f;
+    if (p->m_MovePosition.get_y() >= floor) {
         as::Context::current()->wait();
         return;
     }
@@ -2453,11 +2466,12 @@ static void FallPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame)
 // 0x71007c53f0
 static void MovePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame, s32, s32) {
     UNITPARTS* p = GetParts(id, parts);
+    as::Context* context = as::Context::current();
     if (p == nullptr) {
-        as::Context::current()->done();
+        context->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (context->isFirstCall()) {
         p->m_JumpFrame = frame;
         p->m_MoveMode = MOVEMODE_MOVE;
         f32 distance = StartPartsMove(p, x, y, z);
@@ -2477,7 +2491,7 @@ static void MovePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame,
     while (step > 0.0f) {
         f32 t = std::fmin(step, 1.0f);
         // As in main, the step is the whole move speed whatever the frame's time.
-        StepPartsMove(p, p->m_MoveSpeed);
+        wld::btl::MovePos(p->m_MoveSpeed, p->m_MoveAngle, p->m_MovePosition);
         step -= t;
         p->m_Position = p->m_MovePosition;
         left = p->m_JumpFrame - t;

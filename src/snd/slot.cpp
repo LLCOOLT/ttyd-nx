@@ -464,12 +464,13 @@ bool Slot::IsPlayable(VibVoice* voice) {
     m_Mutex.Lock();
     bool playable = true;
     const data::VoiceBuffer* data = voice->m_Data;
+    data::VibrationInfo* vibInfo = voice->m_VibInfo;
     s32 count = 0;
     if (data->m_DecimationTime > 0.0f) {
         VibVoice* newest = nullptr;
         u64 serial = 0;
         for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-            if (IsPlaying(v) && v->GetDataIndex() == voice->m_VibInfo->m_DataIndex) {
+            if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex) {
                 count++;
                 if (v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial > serial) {
                     newest = v;
@@ -487,7 +488,7 @@ bool Slot::IsPlayable(VibVoice* voice) {
     if (data->m_SlotLimit >= 0) {
         if (count == 0) {
             for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-                if (IsPlaying(v) && v->GetDataIndex() == voice->m_VibInfo->m_DataIndex) {
+                if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex) {
                     count++;
                 }
             }
@@ -501,7 +502,7 @@ bool Slot::IsPlayable(VibVoice* voice) {
             VibVoice* oldest = nullptr;
             u64 serial = ~0ull;
             for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
-                if (IsPlaying(v) && v->GetDataIndex() == voice->m_VibInfo->m_DataIndex &&
+                if (IsPlaying(v) && v->GetDataIndex() == vibInfo->m_DataIndex &&
                     v->m_PlayCount != voice->m_PlayCount && v->m_SlotSerial < serial) {
                     oldest = v;
                     serial = v->m_SlotSerial;
@@ -524,9 +525,10 @@ bool Slot::IsPlayable(VibVoice* voice) {
         for (VibVoice* v = m_VibVoices.Front(); v != nullptr; v = v->m_SlotSubNode.next) {
             if (IsStarted(v) && v->m_PlayCount != lowest->m_PlayCount) {
                 others++;
-                if (v->GetPriority() < lowest->GetPriority() ||
-                    (v->GetPriority() == lowest->GetPriority() && v->m_SlotSerial < lowest->m_SlotSerial)) {
+                if (v->GetPriority() < lowest->GetPriority()) {
                     lowest = v;
+                } else if (v->GetPriority() == lowest->GetPriority()) {
+                    lowest = v->m_SlotSerial < lowest->m_SlotSerial ? v : lowest;
                 }
             }
         }
@@ -858,7 +860,7 @@ f32 Slot::CalcVolume() const {
             m_ActionVolumes[i].Set(actions[i], 0.0f);
             m_ActionVolumes[i].Set(1.0f, 500.0f);
         } else {
-            actions[i] = m_ActionVolumes[i].GetValue();
+            actions[i] = m_ActionVolumes[i].m_Value;
         }
     }
     return volume * actions[0] * actions[1] * actions[2] * actions[3];

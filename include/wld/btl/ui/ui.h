@@ -14,6 +14,7 @@
 #include "gfx/lct/locator.h"
 #include "math/vector.h"
 #include "snd/handle_ptr.h"
+#include "ui/ui.h"
 #include "util/handle.h"
 #include "wld/base/model.h"
 #include "wld/btl/handle.h"
@@ -423,7 +424,10 @@ public:
     }
 
     // The scene node of the layout's text locators (createModel makes it).
-    ::ui::SceneNode* m_Layout;  // 0x698
+    struct LayoutDeleter {
+        void operator()(::ui::SceneNode* node) const { ::ui::g_SceneNodes->removeNode(node); }
+    };
+    std::unique_ptr<::ui::SceneNode, LayoutDeleter> m_Layout;  // 0x698
     // The objects placed on the layout's locators, by kind.
     // (Their entries are owned like the followers'; what they hold is not mapped.)
     struct LocatorModel {
@@ -638,34 +642,38 @@ public:
 
     // One target's name plate (TargetName) and the name it shows.
     struct Name {
-        UILayer* m_Layer;
-        u8 pad_8[0x30 - 0x8];
+        UILayer* m_Layer = nullptr;
+        u8 pad_8[0x10 - 0x8];
+        math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+        math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
         // The name, how many targets have it, and whether they are enemies.
-        const char* m_Name;  // 0x30
-        s32 m_Count;         // 0x38
-        bool m_IsEnemy;      // 0x3c
+        const char* m_Name = nullptr;  // 0x30
+        s32 m_Count = 0;               // 0x38
+        bool m_IsEnemy = true;         // 0x3c
         u8 pad_3d[0x3e - 0x3d];
-        char16_t m_Text[0x100];  // 0x3e
+        char16_t m_Text[0x100] = {};  // 0x3e
         u8 pad_23e[0x240 - 0x23e];
     };
     // One finger cursor (Cursor_Finger1) pointing at a target.
     struct Cursor {
-        UILayer* m_Layer;
-        u8 pad_8[0x30 - 0x8];
+        UILayer* m_Layer = nullptr;
+        u8 pad_8[0x10 - 0x8];
+        math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+        math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
     };
 
-    UILayer* m_Layout;  // 0x1f0: Command_Layout
-    UILayer* m_Button;  // 0x1f8: Btn_Sub, the skill used
+    UILayer* m_Layout = nullptr;  // 0x1f0: Command_Layout
+    UILayer* m_Button = nullptr;  // 0x1f8: Btn_Sub, the skill used
     // The texts of the button: the skill's name, its shadow and disabled copies, and the
     // point cost's (normal, shadow, select, disable).
-    char16_t m_SkillText[3][0x100];  // 0x200
-    char16_t m_PointText[4][0x100];  // 0x800
-    Name m_Names[ENEMY_NAME_MAX];      // 0x1000
-    Cursor m_Cursors[ENEMY_NAME_MAX];  // 0x3400
+    char16_t m_SkillText[3][0x100] = {};  // 0x200
+    char16_t m_PointText[4][0x100] = {};  // 0x800
+    Name m_Names[ENEMY_NAME_MAX];         // 0x1000
+    Cursor m_Cursors[ENEMY_NAME_MAX];     // 0x3400
     // Set by startSelect: the cursor starts on the first target that is not a corpse.
-    bool m_FirstSelect;  // 0x3700
+    bool m_FirstSelect = false;  // 0x3700
     // ENEMY_NAME_STATE_*
-    s32 m_State;  // 0x3704
+    s32 m_State = 0;  // 0x3704
 };
 
 // UIEnemyName::m_State: off, shown, closing.
@@ -955,41 +963,41 @@ public:
     void updateStars();
     void updateEnd();
 
-    UILayer* m_Layout;  // 0x1f0: Result_Layout
+    UILayer* m_Layout = nullptr;  // 0x1f0: Result_Layout
     // The texts of the star points gained and of the bonus.
-    char16_t m_StarPointText[0x100];  // 0x1f8
-    char16_t m_BonusText[0x100];      // 0x3f8
-    s32 m_StarPoints;  // 0x5f8
-    s32 m_Bonus;       // 0x5fc
+    char16_t m_StarPointText[0x100] = {};  // 0x1f8
+    char16_t m_BonusText[0x100] = {};      // 0x3f8
+    s32 m_StarPoints = 0;  // 0x5f8
+    s32 m_Bonus = 0;       // 0x5fc
     // Set while a star flies or counts.
-    bool m_Moving;  // 0x600
+    bool m_Moving = false;  // 0x600
     u8 pad_601[0x610 - 0x601];
     // The stars (layout Sp): the first ten count ten points each, the others one.
     struct Star {
-        UILayer* m_Layer;
+        UILayer* m_Layer = nullptr;
         u8 pad_8[0x10 - 0x8];
-        math::Vec3 m_Offset;  // 0x10
-        math::Vec3 m_Scale;   // 0x20
+        math::Vec3 m_Offset = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+        math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);   // 0x20
         // Grows by 0x40 each frame the star shows, to 0xff.
-        s32 m_Alpha;  // 0x30
-        f32 m_Time;   // 0x34
+        s32 m_Alpha = 0;  // 0x30
+        f32 m_Time = 0.0f;   // 0x34
         u8 pad_38[0x40 - 0x38];
-        math::Vec3 m_Position;  // 0x40
+        math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x40
     };
     Star m_Stars[RESULT_STAR_POINT_STAR_MAX];  // 0x610 (0x50 bytes each)
     // A star flying from its place to the star point counter, with its effect.
     struct FlyStar {
-        math::Vec3 m_From;  // 0x0
-        f32 m_Time;         // 0x10
+        math::Vec3 m_From = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x0
+        f32 m_Time = 0.0f;         // 0x10
         u8 pad_14[0x18 - 0x14];
         util::Unowned<effect::EffectHandle> m_Effect;  // 0x18
         // The curves of the move in x and y (IntplValue).
-        s32 m_MoveTypeX;  // 0x38
-        s32 m_MoveTypeY;  // 0x3c
-        bool m_Arrived;   // 0x40
-        bool m_Active;    // 0x41
+        s32 m_MoveTypeX = 0;  // 0x38
+        s32 m_MoveTypeY = 0;  // 0x3c
+        bool m_Arrived = false;   // 0x40
+        bool m_Active = false;    // 0x41
         u8 pad_42[0x44 - 0x42];
-        f32 m_CountTime;  // 0x44
+        f32 m_CountTime = 0.0f;  // 0x44
         u8 pad_48[0x50 - 0x48];
     };
     FlyStar m_FlyStars[RESULT_STAR_POINT_STAR_MAX];  // 0xc00
@@ -1542,18 +1550,17 @@ const s32 ARENA_WINDOW_END = 3;
 
 // One enemy's HP gauge (UIEnemyHP::m_Gauges).
 struct UIEnemyHPGauge {
-    UILayer* m_Model;  // Gauge_EnemyHP
-    u8 pad_8[0x10 - 0x8];
-    math::Vec3 m_Position;  // 0x10: zero from the constructor
-    math::Vec3 m_Scale;     // 0x20: one from the constructor
+    UILayer* m_Model = nullptr;  // Gauge_EnemyHP
+    math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10: zero from the constructor
+    math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20: one from the constructor
     // The HP number's text.
-    char16_t m_Text[0x100];  // 0x30
+    char16_t m_Text[0x100] = {};  // 0x30
     // FIXME: the HP the text was written for (draw writes it again when the unit's differs, or
     // while m_Active is clear); UIEnemyHP::entry sets -1 and false.
-    s32 m_UnitId;  // 0x230
-    bool m_Active;  // 0x234
-    u8 pad_235[0x240 - 0x235];
+    s32 m_UnitId = -1;      // 0x230
+    bool m_Active = false;  // 0x234
 };
+static_assert(sizeof(UIEnemyHPGauge) == 0x240, "UIEnemyHPGauge size");
 
 const s32 ENEMY_HP_GAUGE_MAX = 16;
 
@@ -2038,17 +2045,17 @@ class UIUpDown : public UIBase {
 public:
     // One mark (0x30 bytes).
     struct Mark {
-        UILayer* m_Layer;
+        UILayer* m_Layer = nullptr;
         // 1 while the mark's animation plays; update() hides the layer once it has looped.
-        s32 m_State;
+        s32 m_State = 0;
         u8 pad_c[0x10 - 0xc];
         // The label of the number the mark shows (its text is set in draw()).
-        const char* m_Label;  // 0x10
+        const char* m_Label = nullptr;  // 0x10
         // At most 3 while the mark is in use (0 and 2 attack, 1 and 3 defence); 4 once it is done.
-        s32 m_Kind;
-        s32 m_Value;  // 0x1c: the number shown
+        s32 m_Kind = 4;
+        s32 m_Value = 0;  // 0x1c: the number shown
         // The battle position the mark is over.
-        math::Vec3 m_Pos;
+        math::Vec3 m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
     };
     static const s32 MARK_NUM = 30;
     // The first MARK_UP_NUM marks are up marks, the rest down marks.
@@ -2080,9 +2087,9 @@ public:
 
     Mark m_Marks[MARK_NUM];  // 0x1f0
     // The text draw() builds a mark's number in.
-    char16_t m_TextBuffer[0x100];  // 0x790
+    char16_t m_TextBuffer[0x100] = {};  // 0x790
     // 1 while the marks follow their units.
-    s32 m_Mode;  // 0x990
+    s32 m_Mode = 0;  // 0x990
 };
 template <>
 UIUpDown* Manager::getUI<UIUpDown>();  // 0x710046d4c8 (src/wld/btl/damage.cpp)

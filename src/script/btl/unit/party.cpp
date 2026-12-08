@@ -29,7 +29,7 @@ using namespace wld::btl::unit::party;
 static as::string btlevtcmd_get_monosiri_msg_no(s32 unit_id, s32 parts_id) {
     u32 id = BattleTransID(as::Context::current(), unit_id);
     as::Context::current()->done();
-    return ChristineGetTattle(id);
+    return ChristineGetTattle(id, parts_id);
 }
 
 // Marks the unit's kind as tattled in the tattle log.

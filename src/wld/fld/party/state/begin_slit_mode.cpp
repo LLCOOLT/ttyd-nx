@@ -55,9 +55,11 @@ void BeginSlitMode::enter(Party* party) {
     if (party->m_Pera != nullptr) {
         party->m_Pera->update();
     }
+    f32 moveSpeed = party->m_MoveSpeed * 0.45f;
+    f32 baseSpeed = party->m_BaseSpeed * 0.45f;
     party->m_StatusFlags |= chr::STATUS_GROUND;
-    party->m_MoveSpeed *= 0.45f;
-    party->m_BaseSpeed *= 0.45f;
+    party->m_MoveSpeed = moveSpeed;
+    party->m_BaseSpeed = baseSpeed;
     m_Finished = false;
 }
 
@@ -73,14 +75,14 @@ void BeginSlitMode::update(Party* party) {
         party->m_StateManager->change(STATE_STAY);
         return;
     }
-    if (party->m_ModelLoads.m_AnimeNames[0] != "ペーパー変身") {
+    if (std::string_view(party->m_ModelLoads.m_AnimeNames[0].c_str()) != "ペーパー変身") {
         party->m_StateManager->change(STATE_STAY);
         return;
     }
     if (party->m_MoveSpeed > 0.0f) {
-        party->m_SlitModel->setAnime("歩き");
+        party->m_SlitModel->setAnime("歩き", true);
     } else if (party->m_MoveSpeed == 0.0f) {
-        party->m_SlitModel->setAnime("静止");
+        party->m_SlitModel->setAnime("静止", true);
     }
     player::Player* mario = player::g_Manager->find("mario");
     if (IsModelAnimeEnd(party)) {
@@ -99,10 +101,10 @@ void BeginSlitMode::update(Party* party) {
         }
     }
     f32 frame = party->getAnimeFrame(0);
-    f32 end = party->getAnimeEndFrame(0);
+    f32 remain = party->getAnimeEndFrame(0) - frame;
     m_Finished = true;
     party->m_StateManager->change(STATE_END_SLIT_MODE);
-    party->setAnimeFrame(end - frame, 0);
+    party->setAnimeFrame(remain, 0);
 }
 
 // 0x71008f8958

@@ -265,31 +265,43 @@ void CaptureFloor::calc() {
     m_State = next;
 }
 
-// Copies the middle of colour `source` of `frame` the size of `target` into `target` (inlined
-// into draw).
-static void CopyFrameCenter(CommandBuffer& buffer, FrameBuffer* frame, s32 source, const util::TextureSet& target) {
-    nn::gfx::TextureSubresource subresource;
-    subresource.SetDefault();
-    nn::gfx::TextureCopyRegion region;
-    region.SetDefault();
-    region.SetOffsetU((frame->m_Width - target.m_Width) >> 1);
-    region.SetOffsetV((frame->m_Height - target.m_Height) >> 1);
-    region.SetWidth(target.m_Width);
-    region.SetHeight(target.m_Height);
-    buffer.current().CopyImage(target.m_Texture->m_Texture.get(), subresource, 0, 0, 0,
-                               frame->m_Colors[source]->m_Texture.get(), region);
-}
-
 // 0x710094b920
 // Once the floor is drawn (state 3), copies the G-buffer's colours into the current pair.
 void CaptureFloor::draw(CommandBuffer& buffer) {
     if (m_State != 3) {
         return;
     }
+    nn::gfx::TextureSubresource subresource;
+    subresource.SetDefault();
+    nn::gfx::TextureCopyRegion region;
+    region.SetDefault();
     s32 index = m_BufferIndex;
-    CopyFrameCenter(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer).get(), 0, m_Colors[index]);
-    CopyFrameCenter(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer).get(), 2, m_Masks[index]);
-    CopyFrameCenter(buffer, std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer).get(), 2, m_ThirdColors[index]);
+    region.SetWidth(m_Colors[index].m_Width);
+    region.SetHeight(m_Colors[index].m_Height);
+    region.SetOffsetU((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Width - m_Colors[index].m_Width) / 2);
+    region.SetOffsetV((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height - m_Colors[index].m_Height) / 2);
+    auto copyImage2D = [&](nn::gfx::Texture* dst, const nn::gfx::TextureSubresource& dstSubresource, s32 dstU, s32 dstV,
+                           s32 dstW, const nn::gfx::Texture* src, const nn::gfx::TextureCopyRegion& srcCopyRegion) {
+        NVNcopyRegion srcRegion{srcCopyRegion.GetOffsetU(), srcCopyRegion.GetOffsetV(), srcCopyRegion.GetOffsetW(),
+                                srcCopyRegion.GetWidth(), srcCopyRegion.GetHeight(), srcCopyRegion.GetDepth()};
+        NVNcopyRegion dstRegion{dstU, dstV, dstW, srcCopyRegion.GetWidth(), srcCopyRegion.GetHeight(),
+                                srcCopyRegion.GetDepth()};
+        NVNtextureView srcView;
+        nvnTextureViewSetDefaults(&srcView);
+        nvnTextureViewSetLevels(&srcView, srcCopyRegion.GetMipLevel(), 1);
+        NVNtextureView dstView;
+        nvnTextureViewSetDefaults(&dstView);
+        nvnTextureViewSetLevels(&dstView, dstSubresource.GetMipLevel(), 1);
+        nvnCommandBufferCopyTextureToTexture(buffer.currentNvn(), src->ToData()->pNvnTexture, &srcView, &srcRegion,
+                                             dst->ToData()->pNvnTexture, &dstView, &dstRegion,
+                                             NVN_COPY_FLAGS_ENGINE_2D_BIT);
+    };
+    copyImage2D(m_Colors[index].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->m_Texture.get(), region);
+    copyImage2D(m_Masks[index].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
+    copyImage2D(m_ThirdColors[index].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+                std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
 }
 
 // One map object of the map's placement data ("wld::fld::data::s_disposMobj", 0x158 bytes; only
@@ -335,13 +347,15 @@ void CaptureFloor::findFloorMobjs() {
                     const nn::g3d::ModelObj* model =
                         static_cast<const nn::g3d::ModelObj*>(mobj->m_ModelLoads.m_Model->getObj()->getG3dModel());
                     nn::g3d::Aabb box;
-                    for (s32 shapeIndex = 0; shapeIndex < model->GetShapeCount(); shapeIndex++) {
+                    s32 shapeCount = model->GetShapeCount();
+                    for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
                         const nn::g3d::ShapeObj* shape = model->GetShape(shapeIndex);
                         const nn::g3d::Aabb* bounds = shape->GetSubMeshBoundingArray();
                         if (shapeIndex == 0) {
                             box = bounds[0];
                         }
-                        for (s32 j = 0; j < shape->GetResource()->GetSubMeshCount(); j++) {
+                        s32 subMeshCount = shape->GetResource()->GetSubMeshCount();
+                        for (s32 j = 0; j < subMeshCount; j++) {
                             box.Merge(box, bounds[j]);
                         }
                     }

@@ -44,7 +44,7 @@ static void SaveByGameover(CScriptArray& gsFlags, CScriptArray& gfFlags, bool re
     as::Context* context = as::Context::current();
     s32& step = context->m_NativeWork.refInt();
     s64& playTime = reinterpret_cast<s64&>(context->m_NativeWork2.refPointer());
-    if (context->isFirstCall()) {
+    if (as::Context::current()->isFirstCall()) {
         playTime = pouch::g_PouchData->playTime;
         if (revert) {
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);

@@ -266,9 +266,11 @@ s32 GaugeTimingMain() {
             ac->m_StickGaugeLog[9] = gauge;
             s32 count = ac->m_Params[6];
             if (count == 0) {
-                if (gauge >= static_cast<f32>(ac->m_Params[3]) && !ac->m_StickHeld && !ac->m_StickReleasedEarly) {
-                    ac->m_StickHeld = true;
-                    ac->m_StickPauseTime = static_cast<f32>(ac->m_Params[7]);
+                if (gauge >= static_cast<f32>(ac->m_Params[3])) {
+                    if (!ac->m_StickHeld && !ac->m_StickReleasedEarly) {
+                        ac->m_StickHeld = true;
+                        ac->m_StickPauseTime = static_cast<f32>(ac->m_Params[7]);
+                    }
                 } else {
                     ac->m_StickHeld = false;
                 }
@@ -296,9 +298,7 @@ s32 GaugeTimingMain() {
                 ac->m_Result = AC_RESULT_MISS;
                 if (ac->m_Params[2] != 0) {
                     f32 deg = WrapDeg(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
-                    if (deg > 90.0f && deg <= 180.0f) {
-                        ac->m_ResultAC = 2;
-                    } else if (deg > 180.0f && deg <= 270.0f) {
+                    if (deg > 90.0f && deg <= 270.0f) {
                         ac->m_ResultAC = 2;
                     } else {
                         ac->m_ResultAC = 1;

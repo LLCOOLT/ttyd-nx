@@ -465,7 +465,7 @@ void Manager::addCommandBuffer(CommandBuffer* buffer) { m_CommandBuffers.push_ba
 
 // 0x710030b8a4
 void Manager::removeCamera(Camera* camera) {
-    m_Cameras.erase(std::remove(m_Cameras.begin(), m_Cameras.end(), camera), m_Cameras.end());
+    m_Cameras.erase(std::remove_if(m_Cameras.begin(), m_Cameras.end(), Is<Camera>{camera}), m_Cameras.end());
     delayDelete(camera);
 }
 
@@ -484,35 +484,64 @@ GpuMemory* Manager::createGpuMemory(const GpuMemory::InitArg& arg) {
     return memory;
 }
 
+extern NVNboolean (*pfnc_nvnSamplerCompare)(const NVNsampler* sampler1, const NVNsampler* sampler2);
+extern void (*pfnc_nvnSamplerPoolRegisterSampler)(const void* samplerPool, int id, const NVNsampler* sampler);
+
 // 0x710030c9f8
 nn::gfx::DescriptorSlot Manager::registerNvnSampler(NVNsampler* sampler) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
-    s32 slot = -1;
-    // An equal sampler already has a slot.
+    nn::gfx::DescriptorSlot result;
     for (std::unordered_map<NVNsampler*, s32>::iterator it = m_SamplerSlots.begin(); it != m_SamplerSlots.end();
          ++it) {
-        // TODO: the comparison is pfnc_nvnSamplerCompare.
-        if (it->first == sampler) {
-            slot = it->second;
-            break;
+        if (pfnc_nvnSamplerCompare(it->first, sampler)) {
+            m_SamplerPool.GetDescriptorSlot(&result, it->second);
+            return result;
         }
     }
-    if (slot < 0) {
-        {
-            std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-            slot = m_SamplerSlotBase + m_SamplerSlotBits.acquire();
-        }
-        // A copy of the sampler, owned by the manager.
-        NVNsampler* copy = static_cast<NVNsampler*>(mem::g_Manager->Alloc(0x40, 0x10, 0));
-        // TODO: builds `copy` with an NVNsamplerBuilder (defaults, the device, then the min/mag
-        // filters, wrap modes, LOD clamp and bias, compare mode, border colour, anisotropy and
-        // reduction filter read from `sampler`) through the pfnc_nvn* pointers.
-        m_SamplerSlots[copy] = slot;
-        m_SamplerPool.BeginUpdate();
-        // TODO: nvnSamplerPoolRegisterSampler(m_SamplerPool.ToData()->pNvnPool, slot, copy).
-        m_SamplerPool.EndUpdate();
+    s32 slot;
+    {
+        std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
+        slot = m_SamplerSlotBits.acquire(m_SamplerSlotBase);
     }
-    nn::gfx::DescriptorSlot result;
+    NVNsampler* copy = static_cast<NVNsampler*>(mem::g_Manager->Alloc(0x40, 0x10, 0));
+    NVNsamplerBuilder builder;
+    nvnSamplerBuilderSetDefaults(&builder);
+    nvnSamplerBuilderSetDevice(&builder, m_Device.ToNvnDevice());
+    {
+        NVNminFilter minFilter;
+        NVNmagFilter magFilter;
+        nvnSamplerGetMinMagFilter(sampler, &minFilter, &magFilter);
+        nvnSamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
+    }
+    {
+        NVNwrapMode wrapS, wrapT, wrapR;
+        nvnSamplerGetWrapMode(sampler, &wrapS, &wrapT, &wrapR);
+        nvnSamplerBuilderSetWrapMode(&builder, wrapS, wrapT, wrapR);
+    }
+    {
+        f32 minLod, maxLod;
+        nvnSamplerGetLodClamp(sampler, &minLod, &maxLod);
+        nvnSamplerBuilderSetLodClamp(&builder, minLod, maxLod);
+    }
+    nvnSamplerBuilderSetLodBias(&builder, nvnSamplerGetLodBias(sampler));
+    {
+        NVNcompareMode compareMode;
+        NVNcompareFunc compareFunc;
+        nvnSamplerGetCompare(sampler, &compareMode, &compareFunc);
+        nvnSamplerBuilderSetCompare(&builder, compareMode, compareFunc);
+    }
+    {
+        f32 borderColor[4] = {};
+        nvnSamplerGetBorderColor(sampler, borderColor);
+        nvnSamplerBuilderSetBorderColor(&builder, borderColor);
+    }
+    nvnSamplerBuilderSetMaxAnisotropy(&builder, nvnSamplerGetMaxAnisotropy(sampler));
+    nvnSamplerBuilderSetReductionFilter(&builder, nvnSamplerGetReductionFilter(sampler));
+    nvnSamplerInitialize(copy, &builder);
+    m_SamplerSlots[copy] = slot;
+    m_SamplerPool.BeginUpdate();
+    pfnc_nvnSamplerPoolRegisterSampler(m_SamplerPool.ToData()->pNvnPool, slot, copy);
+    m_SamplerPool.EndUpdate();
     m_SamplerPool.GetDescriptorSlot(&result, slot);
     return result;
 }
@@ -520,17 +549,17 @@ nn::gfx::DescriptorSlot Manager::registerNvnSampler(NVNsampler* sampler) {
 // 0x710030cd80
 nn::gfx::DescriptorSlot Manager::registerTextureView(nn::gfx::TextureView* view) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
+    nn::gfx::DescriptorSlot result;
     s32 slot;
     {
         std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-        slot = m_TextureSlotBase + m_TextureSlotBits.acquire();
+        slot = m_TextureSlotBits.acquire(m_TextureSlotBase);
     }
     m_TextureViewSlots[view] = slot;
     view->ToData()->pUserPtr = nullptr;
     m_TexturePool.BeginUpdate();
     m_TexturePool.SetTextureView(slot, view);
     m_TexturePool.EndUpdate();
-    nn::gfx::DescriptorSlot result;
     m_TexturePool.GetDescriptorSlot(&result, slot);
     return result;
 }
@@ -560,7 +589,7 @@ void Manager::registerTextureFile(nn::gfx::ResTextureFile* file) {
         s32 slot;
         {
             std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-            slot = m_TextureSlotBase + m_TextureSlotBits.acquire();
+            slot = m_TextureSlotBits.acquire(m_TextureSlotBase);
         }
         m_TextureViewSlots[view] = slot;
         view->ToData()->pUserPtr = texture;
@@ -580,9 +609,10 @@ void Manager::unregisterTextureFile(nn::gfx::ResTextureFile* file) {
         nn::gfx::TextureView* view = file->GetResTexture(i)->pTextureView;
         std::unordered_map<nn::gfx::TextureView*, s32>::iterator it = m_TextureViewSlots.find(view);
         if (it != m_TextureViewSlots.end()) {
+            s32 slot = it->second;
             {
                 std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-                m_TextureSlotBits.release(it->second - m_TextureSlotBase);
+                m_TextureSlotBits.release(slot - m_TextureSlotBase);
             }
             m_TextureViewSlots.erase(it);
         }
@@ -592,16 +622,16 @@ void Manager::unregisterTextureFile(nn::gfx::ResTextureFile* file) {
 // 0x710030d804
 nn::gfx::DescriptorSlot Manager::registerImage(nn::gfx::TextureView* view) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
+    nn::gfx::DescriptorSlot result;
     s32 slot;
     {
         std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-        slot = m_TextureSlotBase + m_TextureSlotBits.acquire();
+        slot = m_TextureSlotBits.acquire(m_TextureSlotBase);
     }
     view->ToData()->pUserPtr = nullptr;
     m_TexturePool.BeginUpdate();
     m_TexturePool.SetImage(slot, view);
     m_TexturePool.EndUpdate();
-    nn::gfx::DescriptorSlot result;
     m_TexturePool.GetDescriptorSlot(&result, slot);
     return result;
 }
@@ -612,20 +642,23 @@ void Manager::calc() {
     m_TextureLibrary->update();
     // The delayed work runs once its frames have passed.
     m_RunsDelay = true;
-    std::list<Delay*>::iterator it = m_DelayQueue.m_List.begin();
+    std::list<std::unique_ptr<Delay>>::iterator it = m_DelayQueue.m_List.begin();
     while (it != m_DelayQueue.m_List.end()) {
-        Delay* delay = *it;
+        Delay* delay = it->get();
         if (delay->m_Frames == 0) {
             delay->exec();
             it = m_DelayQueue.m_List.erase(it);
-            delete delay;
         } else {
             delay->m_Frames--;
             ++it;
         }
     }
     m_RunsDelay = false;
-    // TODO: each camera of m_Cameras whose flag at 0x36c is clear is updated (0x71002485f4).
+    for (Camera* camera : m_Cameras) {
+        if (!camera->m_IsCalcedByOwner) {
+            camera->calc();
+        }
+    }
     m_Renderer->calc();
 }
 
@@ -724,8 +757,8 @@ void Manager::draw() {
 
 // The margins of the screen's scissor rectangle, in lines of a 480-line screen (set elsewhere;
 // provisional names).
-static f32 s_ScreenMarginTop;     // 0x710251c900
-static f32 s_ScreenMarginBottom;  // 0x710251c904
+f32 s_ScreenMarginTop;     // 0x710251c900
+f32 s_ScreenMarginBottom;  // 0x710251c904
 
 // 0x710030e064
 void Manager::setScreenViewport(CommandBuffer& buffer) {
@@ -735,6 +768,7 @@ void Manager::setScreenViewport(CommandBuffer& buffer) {
     f32 height = static_cast<f32>(m_Height);
     // The margins are given in lines of a 480-line screen.
     f32 top = (s_ScreenMarginTop * height) / 480.0f;
+    f32 bottom = (s_ScreenMarginBottom * height) / 480.0f;
     f32 x = (width - width) * 0.5f;
     data->depthRange[0] = 0.0;
     data->viewport[0] = x;
@@ -745,7 +779,7 @@ void Manager::setScreenViewport(CommandBuffer& buffer) {
     data->depthRange[1] = 1.0;
     data->scissor[1] = static_cast<s32>(top);
     data->scissor[2] = static_cast<s32>(width);
-    data->scissor[3] = m_Height - static_cast<s32>(top + (s_ScreenMarginBottom * height) / 480.0f);
+    data->scissor[3] = m_Height - static_cast<s32>(top + bottom);
     buffer.current().SetViewportScissorState(&state);
 }
 
@@ -915,30 +949,56 @@ void Manager::destroyColorBuffer(const char* name) {
         ColorBuffer* m_Buffer;  // 0x20
     };
 
-    for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
-        GeneralBuffer<ColorBuffer>& general = m_GeneralColorBuffers[i];
+    for (GeneralBuffer<ColorBuffer>& general : m_GeneralColorBuffers) {
         if (general.m_Buffer == nullptr || general.m_Name != name) {
             continue;
         }
         ColorBuffer* buffer = general.m_Buffer;
         general.m_Buffer = nullptr;
-        general.m_Name.clear();
-        general.m_Resize = nullptr;
-        general.m_Copy = nullptr;
         DelayQueue& queue = m_DelayQueue;
-        s64 serial = queue.m_Serial;
-        queue.m_Serial = serial > -2 ? serial + 1 : 0;
-        Delay* delay = new DelayCleanup(buffer);
+        queue.m_List.push_back(std::unique_ptr<Delay>(new DelayCleanup(buffer)));
+        Delay* delay = queue.m_List.back().get();
         delay->m_Target = toDelayTarget(static_cast<void*>(buffer));
+        s64 serial = queue.m_Serial++;
+        if (queue.m_Serial < 0) {
+            queue.m_Serial = 0;
+        }
         delay->m_Serial = serial;
-        queue.m_List.push_back(delay);
         return;
     }
 }
 
 // 0x710030f958
 void Manager::setSceneViewport(CommandBuffer& buffer) {
-    setViewport(buffer, static_cast<f32>(getScreenWidth()), static_cast<f32>(getScreenHeight()));
+    nn::gfx::ViewportScissorState& state = m_ViewportStates[getDrawThreadIndex()].m_State;
+    nn::gfx::ViewportScissorState::Data* data = state.ToData();
+    data->viewport[0] = 0.0f;
+    data->viewport[1] = 0.0f;
+    s32 height;
+    s32 width;
+    if (m_Width == 3840 && m_Height == 2160) {
+        data->viewport[2] = 3840.0f;
+        data->viewport[3] = 2160.0f;
+        height = 2160;
+        width = 3840;
+    } else if (m_IsDocked) {
+        data->viewport[2] = 1920.0f;
+        data->viewport[3] = 1080.0f;
+        height = 1080;
+        width = 1920;
+    } else {
+        data->viewport[2] = 1280.0f;
+        data->viewport[3] = 720.0f;
+        height = 720;
+        width = 1280;
+    }
+    data->depthRange[0] = 0.0;
+    data->depthRange[1] = 1.0;
+    data->scissor[0] = 0;
+    data->scissor[1] = 0;
+    data->scissor[2] = width;
+    data->scissor[3] = height;
+    buffer.current().SetViewportScissorState(&state);
 }
 
 // 0x710030f408
@@ -1003,9 +1063,6 @@ ColorBuffer* Manager::createColorBuffer(const char* name, s32 width, s32 height,
 // 0x710030c0e8
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-extern NVNboolean (*pfnc_nvnSamplerCompare)(const NVNsampler* sampler1, const NVNsampler* sampler2);
-extern void (*pfnc_nvnSamplerPoolRegisterSampler)(const void* samplerPool, int id, const NVNsampler* sampler);
-
 __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const nn::gfx::Sampler* sampler) {
     std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
     nn::gfx::DescriptorSlot result;
@@ -1019,7 +1076,7 @@ __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const
     s32 slot;
     {
         std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
-        slot = m_SamplerSlotBase + m_SamplerSlotBits.acquire();
+        slot = m_SamplerSlotBits.acquire(m_SamplerSlotBase);
     }
     NVNsampler* copy = static_cast<NVNsampler*>(mem::g_Manager->Alloc(0x40, 0x10, 0));
     const NVNsampler* src = sampler->ToData()->pNvnSampler;

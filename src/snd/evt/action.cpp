@@ -132,8 +132,8 @@ void Action::Execute(f32 volume) {
 
 // 0x710008bbf4
 ActionSet::ActionSet(ActionManager* manager, const char* name)
-    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), m_ActionCount(0),
-      m_VoiceAtPos(false) {
+    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), unk_44(0),
+      m_ActionCount(0), m_VoiceAtPos(false) {
     for (s32 i = 0; i < GROUP_COUNT; i++) {
         m_GroupOwners[i] = -1;
     }

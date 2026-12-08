@@ -224,19 +224,15 @@ static void Print(const as::string& msg) {
 static void MsgCallback(s32 type) {
     char decl[0x100];
     sprintf(decl, "void %s(int type)", msg::pm2::g_CallbackFunc.c_str());
-    as::Manager* manager = as::g_Manager;
-    wld::fld::gmap::Gmap* gmap = wld::fld::gmap::g_Manager->getGmap();
+    wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
     wld::res::ResScript* script = gmap->m_ScriptRes.getAs<wld::res::ResScript>();
-    as::ContextHandle handle = manager->createNamedContext("msg_callback", script->getScript(), decl, 0, 0x8000, 2);
+    as::ContextHandle handle = as::g_Manager->createNamedContext("msg_callback", script->getScript(), decl, 0, 0x8000, 2);
     as::Context* context = handle.get();
     if (context == nullptr) {
         return;
     }
     context->m_ScriptContext->SetArgDWord(0, type);
-    if (context->m_State == as::Context::STATE_RUNNING) {
-        manager->executeContext(context, false, nullptr, false);
-    }
-    manager->executeInherited();
+    as::g_Manager->executeContext(handle);
 }
 
 // Fills the first `num` insert values from the natives' arguments: a string inserts the text with
@@ -608,11 +604,13 @@ static s32 SelectFilter(const as::string& msg, bool sel0, bool sel1, bool sel2, 
     if (as::Context::running()->isFirstCall()) {
         // If the script is stopped, the window is emptied.
         // 0x7100693c64
-        as::Context::current()->m_AbortHandler = [&window]() {
+        as::Context* context = as::Context::current();
+        std::function<void()> onAbort = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
                 ui::hud::g_MessageWindowManager->m_Windows[window].clearAll();
             }
         };
+        context->m_AbortHandler = onAbort;
     }
     return EndSelect(chosen, result);
 }
@@ -633,11 +631,13 @@ static s32 Select(const as::string& msg, const math::Vec3& pos) {
     s32 chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &at);
     if (as::Context::running()->isFirstCall()) {
         // 0x7100693dc8
-        as::Context::current()->m_AbortHandler = [&window]() {
+        as::Context* context = as::Context::current();
+        std::function<void()> onAbort = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
                 ui::hud::g_MessageWindowManager->m_Windows[window].clearAll();
             }
         };
+        context->m_AbortHandler = onAbort;
     }
     return EndSelect(chosen, result);
 }
@@ -657,11 +657,13 @@ static s32 SelectInsert(const as::string& msg, s32 num, as::Variable arg0, as::V
     s32 chosen = msg::pm2::SelectCore(first, &window, &result, nullptr, label, -1, &param, &s_Pos);
     if (as::Context::running()->isFirstCall()) {
         // 0x7100693f28
-        as::Context::current()->m_AbortHandler = [&window]() {
+        as::Context* context = as::Context::current();
+        std::function<void()> onAbort = [&window]() {
             if (ui::hud::g_MessageWindowManager != nullptr) {
                 ui::hud::g_MessageWindowManager->m_Windows[window].clearAll();
             }
         };
+        context->m_AbortHandler = onAbort;
     }
     return EndSelect(chosen, result);
 }
@@ -972,8 +974,7 @@ static void TogeSetUpdate() {
             slot.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
             msg::Message* message = slot.m_Message.get();
             if (message != nullptr) {
-                u32 flags = s_TogeFlags;
-                u32 kind = flags & ~(TOGE_FIXED | TOGE_RIGHT | TOGE_UP | TOGE_2D | TOGE_SIDE | TOGE_CORNER);
+                u32 kind = s_TogeFlags & ~(TOGE_FIXED | TOGE_RIGHT | TOGE_UP | TOGE_2D | TOGE_SIDE | TOGE_CORNER);
                 if (kind < 4) {
                     u16 style = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
                                 MessageWindow::TOGE_STYLE_RIGHT;
@@ -998,20 +999,20 @@ static void TogeSetUpdate() {
                     }
                 }
                 u32 style = slot.m_TogeStyle;
-                if (flags & TOGE_FIXED) {
-                    style = (flags & TOGE_RIGHT) ? MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
-                                                       MessageWindow::TOGE_STYLE_RIGHT
-                                                 : MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
-                    style |= (flags >> 26 & MessageWindow::TOGE_STYLE_UP) |
-                             (flags >> 18 & MessageWindow::TOGE_STYLE_CORNER);
+                if (s_TogeFlags & TOGE_FIXED) {
+                    style = (s_TogeFlags & TOGE_RIGHT) ? MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                                             MessageWindow::TOGE_STYLE_RIGHT
+                                                       : MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
+                    style |= (s_TogeFlags >> 26 & MessageWindow::TOGE_STYLE_UP) |
+                             (s_TogeFlags >> 18 & MessageWindow::TOGE_STYLE_CORNER);
                     slot.m_TogeStyle = style;
-                    if (flags & TOGE_SIDE) {
+                    if (s_TogeFlags & TOGE_SIDE) {
                         style |= MessageWindow::TOGE_STYLE_SIDE;
                         slot.m_TogeStyle = style;
                     }
                 }
                 bool hide = false;
-                if (!(flags & TOGE_2D)) {
+                if (!(s_TogeFlags & TOGE_2D)) {
                     if (style == 0) {
                         slot.m_Message.get()->m_Toge.m_Visible = false;
                         hide = true;

@@ -114,11 +114,13 @@ SrtOrder* Srt::createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* transl
             : SrtOrderVec3Ref(owner, ref) { m_Name = "MulTranslateVec3Inverse"; }
         // 0x710024daac
         void apply() override {
+            nn::util::MatrixRowMajor4x3fType m = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
             float32x4_t v = vdupq_n_f32(0.0f);
             v = vsetq_lane_f32(-m_Ref->m_Vec[0], v, 0);
             v = vsetq_lane_f32(-m_Ref->m_Vec[1], v, 1);
             v = vsetq_lane_f32(-m_Ref->m_Vec[2], v, 2);
-            m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, MakeTranslate(v)._m);
+            m._m.val[3] = v;
+            m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, m._m);
         }
     };
     return NewOrder<SrtOrderMulTranslateVec3Inverse>(nullptr, this, translate);

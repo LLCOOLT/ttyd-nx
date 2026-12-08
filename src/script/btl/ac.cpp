@@ -893,16 +893,50 @@ static void AutoUnsetUI(s32 type) {
 
 #undef CASE_UI_CALL
 
+#define CASE_UI_READY(actype, uitype) \
+    case ac::actype: \
+        ready = g_BattleWork->m_UIManager->getUI<wld::btl::ui::uitype>()->isReady(); \
+        break
+
 // Waits until the display of action command `type` is ready.
 // 0x710077d5e0
 static void WaitReadyUI(s32 type) {
-    wld::btl::ui::UIBase* ui = GetACUI(type);
-    if (ui != nullptr && !ui->isReady()) {
+    bool ready = true;
+    switch (type) {
+    CASE_UI_READY(ACTYPE_TIMING_A, UITimingA);
+    CASE_UI_READY(ACTYPE_TIMING_WIDE, UITimingWide);
+    CASE_UI_READY(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft);
+    CASE_UI_READY(ACTYPE_REPEATEDLY, UIRepeatDly);
+    CASE_UI_READY(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv);
+    CASE_UI_READY(ACTYPE_GAUGE_TIMING, UIGaugeTiming);
+    CASE_UI_READY(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2);
+    CASE_UI_READY(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming);
+    CASE_UI_READY(ACTYPE_AIR_GAUGE, UIAirGauge);
+    CASE_UI_READY(ACTYPE_BUTTON_DOWN, UIButtonDown);
+    CASE_UI_READY(ACTYPE_POWER_GAUGE, UIPowerGauge);
+    CASE_UI_READY(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2);
+    CASE_UI_READY(ACTYPE_SIGNAL_TIMING, UISignalTiming);
+    CASE_UI_READY(ACTYPE_SHOT, UIShot);
+    CASE_UI_READY(ACTYPE_SHOT_TARGET, UIShotTarget);
+    CASE_UI_READY(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget);
+    CASE_UI_READY(ACTYPE_GUARD, UIGuard);
+    CASE_UI_READY(ACTYPE_BAKUGAME, UIBakugame);
+    CASE_UI_READY(ACTYPE_DEKA, UIDeka);
+    CASE_UI_READY(ACTYPE_GENKI, UIGenki);
+    CASE_UI_READY(ACTYPE_MUKI, UIMuki);
+    CASE_UI_READY(ACTYPE_SCISSOR, UIScissor);
+    CASE_UI_READY(ACTYPE_SUKI, UISuki);
+    CASE_UI_READY(ACTYPE_ZUBASTAR, UIZubastar);
+    CASE_UI_READY(ACTYPE_MONOSIRI_VIEW, UIMonosiriView);
+    }
+    if (!ready) {
         as::Context::running()->wait();
         return;
     }
     as::Context::current()->done();
 }
+
+#undef CASE_UI_READY
 
 static as::RegisterNamespace s_Namespace("btl::ac");
 static as::RegisterGlobalProperty s_ACCOMMONFLAG_AC_END_READY("btl::ac", "as_s32 ACCOMMONFLAG_AC_END_READY", &wld::btl::ac::ACCOMMONFLAG_AC_END_READY);

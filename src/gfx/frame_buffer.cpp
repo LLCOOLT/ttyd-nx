@@ -106,6 +106,17 @@ void FrameBuffer::clearDepthStencil(CommandBuffer& buffer) {
     }
 }
 
+void FrameBuffer::clearColors(CommandBuffer& buffer) {
+    if (m_ColorCount > 0) {
+        buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(m_ColorTargets[0]), m_ClearColor[0],
+                                    m_ClearColor[1], m_ClearColor[2], m_ClearColor[3], nullptr);
+        for (s32 i = 1; i < m_ColorCount; i++) {
+            buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(m_ColorTargets[i]), 0.0f, 0.0f, 0.0f,
+                                        0.0f, nullptr);
+        }
+    }
+}
+
 // 0x7100915d70
 void FrameBuffer::setViewport(CommandBuffer& buffer) {
     f32 width = m_Width;

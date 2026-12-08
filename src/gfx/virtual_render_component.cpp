@@ -53,27 +53,30 @@ void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, M
 // 0x71009de134
 const nn::g3d::Aabb& VirtualRenderComponent::calcBounds() {
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
-    size_t count = g3dModel->GetShapeCount();
+    int count = g3dModel->GetShapeCount();
     nn::g3d::Aabb bounds;
-    if (count != 0) {
+    {
         std::vector<nn::g3d::Aabb> shapeBounds;
-        shapeBounds.resize(count);
-        for (size_t i = 0; i < count; i++) {
-            const nn::g3d::ShapeObj* shape = g3dModel->GetShape(i);
-            if (shape->IsRigidBody()) {
-                const nn::g3d::Aabb* submeshBounds = shape->GetSubMeshBoundingArray();
-                const nn::util::Vector3fType& offset = m_Model->m_Shapes[i]->m_BoundsOffset;
-                shapeBounds[i] = submeshBounds[0];
-                shapeBounds[i].min._v = vaddq_f32(shapeBounds[i].min._v, offset._v);
-                shapeBounds[i].max._v = vaddq_f32(shapeBounds[i].max._v, offset._v);
-                for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
-                    shapeBounds[i].Merge(shapeBounds[i], submeshBounds[j]);
+        if (count != 0) {
+            shapeBounds.resize(count);
+            for (int i = 0; i < count; i++) {
+                const nn::g3d::ShapeObj* shape = g3dModel->GetShape(i);
+                if (shape->IsRigidBody()) {
+                    const nn::g3d::Aabb* submeshBounds = shape->GetSubMeshBoundingArray();
+                    const nn::util::Vector3fType& offset = m_Model->m_Shapes[i]->m_BoundsOffset;
+                    shapeBounds[i].min = submeshBounds[0].min;
+                    shapeBounds[i].max = submeshBounds[0].max;
+                    shapeBounds[i].min._v = vaddq_f32(offset._v, shapeBounds[i].min._v);
+                    shapeBounds[i].max._v = vaddq_f32(offset._v, shapeBounds[i].max._v);
+                    for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
+                        shapeBounds[i].Merge(shapeBounds[i], submeshBounds[j]);
+                    }
                 }
-            }
-            if (i == 0) {
-                bounds = shapeBounds[0];
-            } else {
-                bounds.Merge(bounds, shapeBounds[i]);
+                if (i != 0) {
+                    bounds.Merge(bounds, shapeBounds[i]);
+                } else {
+                    bounds = shapeBounds[0];
+                }
             }
         }
     }

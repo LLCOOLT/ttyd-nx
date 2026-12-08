@@ -128,10 +128,13 @@ static inline data::WEAPON* FindWeapon(const as::string& name) { return data::g_
 // last part when none has it).
 static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* unit, s32 id) {
     unit::UNITPARTS* parts = unit->m_Parts;
-    if (id >= 0) {
-        while (parts->m_Next != nullptr && parts->getId() != id) {
+    if (id >= 0 && parts->m_Next != nullptr) {
+        do {
+            if (parts->getId() == id) {
+                break;
+            }
             parts = parts->m_Next;
-        }
+        } while (parts != nullptr);
     }
     return parts;
 }
@@ -215,8 +218,10 @@ static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& we
     as::Context* context = as::Context::current();
     CounterWork work = {};
     work.m_AttackHits = true;
-    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
-    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, t_unit)];
+    s32 attackerId = BattleTransID(context, id);
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(attackerId);
+    s32 targetId = BattleTransID(context, t_unit);
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetId)];
     unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
     u32 flags;
     s32 result = BattleCheckCounter(&work, attacker, target, parts, FindWeapon(weapon), &flags);

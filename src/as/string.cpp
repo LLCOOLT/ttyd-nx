@@ -1,3 +1,4 @@
+#define AS_STRING_DEFINE_SIZE
 #include "as/string.h"
 
 #include "as/memory.h"

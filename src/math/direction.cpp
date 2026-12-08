@@ -30,20 +30,20 @@ f32 AngleABf(const Vec3& va, const Vec3& vb) {
 
 // 0x7100286c60
 void MoveDir(f32& x, f32& z, f32 spd, f32 dir) {
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(dir));
+    f32 rad = nn::util::DegreeToRadian(dir);
+    f32 s = nn::util::SinEst(rad);
+    f32 c = nn::util::CosEst(rad);
     x += s * spd;
     z -= c * spd;
 }
 
 // 0x7100286dd0
 void MoveDir(Vec3& pos, f32 spd, f32 dir) {
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, nn::util::DegreeToRadian(dir));
-    pos.set_z(pos.get_z() - c * spd);
+    f32 rad = nn::util::DegreeToRadian(dir);
+    f32 s = nn::util::SinEst(rad);
+    f32 c = nn::util::CosEst(rad);
     pos.set_x(pos.get_x() + s * spd);
+    pos.set_z(pos.get_z() - c * spd);
 }
 
 // 0x7100286f90

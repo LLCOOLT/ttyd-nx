@@ -335,6 +335,11 @@ public:
         const char* name = m_GoalLocate.c_str();
         return *name != 0 ? name : nullptr;
     }
+    // gmap: the same for the link's entry locator.
+    const char* enterLocateOrNull() const {
+        const char* name = m_EnterLocate.c_str();
+        return *name != 0 ? name : nullptr;
+    }
     // The same for the map the link leads to.
     const char* nextMapOrNull() const {
         const char* name = m_NextMap.c_str();
@@ -463,7 +468,7 @@ public:
 
     // gmap: where the link `index` puts the player, on the ground when `checkGround` is set
     // (0x7100560298), and the point it walks to (0x7100560a0c; false when there is none).
-    void getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
+    bool getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
     bool getGoalPos(s32 index, f32& x, f32& y, f32& z, bool checkGround);
     // Places the player and the partners at the link they enter by (fld::Manager::disposMap;
     // 0x7100561918).

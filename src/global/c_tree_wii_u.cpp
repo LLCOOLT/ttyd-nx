@@ -260,7 +260,31 @@ CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const ma
             entries.push_back(*it);
         }
     }
-    // TODO: main also walks the cells below the box's cell (the second half of 0x710021db28).
+    // The cell itself.
+    {
+        const List& list = m_Lists[((1 << (cell.m_Level * 2)) - 1) / 3 + cell.m_Index];
+        for (List::const_iterator it = list.begin(); it != list.end(); ++it) {
+            entries.push_back(*it);
+        }
+    }
+    // The cells below it, down to the deepest level.
+    s32 start = cell.m_Index;
+    s32 level = cell.m_Level;
+    if (level < static_cast<s32>(m_Depth)) {
+        s32 end = start + 1;
+        do {
+            start <<= 2;
+            level++;
+            end <<= 2;
+            s32 base = ((1 << (level * 2)) - 1) / 3;
+            for (s32 i = start; i < end; i++) {
+                const List& list = m_Lists[base + i];
+                for (List::const_iterator it = list.begin(); it != list.end(); ++it) {
+                    entries.push_back(*it);
+                }
+            }
+        } while (level < static_cast<s32>(m_Depth));
+    }
     return entries;
 }
 

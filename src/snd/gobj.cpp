@@ -99,7 +99,7 @@ void Gobj::Update() {
             continue;
         }
         gfx::GobjManager::ModelEntry* model = entry->m_Model;
-        gfx::GobjGroup* data = model->m_Owner->m_Groups[model->m_GroupIndex].m_Data;
+        gfx::GobjGroup* data = model->m_Owner->m_Groups[model->m_GroupIndex].m_Data.get();
         s32 slot;
         if (data == nullptr || (slot = model->m_StateSlots[entry->m_Instance]) < 0 || !entry->m_Crushed ||
             data->m_InstanceStates[slot] != gfx::GobjGroup::INSTANCE_STATE_GROWN) {
@@ -109,7 +109,14 @@ void Gobj::Update() {
         // Grown back.
         entry->m_Crushed = false;
         if (IsFieldQuiet()) {
-            PlayEntrySound(**it, "SE_%s_Return", (*it)->m_Position);
+            math::Vec3 pos = (*it)->m_Position;
+            if ((*it)->m_Kind == KIND_WHEAT) {
+                PLAY_ENTRY_SOUND("wheat", **it, "SE_%s_Return", pos);
+            } else if ((*it)->m_Kind == KIND_GRASS) {
+                PLAY_ENTRY_SOUND("grass", **it, "SE_%s_Return", pos);
+            } else {
+                PLAY_ENTRY_SOUND("flower", **it, "SE_%s_Return", pos);
+            }
         }
         it = m_Crushed.erase(it);
     }
@@ -134,7 +141,7 @@ void Gobj::Prepare() {
     gfx::GobjManager* gobj = gfx::g_Manager->m_GobjManager;
     for (gfx::GobjManager::ModelEntry& model : gobj->m_Models) {
         gfx::GobjManager::Group& group = model.m_Owner->m_Groups[model.m_GroupIndex];
-        gfx::GobjGroup* data = group.m_Data;
+        gfx::GobjGroup* data = group.m_Data.get();
         if (data == nullptr) {
             continue;
         }
@@ -206,7 +213,13 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     }
     for (Entry& entry : cell->m_Entries) {
         if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius && entry.m_Model == model) {
-            PlayEntrySound(entry, "SE_%s_Crush", pos);
+            if (entry.m_Kind == KIND_WHEAT) {
+                PLAY_ENTRY_SOUND("wheat", entry, "SE_%s_Crush", pos);
+            } else if (entry.m_Kind == KIND_GRASS) {
+                PLAY_ENTRY_SOUND("grass", entry, "SE_%s_Crush", pos);
+            } else {
+                PLAY_ENTRY_SOUND("flower", entry, "SE_%s_Crush", pos);
+            }
             if (entry.m_Crushed) {
                 return;
             }

@@ -17,6 +17,7 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/models/pera_chara.h"
 #include "gfx/scene_obj.h"
+#include "gfx/ldr_correction_component.h"
 #include "gfx/ldr_correction_filter.h"
 #include "gfx/shapes/text_pane.h"
 #include "gfx/ui_gray_scale_component.h"
@@ -49,8 +50,12 @@
 #include "ui/manager.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/chr/color.h"
+#include "wld/chr/pera_model.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
 #include "wld/fld/player/player.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
@@ -599,13 +604,11 @@ void winSettingVibeOpen(WinWork* wp) {
         vibe.setText(node.c_str(), label.c_str());
     }
     vibe.playAnim("Wdw_Setting_Vibe_State", 0, false, false, false);
-    if (!vibe.m_Parts.empty()) {
-        gfx::ModelAnim* anim = vibe.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-        if (anim != nullptr) {
-            anim->m_Speed = 0.0f;
-        }
-        SetGaugeFrame(vibe, static_cast<f32>(pouch::g_PouchData->configVibe + 2));
+    gfx::ModelAnim* anim = vibe.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+    if (anim != nullptr) {
+        anim->m_Speed = 0.0f;
     }
+    SetGaugeFrame(vibe, static_cast<f32>(pouch::g_PouchData->configVibe + 2));
     wp->settingVibeOpen = pouch::g_PouchData->configVibe;
     wp->settingBrightOpen = pouch::g_PouchData->configBright;
 }
@@ -636,11 +639,62 @@ void winSettingBrightOpen(WinWork* wp) {
         }
         SetGaugeFrame(bright, static_cast<f32>(pouch::g_PouchData->configBright + 4));
     }
-    // TODO: 0x710099426c-0x7100994a10: shows the brightness test picture: flags two of the
-    // world's 2D scene objects (GfxObj + 0x60, + 0x100) and sends the renderer event 0xe, gives
-    // Mario and his partner their badge colours (wld::chr::color::SetBadgeColor), counting the
-    // ITEM_BADGE_SUPER_EMBLEM_GOLD badges worn (the pouch's 200 badge names at 0x23f0), and
-    // prints the "Test" texts.
+    g_Wld->m_GfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= 1;
+    g_Wld->m_GfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= 1;
+    {
+        gfx::SceneDrawEvent ev;
+        ev.m_Width = 1.0f;
+        ev.m_Height = 8.0f;
+        *reinterpret_cast<f32*>(&ev.pad_08[0]) = 8.0f;
+        *reinterpret_cast<f32*>(&ev.pad_08[1]) = 0.75f;
+        *(reinterpret_cast<f32*>(&ev.pad_08[1]) + 1) = 1.0f;
+        ev.m_Arg = 6;
+        gfx::g_Manager->m_Renderer->sendEvent(0xe, &ev);
+    }
+    if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+        wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(mario));
+    }
+    if (wld::fld::party::Party* partner = wld::fld::g_Manager->m_PartyManager->m_Following) {
+        wld::chr::color::SetBadgeColor(wld::chr::ChrHandle(partner));
+    }
+    if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+        s32 goldCount = 0;
+        for (const auto& badge : pouch::g_PouchData->equipBadges) {
+            if (badge == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+                goldCount++;
+            }
+        }
+        struct GoldEffectSetter {
+            bool isGold;
+            void operator()(gfx::models::PeraChara* chara) const {
+                chara->m_YFlipBits[gfx::models::PeraChara::EFFECT_TYPE_GOLD] = isGold;
+            }
+        };
+        wld::chr::pera_model::ForEachPeraChara(&mario->m_ModelLoads, GoldEffectSetter{goldCount > 0});
+    }
+    if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+        wld::chr::color::SetGoldTexture(wld::chr::ChrHandle(mario));
+    }
+    gfx::models::DefaultObj* obj = bright.m_Model->m_Obj;
+    auto it = obj->m_Components.find(0x35);
+    if (it == obj->m_Components.end() || it->second == nullptr) {
+        s32 boneIdx = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())
+                          ->GetSkeleton()
+                          ->GetResource()
+                          ->GetBoneDic()
+                          ->FindIndex("Test");
+        s32 shapeCount = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetShapeCount();
+        for (s32 i = 0; i < shapeCount; i++) {
+            if (static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetShape(i)->GetResource()->GetBoneIndex() ==
+                boneIdx) {
+                gfx::LdrCorrectionComponent* comp = new gfx::LdrCorrectionComponent();
+                obj->m_Components.emplace(static_cast<u16>(0x35), comp);
+                comp->m_Model = obj;
+                comp->m_ShapeIndex = i;
+                break;
+            }
+        }
+    }
     wp->settingVibeOpen = pouch::g_PouchData->configVibe;
     wp->settingBrightOpen = pouch::g_PouchData->configBright;
 }
@@ -747,17 +801,16 @@ s32 winSettingMain(WinWork* wp) {
 __attribute__((always_inline)) inline void SettingStateCursor(WinWork* wp, Layer& window, s32 state) {
     std::string lct = "Lct_C_State_" + std::to_string(state);
     gfx::lct::Locator* locator = window.findLocator(lct.c_str());
-    nn::util::Vector3f pos = math::Vec3Static::Zero();
+    nn::util::Vector3f pos = nn::util::Vector3f::ConstantZero;
     if (locator != nullptr) {
         pos._v = locator->m_LocalPos._v;
     }
     winLogStoneCenterSet(wp, pos);
 }
 
-// Applies `level` to the vibration config, controller modulation, and gauge animation frame.
+// Applies `level` to the vibration config and gauge animation frame.
 __attribute__((always_inline)) inline void SettingVibeApplyLevel(s32 level) {
     pouch::g_PouchData->configVibe = level;
-    hid::g_Manager->m_JoyVibration->setStrength(level);
     SetGaugeFrame(g_WinModel.m_SettingVibe, static_cast<f32>(level + 2));
 }
 
@@ -769,7 +822,13 @@ s32 winSettingVibeMain(WinWork* wp) {
     g_WinWork.flags &= ~WIN_CLOSING;
     s32 prev = pouch::g_PouchData->configVibe;
     u32 trigger = wp->trigger;
-    if ((trigger & WIN_KEY_B) != 0) {
+    s32 nextLevel;
+    if ((trigger & WIN_KEY_A) != 0) {
+        hid::g_Manager->m_JoyVibration->setStrength(prev);
+        PlaySe("VIB_Sin_80_W1_FO_V");
+        std::string test = "Wdw_Setting_Vibe_Test" + std::to_string(pouch::g_PouchData->configVibe + 3);
+        g_WinModel.m_SettingVibe.playAnim(test.c_str(), 1, true, false, false);
+    } else if ((trigger & WIN_KEY_B) != 0) {
         PlaySe("SE_SYS_Menu_Setting_Vibration_Close");
         wp->settingState = 0;
         winSettingVibeTextSet();
@@ -780,14 +839,12 @@ s32 winSettingVibeMain(WinWork* wp) {
         SettingWindowClose(wp);
         return -2;
     } else if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
-        SettingVibeApplyLevel(std::max(std::min(prev - 1, 1), -2));
+        nextLevel = std::max(std::min(prev - 1, 1), -2);
+        goto apply_vibe;
     } else if ((wp->stickRepeat & WIN_KEY_STICK_RIGHT) != 0) {
-        SettingVibeApplyLevel(std::max(std::min(prev, 0) + 1, -2));
-    } else if ((trigger & WIN_KEY_A) != 0) {
-        hid::g_Manager->m_JoyVibration->setStrength(prev);
-        PlaySe("VIB_Sin_80_W1_FO_V");
-        std::string test = "Wdw_Setting_Vibe_Test" + std::to_string(pouch::g_PouchData->configVibe + 3);
-        g_WinModel.m_SettingVibe.playAnim(test.c_str(), 1, true, false, false);
+        nextLevel = std::max(std::min(prev, 0) + 1, -2);
+    apply_vibe:
+        SettingVibeApplyLevel(nextLevel);
     }
     s32 level = pouch::g_PouchData->configVibe;
     if (level != prev) {
@@ -1081,15 +1138,19 @@ void Explain::setTexts(const void* owner, const char* label, const char* label1,
         }
     }
     m_LineCount = lines;
-    if (lines >= 3 && !m_Scrollable) {
-        m_Scrollable = true;
-        if (m_Ending) {
-            PlaySe("SE_SYS_Menu_MessageBar_On");
+    if (lines >= 3) {
+        if (!m_Scrollable) {
+            m_Scrollable = true;
+            if (m_Ending) {
+                PlaySe("SE_SYS_Menu_MessageBar_On");
+            }
+            m_Layer.playAnim("Wdw_Explain_Scroll_In", 1, false, false, false);
         }
-        m_Layer.playAnim("Wdw_Explain_Scroll_In", 1, false, false, false);
-    } else if (lines < 3 && m_Scrollable) {
+    } else if (m_Scrollable) {
         m_Scrollable = false;
-        PlaySe("SE_SYS_Menu_MessageBar_Off");
+        if (m_Ending) {
+            PlaySe("SE_SYS_Menu_MessageBar_Off");
+        }
         m_Layer.playAnim("Wdw_Explain_Scroll_Out", 1, false, false, false);
     }
 }
@@ -1616,19 +1677,23 @@ void winLogMapScrollSet(WinWork* wp, const math::Vec3& pos) {
     math::Vec3 from = pos - over;
     if (wp->logMapZoomed) {
         // The zoomed map scrolls 420 across and 500 up and down at most.
-        f32 x = scroll.get_x();
-        f32 y = scroll.get_y();
-        f32 clampX = x > 420.0f ? x - 420.0f : (x < -420.0f ? x + 420.0f : 0.0f);
-        f32 clampY = y > 500.0f ? y - 500.0f : (y < -500.0f ? y + 500.0f : 0.0f);
-        x -= clampX;
-        y -= clampY;
-        scroll.set_x(x);
-        scroll.set_y(y);
+        math::Vec3 clamp = math::Vec3Static::Zero();
+        if (scroll.get_x() > 420.0f) {
+            clamp.set_x(scroll.get_x() - 420.0f);
+        } else if (scroll.get_x() < -420.0f) {
+            clamp.set_x(scroll.get_x() + 420.0f);
+        }
+        if (scroll.get_y() > 500.0f) {
+            clamp.set_y(scroll.get_y() - 500.0f);
+        } else if (scroll.get_y() < -500.0f) {
+            clamp.set_y(scroll.get_y() + 500.0f);
+        }
+        scroll = scroll - clamp;
         Layer& map = g_WinModel.m_LogMap;
-        SetMapArrow(map, "Arrow_Up", y <= -500.0f);
-        SetMapArrow(map, "Arrow_Down", y >= 500.0f);
-        SetMapArrow(map, "Arrow_Right", x <= -420.0f);
-        SetMapArrow(map, "Arrow_Left", x >= 420.0f);
+        SetMapArrow(map, "Arrow_Up", scroll.get_y() > -500.0f);
+        SetMapArrow(map, "Arrow_Down", scroll.get_y() < 500.0f);
+        SetMapArrow(map, "Arrow_Right", scroll.get_x() > -420.0f);
+        SetMapArrow(map, "Arrow_Left", scroll.get_x() < 420.0f);
     }
     wp->logMapScroll = scroll;
     wp->logMapZoomFrom = from;
@@ -1706,7 +1771,7 @@ s32 winLogMapMain(WinWork* wp) {
         math::Vec3 from = wp->logMapZoomFrom;
         gfx::lct::Locator* mapLct = g_WinModel.m_LogMap.findLocator("Lct_Map");
         math::Vec3 mapPos = mapLct != nullptr
-                                ? mapLct->m_WorldPos
+                                ? math::Vec3(mapLct->m_WorldPos)
                                 : math::Vec3::Zero();
         math::Vec3 target;
         if (!wp->logMapZoomed) {
@@ -1746,7 +1811,7 @@ s32 winLogMapMain(WinWork* wp) {
                 const wld::fld::data::UIMapData* bestEntry = nullptr;
                 for (const wld::fld::data::UIMapData& entry : wp->logEntries) {
                     gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(entry.locator);
-                    math::Vec3 pos = lct != nullptr ? lct->m_WorldPos
+                    math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos)
                                                     : math::Vec3::Zero();
                     f32 dx = pos.get_x() - from.get_x();
                     f32 dy = pos.get_y() - from.get_y();
@@ -1761,7 +1826,7 @@ s32 winLogMapMain(WinWork* wp) {
                 }
                 if (bestEntry != nullptr) {
                     gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(bestEntry->locator);
-                    math::Vec3 pos = lct != nullptr ? lct->m_WorldPos
+                    math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos)
                                                     : math::Vec3::Zero();
                     f32 stepX = std::fmin(std::fmax(pos.get_x() - from.get_x(), -20.0f), 20.0f);
                     f32 stepY = std::fmin(std::fmax(pos.get_y() - from.get_y(), -20.0f), 20.0f);
@@ -1791,11 +1856,11 @@ s32 winLogMapMain(WinWork* wp) {
             if (mapData != nullptr) {
                 s32 idx = (area == 26) ? 0 : area;
                 gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(mapData[idx].locator);
-                math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.get_x(), lct->m_WorldPos.get_y(), lct->m_WorldPos.get_z())
+                math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.GetX(), lct->m_WorldPos.GetY(), lct->m_WorldPos.GetZ())
                                                 : math::Vec3::Zero();
                 gfx::lct::Locator* expLct = g_WinModel.m_LogMapWorld.findLocator("Export");
                 math::Vec3 expPos =
-                    expLct != nullptr ? math::Vec3(expLct->m_WorldPos.get_x(), expLct->m_WorldPos.get_y(), expLct->m_WorldPos.get_z())
+                    expLct != nullptr ? math::Vec3(expLct->m_WorldPos.GetX(), expLct->m_WorldPos.GetY(), expLct->m_WorldPos.GetZ())
                                       : math::Vec3::Zero();
                 math::Vec3 diff = pos - expPos;
                 f32 clampX = diff.get_x() > 420.0f ? diff.get_x() - 420.0f
@@ -1815,7 +1880,7 @@ s32 winLogMapMain(WinWork* wp) {
         for (size_t i = 0; i < wp->logEntries.size(); i++) {
             const wld::fld::data::UIMapData& entry = wp->logEntries[i];
             gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(entry.locator);
-            math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.get_x(), lct->m_WorldPos.get_y(), lct->m_WorldPos.get_z())
+            math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.GetX(), lct->m_WorldPos.GetY(), lct->m_WorldPos.GetZ())
                                             : math::Vec3::Zero();
             f32 dx = pos.get_x() - from.get_x();
             f32 dy = pos.get_y() - from.get_y();
@@ -2194,12 +2259,12 @@ void winLogEnemyPageStart(WinWork* wp) {
     setLayerText(page, std::string("Txt_Num2_Sdw"), std::string("MainMenuLog_List04"), wp->logEnemyCount);
     winLogEnemyInfoUpdate(wp);
     winLogEnemyListUpdate(wp);
-    char name[0x10];
+    char name[0x40];
     for (s32 i = 1; i <= 16; i++) {
         sprintf(name, "Lct_EnemyNum%02d", i);
         page->playPartAnim(name, "Unit_List_Enemy_Default", 0, false, false, false);
     }
-    if (wp->logEnemyCursor != -1) {
+    if (wp->logEnemyCursor != -1 && wp->logEnemyCursor >= 0) {
         sprintf(name, "Lct_EnemyNum%02d", wp->logEnemyCursor + 1);
         page->playPartAnim(name, "Unit_List_Enemy_Select", 0, false, false, false);
     }
@@ -2360,8 +2425,6 @@ s32 winLogEnemyListMain(WinWork* wp) {
     s32 prevCursor = wp->logEnemyCursor;
     s32 prevTop = wp->logEnemyTop;
     u32 trigger = wp->trigger;
-    u32 stick = wp->stickRepeat;
-    u32 repeat = wp->repeat;
     if ((trigger & WIN_KEY_B) != 0) {
         g_WinWork.flags |= WIN_CLOSING;
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
@@ -2387,7 +2450,7 @@ s32 winLogEnemyListMain(WinWork* wp) {
             PlaySe("SE_SYS_Menu_Record_Window_Out");
         }
         return -2;
-    } else if ((stick & WIN_KEY_STICK_RIGHT) != 0) {
+    } else if ((wp->stickRepeat & WIN_KEY_STICK_RIGHT) != 0) {
         if (prevCursor / 16 != wp->logEnemyCount / 16) {
             PlaySe("SE_SYS_Menu_Pencil_Cursor");
             wp->logEnemyCursor += 8;
@@ -2395,14 +2458,14 @@ s32 winLogEnemyListMain(WinWork* wp) {
                 wp->logEnemyCursor = wp->logEnemyCount - 1;
             }
             wp->logEnemyTop = wp->logEnemyCursor / 16;
-        } else if ((repeat & WIN_KEY_STICK_RIGHT) != 0) {
+        } else if ((wp->repeat & WIN_KEY_STICK_RIGHT) != 0) {
             PlaySe("SE_SYS_Menu_Pencil_Cursor");
             wp->logEnemyTop = 0;
             wp->logEnemyCursor %= 8;
         }
-    } else if ((stick & WIN_KEY_STICK_LEFT) != 0) {
+    } else if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
         if (static_cast<u32>(prevCursor + 7) < 15) {
-            if ((repeat & WIN_KEY_STICK_LEFT) != 0) {
+            if ((wp->repeat & WIN_KEY_STICK_LEFT) != 0) {
                 PlaySe("SE_SYS_Menu_Pencil_Cursor");
                 wp->logEnemyCursor -= 8;
                 if (wp->logEnemyCursor < 0) {
@@ -2410,7 +2473,7 @@ s32 winLogEnemyListMain(WinWork* wp) {
                 }
                 wp->logEnemyTop = static_cast<u32>(wp->logEnemyCursor) >> 4;
             }
-        } else if ((repeat & WIN_KEY_STICK_LEFT) != 0) {
+        } else if ((wp->repeat & WIN_KEY_STICK_LEFT) != 0) {
             winLogEnemyCursorSe(true);
             s32 next = (wp->logEnemyCount / 8) * 8 + (wp->logEnemyCursor % 8);
             if (next >= wp->logEnemyCount) {
@@ -2419,23 +2482,22 @@ s32 winLogEnemyListMain(WinWork* wp) {
             wp->logEnemyCursor = next;
             wp->logEnemyTop = wp->logEnemyCursor / 16;
         }
-    } else if ((stick & WIN_KEY_STICK_UP) != 0) {
+    } else if ((wp->stickRepeat & WIN_KEY_STICK_UP) != 0) {
         if ((prevCursor & 7) == 0) {
-            if ((repeat & WIN_KEY_STICK_UP) != 0) {
-                s32 next = (prevCursor + 7) | 7;
-                if (next >= wp->logEnemyCount) {
-                    next = wp->logEnemyCount - 1;
+            if ((wp->repeat & WIN_KEY_STICK_UP) != 0) {
+                wp->logEnemyCursor = (prevCursor / 8) * 8 + 7;
+                if (wp->logEnemyCursor >= wp->logEnemyCount) {
+                    wp->logEnemyCursor = wp->logEnemyCount - 1;
                 }
-                wp->logEnemyCursor = next;
-                winLogEnemyCursorSe(next != prevCursor);
+                winLogEnemyCursorSe(wp->logEnemyCursor != prevCursor);
             }
         } else {
             winLogEnemyCursorSe(true);
             wp->logEnemyCursor = wp->logEnemyCursor > 0 ? wp->logEnemyCursor - 1 : 0;
         }
-    } else if ((stick & WIN_KEY_STICK_DOWN) != 0) {
+    } else if ((wp->stickRepeat & WIN_KEY_STICK_DOWN) != 0) {
         if (prevCursor % 8 == 7 || prevCursor == wp->logEnemyCount - 1) {
-            if ((repeat & WIN_KEY_STICK_DOWN) != 0) {
+            if ((wp->repeat & WIN_KEY_STICK_DOWN) != 0) {
                 s32 next = (prevCursor / 8) * 8;
                 if (next >= wp->logEnemyCount) {
                     next = wp->logEnemyCount - 1;
@@ -3339,7 +3401,7 @@ struct NewsEntry {
     const char* list;
     const char* event;
 };
-extern const NewsEntry g_KetiNews[];
+extern NewsEntry g_KetiNews[];
 extern const NewsEntry g_PerfectNews[];
 struct Data {
     Entry* m_Entries;
@@ -3578,8 +3640,16 @@ void SelectWindow::update() {
                     m_Work->top--;
                 }
                 m_Layer.show();
-                m_Work->cursorPos.x = m_Work->basePos.get_x() + KindData(m_Work).offsetX;
-                m_Work->cursorPos.y = m_Work->basePos.get_y() - m_Work->rowHeight * (m_Work->cursor - m_Work->top);
+                SelectWork* w = m_Work;
+                s32 kind = w->getKindIndex();
+                f32 offsetX = static_cast<const UISelectWindowData*>(
+                                  g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol(
+                                      "wld::fld::data::s_UISelectWindowData"))[kind]
+                                  .offsetX;
+                f32 x = w->basePos.get_x() + offsetX;
+                f32 y = w->basePos.get_y() - w->rowHeight * (w->cursor - w->top);
+                w->cursorPos.x = x;
+                w->cursorPos.y = y;
             }
             m_EraseRequest = 0;
             break;
@@ -3679,6 +3749,10 @@ void SelectWindow::setSelectable(s32 index, bool selectable, bool sameMode) {
     }
 }
 
+inline std::string RowAnimName(const char* prefix, const char* anim) {
+    return std::string(prefix) + std::string(anim);
+}
+
 // 0x71009a7f80
 void SelectWindow::playRowAnim(s32 index, const char* anim, s32 channel, s32 frame) {
     if (m_Work->items[index].flags & ITEM_DISABLED) {
@@ -3691,7 +3765,7 @@ void SelectWindow::playRowAnim(s32 index, const char* anim, s32 channel, s32 fra
         }
     }
     std::string lct = RowLocator(index);
-    std::string name = (std::string(KindData(m_Work).rowAnimPrefix) + std::string(anim)).c_str();
+    std::string name = RowAnimName(KindData(m_Work).rowAnimPrefix, anim).c_str();
     if (m_WindowLayer.m_Parts.empty()) {
         return;
     }

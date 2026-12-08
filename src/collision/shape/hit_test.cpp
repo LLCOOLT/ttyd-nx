@@ -36,8 +36,12 @@ static inline bool HitEllipsePoint(const math::Mtx43& matrix, f32 radiusX, f32 r
 // 0x71008cce10
 bool IsHit(const Sphere& a, const Point& b) {
     math::Vec3 pos = b.pos;
-    math::Vec3 d(a.center.get_x() - pos.get_x(), a.center.get_y() - pos.get_y(), a.center.get_z() - pos.get_z());
-    return d.LengthSquared() < a.radius * a.radius;
+    f32 r = a.radius;
+    f32 cx = a.center.get_x();
+    f32 cy = a.center.get_y();
+    f32 cz = a.center.get_z();
+    math::Vec3 d(cx - pos.get_x(), cy - pos.get_y(), cz - pos.get_z());
+    return d.LengthSquared() < r * r;
 }
 
 bool IsHit(const Segment& a, const Point& b) { return false; }

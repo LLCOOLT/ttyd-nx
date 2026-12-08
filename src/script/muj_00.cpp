@@ -21,6 +21,10 @@
 #include "sys/system.h"
 #include "sys/time/manager.h"
 #include "wld/cam/manager.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/default_obj.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "wld/base/model.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -55,7 +59,7 @@ void suifu_lag_update(wld::fld::nannpc::NanNpc* npc);
 }  // namespace muj_00
 
 // The motion sequences of the sailors' modes 1 to 3: motion ids, ended by 0xffff.
-static const s16 s_SuifuAnime1[] = {0x0, 0x0, 0x0, 0x1, 0x1, 0x1, 0x2, 0x2, 0x2, 0x3, 0x3, 0x3, 0x4, 0x4, 0x4, 0x5, 0x5, 0x5, 0x6, 0x6, 0x6, 0x7, 0x7, 0x7, 0x8, 0x8, 0x8, 0x9, 0x9, 0x9, 0xa, 0xa, 0xa, 0xb, 0xb, 0xb, 0xc, 0xc, 0xc, 0xd, -1};
+static s16 s_SuifuAnime1[] = {0x0, 0x0, 0x0, 0x1, 0x1, 0x1, 0x2, 0x2, 0x2, 0x3, 0x3, 0x3, 0x4, 0x4, 0x4, 0x5, 0x5, 0x5, 0x6, 0x6, 0x6, 0x7, 0x7, 0x7, 0x8, 0x8, 0x8, 0x9, 0x9, 0x9, 0xa, 0xa, 0xa, 0xb, 0xb, 0xb, 0xc, 0xc, 0xc, 0xd, -1};
 static const s16 s_SuifuAnime2[] = {0xb0, 0xb0, 0xb1, 0xb1, 0xb2, 0xb2, 0xb3, 0xb3, -1};
 static const s16 s_SuifuAnime3[] = {0xb4, 0xb4, 0xb5, 0xb5, 0xb6, 0xb6, 0xb7, 0xb7, 0xb8, 0xb8,
                                     0xb9, 0xb9, 0xba, 0xba, 0xbb, 0xbb, 0xbc, 0xbc, 0xbd, 0xbd, -1};
@@ -324,35 +328,47 @@ static wld::fld::nannpc::NanNpc* FindSuifu(s64 index) {
 // (NPC 0).
 // 0x7100a3f4f0
 static void muj_00_suifu_random_sub() {
+    wld::fld::nannpc::Id flag;
+    wld::fld::nannpc::Id separate;
+    wld::fld::nannpc::Id size;
+    wld::fld::nannpc::Id first;
+    wld::fld::nannpc::Id size2;
     wld::fld::nannpc::g_Work.subFunc = wld::fld::nannpc::Separate;
+    const f32* places = &s_SuifuPlaces[0].x;
+    s64 idx = 0;
     for (s64 i = 10; i < 105; i++) {
-        const SuifuPlace& place = s_SuifuPlaces[i - 10];
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
-        f32 x = place.x * 0.1f + muj_00::g_SuifuOrigin.get_x();
+        f32 x = places[idx] * 0.1f + muj_00::g_SuifuOrigin.get_x();
         npc->pos.set_x(x);
         npc->prevPos.set_x(x);
-        f32 y = place.y * 0.1f + muj_00::g_SuifuOrigin.get_y();
+        f32 y = places[idx + 1] * 0.1f + muj_00::g_SuifuOrigin.get_y();
         npc->pos.set_y(y);
         npc->prevPos.set_y(y);
-        f32 z = place.z * 0.1f + muj_00::g_SuifuOrigin.get_z();
+        f32 z = places[idx + 2] * 0.1f + muj_00::g_SuifuOrigin.get_z();
         npc->pos.set_z(z);
         npc->prevPos.set_z(z);
-        npc->dir = place.dir;
-        wld::fld::nannpc::Id flag = {wld::fld::nannpc::ID_INDEX, {i}};
+        npc->dir = places[idx + 3];
+        idx += 4;
+        flag.kind = wld::fld::nannpc::ID_INDEX;
+        flag.index = i;
         wld::fld::nannpc::SetNFlag(flag, 1, 2);
         FindSuifu(i)->paper->flags |= 1;
-        wld::fld::nannpc::Id separate = {wld::fld::nannpc::ID_INDEX, {i}};
+        separate.kind = wld::fld::nannpc::ID_INDEX;
+        separate.index = i;
         wld::fld::nannpc::SetNFlag(separate, 0, 4);
-        wld::fld::nannpc::Paper* paper = FindSuifu(i)->paper;
-        paper->flags |= 0x10;
-        paper->shadowY = 3.5f;
-        wld::fld::nannpc::Id size = {wld::fld::nannpc::ID_INDEX, {i}};
+        wld::fld::nannpc::NanNpc* suifu = FindSuifu(i);
+        suifu->paper->flags |= 0x10;
+        suifu->paper->shadowY = 3.5f;
+        size.kind = wld::fld::nannpc::ID_INDEX;
+        size.index = i;
         wld::fld::nannpc::SetSize(size, 3.0f, 1.5f);
     }
-    wld::fld::nannpc::Id first = {wld::fld::nannpc::ID_INDEX, {0}};
+    first.kind = wld::fld::nannpc::ID_INDEX;
+    first.index = 0;
     wld::fld::nannpc::SetNFlag(first, 0, 4);
-    wld::fld::nannpc::Id size = {wld::fld::nannpc::ID_INDEX, {0}};
-    wld::fld::nannpc::SetSize(size, 3.0f, 2.0f);
+    size2.kind = wld::fld::nannpc::ID_INDEX;
+    size2.index = 0;
+    wld::fld::nannpc::SetSize(size2, 3.0f, 2.0f);
     as::Context::current()->done();
 }
 
@@ -755,30 +771,27 @@ static void nannpc_mode_setup() {
 static void suifu_kyorokyoro_end(s32 nCode) {
     if (nCode == 1) {
         for (s32 i = 10; i < 105; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
-            npc->update = nullptr;
-            SetRandomStep(npc, s_SuifuAnime1);
-            npc->dir = 90.0f;
+            wld::fld::nannpc::g_Work.table[i].update = nullptr;
+            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
+            wld::fld::nannpc::g_Work.table[i].dir = 90.0f;
         }
     } else if (nCode == 3) {
         for (s32 i = 10; i < 105; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
-            npc->update = nullptr;
-            SetRandomStep(npc, s_SuifuAnime1);
-            npc->dir = std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) > 499 ? 270.0f : 90.0f;
+            wld::fld::nannpc::g_Work.table[i].update = nullptr;
+            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
+            wld::fld::nannpc::g_Work.table[i].dir =
+                std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) > 499 ? 270.0f : 90.0f;
         }
     } else if (nCode == 2) {
         for (s32 i = 10; i < 105; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
-            npc->update = nullptr;
-            SetRandomStep(npc, s_SuifuAnime1);
-            npc->dir = 270.0f;
+            wld::fld::nannpc::g_Work.table[i].update = nullptr;
+            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
+            wld::fld::nannpc::g_Work.table[i].dir = 270.0f;
         }
     } else {
         for (s32 i = 10; i < 105; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
-            npc->update = nullptr;
-            SetRandomStep(npc, s_SuifuAnime1);
+            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
+            wld::fld::nannpc::g_Work.table[i].update = nullptr;
         }
     }
     as::Context::current()->done();
@@ -786,14 +799,22 @@ static void suifu_kyorokyoro_end(s32 nCode) {
 
 // The matrix of the bone `name` of the ship's model in `cell`; false when there is none.
 static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, muj_00::ShipCell* cell) {
-    // TODO: the ship's model (Mobj::m_Model, 0x7d0) gives its current object (base::Model 0xf8
-    // indexing the array at 0x100), whose object at 0x7b0 holds at 8 the skeleton the bone is
-    // looked up in (gfx::lct::FindBoneIndex) and its matrices (0x40 bytes each at 0x20, the count
-    // a u16 at 0x50). Not mapped.
-    (void)ship;
-    (void)name;
-    (void)cell;
-    return false;
+    wld::base::Model* model = ship->m_ModelLoads.m_Model.get();
+    gfx::lct::Manager* locators = model->m_Objs.data()[model->m_CurrentObj]->obj->m_Locators.get();
+    s32 bone = locators->findBoneIndex(name);
+    if (bone < 0) {
+        return false;
+    }
+    const nn::g3d::SkeletonObj* skel = locators->m_Skeleton;
+    if (bone >= skel->GetBoneCount()) {
+        return false;
+    }
+    const nn::util::MatrixRowMajor4x3fType* mtxs = skel->GetWorldMtxArray();
+    if (mtxs == nullptr) {
+        return false;
+    }
+    cell->mtx = *reinterpret_cast<const math::Mtx43*>(&mtxs[bone]);
+    return true;
 }
 
 // Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's): the matrices of its
@@ -802,11 +823,10 @@ static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, mu
 // 0x7100a406e0
 void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::vector<ShipCell>* cells) {
     const ShipGrid& grid = g_ShipGrids[kind];
-    cells->resize(static_cast<size_t>(grid.columns * grid.layers * grid.rows) + 1);
+    cells->resize(grid.columns * grid.layers * grid.rows + 1);
     for (s32 row = 0; row < grid.rows; row++) {
         for (s32 column = 1; column <= grid.layers * grid.columns; column++) {
-            std::string letter(std::string("ABC"), row, 1);
-            std::string name = "Lct_" + (letter + std::to_string(column));
+            std::string name = "Lct_" + std::string("ABC").substr(row, 1) + std::to_string(column);
             s32 index = column + row * grid.layers * grid.columns;
             if (!FindShipCell(ship.get(), name.c_str(), &(*cells)[index])) {
                 (*cells)[index].mtx = math::Mtx43::Identity();
@@ -822,6 +842,8 @@ void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::ve
 // (`dir`) and how far it has come (`rate`); with the ships of `cells` and `others` by the action
 // mode (g_ActionMode). Returns the cell it stands in, or -1.
 // 0x7100a40d80
+static inline f32 GetAngleXZ(f32 dx, f32 dz);
+
 s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
                         math::Vec3* pos, f32* dir, f32* rate) {
     if (cell < 0 || u < 0.0f || v < 0.0f || h < 0.0f) {
@@ -843,7 +865,7 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
             if (delta.get_x() == 0.0f && delta.get_z() == 0.0f) {
                 *dir = -90.0f;
             } else {
-                *dir = math::Atan2Deg(delta.get_z(), delta.get_x());
+                *dir = GetAngleXZ(delta.get_x(), delta.get_z()) - 90.0f;
             }
         }
         *pos = (*cells)[0].mtx.Transform(math::Vec3(u, v, h));
@@ -872,12 +894,12 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
 
     f32 xzLen = normal.XZ_Length();
     if (xzLen > 0.0f || normal.get_y() != 0.0f) {
-        *rate = math::Atan2Deg(normal.get_y(), xzLen) - 90.0f;
+        *rate = GetAngleXZ(normal.get_y(), xzLen) - 90.0f;
     } else {
         *rate = -90.0f;
     }
     if (normal.XZ_LengthSquared() > 0.0f) {
-        *dir = math::Atan2Deg(normal.get_z(), normal.get_x());
+        *dir = GetAngleXZ(normal.get_x(), normal.get_z()) - 90.0f;
     } else {
         *dir = -90.0f;
     }

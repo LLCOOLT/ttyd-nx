@@ -533,11 +533,11 @@ s32 winMemoListMain(WinWork* wp) {
     s32 index = starPiece ? wp->memoStarPieceIndex : wp->memoShineIndex;
     gfx::lct::Locator* lct2 = g_WinModel.m_LogMemo.findLocator(starPiece ? "Lct_Btn_Starpiece_2" : "Lct_Btn_Shine_2");
     f32 row2Y = lct2 != nullptr
-                    ? lct2->m_WorldPos.get_y()
+                    ? lct2->m_WorldPos.GetY()
                     : nn::util::Vector3f::ConstantZero.GetY();
     gfx::lct::Locator* lct1 = g_WinModel.m_LogMemo.findLocator(starPiece ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1");
     f32 row1Y = lct1 != nullptr
-                    ? lct1->m_WorldPos.get_y()
+                    ? lct1->m_WorldPos.GetY()
                     : nn::util::Vector3f::ConstantZero.GetY();
 
     if (wp->trigger & WIN_KEY_B) {
@@ -663,12 +663,12 @@ s32 winMemoListMain(WinWork* wp) {
     Layer* buttons = starPiece ? g_WinModel.m_MemoStarPieceButtons : g_WinModel.m_MemoShineButtons;
     gfx::lct::Locator* btnLct = buttons[btnRow].findLocator("Lct_C_");
     f32 cx = btnLct != nullptr
-                 ? btnLct->m_WorldPos.get_x()
+                 ? btnLct->m_WorldPos.GetX()
                  : nn::util::Vector3f::ConstantZero.GetX();
     f32 cy = roundf(row2Y - row1Y) * static_cast<f32>(btnRow) - roundf(row2Y - row1Y);
     gfx::lct::Locator* row1Lct = g_WinModel.m_LogMemo.findLocator(starPiece ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1");
     cy += row1Lct != nullptr
-              ? row1Lct->m_WorldPos.get_y()
+              ? row1Lct->m_WorldPos.GetY()
               : nn::util::Vector3f::ConstantZero.GetY();
     CursorFingerSet(wp, cx, cy);
     if (starPiece) {
@@ -1007,29 +1007,26 @@ void winMemoSetup(WinWork* wp) {
 
     // The scroll bars of the pages and lists put back (the lists' only when they have more than
     // the 8 rows shown).
-    winMemoScrollBarReset(layer, "Lct_Scroll_Quest", "Scroll_Log_Memo_Size_M", wp->memoScrollMax[0] > 0.0f);
-    winMemoScrollBarReset(layer, "Lct_Scroll_Next", "Scroll_Log_Memo_Size_L", wp->memoScrollMax[1] > 0.0f);
+    // 0x7100aac970
+    auto winMemoScrollBarReset = [&](const std::string& part, const std::string& anim, bool on) {
+        layer->playPartAnim(part.c_str(), anim.c_str(), 0, false, false, false);
+        layer->playPartAnim(part.c_str(), on ? "Scroll_Log_Memo_On" : "Scroll_Log_Memo_Off", 1, false, false, false);
+        layer->playPartAnim(part.c_str(), "Scroll_Log_Memo_Move", 3, false, false, false);
+        layer->setPartAnimSpeed(part.c_str(), 3, 0.0f);
+        layer->setPartAnimFrame(part.c_str(), 3, 0.0f);
+        layer->playPartAnim(part.c_str(), "Scroll_Log_Memo_Ratio", 2, false, false, false);
+        layer->setPartAnimSpeed(part.c_str(), 2, 0.0f);
+    };
+    winMemoScrollBarReset("Lct_Scroll_Quest", "Scroll_Log_Memo_Size_M", wp->memoScrollMax[0] > 0.0f);
+    winMemoScrollBarReset("Lct_Scroll_Next", "Scroll_Log_Memo_Size_L", wp->memoScrollMax[1] > 0.0f);
     layer->playPartAnim("Lct_Scroll_Starpiece_Select",
                         wp->memoStarPieces.size() > 8 ? "Scroll_L_Type_Log_Memo" : "Scroll_L_Off", 0, false, false,
                         false);
     layer->playPartAnim("Lct_Scroll_Shine_Select", wp->memoShines.size() > 8 ? "Scroll_L_Type_Log_Memo" : "Scroll_L_Off",
                         0, false, false, false);
-    winMemoScrollBarReset(layer, "Lct_Scroll_Starpiece", "Scroll_Log_Memo_Size_S", false);
-    winMemoScrollBarReset(layer, "Lct_Scroll_Shine", "Scroll_Log_Memo_Size_S", false);
+    winMemoScrollBarReset("Lct_Scroll_Starpiece", "Scroll_Log_Memo_Size_S", false);
+    winMemoScrollBarReset("Lct_Scroll_Shine", "Scroll_Log_Memo_Size_S", false);
     winMemoPageSet(wp, wp->memoPage);
-}
-
-// Puts scroll bar `part` of `layer` back at its top: its look `anim`, "Scroll_Log_Memo_On" or
-// "..._Off", its move and ratio animations stopped at their starts.
-// 0x7100aac970
-void winMemoScrollBarReset(Layer*& layer, const std::string& part, const std::string& anim, bool on) {
-    layer->playPartAnim(part.c_str(), anim.c_str(), 0, false, false, false);
-    layer->playPartAnim(part.c_str(), on ? "Scroll_Log_Memo_On" : "Scroll_Log_Memo_Off", 1, false, false, false);
-    layer->playPartAnim(part.c_str(), "Scroll_Log_Memo_Move", 3, false, false, false);
-    layer->setPartAnimSpeed(part.c_str(), 3, 0.0f);
-    layer->setPartAnimFrame(part.c_str(), 3, 0.0f);
-    layer->playPartAnim(part.c_str(), "Scroll_Log_Memo_Ratio", 2, false, false, false);
-    layer->setPartAnimSpeed(part.c_str(), 2, 0.0f);
 }
 
 // Opens the memo page: the lists' buttons from their first rows shown, the selected button of
@@ -1484,11 +1481,11 @@ s32 winArtListMain(WinWork* wp) {
     s32 curUnit = list.cursor - list.row * 4 + 4;
     Layer& shown = g_WinModel.m_ArtUnits[curUnit];
     if (shown.m_Model != nullptr && !shown.m_Model->m_Obj->isHidden()) {
-        f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.get_x() : 0.0f;
+        f32 x = shown.findLocator("Lct_C_") != nullptr ? shown.findLocator("Lct_C_")->m_WorldPos.GetX() : 0.0f;
         gfx::lct::Locator* first = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_1");
         gfx::lct::Locator* third = g_WinModel.m_LogGallery.findLocator("Lct_ArtTmb_3");
-        f32 firstY = first != nullptr ? first->m_WorldPos.get_y() : 0.0f;
-        f32 rowHeight = (third != nullptr ? third->m_WorldPos.get_y() : 0.0f) - firstY;
+        f32 firstY = first != nullptr ? first->m_WorldPos.GetY() : 0.0f;
+        f32 rowHeight = (third != nullptr ? third->m_WorldPos.GetY() : 0.0f) - firstY;
         f32 y = firstY + (rowHeight * static_cast<f32>(curUnit / 4) - rowHeight);
         if (wp->cursorX != x || wp->cursorY != y) {
             if (!std::isnan(x) && !std::isnan(y)) {

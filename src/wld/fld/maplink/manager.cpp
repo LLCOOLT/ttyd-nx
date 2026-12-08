@@ -861,20 +861,20 @@ void Manager::update() {
 }
 
 // 0x7100560298
-void Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
+bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
     LinkNode* link = get(index);
     if (link == nullptr) {
         x = 0.0f;
         y = 0.0f;
         z = 0.0f;
-        return;
+        return false;
     }
     wld::Handle<LinkNode> handle(link);
     if (link->getType() == LINK_TYPE_SAVE) {
         x = m_ArrivePos[0];
         y = m_ArrivePos[1];
         z = m_ArrivePos[2];
-        return;
+        return true;
     }
     if (handle.get()->getType() == LINK_TYPE_DOOR) {
         chr::ChrHandle ch = chr::GetManagerHandle(handle.get()->locateOrNull(), chr::ChrHandle());
@@ -882,44 +882,43 @@ void Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         x = c->m_Position.get_x();
         y = c->m_Position.get_y();
         z = c->m_Position.get_z();
-        return;
+        return true;
     }
-    LinkNode* node = handle.get();
-    const char* enter = node->m_EnterLocate.c_str();
+    const char* enter = handle.get()->m_EnterLocate.c_str();
     math::Vec3 pos = math::Vec3::Zero();
     if (*enter == 0 || strcmp(enter, "none") == 0) {
-        const char* locate = node->locateOrNull();
-        if (strcmp(locate, "none") != 0 && *locate != 0) {
-            pos = g_Manager->m_ColManager->getBoundingShapePos(node->locateOrNull());
+        if (strcmp(handle.get()->locateOrNull(), "none") != 0 && *handle.get()->locateOrNull() != 0) {
+            pos = g_Manager->m_ColManager->getBoundingShapePos(handle.get()->locateOrNull());
             g_Manager->m_ColManager->getBoundingShapeSize(handle.get()->locateOrNull());
         }
     } else {
-        const char* enterPtr = *enter != 0 ? enter : nullptr;
-        pos = g_Manager->m_ColManager->getBoundingShapePos(enterPtr);
-        const char* enterPtr2 = handle.get()->m_EnterLocate.c_str();
-        g_Manager->m_ColManager->getBoundingShapeSize(*enterPtr2 != 0 ? enterPtr2 : nullptr);
+        pos = g_Manager->m_ColManager->getBoundingShapePos(handle.get()->enterLocateOrNull());
+        g_Manager->m_ColManager->getBoundingShapeSize(handle.get()->enterLocateOrNull());
     }
     if (std::isnan(pos.get_y())) {
         pos = math::Vec3::Zero();
     }
-    x = pos.get_x();
-    y = pos.get_y();
-    z = pos.get_z();
     if (!checkGround) {
-        return;
+        x = pos.get_x();
+        y = pos.get_y();
+        z = pos.get_z();
+        return true;
     }
     CollisionSegment segment;
-    segment.m_Start = math::Vec3(x, y, z);
-    segment.m_End = math::Vec3(x, y - 100.0f, z);
+    segment.m_Start = pos;
+    segment.m_End = math::Vec3(pos.get_x(), pos.get_y() - 100.0f, pos.get_z());
     CollisionResult result;
     u64 mask = 0x210b6e080110b1d;
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && mario->m_Pera->m_Type == 5) {
         mask = mario->getCollisionMask();
     }
-    if (g_CollisionScene->checkSegment(&result, segment, nullptr, mask)) {
-        y = result.m_Hit.m_Pos.get_y() - 0.0001f;
-    }
+    bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, mask);
+    f32 groundY = hit ? result.m_Hit.m_Pos.get_y() - 0.0001f : pos.get_y();
+    x = pos.get_x();
+    y = groundY;
+    z = pos.get_z();
+    return hit;
 }
 
 // 0x7100561918
@@ -932,18 +931,15 @@ void Manager::disposPlayer() {
     f32 z = 0.0f;
     getPos(findIndex(m_EntryBeroName.c_str()), x, y, z, true);
     LinkNode* link = find(m_EntryBeroName.c_str());
-    f32 dirX = 0.0f;
-    s32 linkType;
+    math::Vec3 vec(0.0f, 0.0f, 0.0f);
+    s32 linkType = LINK_TYPE_COUNT;
     if (link != nullptr) {
         linkType = getLinkType(link->m_Kind.c_str());
-        f32 rad = link->getDirection() * (math::PI / 180.0f);
+        f32 rad = nn::util::DegreeToRadian(link->getDirection());
         f32 s = std::sin(rad);
         f32 c = std::cos(rad);
-        math::Vec3 vec(s + c * 0.0f, 0.0f, s * 0.0f - c);
+        vec = math::Vec3(s + c * 0.0f, 0.0f, s * 0.0f - c);
         vec.Normalize();
-        dirX = vec.get_x();
-    } else {
-        linkType = LINK_TYPE_COUNT;
     }
     std::list<party::Party*> parties;
     for (chr::Chr& chr : g_Manager->m_PartyManager->m_ChrList) {
@@ -953,12 +949,14 @@ void Manager::disposPlayer() {
     }
     if (!parties.empty()) {
         if (linkType == LINK_TYPE_BERO) {
+            math::Vec3 pos(x, y, z);
             s32 idx = 1;
             for (party::Party* party : parties) {
-                party->setPos(x - dirX * static_cast<f32>(idx) * 2.5f, y, z);
+                math::Vec3 p = pos - vec * (static_cast<f32>(idx) * 2.5f);
+                party->setPos(p.get_x(), p.get_y(), p.get_z());
                 if (pouch::g_PouchData->entryMode == 1) {
                     if (party->m_ModelLoads.m_MotionSource != nullptr &&
-                        party->m_ModelLoads.m_MotionName != "ペーパーモード") {
+                        std::strcmp(party->m_ModelLoads.m_MotionName.c_str(), "ペーパーモード") != 0) {
                         party->m_ModelLoads.m_MotionName = "ペーパーモード";
                         party->m_ModelLoads.reload();
                     }
@@ -974,7 +972,7 @@ void Manager::disposPlayer() {
                 party->setPos(x, y, z);
                 if (pouch::g_PouchData->entryMode == 1) {
                     if (party->m_ModelLoads.m_MotionSource != nullptr &&
-                        party->m_ModelLoads.m_MotionName != "ペーパーモード") {
+                        std::strcmp(party->m_ModelLoads.m_MotionName.c_str(), "ペーパーモード") != 0) {
                         party->m_ModelLoads.m_MotionName = "ペーパーモード";
                         party->m_ModelLoads.reload();
                     }

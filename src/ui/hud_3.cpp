@@ -244,6 +244,7 @@ void winRootDisp(s32 camera, WinWork* wp) {
     }
     // Back to front. A sheet is drawn unless it is not used (timer -1), the one in front of it is
     // still coming in (100), or it is turning over (10, 11).
+    #pragma clang loop unroll(full)
     for (s32 sheet = 5; sheet > 0; sheet--) {
         const WinSheet& at = wp->sheets[sheet];
         if (at.timer != -1 && wp->sheets[sheet - 1].timer != 100 && (at.timer & ~1) != 10) {
@@ -2130,7 +2131,7 @@ inline const char* SortCheckAnim(const WinWork* wp, s32 index) {
 // 0x71004a1490
 void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
     s32 count = 0;
-    for (const WinSortData* data = g_WinSortData[kind]; data->msg != nullptr; data++) {
+    while (g_WinSortData[kind][count].msg != nullptr) {
         count++;
     }
     wp->sortKind = kind;
@@ -2161,11 +2162,14 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
     sort->playAnim(state, 2, false, false, false);
     for (s32 i = 0; i < wp->sortCount; i++) {
         std::string button = winSortButtonName(wp->sortCount, i);
-        sort->playPartAnim(button.c_str(), i == wp->sortCursor ? "Btn_Common_Sort_Select" : "Btn_Common_Sort_Default",
-                           0, false, false, false);
-        sort->playPartAnim(button.c_str(),
-                           wp->sortUsed[wp->sortKind] ? SortCheckAnim(wp, i) : "Btn_Common_Sort_Check_Off", 1,
-                           false, false, false);
+        const char* name = button.c_str();
+        sort->playPartAnim(name, i == wp->sortCursor ? "Btn_Common_Sort_Select" : "Btn_Common_Sort_Default", 0, false,
+                           false, false);
+        const char* checkAnim = "Btn_Common_Sort_Check_Off";
+        if (wp->sortUsed[wp->sortKind] && i == wp->sortCursor) {
+            checkAnim = SortCheckAnim(wp, i);
+        }
+        sort->playPartAnim(name, checkAnim, 1, false, false, false);
     }
     PlayMenuSe("SE_SYS_Menu_Sort_In");
 }
@@ -2559,7 +2563,7 @@ s32 winLogMain(WinWork* wp) {
             }
         }
         gfx::lct::Locator* lct = g_WinModel.m_LogButtons[wp->logCursor].findLocator("Lct_C_");
-        math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.get_x(), lct->m_WorldPos.get_y(), lct->m_WorldPos.get_z())
+        math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.GetX(), lct->m_WorldPos.GetY(), lct->m_WorldPos.GetZ())
                                         : math::Vec3::Zero();
         if (wp->cursorX != pos.get_x() || wp->cursorY != pos.get_y()) {
             if (!std::isnan(pos.get_x()) && !std::isnan(pos.get_y())) {
@@ -2575,7 +2579,7 @@ s32 winLogMain(WinWork* wp) {
         if (cursor != wp->logCursor) {
             g_WinModel.m_LogButtons[wp->logCursor].playAnim("Btn_Common_Log_Select", 0, false, false, false);
             g_WinModel.m_LogButtons[cursor].playAnim("Btn_Common_Log_Default", 0, false, false, false);
-            winExplainSet(wp, WIN_MENU_LOG, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
+            winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
         }
         break;
     }
@@ -2874,8 +2878,8 @@ const u32 ITEM_INDEX_NONE = 0xffffffff;
 
 // The index of the item called `name` in the item table, or ITEM_INDEX_NONE.
 inline size_t GetItemIndex(const char* name) {
-    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
-    const Table& table = wld::btl::data::g_ItemDataTable;
+    typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
+    const Table& table = wld::fld::data::g_ItemFind;
     if (table.m_Sorted == nullptr) {
         return ITEM_INDEX_NONE;
     }
@@ -3254,21 +3258,27 @@ void winItemListMake(WinWork* wp) {
 // 0x71004b5810
 void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
     s32 count;
-    if (list == WIN_ITEM_LIST_MAIL) {
-        count = wp->mailCount;
-    } else if (list == WIN_ITEM_LIST_KEY) {
-        count = std::min<s32>(wp->keyCount, WIN_ITEM_UNIT_COUNT);
-    } else if (list == WIN_ITEM_LIST_ITEM) {
+    switch (list) {
+    case WIN_ITEM_LIST_ITEM:
         count = std::min(CountHaveItems(), WIN_ITEM_UNIT_COUNT);
-    } else {
+        break;
+    case WIN_ITEM_LIST_KEY:
+        count = std::min<s32>(wp->keyCount, WIN_ITEM_UNIT_COUNT);
+        break;
+    case WIN_ITEM_LIST_MAIL:
+        count = wp->mailCount;
+        break;
+    default:
         count = 0;
+        break;
     }
-    Layer* units = g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM];
+    (void)x;
     s32 i = 0;
     for (; i < count; i++) {
         s32 id;
         if (list == WIN_ITEM_LIST_ITEM) {
             id = GetHaveItemId(i);
+            (void)GetItemDataAt(id);
         } else {
             id = wp->keyIds[i];
         }
@@ -3279,21 +3289,31 @@ void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
             break;
         }
         // The row height and the column width come from the first three locators of the list.
-        bool items = list == WIN_ITEM_LIST_ITEM;
-        math::Vec3 first = winGetLocatorPos(wp, WIN_MENU_ITEM, items ? "Lct_Item00" : "Lct_KeyItem00", nullptr);
-        math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_ITEM, items ? "Lct_Item01" : "Lct_KeyItem01", nullptr);
-        math::Vec3 third = winGetLocatorPos(wp, WIN_MENU_ITEM, items ? "Lct_Item02" : "Lct_KeyItem02", nullptr);
+        math::Vec3 first;
+        math::Vec3 second;
+        math::Vec3 third;
+        if (list == WIN_ITEM_LIST_ITEM) {
+            first = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Item00", nullptr);
+            second = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Item01", nullptr);
+            third = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_Item02", nullptr);
+        } else {
+            first = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_KeyItem00", nullptr);
+            second = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_KeyItem01", nullptr);
+            third = winGetLocatorPos(wp, WIN_MENU_ITEM, "Lct_KeyItem02", nullptr);
+        }
         f32 rowHeight = first.get_y() - third.get_y();
         if (rowHeight > 0.0f) {
             wp->itemRowHeight = rowHeight;
-            math::Vec3 pos(x + static_cast<f32>(i & 1) * (second.get_x() - first.get_x()),
+            math::Vec3 pos(static_cast<f32>(i & 1) * (second.get_x() - first.get_x()),
                            scroll + rowHeight * static_cast<f32>(-row), 0.0f);
-            winItemUnitSet(wp, list, pos, id, &units[i], "Txt_", "MainMenuItem_Name", true);
+            winItemUnitSet(wp, list, pos, id, &g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM][i], "Txt_",
+                           "MainMenuItem_Name", true);
         }
     }
     // The units past the last item are emptied.
     for (; i < WIN_ITEM_UNIT_COUNT; i++) {
-        winItemUnitSet(wp, list, math::Vec3Static::Zero(), 0, &units[i], "Txt_", "MainMenuItem_Name", true);
+        winItemUnitSet(wp, list, math::Vec3(), 0, &g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM][i], "Txt_",
+                       "MainMenuItem_Name", true);
     }
 }
 
@@ -4139,7 +4159,7 @@ void winBadgeButtonsUpdate(WinWork* wp) {
 }
 
 // The badge menu's state while the worn badges' window closes.
-const s32 WIN_BADGE_STATE_WINDOW_OUT = 2002;
+const s32 WIN_BADGE_STATE_WINDOW_OUT = 2010;
 
 // 0x71004b83c0
 s32 winBadgeListMain(WinWork* wp, bool list) {
@@ -4419,7 +4439,7 @@ update_cursor:
             unit = &g_WinModel.m_BadgeWindowUnits[idx % WIN_BADGE_UNIT_COUNT];
         }
         gfx::lct::Locator* lct = unit->findLocator("Lct_C_");
-        f32 x = lct != nullptr ? lct->m_WorldPos.get_x() : 0.0f;
+        f32 x = lct != nullptr ? lct->m_WorldPos.GetX() : 0.0f;
         f32 y = 0.0f;
         s32 itemId = -1;
         if (!list) {
@@ -4430,9 +4450,9 @@ update_cursor:
         } else {
             if (Layer* window = g_Manager->findBind("Wdw_Badge")) {
                 gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
-                f32 y0 = lct0 != nullptr ? lct0->m_WorldPos.get_y() : 0.0f;
+                f32 y0 = lct0 != nullptr ? lct0->m_WorldPos.GetY() : 0.0f;
                 gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
-                f32 y1 = lct1 != nullptr ? lct1->m_WorldPos.get_y() : 0.0f;
+                f32 y1 = lct1 != nullptr ? lct1->m_WorldPos.GetY() : 0.0f;
                 y = wp->badgeScrollTo[1] + y0 + (y1 - y0) * static_cast<f32>(idx);
             }
             itemId = wp->badgeEntries[idx].id;
@@ -4455,7 +4475,7 @@ s32 winBadgeMain(WinWork* wp) {
     s32 top = wp->badgeTop[0];
     s32 badges = CountHaveBadges();
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_BADGE];
-    menu.playPartAnim("Lct_Scroll", badges > 8 ? "Scroll_L_Type_Badge" : "Scroll_L_Off", 0, false, false, false);
+    menu.playPartAnim("Lct_Scroll", badges < 9 ? "Scroll_L_Off" : "Scroll_L_Type_Badge", 0, false, false, false);
     winMenuScrollBar(wp, WIN_MENU_BADGE, "Lct_Scroll", top, badges, 8, "Scroll_L");
     switch (wp->badgeState) {
     case WIN_BADGE_STATE_LIST: {
@@ -4490,7 +4510,7 @@ s32 winBadgeMain(WinWork* wp) {
             RefreshBadgeEntries(wp);
             g_WinModel.m_ItemWindow.playAnim("Wdw_Common_Out", 0, false, false, false);
             wp->itemWindowOpen = true;
-            wp->badgeState = WIN_BADGE_STATE_LIST;
+            return -2;
         } else if (result != 0) {
             if (result != -1) {
                 return result;
@@ -4502,13 +4522,20 @@ s32 winBadgeMain(WinWork* wp) {
         }
         break;
     }
-    case WIN_BADGE_STATE_WINDOW_OUT:
+    case WIN_BADGE_STATE_WINDOW_OUT: {
         // Back in the list once the window's closing animation has ended.
-        if (g_WinModel.m_ItemWindow.isPartAnimEnd(nullptr, 0)) {
+        Layer& window = g_WinModel.m_ItemWindow;
+        bool ended = window.m_Parts.empty();
+        if (!ended) {
+            gfx::ModelAnim* anim = window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
+            ended = anim == nullptr || anim->m_FrameCtrl == nullptr || anim->isEnd();
+        }
+        if (ended) {
             RefreshBadgeEntries(wp);
             wp->badgeState = WIN_BADGE_STATE_LIST;
         }
         break;
+    }
     }
     winItemWindowClose(wp, false);
     return 0;
@@ -4526,16 +4553,17 @@ void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     // The held badges' rows are as far apart as the menu's first two badge locators.
     math::Vec3 first = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge00", nullptr);
     math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
-    winBadgeListDisp(wp, false, math::Vec3Static::Zero(), first.get_y() - second.get_y());
+    f32 rowHeight = first.get_y() - second.get_y();
+    winBadgeListDisp(wp, false, math::Vec3(math::Vec3Static::Zero()), rowHeight);
     // The worn badges' window spaces its rows by its own locators (zero for a missing one).
     Layer* window = g_Manager->findBind("Wdw_Badge");
     gfx::lct::Locator* lct0 = window->findLocator("Lct_Badge00");
-    f32 y0 = (lct0 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct0->m_WorldPos)
-                              : nn::util::Vector3f::ConstantZero).GetY();
+    nn::util::Vector3f pos0 = lct0 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct0->m_WorldPos)
+                                              : nn::util::Vector3f::ConstantZero;
     gfx::lct::Locator* lct1 = window->findLocator("Lct_Badge01");
-    f32 y1 = (lct1 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct1->m_WorldPos)
-                              : nn::util::Vector3f::ConstantZero).GetY();
-    winBadgeListDisp(wp, true, math::Vec3Static::Zero(), y0 - y1);
+    nn::util::Vector3f pos1 = lct1 != nullptr ? reinterpret_cast<const nn::util::Vector3f&>(lct1->m_WorldPos)
+                                              : nn::util::Vector3f::ConstantZero;
+    winBadgeListDisp(wp, true, math::Vec3(math::Vec3Static::Zero()), pos0.GetY() - pos1.GetY());
 }
 
 namespace {
@@ -4581,7 +4609,7 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
         shown = count;
     }
     for (s32 row = 0; row < WIN_BADGE_UNIT_COUNT; row++) {
-        winBadgeUnitDisp(wp, row, math::Vec3::Zero(), 0, list, -1, false, false, false, false);
+        winBadgeUnitDisp(wp, row, math::Vec3(), 0, list, -1, false, false, false, false);
     }
     f32 scroll = wp->badgeScroll[list];
     s32 first = static_cast<s32>((scroll - 36.0f) / 72.0f);
@@ -5008,29 +5036,28 @@ s32 winMarioMain(WinWork* wp) {
                         if (pouch::GswEvent().CompareLE("STG1_07")) {
                             count += 1.0f;
                         }
-                        pouch::PouchData* pouch = pouch::g_PouchData;
-                        if (pouch->checkItem("ITEM_KEY_PLANE") > 0) {
+                        if (pouch::g_PouchData->checkItem("ITEM_KEY_PLANE") > 0) {
                             count += 1.0f;
                         }
-                        if (pouch->checkItem("ITEM_KEY_SLIT") > 0) {
+                        if (pouch::g_PouchData->checkItem("ITEM_KEY_SLIT") > 0) {
                             count += 1.0f;
                         }
-                        if (pouch->getBootsLv() >= 2) {
+                        if (pouch::g_PouchData->getBootsLv() >= 2) {
                             count += 1.0f;
                         }
-                        if (pouch->getHammerLv() >= 2) {
+                        if (pouch::g_PouchData->getHammerLv() >= 2) {
                             count += 1.0f;
                         }
-                        if (pouch->checkItem("ITEM_KEY_ROLL") > 0) {
+                        if (pouch::g_PouchData->checkItem("ITEM_KEY_ROLL") > 0) {
                             count += 1.0f;
                         }
-                        if (pouch->checkItem("ITEM_KEY_SHIP") > 0) {
+                        if (pouch::g_PouchData->checkItem("ITEM_KEY_SHIP") > 0) {
                             count += 1.0f;
                         }
-                        if (pouch->getBootsLv() == 3) {
+                        if (pouch::g_PouchData->getBootsLv() == 3) {
                             count += 1.0f;
                         }
-                        if (pouch->getHammerLv() == 3) {
+                        if (pouch::g_PouchData->getHammerLv() == 3) {
                             count += 1.0f;
                         }
                         controller->playAnim("MainMenu_MAR_Controller_Open", 1, false, false, false);
@@ -5086,23 +5113,23 @@ s32 winMarioMain(WinWork* wp) {
                             wld::btl::data::g_WeaponTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0));
                         const wld::btl::data::WEAPON* weapon = found != nullptr ? (*found)->m_Data : nullptr;
 
-                        msg::pm2::InsertValues title;
-                        title.values[0] = msg::Message::Value(weapon->m_MsgName);
+                        msg::pm2::InsertValues values;
+                        values.values[0] = msg::Message::Value(weapon->m_MsgName);
                         char16_t text[0x80];
-                        s32 length = msg::pm2::ExpandText(title, text, 0x100, "Wdw_AcImg_00");
+                        s32 length = msg::pm2::ExpandText(values, text, 0x100, "Wdw_AcImg_00");
                         PrintStyled(NodeWriter(picture, "Txt_Title"), text, length, "Wdw_AcImg_00");
 
-                        msg::pm2::InsertValues ac;
-                        ac.values[0] = msg::Message::Value(weapon->m_MsgAc);
-                        length = msg::pm2::ExpandText(ac, text, 0x100, "Wdw_AcImg_02");
+                        values.values[0] = msg::Message::Value(weapon->m_MsgAc);
+                        length = msg::pm2::ExpandText(values, text, 0x100, "Wdw_AcImg_02");
                         PrintStyled(NodeWriter(picture, "Txt_Ac"), text, length, "Wdw_AcImg_02");
 
-                        std::string note = weapon->m_MsgNote;
-                        msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
-                        writer->StartPrint();
-                        writer->resetCursor();
-                        writer->printLabel(note.c_str());
-                        writer->EndPrint();
+                        if (weapon->m_MsgNote != nullptr) {
+                            msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
+                            writer->StartPrint();
+                            writer->resetCursor();
+                            writer->printLabel(weapon->m_MsgNote);
+                            writer->EndPrint();
+                        }
                     });
                 }
             } else if (trigger & WIN_MARIO_PAD_CANCEL) {

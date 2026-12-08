@@ -181,25 +181,27 @@ s32 StarControlScissor() {
         ac->m_ScissorTrailX[0] = ac->m_ScissorCursorX;
         ac->m_ScissorTrailY[0] = ac->m_ScissorCursorY;
     }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
     switch (ac->m_ScissorStep) {
     case 1: {
         // The star stone appears over Mario's head and rises.
         ac->m_ScissorStep = 2;
         ac->m_ScissorStarFrame = 0.0f;
         ac->m_ScissorStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 3, false);
-        f32 x = mario->m_Position.get_x();
-        f32 y = mario->m_Position.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f;
-        f32 z = mario->m_Position.get_z();
+        ac->m_ScissorStarPos.set_x(mario->m_Position.get_x());
+        ac->m_ScissorStarPos.set_y(mario->m_Position.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f);
+        ac->m_ScissorStarPos.set_z(mario->m_Position.get_z());
+        ac->m_ScissorStarPos.set_w(0.0f);
         ac->m_ScissorStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_ScissorStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        ac->m_ScissorStarPos = math::Vec4(x, y, z, 0.0f);
-        ac->m_ScissorStarEnd = math::Vec4(x + 0.0f, y + 50.0f, z - 1.0f, 0.0f);
-        ac->m_ScissorStarStart = math::Vec4(x, y, z, 0.0f);
+        ac->m_ScissorStarEnd.set_x(ac->m_ScissorStarPos.get_x() + 0.0f);
+        ac->m_ScissorStarEnd.set_y(ac->m_ScissorStarPos.get_y() + 50.0f);
+        ac->m_ScissorStarEnd.set_z(ac->m_ScissorStarPos.get_z() - 1.0f);
+        ac->m_ScissorStarEnd.set_w(0.0f);
+        ac->m_ScissorStarStart = ac->m_ScissorStarPos;
     }
         // fall through
     case 2: {
-        f32 frame = step + ac->m_ScissorStarFrame;
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ScissorStarFrame;
         if (frame > 120.0f) {
             frame = 120.0f;
         }
@@ -235,7 +237,7 @@ s32 StarControlScissor() {
         break;
     }
     case 3: {
-        ac->m_ScissorStarFrame = step + ac->m_ScissorStarFrame;
+        ac->m_ScissorStarFrame = pouch::g_PouchData->fieldTimeStep + ac->m_ScissorStarFrame;
         ac->m_ScissorStarPos.set_y(IntplValue(ac->m_ScissorStarStart.get_y(), ac->m_ScissorStarEnd.get_y(), 1,
                                               static_cast<s32>(ac->m_ScissorStarFrame), 60, false));
         if (static_cast<s32>(ac->m_ScissorStarFrame) < 60) {
@@ -265,7 +267,7 @@ s32 StarControlScissor() {
         break;
     }
     case 4: {
-        f32 frame = step + ac->m_ScissorStarFrame;
+        f32 frame = pouch::g_PouchData->fieldTimeStep + ac->m_ScissorStarFrame;
         if (frame > 60.0f) {
             frame = 60.0f;
         }
@@ -402,8 +404,8 @@ s32 ScissorControl(bool first) {
     }
     ac->m_ScissorPrevStickX = ac->m_ScissorStickX;
     ac->m_ScissorPrevStickY = ac->m_ScissorStickY;
-    f32 stickX = static_cast<f32>(g_BtlPads[0].m_Data[0].stickX);
-    f32 stickY = static_cast<f32>(g_BtlPads[0].m_Data[0].stickY);
+    f32 stickX = static_cast<f32>(static_cast<s8>(g_BtlPads[0].m_Data[0].stickX));
+    f32 stickY = static_cast<f32>(static_cast<s8>(g_BtlPads[0].m_Data[0].stickY));
     ac->m_ScissorStickX = stickX;
     ac->m_ScissorStickY = stickY;
 
@@ -820,9 +822,16 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     s32 count = ac->m_ScissorTriCount;
     if (count > 0) {
         const SacScissorTri* tri = ac->m_ScissorTris;
-        lo = math::Vec2((tri->m_X[0] * 2.25f + 960.0f) / 960.0f - 1.0f, (tri->m_Y[0] * 2.25f + 540.0f) / 540.0f - 1.0f);
-        hi = lo;
-        for (s32 i = 0; i < count; i++, tri++) {
+        math::Vec2 p0((tri->m_X[0] * 2.25f + 960.0f) / 960.0f - 1.0f,
+                      (tri->m_Y[0] * 2.25f + 540.0f) / 540.0f - 1.0f);
+        math::Vec2 p1((tri->m_X[1] * 2.25f + 960.0f) / 960.0f - 1.0f,
+                      (tri->m_Y[1] * 2.25f + 540.0f) / 540.0f - 1.0f);
+        math::Vec2 p2((tri->m_X[2] * 2.25f + 960.0f) / 960.0f - 1.0f,
+                      (tri->m_Y[2] * 2.25f + 540.0f) / 540.0f - 1.0f);
+        lo = math::Vec2(fminf(fminf(p0.x, p1.x), p2.x), fminf(fminf(p0.y, p1.y), p2.y));
+        hi = math::Vec2(fmaxf(fmaxf(p0.x, p1.x), p2.x), fmaxf(fmaxf(p0.y, p1.y), p2.y));
+        tri++;
+        for (s32 i = 1; i < count; i++, tri++) {
             for (s32 k = 0; k < 3; k++) {
                 math::Vec2 p((tri->m_X[k] * 2.25f + 960.0f) / 960.0f - 1.0f,
                              (tri->m_Y[k] * 2.25f + 540.0f) / 540.0f - 1.0f);
@@ -833,17 +842,15 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     }
     // The bigger the loop, the bigger the success sound.
     s32 area = static_cast<s32>((hi.x - lo.x) * (hi.y - lo.y) * 100.0f);
-    const char* se;
     if (area < 20) {
-        se = "SE_BTL_CMN_Sp_Kakonde_Success_Small";
+        snd::se::Play("hit", "SE_BTL_CMN_Sp_Kakonde_Success_Small", snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (area < 60) {
-        se = "SE_BTL_CMN_Sp_Kakonde_Success_Mid";
+        snd::se::Play("hit", "SE_BTL_CMN_Sp_Kakonde_Success_Mid", snd::Fade(0.0f), 0.0f, 1.0f);
     } else if (area < 100) {
-        se = "SE_BTL_CMN_Sp_Kakonde_Success_Big";
+        snd::se::Play("hit", "SE_BTL_CMN_Sp_Kakonde_Success_Big", snd::Fade(0.0f), 0.0f, 1.0f);
     } else {
-        se = "SE_BTL_CMN_Sp_Kakonde_Success_ExBig";
+        snd::se::Play("hit", "SE_BTL_CMN_Sp_Kakonde_Success_ExBig", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    snd::se::Play("hit", se, snd::Fade(0.0f), 0.0f, 1.0f);
 
     // The corners on the near and far planes, cut at depth 0: the box to capture, made square.
     math::Vec3 nearLo;
@@ -855,20 +862,17 @@ void ScissorOffscreen(math::Vec3& min, math::Vec3& max) {
     GetCamera3d()->calcWorldPos(&nearHi, math::Vec3(hi.x, hi.y, 0.0f), 0.0f);
     GetCamera3d()->calcWorldPos(&farHi, math::Vec3(hi.x, hi.y, 0.0f), 1.0f);
     f32 t = (0.0f - nearLo.get_z()) * (1.0f / (farLo.get_z() - nearLo.get_z()));
-    min = math::Vec3(nearLo.get_x() + (farLo.get_x() - nearLo.get_x()) * t, nearLo.get_y() + (farLo.get_y() - nearLo.get_y()) * t,
-                     nearLo.get_z() + (farLo.get_z() - nearLo.get_z()) * t);
+    min = nearLo + (farLo - nearLo) * t;
     t = (0.0f - nearHi.get_z()) * (1.0f / (farHi.get_z() - nearHi.get_z()));
-    max = math::Vec3(nearHi.get_x() + (farHi.get_x() - nearHi.get_x()) * t, nearHi.get_y() + (farHi.get_y() - nearHi.get_y()) * t,
-                     nearHi.get_z() + (farHi.get_z() - nearHi.get_z()) * t);
+    max = nearHi + (farHi - nearHi) * t;
     f32 size = max.get_y() - min.get_y();
     if (size <= max.get_x() - min.get_x()) {
         size = max.get_x() - min.get_x();
     }
-    f32 cx = (min.get_x() + max.get_x()) * 0.5f;
-    f32 cy = (min.get_y() + max.get_y()) * 0.5f;
-    f32 cz = (min.get_z() + max.get_z()) * 0.5f;
-    min = math::Vec3(cx - size * 0.5f, cy - size * 0.5f, cz - 0.0f);
-    max = math::Vec3(cx + size * 0.5f, cy + size * 0.5f, cz + 0.0f);
+    math::Vec3 center = (min + max) * 0.5f;
+    math::Vec3 half = math::Vec3(size, size, 0.0f) * 0.5f;
+    min = center - half;
+    max = center + half;
     ac->m_ScissorFlags |= SAC_SCISSOR_FLAG_REGION_DRAWN;
     ac->m_ScissorLine->m_Vertices.clear();
 }
@@ -953,7 +957,7 @@ void ScissorEnd() {
 
 // 0x71004d67d0
 s32 ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
-    f32 xs[SAC_SCISSOR_POINT_MAX + 2];
+    f32 xs[SAC_SCISSOR_POINT_MAX];
     f32 ys[SAC_SCISSOR_POINT_MAX];
     f32 ox;
     f32 oy;
@@ -1000,23 +1004,43 @@ s32 ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
     xs[n] = 1000.0f;
     ys[n] = 1000.0f;
     // Sorted along the chord: the chord's middle is inside when an odd number come before it.
-    f32* keys = a->x != b->x ? xs : ys;
-    for (s32 i = 0; i < n; i++) {
-        for (s32 j = i + 1; j < n + 1; j++) {
-            if (keys[i] > keys[j]) {
-                f32 x = xs[i];
-                f32 y = ys[i];
-                xs[i] = xs[j];
-                ys[i] = ys[j];
-                xs[j] = x;
-                ys[j] = y;
+    if (a->x != b->x) {
+        for (s32 i = 0; i < n; i++) {
+            for (s32 j = i + 1; j < n + 1; j++) {
+                if (xs[i] > xs[j]) {
+                    f32 x = xs[i];
+                    f32 y = ys[i];
+                    xs[i] = xs[j];
+                    ys[i] = ys[j];
+                    xs[j] = x;
+                    ys[j] = y;
+                }
             }
         }
-    }
-    f32 mid = a->x != b->x ? 0.5f * (a->x + b->x) : 0.5f * (a->y + b->y);
-    for (s32 k = 0; k < n; k++) {
-        if (mid >= keys[k] && mid < keys[k + 1]) {
-            return k & 1;
+        f32 mid = 0.5f * (a->x + b->x);
+        for (s32 k = 0; k < n; k++) {
+            if (mid >= xs[k] && mid < xs[k + 1]) {
+                return k & 1;
+            }
+        }
+    } else {
+        for (s32 i = 0; i < n; i++) {
+            for (s32 j = i + 1; j < n + 1; j++) {
+                if (ys[i] > ys[j]) {
+                    f32 x = xs[i];
+                    f32 y = ys[i];
+                    xs[i] = xs[j];
+                    ys[i] = ys[j];
+                    xs[j] = x;
+                    ys[j] = y;
+                }
+            }
+        }
+        f32 mid = 0.5f * (a->y + b->y);
+        for (s32 k = 0; k < n; k++) {
+            if (mid >= ys[k] && mid < ys[k + 1]) {
+                return k & 1;
+            }
         }
     }
     return 0;

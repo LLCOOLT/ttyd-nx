@@ -14,6 +14,11 @@ namespace gfx {
 
 class DeviceInfo;
 
+namespace detail {
+template <class TTarget>
+class DeviceImpl;
+}  // namespace detail
+
 template <class TTarget>
 class TDevice {
 public:

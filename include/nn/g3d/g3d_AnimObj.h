@@ -24,7 +24,7 @@ public:
         BindFlag_Disabled = 1,
     };
 
-    virtual ~SkeletalAnimObj();
+    virtual ~SkeletalAnimObj() {}
     virtual void Reserved1();
     virtual void Reserved2();
     // Evaluates the animation at its frame (slot 3).
@@ -35,13 +35,19 @@ public:
     void SetBindFlag(const ResSkeleton* pSkeleton, int boneIndex, BindFlag flag);
 
     bool HasResource() const { return m_pRes != nullptr; }
+    void ResetResource() {
+        m_pRes = nullptr;
+        m_Flag &= ~1;
+    }
 
     u8 pad_08[0x3c - 0x08];
     // Not traced: DefaultObj::calcAttachments takes a non-zero value for a pose still moving.
     s32 m_State;  // 0x3c
-    u8 pad_40[0x58 - 0x40];
+    u8 pad_40[0x50 - 0x40];
+    void* m_pBufferPtr;  // 0x50
     const u32* m_pBindTable;  // 0x58
-    u8 pad_60[0x64 - 0x60];
+    u16 m_Flag;               // 0x60
+    u8 pad_62[0x64 - 0x62];
     u16 m_BindCount;  // 0x64
     u8 pad_66[0x68 - 0x66];
     const void* m_pRes;  // 0x68 (the object is 0x70 bytes)
@@ -52,20 +58,28 @@ public:
 // owner allocates it within a 0x30-byte object); only the work buffer is mapped.
 class SkeletalAnimBlender {
 public:
+    typedef void (SkeletalAnimBlender::*ApplyToFunc)(SkeletonObj*) const;
+
     void ClearResult();
     void Blend(SkeletalAnimObj* anim, f32 weight);
-    void ApplyTo(SkeletonObj* skeleton) const;
+    void ApplyTo(SkeletonObj* skeleton) const {
+        (this->*s_pFuncApplyTo[(m_Flag & 3) | ((m_Flag >> 2) & 1)])(skeleton);
+        m_Flag |= 4;
+    }
 
-    u8 pad_00[0x10];
+    u8 pad_00[0x0c];
+    mutable u32 m_Flag;  // 0x0c
     void* m_pBufferPtr;  // 0x10: the work buffer, freed by the owner
     u8 pad_18[0x28 - 0x18];
+
+    static const ApplyToFunc s_pFuncApplyTo[4];
 };
 
 // The model animations other than skeletal ones, as gfx::anim::Anim holds them: the work buffer
 // at 0x50 (freed by its owner), a flags word at 0x60 (bit 0: bound) and the resource at 0x68.
 class ModelAnimObj {
 public:
-    virtual ~ModelAnimObj();
+    virtual ~ModelAnimObj() {}
     virtual void Reserved1();
     virtual void Calculate();  // slot 3 (+0x18)
 
@@ -92,7 +106,7 @@ public:
 // buffer at 0x50 and the resource at 0x60.
 class MaterialAnimObj {
 public:
-    virtual ~MaterialAnimObj();
+    virtual ~MaterialAnimObj() {}
     virtual void Reserved1();
     virtual void Calculate();  // slot 3 (+0x18)
 

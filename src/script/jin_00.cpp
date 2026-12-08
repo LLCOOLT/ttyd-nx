@@ -144,8 +144,9 @@ static void Syugo() {
         f32 r1 = std::sqrt(RandStep(0.0f, 3.5f));
         f32 r2 = std::sqrt(RandStep(0.0f, 3.5f));
         const math::Vec3& pos = center->m_Position;
-        seq.m_To = math::Vec3(pos.get_x() + r1 * nn::util::CosEst(a1), pos.get_y() + r1 * nn::util::SinEst(a1),
-                              pos.get_z() + r2 * nn::util::CosEst(a2));
+        seq.m_To.set_x(pos.get_x() + r1 * nn::util::CosEst(a1));
+        seq.m_To.set_y(pos.get_y() + r1 * nn::util::SinEst(a1));
+        seq.m_To.set_z(pos.get_z() + r2 * nn::util::CosEst(a2));
         seq.m_Rate = 0.0f;
         seq.m_Alpha = 254.0f;
         seq.m_Seq = 20;
@@ -163,25 +164,23 @@ static void Huttobu() {
     wld::fld::npc::Npc* atomic = handle.get();
     s32 num = wld::fld::nannpc::GetMassWork().num;
     jin_00::g_EndProcNum = 0;
-    bool sound = false;
     for (s32 i = 0; i < num; i++, npc++) {
         jin_00::Seq& seq = jin_00::g_Seqs[i];
         npc->flags = 3;
         npc->pos = atomic->m_Position;
         seq.m_Vel.set_x(nn::util::SinEst(seq.m_Angle) * 4.0f * 0.1f);
+        seq.m_Vel.set_y(RandStep(6.0f, 6.0f) * 0.1f);
         f32 vz = nn::util::CosEst(seq.m_Angle) * 0.1f;
         seq.m_Vel.set_z(vz);
-        seq.m_Vel.set_y(RandStep(6.0f, 6.0f) * 0.1f);
         f32 rand = math::Randi(0, 0x7fff) / 32767.0f;
         seq.m_Alpha = 254.0f;
         seq.m_Seq = 30;
-        f32 range = vz <= 0.0f ? 3.0f : 7.5f;
-        f32 base = vz <= 0.0f ? -5.0f : 5.0f;
+        f32 range = vz > 0.0f ? 7.5f : 3.0f;
+        f32 base = vz > 0.0f ? 5.0f : -5.0f;
         seq.m_Vel.set_z((base + rand * range) * seq.m_Vel.get_z());
-        if (sound) {
+        if (i & 1) {
             snd::se::Play("SE_EVT_jin_TRS_Group_Fall", "", snd::Fade(0.0f), 0.0f, 1.0f);
         }
-        sound = !sound;
     }
     as::Context::current()->done();
 }

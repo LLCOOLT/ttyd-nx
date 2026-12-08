@@ -68,15 +68,23 @@ void Mobj::updateBefore() {
     // m_RideRotate and moved by m_RideOffset.
     if (m_Ride != nullptr) {
         if (chr::Chr* target = m_Ride->chr.get()) {
-            gfx::models::DefaultObj* obj = target->m_ModelLoads.m_Model.get()->getCurrentObj();
+            auto* model = target->m_ModelLoads.m_Model.get();
+            gfx::models::DefaultObj* obj = model->m_Objs[model->m_CurrentObj]->obj;
             obj->calcAnim();
             obj->m_SkipsAnim = true;
-            math::Vec3 rotate = m_RideRotate * 0.017453292f;
-            math::Mtx43 rotation = math::Mtx43::MakeRotation(rotate);
+            math::Mtx43 idMtx = math::Mtx43::Identity();
+            math::Vec3 offset = m_RideOffset;
+            math::Mtx43 rotation = math::Mtx43::MakeRotation(math::Vec3(
+                m_RideRotate.get_x() * 0.017453292f,
+                m_RideRotate.get_y() * 0.017453292f,
+                m_RideRotate.get_z() * 0.017453292f));
             if (m_Ride != nullptr) {
-                // FIXME: the product is written out field by field in the original.
-                m_Ride->relativeMtx = math::Mtx43::Identity() * rotation;
-                m_Ride->relativeMtx.SetTranslate(rotation.get_axis_w() + m_RideOffset);
+                math::Mtx43 mtx;
+                mtx.set_axis_w(idMtx.TransformNormal(rotation.get_axis_w()) + offset);
+                mtx.set_axis_z(idMtx.TransformNormal(rotation.get_axis_z()));
+                mtx.set_axis_y(idMtx.TransformNormal(rotation.get_axis_y()));
+                mtx.set_axis_x(idMtx.TransformNormal(rotation.get_axis_x()));
+                m_Ride->relativeMtx = mtx;
             }
             const math::Mtx43& mtx = m_Ride->getMtx();
             m_Position = mtx.get_axis_w();
@@ -91,17 +99,18 @@ void Mobj::updateBefore() {
 // 0x710079ea9c
 void Mobj::init(const char* name, const char* modelId) {
     strcpy(m_Name, name);
-    m_ModelData = fld::data::FindModelMobj(modelId, false);
-    // The first file's texture is left out of the load and put back after it.
-    const char* texture = m_ModelData->m_Files->m_Texture;
-    const_cast<fld::data::ModelFile*>(m_ModelData->m_Files)->m_Texture = nullptr;
     // The load runs in the resource category 1.
     res::PushCategory(1);
+    m_ModelData = fld::data::FindModelMobj(modelId, false);
+    // The first file's texture is left out of the load and put back after it.
+    fld::data::ModelFile* files = const_cast<fld::data::ModelFile*>(m_ModelData->m_Files);
+    const char* texture = files->m_Texture;
+    files->m_Texture = nullptr;
     // FIXME: ModelCtrl::setup takes the chr view of the record (chr::ModelData).
     m_ModelLoads.setup(reinterpret_cast<const chr::ModelData*>(m_ModelData), false, nullptr, false,
                        nullptr);
+    files->m_Texture = texture;
     res::g_ResManager->popCategory();
-    const_cast<fld::data::ModelFile*>(m_ModelData->m_Files)->m_Texture = texture;
     m_Direction.setPeraType(0);
     // The hit box and the render box of the record.
     m_HitWidth = m_ModelData->m_HitWidth;
@@ -116,7 +125,7 @@ void Mobj::init(const char* name, const char* modelId) {
     }
     m_HitShape = nullptr;
     m_HitObject = nullptr;
-    onPosSet();
+    hide();
     m_UpdateEnabled = true;
     m_StateManager.change(MOBJ_STATE_INIT);
 }
@@ -135,7 +144,7 @@ void Mobj::setup() {
         }
     }
     GetObj(this)->m_PlayerSilhouette = 0;
-    // TODO: the render object's byte at 0x919 (not mapped) is cleared here.
+    GetObj(this)->m_CollectEnabled = false;
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
@@ -143,8 +152,7 @@ void Mobj::setup() {
     m_ModelLoads.changeAnime("", 0, false, 0);
     m_ModelLoads.resizeCh(8);
     m_BlendCh = 7;
-    base::Model* model = m_ModelLoads.m_Model.get();
-    gfx::util::SetupBattleStageTextures(model->getCurrentObj(), false);
+    gfx::util::SetupBattleStageTextures(m_ModelLoads.m_Model->getCurrentObj(), false);
     // The model's sound signal reports to this object (addOpenSound).
     m_ModelLoads.m_Model.get()->m_SoundSignalTarget->m_Owner = this;
 }

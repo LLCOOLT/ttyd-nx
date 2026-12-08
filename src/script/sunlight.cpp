@@ -25,7 +25,8 @@ namespace sunlight {
 // and no lower than `m_LimitZ` (RTTI sunlight::SunlightObj, 0x70 bytes).
 class SunlightObj : public gfx::SrtOrder {
 public:
-    explicit SunlightObj(gfx::Srt* owner) : gfx::SrtOrder(owner) {}
+    explicit SunlightObj(gfx::Srt* owner)
+        : gfx::SrtOrder(owner), m_Dist(0.0f), m_LimitZ(0.0f), m_Offset() {}
     // The deleting destructor is 0x7100aa65ec.
     // 0x7100aa65c0
     ~SunlightObj() override {}
@@ -40,7 +41,9 @@ public:
 // 0x7100aa6650
 void SunlightObj::apply() {
     const char* name = m_Id.c_str();
-    for (auto& category : eft::g_Manager->m_Categories) {
+    const auto& categories = eft::g_Manager->m_Categories;
+    for (size_t i = 0; i < categories.size(); i++) {
+        eft::Category* category = categories[i].get();
         for (eft::Effect& effect : category->m_Effects) {
             if (effect.m_Name[0] == '\0' || std::strcmp(effect.m_Name, name) != 0) {
                 continue;
@@ -55,8 +58,11 @@ void SunlightObj::apply() {
                 pos.set_z(m_LimitZ);
             }
             for (u32 i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
-                if (static_cast<s32>(i) < effect.m_EmitterCount && effect.m_Emitters[i] != nullptr) {
-                    effect.m_Emitters[i]->m_Translate->set(pos);
+                if (effect.m_EmitterCount <= static_cast<s32>(i)) {
+                    continue;
+                }
+                if (effect.m_Emitters[static_cast<s32>(i)] != nullptr) {
+                    effect.m_Emitters[static_cast<s32>(i)]->m_Translate->set(pos);
                 }
             }
             *m_OwnerDirty = true;
@@ -70,7 +76,7 @@ void SunlightObj::apply() {
 // Binds the sunlight effect `id` to the transform of `handle`'s model.
 // 0x7100aa63b0
 static void Setup(wld::chr::ChrHandle handle, const as::string& id, f32 dist, f32 limit_z, const math::Vec3& offset) {
-    wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.operator->();
+    wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
     sunlight::SunlightObj* order = new sunlight::SunlightObj(&model->getSrt());
     model->getSrt().m_Orders.push_back(*order);
     order->m_Id = id;

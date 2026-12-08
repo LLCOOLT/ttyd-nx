@@ -13,7 +13,7 @@
 
 namespace snd {
 
-class CustomBGM : public BGM {
+class __attribute__((visibility("hidden"))) CustomBGM : public BGM {
 public:
     ~CustomBGM() override;  // 0x7100849b24 (deleting 0x7100849c34)
     // The library's update, then the flags of the voices that started playing, and the music box

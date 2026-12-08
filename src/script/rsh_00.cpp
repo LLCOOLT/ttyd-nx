@@ -360,12 +360,12 @@ void rsh_00::updateMoamoa() {
                 snd::se::SetPos(moamoa->m_Se, snd::fnd::Vec3(moamoa->m_Pos.get_x(), moamoa->m_Pos.get_y(), moamoa->m_Pos.get_z()));
             }
             f32 dist = IntplValue(5.0f, 0.0f, 2, static_cast<s32>(moamoa->m_SeqTimer), 40, false);
-            f32 x = moamoa->m_Pos.get_x();
-            if (!(moamoa->m_Flags & MOAMOA_FLAG_APPEARED)) {
-                x += dist * nn::util::SinEst(moamoa->m_Phase);
+            if (moamoa->m_Flags & MOAMOA_FLAG_APPEARED) {
+                npc->pos = math::Vec3(moamoa->m_Pos.get_x(), moamoa->m_Pos.get_y() - dist * nn::util::CosEst(moamoa->m_Phase), moamoa->m_Pos.get_z());
+            } else {
+                npc->pos = math::Vec3(moamoa->m_Pos.get_x() + dist * nn::util::SinEst(moamoa->m_Phase),
+                                      moamoa->m_Pos.get_y() - dist * nn::util::CosEst(moamoa->m_Phase), moamoa->m_Pos.get_z());
             }
-            f32 y = moamoa->m_Pos.get_y() - dist * nn::util::CosEst(moamoa->m_Phase);
-            npc->pos = math::Vec3(x, y, moamoa->m_Pos.get_z());
             break;
         }
         case MOAMOA_SEQ_STAY:

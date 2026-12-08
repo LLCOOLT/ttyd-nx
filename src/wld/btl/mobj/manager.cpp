@@ -24,6 +24,8 @@ inline Mobj::Mobj(Manager* manager)
       m_RideOffset(math::Vec3()), m_MoveStart(math::Vec3()), m_MovePos(math::Vec3()),
       m_MoveTarget(math::Vec3()), m_JumpStep(math::Vec3()) {}
 
+Manager::Manager() : m_EntryCount(0) {}
+
 // 0x710079daa4
 Manager::~Manager() {
     m_MobjAlloc.Finalize();

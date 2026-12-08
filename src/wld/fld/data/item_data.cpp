@@ -40,18 +40,19 @@ void SetupData() {
     g_ItemFind.m_Count = 0;
     const item::ItemData* table = Table();
     if (table != nullptr && table->id != nullptr) {
-        s32 count = 0;
-        while (table[count].id != nullptr) {
+        s64 count = 0;
+        do {
             count++;
-        }
+        } while (table[count].id != nullptr);
         for (s32 i = 0; i < count; i++) {
             const item::ItemData* data = GetItemData(i);
+            const char* id = data->id;
             ItemFind::SearchData& entry = g_ItemFind.m_SearchData[g_ItemFind.m_Count];
-            entry.m_Name = data->id;
-            entry.m_Hash = snd::fnd::CalcCrc32(data->id, 0);
+            entry.m_Name = id;
+            entry.m_Hash = snd::fnd::CalcCrc32(id, 0);
             entry.m_Data = data;
             entry.m_Info = nullptr;
-            g_ItemFind.m_Sorted[g_ItemFind.m_Count] = &entry;
+            g_ItemFind.m_Sorted[g_ItemFind.m_Count] = &g_ItemFind.m_SearchData[g_ItemFind.m_Count];
             g_ItemFind.m_Count++;
         }
     }

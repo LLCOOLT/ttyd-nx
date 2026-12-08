@@ -80,10 +80,7 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
         goto alloc;
     }
     {
-        s32 samples = 0;
-        if (m_SampleByteSize != 0) {
-            samples = (size_t)(s64)chunkSize / m_SampleByteSize;
-        }
+        s32 samples = (size_t)(s64)chunkSize / m_SampleByteSize;
         samples = nn::audio::GetResamplerOutputSampleCount(&m_Resampler, samples);
         resampledSize = ((s64)samples * m_ChannelCount * 2 + 0xfff) & ~(size_t)0xfff;
         m_ResampledSize = resampledSize;
@@ -103,16 +100,17 @@ alloc:
         void* data = m_Data[i];
         size_t size = dataSize;
         if (m_Resample) {
-            m_ResampledData[i] = AllocCleared(resampledSize);
+            m_ResampledData[i] = mem::g_Manager->Alloc(resampledSize, 0x1000, 0);
             if (m_ResampledData[i] == nullptr) {
                 return MOVIE_STATUS_OUT_OF_MEMORY;
             }
+            memset(m_ResampledData[i], 0, resampledSize);
             s32 outCount = 0;
-            s32 inCount = m_SampleByteSize != 0 ? (s32)dataSize / (s32)m_SampleByteSize : 0;
+            s32 inCount = (s32)dataSize / (s32)m_SampleByteSize;
             nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount,
                                               (int16_t*)m_ResampledData[i], resampledSize,
                                               (const int16_t*)m_Data[i], inCount);
-            size = outCount * channelCount * nn::audio::GetSampleByteSize(m_SampleFormat);
+            size = (s32)(outCount * channelCount * (s32)nn::audio::GetSampleByteSize(m_SampleFormat));
             data = m_ResampledData[i];
             bufferSize = resampledSize;
         }
@@ -538,7 +536,8 @@ MovieStatus MovieAudioOutputHandler::start() {
     MovieStatus status = MOVIE_STATUS_ERROR;
     MovieAudioOut* out = m_AudioOut;
     if (out != nullptr) {
-        nn::audio::SetAudioOutVolume(&out->m_AudioOut, GetMovieVolume());
+        f32 volume = GetMovieVolume();
+        nn::audio::SetAudioOutVolume(&out->m_AudioOut, volume);
         if (nn::audio::StartAudioOut(&out->m_AudioOut).IsSuccess()) {
             out->m_Started = true;
             m_Started = true;

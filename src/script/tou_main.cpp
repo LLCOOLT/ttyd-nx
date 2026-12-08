@@ -994,7 +994,6 @@ static s32 evt_tou_get_fighter_rank(s32 index) {
 
 // 0x7100a37760
 static void evt_tou_set_ranking_win_lose(s32 flg, s32 idx) {
-    bool result;
     if (pouch::g_Switch->getGswf("GSWF_TOU_EXHIBITION_MATCH")) {
         pouch::g_Switch->setGswf("GSWF_TOU_CHECK_WIN", flg == 0);
     } else {
@@ -1005,7 +1004,7 @@ static void evt_tou_set_ranking_win_lose(s32 flg, s32 idx) {
                     break;
                 }
             }
-            result = true;
+            pouch::g_Switch->setGswf("GSWF_TOU_CHECK_WIN", true);
         } else {
             for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
                 tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
@@ -1014,9 +1013,8 @@ static void evt_tou_set_ranking_win_lose(s32 flg, s32 idx) {
                     break;
                 }
             }
-            result = false;
+            pouch::g_Switch->setGswf("GSWF_TOU_CHECK_WIN", false);
         }
-        pouch::g_Switch->setGswf("GSWF_TOU_CHECK_WIN", result);
         pouch::g_Switch->setGsw("GSW_TOU_WINLOSE_FIGHTER", idx);
         pouch::g_Switch->setGswf("GSWF_TOU_MATCH_RESULT_OK", true);
         tou_main::UpdateRanking();

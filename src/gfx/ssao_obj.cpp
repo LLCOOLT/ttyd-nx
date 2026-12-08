@@ -117,9 +117,9 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
         buffer.current().ClearColor(m_Occlusion.m_Texture->m_Targets.get(), 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
         m_IsOcclusionCleared = false;
     }
-    if (!((m_AppliesOnlyToAR && !afterReflection) || m_IsHidden || m_Intensity <= 0.001f)) {
+    if (!(m_AppliesOnlyToAR && !afterReflection) && !m_IsHidden && m_Intensity > 0.001f) {
         nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
-        nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
+        nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
         nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(0);
         nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
 
@@ -144,7 +144,7 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
 
         if (!m_UsesStencil && m_AppliesOnlyToChara) {
             m_CharaShader->load(buffer.current());
-            ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+            ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
             nn::gfx::GpuAddress address;
             materials->m_Buffer.getGpuAddress(&address);
             buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());

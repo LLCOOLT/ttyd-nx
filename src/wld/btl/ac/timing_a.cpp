@@ -165,18 +165,15 @@ s32 TimingAResult() {
         return AC_RESULT_MISS;
     }
 
-    ac->m_Result = AC_RESULT_MISS;
     s32 windowStart = ac->m_Params[0];
     s32 windowEnd = ac->m_Params[1];
+    ac->m_Result = AC_RESULT_MISS;
     // Presses in the frames before the window: two or more is mashing.
     u32 early = 0;
     for (s32 i = 0; i < windowStart; i++) {
         early += PressedA(i);
     }
-    s32 reason;
-    if (early >= 2) {
-        reason = 1;
-    } else {
+    if (early < 2) {
         // A press between the window's start and end loses the command.
         u32 late = 0;
         for (s32 i = windowStart; i < windowEnd; i++) {
@@ -196,10 +193,14 @@ s32 TimingAResult() {
                 return AC_RESULT_SUCCESS;
             }
         }
-        reason = early == 0 ? 2 : 1;
+        if (early == 0) {
+            ac->m_OutputParams[0] = 2;
+            ac->m_ResultAC = 2;
+            return AC_RESULT_MISS;
+        }
     }
-    ac->m_OutputParams[0] = reason;
-    ac->m_ResultAC = reason;
+    ac->m_OutputParams[0] = 1;
+    ac->m_ResultAC = 1;
     return AC_RESULT_MISS;
 }
 

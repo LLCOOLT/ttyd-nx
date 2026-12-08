@@ -55,7 +55,13 @@ public:
     size_t rfind(const string& str, size_t start = npos) const;
 
     size_t length() const;
+    // FAKE: main's AngelScript add-ons (C++14) call the out-of-line size(), while game code
+    // (C++17) inlines basic_string::size(); string.cpp still emits the out-of-line copy.
+#if __cplusplus >= 201703L && !defined(AS_STRING_DEFINE_SIZE)
+    size_t size() const { return basic_string::size(); }
+#else
     size_t size() const;
+#endif
     void resize(size_t length);
 
     string substr(unsigned int start, int count) const;

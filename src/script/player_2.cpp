@@ -565,15 +565,20 @@ static f32 WrapAngle(f32 angle) {
 // `angle` in [0, 360) moved by a turn to within half a turn of `base`.
 static f32 NearAngle(f32 angle, f32 base) {
     if (std::fabs(angle - base) >= 180.0f) {
-        angle += angle < base ? 360.0f : -360.0f;
+        if (angle < base) {
+            angle += 360.0f;
+        } else {
+            angle -= 360.0f;
+        }
     }
     return angle;
 }
 
 // The direction changed by more than a quarter turn: the roll faces the other side.
 static void TakeDir(RollWork* roll, Player* player) {
+    f32 dir = player->m_Dir;
     f32 prev = WrapAngle(roll->dir);
-    f32 next = NearAngle(WrapAngle(player->m_Dir), prev);
+    f32 next = NearAngle(WrapAngle(dir), prev);
     if (std::fabs(next - prev) > 90.0f) {
         roll->dirLeft = !roll->dirLeft;
     }
@@ -589,13 +594,12 @@ void RollWork::reset(Player* player) {
     turn = player->m_MoveSpeed;
     TakeDir(this, player);
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
-    f32 side = dirLeft ? -180.0f : 0.0f;
-    f32 roll = WrapAngle(((270.0f - camera) - baseAngle) + side);
+    f32 roll = WrapAngle(((270.0f - camera) - baseAngle) + (dirLeft ? -180.0f : 0.0f));
     unused2c = 0.0f;
     unused30 = 0.0f;
     unused34 = 0.0f;
     rollAngle = roll + 0.0f;
-    viewAngle = camera + roll + 0.0f;
+    viewAngle = camera + rollAngle;
     sideAngle = 90.0f - viewAngle;
 }
 
@@ -603,8 +607,7 @@ void RollWork::reset(Player* player) {
 void RollWork::setDir(Player* player, f32 offset) {
     TakeDir(this, player);
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
-    f32 side = dirLeft ? -180.0f : 0.0f;
-    f32 roll = WrapAngle(((270.0f - camera) - baseAngle) + side) + 0.0f + offset;
+    f32 roll = WrapAngle(((270.0f - camera) - baseAngle) + (dirLeft ? -180.0f : 0.0f)) + 0.0f + offset;
     rollAngle = roll;
     viewAngle = camera + roll;
     sideAngle = 90.0f - viewAngle;
@@ -966,14 +969,15 @@ void RollWork::updateSpeed(Player* player) {
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line from RollWork::follow.
 __attribute__((noinline)) void RollWork::updateLct(Player* player) {
     if (collision::dbg::g_DebugFlag.m_ResetSlopeAfterRoll) {
-        State* state = player->m_StateManager->m_Current;
-        if (state == nullptr || state->m_Id != STATE_ROLL_MODE_END) {
+        if (player->m_StateManager->m_Current == nullptr ||
+            player->m_StateManager->m_Current->m_Id != STATE_ROLL_MODE_END) {
             player->m_HitObj->slopeTime = sideAngle - 90.0f;
         }
         bool rolling = false;
         if (player->m_Pera->m_Type == chr::PERA_ROLL) {
-            rolling = state == nullptr ||
-                      (static_cast<u32>(state->m_Id) & ~1u) != STATE_ROLL_MODE_START;
+            State* cur = player->m_StateManager->m_Current;
+            rolling = cur == nullptr ||
+                      (static_cast<u32>(cur->m_Id) & ~1u) != STATE_ROLL_MODE_START;
         }
         player->m_HitObj->slopeSet = rolling;
     }
@@ -1046,7 +1050,7 @@ __attribute__((noinline)) bool RollWork::isLeft(Player* player) {
 static f32 SignedAngle(f32 angle) {
     f32 wrapped = WrapAngle(angle);
     if (std::fabs(wrapped) >= 180.0f) {
-        wrapped += wrapped < 0.0f ? 360.0f : -360.0f;
+        wrapped = wrapped >= 0.0f ? wrapped - 360.0f : wrapped + 360.0f;
     }
     return wrapped;
 }

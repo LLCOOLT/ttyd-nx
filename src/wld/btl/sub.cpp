@@ -253,18 +253,18 @@ void DispMain() {
 
 // 0x7100450ac0
 void MovePos(f32 distance, f32 angle, f32* x, f32* z) {
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, angle * 6.2831855f / 360.0f);
+    f32 rad = angle * 6.2831855f / 360.0f;
+    f32 s = nn::util::SinEst(rad);
+    f32 c = nn::util::CosEst(rad);
     *x = s * distance + *x;
     *z = *z - c * distance;
 }
 
 // 0x7100450c50
 void MovePos(f32 distance, f32 angle, math::Vec3& pos) {
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, angle * 6.2831855f / 360.0f);
+    f32 rad = angle * 6.2831855f / 360.0f;
+    f32 s = nn::util::SinEst(rad);
+    f32 c = nn::util::CosEst(rad);
     pos.set_z(pos.get_z() - c * distance);
     pos.set_x(s * distance + pos.get_x());
 }
@@ -525,9 +525,9 @@ void RunRecoverFpEvent(BTLUNIT* unit, s32 amount) {
 
 // 0x7100452850
 std::string GetSoundSignalName(BTLUNIT* unit, const char* name) {
-    std::string signal(name);
     s32 turn;
     s32 strength;
+    std::string signal(name);
     unit->getStatus(STATUS_BIG, &turn, &strength);
     if (turn != 0) {
         signal.append("_Big");
@@ -538,7 +538,7 @@ std::string GetSoundSignalName(BTLUNIT* unit, const char* name) {
         }
     }
     if (!unit->m_SoundSignalAddName.empty() || unit->m_SoundSignalAddName != "") {
-        signal.append(unit->m_SoundSignalAddName.c_str());
+        signal.append(unit->m_SoundSignalAddName);
     }
     // A variant the sound data does not have falls back to the plain name.
     if (snd::g_Manager->FindData(signal.c_str()) != 0xffffffff) {
@@ -1772,8 +1772,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
         bool keep = true;
         if (aflags & 0x1) {
             if (!(parts->m_Attribute & 0x80000)) {
-                const ::ui::hud::MonosiriData* mono = ::ui::hud::GetMonosiriData(unit->m_KindMonosiri.c_str());
-                if (mono == nullptr || mono->tattle == nullptr) {
+                if (::ui::hud::GetMonosiriData(unit->m_KindMonosiri.c_str()) == nullptr ||
+                    ::ui::hud::GetMonosiriData(unit->m_KindMonosiri.c_str())->tattle == nullptr) {
                     keep = false;
                 }
             } else {

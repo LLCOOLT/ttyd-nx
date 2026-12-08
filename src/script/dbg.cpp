@@ -139,21 +139,20 @@ template <>
 template <>
 math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const as::ScriptHandle& script) {
     math::Vec3 value = math::Vec3Static::Zero();
-    if (script.get() == nullptr) {
-        return math::Vec3(value);
-    }
-    const char* decl = getter->GetDeclaration(true, true, false);
-    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
-    as::g_Manager->executeContext(handle, &value);
-    for (;;) {
-        as::Context* context = handle.get();
-        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
-            break;
+    if (script.get() != nullptr) {
+        const char* decl = getter->GetDeclaration(true, true, false);
+        as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+        as::g_Manager->executeContext(handle, &value);
+        for (;;) {
+            as::Context* context = handle.get();
+            if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+                break;
+            }
+            as::g_Manager->update();
+            as::g_Manager->updateEnd();
         }
-        as::g_Manager->update();
-        as::g_Manager->updateEnd();
     }
-    return value;
+    return math::Vec3(value);
 }
 
 // A script string getter's value as the C++ string the watch shows.
@@ -247,9 +246,8 @@ void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, Deb
     }
     const char* decl = func->GetDeclaration(true, true, false);
     as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, func, 0, 0x8000, 2);
-    asIScriptContext* context = ArgScriptContext(handle);
-    context->SetArgAddress(0, window);
-    context->SetArgObject(1, arg);
+    static_cast<as::Context*>(as::g_HandleTable[handle.m_Index].ptr)->m_ScriptContext->SetArgAddress(0, window);
+    static_cast<as::Context*>(as::g_HandleTable[handle.m_Index].ptr)->m_ScriptContext->SetArgObject(1, arg);
     as::g_Manager->executeContext(handle);
     for (;;) {
         as::Context* running = handle.get();
@@ -543,9 +541,28 @@ void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFuncti
     as::Context* running = (*button)->m_Context.get();
     if (running == nullptr || running->m_State != as::Context::STATE_RUNNING) {
         as::ScriptHandle* script = &GetScriptRoot()->m_Script;
-        as::string name = button_name;
         AddButtonEntry(std::string(GetButtonPath(button_name).c_str()),
-                       [name, button, script]() { (void)name; CallWindowFunc((*button)->m_Func, *script, nullptr, (*button)->m_Arg); });
+                       [button_name, button, script]() {
+                           (void)button_name;
+                           as::Context* running = (*button)->m_Context.get();
+                           if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
+                               return;
+                           }
+                           if (script->get() == nullptr) {
+                               (*button)->m_Context = as::ContextHandle();
+                               return;
+                           }
+                           asIScriptFunction* func = (*button)->m_Func;
+                           const char* decl = func->GetDeclaration(true, true, false);
+                           as::ContextHandle handle = as::g_Manager->createContext(
+                               script->get()->m_Name, *script, decl, func, 0, 0x8000, 2);
+                           as::Context* ctx = handle.operator->();
+                           if (ctx->m_State == as::Context::STATE_RUNNING) {
+                               as::g_Manager->executeContext(ctx, false, nullptr, false);
+                           }
+                           as::g_Manager->executeInherited();
+                           (*button)->m_Context = as::ContextHandle(handle.get());
+                       });
     }
     simple_func->Release();
 }
@@ -559,7 +576,12 @@ void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f co
         label = label.substr(slash + 1, -1);
     }
     AddLabelEntry(std::string(GetButtonPath(button_name).c_str()),
-                  [color, scale, label](ui::CanvasRenderer* renderer) {});
+                  [color, scale, label](ui::CanvasRenderer* renderer) {
+                      (void)renderer;
+                      (void)scale;
+                      g_DrawManager->m_Style2D->m_Color._v = color.v;
+                      label.c_str();
+                  });
 }
 
 // Adds (or replaces, keeping its ID) the child window named `window_name`; InvalidWindowID when the
@@ -568,16 +590,19 @@ void DebugWindow::AddLabelEx(const as::string& button_name, nn::util::Color4f co
 u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction* func, CScriptAny* func_arg,
                                 asIScriptFunction* destructor_callback, ui::ColorType displayColorType) {
     AddEntry((GetFullPath() + "_f").c_str());
-    u32 windowId = InvalidWindowID;
+    DebugWindow* window = nullptr;
     for (std::list<ChildWindow*>::iterator it = m_ChildWindows.begin(); it != m_ChildWindows.end(); ++it) {
         if ((*it)->m_Window->m_WindowName == window_name) {
-            windowId = (*it)->m_Window->m_WindowId;
+            u32 windowId = (*it)->m_Window->m_WindowId;
             delete *it;
             m_ChildWindows.erase(it);
+            window = new DebugWindow(window_name, windowId);
             break;
         }
     }
-    DebugWindow* window = new DebugWindow(window_name, windowId);
+    if (window == nullptr) {
+        window = new DebugWindow(window_name, InvalidWindowID);
+    }
     m_ChildWindows.push_back(new ChildWindow(func, func_arg, destructor_callback, displayColorType, window));
     std::list<ChildWindow*>::iterator child = --m_ChildWindows.end();
     window = (*child)->m_Window;
@@ -601,7 +626,10 @@ u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptFunction
         };
     }
     AddWindowEntry(std::string(GetFullPath().c_str()), std::string((*child)->m_Window->GetWindowName().c_str()),
-                   [child, script]() { CallWindowFunc((*child)->m_Func, *script, (*child)->m_Window, (*child)->m_Arg); },
+                   [child, script]() {
+                       AddEntry(((*child)->m_Window->GetFullPath() + "_f").c_str());
+                       CallWindowFunc((*child)->m_Func, *script, (*child)->m_Window, (*child)->m_Arg);
+                   },
                    close);
     func->Release();
     if (func_arg != nullptr) {

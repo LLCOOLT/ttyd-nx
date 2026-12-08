@@ -2,6 +2,7 @@
 
 #include "gfx/tile_based_obj.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 
@@ -11,6 +12,7 @@
 #include "gfx/light_base.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
+#include "math/quat.h"
 #include "mem/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "scene/startup_data.h"
@@ -311,12 +313,12 @@ void TileBasedObj::calc() {
     m_HasReflectionLight = false;
     m_SkipsDraw = false;
     m_LightBuffer.m_Current ^= 1;
-    m_PrimitiveBuffer.m_Current ^= 1;
-    m_UsesTextureBasedLight = false;
-    m_HasReflection = false;
     m_LightListBuffer.m_Current ^= 1;
     m_LightIndexBuffer.m_Current ^= 1;
     m_ParamBuffer.m_Current ^= 1;
+    m_PrimitiveBuffer.m_Current ^= 1;
+    m_UsesTextureBasedLight = false;
+    m_HasReflection = false;
     // An off-centre projection needs the asymmetric frustum variation.
     const math::Mtx44& proj = m_Camera->m_ProjMtx;
     if (std::fabs(proj._m.val[2][0]) < FLT_EPSILON && std::fabs(proj._m.val[2][1]) < FLT_EPSILON) {
@@ -384,7 +386,8 @@ void TileBasedObj::calcPost() {
         LightRecord* records = static_cast<LightRecord*>(
             m_LightListBuffer.m_Buffers[m_LightListBuffer.m_Current].m_Buffer.Map());
         LmtxCaustics* matrices = static_cast<LmtxCaustics*>(m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Map());
-        (void)matrices;
+        s32 matrixSlot = 0;
+        f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
         // Point lamps first, then spot lamps, from every enabled light group, until the list is
         // full.
         for (s32 pass = 0; pass < 2; pass++) {
@@ -402,32 +405,77 @@ void TileBasedObj::calcPost() {
                         continue;
                     }
                     LightRecord& record = records[m_LightCount];
+                    record.m_ShadowType = static_cast<u32>(light->m_BoneIndex) < 2 ? light->m_BoneIndex + 1 : 3;
+                    record.m_MatrixSlot = 0;
                     if (light->m_UsesMatrix != 0) {
                         m_UsesTextureBasedLight = true;
+                        matrixSlot = matrixSlot > 3 ? ((matrixSlot + 1) & 3) + 1 : matrixSlot + 1;
+                        record.m_MatrixSlot = matrixSlot;
+                        nn::util::Float4* dst = matrices->m_LightMatrices[matrixSlot - 1];
+                        const nn::util::MatrixRowMajor4x3fType& m = light->m_Matrix;
+                        dst[0] = {m._m.val[0][0], m._m.val[1][0], m._m.val[2][0], m._m.val[3][0]};
+                        dst[1] = {m._m.val[0][1], m._m.val[1][1], m._m.val[2][1], m._m.val[3][1]};
+                        dst[2] = {m._m.val[0][2], m._m.val[1][2], m._m.val[2][2], m._m.val[3][2]};
                     }
-                    if (type == LightInfo::TYPE_SPOT) {
-                        m_HasSpotLights = true;
-                        record.m_Direction = {-light->m_Direction._v[0], -light->m_Direction._v[1],
-                                              -light->m_Direction._v[2], 1.0f};
-                    } else {
-                        record.m_Direction = {0.0f, 0.0f, 0.0f, 0.0f};
-                    }
+                    record.m_ParamC8 = light->m_Param5Tenths;
+                    record.m_ParamD6 = light->m_ParamD6;
                     f32 scale = light->m_Intensity * light->m_AnimIntensity * light->m_IntensitySubMul * nn::util::FloatPi;
                     if ((hasProbes || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes) {
                         scale *= lightScale / lightReference;
                     }
+                    f32 altMode = 0.0f;
+                    if (light->m_ParamD8 != 0) {
+                        m_HasAltFalloffLights = true;
+                        altMode = 1.0f;
+                    } else {
+                        m_HasPlainFalloffLights = true;
+                    }
                     f32 diffuse = light->m_DiffuseOff ? 0.0f : 1.0f;
-                    record.m_Color = {light->m_Color._v[0] * scale * diffuse, light->m_Color._v[1] * scale * diffuse,
-                                      light->m_Color._v[2] * scale * diffuse, light->m_OuterRadius};
                     f32 back = light->m_ApplyBackSurface ? 1.0f : 0.0f;
-                    record.m_BackColor = {light->m_Color._v[0] * scale * back, light->m_Color._v[1] * scale * back,
-                                          light->m_Color._v[2] * scale * back, light->m_BackFlag ? 1.0f : 0.0f};
                     if (light->m_ApplyBackSurface) {
                         m_BackShadingLightCount++;
                     }
-                    record.m_Position = {light->m_Position._v[0], light->m_Position._v[1], light->m_Position._v[2],
-                                         1.0f / light->m_InnerRadius};
-                    record.m_ShadowType = static_cast<u32>(light->m_BoneIndex) < 2 ? light->m_BoneIndex + 1 : 3;
+                    f32 outerMax = (type == LightInfo::TYPE_SPOT) ? 1000.0f : 200.0f;
+                    f32 outerRadius = light->m_OuterRadius;
+                    if (light->m_RadiusScale) {
+                        outerRadius = std::clamp(outerRadius * light->m_RadiusScaleFactor, 0.02f, outerMax);
+                    }
+                    f32 innerRadius = light->m_InnerRadius;
+                    if (light->m_RadiusScale) {
+                        f32 maxInner = std::clamp(light->m_OuterRadius * light->m_RadiusScaleFactor, 0.02f, outerMax) - 0.01f;
+                        innerRadius = std::clamp(innerRadius * light->m_RadiusScaleFactor, 0.01f, maxInner);
+                    }
+                    if (type == LightInfo::TYPE_SPOT) {
+                        m_HasSpotLights = true;
+                        f32 halfOuter = light->m_OuterConeAngle * degToRad * 0.5f;
+                        f32 halfInner = light->m_InnerConeAngle * degToRad * 0.5f;
+                        f32 outerCos = std::cos(halfOuter);
+                        f32 innerCos = std::cos(halfInner);
+                        record.m_Direction = {-light->m_Direction._v[0], -light->m_Direction._v[1],
+                                              -light->m_Direction._v[2], 1.0f};
+                        f32 spotCone = outerRadius * std::tan(halfOuter) / std::sin(light->m_OuterConeAngle * degToRad);
+                        record.m_Color = {light->m_Color._v[0] * scale * diffuse, light->m_Color._v[1] * scale * diffuse,
+                                          light->m_Color._v[2] * scale * diffuse, spotCone};
+                        record.m_BackColor = {light->m_Color._v[0] * scale * back, light->m_Color._v[1] * scale * back,
+                                              light->m_Color._v[2] * scale * back, light->m_BackFlag ? 1.0f : 0.0f};
+                        f32 invInner = innerRadius > 0.0f ? 1.0f / innerRadius : 1.0f;
+                        record.m_Position = {light->m_Position._v[0], light->m_Position._v[1], light->m_Position._v[2],
+                                             invInner};
+                        f32 ratio = invInner * outerRadius;
+                        record.m_Falloff = {outerCos, innerCos, outerRadius, 1.0f / (ratio * ratio + 1.0f)};
+                    } else {
+                        record.m_Direction = {0.0f, 0.0f, 0.0f, 0.0f};
+                        record.m_Color = {light->m_Color._v[0] * scale * diffuse, light->m_Color._v[1] * scale * diffuse,
+                                          light->m_Color._v[2] * scale * diffuse, outerRadius};
+                        record.m_BackColor = {light->m_Color._v[0] * scale * back, light->m_Color._v[1] * scale * back,
+                                              light->m_Color._v[2] * scale * back, light->m_BackFlag ? 1.0f : 0.0f};
+                        f32 invInner = innerRadius > 0.0f ? 1.0f / innerRadius : 1.0f;
+                        record.m_Position = {light->m_Position._v[0], light->m_Position._v[1], light->m_Position._v[2],
+                                             invInner};
+                        f32 ratio = invInner * outerRadius;
+                        record.m_Falloff = {innerRadius, 1.0f / (ratio * ratio + 1.0f), 0.0f, 0.0f};
+                    }
+                    record.m_Extra = {light->m_ShaderParams[0], light->m_ShaderParams[1], altMode, 0.0f};
                     m_LightCount++;
                 }
             }
@@ -456,6 +504,75 @@ void TileBasedObj::calcPost() {
     }
     constants->m_Bright = {m_BrightRGB[0], m_BrightRGB[1], m_BrightRGB[2], m_BrightIntensity};
     m_LightBuffer.unmap();
+
+    if (m_UsesLightPrimitive) {
+        m_PrimitiveCount = 0;
+        if (renderer->m_StartupSwitches[0]) {
+            PrimitiveMatrices* prims = static_cast<PrimitiveMatrices*>(
+                m_PrimitiveBuffer.m_Buffers[m_PrimitiveBuffer.m_Current].m_Buffer.Map());
+            f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
+            for (const std::shared_ptr<LightGroup>& group : renderer->m_LightGroups) {
+                if (!group->m_IsEnabled) {
+                    continue;
+                }
+                for (const std::shared_ptr<LightInfo>& light : group->m_Lights) {
+                    if (!light->m_Visible || light->m_Intensity <= 0.0f || light->m_AnimIntensity <= 0.0f ||
+                        light->m_IntensitySubMul <= 0.0f || light->m_Type != LightInfo::TYPE_SPOT) {
+                        continue;
+                    }
+                    f32 outerRadius = light->m_OuterRadius;
+                    if (light->m_RadiusScale) {
+                        outerRadius = std::clamp(outerRadius * light->m_RadiusScaleFactor, 0.02f, 1000.0f);
+                    }
+                    f32 coneRadius = outerRadius * std::tan(light->m_OuterConeAngle * degToRad * 0.5f);
+                    if (m_PrimitiveCount >= MAX_PRIMITIVES) {
+                        break;
+                    }
+                    math::Mtx43 rot;
+                    float32x4_t from = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f, 0.0f);
+                    float32x4_t to = light->m_Direction._v;
+                    float32x4_t cross = nn::util::neon::VectorCross(from, to);
+                    f32 dot = vget_lane_f32(nn::util::neon::VectorDot(from, to), 0);
+                    float32x4_t q = nn::util::neon::VectorSet(vgetq_lane_f32(cross, 0), vgetq_lane_f32(cross, 1),
+                                                              vgetq_lane_f32(cross, 2), dot + 1.0f);
+                    f32 lenSq;
+                    q = nn::util::neon::QuaternionNormalize(&lenSq, q);
+                    {
+                        f32 qx = vgetq_lane_f32(q, 0);
+                        f32 qy = vgetq_lane_f32(q, 1);
+                        f32 qz = vgetq_lane_f32(q, 2);
+                        f32 qw = vgetq_lane_f32(q, 3);
+                        f32 xx = qx * qx;
+                        f32 yy = qy * qy;
+                        f32 zz = qz * qz;
+                        f32 xy = qx * qy;
+                        f32 xz = qx * qz;
+                        f32 yz = qy * qz;
+                        f32 wx = qw * qx;
+                        f32 wy = qw * qy;
+                        f32 wz = qw * qz;
+                        rot._m.val[0] = nn::util::neon::VectorSet(1.0f - 2.0f * (yy + zz), 2.0f * (xy + wz), 2.0f * (xz - wy));
+                        rot._m.val[1] = nn::util::neon::VectorSet(2.0f * (xy - wz), 1.0f - 2.0f * (xx + zz), 2.0f * (yz + wx));
+                        rot._m.val[2] = nn::util::neon::VectorSet(2.0f * (xz + wy), 2.0f * (yz - wx), 1.0f - 2.0f * (xx + yy));
+                        rot._m.val[3] = nn::util::neon::VectorZero();
+                    }
+                    float32x4_t c0 = vmulq_n_f32(rot._m.val[0], coneRadius);
+                    float32x4_t c1 = vmulq_n_f32(rot._m.val[1], coneRadius);
+                    float32x4_t c2 = vmulq_n_f32(rot._m.val[2], outerRadius);
+                    float32x4_t c3 = light->m_Position._v;
+                    nn::util::Float4* dst = prims->m_Matrices[m_PrimitiveCount];
+                    dst[0] = {c0[0], c1[0], c2[0], c3[0]};
+                    dst[1] = {c0[1], c1[1], c2[1], c3[1]};
+                    dst[2] = {c0[2], c1[2], c2[2], c3[2]};
+                    m_PrimitiveCount++;
+                }
+            }
+            m_PrimitiveBuffer.unmap();
+            if (m_PrimitiveCount > MAX_PRIMITIVES) {
+                m_PrimitiveCount = 0;
+            }
+        }
+    }
 }
 
 // 0x710037d374
@@ -662,7 +779,7 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
     m_LightListBuffer.getGpuAddress(&listAddr);
     buffer.current().SetUnorderedAccessBuffer(0, stage, listAddr, m_LightListBuffer.m_Size);
 
-    ExtraMaterials* extraMaterials = m_Manager->m_Renderer->m_ExtraMaterials;
+    ExtraMaterials* extraMaterials = m_Manager->m_Renderer->m_ExtraMaterials.get();
     nn::gfx::GpuAddress extraAddr;
     extraMaterials->m_Buffer.getGpuAddress(&extraAddr);
     buffer.current().SetUnorderedAccessBuffer(3, stage, extraAddr, extraMaterials->getSize());

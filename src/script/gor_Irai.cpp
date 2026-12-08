@@ -393,14 +393,12 @@ void gor_Irai::PrepareHintLevel() {
 // once it is done (no hint), 0 for none.
 // 0x7100a4e6c0
 s32 gor_Irai::GetProgressHintLevel() {
-    const char* flag;
     switch (pouch::g_Switch->getGsw("GSW_IRI_NUM")) {
     case 1:
         if (pouch::g_PouchData->checkItem("ITEM_KEY_IRAI_HOUSE_KEY") != 0) {
             return -1;
         }
-        flag = "GSWF_IRI_FLAG_01_00";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_FLAG_01_00") ? 2 : 1;
     case 2:
         return pouch::g_Switch->getGswf("GSWF_IRI_FLAG_02_01") ? -1 : 1;
     case 3:
@@ -415,7 +413,7 @@ s32 gor_Irai::GetProgressHintLevel() {
     case 23:
     case 26:
     case 28:
-        return 1;
+        break;
     case 4:
         if (pouch::g_Switch->getGswf("GSWF_IRI_FLAG_04_02")) {
             return 4;
@@ -423,11 +421,9 @@ s32 gor_Irai::GetProgressHintLevel() {
         if (pouch::g_Switch->getGswf("GSWF_IRI_FLAG_04_01")) {
             return 3;
         }
-        flag = "GSWF_IRI_FLAG_04_00";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_FLAG_04_00") ? 2 : 1;
     case 9:
-        flag = "GSWF_IRI_09_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_09_TALK") ? 2 : 1;
     case 13:
         if (!pouch::g_Switch->getGswf("GSWF_IRI_13_RENRAKU")) {
             return 1;
@@ -437,20 +433,17 @@ s32 gor_Irai::GetProgressHintLevel() {
         if (pouch::g_Switch->getGswf("GSWF_IRI_14_MADOWASE")) {
             return 3;
         }
-        flag = "GSWF_IRI_14_TALK_KINOBESU";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_14_TALK_KINOBESU") ? 2 : 1;
     case 15:
         if (pouch::g_Switch->getGswf("GSWF_IRI_15_HOTDOG2")) {
             return 3;
         }
-        flag = "GSWF_IRI_15_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_15_TALK") ? 2 : 1;
     case 16:
         if (pouch::g_Switch->getGswf("GSWF_IRI_16_BADGE")) {
             return -1;
         }
-        flag = "GSWF_IRI_16_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_16_TALK") ? 2 : 1;
     case 17:
         if (pouch::g_Switch->getGswf("GSWF_IRI_17_NOK")) {
             return 4;
@@ -458,28 +451,23 @@ s32 gor_Irai::GetProgressHintLevel() {
         if (pouch::g_Switch->getGswf("GSWF_IRI_17_MRI")) {
             return 3;
         }
-        flag = "GSWF_IRI_17_USU";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_17_USU") ? 2 : 1;
     case 18:
         if (pouch::g_PouchData->checkItem("ITEM_KEY_COOKING__BOOK") != 0) {
             return -1;
         }
-        flag = "GSWF_IRI_18_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_18_TALK") ? 2 : 1;
     case 19:
         if (pouch::g_Switch->getGswf("GSWF_IRI_19_RING")) {
             return -1;
         }
-        flag = "GSWF_IRI_19_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_19_TALK") ? 2 : 1;
     case 20:
         return pouch::g_Switch->getGswf("GSWF_IRI_20_MASTER") ? -1 : 1;
     case 21:
-        flag = "GSWF_IRI_21_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_21_TALK") ? 2 : 1;
     case 24:
-        flag = "GSWF_IRI_24_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_24_TALK") ? 2 : 1;
     case 25:
         if (pouch::g_Switch->getGswf("GSWF_IRI_25_WHITE_OTODOKE")) {
             return -1;
@@ -496,11 +484,9 @@ s32 gor_Irai::GetProgressHintLevel() {
         if (pouch::g_Switch->getGswf("GSWF_IRI_25_BOMHEI")) {
             return 3;
         }
-        flag = "GSWF_IRI_25_OTODOKEMONO";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_25_OTODOKEMONO") ? 2 : 1;
     case 27:
-        flag = "GSWF_IRI_27_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_27_TALK") ? 2 : 1;
     case 29:
         if (pouch::g_Switch->getGswf("GSWF_IRI_29_NARIKINMAMA")) {
             return -1;
@@ -526,12 +512,11 @@ s32 gor_Irai::GetProgressHintLevel() {
         if (pouch::g_Switch->getGswf("GSWF_IRI_30_RAKUGAKI_TOUCH")) {
             return 2;
         }
-        flag = "GSWF_IRI_30_TALK";
-        break;
+        return pouch::g_Switch->getGswf("GSWF_IRI_30_TALK") ? 2 : 1;
     default:
         return 0;
     }
-    return pouch::g_Switch->getGswf(flag) ? 2 : 1;
+    return 1;
 }
 
 // Clears every request's flags and values, for a new request.

@@ -33,8 +33,8 @@ void LinkDokan::entry(LinkNode* link) {
     data.m_Name = link->nameOrNull();
     data.m_Locate = link->locateOrNull();
     data.m_Func = link->getExitFunc();
-    // The hit place: 1 for a sideways pipe, 0 (the feet) for the others.
-    data.m_Type = strcmp(param->m_Kind, "土管：横") == 0;
+    // The hit place: 2 for a sideways pipe, 0 for the others.
+    data.m_Type = strcmp(param->m_Kind, "土管：横") == 0 ? 2 : 0;
     data.m_Script = gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
     data.m_Callback = ExitByCase;
     g_Manager->m_CasesManager->entry(data);

@@ -2,6 +2,7 @@
 
 #include "wld/fld/system_event.h"
 
+#include <algorithm>
 #include <string>
 
 #include "as/manager.h"
@@ -16,13 +17,13 @@ void SystemEvent::run(std::string name) {
     as::ContextHandle context = as::g_Manager->createNamedContext(
         contextName.c_str(), as::ScriptHandle(), name.c_str(), 0, 0x40, 2);
     // A function started again replaces its entry.
-    for (Entry& entry : m_Entries) {
-        if (entry.m_Name == name) {
-            entry = Entry{name, as::ContextHandle(context.get())};
-            return;
-        }
+    auto it = std::find_if(m_Entries.begin(), m_Entries.end(),
+                           [&](const Entry& entry) { return entry.m_Name == name; });
+    if (it != m_Entries.end()) {
+        *it = Entry{name, as::ContextHandle(context.get())};
+    } else {
+        m_Entries.emplace_back(Entry{name, as::ContextHandle(context.get())});
     }
-    m_Entries.push_back(Entry{name, as::ContextHandle(context.get())});
 }
 
 }  // namespace fld

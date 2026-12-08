@@ -30,7 +30,7 @@ nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude);
 // (std::shared_ptr<gfx::LightInfo> in RTTI) and the renderer's own lights (OwnedLight). It is
 // changed through the LightBase handles and DefaultObj::forEachLight. Members not named here are
 // unmapped.
-struct alignas(16) LightInfo {
+struct alignas(16) __attribute__((visibility("hidden"))) LightInfo {
     // The kinds of light (m_Type).
     enum Type {
         TYPE_POINT = 1,
@@ -48,8 +48,9 @@ struct alignas(16) LightInfo {
           m_Visible(true), m_Azimuth(0.0f), m_Altitude(90.0f), m_AnimIntensity(1.0f), m_IntensitySubMul(1.0f),
           m_Intensity(1.0f), m_ShaderParams{1.0f, 1.0f}, m_RadiusScale(false), m_RadiusScaleFactor(1.0f),
           m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity), m_BoneIndex(-1), m_UsesMatrix(0),
-          m_Param5Tenths(0), m_CastShadow(false), m_ScaleWithoutProbes(false), m_ModelControlled(true), pad_d0(false),
-          m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true), m_Name() {}
+          m_Param5Tenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false),
+          m_ModelControlled(true), pad_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true),
+          m_BackFlag(false), m_DiffuseOff(false), m_ParamD6(0), m_ParamD8(0), m_Name() {}
 
     void setName(const char* name) {
         strncpy(m_Name, name, sizeof(m_Name));

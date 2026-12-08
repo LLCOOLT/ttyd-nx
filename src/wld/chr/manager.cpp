@@ -28,7 +28,7 @@
 namespace wld {
 namespace chr {
 
-std::list<Chr*> Manager::getChrList() {
+__attribute__((noinline)) std::list<Chr*> Manager::getChrList() {
     std::list<Chr*> list;
     for (Chr& chr : m_ChrList) {
         bool active = chr.m_ExistState != EXIST_STATE_REMOVED && chr.m_StateReady;

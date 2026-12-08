@@ -47,7 +47,7 @@ void EventRadialBlurFilter::calc() {
 // 0x71009493dc
 EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)),
-      m_Target(nullptr) {
+      unk_618(nullptr) {
     resetParams();
     m_Shader = std::make_shared<Shader>("filter", "event_radialblur");
     m_Shader->selectProgram();

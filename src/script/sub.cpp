@@ -35,8 +35,9 @@ static const s32 PROGRESS_TIME_MAX = 86400000;
 static s64 LoadProgressTime(as::string flag) {
     u32 low = pouch::g_Switch->getGsw((flag + "_H").c_str());
     u32 high = pouch::g_Switch->getGsw((flag + "_L").c_str());
+    s64 playTime = g_PouchData->playTime;
     s64 saved = static_cast<s64>((static_cast<u64>(high) << 32) | low);
-    nn::os::Tick tick = {static_cast<int64_t>(g_PouchData->playTime - saved)};
+    nn::os::Tick tick = {static_cast<int64_t>(playTime - saved)};
     s64 ns = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds;
     u32 msec = static_cast<u32>(ns / 1000000);
     as::Context::current()->done();
@@ -187,7 +188,9 @@ static bool IntplFrameGetFloat(f32& val) {
 
 // 0x7100670db0
 static void GetSinCos(f32 deg, f32& sin, f32& cos) {
-    nn::util::SinCosEst(&sin, &cos, deg * 3.141592f / 180.0f);
+    f32 rad = deg * 3.141592f / 180.0f;
+    sin = nn::util::SinEst(rad);
+    cos = nn::util::CosEst(rad);
     as::Context::current()->done();
 }
 

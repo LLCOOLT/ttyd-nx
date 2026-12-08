@@ -17,8 +17,9 @@ namespace gfx {
 
 // 0x71003af750
 void MemoryPoolSet::addPool(const GpuMemory::InitArg& arg) {
-    GpuMemory* memory = new GpuMemory(m_Manager, arg);
-    m_Manager->addGpuMemory(memory);
+    Manager* manager = m_Manager;
+    GpuMemory* memory = new GpuMemory(manager, arg);
+    manager->addGpuMemory(memory);
     m_Pools.push_back(memory);
     m_Name = arg.m_Name;
     m_Mode = 1;
@@ -58,12 +59,10 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
     if (m_Mode != 2) {
         return result;
     }
-    for (size_t i = 0;; i++) {
-        if (i >= m_Pools.size()) {
-            addPool(0x2000000);
-        }
+    size_t i = 0;
+    do {
         GpuMemory* memory = m_Pools[i];
-        ptrdiff_t offset = (memory->m_Offset + alignment - 1) & -alignment;
+        ptrdiff_t offset = (alignment - 1 + memory->m_Offset) & -alignment;
         result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
         if (result.m_IsValid) {
             memory->m_Offset = offset + size;
@@ -71,7 +70,11 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
             result.m_Offset = offset;
             return result;
         }
-    }
+        i++;
+        if (i >= m_Pools.size()) {
+            addPool(0x2000000);
+        }
+    } while (true);
 }
 
 }  // namespace gfx
@@ -182,24 +185,47 @@ fs::ArchiveProperties::Property* FindSet(fs::ArchivePropertyFile* file, const ch
 }  // namespace
 
 // 0x71003afe90
-// Draft: main tries the kind's affixes in turn when `withDefault` is set (the loop
-// at 0x3aff6c) and falls back on m_Default; the order of the tries is not checked.
 StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, size_t length,
                                                   bool withDefault) const {
     PropertyRef ref;
-    const char* fallback = (kind == 5 || kind == 2) ? s_Kinds[kind].m_Default : nullptr;
-    if (name != nullptr && length != 0) {
-        std::string key = MakeSetName(kind, name, length);
-        ref.m_Property = FindSet(m_Files[kind], key.c_str());
-        if (ref.m_Property != nullptr) {
-            ref.m_Name = key;
-            return ref;
-        }
+    const char* fallback = nullptr;
+    size_t fallbackLen = 0;
+    if (kind == 5 || kind == 2) {
+        fallback = s_Kinds[kind].m_Default;
+        fallbackLen = strlen(fallback);
     }
-    if (withDefault && fallback != nullptr) {
-        ref.m_Property = FindSet(m_Files[kind], fallback);
-        if (ref.m_Property != nullptr) {
-            ref.m_Name = fallback;
+    struct Candidate {
+        const char* name;
+        size_t length;
+    };
+    Candidate candidates[2] = {
+        {name, length},
+        {fallback, fallbackLen},
+    };
+    const char* const& prefix = s_Kinds[kind].m_Prefix;
+    const char* const& suffix = s_Kinds[kind].m_Suffix;
+    for (const Candidate& c : candidates) {
+        if (c.length != 0) {
+            const char* keyPtr = c.name;
+            std::string key;
+            if (kind == 2) {
+                key.assign(prefix);
+                key.append(c.name, c.length);
+                keyPtr = key.c_str();
+            } else if (kind == 1) {
+                key.assign(c.name, c.length);
+                key.append(suffix);
+                keyPtr = key.c_str();
+            }
+            if (withDefault) {
+                ref.m_Property = FindSet(m_Files[kind], keyPtr);
+                if (ref.m_Property != nullptr) {
+                    ref.m_Name = c.name;
+                    break;
+                }
+            } else {
+                ref.m_Property = nullptr;
+            }
         }
     }
     return ref;
@@ -207,8 +233,18 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
 
 // 0x71003b0254
 bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
-    std::string key = MakeSetName(kind, name, length);
-    return FindSet(m_Files[kind], key.c_str()) != nullptr;
+    const char* keyPtr = name;
+    std::string key;
+    if (kind == 2) {
+        key.assign(s_Kinds[kind].m_Prefix);
+        key.append(name, length);
+        keyPtr = key.c_str();
+    } else if (kind == 1) {
+        key.assign(name, length);
+        key.append(s_Kinds[kind].m_Suffix);
+        keyPtr = key.c_str();
+    }
+    return FindSet(m_Files[kind], keyPtr) != nullptr;
 }
 
 }  // namespace scene

@@ -11,7 +11,9 @@ namespace snd {
 FileManager* FileManager::s_Instance;
 
 // 0x710002b298
-FileManager::~FileManager() {}
+FileManager::~FileManager() {
+    Finalize();
+}
 
 // 0x710002b2b0
 FileManager* FileManager::Create(Manager* owner) {

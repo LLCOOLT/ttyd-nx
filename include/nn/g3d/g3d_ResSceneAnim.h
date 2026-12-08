@@ -39,6 +39,7 @@ public:
     // The values of the animation at its first frame (0x71001effc8).
     void Initialize(LightAnimResult* pResult) const;
 
+    u8 pad_00[0x4];
     u8 m_Flag;  // 0x04: bit 0 clear means the animation loops (it gives the builder's flags)
     u8 pad_05[0x8 - 0x5];
     const nn::util::BinString* m_pName;  // 0x08

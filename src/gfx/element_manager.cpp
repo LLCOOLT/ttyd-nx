@@ -332,7 +332,8 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
         if (!(stateMask & 4)) {
             if (m_DepthStencilSetup && m_DepthStencilOverride) {
                 m_DepthStencilSetup(drawStep, *m_DepthStencilOverride, element, previous, m_DepthTest);
-                buffer.current().SetDepthStencilState(m_DepthStencilOverride);
+                nn::gfx::DepthStencilState* state = m_DepthStencilOverride;
+                buffer.current().SetDepthStencilState(state);
             } else if (element->m_BlendType != previous->m_BlendType ||
                        element->m_RenderFlags != previous->m_RenderFlags ||
                        element->m_IsSorted != previous->m_IsSorted || element->m_Group != previous->m_Group) {

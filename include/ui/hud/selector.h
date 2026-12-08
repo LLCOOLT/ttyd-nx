@@ -7,11 +7,13 @@
 #include <string>
 #include <vector>
 
+#include "msg/handle.h"
 #include "ui/hud/item.h"
 #include "ui/layer.h"
 #include "ui/ui.h"
 
 namespace msg {
+class Message;
 namespace pm2 {
 struct InsertValues;
 }
@@ -29,28 +31,31 @@ public:
     // One cell of the selector (RTTI ui::hud::Selector::Cell); only the destructor is mapped.
     class Cell {
     public:
+        explicit Cell(Selector* selector);
         virtual ~Cell();  // 0x710097b848
 
-        u8 pad_8[0x10 - 0x8];
+        Selector* m_Selector;  // 0x08
         SceneNode* m_Node;  // 0x10: null until the cell has its node
-        u8 pad_18[0x38 - 0x18];
+        msg::Handle<msg::Message> m_Handle;  // 0x18
         std::string m_Texts[2];  // 0x38
         s32 m_Index;  // 0x68: the index getChoiceIndex reports for the cell
         u8 pad_6c[0x70 - 0x6c];
         math::Vec3 m_Pos;  // 0x70: the selector's m_CellPos when it opened
         u8 pad_80[0x83 - 0x80];
         bool m_Enabled;  // 0x83
-        u8 pad_84;
+        bool pad_84;     // 0x84
         bool m_CanX;     // 0x85
+        u8 pad_86[2];
+        s32 pad_88;      // 0x88
     };
 
     // One row of choices the message offers: its text, and the coins or Monte its View button
     // shows, 0 for none (the button reads them as "Btn_Select_Talk_View_Coin" and "_Monte").
     struct Row {
         char16_t m_Text[0x80];
-        s32 m_Length;  // 0x100: the characters of m_Text
-        s32 m_Coins;   // 0x104
-        s32 m_Monte;   // 0x108
+        s32 m_Length = 0;  // 0x100: the characters of m_Text
+        s32 m_Coins = 0;   // 0x104
+        s32 m_Monte = 0;   // 0x108
     };
 
     // Makes the node "Selector" and loads Wdw_Select_Talk, Cursor_Finger and Wdw_Common, the
@@ -109,9 +114,9 @@ public:
     s32 m_State;  // 0x6c0: 4 once the selector has closed
     s32 m_Wait;   // 0x6c4: frames update() waits before the next step
     // Preset by the constructor (999, 500 and 90); their users are not decompiled.
-    s32 pad_6c8 = 999;
-    s32 pad_6cc = 500;
-    s64 pad_6d0 = 90;
+    s32 pad_6c8;
+    s32 pad_6cc;
+    s64 pad_6d0;
     std::vector<Cell*> m_Cells;  // 0x6d8: one per offered choice, in order
     bool pad_6f0;
     bool pad_6f1;
@@ -120,7 +125,7 @@ public:
     bool pad_6f4;
     // Cleared by the cursor tag of a row that has a default; the other byte is preset to 1.
     bool m_NoDefault = true;  // 0x6f5
-    bool pad_6f6 = true;
+    bool pad_6f6 = false;
     u8 pad_6f7;
     s32 m_DefaultChoice;  // 0x6f8: the offered choice the cursor tag names, -1 for none
     s32 m_Cursor;  // 0x6fc: the cell the cursor is on, negative off the list

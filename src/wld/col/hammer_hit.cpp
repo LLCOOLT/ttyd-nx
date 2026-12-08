@@ -19,6 +19,7 @@
 #include "collision/shape/shape.h"
 #include "global/c_collision_scene.h"
 #include "math/matrix.h"
+#include "math/quat.h"
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
 #include "script/game.h"
@@ -386,19 +387,66 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
             const math::Vec3& b = m_Head[frame + 1][HAMMER_HEAD_POINTS - 1];
             math::Vec3 capsuleStart = m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_From);
             math::Vec3 capsuleEnd = m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_To);
+            math::Vec3 delta = capsuleEnd - capsuleStart;
+            f32 deltaLenSq = delta.LengthSquared();
             math::Vec3 axis;
             if (collision::dbg::g_DebugFlag.m_HammerCapsuleAlongSwing) {
-                axis = capsuleEnd - capsuleStart;
+                axis = delta;
             } else {
                 axis = math::Vec3Static::Lerp(m_Dir[frame], m_Dir[frame + 1], cursor.m_From);
             }
             axis.Normalize();
-            // TODO: main builds the capsule's matrix from `axis` (with nn::util's FloatUlp and
-            // FloatQuaternionEpsilon), runs CFaceHitQuery::HitCapsule on m_Faces and, when the
-            // frame of the face hit (from the capsule's start along `axis`, as in checkScene) is
-            // before m_HitFrame, fills a CollisionResult the way CollisionWorld::checkSegmentScene
-            // does (the scene's mesh and part names of the face) and calls entryMeshHit.
-            (void)axis;
+            f32 height = axis.get_y() < 0.0f ? std::sqrt(deltaLenSq) : 0.0f;
+            math::Vec3 dir = (collision::dbg::g_DebugFlag.pad_27c == 0 && axis.get_y() < 0.0f) ? -axis : axis;
+            math::Quat rot = math::Quat::SetRotationArc(math::Vec3(0.0f, 1.0f, 0.0f), dir);
+            math::Mtx43 mtx;
+            mtx.SetRotate(rot);
+            CFaceHitQuery query;
+            query.m_Faces = m_Faces->m_Faces;
+            query.m_FaceCount = m_Faces->m_Found;
+            query.m_Mask = 0;
+            if (query.HitCapsule(m_Scale * 0.9f, height, capsuleStart, mtx, 0)) {
+                math::Vec3 tip = capsuleStart + axis * height;
+                math::Vec3 segDir = tip - capsuleStart;
+                math::Vec3 offset = math::Vec3(query.m_Pos._v) - capsuleStart;
+                f32 len = segDir.Length();
+                if (len > __FLT_EPSILON__) {
+                    f32 inv = 1.0f / len;
+                    segDir = segDir * inv;
+                    offset = offset * inv;
+                }
+                f32 along = offset.Dot(segDir);
+                f32 stepFrom = (static_cast<f32>(cursor.m_Frame) + cursor.m_From) * 0.5f;
+                f32 stepTo = (static_cast<f32>(cursor.m_Frame) + cursor.m_To) * 0.5f;
+                f32 hitFrame = std::min(std::max(stepFrom + (stepTo - stepFrom) * along, stepFrom), stepTo);
+                if (hitFrame < m_HitFrame) {
+                    CollisionResult result;
+                    std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
+                    CCollisionScene* scene = reinterpret_cast<CollisionWorld*>(tree.get())->m_Scene->m_CollisionScene;
+                    CMeshT* sceneMesh = &scene->m_Mesh;
+                    const char* object = sceneMesh->GetName();
+                    const char* shape;
+                    if (query.m_Info.m_Mesh == -1) {
+                        shape = scene->GetFacePartName(query.m_Info.m_Face);
+                    } else if (query.m_Info.m_Mesh < -1) {
+                        shape = nullptr;
+                    } else {
+                        shape = scene->GetMesh(query.m_Info.m_Mesh)->GetName();
+                    }
+                    if (query.m_Info.m_Mesh >= 0) {
+                        CMeshWiiU* mesh = scene->GetMesh(query.m_Info.m_Mesh);
+                        object = reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0)->c_str();
+                    }
+                    result.m_Shape = shape;
+                    result.m_Object = object;
+                    result.m_Distance = (math::Vec3(query.m_Pos._v) - capsuleStart).Length();
+                    std::memcpy(&result.m_Hit.m_Attribute, &query.m_Info, sizeof(CFaceHitQuery::FaceInfo));
+                    result.m_Hit.m_HitDistance = query.m_Time;
+                    result.m_Hit.m_Normal = math::Vec3(query.m_Normal._v);
+                    result.m_Hit.m_Pos = math::Vec3(query.m_Pos._v);
+                    entryMeshHit(hitFrame, result);
+                }
+            }
         }
 
         if (!m_Hits.empty()) {
@@ -542,12 +590,12 @@ void HammerHitCheck::checkShapes(const CollisionSegment& segment, const SweepCur
 
 // 0x7100565e14
 void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
-    std::string name(result.m_Shape);
+    std::string name(static_cast<const char*>(result.m_Object));
     // The shape "mesh" of the object the face belongs to, else the first map shape that is on.
     std::vector<ShapeObj*>::const_iterator it = m_Others->begin();
     for (; it != m_Others->end(); ++it) {
         ShapeObj* shape = *it;
-        if (shape->m_Name == "mesh" && shape->m_Owner->m_Name == name) {
+        if (shape->m_Owner->m_Name == name && shape->m_Name == "mesh") {
             break;
         }
     }

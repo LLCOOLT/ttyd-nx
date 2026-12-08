@@ -33,7 +33,7 @@ static bool IsOnNegativeSide(const std::string& locator, const collision::hit::R
             if (std::string(shapes.GetObb(i).m_Name) == locator) {
                 const CBShapeData::Obb& obb = *shapes.GetObb(i).m_Obb;
                 math::Mtx43 mtx(math::Vec3(obb.m_Axes[0]._v), math::Vec3(obb.m_Axes[1]._v),
-                                math::Vec3(obb.m_Axes[2]._v), math::Vec3::Zero());
+                                math::Vec3(obb.m_Axes[2]._v), math::Vec3());
                 math::Quat rot = math::Quat::FromRotationMatrix(mtx);
                 rot.Inverse();
                 math::Vec3 local = rot.Rotate(chr->m_Position - math::Vec3(obb.m_Center._v));

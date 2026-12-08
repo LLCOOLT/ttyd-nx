@@ -40,6 +40,7 @@
 #include "snd/evt/trigger.h"
 #include "snd/gogo_s.h"
 #include "snd/manager.h"
+#include "snd/seq_voice.h"
 #include "snd/sound_signal.h"
 #include "snd/voice.h"
 #include "sys/system.h"
@@ -525,7 +526,7 @@ void Chr::updateHitAfter() {
 
 // 0x7100410f6c
 void Chr::attach() {
-    // TODO: write the body (the draft in da205d98 did not compile: no member named 'attach' in 'wld::chr::Owner').
+    m_Owner->attach(this);
 }
 
 // 0x710041c40c
@@ -691,8 +692,8 @@ void Chr::applySystemFlag(const ModelCtrl* sub) {
         return;
     }
     bool paused = (sys::GetActiveSystemFlags() & m_SystemFlag) != 0;
-    gfx::models::DefaultObj* obj = sub->m_Model->getCurrentObj();
-    for (s32 i = 0; i < static_cast<s32>(obj->m_AnimSet->m_Anims.size()); i++) {
+    gfx::models::DefaultObj* obj;
+    for (s32 i = 0; i < static_cast<s32>((obj = sub->m_Model->getObj())->m_AnimSet->m_Anims.size()); i++) {
         gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[i].get();
         if (anim != nullptr) {
             anim->m_IsPaused = paused;
@@ -701,7 +702,7 @@ void Chr::applySystemFlag(const ModelCtrl* sub) {
     if (obj->m_LightAnim != nullptr && obj->m_LightAnim->m_Anims[0].m_IsPlaying) {
         obj->m_LightAnim->m_Anims[0].m_IsPaused = paused;
     }
-    gfx::models::DefaultObj* obj2 = sub->m_Model->getCurrentObj();
+    gfx::models::DefaultObj* obj2 = sub->m_Model->getObj();
     if (obj2->m_LightAnim != nullptr && obj2->m_LightAnim->m_Anims[1].m_IsPlaying) {
         obj2->m_LightAnim->m_Anims[1].m_IsPaused = paused;
     }
@@ -880,12 +881,22 @@ void Chr::updateHitShapeMtx() {
     static const nn::util::MatrixRowMajor4x3fType s_Identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     math::Vec3 pos = m_Position;
     s32 peraType = m_Direction.m_PeraType;
-    const nn::util::MatrixRowMajor4x3fType& rot =
-        (peraType == PeraType_3D || peraType == PeraType_Nothing) ? m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix : s_Identity;
+    const float32x4_t* row0 = &s_Identity._m.val[0];
+    const float32x4_t* row2 = &s_Identity._m.val[2];
+    const float32x4_t* row1 = &s_Identity._m.val[1];
+    if (peraType == PeraType_3D || peraType == PeraType_Nothing) {
+        const nn::util::MatrixRowMajor4x3fType& mtx = m_ModelLoads.m_Model.get()->getSrt().m_WorldMatrix;
+        row0 = &mtx._m.val[0];
+        row1 = &mtx._m.val[1];
+        row2 = &mtx._m.val[2];
+    }
+    float32x4_t r2 = *row2;
+    float32x4_t r1 = *row1;
+    float32x4_t r0 = *row0;
     collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
-    root->m_Matrix._m.val[0] = rot._m.val[0];
-    root->m_Matrix._m.val[1] = rot._m.val[1];
-    root->m_Matrix._m.val[2] = rot._m.val[2];
+    root->m_Matrix._m.val[0] = r0;
+    root->m_Matrix._m.val[1] = r1;
+    root->m_Matrix._m.val[2] = r2;
     root->m_Matrix._m.val[3] = pos._v;
     root->updateBounds();
 }
@@ -909,6 +920,29 @@ void Chr::updateRide() {
 }
 
 static void PauseAnimeBySystemFlag(u32 flag, base::Model* model);
+template <typename ModelPtr>
+static void PauseAnimeBySystemFlagPtr(u32 flag, const ModelPtr& model) {
+    if (flag == 0) {
+        return;
+    }
+    bool paused = (sys::GetActiveSystemFlags() & flag) != 0;
+    gfx::models::DefaultObj* obj;
+    for (s32 i = 0; i < static_cast<s32>((obj = model.get()->getObj())->m_AnimSet->m_Anims.size()); i++) {
+        if (gfx::ModelAnim* anim = obj->m_AnimSet->m_Anims[i].get()) {
+            anim->m_IsPaused = paused;
+        }
+    }
+    if (gfx::LightAnimSet* light = obj->m_LightAnim) {
+        if (light->m_Anims[0].m_IsPlaying) {
+            light->m_Anims[0].m_IsPaused = paused;
+        }
+    }
+    if (gfx::LightAnimSet* light = model.get()->getObj()->m_LightAnim) {
+        if (light->m_Anims[1].m_IsPlaying) {
+            light->m_Anims[1].m_IsPaused = paused;
+        }
+    }
+}
 static inline void ChangeModelStyle(Chr* chr, s32 style);
 
 // Takes the ground part `part` of the map collision as the one under the character.
@@ -943,7 +977,7 @@ void Chr::setGroundPart(u32 part) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers.
 __attribute__((noinline)) void Chr::updateVisibility() {
     if (m_SystemFlag != 0) {
-        PauseAnimeBySystemFlag(m_SystemFlag, m_ModelLoads.m_Model.operator->());
+        PauseAnimeBySystemFlagPtr(m_SystemFlag, m_ModelLoads.m_Model);
     }
     if (m_Pera != nullptr && sys::GetActiveSystemFlags() == 0) {
         m_Pera->update();
@@ -1057,9 +1091,7 @@ void Chr::updateHitChr() {
     }
     m_HitChr.reset();
     m_HitChrs.clear();
-    std::vector<HitShape::Contact*>& contacts = m_HitShape->contacts;
-    for (std::vector<HitShape::Contact*>::iterator it = contacts.begin(); it != contacts.end(); ++it) {
-        HitShape::Contact* contact = *it;
+    for (HitShape::Contact* contact : m_HitShape->contacts) {
         if (contact->state == HitShape::Contact::STATE_END) {
             continue;
         }
@@ -1068,7 +1100,9 @@ void Chr::updateHitChr() {
             other = contact->other->shape->owner;
         }
         m_DrawFlags |= 1u << (contact->place & 0x1f);
-        m_HitChr.set(other);
+        if (m_HitChr.get() == nullptr) {
+            m_HitChr.set(other);
+        }
         addHitChr(other);
     }
     updateHit();
@@ -1269,8 +1303,10 @@ eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 ma
         TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
     };
     if (suffix != nullptr && *suffix != '\0') {
-        std::string label = s_Base + "_" + suffix;
-        if (tryNames(label, material)) {
+        std::string label(s_Base);
+        label += "_";
+        label += suffix;
+        if (tryNames(label.c_str(), material)) {
             return result;
         }
     }
@@ -1306,8 +1342,11 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
             result = chr->playSE(label.c_str(), vol, 0.0f);
             if (result.isValid()) {
                 result.Get<snd::Voice>()->SetLpf(lpf, 0.0f);
-                // TODO: if (ray) { if (auto* voice = result.DynamicCast<...>()) voice->m_FromChr = true; }
-                (void)ray;
+                if (ray) {
+                    if (snd::SeqVoice* voice = result.DynamicCast<snd::SeqVoice>()) {
+                        voice->m_Prepared = true;
+                    }
+                }
             }
         }
         return id != 0xffffffff;
@@ -1317,8 +1356,10 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
         TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
     };
     if (suffix != nullptr && *suffix != '\0') {
-        std::string label = s_Base + "_" + suffix;
-        if (tryNames(label, material)) {
+        std::string label(s_Base);
+        label += "_";
+        label += suffix;
+        if (tryNames(label.c_str(), material)) {
             return result;
         }
     }
@@ -1333,7 +1374,11 @@ snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 m
         result = playSE(label.c_str(), vol, 0.0f);
         if (result.isValid()) {
             result.Get<snd::Voice>()->SetLpf(lpf, 0.0f);
-            (void)ray;
+            if (ray) {
+                if (snd::SeqVoice* voice = result.DynamicCast<snd::SeqVoice>()) {
+                    voice->m_Prepared = true;
+                }
+            }
         }
     }
     return result;
@@ -2116,6 +2161,9 @@ void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, boo
     f32 dx = otherPos.get_x() - pos.get_x();
     f32 dz = otherPos.get_z() - pos.get_z();
     f32 dist = math::Vec3(dx, 0.0f, dz).Length();
+    if (std::isnan(dist)) {
+        dist = 0.0f;
+    }
     if (dist > (other->m_HitWidth + m_HitWidth) * scale * 0.5f) {
         return;
     }
@@ -2123,8 +2171,8 @@ void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, boo
         return;
     }
     math::Vec3 relOther = otherPos - otherPos;
-    math::RotateDir(relOther, -camDir);
     math::Vec3 relPos = pos - otherPos;
+    math::RotateDir(relOther, -camDir);
     math::RotateDir(relPos, -camDir);
     if (std::fabs(relPos.get_z() - relOther.get_z()) > range) {
         return;
@@ -2132,11 +2180,17 @@ void Chr::correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, boo
     f32 side = relPos.get_z() - relOther.get_z();
     math::Vec3 localMove = prevOffset;
     math::RotateDir(localMove, -camDir);
-    f32 target;
+    f32 target = 0.0f;
     if (half) {
-        target = side < range * 0.5f ? -range : 0.0f;
+        if (side < range * 0.5f) {
+            target = -range;
+        }
     } else {
-        target = side < 0.0f ? -range : range;
+        if (side < 0.0f) {
+            target = -range;
+        } else {
+            target = range;
+        }
     }
     localMove.set_z(localMove.get_z() + (target - localMove.get_z()) / 3.0f);
     math::RotateDir(localMove, camDir);
@@ -2164,30 +2218,35 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         if ((part.m_Attribute & 0xb02800100018ULL) != 0) {
             continue;
         }
-        math::Vec3 corners[2] = {part.m_Min + part.m_Translate, part.m_Max + part.m_Translate};
-        for (s32 j = 0; j < 2; j++) {
-            if (first) {
-                lo = corners[j];
-                hi = corners[j];
-                first = false;
-            } else {
-                if (corners[j].get_x() < lo.get_x()) lo.set_x(corners[j].get_x());
-                if (corners[j].get_y() < lo.get_y()) lo.set_y(corners[j].get_y());
-                if (corners[j].get_z() < lo.get_z()) lo.set_z(corners[j].get_z());
-                if (corners[j].get_x() > hi.get_x()) hi.set_x(corners[j].get_x());
-                if (corners[j].get_y() > hi.get_y()) hi.set_y(corners[j].get_y());
-                if (corners[j].get_z() > hi.get_z()) hi.set_z(corners[j].get_z());
-            }
+        math::Vec3 partMin = part.m_Min + part.m_Translate;
+        if (first) {
+            lo = partMin;
+            hi = partMin;
+            first = false;
+        } else {
+            if (partMin.get_x() < lo.get_x()) lo.set_x(partMin.get_x());
+            if (partMin.get_y() < lo.get_y()) lo.set_y(partMin.get_y());
+            if (partMin.get_z() < lo.get_z()) lo.set_z(partMin.get_z());
+            if (partMin.get_x() > hi.get_x()) hi.set_x(partMin.get_x());
+            if (partMin.get_y() > hi.get_y()) hi.set_y(partMin.get_y());
+            if (partMin.get_z() > hi.get_z()) hi.set_z(partMin.get_z());
         }
+        math::Vec3 partMax = part.m_Max + part.m_Translate;
+        if (partMax.get_x() < lo.get_x()) lo.set_x(partMax.get_x());
+        if (partMax.get_y() < lo.get_y()) lo.set_y(partMax.get_y());
+        if (partMax.get_z() < lo.get_z()) lo.set_z(partMax.get_z());
+        if (partMax.get_x() > hi.get_x()) hi.set_x(partMax.get_x());
+        if (partMax.get_y() > hi.get_y()) hi.set_y(partMax.get_y());
+        if (partMax.get_z() > hi.get_z()) hi.set_z(partMax.get_z());
     }
     if (first) {
         return;
     }
     math::Vec3 center = (hi + lo) * 0.5f;
     math::Vec3 size = hi - lo;
-    size.set_x(std::fmax(size.get_x(), 0.001f));
-    size.set_y(std::fmax(size.get_y(), 0.001f));
-    size.set_z(std::fmax(size.get_z(), 0.001f));
+    size.set_x(std::max(size.get_x(), 0.001f));
+    size.set_y(std::max(size.get_y(), 0.001f));
+    size.set_z(std::max(size.get_z(), 0.001f));
     math::Vec3 offset(center.get_x(), lo.get_y(), center.get_z());
     if (std::fabs(offset.get_x()) < size.get_x() * 0.01f) {
         size.set_x(size.get_x() + std::fabs(offset.get_x()) * 2.0f);
@@ -2201,12 +2260,11 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         size.set_y(size.get_y() + offset.get_y());
         offset.set_y(0.0f);
     }
-    math::Vec3 scaledSize(size.get_x() * m_Scale.get_x(), size.get_y() * m_Scale.get_y(),
-                          size.get_z() * m_Scale.get_z());
-    setHitSize(scaledSize);
-    m_RenderHeight = scaledSize.get_y();
-    m_RenderWidth = scaledSize.get_x();
-    m_RenderDepth = scaledSize.get_z();
+    setHitSize(math::Vec3(size.get_x() * m_Scale.get_x(), size.get_y() * m_Scale.get_y(),
+                          size.get_z() * m_Scale.get_z()));
+    m_RenderHeight = size.get_y() * m_Scale.get_y();
+    m_RenderWidth = size.get_x() * m_Scale.get_x();
+    m_RenderDepth = size.get_z() * m_Scale.get_z();
     m_HitOffsetPos = offset;
 }
 
@@ -2351,8 +2409,9 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::startModelFadeIn() {
     u32 savedObj = m_ModelLoads.m_Model->m_CurrentObj;
+    base::Model* model = m_ModelLoads.m_Model.get();
     for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); ++i) {
-        m_ModelLoads.m_Model.get()->m_CurrentObj = i;
+        model->m_CurrentObj = i;
         if (m_ModelLoads.m_Model->m_Objs.empty()) {
             continue;
         }
@@ -2363,7 +2422,7 @@ __attribute__((noinline)) void Chr::startModelFadeIn() {
         unit->obj->getComponent<gfx::ModelFadeComponent>();
         StartModelFade(unit->obj, 1);
     }
-    m_ModelLoads.m_Model.get()->m_CurrentObj = savedObj;
+    model->m_CurrentObj = savedObj;
 }
 
 // Fades every render object out the same way; an object that was not fading starts from its fade
@@ -2502,21 +2561,20 @@ void Chr::applyRideMtx() {
     } else {
         m_FollowFlags &= ~0x04000000u;
     }
-    if (base::Model* model = m_ModelLoads.m_Model.get()) {
-        if (!model->m_Objs.empty()) {
-            if (gfx::models::DefaultObj* obj = model->getObj()) {
-                obj->m_LocatorChanged = true;
-                if (!m_Ride->ignoreVisible) {
-                    s32 rideDisplay =
-                        m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType;
-                    bool faded = rideDisplay == 1;
-                    if (m_RideFadeOut != faded) {
-                        obj->m_DisplayType = faded ? 1 : 0;
-                        obj->startFade(faded ? 2 : 1);
-                    }
-                    m_RideFadeOut =
-                        m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType == 1;
+    base::Model* model = m_ModelLoads.m_Model.get();
+    if (!model->m_Objs.empty()) {
+        if (gfx::models::DefaultObj* obj = model->getObj()) {
+            obj->m_LocatorChanged = true;
+            if (!m_Ride->ignoreVisible) {
+                s32 rideDisplay =
+                    m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType;
+                bool faded = rideDisplay == 1;
+                if (m_RideFadeOut != faded) {
+                    obj->m_DisplayType = faded ? 1 : 0;
+                    obj->startFade(faded ? 2 : 1);
                 }
+                m_RideFadeOut =
+                    m_Ride->chr.get()->m_ModelLoads.m_Model.get()->getObj()->m_DisplayType == 1;
             }
         }
     }
@@ -2525,17 +2583,16 @@ void Chr::applyRideMtx() {
         m_Position.set_z(m_Position.get_z());
         return;
     }
-    base::Model* model = m_ModelLoads.m_Model.get();
     base::Srt& srt = model->getSrt();
     if ((m_StatusFlags & 0x01000000u) == 0 || !m_Ride->field_7b) {
         srt.m_IsMatrixSet = false;
         srt.m_KeepMatrix = false;
-        srt.m_Pos->set(nn::util::Vector3f::ConstantZero);
+        srt.m_Pos->set(math::Vec3(0.0f, 0.0f, 0.0f));
         srt.m_IsDirty = true;
         srt.update();
         m_Ride->field_7b = true;
         if (!m_Ride->field_7c) {
-            m_Ride->localMtx._m = srt.m_WorldMatrix._m;
+            m_Ride->localMtx = reinterpret_cast<const math::Mtx43&>(srt.m_WorldMatrix);
         }
     }
     math::Mtx43 mtx = m_Ride->getMtx();
@@ -2843,8 +2900,14 @@ void Chr::updateShadow() {
     srt.m_Rotate1->set(totalRot);
     srt.m_Rotate2->set(rot2);
     srt.m_RotateOffset->set(-rotCenter);
-    srt.m_Rotate1->m_AxisOrder = rotOrder;
-    srt.m_Rotate2->m_AxisOrder = rotOrder;
+    if (srt.m_Rotate1->m_AxisOrder != rotOrder) {
+        srt.m_Rotate1->m_AxisOrder = rotOrder;
+        *srt.m_Rotate1->m_OwnerDirty = true;
+    }
+    if (srt.m_Rotate2->m_AxisOrder != rotOrder) {
+        srt.m_Rotate2->m_AxisOrder = rotOrder;
+        *srt.m_Rotate2->m_OwnerDirty = true;
+    }
     if (m_ModelLoads.m_ModelKind == 1) {
         base::ModelUnit* unit = model->m_Objs[model->m_CurrentObj];
         const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
@@ -2917,6 +2980,7 @@ Param::Param()
       m_ModelScale(1.0f, 1.0f, 1.0f),
       m_Scale(1.0f, 1.0f, 1.0f),
       m_FallAngle(0.0f),
+      pad_d4{},
       m_Rot(),
       m_2ndRot(),
       m_RotCenter(),
@@ -2945,49 +3009,70 @@ Param::Param()
       m_AccessSize(),
       m_AccessOffsetPos(),
       m_AccessAngle(0.0f),
+      m_AccessExpanded(false),
       m_AccessBaseSize(),
       m_TalkableIconOffset(0.0f, 0.5f, 0.0f),
       m_PosChangeFrame(0),
       m_PosChangeCount(0),
+      m_PosChangeHistory(),
       m_HitShapeKind(-1),
       m_HitCorrect(0),
       m_DrawFlags(0),
       m_GroundFlags(0),
+      pad_21c{},
       m_HitMapFlag(0),
       m_HitMapSideMaterial(0),
       m_HitMapSidePos(),
       m_HitMapSideNormal(),
+      pad_250{},
       m_HitChr(),
       m_HitChrs(),
       m_StandMobj(),
+      m_TalkNpc(),
+      pad_2d0{},
       m_HitFootFlag(0),
       m_HitFootMaterials{0, 0},
       m_ModelName(),
       m_RiseHeight(0.0f),
       m_UseFootNormal(false),
-      m_FootNormal(),
+      m_FootNormal(0.0f, 1.0f, 0.0f),
       m_CheckMapWaterSurface(false),
       m_SurfaceFound(false),
       m_OnSurface(false),
       m_SurfaceHeight(0.0f),
       m_SurfaceMaterial(0),
       m_SurfaceMove(),
-      m_CheckMapAdhere(false),
+      m_CheckMapAdhere(true),
       m_HitObjMode(4),
       m_HitObj(nullptr),
       m_GroundInfo(nullptr),
+      pad_358{},
       m_FixAnime(false),
+      m_Unk360(15.0f),
       m_SE(true),
       m_FootstepSE(true),
       m_FootstepSESub(true),
       m_FootstepSEVolume(1.0f),
       m_FootstepSELpf(0.0f),
+      m_LandingSELabel{},
       m_LandingSE(true),
+      m_JumpSELabel{},
       m_JumpSE(true),
+      m_HammerSELabel{},
       m_HammerSE(true),
+      m_HammerHitEffectLabel{},
+      m_HammerHitEffectLabel2{},
       m_HammerEffect(true),
       m_HammerEffectScale(1.0f),
+      m_Unk4b8(false),
+      m_HammerEffectLabel{},
+      m_Unk4fc(1.0f),
+      m_Unk500(0.0f),
+      m_Unk510(math::Vec3::Zero()),
+      m_LandingEffectLabel{},
+      m_Unk560(1.0f),
       m_FootstepEffect(true),
+      m_Unk565(false),
       m_LandingEffect(true),
       m_JumpEffect(true),
       m_MainLoopEffect(false),
@@ -3006,7 +3091,9 @@ Param::Param()
       m_LoopEffectLabel(),
       m_LoopStopEffectLabel(),
       m_GroundHitIndex(-1),
+      m_PaperEffectMode(0),
       m_CameraFadeNear(0.0f),
+      pad_62c{},
       m_SystemFlag(0),
       m_DistanceHideLength(0.0f),
       m_LOD1Dist(0.0f),
@@ -3015,18 +3102,11 @@ Param::Param()
       m_HouseId(),
       m_HelpLabel(),
       m_DisableUseDistErase(false),
-      m_DistEraseParent(),
+      m_DistEraseParent(""),
       m_CorrectOverlapPlayer(false),
       m_CorrectOverlapParty(true),
-      m_SlitFrame(0) {
-    memset(m_LandingSELabel, 0, sizeof(m_LandingSELabel));
-    memset(m_JumpSELabel, 0, sizeof(m_JumpSELabel));
-    memset(m_HammerSELabel, 0, sizeof(m_HammerSELabel));
-    memset(m_HammerHitEffectLabel, 0, sizeof(m_HammerHitEffectLabel));
-    memset(m_HammerHitEffectLabel2, 0, sizeof(m_HammerHitEffectLabel2));
-    memset(m_HammerEffectLabel, 0, sizeof(m_HammerEffectLabel));
-    memset(m_LandingEffectLabel, 0, sizeof(m_LandingEffectLabel));
-}
+      m_Unk69c(0),
+      m_SlitFrame(0) {}
 
 // Builds a character for `owner` (its update and draw hooks) with the model data `data`: the
 // parameters, the model loads, the model (made on the scene object when there is one), the hit

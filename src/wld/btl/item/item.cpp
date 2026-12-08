@@ -151,11 +151,11 @@ void Item::setupModel() {
         data = static_cast<const fld::item::ItemData*>(m_Data);
     }
     if (std::strcmp(data->id, "ITEM_USE_COIN") == 0) {
-        f32 emission = g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_CoinEmission;
-        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinA_Back", emission);
-        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinA_Front", emission);
-        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinB", emission);
-        m_ModelLoads.m_Model->getObj()->setEmission("Mt_Edge", emission);
+        auto* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinA_Back", setData->m_BgSetAttack->m_CoinEmission);
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinA_Front", setData->m_BgSetAttack->m_CoinEmission);
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_CoinB", setData->m_BgSetAttack->m_CoinEmission);
+        m_ModelLoads.m_Model->getObj()->setEmission("Mt_Edge", setData->m_BgSetAttack->m_CoinEmission);
     }
     if (m_ModelLoads.m_Model.get() != nullptr) {
         m_ModelLoads.m_Model->getObj()->m_CastShadow = false;

@@ -53,8 +53,8 @@ void AuroraFilmRenderer::calc() {
     const Params& params = m_Params;
     constants->m_DiffuseColor = {params.m_DiffuseColor._v[0], params.m_DiffuseColor._v[1],
                                  params.m_DiffuseColor._v[2], params.m_SpecularIblIntensity};
-    constants->m_DirLightDirection = {params.m_DirLightDirection._v[0], params.m_DirLightDirection._v[1],
-                                      params.m_DirLightDirection._v[2], 0.0f};
+    constants->m_DirLightDirection = {m_DirLightDirection._v[0], m_DirLightDirection._v[1],
+                                      m_DirLightDirection._v[2], 0.0f};
     constants->m_DirLightColor = {params.m_DirLightColor._v[0], params.m_DirLightColor._v[1],
                                   params.m_DirLightColor._v[2], 0.0f};
     // The unique light flags and the second extra flag convert to float; the other two flags select 1 or 0.
@@ -137,7 +137,7 @@ void AuroraFilmRenderer::exchangeParams(ParamArchive& archive) {
         archive.exchange("altitude", &params.m_Altitude, params.m_Altitude);
         archive.exchange("azimuth", &params.m_Azimuth, params.m_Azimuth);
         if (archive.m_IsReading) {
-            params.m_DirLightDirection = CalcLightDirection(params.m_Azimuth, params.m_Altitude);
+            m_DirLightDirection = CalcLightDirection(params.m_Azimuth, params.m_Altitude);
         }
         archive.exchange("dirLightColor", &params.m_DirLightColor, params.m_DirLightColor);
         archive.exchange("waterFall_UseUniqueDirLight", &m_WaterFallUsesUniqueDirLight,

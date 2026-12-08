@@ -309,18 +309,17 @@ inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nan
 // 0x7100a6ece0
 static void MoamoaKouraHitCheck() {
     eki_00::Moamoa* moamoa = eki_00::g_Moamoa;
-    math::Vec3 shell = wld::fld::party::g_Manager->m_Following->m_Position;
+    const math::Vec3& shell = wld::fld::party::g_Manager->m_Following->m_Position;
     moamoa->m_HitCount = 0;
     if (moamoa->m_PartNum <= 0) {
         return;
     }
     eki_00::MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
-    for (s32 i = 0;; i++, part++, npc++) {
+    for (s32 i = 0; i < moamoa->m_PartNum; i++, part++, npc++) {
         if ((moamoa->m_Flags & (MOAMOAWORK_FLAG_Active | MOAMOAWORK_FLAG_NoHitCheck)) == MOAMOAWORK_FLAG_Active &&
             (part->m_Flags & eki_00::PART_FLAG_NO_HIT) == 0) {
-            math::Vec3 d = shell - npc->pos;
-            f32 distance = d.Length();
+            f32 distance = math::Vec3Static::Distance(shell, npc->pos);
             if (std::isnan(distance)) {
                 distance = 0.0f;
             }
@@ -340,25 +339,26 @@ static void MoamoaKouraHitCheck() {
                     anime = kind == eki_00::KIND_WAIT_B ? "N_WaitB1"
                                                          : (kind > 1 ? eki_00::s_KindAnimes[kind].anime : "N_DamageA1");
                 }
-                s32 index = eki_00::FindAnime(moamoa, chr, anime);
-                if (index != -1 && part->m_Anime != index) {
-                    part->m_Anime = index;
-                    part->m_AnimeChanged = true;
-                    part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
+                for (s32 j = 0; j < moamoa->m_AnimeNum; j++) {
+                    if (std::strcmp(moamoa->m_Animes[j].chr, chr) == 0 &&
+                        std::strcmp(moamoa->m_Animes[j].anime, anime) == 0) {
+                        if (part->m_Anime != j) {
+                            part->m_Anime = j;
+                            part->m_AnimeChanged = true;
+                            part->m_AnimeStartTime = pouch::g_PouchData->fieldTime;
+                        }
+                        break;
+                    }
                 }
             }
-        }
-        if (i + 1 >= moamoa->m_PartNum) {
-            if (moamoa->m_HitCount < 1) {
-                return;
-            }
-            break;
         }
         if (moamoa->m_HitCount >= 5) {
             break;
         }
     }
-    eki_00::PlayFlyOffSe(shell);
+    if (moamoa->m_HitCount > 0) {
+        eki_00::PlayFlyOffSe(shell);
+    }
 }
 
 // The little Moamoas of the crowd.

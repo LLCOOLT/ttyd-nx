@@ -123,8 +123,10 @@ bool D_GamePlay::exec() {
         wld::fld::Manager* field = wld::fld::g_Manager;
         if (field->m_ExitRequest || field->m_GameOverEnd) {
             m_Step = STEP_END;
-        } else if (field->m_ReturnTitle || field->m_ReturnStaffCredit) {
-            if (!field->m_ReturnTitle && !field->m_ReturnStaffCredit) {
+        } else if (*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) ||
+                   *reinterpret_cast<const volatile bool*>(&field->m_ReturnStaffCredit)) {
+            if (!*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) &&
+                !*reinterpret_cast<const volatile bool*>(&field->m_ReturnStaffCredit)) {
                 fade::g_Manager->runOrNext(fade::CH_Field, "black_out", 200, math::Vec3());
             }
             m_Step = STEP_END;

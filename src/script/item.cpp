@@ -399,6 +399,7 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
 // 0x7100603920
 static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id, const math::Vec3& pos,
                                    wld::fld::mobj::MobjHandle mobj) {
+    ItemHandle ret;
     if (as::Context::current()->isFirstCall()) {
         wld::fld::item::SetupParam param;
         param.name = name.c_str();
@@ -408,9 +409,22 @@ static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id,
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
-        StartItemEntry(param);
+        ret = wld::fld::item::g_Manager->entry(&param);
+        as::Context::current()->m_NativeWork.setPointer(ret.get());
     }
-    return WaitItemEntry();
+    Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
+    if (item == nullptr) {
+        ret = ItemHandle();
+        as::Context::current()->done();
+        return ret;
+    }
+    ret = ItemHandle(item);
+    if (!item->m_StateReady || ret->m_ActionScripts.isBusy()) {
+        as::Context::current()->wait();
+        return ret;
+    }
+    as::Context::current()->done();
+    return ret;
 }
 
 // 0x7100603e30

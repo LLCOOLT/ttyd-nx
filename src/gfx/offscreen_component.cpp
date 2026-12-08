@@ -94,28 +94,36 @@ OffscreenComponent::~OffscreenComponent() {
 // 0x71009df614
 void OffscreenComponent::calc() {
     updateClip();
+    nn::util::Vector3fType scale = nn::util::MakeVector3fType(
+        m_ClipScale[0] * m_ModelScale.x, m_ClipScale[1] * m_ModelScale.y, m_ClipScale[2] * m_ModelScaleZ);
+    nn::util::Vector3fType translate = nn::util::MakeVector3fType(m_Translate.x, -m_Translate.y, 0.0f);
+    static const uint32x4_t kMaskX = {0xffffffff, 0, 0, 0};
+    static const uint32x4_t kMaskY = {0, 0xffffffff, 0, 0};
+    static const uint32x4_t kMaskZ = {0, 0, 0xffffffff, 0};
+    nn::util::MatrixRowMajor4x3fType mtx;
+    mtx._m.val[0] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskX));
+    mtx._m.val[1] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskY));
+    mtx._m.val[2] = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(scale._v), kMaskZ));
+    mtx._m.val[3] = translate._v;
+    math::Vec2 uvScale(m_ClipScale[0] * m_UvScale.x, m_ClipScale[1] * m_UvScale.y);
+    math::Vec2 translateRate = m_TranslateRate;
+    f32 blendRate0 = m_BlendRate[0];
+    f32 blendRate1 = m_BlendRate[1];
+    f32 blendRateSet = m_BlendRateSet ? 1.0f : 0.0f;
+    f32 blendToFrameBuffer = m_BlendToFrameBuffer ? 1.0f : 0.0f;
     Constants* constants = m_Constants.map<Constants>();
-    std::memset(constants->m_Transform, 0, sizeof(constants->m_Transform));
-    constants->m_Transform[0][0] = m_ClipScale[0] * m_ModelScale.x;
-    constants->m_Transform[1][1] = m_ClipScale[1] * m_ModelScale.y;
-    constants->m_Transform[2][2] = m_ClipScale[2] * m_ModelScaleZ;
-    constants->m_Transform[0][3] = m_Translate.x;
-    constants->m_Transform[1][3] = -m_Translate.y;
-    constants->m_UvScale = math::Vec2(m_ClipScale[0] * m_UvScale.x, m_ClipScale[1] * m_UvScale.y);
-    constants->m_TranslateRate = m_TranslateRate;
-    constants->m_BlendRate[0] = m_BlendRate[0];
-    constants->m_BlendRate[1] = m_BlendRate[1];
-    constants->m_BlendRateSet = m_BlendRateSet ? 1.0f : 0.0f;
-    constants->m_BlendToFrameBuffer = m_BlendToFrameBuffer ? 1.0f : 0.0f;
-    for (s32 i = 0; i < 3; i++) {
-        constants->m_MulColor[i] = m_MulColor[i];
-        constants->m_AddColor[i] = m_AddColor[i];
-    }
+    nn::util::MatrixStore(reinterpret_cast<nn::util::FloatColumnMajor4x3*>(constants->m_Transform), mtx);
+    constants->m_UvScale = uvScale;
+    constants->m_TranslateRate = translateRate;
+    constants->m_BlendRate[0] = blendRate0;
+    constants->m_BlendRate[1] = blendRate1;
+    constants->m_BlendRateSet = blendRateSet;
+    constants->m_BlendToFrameBuffer = blendToFrameBuffer;
+    std::memcpy(constants->m_MulColor, m_MulColor, sizeof(m_MulColor));
+    std::memcpy(constants->m_AddColor, m_AddColor, sizeof(m_AddColor));
     constants->m_MulColor[3] = 1.0f;
     constants->m_AddColor[3] = 1.0f;
-    for (s32 i = 0; i < 4; i++) {
-        constants->m_EdgeParams[i] = m_EdgeParams[i];
-    }
+    std::memcpy(constants->m_EdgeParams, m_EdgeParams, sizeof(m_EdgeParams));
     constants->m_BlendPixelPattern = m_BlendPixelPattern;
     constants->m_NonBlendPixelAlphaType = m_NonBlendPixelAlphaType;
     m_Constants.unmap();
@@ -274,8 +282,9 @@ void OffscreenComponent::initialize(models::DefaultObj* model) {
 
 // 0x71009e0690
 void OffscreenComponent::forEachNodeShape(const std::string& node, const std::function<void(s32)>& func) {
-    models::DefaultObj* model = static_cast<models::DefaultObj*>(m_TargetModel);
-    const nn::g3d::ResSkeleton* skeleton = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetSkeleton();
+    const nn::g3d::ResSkeleton* skeleton =
+        static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(m_TargetModel)->getResFile())
+            ->GetSkeleton();
     s32 nodeIndex = 0;
     if (!node.empty()) {
         nodeIndex = skeleton->FindBoneIndex(node.c_str());
@@ -283,23 +292,34 @@ void OffscreenComponent::forEachNodeShape(const std::string& node, const std::fu
             return;
         }
     }
-    s32 shapeCount = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount();
-    if (node.empty() && node == "") {
+    if (node == "") {
+        s32 shapeCount =
+            static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(m_TargetModel)->getResFile())
+                ->GetShapeCount();
         for (s32 i = 0; i < shapeCount; i++) {
             func(i);
         }
         return;
     }
+    s32 shapeCount =
+        static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(m_TargetModel)->getResFile())
+            ->GetShapeCount();
     for (s32 i = 0; i < shapeCount; i++) {
+        const nn::g3d::ResShape* shape =
+            static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(m_TargetModel)->getResFile())
+                ->GetShape(i);
         if (nodeIndex < 1) {
             continue;
         }
-        const nn::g3d::ResShape* shape = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(i);
-        for (s32 bone = shape->GetBoneIndex(); bone != 0xffff; bone = skeleton->GetBone(bone)->GetParentIndex()) {
+        for (s32 bone = shape->GetBoneIndex(); bone != nn::g3d::ResBone::InvalidIndex;) {
             if (bone == nodeIndex) {
                 func(i);
                 break;
             }
+            if (skeleton->GetBoneArray() == nullptr) {
+                break;
+            }
+            bone = skeleton->GetBone(bone)->GetParentIndex();
         }
     }
 }
@@ -309,11 +329,17 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (!m_ShapeCaptures[shapeIndex].m_Visible) {
         return false;
     }
-    const nn::g3d::ResShaderAssign* assign;
-    if (!IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
-        return false;
-    }
+    models::DefaultObj* obj = static_cast<models::DefaultObj*>(m_TargetModel);
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(obj->getResFile());
+    s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();
+    const nn::g3d::ResShaderAssign* assign = obj->m_Materials[materialIndex]->m_ShaderAssign;
     std::string shadingModel(assign->GetShadingModelName());
+    {
+        std::string archive(assign->GetShaderArchiveName());
+        if (shadingModel.find("offscreen") == std::string::npos) {
+            return false;
+        }
+    }
     if (type == 0x13 && shadingModel == "offscreen_background") {
         return false;
     }

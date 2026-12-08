@@ -300,7 +300,7 @@ void Manager::exitMap() {
     for (msg::MessageFile* file : slotFiles) {
         file->m_Manager->release(file);
     }
-    slotFiles.clear();
+    slotFiles = std::vector<msg::MessageFile*>();
     msg::g_Manager->releaseMapSlot();
 
     m_MaplinkManager->reset();
@@ -448,13 +448,12 @@ void Manager::releaseMap() {
     as::g_Manager->m_FullGarbageCollect = false;
 
     // The map left, for the next map's links.
-    maplink::Manager* maplink = m_MaplinkManager;
     // FAKE: split assignment evaluates LHS before RHS in C++17 (docs/FAKES.md).
-    as::string& lastStage = maplink->m_LastStageId;
+    as::string& lastStage = m_MaplinkManager->m_LastStageId;
     lastStage = as::string(m_MapData->m_StageId != nullptr ? m_MapData->m_StageId : "");
-    as::string& lastCourse = maplink->m_LastCourseId;
+    as::string& lastCourse = m_MaplinkManager->m_LastCourseId;
     lastCourse = as::string(m_MapData->m_CourseId != nullptr ? m_MapData->m_CourseId : "");
-    as::string& lastMap = maplink->m_LastMapId;
+    as::string& lastMap = m_MaplinkManager->m_LastMapId;
     lastMap = as::string(m_MapData->m_MapId != nullptr ? m_MapData->m_MapId : "");
 
     g_Wld->m_GfxObj->m_MapObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
@@ -523,8 +522,8 @@ void Manager::releaseMap() {
     RemoveAll(m_MobjManager);
     RemoveAll(m_ItemManager);
     m_ItemManager->clearUseEvents();
-    maplink->m_Started = false;
-    maplink->m_Ready = false;
+    m_MaplinkManager->m_Started = false;
+    m_MaplinkManager->m_Ready = false;
 
     // The map's gobj and the textures of the placed objects.
     gfx::g_Manager->m_GobjManager->releaseMap();
@@ -1162,15 +1161,25 @@ void Manager::setupMap() {
     g_Wld->m_CamManager->m_States[0]->m_View->m_TargetRotDeg._v = nn::util::neon::VectorSet(10.0f, 0.0f, 0.0f);
     g_Wld->m_CamManager->m_States[0]->m_UseAnim = false;
     g_Wld->m_CamManager->m_States[0]->m_Projection->clearZoom();
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Mode = 0;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Param[0] = 0.0f;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Param[1] = 0.0f;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Param[2] = 0.0f;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_AlwaysHomingPlayer = false;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_SmoothMove = false;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Disable = true;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_SmoothMove = false;
-    g_Wld->m_CamManager->m_States[0]->m_Listener.m_Pos._v = nn::util::neon::VectorSet(0.0f, LISTENER_AWAY_Y, 0.0f);
+    {
+        auto& listener = g_Wld->m_CamManager->m_States[0]->m_Listener;
+        listener.m_Mode = 0;
+        listener.m_Param[0] = 0.0f;
+        listener.m_Param[1] = 0.0f;
+        listener.m_Param[2] = 0.0f;
+        listener.m_AlwaysHomingPlayer = false;
+        listener.m_SmoothMove = false;
+    }
+    {
+        auto& listener = g_Wld->m_CamManager->m_States[0]->m_Listener;
+        listener.m_Disable = true;
+        listener.m_SmoothMove = false;
+    }
+    {
+        auto& listener = g_Wld->m_CamManager->m_States[0]->m_Listener;
+        listener.m_SmoothMove = false;
+        listener.m_Pos._v = nn::util::neon::VectorSet(0.0f, LISTENER_AWAY_Y, 0.0f);
+    }
 
     // The map character: made from the map's entry and named after its map id; it loads the
     // map's model, collision, road camera and script (Gmap::init).
@@ -1363,8 +1372,10 @@ static inline bool FindGobjItemGroup(data::GobjItemParam* param, res::ResElf* el
 // 0x71003ed570
 void Manager::disposMap() {
     player::InitMoveWork();
-    gfx::SceneDrawEvent event;
-    gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_TO_TARGET, &event);
+    {
+        gfx::SceneDrawEvent event;
+        gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_TO_TARGET, &event);
+    }
     m_SystemEvent->m_Entries.clear();
 
     // The HUD's icon archives, opened again.
@@ -1477,7 +1488,6 @@ void Manager::disposMap() {
                 continue;
             }
             item::SetupParam param = item::SetupParam();
-            param.pos = math::Vec3::Zero();
             param.speed = 1.0f;
             param.entryCount = 1;
             param.name = record.name;
@@ -1505,8 +1515,11 @@ void Manager::disposMap() {
             const data::DisposBshape& shape = records[i];
             math::Vec3 pos(shape.pos[0], shape.pos[1], shape.pos[2]);
             pouch::BoundingShapePositions& saved = pouch::g_PouchData->boundingShapes;
-            if (strncmp(shape.name, "EXBB_", 4) == 0 && FindSavedShape(saved, shape.map, shape.name) != nullptr) {
-                pos = GetSavedShapePos(saved, shape.map, shape.name);
+            if (strncmp(shape.name, "EXBB_", 4) == 0) {
+                if (const pouch::BoundingShapePositions::Entry* entry =
+                        FindSavedShape(saved, shape.map, shape.name)) {
+                    pos = math::Vec3(entry->pos[0], entry->pos[1], entry->pos[2]);
+                }
             }
             if (shape.type == data::BSHAPE_TYPE_SPHERE) {
                 g_Manager->m_ColManager->addBoundingSphere(std::string(shape.name), pos, shape.radius,
@@ -1579,14 +1592,12 @@ void Manager::disposMap() {
             arg.m_MemoryPoolSet = scene->m_MemoryPoolSet;
             // FIXME: the group's data is this grass model (GobjGroup maps its members).
             gfx::grass::GrassModel* grass = new gfx::grass::GrassModel(*gfx::g_Manager, nullptr, arg);
-            gfx::grass::GrassModel* old = reinterpret_cast<gfx::grass::GrassModel*>(group.m_Data);
-            group.m_Data = reinterpret_cast<gfx::GobjGroup*>(grass);
-            delete old;
+            group.m_Data.reset(reinterpret_cast<gfx::GobjGroup*>(grass));
             snprintf(path, sizeof(path), "contents:/%s/%s.bntx", model->m_Files->m_Directory, model->m_Files->m_Name);
             if (fs::g_Manager->exists(path)) {
                 fs::BntxFile* textures = fs::g_Manager->openNow<fs::BntxFile>(path, &fs::g_Memory);
                 group.m_DataFile = textures;
-                reinterpret_cast<gfx::grass::GrassModel*>(group.m_Data)
+                reinterpret_cast<gfx::grass::GrassModel*>(group.m_Data.get())
                     ->setMaterialTextures(nn::gfx::ResTextureFile::ResCast(textures->getData()));
             }
         }
@@ -1653,45 +1664,46 @@ void Manager::disposMap() {
         }
         btl::g_BattleWork->onEnterField();
 
-        if (!m_SceneMap) {
-            // The gobj item settings: the map's own, else "default"; their course group is
-            // looked up by the course once and kept in the record.
-            m_GobjItemParam = nullptr;
-            res::ResElf* elf = g_Wld->m_GobjItemData.getAs<res::ResElf>();
-            s32 num = *static_cast<const s32*>(elf->getSymbol("wld::fld::data::s_data_num"));
-            data::GobjItemParam* params =
-                static_cast<data::GobjItemParam*>(elf->getSymbol("wld::fld::data::s_gobjItemParam"));
-            const char* map = pouch::g_PouchData->mapName.c_str();
+        // The gobj item settings: the map's own, else "default"; their course group is
+        // looked up by the course once and kept in the record.
+        m_GobjItemParam = nullptr;
+        res::ResElf* elf = g_Wld->m_GobjItemData.getAs<res::ResElf>();
+        s32 num = *static_cast<const s32*>(elf->getSymbol("wld::fld::data::s_data_num"));
+        data::GobjItemParam* params =
+            static_cast<data::GobjItemParam*>(elf->getSymbol("wld::fld::data::s_gobjItemParam"));
+        const char* map = pouch::g_PouchData->mapName.c_str();
+        for (s32 i = 0; i < num; i++) {
+            if (strcmp(map, params[i].map) == 0) {
+                m_GobjItemParam = &params[i];
+                break;
+            }
+        }
+        if (m_GobjItemParam == nullptr) {
+            params = static_cast<data::GobjItemParam*>(elf->getSymbol("wld::fld::data::s_gobjItemParam"));
             for (s32 i = 0; i < num; i++) {
-                if (strcmp(map, params[i].map) == 0) {
+                if (strcmp("default", params[i].map) == 0) {
                     m_GobjItemParam = &params[i];
                     break;
                 }
             }
-            if (m_GobjItemParam == nullptr) {
-                params = static_cast<data::GobjItemParam*>(elf->getSymbol("wld::fld::data::s_gobjItemParam"));
-                for (s32 i = 0; i < num; i++) {
-                    if (strcmp("default", params[i].map) == 0) {
-                        m_GobjItemParam = &params[i];
-                        break;
-                    }
-                }
-            }
-            if (m_GobjItemParam != nullptr && FindGobjItemGroup(m_GobjItemParam, elf)) {
-                // The group's courses joined by "," (main builds the text and drops it).
-                std::string courses;
-                for (s32 i = 0; i < data::GobjItemGroup::COURSE_NUM; i++) {
-                    if (m_GobjItemParam->group->courses[i] != nullptr) {
-                        courses.append(m_GobjItemParam->group->courses[i]);
-                        courses.append(",");
-                    }
+        }
+        if (m_GobjItemParam != nullptr && FindGobjItemGroup(m_GobjItemParam, elf)) {
+            data::GobjItemParam* param = m_GobjItemParam;
+            // The group's courses joined by "," (main builds the text and drops it).
+            std::string courses;
+            for (s32 i = 0; i < data::GobjItemGroup::COURSE_NUM; i++) {
+                if (param->group->courses[i] != nullptr) {
+                    courses.append(param->group->courses[i]);
+                    courses.append(",");
                 }
             }
         }
     }
 
-    gfx::SceneDrawEvent disposed;
-    gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_MAP_READY, &disposed);
+    {
+        gfx::SceneDrawEvent disposed;
+        gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_MAP_READY, &disposed);
+    }
     m_MapLoaded = true;
 }
 

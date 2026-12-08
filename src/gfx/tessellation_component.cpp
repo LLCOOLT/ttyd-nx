@@ -54,7 +54,7 @@ void TessellationComponent::setup(models::DefaultObj* model) {
             for (s32 j = 0; j < assign->GetShaderOptionCount(); j++) {
                 shader->addOption(assign->GetShaderOptionName(j), std::atoi(assign->GetShaderOptionValue(j)));
             }
-            // TODO: the byte at 0x98 of the shader is cleared here (not mapped).
+            shader->m_IsFresh = false;
             shader->selectProgram();
         }
         m_Shaders.push_back(shader);

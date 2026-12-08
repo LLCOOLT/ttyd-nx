@@ -92,8 +92,8 @@ static inline float FilterSample(snd::coef::BiQuadHistory& history, const snd::c
 // 0x7100867c30
 void FxSample::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     int frameSize = arg.sampleCountPerAudioFrame * arg.channelCount;
-    int frameCount = frameSize != 0 ? arg.readSampleCount / frameSize : 0;
-    NN_ABORT_UNLESS(arg.readSampleCount == frameCount * frameSize && frameCount <= arg.audioFrameCount);
+    int frameCount = arg.readSampleCount / frameSize;
+    NN_ABORT_UNLESS(arg.readSampleCount % frameSize == 0 && frameCount <= arg.audioFrameCount);
     if (m_Crossfeed == 0.0f || frameCount <= 0 || arg.sampleCountPerAudioFrame <= 0) {
         return;
     }
@@ -105,7 +105,7 @@ void FxSample::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
                                 frameSamples + arg.sampleCountPerAudioFrame * 2,
                                 frameSamples + arg.sampleCountPerAudioFrame * 3};
         for (int i = 0; i < arg.sampleCountPerAudioFrame; i++) {
-            float gain = std::cos(nn::util::DegreeToRadian(m_Crossfeed * 60.0f));
+            float gain = nn::util::CosEst(m_Crossfeed * 60.0f * 3.14159274f / 180.0f);
             for (int pair = 0; pair < 2; pair++) {
                 float a = static_cast<float>(channels[pair * 2][i]);
                 float b = static_cast<float>(channels[pair * 2 + 1][i]);

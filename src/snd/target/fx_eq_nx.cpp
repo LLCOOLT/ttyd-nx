@@ -73,6 +73,7 @@ void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
     for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
         coef::BiQuadCoef* coef = filters->m_Coefs[i].get();
         u32 bit = 1 << i;
+        u32 offBit = off & bit;
         if ((on & bit) != 0) {
             if (coef->m_FadeInTime > 0.0f) {
             } else if (coef->m_On > 0.0f) {
@@ -87,9 +88,10 @@ void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
             }
         }
         f32 fadeOutFrames = coef->m_FadeOutFrames;
-        if ((off & bit) != 0) {
+        f32 fadeInTime = coef->m_FadeInTime;
+        if (offBit != 0) {
             f32 holdFrames = coef->m_HoldFrames;
-            if (coef->m_FadeInTime > 0.0f) {
+            if (fadeInTime > 0.0f) {
                 coef->m_FadeInTime = 0.0f;
                 coef->m_HoldTime = holdFrames;
             } else if (coef->m_On > 0.0f) {
@@ -102,7 +104,8 @@ void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
             if (coef->m_FadeInTime <= 0.0f) {
                 coef->m_On = 1.0f;
             }
-        } else if (coef->m_On <= 0.0f) {
+        } else if (coef->m_On > 0.0f) {
+        } else {
             if (coef->m_HoldTime > 0.0f) {
                 coef->m_HoldTime -= frames;
                 if (coef->m_HoldTime <= 0.0f) {

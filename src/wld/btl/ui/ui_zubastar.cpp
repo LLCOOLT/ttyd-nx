@@ -12,6 +12,7 @@
 #include "wld/btl/ui/btl_pad.h"
 #include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
+#include "math/angle.h"
 #include "wld/base/model.h"
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
@@ -223,8 +224,7 @@ void UIZubastar::draw() {
             m_Gauge->setAnimeFrame(0.0f, 11);
         }
         m_LastRate = rate;
-        math::Vec3 origin = GetOriginScreenPos();
-        (void)origin;
+        math::Vec3 origin = GetOriginScreenPos() - m_OriginScreenPos;
         for (s32 i = 0; i < ZUBASTAR_LINE_MAX; i++) {
             UIZubastarLine& line = m_Lines[i];
             if (!line.m_Active) {
@@ -234,10 +234,25 @@ void UIZubastar::draw() {
             f32 dx = line.m_ToX - line.m_FromX;
             f32 dy = line.m_ToY - line.m_FromY;
             f32 length = std::sqrt(dx * dx + dy * dy);
-            (void)length;
-            // TODO: 0x7100832170-0x71008324d4: places the line's layer at m_OriginScreenPos plus
-            // its start, turned to the angle of (dx, dy) and stretched to its length, and plays
-            // its step's animation (m_Step), then shows it.
+            if (dx != 0.0f || dy != 0.0f) {
+                f32 norm = std::sqrt(dx * dx + dy * dy);
+                dx /= norm;
+                dy /= norm;
+            }
+            f32 angle = math::CalcDir(line.m_ToX - line.m_FromX, line.m_ToY - line.m_FromY);
+            if (line.m_Step == 0) {
+                line.m_Layer->changeAnime("SpSkill8_Line_Glow", 0, 0, 0.0f);
+                line.m_Step++;
+            } else if (line.m_Step == 1) {
+                if (line.m_Layer->isAnimeLooped(0)) {
+                    line.m_Layer->changeAnime("SpSkill8_Line_Loop", 0, 0, 0.0f);
+                    line.m_Step++;
+                }
+            }
+            f32 dist = length * 1.1f;
+            line.m_Layer->m_Position =
+                math::Vec3(origin.get_x() + line.m_FromX + dist * dx, origin.get_y() + line.m_FromY + dist * dy, 0.0f);
+            line.m_Layer->m_Rotate = math::Vec3(0.0f, 0.0f, angle + 180.0f);
             line.m_Layer->show();
         }
     }

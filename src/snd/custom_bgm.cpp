@@ -20,8 +20,8 @@ static const f32 LISTENER_OFF_Y = -100000.0f;
 // 0x7100849b24
 // FAKE: noinline keeps the deleting destructor calling this one, as in the original.
 __attribute__((noinline)) CustomBGM::~CustomBGM() {
-    while (!m_PendingVoices.empty()) {
-        delete m_PendingVoices.front();
+    while (PendingVoice* voice = m_PendingVoices.front()) {
+        delete voice;
         m_PendingVoices.pop_front();
     }
 }

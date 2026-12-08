@@ -33,37 +33,39 @@ void SsrFaceComponent::addShape(s32 shapeIndex) {
 
 // 0x7100a7d464
 void SsrFaceComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    const Shape* shape = m_Shapes.data();
-    const Shape* end = shape + m_Shapes.size();
-    for (; shape != end; shape++) {
-        if (shape->m_ShapeIndex == shapeIndex) {
-            break;
+    for (const Shape& shape : m_Shapes) {
+        if (shape.m_ShapeIndex != shapeIndex) {
+            continue;
         }
-    }
-    if (shape == end) {
-        return;
-    }
-    ReflectionObj* reflection = m_Renderer;
-    if (reflection == nullptr) {
-        return;
-    }
-    nn::gfx::GpuAddress address;
-    if (shape->m_ApplyReflectionFace) {
-        reflection->m_UniformBuffers[1].getGpuAddress(&address);
-    } else if (shape->m_ApplySsrTexture) {
-        reflection->m_UniformBuffers[0].getGpuAddress(&address);
-    } else {
-        if (reflection->m_FaceTargetIndex < 0) {
+        ReflectionObj* reflection = m_Renderer;
+        if (reflection == nullptr) {
             return;
         }
-        reflection->m_UniformBuffers[1].getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x950);
-        buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x950);
-        buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Compute, address, 0x950);
+        if (shape.m_ApplyReflectionFace) {
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress address;
+            reflection->m_UniformBuffers[1].getGpuAddress(&address);
+            buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x950);
+            buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x950);
+        } else if (shape.m_ApplySsrTexture) {
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress address;
+            reflection->m_UniformBuffers[0].getGpuAddress(&address);
+            buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x950);
+            buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x950);
+        } else {
+            if (reflection->m_FaceTargetIndex < 0) {
+                return;
+            }
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress address;
+            reflection->m_UniformBuffers[1].getGpuAddress(&address);
+            buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x950);
+            buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x950);
+            buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Compute, address, 0x950);
+        }
         return;
     }
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x950);
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x950);
 }
 
 }  // namespace gfx

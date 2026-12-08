@@ -255,9 +255,10 @@ static math::Vec3 GetLctRot(ChrHandle handle, const as::string& lct_name) {
             if (boneIndex >= 0) {
                 math::Mtx43 mtx;
                 static_cast<nn::util::MatrixRowMajor4x3fType&>(mtx) = locators->m_Skeleton->GetWorldMtxArray()[boneIndex];
-                math::Quat rot = math::Quat::Normalize(math::Quat::FromRotationMatrix(mtx));
+                math::Quat rot = math::Quat::FromRotationMatrix(mtx);
+                math::Vec3 euler = rot.ToEulerianAngle() * static_cast<f32>(180.0 / 3.14159265358979323846);
                 as::Context::current()->done();
-                return rot.ToEulerianAngle();
+                return euler;
             }
         }
     }
@@ -301,15 +302,14 @@ static void EditLctLocal(ChrHandle handle, const as::string& lct_name, const mat
 
 // 0x71005bf7d0
 static as::string GetLctName(ChrHandle handle, s32 index) {
-    const char* name = "";
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             const nn::g3d::ResDic* dic = GetResModel(model)->GetSkeleton()->GetBoneDic();
-            name = dic != nullptr ? dic->GetKeyString(index) : nullptr;
+            return as::string(dic != nullptr ? dic->GetKeyString(index) : nullptr);
         }
     }
     as::Context::current()->done();
-    return as::string(name);
+    return as::string("");
 }
 
 // 0x71005bf940
@@ -863,11 +863,7 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
             }
         }
         if (Chr* fixed = GetObject(handle)) {
-            wld::chr::Direction& direction = fixed->m_Direction;
-            direction.m_FixFrontAngle = fixFrontDit;
-            s32 type = direction.m_PeraType;
-            direction.setPeraType(wld::chr::PeraType_FixFront);
-            direction.m_PrevPeraType = type;
+            fixed->m_Direction.setFixFront(fixFrontDit);
         }
         if (isVisibleFldScene) {
             monitor->m_VisibleFldScene = true;
@@ -1160,8 +1156,7 @@ static void SetRealIceDistortionOnMask(ChrHandle handle, f32 distortion) {
 // Samples the model's light probe at the locator `lct_name`.
 // 0x71005c7700
 static void SetLctForProbe(ChrHandle handle, const as::string& lct_name) {
-    DefaultObj* model = GetCurrentObj(handle);
-    auto follow = [&](gfx::ProbeTranslateComponent* probe) __attribute__((always_inline)) {
+    if (gfx::ProbeTranslateComponent* probe = FindCurrentComponent<gfx::ProbeTranslateComponent>(handle)) {
         std::string name(lct_name.c_str());
         gfx::lct::Manager* locators = probe->m_Model->m_Locators;
         gfx::lct::Locator* existing = locators->findLocator(name.c_str());
@@ -1171,15 +1166,20 @@ static void SetLctForProbe(ChrHandle handle, const as::string& lct_name) {
             probe->m_Locator = nullptr;
             probe->m_Locator = locators->find(name.c_str());
         }
-    };
-    auto it = model->m_Components.find(gfx::ProbeTranslateComponent::KIND);
-    if (it != model->m_Components.end() && it->second != nullptr) {
-        follow(static_cast<gfx::ProbeTranslateComponent*>(it->second));
     } else {
+        DefaultObj* model = GetCurrentObj(handle);
         gfx::ProbeTranslateComponent* component = new (::operator new(sizeof(gfx::ProbeTranslateComponent))) gfx::ProbeTranslateComponent;
         model->m_Components.emplace(gfx::ProbeTranslateComponent::KIND, component);
         component->attach(model);
-        follow(component);
+        std::string name(lct_name.c_str());
+        gfx::lct::Manager* locators = component->m_Model->m_Locators;
+        gfx::lct::Locator* existing = locators->findLocator(name.c_str());
+        if (existing != nullptr) {
+            component->m_Locator = existing;
+        } else {
+            component->m_Locator = nullptr;
+            component->m_Locator = locators->find(name.c_str());
+        }
     }
     as::Context::current()->done();
 }
@@ -1206,25 +1206,28 @@ static void GetBoudingBox(ChrHandle handle, math::Vec3& pos, math::Vec3& size) {
             nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
             u32 count = g3d->GetShapeCount();
             nn::g3d::Aabb total;
-            if (count != 0) {
-                std::vector<nn::g3d::Aabb> boxes(count);
-                for (u32 i = 0; i < count; i++) {
-                    const nn::g3d::ShapeObj* shape = g3d->GetShape(i);
-                    if (shape->IsRigidBody()) {
-                        const nn::g3d::Aabb* subs = shape->GetSubMeshBoundingArray();
-                        const nn::util::Vector3fType& offset = model->m_Shapes[i]->m_BoundsOffset;
-                        nn::g3d::Aabb& box = boxes[i];
-                        box = subs[0];
-                        box.min._v = vaddq_f32(offset._v, box.min._v);
-                        box.max._v = vaddq_f32(offset._v, box.max._v);
-                        for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
-                            box.Merge(box, subs[j]);
+            {
+                std::vector<nn::g3d::Aabb> boxes;
+                if (count != 0) {
+                    boxes.resize(count);
+                    for (u32 i = 0; i < count; i++) {
+                        const nn::g3d::ShapeObj* shape = g3d->GetShape(i);
+                        if (shape->IsRigidBody()) {
+                            const nn::g3d::Aabb* subs = shape->GetSubMeshBoundingArray();
+                            const nn::util::Vector3fType& offset = model->m_Shapes[i]->m_BoundsOffset;
+                            nn::g3d::Aabb& box = boxes[i];
+                            box = subs[0];
+                            box.min._v = vaddq_f32(offset._v, box.min._v);
+                            box.max._v = vaddq_f32(offset._v, box.max._v);
+                            for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
+                                box.Merge(box, subs[j]);
+                            }
                         }
-                    }
-                    if (i == 0) {
-                        total = boxes[0];
-                    } else {
-                        total.Merge(total, boxes[i]);
+                        if (i == 0) {
+                            total = boxes[0];
+                        } else {
+                            total.Merge(total, boxes[i]);
+                        }
                     }
                 }
             }

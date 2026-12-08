@@ -66,12 +66,11 @@ static mobj::MobjHandle FindMobj(const char* name) {
 
 // Plays the animation and the light animation `name` on a stage light.
 static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& light, const char* name) {
-    mobj::Mobj* object = light.get();
-    if (object == nullptr) {
+    if (light.get() == nullptr) {
         return;
     }
-    object->changeAnime(name, 0.0f, 0, false, false);
-    object->changeLightAnime(name, 0);
+    light->changeAnime(name, 0.0f, 0, false, false);
+    light->changeLightAnime(name, 0);
 }
 
 // Whether the light animation of `object`'s model has ended: main reads channel 0's playing flag
@@ -217,6 +216,7 @@ void UILevelUp::draw() {
     if (m_State != LEVEL_UP_STATE_CLOSE && m_State != LEVEL_UP_STATE_SELECT) {
         return;
     }
+    pouch::PouchData* pouch = pouch::g_PouchData;
     m_Trans->setText("Battle_LvUp", "Txt_LvUp", 0x10004, 1.0f);
     m_Trans->setText("Battle_LvUp", "Txt_LvUp_Thick", 0x10004, 1.0f);
     m_Trans->show();
@@ -231,11 +231,11 @@ void UILevelUp::draw() {
         object.m_Layer->m_Scale = object.m_Scale * object.m_ScaleRate;
         object.m_Layer->show();
         // The panel stands under the block, raised by the bounce.
-        mobj::Mobj* panel = object.m_Panel.get();
-        panel->m_Position = math::Vec3(object.m_Position.get_x(), object.m_Position.get_y() - 3.0f + object.m_Bounce,
-                                       object.m_Position.get_z());
-        panel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f) * object.m_ScaleRate;
-        panel->show();
+        object.m_Panel.get()->m_Position = math::Vec3(
+            object.m_Position.get_x(), object.m_Position.get_y() - 3.0f + object.m_Bounce, object.m_Position.get_z());
+        static const math::Vec3 s_One(nn::util::Vector3f::ConstantOne);
+        object.m_Panel.get()->m_Scale = s_One * object.m_ScaleRate;
+        object.m_Panel.get()->show();
         if (i == LEVEL_UP_SELECT_BP) {
             object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", 0x10004, 1.0f);
             object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP_Thick", 0x10004, 1.0f);
@@ -256,17 +256,16 @@ void UILevelUp::draw() {
                                 "Txt_Num2_Thick", 0x10004, 1.0f);
     }
     // The help explains the stat selected, or that it cannot rise further.
-    pouch::PouchData* pouch = pouch::g_PouchData;
     const char* help = "help_btl_levelup_select";
     switch (m_SelectIndex) {
     case LEVEL_UP_SELECT_HP:
-        help = pouch->maxHpBase < 200 ? "help_btl_levelup_hp" : "helperr_btl_levelup_hp";
+        help = pouch->maxHpBase >= 200 ? "helperr_btl_levelup_hp" : "help_btl_levelup_hp";
         break;
     case LEVEL_UP_SELECT_FP:
-        help = pouch->maxFpBase < 200 ? "help_btl_levelup_fp" : "helperr_btl_levelup_fp";
+        help = pouch->maxFpBase >= 200 ? "helperr_btl_levelup_fp" : "help_btl_levelup_fp";
         break;
     case LEVEL_UP_SELECT_BP:
-        help = pouch->maxBp < 99 ? "help_btl_levelup_bp" : "helperr_btl_levelup_bp";
+        help = pouch->maxBp >= 99 ? "helperr_btl_levelup_bp" : "help_btl_levelup_bp";
         break;
     case LEVEL_UP_SELECT_NONE:
         break;

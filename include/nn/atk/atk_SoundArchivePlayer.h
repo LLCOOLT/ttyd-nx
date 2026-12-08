@@ -259,13 +259,18 @@ public:
     void Finalize();
     void SetBiquadFilterType(int type);
     void SetEngine(Sound3DEngine* engine);
+    typedef util::IntrusiveList<
+        Sound3DListener,
+        util::IntrusiveListMemberNodeTraits<Sound3DListener, &Sound3DListener::m_Link>>
+        ListenerList;
+
     // Links a listener into the manager's list and out of it.
-    void AddListener(class Sound3DListener* listener);
-    void RemoveListener(class Sound3DListener* listener);
+    void AddListener(Sound3DListener* listener) { m_ListenerList.push_back(*listener); }
+    void RemoveListener(Sound3DListener* listener) { m_ListenerList.erase(*listener); }
 
     uint8_t pad_00[0x28];
-    // The listeners: the root of the ring of their m_Link nodes (Sound3DListener).
-    util::IntrusiveListNode m_ListenerList;  // 0x28
+    // The listeners: the ring of their m_Link nodes (Sound3DListener).
+    ListenerList m_ListenerList;  // 0x28
     uint8_t pad_38[0x40 - 0x38];
     int32_t m_MaxPriorityReduction;  // 0x40
     float m_PanRange;                // 0x44

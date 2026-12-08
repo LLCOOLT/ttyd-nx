@@ -406,10 +406,14 @@ static void DisableStatusWindowEpilogue() {
 static void HealHP(s32 id, s32 num, f32 ox, f32 oy, f32 oz) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
+        f32 px = unit->m_Position.get_x();
+        f32 py = unit->m_Position.get_y();
+        f32 pz = unit->m_Position.get_z();
+        f32 mg = unit->m_StatusMg;
         f32 scale = btlui::g_DispScale;
-        f32 x = (unit->m_Position.get_x() + ox) * scale;
-        f32 y = scale * (unit->m_Position.get_y() + oy + unit->m_StatusMg * unit->m_Height);
-        f32 z = (unit->m_Position.get_z() + oz) * scale;
+        f32 x = (px + ox) * scale;
+        f32 y = scale * (py + oy + mg * unit->m_Height);
+        f32 z = (pz + oz) * scale;
         g_BattleWork->m_UIManager->getUI<btlui::UIDamage>()->healHP(x, y, z, num, false);
     }
     as::Context::current()->done();
@@ -433,10 +437,14 @@ static void HealHP(s32 num, f32 x, f32 y, f32 z, f32 dispScale) {
 static void HealFP(s32 id, s32 num, f32 ox, f32 oy, f32 oz) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
+        f32 px = unit->m_Position.get_x();
+        f32 py = unit->m_Position.get_y();
+        f32 pz = unit->m_Position.get_z();
+        f32 mg = unit->m_StatusMg;
         f32 scale = btlui::g_DispScale;
-        f32 x = (unit->m_Position.get_x() + ox) * scale;
-        f32 y = scale * (unit->m_Position.get_y() + oy + unit->m_StatusMg * unit->m_Height);
-        f32 z = (unit->m_Position.get_z() + oz) * scale;
+        f32 x = (px + ox) * scale;
+        f32 y = scale * (py + oy + mg * unit->m_Height);
+        f32 z = (pz + oz) * scale;
         g_BattleWork->m_UIManager->getUI<btlui::UIDamage>()->healFP(x, y, z, num, false);
     }
     as::Context::current()->done();
@@ -702,13 +710,12 @@ static void SetFrameAnimeUI(UIHandle handle, f32 frame, s32 ch) {
 // 0x7100785560
 static void SetFollowUI(UIHandle handle, const as::string& name, UIHandle target, bool pos_only) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
-    UIBase* object = target.get();
-    if (DynamicCast<UIModel>(object) != nullptr) {
+    if (UIModel* model = DynamicCast<UIModel>(handle.get()); model != nullptr && layer != nullptr) {
+        layer->setFollow(name.c_str(), model, pos_only);
+    } else if (UIBase* base = DynamicCast<UIBase>(handle.get())) {
         if (layer != nullptr) {
-            layer->setFollow(name.c_str(), object, pos_only);
+            layer->setFollowLocator(name.c_str(), base);
         }
-    } else if (DynamicCast<UIBase>(object) != nullptr && layer != nullptr) {
-        layer->setFollowLocator(name.c_str(), object);
     }
     as::Context::current()->done();
 }

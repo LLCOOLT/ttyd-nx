@@ -125,7 +125,16 @@ void HouseDoorFilter::calc() {
     f32 alpha;
     if (!m_Fade.m_IsActive) {
         alpha = 0.0f;
-    } else if (!m_UsesExtAlphaFade) {
+    } else if (m_UsesExtAlphaFade) {
+        f32 exp = m_ExtAlphaExponent;
+        m_Fade.m_Elapsed += step;
+        f32 t = m_Fade.m_Elapsed / m_Fade.m_Time;
+        if (t > 1.0f) {
+            t = 1.0f;
+        }
+        t = powf(t, exp);
+        alpha = m_Fade.m_BeginAlpha + t * (m_Fade.m_EndAlpha - m_Fade.m_BeginAlpha);
+    } else {
         m_Fade.m_Elapsed += step;
         f32 t = m_Fade.m_Elapsed / m_Fade.m_Time;
         if (t > 1.0f) {
@@ -133,28 +142,22 @@ void HouseDoorFilter::calc() {
         }
         alpha = m_Fade.m_BeginAlpha + (m_Fade.m_EndAlpha - m_Fade.m_BeginAlpha) * t;
         alpha = alpha * alpha;
-    } else {
-        m_Fade.m_Elapsed += step;
-        f32 t = m_Fade.m_Elapsed / m_Fade.m_Time;
-        if (t > 1.0f) {
-            t = 1.0f;
-        }
-        t = powf(t, m_ExtAlphaExponent);
-        alpha = m_Fade.m_BeginAlpha + t * (m_Fade.m_EndAlpha - m_Fade.m_BeginAlpha);
     }
 
     if (m_BakeFade.m_IsActive) {
         m_BakeFade.m_Elapsed += step;
-        const std::string* names = m_BakeFadeMaterials.data();
-        size_t count = m_BakeFadeMaterials.size();
-        if (m_BakeFadeModel != nullptr && count != 0) {
-            f32 t = m_BakeFade.m_Elapsed / m_BakeFade.m_Time;
-            if (t > 1.0f) {
-                t = 1.0f;
-            }
-            f32 fade = 1.0f - (m_BakeFade.m_BeginAlpha + (m_BakeFade.m_EndAlpha - m_BakeFade.m_BeginAlpha) * t);
-            for (size_t i = 0; i < count; i++) {
-                m_BakeFadeModel->setBakeFade(names[i].c_str(), fade);
+        if (m_BakeFadeModel != nullptr) {
+            size_t count = m_BakeFadeMaterials.size();
+            if (count > 0) {
+                const std::string* names = m_BakeFadeMaterials.data();
+                f32 t = m_BakeFade.m_Elapsed / m_BakeFade.m_Time;
+                if (t > 1.0f) {
+                    t = 1.0f;
+                }
+                f32 fade = 1.0f - (m_BakeFade.m_BeginAlpha + (m_BakeFade.m_EndAlpha - m_BakeFade.m_BeginAlpha) * t);
+                for (size_t i = 0; i < count; i++) {
+                    m_BakeFadeModel->setBakeFade(names[i].c_str(), fade);
+                }
             }
         }
     }
@@ -219,22 +222,23 @@ void HouseDoorFilter::showBoneShapes(models::DefaultObj* model, const char* bone
     }
     s32 shapeCount = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShapeCount();
     for (s32 i = 0; i < shapeCount; i++) {
-        if (boneIndex < 1) {
+        const nn::g3d::ResModel* modelRes = static_cast<const nn::g3d::ResModel*>(model->getResFile());
+        if (boneIndex > 0) {
+            // The shapes whose bone is `bone` or under it.
+            u16 index = modelRes->GetShape(i)->GetBoneIndex();
+            while (index != nn::g3d::ResBone::InvalidIndex) {
+                if (index == boneIndex) {
+                    model->m_Shapes[i]->m_Visible = true;
+                    break;
+                }
+                if (skeleton->GetBoneArray() == nullptr) {
+                    break;
+                }
+                index = skeleton->GetBone(index)->GetParentIndex();
+            }
+        } else {
             // The root: every shape.
             model->m_Shapes[i]->m_Visible = true;
-            continue;
-        }
-        // The shapes whose bone is `bone` or under it.
-        u16 index = static_cast<const nn::g3d::ResModel*>(model->getResFile())->GetShape(i)->GetBoneIndex();
-        while (index != nn::g3d::ResBone::InvalidIndex) {
-            if (index == boneIndex) {
-                model->m_Shapes[i]->m_Visible = true;
-                break;
-            }
-            if (skeleton->GetBoneArray() == nullptr) {
-                break;
-            }
-            index = skeleton->GetBone(index)->GetParentIndex();
         }
     }
 }

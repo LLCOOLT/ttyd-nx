@@ -35,7 +35,7 @@ void TwoPassTransparent::draw(CommandBuffer& buffer) {
     m_Camera->m_Uniform.getGpuAddress(&address);
     buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
     buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-    ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+    ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
     materials->m_Buffer.getGpuAddress(&address);
     buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
 

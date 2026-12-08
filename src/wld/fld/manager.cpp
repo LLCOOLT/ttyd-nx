@@ -256,10 +256,10 @@ void Manager::update() {
 static inline void RunCinemaFade(const char* name, s32 msec) {
     fade::Manager* fade = fade::g_Manager;
     if (fade->m_HasNextRun && fade->m_NextRunChannel == fade::CH_Cinema) {
-        fade->run(fade::CH_Cinema, fade->m_NextRunName.c_str(), fade->m_NextRunMsec, math::Vec3::Zero());
+        fade->run(fade::CH_Cinema, fade->m_NextRunName.c_str(), fade->m_NextRunMsec, math::Vec3());
         fade->m_HasNextRun = false;
     } else {
-        fade->run(fade::CH_Cinema, name, msec, math::Vec3::Zero());
+        fade->run(fade::CH_Cinema, name, msec, math::Vec3());
     }
 }
 
@@ -760,7 +760,7 @@ __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s3
 
 // Whether every collection entry of table `tableName` in chapter `chapter` is found.
 __attribute__((always_inline)) inline bool IsCollectAllGot(const char* tableName, s32 chapter) {
-    std::string name = GetChapterNameString(chapter, false);
+    std::string name = GetChapterNameString(chapter, true);
     if (name.empty()) {
         return false;
     }

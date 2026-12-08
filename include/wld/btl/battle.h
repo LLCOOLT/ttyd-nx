@@ -512,7 +512,7 @@ public:
     // Whether the charm (majinai) of the turn takes effect, and its effect (0x710044c78c).
     u8 checkMajinai();
     // The coins and items the battle drops for `npc` (btl::Drop; 0x710044ce8c).
-    void drop(fld::npc::NpcHandle npc);
+    void drop(const fld::npc::NpcHandle& npc);
 };
 // The works the btl natives reach through g_BattleWork (audience 0x710076ecd0, sac end_deka
 // 0x71007f7510).
@@ -531,13 +531,14 @@ void OnExitField();
 // Takes every unit but Mario and the partners off the screen, by its "lvup_delete" event or at
 // once, and hides the stage's body (0x71006ce580; the native _disable_enemy_unit_disp).
 void DisableEnemyUnitDisp();
-// The partner (0x710044ba0c; BattleWork::getParty out of line, BattleGetPartyPtr).
-unit::BTLUNIT* GetParty();
 // Sets up the battle's units from the battle set (0x710044b284, Btl_UnitSetup).
 bool UnitSetup();
 
 // The battle (0x7100ece680).
 extern BattleWork* g_BattleWork;
+
+// The partner (0x710044ba0c; BattleGetPartyPtr).
+unit::BTLUNIT* GetParty(BattleWork* work = g_BattleWork);
 extern util::FastAllocLite<unit::BTLUNIT, 0> g_UnitPool;
 extern util::FastAllocLite<unit::UNITPARTS, 0> g_PartsPool;
 
@@ -607,19 +608,19 @@ struct WEAPON;
 // The counter a part gives an attack (BattleCheckCounter; the GameCube release's CounterWork,
 // laid out anew). The flags say what the counter does to the attacker.
 struct CounterWork {
-    bool m_AttackHits;      // 0x00: cleared when a contact hazard stops the attack
-    bool m_Payback;         // 0x01
-    bool m_Burn;            // 0x02
-    bool m_Poison;          // 0x03
-    bool m_Electric;        // 0x04
-    bool m_Freeze;          // 0x05
-    bool m_HoldFast;        // 0x06
-    bool m_ReturnPostage;   // 0x07
-    s32 m_Type;             // 0x08: 0x2d to 0x3a
-    s32 m_Result;           // 0x0c: m_Type + 0x100
-    s32 m_Count;            // 0x10
-    s32 m_HitEvent;         // 0x14
-    bool m_PrinceMash;      // 0x18: Prince Mush's counter
+    bool m_AttackHits = false;      // 0x00: cleared when a contact hazard stops the attack
+    bool m_Payback = false;         // 0x01
+    bool m_Burn = false;            // 0x02
+    bool m_Poison = false;          // 0x03
+    bool m_Electric = false;        // 0x04
+    bool m_Freeze = false;          // 0x05
+    bool m_HoldFast = false;        // 0x06
+    bool m_ReturnPostage = false;   // 0x07
+    s32 m_Type = 0;                 // 0x08: 0x2d to 0x3a
+    s32 m_Result = 0;               // 0x0c: m_Type + 0x100
+    s32 m_Count = 0;                // 0x10
+    s32 m_HitEvent = 0;             // 0x14
+    bool m_PrinceMash = false;      // 0x18: Prince Mush's counter
 };
 
 // The damage of the GameCube release's battle_damage.c (0x7100461150-0x710046aa10; see
@@ -656,6 +657,10 @@ const s32 ENEMY_ITEM_EVENT_USE = static_cast<s32>(0xf080b700);
 struct EnemyItemEvent {
     s32 m_Kind;
     const char* m_Name;
+
+    EnemyItemEvent() : m_Kind(0), m_Name(nullptr) {}
+    EnemyItemEvent(s32 kind, const char* name) : m_Kind(kind), m_Name(name) {}
+    EnemyItemEvent(const EnemyItemEvent& other) : m_Kind(other.m_Kind), m_Name(other.m_Name) {}
 };
 // The event of the item `unit` holds if it uses it this turn (0x710046e890).
 EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit);

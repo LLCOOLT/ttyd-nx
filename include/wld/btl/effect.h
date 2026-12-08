@@ -52,6 +52,7 @@ struct EffectType {
 // What owns the battle's effects (RTTI wld::btl::effect::Manager; BattleWork::m_EffectManager).
 class Manager {
 public:
+    Manager();
     virtual ~Manager();  // 0x71007ace48 (deleting 0x71007acf9c)
 
     // The effect called `name`, or null (0x71007ad068; main also has it inline in

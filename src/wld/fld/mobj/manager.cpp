@@ -248,7 +248,7 @@ void SetSwitch(const ObjectKey* key, s32 value) {
             return;
         }
         if (HasGroupPrefix(group, "LSWF_")) {
-            pouch::g_Switch->setLswf("COURCE", group, value != 0);
+            pouch::g_Switch->setLsw("COURCE", group, value != 0);
         }
         return;
     }

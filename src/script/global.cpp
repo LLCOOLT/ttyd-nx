@@ -57,24 +57,24 @@ static const s32 WAIT_FIRST = 4;
 // 0x7100316200
 static void wait_frame(f32 frame) {
     if (as::Context::current()->isFirstCall()) {
-        as::Context::running()->m_NativeWork.setFloat(frame);
-        as::Context::running()->m_NativeWork2.setInt(0);
+        as::Context::current()->m_NativeWork.setFloat(frame);
+        as::Context::current()->m_NativeWork2.setInt(0);
     }
-    f32 rate = GetFrameRate(as::Context::running());
+    f32 rate = GetFrameRate(as::Context::current());
     s32 state = rate > 0.0f ? WAIT_RUNNING : WAIT_STOPPED;
-    s32 lastState = as::Context::running()->m_NativeWork2.getInt();
-    s32 lastFlags = as::Context::running()->m_NativeWork2.getInt();
-    s32 first = as::Context::running()->isFirstCall() ? WAIT_FIRST : 0;
-    as::Context::running()->m_NativeWork2.setInt(first | state);
+    s32 lastState = as::Context::current()->m_NativeWork2.getInt();
+    s32 lastFlags = as::Context::current()->m_NativeWork2.getInt();
+    s32 first = as::Context::current()->isFirstCall() ? WAIT_FIRST : 0;
+    as::Context::current()->m_NativeWork2.setInt(first | state);
     if ((lastFlags & WAIT_FIRST) != 0 && (lastState & WAIT_STATE_MASK) == WAIT_RUNNING &&
         !(rate > 0.0f)) {
-        as::Context::running()->m_NativeWork.setFloat(frame);
+        as::Context::current()->m_NativeWork.setFloat(frame);
     }
-    if (as::Context::running()->m_NativeWork.getFloat() > 0.0f) {
-        f32 step = GetFrameRate(as::Context::running());
-        as::Variable& left = as::Context::running()->m_NativeWork;
+    if (as::Context::current()->m_NativeWork.getFloat() > 0.0f) {
+        f32 step = GetFrameRate(as::Context::current());
+        as::Variable& left = as::Context::current()->m_NativeWork;
         left.setFloat(left.refFloat() - step);
-        f32 remaining = as::Context::running()->m_NativeWork.getFloat();
+        f32 remaining = as::Context::current()->m_NativeWork.getFloat();
         if (remaining > 0.0f || (lastState & WAIT_STATE_MASK) != WAIT_STOPPED) {
             as::Context::current()->wait();
             return;

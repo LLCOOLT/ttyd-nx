@@ -160,11 +160,29 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
             // back side (slot 7).
             buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, textureSlot, rainbowSampler);
             nn::gfx::DescriptorSlot backSlot = textureSlot;
-            // TODO (main: 0x7100370608-0x71003708d0, about 450 bytes): when the model has texture
-            // files and the texture has the user data "both", the back is
-            // findTexture("<texture name>_Back"); when that is not found, or there is no such user
-            // data, it is the library's default texture of kind 8 (the first entry of that kind in
-            // the renderer's texture list).
+            if (m_TextureFiles[0] != nullptr || m_TextureFiles[1] != nullptr || m_TextureFiles[2] != nullptr ||
+                m_TextureFiles[3] != nullptr) {
+                const nn::gfx::ResTexture* resTex =
+                    static_cast<const nn::gfx::ResTexture*>(materialObj->GetTexture(slot).pTextureView->GetUserPtr());
+                if (resTex != nullptr && resTex->GetUserDataDic() != nullptr &&
+                    resTex->GetUserDataDic()->FindIndex("both") != -1) {
+                    char backName[64];
+                    std::strcpy(backName, resTex->GetName());
+                    std::strcat(backName, "_Back");
+                    nn::g3d::TextureRef backRef = findTexture(backName);
+                    if (backRef.pTextureView != nullptr && backRef.descriptorSlot.IsValid()) {
+                        backSlot = backRef.descriptorSlot;
+                    } else {
+                        backSlot = nn::gfx::DescriptorSlot();
+                        for (const TextureLibrary::Entry& entry : m_Manager->m_TextureLibrary->m_Entries) {
+                            if (entry.m_IsLoaded && entry.m_Group == 8) {
+                                backSlot = entry.m_Archive->GetResTexture(0)->GetUserDescriptorSlot();
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
             buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, backSlot, rainbowSampler);
         } else if (std::strcmp(name, "_behaind") != 0) {
             util::SetTextureAndSampler(&buffer.current(), textureSlot, samplerSlot, shader->m_Program, i);

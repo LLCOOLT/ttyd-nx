@@ -49,8 +49,7 @@ GridLightProbe::~GridLightProbe() {
 
 // 0x71003b9504
 void GridLightProbe::pop() {
-    s32 depth = m_Depth;
-    for (fs::File* file : m_LevelFiles[depth]) {
+    for (fs::File* file : m_LevelFiles[m_Depth]) {
         ReleaseFile(file);
     }
     m_LevelFiles[m_Depth].clear();
@@ -74,8 +73,6 @@ bool GridLightProbe::push(const char* name) {
         if (!fs::g_Manager->exists(path)) {
             continue;
         }
-        m_Depth++;
-        m_LevelIds[m_Depth] = name;
         m_LevelFiles[m_Depth].push_back(fs::g_Manager->open<fs::File>(path, &fs::g_Memory));
         m_LevelNames[m_Depth].push_back(name);
         snprintf(path, sizeof(path), "%s/%s.probe.bntx", dir.c_str(), name);

@@ -74,10 +74,9 @@ static void RemoveRenderingTarget(wld::chr::ChrHandle handle, const as::string& 
 // 0x7100869c80
 static void Prepare(const as::string& webm, bool chromakeyMask) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
-    mov::PlayParam param = {};
+    mov::PlayParam param;
     param.m_ChromakeyMask = chromakeyMask;
     param.m_Flag5 = true;
-    param.m_Loop = true;
     mov::g_Manager->prepare(path.c_str(), param);
     as::Context::current()->done();
 }
@@ -85,10 +84,9 @@ static void Prepare(const as::string& webm, bool chromakeyMask) {
 // 0x7100869fa0
 static void PrepareBackground(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
-    mov::PlayParam param = {};
+    mov::PlayParam param;
     param.m_HasTarget = true;
     param.m_Flag5 = true;
-    param.m_Loop = true;
     param.m_Background = true;
     mov::g_Manager->prepare(path.c_str(), param);
     as::Context::current()->done();
@@ -116,10 +114,11 @@ static void Stop(const as::string& webm) {
 // 0x710086a760
 static void StartAndPause(const as::string& webm) {
     std::string path = std::string("contents:/movie/") + webm.c_str() + std::string(".webm");
+    mov::Manager* manager = mov::g_Manager;
     const char* name = path.c_str();
-    for (std::unique_ptr<mov::Movie>& entry : mov::g_Manager->m_Movies) {
-        mov::Movie* movie = entry.get();
-        if (movie->m_Path.compare(name) == 0) {
+    for (std::unique_ptr<mov::Movie>& entry : manager->m_Movies) {
+        if (entry->m_Path.compare(name) == 0) {
+            mov::Movie* movie = entry.get();
             movie->m_Held = false;
             movie->m_Paused = true;
         }

@@ -96,34 +96,33 @@ static inline Puni* SearchOpponent(Puni* puni) {
 static inline void PlayVoice(Puni* puni, const char* pni, const char* pnig, const char* pnis, const char* tget,
                              const char* pnir, const char* tge) {
     s32 no = puni->m_Random;
-    const char* se;
     if (no < DUMMY_NUM) {
         if (!(puni->m_Flags & PUNI_FLAG_Active)) {
             return;
         }
         if (no >= PUNI_NUM) {
-            se = pni;
+            snd::se::PlayPos("", pni, puni->m_Pos.get_x(), puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                             0.0f, 1.0f);
         } else if (no == GUIDE_NUM) {
-            se = pnig;
+            snd::se::PlayPos("", pnig, puni->m_Pos.get_x(), puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                             0.0f, 1.0f);
         } else if (no == GUIDESIS_NUM) {
-            se = pnis;
+            snd::se::PlayPos("", pnis, puni->m_Pos.get_x(), puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                             0.0f, 1.0f);
         } else if (no == CHIBITOGE_NUM) {
-            se = tget;
+            snd::se::PlayPos("", tget, puni->m_Pos.get_x(), puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                             0.0f, 1.0f);
         } else if (no == RIVAL_NUM) {
-            se = pnir;
-        } else {
-            return;
+            snd::se::PlayPos("", pnir, puni->m_Pos.get_x(), puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                             0.0f, 1.0f);
         }
     } else if (no >= TOGE_NUM) {
         if (!(puni->m_Flags & PUNI_FLAG_Active)) {
             return;
         }
-        se = tge;
-    } else {
-        return;
+        snd::se::PlayPos("", tge, puni->m_Pos.get_x(), puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f),
+                         0.0f, 1.0f);
     }
-    snd::se::PlayPos("", se, puni->m_Pos.get_x(), puni->m_Pos.get_y(), puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f,
-                     1.0f);
 }
 
 // 0x710085ba60

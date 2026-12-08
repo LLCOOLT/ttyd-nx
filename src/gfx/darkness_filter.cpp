@@ -70,19 +70,38 @@ const DarknessEventComponent::MaskType* GetMaskType(const element::Element* e) {
 // otherwise (main builds them with its vectorised sine and cosine). Draft: the
 // lanes past the rotation are not checked.
 // 0x71003b3fe0
-void MakeShadowTexRotate(f32* row0, f32* row1, s32 type) {
-    f32 angle = type == 1 ? nn::util::FloatPi : 0.0f;
-    f32 sin;
-    f32 cos;
-    nn::util::SinCosEst(&sin, &cos, angle);
-    row0[0] = cos;
-    row0[1] = -sin;
-    row0[2] = 0.0f;
-    row0[3] = 0.0f;
-    row1[0] = sin;
-    row1[1] = cos;
-    row1[2] = 0.0f;
-    row1[3] = 0.0f;
+inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
+    float32x4_t s, c;
+    nn::util::neon::VectorSinCosEst(&s, &c, v._v);
+    f32 sx = vgetq_lane_f32(s, 0);
+    f32 sy = vgetq_lane_f32(s, 1);
+    f32 sz = vgetq_lane_f32(s, 2);
+    f32 cx = vgetq_lane_f32(c, 0);
+    f32 cy = vgetq_lane_f32(c, 1);
+    f32 cz = vgetq_lane_f32(c, 2);
+    float32x2_t czsz = {cz, sz};
+    float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
+    float32x4_t q = vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+    mtx._m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz), vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+    mtx._m.val[1] = row1;
+    mtx._m.val[2] = row2;
+}
+
+__attribute__((noinline)) void MakeShadowTexRotate(f32* row0, f32* row1, s32 type) {
+    math::Mtx43 mtx;
+    MatrixSetRotateXyz(mtx, math::Vec3(0.0f, 0.0f, type == 1 ? nn::util::FloatPi : 0.0f));
+    mtx.SetTranslate(math::Vec3(0.0f, type == 1 ? 1.0f : 0.0f, 0.0f));
+    mtx.Inverse();
+    row0[0] = vgetq_lane_f32(mtx._m.val[0], 0);
+    row0[1] = vgetq_lane_f32(mtx._m.val[1], 0);
+    row0[2] = vgetq_lane_f32(mtx._m.val[2], 0);
+    row0[3] = vgetq_lane_f32(mtx._m.val[3], 0);
+    row1[0] = vgetq_lane_f32(mtx._m.val[0], 1);
+    row1[1] = vgetq_lane_f32(mtx._m.val[1], 1);
+    row1[2] = vgetq_lane_f32(mtx._m.val[2], 1);
+    row1[3] = vgetq_lane_f32(mtx._m.val[3], 1);
 }
 
 }  // namespace
@@ -126,10 +145,6 @@ DarknessFilter::~DarknessFilter() {
     m_ClampSampler.finalize();
     m_Finalizer.finalize();
     m_ParamBuffer.finalize();
-    m_LoadedFile.reset();
-    // m_EventPlayer is owned (reset to null and deleted, as a unique pointer would be).
-    delete m_EventPlayer;
-    m_EventPlayer = nullptr;
 }
 
 // Plays the events of the filter's "darkness_event" list one frame at a time. The five values an
@@ -835,7 +850,7 @@ void DarknessFilter::_drawDarknessModel(CommandBuffer& buffer) {
     nvnChannelMaskStateSetDefaults(&mask);
     nvnChannelMaskStateSetChannelMask(&mask, 0, true, true, true, false);
     nvnCommandBufferBindChannelMaskState(buffer.currentNvn(), &mask);
-    ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+    ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
     materials->m_Buffer.getGpuAddress(&address);
     buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
     m_Manager->m_Renderer->clearDrawCache();
@@ -946,7 +961,7 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
             // The filter shadows under the shapes ForceFar marks (shader 6, shader 1 where the
             // near receivers are), the decal shadows where the stencil is not 1 (shader 4 for
             // both, shader 2 for one).
-            EventPlayer* player = m_EventPlayer;
+            EventPlayer* player = m_EventPlayer.get();
             if (!m_ChecksUnlocked || player->m_Unlocked[1]) {
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT);
                 m_Shaders[6]->load(buffer.current());
@@ -1020,7 +1035,7 @@ DarknessFilter::DarknessFilter(Manager& manager)
     // FAKE: main numbers one more lambda before the samplers' and none of its code is left; this
     // one, called in place, takes its number ($_3).
     [] {}();
-    m_EventPlayer = new EventPlayer();
+    m_EventPlayer.reset(new EventPlayer());
     m_EventPlayer->m_EndFrame = 1000;
     m_EventPlayer->m_IsPaused = true;
     m_IsEventReady = true;

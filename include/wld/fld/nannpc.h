@@ -225,14 +225,21 @@ struct MassNpc {
     u8 pad_64[0x70 - 0x64];
     math::Vec3 pos;  // 0x70 (bom_01's bom1000_msg)
     math::Vec3 scale;  // 0x80: 1 after the set-up
-    u8 pad_90[0x9c - 0x90];
+    f32 offsetX;       // 0x90
+    f32 offsetY;       // 0x94
+    f32 rotX;          // 0x98
     // A turn in degrees the battle Smorg's swarm gives two of its passengers (-60, 160;
     // provisional name).
-    f32 rotY;  // 0x9c
-    u8 pad_a0[0xac - 0xa0];
+    f32 rotY;          // 0x9c
+    f32 pivotX;        // 0xa0
+    f32 pivotY;        // 0xa4
+    bool flagA8;       // 0xa8
+    bool flagA9;       // 0xa9
+    bool flagAA;       // 0xaa
+    bool flagAB;       // 0xab
     // Set by the moamoa crowds' set-up (rsh_00's initMoamoa); extMain builds the rotation with
     // math::Mtx43::SetRotate when it is set.
-    bool setRotate;  // 0xac
+    bool setRotate;    // 0xac
     u8 pad_ad[0xb0 - 0xad];
     f32 angle;  // 0xb0: -45 once a moamoa has appeared (rsh_00's evt_moamoa_set_one)
     u8 pad_b4[0xc0 - 0xb4];

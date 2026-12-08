@@ -66,7 +66,68 @@ void UIRepeatDlyLv::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State == REPEAT_DLY_LV_STATE_END) {
+    if (m_State == REPEAT_DLY_LV_STATE_SHOWN) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_Timer != 1000) {
+            return;
+        }
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        m_KeyGlow -= step;
+        if (m_KeyGlow < 0.0f) {
+            m_KeyGlow = 0.0f;
+        }
+        m_Key2Glow -= step;
+        if (m_Key2Glow < 0.0f) {
+            m_Key2Glow = 0.0f;
+        }
+        // Which keys light the glow, by the kind of command (m_Params[0]).
+        switch (ac->m_Params[0]) {
+        case 1:
+            if (ac->m_Flag & 0x20) {
+                if (g_BtlPads[0].m_Hold[0] & BTLPAD_A) {
+                    m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
+                } else {
+                    m_KeyGlow = 0.0f;
+                }
+            } else if (g_BtlPads[0].m_Trigger[0] & BTLPAD_A) {
+                m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
+            }
+            break;
+        case 7:
+            if (g_BtlPads[0].m_Trigger[0] & BTLPAD_STICK_LEFT) {
+                m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
+            }
+            break;
+        case 11:
+            if (ac->m_RepeatLvKey & g_BtlPads[0].m_Trigger[0]) {
+                if (ac->m_RepeatLvKey == BTLPAD_A) {
+                    m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
+                } else if (ac->m_RepeatLvKey == BTLPAD_B) {
+                    m_Key2Glow = REPEAT_DLY_LV_KEY_GLOW;
+                }
+            }
+            break;
+        case 14:
+            if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_STICK_LEFT | BTLPAD_STICK_RIGHT)) {
+                m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
+            }
+            break;
+        case 15:
+            if (ac->m_RepeatLvKey & g_BtlPads[0].m_Trigger[0]) {
+                if (ac->m_RepeatLvKey == BTLPAD_TRIGGERLEFT) {
+                    m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
+                } else if (ac->m_RepeatLvKey == BTLPAD_TRIGGERRIGHT) {
+                    m_Key2Glow = REPEAT_DLY_LV_KEY_GLOW;
+                }
+            }
+            break;
+        default:
+            if (g_BtlPads[0].m_Trigger[0] & BTLPAD_TRIGGERRIGHT) {
+                m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
+            }
+            break;
+        }
+    } else if (m_State == REPEAT_DLY_LV_STATE_END) {
         if (m_Base->isAnimeLooped(0)) {
             hide();
             m_State = REPEAT_DLY_LV_STATE_NONE;
@@ -74,66 +135,6 @@ void UIRepeatDlyLv::update() {
                 release();
             }
         }
-        return;
-    }
-    if (m_State != REPEAT_DLY_LV_STATE_SHOWN) {
-        return;
-    }
-    ACWork* ac = g_BattleWork->m_AC;
-    if (ac->m_Timer != 1000) {
-        return;
-    }
-    f32 step = pouch::g_PouchData->fieldTimeStep;
-    m_KeyGlow = m_KeyGlow - step > 0.0f ? m_KeyGlow - step : 0.0f;
-    m_Key2Glow = m_Key2Glow - step > 0.0f ? m_Key2Glow - step : 0.0f;
-    // Which keys light the glow, by the kind of command (m_Params[0]).
-    u32 pressed;
-    switch (ac->m_Params[0]) {
-    case 1:
-        if (ac->m_Flag & 0x20) {
-            if (g_BtlPads[0].m_Hold[0] & BTLPAD_A) {
-                m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
-            } else {
-                m_KeyGlow = 0.0f;
-            }
-            return;
-        }
-        pressed = g_BtlPads[0].m_Trigger[0] & BTLPAD_A;
-        break;
-    case 7:
-        if (g_BtlPads[0].m_Trigger[0] & BTLPAD_STICK_LEFT) {
-            m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
-        }
-        return;
-    case 11:
-        if (!(g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKey)) {
-            return;
-        }
-        if (ac->m_RepeatLvKey == BTLPAD_B) {
-            m_Key2Glow = REPEAT_DLY_LV_KEY_GLOW;
-        } else if (ac->m_RepeatLvKey == BTLPAD_A) {
-            m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
-        }
-        return;
-    case 14:
-        pressed = g_BtlPads[0].m_Trigger[0] & (BTLPAD_STICK_LEFT | BTLPAD_STICK_RIGHT);
-        break;
-    case 15:
-        if (!(g_BtlPads[0].m_Trigger[0] & ac->m_RepeatLvKey)) {
-            return;
-        }
-        if (ac->m_RepeatLvKey == BTLPAD_TRIGGERRIGHT) {
-            m_Key2Glow = REPEAT_DLY_LV_KEY_GLOW;
-        } else if (ac->m_RepeatLvKey == BTLPAD_TRIGGERLEFT) {
-            m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
-        }
-        return;
-    default:
-        pressed = g_BtlPads[0].m_Trigger[0] & BTLPAD_TRIGGERRIGHT;
-        break;
-    }
-    if (pressed != 0) {
-        m_KeyGlow = REPEAT_DLY_LV_KEY_GLOW;
     }
 }
 

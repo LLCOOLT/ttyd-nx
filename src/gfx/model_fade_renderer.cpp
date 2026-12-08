@@ -169,13 +169,7 @@ void ModelFadeRenderer::draw(CommandBuffer& buffer) {
     }
 
     // Resolve the texture onto the frame buffer.
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-        auto colorTargets = frame->m_ColorTargets;
-        s32 colorCount = frame->m_ColorCount;
-        buffer.current().SetRenderTargets(colorCount, colorTargets, depth);
-    }
+    std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setRenderTargets(buffer);
     m_Manager->setScreenViewport(buffer);
     m_Shader->load(buffer.current());
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_Target.m_TextureSlot,

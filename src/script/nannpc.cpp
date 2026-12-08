@@ -469,21 +469,22 @@ static void JumpPosition(bool& trg, s32 index, math::Vec3& pos, f32 msec, f32 he
     NanNpc* npc = Search(index);
     math::Vec3 target = pos;
     if (trg) {
-        npc->startTime = pouch::g_PouchData->fieldTime;
-        s32 startY = static_cast<s32>(npc->pos.get_y() * 10000.0f);
         npc->jumpStart[0] = static_cast<s32>(npc->pos.get_x() * 10000.0f);
-        npc->jumpStart[1] = startY;
+        npc->startTime = pouch::g_PouchData->fieldTime;
+        npc->jumpStart[1] = static_cast<s32>(npc->pos.get_y() * 10000.0f);
         npc->jumpStart[2] = static_cast<s32>(npc->pos.get_z() * 10000.0f);
-        npc->jumpA = height * -4.0f;
-        npc->jumpB = (target.get_y() - startY / 10000.0f) - height * -4.0f;
+        f32 jumpA = height * -4.0f;
+        npc->jumpA = jumpA;
+        npc->jumpB = (target.get_y() - npc->jumpStart[1] / 10000.0f) - jumpA;
         trg = false;
     }
     s32 elapsed = TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime);
     if (static_cast<f32>(static_cast<u32>(elapsed)) < msec) {
         f32 t = static_cast<u32>(elapsed) / msec;
+        f32 tz = target.get_z();
         f32 x = IntplValue(npc->jumpStart[0] / 10000.0f, target.get_x(), 0, elapsed, static_cast<s32>(msec), false);
         npc->pos.set_x(x);
-        f32 z = IntplValue(npc->jumpStart[2] / 10000.0f, target.get_z(), 0, elapsed, static_cast<s32>(msec), false);
+        f32 z = IntplValue(npc->jumpStart[2] / 10000.0f, tz, 0, elapsed, static_cast<s32>(msec), false);
         npc->pos.set_z(z);
         npc->pos.set_y(t * (t * npc->jumpA + npc->jumpB) + npc->jumpStart[1] / 10000.0f);
         as::Context::running()->wait();
@@ -580,6 +581,12 @@ static void Look(s32 index, s32 codeLook, bool direct) {
         f32 ry;
         if ((diff > 90.0f && diff <= 270.0f) || (diff < -90.0f && diff >= -270.0f)) {
             ry = yaw + 180.0f;
+            while (ry < -360.0f) {
+                ry += 360.0f;
+            }
+            while (ry >= 360.0f) {
+                ry -= 360.0f;
+            }
         } else {
             ry = CameraYaw();
         }
@@ -638,7 +645,7 @@ static f32 GetFrameRate(as::Context* context) {
 // m_NativeWork.
 // 0x710066ca80
 static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook) {
-    f32 total = static_cast<f32>(static_cast<s32>((delay_msec * 0.06f + 1.0f) * 0.5f));
+    f32 total = std::ceil((delay_msec * 0.06f + 1.0f) * 0.5f);
     total += total;
     f32 camRy = CameraView()->m_RotDeg.GetY();
     f32 frame = 0.0f;
@@ -652,23 +659,26 @@ static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook
     f32 prevRate = frame != 0.0f ? frame / total : -1.0f;
     frame += rate;
     as::Context::current()->m_NativeWork.setFloat(frame);
-    if (static_cast<u32>(codeLook) < 4) {
-        if (num > 0) {
-            f32 curRate = frame / total;
-            for (u32 i = 0; i != static_cast<u32>(num); i++) {
-                s32 index = start_index + i;
-                f32 npcRate = LookWaitRate(index);
-                if (prevRate < npcRate && npcRate <= curRate) {
-                    Find(index)->dir = LookDir(codeLook, camRy);
-                }
+    if (codeLook < 0 || codeLook >= 4) {
+        as::Context::current()->done();
+        return;
+    }
+    if (num > 0) {
+        f32 curRate = frame / total;
+        for (u32 i = 0; i != static_cast<u32>(num); i++) {
+            s32 index = start_index + i;
+            f32 npcRate = LookWaitRate(index);
+            if (prevRate < npcRate && npcRate <= curRate) {
+                Find(index)->dir = LookDir(codeLook, camRy);
             }
         }
-        if (frame < total) {
-            as::Context::current()->wait();
-            return;
-        }
     }
-    as::Context::current()->done();
+    as::Context* ctx = as::Context::current();
+    if (frame < total) {
+        ctx->wait();
+    } else {
+        ctx->done();
+    }
 }
 
 // Shows the large crowd (the Great Tree's punis on the mri maps).

@@ -139,7 +139,16 @@ Manager::Manager()
 // 0x71008baf94
 Manager::~Manager() {
     if (!m_CreditVisible) {
-        setCreditVisible(true);
+        gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+        gfx::SceneObj* fade = static_cast<gfx::SceneObj*>(renderer->find<gfx::RenderObj>("fade_scene"));
+        gfx::SceneObj* scene2d = static_cast<gfx::SceneObj*>(renderer->find<gfx::RenderObj>("fldScene2d"));
+        if (fade != nullptr) {
+            fade->setHiddenByScript(false);
+        }
+        if (scene2d != nullptr) {
+            scene2d->setHiddenByScript(false);
+        }
+        m_CreditVisible = true;
     }
     m_Credits.clear();
 }

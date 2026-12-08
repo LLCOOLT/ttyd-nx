@@ -31,6 +31,7 @@ public:
         f32 m_Reserved;
     };
 
+    LodChangeComponent() : m_Model(nullptr), m_Time(0.0f), m_Duration(0.1f), m_Enable(false) {}
     ~LodChangeComponent() override;  // 0x7100965b60
     // Takes the model, sets up both constant buffers and lists the materials that have a shader
     // of SHADER_TYPE (0x7100965de0).

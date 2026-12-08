@@ -437,7 +437,7 @@ void Game::ResetField() {
     }
 
     Manager* manager = Manager::s_Instance;
-    // TODO: it clears the word at Effect+0x350 first; that member is not declared yet.
+    manager->m_Effect->m_MasterSendAuxA = 0.0f;
     manager->m_Effect->ResetParams();
     m_Effect = nullptr;
     m_CheckStopBGM = true;
@@ -456,7 +456,7 @@ void Game::ResetField() {
     slot::SetVolumeExExAll(1.0f, RESET_FIELD_FADE);
     slot::SetLPFAll(0.0f, RESET_FIELD_FADE);
     slot::SetSendAuxAAll(0.0f, RESET_FIELD_FADE);
-    evt::ResetParams(RESET_FIELD_FADE);
+    StopAllSoundAction(RESET_FIELD_FADE);
     UpdateMasterSlots();
 }
 

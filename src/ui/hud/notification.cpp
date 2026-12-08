@@ -24,6 +24,8 @@
 #include "ui/manager.h"
 #include "ui/ui.h"
 #include "wld/fld/item/data.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/player/manager.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
@@ -231,9 +233,8 @@ NotificationItem::NotificationItem(Manager* manager, gfx::SceneObj* scene)
         m_Scene = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
     }
     m_Node = g_SceneNodes->addNode("NotificationItem");
-    // TODO: the handle at 0x60 (pad_60) takes the player's character: the player manager at
-    // 0x7102525098 (+0x18) gives getPlayer(), made a chr::ChrHandle, whose model's handle is
-    // copied in (serial and index; 0x4000 and 5 when there is none).
+    wld::chr::ChrHandle player(wld::fld::g_Manager->m_PlayerManager->getPlayer());
+    m_Chr = wld::chr::ChrHandle(player.get());
 }
 
 // 0x71006b0504

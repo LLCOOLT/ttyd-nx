@@ -29,7 +29,7 @@ public:
     // Writes the bits of choice `choiceIndex` into `key` (0x71001fd4e4).
     void WriteStaticKey(int* key, int choiceIndex) const;
     // The default choice of the option.
-    int GetDefaultIndex() const;
+    int GetDefaultIndex() const { return m_DefaultIndex; }
     // The option's name and number of choices (inlined in main; the layout is not mapped).
     const char* GetName() const { return m_pName->chars; }
     int GetChoiceCount() const { return m_ChoiceCount; }
@@ -38,7 +38,8 @@ private:
     const util::BinString* m_pName;  // 0x00
     u8 m_Reserved08[0x18 - 0x08];
     u8 m_ChoiceCount;                // 0x18
-    u8 m_Reserved19[0x28 - 0x19];
+    u8 m_DefaultIndex;               // 0x19
+    u8 m_Reserved1a[0x28 - 0x1a];
 };
 
 // A shading model of an archive (0x100 bytes): its options, programs and samplers.
@@ -58,7 +59,7 @@ public:
     int GetStaticOptionCount() const { return m_StaticOptionCount; }
     const ResShaderOption* GetStaticOption(int index) const { return &m_pStaticOptionArray[index]; }
     // The program used when none matches the key (negative: none).
-    int GetDefaultProgramIndex() const;
+    int GetDefaultProgramIndex() const { return m_DefaultProgramIndex; }
     const char* GetSamplerName(int samplerIndex) const { return m_pSamplerDic->GetKeyString(samplerIndex); }
     // The sampler ids of the shading model, or null.
     const ResDic* GetSamplerDic() const { return m_pSamplerDic; }
@@ -71,7 +72,8 @@ private:
     const ResDic* m_pSamplerDic;              // 0x40
     u8 m_Reserved48[0x88 - 0x48];
     ResShaderProgram* m_pShaderProgramArray;  // 0x88
-    u8 m_Reserved90[0xe4 - 0x90];
+    u8 m_Reserved90[0xe0 - 0x90];
+    s32 m_DefaultProgramIndex;                // 0xe0
     u16 m_StaticOptionCount;                  // 0xe4
     u8 m_ReservedE6[0xe8 - 0xe6];
     u16 m_ShaderProgramCount;                 // 0xe8

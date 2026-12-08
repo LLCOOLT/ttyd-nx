@@ -91,10 +91,12 @@ static void AddRenderObjName(const char* name) {
 // Binds what the coating shaders of the after-PP passes read (inlined into initialize's $_35
 // and $_36).
 static inline void BindCoating(gfx::DeferredCoating* coating, gfx::CommandBuffer& cmd) {
+    {
+        nn::gfx::GpuAddress address = coating->m_Constants.gpuAddress();
+        cmd.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, coating->m_Constants.m_Size);
+    }
+    gfx::ExtraMaterials* materials = coating->m_Manager->m_Renderer->m_ExtraMaterials.get();
     nn::gfx::GpuAddress address;
-    coating->m_Constants.getGpuAddress(&address);
-    cmd.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, coating->m_Constants.m_Size);
-    gfx::ExtraMaterials* materials = coating->m_Manager->m_Renderer->m_ExtraMaterials;
     materials->m_Buffer.getGpuAddress(&address);
     cmd.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, materials->getSize());
     cmd.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, coating->m_RainbowLut,
@@ -538,7 +540,13 @@ void GfxObj::initialize() {
         view->m_Up = nn::util::Vector3f::UnitY();
         view->m_Eye = math::Vec3(0.0f, 0.0f, distance);
         view->calcLookAt(false);
-        offscreen->m_Projection->setPerspective(40.0f, 16.0f / 9.0f, distance * 0.05f, distance + 100.0f);
+        gfx::cam::Projection* proj = offscreen->m_Projection;
+        proj->m_Near = distance * 0.05f;
+        proj->m_Far = distance + 100.0f;
+        proj->m_FovyDeg = 40.0f;
+        proj->m_Aspect = 16.0f / 9.0f;
+        proj->m_FovyRad = nn::util::DegreeToRadian(40.0f);
+        proj->setTypeToPerspective(false);
     }
     m_OffscreenSceneCamera = offscreen;
 
@@ -850,10 +858,10 @@ void GfxObj::initialize() {
     // The player's position on the screen, two units above the player, clamped to the screen.
     // 0x7100365234
     SetFunction(m_PlayerSilhouette->m_GetScreenPos, [this](s32& x, s32& y) {
-        math::Vec3 screen;
+        nn::util::Vector3fType screen;
         math::Vec3 world = gfx::g_Manager->m_Renderer->m_PlayerPosition + math::Vec3(0.0f, 2.0f, 0.0f);
         math::Vec3 pos(1920.0f, 1080.0f, 1.0f);
-        if (getCamera3d()->calcScreenPos(&screen, world)) {
+        if (getCamera3d()->calcScreenPos(reinterpret_cast<math::Vec3*>(&screen), world)) {
             pos = math::Vec3(960.0f * vgetq_lane_f32(screen._v, 0) + 960.0f,
                              540.0f - 540.0f * vgetq_lane_f32(screen._v, 1), 0.0f);
         }
@@ -1296,87 +1304,87 @@ static inline void SetPtr(void* obj, size_t off, void* val) {
 
 // 0x7100361ccc
 void GfxObj::_refreshScene() {
-    bool battle = m_SceneIndex != 0;
     Scene& fld = m_Scenes[0];
     Scene& btl = m_Scenes[1];
-    fld.m_SceneObj->setHiddenByScript(battle);
-    m_FldForwardOpaque->setHiddenByScript(battle);
-    m_FldForwardDefault->setHiddenByScript(battle);
-    m_FldAfterPP->setHiddenByScript(battle);
-    m_FldLdr->setHiddenByScript(battle);
-    m_Fld2DAfterPP->setHiddenByScript(battle);
-    fld.m_SubScene->setHiddenByScript(battle);
-    fld.m_Scene2dAfter->setHiddenByScript(battle);
+    fld.m_SceneObj->setHiddenByScript(m_SceneIndex != 0);
+    m_FldForwardOpaque->setHiddenByScript(m_SceneIndex != 0);
+    m_FldForwardDefault->setHiddenByScript(m_SceneIndex != 0);
+    m_FldAfterPP->setHiddenByScript(m_SceneIndex != 0);
+    m_FldLdr->setHiddenByScript(m_SceneIndex != 0);
+    m_Fld2DAfterPP->setHiddenByScript(m_SceneIndex != 0);
+    fld.m_SubScene->setHiddenByScript(m_SceneIndex != 0);
+    fld.m_Scene2dAfter->setHiddenByScript(m_SceneIndex != 0);
     fld.m_SceneObj2d->setHiddenByScript(false);
-    fld.m_Scene2dEarly->setHiddenByScript(battle);
-    btl.m_SceneObj->setHiddenByScript(!battle);
-    m_BtlForwardOpaque->setHiddenByScript(!battle);
-    m_BtlForwardDefault->setHiddenByScript(!battle);
-    m_BtlAfterPP->setHiddenByScript(!battle);
-    m_BtlLdr->setHiddenByScript(!battle);
-    btl.m_SubScene->setHiddenByScript(!battle);
-    btl.m_SceneObj2d->setHiddenByScript(!battle);
-    btl.m_Scene2dEarly->setHiddenByScript(!battle);
-    btl.m_Scene2dAfter->setHiddenByScript(!battle);
-    m_MapObj->setHiddenByScript(battle);
+    fld.m_Scene2dEarly->setHiddenByScript(m_SceneIndex != 0);
+    btl.m_SceneObj->setHiddenByScript(!(m_SceneIndex != 0));
+    m_BtlForwardOpaque->setHiddenByScript(!(m_SceneIndex != 0));
+    m_BtlForwardDefault->setHiddenByScript(!(m_SceneIndex != 0));
+    m_BtlAfterPP->setHiddenByScript(!(m_SceneIndex != 0));
+    m_BtlLdr->setHiddenByScript(!(m_SceneIndex != 0));
+    btl.m_SubScene->setHiddenByScript(!(m_SceneIndex != 0));
+    btl.m_SceneObj2d->setHiddenByScript(!(m_SceneIndex != 0));
+    btl.m_Scene2dEarly->setHiddenByScript(!(m_SceneIndex != 0));
+    btl.m_Scene2dAfter->setHiddenByScript(!(m_SceneIndex != 0));
+    m_MapObj->setHiddenByScript(m_SceneIndex != 0);
 
-    Scene& active = battle ? btl : fld;
-    gfx::SceneObj* scene = active.m_SceneObj;
-    gfx::Camera* cam3d = active.m_Camera3d;
+#define CUR_SCENE (m_SceneIndex != 0 ? btl.m_SceneObj : fld.m_SceneObj)
     u8* raw = reinterpret_cast<u8*>(this);
 
-    m_AfterReflection->m_ModelScene = scene;
-    m_AfterPPLate->m_ModelScene = scene;
-    m_SceneEarlyForward->m_ModelScene = scene;
-    SetPtr(m_Grass, 0x598, scene);
-    SetPtr(m_DeferredDecal, 0x5b0, scene);
+    m_AfterReflection->m_ModelScene = CUR_SCENE;
+    m_AfterPPLate->m_ModelScene = CUR_SCENE;
+    m_SceneEarlyForward->m_ModelScene = CUR_SCENE;
+    SetPtr(m_Grass, 0x598, CUR_SCENE);
+    SetPtr(m_DeferredDecal, 0x5b0, CUR_SCENE);
     if (m_CastBoxShadow != nullptr) {
-        SetPtr(m_CastBoxShadow, 0x5b8, scene);
+        SetPtr(m_CastBoxShadow, 0x5b8, CUR_SCENE);
     }
-    SetPtr(m_DynamicObjShadow, 0x5d0, scene);
+    SetPtr(m_DynamicObjShadow, 0x5d0, CUR_SCENE);
     if (void* p228 = *reinterpret_cast<void**>(raw + 0x228)) {
-        SetPtr(p228, 0x598, scene);
+        SetPtr(p228, 0x598, CUR_SCENE);
     }
     if (m_OmniShadow != nullptr) {
-        SetPtr(m_OmniShadow, 0x5b8, scene);
+        SetPtr(m_OmniShadow, 0x5b8, CUR_SCENE);
     }
     if (m_PeraObjShadow != nullptr) {
-        SetPtr(m_PeraObjShadow, 0x7d8, scene);
+        SetPtr(m_PeraObjShadow, 0x7d8, CUR_SCENE);
     }
-    SetPtr(m_StencilShadow, 0x618, scene);
-    SetPtr(m_GIVolumes, 0x598, scene);
-    SetPtr(m_Ssao, 0x630, scene);
-    SetPtr(m_DeferredCoating, 0x598, scene);
-    SetPtr(m_EventFilter, 0x618, scene);
-    SetPtr(m_GlowFilter, 0x12c8, scene);
+    SetPtr(m_StencilShadow, 0x618, CUR_SCENE);
+    SetPtr(m_GIVolumes, 0x598, CUR_SCENE);
+    SetPtr(m_Ssao, 0x630, CUR_SCENE);
+    SetPtr(m_DeferredCoating, 0x598, CUR_SCENE);
+    SetPtr(m_EventFilter, 0x618, CUR_SCENE);
+    SetPtr(m_GlowFilter, 0x12c8, CUR_SCENE);
     SetPtr(m_GlowFilter, 0x12d0, fld.m_SceneObj2d);
-    SetPtr(m_PlayerSilhouette, 0x618, scene);
-    SetPtr(m_EventSilhouette, 0x618, scene);
-    SetPtr(m_EventSilhouette2, 0x618, scene);
-    SetPtr(m_CaptureImage, 0x630, scene);
+    SetPtr(m_PlayerSilhouette, 0x618, CUR_SCENE);
+    SetPtr(m_EventSilhouette, 0x618, CUR_SCENE);
+    SetPtr(m_EventSilhouette2, 0x618, CUR_SCENE);
+    SetPtr(m_CaptureImage, 0x630, CUR_SCENE);
     SetPtr(m_CaptureImageUI, 0x630, fld.m_SceneObj2d);
-    SetPtr(m_HouseDoorFilter, 0x630, scene);
-    SetPtr(m_MeshFog, 0x5b0, scene);
-    SetPtr(m_MaskedModelRenderer, 0x5b0, scene);
-    SetPtr(m_MaskedOffscreenRenderer, 0x5b0, scene);
-    SetPtr(m_ModelFadeRenderer, 0x750, scene);
-    SetPtr(m_ModelTranslucentRenderer, 0x7a8, scene);
-    SetPtr(m_TwoPassTransparent, 0x598, scene);
+    SetPtr(m_HouseDoorFilter, 0x630, CUR_SCENE);
+    SetPtr(m_MeshFog, 0x5b0, CUR_SCENE);
+    SetPtr(m_MaskedModelRenderer, 0x5b0, CUR_SCENE);
+    SetPtr(m_MaskedOffscreenRenderer, 0x5b0, CUR_SCENE);
+    SetPtr(m_ModelFadeRenderer, 0x750, CUR_SCENE);
+    SetPtr(m_ModelTranslucentRenderer, 0x7a8, CUR_SCENE);
+    SetPtr(m_TwoPassTransparent, 0x598, CUR_SCENE);
     SetPtr(m_MapObj, 0x780, fld.m_SceneObj2d);
-    SetPtr(m_VirtualScene, 0x8f0, scene);
+    SetPtr(m_VirtualScene, 0x8f0, CUR_SCENE);
     SetPtr(m_VirtualScene, 0x8f8, fld.m_SceneObj2d);
-    SetPtr(m_ShadedAlbedoScene, 0x700, scene);
-    SetPtr(m_EftMaskDeferred, 0x660, scene);
-    SetPtr(m_EftMaskForward, 0x660, scene);
-    SetPtr(m_EftFakeShadow, 0x5b8, scene);
-    SetPtr(m_ColorMetalEffect, 0x598, scene);
-    SetPtr(m_MonitorFilter, 0x618, scene);
-    SetPtr(m_ReflectionObj, 0x630, scene);
-    SetPtr(m_TracingPaper, 0x648, scene);
-    SetPtr(m_OverWriteColor, 0x630, scene);
-    SetPtr(m_Bloom, 0x12f8, scene);
-    SetPtr(m_ShadowReceiver, 0x638, scene);
+    SetPtr(m_ShadedAlbedoScene, 0x700, CUR_SCENE);
+    SetPtr(m_EftMaskDeferred, 0x660, CUR_SCENE);
+    SetPtr(m_EftMaskForward, 0x660, CUR_SCENE);
+    SetPtr(m_EftFakeShadow, 0x5b8, CUR_SCENE);
+    SetPtr(m_ColorMetalEffect, 0x598, CUR_SCENE);
+    SetPtr(m_MonitorFilter, 0x618, CUR_SCENE);
+    SetPtr(m_ReflectionObj, 0x630, CUR_SCENE);
+    SetPtr(m_TracingPaper, 0x648, CUR_SCENE);
+    SetPtr(m_OverWriteColor, 0x630, CUR_SCENE);
+    SetPtr(m_Bloom, 0x12f8, CUR_SCENE);
+    SetPtr(m_ShadowReceiver, 0x638, CUR_SCENE);
     m_PlanarShadowReceiver2d->m_Scene = fld.m_SceneObj2d;
+#undef CUR_SCENE
+
+    gfx::Camera* cam3d = m_SceneIndex != 0 ? btl.m_Camera3d : fld.m_Camera3d;
 
     m_AfterReflection->m_Camera = cam3d;
     m_AfterPPLate->m_Camera = cam3d;
@@ -1446,18 +1454,18 @@ void GfxObj::_refreshScene() {
     SetPtr(m_Bloom, 0x1300, cam3d);
     SetPtr(m_TracingPaper, 0x650, cam3d);
     SetPtr(m_OverWriteColor, 0x638, cam3d);
-    m_Eft2dPreHud->m_Camera = active.m_Camera2d;
-    m_Eft2dEarly->m_Camera = active.m_Camera2d;
-    m_Eft2d->m_Camera = active.m_Camera2d;
+    m_Eft2dPreHud->m_Camera = m_SceneIndex != 0 ? btl.m_Camera2d : fld.m_Camera2d;
+    m_Eft2dEarly->m_Camera = m_SceneIndex != 0 ? btl.m_Camera2d : fld.m_Camera2d;
+    m_Eft2d->m_Camera = m_SceneIndex != 0 ? btl.m_Camera2d : fld.m_Camera2d;
 
-    gfx::g_Manager->m_GobjManager->m_AnimClock = &sys::time::g_TimeManager->m_Timers[battle ? 3 : 4];
-    sys::time::Timer* timer = &sys::time::g_TimeManager->m_Timers[battle ? 3 : 2];
+    gfx::g_Manager->m_GobjManager->m_AnimClock = &sys::time::g_TimeManager->m_Timers[m_SceneIndex != 0 ? 3 : 4];
+    sys::time::Timer* timer = &sys::time::g_TimeManager->m_Timers[m_SceneIndex != 0 ? 3 : 2];
     m_ModelFadeRenderer->m_Speed = reinterpret_cast<const gfx::ModelFadeRenderer::Speed*>(timer);
     m_ColorMetalEffect->m_FrameRate = reinterpret_cast<gfx::FrameRateSource*>(timer);
     m_Environment->m_Timer = timer;
-    m_LightGroups[0]->m_IsEnabled = !battle;
-    m_LightGroups[1]->m_IsEnabled = battle;
-    _refreshShadowVolume(battle ? CATEGORY_BTL : CATEGORY_FLD);
+    m_LightGroups[0]->m_IsEnabled = !(m_SceneIndex != 0);
+    m_LightGroups[1]->m_IsEnabled = m_SceneIndex != 0;
+    _refreshShadowVolume(m_SceneIndex != 0 ? CATEGORY_BTL : CATEGORY_FLD);
 }
 
 // Incomplete: the field's box comes from the map's collision, which is not mapped.
@@ -1586,21 +1594,22 @@ void GfxObj::endBattle() {
 // 0x7100362f84
 void GfxObj::setupMapGfx(Category category, const char* label, const char* params, const char* preferred) {
     if (category == CATEGORY_BTL) {
-        m_Scenes[1].m_SceneObj->m_Label = label;
+        m_Scenes[1].m_SceneObj->m_Label = std::string(label);
     } else if (category == CATEGORY_FLD) {
-        m_Scenes[0].m_SceneObj->m_Label = label;
+        m_Scenes[0].m_SceneObj->m_Label = std::string(label);
     }
     const char* id = params != nullptr ? params : label;
+    size_t idLen = std::strlen(id);
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     if (preferred == nullptr || !renderer->changeCharaParams(preferred, std::strlen(preferred), true, true)) {
-        gfx::g_Manager->m_Renderer->changeCharaParams(id, std::strlen(id), true, false);
+        gfx::g_Manager->m_Renderer->changeCharaParams(id, idLen, true, false);
     }
     renderer = gfx::g_Manager->m_Renderer;
     if (preferred == nullptr ||
         !renderer->changeItemParams(preferred, std::strlen(preferred), true, false, true)) {
-        renderer->changeItemParams(id, std::strlen(id), true, false, false);
+        renderer->changeItemParams(id, idLen, true, false, false);
     }
-    gfx::EffectParamsSet* effect = gfx::g_Manager->m_Renderer->m_EffectParams;
+    gfx::EffectParamsSet* effect = gfx::g_Manager->m_Renderer->m_EffectParams.get();
     if (preferred == nullptr || !effect->change(preferred, std::strlen(preferred), true, true)) {
         effect->change(id, std::strlen(id), true, false);
     }

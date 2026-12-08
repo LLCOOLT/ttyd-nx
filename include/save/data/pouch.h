@@ -21,10 +21,16 @@ public:
     static const s32 SLOT_CURRENT = 5;
 
     // Inlined into save::Manager's constructor: both buffers cleared, everything else 0.
-    Pouch()
-        : m_Buffer(new u8[BUFFER_SIZE]()), m_TempBuffer(new u8[BUFFER_SIZE]()), m_IsLoaded(false),
-          m_HasTemp(false), m_IsMissing(false), m_Slot(0), m_RemoveSlot(0), m_WriteSlot(0),
-          m_CheckSlot(0) {}
+    Pouch() : m_CheckSlot(0) {
+        m_Buffer = new u8[BUFFER_SIZE]();
+        m_TempBuffer = new u8[BUFFER_SIZE]();
+        m_IsLoaded = false;
+        m_HasTemp = false;
+        m_IsMissing = false;
+        m_Slot = 0;
+        m_RemoveSlot = 0;
+        m_WriteSlot = 0;
+    }
 
     // Writes the pouch to slot `slot` (SLOT_CURRENT: m_Slot), on the save thread (0x71009f8cb4);
     // writeTask does it (0x71009f90c0; name invented).

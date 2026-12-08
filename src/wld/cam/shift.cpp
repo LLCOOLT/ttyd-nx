@@ -148,10 +148,13 @@ moved:
     f32 speedAbs = fabsf(m_Speed);
     if (fabsf(m_Value) > speedAbs) {
         // Back inside the speed limit, a tenth of the way a frame.
-        f32 back = m_Value < 0.0f ? m_Value + ((0.5f - speedAbs) - m_Value) * 0.1f
-                                  : m_Value + ((speedAbs - 0.5f) - m_Value) * 0.1f;
-        m_Value = m_Value < 0.0f ? (back <= -speedAbs ? back : -speedAbs)
-                                 : (back >= speedAbs ? back : speedAbs);
+        if (m_Value < 0.0f) {
+            f32 back = m_Value + ((0.5f - speedAbs) - m_Value) * 0.1f;
+            m_Value = back <= -speedAbs ? back : -speedAbs;
+        } else {
+            f32 back = m_Value + ((speedAbs - 0.5f) - m_Value) * 0.1f;
+            m_Value = back >= speedAbs ? back : speedAbs;
+        }
         move = 0.0f;
     }
     if (move != 0.0f || stopped) {

@@ -440,7 +440,7 @@ void SetParam(s32 bus, s32 param, f32 value, f32 fade) {
 }
 
 // 0x71000275c0
-void SetEnvLevel(f32 level) { Manager::s_Instance->m_Effect->m_EnvLevel = level; }
+void SetEnvLevel(f32 level) { Manager::s_Instance->m_Effect->m_MasterSendAuxA = level; }
 
 }  // namespace effect
 

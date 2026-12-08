@@ -8,16 +8,20 @@
 #include <random>
 
 #include "eft/manager.h"
+#include "gfx/camera.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
 #include "snd/snd.h"
+#include "snd/voice.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/map/mri.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/sentai/puni/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 #include "script/game.h"
 
 namespace mri {
@@ -134,11 +138,16 @@ void puniModePreupdraft(Puni* puni) {
         puni->m_ModeWait = static_cast<f32>(r % 201 + 30);
     }
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
-    // TODO: the bubble character is drawn half a unit below the puni, moved half the way toward
-    // the camera's eye a frame (0x71008627ec-0x71008628f0), and the balloon voice follows it
-    // (snd voice slot 0x390 through m_BalloonSe).
-    puni->m_Chr->m_Position = math::Vec3(puni->m_Pos.get_x() + step * puni->m_Sway,
-                                         puni->m_Pos.get_y() - 0.5f, puni->m_Pos.get_z());
+    math::Vec3 pos = puni->m_Pos;
+    pos.set_x(pos.get_x() + step * puni->m_Sway);
+    const gfx::cam::View* view = ::g_Wld->m_GfxObj->getCamera3d()->m_View;
+    math::Vec3 dir = math::Vec3(view->m_Eye) - pos;
+    dir.Normalize();
+    math::Vec3 moved = pos + dir * 0.5f * step;
+    puni->m_Chr->m_Position = math::Vec3(moved.get_x(), moved.get_y() - 0.5f, moved.get_z());
+    if (puni->m_BalloonSe.isValid()) {
+        puni->m_BalloonSe.Get<snd::Voice>()->SetPos(moved.get_x(), moved.get_y(), moved.get_z());
+    }
     KeepOffWalls(puni);
     puni->m_ModeWait -= step;
     if (puni->m_ModeWait <= 0.0f) {
@@ -176,7 +185,7 @@ void puniModeUpdraft(Puni* puni) {
         puni->m_ModeTimer = next;
         if (puni->m_JumpB <= next) {
             puni->m_ModeTimer = puni->m_JumpB;
-            // TODO: main changes to sub mode 2 here (not seen in the draft)
+            puni->m_SubMode = 2;
         }
     } else if (sub == 0 && puni->m_Wind > 10.0f) {
         puni->m_Floor = g_PuniSystem->m_KururinFloor;
@@ -201,10 +210,16 @@ void puniModeUpdraft(Puni* puni) {
     math::Vec3 velocity = puni->m_Velocity;
     math::Vec3 pos = puni->m_Pos;
     wld::fld::g_Manager->m_PuniManager->move(puni, 0);
-    // TODO: as in puniModePreupdraft, the bubble is moved toward the camera's eye, a unit below
-    // the puni, and the balloon voice follows it.
-    puni->m_Chr->m_Position = math::Vec3(puni->m_Pos.get_x() + step * puni->m_Sway, puni->m_Pos.get_y() - 1.0f,
-                                         puni->m_Pos.get_z());
+    math::Vec3 bubblePos = puni->m_Pos;
+    bubblePos.set_x(bubblePos.get_x() + step * puni->m_Sway);
+    const gfx::cam::View* view = ::g_Wld->m_GfxObj->getCamera3d()->m_View;
+    math::Vec3 dir = math::Vec3(view->m_Eye) - bubblePos;
+    dir.Normalize();
+    math::Vec3 moved = bubblePos + dir * step;
+    puni->m_Chr->m_Position = math::Vec3(moved.get_x(), moved.get_y() - 1.0f, moved.get_z());
+    if (puni->m_BalloonSe.isValid()) {
+        puni->m_BalloonSe.Get<snd::Voice>()->SetPos(moved.get_x(), moved.get_y(), moved.get_z());
+    }
     s32 hit0 = puni->m_HitKind[0];
     s32 hit1 = puni->m_HitKind[1];
     if (hit0 == PUNI_HIT_FLOOR || hit1 == PUNI_HIT_FLOOR) {

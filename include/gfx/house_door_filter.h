@@ -88,22 +88,23 @@ public:
     util::Sampler m_Sampler;              // 0x650: linear filters
     nn::gfx::BlendState m_Blend;          // 0x6d0
     UniformBuffer m_UniformBuffer;        // 0x6f8
-    bool m_IsFading;                      // 0x798: draw does nothing without it
+    bool m_IsFading = false;              // 0x798: draw does nothing without it
     u8 pad_799[0x79c - 0x799];
     Fade m_Fade;              // 0x79c: FADE_NORMAL's
     Fade m_BakeFade;          // 0x7b0: FADE_BAKE's
-    s32 m_FadeType;           // 0x7c4
+    s32 m_FadeType = 3;       // 0x7c4
     // The model whose materials m_BakeFadeMaterials are bake-faded, and those materials' names.
     models::DefaultObj* m_BakeFadeModel;            // 0x7c8
     std::vector<std::string> m_BakeFadeMaterials;   // 0x7d0
     // The model of the door, null for the whole map.
-    models::DefaultObj* m_DoorShape;      // 0x7e8
-    s32 m_StencilMaskMode;                // 0x7f0
+    models::DefaultObj* m_DoorShape = nullptr;      // 0x7e8
+    s32 m_StencilMaskMode = STENCIL_MASK_NONE;      // 0x7f0
     nn::gfx::DepthStencilState m_MaskWrite;    // 0x7f4: writes stencil 1 where the depth test passes
     nn::gfx::DepthStencilState m_MaskEqual;    // 0x810: draws where the stencil is 1, clearing it
     nn::gfx::DepthStencilState m_MaskNotEqual; // 0x82c: draws where the stencil is not 1, clearing it
-    f32 m_ExtAlphaExponent;               // 0x848
-    bool m_UsesExtAlphaFade;              // 0x84c
+    f32 m_ExtAlphaExponent = 1.0f;        // 0x848
+    bool m_UsesExtAlphaFade = false;      // 0x84c
+    bool m_Unk84d = true;                 // 0x84d
 };
 
 }  // namespace gfx

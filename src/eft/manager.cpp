@@ -269,7 +269,8 @@ void Manager::fadeEffect(Effect* effect) {
     ReleaseEffect(this, effect);
 }
 
-void Manager::killEffect(Effect* effect) {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line.
+__attribute__((noinline)) void Manager::killEffect(Effect* effect) {
     if (effect == nullptr) {
         return;
     }

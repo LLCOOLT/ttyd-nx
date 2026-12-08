@@ -99,8 +99,7 @@ void puniShiftOrderAfter(Puni* puni) {
 }
 
 // 0x710083ec60
-// FAKE: optnone (docs/FAKES.md): no attributes are inferred from this draft's body.
-__attribute__((noinline, optnone)) void ResetPuni(Puni* puni) {
+void ResetPuni(Puni* puni) {
     Puni* leader = puni->m_Leader;
     Puni* follower = puni->m_Follower;
     Puni* target = puni->m_Target;
@@ -223,15 +222,17 @@ void puniModeMain(Puni* puni) {
         } else {
             puni->m_SubMode = 0;
             puni->m_Mode = PUNI_MODE_PARENT_MAIN;
-            puni->m_Flags |= PUNI_FLAG_Parent | PUNI_FLAG_Option;
             puni->m_Rolling = false;
             puni->m_Roll = 0.0f;
             puni->m_RollScale = 0.0f;
             puni->m_RollSpeed = 0.0f;
+            puni->m_Flags |= PUNI_FLAG_Parent | PUNI_FLAG_Option;
+            math::Vec3 diff;
+            diff = puni->m_Leader->m_Pos - puni->m_Pos;
+            static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
             puni->m_StrayTime = 0.0f;
             puni->m_Anim = POSE_WLK_NUM;
-            math::Vec3 diff = puni->m_Leader->m_Pos - puni->m_Pos;
-            f32 dist = (math::Vec3::Zero() - diff).Length();
+            f32 dist = (s_Zero - diff).Length();
             if (isnan(dist)) {
                 dist = 0.0f;
             }
@@ -341,30 +342,40 @@ void puniModeMain(Puni* puni) {
     case PUNI_MODE_POINT:
         puni->m_Flags &= ~PUNI_FLAG_Hagure;
         if (puni->m_SubMode == 0) {
-            math::Vec3 diff = math::Vec3(g_PuniSystem->m_WinStart) - puni->m_Pos;
-            if (diff.LengthSquared() > g_PuniSystem->m_WinStartSpeed) {
-                diff.Normalize();
-                diff.set_y(0.0f);
-                puni->m_Velocity += diff * 0.15f;
+            if (math::Vec3Static::DistanceSquared(math::Vec3(g_PuniSystem->m_WinStart), puni->m_Pos) >
+                g_PuniSystem->m_WinStartSpeed) {
+                math::Vec3 diff;
+                diff = math::Vec3(g_PuniSystem->m_WinStart) - puni->m_Pos;
+                math::Vec3 dir;
+                dir = math::Vec3Static::Normalize(diff);
+                dir.set_y(0.0f);
+                math::Vec3 add;
+                add = dir * 0.15f;
+                puni->m_Velocity = puni->m_Velocity + add;
             } else {
                 puni->m_Flags &= ~(PUNI_FLAG_Atari | PUNI_FLAG_Option);
-                puni->m_Velocity = math::Vec3::Zero();
+                puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
                 puni->m_SubMode = 1;
             }
         } else if (puni->m_SubMode == 1) {
-            math::Vec3 diff = math::Vec3(g_PuniSystem->m_WinEnd) - puni->m_Pos;
-            if (diff.LengthSquared() > g_PuniSystem->m_WinEndSpeed) {
-                diff.Normalize();
-                diff.set_y(0.0f);
-                puni->m_Velocity += diff * 0.2f;
+            if (math::Vec3Static::DistanceSquared(math::Vec3(g_PuniSystem->m_WinEnd), puni->m_Pos) >
+                g_PuniSystem->m_WinEndSpeed) {
+                math::Vec3 diff;
+                diff = math::Vec3(g_PuniSystem->m_WinEnd) - puni->m_Pos;
+                math::Vec3 dir;
+                dir = math::Vec3Static::Normalize(diff);
+                dir.set_y(0.0f);
+                math::Vec3 add;
+                add = dir * 0.2f;
+                puni->m_Velocity = puni->m_Velocity + add;
             } else {
-                puni->m_SubMode = 0;
-                puni->m_Velocity = math::Vec3::Zero();
-                puni->m_Mode = PUNI_MODE_FREE;
-                puni->m_Flags = (puni->m_Flags & ~PUNI_FLAG_Option) | PUNI_FLAG_Atari;
                 math::Vec3 hidePos(0.0f, -1000.0f, 0.0f);
+                puni->m_Mode = PUNI_MODE_FREE;
+                puni->m_SubMode = 0;
                 puni->m_Pos = hidePos;
                 puni->m_PrevPos = hidePos;
+                puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
+                puni->m_Flags &= ~PUNI_FLAG_Option;
             }
         }
         break;
@@ -373,7 +384,7 @@ void puniModeMain(Puni* puni) {
         puni->m_SubMode = 0;
         puni->m_Flags |= PUNI_FLAG_NoDisp;
         puni->m_Model->m_Flags |= PUNI_MODEL_FLAG_HIDE;
-        puni->m_Velocity = math::Vec3::Zero();
+        puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         break;
     case PUNI_MODE_HOP:
         puni->m_Flags |= PUNI_FLAG_Hagure;
@@ -1278,7 +1289,7 @@ void InitPuniCallback(Puni* puni) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     f32 r = static_cast<f32>(dist(math::g_RandomEngine)) / 32767.0f;
     g_PuniSystem->m_RandA = static_cast<s32>(pouch::g_PouchData->fieldTime) +
-                            static_cast<s32>(r * 99999992.0f + 99999992.0f) + 0x3a3b01f9;
+                            static_cast<s32>(r * 100000000.0f + 100000000.0f) + 0x3a3b01f9;
     g_PuniSystem->m_RandB = 0x21708331;
     g_PuniSystem->m_Guide = g_Punis;
 
@@ -1291,8 +1302,6 @@ void InitPuniCallback(Puni* puni) {
     g_Punis[0].m_Order = 0;
     s_MarioPosChangeCount = mario->m_PosChangeCount;
 
-    static const nn::util::MatrixRowMajor4x3f s_Identity = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-
     for (s32 i = 1; i < 0xd3; i++) {
         Puni& cur = g_Punis[i];
         PuniScriptWork::Entry& entry = g_PuniScriptWork.m_Entries[i - 1];
@@ -1301,7 +1310,7 @@ void InitPuniCallback(Puni* puni) {
 
         nn::util::MatrixRowMajor4x3f* mtx =
             *reinterpret_cast<nn::util::MatrixRowMajor4x3f**>(reinterpret_cast<u8*>(&entry) + 0x18);
-        *mtx = s_Identity;
+        *mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
         mtx->_m.val[3] = nn::util::neon::VectorSet(0.0f, -1000.0f, 0.0f);
 
         cur.m_Model = reinterpret_cast<PuniModel*>(&entry);

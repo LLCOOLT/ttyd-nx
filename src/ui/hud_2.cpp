@@ -459,35 +459,35 @@ s32 winPartyMain(WinWork* wp) {
                     switch (id) {
                     case 1:
                         chr.playAnim("N_KissA1", 0, false, false, true);
-                        PartySe("SE_SYS_Menu_Party_Decide_KURS");
+                        snd::se::Play("", "SE_SYS_Menu_Party_Decide_KURS", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
                     case 2:
                         chr.playAnim("N_AppealA1", 0, false, false, true);
-                        PartySe("SE_SYS_Menu_Party_Decide_NOKT");
+                        snd::se::Play("", "SE_SYS_Menu_Party_Decide_NOKT", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
                     case 3:
                         chr.playAnim("N_AppealB1", 0, false, false, true);
-                        PartySe("SE_SYS_Menu_Party_Decide_BOMB");
+                        snd::se::Play("", "SE_SYS_Menu_Party_Decide_BOMB", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
                     case 4:
                         chr.playAnim("N_BoastA1", 0, false, false, true);
-                        PartySe("SE_SYS_Menu_Party_Decide_YOSB");
+                        snd::se::Play("", "SE_SYS_Menu_Party_Decide_YOSB", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
                     case 5:
                         chr.playAnim("N_AppealB1", 0, false, false, true);
-                        PartySe("SE_SYS_Menu_Party_Decide_CLDA");
+                        snd::se::Play("", "SE_SYS_Menu_Party_Decide_CLDA", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
                     case 6:
                         chr.playAnim("N_AttackD1", 0, false, false, true);
-                        PartySe("SE_SYS_Menu_Party_Decide_VVA");
+                        snd::se::Play("", "SE_SYS_Menu_Party_Decide_VVA", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
                     case 7:
                         chr.playAnim("N_AttackB1", 0, false, false, true);
-                        PartySe("SE_SYS_Menu_Party_Decide_TYUR");
+                        snd::se::Play("", "SE_SYS_Menu_Party_Decide_TYUR", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
                     }
                 }
-                PartySe("SE_SYS_Menu_Decide_Partner");
+                snd::se::Play("", "SE_SYS_Menu_Decide_Partner", snd::Fade(0.0f), 0.0f, 1.0f);
                 break;
             }
             if (wp->stickRepeat & WIN_PAD_DOWN) {
@@ -496,7 +496,7 @@ s32 winPartyMain(WinWork* wp) {
                 wp->partyState = 1;
                 winPartySkillCursor(wp, -1, 0);
                 winPartyChangeButtons(wp, true);
-                PartySe("SE_SYS_Menu_Party_Cursor_In");
+                snd::se::Play("", "SE_SYS_Menu_Party_Cursor_In", snd::Fade(0.0f), 0.0f, 1.0f);
             } else {
                 if (trigger & WIN_PAD_CANCEL) {
                     wp->partyChanged = 0;
@@ -515,16 +515,53 @@ s32 winPartyMain(WinWork* wp) {
                 // The wheel turns once it is near where it turns to.
                 bool turned = false;
                 if ((wp->repeat & WIN_PAD_LEFT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
-                    turned = TurnWheel(wp, -1);
+                    s32 wheelCount = wp->partyCount;
+                    s32 prev = wp->partyCursor;
+                    s32 next = prev - 1;
+                    while (next >= wheelCount) {
+                        next -= wheelCount;
+                    }
+                    while (next < 0) {
+                        next += wheelCount;
+                    }
+                    wp->partyCursor = next;
+                    f32 angle = wp->partyAngle;
+                    wp->partyAngleTo = 360.0f / static_cast<f32>(wheelCount) * static_cast<f32>(next);
+                    while (angle < wp->partyAngleTo) {
+                        angle += 360.0f;
+                    }
+                    wp->partyAngle = angle;
+                    turned = prev != next;
                 } else if ((wp->repeat & WIN_PAD_RIGHT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
-                    turned = TurnWheel(wp, 1);
+                    s32 wheelCount = wp->partyCount;
+                    s32 prev = wp->partyCursor;
+                    s32 next = prev + 1;
+                    while (next >= wheelCount) {
+                        next -= wheelCount;
+                    }
+                    while (next < 0) {
+                        next += wheelCount;
+                    }
+                    wp->partyCursor = next;
+                    f32 angle = wp->partyAngle;
+                    wp->partyAngleTo = 360.0f / static_cast<f32>(wheelCount) * static_cast<f32>(next);
+                    while (wp->partyAngleTo < angle) {
+                        angle -= 360.0f;
+                    }
+                    wp->partyAngle = angle;
+                    turned = prev != next;
                 } else {
                     goto explain;
                 }
                 if (turned) {
-                    PartySe("SE_SYS_Menu_Party_Ring_Turn");
+                    snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
-                SetPartyEntry(wp, wp->partyIds[wp->partyCursor]);
+                for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
+                    if (g_WinPartyEntries[i].id == wp->partyIds[wp->partyCursor]) {
+                        wp->partyEntry = i;
+                        break;
+                    }
+                }
             }
         }
     explain:
@@ -543,12 +580,12 @@ s32 winPartyMain(WinWork* wp) {
             PartyMenu().playPartAnim(("Lct_Skill" + std::to_string(wp->partySkill + 1)).c_str(),
                                      "Btn_Select_Skill_Push", 0, true, false, false);
             party_skill_guide_disp(wp->partyEntry, wp->partySkill);
-            PartySe("SE_SYS_Menu_Party_Window_Open");
+            snd::se::Play("", "SE_SYS_Menu_Party_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
         } else if (wp->stickRepeat & WIN_PAD_UP) {
             s32 prev = wp->partySkill;
             if (prev == 0) {
                 // Up from the first move goes back to the wheel.
-                PartySe("SE_SYS_Menu_Party_Cursor_Out");
+                snd::se::Play("", "SE_SYS_Menu_Party_Cursor_Out", snd::Fade(0.0f), 0.0f, 1.0f);
                 wp->partyState = 0;
                 winPartySkillCursor(wp, wp->partySkill, -1);
                 winPartyChangeButtons(wp, false);
@@ -558,7 +595,7 @@ s32 winPartyMain(WinWork* wp) {
                     wp->partySkill = wp->partySkillCount - 1;
                 }
                 winPartySkillCursor(wp, prev, wp->partySkill);
-                PartySe("SE_SYS_Menu_Cursor_S");
+                snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
             }
         } else if (wp->stickRepeat & WIN_PAD_DOWN) {
             s32 prev = wp->partySkill;
@@ -566,19 +603,51 @@ s32 winPartyMain(WinWork* wp) {
             // Only a held stick wraps to the first move.
             wp->partySkill = prev <= next || (wp->repeat & WIN_PAD_DOWN) ? next : prev;
             winPartySkillCursor(wp, prev, wp->partySkill);
-            PartySe("SE_SYS_Menu_Cursor_S");
+            snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         } else {
             bool turned;
             if ((wp->repeat & WIN_PAD_LEFT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
                 if (count < 2) {
                     return 0;
                 }
-                turned = TurnWheel(wp, -1);
+                s32 wheelCount = wp->partyCount;
+                s32 prev = wp->partyCursor;
+                s32 next = prev - 1;
+                while (next >= wheelCount) {
+                    next -= wheelCount;
+                }
+                while (next < 0) {
+                    next += wheelCount;
+                }
+                wp->partyCursor = next;
+                f32 angle = wp->partyAngle;
+                wp->partyAngleTo = 360.0f / static_cast<f32>(wheelCount) * static_cast<f32>(next);
+                while (angle < wp->partyAngleTo) {
+                    angle += 360.0f;
+                }
+                wp->partyAngle = angle;
+                turned = prev != next;
             } else if ((wp->repeat & WIN_PAD_RIGHT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
                 if (count < 2) {
                     return 0;
                 }
-                turned = TurnWheel(wp, 1);
+                s32 wheelCount = wp->partyCount;
+                s32 prev = wp->partyCursor;
+                s32 next = prev + 1;
+                while (next >= wheelCount) {
+                    next -= wheelCount;
+                }
+                while (next < 0) {
+                    next += wheelCount;
+                }
+                wp->partyCursor = next;
+                f32 angle = wp->partyAngle;
+                wp->partyAngleTo = 360.0f / static_cast<f32>(wheelCount) * static_cast<f32>(next);
+                while (wp->partyAngleTo < angle) {
+                    angle -= 360.0f;
+                }
+                wp->partyAngle = angle;
+                turned = prev != next;
             } else {
                 if ((trigger & WIN_PAD_CANCEL) || (trigger & WIN_PAD_CLOSE)) {
                     wp->partyChanged = 0;
@@ -593,9 +662,14 @@ s32 winPartyMain(WinWork* wp) {
                 goto skill;
             }
             if (turned) {
-                PartySe("SE_SYS_Menu_Party_Ring_Turn");
+                snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
             }
-            SetPartyEntry(wp, wp->partyIds[wp->partyCursor]);
+            for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
+                if (g_WinPartyEntries[i].id == wp->partyIds[wp->partyCursor]) {
+                    wp->partyEntry = i;
+                    break;
+                }
+            }
             winPartySkillsReset(wp);
             winPartySkillCursor(wp, -1, wp->partySkill);
         }
@@ -645,7 +719,7 @@ s32 winPartyMain(WinWork* wp) {
                 return 0;
             }
             winPartyAcImgOut();
-            PartySe("SE_SYS_Menu_Party_Window_Close");
+            snd::se::Play("", "SE_SYS_Menu_Party_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
             wp->partyChanged = 0;
             return -2;
         }
@@ -654,7 +728,7 @@ s32 winPartyMain(WinWork* wp) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
         g_Manager->findBind("Wdw_AcImg")->playAnim("Wdw_AcImg_Out", 0, false, false, false);
-        PartySe("SE_SYS_Menu_Party_Window_Close");
+        snd::se::Play("", "SE_SYS_Menu_Party_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
         break;
     case 4: {
         // The window closes, then the moves have the cursor again.

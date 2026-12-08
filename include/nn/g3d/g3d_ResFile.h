@@ -58,7 +58,9 @@ public:
     u16 GetModelCount() const { return m_ModelCount; }
     ExternalFile* GetExternalFile(s32 index) const { return &m_pExternalFiles[index]; }
     const ResDic* GetExternalFileDic() const { return m_pExternalFileDic; }
-    const nn::util::BinString* GetExternalFileName(s32 index) const;
+    const char* GetExternalFileName(s32 index) const {
+        return m_pExternalFileDic != nullptr ? m_pExternalFileDic->GetKeyString(index) : nullptr;
+    }
 
     // The file's name (its characters follow a 16-bit length).
     const char* GetName() const { return m_pName->chars; }

@@ -440,8 +440,7 @@ void BGM::SetVolumeEx(f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
-    Entry& top = m_Stack.back();
-    if (top.m_IsTimer) {
+    if (m_Stack.back().m_IsTimer) {
         if (m_Stack.size() == 1) {
             return;
         }
@@ -456,13 +455,12 @@ void BGM::SetVolumeEx(f32 vol, f32 fade) {
         }
         return;
     }
+    Entry& top = m_Stack.back();
     for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-        Channel& channel = top.m_Channels[i];
-        Voice* voice = channel.m_Voice.Get<Voice>();
+        Voice* voice = top.m_Channels[i].m_Voice.Get<Voice>();
         if (voice != nullptr) {
             voice->SetVolumeExEx(vol, fade);
         }
-        channel.m_VolumeEx = vol;
     }
 }
 
@@ -1107,7 +1105,9 @@ void BGM::Prepare(const bgm::NameList& list, f32 fade, f32 dly, f32 vol, s32 ski
             PrepareNew(list, fade, dly, vol, skip_time, no);
             return;
         }
-        same_first = true;
+        if (i == 0) {
+            same_first = true;
+        }
     }
     for (u32 i = list.m_Count; i < CHANNEL_COUNT; i++) {
         Channel& channel = entry.m_Channels[i];

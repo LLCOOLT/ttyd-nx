@@ -57,9 +57,9 @@ static void MessageCallback(const asSMessageInfo* msg) {
     if (Context::current() == nullptr) {
         return;
     }
-    ScriptHandle handle = g_Manager->findScript(msg->section);
-    Script* script = handle.get();
-    if (script != nullptr && !script->m_Precompiled && msg->row < 0x4000) {
+    s32 row = msg->row;
+    Script* script = g_Manager->findScript(msg->section).get();
+    if (script != nullptr && !script->m_Precompiled && row < 0x4000) {
         script->m_File->getData();
     }
 }
@@ -174,10 +174,10 @@ s32 Manager::executeContext(Context* context, bool immediate,
             if (context->m_PauseCount != 0) {
                 return 0;
             }
-            if ((context->m_FrameRunCtrl & context->m_RunCtrl) != 0) {
+            if ((context->m_RunCtrl & context->m_FrameRunCtrl) != 0) {
                 return 0;
             }
-            if ((context->m_HeldRunCtrl & context->m_RunCtrl) != 0) {
+            if ((context->m_RunCtrl & context->m_HeldRunCtrl) != 0) {
                 return 0;
             }
             if ((context->m_Flags & Context::FLAG_HOLD) != 0) {
@@ -216,14 +216,14 @@ s32 Manager::executeContext(Context* context, bool immediate,
     s32 result;
     // The tests are written in the reverse of the order main makes them.
     if (status == asEXECUTION_EXCEPTION) {
+        char message[0x100];
+        char path[0x100];
         asSMessageInfo info;
         info.type = asMSGTYPE_ERROR;
         const char* section;
         info.row = context->m_ScriptContext->GetExceptionLineNumber(&info.col, &section);
-        char path[0x100];
         sprintf(path, "script/%s", section);
         info.section = path;
-        char message[0x100];
         sprintf(message, "Exception...%s", context->m_ScriptContext->GetExceptionString());
         info.message = message;
         MessageCallback(&info);
@@ -1670,25 +1670,24 @@ ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& 
     Script* owner = script.get();
     ContextHandle found = findContext(name);
     if (found.get() != nullptr) {
-        return found;
+        return ContextHandle();
     }
     asIScriptFunction* func = findFunction(owner, decl, nullptr, false);
     if (func == nullptr) {
         m_ScriptMutex.Lock();
-        // Main does not stop at the first script that has it.
         for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
             if (other->m_GlobalSearch &&
                 (func = findFunction(other, decl, nullptr, false)) != nullptr) {
                 m_ScriptMutex.Unlock();
                 owner = other;
+                goto found_func;
             }
         }
         m_ScriptMutex.Unlock();
-        if (func == nullptr) {
-            ReportMissingFunction(name, owner, decl);
-            return ContextHandle();
-        }
+        ReportMissingFunction(name, owner, decl);
+        return ContextHandle();
     }
+found_func:
     Context* context = newContext(name, owner, priority, false);
     if (context == nullptr) {
         return ContextHandle();
@@ -1705,13 +1704,47 @@ __attribute__((noinline)) ContextHandle Manager::createContext(const char* name,
     if (func == nullptr) {
         return createContext(name, script, decl, priority, runCtrl, flags);
     }
+
+    Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
+    ContextHandle handle(context);
+
+    char text[0x80];
+    sprintf(text, "%s_%16zx", name, reinterpret_cast<size_t>(context));
+    pushContext(handle.get());
+    context->initialize(text, g_Engine->CreateContext(), priority);
+    popContext();
+
     Script* owner = script.get();
-    Context* context = newContext(name, owner, priority, true);
-    if (context == nullptr) {
+    context->m_Script = script;
+    context->m_Module = owner->m_Module;
+    if (context->m_Module == nullptr) {
         return ContextHandle();
     }
     strcpy(context->m_FunctionDecl, decl);
-    return startContext(context, func, nullptr, false, runCtrl, flags);
+    pushContext(handle.get());
+    context->m_Function = func;
+    context->m_ScriptContext->Prepare(func);
+    popContext();
+    context->m_State = Context::STATE_RUNNING;
+    context->m_ScriptContext->SetCustomFlag(true);
+    context->m_RunCtrl = runCtrl;
+    context->m_Flags = (context->m_Flags & ~(Context::FLAG_LATE | Context::FLAG_MULTI_THREAD)) |
+                       ((flags & 1) ? Context::FLAG_LATE : 0) |
+                       ((flags & 2) ? 0 : Context::FLAG_MULTI_THREAD);
+
+    m_ScriptMutex.Lock();
+    Context** link = &m_ContextLists[context->m_Priority];
+    Context* last = *link;
+    if (last == nullptr) {
+        *link = context;
+    } else {
+        while (last->m_Next != nullptr) {
+            last = last->m_Next;
+        }
+        last->m_Next = context;
+    }
+    m_ScriptMutex.Unlock();
+    return ContextHandle(handle.get());
 }
 
 // 0x71002fae1c
@@ -1731,6 +1764,7 @@ ContextHandle Manager::createMethodContext(const char* name, const ScriptHandle&
         }
         m_ScriptMutex.Unlock();
         ReportMissingFunction(name, owner, decl);
+        return ContextHandle();
     }
 found:
     Context* context = newContext(name, owner, priority, true);
@@ -1758,11 +1792,14 @@ ContextHandle Manager::createNamedMethodContext(const char* name, const ScriptHa
             if ((func = findMethod(other, ns, type, decl)) != nullptr) {
                 m_ScriptMutex.Unlock();
                 owner = other;
+                goto found;
             }
         }
         m_ScriptMutex.Unlock();
         ReportMissingFunction(name, owner, decl);
+        return ContextHandle();
     }
+found:
     Context* context = newContext(name, owner, priority, false);
     if (context == nullptr) {
         return ContextHandle();

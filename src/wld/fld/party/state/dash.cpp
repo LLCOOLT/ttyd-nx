@@ -72,15 +72,26 @@ void Dash::update(Party* party) {
     } else {
         f32 distance = party->m_TargetDistance;
         if (distance > party->m_LostTime) {
-            if (party->m_NearFollow) {
-                if (distance < FollowRadius(party) + 0.0f) {
+            bool nearFollow = party->m_NearFollow;
+            f32 radius = FollowRadius(party);
+            if (nearFollow) {
+                if (distance < radius + 0.0f) {
                     party->changeState(STATE_STAY, false);
                 }
-            } else if (distance < FollowRadius(party) + 0.0f) {
+            } else if (distance < radius + 0.0f) {
                 party->changeState(STATE_STAY, false);
-            } else if (FollowRadius(party) + 1.0f <= distance) {
+            } else if (distance < FollowRadius(party) + 1.0f) {
+                party->changeState(STATE_WALK, false);
+            } else {
                 // The dash speed: slower when nearer.
-                if (distance <= FollowRadius(party) * 1.5f + 1.0f) {
+                if (distance > FollowRadius(party) * 1.5f + 1.0f) {
+                    party->m_MoveSpeed = 0.585f;
+                    party->m_BaseSpeed = 0.585f;
+                    if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
+                        party->m_MoveSpeed = 0.26f;
+                        party->m_BaseSpeed = 0.26f;
+                    }
+                } else {
                     if (mario->isMoonGravity()) {
                         f32 scale = player::g_MoveWork.moonSpeedScale;
                         party->m_MoveSpeed = scale * 0.45f;
@@ -97,16 +108,7 @@ void Dash::update(Party* party) {
                             party->m_BaseSpeed = 0.2f;
                         }
                     }
-                } else {
-                    party->m_MoveSpeed = 0.585f;
-                    party->m_BaseSpeed = 0.585f;
-                    if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-                        party->m_MoveSpeed = 0.26f;
-                        party->m_BaseSpeed = 0.26f;
-                    }
                 }
-            } else {
-                party->changeState(STATE_WALK, false);
             }
         } else {
             party->changeState(STATE_STAY);

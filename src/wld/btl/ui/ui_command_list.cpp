@@ -121,7 +121,8 @@ static inline void ReturnRing(bool back, bool keepGrow) {
         (list)->m_ScrollArrow->setAnimeFrame(0.0f, 0);                          \
         (list)->m_ScrollArrow->setAnimeSpeed(0.0f, 0);                          \
         (list)->m_ScrollArrow->show();                                          \
-        for (s64 i = 0; i < (num); i++) {                                       \
+        _Pragma("clang loop unroll(disable)")                                     \
+        for (s32 i = 0; i < (num); i++) {                                       \
             (list)->m_Buttons[i].m_Layout->deleteAnime(2);                      \
             if (i > 5) {                                                        \
                 break;                                                          \
@@ -316,8 +317,8 @@ void UICommandList::draw() {
     f32 frac = m_Scroll - static_cast<s32>(m_Scroll);
     f32 stepY = pos1.get_y() - pos2.get_y();
     if (stepY == 0.0f) {
-        pos1 = math::Vec3Static::Zero();
-        pos2 = math::Vec3Static::Zero();
+        pos1 = math::Vec3();
+        pos2 = math::Vec3();
     }
 
     nn::gfx::ResTextureFile* iconFile =
@@ -448,11 +449,11 @@ void UICommandList::draw() {
     }
 
     if (cursor->m_Num < 7) {
-        if (m_Layout->m_Scissor != nullptr) {
-            m_Layout->m_Scissor->destroy();
+        if (gfx::models::ScissorObj* scissor = m_Layout->m_Scissor) {
+            scissor->m_HideFlags |= 1;
         }
-        if (m_Layout->m_ScissorOff != nullptr) {
-            m_Layout->m_ScissorOff->destroy();
+        if (gfx::models::ScissorObj* scissorOff = m_Layout->m_ScissorOff) {
+            scissorOff->m_HideFlags |= 1;
         }
     } else {
         f32 height = stepY * 6.0f;
@@ -462,8 +463,7 @@ void UICommandList::draw() {
         f32 x = pos1.get_x() - 500.0f + 960.0f;
         f32 y = pos1.get_y() + stepY * 0.5f + 540.0f - height;
         auto calcDepth = [](gfx::Camera* cam, f32 px, f32 py, f32 pz) -> f32 {
-            math::Mtx44 view(cam->m_ViewMtx._m);
-            math::Mtx44 vp = view * cam->m_ProjMtx;
+            math::Mtx44 vp = cam->m_ProjMtx * cam->m_ViewMtx;
             return px * vp.get_axis_x().get_z() + py * vp.get_axis_y().get_z() +
                    pz * vp.get_axis_z().get_z() + vp.get_axis_w().get_z();
         };
@@ -473,18 +473,36 @@ void UICommandList::draw() {
             scissor->m_Scissor[2] = 1000;
             scissor->m_Scissor[3] = static_cast<s32>(height);
             scissor->m_ElementDepth = calcDepth(scissor->m_Scene->m_Camera, 0.0f, 0.0f, -52.0f);
-            scissor->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
         }
         if (gfx::models::ScissorObj* scissorOff = m_Layout->m_ScissorOff) {
             scissorOff->m_ElementDepth = calcDepth(scissorOff->m_Scene->m_Camera, 0.0f, 0.0f, -45.0f);
-            scissorOff->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+        }
+        if (gfx::models::ScissorObj* scissor = m_Layout->m_Scissor) {
+            scissor->m_HideFlags &= ~1u;
+        }
+        if (gfx::models::ScissorObj* scissorOff = m_Layout->m_ScissorOff) {
+            scissorOff->m_HideFlags &= ~1u;
         }
     }
 
-    // TODO: global at 0x71025c1840 (help text and timer).
+    if (m_Help != nullptr) {
+        s32 acHelpState;
+        if (m_State == COMMAND_LIST_KIND_CHANGE_PARTY) {
+            acHelpState = 5;
+        } else if (g_BattleWork->m_Command->m_ActKind == 4) {
+            acHelpState = 6;
+        } else {
+            acHelpState = 4;
+        }
+        if (g_ACHelpDisp.m_State != acHelpState) {
+            g_ACHelpDisp.m_State = acHelpState;
+            g_ACHelpDisp.m_Closing = true;
+            g_ACHelpDisp.m_Speed = 10.0f;
+        }
+    }
     math::Vec3 arrowPos = m_Layout->getLocatorWorldPos("Lct_ScrollArrow");
     if (arrowPos.get_x() == 0.0f && arrowPos.get_y() == 0.0f) {
-        arrowPos = math::Vec3Static::Zero();
+        arrowPos = math::Vec3();
     }
     m_ScrollArrow->m_Position = math::Vec3(arrowPos.get_x(), arrowPos.get_y(), 0.0f);
     s32 top = cursor->m_Top;
@@ -853,17 +871,30 @@ void UICommandList::updateMonosiri() {
     CommandWork* command = g_BattleWork->m_Command;
     updateScroll();
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
-        s32 index = (s32)m_Scroll + i;
         UICommandListButton& button = m_Buttons[i];
+        std::string prev(button.m_Name);
+        button.m_Name = "";
+        s32 index = (s32)m_Scroll + i;
         if (index >= cursor->m_Num) {
-            button.m_Name = "";
             continue;
         }
         CommandMonosiri& entry = command->m_MonosiriList[index];
+        s32 prevCost = button.m_Cost;
+        s32 prevCount = button.m_Count;
+        button.m_Enable = entry.m_Enable;
         // FIXME: as in updateOperation, main tests the icon of the entry at the button's index.
         const char* icon = std::strcmp(command->m_MonosiriList[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
                                                                                               : entry.m_Icon;
-        SetButtonEntry(button, entry.m_Enable, icon, entry.m_Name, 0, 0);
+        button.m_Icon = icon;
+        button.m_Name = entry.m_Name;
+        button.m_Count = 0;
+        button.m_Cost = 0;
+        if (prev != button.m_Name) {
+            button.m_NameSet = false;
+        }
+        if (prevCost != 0 || prevCount != 0) {
+            button.m_PointSet = false;
+        }
     }
     m_Help = nullptr;
     m_Help = command->m_MonosiriList[cursor->m_Index].m_Help;
@@ -871,27 +902,18 @@ void UICommandList::updateMonosiri() {
 
 // 0x71007d418c
 void UICommandList::end(s32 mode) {
-    if (m_State <= 7 && ((1 << m_State) & 0xc1)) {
+    if (static_cast<u32>(m_State) <= 7 && ((1 << m_State) & 0xc1)) {
         return;  // off, closing or closed
     }
     UICommandListEntries* entries = m_Entries;
     bool push = mode & 1;
     m_Cursor->hide();
     m_ScrollArrow->hide();
-    for (s64 i = 0; i < entries->m_Num; i++) {
-        UILayer* layout = m_Buttons[i].m_Layout;
-        if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
-            if (push) {
-                layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
-            } else {
-                layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
-            }
-        } else if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
-            if (push) {
-                layout->changeAnime("Btn_Sub_DisablePush", 2, 0, 0.0f);
-            } else {
-                layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
-            }
+    for (s32 i = 0; i < entries->m_Num; i++) {
+        if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
+            m_Buttons[i].m_Layout->changeAnime(push ? "Btn_Sub_Push" : "Btn_Sub_Out", 2, 0, 0.0f);
+        } else if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
+            m_Buttons[i].m_Layout->changeAnime(push ? "Btn_Sub_DisablePush" : "Btn_Sub_Out", 2, 0, 0.0f);
         }
         if (i > 5) {
             break;
@@ -905,8 +927,12 @@ void UICommandList::end(s32 mode) {
     }
     m_ButtonTimer[0] = 0.0f;
     if (!push) {
-        // TODO: clears the action command help's message and, when the help window is up,
-        // closes it (0x71025c1840-0x71025c1850, not mapped).
+        g_ACHelpDisp.m_Message = nullptr;
+        if (g_ACHelpDisp.m_State != ACHELP_STATE_HIDDEN) {
+            g_ACHelpDisp.m_State = ACHELP_STATE_HIDDEN;
+            g_ACHelpDisp.m_Closing = true;
+            g_ACHelpDisp.m_Speed = 10.0f;
+        }
     }
     m_State = COMMAND_LIST_STATE_OUT;
 }
@@ -934,6 +960,10 @@ void UICommandList::setup() {
         m_Buttons[i].m_Layout->createLocator("Lct_C_");
         m_Buttons[i].m_Layout->hide();
     }
+    m_SelectName.assign("");
+    m_SelectIcon.assign("");
+    m_SelectCostType = 0;
+    m_SelectCost = 0;
     m_Ready = true;
 }
 
@@ -1139,32 +1169,7 @@ void UICommandList::updateButtons() {
 }
 
 // 0x71007d4eec
-UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager) {
-    m_Layout = nullptr;
-    m_Button = nullptr;
-    std::memset(m_SkillText, 0, sizeof(m_SkillText));
-    std::memset(m_PointText, 0, sizeof(m_PointText));
-    #pragma clang loop unroll(full)
-    for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
-        Name& name = m_Names[i];
-        name.m_Layer = nullptr;
-        *reinterpret_cast<math::Vec3*>(name.pad_8 + 0x8) = math::Vec3(0.0f, 0.0f, 0.0f);
-        *reinterpret_cast<math::Vec3*>(name.pad_8 + 0x18) = math::Vec3(1.0f, 1.0f, 1.0f);
-        name.m_Name = nullptr;
-        name.m_Count = 0;
-        name.m_IsEnemy = true;
-        std::memset(name.m_Text, 0, sizeof(name.m_Text));
-    }
-    #pragma clang loop unroll(full)
-    for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
-        Cursor& cursor = m_Cursors[i];
-        cursor.m_Layer = nullptr;
-        *reinterpret_cast<math::Vec3*>(cursor.pad_8 + 0x8) = math::Vec3(0.0f, 0.0f, 0.0f);
-        *reinterpret_cast<math::Vec3*>(cursor.pad_8 + 0x18) = math::Vec3(1.0f, 1.0f, 1.0f);
-    }
-    m_FirstSelect = false;
-    m_State = ENEMY_NAME_STATE_NONE;
-}
+UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager) {}
 
 }  // namespace ui
 }  // namespace btl

@@ -75,7 +75,56 @@ namespace math {
 void Mtx43::Transpose() { nn::util::neon::MatrixTranspose4x3(&_m, _m.val[0], _m.val[1], _m.val[2]); }
 
 // 0x71002e03b0
-Mtx43 Mtx43::MakeRotation(const Quat& value) { return Mtx43(nn::util::neon::MatrixFromQuaternion(value._v)); }
+Mtx43 Mtx43::MakeRotation(const Quat& value) {
+    using namespace nn::util::neon;
+    const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
+    const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
+    const uint8x8_t PermuteAXBZ = {0, 1, 2, 3, 24, 25, 26, 27};
+    const uint8x8_t PermuteBXAY = {16, 17, 18, 19, 4, 5, 6, 7};
+    const uint8x8_t PermuteBWBW = {28, 29, 30, 31, 28, 29, 30, 31};
+    const uint8x8_t PermuteAXBX = {0, 1, 2, 3, 16, 17, 18, 19};
+    const uint8x8_t PermuteBYAW = {20, 21, 22, 23, 12, 13, 14, 15};
+    const uint8x8_t PermuteBZAY = {24, 25, 26, 27, 4, 5, 6, 7};
+    const uint8x8_t PermuteBWAW = {28, 29, 30, 31, 12, 13, 14, 15};
+    const uint8x8_t PermuteBXBY = {16, 17, 18, 19, 20, 21, 22, 23};
+    const uint8x8_t PermuteAZAW = {8, 9, 10, 11, 12, 13, 14, 15};
+
+    float32x4_t q = value._v;
+    const uint32x4_t xyzMask = {0xffffffffu, 0xffffffffu, 0xffffffffu, 0u};
+    float32x4_t xyz = vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(q), xyzMask));
+
+    float32x2_t yxx0_hi = VectorSwizzle2(xyz, detail::SwizzleXW);
+    float32x2_t yxx0_lo = VectorSwizzle2(xyz, SwizzleYX);
+    float32x4_t yxx0 = vcombine_f32(yxx0_lo, yxx0_hi);
+    float32x4_t zzy0 = VectorSwizzle(xyz, SwizzleZZ, detail::SwizzleYW);
+    float32x4_t yzx0 = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
+    float32x4_t zxy0 = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
+
+    float32x4_t sq1 = vmulq_f32(yxx0, yxx0);
+    float32x4_t sq2 = vmulq_f32(zzy0, zzy0);
+    float32x4_t cross = vmulq_f32(yzx0, xyz);
+    float32x4_t wcross = vmulq_laneq_f32(zxy0, q, 3);
+
+    sq1 = vaddq_f32(sq1, sq1);
+    sq2 = vaddq_f32(sq2, sq2);
+    cross = vaddq_f32(cross, cross);
+    wcross = vaddq_f32(wcross, wcross);
+
+    const float32x4_t one = {1.0f, 1.0f, 1.0f, 0.0f};
+    float32x4_t diag = vsubq_f32(one, vaddq_f32(sq2, sq1));
+    float32x4_t add = vaddq_f32(cross, wcross);
+    float32x4_t sub = vsubq_f32(cross, wcross);
+
+    float32x4_t p2 = VectorPermute(add, sub, detail::PermuteAZBY, PermuteBWBW);
+    float32x4_t p01 = VectorPermute(add, sub, PermuteAXBZ, PermuteBXAY);
+
+    float32x4x4_t m;
+    m.val[0] = VectorPermute(diag, p01, PermuteAXBX, PermuteBYAW);
+    m.val[1] = VectorPermute(diag, p01, PermuteBZAY, PermuteBWAW);
+    m.val[2] = VectorPermute(diag, p2, PermuteBXBY, PermuteAZAW);
+    m.val[3] = VectorZero();
+    return Mtx43(m);
+}
 
 Mtx43 Mtx43::MakeTranspose(const Mtx43& value) {
     Mtx43 m;
@@ -85,92 +134,12 @@ Mtx43 Mtx43::MakeTranspose(const Mtx43& value) {
 
 void Mtx44::Transpose() { _m = nn::util::neon::MatrixTranspose4x4(_m); }
 
-namespace {
-
-__attribute__((always_inline)) inline float32x4x4_t MatrixInverse4x4Neon(float* pOutDeterminant,
-                                                                        const float32x4x4_t& m) {
-    float32x4_t r0 = m.val[0];
-    float32x4_t r1 = m.val[1];
-    float32x4_t r2 = m.val[2];
-    float32x4_t r3 = m.val[3];
-
-    float32x4x2_t xz0 = vzipq_f32(r0, r2);
-    float32x4x2_t yw0 = vzipq_f32(r1, r3);
-    float32x4_t c0 = vzip1q_f32(xz0.val[0], yw0.val[0]);
-    float32x4_t c1 = vzip2q_f32(xz0.val[0], yw0.val[0]);
-    float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
-    float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
-
-    auto shuf1000 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 1, 0, 0, 0); };
-    auto shuf2211 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 2, 2, 1, 1); };
-    auto shuf3332 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 3, 3, 3, 2); };
-
-    float32x4_t c2_1000 = shuf1000(c2);
-    float32x4_t c2_2211 = shuf2211(c2);
-    float32x4_t c2_3332 = shuf3332(c2);
-    float32x4_t c3_1000 = shuf1000(c3);
-    float32x4_t c3_2211 = shuf2211(c3);
-    float32x4_t c3_3332 = shuf3332(c3);
-    float32x4_t c1_1000 = shuf1000(c1);
-    float32x4_t c1_2211 = shuf2211(c1);
-    float32x4_t c1_3332 = shuf3332(c1);
-    float32x4_t c0_1000 = shuf1000(c0);
-    float32x4_t c0_2211 = shuf2211(c0);
-    float32x4_t c0_3332 = shuf3332(c0);
-
-    float32x4_t p23_1 = vsubq_f32(vmulq_f32(c2_2211, c3_3332), vmulq_f32(c3_2211, c2_3332));
-    float32x4_t p23_2 = vsubq_f32(vmulq_f32(c2_1000, c3_3332), vmulq_f32(c3_1000, c2_3332));
-    float32x4_t p23_3 = vsubq_f32(vmulq_f32(c2_1000, c3_2211), vmulq_f32(c3_1000, c2_2211));
-
-    float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
-    float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
-    float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
-
-    const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
-    const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
-
-    float32x4_t cof0 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
-    float32x4_t cof1 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
-    float32x4_t cof2 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
-    float32x4_t cof3 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
-
-    float32x4_t prod = vmulq_f32(c0, cof0);
-    float32x2_t sum = vadd_f32(vget_low_f32(prod), vget_high_f32(prod));
-    float32x2_t detPair = vpadd_f32(sum, sum);
-    float det = vget_lane_f32(detPair, 0);
-    float32x4_t det4 = vcombine_f32(detPair, detPair);
-
-    float32x4_t rcp = vrecpeq_f32(det4);
-    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
-    rcp = vmulq_f32(rcp, vrecpsq_f32(rcp, det4));
-    uint32x4_t isZero = vceqq_f32(det4, vdupq_n_f32(0.0f));
-
-    // FAKE: (docs/FAKES.md): mask rcp before scaling the cofactor columns so Mtx44::Inverse fits under ThinLTO's 100-inst import cap.
-    rcp = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(rcp), isZero));
-    float32x4x4_t inv;
-    inv.val[0] = vmulq_f32(rcp, cof0);
-    inv.val[1] = vmulq_f32(rcp, cof1);
-    inv.val[2] = vmulq_f32(rcp, cof2);
-    inv.val[3] = vmulq_f32(rcp, cof3);
-    *pOutDeterminant = det;
-    return inv;
-}
-
-}  // namespace
-
-// 0x71002e07a4
-bool Mtx44::Inverse() {
-    f32 determinant;
-    _m = MatrixInverse4x4Neon(&determinant, _m);
-    return determinant != 0.0f;
-}
-
 // 0x71002e0970
 bool Mtx44::InverseTranspose() {
     f32 determinant;
-    _m = MatrixInverse4x4Neon(&determinant, _m);
+    _m = InverseNeon(&determinant, _m);
     if (determinant != 0.0f) {
-        _m = nn::util::neon::MatrixTranspose4x4(_m);
+        nn::util::neon::MatrixTranspose4x4(&_m, _m);
     }
     return determinant != 0.0f;
 }
@@ -180,10 +149,15 @@ Mtx44 Mtx44::MakeTranspose(const Mtx44& value) { return Mtx44(nn::util::neon::Ma
 // 0x71002e0dd0
 Mtx44 Mtx44::PerspectiveRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip) {
     f32 depth = farClip - nearClip;
-    return Mtx44((nearClip + nearClip) / width, 0.0f, 0.0f, 0.0f,  //
-                 0.0f, (nearClip + nearClip) / height, 0.0f, 0.0f,  //
-                 0.0f, 0.0f, -farClip / depth, -1.0f,  //
-                 0.0f, 0.0f, (-nearClip * farClip) / depth, 0.0f);
+    f32 twoNear = nearClip + nearClip;
+    f32 e00 = twoNear / width;
+    f32 e11 = twoNear / height;
+    f32 e22 = -farClip / depth;
+    f32 e32 = (-nearClip * farClip) / depth;
+    return Mtx44(Vec4(e00, 0.0f, 0.0f, 0.0f),
+                 Vec4(0.0f, e11, 0.0f, 0.0f),
+                 Vec4(0.0f, 0.0f, e22, -1.0f),
+                 Vec4(0.0f, 0.0f, e32, 0.0f));
 }
 
 // 0x71002e0e50
@@ -191,19 +165,25 @@ Mtx44 Mtx44::PerspectiveOffCenterRightHanded(f32 left, f32 right, f32 bottom, f3
     f32 rcpWidth = 1.0f / (right - left);
     f32 rcpHeight = 1.0f / (top - bottom);
     f32 rcpDepth = -1.0f / (farClip - nearClip);
-    return Mtx44(rcpWidth * (nearClip + nearClip), 0.0f, 0.0f, 0.0f,  //
-                 0.0f, (nearClip + nearClip) * rcpHeight, 0.0f, 0.0f,  //
-                 (left + right) * rcpWidth, (bottom + top) * rcpHeight, rcpDepth * farClip, -1.0f,  //
-                 0.0f, 0.0f, nearClip * farClip * rcpDepth, 0.0f);
+    f32 twoNear = nearClip + nearClip;
+    float32x4x4_t m = {{{rcpWidth * twoNear, 0.0f, 0.0f, 0.0f},
+                        {0.0f, twoNear * rcpHeight, 0.0f, 0.0f},
+                        {(left + right) * rcpWidth, (bottom + top) * rcpHeight, rcpDepth * farClip, -1.0f},
+                        {0.0f, 0.0f, nearClip * farClip * rcpDepth, 0.0f}}};
+    return Mtx44(m);
 }
 
 // 0x71002e0ed0
 Mtx44 Mtx44::OrthographicRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip) {
     f32 depth = farClip - nearClip;
-    return Mtx44(2.0f / width, 0.0f, 0.0f, 0.0f,  //
-                 0.0f, 2.0f / height, 0.0f, 0.0f,  //
-                 0.0f, 0.0f, -1.0f / depth, 0.0f,  //
-                 0.0f, 0.0f, -nearClip / depth, 1.0f);
+    f32 e00 = 2.0f / width;
+    f32 e11 = 2.0f / height;
+    f32 e22 = -1.0f / depth;
+    f32 e32 = -nearClip / depth;
+    return Mtx44(Vec4(e00, 0.0f, 0.0f, 0.0f),
+                 Vec4(0.0f, e11, 0.0f, 0.0f),
+                 Vec4(0.0f, 0.0f, e22, 0.0f),
+                 Vec4(0.0f, 0.0f, e32, 1.0f));
 }
 
 // 0x71002e0f40

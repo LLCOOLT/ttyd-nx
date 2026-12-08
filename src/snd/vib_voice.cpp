@@ -324,13 +324,12 @@ bool VibVoice::AutoStopOutOfRange() {
         return false;
     }
     f32 x, y, z;
-    actor->GetPos(x, y, z);
-    Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_ListenerIndex);
-    Listener* listener = listenerHandle.Get<Listener>();
+    actor->GetVelocity(x, y, z);
+    Listener* listener = m_Owner->GetListenerHandle(actor->m_Target->m_Index).Get<Listener>();
     f32 lx, ly, lz;
     listener->GetPos(lx, ly, lz);
     f32 distance = fnd::CalcDistance(x, y, z, lx, ly, lz);
-    if (distance > CalcDistance()) {
+    if (distance > GetDistance()) {
         g_Proxy->Print("#SoundLibrary warning : VibVoice AutoStop Out of range : %s\n", m_Label);
         StopNow();
         return true;
@@ -1003,10 +1002,10 @@ static void SetUpSound(Voice* voice) {
 }
 
 // Data that was not found plays nothing under the name it was asked for.
-static void SetMissingData(data::VoiceBuffer* data, const char* name) {
-    strcpy(data->m_Name, name);
-    strcpy(data->m_LabelName, name);
-    strcpy(data->m_SoundLabel, name);
+static void SetMissingData(Voice* voice, const char* name) {
+    strcpy(voice->m_Data->m_Name, name);
+    strcpy(voice->m_Data->m_LabelName, name);
+    strcpy(voice->m_Data->m_SoundLabel, name);
 }
 
 // 0x7100059cc4
@@ -1018,13 +1017,27 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, const char* dataName,
              const char* subName, Actor* actor, const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = Handle(slot);
-    m_Actor = actor != nullptr ? Handle(actor) : Handle();
+    {
+        Handle slotHandle;
+        slotHandle.Invalidate();
+        if (slot != nullptr) {
+            slotHandle.Set(slot);
+        }
+        m_Slot = slotHandle;
+    }
+    {
+        Handle actorHandle;
+        actorHandle.Invalidate();
+        if (actor != nullptr) {
+            actorHandle.Set(actor);
+        }
+        m_Actor = actorHandle;
+    }
     m_SkipTime = param.m_Mode;
     if (const data::VoiceData* data = data::FindVoiceData(dataName, hash, &m_Info)) {
         m_Data->SetLabels(data);
     } else {
-        SetMissingData(m_Data, dataName);
+        SetMissingData(this, dataName);
         m_Invalid = true;
     }
     if (subName != nullptr) {
@@ -1040,13 +1053,27 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, u32 id, const char* s
              Actor* actor, const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = Handle(slot);
-    m_Actor = actor != nullptr ? Handle(actor) : Handle();
+    {
+        Handle slotHandle;
+        slotHandle.Invalidate();
+        if (slot != nullptr) {
+            slotHandle.Set(slot);
+        }
+        m_Slot = slotHandle;
+    }
+    {
+        Handle actorHandle;
+        actorHandle.Invalidate();
+        if (actor != nullptr) {
+            actorHandle.Set(actor);
+        }
+        m_Actor = actorHandle;
+    }
     m_SkipTime = param.m_Mode;
     if (const data::VoiceData* data = data::GetVoiceData(id, &m_Info, false)) {
         m_Data->SetLabels(data);
     } else {
-        SetMissingData(m_Data, "unknown");
+        SetMissingData(this, "unknown");
         m_Invalid = true;
     }
     if (subName != nullptr) {
@@ -1063,8 +1090,22 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData
              const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = Handle(slot);
-    m_Actor = actor != nullptr ? Handle(actor) : Handle();
+    {
+        Handle slotHandle;
+        slotHandle.Invalidate();
+        if (slot != nullptr) {
+            slotHandle.Set(slot);
+        }
+        m_Slot = slotHandle;
+    }
+    {
+        Handle actorHandle;
+        actorHandle.Invalidate();
+        if (actor != nullptr) {
+            actorHandle.Set(actor);
+        }
+        m_Actor = actorHandle;
+    }
     m_SkipTime = param.m_Mode;
     if (data != nullptr) {
         m_Data->SetLabels(data);
@@ -1085,8 +1126,22 @@ Voice::Voice(Manager* owner, Slot* slot, const char* name, const data::VoiceData
              const data::VoiceInfo* info, Actor* actor, const PlayParam& param, VoiceBase* parent)
     : VoiceBase(owner, name, param.m_Restart, param.m_Flags, parent, param.m_Id) {
     m_State = VOICE_STATE_CREATED;
-    m_Slot = Handle(slot);
-    m_Actor = actor != nullptr ? Handle(actor) : Handle();
+    {
+        Handle slotHandle;
+        slotHandle.Invalidate();
+        if (slot != nullptr) {
+            slotHandle.Set(slot);
+        }
+        m_Slot = slotHandle;
+    }
+    {
+        Handle actorHandle;
+        actorHandle.Invalidate();
+        if (actor != nullptr) {
+            actorHandle.Set(actor);
+        }
+        m_Actor = actorHandle;
+    }
     m_SkipTime = param.m_Mode;
     if (data != nullptr) {
         // FIXME: copies 0x520 bytes, a whole VoiceBuffer: `data` is one, not a VoiceData.
@@ -1110,7 +1165,7 @@ Voice::Voice(f32 x, f32 y, f32 z, Manager* owner, Slot* slot, const char* name,
     if (const data::VoiceData* data = data::FindVoiceData(dataName, hash, &m_Info)) {
         m_Data->SetLabels(data);
     } else {
-        SetMissingData(m_Data, dataName);
+        SetMissingData(this, dataName);
         m_Invalid = true;
     }
     if (subName != nullptr) {

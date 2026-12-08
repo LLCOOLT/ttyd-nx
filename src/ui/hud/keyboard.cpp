@@ -235,9 +235,9 @@ void Keyboard::setupToOffScreen() {
     if (m_Window.isLoaded()) {
         SetOffScreen(m_Window);
     }
-    for (u64 i = 0; i < m_KeyModels.size(); i++) {
-        if (m_KeyModels[i]->m_Layer.isLoaded()) {
-            SetOffScreen(m_KeyModels[i]->m_Layer);
+    for (KeyModel* key : m_KeyModels) {
+        if (key->m_Layer.isLoaded()) {
+            SetOffScreen(key->m_Layer);
         }
     }
     if (m_CursorKey->m_Layer.isLoaded()) {

@@ -62,7 +62,9 @@ struct CacheEntry {
         bool decompressed;
     };
 
-    CacheEntry(const Info& info)
+    // FAKE: always_inline lets std::list<CacheEntry>::emplace_back inline the constructor
+    // as main does in fs::File::_loadingTask and fs::CacheFile::_loadingTask.
+    __attribute__((always_inline)) CacheEntry(const Info& info)
         : cachePath(info.cachePath), path(info.path), size(info.size), tick(info.tick), keep(info.keep),
           decompressed(info.decompressed) {}
 

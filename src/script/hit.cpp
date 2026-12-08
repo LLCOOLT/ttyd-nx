@@ -235,9 +235,11 @@ using collision::hit::RelayTable;
 static inline RelayPoint* FindStayPoint(RelayTable& table, u32 group) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = table.m_Lists[group]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Group == group && (point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+        if (point->m_Info->m_Group == group) {
             found = point;
-            break;
+            if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                break;
+            }
         }
     }
     return found;
@@ -246,7 +248,7 @@ static inline RelayPoint* FindStayPoint(RelayTable& table, u32 group) {
 // The point after `point` when it is of the same group, else null.
 static inline RelayPoint* NextInGroup(const RelayPoint* point) {
     RelayPoint* next = point->m_Next;
-    if (next == nullptr || next->m_Info->m_Group != point->m_Info->m_Group) {
+    if (next == nullptr || point->m_Info->m_Group != next->m_Info->m_Group) {
         return nullptr;
     }
     return next;
@@ -305,7 +307,7 @@ static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bo
         if (point->getPlace() != targetHitObjType) {
             continue;
         }
-        if (owner.size() != 0 && !point->m_Info->getMeshName().empty()) {
+        if (owner.size() != 0 && point->m_Info->getMeshName() != "") {
             name = point->m_Info->getMeshName().c_str();
         } else {
             name = GetPointName(point).c_str();
@@ -327,14 +329,26 @@ static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bo
 
 // 0x71005fe1f0
 static bool IsHitChr(s32 hitplace, as::string col_name, bool begin_match) {
-    // Any of the kinds from HITOBJTYPE_MOBJ to HITOBJTYPE_MAP.
-    return IsHitChr(hitplace, col_name, HITOBJTYPE_MOBJ, begin_match) ||
-           IsHitChr(hitplace, col_name, HITOBJTYPE_NPC, begin_match) ||
-           IsHitChr(hitplace, col_name, HITOBJTYPE_ENEMY, begin_match) ||
-           IsHitChr(hitplace, col_name, HITOBJTYPE_ITEM, begin_match) ||
-           IsHitChr(hitplace, col_name, HITOBJTYPE_PARTY, begin_match) ||
-           IsHitChr(hitplace, col_name, HITOBJTYPE_MAP, begin_match) ||
-           IsHitChr(hitplace, col_name, HITOBJTYPE_AREA, begin_match);
+    // Any of the kinds from HITOBJTYPE_MOBJ to HITOBJTYPE_AREA.
+    if (IsHitChr(hitplace, col_name, HITOBJTYPE_MOBJ, begin_match)) {
+        return true;
+    }
+    if (IsHitChr(hitplace, col_name, HITOBJTYPE_NPC, begin_match)) {
+        return true;
+    }
+    if (IsHitChr(hitplace, col_name, HITOBJTYPE_ENEMY, begin_match)) {
+        return true;
+    }
+    if (IsHitChr(hitplace, col_name, HITOBJTYPE_ITEM, begin_match)) {
+        return true;
+    }
+    if (IsHitChr(hitplace, col_name, HITOBJTYPE_PARTY, begin_match)) {
+        return true;
+    }
+    if (IsHitChr(hitplace, col_name, HITOBJTYPE_MAP, begin_match)) {
+        return true;
+    }
+    return IsHitChr(hitplace, col_name, HITOBJTYPE_AREA, begin_match);
 }
 
 // 0x71005fe3f0

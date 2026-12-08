@@ -50,9 +50,10 @@ inline bool IsMarioBusy(player::Player* mario) {
 // How near the partner keeps to its target: half of both hit widths and 0.5, at least 2.5 (half
 // its own width without a target).
 inline f32 FollowRadius(Party* party) {
-    f32 width = party->m_HitWidth;
-    chr::Chr* target = party->m_Target.get();
-    f32 radius = target != nullptr ? (width + target->m_HitWidth) * 0.5f + 0.5f : width * 0.5f;
+    f32 radius = 0.5f * party->m_HitWidth;
+    if (chr::Chr* target = party->m_Target.get()) {
+        radius = (party->m_HitWidth + target->m_HitWidth) * 0.5f + 0.5f;
+    }
     return radius <= 2.5f ? 2.5f : radius;
 }
 

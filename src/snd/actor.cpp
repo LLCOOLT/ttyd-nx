@@ -15,9 +15,9 @@ namespace snd {
 
 // 0x7100027834
 Actor::Actor(Manager* owner, const char* name, s32 type, s32 option)
-    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Type(0), m_IsMoving(false),
-      m_IsActive(false), m_IsTargetPosChanged(false), m_IsPosReset(false), m_IsWarp(false), m_ScaleXZ(1.0f),
-      m_ScaleY(1.0f), m_Flags(0) {
+    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Type(0), m_IsMoving(false), m_MovePos(),
+      m_TargetPos(), m_IsActive(false), pad_901(), m_IsTargetPosChanged(false), m_IsPosReset(false),
+      m_IsWarp(false), m_ScaleXZ(1.0f), m_ScaleY(1.0f), m_Flags(0) {
     // ActorTarget is target::Sound3DActor seen from the actor (actor.h).
     m_Target = reinterpret_cast<target::ActorTarget*>(g_Target->CreateSound3DActor(type, option));
     SetFlags(g_Proxy->GetOutputChannelCount());

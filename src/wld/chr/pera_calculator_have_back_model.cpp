@@ -1584,12 +1584,12 @@ namespace chr {
 Ride::Ride()
     : model(nullptr), unit(nullptr), boneIndex(-1), ignoreVisible(false), keepHitMap(false),
       keepFollowFlag(true), keepRelative(false), relativeFirst(false), moveOnly(false),
-      boneLocal(false), field_7b(false), field_7c(false), locatorMtx(nullptr), flipDir(1.0f),
-      flipScale(1.0f) {
+      boneLocal(false), field_7b(false), field_7c(false), localMtx(math::Mtx43::Identity()),
+      mtx(math::Mtx43::Identity()), flipMtx(math::Mtx43::Identity()) {
     locator[0] = '\0';
-    localMtx = math::Mtx43::Identity();
-    mtx = math::Mtx43::Identity();
-    flipMtx = math::Mtx43::Identity();
+    locatorMtx = nullptr;
+    flipDir = 1.0f;
+    flipScale = 1.0f;
 }
 
 // 0x7100503e90
@@ -1615,7 +1615,10 @@ inline const nn::util::MatrixRowMajor4x3fType* Ride::getFollowMtx(base::Model* r
         nn::util::MatrixRowMajor4x3fType local;
         if (const nn::util::MatrixRowMajor4x3fType* bone =
                 locators->getBoneLocalMatrix(&local, boneIndex)) {
-            boneMtx = math::Mtx43(bone->_m);
+            boneMtx._m.val[0] = bone->_m.val[0];
+            boneMtx._m.val[1] = bone->_m.val[1];
+            boneMtx._m.val[2] = bone->_m.val[2];
+            boneMtx._m.val[3] = bone->_m.val[3];
             return &boneMtx;
         }
     }
@@ -1680,7 +1683,10 @@ bool Ride::attach(const ChrHandle& target, const RideRequest& request) {
             if (bone == nullptr) {
                 follow = &rideModel->getSrt().m_WorldMatrix;
             } else {
-                boneMtx = math::Mtx43(bone->_m);
+                boneMtx._m.val[0] = bone->_m.val[0];
+                boneMtx._m.val[1] = bone->_m.val[1];
+                boneMtx._m.val[2] = bone->_m.val[2];
+                boneMtx._m.val[3] = bone->_m.val[3];
                 follow = &boneMtx;
             }
         } else {
@@ -1836,7 +1842,7 @@ void Ride::apply() {
     }
     update();
     const math::Mtx43* follow = &getMtx();
-    RiderSrt* srt = riderSrt;
+    RiderSrt* srt = static_cast<Rider*>(this)->riderSrt;
     if (!moveOnly) {
         if (!boneLocal) {
             srt->applyFlags[3] = false;
@@ -2001,9 +2007,9 @@ inline bool SameName(const char* name, std::string_view other) {
 ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
     // The unmapped members at 0xf8 to 0x110 are cleared as well.
     : m_Variants(), m_Variant(0), m_Model(), m_ModelKind(0), m_Scene(nullptr), m_ModelStyle(0), m_Flat(false),
-      m_AnimeNames(16), m_LightAnimeNames(2), pad_f8(), m_MotionSource(nullptr), m_ObjIndices(),
+      m_AnimeNames(16), m_LightAnimeNames(2), m_UnkF8(), m_MotionSource(nullptr), m_ObjIndices(),
       m_MotionName(), m_Motions() {
-    m_Set = new ModelSet();
+    m_Set.reset(new ModelSet());
     if (scene != nullptr) {
         m_Scene = scene;
     } else {
@@ -2025,12 +2031,9 @@ ModelCtrl::~ModelCtrl() {
                 }
             }
         }
-        model->destroy();
+        m_Model.get()->destroy();
         m_Model = gfx::Handle<base::Model>();
     }
-    ModelSet* set = m_Set;
-    m_Set = nullptr;
-    delete set;
 }
 
 // The motions of the loads' data: for each, the animations of every model style, keyed by the
@@ -2283,26 +2286,21 @@ void ModelCtrl::request(const char* dir, const char* name, bool now, bool noText
                       const char* textureSuffix, const char* extraSuffix) {
     m_MotionSource = nullptr;
     char modelPath[0x80] = {};
-    char texturePath[0x80] = {};
-    char lightPath[0x80] = {};
-    char extraPath[0x80] = {};
     std::snprintf(modelPath, sizeof(modelPath), "contents:/%s/%s.bfres", dir, name);
-    bool found = false;
+    char texturePath[0x80] = {};
     if (textureSuffix != nullptr) {
         std::snprintf(texturePath, sizeof(texturePath), "contents:/%s/%s.%s.bntx", dir, name,
                       textureSuffix);
-        found = fs::g_Manager->exists(texturePath);
-        if (!found) {
+        if (!fs::g_Manager->exists(texturePath)) {
             texturePath[0] = '\0';
         }
-    } else {
-        texturePath[0] = '\0';
     }
+    char lightPath[0x80] = {};
     std::snprintf(lightPath, sizeof(lightPath), "contents:/%s/%s.light.bfres", dir, name);
-    if (!found || noTexture) {
+    if (!fs::g_Manager->exists(lightPath) || noTexture) {
         lightPath[0] = '\0';
     }
-    extraPath[0] = '\0';
+    char extraPath[0x80] = {};
     if (extraSuffix != nullptr) {
         std::snprintf(extraPath, sizeof(extraPath), "contents:/%s/%s.%s.bfres", dir, name,
                       extraSuffix);
@@ -2351,10 +2349,12 @@ void ModelSet::copyExtraTextures(base::Model* model) {
     nn::g3d::ResFile* dstFile = model->getObj()->m_G3dFile;
     nn::g3d::ResFile* srcFile =
         nn::g3d::ResFile::ResCast(extra.handle.getAs<res::ResModel>()->m_File->getData());
-    for (u16 i = 0; i < dstFile->GetExternalFileCount(); i++) {
-        for (u16 j = 0; j < srcFile->GetExternalFileCount(); j++) {
-            if (std::strcmp(dstFile->GetExternalFileName(i)->chars,
-                            srcFile->GetExternalFileName(j)->chars) == 0) {
+    s32 dstCount = dstFile->GetExternalFileCount();
+    for (s32 i = 0; i < dstCount; i++) {
+        s32 srcCount = srcFile->GetExternalFileCount();
+        for (s32 j = 0; j < srcCount; j++) {
+            if (std::strcmp(dstFile->GetExternalFileDic()->GetKeyString(i),
+                            srcFile->GetExternalFileDic()->GetKeyString(j)) == 0) {
                 nn::gfx::ResTextureFile* dstTex =
                     nn::gfx::ResTextureFile::ResCast(dstFile->GetExternalFile(i)->data);
                 nn::gfx::ResTextureFile* srcTex =
@@ -2427,9 +2427,7 @@ void ModelSet::applyTextures(base::Model* model) {
 // Takes the texture of render object `index` off.
 // 0x7100507904
 void ModelCtrl::resetTexture(u32 index) {
-    base::Model* model = m_Model.get();
-    gfx::models::DefaultObj* obj = model->m_Objs[index]->obj;
-    nn::g3d::ModelObj* modelObj = &obj->m_G3dModel;
+    nn::g3d::ModelObj* modelObj = &m_Model->m_Objs[index]->obj->m_G3dModel;
     for (int i = 0; i < modelObj->GetMaterialCount(); i++) {
         nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
         const nn::g3d::ResMaterial* resMat = mat->GetResource();
@@ -2437,7 +2435,7 @@ void ModelCtrl::resetTexture(u32 index) {
             mat->SetTexture(j, resMat->GetTexture(j));
         }
     }
-    obj->setTextureFile(0, nullptr);
+    m_Model->m_Objs[index]->obj->setTextureFile(0, nullptr);
     ResSlot<res::ResTexture> none;
     m_Set->loads[index].texture = std::move(none);
 }

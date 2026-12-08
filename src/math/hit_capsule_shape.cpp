@@ -34,19 +34,26 @@ f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
         f32 dot = unitB.Dot(unitA);
         if (dot == 1.0f || dot == -1.0f) {
             // Parallel axes: the ends of the shorter one against the longer one.
-            bool thisLonger = m_LenSquared > b.m_LenSquared;
-            HitCapsuleShape& longer = thisLonger ? *this : b;
-            HitCapsuleShape& shorter = thisLonger ? b : *this;
-            Vec3 start = longer.Line_Pos_Length(shorter.m_Pos);
-            Vec3 end = longer.Line_Pos_Length(shorter.m_EndPos);
-            Vec3 toStart = shorter.m_Pos - start;
-            Vec3 toEnd = shorter.m_EndPos - end;
-            if (toEnd.LengthSquared() > toStart.LengthSquared()) {
-                shorter.m_AnsPos = shorter.m_Pos;
-                longer.m_AnsPos = start;
+            if (m_LenSquared > b.m_LenSquared) {
+                Vec3 start = Line_Pos_Length(b.m_Pos);
+                Vec3 end = Line_Pos_Length(b.m_EndPos);
+                if ((b.m_EndPos - end).LengthSquared() > (b.m_Pos - start).LengthSquared()) {
+                    b.m_AnsPos = b.m_Pos;
+                    m_AnsPos = start;
+                } else {
+                    b.m_AnsPos = b.m_EndPos;
+                    m_AnsPos = end;
+                }
             } else {
-                shorter.m_AnsPos = shorter.m_EndPos;
-                longer.m_AnsPos = end;
+                Vec3 start = b.Line_Pos_Length(m_Pos);
+                Vec3 end = b.Line_Pos_Length(m_EndPos);
+                if ((m_EndPos - end).LengthSquared() > (m_Pos - start).LengthSquared()) {
+                    m_AnsPos = m_Pos;
+                    b.m_AnsPos = start;
+                } else {
+                    m_AnsPos = m_EndPos;
+                    b.m_AnsPos = end;
+                }
             }
         } else {
             // The closest points of the two lines, clamped to the segments.
@@ -55,8 +62,9 @@ f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
             f32 projA = unitA.Dot(diff);
             f32 projB = unitB.Dot(diff);
             f32 tA = (projA - dot * projB) / denom;
+            f32 tB = (dot * projA - projB) / denom;
             m_AnsPos = Line_Pos_Length(m_Pos + m_Vec * tA);
-            b.m_AnsPos = b.Line_Pos_Length(m_AnsPos);
+            b.m_AnsPos = b.Line_Pos_Length(b.m_Pos + b.m_Vec * tB);
         }
     }
     m_AnsVec = b.m_AnsPos - m_AnsPos;

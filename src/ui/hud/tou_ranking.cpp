@@ -12,10 +12,13 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/srt.h"
 #include "math/vector.h"
+#include "msg/manager.h"
+#include "msg/message.h"
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "snd/fade.h"
 #include "snd/snd.h"
+#include "ui/hud/selector.h"
 #include "ui/ui.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
@@ -46,6 +49,33 @@ s32 GetListFighterNo(s32 index);
 
 namespace ui {
 namespace hud {
+
+namespace {
+
+// Stops channel 1 of `unit` and sets its frame to `frame`, clearing end/loop flags.
+inline void SetRankIconAnim(Layer& unit, f32 frame) {
+    if (!unit.m_Parts.empty()) {
+        if (gfx::ModelAnim* anim = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
+            anim->m_Speed = 0.0f;
+            if (gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl) {
+                ctrl->m_Frame = ctrl->m_PlayPolicy(frame, ctrl->m_StartFrame, ctrl->m_EndFrame, ctrl->m_UserData);
+                anim->m_IsEnded = false;
+                anim->m_IsLooped = false;
+            }
+        }
+    }
+}
+
+// Sets the animation speed of `part` on `channel` of `layer`.
+inline void SetPartAnimSpeed(Layer& layer, const char* part, s32 channel, f32 speed) {
+    if (BindModel* model = layer.findPartModel(part)) {
+        if (gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get()) {
+            anim->m_Speed = speed;
+        }
+    }
+}
+
+}  // namespace
 
 // 0x7100ab77dc
 TouRanking::TouRanking(Manager* manager) : Item(manager) {
@@ -214,7 +244,7 @@ void TouRanking::update() {
             m_Layer.setText("Txt_Key", "Wdw_Select_Arena_Key_Ranking");
         }
         if (m_Layer.m_Model != nullptr) {
-            m_Layer.m_Model->m_Translate = math::Vec3Static::Zero()._v;
+            m_Layer.m_Model->m_Translate = nn::util::Vector3f::ConstantZero._v;
         }
         m_Window.attach("Lct_IO", &m_Layer, math::Vec3Static::Zero());
         if (m_Type == 1) {
@@ -256,8 +286,7 @@ void TouRanking::update() {
                 unit.playAnim("Unit_Select_Arena_Icon_Rank", 1, false, false, false);
                 // The rank icon stops on its frame: the champion's (2), the next ten (1), the
                 // rest (0).
-                // TODO: the icon animation's speed is cleared and its frame set through its frame
-                // controller's play policy (m_Anims[1]->m_FrameCtrl), clearing m_IsEnded.
+                SetRankIconAnim(unit, i == 0 ? 2.0f : (i < 11 ? 1.0f : 0.0f));
                 if (i > 0) {
                     unit.setText("Txt_Rank_Num", "Wdw_Select_Arena_RankNum", i, 0, 0, 0, 0);
                 }
@@ -269,20 +298,20 @@ void TouRanking::update() {
             m_Layer.playAnim(tou_main::GetListFighterSelectMsg(m_Choice, false), 1, false, false, false);
         }
         if (m_Window.m_Model != nullptr) {
-            m_Window.m_Model->m_Translate = math::Vec3Static::Zero()._v;
+            m_Window.m_Model->m_Translate = nn::util::Vector3f::ConstantZero._v;
         }
         m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
-        PlaySe("SE_SYS_Arena_Window_Open");
+        snd::se::Play("", "SE_SYS_Arena_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
         // The scroll bar, when the rows do not fit.
         if (m_Count < 8) {
             m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Off", 0, false, false, false);
         } else {
             m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_On", 0, false, false, false);
             m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Move", 2, false, false, false);
-            // TODO: the speed of the scroll bar's animation on channel 2 is cleared (and below the
-            // one on channel 1).
+            SetPartAnimSpeed(m_Layer, "Lct_Scroll", 2, 0.0f);
             f32 ratio = std::fmin((static_cast<f32>(ROWS_SHOWN) / m_Count) * 100.0f, 100.0f);
             m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Ratio", 1, false, false, false);
+            SetPartAnimSpeed(m_Layer, "Lct_Scroll", 1, 0.0f);
             m_Layer.setPartAnimFrame("Lct_Scroll", 1, ratio);
         }
         m_State = 2;
@@ -316,9 +345,9 @@ void TouRanking::update() {
                 // An exhibition fighter is chosen: the question follows.
                 m_State = 4;
                 m_Units[prev].playAnim("Btn_Select_Push", 0, false, false, false);
-                PlaySe("SE_SYS_Arena_Menu_Decide");
+                snd::se::Play("", "SE_SYS_Arena_Menu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
-                PlaySe("SE_SYS_Arena_Window_Close");
+                snd::se::Play("", "SE_SYS_Arena_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
                 m_Cursor.refresh();
             }
         } else if (trigger & hid::PAD_B) {
@@ -327,7 +356,7 @@ void TouRanking::update() {
             snd::se::Play("", "SE_SYS_Arena_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         // The rows shown follow the cursor, and the list eases there.
-        f32 rowHeight = m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.get_y() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();
+        f32 rowHeight = m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.GetY() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.GetY();
         if (m_Choice < m_Top) {
             m_Top = std::min(m_Choice, m_Top - 1);
         } else if (m_Choice > m_Top + ROWS_SHOWN - 1) {
@@ -353,7 +382,7 @@ void TouRanking::update() {
             snd::se::Play("", "SE_SYS_Arena_Menu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         // The cursor finger points at the chosen row, kept within the rows shown.
-        f32 topY = m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();
+        f32 topY = m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.GetY();
         const nn::util::Vector3f& choicePos = m_Units[m_Choice].getLocatorPos("Lct_C_", nullptr);
         nn::util::Float3 pos = {choicePos.GetX(), choicePos.GetY(), choicePos.GetZ()};
         if (m_Cursor.m_Model != nullptr) {
@@ -368,20 +397,67 @@ void TouRanking::update() {
             break;
         }
         m_State = 5;
-        // TODO: a message window is opened with "stg3_tou_480" and the fighter's name
-        // (GetListFighterName(m_Choice, true)) inserted, its handle kept at 0x2198 (the window
-        // + 0x268c set while it shows); the msg::Message and InsertValues on the stack.
+        {
+            msg::MessageParam param = {};
+            param.flag = true;
+            param.label = "stg3_tou_480";
+            param.values[0] = msg::Value(tou_main::GetListFighterName(m_Choice, true));
+            param.target = g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d;
+            msg::Manager* manager = msg::g_Manager;
+            msg::Message* message = new msg::Message(manager, param);
+            manager->m_Messages.push_back(*message);
+            *m_Message = msg::Handle<msg::Message>(message);
+            m_Message->get()->m_Pos = math::Vec3(nn::util::Vector3f::ConstantZero._v);
+            m_Message->get()->m_OpenRequest = true;
+        }
         break;
-    case 5:
-        // TODO: once the message window (0x2198) waits (its state 0x11), a Selector is made and
-        // put on the manager's list (m_Selector, 0x2190) with "stg3_tou_480_yn": its position
-        // (0, 0, 10) on it and its cells, its cursor on the first choice; m_State = 6.
+    case 5: {
+        msg::Message* message = m_Message->get();
+        if (message->m_State != msg::Message::STATE_IDLE) {
+            break;
+        }
+        m_State = 6;
+        Selector* selector = new Selector(m_Manager);
+        m_Manager->m_Items.push_back(*selector);
+        m_Selector = selector;
+        selector->setup("stg3_tou_480_yn", nullptr, ~0u);
+        selector->m_CellPos = math::Vec3(nn::util::Vector3f::ConstantZero._v);
+        for (Selector::Cell* cell : selector->m_Cells) {
+            cell->m_Pos = selector->m_CellPos;
+        }
+        selector->m_NoDefault = true;
+        selector->m_DefaultChoice = ((selector->m_Choices & 1) + ((selector->m_Choices >> 1) & 1)) - 1;
+        if (!selector->m_Cells.empty()) {
+            s32 count = static_cast<s32>(selector->m_Cells.size());
+            selector->m_CursorRow = count > 0 ? 0 : count - 1;
+        }
+        selector->pad_6f0 = true;
+        selector->pad_6f1 = true;
+        selector->m_Decided = true;
+        selector->pad_6f4 = false;
+        selector->m_DecideWait = 2;
+        selector->pad_730 = 0;
+        selector->m_SkipOpenAnim = false;
         break;
-    case 6:
-        // TODO: once the selector has closed (Selector::m_State 4): choice 0 takes the fighter
-        // (m_Result = GetListFighterNo(m_Choice)); the selector is closed and the message window
-        // released (state 0xb, or its flag 0x268d below state 2); m_State = 8.
+    }
+    case 6: {
+        if (m_Selector->m_State != 4) {
+            break;
+        }
+        if (m_Selector->getChoice() == 0) {
+            m_Result = tou_main::GetListFighterNo(m_Choice);
+        }
+        m_Selector->close();
+        msg::Message* message = m_Message->get();
+        message->m_OpenRequest = false;
+        if (message->m_State < msg::Message::STATE_READY) {
+            message->m_CloseRequest = true;
+        } else {
+            message->m_State = msg::Message::STATE_CLOSE;
+        }
+        m_State = 8;
         break;
+    }
     case 7:
         if (!IsWindowAnimEnd(m_Window)) {
             break;
@@ -396,7 +472,7 @@ void TouRanking::update() {
             break;
         }
         m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
-        PlaySe("SE_SYS_Arena_Window_Open");
+        snd::se::Play("", "SE_SYS_Arena_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
         m_State = 2;
         break;
     }
@@ -418,10 +494,10 @@ void TouRanking::update() {
         }
         if (!m_Units[i].m_Parts.empty()) {
             f32 rowHeight =
-                m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.get_y() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.get_y();
+                m_Layer.findLocator("Lct_Pos_Hight")->m_WorldPos.GetY() - m_Layer.findLocator("Lct_Pos_00")->m_WorldPos.GetY();
             for (s32 j = 0; j < ROW_COUNT; j++) {
                 if (m_Units[j].m_Model != nullptr) {
-                    m_Units[j].m_Model->m_Translate = math::Vec3Static::Zero()._v;
+                    m_Units[j].m_Model->m_Translate = nn::util::Vector3f::ConstantZero._v;
                 }
                 m_Layer.attach("Lct_Pos_00", &m_Units[j], math::Vec3(0.0f, rowHeight * j - m_Scroll, 0.0f));
             }

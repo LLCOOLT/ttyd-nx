@@ -394,10 +394,11 @@ void Movie::restart() {
         m_Clock->reset();
     }
     if (m_DrawObj != nullptr) {
-        m_DrawObj->m_FramesMutex.Lock();
+        nn::os::Mutex& mutex = m_DrawObj->m_FramesMutex;
+        mutex.Lock();
         m_DrawObj->m_IsDone = false;
         m_DrawObj->m_Frames.clear();
-        m_DrawObj->m_FramesMutex.Unlock();
+        mutex.Unlock();
     }
     m_IsEnded = false;
     ClearQueue(m_VideoCommands);
@@ -565,9 +566,12 @@ static void SendEndOfStream(movie::Decoder* decoder, MovieQueue& inputs) {
 // The body of an extractor thread (inlined into both): on each read command, copies the next
 // sample of `track` into a free input buffer of `decoder`; a sample of the other track wakes the
 // other thread once its decoder has a free buffer.
-static inline __attribute__((always_inline)) void RunExtractor(Movie* movie, MovieQueue& commands, s32 track,
-                                                            movie::Decoder* decoder, MovieQueue& inputs,
-                                                            MovieQueue& otherInputs, MovieQueue& otherCommands) {
+template <bool IsVideo>
+static inline __attribute__((always_inline)) void RunExtractor(Movie* movie) {
+    MovieQueue& commands = IsVideo ? movie->m_VideoCommands : movie->m_AudioCommands;
+    MovieQueue& inputs = IsVideo ? movie->m_VideoInputBuffers : movie->m_AudioInputBuffers;
+    MovieQueue& otherInputs = IsVideo ? movie->m_AudioInputBuffers : movie->m_VideoInputBuffers;
+    MovieQueue& otherCommands = IsVideo ? movie->m_AudioCommands : movie->m_VideoCommands;
     for (;;) {
         uintptr_t command;
         nn::os::ReceiveLightMessageQueue(&command, &commands.m_Queue);
@@ -579,22 +583,35 @@ static inline __attribute__((always_inline)) void RunExtractor(Movie* movie, Mov
         }
         int64_t trackIndex = -1;
         if (movie->m_Extractor->GetTrackIndexForAvailableData(&trackIndex) != 0) {
-            SendEndOfStream(movie->m_VideoDecoder.get(), movie->m_VideoInputBuffers);
-            SendEndOfStream(movie->m_AudioDecoder.get(), movie->m_AudioInputBuffers);
+            uintptr_t eosIndex;
+            while (nn::os::TryReceiveLightMessageQueue(&eosIndex, &movie->m_VideoInputBuffers.m_Queue)) {
+                s32 bufIndex = static_cast<s32>(eosIndex);
+                movie::Buffer eosBuffer;
+                movie->m_VideoDecoder->GetInputBuffer(bufIndex, &eosBuffer);
+                movie->m_VideoDecoder->SendInputBufferForDecode(bufIndex, 0, 0, 0, movie::BufferFlag_EndOfStream);
+            }
+            while (nn::os::TryReceiveLightMessageQueue(&eosIndex, &movie->m_AudioInputBuffers.m_Queue)) {
+                s32 bufIndex = static_cast<s32>(eosIndex);
+                movie::Buffer eosBuffer;
+                movie->m_AudioDecoder->GetInputBuffer(bufIndex, &eosBuffer);
+                movie->m_AudioDecoder->SendInputBufferForDecode(bufIndex, 0, 0, 0, movie::BufferFlag_EndOfStream);
+            }
             continue;
         }
-        if (trackIndex != track) {
-            uintptr_t index;
-            if (nn::os::TryPeekLightMessageQueue(&index, &otherInputs.m_Queue)) {
+        if (trackIndex != (IsVideo ? movie->m_VideoTrack : movie->m_AudioTrack)) {
+            uintptr_t peekIndex;
+            if (nn::os::TryPeekLightMessageQueue(&peekIndex, &otherInputs.m_Queue)) {
                 nn::os::SendLightMessageQueue(&otherCommands.m_Queue, Movie::COMMAND_READ);
             }
             continue;
         }
         uintptr_t index;
         nn::os::ReceiveLightMessageQueue(&index, &inputs.m_Queue);
+        s32 bufIndex = static_cast<s32>(index);
         movie::Buffer buffer;
         int64_t time = 0;
-        if (decoder->GetInputBuffer(static_cast<s32>(index), &buffer) != 0) {
+        movie::Decoder* decoder = IsVideo ? movie->m_VideoDecoder.get() : movie->m_AudioDecoder.get();
+        if (decoder->GetInputBuffer(bufIndex, &buffer) != 0) {
             continue;
         }
         buffer.SetRange(0, 0);
@@ -603,23 +620,20 @@ static inline __attribute__((always_inline)) void RunExtractor(Movie* movie, Mov
             flags = movie::BufferFlag_EndOfStream;
         }
         movie->m_Extractor->GetSampleTime(&time);
-        decoder->SendInputBufferForDecode(static_cast<s32>(index), buffer.Offset(), buffer.Size(), time, flags);
+        (IsVideo ? movie->m_VideoDecoder.get() : movie->m_AudioDecoder.get())
+            ->SendInputBufferForDecode(bufIndex, buffer.Offset(), buffer.Size(), time, flags);
         movie->m_Extractor->Advance();
     }
 }
 
 // 0x7100954458
 void Movie::videoExtractorThread(void* arg) {
-    Movie* movie = static_cast<Movie*>(arg);
-    RunExtractor(movie, movie->m_VideoCommands, movie->m_VideoTrack, movie->m_VideoDecoder.get(),
-                 movie->m_VideoInputBuffers, movie->m_AudioInputBuffers, movie->m_AudioCommands);
+    RunExtractor<true>(static_cast<Movie*>(arg));
 }
 
 // 0x71009546d4
 void Movie::audioExtractorThread(void* arg) {
-    Movie* movie = static_cast<Movie*>(arg);
-    RunExtractor(movie, movie->m_AudioCommands, movie->m_AudioTrack, movie->m_AudioDecoder.get(),
-                 movie->m_AudioInputBuffers, movie->m_VideoInputBuffers, movie->m_VideoCommands);
+    RunExtractor<false>(static_cast<Movie*>(arg));
 }
 
 // Queues the free input buffers of `decoder` and has the extractor thread fill them (inlined

@@ -223,7 +223,7 @@ void Manager::loadMapSlot(const char* fileName) {
 // 0x710028a464
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) size_t Manager::copyLabelText(u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
+__attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
                               bool unused) {
     const u16* text = getText(label);
     return copyText(out, outSize, text, LabelTextSize(m_Files, label, sizeof(char16_t)), pageBreaks, kana);
@@ -311,7 +311,7 @@ Manager::Manager() {
     MSG_RAW(f32, 0xb0) = 1.0f;
     char path[0x100];
     snprintf(path, sizeof(path), "contents:/msg/%s/msg.msbp", GetLanguageDir());
-    m_Project = fs::g_Manager->open<ProjectFile>(path, &fs::g_Memory);
+    m_Project = fs::g_Manager->openNow<ProjectFile>(path, &fs::g_Memory);
     static const char* const kFiles[] = {"glossary", "global", "hint", "hint_enemy", "item", "mail", "luigi", "ui", "kpa", "las", "epilogue", "field_tutorial", "shop", "gor_shop", "tik_shop", "hint_npc", "hint_party", "peach", "stage_global", "gallery", "article_plural"};
     for (const char* name : kFiles) {
         loadFile(name, 0);
@@ -328,7 +328,6 @@ void Manager::loadFile(const char* name, s32 slot) {
         return;
     }
     MessageFile* file = fs::g_Manager->open<MessageFile>(path, &fs::g_Memory);
-    file->m_Name = name;
     m_Files.push_back(FileEntry(file, slot));
 }
 
@@ -388,14 +387,14 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
         for (;;) {
             u16 c = *src;
             if (c == LMS_CHAR_TAG) {
+                const u16* tag = src;
                 dst[0] = LMS_CHAR_TAG;
                 dst[1] = src[1];
                 dst[2] = src[2];
                 dst[3] = src[3];
-                u16 bytes = src[3];
                 dst += 4;
                 src += 3;
-                for (u16 k = 0; k < bytes / 2; k++) {
+                for (u16 k = 0; k < tag[3] / 2; k++) {
                     *dst++ = *++src;
                 }
             } else if (c == LMS_CHAR_TAG_END) {

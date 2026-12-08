@@ -422,7 +422,26 @@ void Moamoa1On() {
     BTLUNIT* body = WorkUnit(work->bodyWork);
     for (s32 i = 1; i <= 3; i++) {
         // Slots 1-3 are the units of unit works 3-5 (tentacles C, B and A).
-        BTLUNIT* unit = WorkUnit(body->m_UnitWork[i + 2]);
+        BTLUNIT* unit = nullptr;
+        s32 unitId = 0;
+        bool hasUnit = true;
+        switch (i) {
+        case EXT_MOAMOA_MODEL_TENTACLE_C:
+            unitId = body->m_UnitWork[3].getInt();
+            break;
+        case EXT_MOAMOA_MODEL_TENTACLE_B:
+            unitId = body->m_UnitWork[4].getInt();
+            break;
+        case EXT_MOAMOA_MODEL_TENTACLE_A:
+            unitId = body->m_UnitWork[5].getInt();
+            break;
+        default:
+            hasUnit = false;
+            break;
+        }
+        if (hasUnit) {
+            unit = g_BattleWork->getUnit(unitId);
+        }
         UNITPARTS* parts = unit != nullptr ? unit->getParts(1) : nullptr;
         SetChainModel(moamoa_work->chainModels[i], parts->m_Model);
         HidePartModel(parts);
@@ -442,7 +461,11 @@ void Moamoa1On() {
             elem->owner = &body->m_UnitWork[3];
         } else {
             static_cast<util::HandleBase&>(elem->model) = work->chainModels[EXT_MOAMOA_MODEL_BODY];
-            elem->owner = elem->chain < 36 ? &body->m_UnitWork[6] : &work->bodyWork;
+            if (elem->chain < 36) {
+                elem->owner = &body->m_UnitWork[6];
+            } else {
+                elem->owner = &work->bodyWork;
+            }
         }
     }
 }

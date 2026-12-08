@@ -64,7 +64,8 @@ void* InitializeStaticBuffer(nn::gfx::Buffer* buffer, GpuMemory* memory, size_t 
 // The CoC target, at the 1600x900 the scene is drawn at, and the scene's colour copy for the
 // first blur.
 DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
-    m_Coc.reset(new ColorBuffer(m_Manager));
+    ColorBuffer* coc = new ColorBuffer(m_Manager);
+    m_Coc.reset(coc);
     TextureInitArg arg;
     arg.m_Width = 1600;
     arg.m_Height = 900;
@@ -75,8 +76,8 @@ DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
     arg.m_MemoryIndex = 2;
     arg.m_TileMode = 2;
     arg.m_MultisampleCount = 1;
-    m_Coc->initialize(arg);
-    m_Coc->createTargets(arg.m_ArrayLength, arg.m_Format);
+    coc->initialize(arg);
+    coc->createTargets(arg.m_ArrayLength, arg.m_Format);
     m_Blur1 = m_Manager->findColorBuffer("full_r11g11b10");
 }
 

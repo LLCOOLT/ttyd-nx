@@ -62,9 +62,9 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
         m_Damp = damp;
     }
 
-    bool stopped = !m_Use;
+    bool stopped = !m_Use || reset;
     f32 move;
-    if (stopped || reset) {
+    if (stopped) {
         move = 0.0f;
         m_Rate = 1.0f;
         m_Moving = 1.0f;
@@ -120,7 +120,11 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
         m_PrevPos[0] = target->getPos()._v[0];
         m_PrevPos[1] = target->getPos()._v[2];
         if (move == 0.0f) {
-            m_Speed = (m_Speed <= 0.0f ? -damp : damp) * rate;
+            if (m_Speed <= 0.0f) {
+                m_Speed = -damp * rate;
+            } else {
+                m_Speed = damp * rate;
+            }
         } else {
             f32 count = frames * move;
             if (move >= 0.0f) {
@@ -197,15 +201,15 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
         }
         m_Value = value;
     }
-    if (move != 0.0f || stopped || reset) {
+    if (move == 0.0f && !stopped) {
+        m_Rate = 0.0f;
+    } else {
         value = frames * velocity + value;
         m_Value = value;
         if (goal >= 0.0f ? value > goal : value < goal) {
             m_Value = goal;
             value = goal;
         }
-    } else {
-        m_Rate = 0.0f;
     }
     m_LastValue = value / rate;
     return value / rate;

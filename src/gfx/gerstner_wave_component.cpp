@@ -52,6 +52,7 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     Shape shape;
     shape.m_ShapeIndex = shapeIndex;
     shape.m_Uniform = uniform;
+    float32x4_t heightColor;
     const nn::g3d::ResUserData* heightFog = bone->FindUserData("WaveHeightFog");
     if (heightFog != nullptr && heightFog->GetType() == nn::g3d::ResUserData::Type_Float && heightFog->GetCount() >= 7) {
         const f32* values = heightFog->GetFloat();
@@ -59,36 +60,28 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
         shape.m_HeightFog[1] = values[5];
         shape.m_HeightFog[2] = values[6];
         shape.m_HeightFog[3] = values[3];
-        shape.m_HeightFogColor[0] = values[0];
-        shape.m_HeightFogColor[1] = values[1];
-        shape.m_HeightFogColor[2] = values[2];
-        shape.m_HeightFogColor[3] = 0.0f;
+        heightColor = {values[0], values[1], values[2], 0.0f};
     } else {
         shape.m_HeightFog[0] = 20.0f;
         shape.m_HeightFog[1] = 45.0f;
         shape.m_HeightFog[2] = 2.0f;
         shape.m_HeightFog[3] = 1.0f;
-        shape.m_HeightFogColor[0] = 0.0f;
-        shape.m_HeightFogColor[1] = 1.0f;
-        shape.m_HeightFogColor[2] = 1.0f;
-        shape.m_HeightFogColor[3] = 0.0f;
+        heightColor = {0.0f, 1.0f, 1.0f, 0.0f};
     }
+    vst1q_f32(shape.m_HeightFogColor, heightColor);
+    float32x4_t meshColor;
     const nn::g3d::ResUserData* meshFog = bone->FindUserData("WaveMeshFog");
     if (meshFog != nullptr && meshFog->GetType() == nn::g3d::ResUserData::Type_Float && meshFog->GetCount() > 4) {
         const f32* values = meshFog->GetFloat();
         shape.m_MeshFog[0] = values[3];
         shape.m_MeshFog[1] = values[4];
-        shape.m_MeshFogColor[0] = values[0];
-        shape.m_MeshFogColor[1] = values[1];
-        shape.m_MeshFogColor[2] = values[2];
-        shape.m_MeshFogColor[3] = 0.0f;
+        meshColor = {values[0], values[1], values[2], 0.0f};
     } else {
         shape.m_MeshFog[0] = 5.0f;
         shape.m_MeshFog[1] = 1.0f;
-        // FIXME: main leaves the colour's last two values unset here.
-        shape.m_MeshFogColor[0] = 1.0f;
-        shape.m_MeshFogColor[1] = 0.0f;
+        meshColor = {1.0f, 0.0f, 0.0f, 0.0f};
     }
+    vst1q_f32(shape.m_MeshFogColor, meshColor);
     m_Shapes.push_back(shape);
 
     // The waves are the map's parameters.
@@ -107,7 +100,8 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
         return;
     }
     for (s32 i = 0; i < WAVE_COUNT; i++) {
-        std::string name = "wave" + std::to_string(i);
+        std::string name("wave");
+        name += std::to_string(i);
         archive.pushPrefix(name.c_str());
         Wave& wave = m_Waves[i];
         archive.exchange("amp", &wave.m_Amplitude, wave.m_Amplitude);

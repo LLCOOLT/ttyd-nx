@@ -42,9 +42,6 @@ void CMeshWiiU::Allocate(u32 vertexCount, u32 faceCount) {
 
 CMeshWiiU::~CMeshWiiU() {
     Free();
-    if (m_OwnsBuffer && m_Buffer != nullptr) {
-        delete[] m_Buffer;
-    }
 }
 
 void CMeshWiiU::Free() {
@@ -69,7 +66,7 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
     m_IsScaled = false;
     m_IsNonUniform = false;
     m_Scale = 1.0f;
-    m_Matrix = mtx;
+    m_Matrix.Set(mtx.get_axis_x(), mtx.get_axis_y(), mtx.get_axis_z(), math::Vec3(0.0f, 0.0f, 0.0f));
     if (m_Matrix == GetIdentity()) {
         m_InvMatrix = GetIdentity();
         m_WorldCenter = m_Center;
@@ -108,12 +105,14 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
             }
         }
     }
-    m_IsNonUniform = std::fabs(lengthSq[0] - lengthSq[1]) > 0.001f || std::fabs(lengthSq[0] - lengthSq[2]) > 0.001f;
-    f32 maxSq = lengthSq[1] > lengthSq[0] ? lengthSq[1] : lengthSq[0];
-    if (lengthSq[2] > maxSq) {
-        maxSq = lengthSq[2];
+    if (m_IsScaled) {
+        m_IsNonUniform = std::fabs(lengthSq[0] - lengthSq[1]) > 0.001f || std::fabs(lengthSq[0] - lengthSq[2]) > 0.001f;
+        f32 maxSq = lengthSq[1] > lengthSq[0] ? lengthSq[1] : lengthSq[0];
+        if (lengthSq[2] > maxSq) {
+            maxSq = lengthSq[2];
+        }
+        m_Scale = std::sqrt(maxSq);
     }
-    m_Scale = std::sqrt(maxSq);
     m_InvMatrix.Set(axes[0], axes[1], axes[2], math::Vec3(0.0f, 0.0f, 0.0f));
     m_WorldCenter = m_Matrix.Transform(m_Center);
 }
@@ -357,7 +356,7 @@ CMeshT* CModelWiiU::GetMesh(u32 index) {
         strcpy(s_Dummy.m_Name, "DummyMesh");
         s_Dummy.m_Disabled = 1;
         s_Dummy.m_Kind = 1;
-        // TODO: the std::string at 0x1b0 of the mesh is assigned here too (see CMeshWiiU's header).
+        s_Dummy.m_Str = "";
     }
     return &s_Dummy;
 }

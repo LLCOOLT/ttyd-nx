@@ -380,7 +380,7 @@ public:
     s32 m_SpecialMaterialId;                             // 0xe34
     f32 m_SpecialLightIntensity;                         // 0xe38
     bool m_IsStarted;                                    // 0xe3c: set by StartDarknessFilter (provisional name)
-    EventPlayer* m_EventPlayer;                        // 0xe40
+    std::unique_ptr<EventPlayer> m_EventPlayer;          // 0xe40
     std::unique_ptr<LoadedFile> m_LoadedFile;            // 0xe48
     bool m_IsEventReady;                                 // 0xe50: cleared with the events (provisional name)
     // Draw only the passes whose values an event has unlocked (true after construction; provisional

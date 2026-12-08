@@ -269,7 +269,8 @@ static inline s32 SendBattenSatellite(BTLUNIT* leader, s32 i, math::Vec3* path) 
 // Flies the satellites of the unit `unitId` means back to it, each on the way back of the path
 // it flew out on; 2 once none flies any more.
 // 0x71006f3230
-s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId) {
+s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num) {
+    (void)num;
     BTLUNIT* leader = GetUnit(unitId);
     if (isFirstCall) {
 #pragma clang loop unroll(disable)

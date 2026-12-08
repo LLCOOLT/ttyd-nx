@@ -175,11 +175,11 @@ bool Manager::RemoveIndex(s32 type, s32 index) {
         return false;
     }
     Entries::iterator it = t.entries.begin() + index;
-    if (it == t.entries.end()) {
-        return false;
+    if (it != t.entries.end()) {
+        t.entries.erase(it);
+        return true;
     }
-    t.entries.erase(it);
-    return true;
+    return false;
 }
 
 // 0x710087e3d4
@@ -188,13 +188,17 @@ bool Manager::RemoveTypeAll(s32 type) {
         return false;
     }
     Type& t = m_Types[type];
-    t.entries.clear();
+    if (!t.entries.empty()) {
+        t.entries.clear();
+    }
     return true;
 }
 
 // 0x710087e450
 bool Manager::RemoveAll() {
-    m_Types.clear();
+    if (!m_Types.empty()) {
+        m_Types.clear();
+    }
     return true;
 }
 

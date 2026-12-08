@@ -70,7 +70,8 @@ public:
         }
     }
     // Sets the three components one by one (each compared with the vector read anew).
-    void set(const nn::util::Vector3fType& value) {
+    // FAKE: always_inline (docs/FAKES.md): main inlines it into every caller (e.g. Balloon::updatePosition).
+    __attribute__((always_inline)) void set(const nn::util::Vector3fType& value) {
         if (m_Vec[0] != value._v[0]) {
             m_Vec[0] = value._v[0];
             *m_OwnerDirty = true;
@@ -155,12 +156,11 @@ public:
 
     // Factories: each order is appended to the list. With a buffer, the order is built in it.
     SrtOrderVec3* createSrtOrder_SetTranslateVec3();
-    // FAKE: noinline keeps the three factories eft::Srt's constructor uses out of line, as in main.
-    __attribute__((noinline)) SrtOrderVec3* createSrtOrder_MulTranslateVec3(void* buffer);  // 0x710024d2f4
+    SrtOrderVec3* createSrtOrder_MulTranslateVec3(void* buffer);  // 0x710024d2f4
     SrtOrder* createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* translate);
     SrtOrderMtx43* createSrtOrder_SetMtx43();
     SrtOrderMtx43* createSrtOrder_MulMtx43(void* buffer);
-    __attribute__((noinline)) SrtOrderVec3* createSrtOrder_MulScaleVec3(void* buffer);  // 0x710024d3e0
+    SrtOrderVec3* createSrtOrder_MulScaleVec3(void* buffer);  // 0x710024d3e0
     SrtOrderRotateVec3* createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffer);  // 0x710024d4dc
 
     // Sets the world matrix directly; update() then keeps it (once, or for good with

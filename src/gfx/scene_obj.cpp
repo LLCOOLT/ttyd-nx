@@ -416,11 +416,7 @@ void SceneObj::_setup(u32 flags) {
 bool SceneObj::destroy() {
     while (!m_UpdateObjs.empty()) {
         UpdateObj* obj = m_UpdateObjs.back();
-        struct IsObj {
-            UpdateObj* obj;
-            bool operator()(UpdateObj* o) const { return o == obj; }
-        };
-        m_UpdateObjs.erase(std::remove_if(m_UpdateObjs.begin(), m_UpdateObjs.end(), IsObj{obj}), m_UpdateObjs.end());
+        m_UpdateObjs.erase(std::remove(m_UpdateObjs.begin(), m_UpdateObjs.end(), obj), m_UpdateObjs.end());
         delete obj;
     }
     while (!m_Models.empty()) {
@@ -444,11 +440,11 @@ void SceneObj::removeModel(ModelObj* model) {
 // 0x710032fe20
 void SceneObj::_update(bool serial) {
     u64 flags = m_Manager->m_UpdateFlags;
-    bool parallel = (flags & 4) != 0;
-    bool parallelWorld = (flags & 8) != 0;
-    if (serial) {
-        parallel = false;
-        parallelWorld = false;
+    bool parallel = false;
+    bool parallelWorld = false;
+    if (!serial) {
+        parallel = (flags & 4) != 0;
+        parallelWorld = (flags & 8) != 0;
     }
     if ((flags & 1) != 0) {
         parallel = false;
@@ -501,9 +497,16 @@ void SceneObj::_update(bool serial) {
             }
         }
     }
-    SetElementView(m_ElementManager.get(), m_Camera, m_UsesSharedTarget);
-    if (m_SubElementManager != nullptr) {
-        SetElementView(m_SubElementManager.get(), m_Camera, m_UsesSharedTarget);
+    if (m_UsesSharedTarget) {
+        SetElementView(m_ElementManager.get(), m_Camera, true);
+        if (m_SubElementManager != nullptr) {
+            SetElementView(m_SubElementManager.get(), m_Camera, true);
+        }
+    } else {
+        SetElementView(m_ElementManager.get(), m_Camera, false);
+        if (m_SubElementManager != nullptr) {
+            SetElementView(m_SubElementManager.get(), m_Camera, false);
+        }
     }
 }
 
@@ -680,13 +683,14 @@ void SceneObj::exchangeParams(ParamArchive& archive) {
         // The texture kinds the filtering level is set for, at each of the three settings.
         static const char* const KIND_NAMES[ANISO_EXCHANGED_KINDS] = {"albedo", "detail", "normal",
                                                                       "multi",  "multi2", "pattern"};
-        static const char* const SETTING_PREFIXES[ANISO_ROWS] = {"anisotropic_low_", "anisotropic_middle_",
-                                                                 "anisotropic_high_"};
         for (s32 kind = 0; kind < ANISO_EXCHANGED_KINDS; kind++) {
-            for (s32 row = 0; row < ANISO_ROWS; row++) {
-                std::string name = std::string(SETTING_PREFIXES[row]) + KIND_NAMES[kind];
-                archive.exchange(name.c_str(), &m_AnisoLevels[row][kind], m_AnisoLevels[row][kind]);
-            }
+            std::string kindName = KIND_NAMES[kind];
+            archive.exchange((std::string("anisotropic_low_") + kindName).c_str(), &m_AnisoLevels[0][kind],
+                             m_AnisoLevels[0][kind]);
+            archive.exchange((std::string("anisotropic_middle_") + kindName).c_str(), &m_AnisoLevels[1][kind],
+                             m_AnisoLevels[1][kind]);
+            archive.exchange((std::string("anisotropic_high_") + kindName).c_str(), &m_AnisoLevels[2][kind],
+                             m_AnisoLevels[2][kind]);
         }
     }
     archive.popPrefix();
@@ -775,10 +779,11 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
     bool drewWithDepthCopy = false;
     if (m_DrawsScene) {
         if (m_ModelScene != nullptr) {
-            m_ModelScene->waitUpdateTask();
-            for (ModelObj* model : m_ModelScene->m_Models) {
-                if (model->m_Components.find(0x36) == model->m_Components.end() ||
-                    model->m_Components.find(0x36)->second == nullptr) {
+            for (auto modelIt = (m_ModelScene->waitUpdateTask(), m_ModelScene->m_Models.begin());
+                 modelIt != (m_ModelScene->waitUpdateTask(), m_ModelScene->m_Models.end()); ++modelIt) {
+                ModelObj* model = *modelIt;
+                auto compIt = model->m_Components.find(0x36);
+                if (compIt == model->m_Components.end() || compIt->second == nullptr) {
                     continue;
                 }
                 DepthBuffer* copy = m_Manager->findDepthBuffer("full_d24s8");
@@ -871,15 +876,6 @@ void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
 
 namespace {
 
-// Lets `setup` write both buffers of `buffer`.
-void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>& setup) {
-    for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        setup(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map(), buffer.m_Size);
-        buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
-        buffer.m_Current ^= 1;
-    }
-}
-
 }  // namespace
 
 // 0x7100332264
@@ -888,7 +884,14 @@ SceneObjAfterPP::SceneObjAfterPP(Manager& manager) : SceneObj(manager) {
         m_Constants[i] = nn::util::Vector3f::ConstantZero;
     }
     m_Uniform.initialize(m_Manager->m_BufferMemory, sizeof(m_Constants));
-    FillBuffers(m_Uniform, [](void* data, size_t size) { std::memset(data, 0, size); });
+    auto fill = [this]() {
+        for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
+            std::memset(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map(), 0, m_Uniform.m_Size);
+            m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Unmap();
+            m_Uniform.m_Current ^= 1;
+        }
+    };
+    fill();
     m_IsReady = true;
 }
 
@@ -918,7 +921,7 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
             event.m_Buffer = &buffer;
             m_Renderer->sendEvent(12, &event);
         }
-        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
         size_t size = materials->getSize();
@@ -1026,7 +1029,7 @@ void SceneObjAfterPP::drawPost(CommandBuffer& buffer) {}
 
 // 0x7100333120
 void SceneObjAfterPP2D::_setup() {
-    util::InitializeDepthStencilState(
+    m_Finalizer += util::InitializeDepthStencilState(
         &m_MaskWrite,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(2);
@@ -1043,9 +1046,8 @@ void SceneObjAfterPP2D::_setup() {
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
             back.SetStencilRef(2);
-        },
-        &m_Finalizer);
-    util::InitializeDepthStencilState(
+        });
+    m_Finalizer += util::InitializeDepthStencilState(
         &m_MaskClear,
         [](nn::gfx::DepthStencilStateInfo& info) {
             info.SetStencilWriteMask(2);
@@ -1061,9 +1063,12 @@ void SceneObjAfterPP2D::_setup() {
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
             back.SetStencilRef(2);
-        },
-        &m_Finalizer);
-    m_DrawHook = [this](CommandBuffer& buffer) { buffer.current().SetDepthStencilState(&m_MaskClear); };
+        });
+    m_StateMask = 4;
+    const std::function<void(CommandBuffer&)> hook = [this](CommandBuffer& buffer) {
+        buffer.current().SetDepthStencilState(&m_MaskClear);
+    };
+    m_DrawHook = hook;
 }
 
 s32 SceneObjAfterPP2D::_pickupCore(const element::Manager* manager) {
@@ -1170,7 +1175,7 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
             event.m_Buffer = &buffer;
             m_Renderer->sendEvent(12, &event);
         }
-        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+        ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
         materials->m_Buffer.getGpuAddress(&address);
         size_t size = materials->getSize();
@@ -1578,7 +1583,7 @@ void SceneObjOffscreen::calc() {
     }
     // The camera's projection: the near and far planes asked for, or the distance at which the
     // 1080-pixel-high screen is seen at a 20 degree angle.
-    cam::Projection* projection = m_Camera->m_Projection;
+    cam::Projection* projection = m_Cameras[m_CameraIndex]->m_Projection;
     f32 fovyDeg = projection->m_FovyDeg;
     f32 aspect = projection->m_Aspect;
     f32 nearPlane;
@@ -1594,7 +1599,7 @@ void SceneObjOffscreen::calc() {
         nearPlane = distance * 0.05f;
         farPlane = distance + 100.0f;
     }
-    projection->setPerspective(fovyDeg, aspect, nearPlane, farPlane);
+    m_Camera->m_Projection->setPerspective(fovyDeg, aspect, nearPlane, farPlane);
 
     m_HasOffscreenModel = false;
     f32 edge[3] = {SrgbToLinear(vgetq_lane_f32(edgeColor._v, 0)), SrgbToLinear(vgetq_lane_f32(edgeColor._v, 1)),
@@ -1719,11 +1724,10 @@ void SceneObjOffscreen::drawCaptureImage(CommandBuffer& buffer) {
 
 // 0x71003374bc
 void SceneObjOffscreen::loadCaptureParams(const std::string& name) {
-    CaptureParamTable* table = m_CaptureParamTable.get();
-    table->m_Entries[0].clear();
-    table->m_Entries[1].clear();
-    m_CaptureParamTable->load(0, name, "contents:/capt/", m_CaptureParams[0]);
-    m_CaptureParamTable->load(1, "common", "contents:/capt/", m_CaptureParams[0]);
+    m_CaptureParamTable->m_Entries[0].clear();
+    m_CaptureParamTable->m_Entries[1].clear();
+    m_CaptureParamTable->load(0, name, "contents:/capt/capt/", m_CaptureParams[0]);
+    m_CaptureParamTable->load(1, "common", "contents:/capt/capt/", m_CaptureParams[0]);
 }
 
 SceneObjForwardOpaque::~SceneObjForwardOpaque() {}
@@ -1888,17 +1892,16 @@ void AddLight(nn::util::Vector3fType (&constants)[SceneObjAfterPP::CONSTANT_COUN
 void SceneObjAfterPP::calc() {
     SceneObj::calc();
     for (s32 i = 0; i < CONSTANT_COUNT; i++) {
-        m_Constants[i] = nn::util::Vector3f::ConstantZero;
+        m_Constants[i]._v = nn::util::neon::VectorZero();
     }
+    m_Uniform.m_Current ^= 1;
     Renderer* renderer = m_Manager->m_Renderer;
     if (!renderer->m_StartupSwitches[0] || !m_IsReady) {
         // Nothing is lit before the renderer has started: the buffer is cleared.
-        m_Uniform.m_Current ^= 1;
         std::memset(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map(), 0, m_Uniform.m_Size);
         m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Unmap();
         return;
     }
-    m_Uniform.m_Current ^= 1;
     // The brightness the baked lights are scaled by: the sun header's two numbers, 1 over 160 when
     // the probes have none.
     f32 sunScale = 1.0f;
@@ -1924,21 +1927,16 @@ void SceneObjAfterPP::calc() {
                 continue;
             }
             bool scalesColor = (hasSunHeader || light->m_ScaleWithoutProbes) && light->m_ScalesWithProbes;
-            if (scalesColor) {
-                AddLight(m_Constants, *light, renderer->m_PlayerPosition, colorScale);
-            } else {
-                AddLight(m_Constants, *light, renderer->m_PlayerPosition, 1.0f);
-            }
+            AddLight(m_Constants, *light, renderer->m_PlayerPosition, scalesColor ? colorScale : 1.0f);
         }
     }
-    f32* data = static_cast<f32*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map());
-    for (s32 i = 0; i < CONSTANT_COUNT; i++) {
-        data[i * 4 + 0] = vgetq_lane_f32(m_Constants[i]._v, 0);
-        data[i * 4 + 1] = vgetq_lane_f32(m_Constants[i]._v, 1);
-        data[i * 4 + 2] = vgetq_lane_f32(m_Constants[i]._v, 2);
-        data[i * 4 + 3] = 0.0f;
+    if (nn::util::Float4* data = static_cast<nn::util::Float4*>(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map())) {
+        for (s32 i = 0; i < CONSTANT_COUNT; i++) {
+            data[i] = {vgetq_lane_f32(m_Constants[i]._v, 0), vgetq_lane_f32(m_Constants[i]._v, 1),
+                       vgetq_lane_f32(m_Constants[i]._v, 2), 0.0f};
+        }
+        m_Uniform.unmap();
     }
-    m_Uniform.unmap();
 }
 
 // 0x71003344a8
@@ -2073,49 +2071,24 @@ void CaptureParamTable::load(s32 slot, const std::string& name, const std::strin
 // TODO: the members that start at zero and the unmapped ones (0x258 and 0x260 are 1, 0x284 is 0.2
 // and 0x290 and 0x294 are 1) are not written; the others of the 0x27c0 bytes follow.
 Renderer::Renderer(Manager& manager) : m_Manager(&manager) {
-    for (s32 i = 0; i < 4; i++) {
-        m_SpecularGroupIntensity[i] = 1.0f;
+    for (s32 i = 0; i < 3; i++) {
+        m_UsesDrawCache[i] = true;
     }
-    m_BakeSunIntensityMultiplier._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_PeraCharaIndirectIntensity = 1.0f;
-    m_PeraCharaEmission = 0.0f;
-    m_PeraCharaShadingType = 1.0f;
-    m_PeraCharaLightingRatio = 100;
-    m_PeraCharaDirectIntensity = 1.0f;
-    m_PeraCharaDirectSpecularScale = 1.0f;
-    m_ItemNonMetalBeautyLightingRatio = 100;
-    m_ItemMetalIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_ItemCoatIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_ItemStarstoneIBLIntensity._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_SilhouetteVisibility = 1.0f;
-    m_FirstDrawPriority = 0;
-    m_StartDrawPriority = 0xe0;
-    m_EnablesDepthPrepass = true;
-    m_DisablePlayerSil = false;
-    m_UsesDrawCache[0] = true;
+    resetCharaSettings();
+    m_AfterReflectionSsrImageShading = true;
+    resetItemSettings();
+    m_AfterReflectionCategories[0] = true;
+    m_AfterReflectionCategories[1] = false;
+    m_AfterReflectionCategories[2] = false;
+    m_AfterReflectionCategories[3] = false;
+    m_ParamsFiles[0].reserve(8);
+    m_ParamsFiles[1].reserve(8);
 }
 
 // Takes the render objects, parameter sets and buffers back; the containers and samplers go with
 // the members.
 // 0x710034681c
-Renderer::~Renderer() {
-    delete m_DummyTarget;
-    m_DummyTarget = nullptr;
-    delete m_SavedEnvParams;
-    m_SavedEnvParams = nullptr;
-    delete m_ExtraMaterials;
-    m_ExtraMaterials = nullptr;
-    delete m_EventTarget;
-    m_EventTarget = nullptr;
-    delete m_SavedCurrentParams;
-    m_SavedCurrentParams = nullptr;
-    delete m_CurrentParams;
-    m_CurrentParams = nullptr;
-    delete m_EffectParams;
-    m_EffectParams = nullptr;
-    // TODO: the std::function members at 0x430 to 0x4c0 and 0x2510 (not mapped) and the shared
-    // pointer at 0x208 are released by main here too.
-}
+Renderer::~Renderer() {}
 
 // Makes the lights, the constants, the render parameter sets and the objects the renderer owns,
 // with the settings a boot starts from.
@@ -2126,9 +2099,7 @@ void Renderer::initialize() {
     constants.initialize(m_Manager->m_BufferMemory, 0x400);
     constants.zero();
 
-    ExtraMaterials* previousMaterials = m_ExtraMaterials;
-    m_ExtraMaterials = new ExtraMaterials(*m_Manager, *this);
-    delete previousMaterials;
+    m_ExtraMaterials.reset(new ExtraMaterials(*m_Manager, *this));
 
     // The directional lights: the sun, the one the baked sun is described by, the event shadow's
     // (grey, shining from 225 degrees at 45) and the effects'.
@@ -2175,29 +2146,21 @@ void Renderer::initialize() {
     // Twelve parameter sets, named "C1" to "C12", and the current and saved ones ("default").
     m_Params.resize(12);
     m_SavedParams.resize(12);
-    RenderParamsEntry* previousParams = m_CurrentParams;
-    m_CurrentParams = new RenderParamsEntry;
-    delete previousParams;
-    previousParams = m_SavedCurrentParams;
-    m_SavedCurrentParams = new RenderParamsEntry;
-    delete previousParams;
+    m_CurrentParams.reset(new RenderParamsEntry);
+    m_SavedCurrentParams.reset(new RenderParamsEntry);
     for (size_t i = 0; i < m_Params.size(); i++) {
         m_Params[i].m_IsLoaded = false;
         sprintf(m_Params[i].m_Category, "C%d", static_cast<int>(i + 1));
     }
     m_CurrentParams->m_IsLoaded = false;
     strcpy(m_CurrentParams->m_Category, "default");
-    m_SubParamsTo = m_CurrentParams;
-    m_SubParamsFrom = m_CurrentParams;
+    m_SubParamsTo = m_CurrentParams.get();
+    m_SubParamsFrom = m_CurrentParams.get();
 
-    EffectParamsSet* previousEffects = m_EffectParams;
-    m_EffectParams = new EffectParamsSet;
-    delete previousEffects;
+    m_EffectParams.reset(new EffectParamsSet);
 
     // The render object every event reaches first.
-    RenderObj* previousTarget = m_EventTarget;
-    m_EventTarget = new Env2dObj(*m_Manager);
-    delete previousTarget;
+    m_EventTarget.reset(new Env2dObj(*m_Manager));
 
     reinterpret_cast<util::TextureSet*>(&m_DummyTarget)
         ->initialize(8, 8, static_cast<nn::gfx::ImageFormat>(0x201), nullptr);

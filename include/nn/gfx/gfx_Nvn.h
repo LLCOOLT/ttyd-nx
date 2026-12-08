@@ -37,7 +37,9 @@ typedef void (*PFNNVNCOMMANDBUFFERBARRIERPROC)(NVNcommandBuffer* commandBuffer, 
 extern PFNNVNCOMMANDBUFFERBARRIERPROC pfnc_nvnCommandBufferBarrier;  // 0x7102502218
 
 struct NVNtexture;
-struct NVNtextureView;
+struct NVNtextureView {
+    char reserved[16];
+};
 
 typedef void (*PFNNVNCOMMANDBUFFERSETRENDERTARGETSPROC)(NVNcommandBuffer* commandBuffer, int numColors,
                                                         const NVNtexture* const* colors,
@@ -214,6 +216,28 @@ inline void nvnTextureFlushTexels(const NVNtexture* texture, const NVNtextureVie
 extern void (*pfnc_nvnTextureSetDebugLabel)(NVNtexture* texture, const char* label);  // 0x71025019c0
 inline void nvnTextureSetDebugLabel(NVNtexture* texture, const char* label) {
     pfnc_nvnTextureSetDebugLabel(texture, label);
+}
+
+enum NVNcopyFlags {
+    NVN_COPY_FLAGS_NONE = 0,
+    NVN_COPY_FLAGS_ENGINE_2D_BIT = 8,
+};
+extern void (*pfnc_nvnTextureViewSetDefaults)(NVNtextureView* view);  // 0x7102501938
+extern void (*pfnc_nvnTextureViewSetLevels)(NVNtextureView* view, int baseLevel, int numLevels);  // 0x7102501940
+extern void (*pfnc_nvnCommandBufferCopyTextureToTexture)(NVNcommandBuffer* commandBuffer, const NVNtexture* srcTexture,
+                                                         const NVNtextureView* srcView, const NVNcopyRegion* srcRegion,
+                                                         const NVNtexture* dstTexture, const NVNtextureView* dstView,
+                                                         const NVNcopyRegion* dstRegion, int flags);  // 0x7102502180
+inline void nvnTextureViewSetDefaults(NVNtextureView* view) { pfnc_nvnTextureViewSetDefaults(view); }
+inline void nvnTextureViewSetLevels(NVNtextureView* view, int baseLevel, int numLevels) {
+    pfnc_nvnTextureViewSetLevels(view, baseLevel, numLevels);
+}
+inline void nvnCommandBufferCopyTextureToTexture(NVNcommandBuffer* commandBuffer, const NVNtexture* srcTexture,
+                                                 const NVNtextureView* srcView, const NVNcopyRegion* srcRegion,
+                                                 const NVNtexture* dstTexture, const NVNtextureView* dstView,
+                                                 const NVNcopyRegion* dstRegion, int flags) {
+    pfnc_nvnCommandBufferCopyTextureToTexture(commandBuffer, srcTexture, srcView, srcRegion, dstTexture, dstView,
+                                              dstRegion, flags);
 }
 
 // NVN samplers and their builder (64 bytes each in this NVN version: gfx::models::SamplerEntry

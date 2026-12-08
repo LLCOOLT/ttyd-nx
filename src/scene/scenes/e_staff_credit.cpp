@@ -1,19 +1,37 @@
 #include "scene/scenes/e_staff_credit.h"
 
+#include <cstring>
+
 #include "as/context.h"
 #include "as/handle.h"
 #include "as/manager.h"
+#include "eft/data.h"
+#include "eft/manager.h"
+#include "eft/resource.h"
 #include "fade/fade.h"
 #include "fs/manager.h"
 #include "gfx/manager.h"
 #include "msg/manager.h"
+#include "save/manager.h"
 #include "snd/slot.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/state_exit_field.h"
 #include "wld/manager.h"
+#include "wld/res/manager.h"
 #include "snd/snd.h"
 #include "sys/proc/proc.h"
 #include "scene/manager.h"
+
+namespace wld {
+namespace btl {
+namespace data {
+void LoadResources(const char* group);
+}  // namespace data
+}  // namespace btl
+}  // namespace wld
 
 namespace scene {
 namespace scenes {
@@ -90,7 +108,7 @@ bool E_StaffCredit::exec() {
     case STEP_LOAD: {
         g_Wld->startStaffCredit();
         wld::res::PushCategory(RES_CATEGORY_SCENE);
-        // TODO: 0x71004e25f0 (not named) with "StaffCredit".
+        wld::btl::data::LoadResources("StaffCredit");
         msg::g_Manager->loadMapSlot("staffcredit");
         fade::g_Manager->clear(0);
         fade::g_Manager->runOrNext(1, "black_out", 0, math::Vec3());
@@ -106,31 +124,65 @@ bool E_StaffCredit::exec() {
         if (!wld::res::g_ResManager->isLoaded()) {
             return true;
         }
-        // TODO: waits for the three ready flags of the message data (0x7100f0c848, +8, +0x28:
-        // +0x260, +0x2a0, +0x2e0).
+        if (!save::g_Manager->m_Storage->m_Tasks->isIdle()) {
+            return true;
+        }
         wld::fld::Manager* field = wld::fld::g_Manager;
         field->m_SceneMap = true;
         field->enterMap("end_00", nullptr);
         field->loadScripts();
         field->loadModels();
-        // TODO: starts the field's state machine (+0x10: its state at +0x20 is replaced by the
-        // first of its list unless it is state 1 already; then slot 2 of the new state and the
-        // flag at +0x28).
+        field->m_StateManager->change(wld::fld::STATE_IDLE);
         gfx::g_Manager->m_TextureLibrary->loadDispos(4, "contents:/graphics/textures/dispos/end_00.bntx");
         gfx::g_Manager->m_TextureLibrary->loadDispos(5, "contents:/graphics/textures/dispos/end_00.detail.bntx");
-        // TODO: finds a free slot of the effect resources (0x7100f0c0e8, +0x70: s32 pairs from
-        // +0x48 up to +0x100) and, unless the "end" resource is in already, loads it there
-        // (eft::ResourceManager::load "end").
+        eft::ResourceManager* eftRes = eft::g_Manager->m_Resources;
+        for (s32 i = 0; i < eft::ResourceManager::RESIDENT_MAX; i++) {
+            if (eftRes->m_ResidentIndices[i] < 0) {
+                eft::DataTable* data = eftRes->m_Manager->m_DataTable;
+                s32 index = -1;
+                const char* const* categories = static_cast<const char* const*>(data->m_Categories);
+                for (s32 j = 0; j < static_cast<s32>(data->m_CategoryCount); j++) {
+                    if (std::strcmp(categories[j], "end") == 0) {
+                        index = j;
+                        break;
+                    }
+                }
+                if (index >= 0) {
+                    eft::Resource* resource = eftRes->find(index);
+                    if (resource == nullptr || resource->m_IsReleasable) {
+                        eftRes->m_ResidentIndices[i] = index;
+                        eftRes->load("end");
+                    }
+                }
+                break;
+            }
+        }
         m_Step = STEP_WAIT_RES;
         return true;
     }
-    case STEP_WAIT_RES:
-        // TODO: waits until every loader of the two lists at +0x58 and +0x68 of the resource
-        // manager reports done (slot 6), every texture of the library at +0x38 (0x30 bytes each,
-        // the flag at +0x2c) is in, and the effect resources' pending list (+0x18) is empty.
+    case STEP_WAIT_RES: {
+        for (const wld::res::Res& res : wld::res::g_ResManager->m_Lists[6]) {
+            if (!res.isLoaded()) {
+                return true;
+            }
+        }
+        for (const wld::res::Res& res : wld::res::g_ResManager->m_Lists[5]) {
+            if (!res.isLoaded()) {
+                return true;
+            }
+        }
+        for (const gfx::TextureLibrary::Entry& entry : gfx::g_Manager->m_TextureLibrary->m_DisposEntries) {
+            if (!entry.m_IsLoaded) {
+                return true;
+            }
+        }
+        if (!eft::g_Manager->m_Resources->m_Pending.empty()) {
+            return true;
+        }
         wld::fld::g_Manager->setupMap();
         m_Step = STEP_RUN;
         return true;
+    }
     case STEP_RUN: {
         if (wld::fld::g_Manager->isMapReady()) {
             return true;
@@ -138,13 +190,14 @@ bool E_StaffCredit::exec() {
         wld::fld::g_Manager->disposMap();
         as::g_Manager->m_FullGarbageCollect = true;
         wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-        // TODO: slots 22 and 18 of the player (0xb0 with 0, 0, 0; then 0x90): places Mario at
-        // the origin.
-        (void)mario;
+        mario->setPos(0.0f, 0.0f, 0.0f);
+        mario->hide();
         snd::slot::SetVolume("SE_Group", 1.0f, 100.0f);
         RunScript(m_Thread, "staff_credit", "void start()");
-        // TODO: clears +0x610 of each of the field camera's road nodes (g_Wld +0x30: +0x238,
-        // up to the count at +0x2d4).
+        wld::cam::Manager* cam = g_Wld->m_CamManager;
+        for (s32 i = 0; i <= cam->m_Level; i++) {
+            cam->m_States[i]->m_Listener.m_Disable = false;
+        }
         m_Step = STEP_START_RUNS;
     }
         // fallthrough

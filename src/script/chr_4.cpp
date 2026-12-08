@@ -341,11 +341,7 @@ static void FixPeraDir(ChrHandle handle, bool is_fix, bool reset_internal_dir) {
 // 0x71005a38d0
 static void FixFrontDir(ChrHandle handle, f32 angle) {
     Chr* chr = handle.operator->();
-    wld::chr::Direction& direction = chr->m_Direction;
-    direction.m_FixFrontAngle = angle;
-    s32 type = direction.m_PeraType;
-    direction.setPeraType(wld::chr::PeraType_FixFront);
-    direction.m_PrevPeraType = type;
+    chr->m_Direction.setFixFront(angle);
     as::Context::current()->done();
 }
 
@@ -822,12 +818,14 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
         math::Vec3 up = dest_up_pos;
         if (dest_up_pos == math::Vec3::Zero()) {
             up = math::Vec3(0.0f, 1.0f, 0.0f);
-            // FIXME: main tests the segment with CollisionWorld::checkSegmentScene on the scene
-            // at 0x20 of g_CollisionScene's object, with no mask.
             CollisionSegment segment(dest_pos + math::Vec3(0.0f, 1.0f, 0.0f), dest_pos + math::Vec3(0.0f, -4.0f, 0.0f));
             CollisionResult result;
-            if (g_CollisionScene->checkSegment(&result, segment, nullptr)) {
-                up = result.m_Hit.m_Normal;
+            if (CollisionWorld* world = reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get())) {
+                u64 filter = 0;
+                world->checkSegmentScene(segment, &result, &filter, nullptr, 0, 0);
+                if (result.m_Object != nullptr) {
+                    up = result.m_Hit.m_Normal;
+                }
             }
         }
         Chr* chr = handle.get();
@@ -887,23 +885,22 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
     math::Quat spin(axis.get_x() * sinHalf, axis.get_y() * sinHalf, axis.get_z() * sinHalf, nn::util::CosEst(half));
     math::Quat q = spin * turn;
     // Back to the character's rotation in degrees (x from atan2, y from asin, z from atan2).
-    f64 qx = q.get_x();
-    f64 qy = q.get_y();
-    f64 qz = q.get_z();
-    f64 qw = q.get_w();
-    f64 rotX = std::atan2(2.0 * (qw * qx + qy * qz), 1.0 - 2.0 * (qx * qx + qy * qy));
-    f64 sinY = 2.0 * (qw * qy - qz * qx);
-    if (sinY > 1.0) {
-        sinY = 1.0;
+    f32 qx = q.get_x();
+    f32 qy = q.get_y();
+    f32 qz = q.get_z();
+    f32 qw = q.get_w();
+    f32 rotX = std::atan2(2.0f * (qw * qx + qy * qz), 1.0f - 2.0f * (qx * qx + qy * qy));
+    f32 sinY = 2.0f * (qw * qy - qz * qx);
+    if (sinY > 1.0f) {
+        sinY = 1.0f;
     }
-    if (sinY <= -1.0) {
-        sinY = -1.0;
+    if (sinY <= -1.0f) {
+        sinY = -1.0f;
     }
-    f64 rotY = std::asin(sinY);
-    f64 rotZ = std::atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz));
+    f32 rotY = std::asin(sinY);
+    f32 rotZ = std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz));
     Chr* chr = handle.get();
-    chr->m_Rot = math::Vec3(static_cast<f32>(rotX) * 57.29578f, static_cast<f32>(rotY) * 57.29578f,
-                            static_cast<f32>(rotZ) * 57.29578f);
+    chr->m_Rot = math::Vec3(rotX * 57.29578f, rotY * 57.29578f, rotZ * 57.29578f);
     context->m_NativeWork.setFloat(frame);
     if (frame < frames) {
         as::Context::current()->wait();

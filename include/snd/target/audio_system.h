@@ -7,15 +7,10 @@
 #include <atomic>
 #include <stddef.h>
 
+#include "nn/atk/atk_SoundArchivePlayer.h"
 #include "nn/audio/audio_Voice.h"
 #include "nn/os/os_Mutex.h"
 #include "types.h"
-
-namespace nn {
-namespace atk {
-class OutputReceiver;
-}  // namespace atk
-}  // namespace nn
 
 namespace snd {
 namespace target {
@@ -29,7 +24,8 @@ struct AudioBus {
 class AudioSystem {
 public:
     // The system (0x71003c03c0).
-    static AudioSystem* GetInstance();
+    // FAKE: noinline so callers keep the call (SetupSubMix, BaseNX); inline in header for GOT linkage of s_Instance.
+    __attribute__((noinline)) static inline AudioSystem* GetInstance();
 
     AudioSystem();   // 0x710018e160
     ~AudioSystem();  // 0x71003c0438
@@ -45,15 +41,20 @@ public:
     u64 GetFrameCount() const { return m_FrameCount.load(); }
     // TODO: members not placed yet: the final mix the sub mixes mix into (0x558 bytes in) and the
     // samples of one audio frame per channel (the s32 at 0x8e4).
-    nn::atk::OutputReceiver* GetFinalMix();
+    nn::atk::OutputReceiver* GetFinalMix() { return &m_FinalMix; }
     s32 GetFrameSampleCount() const { return m_FrameSampleCount; }
     // Stops the renderer before the sound system ends (0x710018f918).
     void StopRenderer();
-    // TODO: inline in main: the master volume as its fade stands (start + (target - start) *
-    // frame / frames while frame < frames, else the target; the f32s at 0xec and 0xf0 and the
-    // s32s at 0xf4 and 0xf8, inside what m_RendererConfig covers now). The movie player's audio
-    // output reads it.
-    f32 GetMasterVolume() const;
+    // The master volume as its fade stands (start + (target - start) * frame / frames while
+    // frame < frames, else the target). The movie player's audio output reads it.
+    f32 GetMasterVolume() const {
+        if (m_MasterVolumeFadeFrame < m_MasterVolumeFadeFrames) {
+            return m_MasterVolumeStart +
+                   (m_MasterVolumeTarget - m_MasterVolumeStart) * m_MasterVolumeFadeFrame /
+                       m_MasterVolumeFadeFrames;
+        }
+        return m_MasterVolumeTarget;
+    }
 
     u8 pad_00[0x18];
     // TODO: the renderer config's size is not declared; its storage covers 0x18-0x980, the
@@ -65,7 +66,14 @@ public:
             std::atomic<u64> m_FrameCount;  // 0xc8
             u8 pad_d0[0xe0 - 0xd0];
             s32 m_OutputMode;  // 0xe0
-            u8 pad_e4[0x8e4 - 0xe4];
+            u8 pad_e4[0xec - 0xe4];
+            f32 m_MasterVolumeStart;       // 0xec
+            f32 m_MasterVolumeTarget;      // 0xf0
+            s32 m_MasterVolumeFadeFrames;  // 0xf4
+            s32 m_MasterVolumeFadeFrame;   // 0xf8
+            u8 pad_fc[0x558 - 0xfc];
+            nn::atk::OutputReceiver m_FinalMix;  // 0x558
+            u8 pad_560[0x8e4 - 0x560];
             s32 m_FrameSampleCount;  // 0x8e4
         };
     };
@@ -76,6 +84,11 @@ static_assert(offsetof(AudioSystem, m_RendererConfig) == 0x18, "AudioSystem::m_R
 static_assert(offsetof(AudioSystem, m_FrameCount) == 0xc8, "AudioSystem::m_FrameCount");
 static_assert(offsetof(AudioSystem, m_OutputMode) == 0xe0, "AudioSystem::m_OutputMode");
 static_assert(offsetof(AudioSystem, m_Mutex) == 0x980, "AudioSystem::m_Mutex");
+
+inline AudioSystem* AudioSystem::GetInstance() {
+    static AudioSystem s_Instance;
+    return &s_Instance;
+}
 
 }  // namespace target
 }  // namespace snd

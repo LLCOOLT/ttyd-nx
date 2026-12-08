@@ -211,6 +211,8 @@ static f32 getParamValue(f32 x, const RoadParam* param) {
 bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hit) const {
     // The projection onto the curve.
     RoadHit onCurve;
+    onCurve.m_Normal[0] = 0.0f;
+    onCurve.m_Normal[1] = 0.0f;
     onCurve.m_Y = -1e6f;
     if (!collisionCurve(0, curve, pos, &onCurve)) {
         return false;
@@ -230,20 +232,21 @@ bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hi
         math::Vec3 point(x, 1e8f, z);
         RoadHit inArea;
         if (!collisionCurve(1, area, &point, &inArea)) {
-            break;
+            return true;
         }
         f32 dx = inArea.m_Pos[0] - x;
         f32 dz = inArea.m_Pos[1] - z;
         if (dx * dx + dz * dz < 0.001f) {
-            break;
+            return true;
         }
         point = math::Vec3(inArea.m_Pos[0], 1e8f, inArea.m_Pos[1]);
         hit->m_LimitFlags |= inArea.m_LimitFlags;
+        u32 limitFlags = hit->m_LimitFlags;
         if (!collisionCurve(0, curve, &point, &onCurve)) {
-            break;
+            return true;
         }
         *hit = onCurve;
-        hit->m_LimitFlags |= onCurve.m_LimitFlags;
+        hit->m_LimitFlags |= limitFlags;
         moved = (inArea.m_Pos[0] - onCurve.m_Pos[0]) * (inArea.m_Pos[0] - onCurve.m_Pos[0]) +
                 (inArea.m_Pos[1] - onCurve.m_Pos[1]) * (inArea.m_Pos[1] - onCurve.m_Pos[1]);
     } while (moved >= 0.001f && round++ < 10);
@@ -1274,16 +1277,15 @@ void RoadCamera::reset() {
     play->m_LimitRateA = 1.0f;
     play->m_LimitRateB = 1.0f;
     play->m_LastTarget = math::Vec3(0.0f, 0.0f, 0.0f);
-    play->m_BlendStart = math::Vec3(0.0f, 0.0f, 0.0f);
-    play->m_BlendDistance = 0.0f;
+    play->unk_120 = 0;
     play->m_From = nullptr;
     m_Snap = true;
     m_Top = 0;
     m_RecoverPlaySearch = false;
     m_StepLimits[0] = 0.5f;
     m_StepLimits[1] = 0.0f;
-    m_StepLimits[2] = 0.4f;
-    m_StepLimits[3] = 0.8f;
+    m_StepLimits[2] = 0.39999998f;
+    m_StepLimits[3] = 0.79999995f;
     m_BlendWeights[0] = 2.0f;
     m_BlendWeights[1] = 10.0f;
     m_BlendWeights[2] = 10.0f;
@@ -1297,9 +1299,10 @@ void RoadCamera::reset() {
         return;
     }
     const CRCurve* curve = data->m_Curves;
-    for (s32 i = data->m_CurveCount; i > 0; i--, curve++) {
+    RoadPlay* targetPlay = m_Play;
+    for (s32 i = 0; i < data->m_CurveCount; i++, curve++) {
         if (strcmp(curve->m_Name, found) == 0) {
-            RoadCamState& state = m_Play->m_Target;
+            RoadCamState& state = targetPlay->m_Target;
             state.m_Curve = curve;
             state.m_FloorY = floorY;
             state.m_Shift = 0.0f;

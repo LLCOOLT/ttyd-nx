@@ -636,8 +636,10 @@ static void SetEventParamRecastAt(const math::Vec3& eye, const math::Vec3& at, c
         view = GetManager()->current()->m_View;
         view->m_At = at;
     } else {
+        math::Vec3 newAt = eye + dir * t;
+        newAt._v = vsetq_lane_f32(0.0f, newAt._v, 3);
         view = GetManager()->current()->m_View;
-        view->m_At = eye + dir * t;
+        view->m_At = newAt;
     }
     view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
     view->m_Eye = eye;
@@ -795,7 +797,21 @@ static void SetAnim(ChrHandle asChrHandle, s32 animIdx, as::string sceneAnimCame
     gfx::models::DefaultObj* model = asChrHandle->m_ModelLoads.m_Model->getCurrentObj();
     MainCamera* state = GetManager()->current();
     const char* name = sceneAnimCameraName.c_str();
-    state->m_AnimTarget.set(model);
+    u64 serial = 0;
+    u32 type = util::HANDLE_TYPE_NONE;
+    u32 index = util::HANDLE_INDEX_NONE;
+    if (model != nullptr && (index = model->m_Index) != util::HANDLE_INDEX_NONE &&
+        util::g_HandleSlots[type = model->m_Type][index].object == model) {
+        serial = util::g_HandleSlots[type][index].serial;
+    } else {
+        model = nullptr;
+        index = util::HANDLE_INDEX_NONE;
+        type = util::HANDLE_TYPE_NONE;
+    }
+    state->m_AnimTarget.m_Serial = serial;
+    state->m_AnimTarget.m_Index = index;
+    state->m_AnimTarget.m_Type = type;
+    state->m_AnimTarget.m_Object = model;
     state->m_AnimFrame = animIdx;
     if (name != nullptr) {
         strcpy(state->m_AnimName, name);
@@ -2079,15 +2095,15 @@ static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_wh
     }
     f32 diagonal = 0.0f;
     if (diagonal_dir >= 0.0f) {
-        diagonal = std::fmin(diagonal_dir, 90.0f) / 90.0f;
+        diagonal = (diagonal_dir > 90.0f ? 90.0f : diagonal_dir) / 90.0f;
     }
     f32 angle = std::fmod(180.0f - GetAngleXZ(look.get_x(), look.get_z()) + dir, 360.0f);
     angle = std::fmod(angle + 360.0f, 360.0f);
     f32 octant = angle / 45.0f;
-    u32 index = static_cast<u32>(octant);
+    s32 index = static_cast<s32>(octant);
     f32 width = (index & 1) ? diagonal : 1.0f - diagonal;
     width *= 45.0f;
-    if (width < 45.0f && angle - static_cast<s32>(octant) * 45.0f > width) {
+    if (width <= 0.0f || (width < 45.0f && angle - static_cast<s32>(octant) * 45.0f > width)) {
         index++;
     }
     return (index & 7) + 1;

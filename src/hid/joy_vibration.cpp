@@ -40,10 +40,15 @@ void JoyVibration::Player::destroy() {
 // 0x71002768b4
 JoyVibration::Motor::~Motor() {
     while (!m_Players.empty()) {
-        m_Players.front()->destroy();
+        Player* player = m_Players.back();
+        Player* removed = player;
+        std::lock_guard<nn::os::Mutex> lock(s_Mutex);
+        player->m_Connection.Disconnect();
+        m_Players.remove(removed);
+        delete removed;
     }
     while (!m_Writers.empty()) {
-        Writer* writer = m_Writers.front();
+        Writer* writer = m_Writers.back();
         std::lock_guard<nn::os::Mutex> lock(s_Mutex);
         writer->m_Connection.Disconnect();
         m_Writers.remove(writer);

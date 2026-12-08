@@ -93,7 +93,7 @@ public:
     // limit, then back to 1 (RoadCamera::m_StepLimits).
     f32 m_LimitRateA = 1.0f;  // 0x118
     f32 m_LimitRateB = 1.0f;  // 0x11c
-    u8 pad_120[0x128 - 0x120];
+    u64 unk_120;              // 0x120
     // The layer this one blends from.
     RoadPlay* m_From = nullptr;  // 0x128
 };

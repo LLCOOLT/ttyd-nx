@@ -495,14 +495,14 @@ static PartyHandle Entry(const as::string& party_id) {
     PartyHandle party;
     if (as::Context::running()->isFirstCall()) {
         manager->m_ScriptEntry = true;
+        const char* name = party_id.c_str();
+        const wld::fld::data::PartyData* data = wld::fld::data::FindPartyData(name);
         wld::fld::party::EntryParam param;
-        param.name = party_id.c_str();
-        param.data = wld::fld::data::FindPartyData(param.name);
+        param.name = name;
+        param.data = data;
         param.first = false;
         param.follower = false;
-        param.pos[0] = 0.0f;
-        param.pos[1] = 0.0f;
-        param.pos[2] = 0.0f;
+        param.pos = math::Vec3(0.0f, 0.0f, 0.0f);
         party = manager->create(param);
         party.get()->hide();
     }
@@ -598,16 +598,16 @@ static inline void ResetDestinationParty(Party* party) {
         party->m_FollowDest =
             math::Vec3(target->m_Position.get_x(), target->m_Position.get_y(), target->m_Position.get_z());
     }
-    if (!party->m_FollowPath.empty()) {
+    if (!party->m_Trace.m_Path.empty()) {
         s32 count = 0;
-        for (wld::fld::party::FollowPointList::iterator it = party->m_FollowPath.begin();
-             it != party->m_FollowPath.end(); ++it) {
+        for (wld::fld::party::Trace::PointList::iterator it = party->m_Trace.m_Path.begin();
+             it != party->m_Trace.m_Path.end(); ++it) {
             count++;
         }
         do {
-            wld::fld::party::FollowPoint& point = party->m_FollowPath.back();
-            party->m_FollowPath.erase(point);
-            party->m_FollowFree.push_front(point);
+            wld::fld::party::Trace::TracePoint& point = party->m_Trace.m_Path.back();
+            party->m_Trace.m_Path.erase(point);
+            party->m_Trace.m_Free.push_front(point);
         } while (--count != 0);
     }
 }
@@ -719,7 +719,24 @@ static void StopWait(bool wait_ground, bool no_move, bool force_reset_follow) {
 
 // 0x7100632c60
 static void StopWait(as::string name, bool wait_ground, bool no_move, bool force_reset_follow) {
-    StopWaitAll(wait_ground, no_move, force_reset_follow, name.c_str());
+    std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
+    if (as::Context::current()->isFirstCall()) {
+        for (Party* party : list) {
+            StopParty(party, wait_ground, no_move, force_reset_follow, name.c_str());
+        }
+    }
+    for (Party* party : list) {
+        if (!IsStopped(party)) {
+            as::Context::current()->wait();
+            return;
+        }
+    }
+    for (Party* party : list) {
+        if (!party->m_FixAnime) {
+            party->changeAnime("静止", 4.0f, 0, false, false);
+        }
+    }
+    as::Context::current()->done();
 }
 
 // 0x7100633030
@@ -1305,8 +1322,9 @@ static inline bool IsDangerKind(u8 kind) {
 // Tests the segment from `pos` + (0, top, 0) to `pos` + (0, bottom, 0).
 static inline bool CheckPosSegment(CollisionResult& result, const math::Vec3& pos, f32 top,
                                    f32 bottom) {
-    CollisionSegment segment(pos + math::Vec3(0.0f, top, 0.0f),
-                             pos + math::Vec3(0.0f, bottom, 0.0f));
+    CollisionSegment segment;
+    segment.m_Start = pos + math::Vec3(0.0f, top, 0.0f);
+    segment.m_End = pos + math::Vec3(0.0f, bottom, 0.0f);
     return g_CollisionScene->checkSegment(&result, segment, nullptr);
 }
 
@@ -1538,9 +1556,12 @@ static void ToSlitModeImmediate(PartyHandle handle) {
                 pera->update();
             }
             // TODO: bit 0 of the status flags; not named yet.
+            f32 scale = SLIT_MODE_SPEED_RATE;
             party->m_StatusFlags |= 1;
-            party->m_MoveSpeed *= SLIT_MODE_SPEED_RATE;
-            party->m_BaseSpeed *= SLIT_MODE_SPEED_RATE;
+            f32 moveSpeed = party->m_MoveSpeed * scale;
+            party->m_MoveSpeed = moveSpeed;
+            f32 baseSpeed = party->m_BaseSpeed * scale;
+            party->m_BaseSpeed = baseSpeed;
             ChangeMotionInline(party, "ペーパーモード");
             party->changeAnime("静止", 0.0f, 0, false, false);
         }

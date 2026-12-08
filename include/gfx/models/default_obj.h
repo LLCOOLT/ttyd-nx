@@ -123,7 +123,7 @@ struct ModelMaterial {
         // The material's own shading model (null when the archive has none): its samplers and
         // material block are bound to the resource.
         const nn::g3d::ResShadingModel* m_DefaultShadingModel;  // 0x10
-        std::shared_ptr<Shader> m_Shaders[MODEL_SHADER_TYPE_COUNT];  // 0x18
+        std::array<std::shared_ptr<Shader>, MODEL_SHADER_TYPE_COUNT> m_Shaders;  // 0x18
         const char* m_ModelName;  // 0x258: the resource model's (the material keeps a copy)
     };
     // The size DefaultObj::_createMaterials allocates.
@@ -200,7 +200,7 @@ struct ModelMaterial {
     }
 
     // The shader of each ModelShaderType (null where the material has none).
-    std::shared_ptr<Shader> m_Shaders[MODEL_SHADER_TYPE_COUNT];  // 0x000
+    std::array<std::shared_ptr<Shader>, MODEL_SHADER_TYPE_COUNT> m_Shaders;  // 0x000
     const nn::g3d::ResMaterial* m_Res;  // 0x240
     // The shader of the material's resource.
     const nn::g3d::ResShaderAssign* m_ShaderAssign;  // 0x248

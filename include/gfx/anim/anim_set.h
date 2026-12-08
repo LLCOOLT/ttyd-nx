@@ -292,6 +292,15 @@ struct ModelAnimSet {
 // object per light, all sharing the first one's frame controller (the members after m_IsPlaying
 // are named by DefaultObj::updateLightAnim and the fs/light_res_file unit; NAME_PROVENANCE.md).
 struct LightAnim {
+    ~LightAnim() {
+        u32* hashes = m_LightHashes;
+        m_LightHashes = nullptr;
+        delete[] hashes;
+        nn::g3d::LightAnimObj* objs = m_AnimObjs;
+        m_AnimObjs = nullptr;
+        delete[] objs;
+    }
+
     // Frees the animation objects' work memory and resets the controls (inlined into the
     // LightAnimSet functions).
     void stop();

@@ -299,7 +299,8 @@ void ShadowReceiver::calc() {
     m_Constants.m_Current ^= 1;
 
     // The visible point light of each slot (the last one found).
-    nn::util::Vector3fType pointLights[2] = {};
+    nn::util::Vector3fType pointLight0 = {};
+    nn::util::Vector3fType pointLight1 = {};
     for (const std::shared_ptr<LightGroup>& group : m_Manager->m_Renderer->m_LightGroups) {
         if (!group->m_IsEnabled) {
             continue;
@@ -329,11 +330,18 @@ void ShadowReceiver::calc() {
                     if (radius <= 0.02f) {
                         radius = 0.02f;
                     }
-                    sphere.radius = radius <= limit ? radius : limit;
+                    sphere.radius = radius > limit ? limit : radius;
                 }
-                if ((slot == 0 || slot == 1) && m_Camera->m_RenderView.TestIntersection(sphere)) {
-                    m_UsesPointLight[slot] = true;
-                    pointLights[slot] = light->m_Position;
+                if (slot == 1) {
+                    if (m_Camera->m_RenderView.TestIntersection(sphere)) {
+                        m_UsesPointLight[1] = true;
+                        pointLight1 = light->m_Position;
+                    }
+                } else if (slot == 0) {
+                    if (m_Camera->m_RenderView.TestIntersection(sphere)) {
+                        m_UsesPointLight[0] = true;
+                        pointLight0 = light->m_Position;
+                    }
                 }
             }
         }
@@ -343,19 +351,21 @@ void ShadowReceiver::calc() {
     if (constants == nullptr) {
         return;
     }
-    for (s32 i = 0; i < 2; i++) {
-        constants->m_PointLights[i][0] = pointLights[i]._v[0];
-        constants->m_PointLights[i][1] = pointLights[i]._v[1];
-        constants->m_PointLights[i][2] = pointLights[i]._v[2];
-        constants->m_PointLights[i][3] = 1.0f;
-    }
-    f32 toOcclusion = std::min(std::max(m_SunShadowToOcclusion * 0.01f, 0.0f), 1.0f);
+    constants->m_PointLights[0][0] = pointLight0._v[0];
+    constants->m_PointLights[0][1] = pointLight0._v[1];
+    constants->m_PointLights[0][2] = pointLight0._v[2];
+    constants->m_PointLights[0][3] = 1.0f;
+    constants->m_PointLights[1][0] = pointLight1._v[0];
+    constants->m_PointLights[1][1] = pointLight1._v[1];
+    constants->m_PointLights[1][2] = pointLight1._v[2];
+    constants->m_PointLights[1][3] = 1.0f;
     f32 sun = std::min(std::max(1.0f - m_SunShadowDarkness * 0.01f, 0.0f), 1.0f);
     f32 point = std::min(std::max(1.0f - m_PointLightShadowDarkness * 0.01f, 0.0f), 1.0f);
-    constants->m_NormalOffsetBias = m_NormalOffsetBias;
-    constants->m_SunToOcclusion = toOcclusion;
+    f32 toOcclusion = std::min(std::max(m_SunShadowToOcclusion * 0.01f, 0.0f), 1.0f);
     constants->m_SunDarkness = sun;
     constants->m_LightDarkness = point;
+    constants->m_NormalOffsetBias = m_NormalOffsetBias;
+    constants->m_SunToOcclusion = toOcclusion;
     if (SsaoObj* ssao = m_Manager->m_Renderer->find<SsaoObj>("SSAO")) {
         constants->m_OcclusionTexel[0] = 0.5f / ssao->m_Occlusion.m_Width;
         constants->m_OcclusionTexel[1] = 0.5f / ssao->m_Occlusion.m_Height;

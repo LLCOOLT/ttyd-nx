@@ -1,5 +1,7 @@
 // hid::JoyPad, hid::DebugPad and hid::Manager.
 
+#include <cstring>
+
 #include "hid/base_pad.h"
 #include "hid/joy_vibration.h"
 #include "nn/hid/hid_Npad.h"
@@ -280,31 +282,32 @@ Manager::Manager() {
 bool Manager::main() {
     reinterpret_cast<BasePad*>(this)->update();
     JoyPad* joyPad = reinterpret_cast<JoyPad*>(reinterpret_cast<u8*>(this) + 0x1b0);
-    DebugPad* debugPad = reinterpret_cast<DebugPad*>(reinterpret_cast<u8*>(this) + 0x2e0);
     joyPad->update();
+    DebugPad* debugPad = reinterpret_cast<DebugPad*>(reinterpret_cast<u8*>(this) + 0x2e0);
     debugPad->update();
 
     m_PadHold = joyPad->m_Hold;
     m_PadRepeat = joyPad->m_Repeat[0];
     m_PadTrigger = joyPad->m_Trigger;
     m_PadRelease = joyPad->m_Release;
-    for (s32 i = 0; i < 4; i++) {
-        reinterpret_cast<f32*>(&m_Sticks)[i] = joyPad->m_Sticks[i];
-    }
+    std::memcpy(&m_Sticks, joyPad->m_Sticks, sizeof(joyPad->m_Sticks));
 
     bool no1Connected = IsNpadConnected(nn::hid::NpadId_No1);
     u64 handheldButtons = 0;
     bool handheldConnected = IsNpadConnected(nn::hid::NpadId_Handheld, &handheldButtons);
     bool handheldPressed = false;
-    if (sys::g_IsHandheld && no1Connected && handheldConnected && handheldButtons != 0) {
-        handheldPressed = true;
+    if (sys::g_IsHandheld && no1Connected && handheldConnected) {
+        if (handheldButtons != 0) {
+            handheldPressed = true;
+        }
         handheldConnected = true;
     }
 
     bool oneJoyCon = false;
-    if ((nn::hid::GetNpadStyleSet(nn::hid::NpadId_No1) & 4) != 0) {
+    nn::hid::NpadIdType no1Id = nn::hid::NpadId_No1;
+    if ((nn::hid::GetNpadStyleSet(no1Id) & 4) != 0) {
         nn::hid::NpadJoyDualState state = {};
-        nn::hid::GetNpadState(&state, nn::hid::NpadId_No1);
+        nn::hid::GetNpadState(&state, no1Id);
         bool left = (state.attributes & nn::hid::NpadAttribute_IsLeftConnected) != 0;
         bool right = (state.attributes & nn::hid::NpadAttribute_IsRightConnected) != 0;
         oneJoyCon = left != right;

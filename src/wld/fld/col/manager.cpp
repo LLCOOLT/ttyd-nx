@@ -371,7 +371,8 @@ const char* Manager::findAttribute(const math::Vec3& pos) {
     static const std::regex s_Number("\\d+");
     // 0x71003dd900
     auto pick = [&best, &attribute](const Entry& entry) {
-        s32 priority = GetPriority(entry.m_Name, s_Number);
+        std::smatch match;
+        s32 priority = std::regex_search(entry.m_Name, match, s_Number) ? std::stoi(match.str()) : -1;
         if (best < priority) {
             attribute = &entry.m_Attribute;
             best = priority;
@@ -446,28 +447,30 @@ bool Manager::addBoundingBox(const std::string& name, const math::Vec3& center, 
         return false;
     }
     chr::HitShape* hitShape = gmap->m_HitShape;
-    std::string partName(name);
-    // The box part, built as chr::HitShape::addSphere builds a sphere (inline here).
-    // FAKE: HitShape::Part and BoundingShape are one class mapped twice (see col/manager.h).
-    std::unique_ptr<BoundingShape> part(new BoundingShape());
-    part->m_Enabled = true;
-    part->m_Active = true;
-    part->m_Box.extent = bounds;
-    part->m_Box.matrix = rotmtx;
-    part->m_Box.matrix.SetTranslate(center);
-    part->m_Type = BOUNDING_SHAPE_BOX;
-    // TODO: m_Kind is the box kind's static object (see addSphere).
-    BoundingShape* shape = reinterpret_cast<BoundingShape*>(
-        hitShape->parts.emplace_back(reinterpret_cast<chr::HitShape::Part*>(part.release())));
-    hitShape->sizeRead = true;
-    shape->m_Name.assign(partName.c_str());
-    shape->m_Owner = hitShape;
-    hitShape->dirty = true;
-    shape->m_Group = SHAPE_GROUP_MAP;
-    if (shape->m_Owner != nullptr) {
-        shape->m_Owner->dirty = true;
+    collision::shape::OBB box;
+    box.extent = bounds;
+    box.matrix = rotmtx;
+    box.matrix.SetTranslate(center);
+    BoundingShape* shape = nullptr;
+    {
+        std::string_view nameView(name);
+        std::string partName(nameView);
+        std::string_view sv(partName);
+        collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
+        new (&raw->GetShape<collision::shape::OBB>()) collision::shape::OBB(box);
+        raw->m_ShapeKind = collision::hit::SHAPE_KIND_OBB;
+        raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::OBB>::s_Instance;
+        std::unique_ptr<collision::hit::ShapeObj> boxShape(raw);
+        collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(hitShape);
+        collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(boxShape));
+        root->m_Changed = true;
+        part->m_Name.assign(sv.data(), sv.size());
+        part->m_Owner = root;
+        root->m_Dirty = true;
+        part->SetGroup(SHAPE_GROUP_MAP);
+        part->m_CollideMask = SHAPE_MASK_MAP;
+        shape = reinterpret_cast<BoundingShape*>(part);
     }
-    shape->m_Mask = SHAPE_MASK_MAP;
     if (group.empty() && attribute.empty()) {
         return true;
     }
@@ -540,26 +543,21 @@ namespace chr {
 HitShape::Part* HitShape::addSphere(std::string_view name, const collision::shape::Sphere& sphere, u32 group,
                                     u32 mask) {
     std::string partName(name);
-    // FAKE: HitShape::Part and BoundingShape are one class mapped twice (see col/manager.h).
-    std::unique_ptr<fld::col::BoundingShape> shape(new fld::col::BoundingShape());
-    shape->m_Enabled = true;
-    shape->m_Active = true;
-    shape->m_Sphere = sphere;
-    shape->m_Type = fld::col::BOUNDING_SHAPE_SPHERE;
-    // TODO: m_Kind is the sphere kind's static object (GOT 0x7100f0bfc8 -> 0x7100eb97f0), and the
-    // part's other members get the constructor's defaults (0xff at 0x98-0xa7, FLT_MAX at 0xc0).
-    fld::col::BoundingShape& part = *reinterpret_cast<fld::col::BoundingShape*>(
-        parts.emplace_back(reinterpret_cast<Part*>(shape.release())));
-    sizeRead = true;
-    part.m_Name.assign(partName.c_str());
-    part.m_Owner = this;
-    dirty = true;
-    part.m_Group = group;
-    if (part.m_Owner != nullptr) {
-        part.m_Owner->dirty = true;
-    }
-    part.m_Mask = mask;
-    return reinterpret_cast<Part*>(&part);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
+    new (&raw->GetShape<collision::shape::Sphere>()) collision::shape::Sphere(sphere);
+    raw->m_ShapeKind = collision::hit::SHAPE_KIND_SPHERE;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::Sphere>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
+    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    part->m_Name.assign(sv.data(), sv.size());
+    part->m_Owner = root;
+    root->m_Dirty = true;
+    part->SetGroup(group);
+    part->m_CollideMask = mask;
+    return reinterpret_cast<Part*>(part);
 }
 
 }  // namespace chr

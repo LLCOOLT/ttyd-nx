@@ -194,46 +194,56 @@ void ObjCheck::run(Obj* obj, chr::Chr* chr) {
 }
 
 // 0x710056f1ac
-bool ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
-    player::PlayerParam* param = player::g_Manager->m_Param;
+void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
     if (!touch) {
         // Only while the player's access names the case's locator.
-        const std::string& current = param->m_SEVariant;
-        if (current.empty() || current.c_str() == nullptr) {
-            return false;
+        const std::string& current = player::g_Manager->m_Param->m_SEVariant;
+        const char* cur = current.c_str();
+        if (current.empty() || cur == nullptr) {
+            return;
         }
-        if (strlen(current.c_str()) != std::string_view(obj->m_Locate).size() ||
-            memcmp(current.c_str(), obj->m_Locate, std::string_view(obj->m_Locate).size()) != 0) {
-            return false;
+        if (std::string_view(cur) != std::string_view(obj->m_Locate)) {
+            return;
         }
         player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
-        return false;
+        return;
     }
     collision::hit::RelayPoint* point = _isHit(obj, chr);
     if (point != nullptr) {
         u32 flags = point->m_Flags;
-        u32 stay = collision::hit::RELAY_FLAG_STAY;
-        u32 first = collision::hit::RELAY_FLAG_FIRST_STAY;
+        u32 stay;
+        u32 first;
         if ((obj->m_Flags & Obj::FLAG_MESH_SIDE) != 0 && point->getPlace() != collision::hit::RELAY_PLACE_MESH_SIDE &&
             ((1u << (point->m_Info->m_Group & 0x1f)) & 0x32c30000) == 0) {
             stay = 0x10;
             first = 0x40;
+        } else {
+            stay = collision::hit::RELAY_FLAG_STAY;
+            first = collision::hit::RELAY_FLAG_LEAVE;
         }
-        player::PlayerParam* access = param;
-        if (access->m_SEVariant.empty() && access->canAccess(balloon)) {
+        player::PlayerParam* param = player::g_Manager->m_Param;
+        const char* cur = param->m_SEVariant.c_str();
+        if ((param->m_SEVariant.empty() || cur == nullptr) && param->canAccess(balloon)) {
             if ((stay & flags) == 0) {
-                return true;
+                return;
             }
-            const math::Vec3* prevPos = obj->m_HasPos ? &obj->m_PrevPos : nullptr;
-            return g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate), balloon, &obj->m_Pos,
-                                                                              prevPos, obj->m_Text.c_str());
+            bool hasPos = obj->m_HasPos;
+            std::string_view name(obj->m_Name);
+            std::string_view locate(obj->m_Locate);
+            if (hasPos) {
+                g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(
+                    name, locate, balloon, &obj->m_Pos, &obj->m_PrevPos, obj->m_Text);
+            } else {
+                g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(
+                    name, locate, balloon, &obj->m_Pos, nullptr, obj->m_Text);
+            }
+            return;
         }
-        if ((first & flags) == 0 && param->canAccess(balloon)) {
-            return true;
+        if ((first & flags) == 0 && player::g_Manager->m_Param->canAccess(balloon)) {
+            return;
         }
     }
     player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
-    return false;
 }
 
 // 0x710056f420

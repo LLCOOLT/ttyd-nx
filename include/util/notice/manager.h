@@ -39,7 +39,7 @@ public:
 
     // The callbacks of one notice type.
     struct Type {
-        Type() = default;
+        Type() : counter(0) {}
         Type(const Type& other) = default;
         Type& operator=(const Type& other) = default;
 

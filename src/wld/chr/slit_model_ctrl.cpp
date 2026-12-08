@@ -71,10 +71,20 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
             }
         }
         if (found) {
-            // FIXME: setup takes the filter $_0 (0x7100f06b90 vtable) that keeps the part's
-            // files; the declared setup has no filter argument. FIXME: setup takes the chr view
-            // of the set (chr::ModelData).
-            model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false, nullptr);
+            model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false,
+                        [i](const ModelData::Model& file) {
+                            if (i == 0) {
+                                return file.slitPart == 1;
+                            }
+                            if (i == 1) {
+                                return file.slitPart == 2;
+                            }
+                            if (i == 2) {
+                                size_t length = strlen(file.name);
+                                return length > 3 && memcmp(file.name + length - 4, "_Dot", 4) == 0;
+                            }
+                            return false;
+                        });
         } else {
             model.setup(reinterpret_cast<const ModelData*>(set), true, nullptr, false, nullptr);
         }
@@ -220,7 +230,6 @@ void SlitModelCtrl::setMode(s32 mode) {
 
 // 0x7100a86d18
 bool SlitModelCtrl::hasAnime(std::string_view name) {
-    s32 prevMode = m_Mode;
     s32 mode;
     if (name == "Slit" || name == "SlitV" || name == "Slit_R" || name == "SlitV_R" || name == "Slit_Twist" ||
         name == "Slit_Twist_R") {
@@ -234,7 +243,7 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
     } else {
         return false;
     }
-    if (prevMode != mode) {
+    if (m_Mode != mode) {
         setMode(mode);
     }
     return true;

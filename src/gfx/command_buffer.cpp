@@ -61,7 +61,7 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
 
         char name[0x20];
         snprintf(name, sizeof(name), "CmdBuf_%s%d", m_Name, i);
-        GpuMemory::InitArg memoryArg;
+        GpuMemory::InitArg memoryArg = {};
         memoryArg.m_Name = name;
         memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = m_CommandSize;
@@ -77,6 +77,8 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
         m_Buffers[i].AddControlMemory(memory.m_Controls[0].get(), m_ControlSize);
         m_Buffers[i].Begin();
         m_Buffers[i].End();
+        nn::gfx::FenceInfo fenceInfo = {};
+        fenceInfo.SetDefault();
         m_NvnBuffers[i] = m_Buffers[i].GetNvnCommandBuffer();
         m_Buffers[i].SetOutOfCommandMemoryEventCallback(outOfCommandMemory);
         m_Buffers[i].SetOutOfControlMemoryEventCallback(outOfControlMemory);

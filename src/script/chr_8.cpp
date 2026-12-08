@@ -107,15 +107,28 @@ static void SetFollow(ChrHandle handle, const as::string& my_lct, const as::stri
     handle.unchecked()->updateAttached();
     Chr* gmap = wld::fld::gmap::g_Manager->getGmap();
     gmap->updateAttached();
-    PlaceOnLocator(handle, my_lct.c_str(), gmap, target_lct.c_str());
+    {
+        math::Vec3 offset = ZeroPos();
+        Chr* chr = handle.get();
+        math::Vec3 bone;
+        if (GetBonePos(chr, my_lct.c_str(), &bone)) {
+            offset = bone;
+            offset -= handle->m_Position;
+        }
+        math::Vec3 goal = ZeroPos();
+        if (target_lct.c_str() == nullptr || target_lct.c_str()[0] == '\0') {
+            goal = gmap->m_Position;
+        } else if (GetBonePos(gmap, target_lct.c_str(), &bone)) {
+            goal = bone;
+        }
+        handle->m_Position = goal - offset;
+    }
     wld::chr::FollowParam param;
     param.locator = target_lct.c_str();
-    Chr* chr = handle.get();
-    ChrHandle target(gmap);
     param.keepRelative = keep_relative;
     param.ignoreVisible = only_translate;
     param.ignoreHit = only_translate;
-    chr->setFollow(target, param);
+    handle.get()->setFollow(ChrHandle(gmap), param);
     as::Context::current()->done();
 }
 

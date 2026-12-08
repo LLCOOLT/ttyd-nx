@@ -126,15 +126,30 @@ EasingParam::EasingParam(const EasingParam& other) {
     m_TimeRateEnabled = other.m_TimeRateEnabled;
     m_TimeRate = other.m_TimeRate;
     const void* values = other.m_Values;
-    if (values != nullptr && m_Storage == STORAGE_VECTOR && m_Dimension == 3) {
-        m_Values = new std::vector<Vec3>(*static_cast<const std::vector<Vec3>*>(values));
-    } else if (values != nullptr && m_Storage == STORAGE_VECTOR && m_Dimension == 2) {
-        m_Values = new std::vector<Vec2>(*static_cast<const std::vector<Vec2>*>(values));
-    } else if (values != nullptr && m_Storage == STORAGE_VECTOR && m_Dimension == 1) {
-        m_Values = new std::vector<f32>(*static_cast<const std::vector<f32>*>(values));
-    } else if (values != nullptr && m_Storage == STORAGE_SCRIPT_ARRAY) {
-        m_Values = values;
-        static_cast<const CScriptArray*>(values)->AddRef();
+    if (values != nullptr) {
+        if (m_Storage == STORAGE_SCRIPT_ARRAY) {
+            m_Values = values;
+            static_cast<const CScriptArray*>(values)->AddRef();
+        } else if (m_Storage == STORAGE_VECTOR) {
+            switch (m_Dimension) {
+            case 1:
+                m_Values = new std::vector<f32>(*static_cast<const std::vector<f32>*>(values));
+                break;
+            case 2:
+                m_Values = new std::vector<Vec2>(*static_cast<const std::vector<Vec2>*>(values));
+                break;
+            case 3:
+                m_Values = new std::vector<Vec3>(*static_cast<const std::vector<Vec3>*>(values));
+                break;
+            default:
+                m_Values = nullptr;
+                m_Dimension = 0;
+                break;
+            }
+        } else {
+            m_Values = nullptr;
+            m_Dimension = 0;
+        }
     } else {
         m_Values = nullptr;
         m_Dimension = 0;
@@ -208,13 +223,17 @@ void EasingParam::UpdateLength() {
         if (m_Storage == STORAGE_SCRIPT_ARRAY) {
             count = static_cast<const CScriptArray*>(m_Values)->GetSize();
         } else if (m_Storage == STORAGE_VECTOR) {
-            if (m_Dimension == 3) {
-                count = static_cast<const std::vector<Vec3>*>(m_Values)->size();
-            } else if (m_Dimension == 2) {
-                count = static_cast<const std::vector<Vec2>*>(m_Values)->size();
-            } else if (m_Dimension == 1) {
+            switch (m_Dimension) {
+            case 1:
                 count = static_cast<const std::vector<f32>*>(m_Values)->size();
-            } else {
+                break;
+            case 2:
+                count = static_cast<const std::vector<Vec2>*>(m_Values)->size();
+                break;
+            case 3:
+                count = static_cast<const std::vector<Vec3>*>(m_Values)->size();
+                break;
+            default:
                 m_Length = length;
                 return;
             }
@@ -224,29 +243,49 @@ void EasingParam::UpdateLength() {
         }
         if (count >= 2) {
             if (m_Storage == STORAGE_SCRIPT_ARRAY) {
-                if (m_Dimension == 3) {
-                    Vec3 first = *static_cast<const Vec3*>(static_cast<const CScriptArray*>(m_Values)->At(0));
-                    Vec3 second = *static_cast<const Vec3*>(static_cast<const CScriptArray*>(m_Values)->At(1));
-                    length = (second - first).Length();
-                } else if (m_Dimension == 2) {
-                    Vec2 first = *static_cast<const Vec2*>(static_cast<const CScriptArray*>(m_Values)->At(0));
-                    Vec2 second = *static_cast<const Vec2*>(static_cast<const CScriptArray*>(m_Values)->At(1));
-                    length = (second - first).Length();
-                } else if (m_Dimension == 1) {
+                switch (m_Dimension) {
+                case 1: {
                     f32 first = *static_cast<const f32*>(static_cast<const CScriptArray*>(m_Values)->At(0));
                     f32 second = *static_cast<const f32*>(static_cast<const CScriptArray*>(m_Values)->At(1));
                     length = second - first;
+                    break;
+                }
+                case 2: {
+                    Vec2 first = *static_cast<const Vec2*>(static_cast<const CScriptArray*>(m_Values)->At(0));
+                    Vec2 second = *static_cast<const Vec2*>(static_cast<const CScriptArray*>(m_Values)->At(1));
+                    length = (second - first).Length();
+                    break;
+                }
+                case 3: {
+                    Vec3 first = *static_cast<const Vec3*>(static_cast<const CScriptArray*>(m_Values)->At(0));
+                    Vec3 second = *static_cast<const Vec3*>(static_cast<const CScriptArray*>(m_Values)->At(1));
+                    length = (second - first).Length();
+                    break;
+                }
                 }
             } else if (m_Storage == STORAGE_VECTOR) {
-                if (m_Dimension == 3) {
-                    const std::vector<Vec3>* vec = static_cast<const std::vector<Vec3>*>(m_Values);
-                    length = (vec->at(1) - vec->at(0)).Length();
-                } else if (m_Dimension == 2) {
-                    const std::vector<Vec2>* vec = static_cast<const std::vector<Vec2>*>(m_Values);
-                    length = (vec->at(1) - vec->at(0)).Length();
-                } else if (m_Dimension == 1) {
+                switch (m_Dimension) {
+                case 1: {
                     const std::vector<f32>* vec = static_cast<const std::vector<f32>*>(m_Values);
-                    length = vec->at(1) - vec->at(0);
+                    f32 first = vec->at(0);
+                    f32 second = vec->at(1);
+                    length = second - first;
+                    break;
+                }
+                case 2: {
+                    const std::vector<Vec2>* vec = static_cast<const std::vector<Vec2>*>(m_Values);
+                    Vec2 first = vec->at(0);
+                    Vec2 second = vec->at(1);
+                    length = (second - first).Length();
+                    break;
+                }
+                case 3: {
+                    const std::vector<Vec3>* vec = static_cast<const std::vector<Vec3>*>(m_Values);
+                    Vec3 first = vec->at(0);
+                    Vec3 second = vec->at(1);
+                    length = (second - first).Length();
+                    break;
+                }
                 }
             }
         }

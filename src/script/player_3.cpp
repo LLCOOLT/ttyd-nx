@@ -154,16 +154,17 @@ static void ToShipMode(const math::Vec3& toPos, f32 dir) {
 // 0x71008ec820
 static void EndShipMode(const math::Vec3& toPos, f32 dir) {
     Player* mario = GetMario();
-    PlayerStateManager* manager = mario->getStateManager();
     if (as::Context::running()->isFirstCall()) {
+        PlayerStateManager* manager = mario->getStateManager();
         state::EndShipMode* end =
             static_cast<state::EndShipMode*>(manager->m_States[STATE_SHIP_MODE_END].get());
-        end->setLanding(toPos, dir);
+        end->m_LandPos = toPos;
+        end->m_LandDir = dir;
         manager->change(STATE_SHIP_MODE_END);
         as::Context::running()->wait();
         return;
     }
-    State* current = manager->m_Current;
+    State* current = mario->getStateManager()->m_Current;
     if (current != nullptr && current->m_Id == STATE_SHIP_MODE_END) {
         as::Context::running()->wait();
         return;
@@ -186,14 +187,11 @@ static bool IsNormalMode() {
     as::Context::current()->done();
     PlayerStateManager* manager = mario->getStateManager();
     State* current = manager->m_Current;
-    s32 type = mario->m_Pera->m_Type;
-    bool paperType = (u32)(type - wld::chr::PERA_SLIT) < 3;  // slit, roll or ship
-    bool special;
+    bool special = true;
     if (current == nullptr) {
-        special = paperType;
-    } else if (current->m_Id == STATE_PLANE_MODE || paperType) {
-        special = true;
-    } else {
+        special = (u32)(mario->m_Pera->m_Type - wld::chr::PERA_SLIT) < 3;
+    } else if (current->m_Id != STATE_PLANE_MODE &&
+               (u32)(mario->m_Pera->m_Type - wld::chr::PERA_SLIT) >= 3) {
         switch (current->m_Id) {
         case STATE_STOP:
             special = mario->isPrevState(STATE_JABARA_GRAB);
@@ -206,7 +204,6 @@ static bool IsNormalMode() {
         case STATE_SLIT_MODE_END:
         case STATE_ROLL_MODE_START:
         case STATE_ROLL_MODE_END:
-            special = true;
             break;
         default:
             special = false;
@@ -436,12 +433,18 @@ static void CancelPartyHello() {
 static bool CheckLeftForEndRollMode() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    f32 camera = std::fmod(mario->m_ModelLoads.m_Model->getCamAngle() + 180.0f, 360.0f);
+    f32 camAngle = mario->m_ModelLoads.m_Model->getCamAngle();
+    f32 dir = mario->m_ModelDir;
+    f32 camera = std::fmod(camAngle + 180.0f, 360.0f);
     camera = std::fmod(camera + 360.0f, 360.0f) + 0.0f;
-    f32 dir = std::fmod(mario->m_ModelDir, 360.0f);
+    dir = std::fmod(dir, 360.0f);
     dir = std::fmod(dir + 360.0f, 360.0f) + 0.0f;
     if (std::fabs(dir - camera) >= 180.0f) {
-        dir += camera <= dir ? -360.0f : 360.0f;
+        if (dir < camera) {
+            dir += 360.0f;
+        } else {
+            dir -= 360.0f;
+        }
     }
     return dir - camera > 0.0f;
 }

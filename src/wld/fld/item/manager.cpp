@@ -113,8 +113,9 @@ void Manager::setUseEvent(const as::string& id) {
 
 // 0x71005585ec
 void Manager::clearUseEvents() {
-    m_UseEvents[0] = {as::string(""), as::string("")};
-    m_UseEvents[1] = {as::string(""), as::string("")};
+    for (UseEvent& event : m_UseEvents) {
+        event = {as::string(""), as::string("")};
+    }
 }
 
 // 0x71005586f0
@@ -440,9 +441,7 @@ void CollectedManager::collect(const CollectKey* key) {
         }
         return;
     }
-    std::string map(key->mapId);
-    std::string name(key->disposId);
-    pouch::g_Switch->setGswf(wld::fld::item::MakeDisposGetFlag(map, name).c_str(), true);
+    pouch::g_Switch->setGswf(wld::fld::item::MakeDisposGetFlag(key->mapId, key->disposId).c_str(), true);
 }
 
 }  // namespace mobj

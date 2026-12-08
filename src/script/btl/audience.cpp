@@ -1134,11 +1134,14 @@ static void EntryAndWait(s32 no, s32 kind) {
         BATTLE_AUDIENCE_FLAG_ENABLE) {
         const char* anim = member->m_Anims[AUDIENCE_POSE_WAIT_BACK];
         if (anim != nullptr) {
+            s32& anime = member->m_Anime;
             model->changeAnime(anim, 0, 0);
-            member->m_Anime = AUDIENCE_POSE_WAIT_BACK;
+            anime = AUDIENCE_POSE_WAIT_BACK;
         }
         member->m_Timer = 0.0f;
-        std::memset(member->m_AnimeWork, 0, sizeof(member->m_AnimeWork));
+        for (s32 k = 0; k < 4; k++) {
+            member->m_AnimeWork[k] = 0.0f;
+        }
     }
     as::Context::current()->done();
 }
@@ -1341,14 +1344,25 @@ static inline bool IsFreeMember(const AudienceMember* member) {
 // Puts each free member that waits or cheers to sleep with a chance of `rate` in a hundred.
 // 0x7100770270
 static void AbnormalNaturalAll(s32 rate) {
+    AudienceWork* audience = g_BattleWork->m_Audience;
     for (s32 i = 0; i < AUDIENCE_MAX; i++) {
         AudienceMember* member = &g_BattleWork->m_Audience->m_Members[i];
-        u32 status = member->m_Status;
-        if (IsFreeMember(member) &&
-            (status <= AUDIENCE_STATUS_WAIT_JUMP || status == AUDIENCE_STATUS_JOY_RAISE_ARM ||
-             status == AUDIENCE_STATUS_JOY_JUMP || status == AUDIENCE_STATUS_JOY_JUMP2 ||
-             status == AUDIENCE_STATUS_ITEMON)) {
-            if (math::Randi(99) < rate) {
+        u32 status = audience->m_Members[i].m_Status;
+        if (IsFreeMember(member)) {
+            bool ok = false;
+            if (status <= AUDIENCE_STATUS_WAIT_JUMP) {
+                ok = true;
+            } else {
+                switch (status) {
+                case AUDIENCE_STATUS_JOY_RAISE_ARM:
+                case AUDIENCE_STATUS_JOY_JUMP:
+                case AUDIENCE_STATUS_JOY_JUMP2:
+                case AUDIENCE_STATUS_ITEMON:
+                    ok = true;
+                    break;
+                }
+            }
+            if (ok && math::Randi(99) < rate) {
                 g_BattleWork->m_Audience->changeStatus(i, AUDIENCE_STATUS_SLEEP);
             }
         }
@@ -1533,7 +1547,7 @@ static void PartyCarryIn() {
 
 // The parts of the voice of Mario's and the partner's attacks on the audience by their level
 // (0x7100ee01b8).
-static const char* const s_PartyLvSuffix[] = {"_Party_Lv1", "_Party_Lv2", "_Party_Lv3"};
+static const char* s_PartyLvSuffix[] = {"_Party_Lv1", "_Party_Lv2", "_Party_Lv3"};
 
 // The audience member `no` is hit by an attack of `type` (1 none, 2 Mario's jump, 3 his hammer,
 // 4 the partner's; others the plain damage voice): the hit effect at the attacked spot, the
@@ -1546,73 +1560,73 @@ static void AttackAudience(s32 no, s32 type) {
     f32 y = audience->m_AttackAudienceY + 32.0f;
     f32 x = audience->m_AttackAudienceX;
     f32 z = audience->m_AttackAudienceZ;
+    math::Vec3 pos(x, y, z);
     std::string voice(audience->m_Members[no].m_KindData->m_Voices[AUDIENCE_SOUND_TYPE_Damage]);
     std::string vib("VIB_BTL_MAR_Attack");
-    if (static_cast<u32>(type - 1) < 4) {
-        const char* suffix = nullptr;
-        pouch::PouchData* save = pouch::g_PouchData;
-        switch (type) {
-        case 1:
-            break;
-        case 2:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
-                          math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
-            if (save->checkItem("ITEM_KEY_BELLOWS")) {
-                save->bootsLv = 3;
-                suffix = "_Jump_Lv3";
-            } else if (save->checkItem("ITEM_KEY_BOOTS_LV2")) {
-                save->bootsLv = 2;
-                suffix = "_Jump_Lv2";
-            } else {
-                s32 lv1 = save->checkItem("ITEM_KEY_BOOTS_LV1");
-                save->bootsLv = lv1 != 0;
-                if (lv1 != 0) {
-                    suffix = "_Jump_Lv1";
-                }
-            }
-            break;
-        case 3:
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
-                          math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
-            if (save->checkItem("ITEM_KEY_HAMMER_LV3")) {
-                save->hammerLv = 3;
-                suffix = "_Hammer_Lv3";
-            } else if (save->checkItem("ITEM_KEY_KAITEN_HAMMER")) {
-                save->hammerLv = 2;
-                suffix = "_Hammer_Lv2";
-            } else {
-                s32 lv1 = save->checkItem("ITEM_KEY_HAMMER_LV1");
-                save->hammerLv = lv1 != 0;
-                if (lv1 != 0) {
-                    suffix = "_Hammer_Lv1";
-                }
-            }
-            break;
-        case 4: {
-            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
-                          math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
-            s32 partyId = g_BattleWork->getPartyId(g_BattleWork->getParty()->m_Kind);
-            s16 lv = save->party[partyId].lv;
-            if (static_cast<u16>(lv) <= 2) {
-                suffix = s_PartyLvSuffix[lv];
-            }
-            break;
-        }
-        }
-        if (type != 1) {
-            if (suffix != nullptr) {
-                voice.append(suffix);
-                vib.append(suffix);
-            }
-            const snd::Handle& handle = g_BattleWork->m_Audience->m_Members[no].m_SoundHandle;
-            snd::se::Play("", voice.c_str(), handle, snd::Fade(0.0f), 0.0f, 1.0f);
-            snd::se::Play("", vib.c_str(), g_BattleWork->m_Audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f),
-                          0.0f, 1.0f);
-        }
-    } else {
+    const char* suffix = nullptr;
+    pouch::PouchData* save = pouch::g_PouchData;
+    switch (type) {
+    case 1:
+        break;
+    case 2:
         effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
-                      math::Vec3(x, y, z) * wld::btl::ui::g_DispScale, math::Vec3::Zero());
+                      pos * wld::btl::ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+        if (save->checkItem("ITEM_KEY_BELLOWS")) {
+            save->bootsLv = 3;
+            suffix = "_Jump_Lv3";
+        } else if (save->checkItem("ITEM_KEY_BOOTS_LV2")) {
+            save->bootsLv = 2;
+            suffix = "_Jump_Lv2";
+        } else {
+            s32 lv1 = save->checkItem("ITEM_KEY_BOOTS_LV1");
+            save->bootsLv = lv1 != 0;
+            if (lv1 != 0) {
+                suffix = "_Jump_Lv1";
+            }
+        }
+        break;
+    case 3:
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
+                      pos * wld::btl::ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+        if (save->checkItem("ITEM_KEY_HAMMER_LV3")) {
+            save->hammerLv = 3;
+            suffix = "_Hammer_Lv3";
+        } else if (save->checkItem("ITEM_KEY_KAITEN_HAMMER")) {
+            save->hammerLv = 2;
+            suffix = "_Hammer_Lv2";
+        } else {
+            s32 lv1 = save->checkItem("ITEM_KEY_HAMMER_LV1");
+            save->hammerLv = lv1 != 0;
+            if (lv1 != 0) {
+                suffix = "_Hammer_Lv1";
+            }
+        }
+        break;
+    case 4: {
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
+                      pos * wld::btl::ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
+        s32 partyId = g_BattleWork->getPartyId(g_BattleWork->getParty()->m_Kind);
+        s16 lv = save->party[partyId].lv;
+        if (static_cast<u16>(lv) <= 2) {
+            suffix = s_PartyLvSuffix[lv];
+        }
+        break;
+    }
+    default:
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
+                      pos * wld::btl::ui::g_DispScale, math::Vec3(0.0f, 0.0f, 0.0f));
         audience->playVoice(&g_BattleWork->m_Audience->m_Members[no], AUDIENCE_SOUND_TYPE_Damage, 0.0f);
+        break;
+    }
+    if (static_cast<u32>(type - 2) < 3) {
+        if (suffix != nullptr) {
+            voice.append(suffix);
+            vib.append(suffix);
+        }
+        const snd::Handle& handle = g_BattleWork->m_Audience->m_Members[no].m_SoundHandle;
+        snd::se::Play("", voice.c_str(), handle, snd::Fade(0.0f), 0.0f, 1.0f);
+        snd::se::Play("", vib.c_str(), g_BattleWork->m_Audience->m_Members[no].m_SoundHandle, snd::Fade(0.0f),
+                      0.0f, 1.0f);
     }
     g_BattleWork->m_Audience->m_Members[attackNo].m_Flags |= BATTLE_AUDIENCE_FLAG_ATTACKED;
     as::Context::current()->done();
@@ -1676,6 +1690,7 @@ static inline __attribute__((always_inline)) void DeclareAcrobat(const as::strin
         return;
     }
     AudienceWork* audience = g_BattleWork->m_Audience;
+    math::Vec3 offset(x, y, z);
     math::Vec3 pos = unit->m_Position;
     audience->m_ApInfoReport.m_AcrobatRate = data->m_AcrobatRate;
     audience->m_ApInfoReport.m_AcrobatBonus = data->m_AcrobatBonus;
@@ -1686,9 +1701,9 @@ static inline __attribute__((always_inline)) void DeclareAcrobat(const as::strin
     }
     audience->m_ActReactionNum = audience->m_ActReactionNum < 5 ? audience->m_ActReactionNum + 1 : 5;
     audience->m_BaseFlags |= BATTLE_AUDIENCEBASE_FLAG_ACROBAT_GOOD;
-    pos.set_x(x + pos.get_x() + static_cast<f32>(unit->m_Width / 2));
-    pos.set_y(y + pos.get_y() + static_cast<f32>(unit->m_Height));
-    pos.set_z(z + pos.get_z());
+    pos.set_x(pos.get_x() + static_cast<f32>(unit->m_Width / 2));
+    pos.set_y(pos.get_y() + static_cast<f32>(unit->m_Height));
+    pos = offset + pos;
     if (pos.get_x() > 150.0f) {
         pos.set_x(150.0f);
     }
@@ -1863,12 +1878,11 @@ static void MovePositionSpeed(s32 no, f32 x, f32 y, f32 z, f32 speed) {
         f32 dx = x - member->m_Position.get_x();
         f32 dy = y - member->m_Position.get_y();
         f32 dz = z - member->m_Position.get_z();
-        f32 distance = std::sqrt(dz * dz + dx * dx + dy * dy);
-        f32 vx = dx != 0.0f ? (dx / distance) * speed : 0.0f;
-        f32 vy = dy != 0.0f ? (dy / distance) * speed : 0.0f;
-        f32 vz = dz != 0.0f ? (dz / distance) * speed : 0.0f;
-        member->m_MoveDelta = math::Vec3(vx, vy, vz);
+        f32 distance = std::sqrt(dx * dx + dy * dy + dz * dz);
         f32 frames = static_cast<f32>(static_cast<s32>(distance / speed));
+        member->m_MoveDelta.set_x(dx != 0.0f ? (dx / distance) * speed : 0.0f);
+        member->m_MoveDelta.set_y(dy != 0.0f ? (dy / distance) * speed : 0.0f);
+        member->m_MoveDelta.set_z(dz != 0.0f ? (dz / distance) * speed : 0.0f);
         member->m_WorkCount = frames;
         member->m_WorkFrame = frames;
     }
@@ -2090,6 +2104,7 @@ static inline unit::BTLUNIT* FindSystemUnit() {
 
 // The body of `unit` as the battle's unit table has it (null when the index is not a unit).
 static inline unit::UNITPARTS* GetTableBodyParts(unit::BTLUNIT* unit) {
+    s32 unitId = unit->m_Id;
     s32 id = -1;
     for (unit::UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
         if (p->m_Attribute & unit::PARTSATTR_Body) {
@@ -2097,7 +2112,7 @@ static inline unit::UNITPARTS* GetTableBodyParts(unit::BTLUNIT* unit) {
             break;
         }
     }
-    unit::BTLUNIT* entry = g_BattleWork->getUnit(unit->m_Id);
+    unit::BTLUNIT* entry = g_BattleWork->getUnit(unitId);
     return entry != nullptr ? entry->getParts(id) : nullptr;
 }
 
@@ -2178,11 +2193,11 @@ static void _get_item_announce() {
             work.m_Values[i].m_Value = 0;
         }
         memset(work.m_Data, 0, sizeof(work.m_Data));
-        strcpy(work.m_Message.m_Text, "btl_msg_get_item");
         work.m_Message.m_Frames = frame;
+        strcpy(work.m_Message.m_Text, "btl_msg_get_item");
+        const char* label = wld::fld::data::GetItemData(g_BattleWork->m_Audience->m_PresentItem)->labelName;
         work.m_Values[0].m_Type = unit::UNITWORK_STRING;
-        work.m_Values[0].m_Value =
-            reinterpret_cast<s64>(wld::fld::data::GetItemData(g_BattleWork->m_Audience->m_PresentItem)->labelName);
+        work.m_Values[0].m_Value = reinterpret_cast<s64>(label);
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->announce();
         as::Context::current()->wait();
         return;
@@ -2190,11 +2205,11 @@ static void _get_item_announce() {
     if (timer > 0.0f) {
         timer -= FrameStep();
     }
-    if (timer > 0.0f && g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->m_Explains[1].m_State != 0) {
-        as::Context::current()->wait();
+    if (timer <= 0.0f || g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIMessage>()->m_Explains[1].m_State == 0) {
+        as::Context::current()->done();
         return;
     }
-    as::Context::current()->done();
+    as::Context::current()->wait();
 }
 
 // Waits until the other announcements (the action command help, "Command_Explain_Out") are

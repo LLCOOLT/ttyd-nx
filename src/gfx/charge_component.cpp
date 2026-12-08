@@ -223,8 +223,7 @@ void Task::setExclusive(const TaskFunction& function) {
 // 0x7100a8e3dc
 void Task::setParallel(const ParallelTaskFunction& function) {
     wait();
-    TaskDesc desc(true, true);
-    desc.m_Sub = function;
+    TaskDesc desc(true, true, function);
     m_Desc = std::move(desc);
 }
 

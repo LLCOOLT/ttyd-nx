@@ -219,9 +219,11 @@ s32 GetSupercoinCountRemain() { return GetCollectCountRemain(GetShineTable, "un_
 inline as::string GetCollectLabel(s32 speakNo, bool read, const char* prefix,
                                   const wld::fld::data::UICollectData* (*getTable)()) {
     Data& data = g_Data;
+    s64 i = 0;
     s32 n = 0;
     const char* text = "";
-    for (s64 i = 0; i < data.m_Count; i++) {
+    bool found = false;
+    for (; i < data.m_Count; i++) {
         char label[128];
         sprintf(label, "%s_%04d", prefix, data.m_Entries[i].m_No);
         if (msg::GetReadFlag(label) != read) {
@@ -236,11 +238,12 @@ inline as::string GetCollectLabel(s32 speakNo, bool read, const char* prefix,
             if (table != nullptr) {
                 text = table[no].label;
             }
-            return as::string(text);
+            found = true;
+            break;
         }
         n++;
     }
-    if (!read) {
+    if (!found && !read) {
         data.m_Label[0] = '\0';
         text = data.m_Label;
     }

@@ -49,9 +49,10 @@ const u16 NFLAG_SEPARATE = 4;    // takes part in the separation
 
 // `v` in the ground plane, scaled to length 1; (1, 0, 0) for the zero vector.
 static math::Vec3 GroundDir(const math::Vec3& v) {
-    math::Vec3 dir = v.XZ();
-    if (dir.Length() == 0.0f) {
-        dir = math::Vec3::UnitX();
+    math::Vec3 dir = v;
+    dir.set_y(0.0f);
+    if (math::Vec3Static::Distance(math::Vec3Static::Zero(), dir) == 0.0f) {
+        dir.set_x(1.0f);
     }
     dir.Normalize();
     return dir;
@@ -77,7 +78,9 @@ void Separate() {
         if (!(npc->flags & NFLAG_SEPARATE)) {
             continue;
         }
-        f32 strength = (npc->flags & NFLAG_FIXED_PUSH) ? 0.1f : npc->velocity.Length() * 0.44f;
+        f32 strength = (npc->flags & NFLAG_FIXED_PUSH)
+                           ? 0.1f
+                           : math::Vec3Static::Distance(math::Vec3Static::Zero(), npc->velocity) * 0.44f;
         for (NanNpc* other = g_Work.table; other < g_Work.table + g_Work.tableSize; other++) {
             if (!(other->flags & NFLAG_SEPARATE) || other == npc) {
                 continue;
@@ -104,9 +107,11 @@ void Separate() {
         if ((npc->flags & (NFLAG_FIXED_PUSH | NFLAG_SEPARATE)) != NFLAG_SEPARATE) {
             continue;
         }
-        math::Vec3 back = (npc->prevPos - npc->pos).XZ();
-        if (back.Length() > npc->width * 0.8f) {
-            npc->velocity += GroundDir(back) * 0.1f;
+        math::Vec3 back = npc->prevPos - npc->pos;
+        back.set_y(0.0f);
+        if (math::Vec3Static::Distance(math::Vec3Static::Zero(), back) > npc->width * 0.8f) {
+            back.Normalize();
+            npc->velocity += back * 0.1f;
         }
         for (s32 i = 0; i < 50; i++) {
             if (InArea(npc->pos, areaMin0, areaMax0) || InArea(npc->pos, areaMin1, areaMax1)) {
@@ -121,9 +126,10 @@ void Separate() {
         if (!(npc->flags & NFLAG_SEPARATE)) {
             continue;
         }
-        math::Vec3 velocity = npc->velocity.XZ();
+        math::Vec3 velocity = npc->velocity;
+        velocity.set_y(0.0f);
         npc->pos += velocity;
-        f32 speed = velocity.Length();
+        f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), velocity);
         velocity.Normalize();
         npc->velocity = velocity * (speed * 0.6f);
     }
@@ -178,21 +184,14 @@ void UpdateWithAnime() {
 
 // 0x710045c600
 void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*main)(), s32 count) {
-    g_Work.subFunc = nullptr;
-    g_Work.table = nullptr;
-    g_Work.preFunc = nullptr;
+    memset(&g_Work, 0, sizeof(g_Work));
     g_Work.tableSize = count;
-    g_Work.flags = 0;
-    g_Work.sortTable = nullptr;
-    g_Work.animeIds = nullptr;
     g_Work.table = static_cast<NanNpc*>(g_ScriptAllocator.Allocate(count * sizeof(NanNpc), 0x20));
     memset(g_Work.table, 0, g_Work.tableSize * sizeof(NanNpc));
     g_Work.sortTable = static_cast<SortEntry*>(g_ScriptAllocator.Allocate(g_Work.tableSize * sizeof(SortEntry), 0x20));
     memset(g_Work.sortTable, 0, g_Work.tableSize * sizeof(SortEntry));
     g_Work.animeIds = static_cast<u16*>(g_ScriptAllocator.Allocate(10 * sizeof(u16), 0x20));
-    for (s32 i = 0; i < 10; i++) {
-        g_Work.animeIds[i] = 0;
-    }
+    memset(g_Work.animeIds, 0, 10 * sizeof(u16));
     g_Work.preFunc = nullptr;
     g_Work.mainFunc = Update;
     g_Work.subFunc = nullptr;
@@ -203,11 +202,13 @@ void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*mai
         npc.name[0] = '\0';
         npc.paper = nullptr;
         npc.flags = 0;
+        *reinterpret_cast<u16*>(npc.pad_1a) = 0;
         npc.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         npc.hpos = math::Vec3(0.0f, 0.0f, 0.0f);
         npc.prevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
         npc.height = 32.0f;
         npc.width = 32.0f;
+        npc.startTime = 0;
         npc.animeTable = nullptr;
         npc.animeNum = 0;
         npc.anime = 0;
@@ -240,11 +241,13 @@ void Sort() {
 // 0x710045ca00
 void InitPoses() {
     MassWork& work = GetMassWork();
-    for (s32 i = 0; i < work.num; i++) {
-        MassNpc& pose = work.table[i];
-        pose.flags = 3;
-        pose.mtx = math::Mtx43::Identity();
-        pose.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
+    s32 num = work.num;
+    MassNpc* pose = work.table;
+    for (s32 i = num; i > 0; i--, pose++) {
+        pose->flags = 3;
+        pose->dir = 0.0f;
+        pose->mtx = math::Mtx43::Identity();
+        pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
     }
 }
 
@@ -343,7 +346,41 @@ void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
 
 // 0x710045cfb0
 void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
-    SetAnimeTable(FindNpc(id), table, rate);
+    NanNpc* npc = nullptr;
+    if (g_Work.tableSize > 0) {
+        NanNpc* npcs = g_Work.table;
+        if (id.kind == ID_POINTER) {
+            for (s32 i = 0; i < g_Work.tableSize; i++) {
+                if (strcmp(npcs[i].name, id.name) == 0) {
+                    npc = &npcs[i];
+                    break;
+                }
+            }
+        } else if (id.kind == ID_NAME) {
+            for (s32 i = 0; i < g_Work.tableSize; i++) {
+                if (strcmp(npcs[i].name, id.name) == 0) {
+                    npc = &npcs[i];
+                    break;
+                }
+            }
+        } else if (id.kind == ID_INDEX) {
+            for (s32 i = 0; i < g_Work.tableSize; i++) {
+                sprintf(g_NameBuffer, "%06x", (s32)id.index);
+                if (strcmp(npcs[i].name, g_NameBuffer) == 0) {
+                    npc = &npcs[i];
+                    break;
+                }
+            }
+        } else {
+            for (s32 i = 0; i < g_Work.tableSize; i++) {
+                if (strcmp(npcs[i].name, nullptr) == 0) {
+                    npc = &npcs[i];
+                    break;
+                }
+            }
+        }
+    }
+    SetAnimeTable(npc, table, rate);
 }
 
 // 0x710045d250

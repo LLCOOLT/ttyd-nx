@@ -25,13 +25,6 @@ MeshData::MeshData(const fs::File& mesh, const fs::File& tree)
     }
 }
 
-// A mesh without an octree (inlined in Create).
-MeshData::MeshData(const fs::File& mesh) : m_Scene(new CCollisionSceneWiiU()), m_Tree(new CTreeWiiU()) {
-    if (mesh.getData() != nullptr) {
-        m_Scene->Load(mesh.getData());
-    }
-}
-
 // 0x71008c6a08
 MeshData::~MeshData() {}
 
@@ -50,16 +43,21 @@ std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const fs::File&
     return nullptr;
 }
 
-// The mesh of one file, named after it; null when the file is empty (Mobj::init).
+// The mesh of one file, named `name` (or after `mesh` when `name` is null); null when empty
+// (Mobj::init).
 // 0x71008c6748
-std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh) {
-    if (mesh.getSize() == 0) {
-        return nullptr;
+std::shared_ptr<MeshData> MeshData::Create(const fs::File& mesh, const char* name) {
+    if (mesh.getSize() != 0) {
+        std::shared_ptr<MeshData> data = std::make_shared<MeshData>(mesh);
+        if (name != nullptr) {
+            data->m_Name = name;
+        } else {
+            data->m_Name = mesh.getName();
+        }
+        data->m_MeshName = mesh.getName();
+        return data;
     }
-    std::shared_ptr<MeshData> data = std::make_shared<MeshData>(mesh);
-    data->m_Name = mesh.getName();
-    data->m_MeshName = mesh.getName();
-    return data;
+    return nullptr;
 }
 
 }  // namespace mesh

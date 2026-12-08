@@ -20,31 +20,22 @@ static inline bool IsInArea(const AreaBox* const& box, const AreaSphere* const& 
         nn::util::neon::MatrixTranspose4x3(&mtx._m, vld1q_f32(rows[0]), vld1q_f32(rows[1]),
                                            vld1q_f32(rows[2]));
         math::Vec3 local = mtx.Transform(pos - *box->m_Center);
-        return !(local.get_z() > box->m_HalfSize[2] || local.get_z() < -box->m_HalfSize[2]) &&
-               !(local.get_x() > box->m_HalfSize[0]) && !(local.get_x() < -box->m_HalfSize[0]) &&
-               !(local.get_y() > box->m_HalfSize[1] || local.get_y() < -box->m_HalfSize[1]);
+        const math::Vec3& half = *reinterpret_cast<const math::Vec3*>(box->m_HalfSize);
+        return !(local.get_z() > half.get_z() || local.get_z() < -half.get_z()) &&
+               !(local.get_x() > half.get_x()) && !(local.get_x() < -half.get_x()) &&
+               !(local.get_y() > half.get_y() || local.get_y() < -half.get_y());
     }
     if (sphere != nullptr) {
         math::Vec3 d = sphere->m_Center - pos;
-        return d.get_z() * d.get_z() + d.get_x() * d.get_x() + d.get_y() * d.get_y() + 0.0f <
-               sphere->m_Radius * sphere->m_Radius;
+        return d.LengthSquared() < sphere->m_Radius * sphere->m_Radius;
     }
     return false;
 }
 
-// Whether the character is in the area, by the case's type: its feet (-1, and then its head),
+// Whether the character is in the area, by the case's type: its feet (-1, and then behind),
 // its head (1), or half its height up and half its width ahead (2) or behind (3).
 static inline bool IsChrInArea(const Obj* obj, const AreaBox* const& box,
                                const AreaSphere* const& sphere, chr::Chr* chr) {
-    if (obj->m_CaseType == -1) {
-        math::Vec3 pos = chr->m_Position;
-        if (IsInArea(box, sphere, pos)) {
-            return true;
-        }
-        math::Vec3 head = chr->m_Position;
-        head.set_y(chr->m_HitHeight + head.get_y());
-        return IsInArea(box, sphere, head);
-    }
     math::Vec3 pos = chr->m_Position;
     switch (obj->m_CaseType) {
     case 1:
@@ -61,7 +52,16 @@ static inline bool IsChrInArea(const Obj* obj, const AreaBox* const& box,
     default:
         break;
     }
-    return IsInArea(box, sphere, pos);
+    if (IsInArea(box, sphere, pos)) {
+        return true;
+    }
+    if (obj->m_CaseType == -1) {
+        math::Vec3 pos2 = chr->m_Position;
+        pos2.set_y(chr->m_HitHeight * 0.5f + pos2.get_y());
+        math::MoveDir(pos2, chr->m_HitWidth * 0.5f, chr->m_Dir + 180.0f);
+        return IsInArea(box, sphere, pos2);
+    }
+    return false;
 }
 
 }  // namespace cases

@@ -864,13 +864,15 @@ void Layer::finalize() {
 
 // 0x71002e94d8
 void Layer::load() {
+    const char* name = m_Name;
     const UIModelData* data = static_cast<const UIModelData*>(
         g_Wld->m_UiData.getAs<wld::res::ResElf>()->m_File->getSymbol("wld::fld::data::s_uiModelData"));
-    while (std::strcmp(data->m_Name, m_Name) != 0) {
+    while (std::strcmp(data->m_Name, name) != 0) {
         data++;
     }
     std::string path = "contents:/" + std::string(data->m_Dir) + "/" + std::string(data->m_File) + ".bfres";
-    m_Files.push_back(fs::g_Manager->open<fs::ResFile>(path.c_str(), &fs::g_Memory));
+    fs::File* file = fs::g_Manager->open<fs::ResFile>(path.c_str(), &fs::g_Memory);
+    m_Files.push_back(file);
     m_State = 0;
 }
 
@@ -1232,7 +1234,10 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
                       s32 width, s32 height, const char* label) {
     UI* ui;
     if (node.find("/") == std::string::npos) {
-        ui = (m_Model != nullptr && m_Root != nullptr) ? findUI(m_Model, node.c_str()) : nullptr;
+        if (m_Model == nullptr || m_Root == nullptr) {
+            return;
+        }
+        ui = findUI(m_Model, node.c_str());
     } else {
         size_t slash = node.find("/");
         std::string part = node.substr(0, slash);
@@ -1246,9 +1251,11 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
     msg::TextWriter* writer = GetWriter(ui);
     writer->StartPrint();
     writer->setOrigin(pos.get_x(), pos.get_y());
-    // 0x71002a4ee4 (a msg::TextWriter member): the label, if any, then the text.
-    writer->printText(label != nullptr ? label : text.c_str(), width, height,
-                      label != nullptr ? text.c_str() : "", "");
+    if (label != nullptr) {
+        writer->printText(label, width, height, text.c_str(), "");
+    } else {
+        writer->printText(text.c_str(), width, height, "", "");
+    }
     writer->EndPrint();
 }
 
@@ -1287,8 +1294,8 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
     writer->m_OriginX = origin.get_x();
     writer->m_OriginY = origin.get_y();
     msg::pm2::InsertValues values;
-    char16_t text[0x400];
-    size_t length = msg::pm2::ExpandText(values, text, 0x400, msgLabel.c_str());
+    char16_t text[0x200];
+    size_t length = msg::pm2::ExpandText(values, text, 0x200, msgLabel.c_str());
     writer->printText(text, length, option0, option1);
     writer->endStyle(style.c_str());
     writer->EndPrint();

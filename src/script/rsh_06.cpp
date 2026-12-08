@@ -431,8 +431,8 @@ static void MoamoaFusion() {
 // The same at once: every part starts fusing with no delay.
 // 0x7100a67be0
 static void MoamoaFusionSkip() {
-    rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     if (as::Context::current()->isFirstCall()) {
+        rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
         rsh_06::MoamoaPart* part = moamoa->m_Parts;
         wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
         for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
@@ -446,6 +446,7 @@ static void MoamoaFusionSkip() {
             part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_FUSE;
         }
     }
+    rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     for (s32 i = 0; i < moamoa->m_PartCount; i++) {
         if (!(moamoa->m_Parts[i].m_Flags & rsh_06::MOAMOA_PART_FLAG_FUSED)) {
             as::Context::current()->wait();
@@ -673,8 +674,27 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
 // Starts the jump of `part` (shown by `npc`) to (x, y, z) at `speed` with `gravity`; it goes on to
 // step `next` once landed.
 static inline void StartJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
-                             rsh_06::MoamoaPart* part, u16 next) {
+                             rsh_06::MoamoaPart* part, u16 next, bool ground = false) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
+    if (ground) {
+        // Onto the floor below.
+        math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
+        f32 length = up.Length();
+        if (std::isnan(length)) {
+            length = 0.0f;
+        }
+        if (length * length != 0.0f) {
+            CollisionResult result;
+            math::Vec3 start(x, y + 10.0f, z);
+            CollisionSegment segment(start, math::Vec3(x + 0.0f, y + 10.0f - 1000000.0f, z + 0.0f));
+            if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+                f32 dy = y - result.m_Hit.m_Pos.get_y();
+                gravity = std::fabs(dy) <= 30.0f ? 0.1f : 0.2f;
+                speed = std::fabs(dy) <= 30.0f ? 0.1f : 0.0f;
+                y = result.m_Hit.m_Pos.get_y();
+            }
+        }
+    }
     part->m_JumpStart = math::Vec3(npc->pos);
     part->m_JumpGoal = math::Vec3(x, y, z);
     part->m_JumpSpeed = speed;
@@ -729,13 +749,11 @@ void rsh_06::updateCrowd() {
     if (party != nullptr) {
         if (party->m_PartyMemberType == 6) {
             // Either of the partner's two contexts is running.
-            bool running = IsRunning(party->m_Command);
-            running |= IsRunning(party->m_CancelAction);
-            Moamoa* moamoa = g_Moamoa;
+            bool running = IsRunning(party->m_Command) | IsRunning(party->m_CancelAction);
             if ((wld::fld::player::g_Manager->find("mario")->m_Flags->action & 0xa00) != 0 || running) {
-                moamoa->m_Flags |= 0x10;
+                g_Moamoa->m_Flags |= 0x10;
             } else {
-                moamoa->m_Flags &= ~0x10;
+                g_Moamoa->m_Flags &= ~0x10;
             }
         }
         Moamoa* moamoa = g_Moamoa;
@@ -766,9 +784,9 @@ void rsh_06::updateCrowd() {
     }
 
     Moamoa* moamoa = g_Moamoa;
-    f32 marioX = mario->m_Position.get_x();
-    f32 marioY = mario->m_Position.get_y();
-    f32 marioZ = mario->m_Position.get_z();
+    math::Vec3 marioPos = mario->m_Position;
+    f32 marioY = marioPos.get_y();
+    f32 marioZ = marioPos.get_z();
     s32 count = moamoa->m_PartCount;
     MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
@@ -778,21 +796,22 @@ void rsh_06::updateCrowd() {
     f32 push = 0.0f;
     s32 stomped = 0;
     bool touching = false;
+    bool inPushArea = marioY > 6.0f && marioZ > -5.0f;
     if (count > 0) {
         s32 stop = false;
         for (u32 i = 0;;) {
             moamoa = g_Moamoa;
-            moamoa->m_MarioDir = math::CalcDir(npc->pos.get_x() - marioX, npc->pos.get_z() - marioZ);
-            f32 dx = npc->pos.get_x() - marioX;
-            f32 dz = npc->pos.get_z() - marioZ;
+            moamoa->m_MarioDir = math::CalcDir(npc->pos.get_x() - marioPos.get_x(), npc->pos.get_z() - marioPos.get_z());
+            f32 dx = npc->pos.get_x() - marioPos.get_x();
+            f32 dz = npc->pos.get_z() - marioPos.get_z();
             moamoa->m_MarioDist = std::sqrt(dx * dx + dz * dz);
             u16 flags = part->m_Flags;
             if ((flags & MOAMOA_PART_FLAG_NO_PUSH) == 0 && (mario->m_Flags->action & 2) == 0) {
                 if (mario->m_Position.get_y() <= 7.64f) {
-                    if (marioY > 6.0f && marioZ > -5.0f && moamoa->m_MarioDist < 3.0f) {
+                    if (inPushArea && moamoa->m_MarioDist < 3.0f) {
                         push = std::fmin(push + 1.0f, 50.0f);
                     }
-                } else if (mario->m_Pera->m_Type == wld::chr::PERA_ROLL && marioY > 6.0f && marioZ > -5.0f &&
+                } else if (mario->m_Pera->m_Type == wld::chr::PERA_ROLL && inPushArea &&
                            moamoa->m_MarioDist < 3.0f) {
                     push = std::fmin(push + 1.0f, 50.0f);
                 }
@@ -1070,7 +1089,7 @@ void rsh_06::updateCrowd() {
             case MOAMOA_PART_STATE_STOMPED:
             case MOAMOA_PART_STATE_STOMPED + 1:
             case MOAMOA_PART_STATE_STOMPED + 2: {
-                f32 fromX = marioX;
+                f32 fromX = marioPos.get_x();
                 f32 fromZ = marioZ;
                 if ((part->m_Flags & MOAMOA_PART_FLAG_BASE) != 0) {
                     fromX = g_Moamoa->m_BasePos.get_x();
@@ -1083,27 +1102,7 @@ void rsh_06::updateCrowd() {
                 f32 x = from.get_x() + nn::util::SinEst(rad) * 1.5f;
                 f32 y = from.get_y();
                 f32 z = from.get_z() + nn::util::CosEst(rad) * -1.5f;
-                wld::fld::g_Manager->m_GmapManager->getGmap();
-                // Onto the floor below.
-                f32 speed = 0.1f;
-                f32 gravity = 0.1f;
-                math::Vec3 up = math::Vec3::Zero() + math::Vec3(0.0f, 1.0f, 0.0f);
-                f32 length = up.Length();
-                if (std::isnan(length)) {
-                    length = 0.0f;
-                }
-                if (length * length != 0.0f) {
-                    CollisionResult result;
-                    math::Vec3 start(x, y + 10.0f, z);
-                    CollisionSegment segment(start, math::Vec3(x + 0.0f, y + 10.0f - 1000000.0f, z + 0.0f));
-                    if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
-                        f32 dy = y - result.m_Hit.m_Pos.get_y();
-                        gravity = std::fabs(dy) <= 30.0f ? 0.1f : 0.2f;
-                        speed = std::fabs(dy) <= 30.0f ? 0.1f : 0.0f;
-                        y = result.m_Hit.m_Pos.get_y();
-                    }
-                }
-                StartJump(x, y, z, speed, gravity, npc, part, next);
+                StartJump(x, y, z, 0.1f, 0.1f, npc, part, next, true);
                 break;
             }
             case MOAMOA_PART_STATE_SHRINK:
@@ -1330,7 +1329,7 @@ void rsh_06::updateCrowd() {
     mario->m_MovePowerForPaperModeGame = false;
     mario->m_MovePower = math::Vec3(0.0f, 0.0f, 0.0f);
     if ((g_Moamoa->m_Flags & 0x18) == 0) {
-        f32 byX = intplGetValue(math::MOVE_TYPE_LINEAR, 0.25f, 1.0f, marioX, 30.0f);
+        f32 byX = intplGetValue(math::MOVE_TYPE_LINEAR, 0.25f, 1.0f, marioPos.get_x(), 30.0f);
         f32 byZ = intplGetValue(math::MOVE_TYPE_LINEAR, 1.5f, 3.0f, std::fabs(2.0f - marioZ), 5.0f);
         push -= static_cast<f32>(stomped);
         if (push <= 0.0f) {
@@ -1396,7 +1395,7 @@ void rsh_06::updateCrowd() {
     moamoa = g_Moamoa;
     if (touching && moamoa->m_TouchFrames++ > 0) {
         if ((moamoa->m_Flags & 0x10) == 0) {
-            snd::se::PlayPos("", "VIB_NPC_tou_Touch", snd::fnd::Vec3(marioX, marioY, marioZ), snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::PlayPos("", "VIB_NPC_tou_Touch", snd::fnd::Vec3(marioPos.get_x(), marioY, marioZ), snd::Fade(0.0f), 0.0f, 1.0f);
             moamoa = g_Moamoa;
         }
         moamoa->m_TouchFrames = 0;
@@ -1420,8 +1419,7 @@ __attribute__((noinline)) static void GetBonePos(const rsh_06::MoamoaPart* part,
     }
     f32 t = static_cast<f32>(part->m_BoneSlot) / static_cast<f32>(rsh_06::g_Moamoa->m_BoneCounts[static_cast<s16>(part->m_Bone)]);
     f32 u = 1.0f - t;
-    *pos = math::Vec3(to.get_x() * t + from.get_x() * u, to.get_y() * t + from.get_y() * u,
-                      to.get_z() * t + from.get_z() * u);
+    *pos = to * t + from * u;
 }
 
 // The fly-off sound at `pos`, louder the more parts were hit this frame.

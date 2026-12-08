@@ -35,14 +35,9 @@ static inline gfx::lct::Locator* FindGroup(map::Map* map, const char* name) {
 
 // 0x7100844880
 static void SetFloorBoardPosition(f32 x, f32 y, f32 z) {
-    StageObject* object = g_BattleWork->m_StageWork->m_Objects;
-    for (s32 i = 0; i < STAGE_OBJECT_NUM; i++, object++) {
-        if (object->m_Id != 0 && strcmp(object->m_FixData->m_Name, "floor") == 0) {
-            if (i >= 0) {
-                object->m_Position = math::Vec3(x, y, z) / wld::btl::ui::g_DispScale;
-            }
-            break;
-        }
+    s32 idx = g_BattleWork->m_StageWork->findObject("floor");
+    if (idx >= 0) {
+        g_BattleWork->m_StageWork->m_Objects[idx].m_Position = math::Vec3(x, y, z) / wld::btl::ui::g_DispScale;
     }
     as::Context::current()->done();
 }
@@ -51,9 +46,10 @@ static void SetFloorBoardPosition(f32 x, f32 y, f32 z) {
 static void SetGrpRotate(const as::string& name, f32 x, f32 y, f32 z) {
     map::Map* map = GetMap();
     if (gfx::lct::Locator* locator = FindGroup(map, name.c_str())) {
-        locator->m_Rotate->setX(x);
-        locator->m_Rotate->setY(y);
-        locator->m_Rotate->setZ(z);
+        auto* rot = locator->m_Rotate;
+        rot->setX(x);
+        rot->setY(y);
+        rot->setZ(z);
     }
     as::Context::current()->done();
 }
@@ -62,9 +58,10 @@ static void SetGrpRotate(const as::string& name, f32 x, f32 y, f32 z) {
 static void SetGrpScale(const as::string& name, f32 x, f32 y, f32 z) {
     map::Map* map = GetMap();
     if (gfx::lct::Locator* locator = FindGroup(map, name.c_str())) {
-        locator->m_Scale->setX(x);
-        locator->m_Scale->setY(y);
-        locator->m_Scale->setZ(z);
+        auto* scale = locator->m_Scale;
+        scale->setX(x);
+        scale->setY(y);
+        scale->setZ(z);
     }
     as::Context::current()->done();
 }

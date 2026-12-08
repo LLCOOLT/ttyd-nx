@@ -320,11 +320,16 @@ bool Incoming::isBlocked() {
     return true;
 }
 
+inline Incoming::DisplayItem::DisplayItem(std::string id, bool first) {
+    m_Id = id;
+    m_First = first;
+    m_Time = static_cast<s32>(GetParameter("UI_PARAM_INCOMING_OPEN_TIME", 0)->m_Float);
+}
+
 // 0x71009b2b88
 void Incoming::show(const char* id) {
     bool first = m_Items.empty();
-    m_Items.push_back(DisplayItem(std::string(id), first,
-                                  static_cast<s32>(GetParameter("UI_PARAM_INCOMING_OPEN_TIME", 0)->m_Float)));
+    m_Items.emplace_back(std::string(id), first);
 }
 
 // 0x71009b2f18

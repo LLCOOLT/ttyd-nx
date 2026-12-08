@@ -22,7 +22,7 @@ namespace party {
 // The message of the tattle of the unit with index `id`: its tattle log kind's, or its kind's
 // when it has none.
 // 0x7100713430
-as::string ChristineGetTattle(u32 id) {
+as::string ChristineGetTattle(u32 id, s32 partsId) {
     BTLUNIT* unit = g_BattleWork->getUnit(id);
     std::string kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
@@ -71,7 +71,7 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
 }
 
 // The partner's moves (0x7100edf8f0).
-const char* partyChristine_weapons[] = {
+__attribute__((used)) const char* partyChristine_weapons[] = {
     "PARTY_WEAPON_PKR_NORMAL_JUMP",
     "PARTY_WEAPON_PKR_MONOSIRI",
     "PARTY_WEAPON_PKR_RENZOKU_ZUTSUKI",
@@ -82,8 +82,7 @@ const char* partyChristine_weapons[] = {
 // them in `*num`.
 // 0x7100713770
 __attribute__((visibility("hidden"))) void partyChristineMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyChristine_weapons[0], partyChristine_weapons[1], partyChristine_weapons[2],
-                         partyChristine_weapons[3]);
+    MakePartyWeaponTable(work, num, partyChristine_weapons);
 }
 
 data::BATTLEDATA christine_data_table[] = {

@@ -110,9 +110,7 @@ enum ListenerMode {
 };
 
 // An entry of Listener::m_History (16 bytes, copied whole): a position the view looked at.
-struct MainCameraHistoryEntry {
-    u64 m_Value[2];
-};
+using MainCameraHistoryEntry = nn::util::Vector3f;
 
 // Where a state puts the sound listener (0x40 bytes).
 struct Listener {

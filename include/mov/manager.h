@@ -39,17 +39,19 @@ struct RenderingTarget {
 
 // How a movie is played (Manager::playback builds it; 0x48 bytes).
 struct PlayParam {
-    bool m_HasTarget;     // 0x00: there are rendering targets or a target work
-    bool m_DisableAudio;  // 0x01
-    bool m_ChromakeyMask;  // 0x02: mov::Prepare's chromakey_mask
-    u8 pad_3[0x5 - 0x3];
-    bool m_Flag5;         // 0x05: true from mov::Prepare and PrepareBackground
-    bool m_Loop;          // 0x06: true from playback
-    bool m_Background;    // 0x07: true from mov::PrepareBackground
-    bool m_Flag8;         // 0x08: false from playback
+    PlayParam() = default;
+
+    bool m_HasTarget = false;      // 0x00: there are rendering targets or a target work
+    bool m_DisableAudio = false;   // 0x01
+    bool m_ChromakeyMask = false;  // 0x02: mov::Prepare's chromakey_mask
+    u8 pad_3[0x5 - 0x3] = {};
+    bool m_Flag5 = false;          // 0x05: true from mov::Prepare and PrepareBackground
+    bool m_Loop = true;            // 0x06: true from playback
+    bool m_Background = false;     // 0x07: true from mov::PrepareBackground
+    bool m_Flag8 = false;          // 0x08: false from playback
     u8 pad_9[0x10 - 0x9];
     std::vector<RenderingTarget> m_RenderingTargets;  // 0x10
-    u64 m_Target;                                     // 0x28
+    u64 m_Target = 0;                                 // 0x28
     std::string m_TargetTexture;                      // 0x30
 };
 

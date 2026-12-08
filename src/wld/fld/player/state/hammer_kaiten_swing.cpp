@@ -22,6 +22,7 @@
 #include "snd/sound_signal.h"
 #include "sys/time/manager.h"
 #include "wld/base/model.h"
+#include "wld/cam/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/col/hammer_hit.h"
 #include "wld/fld/col/manager.h"
@@ -96,13 +97,14 @@ static user::HammerKaitenShape* FindKaitenShape(Player* player) {
 // The collision object takes the size `size` (its radii from x and z) and the character the box
 // around it.
 static void SetKaitenHitSize(Player* player, const math::Vec3& size) {
-    chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
     f32 z = size.get_z();
+    math::Vec3 clamped(x, size.get_y(), z);
+    chr::HitObj* hit = player->m_HitObj;
     hit->maxRadius = x < z ? z : x;
     hit->minRadius = z < x ? z : x;
-    hit->baseSize = size;
-    hit->size = size;
+    hit->baseSize = clamped;
+    hit->size = clamped;
     f32 width = size.get_x() * 2.0f;
     f32 height = player->m_Style->m_HitOffsetY + size.get_y() * 2.0f;
     player->setHitSize(math::Vec3(width, height, width));
@@ -111,23 +113,20 @@ static void SetKaitenHitSize(Player* player, const math::Vec3& size) {
 // 0x710090778c
 void HammerKaitenSwing::enter(Player* player) {
     player->m_Flags->action |= 0x2;
-    u32 level = GetHammerLevel();
-    switch (m_Level) {
-    case 3:
+    if (m_Level == 3) {
+        u32 level = GetHammerLevel();
         player->changeAnime(s_KaitenSwing3Anime[level].name, 0.0f, 0, false, false);
         m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv3", math::Vec3::Zero());
-        break;
-    case 2:
+    } else if (m_Level == 2) {
+        u32 level = GetHammerLevel();
         player->changeAnime(s_KaitenSwing2Anime[level].name, 0.0f, 0, false, false);
         m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv2", math::Vec3::Zero());
-        break;
-    case 1:
+    } else if (m_Level == 1) {
+        u32 level = GetHammerLevel();
         player->changeAnime(s_KaitenSwing1Anime[level].name, 0.0f, 0, false, false);
         m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv1", math::Vec3::Zero());
-        break;
-    default:
+    } else {
         player->changeAnime("かいてんハンマータメ1回転", 0.0f, 0, false, false);
-        break;
     }
     player->m_StatusFlags = (player->m_StatusFlags & 0xffffff78) | chr::STATUS_GROUND;
     if (g_MoveWork.kaitenResizesHit) {
@@ -147,19 +146,19 @@ void HammerKaitenSwing::enter(Player* player) {
 
     // The swing's shape, in place of an old one.
     collision::object::ObjRoot* root = GetShapeRoot(player);
-    if (root->m_Shapes.RemoveShape(sKaitenShapeName)) {
+    std::string name(sKaitenShapeName);
+    if (root->m_Shapes.RemoveShape(name)) {
         root->m_Changed = true;
     }
     // FIXME: main reads the direction and does not use it.
     player->m_Direction.isLeft();
-    std::string name(sKaitenShapeName);
     std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj);
     user::HammerKaitenShape& kaiten = shape->SetShape<user::HammerKaitenShape>();
     kaiten.m_Pos = player->m_Position;
     kaiten.m_Level = m_Level;
     collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
     root->m_Changed = true;
-    added->m_Name = name;
+    added->m_Name = sKaitenShapeName;
     added->m_Owner = root;
     root->m_Dirty = true;
     added->SetGroup(0x20);
@@ -245,12 +244,23 @@ void HammerKaitenSwing::update(Player* player) {
         }
     }
     if (m_Step == 2) {
-        // TODO: main shakes the camera (the camera manager's shake at 0x210: 6, 6, 0.1, 0.1),
-        // turns the hit's normal (m_HitPos2) into a frame at m_HitPos and plays the hammer's hit
-        // effect with it, the second effect when the normal's angle lies within the hammer
-        // parameters' range (0x1d0, 0x1d4).
-        math::Mtx43 frame = math::Mtx43::Identity();
-        player->playHammerHitEffect(frame, false);
+        gfx::cam::Shake::Channel& shake = ::g_Wld->m_GfxObj->getCamera3d()->m_Shake->m_Channels[0];
+        shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+        shake.m_Count = 6.0f;
+        shake.m_Frames = 6.0f;
+        shake.m_Width = 0.1f;
+        shake.m_Height = 0.1f;
+
+        math::Mtx43 frame = math::Mtx43::MakeRotation(
+            math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), m_HitPos));
+        frame *= player->m_HammerEffectScale;
+        frame.set_axis_w(m_HitPos2);
+
+        f32 xz = std::sqrt(m_HitPos.GetX() * m_HitPos.GetX() + m_HitPos.GetZ() * m_HitPos.GetZ());
+        f32 angle = math::AngleABf(0.0f, 0.0f, m_HitPos.GetY(), xz);
+        bool inRange = angle >= collision::dbg::g_DebugFlag.m_1d4 &&
+                       angle <= collision::dbg::g_DebugFlag.m_1d0;
+        player->playHammerHitEffect(frame, inRange);
         player->changeAnime(s_KaitenSwingStopAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
         m_Step = 3;
         m_Time = 0.0f;
@@ -406,9 +416,7 @@ void HammerKaitenSwing::postCollision(Player* player) {
 void HammerKaitenSwing::exit(Player* player) {
     player->m_Flags->action &= ~0x2u;
     if (g_MoveWork.kaitenResizesHit) {
-        math::Vec3 size = player->m_Style->m_HitSize;
-        size._v = vsetq_lane_f32(0.0f, size._v, 3);
-        SetKaitenHitSize(player, size);
+        SetKaitenHitSize(player, player->m_Style->m_HitSize);
     }
     GetShapeRoot(player)->FindShape(sKaitenShapeName)->m_Enabled = false;
     player->m_2ndRot.set_y(0.0f);
@@ -572,6 +580,17 @@ static bool BuildHammerKaitenSweep() {
 // 0x710090c5b0
 HammerSweep g_HammerKaitenSweep;
 
+static inline math::Mtx43 CalcKaitenTurnMtx(const user::HammerKaitenShape& shape) {
+    f32 side = shape.pad_10 != 0 ? -1.0f : 1.0f;
+    fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+    f32 yawDeg = mario->m_ModelLoads.m_Model->getCamAngle();
+    f32 yawRad = -yawDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    math::Mtx43 turn = math::Mtx43::MakeScale(math::Vec3(side, 1.0f, 1.0f)) *
+                       math::Mtx43::MakeRotation(math::Vec3(0.0f, yawRad, 0.0f));
+    turn.set_axis_w(turn.get_axis_w() + (mario->m_Position - shape.m_Pos));
+    return turn;
+}
+
 // 0x71009091c0
 void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const std::vector<ShapeObj*>& others,
                          std::vector<ResultPair>& results) {
@@ -598,20 +617,36 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
 
     if (shape.m_ChecksIgnoreBlock) {
         shape.m_ChecksIgnoreBlock = false;
-        shape.m_IgnoresBlock =
-            fld::col::FindHitShape("BB_IgnoreBlockLv", shape.m_Pos, 0.0f).empty();
+        if (fld::col::FindHitShape("BB_IgnoreBlockLv", shape.m_Pos, 0.0f).empty()) {
+            math::Mtx43 turn = CalcKaitenTurnMtx(shape);
+            std::vector<HammerSweepFrame> samples;
+            f32 cur = 0.0f;
+            f32 end = 8.0f;
+            while (cur < end) {
+                f32 next = std::min(static_cast<f32>(static_cast<s32>(cur + 1.0f)), end);
+                samples.push_back(g_HammerKaitenSweep.getFrame(cur));
+                cur = next;
+                if (next == end) {
+                    samples.push_back(g_HammerKaitenSweep.getFrame(next));
+                }
+            }
+            bool blocked = false;
+            for (size_t s = 0; s + 1 < samples.size(); s++) {
+                if (check.sweepStep(turn, samples[s], samples[s + 1], true, true)) {
+                    blocked = true;
+                    break;
+                }
+            }
+            shape.m_IgnoresBlock = blocked;
+        } else {
+            shape.m_IgnoresBlock = false;
+        }
     }
     if (shape.m_FromAngle == shape.m_ToAngle) {
         return;
     }
 
-    f32 side = shape.m_AngleOffset == 0.0f ? -1.0f : 1.0f;
-    fld::player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
-    f32 yawDeg = mario->m_Dir;
-    f32 yawRad = -yawDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
-    math::Mtx43 turn = math::Mtx43::MakeScale(math::Vec3(side, 1.0f, 1.0f)) *
-                       math::Mtx43::MakeRotation(math::Vec3(0.0f, yawRad, 0.0f));
-    turn.set_axis_w(turn.get_axis_w() + (mario->m_Position - shape.m_Pos));
+    math::Mtx43 turn = CalcKaitenTurnMtx(shape);
 
     std::vector<HammerSweepFrame> samples;
     f32 cur = shape.m_FromAngle;
@@ -628,27 +663,38 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
         return;
     }
 
+    if (shape.m_IgnoresBlock) {
+        for (size_t s = 0; s + 1 < samples.size(); s++) {
+            if (check.sweepStep(turn, samples[s], samples[s + 1], true, false)) {
+                break;
+            }
+        }
+        return;
+    }
+
     bool shapeHit = false;
     std::vector<HammerKaitenShapeHit> hits;
     for (size_t s = 0; s + 1 < samples.size(); s++) {
-        if (!shape.m_IgnoresBlock) {
-            const HammerSweepFrame& f0 = samples[s];
-            const HammerSweepFrame& f1 = samples[s + 1];
-            math::Vec3 base0 = turn.Transform(f0.m_Work[0]);
-            math::Vec3 tip0 = turn.Transform(f0.m_Work[1]);
-            math::Vec3 base1 = turn.Transform(f1.m_Work[0]);
-            math::Vec3 tip1 = turn.Transform(f1.m_Work[1]);
+        if (check.sweepStep(turn, samples[s], samples[s + 1], false, false)) {
+            break;
+        }
+        const HammerSweepFrame& f0 = samples[s];
+        const HammerSweepFrame& f1 = samples[s + 1];
+        math::Vec3 base0 = turn.Transform(f0.m_Work[0]);
+        math::Vec3 tip0 = turn.Transform(f0.m_Work[1]);
+        math::Vec3 base1 = turn.Transform(f1.m_Work[0]);
+        math::Vec3 tip1 = turn.Transform(f1.m_Work[1]);
 
-            for (s32 sub = 0; sub < 4; sub++) {
-                f32 t = static_cast<f32>(sub) * 0.25f;
-                ShapeObj probe;
-                collision::shape::Segment& seg = probe.SetShape<collision::shape::Segment>();
-                seg.start = shape.m_Pos + base0 + (base1 - base0) * t;
-                seg.end = shape.m_Pos + tip0 + (tip1 - tip0) * t;
-                probe.m_Group = 0x20;
-                probe.m_CollideMask = 0x4455a0;
+        for (s32 sub = 0; sub < 4; sub++) {
+            f32 t = static_cast<f32>(sub) * 0.25f;
+            ShapeObj probe;
+            collision::shape::Segment& seg = probe.SetShape<collision::shape::Segment>();
+            seg.start = shape.m_Pos + base0 + (base1 - base0) * t;
+            seg.end = shape.m_Pos + tip0 + (tip1 - tip0) * t;
+            probe.m_Group = 0x20;
+            probe.m_CollideMask = 0x4455a0;
 
-                f32 frame = cur + (end - cur) * t * 0.25f;
+            f32 frame = f0.m_RestA + (f1.m_RestA - f0.m_RestA) * t;
                 for (std::vector<ShapeObj*>::const_iterator it = others.begin(); it != others.end(); ++it) {
                     ShapeObj* other = *it;
                     if (other == self) {
@@ -706,16 +752,12 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
                     hit.m_Distance = frame;
                     hits.push_back(hit);
                 }
-                if (!hits.empty()) {
-                    shapeHit = true;
-                    break;
-                }
+            if (!hits.empty()) {
+                shapeHit = true;
+                break;
             }
         }
         if (shapeHit) {
-            break;
-        }
-        if (check.sweepStep(turn, samples[s], samples[s + 1], false, shape.m_IgnoresBlock)) {
             break;
         }
     }

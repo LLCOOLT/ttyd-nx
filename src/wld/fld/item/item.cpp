@@ -159,6 +159,8 @@ Item::Item(Manager* manager) : Chr(reinterpret_cast<chr::Owner*>(manager), nullp
     m_ItemFlags = 0x3c;
     m_EntryStarted = false;
     m_EntryVector = math::Vec3::Zero();
+    m_EntrySpeed = 0.0f;
+    m_FallStartY = 0.0f;
     m_JumpGravity = 1.0f;
     m_Type = 2;
     m_TypeHandler = nullptr;
@@ -689,12 +691,14 @@ bool Item::getItem(bool useEffect, bool useSe) {
     // The get function runs in the map's script as "get_async".
     if (!m_GetFunc.empty()) {
         gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
-        char ctxName[256];
-        std::sprintf(ctxName, "%s_%s", m_Name, "get_async");
-        as::ScriptHandle script = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
-        std::string decl = VoidFuncDecl(m_GetFunc.c_str());
         as::ContextHandle ctx = as::g_Manager->createNamedContext(
-            as::string(ctxName).c_str(), script, decl.c_str(), 0, 0x40, 2);
+            [&]() {
+                char ctxName[256];
+                std::sprintf(ctxName, "%s_%s", m_Name, "get_async");
+                return as::string(ctxName);
+            }().c_str(),
+            gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
+            VoidFuncDecl(m_GetFunc.c_str()).c_str(), 0, 0x40, 2);
         if (ctx.get() != nullptr) {
             ctx.get()->m_Item = ItemHandle(this);
             as::g_Manager->executeContext(ctx);
@@ -714,12 +718,14 @@ __attribute__((noinline)) void Item::playGetEffect(bool useEffect, bool useSe) {
         y += (mario != nullptr && mario->m_Pera->m_Type == chr::PERA_BACKGROUND) ? -1.5f : 0.0f;
         eft::Handle handle = entryEffect(effect, math::Vec3(0.0f, y, 0.0f));
         math::Vec3 rot = m_Rot;
-        for (s32 i = 0; i < handle.m_Effect->m_EmitterCount; i++) {
-            eft::Emitter* emitter = handle.m_Effect->getEmitter(i);
+        eft::Effect* eff = handle.m_Effect;
+        for (u32 i = 0; i < eff->m_EmitterCount; i++) {
+            eft::Emitter* emitter = eff->getEmitter(static_cast<s32>(i));
             if (emitter != nullptr) {
-                eft::SetOrderX(reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate), rot.get_x());
-                eft::SetOrderY(reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate), rot.get_y());
-                eft::SetOrderZ(reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate), rot.get_z());
+                gfx::SrtOrderVec3* srt = reinterpret_cast<gfx::SrtOrderVec3*>(emitter->m_Rotate);
+                eft::SetOrderX(srt, rot.get_x());
+                eft::SetOrderY(srt, rot.get_y());
+                eft::SetOrderZ(srt, rot.get_z());
             }
         }
     }
@@ -763,37 +769,41 @@ void Item::setEntryJump() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Item::moveForward() {
-    if (!isActive()) {
+    if (!isVisible()) {
         return;
     }
     if (m_StatusFlags & chr::STATUS_FALL) {
-        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this,
-                                                                               false, false));
+        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this, false, false));
     }
-    f32 step = m_Owner->m_Clock->m_Frames * 0.5f * m_MoveSpeed;
-    m_Position.set_x(m_Position.get_x() + math::SinDeg(m_Dir) * step);
-    m_Position.set_z(m_Position.get_z() + math::CosDeg(m_Dir) * step);
-    f32 remain = m_EntryVector.get_z();
+    f32 rad = nn::util::DegreeToRadian(m_Dir);
+    f32 s = nn::util::SinEst(rad);
+    f32 c = nn::util::CosEst(rad);
+    f32 dt = m_Owner->m_Clock->m_Frames * 0.5f;
+    m_Position.set_x(m_Position.get_x() + dt * (s * m_MoveSpeed));
+    m_Position.set_z(m_Position.get_z() + dt * (c * m_MoveSpeed));
+    f32 remain = m_EntrySpeed;
     if (remain != 0.0f) {
         f32 next = remain * 0.75f;
         if (next < 0.5f) {
             next = 0.0f;
         }
-        m_EntryVector.set_z(next);
+        m_EntrySpeed = next;
         m_Position.set_x(m_Position.get_x() + (remain - next) * m_EntryVector.get_x());
-        m_Position.set_z(m_Position.get_z() + (remain - next) * m_EntryVector.get_y());
+        m_Position.set_z(m_Position.get_z() + (remain - next) * m_EntryVector.get_z());
     }
 }
 
 // 0x710045a05c
 void Item::moveEscapeBound() {
     if (m_StatusFlags & chr::STATUS_FALL) {
-        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this,
-                                                                               false, false));
+        m_Position.set_y((&m_Jump)->calcHeight(m_Position.get_y(), this, false, false));
     }
-    f32 step = m_Owner->m_Clock->m_Frames * 0.5f * m_MoveSpeed;
-    m_Position.set_x(m_Position.get_x() + math::SinDeg(m_Dir) * step);
-    m_Position.set_z(m_Position.get_z() + math::CosDeg(m_Dir) * step);
+    f32 dt = m_Owner->m_Clock->m_Frames * 0.5f;
+    f32 rad = nn::util::DegreeToRadian(m_Dir);
+    f32 s = nn::util::SinEst(rad);
+    f32 c = nn::util::CosEst(rad);
+    m_Position.set_x(m_Position.get_x() + dt * (m_MoveSpeed * s));
+    m_Position.set_z(m_Position.get_z() + dt * (m_MoveSpeed * c));
 }
 
 // 0x710045a234

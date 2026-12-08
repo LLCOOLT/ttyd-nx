@@ -58,10 +58,12 @@ namespace nn::atk::detail::driver {
 struct OpusDecoderManager {
     static size_t GetRequiredMemSize(s32 count);
     static void Initialize(void* buffer, size_t size, s32 count);
+    static void Finalize();
 };
 struct HardwareOpusDecoderManager {
     static size_t GetRequiredMemSize(s32 count);
     static void Initialize(void* buffer, size_t size, s32 count);
+    static void Finalize();
 };
 }  // namespace nn::atk::detail::driver
 
@@ -548,7 +550,7 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
     s32 used = base->m_SinkBufferUsed;
     s32 channelCount = base->m_AudioOutChannelCount;
     s32 frameBytes = audioSystem->GetFrameSampleCount() * channelCount * 2;
-    s32 frames = channelCount != 0 ? 6 / channelCount : 0;
+    s32 frames = 6 / channelCount;
     s16* sink = reinterpret_cast<s16*>(base->m_SinkBuffer.get());
     base->m_SinkBufferUsed +=
         nn::atk::SoundSystem::ReadCircularBufferSink(&sink[used / 2], frameBytes * frames - used);
@@ -594,19 +596,17 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
             size_t block = i / frameSamples;
             return sink[(i - block * frameSamples) + (block * 6 + channel) * frameSamples];
         };
-        s32 channelOrder[6] = {0, 1, 4, 5, 2, 3};
+        constexpr s32 channelOrder[6] = {0, 1, 4, 5, 2, 3};
         size_t dataSize = 0;
         if (outChannels == 6) {
-            if (static_cast<u32>(size) >= 12) {
-                for (s32 channel = 0; channel < 6; channel++) {
-                    for (size_t i = 0; i < sampleCount; i++) {
-                        out[i * 6 + channelOrder[channel]] = sinkSample(i, channel);
-                    }
+            for (s32 channel = 0; channel < 6; channel++) {
+                for (size_t i = 0; i < sampleCount; i++) {
+                    out[i * 6 + channelOrder[channel]] = sinkSample(i, channel);
                 }
-                dataSize = sampleCount * 12;
             }
+            dataSize = sampleCount * 12;
         } else {
-            if (outChannels >= 1 && static_cast<u32>(size) >= 12) {
+            if (outChannels >= 1) {
                 for (s32 channel = 0; channel < outChannels; channel++) {
                     for (size_t i = 0; i < sampleCount; i++) {
                         out[i * outChannels + channelOrder[channel]] =
@@ -616,7 +616,7 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
                 dataSize = (static_cast<size_t>(outChannels - 1) * 2 + 2) * sampleCount;
             }
             // Fewer channels: the centre and the rear ones are mixed down into the front pair.
-            if (outChannels <= 5 && static_cast<u32>(size) >= 12) {
+            if (outChannels <= 5) {
                 for (s32 channel = outChannels; channel != 6; channel++) {
                     for (size_t i = 0; i < sampleCount; i++) {
                         s16* frame = &out[i * outChannels];
@@ -673,6 +673,8 @@ void BaseNX::RunUpdateThread(void* arg) {
     nn::os::InitializeTimerEvent(&timer, nn::os::EventClearMode_AutoClear);
     // The microseconds of frames to run this time round.
     s32 budget = frameMicroSeconds;
+    s64 frameMicroSeconds64 = frameMicroSeconds;
+    s32 maxBudget = frameMicroSeconds * 10;
     while (!base->m_UpdateThreadExit) {
         nn::os::Tick start = nn::os::GetSystemTick();
         s32 skipped = 0;
@@ -705,7 +707,7 @@ void BaseNX::RunUpdateThread(void* arg) {
             }
         }
         nn::os::Tick elapsed = {nn::os::GetSystemTick().m_Value - start.m_Value};
-        s64 remaining = frameMicroSeconds - nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds / 1000;
+        s64 remaining = frameMicroSeconds64 - nn::os::ConvertToTimeSpan(elapsed).m_NanoSeconds / 1000;
         if (remaining > 0) {
             s64 wait = g_Proxy->IsVibrationEnabled() ? frameMicroSeconds : remaining;
             nn::os::StartOneShotTimerEvent(&timer, nn::TimeSpan::FromNanoSeconds(wait * 1000));
@@ -715,10 +717,10 @@ void BaseNX::RunUpdateThread(void* arg) {
         }
         // Up to ten frames are caught up at once.
         skipped += frameMicroSeconds + budget;
-        budget = skipped <= frameMicroSeconds * 10 ? skipped : frameMicroSeconds;
+        budget = skipped <= maxBudget ? skipped : frameMicroSeconds;
         if (budget > frameMicroSeconds) {
             g_Proxy->Print("#SoundLibrary : _sndUpdateThread usec times = %d\n",
-                             frameMicroSeconds != 0 ? budget / frameMicroSeconds : 0);
+                             budget / frameMicroSeconds);
         }
     }
     nn::os::FinalizeTimerEvent(&timer);
@@ -833,9 +835,9 @@ void BaseNX::Start() {
     }
     if (g_Proxy->IsAudioOutEnabled() && !m_AudioOutFailed) {
         // Three buffers of one frame of six channels of 16-bit samples, silent to begin with.
-        s32 frameSamples = AudioSystem::GetInstance()->GetFrameSampleCount();
+        u32 frameSamples = AudioSystem::GetInstance()->GetFrameSampleCount();
         s32 dataSize = frameSamples * 12;
-        s32 bufferSize = (dataSize + 0xfff) & ~0xfff;
+        s32 bufferSize = (dataSize + 0xfff) & 0xfffff000;
         for (s32 i = 0; i < 3; i++) {
             void* data = AllocFxBuffer(bufferSize, 0x1000);
             memset(data, 0, bufferSize);
@@ -1274,14 +1276,21 @@ void BaseNX::RemoveArchive(const char* name) {
     }
     const char* label = name != nullptr ? name : "noname";
     Archive* archive = nullptr;
-    if (m_Archives[0].m_IsOpen && strcmp(m_Archives[0].m_Name, label) == 0) {
-        archive = &m_Archives[0];
-    } else if (m_Archives[1].m_IsOpen && strcmp(m_Archives[1].m_Name, label) == 0) {
-        archive = &m_Archives[1];
+    for (s32 i = 0; i < 2; i++) {
+        if (m_Archives[i].m_IsOpen && strcmp(m_Archives[i].m_Name, label) == 0) {
+            archive = &m_Archives[i];
+            break;
+        }
     }
     DetachParametersHook(&archive->m_Hook);
-    // TODO: with the first archive, the two toolkit pools are finalized here (0x71001b8010,
-    // 0x71001b7800) when GetWaveSoundCount and GetSequenceSoundCount are positive.
+    if (m_ArchiveCount == 1) {
+        if (g_Proxy->GetWaveSoundCount() > 0) {
+            nn::atk::detail::driver::OpusDecoderManager::Finalize();
+        }
+        if (g_Proxy->GetOutputLineCount() > 0) {
+            nn::atk::detail::driver::HardwareOpusDecoderManager::Finalize();
+        }
+    }
     archive->m_Player.Finalize();
     archive->m_Sound3DManagers[0].Finalize();
     archive->m_Sound3DManagers[1].Finalize();
@@ -1292,28 +1301,42 @@ void BaseNX::RemoveArchive(const char* name) {
         archive->m_MemoryArchive.Finalize();
     }
     if (m_ArchiveCount == 1) {
-        if (g_Proxy->GetWaveSoundCount() > 0) {
+        if (g_Proxy->GetWaveSoundCount() > 0 && m_PoolBuffers[0].get() != nullptr) {
             m_PoolBuffers[0].reset(nullptr);
         }
-        if (g_Proxy->GetOutputLineCount() > 0) {
+        if (g_Proxy->GetOutputLineCount() > 0 && m_PoolBuffers[1].get() != nullptr) {
             m_PoolBuffers[1].reset(nullptr);
         }
     }
-    FreeBuffer(archive->m_Sound3DBuffers[0]);
-    FreeBuffer(archive->m_Sound3DBuffers[1]);
-    FreeBuffer(archive->m_PlayerBuffer);
+    if (archive->m_Sound3DBuffers[0] != nullptr) {
+        FreeBuffer(archive->m_Sound3DBuffers[0]);
+    }
+    if (archive->m_Sound3DBuffers[1] != nullptr) {
+        FreeBuffer(archive->m_Sound3DBuffers[1]);
+    }
+    if (archive->m_PlayerBuffer != nullptr) {
+        FreeBuffer(archive->m_PlayerBuffer);
+    }
     if (archive->m_CacheBuffer != nullptr) {
         FreeFxBuffer(archive->m_CacheBuffer);
         archive->m_CacheBuffer = nullptr;
     }
-    FreeBuffer(archive->m_SetupBuffer);
+    if (archive->m_SetupBuffer != nullptr) {
+        FreeBuffer(archive->m_SetupBuffer);
+    }
     if (archive->m_StreamBuffer != nullptr) {
         FreeFxBuffer(archive->m_StreamBuffer);
         archive->m_StreamBuffer = nullptr;
     }
-    FreeBuffer(archive->m_DataManagerBuffer);
-    FreeBuffer(archive->m_LabelBuffer);
-    FreeBuffer(archive->m_HeaderBuffer);
+    if (archive->m_DataManagerBuffer != nullptr) {
+        FreeBuffer(archive->m_DataManagerBuffer);
+    }
+    if (archive->m_LabelBuffer != nullptr) {
+        FreeBuffer(archive->m_LabelBuffer);
+    }
+    if (archive->m_HeaderBuffer != nullptr) {
+        FreeBuffer(archive->m_HeaderBuffer);
+    }
     if (m_Archives[0].m_IsOpen && strcmp(m_Archives[0].m_Name, label) == 0) {
         m_Archives[0].m_IsOpen = false;
         m_ArchiveCount--;
@@ -1344,6 +1367,7 @@ void BaseNX::AddAddonArchive(const char* name, const void* data, size_t size, co
     s32 i;
     for (i = 0; i < 8; i++) {
         if (!archive->m_Addons[i].m_IsOpen) {
+            archive->m_Addons[i].m_IsOpen = true;
             break;
         }
     }
@@ -1351,7 +1375,6 @@ void BaseNX::AddAddonArchive(const char* name, const void* data, size_t size, co
         return;
     }
     Archive::Addon& addon = archive->m_Addons[i];
-    addon.m_IsOpen = true;
     strcpy(addon.m_Name, path);
     void* copy = AllocDataBuffer(size, 0);
     void* old = addon.m_Data;
@@ -1385,6 +1408,7 @@ void BaseNX::RemoveAddonArchive(const char* name, const char* addonName) {
     s32 i;
     for (i = 0; i < 8; i++) {
         if (archive->m_Addons[i].m_IsOpen && strcmp(archive->m_Addons[i].m_Name, addonName) == 0) {
+            archive->m_Addons[i].m_IsOpen = false;
             break;
         }
     }
@@ -1392,7 +1416,6 @@ void BaseNX::RemoveAddonArchive(const char* name, const char* addonName) {
         return;
     }
     Archive::Addon& addon = archive->m_Addons[i];
-    addon.m_IsOpen = false;
     DetachParametersHook(&addon.m_Hook);
     archive->m_Player.RemoveAddonSoundArchive(&addon.m_Archive);
     addon.m_DataManager.Finalize();
@@ -1425,22 +1448,25 @@ s32 BaseNX::GetItemIdArchive(const char* name, s32* archive, void** data) {
     s32 id = -1;
     // The second archive goes first: its items hide the first's.
     for (s32 a = 1; a >= 0; a--) {
-        Archive& record = m_Archives[a];
-        if (!record.m_IsOpen) {
+        Archive* record = nullptr;
+        if (m_Archives[a].m_IsOpen) {
+            record = &m_Archives[a];
+        }
+        if (record == nullptr) {
             continue;
         }
         for (s32 i = 0; i < g_Proxy->GetListenerNameCount(); i++) {
-            Archive::Addon& addon = record.m_Addons[i];
+            Archive::Addon& addon = record->m_Addons[i];
             if (addon.m_IsOpen && (id = addon.m_Archive.GetItemId(name)) != -1) {
-                *archive = record.m_Index;
+                *archive = record->m_Index;
                 *data = &addon;
                 nn::os::UnlockMutex(&nn::atk::detail::driver::SoundThread::GetInstance()->m_Mutex);
                 return id;
             }
         }
-        id = record.GetSoundArchive()->GetItemId(name);
+        id = record->GetSoundArchive()->GetItemId(name);
         if (id != -1) {
-            *archive = record.m_Index;
+            *archive = record->m_Index;
             break;
         }
     }
@@ -1633,18 +1659,17 @@ f32 BaseNX::GetReleaseTime(const char* name) {
     void* addon;
     u32 id = GetItemIdArchive(name, &archive, &addon);
     if (id != 0xffffffff) {
-        const char* addonName = static_cast<const char*>(addon);
         nn::atk::SoundArchive::SoundInfo info;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadSoundInfo(&info, id);
+        FindSoundArchive(m_Archives[archive], static_cast<const char*>(addon))->ReadSoundInfo(&info, id);
         nn::atk::SoundArchive::ReleaseInfo release;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadReleaseInfo(&release, id);
+        FindSoundArchive(m_Archives[archive], static_cast<const char*>(addon))->ReadReleaseInfo(&release, id);
         if (release.release == 1.0f) {
             time = 999999.0f;
         } else {
             time = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseDelay();
             f32 frameTime = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseFrameTime();
-            f32 level = 1.0f;
             f32 total = 0.0f;
+            f32 level = 1.0f;
             if (release.isExponential == 1) {
                 do {
                     level *= release.release;
@@ -1673,42 +1698,43 @@ f32 BaseNX::GetReleaseVolume(const char* voice, f32 x, f32 y, f32 z) {
     u32 id = GetItemIdArchive(voiceData->m_SoundLabel, &archive, &addon);
     f32 level = 0.0f;
     if (id != 0xffffffff) {
-        const char* addonName = static_cast<const char*>(addon);
         nn::atk::SoundArchive::SoundInfo info;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadSoundInfo(&info, id);
+        FindSoundArchive(m_Archives[archive], static_cast<const char*>(addon))->ReadSoundInfo(&info, id);
         nn::atk::SoundArchive::ReleaseInfo release;
-        FindSoundArchive(m_Archives[archive], addonName)->ReadReleaseInfo(&release, id);
-        f32 lx, ly, lz;
-        m_Manager->GetListenerHandle(-1).Get<Listener>()->GetPosition(&lx, &ly, &lz);
-        f32 distance = fnd::CalcDistance(lx, ly, lz, x, y, z);
-        f32 time = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseDelay();
-        f32 frameTime = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseFrameTime();
+        FindSoundArchive(m_Archives[archive], static_cast<const char*>(addon))->ReadReleaseInfo(&release, id);
         level = 1.0f;
-        // TODO: the release is walked until it has covered `distance` (the sound's travel time);
-        // the draft keeps the original's two curves.
-        if (!(distance < time)) {
-            if (release.isExponential == 1) {
-                while (true) {
-                    time += frameTime;
-                    level *= release.release;
-                    if (distance <= time) {
-                        break;
+        if (release.release != 1.0f) {
+            f32 lx, ly, lz;
+            m_Manager->GetListenerHandle(-1).Get<Listener>()->GetPosition(&lx, &ly, &lz);
+            f32 distance = fnd::CalcDistance(lx, ly, lz, x, y, z);
+            f32 time = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseDelay();
+            f32 frameTime = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseFrameTime();
+            // TODO: the release is walked until it has covered `distance` (the sound's travel time);
+            // the draft keeps the original's two curves.
+            if (!(distance < time)) {
+                if (release.isExponential == 1) {
+                    while (true) {
+                        time += frameTime;
+                        level *= release.release;
+                        if (distance <= time) {
+                            break;
+                        }
+                        if (level < 0.01f) {
+                            level = 0.0f;
+                            break;
+                        }
                     }
-                    if (level < 0.01f) {
-                        level = 0.0f;
-                        break;
-                    }
-                }
-            } else {
-                while (true) {
-                    time += frameTime;
-                    level -= 1.0f - release.release;
-                    if (distance <= time) {
-                        break;
-                    }
-                    if (level < 0.01f) {
-                        level = 0.0f;
-                        break;
+                } else {
+                    while (true) {
+                        time += frameTime;
+                        level -= 1.0f - release.release;
+                        if (distance <= time) {
+                            break;
+                        }
+                        if (level < 0.01f) {
+                            level = 0.0f;
+                            break;
+                        }
                     }
                 }
             }
@@ -2693,16 +2719,12 @@ void StartInfoNX::SetParams(void* params) {
     while (true) {
         char* dst = parts[count];
         char c = *src++;
-        while (true) {
+        do {
             *dst++ = c;
             c = *src++;
-            if (c == '.') {
-                src--;
-                break;
-            }
-            if (c == '_') {
-                break;
-            }
+        } while (c != '_' && c != '.');
+        if (c == '.') {
+            src--;
         }
         *dst = '\0';
         if (count == last || *src == '.') {
@@ -2882,15 +2904,15 @@ void SoundHandleNX::ApplyPriority(s32 priority) {
     // TODO: 0x710017fb60 reads as SoundArchive::GetSoundType here (1: wave sound, 3: stream);
     // the header names it GetGroupState after IsLoadedInGroup's use.
     s32 type = archive->GetGroupState(m_Handle.GetId());
-    if (type == 1) {
-        nn::atk::detail::WaveSoundRef wave(&m_Handle);
-        if (wave.m_Sound != nullptr) {
-            wave.m_Sound->SetPlayerPriorityFix(priority);
-        }
-    } else if (type == 3) {
+    if (type == 3) {
         nn::atk::detail::StreamSoundRef stream(&m_Handle);
         if (stream.m_Sound != nullptr) {
             stream.m_Sound->SetPlayerPriorityFix(priority);
+        }
+    } else if (type == 1) {
+        nn::atk::detail::WaveSoundRef wave(&m_Handle);
+        if (wave.m_Sound != nullptr) {
+            wave.m_Sound->SetPlayerPriorityFix(priority);
         }
     }
 }
@@ -3014,7 +3036,7 @@ Sound3DListenerNX::~Sound3DListenerNX() {
     BaseNX::GetInstance()->m_Archives[m_Archive].m_Sound3DManagers[m_Index].RemoveListener(
         m_Listener.get());
     nn::atk::SoundThreadLock lock;
-    m_Listener.reset();
+    m_Listener.reset(nullptr);
 }
 
 // 0x7100061168

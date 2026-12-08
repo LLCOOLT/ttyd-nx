@@ -56,7 +56,7 @@ Locator::Locator(Manager* manager, s32 boneIndex)
     m_SetsWorldMatrix = false;
     m_SetsTranslation = false;
     m_AddsTranslation = false;
-    m_WorldPos = math::Vec3();
+    m_WorldPos = {};
     m_LocalPos = {};
     m_SavedLocal = {};
     m_BoundsMin = {};
@@ -98,7 +98,15 @@ void Locator::applyToBone() {
             if (m_ReplacesLocal) {
                 local.mtx = m_WorldMatrix;
             } else {
-                local.mtx._m = nn::util::neon::MatrixMultiply4x3(m_WorldMatrix._m, m_SavedLocal.mtx._m);
+                // Expanded to avoid the cold-site threshold keeping MatrixMultiply4x3 out of line.
+                float32x4x4_t a = m_WorldMatrix._m;
+                float32x4x4_t b = m_SavedLocal.mtx._m;
+                float32x4x4_t r;
+                for (int i = 0; i < 4; i++) {
+                    r.val[i] = nn::util::neon::VectorTransformNormal(a.val[i], b);
+                }
+                r.val[3] = vaddq_f32(b.val[3], r.val[3]);
+                local.mtx._m = r;
             }
         }
     } else if (!m_HidesByScale) {
@@ -114,16 +122,14 @@ void Locator::applyToBone() {
 void Locator::updateFromBone() {
     nn::g3d::LocalMtx& local = m_Skeleton->GetLocalMtxArray()[m_BoneIndex];
     const nn::util::MatrixRowMajor4x3fType& world = m_Skeleton->GetWorldMtxArray()[m_BoneIndex];
-    float32x4_t worldPos;
     if (!m_IsEnabled && (update(), !m_IsIdentity)) {
         float32x4_t offset = m_WorldMatrix._m.val[3];
-        worldPos = nn::util::neon::VectorTransform(offset, world._m);
+        m_WorldPos._v = nn::util::neon::VectorTransform(offset, world._m);
         m_LocalPos._v = nn::util::neon::VectorTransform(offset, local.mtx._m);
     } else {
-        worldPos = world._m.val[3];
+        m_WorldPos._v = world._m.val[3];
         m_LocalPos._v = local.mtx._m.val[3];
     }
-    m_WorldPos._v = worldPos;
     if (m_IsApplied) {
         local = m_SavedLocal;
         m_IsApplied = false;
@@ -206,13 +212,14 @@ bool Manager::isBoneVisible(s32 boneIndex, bool recursive) {
 // 0x710025514c
 nn::util::MatrixRowMajor4x3fType* Manager::getBoneLocalMatrix(nn::util::MatrixRowMajor4x3fType* out,
                                                               s32 boneIndex) const {
-    if (boneIndex < m_Skeleton->GetBoneCount()) {
-        const nn::util::MatrixRowMajor4x3fType* worlds = m_Skeleton->GetWorldMtxArray();
-        s32 parent = m_Skeleton->GetResource()->GetBone(boneIndex)->GetParentIndex();
-        f32 determinant;
-        float32x4x4_t inverse = nn::util::neon::MatrixInverse4x3(&determinant, worlds[parent]._m);
-        out->_m = nn::util::neon::MatrixMultiply4x3(worlds[boneIndex]._m, inverse);
+    if (boneIndex >= m_Skeleton->GetBoneCount()) {
+        return nullptr;
     }
+    const nn::util::MatrixRowMajor4x3fType* worlds = m_Skeleton->GetWorldMtxArray();
+    s32 parent = m_Skeleton->GetResource()->GetBone(boneIndex)->GetParentIndex();
+    f32 determinant;
+    float32x4x4_t inverse = nn::util::neon::MatrixInverse4x3(&determinant, worlds[parent]._m);
+    out->_m = nn::util::neon::MatrixMultiply4x3(inverse, worlds[boneIndex]._m);
     return out;
 }
 

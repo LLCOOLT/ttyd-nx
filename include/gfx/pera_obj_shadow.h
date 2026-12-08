@@ -111,7 +111,7 @@ public:
     void _initializeDepthStencilState();
 
     // The shadow settings of one channel (the pera shadow natives' `channel`).
-    struct Channel {
+    struct alignas(16) Channel {
         // Handed to the shaders with the two mapping values; not set by the parameters (names
         // invented).
         f32 m_ShaderValue0;                 // 0x00
@@ -137,7 +137,7 @@ public:
         bool m_EnableCutY;                  // 0x5c
         f32 m_ThresholdCutY;                // 0x60
         bool m_IgnoreMinimumVariance;       // 0x64
-        u8 pad_65[0x70 - 0x65];
+        Channel() {}
     };
 
     // The shadow maps come in four sizes, picked per caster by Caster::m_Kind, the size of its shadow

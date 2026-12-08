@@ -138,11 +138,10 @@ __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, c
             win.m_Width = pos->get_x();
             win.m_Height = pos->get_y();
             ui::hud::Selector* sel = win.m_Selector;
-            *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(sel) + 0x710) =
-                math::Vec3(pos->get_x(), pos->get_y(), pos->get_z());
+            math::Vec3 p(pos->get_x(), pos->get_y(), pos->get_z());
+            *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(sel) + 0x710) = p;
             for (ui::hud::Selector::Cell* cell : sel->m_Cells) {
-                *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(cell) + 0x70) =
-                    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(sel) + 0x710);
+                *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(cell) + 0x70) = p;
             }
         }
         (*win.m_Owner)->m_Label = ownerLabel;
@@ -369,6 +368,11 @@ void OpenCounter(s32 kind, CounterWork** work) {
     *work = &g_CounterWork;
 }
 
+inline const nn::util::MatrixRowMajor4x3f& CounterIdentityMtx() {
+    static const nn::util::MatrixRowMajor4x3f s_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    return s_Mtx;
+}
+
 // 0x7100971260
 void CounterDisp(CounterEntry* entry) {
     if (entry->flags & COUNTER_ENTRY_ANIMATING) {
@@ -376,16 +380,15 @@ void CounterDisp(CounterEntry* entry) {
     }
     CounterWork* work = static_cast<CounterWork*>(entry->param0);
     s32 target;
-    switch (work->kind) {
-    case COUNTER_STAR_PIECE:
+    if (work->kind == COUNTER_STAR_PIECE) {
         target = pouch::g_PouchData->starPiece;
-        break;
-    case COUNTER_SHINE:
+    } else if (work->kind == COUNTER_SHINE) {
         target = pouch::g_PouchData->superCoin;
-        break;
-    case COUNTER_COIN:
+    } else if (work->kind == COUNTER_COIN) {
         target = pouch::g_PouchData->coin;
-        break;
+    }
+    for (s32 i = 0; i < 4; i++) {
+        (void)CounterIdentityMtx();
     }
     s32 diff = target - work->value;
     if (diff != 0) {
@@ -812,7 +815,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             if (static_cast<u16>(id) != 0) {
                 bool hidden = false;
                 for (s32 j = 0; j < static_cast<s32>(sizeof(g_HiddenKeyItems) / sizeof(g_HiddenKeyItems[0])); j++) {
-                    if (static_cast<u16>(id) == wld::fld::data::GetItemIndex(g_HiddenKeyItems[j])) {
+                    if (static_cast<u16>(id) == static_cast<u16>(wld::fld::data::GetItemIndex(g_HiddenKeyItems[j]))) {
                         hidden = true;
                         break;
                     }
@@ -833,8 +836,9 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         for (s32 i = 0; i < pouch::HAVE_ITEM_COUNT; i++) {
             s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveItems[i]).c_str());
             if (static_cast<u16>(id) != 0) {
-                work->items[work->itemCount].itemId = id;
-                work->items[work->itemCount].pouchIndex = i;
+                SelectWork::Item& item = work->items[work->itemCount];
+                item.itemId = id;
+                item.pouchIndex = i;
                 work->itemCount++;
             }
         }
@@ -850,16 +854,18 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
             work->items[work->itemCount++].itemId = arg1;
         }
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            u16 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
-            if (id != 0) {
-                if (work->getKindIndex() == 28 || work->getKindIndex() == 13) {
-                    u16 equipped = wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str());
-                    if (id == equipped) {
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
+            if (static_cast<u16>(id) != 0) {
+                s32 kindIdx = work->getKindIndex();
+                if (kindIdx == 28 || kindIdx == 13) {
+                    s32 equipped = wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str());
+                    if (static_cast<u16>(id) == static_cast<u16>(equipped)) {
                         work->items[work->itemCount].flags |= 8;
                     }
                 }
-                work->items[work->itemCount].itemId = id;
-                work->items[work->itemCount].pouchIndex = i;
+                SelectWork::Item& item = work->items[work->itemCount];
+                item.itemId = id;
+                item.pouchIndex = i;
                 work->itemCount++;
             }
         }
@@ -1002,10 +1008,10 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
     case 13: {
         work->itemCount = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            u16 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
-            if (id != 0) {
-                u16 equipped = wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str());
-                if (id == equipped) {
+            s32 id = wld::fld::data::GetItemIndex(std::string(g_PouchData->haveBadges[i]).c_str());
+            if (static_cast<u16>(id) != 0) {
+                s32 equipped = wld::fld::data::GetItemIndex(std::string(g_PouchData->equipBadges[i]).c_str());
+                if (static_cast<u16>(id) == static_cast<u16>(equipped)) {
                     work->items[work->itemCount].flags |= 8;
                 }
                 work->items[work->itemCount].itemId = id;
@@ -1168,13 +1174,16 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 arg1, s32 arg2, bool a
         break;
     }
     case 24: {
+        const johoya::NewsEntry* news = johoya::g_KetiNews;
         s32 newsCount = 0;
-        while (johoya::g_KetiNews[newsCount].code != nullptr) {
-            newsCount++;
+        if (news->code != nullptr) {
+            do {
+                newsCount++;
+            } while (news[newsCount].code != nullptr);
         }
         s32 itemCount = 0;
         for (s32 i = 0; i < newsCount; i++) {
-            if (msg::GetReadFlag(johoya::g_KetiNews[i].code)) {
+            if (msg::GetReadFlag(news[i].code)) {
                 work->items[itemCount++].itemId = i;
             }
         }
@@ -1317,24 +1326,27 @@ __attribute__((noinline)) s32 GetSelectResult(void* work, SelectValue* results) 
     if (select->flags & WORK_CANCELLED) {
         return -1;
     }
+    johoya::Flags* johoyaFlags = johoya::g_Data.m_ReadFlags;
+    u16 itemId = static_cast<u16>(select->items[select->cursor].itemId);
     s32 kind = select->getKindIndex();
     if (kind < 7 || kind > 27) {
         return 1;
     }
-    const SelectWork::Item& row = select->items[select->cursor];
-    u16 itemId = static_cast<u16>(row.itemId);
     static const char* const s_StatNames[3] = {"HP", "FP", "BP"};
     static const s32 s_StatSteps[3] = {5, 5, 3};
-    static const char* const s_LuigiTitles[8] = {
-        "gor_luigi_title_0000", "gor_luigi_title_0001", "gor_luigi_title_0002", "gor_luigi_title_0003",
-        "gor_luigi_title_0004", "gor_luigi_title_0005", "gor_luigi_title_0006", "gor_luigi_title_0007",
-    };
-    static const char* const s_LuigiCodes[8] = {
-        "gor_luigi_talk_0000", "gor_luigi_talk_0001", "gor_luigi_talk_0002", "gor_luigi_talk_0003",
-        "gor_luigi_talk_0004", "gor_luigi_talk_0005", "gor_luigi_talk_0006", "gor_luigi_talk_0007",
-    };
 
     switch (kind) {
+    default: {
+        results[1].type = SELECT_VALUE_INT;
+        results[1].value.i = itemId;
+        results[2].type = SELECT_VALUE_STRING;
+        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
+        results[3].type = SELECT_VALUE_INT;
+        results[3].value.i = select->items[select->cursor].pouchIndex;
+        results[4].type = SELECT_VALUE_INT;
+        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
+        break;
+    }
     case 7:
     case 8:
     case 9: {
@@ -1403,79 +1415,81 @@ __attribute__((noinline)) s32 GetSelectResult(void* work, SelectValue* results) 
         break;
     }
     case 12: {
-        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
         results[1].type = SELECT_VALUE_INT;
         results[1].value.i = itemId;
         results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = data->labelName;
+        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
         results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = data->price;
+        results[3].value.i = wld::fld::data::GetItemTable()[itemId].price;
         results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = data->needBp;
+        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
         break;
     }
     case 13: {
-        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
         results[1].type = SELECT_VALUE_INT;
         results[1].value.i = itemId;
         results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = data->labelName;
+        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
         results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = data->tradePrice;
+        results[3].value.i = wld::fld::data::GetItemTable()[itemId].tradePrice;
         results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = data->needBp;
+        results[4].value.i = select->cursor;
         break;
     }
     case 14: {
-        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
         results[1].type = SELECT_VALUE_INT;
         results[1].value.i = itemId;
         results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = data->labelName;
+        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
         results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = data->starPiecePrice;
+        results[3].value.i = wld::fld::data::GetItemTable()[itemId].starPiecePrice;
         results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = data->needBp;
+        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
         break;
     }
     case 16: {
-        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
         results[1].type = SELECT_VALUE_INT;
         results[1].value.i = itemId;
         results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = data->labelName;
+        results[2].value.string = wld::fld::data::GetItemTable()[itemId].labelName;
         results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = data->needBp;
+        results[4].value.i = wld::fld::data::GetItemTable()[itemId].needBp;
         break;
     }
     case 20: {
-        johoya::Entry& entry = johoya::g_Data.m_Entries[itemId];
-        std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix, entry.m_No);
+        std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix,
+                     johoya::g_Data.m_Entries[itemId].m_No);
         johoya::g_Data.m_Index = itemId;
         results[1].type = SELECT_VALUE_STRING;
         results[1].value.string = johoya::g_Data.m_Label;
         results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = s_LuigiTitles[entry.m_No];
+        results[2].value.string = johoya::g_PerfectNews[johoya::g_Data.m_Entries[itemId].m_No].title;
         results[3].type = SELECT_VALUE_INT;
         results[3].value.i = 0;
         results[4].type = SELECT_VALUE_INT;
         results[4].value.i =
-            johoya::GetFlag(johoya::g_Data.m_ReadFlags + johoya::FLAGS_PERFECT, entry.m_No) ? 0 : entry.m_Cost;
+            johoya::GetFlag(johoyaFlags + johoya::FLAGS_PERFECT, johoya::g_Data.m_Entries[itemId].m_No)
+                ? 0
+                : johoya::g_Data.m_Entries[itemId].m_Cost;
         break;
     }
     case 21: {
-        johoya::Entry& entry = johoya::g_Data.m_Entries[itemId];
-        std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix, entry.m_No);
+        std::sprintf(johoya::g_Data.m_Label, "%s_%04d", johoya::g_Data.m_Prefix,
+                     johoya::g_Data.m_Entries[itemId].m_No);
         johoya::g_Data.m_Index = itemId;
         results[1].type = SELECT_VALUE_STRING;
         results[1].value.string = johoya::g_Data.m_Label;
         results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = entry.m_Title;
+        results[2].value.string = johoya::g_Data.m_Entries[itemId].m_Title;
         results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = entry.m_Kind;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i =
-            johoya::GetFlag(johoya::g_Data.m_ReadFlags + johoya::FLAGS_LUIGI, entry.m_No) ? 0 : 1;
+        results[3].value.i = johoya::g_Data.m_Entries[itemId].m_Kind;
+        if (johoya::GetFlag(johoyaFlags + johoya::FLAGS_LUIGI, johoya::g_Data.m_Entries[itemId].m_No)) {
+            results[4].type = SELECT_VALUE_INT;
+            results[4].value.i = 0;
+        } else {
+            results[4].type = SELECT_VALUE_INT;
+            results[4].value.i = 1;
+        }
         break;
     }
     case 22:
@@ -1488,11 +1502,16 @@ __attribute__((noinline)) s32 GetSelectResult(void* work, SelectValue* results) 
         results[1].type = SELECT_VALUE_INT;
         results[1].value.i = itemId;
         results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = s_LuigiTitles[itemId];
+        results[2].value.string = johoya::g_PerfectNews[itemId].title;
         results[3].type = SELECT_VALUE_INT;
         results[3].value.i = 0;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = msg::GetReadFlag(s_LuigiCodes[itemId]) ? 0 : 1;
+        if (msg::GetReadFlag(johoya::g_KetiNews[itemId].code)) {
+            results[4].type = SELECT_VALUE_INT;
+            results[4].value.i = 0;
+        } else {
+            results[4].type = SELECT_VALUE_INT;
+            results[4].value.i = 1;
+        }
         break;
     case 25:
         break;
@@ -1505,18 +1524,6 @@ __attribute__((noinline)) s32 GetSelectResult(void* work, SelectValue* results) 
         results[1].type = SELECT_VALUE_INT;
         results[1].value.i = itemId;
         break;
-    default: {
-        const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemId);
-        results[1].type = SELECT_VALUE_INT;
-        results[1].value.i = itemId;
-        results[2].type = SELECT_VALUE_STRING;
-        results[2].value.string = data->labelName;
-        results[3].type = SELECT_VALUE_INT;
-        results[3].value.i = row.value;
-        results[4].type = SELECT_VALUE_INT;
-        results[4].value.i = data->needBp;
-        break;
-    }
     }
     return 1;
 }
@@ -2084,7 +2091,7 @@ void SetMessageTalkPose(s32 window, const char* talk, const char* stay) {
     data->m_TalkPose[sizeof(data->m_TalkPose) - 1] = '\0';
     strncpy(data->m_StayPose, stay, sizeof(data->m_StayPose));
     data->m_StayPose[sizeof(data->m_StayPose) - 1] = '\0';
-    slot.m_Message.get()->setChrAnime(data->m_TalkPose, data->m_StayPose);
+    slot.m_Message.get()->setChrAnime(talk, stay);
 }
 
 // The windows' callbacks: a message's, a clearing message's, a selection's, and the release.
@@ -2095,6 +2102,12 @@ static void MessageDelete(MessageWindow* window);
 
 // 0x7100977d50
 s32 EntryMessage(const char* label, const void* settings, s16 priority, const void* param) {
+    const msg::pm2::WindowParam* winParam = static_cast<const msg::pm2::WindowParam*>(param);
+    msg::pm2::PrintValues valuesCopy;
+    if (winParam != nullptr) {
+        valuesCopy = winParam->values;
+    }
+
     s32 window = EntryMessageWindow(priority);
     if (window < 0) {
         return -1;
@@ -2118,7 +2131,9 @@ s32 EntryMessage(const char* label, const void* settings, s16 priority, const vo
     slot.m_Flags |= MessageWindow::FLAG_OPEN;
     s32 type = settings != nullptr ? *static_cast<const s32*>(settings) : 0;
     slot.m_Type = type;
-    slot.m_Owner = ownerSlot;
+
+    char* labelCopy = static_cast<char*>(mem::g_Manager->Alloc(std::strlen(label) + 1, 0x10, 0));
+    std::strcpy(labelCopy, label);
 
     if (ownerSlot != nullptr && *ownerSlot != nullptr) {
         MessageWindowOwner* owner = *ownerSlot;
@@ -2126,12 +2141,24 @@ s32 EntryMessage(const char* label, const void* settings, s16 priority, const vo
         owner->m_Label = label;
         owner->m_ContinueTime = pouch::g_PouchData->fieldTime;
         u8* ownerBytes = reinterpret_cast<u8*>(owner);
+        *reinterpret_cast<s64*>(ownerBytes + 0x18) = *reinterpret_cast<s64*>(&pouch::g_PouchData->fieldTime);
         *reinterpret_cast<s32*>(ownerBytes + 0xf03c) = 0;
         *reinterpret_cast<s32*>(ownerBytes + 0xf040) = 0;
         *reinterpret_cast<msg::Handle<msg::Message>*>(ownerBytes + 0xf280) = msg::Handle<msg::Message>();
+        ownerBytes[0x418] = 0x7f;
+        *reinterpret_cast<s32*>(ownerBytes + 0xf25c) = 0;
+        *reinterpret_cast<s32*>(ownerBytes + 0xf260) = 25;
         if (type == 1) {
             owner->m_Flags = 0x203;
         }
+    }
+    if (labelCopy != nullptr) {
+        mem::g_Manager->Free(labelCopy);
+    }
+
+    slot.m_Owner = ownerSlot;
+    if (ownerSlot != nullptr && *ownerSlot != nullptr) {
+        *reinterpret_cast<void**>(reinterpret_cast<u8*>(*ownerSlot) + 0xf288) = nullptr;
     }
 
     if (static_cast<u32>(type) <= 11 && ((1u << type) & 0xfdd) != 0) {
@@ -2143,10 +2170,19 @@ s32 EntryMessage(const char* label, const void* settings, s16 priority, const vo
         slot.m_Priority = static_cast<s16>(priority + 10);
     } else {
         slot.m_Main = ClearMain;
+        u8* ownerBytes = reinterpret_cast<u8*>(*ownerSlot);
+        s16 w = *reinterpret_cast<s16*>(ownerBytes + 0xf270);
+        s16 h = *reinterpret_cast<s16*>(ownerBytes + 0xf274);
+        slot.m_Width = static_cast<f32>(-w / 2);
+        slot.m_Height = static_cast<f32>(h);
+        f32* winF = reinterpret_cast<f32*>(&slot);
+        winF[0x14 / 4] = static_cast<f32>(w);
+        winF[0x18 / 4] = static_cast<f32>(*reinterpret_cast<s8*>(ownerBytes + 0xf26c) * 0x24 + 0x28);
+        ownerBytes[0xf26f] = ownerBytes[0xf26d];
+        slot.m_Height -= static_cast<f32>(static_cast<s32>(*reinterpret_cast<s8*>(ownerBytes + 0xf26f)) * 31 + 0x3a);
     }
 
-    if (param != nullptr) {
-        const msg::pm2::WindowParam* winParam = static_cast<const msg::pm2::WindowParam*>(param);
+    if (winParam != nullptr) {
         if (winParam->label != nullptr && slot.m_Owner != nullptr && *slot.m_Owner != nullptr) {
             (*slot.m_Owner)->m_Label = winParam->label;
         }
@@ -2161,27 +2197,110 @@ s32 EntryMessage(const char* label, const void* settings, s16 priority, const vo
         if (type == 5 || (static_cast<u32>(type) <= 11 && ((1u << type) & 0xfdd) != 0)) {
             slot.m_Main = SelectMain;
             Selector* sel = new Selector(g_Manager);
-            sel->setup(label, &winParam->values.values, choices);
-            sel->m_CursorRow = winParam->cursorDefault;
-            sel->m_DisabledChoice = winParam->cursorDisable;
-            sel->m_CloseSE = winParam->closeSE;
+            sel->setup(label, &valuesCopy.values, choices);
+            if (winParam->cursorDefault != 0 && !sel->m_Cells.empty()) {
+                s32 c = winParam->cursorDefault;
+                if (c < 0) {
+                    c = 0;
+                }
+                s32 maxC = static_cast<s32>(sel->m_Cells.size()) - 1;
+                if (c > maxC) {
+                    c = maxC;
+                }
+                sel->m_CursorRow = c;
+            }
+            if (winParam->cursorDisable != -1) {
+                sel->m_DisabledChoice = winParam->cursorDisable;
+            }
+            if (*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(winParam) + 0x1a8) != 0) {
+                sel->pad_735 = true;
+            }
+            if (!winParam->closeSE.empty()) {
+                sel->m_CloseSE = winParam->closeSE;
+            }
             sel->setRowCoins(winParam->coins, choices);
             sel->setRowMonte(winParam->monte, choices);
+            sel->m_CellPos = math::Vec3(slot.m_Width, slot.m_Height, 0.0f);
+            for (Selector::Cell* cell : sel->m_Cells) {
+                cell->m_Pos = sel->m_CellPos;
+            }
+            sel->pad_6f0 = true;
+            sel->pad_6f1 = true;
+            sel->pad_6f4 = false;
+            sel->m_SkipOpenAnim = false;
+            sel->m_Decided = true;
+            s32 wait = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0xa4);
+            if (wait < 0) {
+                wait = 2;
+            }
+            sel->m_DecideWait = wait;
+            sel->pad_730 = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0xac);
+            sel->pad_700[1] = sel->m_RowCount > 6;
             slot.m_Selector = sel;
         } else {
             msg::MessageParam msgParam = {};
             msgParam.flag = true;
             msgParam.label = label;
+            const char* sceneName = "fldScene2d";
+            u8* fldBytes = reinterpret_cast<u8*>(g_Wld->m_FldManager);
+            if (fldBytes[0x79] != 0 ||
+                (*reinterpret_cast<s64*>(*reinterpret_cast<u8**>(fldBytes + 0x20) + 0x80) -
+                 *reinterpret_cast<s64*>(*reinterpret_cast<u8**>(fldBytes + 0x20) + 0x78)) /
+                        32 >
+                    0 ||
+                fldBytes[0x1cc] != 0) {
+                if (pouch::g_PouchData->gameoverNoCheck == 0) {
+                    sceneName = "btlScene2d";
+                }
+            }
+            const msg::UIStyleData* style = msg::g_Manager->getStyleData(label);
+            if (style != nullptr && std::strcmp(style->name, "tec") == 0) {
+                sceneName = "fade_scene";
+            }
+            std::vector<gfx::Renderer::Entry>& entries = gfx::g_Manager->m_Renderer->m_Entries;
+            for (std::vector<gfx::Renderer::Entry>::iterator it = entries.begin(); it != entries.end(); ++it) {
+                if (std::strcmp(it->m_Name, sceneName) == 0) {
+                    if (it->m_Obj != nullptr) {
+                        msgParam.target = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+                    }
+                    break;
+                }
+            }
             for (s32 i = 0; i < 8; i++) {
-                msg::Value value(winParam->values.values[i]);
-                msgParam.values[i] = value;
+                msgParam.values.values[i] = msg::Value(valuesCopy.values[i]);
+            }
+            const char* speakerName = reinterpret_cast<const char*>(*ownerSlot) + 0xf210;
+            if (std::strlen(speakerName) != 0) {
+                wld::fld::npc::NpcHandle npc = wld::fld::npc::GetHandle(speakerName, wld::fld::npc::NpcHandle());
+                wld::fld::party::PartyHandle party =
+                    wld::fld::party::GetHandle(speakerName, wld::fld::party::PartyHandle());
+                if (npc.isValid()) {
+                    msgParam.speaker = npc;
+                } else if (party.isValid()) {
+                    msgParam.speaker = party;
+                }
             }
             msg::Message* msg = new msg::Message(msg::g_Manager, msgParam);
+            const char* voice = msg::g_Manager->getVoice(reinterpret_cast<const char*>(msg) + 0x108);
+            if (voice != nullptr) {
+                u8* msgBytes = reinterpret_cast<u8*>(msg);
+                if (std::strcmp(voice, "Enable") == 0) {
+                    msgBytes[0x28dd] = 0;
+                } else if (std::strcmp(voice, "Disable") == 0) {
+                    msgBytes[0x28dd] = 1;
+                } else {
+                    reinterpret_cast<std::string*>(msgBytes + 0x2890)->assign(voice);
+                }
+            }
+            u8* msgBytes = reinterpret_cast<u8*>(msg);
+            msgBytes[0x268c] = 1;
+            *reinterpret_cast<s32*>(msgBytes + 0x26e0) = window;
             if (slot.m_Owner != nullptr && *slot.m_Owner != nullptr) {
                 *reinterpret_cast<msg::Handle<msg::Message>*>(
                     reinterpret_cast<u8*>(*slot.m_Owner) + 0xf280) = msg::Handle<msg::Message>(msg);
             }
             slot.m_Message = msg::Handle<msg::Message>(msg);
+            *reinterpret_cast<msg::Message**>(reinterpret_cast<u8*>(&slot) + 0x78) = msg;
         }
     }
 
@@ -2850,11 +2969,13 @@ bool IsMessageClosed(const char* msg) {
 
 // 0x710097ad00
 void InitMessageWindows() {
-    MessageWindowManager* manager = new MessageWindowManager;
+    MessageWindowManager* manager =
+        static_cast<MessageWindowManager*>(mem::g_Manager->Alloc(sizeof(MessageWindowManager), 0x10, 0));
     g_MessageWindowManager = manager;
     for (MessageWindow& window : manager->m_Windows) {
         window.m_Flags = 0;
         window.m_Owner = nullptr;
+        window.m_Message = msg::Handle<msg::Message>();
         window.m_Selector = nullptr;
     }
 }
@@ -2872,14 +2993,14 @@ void ReInitMessageWindows() {
 
 // 0x710097b3b0
 s32 EntryMessageWindow(s16 priority) {
-    for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++) {
-        MessageWindow& window = g_MessageWindowManager->m_Windows[i];
-        if (window.m_Flags & MessageWindow::FLAG_OPEN) {
+    MessageWindow* window = g_MessageWindowManager->m_Windows;
+    for (s32 i = 0; i < MESSAGE_WINDOW_COUNT; i++, window++) {
+        if (window->m_Flags & MessageWindow::FLAG_OPEN) {
             continue;
         }
-        window.clear();
-        window.m_Priority = priority;
-        window.m_Flags = MessageWindow::FLAG_OPEN;
+        window->clearAll();
+        window->m_Priority = priority;
+        window->m_Flags = MessageWindow::FLAG_OPEN;
         return i;
     }
     return -1;
@@ -2911,6 +3032,16 @@ s32 FindMessageWindow(const char* speaker) {
 }
 
 // 0x710097b848
+Selector::Cell::Cell(Selector* selector)
+    : m_Selector(selector),
+      m_Node(nullptr),
+      m_Index(-1),
+      m_Pos(),
+      m_Enabled(true),
+      pad_84(true),
+      m_CanX(false),
+      pad_88(0) {}
+
 Selector::Cell::~Cell() {
     if (m_Node != nullptr) {
         g_SceneNodes->removeNode(m_Node);
@@ -2918,24 +3049,42 @@ Selector::Cell::~Cell() {
 }
 
 // 0x710097bb50
-Selector::Selector(Manager* manager) : Item(manager) {
-    m_State = 0;
-    m_Wait = 0;
-    m_RowCount = 0;
-    m_Choices = 0;
-    m_Cursor = 0;
-    m_CursorRow = 0;
-    m_DefaultChoice = 0;
-    pad_6f0 = false;
-    pad_6f1 = false;
-    m_Decided = false;
-    pad_6f4 = false;
-    m_ShowsExplain = false;
+Selector::Selector(Manager* manager)
+    : Item(manager),
+      m_State(0),
+      m_Wait(0),
+      pad_6c8(0),
+      pad_6cc(0),
+      pad_6d0(0),
+      pad_6f0(false),
+      pad_6f1(false),
+      m_Decided(false),
+      pad_6f3(0),
+      pad_6f4(false),
+      m_DefaultChoice(-1),
+      m_Cursor(0),
+      pad_700{1, 1},
+      m_ShowsExplain(false),
+      m_SkipOpenAnim(false),
+      m_Choices(0xffffffffu),
+      m_RowCount(0),
+      m_CursorRow(0),
+      m_DecideWait(0),
+      pad_730(0),
+      pad_734(false),
+      pad_735(false),
+      m_CloseSE(""),
+      m_DecideSE(""),
+      m_CancelSE(""),
+      m_Node(nullptr) {
+    pad_6c8 = 999;
+    pad_6cc = 500;
+    pad_6d0 = 90;
     m_Node = g_SceneNodes->addNode("Selector");
     m_Layer.setup("Wdw_Select_Talk", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_CursorFinger.setup("Cursor_Finger", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_Window.setup("Wdw_Common", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
-    m_Window.attach("Lct_IO", &m_Layer);
+    m_Window.attach("Lct_IO", &m_Layer, math::Vec3());
 }
 
 // 0x710097c054
@@ -3417,9 +3566,42 @@ Selector::Cell* Selector::addRow(const char16_t* text, s32 length) {
         row.m_Text[i] = text[i];
     }
     row.m_Length = count;
-    Cell* cell = new Cell;
-    cell->m_Index = m_RowCount;
-    // TODO: the cell's node and layouts (about 800 bytes) are not drafted.
+    Cell* cell = new Cell(this);
+    cell->m_Node = g_SceneNodes->addNode("cell");
+    nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
+    reader.Set(reinterpret_cast<const uint16_t*>(text));
+    bool done = false;
+    while (!done) {
+        s32 c = reader.Next();
+        switch (c) {
+        case 0:
+        case u'\n':
+            done = true;
+            break;
+        case 0xe: {
+            u32 group = reader.Next();
+            u32 type = reader.Next();
+            u32 size = reader.Next();
+            const void* data = reader.GetCurrentPos();
+            for (u32 n = size / 2; n != 0; n--) {
+                reader.Next();
+            }
+            if (group == 1 && type == 7) {
+                const u16* params = static_cast<const u16*>(data);
+                char buf[0x100] = {};
+                nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params + 1, params[0] >> 1);
+                cell->m_Texts[1] = buf;
+                done = true;
+            }
+            break;
+        }
+        case 0xf:
+            reader.Next();
+            reader.Next();
+            reader.Next();
+            break;
+        }
+    }
     m_Cells.push_back(cell);
     m_RowCount++;
     return cell;

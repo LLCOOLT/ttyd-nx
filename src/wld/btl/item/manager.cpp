@@ -25,6 +25,8 @@ inline Item::Item(Manager* manager)
       m_BoundCount(0), m_Count(0), m_Data(nullptr), m_MoveStartPosition(math::Vec3()),
       m_MovePosition(math::Vec3()), m_MoveTargetPosition(math::Vec3()), m_JumpStep(math::Vec3()) {}
 
+Manager::Manager() : m_EntryCount(0) {}
+
 // 0x710079c068
 Manager::~Manager() {
     m_ItemAlloc.Finalize();

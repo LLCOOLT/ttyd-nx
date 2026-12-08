@@ -54,7 +54,7 @@ inline void SetVolume(Effect::Bus& bus, f32 value, f32 fade, s32 channel) {
 Effect* Effect::s_Instance;
 
 // 0x7100028e54
-Effect::Effect(Manager* owner) : m_Manager(owner), m_UserParam(0) {
+Effect::Effect(Manager* owner) : m_Manager(owner), m_MasterSendAuxA(0.0f) {
     for (s32 i = 0; i < BUS_COUNT; i++) {
         Bus& bus = m_Buses[i];
         bus.m_Data = nullptr;
@@ -288,12 +288,7 @@ void Effect::Change(s32 bus, const char* id) { SetData(bus, data::GetEffectData(
 // 0x7100029a08
 void Effect::SetParamAll(s32 channel, f32 value, f32 fade) {
     for (s32 i = 0; i < BUS_COUNT; i++) {
-        Bus& bus = m_Buses[i];
-        f32 prev = bus.m_Volume;
-        SetVolume(bus, value, fade, channel);
-        if (prev != bus.m_Volume) {
-            ApplyParam(i, channel);
-        }
+        SetParam(i, channel, value, fade);
     }
 }
 

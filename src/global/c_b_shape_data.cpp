@@ -770,9 +770,9 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
     math::Vec3 back = start - end;
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;
-    for (s32 i = 0; i != (s32)faces->m_Count; i++) {
+    for (s32 i = 0; i < (s32)faces->m_Count; i++) {
         const CFaceHitQuery::Face& face = faces->m_Faces[i];
-        math::Vec3 normal(face.m_Normal._v);
+        const math::Vec3& normal = *reinterpret_cast<const math::Vec3*>(&face.m_Normal);
         // A normal x of 2 marks a face that was taken out.
         if (normal.get_x() == 2.0f) {
             continue;
@@ -781,7 +781,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         if ((attribute & exclude) != 0 || (mask != 0 && (attribute & mask) == 0)) {
             continue;
         }
-        if (!twoSided && (attribute >> 5 & 1) == 0 && delta.Dot(normal) > 0.0f) {
+        if (!twoSided && (attribute & 0x20) == 0 && delta.Dot(normal) > 0.0f) {
             continue;
         }
         if ((s16)face.m_Info.m_Word10 == -1 && filter != nullptr && filter(normal)) {
@@ -800,8 +800,11 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         return false;
     }
     result->m_Time = nearest;
-    result->m_Normal = hit->m_Normal;
-    result->m_Pos._v = (start + (end - start) * nearest)._v;
+    result->m_Normal._v = vsetq_lane_f32(vgetq_lane_f32(hit->m_Normal._v, 0), result->m_Normal._v, 0);
+    result->m_Normal._v = vsetq_lane_f32(vgetq_lane_f32(hit->m_Normal._v, 1), result->m_Normal._v, 1);
+    result->m_Normal._v = vsetq_lane_f32(vgetq_lane_f32(hit->m_Normal._v, 2), result->m_Normal._v, 2);
+    result->m_Normal._v = vsetq_lane_f32(0.0f, result->m_Normal._v, 3);
+    result->m_Pos._v = vsetq_lane_f32(0.0f, (start + (end - start) * nearest)._v, 3);
     result->m_Info = hit->m_Info;
     return true;
 }
@@ -952,9 +955,8 @@ bool IsInCollisionGroup(const char* group, const char* name, const CCollisionSce
         return false;
     }
     // Walk the members of `first` depth first, keeping the members still to see per level.
-    s32 pending[0x30];
+    s32 pending[0x20] = {1};
     s32 depth = 0;
-    pending[0] = 1;
     bool inside = false;
     for (u32 node = first;; node++) {
         while (depth >= 0 && pending[depth] <= 0) {

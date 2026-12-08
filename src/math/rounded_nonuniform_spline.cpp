@@ -130,15 +130,13 @@ Vec3 RoundedNonuniformSpline::getVelocity(f32 time) {
 __attribute__((noinline)) f32 RoundedNonuniformSpline::getLength(s32 division) {
     size_t count = m_Nodes->size();
     size_t samples = count + (count - 1) * (division - 1);
+    f32 total = static_cast<f32>(samples - 1);
     f32 length = 0.0f;
-    if (samples < 2) {
-        return length;
-    }
     Vec3 prev = getPosition(0.0f);
     for (size_t i = 1; i < samples; i++) {
-        f32 time = static_cast<f32>(i) / static_cast<f32>(samples - 1);
+        f32 time = static_cast<f32>(i) / total;
         Vec3 pos = getPosition(time > 1.0f ? 1.0f : time);
-        length += (pos - prev).Length();
+        length += (prev - pos).Length();
         prev = pos;
     }
     return length;

@@ -40,9 +40,9 @@ public:
     virtual void ResetPos();
     virtual void SetUserParam(s32 param);
 
+    // The 3D manager (listener) index and the sound archive index (mirrors Sound3DActorNX).
     s32 m_Index;
-    // The listener whose scales apply.
-    s32 m_ListenerIndex;
+    s32 m_Archive;
 };
 
 }  // namespace target

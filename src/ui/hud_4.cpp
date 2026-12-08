@@ -36,7 +36,6 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "gfx/filters/silhouette_resolver.h"
-#include <cmath>
 
 namespace ui {
 namespace hud {
@@ -343,110 +342,79 @@ static inline u8* StatusWorkPtr(uintptr_t off) {
 
 static inline void StepStatusVal(s16& cur, s16 target) {
     s32 diff = target - cur;
-    if (diff == 0) {
-        return;
+    s16 delta = 0;
+    if (diff != 0) {
+        if (diff >= -9 && diff <= 9) {
+            delta = (target > cur) ? 1 : -1;
+        } else {
+            delta = static_cast<s16>(diff / 10);
+        }
     }
-    if (diff > -10 && diff < 10) {
-        cur += (cur < target) ? 1 : -1;
-    } else {
-        cur += static_cast<s16>(diff / 10);
-    }
+    cur += delta;
 }
 
 // The numbers the bar shows step towards the real ones (inlined into StatusWindowMain).
-static void StatusStepValues(wld::fld::Manager* fldMgr, s32& spBlinkCounter) {
+static void StatusStepValues(s32& spBlinkCounter) {
+    if (g_StatusWork.winStopCheck) {
+        return;
+    }
     StatusValues now;
     GetStatusValues(&now);
     spBlinkCounter = (spBlinkCounter + 1) % 0x4b0;
     if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200 | STATUS_COIN_HOLD)) != 0) {
         Layer* st = g_Manager->findBind("Info_Status");
         g_StatusWork.shown.partyId = now.partyId;
-        bool inAnim = false;
-        bool coinInAnim = false;
-        if (!st->m_Parts.empty()) {
-            gfx::ModelAnim* a0 = st->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
-            if (a0 == nullptr || a0->m_FrameCtrl == nullptr || a0->m_IsEnded) {
-                inAnim = (a0 != nullptr && std::strcmp(a0->m_Name, "Info_Status_In") == 0);
-            }
-            gfx::ModelAnim* a1 = st->m_Model->m_Obj->m_AnimSet->m_Anims[1].get();
-            if (a1 == nullptr || a1->m_FrameCtrl == nullptr || a1->m_IsEnded) {
-                coinInAnim = (a1 != nullptr && std::strcmp(a1->m_Name, "Info_Status_Coin_In") == 0);
-            }
-        }
-        if (now.coin == g_StatusWork.shown.coin) {
-            if (st->m_Parts.empty() || st->m_Model->m_Obj->m_AnimSet->m_Anims[4] == nullptr ||
+        bool inAnim = IsAnimEnd(st, 0) && std::strcmp(GetAnimName(st, 0), "Info_Status_In") == 0;
+        bool coinInAnim =
+            IsAnimEnd(st, 1) && std::strcmp(GetAnimName(st, 1), "Info_Status_Coin_In") == 0;
+        s32 coinDiff = now.coin - g_StatusWork.shown.coin;
+        if (coinDiff == 0) {
+            if (st->m_Parts.empty() || st->m_Model->m_Obj->m_AnimSet == nullptr ||
+                st->m_Model->m_Obj->m_AnimSet->m_Anims[4] == nullptr ||
                 st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_IsLooped) {
                 st->setAnimEnd(4);
-                if (!st->m_Parts.empty() && st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
-                    st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 0.0f;
-                }
+                SetAnimSpeed(st, 4, 0.0f);
             }
-        } else if (coinInAnim && fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr) {
-            if (wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario")) {
+        } else if (coinInAnim) {
+            if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
                 if (mario->m_StopWait->isStop() || mario->m_StopWait->request) {
-                    const char* seName = nullptr;
-                    if (now.coin <= g_StatusWork.shown.coin) {
-                        st->playAnim("Info_Status_Change_Coin_Lost", 4, false, false, false);
-                        seName = "SE_SYS_Coin_Pay";
-                    } else {
+                    if (coinDiff > 0) {
                         st->playAnim("Info_Status_Change_Coin_Get", 4, false, false, false);
-                        seName = "SE_SYS_Coin_Get";
+                        SetAnimSpeed(st, 4, 1.0f);
+                        snd::se::Play("", "SE_SYS_Coin_Get", snd::Fade(0.0f), 0.0f, 1.0f);
+                    } else {
+                        st->playAnim("Info_Status_Change_Coin_Lost", 4, false, false, false);
+                        SetAnimSpeed(st, 4, 1.0f);
+                        snd::se::Play("", "SE_SYS_Coin_Pay", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
-                    if (!st->m_Parts.empty() &&
-                        st->m_Model->m_Obj->m_AnimSet->m_Anims[4] != nullptr) {
-                        st->m_Model->m_Obj->m_AnimSet->m_Anims[4]->m_Speed = 1.0f;
-                    }
-                    snd::se::Play("", seName, snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             }
         }
 
-        if (inAnim) {
-            StepStatusVal(g_StatusWork.shown.hp, now.hp);
-            StepStatusVal(g_StatusWork.shown.hp, now.hp);
-            StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
-            StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
-            StepStatusVal(g_StatusWork.shown.fp, now.fp);
-            StepStatusVal(g_StatusWork.shown.fp, now.fp);
-            StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
-            StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
-            StepStatusVal(g_StatusWork.shown.ap, now.ap);
-            StepStatusVal(g_StatusWork.shown.ap, now.ap);
-            StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
-            StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
-            if (g_StatusWork.shown.starPoint < now.starPoint) {
-                s32 d = now.starPoint - g_StatusWork.shown.starPoint;
-                if (d < 10) {
-                    g_StatusWork.shown.starPoint++;
+        #pragma unroll
+        for (s32 i = 0; i < 2; i++) {
+            if (inAnim) {
+                StepStatusVal(g_StatusWork.shown.hp, now.hp);
+                StepStatusVal(g_StatusWork.shown.maxHp, now.maxHp);
+                StepStatusVal(g_StatusWork.shown.fp, now.fp);
+                StepStatusVal(g_StatusWork.shown.maxFp, now.maxFp);
+                StepStatusVal(g_StatusWork.shown.ap, now.ap);
+                StepStatusVal(g_StatusWork.shown.maxAp, now.maxAp);
+                if (g_StatusWork.shown.starPoint < now.starPoint) {
+                    StepStatusVal(g_StatusWork.shown.starPoint, now.starPoint);
                 } else {
-                    g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
+                    g_StatusWork.shown.starPoint = now.starPoint;
                 }
-            } else {
-                g_StatusWork.shown.starPoint = now.starPoint;
-            }
-            if (g_StatusWork.shown.starPoint < now.starPoint) {
-                s32 d = now.starPoint - g_StatusWork.shown.starPoint;
-                if (d < 10) {
-                    g_StatusWork.shown.starPoint++;
-                } else {
-                    g_StatusWork.shown.starPoint += static_cast<s16>(d / 10);
+                if (g_StatusWork.shown.partyId != 0) {
+                    StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
+                    StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
                 }
-            } else {
-                g_StatusWork.shown.starPoint = now.starPoint;
-            }
-            if (g_StatusWork.shown.partyId != 0) {
-                StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
-                StepStatusVal(g_StatusWork.shown.partyHp, now.partyHp);
-                StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
-                StepStatusVal(g_StatusWork.shown.partyMaxHp, now.partyMaxHp);
-            }
-            if (coinInAnim) {
-                StepStatusVal(g_StatusWork.shown.coin, now.coin);
+                if (coinInAnim) {
+                    StepStatusVal(g_StatusWork.shown.coin, now.coin);
+                }
+            } else if (coinInAnim) {
                 StepStatusVal(g_StatusWork.shown.coin, now.coin);
             }
-        } else if (coinInAnim) {
-            StepStatusVal(g_StatusWork.shown.coin, now.coin);
-            StepStatusVal(g_StatusWork.shown.coin, now.coin);
         }
         if (g_StatusWork.shown.starPoint > 99) {
             g_StatusWork.shown.starPoint = 99;
@@ -529,12 +497,11 @@ static void StatusDrawValues() {
 
     s16 apShown = g_StatusWork.shown.apShown;
     s16 apNow = g_StatusWork.shown.ap;
+    s32 starLevel = apNow / 100;
+    s16 starFrac = apNow % 100;
     std::string spAnimName = st->getPartAnimName("Lct_Sp", 0);
     bool spAnimEnded = st->isPartAnimEnd("Lct_Sp", 0);
-
-    s32 starLevel = apNow / 100;
-    s32 starFrac = apNow - starLevel * 100;
-    if (apNow == apShown) {
+    if (g_StatusWork.shown.ap == g_StatusWork.shown.apShown) {
         if (starFrac == 0) {
             if (spAnimName == "Info_Status_Gauge_SpSkill_Out" && !spAnimEnded) {
                 goto set_sp_frame;
@@ -589,6 +556,7 @@ void StatusWindowMain() {
     f32& slideStart = g_StatusWork.slidePos;
     f32& slidePrev = g_StatusWork.slideFrom;
     f32& slideTarget = g_StatusWork.slideTo;
+    f32& idleFrames = g_StatusWork.idleFrames;
     s32& idleStop = g_StatusWork.idleStop;
     bool& coinMaxed = g_StatusWork.coinMaxed;
     auto& spBlinkCounter = *reinterpret_cast<s32*>(StatusWorkPtr(0xc8));
@@ -596,28 +564,27 @@ void StatusWindowMain() {
     bool b7 = false;
     bool b8 = false;
     bool b9 = false;
-    wld::fld::Manager* fldMgr = wld::fld::g_Manager;
-    if (fldMgr != nullptr) {
-        if (!fldMgr->m_InBattle && fldMgr->m_NpcManager->m_BattleEntries.empty() &&
-            !fldMgr->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck) {
+    if (wld::fld::g_Manager != nullptr) {
+        if (!wld::fld::g_Manager->isBattle()) {
             if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0) {
                 StatusCoinReset();
                 b8 = true;
-                goto after_field_check;
+                goto after_io_coin;
             }
-            if (fldMgr->m_PlayerManager != nullptr) {
-                wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario");
-                if (mario != nullptr) {
-                    b9 = ((mario->m_StatusFlags >> 6) & 1) != 0;
-                    if (b9) {
-                        b7 = !status->isPartAnimEnd("Lct_Key", 1);
+            if (wld::fld::g_Manager->m_PlayerManager != nullptr) {
+                bool stopFlag = false;
+                if (wld::fld::player::Player* mario =
+                        wld::fld::g_Manager->m_PlayerManager->find("mario")) {
+                    if ((mario->m_StatusFlags & 0x40) != 0) {
+                        b9 = true;
+                        b7 = !status->isPartAnimEnd("Lct_Hp_MAR", 1);
                     }
-                    bool stopFlag = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) != 0 ||
-                                    mario->isLowPriorityStop() ||
-                                    mario->m_StateManager->m_Current->m_Id == 0x11;
-                    if (pouch::g_PouchData->hp > 0) {
-                        b8 = stopFlag;
-                    }
+                    stopFlag = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) != 0 ||
+                               mario->isLowPriorityStop() ||
+                               mario->m_StateManager->m_Current->m_Id == 0x11;
+                }
+                if (pouch::g_PouchData->hp > 0) {
+                    b8 = stopFlag;
                 }
             }
         }
@@ -629,17 +596,15 @@ void StatusWindowMain() {
                 while (it->m_BoneIndex != bone) {
                     ++it;
                 }
-                if (vgetq_lane_f32(it->m_Translate->m_Vec, 2) != 0.0f) {
-                    it->m_Translate->setZ(0.0f);
-                }
+            }
+            if (vgetq_lane_f32(it->m_Translate->m_Vec, 2) != 0.0f) {
+                it->m_Translate->setZ(0.0f);
             }
         }
     }
 
-after_field_check:
-    if (fldMgr != nullptr && !fldMgr->m_InBattle &&
-        fldMgr->m_NpcManager->m_BattleEntries.empty() && !fldMgr->m_BattleStarting &&
-        !pouch::g_PouchData->gameoverNoCheck) {
+after_io_coin:
+    if (wld::fld::g_Manager != nullptr && !wld::fld::g_Manager->isBattle()) {
         if (b8) {
             if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED)) != 0) {
                 g_Manager->m_Caption->close();
@@ -655,22 +620,28 @@ after_field_check:
                 g_StatusWork.stayFrames =
                     static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 2.0f;
             }
-            g_StatusWork.idleFrames = 0;
+            idleFrames = 0.0f;
         } else {
             bool playerBusy = false;
-            if (fldMgr->m_PlayerManager != nullptr) {
-                wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario");
+            if (wld::fld::g_Manager->m_PlayerManager != nullptr) {
+                wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
                 if (mario != nullptr && mario->m_StateManager->m_Current != nullptr) {
                     s32 sid = mario->m_StateManager->m_Current->m_Id;
                     playerBusy = (sid == 9 || sid == 0x12);
                 }
             }
-            wld::fld::player::Player* mario =
-                (fldMgr->m_PlayerManager != nullptr) ? fldMgr->m_PlayerManager->find("mario") : nullptr;
-            if (mario == nullptr) {
+            bool idleMoved = true;
+            if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
+                wld::fld::g_Manager->m_PlayerManager->find("mario") != nullptr) {
+                wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+                f32 dist =
+                    math::Vec3Static::Distance(g_StatusWork.marioPos, mario->m_Position);
+                idleMoved = (dist >= 0.1f || playerBusy);
+            }
+            if (idleMoved) {
                 if (g_StatusWork.stayFrames <= 0.0f &&
                     (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200)) != 0) {
-                    if (!g_Manager->m_Caption->m_Stopped) {
+                    if (!g_Manager->m_Caption->m_Holding) {
                         g_Manager->m_Caption->close();
                         g_Manager->m_Caption->m_Holding = true;
                     }
@@ -678,47 +649,30 @@ after_field_check:
                         g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
                     }
                 }
-                g_StatusWork.idleFrames = 0;
+                idleFrames = 0.0f;
                 idleStop = 0;
             } else {
-                f32 dist = (g_StatusWork.marioPos - mario->m_Position).Length();
-                if (dist >= 0.1f || playerBusy) {
-                    if (g_StatusWork.stayFrames <= 0.0f &&
-                        (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200)) != 0) {
-                        if (!g_Manager->m_Caption->m_Stopped) {
-                            g_Manager->m_Caption->close();
-                            g_Manager->m_Caption->m_Holding = true;
-                        }
-                        if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-                            g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
-                        }
-                    }
-                    g_StatusWork.idleFrames = 0;
-                    idleStop = 0;
-                } else {
-                    f32 nextIdle =
-                        static_cast<f32>(g_StatusWork.idleFrames) + pouch::g_PouchData->fieldTimeStep;
-                    if (g_StatusWork.stayFrames <= 0.0f &&
-                        pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-                        g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
-                    }
-                    f32 maxIdle = static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 10.0f;
-                    g_StatusWork.idleFrames = static_cast<s32>(maxIdle);
-                    if (nextIdle > maxIdle && idleStop == 0 && g_StatusWork.stayFrames <= 0.0f &&
+                idleFrames += pouch::g_PouchData->fieldTimeStep;
+                if (g_StatusWork.stayFrames <= 0.0f &&
+                    pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+                    g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+                }
+                f32 maxIdle = static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 10.0f;
+                if (idleFrames > maxIdle) {
+                    idleFrames = maxIdle;
+                    if (idleStop == 0 && g_StatusWork.stayFrames <= 0.0f &&
                         (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | STATUS_CLOSED)) == 0) {
-                        g_StatusWork.idleFrames = static_cast<s32>(nextIdle);
                         g_Manager->m_Caption->open(false, true, false);
                         u16 f = g_StatusWork.flags;
                         if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
                             f = (f & 0xfcf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
                         }
                         g_StatusWork.flags = f | 0x100;
-                    } else {
-                        g_StatusWork.idleFrames = static_cast<s32>(nextIdle);
-                        if (g_StatusWork.stayFrames <= 0.0f) {
-                            g_Manager->m_Caption->close();
-                        }
+                    } else if (g_StatusWork.stayFrames <= 0.0f) {
+                        g_Manager->m_Caption->close();
                     }
+                } else if (g_StatusWork.stayFrames <= 0.0f) {
+                    g_Manager->m_Caption->close();
                 }
             }
 
@@ -775,10 +729,11 @@ after_field_check:
         if (g_StatusWork.stayFrames > 0.0f) {
             g_StatusWork.stayFrames -= pouch::g_PouchData->fieldTimeStep;
         }
-        if (fldMgr->m_PlayerManager != nullptr) {
-            if (wld::fld::player::Player* mario = fldMgr->m_PlayerManager->find("mario")) {
-                g_StatusWork.marioPos = mario->m_Position;
-            }
+        if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
+            wld::fld::g_Manager->m_PlayerManager->find("mario") != nullptr) {
+            wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+            math::Vec3 pos = mario->m_Position;
+            g_StatusWork.marioPos = pos;
         }
         if ((g_StatusWork.flags & STATUS_OPENED) != 0) {
             g_StatusWork.flags &= ~(STATUS_CLOSING | STATUS_CLOSE_PENDING);
@@ -803,7 +758,7 @@ after_field_check:
             if (g_StatusWork.flags & STATUS_COIN_HOLD) {
                 status->playAnim("Info_Status_Coin_In", 1, false, false, false);
             }
-            u32 idx = ((pouch::g_PouchData->starPoint > 0 ? 1u : 0u) |
+            u32 idx = ((pouch::g_PouchData->maxAp > 0 ? 1u : 0u) |
                        (g_StatusWork.shown.partyId != 0 ? 2u : 0u)) - 1;
             static const char* const s_OpenAnims[3] = {
                 "Info_Status_Open3",
@@ -811,12 +766,17 @@ after_field_check:
                 "Info_Status_OpenAll",
             };
             status->playAnim(idx < 3 ? s_OpenAnims[idx] : "Info_Status_Open1", 8, false, false, false);
-            pouch::GswEvent gsw;
-            bool hasParty = static_cast<u32>(gsw.CompareNo(as::string("STG0_07").c_str())) < 2 ||
+            // FAKE: CompareNo works on the global pouch and never reads its object (as in
+            // ui/hud.cpp's CompareEvent): main passes no GswEvent object.
+            const pouch::GswEvent* gsw;
+            bool hasParty = static_cast<u32>(gsw->CompareNo(as::string("STG0_07").c_str())) < 2 ||
                             pouch::g_PouchData->party[1].joined;
-            bool hasBadge = static_cast<u32>(gsw.CompareNo(as::string("STG0_17").c_str())) < 2 ||
+            bool hasBadge = static_cast<u32>(gsw->CompareNo(as::string("STG0_17").c_str())) < 2 ||
                             pouch::g_PouchData->getHaveBadgeCount() > 0;
-            f32 keyFrame = hasParty ? (hasBadge ? 2.0f : 1.0f) : (hasBadge ? 2.0f : 0.0f);
+            f32 keyFrame = (!hasParty && !hasBadge) ? 0.0f : 2.0f;
+            if (hasParty) {
+                keyFrame = hasBadge ? 2.0f : 1.0f;
+            }
             status->setPartAnimFrame("Lct_Key", 1, keyFrame);
             if (hasParty) {
                 status->playPartAnim("Lct_Key",
@@ -829,16 +789,13 @@ after_field_check:
                 status->playAnim("Info_Status_In", 0, false, false, false);
                 status->playAnim("Info_Status_Coin_In", 1, false, false, false);
             }
-            if (inShop || (fldMgr != nullptr && fldMgr->isBattle()) ||
+            if (inShop || wld::fld::g_Manager->isBattle() ||
                 pouch::g_PouchData->battleEntryFlag) {
                 status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
                 status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
                 status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
             } else {
-                wld::fld::player::Player* mario =
-                    (fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr)
-                        ? fldMgr->m_PlayerManager->find("mario")
-                        : nullptr;
+                wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
                 bool showKey = true;
                 if (mario != nullptr && ((g_StatusWork.flags & (STATUS_CLOSING | STATUS_CLOSED)) != 0 ||
                                          mario->m_StopWait->isStop() ||
@@ -856,12 +813,9 @@ after_field_check:
                     status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
                     status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
                 }
-                wld::fld::player::Player* m2 =
-                    (fldMgr != nullptr && fldMgr->m_PlayerManager != nullptr)
-                        ? fldMgr->m_PlayerManager->find("mario")
-                        : nullptr;
-                bool showKey2 = showKey && m2 != nullptr &&
-                                (m2->m_Flags->action & 0xb) != 0xb &&
+                wld::fld::player::Player* m2 = wld::fld::g_Manager->m_PlayerManager->find("mario");
+                bool showKey2 = showKey &&
+                                m2->m_Direction.m_PeraType != wld::chr::PeraType_DotMode &&
                                 pouch::g_PouchData->getPartyCount() > 0;
                 status->playPartAnim("Lct_KeyAssign_2",
                                      showKey2 ? "Unit_Status_Key_M_In" : "Unit_Status_Key_Hide",
@@ -885,7 +839,7 @@ after_field_check:
             if (!(g_StatusWork.flags & STATUS_COIN_HOLD)) {
                 status->playAnim("Info_Status_Coin_Out", 1, false, false, false);
             }
-            if (inShop || (fldMgr != nullptr && fldMgr->isBattle())) {
+            if (inShop || wld::fld::g_Manager->isBattle()) {
                 status->playPartAnim("Lct_Key", "Info_Status_Key_Hide", 0, false, false, false);
                 status->playPartAnim("Lct_KeyAssign_1", "Unit_Status_Key_Hide", 0, false, false, false);
                 status->playPartAnim("Lct_KeyAssign_2", "Unit_Status_Key_Hide", 0, false, false, false);
@@ -905,7 +859,7 @@ after_field_check:
     }
 
     for (auto& [loc, model] : status->m_PartModels) {
-        if (std::strcmp(loc->m_Name, "Lct_Sp") == 0) {
+        if (std::strcmp("Lct_Sp", loc->m_Name) == 0) {
             if (model != nullptr) {
                 gfx::ModelAnim* a0 = model->m_Obj->m_AnimSet->m_Anims[0].get();
                 if (a0 != nullptr && a0->m_FrameCtrl != nullptr && !a0->m_IsEnded) {
@@ -917,9 +871,7 @@ after_field_check:
     }
 
     g_StatusWork.shown.apShown = g_StatusWork.shown.ap;
-    if (!g_StatusWork.winStopCheck) {
-        StatusStepValues(fldMgr, spBlinkCounter);
-    }
+    StatusStepValues(spBlinkCounter);
 
     StatusDrawValues();
 }
@@ -1161,7 +1113,7 @@ void StatusReset() {
     g_StatusWork.shownPos[1] = 208.0f;
     g_StatusWork.hiddenPos[0] = -304.0f;
     g_StatusWork.hiddenPos[1] = 334.0f;
-    g_StatusWork.idleFrames = 0;
+    g_StatusWork.idleFrames = 0.0f;
     g_StatusWork.stayFrames = 0.0f;
     g_StatusWork.winStopCheck = false;
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
@@ -1173,7 +1125,7 @@ void StatusReset() {
 // 0x7100968990
 // Sends the status bar out for a change of map and closes the caption.
 void StatusMapChange() {
-    g_StatusWork.idleFrames = 0;
+    g_StatusWork.idleFrames = 0.0f;
     g_StatusWork.stayFrames = 0.0f;
     g_StatusWork.winStopCheck = false;
     if (Caption* caption = g_Manager->m_Caption) {

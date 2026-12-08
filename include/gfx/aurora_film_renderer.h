@@ -48,9 +48,6 @@ public:
         bool m_ExtraFlag2 = false;                 // 0x75
         // Constants words 0x29-0x2b; not properties (provisional names).
         f32 m_ExtraValues[3] = {1.0f, 0.5f, 0.04f};  // 0x78
-        u8 pad_84[0x90 - 0x84];
-        // The light direction from the azimuth and altitude.
-        nn::util::Vector3fType m_DirLightDirection = {{0.0f, 0.0f, 0.0f, 0.0f}};  // 0x90
     };
 
     // What m_Constants holds (0xb0 bytes, slot 12 of the vertex and pixel stages, bound by
@@ -93,6 +90,7 @@ public:
     // The struct ends at the light direction: m_Models is at 0x708, so these flags are members of
     // the renderer (a 16-byte aligned struct holding them would take 0xb0 bytes).
     Params m_Params;                            // 0x660
+    nn::util::Vector3fType m_DirLightDirection = {{0.0f, 0.0f, 0.0f, 0.0f}};  // 0x6f0
     bool m_WaterFallUsesUniqueDirLight = false;     // 0x700: "waterFall_UseUniqueDirLight"
     bool m_PondUsesUniqueDirLight = false;          // 0x701
     bool m_BubbleBlowerUsesUniqueDirLight = false;  // 0x702

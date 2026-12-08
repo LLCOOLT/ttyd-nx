@@ -3,10 +3,14 @@
 
 #include <cmath>
 #include <cstring>
+#include <random>
 
 #include "math/math.h"
 #include "math/matrix.h"
+#include "math/random.h"
+#include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
+#include "script/game.h"
 #include "snd/snd.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/sac/sac.h"
@@ -55,6 +59,23 @@ void TeresaExtInit() {
         b.animFrame = 0;
         b.vel = math::Vec3(0.0f, 0.0f, 0.0f);
     }
+}
+
+static const s32 s_WaitTable[ATM_TERESA_BIKKURI_NUM] = {0, 2, 5, 7, 10, 12, 15, 17};
+
+static const f32 s_BreathOffset[ATM_TERESA_NUM][2] = {
+    {-30.0f, 8.0f},  {-28.0f, 10.0f}, {-26.0f, 6.0f},  {-24.0f, 30.0f}, {-22.0f, 16.0f}, {-20.0f, 50.0f},
+    {-18.0f, 14.0f}, {-16.0f, 18.0f}, {-14.0f, 60.0f}, {-12.0f, 34.0f}, {-10.0f, 66.0f}, {-8.0f, 8.0f},
+    {-6.0f, 28.0f},  {-4.0f, 40.0f},  {-2.0f, 46.0f},  {0.0f, 20.0f},   {2.0f, 26.0f},   {4.0f, 52.0f},
+    {6.0f, 74.0f},   {8.0f, 68.0f},   {10.0f, 0.0f},   {12.0f, 28.0f},  {14.0f, 44.0f},  {16.0f, 72.0f},
+    {18.0f, 42.0f},  {20.0f, 76.0f},  {22.0f, 56.0f},  {24.0f, 32.0f},  {26.0f, 4.0f},   {28.0f, 2.0f},
+};
+
+static const u8 s_IntplModes[7] = {0, 1, 2, 3, 4, 5, 6};
+
+static inline snd::Handle PlayUnitSePos(BTLUNIT* unit, const char* name, const math::Vec3& pos) {
+    return snd::se::PlayPos(name, GetSoundSignalName(unit, name).c_str(), pos.get_x(), pos.get_y(), pos.get_z(),
+                            snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
 // The swarm's frame (the GameCube release's teresa_ext_main): the Atomic Boo eased to its scale,
@@ -152,44 +173,141 @@ void TeresaExtMain() {
             pose->scale = math::Vec3(0.0f, 0.0f, pose->scale.get_z());
             f32 deg = static_cast<f32>(i) * 45.0f;
             boo.vel = math::Vec3(math::CosDeg(deg) * 3.0f * scale, math::SinDeg(deg) * 3.0f * scale, 0.0f);
-            boo.wait = static_cast<f32>((i % ATM_TERESA_BIKKURI_NUM) * 2);
+            boo.wait = static_cast<f32>(s_WaitTable[i]);
             boo.timer = 50.0f;
             boo.state = 5;
+            if (i == 0 && unit != nullptr) {
+                PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_TRS_Appear",
+                              unit->m_Position * btl::ui::g_DispScale);
+            }
             break;
         }
         case 5: {
-            f32 scale = btl::ui::g_DispScale;
-            f32 s = pose->scale.get_x() + step * 0.05f;
-            if (s > 1.0f) {
-                s = 1.0f;
-            }
-            pose->scale = math::Vec3(s, s, pose->scale.get_z());
-            boo.vel *= 0.9f;
             boo.timer -= step;
+            if (boo.timer <= 25.0f && boo.timer + step > 25.0f) {
+                atmic_teresa_scale -= 0.05f;
+                if (i == 0 && unit != nullptr) {
+                    PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_Smaller",
+                                  unit->m_Position * btl::ui::g_DispScale);
+                }
+            }
+            f32 sx = pose->scale.get_x() + step * 0.02f;
+            f32 sy = pose->scale.get_y() + step * 0.02f;
+            pose->scale = math::Vec3(sx, sy, pose->scale.get_z());
             if (boo.timer <= 0.0f) {
-                boo.timer = 10.0f;
-                boo.state = 10;
-                boo.start = pose->pos;
-                boo.target = math::Vec3(x * scale, y * scale, (z - 5.0f) * scale);
+                pose->flags |= 2;
+                boo.vel = math::Vec3::Zero();
+                boo.state = 9;
+                boo.timer = 150.0f;
+                if (i == 0 && unit != nullptr) {
+                    teresa[0].se = PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_TRS_Move", pose->pos);
+                }
             }
             break;
         }
-        case 10: {
+        case 9:
+        case 10:
+        case 15: {
             f32 scale = btl::ui::g_DispScale;
-            math::Vec3 goal(x * scale, y * scale, (z - 5.0f) * scale);
-            boo.vel = (goal - pose->pos) / 10.0f;
+            f32 phase = (teresa_count * 2.0f) / 360.0f;
+            if (i != 0) {
+                phase += static_cast<f32>(i) * 0.125f;
+            }
+            f32 rad = phase * 6.2831855f;
+            boo.target = math::Vec3((nn::util::CosEst(rad) * 90.0f - 28.0f) * scale, 10.0f * scale,
+                                    nn::util::SinEst(rad) * 90.0f * scale);
+            pose->dir = (boo.target.get_z() < -28.0f * scale) ? 270.0f : 90.0f;
+            boo.vel = (boo.target - pose->pos) / 10.0f;
+            if (boo.state == 9) {
+                boo.timer -= step;
+                if (boo.timer <= 100.0f) {
+                    boo.state = 10;
+                    if (i == 0 && unit != nullptr) {
+                        PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_TRS_GoAround",
+                                      unit->m_Position * btl::ui::g_DispScale);
+                    }
+                }
+            } else if (boo.state == 10) {
+                boo.timer -= step;
+                if (boo.timer <= 0.0f) {
+                    boo.vel = math::Vec3::Zero();
+                    boo.state = ATM_TERESA_STATE_BIKKURI_END;
+                }
+            } else {
+                bool allEnd = true;
+                for (s32 j = 0; j < ATM_TERESA_BIKKURI_NUM; j++) {
+                    if (teresa[j].state != ATM_TERESA_STATE_BIKKURI_END) {
+                        allEnd = false;
+                        break;
+                    }
+                }
+                if (allEnd) {
+                    for (s32 j = 0; j < ATM_TERESA_BIKKURI_NUM; j++) {
+                        teresa[j].state = 18;
+                        teresa[j].animType = ATM_TERESA_ANIM_GATHER;
+                        teresa[j].animFrame = 0.0f;
+                        teresa[j].vel = math::Vec3::Zero();
+                    }
+                }
+            }
+            break;
+        }
+        case 18:
+            boo.state = 19;
+            if (i == 0 && unit != nullptr) {
+                PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_TRS_Blindfold",
+                              unit->m_Position * btl::ui::g_DispScale);
+            }
+            break;
+        case 19:
+            if (boo.animFrame >= 30.0f) {
+                boo.state = 20;
+                if (i == 0 && unit != nullptr) {
+                    PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_TRS_Surprise",
+                                  unit->m_Position * btl::ui::g_DispScale);
+                }
+            }
+            break;
+        case 20:
+            if (boo.animFrame >= 180.0f) {
+                boo.animType = ATM_TERESA_ANIM_FLOAT;
+                boo.state = 23;
+                boo.animFrame = 0.0f;
+                boo.timer = 60.0f;
+                boo.wait = static_cast<f32>(s_WaitTable[i]);
+                pose->dir = 90.0f;
+                if (i == 7 && unit != nullptr) {
+                    teresa[0].se = PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_TRS_MoveBack", pose->pos);
+                }
+            }
+            break;
+        case 23: {
+            f32 scale = btl::ui::g_DispScale;
+            std::uniform_int_distribution<s32> dist(0, 89);
+            f32 rx = static_cast<f32>(dist(math::g_RandomEngine));
+            f32 ry = static_cast<f32>(dist(math::g_RandomEngine));
+            boo.target = math::Vec3(((x - 24.0f) + rx) * scale, ((y - 24.0f) + ry) * scale,
+                                    ((z - 30.0f) - static_cast<f32>(i) * 0.05f) * scale);
+            boo.timer = 60.0f;
+            boo.state = 25;
+            break;
+        }
+        case 25: {
+            boo.vel = (boo.target - pose->pos) / 10.0f;
             boo.timer -= step;
             if (boo.timer <= 0.0f) {
                 boo.vel = math::Vec3::Zero();
                 boo.state = ATM_TERESA_STATE_GATHERED;
                 pose->flags &= ~2;
                 if (i == 0 && unit != nullptr) {
-                    unit->playSePos("SE_BTL_TRSAT_SurpriseThrob_Bigger", 0.0f, 1.0f, 1.0f);
+                    PlayUnitSePos(unit, "SE_BTL_TRSAT_SurpriseThrob_Bigger",
+                                  unit->m_Position * btl::ui::g_DispScale);
                 }
             }
             break;
         }
-        case ATM_TERESA_STATE_SHRINK: {
+        case ATM_TERESA_STATE_SHRINK:
+        case 71: {
             f32 s = pose->scale.get_x() - step * 0.05f;
             pose->scale = math::Vec3(s, s, pose->scale.get_z());
             if (s <= 0.0f) {
@@ -206,27 +324,57 @@ void TeresaExtMain() {
         case ATM_TERESA_STATE_BREATH_MISS: {
             f32 scale = btl::ui::g_DispScale;
             pose->flags &= ~2;
-            pose->pos = math::Vec3(x * scale, y * scale, (z - 5.0f) * scale);
+            pose->pos = math::Vec3((x - 15.0f) * scale, (y - 5.0f) * scale, (z + 5.0f) * scale);
+            pose->scale = math::Vec3(1.0f, 1.0f, pose->scale.get_z());
             boo.start = pose->pos;
-            boo.target = math::Vec3(hx * scale, hy * scale, hz * scale);
-            boo.timer = 20.0f;
-            boo.state = 55;
+            boo.target = math::Vec3((hx + s_BreathOffset[i][0] - 200.0f) * scale,
+                                    (hy + s_BreathOffset[i][1] - 35.0f) * scale,
+                                    (hz - static_cast<f32>(i) * 0.05f) * scale);
+            boo.timer = 0.0f;
+            boo.state = 53;
+            boo.wait = static_cast<f32>(i) * 3.0f;
+            std::uniform_int_distribution<s32> dist(0, 6);
+            boo.intplMode = s_IntplModes[dist(math::g_RandomEngine)];
             break;
         }
-        case 55:
+        case 53:
+            atmic_teresa_scale += -0.06f;
+            boo.state = 55;
+            break;
+        case 55: {
+            f32 s = pose->scale.get_x() + step * 0.04f;
+            if (s < 1.0f) {
+                s = 1.0f;
+            }
+            pose->scale = math::Vec3(s, s, pose->scale.get_z());
+            s32 t = static_cast<s32>(std::fminf(boo.timer, 30.0f));
+            pose->pos.set_x(IntplValue(boo.start.get_x(), boo.target.get_x(), boo.intplMode, t, 30, false));
+            pose->pos.set_y(IntplValue(boo.start.get_y(), boo.target.get_y(), boo.intplMode, t, 30, false));
+            pose->pos.set_z(IntplValue(boo.start.get_z(), boo.target.get_z(), boo.intplMode, t, 30, false));
+            if (boo.timer >= 30.0f) {
+                boo.state = 60;
+            }
+            boo.timer += step;
+            break;
+        }
+        case 63: {
+            f32 scale = btl::ui::g_DispScale;
+            std::uniform_int_distribution<s32> dist(0, 89);
+            f32 rx = static_cast<f32>(dist(math::g_RandomEngine));
+            f32 ry = static_cast<f32>(dist(math::g_RandomEngine));
+            boo.target = math::Vec3(((x - 30.0f) + rx) * scale, ((y - 30.0f) + ry) * scale,
+                                    ((z - 30.0f) - static_cast<f32>(i) * 0.05f) * scale);
+            boo.timer = 60.0f;
+            boo.state = 65;
+            break;
+        }
+        case 65:
+            boo.vel = (boo.target - pose->pos) / 7.5f;
             boo.timer -= step;
             if (boo.timer <= 0.0f) {
-                boo.state = 60;
-            } else {
-                f32 t = (20.0f - boo.timer) / 20.0f;
-                pose->pos = boo.start + (boo.target - boo.start) * t;
+                boo.vel = math::Vec3::Zero();
+                boo.state = 70;
             }
-            break;
-        case 63:
-            if (unit != nullptr) {
-                unit->playSePos("SE_BTL_TRSAT_SurpriseThrob_TRS_Surprise", 0.0f, 1.0f, 1.0f);
-            }
-            boo.state = 20;
             break;
         default:
             break;

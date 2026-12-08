@@ -35,9 +35,11 @@ public:
     MemoryOutputStream(void* buffer, size_t size);
     ~MemoryOutputStream() override;
     // How many bytes were written.
-    size_t Pos() const;
+    size_t Pos() const { return m_Pos + m_Written; }
 
-    u8 pad_08[0x58];
+    size_t m_Pos;
+    size_t m_Written;
+    u8 pad_18[0x30];
 };
 
 }  // namespace nlib

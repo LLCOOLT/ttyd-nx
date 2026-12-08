@@ -62,7 +62,9 @@ public:
     virtual void vfunc4();
     virtual bool IsPrepared() const;
     // The sound's id.
-    uint32_t GetId() const;
+    uint32_t GetId() const {
+        return *reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(this) + 0x110);
+    }
 
     // The parameters the back end sets each frame (0x7100188420-0x7100188670). Names after the
     // SDK's BasicSound API, guessed from the arguments.
@@ -153,7 +155,7 @@ public:
 // (0x710019216c)
 class WaveSound {
 public:
-    void SetPlayerPriorityFix(bool fix);
+    void SetPlayerPriorityFix(int fix);
 };
 
 class StreamSound {
@@ -161,7 +163,7 @@ public:
     // (0x71001abcb4, 0x71001abd88, 0x71001abb24)
     bool ReadSoundInfo(SoundInfo* info) const;
     int64_t GetPlaySamplePosition(bool original) const;
-    void SetPlayerPriorityFix(bool fix);
+    void SetPlayerPriorityFix(int fix);
 };
 
 }  // namespace detail

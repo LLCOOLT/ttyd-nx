@@ -272,8 +272,7 @@ public:
     void calc() override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
-    nn::util::Float3 m_Color = {};          // 0x10: sRGB, written linear
-    u8 pad_1c[0x20 - 0x1c] = {};
+    nn::util::Vector3fType m_Color = {};    // 0x10: sRGB, written linear
     f32 m_Alpha = 4.0f;                     // 0x20
     bool m_IsEnabled = false;               // 0x24
     f32 m_EmissionScale = 1.0f;             // 0x28: effect parameter y while enabled
@@ -414,6 +413,7 @@ public:
     // DefaultObj::getComponent).
     inline void attach(models::DefaultObj* model);
 
+    OverWriteColorComponent();
     ~OverWriteColorComponent() override;  // 0x71009ec7b0
     // Writes the colour to the constants (0x71009ec8a8).
     void calc() override;
@@ -579,7 +579,8 @@ public:
             m_ShapeCaptures[shapeIndex].m_CaptureIndex[!isBeforeTex] = captureIndex;
         });
     }
-    void setVisible(const std::string& node, bool isVisible) {
+    // FAKE: hidden visibility keeps the inlined lambda's __func vtable PC-relative across units.
+    __attribute__((visibility("hidden"))) void setVisible(const std::string& node, bool isVisible) {
         forEachNodeShape(node, [this, isVisible](s32 shapeIndex) {
             m_ShapeCaptures[shapeIndex].m_Visible = isVisible;
         });

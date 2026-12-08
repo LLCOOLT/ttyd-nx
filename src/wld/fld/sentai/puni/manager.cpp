@@ -490,34 +490,30 @@ void Manager::turn(mri::Puni* puni) {
         return;
     }
     if (speed > 0.1f) {
-        bool left;
-        f32 leftDir = 90.0f;
-        f32 rightDir = 270.0f;
         if (!mri::g_PuniTurnByCameraA && !mri::g_PuniTurnByCameraB) {
-            left = puni->m_Velocity.get_x() < 0.0f;
+            puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
         } else {
             player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
             player::StopWait* stop = mario->m_StopWait.get();
             if (stop->isStop() && strcmp(stop->name.c_str(), "puni_win") == 0) {
-                math::Vec3 dir(puni->m_Velocity.get_x(), 0.0f, puni->m_Velocity.get_z());
-                f32 angle = math::CorrectDeg(math::AngleABf(math::Vec3::Zero(), dir) - wld::GetCamDir());
-                left = angle < 180.0f;
-                leftDir = 270.0f;
-                rightDir = 90.0f;
+                f32 angle = math::CorrectDeg(
+                    math::AngleABf(math::Vec3(0.0f, 0.0f, 0.0f),
+                                   math::Vec3(puni->m_Velocity.get_x(), 0.0f, puni->m_Velocity.get_z())) -
+                    wld::GetCamDir());
+                puni->m_Dir = angle < 180.0f ? 90.0f : 270.0f;
             } else {
-                left = puni->m_Velocity.get_x() < 0.0f;
+                puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
             }
         }
-        puni->m_Dir = left ? leftDir : rightDir;
     }
-    if (!puni->m_Dash && puni->m_Speed < speed) {
+    if (!puni->m_Dash && speed > puni->m_Speed) {
         f32 rate = puni->m_Speed / speed;
         puni->m_Velocity = puni->m_Velocity * rate;
     }
     move(puni, 1);
     if (puni->m_HitKind[0] == mri::PUNI_HIT_NONE && puni->m_HitKind[1] == mri::PUNI_HIT_NONE) {
-        puni->m_Flags &= ~0x400000;
         puni->m_Velocity = puni->m_Velocity * 0.6f;
+        puni->m_Flags &= ~0x400000;
     } else {
         puni->m_Flags |= 0x400000;
     }

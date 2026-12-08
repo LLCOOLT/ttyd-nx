@@ -352,8 +352,7 @@ static inline f32 DistXZ(const math::Vec3& a, f32 x, f32 z) {
 // 0x7100a60f20
 static void MoamoaKouraHitCheck() {
     rsh_05::Moamoa* moamoa = rsh_05::g_Moamoa;
-    wld::fld::party::Party* party = wld::fld::party::g_Manager->m_Following;
-    math::Vec3 shell = party->m_Position;
+    math::Vec3 shell = wld::fld::party::g_Manager->m_Following->m_Position;
     moamoa->m_FrameHits = 0;
     if (moamoa->m_PartCount <= 0) {
         return;
@@ -364,7 +363,11 @@ static void MoamoaKouraHitCheck() {
         if ((moamoa->m_Flags & (MOAMOAWORK_FLAG_Active | MOAMOAWORK_FLAG_NoHitCheck)) == MOAMOAWORK_FLAG_Active &&
             !(part->m_Flags & rsh_05::MOAMOA_PART_FLAG_NO_HIT)) {
             math::Vec3 d = shell - npc->pos;
-            if (d.Length() < 3.0f) {
+            f32 distance = d.Length();
+            if (std::isnan(distance)) {
+                distance = 0.0f;
+            }
+            if (distance < 3.0f) {
                 part->m_Flags |= rsh_05::MOAMOA_PART_FLAG_HIT;
                 part->m_State = rsh_05::MOAMOA_PART_STATE_HIT;
                 moamoa->m_HitCount++;
@@ -388,7 +391,7 @@ static void MoamoaKouraHitCheck() {
             break;
         }
     }
-    PlayFlyOffSe(party->m_Position);
+    PlayFlyOffSe(shell);
 }
 
 // Sets up the swarm: the conductor's and the waitress's places and three fixed ones, the

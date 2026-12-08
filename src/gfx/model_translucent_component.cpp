@@ -263,12 +263,13 @@ void ModelTranslucentComponent::beginShape(CommandBuffer& buffer, u64 shaderType
     if (!isTranslucent()) {
         return;
     }
-    if (shaderType - 0xb < 2) {
-        const UniformBuffer& uniform = m_Ctrl->m_Uniforms[1];
-        nn::gfx::GpuAddress address;
-        uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, uniform.m_Size);
+    if (shaderType - 0xb >= 2) {
+        return;
     }
+    const UniformBuffer& uniform = m_Ctrl->m_Uniforms[1];
+    nn::gfx::GpuAddress address;
+    uniform.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, uniform.m_Size);
 }
 
 // 0x7100a8a4f0

@@ -86,50 +86,38 @@ static inline void StopLoop(snd::Handle& handle) {
 }
 
 // The icon of a ring entry's ICON_ID_*.
-static inline const char* GetIconAnime(const char* icon) {
+static inline void SetIconAnime(UILayer* layer, const char* icon) {
     if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP") == 0) {
-        return "Btn_Main_Icon_Boots1";
+        layer->changeAnime("Btn_Main_Icon_Boots1", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP_LV2") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Boots2", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP_LV3") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Boots3", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Hammer1", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER_LV2") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Hammer2", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER_LV3") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Hammer3", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_ITEM") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Item", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_SAC") == 0) {
+        layer->changeAnime("Btn_Main_Icon_SpSkill", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_SAKUSEN") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Tactics", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_WAZA") == 0) {
+        layer->changeAnime("Btn_Main_Icon_PartySkill", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_GUARD") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Guard", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_SUPER_GUARD") == 0) {
+        layer->changeAnime("Btn_Main_Icon_SuperGuard", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_PARTY_CHANGE") == 0) {
+        layer->changeAnime("Btn_Main_Icon_PartyChange", 2, 0, 0.0f);
+    } else if (std::strcmp(icon, "ICON_ID_BATTLE_END") == 0) {
+        layer->changeAnime("Btn_Main_Icon_Cancel", 2, 0, 0.0f);
+    } else {
+        layer->changeAnime("Btn_Main_Icon_Tactics", 2, 0, 0.0f);
     }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP_LV2") == 0) {
-        return "Btn_Main_Icon_Boots2";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP_LV3") == 0) {
-        return "Btn_Main_Icon_Boots3";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER") == 0) {
-        return "Btn_Main_Icon_Hammer1";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER_LV2") == 0) {
-        return "Btn_Main_Icon_Hammer2";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER_LV3") == 0) {
-        return "Btn_Main_Icon_Hammer3";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_ITEM") == 0) {
-        return "Btn_Main_Icon_Item";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_SAC") == 0) {
-        return "Btn_Main_Icon_SpSkill";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_SAKUSEN") == 0) {
-        return "Btn_Main_Icon_Tactics";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_WAZA") == 0) {
-        return "Btn_Main_Icon_PartySkill";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_GUARD") == 0) {
-        return "Btn_Main_Icon_Guard";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_SUPER_GUARD") == 0) {
-        return "Btn_Main_Icon_SuperGuard";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_PARTY_CHANGE") == 0) {
-        return "Btn_Main_Icon_PartyChange";
-    }
-    if (std::strcmp(icon, "ICON_ID_BATTLE_END") == 0) {
-        return "Btn_Main_Icon_Cancel";
-    }
-    return "Btn_Main_Icon_Tactics";
 }
 
 // Gives a button its default pose (channel 1) and stops its blend.
@@ -444,7 +432,10 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
         for (s32 i = -1; i + 1 < cursor->m_Num; i++) {
             m_ButtonState[index] = index == cursor->m_Index ? RING_BUTTON_STATE_BACK : RING_BUTTON_STATE_GROW;
             m_ButtonTimer[index] = 0.0f;
-            m_ButtonSlot[index] = i + cursor->m_Num < cursor->m_Num ? i + cursor->m_Num : i;
+            m_ButtonSlot[index] = i + cursor->m_Num;
+            if (m_ButtonSlot[index] >= cursor->m_Num) {
+                m_ButtonSlot[index] -= cursor->m_Num;
+            }
             m_ButtonFlags[index] = 0;
             if (i + 2 >= cursor->m_Num) {
                 break;
@@ -458,7 +449,7 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
     m_Layout->show();
     for (s32 i = 0; i < cursor->m_Num; i++) {
         Button& button = m_Buttons[i];
-        button.m_Layer->changeAnime(GetIconAnime(m_Items[i].m_Icon), 2, 0, 0.0f);
+        SetIconAnime(button.m_Layer, m_Items[i].m_Icon);
         if (!back) {
             button.m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
             button.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
@@ -695,12 +686,17 @@ void UIRingCommand::updateClose() {
                 m_Moved = 1;
             }
             m_ButtonTimer[i] += pouch::g_PouchData->fieldTimeStep;
-            if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
-                button.m_Layer->hideLocator("Txt_Action");
-                button.m_Layer->showLocator("Txt_Monoshiri");
-            }
             if ((f32)GetStepFrames(5) < m_ButtonTimer[i]) {
+                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
+                    button.m_Layer->hideLocator("Txt_Action");
+                    button.m_Layer->showLocator("Txt_Monoshiri");
+                }
                 m_ButtonState[i] = 1;
+            } else {
+                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
+                    button.m_Layer->hideLocator("Txt_Action");
+                    button.m_Layer->showLocator("Txt_Monoshiri");
+                }
             }
             break;
         }

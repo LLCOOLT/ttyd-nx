@@ -48,7 +48,7 @@ inline void CopyDialogText(char* outDialogText, const char* label) {
 // given to Yoshi, and the keyboard asks to confirm it (with a note when a character was
 // replaced).
 // 0x710093d000
-nn::swkbd::TextCheckResult CheckName(char* outDialogText, size_t* outDialogTextLength, nn::swkbd::String* text) {
+nn::swkbd::TextCheckResult CheckName(void* outDialogText, size_t* outDialogTextLength, nn::swkbd::String* text) {
     u16 name[0x80];
     nn::util::ConvertStringUtf8ToUtf16Native(name, 0x80, text->ptr);
     bool replaced = false;
@@ -63,7 +63,7 @@ nn::swkbd::TextCheckResult CheckName(char* outDialogText, size_t* outDialogTextL
     pouch::g_PouchData->setYoshiName(utf8, false);
 
     const char* label = replaced ? "msg_nameent_ok_yoshi_annotation" : "msg_nameent_ok_yoshi";
-    CopyDialogText(outDialogText, label);
+    CopyDialogText(static_cast<char*>(outDialogText), label);
     return nn::swkbd::TextCheckResult_ShowConfirmDialog;
 }
 
@@ -92,7 +92,6 @@ inline nn::swkbd::KeyboardMode GetKeyboardMode(s32 language) {
 // while it shows.
 // 0x710093d280
 SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength) {
-    SoftwareKeyboardResult result;
     float applicationVolume = 0.0f;
     float appletVolume = 0.0f;
     nn::oe::GetExpectedVolumeBalance(&applicationVolume, &appletVolume);
@@ -128,13 +127,9 @@ SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength) {
     nn::swkbd::String text = {string, stringSize};
 
     nn::Result shown = nn::swkbd::ShowKeyboard(&text, arg);
-    if (nn::swkbd::IsResultCanceled(shown) || shown.IsFailure()) {
-        result.text = std::string();
-        result.decided = false;
-    } else {
-        result.text = std::string(string);
-        result.decided = true;
-    }
+    bool fail = nn::swkbd::IsResultCanceled(shown) || shown.IsFailure();
+    SoftwareKeyboardResult result = fail ? SoftwareKeyboardResult{std::string(), false}
+                                         : SoftwareKeyboardResult{std::string(string), true};
 
     delete[] string;
     delete[] work;

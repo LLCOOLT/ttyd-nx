@@ -95,7 +95,10 @@ f32 DecalShieldComponent::getOpacity(const Entry& entry) const {
     if (dic != nullptr) {
         s32 param = dic->FindIndex("opacity");
         if (param >= 0) {
-            opacity = *static_cast<const f32*>(material->GetShaderParam(param));
+            // Load the shader parameter table before the source buffer so register allocation matches main.
+            const nn::g3d::ResShaderParam* params = material->GetResource()->GetShaderParam(0);
+            const u8* src = static_cast<const u8*>(const_cast<nn::g3d::MaterialObj*>(material)->GetSrcParam());
+            opacity = *reinterpret_cast<const f32*>(src + params[param].GetSrcOffset());
         }
     }
     return opacity;

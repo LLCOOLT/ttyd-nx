@@ -62,7 +62,7 @@ private:
     u8 m_Reserved08[0x10 - 0x08];
 };
 
-// What a vertex state is made from (0x28 bytes): the attribute and buffer arrays.
+// What a vertex state is made from (0x30 bytes): the attribute and buffer arrays.
 class VertexStateInfo {
 public:
     void SetDefault();  // 0x71001fdde0
@@ -81,7 +81,7 @@ private:
     u8 m_Reserved04[0x08 - 0x04];
     const VertexAttributeStateInfo* m_pAttributeArray;  // 0x08
     const VertexBufferStateInfo* m_pBufferArray;        // 0x10
-    u8 m_Reserved18[0x28 - 0x18];
+    u8 m_Reserved18[0x30 - 0x18];
 };
 
 enum FillMode {
@@ -198,8 +198,8 @@ public:
     // No targets (0x71001fdd58).
     void SetDefault();
     void SetBlendTargetStateInfoArray(const BlendTargetStateInfo* targets, int count) {
-        m_pBlendTargetStateInfoArray = targets;
         m_BlendTargetCount = count;
+        m_pBlendTargetStateInfoArray = targets;
     }
     void SetIndependentBlendEnabled(bool value) {
         m_Flag = value ? (m_Flag | Flag_IndependentBlendEnable) : (m_Flag & ~Flag_IndependentBlendEnable);
@@ -230,8 +230,19 @@ private:
     float m_BlendConstant[4];   // 0x04
     u8 m_Reserved14[0x18 - 0x14];
     const BlendTargetStateInfo* m_pBlendTargetStateInfoArray;  // 0x18
-    u8 m_Reserved20[0x28 - 0x20];
+    u8 m_Reserved20[0x30 - 0x20];
 };
+
+namespace detail {
+template <class TTarget>
+class DeviceImpl;
+template <class TTarget>
+class BlendStateImpl {
+public:
+    void SetMemory(void* memory, size_t size);                                    // 0x7100205cec
+    void Initialize(DeviceImpl<TTarget>* device, const BlendStateInfo& info);    // 0x7100205d00
+};
+}  // namespace detail
 
 template <class TTarget>
 class TBlendState {
@@ -242,8 +253,13 @@ public:
     // The size of the memory a state built from `info` needs (0x7100205ccc).
     static size_t GetRequiredMemorySize(const BlendStateInfo& info);
     // Gives the state the memory for its target descriptions (0x7100205cec).
-    void SetMemory(void* memory, size_t size);
-    void Initialize(TDevice<TTarget>* device, const BlendStateInfo& info);  // 0x7100205d00
+    void SetMemory(void* memory, size_t size) {
+        reinterpret_cast<detail::BlendStateImpl<TTarget>*>(this)->SetMemory(memory, size);
+    }
+    void Initialize(TDevice<TTarget>* device, const BlendStateInfo& info) {  // 0x7100205d00
+        reinterpret_cast<detail::BlendStateImpl<TTarget>*>(this)->Initialize(
+            reinterpret_cast<detail::DeviceImpl<TTarget>*>(device), info);
+    }
 
     // The memory the state's target descriptions were given (0x7100205cf8).
     void* GetMemory();
@@ -281,7 +297,8 @@ namespace detail {
 template <class TTarget>
 class VertexStateImpl {
 public:
-    void* GetMemory();  // 0x7100206168
+    void SetMemory(void* memory, size_t size);  // 0x710020615c
+    void* GetMemory();                          // 0x7100206168
 };
 }  // namespace detail
 
@@ -294,7 +311,9 @@ public:
     // The work memory a state described by `info` needs (0x71002060d0).
     static size_t GetRequiredMemorySize(const VertexStateInfo& info);
     // Gives the state its work memory.
-    void SetMemory(void* memory, size_t size);
+    void SetMemory(void* memory, size_t size) {
+        reinterpret_cast<detail::VertexStateImpl<TTarget>*>(this)->SetMemory(memory, size);
+    }
     // Makes the state; `shader` may be null (0x7100206170).
     void Initialize(TDevice<TTarget>* device, const VertexStateInfo& info, const TShader<TTarget>* shader);
     void Finalize(TDevice<TTarget>* device);  // 0x71002064c0

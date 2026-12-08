@@ -22,7 +22,15 @@ namespace color {
 
 // 0x710095c500
 void SetBadgeColor(ChrHandle handle) {
-    SetBadgeColor(handle, GetBadgeColor());
+    if (pouch::g_PouchData->isLWEmblemEquipped()) {
+        SetBadgeColor(handle, COLOR_LW);
+    } else if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_L") > 0) {
+        SetBadgeColor(handle, COLOR_L);
+    } else if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_SUPER_EMBLEM_W") > 0) {
+        SetBadgeColor(handle, COLOR_W);
+    } else {
+        SetBadgeColor(handle, COLOR_NONE);
+    }
 }
 
 // 0x710095c710
@@ -88,13 +96,16 @@ nn::g3d::TextureRef FindGoldTexture(gfx::models::DefaultObj* obj, const char* na
     nn::g3d::ResFile* file = obj->m_G3dFile;
     char archive[0x40];
     std::snprintf(archive, sizeof(archive), "%s.bntx", file->GetName());
-    // FIXME: main looks the archive up in the file's external file dictionary inline.
-    nn::g3d::ResExternalFile* external = file->FindExternalFile(archive);
+    s32 extIdx = file->GetExternalFileDic() != nullptr ? file->GetExternalFileDic()->FindIndex(archive) : -1;
+    if (extIdx < 0) {
+        return ref;
+    }
+    nn::g3d::ResFile::ExternalFile* external = file->GetExternalFile(extIdx);
     if (external == nullptr) {
         return ref;
     }
-    nn::gfx::ResTextureFile* textures = nn::gfx::ResTextureFile::ResCast(external->pData);
-    s32 index = textures->FindTextureIndex(name);
+    nn::gfx::ResTextureFile* textures = nn::gfx::ResTextureFile::ResCast(external->data);
+    s32 index = textures->GetTextureDic()->FindIndex(name);
     if (index >= 0) {
         nn::gfx::ResTexture* texture = textures->GetResTexture(index);
         ref.pTextureView = texture->GetTextureView();
@@ -120,8 +131,9 @@ void SetGoldTexture(ChrHandle handle) {
         for (s32 i = 0; i < count; i++) {
             gfx::models::DefaultObj* obj = model->m_Objs[i]->obj;
             const char* name = obj->m_G3dFile->GetName();
-            if (std::strncmp(name, "MAR_Transform", 13) != 0 && std::strncmp(name, "MAR_Plane", 9) != 0 &&
-                std::strncmp(name, "MAR_Ship", 8) != 0) {
+            std::string_view nameView(name);
+            if (nameView.compare(0, 13, "MAR_Transform") != 0 && nameView.compare(0, 9, "MAR_Plane") != 0 &&
+                nameView != "MAR_Ship") {
                 continue;
             }
             nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());

@@ -1040,14 +1040,14 @@ void PartsBlurControl(UNITPARTS* parts, u32 flags, const math::Mtx43& mtx, f32 r
     // Entries that did not move are not drawn.
     math::Vec3 pos0 = parts->m_Disp.m_BlurWork[0].mtx.get_axis_w();
     math::Vec3 pos1 = parts->m_Disp.m_BlurWork[1].mtx.get_axis_w();
-    if ((pos0 - pos1).Length() < 0.1f) {
+    if (math::Vec3Static::Distance(pos0, pos1) < 0.1f) {
         parts->m_Disp.m_BlurWork[0].flags &= ~1u;
         parts->m_Disp.m_BlurWork[1].flags &= ~1u;
     }
     for (s32 i = 1; i < 4; i++) {
         math::Vec3 a = parts->m_Disp.m_BlurWork[i].mtx.get_axis_w();
         math::Vec3 b = parts->m_Disp.m_BlurWork[i + 1].mtx.get_axis_w();
-        if ((a - b).Length() < 0.1f) {
+        if (math::Vec3Static::Distance(a, b) < 0.1f) {
             parts->m_Disp.m_BlurWork[i + 1].flags &= ~1u;
         }
     }

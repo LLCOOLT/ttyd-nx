@@ -43,7 +43,7 @@ struct FarthestFirst {
 // buffer the size of the core's texture (a spare one of the scene's three, or the manager's shared
 // one), the result is blitted into the core's texture, and its mips are made.
 // 0x7100a81990
-bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool second) const {
+bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool first) const {
     SceneObj* scene = const_cast<CombineAlbedoScene*>(this);
     if (first) {
         scene = m_Scene;
@@ -172,8 +172,6 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
 }
 
 // Incomplete: the scene, shaders and frame buffers set up around the states are not decompiled yet
-// (TODO: "filter"/"clear_depth" and "reflection"/"make_mipmap" shaders, the three targets: SlitTex
-// 215x250, 256x256 and 128x128 frame buffers).
 // 0x7100a80928
 CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     util::InitializeDepthStencilState(
@@ -230,6 +228,39 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
             info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
         },
         &m_Finalizer);
+    m_ClearDepthShader = std::make_shared<Shader>("filter", "clear_depth");
+    m_ClearDepthShader->selectProgram();
+    m_MipmapShader = std::make_shared<Shader>("reflection", "make_mipmap");
+    m_MipmapShader->addOption("exclude_alpha0", 1);
+    m_MipmapShader->selectProgram();
+
+    struct TargetSpec {
+        const char* name;
+        s32 width;
+        s32 height;
+    };
+    const TargetSpec specs[3] = {
+        {"SlitTex", 215, 250},
+        {"256x256", 256, 256},
+        {"128x128", 128, 128},
+    };
+    for (s32 i = 0; i < 3; i++) {
+        Target& target = m_Targets[m_TargetCount++];
+        target.m_Name = specs[i].name;
+        FrameBuffer::Info info = {};
+        info.m_Width = specs[i].width;
+        info.m_Height = specs[i].height;
+        info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
+        info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1307);
+        info.m_HasColor = true;
+        info.m_HasDepth = true;
+        info.m_ColorCount = 1;
+        info.m_ViewKind = 1;
+        info.m_MipCounts[0] = 1;
+        target.m_FrameBuffer = std::make_unique<FrameBuffer>(m_Manager);
+        target.m_FrameBuffer->initialize(info, nullptr);
+        m_Finalizer += target.m_FrameBuffer.get();
+    }
 }
 
 // The finalizer's own destructor finalizes the states.
@@ -260,32 +291,32 @@ void CombineAlbedoScene::prepareDraw() {
 
 // 0x7100a82734
 void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const {
-    const ColorBuffer* target = component->m_Core->m_Target.m_Texture.get();
-    if (target->m_ViewCount <= 1) {
+    if (component->m_Core->m_Target.m_Texture->m_ViewCount <= 1) {
         return;
     }
     m_MipmapShader->load(buffer.current());
-    nn::gfx::DescriptorSlot source = target->getImageSlot(0);
+    nn::gfx::DescriptorSlot source = component->m_Core->m_Target.m_Texture->getImageSlot(0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Compute, source, m_Sampler.m_Slot);
     for (s32 i = 1; i < 4; i++) {
-        nn::gfx::DescriptorSlot image = target->getImageSlot(i);
+        nn::gfx::DescriptorSlot image = component->m_Core->m_Target.m_Texture->getImageSlot(i);
         buffer.current().SetImage(i - 1, nn::gfx::ShaderStage_Compute, image);
     }
-    // TODO: the dispatch's group counts (TCommandBuffer 0x71001fe4b8).
-    buffer.current().Dispatch(1, 1, 1);
+    s32 w = component->m_Core->m_Target.m_Width / 2;
+    s32 h = component->m_Core->m_Target.m_Height / 2;
+    buffer.current().Dispatch((w + 7) / 8, (h + 7) / 8, 1);
 }
 
 namespace {
 
 // Tells the renderer a scene is drawn (event 12) and binds the extra material buffer to the pixel
 // stage's storage slot 3, as SceneObj::drawMain does.
-void BeginSceneDraw(Renderer* renderer, Manager* manager, CommandBuffer& buffer) {
+static __attribute__((always_inline)) inline void BeginSceneDraw(CombineAlbedoScene* scene, CommandBuffer& buffer) {
     {
         SceneDrawEvent event;
         event.m_Buffer = &buffer;
-        renderer->sendEvent(12, &event);
+        scene->m_Renderer->sendEvent(12, &event);
     }
-    ExtraMaterials* materials = manager->m_Renderer->m_ExtraMaterials;
+    ExtraMaterials* materials = scene->m_Manager->m_Renderer->m_ExtraMaterials.get();
     nn::gfx::GpuAddress address;
     materials->m_Buffer.getGpuAddress(&address);
     size_t size = materials->getSize();
@@ -294,21 +325,17 @@ void BeginSceneDraw(Renderer* renderer, Manager* manager, CommandBuffer& buffer)
 
 // Clears the colour targets and the depth of the manager's shared frame buffer, which the albedo
 // pass drew over.
-// FAKE: always_inline: main has the clear inline in both passes.
-__attribute__((always_inline)) inline void ClearSharedFrameBuffer(Manager* manager, CommandBuffer& buffer) {
-    {
-        std::shared_ptr<FrameBuffer> frameBuffer = manager->m_SharedFrameBuffer;
-        frameBuffer->clearColors(buffer);
-    }
-    {
-        std::shared_ptr<FrameBuffer> frameBuffer = manager->m_SharedFrameBuffer;
-        nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(frameBuffer->m_Depth.get(),
-                                                                         frameBuffer->m_SharedDepth);
-        if (depth != nullptr) {
-            buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
-        }
-    }
-}
+#define CLEAR_SHARED_FRAMEBUFFER(managerExpr, buffer)                                      \
+    do {                                                                                   \
+        {                                                                                  \
+            std::shared_ptr<FrameBuffer> frameBuffer = (managerExpr)->m_SharedFrameBuffer; \
+            frameBuffer->clearColors(buffer);                                              \
+        }                                                                                  \
+        {                                                                                  \
+            std::shared_ptr<FrameBuffer> frameBuffer = (managerExpr)->m_SharedFrameBuffer; \
+            frameBuffer->clearDepthStencil(buffer);                                        \
+        }                                                                                  \
+    } while (0)
 
 }  // namespace
 
@@ -316,9 +343,9 @@ __attribute__((always_inline)) inline void ClearSharedFrameBuffer(Manager* manag
 // then the shared frame buffer the scene drew over is cleared again.
 // 0x7100a81630
 bool CombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
-    BeginSceneDraw(m_Renderer, m_Manager, buffer);
-    if (_drawCore(buffer, taskIndex, false, false)) {
-        ClearSharedFrameBuffer(m_Manager, buffer);
+    BeginSceneDraw(this, buffer);
+    if (_drawCore(buffer, taskIndex, false)) {
+        CLEAR_SHARED_FRAMEBUFFER(m_Manager, buffer);
     }
     return true;
 }
@@ -327,9 +354,10 @@ bool CombineAlbedoScene::drawMain(CommandBuffer& buffer, int taskIndex) {
 // as drawMain with the shading variant of the core pass.
 // 0x7100a823d8
 void CombineAlbedoScene::drawShading(CommandBuffer& buffer, int taskIndex) {
-    BeginSceneDraw(m_Renderer, m_Manager, buffer);
-    if (_drawCore(buffer, std::max(taskIndex, 0), true, false)) {
-        ClearSharedFrameBuffer(m_Manager, buffer);
+    s32 clamped = std::max(taskIndex, 0);
+    BeginSceneDraw(this, buffer);
+    if (_drawCore(buffer, clamped, true)) {
+        CLEAR_SHARED_FRAMEBUFFER(m_Manager, buffer);
     }
 }
 

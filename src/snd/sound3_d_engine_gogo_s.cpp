@@ -11,12 +11,7 @@ namespace snd {
 
 using nn::atk::Sound3DCalculator;
 using nn::atk::Sound3DListener;
-
-// The listener a node of Sound3DManager::m_ListenerList belongs to.
-static inline const Sound3DListener& ListenerOf(const nn::util::IntrusiveListNode* node) {
-    return nn::util::IntrusiveListMemberNodeTraits<Sound3DListener, &Sound3DListener::m_Link>::GetItem(
-        *const_cast<nn::util::IntrusiveListNode*>(node));
-}
+using nn::atk::Sound3DManager;
 
 // 0x7100868a78
 void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
@@ -33,15 +28,15 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         out->volume = 0.0f;
     }
 
-    const nn::util::IntrusiveListNode* root = &manager->m_ListenerList;
+    const Sound3DManager::ListenerList& listenersList = manager->m_ListenerList;
     bool single;
-    if (root->GetNext() == root) {
+    if (listenersList.empty()) {
         single = false;
     } else {
         // The pitch follows the listener only when there is one.
         s32 listeners = 0;
-        for (const nn::util::IntrusiveListNode* node = root->GetNext(); node != root;
-             node = node->GetNext()) {
+        for (Sound3DManager::ListenerList::const_iterator it = listenersList.begin();
+             it != listenersList.end(); ++it) {
             listeners++;
         }
         if (listeners != 1) {
@@ -49,16 +44,16 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         }
         // The pan follows the listener only when one listener counts.
         s32 counted = 0;
-        for (const nn::util::IntrusiveListNode* node = root->GetNext(); node != root;
-             node = node->GetNext()) {
-            counted += ListenerOf(node).m_OutputTypeFlags & 1;
+        for (Sound3DManager::ListenerList::const_iterator it = listenersList.begin();
+             it != listenersList.end(); ++it) {
+            counted += it->m_OutputTypeFlags & 1;
         }
         single = counted == 1;
     }
 
-    for (const nn::util::IntrusiveListNode* node = root->GetNext(); node != root;
-         node = node->GetNext()) {
-        const Sound3DListener& listener = ListenerOf(node);
+    for (Sound3DManager::ListenerList::const_iterator it = listenersList.begin();
+         it != listenersList.end(); ++it) {
+        const Sound3DListener& listener = *it;
         bool counts = listener.m_OutputTypeFlags & 1;
 
         float actorToListener[4];

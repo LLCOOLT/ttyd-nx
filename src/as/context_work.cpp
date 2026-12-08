@@ -54,13 +54,11 @@ Context::Context(Manager* manager)
       m_SkipCounter(0),
       m_SkipMask(0),
       m_Timer(nullptr),
+      m_Flags(m_Flags & 0x8000),
       m_BattleUnitId(0),
       m_InheritData(0),
       m_Next(nullptr),
-      m_Owned(nullptr) {
-    // The top bit is kept (what it is is not known).
-    m_Flags &= 0x8000;
-}
+      m_Owned(nullptr) {}
 
 Context::~Context() {}
 

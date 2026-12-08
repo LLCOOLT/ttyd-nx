@@ -22,15 +22,19 @@ void Storage::open(const char* path, int mode) {
             // Create every directory on the way to the file ("save:/" is the mount's root).
             char dir[Paths::PATH_SIZE];
             strcpy(dir, path);
+            nn::Result result;
             for (size_t i = m_MountNameLength + 2, length = strlen(path); i < length; i++) {
                 if (dir[i] == '/') {
                     dir[i] = '\0';
-                    nn::Result result = nn::fs::CreateDirectory(dir);
+                    result = nn::fs::CreateDirectory(dir);
                     dir[i] = '/';
-                    m_Result = nn::fs::IsResultPathAlreadyExists(result) ? nn::Result() : result;
+                    if (nn::fs::IsResultPathAlreadyExists(result)) {
+                        result = nn::Result();
+                    }
+                    m_Result = result;
                 }
             }
-            if (m_Result.IsFailure()) {
+            if (result.IsFailure()) {
                 return;
             }
         }
@@ -75,22 +79,37 @@ Storage::Storage() : m_UserHandle(), m_User(), m_Tasks(new StorageTasks()), m_Cu
 // 0x710093b5ac
 StorageTasks::Slot* Storage::post(const std::function<void()>& task, bool untracked) {
     StorageTasks* tasks = m_Tasks;
-    StorageTasks::Slot* slot;
-    if (tasks->m_Slots[0].m_Free) {
-        slot = &tasks->m_Slots[0];
-    } else if (tasks->m_Slots[1].m_Free) {
-        slot = &tasks->m_Slots[1];
-    } else if (tasks->m_Slots[2].m_Free) {
-        slot = &tasks->m_Slots[2];
+    StorageTasks::Slot* slot = &tasks->m_Slots[0];
+    if (untracked) {
+        if (!slot->m_Free) {
+            if (tasks->m_Slots[1].m_Free) {
+                slot = &tasks->m_Slots[1];
+            } else if (tasks->m_Slots[2].m_Free) {
+                slot = &tasks->m_Slots[2];
+            } else {
+                slot = nullptr;
+            }
+        }
+        if (slot != nullptr) {
+            std::function<void()>(task).swap(slot->m_Task);
+            slot->m_Free = false;
+            nn::os::SendMessageQueue(&tasks->m_Queue, reinterpret_cast<uintptr_t>(slot));
+        }
     } else {
-        slot = nullptr;
-    }
-    if (slot != nullptr) {
-        std::function<void()>(task).swap(slot->m_Task);
-        slot->m_Free = false;
-        nn::os::SendMessageQueue(&tasks->m_Queue, reinterpret_cast<uintptr_t>(slot));
-    }
-    if (!untracked) {
+        if (!slot->m_Free) {
+            if (tasks->m_Slots[1].m_Free) {
+                slot = &tasks->m_Slots[1];
+            } else if (tasks->m_Slots[2].m_Free) {
+                slot = &tasks->m_Slots[2];
+            } else {
+                slot = nullptr;
+            }
+        }
+        if (slot != nullptr) {
+            std::function<void()>(task).swap(slot->m_Task);
+            slot->m_Free = false;
+            nn::os::SendMessageQueue(&tasks->m_Queue, reinterpret_cast<uintptr_t>(slot));
+        }
         m_Current = slot;
     }
     return slot;
@@ -162,16 +181,16 @@ nn::Result Storage::remove(const char* path) {
 }
 
 // 0x710093c550
-StorageTasks::StorageTasks() {
+StorageTasks::StorageTasks() : m_Slots() {
     memset(&m_Thread, 0, offsetof(StorageTasks, m_QueueBuffer) + sizeof(m_QueueBuffer));
-    memset(m_Slots, 0, sizeof(m_Slots));
     for (s32 i = 0; i < SLOT_COUNT; i++) {
         m_Slots[i].m_Free = true;
     }
     nn::os::InitializeMessageQueue(&m_Queue, m_QueueBuffer, SLOT_COUNT);
-    u8* stack = static_cast<u8*>(mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0));
-    delete[] m_Stack;
-    m_Stack = stack;
+    void* stack = mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0);
+    u8* oldStack = m_Stack;
+    m_Stack = static_cast<u8*>(stack);
+    delete[] oldStack;
     NN_ABORT_UNLESS_RESULT_SUCCESS(nn::os::CreateThread(&m_Thread, ThreadFunc, this, m_Stack, STACK_SIZE, 0x1f));
     nn::os::SetThreadCoreMask(&m_Thread, -1, nn::os::GetThreadAvailableCoreMask());
     nn::os::SetThreadName(&m_Thread, "SAVE_Task");

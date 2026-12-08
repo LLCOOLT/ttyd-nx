@@ -1150,10 +1150,18 @@ void DecalRendererOnShadow::drawShadow(CommandBuffer& buffer, bool skipsSecond) 
     if (!skipsSecond) {
         m_Renderer->drawEx(buffer, DecalRenderer::DRAW_PASS_SHADOW, true, false, nullptr);
     }
-    buffer.current().SetTextureAndSampler(11, nn::gfx::ShaderStage_Pixel, m_ShadowTexture->getSlot(),
-                                          m_ShadowSampler.m_Slot);
-    buffer.current().SetTextureAndSampler(11, nn::gfx::ShaderStage_Compute, m_ShadowTexture->getSlot(),
-                                          m_ShadowSampler.m_Slot);
+    {
+        auto* tex = m_ShadowTexture;
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = tex->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(11, nn::gfx::ShaderStage_Pixel, slot, m_ShadowSampler.m_Slot);
+    }
+    {
+        auto* tex = m_ShadowTexture;
+        s32 current = buffer.m_Current;
+        nn::gfx::DescriptorSlot slot = tex->getSlot();
+        buffer.m_Buffers[current].SetTextureAndSampler(11, nn::gfx::ShaderStage_Compute, slot, m_ShadowSampler.m_Slot);
+    }
 }
 
 namespace {
@@ -1268,7 +1276,7 @@ void DecalShader::load(const std::string& name) {
     std::vector<std::shared_ptr<Shader>> none;
     ShaderVariations variations = {};
     variations.m_Options.reserve(16);
-    nn::g3d::ResShaderArchive* archive = g_Manager->m_ShaderLibrary->find("decal");
+    const nn::g3d::ResShaderArchive* archive = g_Manager->m_ShaderLibrary->find("decal");
     const nn::g3d::ResShadingModel* model = archive->FindShadingModel(name.c_str());
     s32 count = model != nullptr ? model->GetStaticOptionCount() : 0;
     for (s32 i = 0; i < count; i++) {
@@ -1277,7 +1285,7 @@ void DecalShader::load(const std::string& name) {
         variations.addOption(optionName, strlen(optionName), option->GetChoiceCount());
         m_OptionCounts.push_back(option->GetChoiceCount());
     }
-    m_Variations = variations.build(g_Manager, "decal", 5, name.c_str());
+    m_Variations = std::move(variations.build(g_Manager, "decal", 5, name.c_str(), name.size()));
 }
 
 // The decals' constant buffers, the box's vertex state and buffers, then the finalizer's objects;
@@ -1709,8 +1717,9 @@ void DecalRenderer::bindGBuffer(CommandBuffer& buffer) {
     nn::gfx::DescriptorSlot normals = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
     nn::gfx::DescriptorSlot albedo = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(0);
     nn::gfx::DescriptorSlot material = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
+    s32 current = buffer.m_Current;
     const nn::gfx::DescriptorSlot& sampler = m_GBufferSampler.m_Slot;
-    buffer.current().SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, normals, sampler);
+    buffer.m_Buffers[current].SetTextureAndSampler(2, nn::gfx::ShaderStage_Pixel, normals, sampler);
     buffer.current().SetTextureAndSampler(3, nn::gfx::ShaderStage_Pixel, albedo, sampler);
     buffer.current().SetTextureAndSampler(4, nn::gfx::ShaderStage_Pixel, material, sampler);
 }

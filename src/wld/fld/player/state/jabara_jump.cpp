@@ -4,15 +4,20 @@
 #include <algorithm>
 #include <cstring>
 
+#include "collision/hit/check_c_tree.h"
 #include "gfx/anim/anim_set.h"
+#include "gfx/grass_draw_obj.h"
+#include "gfx/manager.h"
 #include "nn/os/os_Tick.h"
 #include "script/game.h"
 #include "snd/data/data.h"
 #include "snd/snd.h"
+#include "snd/sound_signal.h"
 #include "sys/system.h"
 #include "sys/time/manager.h"
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
+#include "wld/fld/col/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
@@ -282,8 +287,16 @@ void JabaraHitFall::update(Player* player) {
         }
         player->m_Jump.falling = true;
         player->m_Jump.step = 0;
-        // TODO: the loop steps the jump (m_Jump.params as Jump's speed, accel and accelStep)
-        // while its speed is above -0.3, counting the frames into m_Jump.step.
+        f32 stepCount = 0.0f;
+        while (player->m_Jump.params[0] > -0.3f) {
+            stepCount += 1.0f;
+            if (static_cast<s32>(stepCount) & 1) {
+                player->m_Jump.params[2] += player->m_Jump.params[3];
+                player->m_Jump.params[1] += player->m_Jump.params[2];
+                player->m_Jump.params[0] += player->m_Jump.params[1];
+            }
+        }
+        player->m_Jump.step = stepCount;
         m_Played = false;
         m_Step++;
         return;
@@ -297,35 +310,61 @@ void JabaraHitFall::update(Player* player) {
             player->playSE("V_MAR_Bellows_JumpCancel", 1.0f, 0.0f);
         }
         if (!m_Played) {
-            // TODO: a segment test 2.8 below the player's position against the map
-            // (0x7100212f34 on the collision scene with the player's collision mask); on a hit
-            // the voice at the model's 0x128 is faded over 33 frames (0x7100052c88) and
-            // m_Played is set.
+            CollisionResult result;
+            CollisionSegment seg(player->m_Position, player->m_Position + math::Vec3(0.0f, -2.8f, 0.0f));
+            if (g_CollisionScene->checkSegment(&result, seg, nullptr, player->getCollisionMask())) {
+                snd::Handle handle = player->m_ModelLoads.m_Model->m_SoundSignal;
+                if (handle.isValid()) {
+                    if (snd::SoundSignal* signal = static_cast<snd::SoundSignal*>(handle.GetPtr())) {
+                        signal->StopAnimeAll(33.0f, false);
+                    }
+                }
+                m_Played = true;
+            }
         }
         break;
     case 5:
-        // TODO: the model's first animation stops (m_Speed = 0) and 0x71003c8b58 runs on the
-        // model.
+        if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
+            anim->m_Speed = 0.0f;
+        }
+        player->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
         m_Time = 0;
         m_Step++;
         return;
-    case 6:
+    case 6: {
         if (m_Time > 300 || (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
             m_Time = 0;
             player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
             player->m_SystemCtrl->shipModeEnded = true;
             player->m_StateManager->change(STATE_JUMP);
         }
-        // TODO: the grass's effect at the player's position: the map's "Grass" entry of the
-        // field's effect table (0x710037a13c).
+        nn::util::Float3 pos = {player->m_Position.get_x(), player->m_Position.get_y(), player->m_Position.get_z()};
+        f32 radius = gfx::g_Manager->m_GobjManager->m_MapParams[0];
+        if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+            grass->addInfluencer(pos, radius, 1);
+        }
         break;
+    }
     default:
         return;
     }
     if (m_Step == 4) {
         m_WaitTime += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-        // TODO: the rest of the fall's step (the player's height against the collision scene's
-        // shapes), from 0x71008f1e44.
+        f32 y = player->m_Position.get_y();
+        f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
+                           ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
+        if (m_WaitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
+            player->m_SetPosPrev = player->m_SetPos;
+            player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+            player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);
+            if (player->m_HitObj != nullptr) {
+                player->m_HitObj->setPos(player->m_Position);
+            }
+            if (player->m_GroundInfo != nullptr) {
+                player->m_GroundInfo->isResolved = false;
+            }
+            m_WaitTime = 0.0f;
+        }
     }
 }
 

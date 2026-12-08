@@ -55,7 +55,7 @@ void EnableBreathHit(Player* player, bool enable) {
 bool IsInWater(Player* player, f32 scale) {
     PlayerStyle* style = player->m_Style.get();
     math::Vec3 pos = player->m_Position +
-                     math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
+                     math::Vec3(0.0f, (style->m_HitOffsetY + (style->m_HitSize.get_y() + style->m_HitSize.get_y())) * scale, 0.0f);
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
@@ -249,9 +249,7 @@ void KoopaBreath::postCollision(Player* player) {
         const chr::JumpData* jump = player->m_Jump.data;
         player->m_Jump.falling = true;
         player->m_Jump.step = 0;
-        for (s32 i = 0; i < 4; i++) {
-            player->m_Jump.params[i] = jump->fallParams[i];
-        }
+        memcpy(player->m_Jump.params, jump->fallParams, sizeof(player->m_Jump.params));
         return;
     }
     if (!player->isOnGround()) {
@@ -267,10 +265,18 @@ void KoopaBreath::postCollision(Player* player) {
     case 1:
         player->playSE("SE_KPA_Landing_Water", 1.0f, 0.0f);
         break;
-    case 2:
+    case 2: {
+        player->playSE("SE_KPA_Landing_Large1_Water", 1.0f, 0.0f);
+        gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
+        shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+        shake.m_Count = 6.0f;
+        shake.m_Frames = 6.0f;
+        shake.m_Width = 0.1f;
+        shake.m_Height = 0.1f;
+        break;
+    }
     case 3: {
-        player->playSE(player->getKoopa2DLevel() == 2 ? "SE_KPA_Landing_Large1_Water" : "SE_KPA_Landing_Large2_Water",
-                       1.0f, 0.0f);
+        player->playSE("SE_KPA_Landing_Large2_Water", 1.0f, 0.0f);
         gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
         shake.m_Count = 6.0f;

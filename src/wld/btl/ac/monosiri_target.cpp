@@ -78,8 +78,8 @@ s32 MonosiriTargetMain() {
         ac->m_Result = 1;
         ac->m_MonosiriSe.clear();
         ac->m_Timer = 99;
+        ac->m_MonosiriHitPos = math::Vec4(pos.get_x(), pos.get_y(), pos.get_z(), 0.0f);
         math::Vec4 hit(pos.get_x(), pos.get_y(), pos.get_z(), 0.0f);
-        ac->m_MonosiriHitPos = hit;
         ac->m_MonosiriCursorPos = hit;
         ac->m_MonosiriTargetPos = hit;
         return 1;
@@ -130,8 +130,8 @@ s32 MonosiriTargetMain() {
         ac->m_MonosiriFrame = maxFrames;
         frame = maxFrames;
     }
-    f32 x = IntplValue(0.0f, MONOSIRI_SWEEP_WIDTH, 0, static_cast<s32>(frame), ac->m_MonosiriMaxFrames, false) +
-            ac->m_MonosiriHitPos.get_x() - MONOSIRI_SWEEP_WIDTH / 2;
+    f32 x = (ac->m_MonosiriHitPos.get_x() - MONOSIRI_SWEEP_WIDTH * 0.5f) +
+            IntplValue(0.0f, MONOSIRI_SWEEP_WIDTH, 0, static_cast<s32>(frame), ac->m_MonosiriMaxFrames, false);
     f32 dist = fabsf(x - ac->m_MonosiriTargetPos.get_x());
     f32 range = static_cast<f32>(ac->m_Params[3]);
     ac->m_MonosiriCursorPos.set_x(x);

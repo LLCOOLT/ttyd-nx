@@ -79,14 +79,16 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     }
     nn::gfx::GpuAddress address;
     m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+    {
+        nn::gfx::CommandBuffer& cmd = buffer.current();
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+    }
     buffer.current().SetBlendState(&m_Blend);
-    buffer.current().SetDepthStencilState(m_CreateMaskType != 0 ? &m_MaskNoDepthStencil : &m_MaskDepthStencil);
-    Renderer* renderer = m_Manager->m_Renderer;
+    buffer.current().SetDepthStencilState(m_CreateMaskType == 0 ? &m_MaskDepthStencil : &m_MaskNoDepthStencil);
     // FIXME: pass 11 of the renderer's views, which drawPicked culls against; not traced.
-    renderer->m_Views[11] = m_Camera->m_RenderView;
-    renderer->clearDrawCache();
+    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
 }
@@ -384,15 +386,11 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
         return;
     }
     target->waitUpdateTask();
-    nn::g3d::TextureRef ref;
-    ref.pTextureView = m_StackTextures[index].m_View;
-    ref.descriptorSlot = m_StackTextures[index].m_Slot;
     for (ModelObj* obj : target->m_Models) {
         if (std::strcmp(model, obj->m_Name) != 0) {
             continue;
         }
-        nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
-        for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
+        for (s32 i = 0; i < static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterialCount(); i++) {
             nn::g3d::MaterialObj* materialObj =
                 static_cast<nn::g3d::ModelObj*>(obj->getG3dModel())->GetMaterial(i);
             const nn::g3d::ResMaterial* res = materialObj->GetResource();
@@ -401,6 +399,9 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
             }
             for (s32 sampler = 0; sampler < res->GetSamplerCount(); sampler++) {
                 if (suffix == nullptr || std::strcmp(res->GetSamplerName(sampler), suffix) == 0) {
+                    nn::g3d::TextureRef ref;
+                    ref.pTextureView = m_StackTextures[index].m_View;
+                    ref.descriptorSlot = m_StackTextures[index].m_Slot;
                     materialObj->SetTexture(sampler, ref);
                 }
             }
@@ -426,19 +427,16 @@ bool CaptureImage::onEvent(s32 event, const void* arg) {
 // 0x71009ce29c
 void CaptureImage::drawBlend(CommandBuffer& buffer, bool masked) {
     s32 index = m_StackIndex;
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-        buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets,
-                                          FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth));
-    }
+    std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
     nn::gfx::DescriptorSlot slot = m_StackTextures[index].m_Slot;
     buffer.current().SetBlendState(&m_BlendState);
     nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_BlendSampler.m_Slot);
     nn::gfx::GpuAddress address;
     m_BlendConstants.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, 8);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, 8);
+    nn::gfx::CommandBuffer& cmd = buffer.current();
+    cmd.SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, 8);
+    cmd.SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, 8);
     m_BlendShader->load(buffer.current());
     if (!masked) {
         buffer.current().SetDepthStencilState(&m_DepthStencil);

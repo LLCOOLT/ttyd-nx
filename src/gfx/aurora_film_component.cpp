@@ -36,8 +36,12 @@ void AuroraFilmComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mode
     }
     nn::gfx::GpuAddress address;
     m_Constants->getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, m_Constants->m_Size);
-    buffer.current().SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, m_Constants->m_Size);
+    s32 current = buffer.m_Current;
+    size_t size = m_Constants->m_Size;
+    buffer.m_Buffers[current].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Vertex, address, size);
+    s32 current2 = buffer.m_Current;
+    size_t size2 = m_Constants->m_Size;
+    buffer.m_Buffers[current2].SetConstantBuffer(0xc, nn::gfx::ShaderStage_Pixel, address, size2);
 }
 
 }  // namespace gfx

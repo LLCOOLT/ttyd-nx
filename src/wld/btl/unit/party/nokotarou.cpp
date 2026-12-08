@@ -10,7 +10,7 @@ namespace unit {
 namespace party {
 
 // The partner's moves (0x7100edf958).
-const char* partyNokotarou_weapons[] = {
+__attribute__((used)) const char* partyNokotarou_weapons[] = {
     "PARTY_WEAPON_PNK_NORMAL_ATTACK",
     "PARTY_WEAPON_PNK_SYUBIBIN_KOURA",
     "PARTY_WEAPON_PNK_LV2",
@@ -21,7 +21,7 @@ const char* partyNokotarou_weapons[] = {
 // them in `*num`.
 // 0x7100714bf0
 __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyNokotarou_weapons[0], partyNokotarou_weapons[1], partyNokotarou_weapons[2], partyNokotarou_weapons[3]);
+    MakePartyWeaponTable(work, num, partyNokotarou_weapons);
 }
 
 data::ENTRYUNIT entry_koura = {"コウラのマモリ", 0, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};

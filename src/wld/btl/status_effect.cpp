@@ -159,16 +159,27 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
         effect::EffectHandle brk =
             effect::Entry(1.0f, g_BattleWork->m_EffectManager, "IceBreak", "Eff_CMN_BTL_Condition_Ice_Break",
                           math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
-        math::Vec3 pos = GetPartsPos(unit->getBodyParts());
+        UNITPARTS* body = unit->findBodyParts();
+        f32 px, py, pz;
+        if (!(body->m_Attribute & unit::PARTSATTR_Independence)) {
+            BTLUNIT* owner = body->m_Unit;
+            px = owner->m_Position.get_x() + body->m_OffsetPos.get_x() * owner->m_FaceDirection;
+            py = owner->m_Position.get_y() + body->m_OffsetPos.get_y();
+            pz = owner->m_Position.get_z() + body->m_OffsetPos.get_z();
+        } else {
+            px = body->m_Position.get_x();
+            py = body->m_Position.get_y();
+            pz = body->m_Position.get_z();
+        }
         f32 scale = unit->m_Width / 20.0f;
         f32 scaleY = unit->m_Height / 36.0f;
-        if (scaleY < scale) {
+        if (scale > scaleY) {
             scale = scaleY;
         }
-        f32 x = pos.get_x() + unit->m_FreezeEffectOffset.get_x();
-        f32 y = pos.get_y() + unit->m_FreezeEffectOffset.get_y();
-        f32 z = pos.get_z() + unit->m_FreezeEffectOffset.get_z() - 5.0f;
-        scale *= unit->m_StatusMg;
+        f32 x = px + unit->m_FreezeEffectOffset.get_x();
+        f32 y = py + unit->m_FreezeEffectOffset.get_y();
+        f32 z = pz + (unit->m_FreezeEffectOffset.get_z() - 5.0f);
+        scale = unit->m_StatusMg * scale;
         brk.get()->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
         brk.get()->m_Scale = math::Vec3(scale * unit->m_FreezeEffectScale.get_x(),
                                         scale * unit->m_FreezeEffectScale.get_y(),
@@ -701,8 +712,8 @@ clear:
             info.m_Strength = 0;
             info.m_Stagger = 0;
             info.m_StackOffset = 0;
-            info.m_Changed = 0;
-            info.m_Serial = 0;
+            info.pad_10[0] = 0;
+            info.pad_10[1] = 0;
         }
         unit->m_StatusChangeSerial = 0;
     }

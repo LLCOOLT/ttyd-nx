@@ -115,8 +115,48 @@ public:
         IntrusiveListNode* m_Node;
     };
 
+    class const_iterator {
+    public:
+        const_iterator() : m_Node(NULL) {}
+        explicit const_iterator(const IntrusiveListNode* node) : m_Node(node) {}
+
+        const T& operator*() const {
+            return NodeTraits::GetItem(*const_cast<IntrusiveListNode*>(m_Node));
+        }
+        const T* operator->() const {
+            return &NodeTraits::GetItem(*const_cast<IntrusiveListNode*>(m_Node));
+        }
+        const_iterator& operator++() {
+            m_Node = m_Node->GetNext();
+            return *this;
+        }
+        const_iterator& operator--() {
+            m_Node = m_Node->GetPrev();
+            return *this;
+        }
+        const_iterator operator++(int) {
+            const_iterator old = *this;
+            m_Node = m_Node->GetNext();
+            return old;
+        }
+        const_iterator operator--(int) {
+            const_iterator old = *this;
+            m_Node = m_Node->GetPrev();
+            return old;
+        }
+        bool operator==(const const_iterator& other) const { return m_Node == other.m_Node; }
+        bool operator!=(const const_iterator& other) const { return m_Node != other.m_Node; }
+
+        const IntrusiveListNode* GetNode() const { return m_Node; }
+
+    private:
+        const IntrusiveListNode* m_Node;
+    };
+
     iterator begin() { return iterator(m_Root.GetNext()); }
     iterator end() { return iterator(&m_Root); }
+    const_iterator begin() const { return const_iterator(m_Root.GetNext()); }
+    const_iterator end() const { return const_iterator(&m_Root); }
     bool empty() const { return !m_Root.IsLinked(); }
 
     // The position of `item`, which must be in this list.

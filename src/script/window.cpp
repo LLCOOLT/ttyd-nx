@@ -282,7 +282,9 @@ static void ItemSelectIndex_CreateDiscard(u64& work, s32 type, const as::string&
 // 0x7100696160
 static as::string ItemSelectIndex_Select(u64& work, s32& dex) {
     if (as::Context::running()->isFirstCall()) {
-        as::Context::current()->m_AbortHandler = [] { ui::g_Manager->m_SelectWindow->close(); };
+        as::Context* ctx = as::Context::current();
+        std::function<void()> onAbort = [] { ui::g_Manager->m_SelectWindow->close(); };
+        ctx->m_AbortHandler = onAbort;
     }
     if (as::Context::running()->isFirstCall()) {
         ui::hud::SelectWork* selectWork = ui::g_Manager->m_SelectWindow->m_Work;
@@ -293,28 +295,35 @@ static as::string ItemSelectIndex_Select(u64& work, s32& dex) {
     }
     ui::hud::SelectWork* selectWork = ui::g_Manager->m_SelectWindow->m_Work;
     u16 flags = selectWork->flags;
-    if (!(flags & WORK_DECIDED)) {
-        as::Context::current()->wait();
-        return "";
-    }
-    s32 item;
-    s32 cursor;
-    if (flags & WORK_CANCELED) {
-        cursor = selectWork->cursor;
-        item = -1;
-    } else {
-        item = selectWork->addItem;
-        cursor = selectWork->cursor;
-        if (item == 0 || cursor != 0 || !(flags & WORK_DISCARD)) {
-            item = selectWork->items[cursor].itemId;
+    s32 item = 0;
+    bool waiting = true;
+    if (flags & WORK_DECIDED) {
+        s32 cursor;
+        if (flags & WORK_CANCELED) {
+            cursor = selectWork->cursor;
+            item = -1;
         } else {
-            cursor = 0;
+            item = selectWork->addItem;
+            cursor = selectWork->cursor;
+            if (item == 0 || cursor != 0 || !(flags & WORK_DISCARD)) {
+                item = static_cast<u16>(selectWork->items[cursor].itemId);
+            } else {
+                cursor = 0;
+            }
+        }
+        if (item != 0) {
+            waiting = false;
+            dex = cursor;
         }
     }
-    dex = cursor;
-    as::Context::current()->done();
-    if (item >= 0) {
-        return ItemName(item);
+    as::Context* ctx = as::Context::current();
+    if (waiting) {
+        ctx->wait();
+    } else {
+        ctx->done();
+        if (item >= 0) {
+            return ItemName(item);
+        }
     }
     return "";
 }
@@ -354,7 +363,9 @@ static bool ItemSelectIndex_IsCheck(u64& work, s32& index) {
 // 0x7100696760
 static void ItemSelectIndex_Erase(u64& work, s32 dex) {
     if (as::Context::running()->isFirstCall()) {
-        as::Context::current()->m_AbortHandler = [] { ui::g_Manager->m_SelectWindow->close(); };
+        as::Context* ctx = as::Context::current();
+        std::function<void()> onAbort = [] { ui::g_Manager->m_SelectWindow->close(); };
+        ctx->m_AbortHandler = onAbort;
     }
     if (as::Context::running()->isFirstCall()) {
         ui::hud::SelectWindow* window = ui::g_Manager->m_SelectWindow;

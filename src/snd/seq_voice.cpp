@@ -11,11 +11,14 @@
 #include "snd/effect_signal.h"
 #include "snd/evt/evt.h"
 #include "snd/evt/trigger.h"
+#include "snd/fnd/math.h"
+#include "snd/game.h"
 #include "snd/listener.h"
 #include "snd/manager.h"
 #include "snd/name.h"
 #include "snd/proxy.h"
 #include "snd/slot.h"
+#include "snd/sound_signal.h"
 #include "snd/target/base.h"
 #include "snd/target/sound_handle.h"
 #include "snd/actor.h"
@@ -157,11 +160,11 @@ SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::Seq
 
 // 0x7100041874
 void SeqVoice::Initialize(const PlayParam& param) {
-    // TODO: m_Target = g_Target->CreateSoundHandle() (back-end slot 35, 0x118), whose +0x20 is
-    // set to this.
+    m_Target = target::g_Target->CreateSoundHandle();
+    *reinterpret_cast<SeqVoice**>(reinterpret_cast<u8*>(m_Target) + 0x20) = this;
     f32 range = g_Proxy->GetOutputMode() == 1 ? m_Data->m_RangeMode1 : m_Data->m_RangeMode2;
     if (range > 0.0f) {
-        m_Length = CalcDistance();
+        m_Length = Voice::CalcMaxDistance();
     }
     SetRandomVolume(m_Data->m_RandomVolume[0], m_Data->m_RandomVolume[1]);
     SetRandomPan(m_Data->m_RandomPan[0], m_Data->m_RandomPan[1]);
@@ -177,21 +180,76 @@ void SeqVoice::Initialize(const PlayParam& param) {
     SetFadeVolume(0.0f, Fade(0.0f));
     SetBaseVolume(param.m_Volume + m_RandomVolume);
     SetFadeVolume(1.0f, param.m_Fade);
-    // TODO: the pan, surround pan and pitch from the random values (Param slots 23, 25, 27).
+    SetPan(m_RandomPan, 0.0f);
+    SetSpan(0.0f + m_RandomSpan, 0.0f);
+    SetPitch(m_RandomPitch, Fade(0.0f));
     SetDelay(param.m_Delay + m_Data->m_Delay + m_RandomDelay);
     SetPriority(m_Data->m_Priority);
     SetEnvelope(m_Data->m_Envelope[0], m_Data->m_Envelope[1], m_Data->m_Envelope[2], m_Data->m_Envelope[3],
                 m_Data->m_Envelope[4]);
 
-    Children* children = new (snd::Alloc(sizeof(Children), ALLOC_ALIGNMENT)) Children();
+    void* childrenMem = snd::Alloc(sizeof(Children), ALLOC_ALIGNMENT);
+    memset(childrenMem, 0, sizeof(Children));
+    Children* children = new (childrenMem) Children();
     Children* old = m_Children;
     m_Children = children;
     if (old != nullptr) {
         snd::Free(old);
     }
     memset(m_Children, 0, sizeof(Children));
-    // TODO: the sound and effect signals of the data (m_SoundSignalName, m_EffectSignalName) unless
-    // the play parameters exclude them (0x7100041b84 on).
+    if (HasEffectSignal() && !param.m_NoSlot) {
+        m_EffectSignal = m_Owner->m_TriggerManager->CreateTriggerSet(m_Data->m_EffectSignalName, nullptr);
+    }
+    if (HasEvent() && !param.m_NoActor) {
+        m_Event = m_Owner->m_ActionManager->CreateActionSet(m_Data->m_EventName, nullptr);
+        if (m_Event.isValid()) {
+            m_Event.Get<evt::ActionSet>()->SetVoice(Handle(this));
+        }
+    }
+    SetFlags(g_Proxy->GetOutputChannelCount());
+    if (!m_Slot.isValid() && m_Data->m_SlotName[0] != '\0') {
+        m_Slot = Handle(m_Owner->FindSlot(m_Data->m_SlotName));
+    }
+    if (!m_Slot.isValid()) {
+        m_Slot = m_Owner->m_SystemSlot;
+    }
+    m_Slot.Get<Slot>()->AddVoice(this);
+    if (m_Data->m_SubSlotName[0] != '\0') {
+        m_SubSlot = Handle(m_Owner->FindSlot(m_Data->m_SubSlotName));
+    }
+    if (m_Data->m_SubSlot2Name[0] != '\0') {
+        m_SubSlot2 = Handle(m_Owner->FindSlot(m_Data->m_SubSlot2Name));
+    }
+    if (Actor* actor = m_Actor.Get<Actor>()) {
+        SetFlags(actor->GetFlags());
+        if (m_OwnsActor) {
+            actor->Release();
+            actor->UpdateActor(g_Proxy->GetFrameMilliSeconds());
+        }
+    }
+    if (IsUseDoppler()) {
+        m_Signal = m_Owner->CreateSoundSignal(GetName(), 1, 1);
+        if (SoundSignal* signal = m_Signal.Get<SoundSignal>()) {
+            SoundSignal::SetVoiceAnime(signal, this, m_Data->m_LabelName);
+        }
+    }
+    Handle flagHandle = evt::Manager::GetInstance()->GetFlag(m_Data->m_EventFlagName);
+    if (evt::EventFlag* flag = flagHandle.Get<evt::EventFlag>()) {
+        switch (m_Data->m_EventCountMode) {
+        case 0:
+            flag->m_Value = m_Data->m_EventValue;
+            break;
+        case 1:
+            flag->m_Value = flag->m_Value + m_Data->m_EventValue;
+            break;
+        case 2:
+            flag->m_Value = flag->m_Value - m_Data->m_EventValue;
+            break;
+        }
+    }
+    m_PlayCount = ++g_VoicePlayCount;
+    VoiceBase::m_Prepared = true;
+    m_State = STATE_WAIT;
 }
 
 // 0x7100042278
@@ -416,7 +474,7 @@ bool SeqVoice::UpdateVoice(bool force) {
     if (m_Stopped) {
         return false;
     }
-    if (m_KillRequested) {
+    if (m_Invalid) {
         KillVoice();
         SetStopped();
         return false;
@@ -428,7 +486,7 @@ bool SeqVoice::UpdateVoice(bool force) {
         if (m_Sound != nullptr) {
             m_Sound->StartTimer();
         }
-        m_State = STATE_PLAY;
+        m_State = STATE_START;
     }
     Actor* actor = m_Actor.Get<Actor>();
     if (m_OwnsActor && actor != nullptr && !actor->m_Following) {
@@ -456,7 +514,12 @@ bool SeqVoice::UpdateVoice(bool force) {
     if (IsPositionVolume() && actor != nullptr) {
         UpdatePositionVolume(actor);
     }
-    if (m_Data->m_AutoStop < 0.0f || IsEnvelopeEnd()) {
+    if (m_Data->m_AutoStop >= 0.0f && !IsEnvelopeEnd()) {
+        if (m_TimeOver) {
+            StopNow();
+            return false;
+        }
+    } else {
         if (m_Data->m_AutoRelease != 0 && m_Data->m_AutoReleaseWait != 0 && !IsEnvelopeEnd()) {
             return true;
         }
@@ -464,9 +527,6 @@ bool SeqVoice::UpdateVoice(bool force) {
             KillVoice();
             return false;
         }
-    } else if (m_TimeOver) {
-        StopNow();
-        return false;
     }
     if (m_LinkActive && !m_Link.isValid()) {
         m_LinkActive = false;
@@ -684,7 +744,7 @@ void SeqVoice::UpdateParallel() {
                 m_Children->m_ParallelLoop[i] = false;
                 Voice* child = GetChild(m_Children->m_Parallel[i]);
                 if (child != nullptr && child->IsActive()) {
-                    m_Children->m_ParallelLoop[i] = child->m_Data->m_Loop != 0;
+                    m_Children->m_ParallelLoop[i] = child->m_Data->m_SeqLoop != 0;
                 }
                 m_Children->m_ParallelEnded[i] = false;
                 if (length > m_Length) {
@@ -748,11 +808,13 @@ void SeqVoice::UpdateSelect() {
         }
         if (!IsEnvelopeEnd()) {
             for (s32 i = 0; i < m_Info->m_Count; i++) {
-                u8 element = m_Info->m_Order[i];
-                data::VoiceBuffer* data = &m_Buffer->m_Elements[element];
+                data::SeqVoiceBuffer* buffer = m_Buffer;
+                data::SeqVoiceInfo* info = m_Info;
+                u8 element = info->m_Order[i];
+                data::VoiceBuffer* data = &buffer->m_Elements[element];
                 // The first element whose condition holds, or the last.
-                if (!m_Owner->CheckCondition(data->m_Name + 0x44) || i == m_Info->m_Count - 1) {
-                    m_Children->m_Select = PlayChild(data, &m_Info->m_Elements[element], &m_Length, false);
+                if (!m_Owner->CountVoice(data->m_Name + 0x44) || i == m_Info->m_Count - 1) {
+                    m_Children->m_Select = PlayChild(data, &info->m_Elements[element], &m_Length, false);
                     break;
                 }
             }
@@ -809,7 +871,7 @@ void SeqVoice::UpdateDistance() {
                 f32 length;
                 m_Children->m_Distance[i] =
                     PlayChild(&m_Buffer->m_Elements[element], &m_Info->m_Elements[element], &length, false);
-                if (m_Length < length) {
+                if (length > m_Length) {
                     m_Length = length;
                 }
             }
@@ -819,17 +881,18 @@ void SeqVoice::UpdateDistance() {
     if (m_Length > 0.0f) {
         if (Actor* actor = m_Actor.Get<Actor>()) {
             s32 count = m_Info->m_Count;
-            if (count > 1) {
-                Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_ListenerIndex);
+            s32 segments = count - 1;
+            if (segments > 0) {
+                Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
                 Listener* listener = listenerHandle.Get<Listener>();
                 f32 lx, ly, lz;
                 listener->GetPos(lx, ly, lz);
                 f32 ax, ay, az;
                 actor->GetPos(ax, ay, az);
                 f32 dist = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
-                f32 step = (m_Length / static_cast<f32>(count - 1)) * 0.5f;
+                f32 step = (m_Length / static_cast<f32>(segments)) * 0.5f;
                 f32 threshold = step;
-                for (s32 i = 0; i < count - 1; i++) {
+                for (size_t i = 0; i < static_cast<u32>(segments); i++) {
                     if (dist < threshold) {
                         f32 t = (threshold - dist) / step;
                         if (Voice* child = GetChild(m_Children->m_Distance[i])) {
@@ -839,7 +902,7 @@ void SeqVoice::UpdateDistance() {
                             child->SetDataVolume(
                                 nn::util::SinEst(((1.0f - t) * 90.0f * 3.1415927f) / 180.0f));
                         }
-                        for (s32 j = i + 2; j < count; j++) {
+                        for (s32 j = static_cast<s32>(i) + 2; j < count; j++) {
                             if (Voice* child = GetChild(m_Children->m_Distance[j])) {
                                 child->SetDataVolume(0.0f);
                             }
@@ -849,8 +912,8 @@ void SeqVoice::UpdateDistance() {
                     if (Voice* child = GetChild(m_Children->m_Distance[i])) {
                         child->SetDataVolume(0.0f);
                     }
-                    if (i == count - 2) {
-                        if (Voice* child = GetChild(m_Children->m_Distance[count - 1])) {
+                    if (i == static_cast<size_t>(static_cast<u32>(segments)) - 1) {
+                        if (Voice* child = GetChild(m_Children->m_Distance[segments])) {
                             child->SetDataVolume(1.0f);
                         }
                     }
@@ -885,29 +948,43 @@ void SeqVoice::UpdateBlend() {
             return;
         }
         if (!IsEnvelopeEnd()) {
+            const data::VoiceBuffer* elems = m_Buffer->m_Elements;
             u8 element = m_Info->m_Order[0];
             m_Children->m_Blend =
-                PlayChild(&m_Buffer->m_Elements[element], &m_Info->m_Elements[element], &m_Length, false);
+                PlayChild(&elems[element], &m_Info->m_Elements[element], &m_Length, false);
         }
         m_State = STATE_PLAY;
     }
     if (m_Length > 0.0f) {
         if (Actor* actor = m_Actor.Get<Actor>()) {
-            if (m_Info->m_Count >= 2) {
+            s32 count = m_Info->m_Count;
+            if (count >= 2) {
                 Voice* child = GetChild(m_Children->m_Blend);
-                Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
-                Listener* listener = listenerHandle.Get<Listener>();
                 f32 lx, ly, lz;
-                listener->GetPos(lx, ly, lz);
+                {
+                    Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
+                    Listener* listener = listenerHandle.Get<Listener>();
+                    listener->GetPos(lx, ly, lz);
+                }
                 f32 ax, ay, az;
-                actor->GetScreenPos(ax, ay, az);
-                f32 dist = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
-                s32 segments = m_Info->m_Count - 1;
+                actor->GetPos(ax, ay, az);
+                f32 dist = fnd::Distance(lx, ly, lz, ax, ay, az);
+                s32 segments = count - 1;
                 f32 step = m_Length / static_cast<f32>(segments);
                 f32 half = step * 0.5f;
                 f32 cur = half;
-                for (s32 i = 0; i < segments; i++) {
-                    if (dist < cur) {
+                for (size_t i = 0; i < static_cast<u32>(segments); i++) {
+                    if (dist >= cur) {
+                        if (i == static_cast<size_t>(static_cast<u32>(segments)) - 1) {
+                            const data::VoiceBuffer& last = m_Buffer->m_Elements[m_Info->m_Order[segments]];
+                            child->m_Data->m_Volume = last.m_Volume;
+                            child->m_Data->m_Pitch = last.m_Pitch;
+                            child->m_Data->m_Lpf = last.m_Lpf;
+                            child->m_Data->m_Biquad = last.m_Biquad;
+                            child->m_Data->m_SendAuxA = last.m_SendAuxA;
+                        }
+                        cur += half;
+                    } else {
                         f32 t = (cur - dist) / half;
                         const data::VoiceBuffer& a = m_Buffer->m_Elements[m_Info->m_Order[i]];
                         const data::VoiceBuffer& b = m_Buffer->m_Elements[m_Info->m_Order[i + 1]];
@@ -918,24 +995,17 @@ void SeqVoice::UpdateBlend() {
                         child->m_Data->m_SendAuxA = Interpolate(0, a.m_SendAuxA, b.m_SendAuxA, t, 1.0f);
                         break;
                     }
-                    if (i == segments - 1) {
-                        const data::VoiceBuffer& last = m_Buffer->m_Elements[m_Info->m_Order[segments]];
-                        child->m_Data->m_Volume = last.m_Volume;
-                        child->m_Data->m_Pitch = last.m_Pitch;
-                        child->m_Data->m_Lpf = last.m_Lpf;
-                        child->m_Data->m_Biquad = last.m_Biquad;
-                        child->m_Data->m_SendAuxA = last.m_SendAuxA;
-                    }
-                    cur += step;
                 }
             }
         }
     }
     Voice* child = GetChild(m_Children->m_Blend);
     if (child != nullptr && child->IsActive()) {
-        m_PlayTime = child->GetPlayTime(0);
+        m_PlayTime = child->GetStopTime();
+    } else if (!IsEnvelopeEnd()) {
+        m_State = STATE_END;
     } else {
-        SEQ_VOICE_END_SINGLE();
+        Kill();
     }
 }
 
@@ -946,10 +1016,9 @@ void SeqVoice::UpdateLayer() {
         if (!IsEnvelopeEnd()) {
             m_Length = 0.0f;
             for (s32 i = 0; i < m_Info->m_Count; i++) {
-                u8 element = m_Info->m_Order[i];
                 f32 length;
-                m_Children->m_Layer[i] =
-                    PlayChild(&m_Buffer->m_Elements[element], &m_Info->m_Elements[element], &length, true);
+                m_Children->m_Layer[i] = PlayChild(&m_Buffer->m_Elements[m_Info->m_Order[i]],
+                                                   &m_Info->m_Elements[m_Info->m_Order[i]], &length, true);
                 Voice* child = GetChild(m_Children->m_Layer[i]);
                 if (child != nullptr && child->IsActive()) {
                     child->SetVolume(1.0f, Fade(0.0f));
@@ -1266,10 +1335,10 @@ void SeqVoice::ResumePause2(f32 fade) {
 template <typename ChildCheck>
 static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild) {
     if (voice->m_Data->m_AutoStop >= 0.0f && !voice->IsEnvelopeEnd()) {
-        if (voice->m_KillRequested) {
-            return false;
+        if (!voice->m_KillRequested) {
+            return true;
         }
-        return true;
+        return false;
     }
     if (voice->IsWaitStart() || voice->IsPlaying()) {
         return true;
@@ -1316,9 +1385,6 @@ static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild
         }
         break;
     case data::SeqVoiceBuffer::TYPE_SEQUENCE:
-        if (voice->m_Children->m_SequenceIndex < voice->m_Info->m_Count) {
-            return true;
-        }
         if (Voice* child = GetChild(voice->m_Children->m_Sequence)) {
             if (checkChild(child)) {
                 return true;
@@ -1335,9 +1401,6 @@ static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild
         }
         break;
     case data::SeqVoiceBuffer::TYPE_BLEND:
-        if (voice->m_Children->m_SequenceIndex < voice->m_Info->m_Count) {
-            return true;
-        }
         if (Voice* child = GetChild(voice->m_Children->m_Blend)) {
             if (checkChild(child)) {
                 return true;
@@ -1571,17 +1634,80 @@ Handle SeqVoice::GetChildHandle(u32 index) {
 
 // 0x7100049bc8
 f32 SeqVoice::CalcDistance() {
-    // The nearest child's distance.
     f32 distance = 0.0f;
-    bool first = true;
-    ForEachChild([&distance, &first](Voice* child) {
-        f32 childDistance = child->CalcDistance();
-        if (first || childDistance < distance) {
-            distance = childDistance;
-            first = false;
+    switch (m_Buffer->m_Type) {
+    case data::SeqVoiceBuffer::TYPE_RANDOM:
+        if (Voice* child = GetChild(m_Children->m_Random)) {
+            distance = child->CalcDistance();
         }
-    });
-    return distance;
+        break;
+    case data::SeqVoiceBuffer::TYPE_SHUFFLE:
+        if (Voice* child = GetChild(m_Children->m_Shuffle)) {
+            distance = child->CalcDistance();
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_CYCLE:
+        if (Voice* child = GetChild(m_Children->m_Cycle)) {
+            distance = child->CalcDistance();
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_PARALLEL:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
+                f32 childDistance = child->CalcDistance();
+                if (childDistance > distance) {
+                    distance = childDistance;
+                }
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SELECT:
+        if (Voice* child = GetChild(m_Children->m_Select)) {
+            distance = child->CalcDistance();
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SEQUENCE:
+        if (Voice* child = GetChild(m_Children->m_Sequence)) {
+            distance = child->CalcDistance();
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_DISTANCE:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Distance[i])) {
+                f32 childDistance = child->CalcDistance();
+                if (childDistance > distance) {
+                    distance = childDistance;
+                }
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_BLEND:
+        if (Voice* child = GetChild(m_Children->m_Blend)) {
+            distance = child->CalcDistance();
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_LAYER:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Layer[i])) {
+                f32 childDistance = child->CalcDistance();
+                if (childDistance > distance) {
+                    distance = childDistance;
+                }
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_EVENT:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Event[i])) {
+                f32 childDistance = child->CalcDistance();
+                if (childDistance > distance) {
+                    distance = childDistance;
+                }
+            }
+        }
+        break;
+    }
+    return distance == 0.0f ? 9999.0f : distance;
 }
 
 // 0x7100049e7c

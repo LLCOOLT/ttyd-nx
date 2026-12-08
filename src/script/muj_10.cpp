@@ -198,7 +198,7 @@ extern const NewsEntry g_PerfectNews[] = {
     {nullptr, nullptr, nullptr, nullptr},
 };
 
-extern const NewsEntry g_KetiNews[] = {
+extern NewsEntry g_KetiNews[] = {
     {"jketi_code_0000", "jketi_title_0000", "jketi_list_0000", "STG0_00"},
     {"jketi_code_0002", "jketi_title_0002", "jketi_list_0002", "STG0_00"},
     {"jketi_code_0003", "jketi_title_0003", "jketi_list_0003", "STG0_00"},
@@ -260,8 +260,7 @@ static const NewsEntry s_LuigiNews[] = {
 // FAKE: used (docs/FAKES.md): main passes the table name, which interprocedural constant
 // propagation would otherwise fold into the body and drop from the calls.
 __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
-    as::string v(pouch::g_PouchData->gswEvent);
-    s32 current = GetEventNo(v.c_str());
+    s32 current = GetEventNo(as::string(pouch::g_PouchData->gswEvent).c_str());
     const NewsEntry* news;
     if (strcmp(meshead, "jperfect_code") == 0) {
         news = g_PerfectNews;
@@ -274,23 +273,23 @@ __attribute__((used)) s32 MakeEntries(const char* meshead, bool fill) {
         return 0;
     }
     s32 count = 0;
-    if (!fill) {
-        for (; news->code != nullptr; news++) {
-            s32 no = GetEventNo(news->event);
-            count += no != -1 && no <= current;
-        }
-    } else {
-        s16 index = 0;
+    if (fill) {
+        s32 index = 0;
         for (; news->code != nullptr; news++, index++) {
             s32 no = GetEventNo(news->event);
             if (no != -1 && no <= current) {
-                Entry& entry = g_Data.m_Entries[count++];
-                entry.m_EventNo = no;
-                entry.m_Title = news->title;
-                entry.m_Kind = 9;
-                entry.m_Cost = 5;
-                entry.m_No = index;
+                g_Data.m_Entries[count].m_EventNo = no;
+                g_Data.m_Entries[count].m_Title = news->title;
+                g_Data.m_Entries[count].m_Kind = 9;
+                g_Data.m_Entries[count].m_Cost = 5;
+                g_Data.m_Entries[count].m_No = index;
+                count++;
             }
+        }
+    } else {
+        for (; news->code != nullptr; news++) {
+            s32 no = GetEventNo(news->event);
+            count += no != -1 && no <= current;
         }
     }
     return count;
@@ -985,31 +984,28 @@ static void nannpc_senin_event_init() {
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
     for (s32 i = 0; i < SUIFU_NUM; i++) {
         wld::fld::nannpc::AddNpc(MakeId(i));
-        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
-        npc->update = nullptr;
+        wld::fld::nannpc::g_Work.table[i].update = nullptr;
         wld::fld::nannpc::SetAnimeTable(MakeId(i), s_SuifuWaitAnime, -1.0f);
         const SuifuPlace& place = s_SuifuPlaces[i];
-        npc->pos = math::Vec3(s_BasePos.get_x() + place.x * 0.1f, s_BasePos.get_y() + place.y * 0.1f,
-                     s_BasePos.get_z() + place.z * 0.1f);
-        npc->dir = place.dir;
-        npc->paper->flags |= 4;
+        wld::fld::nannpc::g_Work.table[i].pos = math::Vec3(place.x, place.y, place.z) * 0.1f + s_BasePos;
+        wld::fld::nannpc::g_Work.table[i].dir = place.dir;
+        wld::fld::nannpc::g_Work.table[i].paper->flags |= 4;
     }
     for (s32 i = SUIFU_NUM; i < ELMOS_END; i++) {
         wld::fld::nannpc::AddNpc(MakeId(i));
-        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
-        npc->update = nullptr;
+        wld::fld::nannpc::g_Work.table[i].update = nullptr;
         wld::fld::nannpc::SetAnimeTable(MakeId(i), s_ElmosAnime, -1.0f);
-        npc->paper->alpha = 0.0f;
+        wld::fld::nannpc::g_Work.table[i].paper->alpha = 0.0f;
         const ElmosPlace& place = s_ElmosPlaces[i - SUIFU_NUM];
-        npc->pos = math::Vec3(s_BasePos.get_x() + place.x * 0.1f, s_BasePos.get_y() + place.y * 0.1f,
-                     s_BasePos.get_z() + place.z * 0.1f);
-        npc->dir = 270.0f;
-        npc->paper->flags |= 4;
+        wld::fld::nannpc::g_Work.table[i].pos = math::Vec3(place.x, place.y, place.z) * 0.1f + s_BasePos;
+        wld::fld::nannpc::g_Work.table[i].dir = 270.0f;
+        wld::fld::nannpc::g_Work.table[i].paper->flags |= 4;
     }
 }
 
 // 0x71009bbf40
 static void set_elmosalpha_func() {
+#pragma clang loop unroll_count(3)
     for (s32 i = SUIFU_NUM; i < ELMOS_END; i++) {
         wld::fld::nannpc::g_Work.table[i].update = muj_10::updateElmosAlpha;
     }

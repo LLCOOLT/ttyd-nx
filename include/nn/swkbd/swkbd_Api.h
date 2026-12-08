@@ -42,7 +42,7 @@ struct String {
 
 // Checks the text typed; `outDialogText` (`outDialogTextLength` bytes) gets the text of the
 // dialog the answer shows.
-typedef TextCheckResult (*TextCheckCallback)(char* outDialogText, size_t* outDialogTextLength, String* text);
+typedef TextCheckResult (*TextCheckCallback)(void* outDialogText, size_t* outDialogTextLength, String* text);
 
 struct KeyboardConfig {
     KeyboardMode keyboardMode;  // 0x000

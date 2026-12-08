@@ -64,21 +64,28 @@ void Talkable::update(Npc* npc) {
             npcAngle = std::fmod(std::fmod(npcAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
             marioAngle = std::fmod(std::fmod(marioAngle, 360.0f) + 360.0f, 360.0f) + 0.0f;
             if (std::fabs(marioAngle - npcAngle) >= 180.0f) {
-                marioAngle += npcAngle <= marioAngle ? -360.0f : 360.0f;
+                if (marioAngle < npcAngle) {
+                    marioAngle += 360.0f;
+                } else {
+                    marioAngle -= 360.0f;
+                }
             }
             f32 diff = marioAngle - npcAngle;
             dir = GetCamDir() + (diff < 0.0f ? -90.0f : 90.0f);
         }
         npc->m_Dir = dir;
     }
-    if (npc->m_TalkablePhase == 1) {
-        if ((mario->m_Flags->action & TALKABLE_ACTION_MASK) == 0) {
-            npc->m_TalkablePhase = 2;
-        }
-    } else if (npc->m_TalkablePhase == 0) {
+    switch (npc->m_TalkablePhase) {
+    case 0:
         if ((mario->m_Flags->action & TALKABLE_ACTION_MASK) != 0) {
             npc->m_TalkablePhase = 1;
         }
+        break;
+    case 1:
+        if ((mario->m_Flags->action & TALKABLE_ACTION_MASK) == 0) {
+            npc->m_TalkablePhase = 2;
+        }
+        break;
     }
 }
 

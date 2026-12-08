@@ -269,7 +269,6 @@ void UIElementAP::update() {
                 f32 radius = std::sqrt(x * x + y * y);
                 star->m_RadiusStart = radius;
                 star->m_Radius = radius;
-                // TODO: main calls 0x7100ac0b50 (asinf or acosf; not checked).
                 star->m_Angle = std::asin(y / radius);
                 std::uniform_int_distribution<s32> speed(0, 0x7fff);
                 star->m_AngleSpeed =

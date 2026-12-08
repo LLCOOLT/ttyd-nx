@@ -64,13 +64,22 @@ void BattleCamera::modeHomingUnit(BattleCamera* work, unit::BTLUNIT** units, uni
         setMode(0, 0);
         return;
     }
-    parts[0] = units[0]->getParts(work->m_HomingParts[0]);
+    parts[0] = g_BattleWork->getUnit(work->m_HomingUnit[0])->getParts(work->m_HomingParts[0]);
     unit::BTLUNIT* unit = units[0];
     f32 height = unit->m_Position.get_y() + (static_cast<f32>(unit->m_Height) - 50.0f) * 0.5f;
     f32 zoom = work->m_Zoom + GetWidthPull(unit) * -1.5f;
-    f32 y = height < 0.0f ? 0.0f : height;
+    f32 y = height;
     if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
-        y = height < -20.0f ? -20.0f : height;
+        if (y < -20.0f) {
+            y = -20.0f;
+        }
+    } else {
+        if (y < 0.0f) {
+            y = 0.0f;
+        }
+    }
+    if (y > 100.0f) {
+        y = 100.0f;
     }
     f32 eyeY = zoom / -9.0f + y + 110.0f;
     f32 atY = zoom / -9.0f + y + 60.0f;
@@ -170,7 +179,8 @@ void BattleCamera::modeHomingParts(BattleCamera* work, unit::BTLUNIT** units, un
         setMode(0, 0);
         return;
     }
-    parts[0] = units[0]->getParts(work->m_HomingParts[0]);
+    unit::BTLUNIT* u = g_BattleWork->getUnit(work->m_HomingUnit[0]);
+    parts[0] = u != nullptr ? u->getParts(work->m_HomingParts[0]) : nullptr;
     if (parts[0] == nullptr) {
         setMode(0, 0);
         return;
@@ -184,7 +194,7 @@ void BattleCamera::modeHomingParts(BattleCamera* work, unit::BTLUNIT** units, un
     f32 height = pos.get_y() + scale * part->m_HitBaseOffset.get_y() + scale * part->m_HitOffset.get_y() +
                  (static_cast<f32>(unit->m_Height) - 50.0f) * 0.5f;
     f32 zoom = work->m_Zoom + GetWidthPull(unit) * -1.5f;
-    f32 y = height < 0.0f ? 0.0f : height;
+    f32 y = height < 0.0f ? 0.0f : (height > 100.0f ? 100.0f : height);
     moveTo(1, 1, x, y + 110.0f + zoom / -9.0f, 750.0f - zoom, x, y + 60.0f + zoom / -9.0f, 0.0f - zoom, dX, dY, dZ,
            dAtX, dAtY, dAtZ);
     std::strcpy(m_ModeName, "かめら　ぱーつついび");
@@ -275,7 +285,7 @@ void BattleCamera::modeHomingUnitAudience(BattleCamera* work, unit::BTLUNIT** un
         setMode(0, 0);
         return;
     }
-    parts[0] = units[0]->getParts(work->m_HomingParts[0]);
+    parts[0] = g_BattleWork->getUnit(work->m_HomingUnit[0])->getParts(work->m_HomingParts[0]);
     if (parts[0] == nullptr) {
         setMode(0, 0);
         return;
@@ -291,6 +301,9 @@ void BattleCamera::modeHomingUnitAudience(BattleCamera* work, unit::BTLUNIT** un
     }
     if (rate > 1.0f) {
         rate = 1.0f;
+    }
+    if (rate < 0.5f) {
+        rate = 0.5f;
     }
     rate = 1.0f - rate;
     f32 rise = (pos.get_y() - work->m_HomingPos[0].get_y()) + -100.0f;
@@ -317,7 +330,7 @@ void BattleCamera::modeEntry(BattleCamera* work, unit::BTLUNIT** units, unit::UN
     f32 timer = last + pouch::g_PouchData->fieldTimeStep;
     work->m_ModeTimer = timer;
     if (last < 1.0f && timer >= 1.0f) {
-        s32 set = pouch::g_PouchData->batStageSet - 1;
+        s64 set = static_cast<s64>(pouch::g_PouchData->batStageSet) - 1;
         f32 z = static_cast<u32>(set) < 3 ? s_StageSetDistance[set] : 717.0f;
         work->m_MoveSpeedLv = 3;
         work->m_ZoomSpeedLv = 3;
@@ -327,28 +340,18 @@ void BattleCamera::modeEntry(BattleCamera* work, unit::BTLUNIT** units, unit::UN
     if (timer >= 10.0f && last < 10.0f) {
         work->m_ModeTimer = 0.0f;
         if (m_PriLimit < 1) {
-            // setMode(0, 3) inlined, then the free move from the view to the default place.
-            m_ModeCount = 0;
-            m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
-            m_Zoom = 0.0f;
-            m_MoveSpeedLv = 1;
-            m_ZoomSpeedLv = 1;
-            m_ModeReset = true;
-            m_Limit = false;
-            m_Flags &= ~(CAMERA_FLAG_NO_MOVE_X | CAMERA_FLAG_NO_MOVE_Y | CAMERA_FLAG_NO_MOVE_Z | CAMERA_FLAG_POS_OFFSET);
-            m_ModeStep = 0;
-            m_Mode = 3;
-            gfx::cam::View* view = g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View;
-            f32 scale = ui::g_DispScale;
-            m_MoveToStartEye = math::Vec3(view->m_Eye.GetX() / scale, view->m_Eye.GetY() / scale,
-                                          view->m_Eye.GetZ() / scale);
+            setMode(0, 3);
+            m_MoveToStartEye.set_x(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye.GetX() / ui::g_DispScale);
+            m_MoveToStartEye.set_y(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye.GetY() / ui::g_DispScale);
+            m_MoveToStartEye.set_z(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye.GetZ() / ui::g_DispScale);
             m_MoveToEye = math::Vec3(m_DefaultPos[0], m_DefaultPos[1], m_DefaultPos[2]);
-            m_MoveToStartAt = math::Vec3(view->m_At.GetX() / scale, view->m_At.GetY() / scale,
-                                         view->m_At.GetZ() / scale);
+            m_MoveToStartAt.set_x(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_At.GetX() / ui::g_DispScale);
+            m_MoveToStartAt.set_y(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_At.GetY() / ui::g_DispScale);
+            m_MoveToStartAt.set_z(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_At.GetZ() / ui::g_DispScale);
             m_MoveToAt = math::Vec3(m_DefaultAt[0], m_DefaultAt[1], m_DefaultAt[2]);
+            m_MoveToFrame = 120;
             m_MoveToType = 4;
             m_MoveToCount = 120.0f;
-            m_MoveToFrame = 120;
         }
     }
     std::strcpy(m_ModeName, "かめら　ふつうにはいった");
@@ -361,24 +364,22 @@ void BattleCamera::modeMoveTo(BattleCamera* work, unit::BTLUNIT** units, unit::U
         // FIXME: main keeps only the low half of the move speed level.
         s32 moveSpeedLv = static_cast<s16>(work->m_MoveSpeedLv);
         f32 count = work->m_MoveToCount - pouch::g_PouchData->fieldTimeStep;
-        if (count <= 0.0f) {
+        if (count < 0.0f) {
             count = 0.0f;
         }
         work->m_MoveToCount = count;
-        s32 frame = work->m_MoveToFrame;
-        s32 now = frame - static_cast<s32>(work->m_MoveToCount);
-        f32 x = IntplValue(work->m_MoveToStartEye.get_x(), work->m_MoveToEye.get_x(), work->m_MoveToType, now, frame,
-                           false);
-        f32 y = IntplValue(work->m_MoveToStartEye.get_y(), work->m_MoveToEye.get_y(), work->m_MoveToType, now, frame,
-                           false);
-        f32 z = IntplValue(work->m_MoveToStartEye.get_z(), work->m_MoveToEye.get_z(), work->m_MoveToType, now, frame,
-                           false);
-        f32 atX = IntplValue(work->m_MoveToStartAt.get_x(), work->m_MoveToAt.get_x(), work->m_MoveToType, now, frame,
-                             false);
-        f32 atY = IntplValue(work->m_MoveToStartAt.get_y(), work->m_MoveToAt.get_y(), work->m_MoveToType, now, frame,
-                             false);
-        f32 atZ = IntplValue(work->m_MoveToStartAt.get_z(), work->m_MoveToAt.get_z(), work->m_MoveToType, now, frame,
-                             false);
+        f32 x = IntplValue(work->m_MoveToStartEye.get_x(), work->m_MoveToEye.get_x(), work->m_MoveToType,
+                           work->m_MoveToFrame - static_cast<s32>(work->m_MoveToCount), work->m_MoveToFrame, false);
+        f32 y = IntplValue(work->m_MoveToStartEye.get_y(), work->m_MoveToEye.get_y(), work->m_MoveToType,
+                           work->m_MoveToFrame - static_cast<s32>(work->m_MoveToCount), work->m_MoveToFrame, false);
+        f32 z = IntplValue(work->m_MoveToStartEye.get_z(), work->m_MoveToEye.get_z(), work->m_MoveToType,
+                           work->m_MoveToFrame - static_cast<s32>(work->m_MoveToCount), work->m_MoveToFrame, false);
+        f32 atX = IntplValue(work->m_MoveToStartAt.get_x(), work->m_MoveToAt.get_x(), work->m_MoveToType,
+                             work->m_MoveToFrame - static_cast<s32>(work->m_MoveToCount), work->m_MoveToFrame, false);
+        f32 atY = IntplValue(work->m_MoveToStartAt.get_y(), work->m_MoveToAt.get_y(), work->m_MoveToType,
+                             work->m_MoveToFrame - static_cast<s32>(work->m_MoveToCount), work->m_MoveToFrame, false);
+        f32 atZ = IntplValue(work->m_MoveToStartAt.get_z(), work->m_MoveToAt.get_z(), work->m_MoveToType,
+                             work->m_MoveToFrame - static_cast<s32>(work->m_MoveToCount), work->m_MoveToFrame, false);
         work->m_MoveSpeedLv = 3;
         work->m_ZoomSpeedLv = 3;
         moveTo(0, 0, x, y, z, atX, atY, atZ, dX, dY, dZ, dAtX, dAtY, dAtZ);

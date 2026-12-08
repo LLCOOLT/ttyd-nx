@@ -174,9 +174,17 @@ bool MapBase::updateLoad() {
         return false;
     }
     if (!camera->m_Loaded && camera->m_File->getData() != nullptr) {
-        camera->setup();
+        const RoadCameraData* data =
+            static_cast<const RoadCameraData*>(camera->m_File->getSymbol("data::fld::roadcam::data"));
+        camera->m_Data = data;
+        camera->m_Loaded = true;
+        RoadCameraData* copy = static_cast<RoadCameraData*>(mem::g_Manager->Alloc(sizeof(RoadCameraData), 0x10, 0));
+        std::memset(copy, 0, sizeof(RoadCameraData));
+        camera->m_Copy = copy;
+        std::memcpy(copy, data, sizeof(RoadCameraData));
     }
-    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
+    const char* name = m_Name;
+    m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), name, 0);
     if (m_CsbFile->getSize() != 0) {
         m_MapMesh = collision::mesh::MeshData::Create(*m_CsbFile, *m_CtbFile, nullptr);
     }

@@ -42,11 +42,39 @@ CCollisionScene* GetMeshScene(chr::HitShape* shape) {
     }
     // FIXME: HitShape::Part maps 0x30 as the sphere's radius; a mesh part holds its PartDesc there.
     const chr::HitShape::PartDesc& desc = *reinterpret_cast<const chr::HitShape::PartDesc*>(&part->radius);
-    std::shared_ptr<void> data = desc.data.lock();
-    if (data == nullptr) {
-        return nullptr;
+    // FAKE: main wrote `if (std::shared_ptr<void> data = desc.data.lock()) return ...;` with no
+    // fallback return, which Nintendo's LLVM jump-threaded through ~shared_ptr before pruning the
+    // null-control and non-zero-count paths to unreachable. Clang 13 folds the cleanup switch to
+    // llvm.assume (or skips inlining ~shared_ptr on an unreachable branch), so spell out the
+    // threaded weak-lock + shared-release CFG here.
+    struct WeakPtrLayout {
+        void* ptr;
+        std::__shared_weak_count* cntrl;
+    };
+    struct SharedWeakCountLayout {
+        void (**vptr)(void*);
+        long shared_owners;
+        long shared_weak_owners;
+    };
+    const WeakPtrLayout& raw = *reinterpret_cast<const WeakPtrLayout*>(&desc.data);
+    std::__shared_weak_count* locked = raw.cntrl->lock();
+    SharedWeakCountLayout* sc = reinterpret_cast<SharedWeakCountLayout*>(locked);
+    void* ptr = raw.ptr;
+    CCollisionScene* scene;
+    if (ptr != nullptr) {
+        scene = static_cast<MeshPartData*>(ptr)->m_Scene;
+        if (__atomic_fetch_add(&sc->shared_owners, -1, __ATOMIC_ACQ_REL) == 0) {
+            goto on_zero;
+        }
+        return scene;
     }
-    return static_cast<MeshPartData*>(data.get())->m_Scene;
+    if (__atomic_fetch_add(&sc->shared_owners, -1, __ATOMIC_ACQ_REL) != 0) {
+        __builtin_unreachable();
+    }
+on_zero:
+    sc->vptr[2](sc);
+    locked->__release_weak();
+    return scene;
 }
 
 // The g3d model of the render object shown now.
@@ -132,7 +160,7 @@ void Gmap::init(const char* name, const MapData* data) {
         if (!fs::g_Manager->exists(path)) {
             std::strncpy(path, "contents:/script/wld/fld/map/fld_map_dummy.bin", sizeof(path));
         }
-        m_ScriptRes = res::g_ResManager->load<res::ResScript>(path);
+        m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
         as::ScriptHandle script = m_ScriptRes.getAs<res::ResScript>()->getScript();
         // Each function takes its own copy of the script's handle; "exit" only when the script
         // has it (looked up even without a script).

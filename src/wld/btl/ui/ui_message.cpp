@@ -98,49 +98,52 @@ void UIMessage::update() {
     }
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         Explain& explain = m_Explains[i];
-        if (explain.m_State == EXPLAIN_STATE_CLOSING) {
+        switch (explain.m_State) {
+        case EXPLAIN_STATE_OPEN: {
+            Manager::Work& work = m_Manager->m_Works[i];
+            if (work.m_Message.m_Delay > 0.0f) {
+                work.m_Message.m_Delay -= pouch::g_PouchData->fieldTimeStep;
+                if (work.m_Message.m_Delay <= 0.0f) {
+                    explain.m_Layer->setAnimeSpeed(1.0f, 0);
+                    explain.m_Layer->setAnimeFrame(0.0f, 0);
+                }
+                continue;
+            }
+            f32 left = work.m_Message.m_Frames - pouch::g_PouchData->fieldTimeStep;
+            work.m_Message.m_Frames = left;
+            if (left <= 0.0f) {
+                work.m_Message.m_Frames = 0.0f;
+                closeExplain(i);
+                continue;
+            }
+            f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
+            if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
+                explain.m_SkipRequested = true;
+            }
+            if (work.m_Message.m_FramesTotal - work.m_Message.m_Frames >= minFrames && explain.m_SkipRequested) {
+                f32 skipped = work.m_Message.m_Frames;
+                work.m_Message.m_Frames = 0.0f;
+                closeExplain(i);
+                // The stacked windows still waiting open sooner by the frames skipped.
+                if (static_cast<u32>(i - EXPLAIN_STACK_FIRST) < EXPLAIN_STACK_COUNT) {
+                    for (s32 j = EXPLAIN_STACK_FIRST; j < EXPLAIN_STACK_FIRST + EXPLAIN_STACK_COUNT; j++) {
+                        Manager::Work& other = m_Manager->m_Works[j];
+                        if (other.m_Message.m_Delay > 0.0f) {
+                            other.m_Message.m_Delay -= skipped;
+                        }
+                    }
+                }
+            }
+            break;
+        }
+        case EXPLAIN_STATE_CLOSING:
             if (explain.m_Layer->isAnimeLooped(0)) {
                 explain.m_Layer->hide();
                 explain.m_State = EXPLAIN_STATE_CLOSED;
             }
-            continue;
-        }
-        if (explain.m_State != EXPLAIN_STATE_OPEN) {
-            continue;
-        }
-        Manager::Work& work = m_Manager->m_Works[i];
-        if (work.m_Message.m_Delay > 0.0f) {
-            work.m_Message.m_Delay -= pouch::g_PouchData->fieldTimeStep;
-            if (work.m_Message.m_Delay <= 0.0f) {
-                explain.m_Layer->setAnimeSpeed(1.0f, 0);
-                explain.m_Layer->setAnimeFrame(0.0f, 0);
-            }
-            continue;
-        }
-        f32 left = work.m_Message.m_Frames - pouch::g_PouchData->fieldTimeStep;
-        work.m_Message.m_Frames = left;
-        if (left <= 0.0f) {
-            work.m_Message.m_Frames = 0.0f;
-            closeExplain(i);
-            continue;
-        }
-        f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
-        if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
-            explain.m_SkipRequested = true;
-        }
-        if (work.m_Message.m_FramesTotal - work.m_Message.m_Frames >= minFrames && explain.m_SkipRequested) {
-            f32 skipped = work.m_Message.m_Frames;
-            work.m_Message.m_Frames = 0.0f;
-            closeExplain(i);
-            // The stacked windows still waiting open sooner by the frames skipped.
-            if (static_cast<u32>(i - EXPLAIN_STACK_FIRST) < EXPLAIN_STACK_COUNT) {
-                for (s32 j = EXPLAIN_STACK_FIRST; j < EXPLAIN_STACK_FIRST + EXPLAIN_STACK_COUNT; j++) {
-                    Manager::Work& other = m_Manager->m_Works[j];
-                    if (other.m_Message.m_Delay > 0.0f) {
-                        other.m_Message.m_Delay -= skipped;
-                    }
-                }
-            }
+            break;
+        default:
+            break;
         }
     }
 }

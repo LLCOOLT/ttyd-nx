@@ -129,7 +129,34 @@ void puniModeAway(Puni* puni) {
         return;
     }
 
-    if (puni->m_SubMode == 1) {
+    if (puni->m_SubMode == 0) {
+        if (puni->m_AwayTargetDistance >= PUNI_AWAY_DIST) {
+            puni->m_Anim = POSE_NOM2_NUM;
+            return;
+        }
+
+        // Run straight away from the target.
+        math::Vec3 away = puni->m_Pos - system->m_Targets[puni->m_AwayTarget].m_Pos;
+        away.Normalize();
+        puni->m_Speed = PUNI_RUN_MAX_SPEED;
+        away.set_y(0.0f);
+        puni->m_Velocity = puni->m_Velocity + away * PUNI_RUN_SPEED;
+        f32 speed = (math::Vec3::Zero() - puni->m_Velocity).Length();
+        wld::fld::g_Manager->m_PuniManager->move(puni, 0);
+        if (speed > 0.1f) {
+            puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
+        }
+        if (puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
+            puni->m_SubMode = 1;
+            puni->m_LastVelocity = puni->m_Velocity;
+            puni->m_Anim = POSE_RUN2_NUM;
+        } else if (puni->m_HitKind[1] != PUNI_HIT_NONE) {
+            puni->m_SubMode = 5;
+            puni->m_Anim = 5;
+        } else {
+            puni->m_Anim = POSE_RUN2_NUM;
+        }
+    } else if (puni->m_SubMode == 1) {
         // Stopped at an edge: step over it the way it was running and fall if nothing is below.
         math::Vec3 step = puni->m_LastVelocity;
         step.Normalize();
@@ -150,34 +177,7 @@ void puniModeAway(Puni* puni) {
             puni->m_Anim = POSE_NOM2_NUM;
         }
         puni->m_SubMode = 0;
-        return;
     }
-    if (puni->m_SubMode != 0) {
-        return;
-    }
-    if (puni->m_AwayTargetDistance >= PUNI_AWAY_DIST) {
-        puni->m_Anim = POSE_NOM2_NUM;
-        return;
-    }
-
-    // Run straight away from the target.
-    math::Vec3 away = puni->m_Pos - system->m_Targets[puni->m_AwayTarget].m_Pos;
-    away.Normalize();
-    puni->m_Speed = PUNI_RUN_MAX_SPEED;
-    puni->m_Velocity = puni->m_Velocity + math::Vec3(away.get_x() * PUNI_RUN_SPEED, 0.0f,
-                                                     away.get_z() * PUNI_RUN_SPEED);
-    f32 speed = (math::Vec3::Zero() - puni->m_Velocity).Length();
-    wld::fld::g_Manager->m_PuniManager->move(puni, 0);
-    if (speed > 0.1f) {
-        puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
-    }
-    if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
-        puni->m_SubMode = 1;
-        puni->m_LastVelocity = puni->m_Velocity;
-    } else if (puni->m_HitKind[0] != PUNI_HIT_NONE || puni->m_HitKind[1] != PUNI_HIT_NONE) {
-        puni->m_SubMode = 5;
-    }
-    puni->m_Anim = POSE_RUN2_NUM;
 }
 
 // 0x710085a160

@@ -20,12 +20,6 @@ Trace::Trace(u32 interval) : m_Count(0), m_Interval(interval), m_Restarted(false
     m_Restarted = false;
 }
 
-// The square of the distance from `a` to `b`.
-static inline f32 DistanceSq(const math::Vec3& a, const math::Vec3& b) {
-    math::Vec3 d = a - b;
-    return d.get_x() * d.get_x() + d.get_y() * d.get_y() + d.get_z() * d.get_z();
-}
-
 // 0x7100578f90
 void Trace::add(chr::Chr* chr, Party* party, bool force) {
     math::Vec3 pos = chr->m_Position;
@@ -37,17 +31,14 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
     // Not moved since the newest point (its height aside).
     if (!m_Path.empty()) {
         math::Vec3 newest = m_Path.front().pos;
-        if (chr->isDrawn()) {
-            math::Vec3 flat(newest.get_x(), pos.get_y(), newest.get_z());
-            if (DistanceSq(pos, flat) < 0.01f) {
-                return;
-            }
+        if (chr->isDrawn() && math::Vec3Static::XZ_DistanceSquared(pos, newest) < 0.01f) {
+            return;
         }
     }
     // Too near the newest point (unless forced or the path is short).
     if (!m_Forced && !m_Path.empty() && m_Path.size() > 3 && !force) {
         math::Vec3 newest = m_Path.front().pos;
-        if (chr->isDrawn() && DistanceSq(pos, newest) < 10.0f) {
+        if (chr->isDrawn() && math::Vec3Static::DistanceSquared(pos, newest) < 10.0f) {
             return;
         }
     }
@@ -62,7 +53,7 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
             point = m_Free.empty() ? &m_Path.back() : &m_Free.front();
             m_Forced = true;
         }
-    } else if (m_Path.size() < 4 || DistanceSq(chr->m_Position, party->m_Position) >= 10.0f) {
+    } else if (m_Path.size() < 4 || math::Vec3Static::DistanceSquared(chr->m_Position, party->m_Position) >= 10.0f) {
         m_Restarted = true;
         if (force) {
             point = m_Free.empty() ? &m_Path.back() : &m_Free.front();

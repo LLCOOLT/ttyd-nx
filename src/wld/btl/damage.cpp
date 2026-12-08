@@ -49,6 +49,22 @@ inline unit::UnitWork GetUnitData(unit::BTLUNIT* unit, s32 index) {
     return unit::UnitWork();
 }
 
+// Non-zero value for empty check.
+inline u64 GetUnitWorkValue(const unit::UnitWork& work) {
+    switch (work.m_Type) {
+    case unit::UNITWORK_INT:
+        return static_cast<u32>(work.m_Value.i);
+    case unit::UNITWORK_FLOAT:
+        return static_cast<u32>(static_cast<s32>(work.m_Value.f));
+    case unit::UNITWORK_STRING:
+        return reinterpret_cast<uintptr_t>(work.m_Value.str);
+    case unit::UNITWORK_POINTER:
+        return reinterpret_cast<uintptr_t>(work.m_Value.pointer);
+    default:
+        return 0;
+    }
+}
+
 }  // namespace
 
 // MakeDamageSoundName (0x710046bb30), MakeDamageSoundExtra (0x710046bea0),
@@ -81,7 +97,7 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
             continue;
         }
         unit::UnitWork data = GetUnitData(unit, BATTLEDATA_ATTACK_END);
-        if (data.getInt() == 0) {
+        if (GetUnitWorkValue(data) == 0) {
             continue;
         }
         if (unit::IsEventRunning(unit->m_AttackEventContext)) {

@@ -50,18 +50,14 @@ Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
         dot = -dot;
         sign = -1.0f;
     }
-    f32 scale0;
-    f32 scale1;
-    if (dot > 1.0f - nn::util::detail::FloatQuaternionEpsilon) {
-        scale0 = 1.0f - t;
-        scale1 = t;
-    } else {
-        f32 theta = nn::util::AcosEst(dot);
-        f32 invSin = 1.0f / nn::util::SinEst(theta);
-        scale0 = nn::util::SinEst((1.0f - t) * theta) * invSin;
-        scale1 = nn::util::SinEst(t * theta) * invSin;
-    }
-    scale1 *= sign;
+    f32 theta = nn::util::AcosEst(dot);
+    f32 sinTheta = nn::util::SinEst(theta);
+    f32 sin0 = nn::util::SinEst((1.0f - t) * theta);
+    f32 sin1 = nn::util::SinEst(t * theta);
+    f32 invSin = 1.0f / sinTheta;
+    bool small = dot > 1.0f - nn::util::detail::FloatQuaternionEpsilon;
+    f32 scale0 = small ? (1.0f - t) : (invSin * sin0);
+    f32 scale1 = small ? (sign * t) : (invSin * (sign * sin1));
     return Quat(vfmaq_n_f32(vmulq_n_f32(a._v, scale0), b._v, scale1));
 }
 

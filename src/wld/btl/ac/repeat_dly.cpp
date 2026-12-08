@@ -60,7 +60,7 @@ s32 RepeatDlyMain() {
             if (found != nullptr && (*found)->m_Data != nullptr) {
                 data::WeaponAC* weaponAC = (*found)->m_Data;
                 for (s32 i = 0; i < 7; i++) {
-                    s_RepeatDlyRates[i] = weaponAC->m_Params[i][3];
+                    s_RepeatDlyRates[i] = weaponAC->m_Params[i][1];
                 }
             }
         }
@@ -234,7 +234,7 @@ s32 RepeatDlyMain() {
         return 1;
     case 1003:
         ac->m_MashEndWait -= FrameStep();
-        if (ac->m_MashEndWait > 0.0f) {
+        if (!(ac->m_MashEndWait <= 0.0f)) {
             return 1;
         }
         {

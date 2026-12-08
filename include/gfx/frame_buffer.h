@@ -69,9 +69,9 @@ public:
     // provisional name).
     void setViewport(CommandBuffer& buffer);
 
-    // Clears the first colour buffer to m_ClearColor and the others to zero. Only inlined copies
-    // exist.
-    inline void clearColors(CommandBuffer& buffer);
+    // Clears the first colour buffer to m_ClearColor and the others to zero. Only copies inlined
+    // at link time exist.
+    void clearColors(CommandBuffer& buffer);
 
     // The depth view the frame buffer is drawn with: the shared buffer's when there is one.
     nn::gfx::DepthStencilView* getDepthTarget() const {
@@ -116,16 +116,5 @@ public:
     // The views the colour buffers are drawn through.
     const nn::gfx::ColorTargetView* m_ColorTargets[COLOR_COUNT_MAX];  // 0x78
 };
-
-void FrameBuffer::clearColors(CommandBuffer& buffer) {
-    if (m_ColorCount > 0) {
-        buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(m_ColorTargets[0]), m_ClearColor[0],
-                                    m_ClearColor[1], m_ClearColor[2], m_ClearColor[3], nullptr);
-        for (s32 i = 1; i < m_ColorCount; i++) {
-            buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(m_ColorTargets[i]), 0.0f, 0.0f, 0.0f,
-                                        0.0f, nullptr);
-        }
-    }
-}
 
 }  // namespace gfx

@@ -58,7 +58,7 @@ public:
             s32 m_Depth = 0;
             s32 m_Values[32];
         } combination;
-        size_t optionCount = std::min(count, m_OptionCounts.size());
+        size_t optionCount = m_OptionCounts.size();
         for (size_t i = 0; i < optionCount; i++) {
             combination.m_Index += combination.m_Stride * values[i];
             combination.m_Stride *= m_OptionCounts[i];

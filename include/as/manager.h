@@ -305,7 +305,7 @@ public:
     volatile bool m_ThreadBuild;
     // Requests to turn m_ThreadBuild on and off, applied by updateThreaded once no script is
     // being built.
-    bool m_ThreadBuildOn;
+    volatile bool m_ThreadBuildOn;
     bool m_ThreadBuildOff;
     // Set while a script's imported functions are bound: no context runs meanwhile.
     volatile bool m_ExecuteBlocked;

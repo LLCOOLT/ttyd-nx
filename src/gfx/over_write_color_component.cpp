@@ -20,6 +20,8 @@ struct OverWriteColorConstants {
 
 }  // namespace
 
+OverWriteColorComponent::OverWriteColorComponent() = default;
+
 // 0x71009ec7b0
 OverWriteColorComponent::~OverWriteColorComponent() {
     m_UniformBuffer.finalize();

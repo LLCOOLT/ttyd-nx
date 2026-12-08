@@ -10,6 +10,7 @@
 
 #include "gfx/camera.h"
 #include "gfx/element.h"
+#include "gfx/frame_buffer.h"
 #include "gfx/gaussian_filter.h"
 #include "gfx/light_base.h"
 #include "gfx/make_function.h"
@@ -19,6 +20,7 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/param_archive.h"
 #include "gfx/scene_obj.h"
+#include "gfx/shader.h"
 #include "gfx/shadow_receiver.h"
 #include "gfx/util/model.h"
 #include "gfx/util/state.h"
@@ -61,28 +63,90 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
     elemArg.m_Name = "PeraObjShadow";
     m_ElementManager.reset(new element::Manager(elemArg));
 
-    for (s32 i = 0; i < MAX_CASTERS; i++) {
-        m_SlotConstants[i].reset(new Volume(manager));
-        m_ReceiveConstants[i].initialize(manager.m_BufferMemory, sizeof(ReceiveConstants));
-        m_CasterConstants[i].initialize(manager.m_BufferMemory, sizeof(CasterConstants));
-        m_BlurScaleConstants[i].initialize(manager.m_BufferMemory, sizeof(f32) * 4);
+    {
+        static const nn::util::Float4 CUBE_VERTICES[8] = {
+            {-0.5f, 0.5f, -0.5f, 1.0f},  {-0.5f, 0.5f, 0.5f, 1.0f},
+            {0.5f, 0.5f, -0.5f, 1.0f},   {0.5f, 0.5f, 0.5f, 1.0f},
+            {-0.5f, -0.5f, -0.5f, 1.0f}, {-0.5f, -0.5f, 0.5f, 1.0f},
+            {0.5f, -0.5f, -0.5f, 1.0f},  {0.5f, -0.5f, 0.5f, 1.0f},
+        };
+        static const u32 CUBE_INDICES[36] = {
+            0, 1, 2, 2, 1, 3, 1, 5, 3, 3, 5, 7, 3, 7, 2, 2, 7, 6,
+            0, 4, 1, 1, 4, 5, 2, 6, 4, 2, 4, 0, 5, 4, 6, 5, 6, 7,
+        };
+
+        Mesh* mesh = new Mesh{};
+        mesh->m_Device = &manager.m_Device;
+        GpuMemory* memory = manager.m_BufferMemory;
+
+        nn::gfx::BufferInfo vtxInfo = {};
+        vtxInfo.SetDefault();
+        vtxInfo.SetSize(sizeof(CUBE_VERTICES));
+        vtxInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+        size_t vtxAlign = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, vtxInfo);
+        ptrdiff_t vtxOff = memory->allocate(vtxAlign, vtxInfo.GetSize());
+        mesh->m_Buffers[0].Initialize(&manager.m_Device, vtxInfo, &memory->m_Pool, vtxOff, vtxInfo.GetSize());
+        void* vtxDst = mesh->m_Buffers[0].Map();
+        std::memcpy(vtxDst, CUBE_VERTICES, sizeof(CUBE_VERTICES));
+        mesh->m_Buffers[0].Unmap();
+
+        nn::gfx::BufferInfo idxInfo = {};
+        idxInfo.SetDefault();
+        idxInfo.SetSize(sizeof(CUBE_INDICES));
+        idxInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
+        size_t idxAlign = nn::gfx::Buffer::GetBufferAlignment(&manager.m_Device, idxInfo);
+        ptrdiff_t idxOff = memory->allocate(idxAlign, idxInfo.GetSize());
+        mesh->m_Buffers[1].Initialize(&manager.m_Device, idxInfo, &memory->m_Pool, idxOff, idxInfo.GetSize());
+        void* idxDst = mesh->m_Buffers[1].Map();
+        std::memcpy(idxDst, CUBE_INDICES, sizeof(CUBE_INDICES));
+        mesh->m_Buffers[1].Unmap();
+
+        util::VertexLayout* layout = reinterpret_cast<util::VertexLayout*>(mesh->pad_98);
+        layout->addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
+        layout->initialize(sizeof(nn::util::Float4));
+        m_Mesh.reset(mesh);
     }
 
-    for (s32 i = 0; i < CHANNEL_COUNT; i++) {
-        Channel& ch = m_Channels[i];
-        std::memset(&ch, 0, sizeof(Channel));
-        ch.m_UsesDarkness = false;
-        ch.m_Darkness = 50;
-        ch.m_SunShadowToOcclusion = 0.0f;
-        ch.m_UsesDir = false;
-        ch.m_Azimuth = 0.0f;
-        ch.m_Altitude = 45.0f;
-    }
+    struct LevelTarget {
+        s32 size;
+        util::TextureSet* maps;
+        std::unique_ptr<BlurPass>* blurPass;
+        std::unique_ptr<GaussianFilter>* gaussian;
+    };
+    const LevelTarget levels[TEXTURE_SIZE_COUNT] = {
+        {TEXTURE_SIZES[0], &m_Maps128[1], &m_BlurPass128, &m_Gaussian128},
+        {TEXTURE_SIZES[1], m_Maps64, &m_BlurPass64, &m_Gaussian64},
+        {TEXTURE_SIZES[2], m_Maps256, &m_BlurPass, &m_Gaussian256},
+        {TEXTURE_SIZES[3], m_Maps512, &m_BlurPass512, &m_Gaussian512},
+    };
+    for (s32 i = 0; i < TEXTURE_SIZE_COUNT; i++) {
+        const LevelTarget& level = levels[i];
+        FrameBuffer::Info fbInfo = {};
+        fbInfo.m_Width = level.size;
+        fbInfo.m_Height = level.size;
+        fbInfo.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1505);
+        fbInfo.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
+        fbInfo.m_HasColor = true;
+        fbInfo.m_HasDepth = true;
+        fbInfo.m_ColorCount = 1;
+        fbInfo.m_ViewKind = 1;
+        fbInfo.m_MipCounts[0] = 1;
 
-    m_Gaussian128.reset(new GaussianFilter(manager));
-    m_Gaussian64.reset(new GaussianFilter(manager));
-    m_Gaussian256.reset(new GaussianFilter(manager));
-    m_Gaussian512.reset(new GaussianFilter(manager));
+        FrameBuffer* fb = new FrameBuffer(&manager);
+        level.blurPass->reset(reinterpret_cast<BlurPass*>(fb));
+        fb->initialize(fbInfo, nullptr);
+        for (s32 c = 0; c < 4; c++) {
+            fb->m_ClearColor[c] = 1.0f;
+        }
+
+        s32 halfSize = static_cast<s32>(level.size * 0.5f);
+        level.maps[0].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr, nullptr,
+                                 nullptr);
+        level.maps[1].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr, nullptr,
+                                 nullptr);
+        m_Finalizer += fb;
+        level.gaussian->reset(new GaussianFilter(manager));
+    }
 
     util::InitializeBlendState(&m_Blend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     util::InitializeBlendState(&m_MaskBlend, 10, 1, nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Alpha, false,
@@ -123,6 +187,51 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
         },
         &m_Finalizer);
+
+    for (s32 i = 0; i < MAX_CASTERS; i++) {
+        m_ReceiveConstants[i].initialize(manager.m_BufferMemory, sizeof(ReceiveConstants));
+        m_CasterConstants[i].initialize(manager.m_BufferMemory, sizeof(CasterConstants));
+        m_BlurScaleConstants[i].initialize(manager.m_BufferMemory, sizeof(f32) * 4);
+        m_SlotConstants[i].reset(new Volume(manager));
+    }
+
+    m_ShadowTexture = manager.findColorBuffer("full_r8g8b8a8");
+
+    m_Shaders[0] = std::make_shared<Shader>("receive_shadow", "receive_pera_shadow");
+    m_Shaders[0]->addOption("use_darkness_fade", false);
+    m_Shaders[0]->addOption("ignore_minimum_variance", false);
+    m_Shaders[0]->selectProgram();
+
+    m_Shaders[1] = std::make_shared<Shader>("receive_shadow", "receive_pera_shadow");
+    m_Shaders[1]->addOption("use_darkness_fade", true);
+    m_Shaders[1]->addOption("ignore_minimum_variance", false);
+    m_Shaders[1]->selectProgram();
+
+    m_Shaders[2] = std::make_shared<Shader>("receive_shadow", "receive_pera_shadow");
+    m_Shaders[2]->addOption("use_darkness_fade", false);
+    m_Shaders[2]->addOption("ignore_minimum_variance", true);
+    m_Shaders[2]->selectProgram();
+
+    m_Shaders[3] = std::make_shared<Shader>("receive_shadow", "receive_pera_shadow");
+    m_Shaders[3]->addOption("use_darkness_fade", true);
+    m_Shaders[3]->addOption("ignore_minimum_variance", true);
+    m_Shaders[3]->selectProgram();
+    m_Shaders[4] = std::make_shared<Shader>("filter", "copy");
+    m_Shaders[4]->selectProgram();
+    m_Shaders[5] = std::make_shared<Shader>("shadow", "pera_shadow_mask");
+    m_Shaders[5]->selectProgram();
+
+    for (s32 i = 0; i < CHANNEL_COUNT; i++) {
+        Channel& ch = m_Channels[i];
+        std::memset(&ch, 0, sizeof(Channel));
+        ch.m_UsesDarkness = false;
+        ch.m_Darkness = 50;
+        ch.m_SunShadowToOcclusion = 0.0f;
+        ch.m_UsesDir = false;
+        ch.m_Azimuth = 0.0f;
+        ch.m_Altitude = 45.0f;
+    }
+    m_Channels[1].m_DarknessMappingMin = 0.2f;
 }
 
 // The destructor is complete; it stays U (1976 of 1808 bytes) until the constructor creates the mesh and
@@ -735,18 +844,19 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
 
                 util::DrawFullScreen(
                     buffer, group.m_TexA.m_Texture.get(), group.m_TexB.m_Texture.get(), blurSampler,
-                    [this, sizeIdx](CommandBuffer& buf, nn::gfx::ColorTargetView*) {
+                    [this, sizeIdx, lit](CommandBuffer& buf, nn::gfx::ColorTargetView* view) {
+                        buf.current().ClearColor(view, lit, lit, lit, lit, nullptr);
                         GaussianFilter* filter =
                             reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880)[sizeIdx].m_Blur.get();
-                        ShaderSelector::OptionValue opt = {"phase", 5, 0};
-                        const std::shared_ptr<Shader>& sh = filter->m_Selector.select(&opt, 1);
-                        sh->load(buf.current());
+                        s32 options[5] = {4, 0, 0, 0, 0};
+                        filter->m_Selector.find(options, 5)->load(buf.current());
                         nn::gfx::GpuAddress addr;
-                        filter->m_LateParamBuffer.getGpuAddress(&addr);
+                        filter->m_ParamBuffer.getGpuAddress(&addr);
                         buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, addr,
-                                                        filter->m_LateParamBuffer.m_Size);
+                                                        filter->m_ParamBuffer.m_Size);
+                        filter->m_ParamBuffer.getGpuAddress(&addr);
                         buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, addr,
-                                                        filter->m_LateParamBuffer.m_Size);
+                                                        filter->m_ParamBuffer.m_Size);
                     });
 
                 util::DrawFullScreen(
@@ -754,13 +864,13 @@ __attribute__((noinline)) void PeraObjShadow::_drawCore(CommandBuffer& buffer, s
                     [this, sizeIdx](CommandBuffer& buf, nn::gfx::ColorTargetView*) {
                         GaussianFilter* filter =
                             reinterpret_cast<SizeGroup*>(reinterpret_cast<u8*>(this) + 0x880)[sizeIdx].m_Blur.get();
-                        ShaderSelector::OptionValue opt = {"phase", 5, 1};
-                        const std::shared_ptr<Shader>& sh = filter->m_Selector.select(&opt, 1);
-                        sh->load(buf.current());
+                        s32 options[5] = {4, 1, 0, 0, 0};
+                        filter->m_Selector.find(options, 5)->load(buf.current());
                         nn::gfx::GpuAddress addr;
                         filter->m_LateParamBuffer.getGpuAddress(&addr);
                         buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, addr,
                                                         filter->m_LateParamBuffer.m_Size);
+                        filter->m_LateParamBuffer.getGpuAddress(&addr);
                         buf.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, addr,
                                                         filter->m_LateParamBuffer.m_Size);
                     });

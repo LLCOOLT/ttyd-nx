@@ -60,11 +60,9 @@ bool Manager::exec() {
 // 0x7100847e0c
 void Manager::playback(const char* path, bool disableAudio) {
     std::unique_ptr<Movie> movie(new Movie());
-    PlayParam param = {};
+    PlayParam param;
     param.m_HasTarget = !m_RenderingTargets.empty() || m_Target != 0;
     param.m_DisableAudio = disableAudio;
-    param.m_Loop = true;
-    param.m_Flag8 = false;
     param.m_RenderingTargets = m_RenderingTargets;
     param.m_Target = m_Target;
     param.m_TargetTexture = m_TargetTexture;
@@ -146,8 +144,9 @@ void Manager::removeRenderingTarget(wld::chr::ChrHandle handle, const char* text
         s32 materialCount = model->GetMaterialCount();
         for (s32 i = 0; i < materialCount; i++) {
             nn::g3d::MaterialObj* material = model->GetMaterial(i);
-            const nn::g3d::ResMaterial* res = material->GetResource();
-            for (s32 j = 0; j < res->GetTextureCount(); j++) {
+            s32 textureCount = material->GetResource()->GetTextureCount();
+            for (s32 j = 0; j < textureCount; j++) {
+                const nn::g3d::ResMaterial* res = material->GetResource();
                 if (strcmp(texture, res->GetTextureName(j)) == 0) {
                     material->SetTexture(j, res->GetTexture(j));
                 }

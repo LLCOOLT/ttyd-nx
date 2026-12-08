@@ -101,12 +101,13 @@ void BeginRollMode::enter(Player* player) {
 // 0x71008f93d4
 void BeginRollMode::update(Player* player) {
     // Restarted unless the roll's transformation is already playing in the roll motion.
-    if (player->m_ModelLoads.m_AnimeNames[0] != "ロール変身" || player->m_ModelLoads.m_MotionName != "ロールモード") {
+    if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) != "ロール変身" ||
+        std::string_view(player->getMotionName()) != "ロールモード") {
         ChangeMotionInline(player, "ロールモード");
         player->changeAnime("ロール変身", 0.0f, 0, false, false);
         ResetRollDir(player);
     }
-    if (!m_AnimeChanged && player->m_ModelLoads.m_AnimeNames[0] == "ロール変身") {
+    if (!m_AnimeChanged && std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "ロール変身") {
         gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
         if (ctrl != nullptr && ctrl->m_Frame > 42.0f) {
             player->updateDispModel(true);
@@ -117,15 +118,16 @@ void BeginRollMode::update(Player* player) {
     // transformation plays.
     const PlayerStyle* roll = FindPlayerData("MarioRollMode");
     const PlayerStyle* slit = FindPlayerData("MarioSlitMode");
-    f32 frame = 0.0f;
     f32 end = 0.0f;
+    f32 frame = 0.0f;
     gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
     if (ctrl != nullptr) {
         frame = ctrl->m_Frame;
         end = ctrl->m_EndFrame;
     }
     f32 rate = intplGetValue(0, 0.0f, 1.0f, frame, end);
-    math::Vec3 size = slit->m_HitSize + (roll->m_HitSize - slit->m_HitSize) * rate;
+    math::Vec3 slitSize = slit->m_HitSize;
+    math::Vec3 size = slitSize + (roll->m_HitSize - slitSize) * rate;
     size.set_y(roll->m_HitSize.get_y());
     chr::HitObj* hit = player->m_HitObj;
     f32 x = size.get_x();
@@ -138,7 +140,7 @@ void BeginRollMode::update(Player* player) {
     if (ctrl != nullptr && ctrl->m_EndFrame != ctrl->m_Frame) {
         return;
     }
-    if (player->m_ModelLoads.m_AnimeNames[0] == "ロール変身") {
+    if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "ロール変身") {
         player->m_StateManager->change(STATE_STAY);
     }
 }

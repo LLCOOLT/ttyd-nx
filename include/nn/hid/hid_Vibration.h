@@ -45,7 +45,7 @@ public:
     // Updates every node (call once per sample interval).
     static void Update();
     // The modulation of the connection from this node to `destination`.
-    void SetModulationTo(VibrationNode* destination, const VibrationModulation& modulation);
+    void SetModulationTo(const VibrationNode* destination, const VibrationModulation& modulation);
 
 protected:
     unsigned char _storage[0x48];

@@ -397,7 +397,8 @@ void OwnedLight<T>::create(const char* name) {
     data->m_Type = T::TYPE;
     data->setName(name);
     m_Owner = data;
-    this->m_Data = data;
+    std::weak_ptr<LightData> weak = data;
+    this->m_Data = weak;
     this->m_Light = data.get();
 }
 
@@ -548,16 +549,18 @@ bool Renderer::isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sph
 
 // 0x710034d9f8
 void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialObj& material, s32 bufferIndex) {
-    const nn::gfx::Buffer* block = nullptr;
-    if (material.IsBlockBufferValid() && material.GetMaterialBlockArray() != nullptr) {
-        block = material.GetMaterialBlock(bufferIndex);
+    bool valid = material.IsBlockBufferValid();
+    const nn::gfx::Buffer* block =
+        material.GetMaterialBlockArray() != nullptr ? material.GetMaterialBlock(bufferIndex) : nullptr;
+    if (!valid) {
+        block = nullptr;
     }
     size_t thread = m_Manager->getDrawThreadIndex();
     if (m_UsesDrawCache[thread]) {
-        if (block == nullptr || m_DrawCaches[thread].m_Bound[0] == block) {
+        if (block == nullptr || m_DrawCaches[thread].m_Bound[2] == block) {
             return;
         }
-        m_DrawCaches[thread].m_Bound[0] = block;
+        m_DrawCaches[thread].m_Bound[2] = block;
     }
     if (material.IsBlockBufferValid()) {
         size_t size = material.GetMaterialBlockSize();
@@ -618,13 +621,11 @@ void Renderer::startup() {
         }
         files.clear();
     }
-    fs::ArchiveProperties::Property* saved = m_SavedEnvParams;
     m_ManualSunEnable = true;
     m_StartupFlags[0] = false;
     m_StartupFlags[1] = false;
     m_StartupFlags[2] = false;
-    m_SavedEnvParams = nullptr;
-    delete saved;
+    m_SavedEnvParams.reset();
     m_OptimizationId.clear();
     m_SavedOptimizationId.clear();
     resetCharaSettings();
@@ -722,17 +723,13 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         resetItemSettings();
         m_ItemParamsId.clear();
     }
-    ParamArchive archive = {nullptr, nullptr, false};
+    ParamArchive archive = {nullptr, nullptr, reset};
     std::string name;
     {
         scene::StartupData::PropertyRef item =
             scene::g_StartupData->getProperty(scene::StartupData::KIND_ITEM, id, length, reset);
         name = item.m_Name;
-        if (item.m_Property != nullptr) {
-            archive.m_Property = item.m_Property;
-            archive.m_Table = nullptr;
-            archive.m_IsReading = reset;
-        }
+        archive.m_Property = item.m_Property;
     }
     if (archive.m_Property != nullptr || archive.m_Table != nullptr) {
         archive.pushPrefix("0");
@@ -747,19 +744,15 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         archive.exchange("starstoneIBLIntensity", &m_ItemStarstoneIBLIntensity, m_ItemStarstoneIBLIntensity);
         archive.exchange("reduceSceneEV", &m_ItemReduceSceneEV, m_ItemReduceSceneEV);
         archive.exchange("useSubSetting", &useSubSetting, useSubSetting);
-        if (!other) {
-            m_ItemUseSubSetting = useSubSetting;
-        }
+        m_ItemUseSubSetting = other ? false : useSubSetting;
         archive.popPrefix();
         m_ItemParamsId = name;
     }
+    m_ItemSubSettingApplied = m_ItemUseSubSetting;
     if (reset && m_SubParamsFrom != nullptr && strcmp(m_SubParamsFrom->m_Category, "default") == 0) {
         m_CurrentParams->m_IsLoaded = false;
         applyRenderParams(*m_CurrentParams, true, true);
     }
-    // TODO: the tail after the exchanges (0x7100350f40 +0x340..) also sets m_ItemSubSettingApplied;
-    // not traced.
-    m_ItemSubSettingApplied = m_ItemUseSubSetting;
     return true;
 }
 
@@ -826,13 +819,13 @@ bool Renderer::changeSubRenderParamsDirect(std::string id, bool noFinish, f32 ra
         applyIblTextures(rate >= 0.5f ? *target : *m_SubParamsTo);
         const RenderParamsEntry* from = m_SubParamsTo;
         RenderParamsBlend blend;
+        blend.m_From = from;
+        blend.m_To = target;
+        blend.m_Rate = rate;
         if (rate >= 1.0f && !noFinish) {
             m_SubParamsTo = target;
             m_SubParamsFrom = target;
         }
-        blend.m_From = from;
-        blend.m_To = target;
-        blend.m_Rate = rate;
         applyRenderParams(*blend.calc(false), false, false);
     }
     return loaded;
@@ -905,17 +898,15 @@ void Renderer::clearOtherRenderParams() {
     m_SavedDefaultLightProbeName = m_DefaultLightProbeName;
     fs::ArchiveProperties::Property* params = new fs::ArchiveProperties::Property();
     params->m_HashedKeys = false;
-    fs::ArchiveProperties::Property* previous = m_SavedEnvParams;
-    m_SavedEnvParams = params;
-    delete previous;
-    exchangeEnvParams(m_SavedEnvParams, false);
+    m_SavedEnvParams.reset(params);
+    exchangeEnvParams(m_SavedEnvParams.get(), false);
     m_SavedParams.assign(m_Params.begin(), m_Params.end());
     m_SavedSubParamsTo = m_SubParamsTo;
     m_SavedSubSettingPlaceStates = std::move(m_SubSettingPlaceStates);
     m_SubSettingPlaceStates.clear();
     // FAKE: the self-assignment test is probably RenderParams::operator='s (a header of 800 includers).
-    const RenderParamsEntry* current = m_CurrentParams;
-    if (m_SavedCurrentParams != current) {
+    const RenderParamsEntry* current = m_CurrentParams.get();
+    if (m_SavedCurrentParams.get() != current) {
         *m_SavedCurrentParams = *current;
     }
     std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
@@ -944,13 +935,13 @@ void Renderer::endOtherRenderParams() {
     m_LightProbeName = m_SavedLightProbeName;
     m_DefaultLightProbeName = m_SavedDefaultLightProbeName;
     // FAKE: as in clearOtherRenderParams.
-    const RenderParamsEntry* saved = m_SavedCurrentParams;
-    if (m_CurrentParams != saved) {
+    const RenderParamsEntry* saved = m_SavedCurrentParams.get();
+    if (m_CurrentParams.get() != saved) {
         *m_CurrentParams = *saved;
     }
     if (m_SavedOptimizationId.empty()) {
         if (m_SavedEnvParams != nullptr) {
-            exchangeEnvParams(m_SavedEnvParams, true);
+            exchangeEnvParams(m_SavedEnvParams.get(), true);
         }
         return;
     }
@@ -975,7 +966,7 @@ void Renderer::endOtherRenderParams() {
     }
     m_SavedSubSettingPlaceStates.clear();
     if (m_SavedEnvParams != nullptr) {
-        exchangeEnvParams(m_SavedEnvParams, true);
+        exchangeEnvParams(m_SavedEnvParams.get(), true);
     }
     {
         LightProbesLoadedArg arg;
@@ -1071,24 +1062,24 @@ void Renderer::draw(CommandBuffer& buffer) {
         RenderObj* obj = it->m_Obj.get();
         s32 priority = it->m_Priority;
         bool drawn = isDrawnAt(obj, priority);
+        bool visible = (obj->m_IsShown && m_FirstDrawPriority <= priority) & drawn;
+        bool skipsHidden = obj->m_SkipsHidden;
         if (!reachedFilters && priority > 0xe7) {
             // The event target draws once, before the first filter.
             m_EventTarget->draw(buffer);
             reachedFilters = true;
         }
-        drawn = obj->m_IsShown && m_FirstDrawPriority <= priority && drawn;
-        if (!drawn && obj->m_SkipsHidden) {
-            continue;
-        }
-        if (!drawn) {
-            obj->drawHidden(buffer);
-        } else if (obj->m_IsDrawn) {
-            commands.CallCommandBuffer(&obj->m_CommandBuffer->current());
-            obj->drawPost(buffer);
-            obj->m_IsDrawn = false;
-            obj->m_IsDrawDone = true;
-        } else {
-            obj->draw(buffer);
+        if (visible || !skipsHidden) {
+            if (!visible) {
+                obj->drawHidden(buffer);
+            } else if (obj->m_IsDrawn) {
+                buffer.current().CallCommandBuffer(&obj->m_CommandBuffer->current());
+                obj->drawPost(buffer);
+                obj->m_IsDrawn = false;
+                obj->m_IsDrawDone = true;
+            } else {
+                obj->draw(buffer);
+            }
         }
     }
 }
@@ -1102,6 +1093,8 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
         if (reset) {
             m_ManualSunEnable = true;
             m_DynamicShadowEnable = true;
+            m_StartupFlags[0] = false;
+            m_StartupFlags[1] = false;
             m_StartupFlags[2] = false;
             m_EnablesAfterReflection = true;
             m_AfterReflectionSsrImageShading = true;
@@ -1114,17 +1107,19 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
             }
             m_DisablePlayerSil = false;
             m_DistributeEffectFixPreModel = false;
-            m_SpecularGroupToGray[0] = 0.0f;
-            m_SpecularGroupToGray[1] = 0.0f;
+            for (s32 i = 0; i < 4; i++) {
+                m_MaterialTypeValues[i] = 0.0f;
+            }
             m_EventShadowLightEnable = false;
             m_BakeSunIntensityMultiplier._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
             m_EventShadowLight.m_Owner->m_Azimuth = 225.0f;
             m_EventShadowLight.m_Owner->m_Altitude = 45.0f;
-            // TODO: the default colour is the constant at 0x7100c36850.
-            m_EventShadowLight.m_Owner->m_Color._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
+            m_EventShadowLight.m_Owner->m_Color._v = nn::util::neon::VectorSet(0.5f, 0.5f, 0.5f, 0.0f);
             m_EnablesDarkFlame = false;
+            archive.m_IsReading = true;
+        } else {
+            archive.m_IsReading = false;
         }
-        archive.m_IsReading = reset;
     }
 
     archive.pushPrefix("after_ref");
@@ -1163,18 +1158,24 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     }
     archive.popPrefix();
 
+    for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
+        it->m_Obj->exchangeParams(archive);
+    }
+
     archive.pushItemPrefix("event");
     archive.exchange("shadowLightEnable", &m_EventShadowLightEnable, m_EventShadowLightEnable);
     LightData* shadowLight = m_EventShadowLight.m_Owner.get();
     archive.exchange("shadowLightAzimuth", &shadowLight->m_Azimuth, shadowLight->m_Azimuth);
     archive.exchange("shadowLightAltitude", &shadowLight->m_Altitude, shadowLight->m_Altitude);
     archive.exchange("shadowLightColor", &shadowLight->m_Color, shadowLight->m_Color);
-    if (reset && m_EventShadowLight.isValid()) {
+    if (reset) {
         f32 azimuth = m_EventShadowLight.m_Owner->m_Azimuth;
         f32 altitude = m_EventShadowLight.m_Owner->m_Altitude;
-        m_EventShadowLight.m_Light->m_Azimuth = azimuth;
-        m_EventShadowLight.m_Light->m_Altitude = altitude;
-        m_EventShadowLight.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
+        if (m_EventShadowLight.isValid()) {
+            m_EventShadowLight.m_Light->m_Azimuth = azimuth;
+            m_EventShadowLight.m_Light->m_Altitude = altitude;
+            m_EventShadowLight.m_Light->m_Direction = CalcLightDirection(azimuth, altitude);
+        }
     }
     archive.popPrefix();
 
@@ -1404,8 +1405,8 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
             }
         }
     }
-    m_SubParamsTo = m_CurrentParams;
-    m_SubParamsFrom = m_CurrentParams;
+    m_SubParamsTo = m_CurrentParams.get();
+    m_SubParamsFrom = m_CurrentParams.get();
     // The light probes called `id`, with the categories' sub probes; inside other parameters
     // (BeginOtherRenderParams) they are pushed as a second level instead.
     if (!inheritProbe) {
@@ -1860,7 +1861,7 @@ void Renderer::calc() {
     if (env != nullptr) {
         env->apply();
     }
-    static_cast<Env2dObj*>(m_EventTarget)->m_Base = env;
+    static_cast<Env2dObj*>(m_EventTarget.get())->m_Base = env;
     m_EventTarget->calc();
 
     // The renderer's own constants (from m_SunShadowColor), into the buffer of this frame.
@@ -1957,7 +1958,7 @@ void Renderer::calc() {
     }
 
     // The effects' extra materials (slots 18 to 20), the same way from the effect parameters.
-    const EffectParamsSet* effect = m_EffectParams;
+    const EffectParamsSet* effect = m_EffectParams.get();
     nn::util::Vector3fType effectMetalIntensity = effect->m_MetalIBLIntensity;
     f32 effectExposureOnUnlit = effect->m_NonMetalExposureOnUnlit;
     s32 effectLightingRatio = effect->m_NonMetalBeautyLightingRatio;
@@ -1996,175 +1997,11 @@ void Renderer::calc() {
 }
 
 // 0x71003532c4
-RenderParamsEntry::RenderParamsEntry() : RenderParams(), m_Category() {}
-
-inline RenderParams::RenderParams()
-    : m_IsLoaded(false),
-      m_BakeSunIntensityMultiplier{1.0f, 1.0f, 1.0f},
-      m_GlobalLightColor{0.0f, 0.0f, 0.0f},
-      m_GlobalLightAmbient{0.0f, 0.0f, 0.0f},
-      m_GlobalLightSpecAmbient{0.0f, 0.0f, 0.0f},
-      m_GlobalLightDiffIblIntensity{0.0f, 0.0f, 0.0f},
-      m_GlobalLightMetalIblIntensity{0.0f, 0.0f, 0.0f},
-      m_GlobalLightAzimuth(0.0f),
-      m_GlobalLightAltitude(90.0f),
-      m_IndirectIntensity(1.0f),
-      m_IndirectSaturation(0.0f),
-      m_ProbeShadowIntensity(1.0f),
-      m_ProbeShadowIntensityAsBright(false),
-      m_ProbeShadowEnhanceLow(0.0f),
-      m_ProbeShadowEnhanceHigh(0.0f),
-      m_DynamicShadowMulBakeShadowRatio(0.0f),
-      m_ShadowCorrectBrightScale(1.0f),
-      m_ShadowCorrectBrightBegin(0.0f),
-      m_HighLuminanceIntensity(0.0f),
-      m_HighLuminanceBufferLevel(0),
-      m_SunShadowEnable(true),
-      m_SunShadowDarkness(1.0f),
-      m_GlobalExposureBias(0.0f),
-      m_BloomParams{1.0f, 1.0f, 1.0f, 0.0f},
-      m_CustomBloomThreshold(1.0f),
-      m_CustomBloomPower(1.0f),
-      m_EnableCustomBloom(false),
-      m_DistortionAmplitude(0.0f),
-      m_AoMixAlbedo(0.5f),
-      m_ExpFogDistFogStart(0.0f),
-      m_ExpFogDistFogEnd(100.0f),
-      m_ExpFogDistFogExp1(2.0f),
-      m_ExpFogHeightFogStart(0.0f),
-      m_ExpFogHeightFogEnd(100.0f),
-      m_ExpFogHeightFogExp1(2.0f),
-      m_ExpFogIntensity(1.0f),
-      m_ExpFogColor{1.0f, 1.0f, 1.0f},
-      m_ExpFogVisible(false),
-      m_Param3f{0.0f, 0.0f, 0.0f},
-      m_Param4f{0.0f, 0.0f, 0.0f, 0.0f},
-      m_SpecIblExposure(1.0f),
-      m_DiffIblExposure(1.0f),
-      m_MetalIblExposure(1.0f),
-      m_IblRotateH(0.0f),
-      m_IblRotateV(0.0f),
-      m_IblRotateHMetal(0.0f),
-      m_IblRotateVMetal(0.0f),
-      m_PeraIndirectScale(1.0f),
-      m_PeraCharaProbeShadowIntensity(1.0f),
-      m_PeraEmission(1.0f),
-      m_PeraIsHalfLambert(1.0f),
-      m_PeraLightingRatio(100),
-      m_PeraCharaDirectScale(1.0f),
-      m_ItemNonMetalBeautyLightingRatio(100),
-      m_ItemNonMetalExposureOnUnlit(0.0f),
-      m_ItemMetalIBLToGray(0),
-      m_ItemMetalIBLIntensity{1.0f, 1.0f, 1.0f},
-      m_ItemCoatIBLToGray(0),
-      m_ItemCoatIBLIntensity{1.0f, 1.0f, 1.0f},
-      m_ItemReduceSceneEV(false),
-      m_ItemStarstoneIBLIntensity{1.0f, 1.0f, 1.0f},
-      m_TonemapMaxBrightness(1.0f),
-      m_TonemapContrast(1.0f),
-      m_TonemapLinearSectionStart(0.22f),
-      m_TonemapLinearSectionLength(0.4f),
-      m_TonemapBlackTightness(1.33f),
-      m_TonemapBlackPedestal(0.0f),
-      m_TonemapExponent(1.0f),
-      m_ArEnable(false),
-      m_ArEnableSsrImageShading(false),
-      m_ArCategoryPlayer(false),
-      m_ArCategoryNpc(false),
-      m_ArCategoryItem(false),
-      m_ArCategoryOther(false),
-      m_SsrColorRange(1.0f),
-      m_SsrMaxTickness(1.0f),
-      m_SsrMaxTicknessLong(1.0f),
-      m_SsrNormalYThreshold(1.0f),
-      m_SsrRayZThreshold(1.0f),
-      m_SsrRayMaxLength(1.0f),
-      m_SsrRayMaxLength2(1.0f),
-      m_SsrBufferDiv(1),
-      m_SsrBufferDivY(0),
-      m_SsrSkipSunSpecular(false),
-      m_SsrPrevOtherReflection(false),
-      m_SsrOnlyIBL(false),
-      m_SsrBaseBlurMin(0.0f),
-      m_SsrBaseBlurMax(0.0f),
-      m_SsrIncBlurPer1cm(0.0f),
-      m_SsrBlurSizeMax(0.0f),
-      m_SsrBlurSampleCountMax(32),
-      m_SsrRayMaxLengthShort(0.0f),
-      m_SsrRayThicknessShort(0.0f),
-      m_SsrRayMaxLengthLong(0.0f),
-      m_SsrRayThicknessLong(0.0f),
-      m_SsrRayMaxLengthSide(0.0f),
-      m_SsrColorIntensityBegin(0.0f),
-      m_SsrColorIntensityEnd(0.0f),
-      m_SsrColorIntensityDistance(0.0f),
-      m_SsrColorIntensityLinearRatio(0.0f),
-      m_SsrColorIntensityCharaEnable(false),
-      m_SsrColorIntensityCharaBegin(0.0f),
-      m_SsrColorIntensityCharaEnd(0.0f),
-      m_SsrColorIntensityCharaDistance(0.0f),
-      m_SsrDirectColorRatio(-1.0f),
-      m_SsrSideFaceBrightness(0.0f),
-      m_SsrHideShortStep(0),
-      m_SsrStrideNearLength(0.0f),
-      m_SsrStrideShort(0.0f),
-      m_SsrStrideLong(0.0f),
-      m_SsrStartStep(0.0f),
-      m_SsrStepLoopLimit(0),
-      m_SsrLengthFadeShort(0.0f),
-      m_SsrLengthFadeLong(0.0f),
-      m_SsrScreenFadeRange(0.0f),
-      m_SsrScreenEndCorrect(0.0f),
-      m_SsrArCharaUse(false),
-      m_SsrArCharaLength(0.0f),
-      m_SsrArCharaLengthHeightScale(0.0f),
-      m_SsrMrefRayMaxLength(0.0f),
-      m_SsrMrefLengthFade(0.0f),
-      m_SsrMrefBaseAlpha(0.0f),
-      m_SsrMrefShadowIntensity(0.0f),
-      m_SsrMrefColorIntensityBegin(0.0f),
-      m_SsrMrefColorIntensityEnd(0.0f),
-      m_SsrMrefColorIntensityDistance(0.0f),
-      m_SsrMrefColorIntensityChara(0.0f),
-      m_SsrOnlyImageMipOfs(0.0f),
-      m_SsrOnlyImageMipScale(0.0f),
-      m_SsrOnlyImageCharaMipOfs(0.0f),
-      m_SsrOnlyImageCharaMipScale(0.0f),
-      m_SsrOnlyImageCharaMipUse(false),
-      m_SsrMrefAmbient{0.0f, 0.0f, 0.0f},
-      m_SsrFaceTargetEye{0.0f, 0.0f, 0.0f},
-      m_SsrFaceTargetAt{0.0f, 0.0f, 0.0f},
-      m_SsrFaceTargetRenderSize{0.0f, 0.0f, 0.0f},
-      m_SsrRmapIntensity(1.0f),
-      m_SsrRmapIntensityV{0.0f, 0.0f, 0.0f},
-      m_SsrRmapUseDetailTex(false),
-      m_SsrRmapBakeShadowIntensity(1.0f),
-      m_SsrRmapDynamicShadowIntensity(1.0f),
-      m_SsrIsActiveModelReflection(false),
-      m_SsrIsActiveModelReflectionFaceTarget(false),
-      m_SsrIsActiveModelReflectionRealTarget(false),
-      m_PeraShadowUsePeraShadowDarkness(false),
-      m_PeraShadowShadowDarkness(100),
-      m_PeraShadowEnableDarknessFade(false),
-      m_PeraShadowDarknessFadeMin(0.0f),
-      m_PeraShadowDarknessFadeMax(0.0f),
-      m_PeraShadowEnableBlurFade(false),
-      m_PeraShadowBlurFadeMin(0.0f),
-      m_PeraShadowBlurFadeMax(0.0f),
-      m_PeraShadowUsePeraShadowLightDir(false),
-      m_PeraShadowAzimuth(125.0f),
-      m_PeraShadowAltitude(70.0f),
-      m_PeraShadowUseOffsetLightDir(false),
-      m_PeraShadowThresholdAngleDeg(60.0f),
-      m_PeraShadowBlurSamplingCount(8),
-      m_PeraShadowBlurIntensity(10.0f),
-      m_PeraShadowBlurBias(20.0f),
-      m_UseHighLevelShadowTexForNPC(false),
-      m_SubProbe(),
-      m_Place(),
-      m_IblNameSpec(),
-      m_IblNameDiff(),
-      m_IblNameMetal() {}
+RenderParamsEntry::RenderParamsEntry() {
+    std::memset(this, 0, sizeof(*this));
+    init();
+    std::memset(m_Category, 0, sizeof(m_Category));
+}
 
 DirectionalLight::~DirectionalLight() {}
 

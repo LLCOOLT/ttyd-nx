@@ -125,8 +125,9 @@ PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s3
 
 // 0x710094e120
 PrimObj::~PrimObj() {
+    nn::gfx::Device* globalDevice = &g_Manager->m_Device;
     nn::gfx::Device* device = &m_Manager->m_Device;
-    m_VertexState.Finalize(&g_Manager->m_Device);
+    m_VertexState.Finalize(globalDevice);
     m_VertexBuffer.finalize();
     m_Memory->destroy();
     m_Sampler.Finalize(device);
@@ -273,17 +274,16 @@ void PrimObj::addVertex(nn::util::Vector3fType position) {
 // Whether `point` is inside the triangle `a`, `b`, `c`: the three cross products have one sign
 // (inlined into updateMask).
 static bool IsInsideTriangle(float32x4_t point, float32x4_t a, float32x4_t b, float32x4_t c) {
-    f32 ab = (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]);
-    f32 bc = (c[0] - b[0]) * (point[1] - b[1]) - (c[1] - b[1]) * (point[0] - b[0]);
-    f32 ca = (a[0] - c[0]) * (point[1] - c[1]) - (a[1] - c[1]) * (point[0] - c[0]);
-    return (ab > 0.0f && bc > 0.0f && ca > 0.0f) || (ab < 0.0f && bc < 0.0f && ca < 0.0f);
+    float32x4_t ab = nn::util::neon::VectorCross(vsubq_f32(b, a), vsubq_f32(point, a));
+    float32x4_t bc = nn::util::neon::VectorCross(vsubq_f32(c, b), vsubq_f32(point, b));
+    float32x4_t ca = nn::util::neon::VectorCross(vsubq_f32(a, c), vsubq_f32(point, c));
+    return (ab[2] > 0.0f && bc[2] > 0.0f && ca[2] > 0.0f) ||
+           (ab[2] < 0.0f && bc[2] < 0.0f && ca[2] < 0.0f);
 }
 
 // 0x710094e940
 // Ear clipping: the vertices' positions without the first (the closing copy of the loop) are cut
 // into triangles, starting at the vertex farthest from the origin.
-// TODO: main's cross products use all three components (TBL shuffles) and its search for the
-// next ear differs; this is written on x and y.
 void PrimObj::updateMask() {
     m_MaskTriangles.clear();
     std::vector<nn::util::Vector3fType> points;
@@ -300,8 +300,7 @@ void PrimObj::updateMask() {
         if (apex < 0) {
             f32 best = 0.0f;
             for (s32 i = 0; i < count; i++) {
-                float32x4_t v = points[i]._v;
-                f32 length = v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + v[3] * v[3];
+                f32 length = nn::util::neon::VectorLengthSquared(points[i]._v);
                 if (length > best) {
                     best = length;
                     apex = i;
@@ -321,7 +320,17 @@ void PrimObj::updateMask() {
             }
         }
         if (!isEar) {
-            apex = next;
+            float32x4_t normal = nn::util::neon::VectorCross(vsubq_f32(c, b), vsubq_f32(a, b));
+            float32x4_t nextNormal;
+            do {
+                apex = apex + 1 < count ? apex + 1 : 0;
+                s32 nPrev = (apex > 0 ? apex : count) - 1;
+                s32 nNext = apex + 1 < count ? apex + 1 : 0;
+                float32x4_t na = points[nPrev]._v;
+                float32x4_t nb = points[apex]._v;
+                float32x4_t nc = points[nNext]._v;
+                nextNormal = nn::util::neon::VectorCross(vsubq_f32(nc, nb), vsubq_f32(na, nb));
+            } while (vget_lane_f32(nn::util::neon::VectorDot(normal, nextNormal), 0) < 0.0f);
             continue;
         }
         Triangle triangle;
@@ -350,33 +359,41 @@ PrimMaskObj::~PrimMaskObj() {
 
 // 0x710094f1e0
 void PrimMaskObj::calcWorld() {
-    if (m_Owner->m_MaskTriangles.empty()) {
+    PrimObj* owner = m_Owner;
+    if (owner->m_MaskTriangles.empty()) {
         return;
     }
     nn::util::Float3* out = m_VertexBuffer.map<nn::util::Float3>();
     if (out == nullptr) {
         return;
     }
-    for (const PrimObj::Triangle& triangle : m_Owner->m_MaskTriangles) {
-        nn::util::VectorStore(&out[0], triangle.m_Positions[0]);
-        nn::util::VectorStore(&out[1], triangle.m_Positions[1]);
-        nn::util::VectorStore(&out[2], triangle.m_Positions[2]);
+    for (const PrimObj::Triangle& triangle : owner->m_MaskTriangles) {
+        nn::util::Vector3fType p0 = triangle.m_Positions[0];
+        nn::util::VectorStore(&out[0], p0);
+        nn::util::Vector3fType p1 = triangle.m_Positions[1];
+        nn::util::VectorStore(&out[1], p1);
+        nn::util::Vector3fType p2 = triangle.m_Positions[2];
+        nn::util::VectorStore(&out[2], p2);
         out += 3;
     }
-    m_VertexBuffer.unmap();
+    m_VertexBuffer.m_Buffers[m_VertexBuffer.m_Current].m_Buffer.FlushMappedRange(0, m_VertexBuffer.m_Size);
+    m_VertexBuffer.m_Buffers[m_VertexBuffer.m_Current].m_Buffer.Unmap();
 }
 
 // 0x710094f2c0
 void PrimMaskObj::draw(CommandBuffer& buffer) {
-    if (m_Owner->m_MaskTriangles.empty()) {
+    auto* owner = m_Owner;
+    if (owner->m_MaskTriangles.empty()) {
         return;
     }
     auto* program = m_Shader->m_Program;
     program->Load(&buffer.current());
-    s32 count = static_cast<s32>(m_Owner->m_MaskTriangles.size()) * 3;
+    s32 count = static_cast<s32>(owner->m_MaskTriangles.size()) * 3;
     nn::gfx::GpuAddress address;
     m_VertexBuffer.getGpuAddress(&address);
-    buffer.current().SetVertexBuffer(0, address, sizeof(nn::util::Float3), count * sizeof(nn::util::Float3));
+    s32 current = buffer.m_Current;
+    size_t size = count * sizeof(nn::util::Float3);
+    buffer.m_Buffers[current].SetVertexBuffer(0, address, sizeof(nn::util::Float3), size);
     buffer.current().SetVertexState(&m_VertexState);
     buffer.current().Draw(nn::gfx::PrimitiveTopology_TriangleList, count, 0);
 }

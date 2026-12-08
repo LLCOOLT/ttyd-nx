@@ -111,27 +111,37 @@ models::SamplerEntry::SamplerEntry(const char* label, size_t labelLength, Manage
         NVNsamplerBuilder builder;
         nvnSamplerBuilderSetDefaults(&builder);
         nvnSamplerBuilderSetDevice(&builder, manager->m_Device.ToNvnDevice());
-        NVNminFilter minFilter;
-        NVNmagFilter magFilter;
-        nvnSamplerGetMinMagFilter(source, &minFilter, &magFilter);
-        if (nameLength == 3 && std::memcmp(name, "_l0", 3) == 0) {
-            minFilter = NVN_MIN_FILTER_LINEAR;
+        {
+            NVNminFilter minFilter;
+            NVNmagFilter magFilter;
+            nvnSamplerGetMinMagFilter(source, &minFilter, &magFilter);
+            if (nameLength == 3 && std::memcmp(name, "_l0", 3) == 0) {
+                minFilter = NVN_MIN_FILTER_LINEAR;
+            }
+            nvnSamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
         }
-        nvnSamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
-        NVNwrapMode wrapS, wrapT, wrapR;
-        nvnSamplerGetWrapMode(source, &wrapS, &wrapT, &wrapR);
-        nvnSamplerBuilderSetWrapMode(&builder, wrapS, wrapT, wrapR);
-        float minLod, maxLod;
-        nvnSamplerGetLodClamp(source, &minLod, &maxLod);
-        nvnSamplerBuilderSetLodClamp(&builder, minLod, maxLod);
+        {
+            NVNwrapMode wrapS, wrapT, wrapR;
+            nvnSamplerGetWrapMode(source, &wrapS, &wrapT, &wrapR);
+            nvnSamplerBuilderSetWrapMode(&builder, wrapS, wrapT, wrapR);
+        }
+        {
+            float minLod, maxLod;
+            nvnSamplerGetLodClamp(source, &minLod, &maxLod);
+            nvnSamplerBuilderSetLodClamp(&builder, minLod, maxLod);
+        }
         nvnSamplerBuilderSetLodBias(&builder, nvnSamplerGetLodBias(source));
-        NVNcompareMode compareMode;
-        NVNcompareFunc compareFunc;
-        nvnSamplerGetCompare(source, &compareMode, &compareFunc);
-        nvnSamplerBuilderSetCompare(&builder, compareMode, compareFunc);
-        float borderColor[4] = {};
-        nvnSamplerGetBorderColor(source, borderColor);
-        nvnSamplerBuilderSetBorderColor(&builder, borderColor);
+        {
+            NVNcompareMode compareMode;
+            NVNcompareFunc compareFunc;
+            nvnSamplerGetCompare(source, &compareMode, &compareFunc);
+            nvnSamplerBuilderSetCompare(&builder, compareMode, compareFunc);
+        }
+        {
+            float borderColor[4] = {};
+            nvnSamplerGetBorderColor(source, borderColor);
+            nvnSamplerBuilderSetBorderColor(&builder, borderColor);
+        }
         // Main reads the source's anisotropy and drops it: each copy gets its own level.
         nvnSamplerGetMaxAnisotropy(source);
         nvnSamplerBuilderSetMaxAnisotropy(&builder, static_cast<float>(level + 1));

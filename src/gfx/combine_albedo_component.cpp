@@ -6,6 +6,8 @@
 #include "gfx/command_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/models/pera_chara.h"
+#include "gfx/tessellation_component.h"
 #include "gfx/camera.h"
 #include "gfx/cam/viewproj.h"
 #include "gfx/util/model.h"
@@ -45,10 +47,13 @@ void CombineAlbedoComponent::calc() {
     }
     // A tessellated model is drawn wider (the enabled component of key 0x34 whose model is not
     // hidden or has its byte 0x940 set).
-    // TODO: the component of key 0x34 (see bindConstants).
     std::map<u16, ModelComponent*>::iterator found = m_Model->m_Components.find(0x34);
     if (found != m_Model->m_Components.end() && found->second != nullptr) {
-        core->m_ViewSize.x *= 1.5f;
+        TessellationComponent* tess = static_cast<TessellationComponent*>(found->second);
+        if (tess->m_Enabled &&
+            (!tess->m_Model->isBatched() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+            core->m_ViewSize.x *= 1.5f;
+        }
     }
     cam::Projection* projection = core->m_Camera->m_Projection;
     cam::View* view = core->m_Camera->m_View;
@@ -68,14 +73,61 @@ void CombineAlbedoComponent::calc() {
         core->m_Camera->calc();
         return;
     }
-    // TODO: 0x7100a83628-0x7100a838cc: following the model, the camera looks along the z axis of
-    // the model's world matrix (m_Srt->m_Matrix) from 100 units in front of its origin, with its
-    // y axis up; m_Behind is set when the eye is behind the model (the volume's x then flips),
-    // the volume is scaled by the lengths of the matrix's x and y axes, and m_VolumeMtx takes the
-    // volume (size, centre and m_Offset) transformed by the matrix.
-    projection->setOrtho(-core->m_ViewSize.x * 0.5f, core->m_ViewSize.x * 0.5f, -core->m_ViewSize.y * 0.5f,
-                         core->m_ViewSize.y * 0.5f, 1.0f, 200.0f);
+    const nn::util::MatrixRowMajor4x3fType& world =
+        static_cast<models::DefaultObj*>(m_Model)->m_Srt->m_WorldMatrix;
+    nn::util::Vector3fType zero;
+    nn::util::VectorSet(&zero, 0.0f, 0.0f, 0.0f);
+    nn::util::Vector3fType unitX;
+    nn::util::VectorSet(&unitX, 1.0f, 0.0f, 0.0f);
+    nn::util::Vector3fType unitY;
+    nn::util::VectorSet(&unitY, 0.0f, 1.0f, 0.0f);
+    nn::util::Vector3fType unitZ;
+    nn::util::VectorSet(&unitZ, 0.0f, 0.0f, 100.0f);
+
+    nn::util::Vector3fType at;
+    nn::util::VectorTransform(&at, zero, world);
+    nn::util::Vector3fType xPos;
+    nn::util::VectorTransform(&xPos, unitX, world);
+    nn::util::Vector3fType yPos;
+    nn::util::VectorTransform(&yPos, unitY, world);
+    nn::util::Vector3fType eye;
+    nn::util::VectorTransform(&eye, unitZ, world);
+
+    nn::util::Vector3fType xAxis;
+    xAxis._v = vsubq_f32(xPos._v, at._v);
+    nn::util::Vector3fType yAxis;
+    yAxis._v = vsubq_f32(yPos._v, at._v);
+
+    f32 scaleX = nn::util::VectorLength(xAxis);
+    f32 scaleY = nn::util::VectorLength(yAxis);
+
+    nn::util::Vector3fType up;
+    nn::util::VectorNormalize(&up, yAxis);
+
+    view->m_Eye._v = eye._v;
+    view->m_At._v = at._v;
+    view->m_Up._v = up._v;
+    view->calcLookAt();
+
+    float32x4_t normal = nn::util::neon::VectorCross(xAxis._v, yAxis._v);
+    float32x4_t eyeDir = vsubq_f32(eye._v, at._v);
+    core->m_Behind = vget_lane_f32(nn::util::neon::VectorDot(eyeDir, normal), 0) < 0.0f;
+
+    f32 centerX = core->m_Behind ? -core->m_ViewCenter.x : core->m_ViewCenter.x;
+    f32 centerY = core->m_ViewCenter.y;
+    f32 halfWidth = core->m_ViewSize.x * 0.5f;
+    f32 halfHeight = core->m_ViewSize.y * 0.5f;
+    projection->setOrtho((centerX - halfWidth) * scaleX, (centerX + halfWidth) * scaleX,
+                         (centerY - halfHeight) * scaleY, (centerY + halfHeight) * scaleY, 1.0f, 200.0f);
     core->m_Camera->calc();
+
+    float32x4x4_t local;
+    local.val[0] = nn::util::neon::VectorSet(core->m_ViewSize.x, 0.0f, 0.0f, 0.0f);
+    local.val[1] = nn::util::neon::VectorSet(0.0f, core->m_ViewSize.y, 0.0f, 0.0f);
+    local.val[2] = nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f, 0.0f);
+    local.val[3] = nn::util::neon::VectorSet(core->m_ViewCenter.x + core->m_Offset.x,
+                                             core->m_ViewCenter.y + core->m_Offset.y, 0.0f, 0.0f);
+    core->m_VolumeMtx._m = nn::util::neon::MatrixMultiply4x3(local, world._m);
 }
 
 // 0x7100a838d0
@@ -186,19 +238,26 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
 
 // 0x7100a83e14
 void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::DefaultObj* model) const {
-    nn::gfx::GpuAddress address;
-    m_Core->m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    Camera* camera = m_Core->m_Camera;
+    {
+        nn::gfx::GpuAddress address;
+        camera->m_Uniform.getGpuAddress(&address);
+        nn::gfx::CommandBuffer& cmd = buffer.current();
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
+        cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
+    }
     if (model == nullptr) {
         return;
     }
-    // TODO: the component of key 0x34 (its class is not known): enabled at +8 and its model
-    // (+0x10) either not hidden (slot 0xa0 false) or with its byte 0x940 set.
     std::map<u16, ModelComponent*>::iterator found = model->m_Components.find(0x34);
     if (found != model->m_Components.end() && found->second != nullptr) {
-        m_Core->m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Domain, address, 0x1f0);
+        TessellationComponent* tess = static_cast<TessellationComponent*>(found->second);
+        if (tess->m_Enabled &&
+            (!tess->m_Model->isBatched() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+            nn::gfx::GpuAddress domainAddress;
+            camera->m_Uniform.getGpuAddress(&domainAddress);
+            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Domain, domainAddress, 0x1f0);
+        }
     }
 }
 
@@ -212,9 +271,9 @@ void CombineAlbedoCore::copyResult(CommandBuffer& buffer) const {
     region.SetHeight(m_Height);
     nn::gfx::TextureSubresource dstSubresource;
     dstSubresource.SetDefault();
-    std::shared_ptr<FrameBuffer> shared = g_Manager->m_SharedFrameBuffer;
     // Into the shared frame buffer's first colour target.
-    buffer.current().CopyImage(shared->m_Colors[0]->m_Texture.get(), dstSubresource, 0, 0, 0, m_Target.m_Texture->m_Texture.get(), region);
+    nn::gfx::Texture* dst = std::shared_ptr<FrameBuffer>(g_Manager->m_SharedFrameBuffer)->m_Colors[0]->m_Texture.get();
+    buffer.current().CopyImage(dst, dstSubresource, 0, 0, 0, m_Target.m_Texture->m_Texture.get(), region);
 }
 
 }  // namespace gfx

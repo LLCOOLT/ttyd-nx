@@ -1223,12 +1223,13 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
     if (*name == '\0') {
         name = as::Context::current()->m_Name;
     }
+    as::ContextHandle copy(handle.get());
     std::vector<wld::fld::player::StopRestart>& restarts = mario->m_StopWait->restarts;
     std::string_view view(name);
     for (std::vector<wld::fld::player::StopRestart>::iterator it = restarts.begin(), end = restarts.end();
          it != end; ++it) {
         if (it->name == view) {
-            it->context = as::ContextHandle(handle.get());
+            it->context = copy;
             it->mode = wld::fld::player::STOP_RESTART_AUTO;
         }
     }
@@ -1269,8 +1270,10 @@ static bool CheckFreeSpace() {
         f32 rad = nn::util::DegreeToRadian(45.0f * i);
         f32 sin = std::sin(rad);
         f32 cos = std::cos(rad);
-        // (0, 3) on the XZ plane, turned by the angle.
-        math::Vec3 to = from + math::Vec3(cos * 0.0f - sin * 3.0f, 0.0f, sin * 0.0f + cos * 3.0f);
+        math::Vec3 offset(0.0f, 0.0f, 0.0f);
+        offset.set_x(cos * 0.0f - sin * 3.0f);
+        offset.set_z(sin * 0.0f + cos * 3.0f);
+        math::Vec3 to = from + offset;
         CollisionResult result;
         if (g_CollisionScene->checkFloor(CollisionSegment(from, to), &result)) {
             return false;
@@ -1491,12 +1494,12 @@ static void DamageAndRecover(s32 damage, s32 type, math::Vec3 recover_pos, f32 r
                              bool direct, bool hpLimit1) {
     Player* mario = wld::fld::player::g_Manager->find("mario");
     if (IsDamageEventBusy(mario)) {
-        as::Context::running()->wait();
+        as::Context::current()->done();
         return;
     }
     wld::chr::ChrHandle none;
     mario->damage(damage, type, 0, influence, none, "player_damage_and_recover", nullptr, direct, hpLimit1,
-                  recover_pos, recover_height, -1.0f);
+                  math::Vec3(recover_pos), recover_height, -1.0f);
     as::Context::current()->done();
 }
 
@@ -1505,12 +1508,12 @@ static void DamageAndRecover2D(s32 damage, s32 type, math::Vec3 recover_pos, f32
                                bool direct, bool hpLimit1) {
     Player* mario = wld::fld::player::g_Manager->find("mario");
     if (IsDamageEventBusy(mario)) {
-        as::Context::running()->wait();
+        as::Context::current()->done();
         return;
     }
     wld::chr::ChrHandle none;
     mario->damage(damage, type, 0, influence, none, "player_damage_and_recover_2d", nullptr, direct, hpLimit1,
-                  recover_pos, recover_height, -1.0f);
+                  math::Vec3(recover_pos), recover_height, -1.0f);
     as::Context::current()->done();
 }
 

@@ -22,13 +22,24 @@ namespace map {
 
 namespace {
 
+struct MatchBoneIndex {
+    s32 m_Index;
+    bool operator()(const gfx::lct::Locator& locator) const { return locator.m_BoneIndex == m_Index; }
+};
+
 // The locator of the model's group `name`: the one on the bone if there is one, else one made
 // for it; null when the model has no such bone or no render object.
 // FAKE: always_inline (docs/FAKES.md): main inlines it into both showGrp and hideGrp.
 __attribute__((always_inline)) inline gfx::lct::Locator* FindGrpLocator(Map* map, const char* name) {
     gfx::lct::Locator* locator = nullptr;
     if (gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj()) {
-        locator = obj->m_Locators->findLocator(name);
+        gfx::lct::Manager* locators = obj->m_Locators;
+        s32 boneIndex = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
+        gfx::lct::LocatorList::iterator it =
+            std::find_if(locators->m_Locators.begin(), locators->m_Locators.end(), MatchBoneIndex{boneIndex});
+        if (it != locators->m_Locators.end()) {
+            locator = &*it;
+        }
     }
     if (locator == nullptr) {
         if (gfx::models::DefaultObj* obj = map->m_ModelLoads.m_Model->getCurrentObj()) {

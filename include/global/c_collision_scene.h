@@ -319,8 +319,8 @@ public:
         math::Vec3 m_Max;                             // 0x10
         math::Vec3 m_Min;                             // 0x20
         math::Vec3 m_Size;                            // 0x30
-        u32 m_Depth;                                  // 0x40: 4
-        u32 m_Width;                                  // 0x44: 0x10
+        u32 m_Depth = 4;                              // 0x40: 4
+        u32 m_Width = 0x10;                           // 0x44: 0x10
         std::vector<std::vector<void*>> m_Cells;      // 0x48
     };
 

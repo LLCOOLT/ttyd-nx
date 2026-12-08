@@ -204,8 +204,13 @@ void UIKeepLeft::start() {
     m_Hammer->setAnimeSpeed(0.0f, 0);
     // The hammer's frame and the row of lights follow the length of the command.
     s32 count = ac->m_Params[0];
+    s32 last = count - 1;
     const char* const* locators;
     switch (count) {
+    case 4:
+        m_Hammer->setAnimeFrame(0.0f, 0);
+        locators = s_PointLocators3;
+        break;
     case 5:
         m_Hammer->setAnimeFrame(1.0f, 0);
         locators = s_PointLocators4;
@@ -228,10 +233,10 @@ void UIKeepLeft::start() {
     m_Check->hide();
     m_Base->setFollow("Lct_Hammer", m_Hammer, false);
     m_Hammer->setFollow("Lct_Stick", m_Stick, false);
-    for (s32 i = 0; i < count - 1; i++) {
+    for (s32 i = 0; i < last; i++) {
         m_Hammer->setFollow(locators[i], m_Points[i].m_Layer, false);
     }
-    m_Hammer->setFollow(locators[count - 1], m_Star, false);
+    m_Hammer->setFollow(locators[last], m_Star, false);
     m_Star->setFollow("Export", m_Check, false);
     m_State = KEEP_LEFT_STATE_SHOWN;
 }

@@ -66,7 +66,8 @@ public:
         m_CenterY = y;
     }
 
-    u8 pad_614[0x620 - 0x614];
+    u8 pad_614[0x618 - 0x614];
+    void* unk_618;                          // 0x618
     std::shared_ptr<Shader> m_Shader;       // 0x620: "filter"/"event_radialblur"
     std::shared_ptr<Shader> m_CopyShader;   // 0x630: "filter"/"copy"
     nn::gfx::DescriptorSlot m_SamplerSlot;  // 0x640

@@ -308,11 +308,11 @@ Scene* C_Load::Create(Manager* manager, const char* name) {
 }
 
 C_Load::C_Load(Manager* manager)
-    : Scene(manager), m_Cursor(0), m_LoadStep(LOAD_STEP_CREATE), m_Thread(), m_Timer(0.0f), m_TimerStep(0.0f),
+    : Scene(manager), m_LoadStep(LOAD_STEP_CREATE), m_NextStep(0), m_Thread(),
       m_Mode(0), m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
     for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
-        m_SlotOutPos[i] = math::Vec3Static::Zero();
-        m_SlotInPos[i] = math::Vec3Static::Zero();
+        m_SlotOutPos[i] = math::Vec3();
+        m_SlotInPos[i] = math::Vec3();
     }
     // TODO: the handle at 0x21d10 starts empty (vtable 0x7100f0e100, index 0x4000, group 5).
     save::g_Manager->m_Pouch->initSlot();
@@ -688,8 +688,9 @@ void C_Load::updateSelect() {
             CheckSlot(pouch, 1);
             m_Mode = MODE_DELETE_CHECK_1;
         } else {
-            save::g_Manager->m_Storage->post(std::bind(&save::data::Config::remove, save::g_Manager->m_Config),
-                                             false);
+            save::g_Manager->m_Storage->post(
+                std::bind(&save::data::Config::remove, static_cast<save::data::Config*>(save::g_Manager->m_Config)),
+                false);
             m_Mode = MODE_DELETE_DONE_WAIT;
         }
         break;
@@ -1036,6 +1037,8 @@ bool C_Load::moveCursor() {
                (pouch::g_PouchData->stickTrigger & STICK_UP_DOWN) != 0) {
         // The other slot of the column.
         m_Cursor = m_Cursor % 2 + (m_Cursor / 2 + 1) % 2 * 2;
+    } else {
+        return false;
     }
     if (m_Mode == MODE_KEY_TYPE_M) {
         // The slot being copied cannot be picked.
@@ -1046,11 +1049,10 @@ bool C_Load::moveCursor() {
             playArrowAnim(false);
         }
     }
-    s32 cur = m_Cursor;
-    if (cur != prev) {
+    if (m_Cursor != prev) {
         m_SlotLayers[prev].playAnim("SaveSlot_State_SelectToDefault", SLOT_STATE_CHANNEL, false, false, false);
-        m_SlotLayers[cur].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL, false, false, false);
-        gfx::lct::Locator* locator = m_SlotLayers[cur].findLocator("Lct_C_");
+        m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_DefaultToSelect", SLOT_STATE_CHANNEL, false, false, false);
+        gfx::lct::Locator* locator = m_SlotLayers[m_Cursor].findLocator("Lct_C_");
         if (m_CursorLayer.m_Model != nullptr) {
             const nn::util::Vector3f& pos = locator != nullptr
                                                 ? reinterpret_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
@@ -1059,7 +1061,7 @@ bool C_Load::moveCursor() {
         }
         snd::se::Play("", "SE_SYS_Title_SaveMenu_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    return prev != cur;
+    return prev != m_Cursor;
 }
 
 // 0x7100a1e6c0

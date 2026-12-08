@@ -99,10 +99,11 @@ void Stay::enter(Party* party) {
 
 // Whether the segment from the partner to Mario, both moved by `offset`, hits the map.
 static bool HitsToMario(Party* party, player::Player* mario, const math::Vec3& offset) {
+    CollisionSegment seg;
+    seg.m_Start = party->m_Position + offset;
+    seg.m_End = mario->m_Position + offset;
     CollisionResult result;
-    math::Vec3 from = party->m_Position + offset;
-    math::Vec3 to = mario->m_Position + offset;
-    return g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), nullptr, FOLLOW_COLLISION_MASK);
+    return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
 }
 
 // 0x710057562c
@@ -161,14 +162,18 @@ void Stay::update(Party* party) {
     fld::Manager* manager = fld::g_Manager;
     bool canFollow;
     if (noMario) {
-        canFollow = !manager->m_InBattle && manager->m_NpcManager->m_BattleEntries.size() <= 0 &&
+        canFollow = !manager->m_InBattle &&
+                    static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
                     !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck;
     } else {
-        canFollow = !manager->m_InBattle && manager->m_NpcManager->m_BattleEntries.size() <= 0 &&
-                    !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck && !IsMarioBusy(mario);
+        canFollow = !manager->m_InBattle &&
+                    static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
+                    !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck &&
+                    !mario->m_InDamageEvent && !player::Player::isRunning(mario->m_DamageEvent) &&
+                    !player::Player::isRunning(mario->m_SystemCtrlEvent) && !mario->m_PartyNoFollowArea;
     }
     if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
-        party->m_LostTime < party->m_TargetDistance) {
+        party->m_TargetDistance > party->m_LostTime) {
         f32 distance = party->m_TargetDistance;
         f32 radius = FollowRadius(party);
         if (!party->m_NearFollow) {

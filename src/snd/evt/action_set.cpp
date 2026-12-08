@@ -247,7 +247,19 @@ f32 ActionSet::GetSendAuxA(s32 owner) const {
 void ActionSet::ResetParams(f32 fade) {
     if (fade == 0.0f) {
         for (s32 i = 0; i < GROUP_COUNT; i++) {
-            m_Groups[i] = Group();
+            Group& group = m_Groups[i];
+            group.volume.target = 1.0f;
+            group.volume.value = 1.0f;
+            group.volume.step = 0.0f;
+            group.lpf.target = 0.0f;
+            group.lpf.value = 0.0f;
+            group.lpf.step = 0.0f;
+            group.biquad.target = 0.0f;
+            group.biquad.value = 0.0f;
+            group.biquad.step = 0.0f;
+            group.sendAuxA.target = 0.0f;
+            group.sendAuxA.value = 0.0f;
+            group.sendAuxA.step = 0.0f;
             m_GroupOwners[i] = -1;
         }
         return;

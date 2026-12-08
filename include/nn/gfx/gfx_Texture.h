@@ -205,6 +205,9 @@ class TextureSubresource {
 public:
     void SetDefault();  // 0x71001fdee0
 
+    s32 GetMipLevel() const { return m_MipLevel; }
+    s32 GetArrayIndex() const { return m_ArrayIndex; }
+
 private:
     u16 m_MipLevel = 0;    // 0x00
     u16 m_Reserved = 0;    // 0x02
@@ -224,6 +227,16 @@ public:
     void SetMipLevel(s32 value) { m_MipLevel = static_cast<u16>(value); }
     void SetArrayIndex(s32 value) { m_ArrayIndex = value; }
     void SetArrayLength(s32 value) { m_ArrayLength = value; }
+
+    s32 GetOffsetU() const { return m_OffsetU; }
+    s32 GetOffsetV() const { return m_OffsetV; }
+    s32 GetOffsetW() const { return m_OffsetW; }
+    s32 GetWidth() const { return m_Width; }
+    s32 GetHeight() const { return m_Height; }
+    s32 GetDepth() const { return m_Depth; }
+    s32 GetMipLevel() const { return m_MipLevel; }
+    s32 GetArrayIndex() const { return m_ArrayIndex; }
+    s32 GetArrayLength() const { return m_ArrayLength; }
 
 private:
     s32 m_OffsetU = 0;        // 0x00
@@ -255,6 +268,24 @@ private:
     TextureCopyRegion m_TextureCopyRegion;  // 0x0c
 };
 
+namespace detail {
+template <class TTarget>
+class DeviceImpl;
+template <class TTarget>
+class MemoryPoolImpl;
+template <class TTarget>
+class TextureImpl {
+public:
+    void Initialize(DeviceImpl<TTarget>* device, const TextureInfo& info, MemoryPoolImpl<TTarget>* pool,
+                    ptrdiff_t offset, size_t size);  // 0x7100206e50
+};
+template <class TTarget>
+class TextureViewImpl {
+public:
+    void Initialize(DeviceImpl<TTarget>* device, const TextureViewInfo& info);  // 0x7100206f74
+};
+}  // namespace detail
+
 template <class TTarget>
 class TTexture {
 public:
@@ -269,7 +300,11 @@ public:
     // Makes the texture in `size` bytes of `pool` at `offset` (0x7100206e50,
     // TextureImpl::Initialize in the SDK), and destroys it (0x7100206f20).
     void Initialize(TDevice<TTarget>* device, const TextureInfo& info, TMemoryPool<TTarget>* pool, ptrdiff_t offset,
-                    size_t size);
+                    size_t size) {
+        reinterpret_cast<detail::TextureImpl<TTarget>*>(this)->Initialize(
+            reinterpret_cast<detail::DeviceImpl<TTarget>*>(device), info,
+            reinterpret_cast<detail::MemoryPoolImpl<TTarget>*>(pool), offset, size);
+    }
     void Finalize(TDevice<TTarget>* device);
 
     // The texture's data (the SDK's ToData()): the NVN texture it owns.
@@ -278,6 +313,7 @@ public:
         NVNtexture* pNvnTexture;  // 0x08
     };
     Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
+    void* GetUserPtr() const { return reinterpret_cast<const Data*>(m_Storage)->pUserPtr; }
     const Data* ToData() const { return reinterpret_cast<const Data*>(m_Storage); }
 
 private:
@@ -292,7 +328,10 @@ public:
 
     // Makes the view, and destroys it
     // (0x71002070ac).
-    void Initialize(TDevice<TTarget>* device, const TextureViewInfo& info);
+    void Initialize(TDevice<TTarget>* device, const TextureViewInfo& info) {
+        reinterpret_cast<detail::TextureViewImpl<TTarget>*>(this)->Initialize(
+            reinterpret_cast<detail::DeviceImpl<TTarget>*>(device), info);
+    }
     void Finalize(TDevice<TTarget>* device);
 
     // The view's data (the SDK's ToData()); gfx::Manager clears the user pointer when it gives
@@ -302,6 +341,7 @@ public:
         void* pUserPtr;  // 0x40
     };
     Data* ToData() { return reinterpret_cast<Data*>(m_Storage); }
+    void* GetUserPtr() const { return reinterpret_cast<const Data*>(m_Storage)->pUserPtr; }
 
 private:
     u8 m_Storage[0x48];
@@ -357,6 +397,7 @@ public:
     DescriptorSlot GetUserDescriptorSlot() const { return userDescriptorSlot; }
     const TextureInfo& GetTextureInfo() const { return m_Info; }
     const char* GetName() const { return m_pName->chars; }
+    const nn::g3d::ResDic* GetUserDataDic() const { return m_pUserDataDic; }
     u32 GetDataSize() const { return m_DataSize; }
     Texture* GetTexture() const { return m_pTexture; }
 
@@ -384,6 +425,9 @@ private:
 public:
     TextureView* pTextureView;          // 0x88
     DescriptorSlot userDescriptorSlot;  // 0x90
+
+private:
+    const nn::g3d::ResDic* m_pUserDataDic;  // 0x98
 };
 // The SDK's name for the texture's data (gfx::Manager::registerTextureFile).
 typedef ResTexture ResTextureData;
@@ -462,7 +506,10 @@ public:
     ResTexture* GetResTexture(int index) const { return m_pTextureArray[index]; }
     const g3d::ResDic* GetTextureDic() const { return m_pTextureDic; }
     // The index of the texture called `name`, or -1.
-    int FindTextureIndex(const char* name) const { return m_pTextureDic->FindIndex(name); }
+    // FAKE: always_inline (docs/FAKES.md): main inlines it into every caller.
+    __attribute__((always_inline)) int FindTextureIndex(const char* name) const {
+        return m_pTextureDic->FindIndex(name);
+    }
     // The name of texture `index`.
     const char* GetTextureName(int index) const { return m_pTextureDic->GetKeyString(index); }
 

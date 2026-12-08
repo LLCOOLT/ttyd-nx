@@ -37,15 +37,24 @@ const u64 SHADOW_DRAW_FLAGS = 0x25;
 const u64 UPDATE_FLAG_SPOT_PICKUP = 0x200;
 
 // The near end the renderers take for a range: just before it, at most 0.99.
-f32 NearOfRange(f32 range) { return range >= 1.0f ? 0.99f : range - 0.01f; }
+f32 NearOfRange(f32 range) {
+    if (!(range >= 1.0f)) {
+        return range - 0.01f;
+    }
+    return 0.99f;
+}
 
 // Layer `layer` of the first colour buffer of `frameBuffer` and of its depth buffer.
 const nn::gfx::ColorTargetView* LayerColorTarget(const FrameBuffer& frameBuffer, s32 layer) {
     return &frameBuffer.m_Colors[0]->m_Targets[layer + 1];
 }
 nn::gfx::DepthStencilView* LayerDepthTarget(const FrameBuffer& frameBuffer, s32 layer) {
-    DepthBuffer* depth = frameBuffer.getDepthBuffer();
-    return depth != nullptr ? &depth->m_Targets[layer + 1] : nullptr;
+    nn::gfx::DepthStencilView* target =
+        frameBuffer.m_Depth ? &frameBuffer.m_Depth->m_Targets[layer + 1] : nullptr;
+    if (frameBuffer.m_SharedDepth != nullptr) {
+        target = &frameBuffer.m_SharedDepth->m_Targets[layer + 1];
+    }
+    return target;
 }
 
 // Writes `matrix`, the near end, the depth range and `layer` into a point face's constants.
@@ -202,11 +211,11 @@ void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_Layer = info.m_Layers[0];
     m_FaceLayers[1] = info.m_Layers[1];
     m_ClipDistance = info.m_ClipDistance;
-    math::Vec3 eye(m_Position._v);
-    math::Vec3 dir(info.m_Direction);
-    math::Vec3 up(nn::util::Vector3f::ConstantUnitY);
-    m_ViewMatrix._m = math::Mtx43::LookAtRightHanded(eye, eye + dir, up)._m;
-    m_BackViewMatrix._m = math::Mtx43::LookAtRightHanded(eye, eye - dir, up)._m;
+    float32x4_t eye = m_Position._v;
+    float32x4_t dir = vld1q_f32(info.m_Direction);
+    float32x4_t up = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+    nn::util::neon::MatrixLookAtRightHanded(&m_ViewMatrix._m, eye, vaddq_f32(dir, eye), up);
+    nn::util::neon::MatrixLookAtRightHanded(&m_BackViewMatrix._m, eye, vsubq_f32(eye, dir), up);
 }
 
 // 0x710038f460
@@ -295,32 +304,23 @@ void SpotLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_Angles[0] = info.m_Direction[0];
 
     // The view from the light along its direction, the unit Y axis up.
+    float32x4_t up = nn::util::Vector3f(nn::util::Vector3f::ConstantUnitY)._v;
     nn::util::Vector3fType direction = CalcLightDirection(m_Angles[0], m_Angles[1]);
-    // TODO: the look-at matrix of the eye m_Position, the target m_Position + direction and
-    // the up axis is written in inline NEON (cross products, normalised with frsqrte); only
-    // its shape is drafted here.
-    float32x4_t back = vnegq_f32(direction._v);
-    float lengthSq;
-    float32x4_t z = nn::util::neon::VectorNormalize(&lengthSq, back);
-    float32x4_t x = nn::util::neon::VectorNormalize(&lengthSq,
-                                                    nn::util::neon::VectorCross(nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f, 0.0f), z));
-    float32x4_t y = nn::util::neon::VectorCross(z, x);
-    float32x4_t eye = vnegq_f32(m_Position._v);
-    m_ViewMatrix._m.val[0] = nn::util::neon::VectorSet(vgetq_lane_f32(x, 0), vgetq_lane_f32(y, 0), vgetq_lane_f32(z, 0), 0.0f);
-    m_ViewMatrix._m.val[1] = nn::util::neon::VectorSet(vgetq_lane_f32(x, 1), vgetq_lane_f32(y, 1), vgetq_lane_f32(z, 1), 0.0f);
-    m_ViewMatrix._m.val[2] = nn::util::neon::VectorSet(vgetq_lane_f32(x, 2), vgetq_lane_f32(y, 2), vgetq_lane_f32(z, 2), 0.0f);
-    m_ViewMatrix._m.val[3] = nn::util::neon::VectorSet(vget_lane_f32(nn::util::neon::VectorDot(x, eye), 0),
-                                                       vget_lane_f32(nn::util::neon::VectorDot(y, eye), 0),
-                                                       vget_lane_f32(nn::util::neon::VectorDot(z, eye), 0), 0.0f);
+    float32x4_t right = nn::util::neon::VectorCross(direction._v, up);
+    up = nn::util::neon::VectorCross(right, direction._v);
+    float32x4_t eye = m_Position._v;
+    float32x4_t target = vaddq_f32(direction._v, eye);
+    nn::util::neon::MatrixLookAtRightHanded(&m_ViewMatrix._m, eye, target, up);
 
     f32 depthRange = m_Far - m_Near;
     if (depthRange <= 0.1f) {
         depthRange = 0.1f;
     }
     const f32 degreesToRadians = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
-    m_Projection._v = nn::util::neon::VectorSet(
-        m_Near, 1.0f / depthRange, 1.0f / std::cos((90.0f - m_Cones[0] * 0.5f) * degreesToRadians),
-        1.0f / std::cos((90.0f - m_Cones[1] * 0.5f) * degreesToRadians));
+    m_Projection._v = vsetq_lane_f32(m_Near, m_Projection._v, 0);
+    m_Projection._v = vsetq_lane_f32(1.0f / depthRange, m_Projection._v, 1);
+    m_Projection._v = vsetq_lane_f32(1.0f / std::cos((90.0f - m_Cones[0] * 0.5f) * degreesToRadians), m_Projection._v, 2);
+    m_Projection._v = vsetq_lane_f32(1.0f / std::cos((90.0f - m_Cones[1] * 0.5f) * degreesToRadians), m_Projection._v, 3);
 }
 
 // 0x71003902a4

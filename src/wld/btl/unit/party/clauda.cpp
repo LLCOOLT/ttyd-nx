@@ -10,7 +10,7 @@ namespace unit {
 namespace party {
 
 // The partner's moves (0x7100edf930).
-const char* partyClauda_weapons[] = {
+__attribute__((used)) const char* partyClauda_weapons[] = {
     "PARTY_WEAPON_PWD_NORMAL",
     "PARTY_WEAPON_PWD_LV1",
     "PARTY_WEAPON_PWD_LV2",
@@ -21,7 +21,7 @@ const char* partyClauda_weapons[] = {
 // them in `*num`.
 // 0x7100714650
 __attribute__((visibility("hidden"))) void partyClaudaMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyClauda_weapons[0], partyClauda_weapons[1], partyClauda_weapons[2], partyClauda_weapons[3]);
+    MakePartyWeaponTable(work, num, partyClauda_weapons);
 }
 
 data::BATTLEDATA clauda_data_table[] = {

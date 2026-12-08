@@ -1,6 +1,7 @@
 // Rising through water: Bowser's 2D stages (wld::fld::player::state::WaterUp).
 
 #include <cstring>
+#include <string_view>
 
 #include "script/game.h"
 #include "sys/time/manager.h"
@@ -21,8 +22,8 @@ static bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    PlayerStyle* style = player->m_Style.get();
-    f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
+    f32 height =
+        player->m_Style->m_HitOffsetY + (player->m_Style->m_HitSize.get_y() + player->m_Style->m_HitSize.get_y());
     math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
     if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
         return true;
@@ -30,7 +31,7 @@ static bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
+    height = player->m_Style->m_HitOffsetY + (player->m_Style->m_HitSize.get_y() + player->m_Style->m_HitSize.get_y());
     pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
     return !fld::col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
@@ -116,7 +117,8 @@ void WaterUp::update(Player* player) {
     g_MoveWork.waterUpEndTime = 200.0f;
     g_MoveWork.waterUpAnimeTime = 500.0f;
     m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
-    if (player->m_ModelLoads.m_AnimeNames[0] == "泳ぎ" && g_MoveWork.waterUpAnimeTime < m_Time) {
+    if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "泳ぎ" &&
+        g_MoveWork.waterUpAnimeTime < m_Time) {
         player->changeAnime("水中上昇", 0.0f, 0, false, false);
     }
     player->getStateManager()->updateMoveSpeed();

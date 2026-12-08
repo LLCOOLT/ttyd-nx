@@ -6,6 +6,8 @@
 
 #include "gfx/event_filters.h"
 
+#include <cstring>
+
 #include "gfx/camera.h"
 #include "gfx/element.h"
 #include "gfx/env_obj.h"
@@ -251,10 +253,7 @@ void EventMonitorFilter::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();
     if (m_EnablesCromaticAberration) {
-        params->m_CromaticAberration[0] = m_CromaticAberrationUR;
-        params->m_CromaticAberration[1] = m_CromaticAberrationVR;
-        params->m_CromaticAberration[2] = m_CromaticAberrationUB;
-        params->m_CromaticAberration[3] = m_CromaticAberrationVB;
+        std::memcpy(params->m_CromaticAberration, &m_CromaticAberrationUR, sizeof(params->m_CromaticAberration));
     } else {
         params->m_CromaticAberration[0] = 0.0f;
         params->m_CromaticAberration[1] = 0.0f;
@@ -290,7 +289,8 @@ void EventMonitorFilter::calc() {
         params->m_ScrollThreshold = 0.0f;
     }
     params->m_CurveRate = m_EnablesCurve ? m_CurveRate : 0.0f;
-    f32 elapsed = m_ScrollElapsed + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 0.0167f;
+    f32 dt = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * 0.0167f;
+    f32 elapsed = m_ScrollElapsed + dt;
     if (elapsed > 86400.0f) {
         elapsed -= 86400.0f;
     }

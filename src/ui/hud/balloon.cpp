@@ -18,6 +18,7 @@
 #include "pouch/pouch.h"
 #include "ui/manager.h"
 #include "ui/ui.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/party/manager.h"
@@ -51,14 +52,14 @@ __attribute__((noinline)) static const char* ButtonAnimeName(const char* name) {
         return "Info_Access_Type_X_R";
     }
     gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
-    math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    math::Vec3 partyPos(1920.0f, 1080.0f, 0.0f);
-    if (camera->calcScreenPos(&screen, party->m_Position)) {
-        partyPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+    nn::util::Vector3fType screen;
+    math::Vec3 partyPos(1920.0f, 1080.0f, 1.0f);
+    if (camera->calcScreenPos(static_cast<math::Vec3*>(&screen), math::Vec3(party->m_Position))) {
+        partyPos = math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f);
     }
-    math::Vec3 marioPos(1920.0f, 1080.0f, 0.0f);
-    if (camera->calcScreenPos(&screen, mario->m_Position)) {
-        marioPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+    math::Vec3 marioPos(1920.0f, 1080.0f, 1.0f);
+    if (camera->calcScreenPos(static_cast<math::Vec3*>(&screen), math::Vec3(mario->m_Position))) {
+        marioPos = math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f);
     }
     if (!(partyPos.get_x() <= marioPos.get_x())) {
         return "Info_Access_Type_X_R";
@@ -204,54 +205,56 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player*
         return;
     }
     gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
-    static math::Vec3 s_Pos(0.0f, 0.0f, 0.0f);
-    math::Vec3 worldPos = m_Flag90 ? s_Pos
-                                   : math::Vec3(player->m_Position.get_x(),
-                                                player->m_Position.get_y() +
-                                                    *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(player) + 0x124),
-                                                player->m_Position.get_z());
-    worldPos = worldPos + m_Pos1 + offset;
-    s_Pos = worldPos;
-    math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    if (camera->calcScreenPos(&screen, s_Pos)) {
-        screen = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
-    } else {
-        screen = math::Vec3(1920.0f, 1080.0f, 0.0f);
+    static math::Vec3 s_Pos(nn::util::Vector3f::ConstantZero);
+    math::Vec3 worldPos = s_Pos;
+    if (!m_Flag90) {
+        worldPos = player->m_Position;
+        worldPos.set_y(worldPos.get_y() + *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(player) + 0x124));
     }
-    f32 x = screen.get_x() - 960.0f + 540.0f;
-    f32 y = 540.0f - screen.get_y() + m_Pos0._v[1];
-    x = std::fmin(std::fmax(x, -848.0f), 848.0f);
+    worldPos = worldPos + m_Pos1;
+    nn::util::Vector3fType screen;
+    math::Vec3 screenPos = camera->calcScreenPos(static_cast<math::Vec3*>(&screen), worldPos + offset)
+        ? math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f)
+        : math::Vec3(1920.0f, 1080.0f, 1.0f);
+    f32 x = screenPos.get_x() - 960.0f + 540.0f;
+    f32 y = 540.0f - screenPos.get_y() + m_Pos0.GetY();
+    x = std::min(std::max(x, -850.0f), 850.0f);
     if (m_KeepFirstPos) {
         m_FirstX = x;
         m_FirstY = y;
         m_KeepFirstPos = false;
     }
+    f32 z = m_Unk8f4;
     m_Model->m_AnimSet->play(ButtonAnimeName(m_ActionText.c_str()), 1, 0);
     if (m_State == BALLOON_STATE_WAITING) {
-        if (--m_Unk910 < 0) {
+        if (m_Unk910 > 0) {
+            m_Unk910--;
+        } else {
             m_State = BALLOON_STATE_OPEN;
             if (prepare()) {
                 m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
             }
         }
     }
+    f32 scale = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(msg::g_Manager) + 0x80);
+    math::Mtx43 mtx = math::Mtx43::MakeScale(math::Vec3(scale, scale, 1.0f));
+    math::Vec3 pos(x, y, z);
     if (top != bottom && y > top && y < bottom) {
-        y = std::fabs(top - y) < std::fabs(bottom - y) ? top : bottom;
+        pos.set_y(std::fabs(top - y) < std::fabs(bottom - y) ? top : bottom);
     }
-    *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(this) + 0x900) = math::Vec3(x, y, m_Unk8f4);
-    f32 scale = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(g_Wld->m_GfxObj) + 0x80);
-    m_Model->m_Matrix->m_Mtx._m.val[0] = float32x4_t{scale, 0.0f, 0.0f, 0.0f};
-    m_Model->m_Matrix->m_Mtx._m.val[1] = float32x4_t{0.0f, scale, 0.0f, 0.0f};
-    m_Model->m_Matrix->m_Mtx._m.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
-    m_Model->m_Matrix->m_Mtx._m.val[3] = float32x4_t{x, y, m_Unk8f4, 0.0f};
-    *m_Model->m_Matrix->m_OwnerDirty = true;
-    bool wasDirty = m_Model->m_Srt->m_IsDirty;
-    m_Model->m_Srt->m_IsDirty = false;
-    m_Model->m_Translate->set(math::Vec3(x, y, m_Unk8f4));
-    if (!m_Model->m_LocatorChanged && m_Model->m_Srt->m_IsDirty) {
-        m_Model->m_LocatorChanged = true;
+    *reinterpret_cast<nn::util::Vector3fType*>(reinterpret_cast<u8*>(this) + 0x900) = pos;
+    mtx.SetTranslate(pos);
+    gfx::models::DefaultObj* model = m_Model;
+    auto* matrix = model->m_Matrix;
+    matrix->m_Mtx._m = mtx._m;
+    *matrix->m_OwnerDirty = true;
+    bool wasDirty = model->m_Srt->m_IsDirty;
+    model->m_Srt->m_IsDirty = false;
+    model->m_Translate->set(pos);
+    if (!model->m_LocatorChanged && model->m_Srt->m_IsDirty) {
+        model->m_LocatorChanged = true;
     }
-    m_Model->m_Srt->m_IsDirty |= wasDirty;
+    model->m_Srt->m_IsDirty |= wasDirty;
 }
 
 // 0x71006a1994
@@ -274,28 +277,36 @@ void MonosiriBalloon::update() {
     f32 offsetZ = msg::g_Manager->m_MonosiriBalloonOffsetZ;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     wld::fld::party::Party* curParty = wld::fld::g_Manager->m_PartyManager->m_Following;
+    math::Vec3 offset;
     if (curParty != nullptr && mario != nullptr) {
         gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
-        math::Vec3 screen(0.0f, 0.0f, 0.0f);
-        math::Vec3 partyPos(1920.0f, 1080.0f, 0.0f);
-        if (camera->calcScreenPos(&screen, curParty->m_Position)) {
-            partyPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+        nn::util::Vector3fType screen;
+        math::Vec3 partyPos(1920.0f, 1080.0f, 1.0f);
+        math::Vec3 partyWorldPos = curParty->m_Position;
+        if (camera->calcScreenPos(static_cast<math::Vec3*>(&screen), partyWorldPos)) {
+            partyPos = math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f);
         }
-        math::Vec3 marioPos(1920.0f, 1080.0f, 0.0f);
-        if (camera->calcScreenPos(&screen, mario->m_Position)) {
-            marioPos = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
+        math::Vec3 marioPos(1920.0f, 1080.0f, 1.0f);
+        math::Vec3 marioWorldPos = mario->m_Position;
+        if (camera->calcScreenPos(static_cast<math::Vec3*>(&screen), marioWorldPos)) {
+            marioPos = math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f);
         }
         if (partyPos.get_x() <= marioPos.get_x()) {
             offsetX = -offsetX;
         }
     }
-    f32 angle = party->m_ModelLoads.m_Model.get()->getCameraAngle();
+    f32 angle = party->m_ModelLoads.m_Model->getCamAngle();
     f32 rad = angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
     f32 s = sinf(rad);
     f32 c = cosf(rad);
-    math::Vec3 offset(offsetX * c - offsetZ * s, 0.0f, offsetX * s + offsetZ * c);
-    f32 top = (balloon->m_State == BALLOON_STATE_CLOSING) ? 0.0f : targetPos.get_y() + 35.0f;
-    f32 bottom = (balloon->m_State == BALLOON_STATE_CLOSING) ? 0.0f : targetPos.get_y() - 105.0f;
+    f32 z = 0.0f;
+    offset = math::Vec3(offsetX * c - z * s, offsetZ, offsetX * s + z * c);
+    f32 top = targetPos.get_y() - 105.0f;
+    f32 bottom = targetPos.get_y() + 35.0f;
+    if (balloon->m_State == BALLOON_STATE_CLOSING) {
+        top = 0.0f;
+        bottom = 0.0f;
+    }
     updatePosition(reinterpret_cast<wld::fld::player::Player*>(party), offset, top, bottom);
 }
 

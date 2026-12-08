@@ -41,14 +41,12 @@ void CacheFile::_loadingTask() {
         m_LoadTicks[2] = 0;
         m_LoadTicks[3] = 0;
 
-        const char* path = m_Path.getPath();
-        const char* cachePath = m_Path.getCachePath();
         {
             std::unique_lock<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
             std::list<CacheEntry>& cache = m_Manager->m_CacheList;
             std::list<CacheEntry>::iterator it = cache.begin();
             for (; it != cache.end(); ++it) {
-                if (it->cachePath.compare(cachePath) == 0) {
+                if (it->cachePath.compare(m_Path.getCachePath()) == 0) {
                     break;
                 }
             }
@@ -65,7 +63,7 @@ void CacheFile::_loadingTask() {
         }
 
         nn::fs::FileHandle handle;
-        if (nn::fs::OpenFile(&handle, path, nn::fs::OpenMode_Read).IsFailure()) {
+        if (nn::fs::OpenFile(&handle, m_Path.getPath(), nn::fs::OpenMode_Read).IsFailure()) {
             goto done;
         }
         nn::fs::GetFileSize(&m_Size, handle);
@@ -90,8 +88,8 @@ void CacheFile::_loadingTask() {
         if (!isFlag(FLAG_CACHE_DECOMPRESSED)) {
             _reserveCache(m_Size);
             nn::fs::FileHandle cacheHandle;
-            if (nn::fs::CreateFile(cachePath, m_Size).IsFailure() ||
-                nn::fs::OpenFile(&cacheHandle, cachePath, nn::fs::OpenMode_Write).IsFailure()) {
+            if (nn::fs::CreateFile(m_Path.getCachePath(), m_Size).IsFailure() ||
+                nn::fs::OpenFile(&cacheHandle, m_Path.getCachePath(), nn::fs::OpenMode_Write).IsFailure()) {
                 goto done;
             }
             nn::Result result = nn::fs::WriteFile(cacheHandle, 0, m_Data.get(), m_Size,
@@ -101,14 +99,15 @@ void CacheFile::_loadingTask() {
                 goto done;
             }
             std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
-            CacheEntry::Info info = {cachePath, path, m_Size, m_LoadTicks[1], isFlag(FLAG_CACHE_KEEP), false};
+            CacheEntry::Info info = {m_Path.getCachePath(), m_Path.getPath(), m_Size, m_LoadTicks[1],
+                                     isFlag(FLAG_CACHE_KEEP), false};
             m_Manager->m_CacheList.emplace_back(info);
         } else {
             s64 size = ZSTD_getFrameContentSize(m_Data.get(), ZSTD_FRAMEHEADERSIZE_MAX);
             _reserveCache(size);
             nn::fs::FileHandle cacheHandle;
-            if (nn::fs::CreateFile(cachePath, size).IsFailure() ||
-                nn::fs::OpenFile(&cacheHandle, cachePath, nn::fs::OpenMode_Write).IsFailure()) {
+            if (nn::fs::CreateFile(m_Path.getCachePath(), size).IsFailure() ||
+                nn::fs::OpenFile(&cacheHandle, m_Path.getCachePath(), nn::fs::OpenMode_Write).IsFailure()) {
                 goto done;
             }
             u8* decompressed = static_cast<u8*>(m_Memory->allocate(size, alignment));
@@ -118,7 +117,8 @@ void CacheFile::_loadingTask() {
             nn::fs::CloseFile(cacheHandle);
             if (result.IsSuccess()) {
                 std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
-                CacheEntry::Info info = {cachePath, path, size, m_LoadTicks[1], isFlag(FLAG_CACHE_KEEP), true};
+                CacheEntry::Info info = {m_Path.getCachePath(), m_Path.getPath(), size, m_LoadTicks[1],
+                                         isFlag(FLAG_CACHE_KEEP), true};
                 m_Manager->m_CacheList.emplace_back(info);
             }
             if (decompressed != nullptr) {

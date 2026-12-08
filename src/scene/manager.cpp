@@ -112,10 +112,10 @@ void Params::set(const char* name, const char* format, ...) {
             return;
         }
     }
-    Record& record = m_Records[i];
-    strcpy(record.name, name);
     va_list args;
     va_start(args, format);
+    Record& record = m_Records[i];
+    strcpy(record.name, name);
     vsnprintf(record.value, sizeof(record.value) - 1, format, args);
     va_end(args);
     record.value[sizeof(record.value) - 1] = '\0';

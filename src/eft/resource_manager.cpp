@@ -76,22 +76,22 @@ inline bool FinishLoad(Resource* resource) {
 }  // namespace
 
 inline void ResourceManager::registerResource(Resource* resource) {
-    s32 index = resource->m_Index;
-    m_RegisteredResources[index >> 6] |= 1ull << (index & 63);
+    m_RegisteredResources[resource->m_Index >> 6] |= 1ull << (resource->m_Index & 63);
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
-        nn::vfx::System* system = m_Manager->m_System;
-        system->EntryResource(m_Manager->m_Heap, resource->m_Files[0]->getData(), index, false, nullptr);
-        system->GetResource(index)->RegisterTextureViewToDescriptorPool(RegisterTextureView, nullptr);
+        Manager* mgr = m_Manager;
+        s32 index = resource->m_Index;
+        mgr->m_System->EntryResource(mgr->m_Heap, resource->m_Files[0]->getData(), index, false, nullptr);
+        mgr->m_System->GetResource(index)->RegisterTextureViewToDescriptorPool(RegisterTextureView, nullptr);
     }
 }
 
 // FAKE: always_inline forces inlining into clear/load/updateReload/request, matching main.
 __attribute__((always_inline)) inline void ResourceManager::releaseResource(Resource* resource) {
     if (resource->m_Files[0] != nullptr && resource->m_Files[0]->getData() != nullptr) {
-        nn::vfx::System* system = m_Manager->m_System;
+        Manager* mgr = m_Manager;
         s32 index = resource->m_Index;
-        system->GetResource(index)->UnregisterTextureViewFromDescriptorPool(UnregisterTextureView, nullptr);
-        system->ClearResource(m_Manager->m_Heap, index);
+        mgr->m_System->GetResource(index)->UnregisterTextureViewFromDescriptorPool(UnregisterTextureView, nullptr);
+        mgr->m_System->ClearResource(mgr->m_Heap, index);
     }
     s32 index = resource->m_Index;
     m_RegisteredResources[index >> 6] &= ~(1ull << (index & 63));
@@ -107,11 +107,11 @@ __attribute__((always_inline)) inline void ResourceManager::releaseResource(Reso
 
 // FAKE: always_inline forces inlining into load/request, matching main.
 __attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 index) {
-    bool found = false;
+    bool result = true;
     for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end();) {
         Resource& resource = *it++;
         if (resource.m_Index == index) {
-            found = true;
+            result = false;
             resource.m_IsReleasable = false;
             continue;
         }
@@ -119,7 +119,7 @@ __attribute__((always_inline)) inline bool ResourceManager::releaseOthers(s32 in
             releaseResource(&resource);
         }
     }
-    return !found;
+    return result;
 }
 
 // 0x7100932658
@@ -130,8 +130,9 @@ __attribute__((noinline)) void ResourceManager::clear() {
     }
     if (!m_Resources.empty()) {
         for (Resource& resource : m_Resources) {
+            s32 index = resource.m_Index;
             for (std::unique_ptr<Category>& category : m_Manager->m_Categories) {
-                category->killResource(resource.m_Index);
+                category->killResource(index);
             }
             resource.m_IsReleasable = true;
         }
@@ -197,8 +198,12 @@ void ResourceManager::updateReload() {
         m_ReloadState = RELOAD_RELEASE;
         break;
     case RELOAD_RELEASE: {
-        m_ReloadCount = m_Resources.size();
-        s32* indices = new s32[m_ReloadCount]();
+        u64 count = 0;
+        for (ResourceList::iterator it = m_Resources.begin(); it != m_Resources.end(); ++it) {
+            count++;
+        }
+        m_ReloadCount = count;
+        s32* indices = new s32[count]();
         delete[] m_ReloadIndices;
         m_ReloadIndices = indices;
         s32 i = 0;

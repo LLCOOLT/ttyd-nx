@@ -4,6 +4,7 @@
 #include "gfx/model_component.h"
 
 #include <cstring>
+#include <string_view>
 
 #include "gfx/camera.h"
 #include "gfx/manager.h"
@@ -15,7 +16,7 @@ namespace gfx {
 namespace {
 
 // The renderer's category switch for a setting's kind: "player", "npc", "item" and the others.
-s32 GetAfterReflectionCategory(const std::string& kind) {
+s32 GetAfterReflectionCategory(std::string_view kind) {
     if (kind == "player") {
         return 0;
     }

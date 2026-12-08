@@ -18,7 +18,8 @@ namespace gfx {
 // 0x7100273484
 Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
     : m_Model(model), m_Res(arg.m_Res), m_ShapeObj(arg.m_ShapeObj), m_Material(arg.m_Material) {
-    m_VertexBufferCount = 1;
+    m_VertexBufferCount = 0;
+    *reinterpret_cast<s32*>(pad_2a4) = 1;
     std::memset(pad_020, 0, sizeof(pad_020));
     std::memset(m_VertexBufferSizes, 0, sizeof(m_VertexBufferSizes));
     std::memset(m_VertexStrides, 0, sizeof(m_VertexStrides));
@@ -283,7 +284,120 @@ doneShadow:
             break;
         }
     }
-    // TODO: vertex attribute/buffer state setup (0x710027403c-0x71002748b8) and m_VertexState.Initialize.
+
+    auto* selfBytes = reinterpret_cast<u8*>(this);
+    const auto* resVertex = *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(resShape) + 0x10);
+    const auto* vertexAttrArray = *reinterpret_cast<const u8* const*>(resVertex + 0x08);
+    const auto* vertexAttrDic = *reinterpret_cast<const nn::util::ResDic* const*>(resVertex + 0x10);
+    const auto* vertexBufSizeArray = *reinterpret_cast<const u8* const*>(resVertex + 0x30);
+    const auto* vertexBufStrideArray = *reinterpret_cast<const u8* const*>(resVertex + 0x38);
+    const auto* const* shapeVertexBuffers =
+        *reinterpret_cast<const nn::gfx::Buffer* const* const*>(resVertex + 0x28);
+
+    const auto* shaderAssign = static_cast<const nn::g3d::ResShaderAssign*>(m_ShapeObj);
+    const auto* attrAssignArray = *reinterpret_cast<const nn::util::BinString* const* const*>(reinterpret_cast<const u8*>(shaderAssign) + 0x10);
+    const auto* attrAssignDic = *reinterpret_cast<const nn::util::ResDic* const*>(reinterpret_cast<const u8*>(shaderAssign) + 0x18);
+
+    const auto* shadingModel = static_cast<const u8*>(m_Material);
+    const int attrCount = shadingModel[0xec];
+    const auto* shaderAttrSlots = *reinterpret_cast<const s8* const*>(shadingModel + 0x28);
+    const auto* shaderAttrDic = *reinterpret_cast<const nn::util::ResDic* const*>(shadingModel + 0x30);
+
+    const void** vertexAttrs = reinterpret_cast<const void**>(selfBytes + 0x020);
+    const nn::gfx::Buffer** vertexBuffers = reinterpret_cast<const nn::gfx::Buffer**>(selfBytes + 0x0a0);
+    s32& specialVertexFlags = *reinterpret_cast<s32*>(selfBytes + 0x2a4);
+
+    for (int i = 0; i < attrCount; ++i) {
+        const char* shaderAttrName = shaderAttrDic->GetKeyString(i);
+        const char* vertexAttrName = nullptr;
+        if (attrAssignDic != nullptr) {
+            int assignIdx = attrAssignDic->FindIndex(shaderAttrName);
+            if (assignIdx != -1) {
+                vertexAttrName = attrAssignArray[assignIdx]->chars;
+            }
+        }
+        int vtxAttrIdx = vertexAttrDic->FindIndex(vertexAttrName);
+        if (vtxAttrIdx == -1) {
+            continue;
+        }
+        const u8* resAttr = vertexAttrArray + vtxAttrIdx * 0x10;
+        vertexAttrs[i] = resAttr;
+
+        if (std::strcmp(shaderAttrName, "_w0") == 0) {
+            if (specialVertexFlags < 4) {
+                specialVertexFlags = 4;
+            }
+        } else if (std::strcmp(shaderAttrName, "_w1") == 0) {
+            if (specialVertexFlags < 8) {
+                specialVertexFlags = 8;
+            }
+        }
+
+        u8 bufIdx = resAttr[0x0e];
+        const nn::gfx::Buffer* buf = shapeVertexBuffers[bufIdx];
+        for (int k = 0; k < 16; ++k) {
+            if (vertexBuffers[k] == buf) {
+                break;
+            }
+            if (vertexBuffers[k] == nullptr) {
+                vertexBuffers[k] = buf;
+                m_VertexBufferSizes[k] = *reinterpret_cast<const u32*>(vertexBufSizeArray + bufIdx * 0x10);
+                m_VertexStrides[k] = *reinterpret_cast<const s32*>(vertexBufStrideArray + bufIdx * 0x10);
+                nn::gfx::GpuAddress addr;
+                buf->GetGpuAddress(&addr);
+                m_VertexBufferAddresses[k] = addr.ToData()->value;
+                ++m_VertexBufferCount;
+                break;
+            }
+        }
+    }
+
+    auto* stateInfo = reinterpret_cast<nn::gfx::VertexStateInfo*>(selfBytes + 0x2c8);
+    stateInfo->SetDefault();
+    auto* bufInfos = reinterpret_cast<nn::gfx::VertexBufferStateInfo*>(selfBytes + 0x2f8);
+    auto* attrInfos = reinterpret_cast<nn::gfx::VertexAttributeStateInfo*>(selfBytes + 0x3f8);
+
+    int activeAttrCount = 0;
+    for (int i = 0; i < 16; ++i) {
+        if (vertexAttrs[i] != nullptr) {
+            ++activeAttrCount;
+        }
+    }
+
+    int outIdx = 0;
+    for (int i = 0; i < attrCount; ++i) {
+        const u8* resAttr = static_cast<const u8*>(vertexAttrs[i]);
+        if (resAttr == nullptr) {
+            continue;
+        }
+        u8 bufIdx = resAttr[0x0e];
+        const nn::gfx::Buffer* buf = shapeVertexBuffers[bufIdx];
+        int bufferIndex = 0;
+        for (int k = 0; k < m_VertexBufferCount; ++k) {
+            if (vertexBuffers[k] == buf) {
+                bufferIndex = k;
+                break;
+            }
+        }
+        nn::gfx::VertexAttributeStateInfo& attrInfo = attrInfos[outIdx++];
+        attrInfo.SetDefault();
+        attrInfo.SetBufferIndex(bufferIndex);
+        attrInfo.SetFormat(static_cast<nn::gfx::AttributeFormat>(*reinterpret_cast<const u32*>(resAttr + 0x08)));
+        attrInfo.SetOffset(*reinterpret_cast<const u16*>(resAttr + 0x0c));
+        attrInfo.SetShaderSlot(shaderAttrSlots[i * 2 + 1]);
+    }
+    stateInfo->SetVertexAttributeStateInfoArray(attrInfos, activeAttrCount);
+
+    for (int k = 0; k < m_VertexBufferCount; ++k) {
+        bufInfos[k].SetDefault();
+        bufInfos[k].SetStride(m_VertexStrides[k]);
+    }
+    stateInfo->SetVertexBufferStateInfoArray(bufInfos, m_VertexBufferCount);
+
+    size_t memSize = nn::gfx::VertexState::GetRequiredMemorySize(*stateInfo);
+    void* mem = memSize != 0 ? mem::g_Manager->Alloc(memSize, 8, 3) : nullptr;
+    m_VertexState.SetMemory(mem, memSize);
+    m_VertexState.Initialize(&gfx::g_Manager->m_Device, *stateInfo, nullptr);
 }
 
 // 0x7100274904

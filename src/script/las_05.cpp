@@ -8,17 +8,22 @@
 #include "snd/snd.h"
 #include "collision/hit/shape_obj.h"
 #include "collision/object/obj_root.h"
+#include "math/angle.h"
 #include "math/matrix.h"
 #include "math/random.h"
 #include "pouch/pouch.h"
+#include "wld/angle.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/nannpc.h"
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
+#include "wld/fld/player/hammer.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
+#include "wld/system.h"
 
 #include <cmath>
+#include <cstring>
 #include <string_view>
 
 // FAKE: natives not decompiled yet are only declared, with hidden visibility (HIDDEN), and
@@ -36,7 +41,8 @@ struct Senkaron {
     u8 pad_3[0x4 - 0x3];
     u32 m_Frame;      // 0x04: the crowd's frames (updateSenkaron spreads its work over 20)
     u32 m_PushFlags;  // senkaronGetMarioPushedFlag: any but bit 2
-    u8 pad_c[0x10 - 0xc];
+    bool m_JabaraJump;
+    u8 pad_d[0x10 - 0xd];
     u32 m_Word10;     // 0x10: cleared by initSenkaron (not traced further)
 };
 static_assert(sizeof(Senkaron) == 0x14, "Senkaron layout");
@@ -166,11 +172,12 @@ void las_05::initSenkaron() {
     senkaron->m_Word10 = 0;
 }
 
-// Mario's hammer hits with the shape `name` (its impact or its spin): the shape is out.
-static inline bool IsHammerShape(wld::fld::player::Player* mario, std::string_view name) {
-    collision::hit::ShapeObj* shape = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape)->FindShape(name);
-    // TODO: also the two flags of the shape's owner at 0x108 and 0x10c (an ObjRoot, not mapped),
-    // checked when it has one.
+// Mario's or a partner's hit shape `name`: the shape (and its owner, if any) is active.
+static inline bool IsChrShape(wld::chr::Chr* chr, std::string_view name) {
+    collision::hit::ShapeObj* shape = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape)->FindShape(name);
+    if (shape->m_Owner != nullptr && (!shape->m_Owner->m_Enabled || !shape->m_Owner->m_Active)) {
+        return false;
+    }
     return shape->m_Enabled && shape->m_Active;
 }
 
@@ -190,7 +197,7 @@ void las_05::updateSenkaron() {
     Senkaron* senkaron = g_Senkaron;
     senkaron->m_PushFlags = 0;
     s_HitSounded = false;
-    if (IsHammerShape(mario, "hammer_impact") && (mario->m_Flags->action & 2)) {
+    if (IsChrShape(mario, "hammer_impact") && (mario->m_Flags->action & 2)) {
         const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
         g_HammerHitX = head.get_x();
         g_HammerHitY = head.get_y();
@@ -300,36 +307,91 @@ void las_05::updateSenkaron() {
             bool hit = false;
             f32 dx = pose->pos.get_x() - mario->m_Position.get_x();
             f32 dz = pose->pos.get_z() - mario->m_Position.get_z();
-            if (IsHammerShape(mario, "hammer_impact") && (mario->m_Flags->action & 2)) {
-                const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
-                f32 ix = head.get_x() - pose->pos.get_x();
-                f32 iz = head.get_z() - pose->pos.get_z();
-                hit = std::sqrt(ix * ix + iz * iz) < 8.0f;
-            }
-            if (!hit && IsHammerShape(mario, "hammer_kaiten")) {
-                f32 kx = mario->m_Position.get_x() - pose->pos.get_x();
-                f32 kz = mario->m_Position.get_z() - pose->pos.get_z();
-                hit = std::sqrt(kx * kx + kz * kz) < 8.0f;
-            }
-            if (!hit) {
-                wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
-                if (party != nullptr && party->m_PartyMemberType == 5) {
-                    auto* partyObj = reinterpret_cast<collision::object::ObjRoot*>(party->m_HitShape);
-                    const collision::hit::ShapeObj* wind = partyObj->FindShape("wind_hit");
-                    if (wind != nullptr && wind->m_Enabled && wind->m_Active) {
-                        push = 0.1f;
+            wld::fld::player::Player* p = wld::fld::g_Manager->m_PlayerManager->find("mario");
+            wld::fld::party::Party* party = wld::fld::g_Manager->m_PartyManager->m_Following;
+            if (party != nullptr) {
+                if (IsChrShape(p, "hammer_impact") && (p->m_Flags->action & 2)) {
+                    const math::Vec3& head = p->m_SystemCtrl->hammerHeadPos;
+                    f32 ix = head.get_x() - pose->pos.get_x();
+                    f32 iz = head.get_z() - pose->pos.get_z();
+                    if (std::sqrt(ix * ix + iz * iz) < 8.0f) {
+                        g_HammerHitCnt++;
                         hit = true;
-                        if (!s_HitSounded) {
-                            s_HitSounded = true;
-                            snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_CLDA",
-                                             snd::fnd::Vec3(pose->pos.get_x(), pose->pos.get_y(), pose->pos.get_z()),
-                                             snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                }
+                if (!hit && IsChrShape(p, "hammer_kaiten")) {
+                    f32 kx = p->m_Position.get_x() - pose->pos.get_x();
+                    f32 kz = p->m_Position.get_z() - pose->pos.get_z();
+                    if (std::sqrt(kx * kx + kz * kz) < 8.0f) {
+                        g_HammerHitCnt++;
+                        hit = true;
+                    }
+                }
+                if (!hit) {
+                    if (party->m_PartyMemberType == 5) {
+                        if (IsChrShape(party, "wind_hit")) {
+                            wld::fld::player::Player* p2 = wld::fld::g_Manager->m_PlayerManager->find("mario");
+                            f32 windDist = 0.0f;
+                            if (p2 != nullptr && wld::fld::g_Manager->m_PartyManager->isInCloudWind(
+                                                     math::Vec3(pose->pos.get_x(), 1.0f, pose->pos.get_z()))) {
+                                f32 deg = math::CorrectDeg(
+                                    wld::AngleABf(p2->m_Position.get_x(), p2->m_Position.get_z(),
+                                                  pose->pos.get_x(), pose->pos.get_z()) -
+                                    p2->m_Direction.m_Angle);
+                                windDist = std::fabs(wld::CosRad(deg * 3.1415927f / 180.0f)) * 100.0f;
+                            }
+                            if (std::fabs(pose->pos.get_x() - party->m_Position.get_x()) < windDist &&
+                                std::fabs(pose->pos.get_z() - party->m_Position.get_z()) < 3.0f) {
+                                f32 dir = party->m_Direction.isLeft() ? 270.0f : 90.0f;
+                                if (dir < 180.0f) {
+                                    if (pose->pos.get_x() > party->m_Position.get_x()) {
+                                        snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_CLDA",
+                                                         snd::fnd::Vec3(pose->pos.get_x(), pose->pos.get_y(),
+                                                                        pose->pos.get_z()),
+                                                         snd::Fade(0.0f), 0.0f, 1.0f);
+                                        push = -0.1f;
+                                        hit = true;
+                                    }
+                                } else {
+                                    if (pose->pos.get_x() < party->m_Position.get_x()) {
+                                        snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_CLDA",
+                                                         snd::fnd::Vec3(pose->pos.get_x(), pose->pos.get_y(),
+                                                                        pose->pos.get_z()),
+                                                         snd::Fade(0.0f), 0.0f, 1.0f);
+                                        push = 0.1f;
+                                        hit = true;
+                                    }
+                                }
+                            }
+                        }
+                    } else if (party->m_PartyMemberType == 2) {
+                        if ((p->m_Flags->action & 0x2800) != 0) {
+                            f32 kx = party->m_Position.get_x() - pose->pos.get_x();
+                            f32 kz = party->m_Position.get_z() - pose->pos.get_z();
+                            if (std::sqrt(kx * kx + kz * kz) < 2.4f) {
+                                snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_1",
+                                                 snd::fnd::Vec3(pose->pos.get_x(), pose->pos.get_y(),
+                                                                pose->pos.get_z()),
+                                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                                push = pose->pos.get_x() < party->m_Position.get_x() ? -0.1f : 0.1f;
+                                hit = true;
+                            }
+                        }
+                    } else if (party->m_PartyMemberType == 3) {
+                        if (IsChrShape(party, "blast_hit")) {
+                            f32 bx = party->m_Position.get_x() - pose->pos.get_x();
+                            f32 bz = party->m_Position.get_z() - pose->pos.get_z();
+                            if (std::sqrt(bx * bx + bz * bz) < 8.0f) {
+                                g_HammerHitCnt++;
+                                s_HitSounded = true;
+                                push = pose->pos.get_x() > party->m_Position.get_x() ? 0.1f : -0.1f;
+                                hit = true;
+                            }
                         }
                     }
                 }
             }
             if (hit) {
-                g_HammerHitCnt++;
                 f32 dist = std::sqrt(dx * dx + dz * dz);
                 if (dist > 0.0f) {
                     karon.m_VelX = push + ((dx * 3.0f) / dist) * 0.1f;
@@ -340,14 +402,24 @@ void las_05::updateSenkaron() {
                 }
                 karon.m_Gravity = math::Randf(0.15f, 0.35f);
                 karon.m_State = KARON_STATE_FLY;
-                if (!s_HitSounded) {
-                    s_HitSounded = true;
-                    PlayFlyOffSe(pose->pos);
-                }
                 break;
             }
-            if (std::fabs(dx) < 2.5f && std::fabs(dz) < 2.0f) {
-                senkaron->m_PushFlags |= 1;
+            if (std::fabs(dz) < 2.0f) {
+                f32 halfW = mario->m_HitWidth * 0.5f;
+                f32 mx = mario->m_Position.get_x();
+                f32 px = pose->pos.get_x();
+                if (px > 54.0f) {
+                    if (px > mx - halfW - 1.0f && px < mx + 3.0f * halfW) {
+                        senkaron->m_PushFlags |= 1;
+                    }
+                } else {
+                    if (px > mx - 3.0f * halfW && px < mx + halfW + 1.0f) {
+                        senkaron->m_PushFlags |= 2;
+                    }
+                }
+            }
+            if (mario->m_StopWait->isStop()) {
+                senkaron->m_PushFlags |= 4;
             }
             pose->dir = mario->m_Position.get_x() <= pose->pos.get_x()
                             ? ((karon.m_Flags & KARON_FLAG_BACKWARD) ? 90.0f : 270.0f)
@@ -426,21 +498,62 @@ void las_05::updateSenkaron() {
         }
     }
 
-    f32 dx = 54.0f - mario->m_Position.get_x();
-    f32 dz = 0.0f - mario->m_Position.get_z();
-    f32 dist = std::sqrt(dx * dx + dz * dz);
-    if (dist > 0.0f && mario->m_Position.get_y() < 0.01f && !senkaron->m_ToEscape && !senkaron->m_MesPushing) {
-        f32 pushSpeed = 3.0f + math::Randf(0.5f);
+    if (g_HammerHitCnt >= 1) {
+        if (IsChrShape(mario, "hammer_impact") && (mario->m_Flags->action & 2)) {
+            PlayFlyOffSe(mario->m_SystemCtrl->hammerHeadPos);
+        }
+        if (s_HitSounded) {
+            PlayFlyOffSe(wld::fld::g_Manager->m_PartyManager->m_Following->m_Position);
+        }
+    }
+
+    if (((senkaron->m_PushFlags & 1) && mario->m_Position.get_x() > 54.0f) ||
+        ((senkaron->m_PushFlags & 2) && mario->m_Position.get_x() < 54.0f)) {
+        f32 dx = 54.0f - mario->m_Position.get_x();
+        f32 dz = 0.0f - mario->m_Position.get_z();
+        f32 dist = std::sqrt(dx * dx + dz * dz);
+        if (std::strcmp(mario->m_Jump.data->name, "mario_jabarajump") == 0) {
+            senkaron->m_JabaraJump = true;
+        }
+        if (mario->m_StatusFlags & 1) {
+            senkaron->m_JabaraJump = false;
+        }
+        wld::fld::player::Player* p =
+            static_cast<wld::fld::player::PlayerStateManager*>(mario->m_StateManager.get())->m_Player;
+        f32 pushSpeed = 0.0f;
+        if (!(p->m_StopWait->flags & wld::fld::player::STOP_WAIT_AIR) && p->m_Hammer->m_State == 0 &&
+            !senkaron->m_JabaraJump) {
+            f32 base = 0.0f;
+            f32 range = 0.0f;
+            bool doPush = true;
+            if (p->m_MoveSpeed > 0.0f && p->m_MoveSpeed <= p->getWalkSpeed()) {
+                base = 3.0f;
+                range = 0.5f;
+            } else if (p->m_MoveSpeed > 0.0f && p->m_MoveSpeed <= p->getRunSpeed()) {
+                base = 3.8f;
+                range = 4.3f - 3.8f;
+            } else if (mario->m_StatusFlags & 1) {
+                base = 1.7f;
+                range = 0.5f;
+            } else {
+                doPush = false;
+            }
+            if (doPush) {
+                pushSpeed = base + RandUnit() * range;
+            }
+        }
         f32 vx = (dx / dist) * pushSpeed * 0.1f;
         f32 vz = (dz / dist) * pushSpeed * 0.1f;
-        if (dist < std::sqrt(vx * vx + vz * vz)) {
-            mario->m_MovePower = math::Vec3::Zero();
+        f32 rem = std::sqrt((54.0f - mario->m_Position.get_x()) * (54.0f - mario->m_Position.get_x()) +
+                            (0.0f - mario->m_Position.get_z()) * (0.0f - mario->m_Position.get_z()));
+        if (rem < std::sqrt(vx * vx + vz * vz)) {
+            mario->m_MovePower = math::Vec3();
             mario->m_Position = math::Vec3(54.0f, 0.0f, 0.0f);
         } else {
             mario->m_MovePower = math::Vec3(vx, 0.0f, vz);
         }
     } else {
-        mario->m_MovePower = math::Vec3::Zero();
+        mario->m_MovePower = math::Vec3();
     }
     mario->m_MovePowerForPaperModeGame = false;
 }

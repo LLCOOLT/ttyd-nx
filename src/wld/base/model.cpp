@@ -44,15 +44,13 @@ UpdateObj::~UpdateObj() {}
 // 0x71003c8eac
 void UpdateObj::setName(const char* name) {
     const char* src = name != nullptr ? name : "<noname>";
-    // Copies up to 31 characters, then walks to the end of the source (the copy's length is
-    // computed and dropped).
-    size_t i = 0;
-    for (; i < sizeof(m_Name) - 1 && src[i] != '\0'; i++) {
-        m_Name[i] = src[i];
+    char* dst = m_Name;
+    while (dst < m_Name + sizeof(m_Name) - 1 && *src != '\0') {
+        *dst++ = *src++;
     }
-    m_Name[i] = '\0';
-    while (src[i] != '\0') {
-        i++;
+    *dst = '\0';
+    while (*src != '\0') {
+        src++;
     }
 }
 
@@ -239,7 +237,7 @@ void Model::destroy() {
 // 0x71003c82b8
 void Model::calc() {
     updateShow();
-    Srt::update();
+    update();
     for (Node* node : m_Objs) {
         if (node == nullptr) {
             continue;
@@ -250,15 +248,15 @@ void Model::calc() {
         *matrix->m_OwnerDirty = true;
         bool dirty = obj->m_Srt->m_IsDirty;
         obj->m_Srt->m_IsDirty = false;
-        const float32x4_t& row = m_WorldMatrix._m.val[3];
-        obj->m_Translate->setX(row[0]);
-        obj->m_Translate->setY(row[1]);
-        obj->m_Translate->setZ(row[2]);
-        gfx::Srt* srt = obj->m_Srt;
-        if (!obj->m_LocatorChanged && srt->m_IsDirty) {
+        float32x4_t row = m_WorldMatrix._m.val[3];
+        auto* translate = obj->m_Translate;
+        translate->setX(row[0]);
+        translate->setY(row[1]);
+        translate->setZ(row[2]);
+        if (!obj->m_LocatorChanged && obj->m_Srt->m_IsDirty) {
             obj->m_LocatorChanged = true;
         }
-        srt->m_IsDirty |= dirty;
+        obj->m_Srt->m_IsDirty |= dirty;
     }
 }
 

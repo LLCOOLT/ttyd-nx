@@ -437,8 +437,8 @@ void VirtualScene::draw(CommandBuffer& buffer) {
                              [this](CommandBuffer& buffer, nn::gfx::ColorTargetView* target) {
                                  buffer.current().ClearColor(target, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
                                  GaussianFilter* filter = m_GaussianFilter.get();
-                                 s32 options[2] = {0, 0};
-                                 filter->m_Selector.find(options, 2)->load(buffer.current());
+                                 s32 options[5] = {0, 0, 0, 0, 0};
+                                 filter->m_Selector.find(options, 5)->load(buffer.current());
                                  nn::gfx::GpuAddress address;
                                  filter->m_ParamBuffer.getGpuAddress(&address);
                                  buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
@@ -450,8 +450,8 @@ void VirtualScene::draw(CommandBuffer& buffer) {
         util::DrawFullScreen(buffer, monitor.m_Texture.get(), m_BlurTexture.m_Texture.get(), m_Sampler,
                              [this](CommandBuffer& buffer, nn::gfx::ColorTargetView* target) {
                                  GaussianFilter* filter = m_GaussianFilter.get();
-                                 s32 options[2] = {0, 1};
-                                 filter->m_Selector.find(options, 2)->load(buffer.current());
+                                 s32 options[5] = {0, 1, 0, 0, 0};
+                                 filter->m_Selector.find(options, 5)->load(buffer.current());
                                  nn::gfx::GpuAddress address;
                                  filter->m_LateParamBuffer.getGpuAddress(&address);
                                  buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,

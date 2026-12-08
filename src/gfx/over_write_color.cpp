@@ -138,8 +138,9 @@ OverWriteColor::OverWriteColor(Manager& manager)
 
 // 0x71009eb8ec
 void OverWriteColor::_drawCore(CommandBuffer& buffer, bool afterReflection) {
+    auto* mgr = m_Scene->m_ElementManager.get();
     s32 collectType = afterReflection ? 0x100 : 1;
-    s32 count = m_Scene->m_ElementManager->pickup(
+    s32 count = mgr->pickup(
         element::MakeFilter([collectType](const element::Element* e) {
             // The owner of an over-written element is its blend type (provisional reading).
             return e->m_ShaderType == 0x28 && e->m_CollectType == collectType &&
@@ -241,9 +242,9 @@ void OverWriteColor::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();
     nn::util::Vector3fType direction = CalcLightDirection(m_Azimuth, m_Altitude);
-    params->m_Position.x = m_Position._v[0] + m_SeedOffset._v[0];
-    params->m_Position.y = m_Position._v[1] + m_SeedOffset._v[1];
-    params->m_Position.z = m_Position._v[2] + m_SeedOffset._v[2];
+    nn::util::Vector3fType position;
+    position._v = vaddq_f32(m_Position._v, m_SeedOffset._v);
+    nn::util::VectorStore(&params->m_Position, position);
     params->m_BlendWidth = m_BlendWidth;
     nn::util::VectorStore(&params->m_Direction, direction);
     params->m_BlendPower = m_BlendPower;

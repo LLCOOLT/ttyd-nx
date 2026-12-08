@@ -394,14 +394,14 @@ extern res::ResHandle s_DefaultScript;
 
 // Stops the action `type` if its script runs, keeping its context as the one stopped last.
 inline void StopAction(chr::ActionScripts& scripts, s32 type) {
-    chr::ScriptFunc& func = scripts.m_Funcs[type];
-    as::Context* context = func.m_Context.get();
+    as::ContextHandle& handle = scripts.m_Funcs[type].m_Context;
+    as::Context* context = handle.get();
     if (context != nullptr && context->m_State == as::Context::STATE_RUNNING) {
-        scripts.m_Stopped = func.m_Context;
-        as::g_Manager->stopContext(func.m_Context, true);
+        scripts.m_Stopped = handle;
+        as::g_Manager->stopContext(handle, true);
     }
-    func.m_Context = as::ContextHandle();
-    func.m_Started = false;
+    scripts.m_Funcs[type].m_Context.reset();
+    scripts.m_Funcs[type].m_Started = false;
     scripts.m_RunFlags &= ~(1u << type);
 }
 
@@ -663,9 +663,7 @@ void Npc::updateVisibility() {
     }
     player::g_Manager->find("mario");
     if (m_Access != nullptr) {
-        // Byte 0xd takes byte 0xc (Access::state is mapped as one u16).
-        u16 state = m_Access->state;
-        m_Access->state = (state & 0x00ff) | ((state & 0x00ff) << 8);
+        m_Access->offeredSeen = m_Access->offered;
     }
     if (m_TalkAnim != nullptr) {
         m_TalkAnim->update(sys::time::g_Manager->m_Timers[sys::time::TIMER_FIELD].m_Rate, this);
@@ -696,8 +694,7 @@ void Npc::updateMove() {
         return;
     }
     Chr::updateMove();
-    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
-    collision::hit::ShapeObj* body = obj->FindShape(".");
+    collision::hit::ShapeObj* body = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".");
     if (body->m_ShapeKind != collision::hit::SHAPE_KIND_YAOBB) {
         return;
     }
@@ -709,7 +706,8 @@ void Npc::updateMove() {
         body->GetShape<collision::shape::YAOBB>().matrix =
             math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
     }
-    collision::hit::ShapeObj* hammerHit = obj->FindShape("hammerhit");
+    collision::hit::ShapeObj* hammerHit =
+        reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("hammerhit");
     if (hammerHit->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         hammerHit->MarkChanged();
         math::Vec3 pos = m_HammerHitOffsetPos + math::Vec3(0.0f, m_HammerHitSize.get_y() * 0.5f, 0.0f);
@@ -717,21 +715,21 @@ void Npc::updateMove() {
         hammerHit->GetShape<collision::shape::YAOBB>().matrix =
             math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
     }
-    collision::hit::ShapeObj* access = obj->FindShape("access");
+    collision::hit::ShapeObj* access = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape("access");
     if (!access->m_Active) {
         return;
     }
-    if (access->m_ShapeKind == collision::hit::SHAPE_KIND_ELLIPSE) {
-        access->MarkChanged();
-        math::Vec3 pos = m_AccessOffsetPos;
-        f32 angle = m_ModelLoads.m_Model->getCamAngle() * degToRad;
-        access->GetShape<collision::shape::Ellipse>().matrix =
-            math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
-    } else if (access->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
+    if (access->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         access->MarkChanged();
         math::Vec3 pos = m_AccessOffsetPos + math::Vec3(0.0f, m_AccessSize.get_y() * 0.5f, 0.0f);
         f32 angle = m_ModelLoads.m_Model->getCamAngle() * degToRad;
         access->GetShape<collision::shape::YAOBB>().matrix =
+            math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
+    } else if (access->m_ShapeKind == collision::hit::SHAPE_KIND_ELLIPSE) {
+        access->MarkChanged();
+        math::Vec3 pos = m_AccessOffsetPos;
+        f32 angle = m_ModelLoads.m_Model->getCamAngle() * degToRad;
+        access->GetShape<collision::shape::Ellipse>().matrix =
             math::Mtx43::MakeTranslation(pos) * math::Mtx43::MakeRotation(math::Vec3(0.0f, angle, 0.0f));
     }
 }
@@ -1969,14 +1967,13 @@ void Npc::switchDefault(s32 type) {
         return;
     }
     m_Script.getAs<res::ResScript>();
-    const char* defaultFunc = s_ActionTypeNames[type].defaultFunc;
-    m_ActionNames[type] = defaultFunc;
-    const char* funcName = m_ActionNames[type].c_str();
-    as::ScriptHandle script;
-    if (fld::g_Manager->m_NpcDefaultScript.get() != nullptr) {
-        script = fld::g_Manager->m_NpcDefaultScript.getAs<res::ResScript>()->getScript();
-    }
-    m_Actions[type].set(defaultFunc, funcName, script, true, false, nullptr);
+    const char* suffix = s_ActionTypeNames[type].suffix;
+    m_ActionNames[type] = suffix;
+    m_Actions[type].set(
+        suffix, m_ActionNames[type].c_str(),
+        as::ScriptHandle(
+            res::ResHandle(fld::g_Manager->m_NpcDefaultScript.get()).getAs<res::ResScript>()->m_Script.get()),
+        true, false, nullptr);
 }
 
 // 0x710040ba5c
@@ -2179,18 +2176,26 @@ void Npc::nextProwlPoint() {
 }
 
 template <typename T>
-void AddHammerHitPart(const T& src, Npc* const* npc) {
-    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape);
-    std::string name("hammerhit");
-    std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj);
-    shape->SetShape<T>() = src;
+static inline void AddHammerHitPartImpl(collision::object::ObjRoot* root, std::string_view name, T desc) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
+    new (&raw->GetShape<T>()) T(std::move(desc));
+    raw->m_ShapeKind = collision::hit::ShapeKindOf<T>::value;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<T>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
     collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
     root->m_Changed = true;
-    added->m_Name = name;
+    added->m_Name.assign(sv.data(), sv.size());
     added->m_Owner = root;
     root->m_Dirty = true;
     added->SetGroup(0x4000);
     added->m_CollideMask = 0x11020;
+}
+
+template <typename T>
+void AddHammerHitPart(const T& src, Npc* const* npc) {
+    AddHammerHitPartImpl<T>(reinterpret_cast<collision::object::ObjRoot*>((*npc)->m_HitShape), "hammerhit", src);
 }
 
 // 0x710040ca74
@@ -2212,7 +2217,9 @@ void Npc::setSeparateHammerHit(bool enable) {
         collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
         collision::hit::ShapeObj* shape = root->FindShape(".");
         Npc* self = this;
-        s_AddHammerHitParts[shape->m_ShapeKind](shape->m_Shape, &self);
+        void (*const* table)(const void*, Npc* const*) = s_AddHammerHitParts;
+        const void* s = shape->m_Shape;
+        table[shape->m_ShapeKind](s, &self);
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }

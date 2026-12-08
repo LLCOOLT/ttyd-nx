@@ -140,7 +140,7 @@ void RayVoice::Add(f32 width, f32 height, f32 strength, Handle& voiceHandle, Han
                 oldest = &entry;
                 break;
             }
-            if (other->m_PlayCount < oldestCount) {
+            if (oldestCount > other->m_PlayCount) {
                 oldest = &entry;
                 oldestCount = other->m_PlayCount;
             }
@@ -150,17 +150,18 @@ void RayVoice::Add(f32 width, f32 height, f32 strength, Handle& voiceHandle, Han
         }
         oldest->m_State = 0;
     }
-    Entry* entry = nullptr;
-    for (Entry& free : m_Entries) {
-        if (free.m_State == 0) {
-            entry = &free;
+    s32 idx = -1;
+    for (s32 i = 0; i < 16; i++) {
+        if (m_Entries[i].m_State == 0) {
+            m_Entries[i].m_State = 1;
+            idx = i;
             break;
         }
     }
-    if (entry == nullptr) {
+    if (idx < 0) {
         return;
     }
-    entry->m_State = 1;
+    Entry* entry = &m_Entries[idx];
     entry->m_Voice = voiceHandle;
     entry->m_Actor = actorHandle;
     entry->m_Height = height;

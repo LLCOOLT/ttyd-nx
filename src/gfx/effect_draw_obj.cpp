@@ -49,8 +49,7 @@ static_assert(offsetof(EffectDrawObjFakeShadow, m_StencilWriteState) == 0x5c0, "
 static_assert(offsetof(EffectDrawObjFakeShadow, m_BlendState) == 0x630, "");
 
 static inline void InitEffectBlend(nn::gfx::BlendState* blendState, Finalizer& finalizer) {
-    util::InitializeBlendState(blendState, 1, 1, nn::gfx::ChannelMask_All, false);
-    finalizer += blendState;
+    util::InitializeBlendState(blendState, 1, 1, nn::gfx::ChannelMask_All, false, &finalizer);
     nvnChannelMaskStateSetChannelMask(
         reinterpret_cast<NVNchannelMaskState*>(reinterpret_cast<u8*>(blendState) + 0xc), 1, 1, 1, 1, 1);
 }

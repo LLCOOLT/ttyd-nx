@@ -2066,7 +2066,7 @@ static void VAT_ChangeAnime(u64& work, const as::string& animName) {
         return;
     }
     // Every node hidden, then the animation's node and the background shown.
-    part->setVisible(std::string(), false);
+    part->setVisible(std::string(""), false);
     part->setVisible(std::string(animName.c_str()), true);
     part->setVisible(std::string("Evt_BG"), true);
     as::Context::current()->done();

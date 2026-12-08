@@ -14,7 +14,10 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
     using namespace nn::gfx;
     BlendStateInfo info = {};
     info.SetDefault();
-    BlendTargetStateInfo* targets = new BlendTargetStateInfo[targetCount]();
+    BlendTargetStateInfo* targets = new BlendTargetStateInfo[targetCount];
+    if (targetCount != 0) {
+        std::memset(targets, 0, sizeof(BlendTargetStateInfo) * targetCount);
+    }
     if (mode == 6 || mode == 9 || independentBlend) {
         info.SetIndependentBlendEnabled(true);
     }
@@ -60,15 +63,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             info.SetLogicOperation(BlendStateInfo::LogicOperation_Set);
             break;
         case 6:  // alpha blending of targets 0 and 2
-            if (i == 2) {
-                target.SetBlendEnabled(true);
-                target.SetColorBlendFunction(BlendFunction_Add);
-                target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);
-                target.SetDestinationColorBlendFactor(BlendFactor_OneMinusSourceAlpha);
-                target.SetAlphaBlendFunction(BlendFunction_Add);
-                target.SetSourceAlphaBlendFactor(BlendFactor_Zero);
-                target.SetDestinationAlphaBlendFactor(BlendFactor_Zero);
-            } else if (i == 0) {
+            if (i == 0) {
                 target.SetBlendEnabled(true);
                 target.SetColorBlendFunction(BlendFunction_Add);
                 target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);
@@ -76,6 +71,14 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                 target.SetAlphaBlendFunction(BlendFunction_Add);
                 target.SetSourceAlphaBlendFactor(BlendFactor_One);
                 target.SetDestinationAlphaBlendFactor(BlendFactor_OneMinusSourceAlpha);
+            } else if (i == 2) {
+                target.SetBlendEnabled(true);
+                target.SetColorBlendFunction(BlendFunction_Add);
+                target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);
+                target.SetDestinationColorBlendFactor(BlendFactor_OneMinusSourceAlpha);
+                target.SetAlphaBlendFunction(BlendFunction_Add);
+                target.SetSourceAlphaBlendFactor(BlendFactor_Zero);
+                target.SetDestinationAlphaBlendFactor(BlendFactor_Zero);
             }
             break;
         case 7:  // alpha blending of target 0
@@ -101,15 +104,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             }
             break;
         case 9:  // the smaller alpha in target 0, the larger colour in target 2
-            if (i == 2) {
-                target.SetBlendEnabled(true);
-                target.SetSourceColorBlendFactor(BlendFactor_Zero);
-                target.SetDestinationColorBlendFactor(BlendFactor_Zero);
-                target.SetColorBlendFunction(BlendFunction_Max);
-                target.SetAlphaBlendFunction(BlendFunction_Add);
-                target.SetSourceAlphaBlendFactor(BlendFactor_Zero);
-                target.SetDestinationAlphaBlendFactor(BlendFactor_One);
-            } else if (i == 0) {
+            if (i == 0) {
                 target.SetBlendEnabled(true);
                 target.SetColorBlendFunction(BlendFunction_Add);
                 target.SetSourceColorBlendFactor(BlendFactor_Zero);
@@ -117,16 +112,24 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                 target.SetSourceAlphaBlendFactor(BlendFactor_One);
                 target.SetDestinationAlphaBlendFactor(BlendFactor_One);
                 target.SetAlphaBlendFunction(BlendFunction_Min);
+            } else if (i == 2) {
+                target.SetSourceColorBlendFactor(BlendFactor_Zero);
+                target.SetDestinationColorBlendFactor(BlendFactor_Zero);
+                target.SetColorBlendFunction(BlendFunction_Max);
+                target.SetAlphaBlendFunction(BlendFunction_Add);
+                target.SetBlendEnabled(true);
+                target.SetSourceAlphaBlendFactor(BlendFactor_Zero);
+                target.SetDestinationAlphaBlendFactor(BlendFactor_One);
             }
             break;
         case 10:  // the smaller of both
-            target.SetBlendEnabled(true);
             target.SetSourceColorBlendFactor(BlendFactor_One);
             target.SetDestinationColorBlendFactor(BlendFactor_One);
             target.SetColorBlendFunction(BlendFunction_Min);
+            target.SetBlendEnabled(true);
+            target.SetAlphaBlendFunction(BlendFunction_Min);
             target.SetSourceAlphaBlendFactor(BlendFactor_One);
             target.SetDestinationAlphaBlendFactor(BlendFactor_One);
-            target.SetAlphaBlendFunction(BlendFunction_Min);
             break;
         case 11:  // the larger colour
             target.SetBlendEnabled(true);
@@ -183,41 +186,42 @@ void VertexLayout::addAttribute(s32 location, nn::gfx::AttributeFormat format) {
 
 // 0x710025185c
 void VertexLayout::initialize(s32 stride) {
-    nn::gfx::VertexStateInfo info;
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    nn::gfx::VertexStateInfo info = {};
     info.SetDefault();
-    std::vector<nn::gfx::VertexAttributeStateInfo> attributes(m_Attributes.size());
-    s32 offset = 0;
+    size_t count = m_Attributes.size();
+    nn::gfx::VertexAttributeStateInfo* attributes = new nn::gfx::VertexAttributeStateInfo[count];
+    for (nn::gfx::VertexAttributeStateInfo *p = attributes, *end = attributes + count; p != end; ++p) {
+        *p = {};
+    }
+    ptrdiff_t offset = 0;
     for (size_t i = 0; i < m_Attributes.size(); i++) {
         nn::gfx::VertexAttributeStateInfo& attribute = attributes[i];
         attribute.SetDefault();
         attribute.SetBufferIndex(0);
-        attribute.SetOffset(offset);
         attribute.SetFormat(m_Attributes[i].m_Format);
+        attribute.SetOffset(offset);
         attribute.SetShaderSlot(m_Attributes[i].m_Location);
-        s32 size = 0;
-        switch (m_Attributes[i].m_Format) {
-        case nn::gfx::AttributeFormat_32_32_Float:
+        ptrdiff_t size = 0;
+        nn::gfx::AttributeFormat format = m_Attributes[i].m_Format;
+        if (format == nn::gfx::AttributeFormat_32_32_Float) {
             size = 8;
-            break;
-        case nn::gfx::AttributeFormat_32_32_32_32_Float:
+        } else if (format == nn::gfx::AttributeFormat_32_32_32_32_Float) {
             size = 16;
-            break;
-        case nn::gfx::AttributeFormat_32_32_32_Float:
+        } else if (format == nn::gfx::AttributeFormat_32_32_32_Float) {
             size = 12;
-            break;
-        default:
-            break;
         }
         offset += size;
     }
-    nn::gfx::VertexBufferStateInfo buffer;
+    nn::gfx::VertexBufferStateInfo buffer = {};
     buffer.SetDefault();
     buffer.SetStride(stride);
-    info.SetVertexAttributeStateInfoArray(attributes.data(), static_cast<int>(m_Attributes.size()));
+    info.SetVertexAttributeStateInfoArray(attributes, static_cast<int>(m_Attributes.size()));
     info.SetVertexBufferStateInfoArray(&buffer, 1);
     size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
     m_State.SetMemory(mem::g_Manager->Alloc(size, 8, Manager::HEAP), size);
-    m_State.Initialize(&g_Manager->m_Device, info, nullptr);
+    m_State.Initialize(device, info, nullptr);
+    delete[] attributes;
 }
 
 void FinalizeBlendState(nn::gfx::BlendState* state) {

@@ -125,8 +125,13 @@ static bool CheckStatusIcon(BTLUNIT* unit, const StatusIconDef* def, StatusIconD
         if (type != wld::btl::STATUS_SLEEP && !HasStatus(unit, type)) {
             return false;
         }
-        u32 kind = unit->m_KindId;
-        if (kind > 6 || !((1 << kind) & STATUS_ICON_FORCE_KINDS)) {
+        switch (unit->m_KindId) {
+        case 1:
+        case 4:
+        case 5:
+        case 6:
+            break;
+        default:
             return false;
         }
     }
@@ -343,7 +348,7 @@ inline void DrawTilt(StatusIconDisp* disp) {
 }  // namespace
 
 // 0x710078cfdc
-StatusIconDisp::StatusIconDisp()
+__attribute__((noinline)) StatusIconDisp::StatusIconDisp()
     : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(math::Vec3::Zero()),
       m_Translate(math::Vec3::Zero()), m_Rotate(math::Vec3::Zero()), m_RotateOffset(math::Vec3::Zero()),
       m_Color(0), m_Flags(0), m_BalloonOffset(0.0f, 0.0f, 0.0f), m_BalloonScale(1.0f, 1.0f, 1.0f),
@@ -1062,17 +1067,16 @@ s32 GetMonosiriAreaIndex(const char* area) {
 // 0x71007902e0
 bool IsMonosiriDone(wld::btl::unit::BTLUNIT* unit) {
     std::string kind = unit->m_Kind;
-    if (kind == "UNITKIND_ENEMY_BLACK_PEACH") {
-        std::string group = wld::btl::g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
-        if (group == "las_29_black_peach_2") {
-            kind = "UNITKIND_ENEMY_SHADOW_QUEEN";
-        }
+    const auto* setData = wld::btl::g_BattleWork->m_FieldBattleInfo->m_SetData;
+    if (kind == "UNITKIND_ENEMY_BLACK_PEACH" &&
+        std::string(setData->m_Group->m_Id) == "las_29_black_peach_2") {
+        kind = "UNITKIND_ENEMY_SHADOW_QUEEN";
     }
     s32 index = GetMonosiriDataIndex(kind.c_str());
     char name[0x100];
     sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
     bool done = pouch::g_Switch->getGswf(name);
-    return (wld::btl::g_BattleWork->m_MonosiriFlags[index / 32] & (1 << (index % 32))) != 0 || done;
+    return ((wld::btl::g_BattleWork->m_MonosiriFlags[index / 32] & (1 << (index % 32))) | static_cast<u32>(done)) != 0;
 }
 
 // Marks the unit kind `kind` as tattled, with every kind tattled together with it.

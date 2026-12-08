@@ -222,7 +222,7 @@ public:
     f32 m_UnkF50;           // 0xf50
     u8 pad_f54[0xf60 - 0xf54];
     math::Vec3 m_EntryVector;  // 0xf60: zero after construction
-    u8 pad_f70[0xf74 - 0xf70];
+    f32 m_EntrySpeed;          // 0xf70: remaining speed of entry horizontal push
     // The height the item started its fall or bound at (Fall::enter, Bound::enter); it is removed
     // once it falls 10000 below it.
     f32 m_FallStartY;  // 0xf74

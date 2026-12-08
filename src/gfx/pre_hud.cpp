@@ -124,9 +124,12 @@ void PreHUD::calc() {
     }
     {
         BlurStep* step = static_cast<BlurStep*>(m_HorizontalBuffer.m_Buffers[m_HorizontalBuffer.m_Current].m_Buffer.Map());
+        s32 width = m_Manager->m_Width;
+        s32 height = m_Manager->m_Height;
+        bool docked = m_Manager->m_IsDocked;
         step->m_Y = 0.0f;
-        f32 texel = m_Manager->m_IsDocked ? 1.0f / 1920.0f : 1.0f / 1280.0f;
-        if (Is4K(m_Manager)) {
+        f32 texel = docked ? 1.0f / 1920.0f : 1.0f / 1280.0f;
+        if (width == 3840 && height == 2160) {
             texel = 1.0f / 3840.0f;
         }
         step->m_X = texel;
@@ -138,8 +141,11 @@ void PreHUD::calc() {
     {
         BlurStep* step = static_cast<BlurStep*>(m_VerticalBuffer.m_Buffers[m_VerticalBuffer.m_Current].m_Buffer.Map());
         step->m_X = 0.0f;
-        f32 texel = m_Manager->m_IsDocked ? 1.0f / 1080.0f : 1.0f / 720.0f;
-        if (Is4K(m_Manager)) {
+        s32 width = m_Manager->m_Width;
+        s32 height = m_Manager->m_Height;
+        bool docked = m_Manager->m_IsDocked;
+        f32 texel = docked ? 1.0f / 1080.0f : 1.0f / 720.0f;
+        if (width == 3840 && height == 2160) {
             texel = 1.0f / 2160.0f;
         }
         step->m_Y = texel;
@@ -149,12 +155,9 @@ void PreHUD::calc() {
         m_VerticalBuffer.unmap();
     }
     {
-        nn::util::Float4* color = static_cast<nn::util::Float4*>(m_FillBuffer.m_Buffers[m_FillBuffer.m_Current].m_Buffer.Map());
-        f32 alpha = m_Step >= m_StepCount ? m_FillAlpha : m_Step / m_StepCount * m_FillAlpha;
-        color->x = 0.0f;
-        color->y = 0.0f;
-        color->z = 0.0f;
-        color->w = alpha;
+        float32x4_t* color = static_cast<float32x4_t*>(m_FillBuffer.m_Buffers[m_FillBuffer.m_Current].m_Buffer.Map());
+        f32 alpha = m_Step < m_StepCount ? m_Step / m_StepCount * m_FillAlpha : m_FillAlpha;
+        *color = float32x4_t{0.0f, 0.0f, 0.0f, alpha};
         m_FillBuffer.unmap();
     }
 
@@ -163,16 +166,15 @@ void PreHUD::calc() {
     }
     f32 step;
     f32 add;
-    if (m_TransitionState == 1) {
+    if (m_TransitionState == 0) {
+        m_TransitionState = 1;
+        return;
+    } else if (m_TransitionState == 1) {
         m_Manager->m_StartupMask &= ~1;
         step = m_StepRate;
         add = m_Step;
         m_TransitionState++;
     } else {
-        if (m_TransitionState == 0) {
-            m_TransitionState = 1;
-            return;
-        }
         step = m_Step;
         m_PrevStep = step;
         if (static_cast<s32>(step) >= m_StepCount) {
@@ -322,12 +324,14 @@ bool PreHUD::onEvent(s32 event, const void* arg) {
     const f32* args = static_cast<const f32*>(arg);
     switch (event) {
     case 0: {
-        s32 width = m_Manager->m_IsDocked ? 1920 : 1280;
-        s32 height = m_Manager->m_IsDocked ? 1080 : 720;
-        if (Is4K(m_Manager)) {
-            width = 3840;
-            height = 2160;
-        }
+        bool isDocked = m_Manager->m_IsDocked;
+        bool isW4k = (m_Manager->m_Width == 3840);
+        bool isH4k = (m_Manager->m_Height == 2160);
+        bool is4k = isW4k & isH4k;
+        s32 w = isDocked ? 1920 : 1280;
+        s32 h = isDocked ? 1080 : 720;
+        s32 width = is4k ? 3840 : w;
+        s32 height = is4k ? 2160 : h;
         for (s32 i = 0; i < 2; i++) {
             util::TextureSet& texture = m_BlurTextures[i];
             texture.m_Texture->resize(width, height);
@@ -353,8 +357,8 @@ bool PreHUD::onEvent(s32 event, const void* arg) {
         m_Brightness = args[1];
         return true;
     case 14:
-        m_TransitionState = 0;
         m_IsTransitioning = static_cast<s32>(args[0]) == 1;
+        m_TransitionState = 0;
         m_Fills = static_cast<s32>(args[3]) == 1;
         m_Manager->m_StartupMask |= 1;
         if (m_IsTransitioning) {

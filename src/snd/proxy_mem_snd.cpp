@@ -156,17 +156,22 @@ static Handle OpenElf(const char* path) {
 
 // 0x71003bea30
 void SetupThread(void* argument) {
-    s_DataElf = OpenElf("data/data_snd.elf");
-    s_SystemElf = OpenElf("data/data_sndSystem.elf");
-    s_EventElf = OpenElf("data/data_sndEvent.elf");
-    s_VibrationElf = OpenElf("data/data_sndVibration.elf");
+    s_DataElf = g_Manager->m_FileManager->OpenElfFile("data/data_snd.elf", 0x40);
+    s_DataElf.Get<target::File>()->LoadNow();
+    s_SystemElf = g_Manager->m_FileManager->OpenElfFile("data/data_sndSystem.elf", 0x40);
+    s_SystemElf.Get<target::File>()->LoadNow();
+    s_EventElf = g_Manager->m_FileManager->OpenElfFile("data/data_sndEvent.elf", 0x40);
+    s_EventElf.Get<target::File>()->LoadNow();
+    s_VibrationElf = g_Manager->m_FileManager->OpenElfFile("data/data_sndVibration.elf", 0x40);
+    s_VibrationElf.Get<target::File>()->LoadNow();
     data::InitializeCategoryData();
     for (s32 i = 0; i < data::GetCategoryDataNum(); i++) {
         const char* category = data::GetCategoryData(i);
         char path[0x100];
         Sprintf(path, sizeof(path), "data/voice/data_sound_%s.elf", category);
         VoiceDataElf elf;
-        elf.m_File = OpenElf(path);
+        elf.m_File = g_Manager->m_FileManager->OpenElfFile(path, 0x40);
+        elf.m_File.Get<target::File>()->LoadNow();
         elf.m_Category = category;
         s_VoiceElfs.push_back(elf);
     }
@@ -666,14 +671,13 @@ bool ProxySnd::ProjectToScreen(f32* x, f32* y, f32* z) {
     if (camera == nullptr) {
         return false;
     }
+    nn::util::Vector3f screen;
     math::Vec3 world(*x, *y, *z);
-    math::Vec3 screen;
-    math::Vec3 pixel;
-    if (camera->calcScreenPos(&screen, world)) {
-        pixel = math::Vec3(screen.get_x() * 960.0f + 960.0f, 540.0f - screen.get_y() * 540.0f, 0.0f);
-    } else {
-        pixel = c_OffScreenPos;
-    }
+    math::Vec3 pixel =
+        camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world)
+            ? math::Vec3(static_cast<math::Vec3&>(screen).get_x() * 960.0f + 960.0f,
+                         540.0f - static_cast<math::Vec3&>(screen).get_y() * 540.0f, 0.0f)
+            : c_OffScreenPos;
     if (pixel.get_z() == 1.0f) {
         return false;
     }
@@ -705,13 +709,6 @@ void ProxySnd::SetupSubMix() {
 }
 
 namespace target {
-
-// 0x71003c03c0
-AudioSystem* AudioSystem::GetInstance() {
-    static AudioSystem s_Instance;
-    return &s_Instance;
-}
-
 }  // namespace target
 
 namespace fnd {

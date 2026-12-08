@@ -20,6 +20,7 @@
 #include "wld/fld/data.h"
 #include "wld/fld/handles.h"
 #include "wld/handle.h"
+#include "wld/fld/party/trace.h"
 #include "wld/res/res.h"
 
 namespace wld {
@@ -52,29 +53,13 @@ public:
 };
 static_assert(sizeof(Affect) == 0x150, "Affect size");
 
-// A point of the path a partner follows (an element of Party::m_FollowPoints, 0x40 bytes; the
-// class is not mapped): where the followed character was, and how.
-struct FollowPoint {
-    u8 pad_0[0x8];
-    nn::util::IntrusiveListNode link;  // 0x08
-    u8 pad_18[0x20 - 0x18];
-    math::Vec3 pos;  // 0x20
-    // 0 when the partner was drawn there, 1 when not drawn, 2 when culled.
-    s32 mode;  // 0x30
-    u8 pad_34[0x40 - 0x34];
-};
-typedef nn::util::IntrusiveList<FollowPoint,
-                                nn::util::IntrusiveListMemberNodeTraits<FollowPoint, &FollowPoint::link>>
-    FollowPointList;
-const s32 FOLLOW_POINT_COUNT = 64;
-
 // The character a partner targets: one of two (the object at 0x1300; the class is not mapped).
 struct Target {
     chr::Chr* get() const { return isSecond ? second : first; }
 
-    bool isSecond;
-    chr::Chr* first;   // 0x08
-    chr::Chr* second;  // 0x10
+    bool isSecond = false;
+    chr::Chr* first = nullptr;   // 0x08
+    chr::Chr* second = nullptr;  // 0x10
 };
 
 // What a partner floats on (the object at 0x12f0; the class is not mapped).
@@ -105,10 +90,10 @@ struct EntryParam {
     const data::PartyData* data;  // 0x08: its record (data::FindPartyData)
     bool first;                  // 0x10: set for the partner the pouch has out
     bool follower;               // 0x11: set for the pouch's follower
-    u8 pad_12[0x20 - 0x12];
     // Where the partner is placed; all zero to place it with Mario.
-    f32 pos[3];                  // 0x20
+    math::Vec3 pos;              // 0x20
 };
+static_assert(offsetof(EntryParam, pos) == 0x20 && sizeof(EntryParam) == 0x30, "EntryParam layout");
 
 // A flag of the partner that scripts request (three bytes; the class name is not known). While the
 // value changes (m_Prev and m_Current differ) the new value counts, else the request.
@@ -306,7 +291,7 @@ public:
     // The functions of the partners' shared "party_action" script: "party_return",
     // "party_hammer", "party_resetFollow".
     chr::ScriptFunc m_ActionFuncs[3];  // 0xf60
-    u8 pad_10b0[0x10c8 - 0x10b0];
+    as::ScriptHandle m_ActionScript;   // 0x10b0: the shared "party_action" script
     // The partner's own "InitializeParty"; the action scripts' functions run on with the three
     // after it (m_CommandFunc, m_CancelFunc, m_StayFunc).
     chr::ScriptFunc m_InitFunc;     // 0x10c8
@@ -361,13 +346,7 @@ public:
     // The partner's last positions while it walks or dashes (the stuck test averages them).
     std::deque<math::Vec3> m_FollowHistory;  // 0x13c0
     // The path the partner follows: the free points and the points in use, oldest first.
-    FollowPointList m_FollowFree;     // 0x13f0
-    FollowPointList m_FollowPath;     // 0x1400
-    FollowPoint m_FollowPoints[FOLLOW_POINT_COUNT];  // 0x1410
-    s32 m_FollowPointCount;       // 0x2410
-    u8 pad_2414[0x2418 - 0x2414];
-    bool m_FollowPathFull;        // 0x2418
-    u8 pad_2419[0x2420 - 0x2419];
+    Trace m_Trace;                // 0x13f0
     s32 m_PrevStateId;            // 0x2420: the state left by the last changeState
     // Frames in the current state (a jump only follows after 7) and the follow jumps made
     // in a row (checkFollowJump gives up after 4).
@@ -395,11 +374,11 @@ public:
     // The declarations of the action scripts' functions: "void <name>(string)" for each action
     // (switchAction; party::ResetAction sets "void hammer_hit(string)" in the second).
     std::string m_ActionDecls[3]; // 0x25b8
-    u8 pad_2600[0x2610 - 0x2600];
+    u64 m_Unk2600[2];             // 0x2600
     s32 m_PartyMemberType;        // 0x2610 (GetPartyMemberType)
-    u8 pad_2614[0x2615 - 0x2614];
+    bool m_Unk2614;               // 0x2614
     bool m_Returned;              // 0x2615: set as the Return state is left, cleared as it starts
-    u8 pad_2616[0x2617 - 0x2616];
+    bool m_Unk2616;               // 0x2616
     // The reset of the follow path: m_Current set by resetFollow; while it holds, the restart of
     // the last stop sends the path back to the free points.
     Flag m_FollowReset;           // 0x2617
@@ -415,12 +394,13 @@ public:
     bool m_Following;             // 0x2628: the partner follows its target (isHiddenFollowing)
     // The partner is to jump after its target (the Dash and Walk states change to Jump).
     bool m_FollowJump;            // 0x2629
-    u8 pad_262a[0x2630 - 0x262a];
+    u8 pad_262a[0x262c - 0x262a];
+    s32 m_Unk262c;                // 0x262c
     s32 m_LostLevel;              // 0x2630 (ResetLostLevel)
     bool m_StepEffectWhileStop;   // 0x2634 (EnableStepEffectWhileStop)
-    u8 pad_2635[0x2636 - 0x2635];
+    bool m_Unk2635;               // 0x2635
     bool m_NoStuckAction;         // 0x2636: a stuck partner does not start the return action
-    u8 pad_2637[0x2638 - 0x2637];
+    bool m_Unk2637;               // 0x2637
     bool m_StopFall;              // 0x2638
     bool m_StopResolve;           // 0x2639
     bool m_StrongStopResolve;     // 0x263a
@@ -452,13 +432,16 @@ public:
     bool m_DebugDrawFollowPath;   // 0x269d
     bool m_IsFollower;            // 0x269e: EntryParam::follower
     bool m_DebugDrawFollowRays;   // 0x269f
-    u8 pad_26a0[0x26b0 - 0x26a0];
+    s32 m_Unk26a0;                // 0x26a0
+    u8 pad_26a4[0x26b0 - 0x26a4];
     // Where the Return state heads: m_ValidHomePos as it started.
     math::Vec3 m_ReturnPos;       // 0x26b0
     s32 m_StayTime;               // 0x26c0: cleared as the Stay state starts
     s32 m_ReturnCount;           // 0x26c4: advanced by the Return state's update; cleared by its enter and by Stay's exit
     s32 m_ReturnLimit;            // 0x26c8: the updates the Return state steps toward m_ReturnPos
-    u8 pad_26cc[0x2730 - 0x26cc];
+    u8 pad_26cc[0x26d0 - 0x26cc];
+    math::Vec3 m_Unk26d0[5];      // 0x26d0
+    u8 pad_2720[0x2730 - 0x2720];
     // Vivian's and Flurrie's move loop, its pitch phase and fade-out time.
     snd::VoiceHandle m_MoveVoice;  // 0x2730
     f32 m_MoveVoicePhase;         // 0x2740
@@ -471,7 +454,7 @@ public:
     bool m_ReleaseAbilityKeep;    // 0x2778
 };
 static_assert(offsetof(Party, m_ActionContext) == 0x2598 && offsetof(Party, m_LostLevel) == 0x2630, "Party layout");
-static_assert(offsetof(Party, m_FollowHistory) == 0x13c0 && offsetof(Party, m_FollowFree) == 0x13f0 &&
+static_assert(offsetof(Party, m_FollowHistory) == 0x13c0 && offsetof(Party, m_Trace) == 0x13f0 &&
                   offsetof(Party, m_ReturnPos) == 0x26b0 && offsetof(Party, m_MoveSound) == 0x2748,
               "Party layout");
 

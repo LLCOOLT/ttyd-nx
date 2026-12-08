@@ -6,24 +6,32 @@
 
 namespace eft {
 
-// 0x7100937ff4
-void Category::clear() {
-    while (!m_Effects.empty()) {
-        g_Manager->killEffect(&m_Effects.front());
+namespace {
+
+// FAKE: always_inline (docs/FAKES.md): ~Category and reset inline clear(), while Category::clear
+// itself stays noinline so ResourceManager::loadStartup calls it out of line.
+__attribute__((always_inline)) static inline void ClearCategory(Category& category) {
+    while (!category.m_Effects.empty()) {
+        g_Manager->killEffect(&category.m_Effects.front());
     }
-    while (!m_Emitters.empty()) {
-        Emitter& emitter = m_Emitters.front();
+    while (!category.m_Emitters.empty()) {
+        Emitter& emitter = category.m_Emitters.front();
         g_Manager->m_Categories[emitter.m_Category]->m_Emitters.erase(emitter);
         delete &emitter;
     }
 }
 
-Category::~Category() { clear(); }
+}  // namespace
+
+// 0x7100937ff4
+void Category::clear() { ClearCategory(*this); }
+
+Category::~Category() { ClearCategory(*this); }
 
 // 0x71009380b8
 void Category::reset() {
     if (!m_IsSuspended) {
-        clear();
+        ClearCategory(*this);
         return;
     }
     m_IsSuspended = false;

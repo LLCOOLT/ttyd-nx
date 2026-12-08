@@ -106,18 +106,18 @@ namespace {
 // FAKE: a macro instead of an inline helper (docs/FAKES.md).
 #define GROW_BOMB(ui, ac, at, stage, grow, loop, sound)                                                             \
     do {                                                                                                          \
+        s32 startFrame = (at);                                                                                    \
         s32 fuse = static_cast<s32>((ac)->m_BakuFuse);                                                            \
-        if ((at) > fuse || fuse >= (at) + 10) {                                                                   \
-            break;                                                                                                \
-        }                                                                                                         \
-        if ((ui)->m_BombStage == (stage)) {                                                                       \
-            (ui)->m_BombStage = (stage) + 1;                                                                      \
-            (ui)->m_Bomb->changeAnime(grow, 0, 0, 0.0f);                                                          \
-            math::Vec4 pos = (ac)->m_BakuBombPos * g_DispScale;                                                   \
-            snd::se::PlayPos("", sound, pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);       \
-        }                                                                                                         \
-        if (std::strcmp((ui)->m_Bomb->getAnimeName(0), grow) == 0 && (ui)->m_Bomb->isAnimeLooped(0)) {            \
-            (ui)->m_Bomb->changeAnime(loop, 0, 0, 0.0f);                                                          \
+        if (fuse >= startFrame && fuse < startFrame + 10) {                                                       \
+            if ((ui)->m_BombStage == (stage)) {                                                                   \
+                (ui)->m_BombStage = (stage) + 1;                                                                  \
+                (ui)->m_Bomb->changeAnime(grow, 0, 0, 0.0f);                                                      \
+                math::Vec4 pos = (ac)->m_BakuBombPos * g_DispScale;                                               \
+                snd::se::PlayPos("", sound, pos.get_x(), pos.get_y(), pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);   \
+            }                                                                                                     \
+            if (std::strcmp((ui)->m_Bomb->getAnimeName(0), grow) == 0 && (ui)->m_Bomb->isAnimeLooped(0)) {        \
+                (ui)->m_Bomb->changeAnime(loop, 0, 0, 0.0f);                                                      \
+            }                                                                                                     \
         }                                                                                                         \
     } while (0)
 
@@ -131,7 +131,50 @@ void UIBakugame::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State == BAKUGAME_STATE_END) {
+    if (m_State == BAKUGAME_STATE_SHOWN) {
+        ACWork* ac = g_BattleWork->m_AC;
+        if (ac->m_BakuState < 2) {
+            return;
+        }
+        if (ac->m_BakuPhase < 11) {
+            GROW_BOMB(this, ac, static_cast<s32>(ac->m_BakuFuseStart * 4.0f / 5.0f), 0, "C1_Grow_C2", "C2",
+                     "SE_BTL_CMN_Sp_Jikan_Bomb_Grow1");
+            GROW_BOMB(this, ac, static_cast<s32>(ac->m_BakuFuseStart * 3.0f / 5.0f), 1, "C2_Grow_C3", "C3",
+                     "SE_BTL_CMN_Sp_Jikan_Bomb_Grow2");
+            GROW_BOMB(this, ac, static_cast<s32>((ac->m_BakuFuseStart + ac->m_BakuFuseStart) / 5.0f), 2, "C3_Grow_C4",
+                     "C4", "SE_BTL_CMN_Sp_Jikan_Bomb_Grow3");
+            GROW_BOMB(this, ac, static_cast<s32>(ac->m_BakuFuseStart / 5.0f), 3, "C4_Grow_C5", "C5",
+                     "SE_BTL_CMN_Sp_Jikan_Bomb_Grow4");
+            // The bomb's light: brighter as the fuse runs down.
+            s32 fuse = static_cast<s32>(ac->m_BakuFuse);
+            f32 total = ac->m_BakuFuseStart;
+            const char* light = nullptr;
+            if (fuse <= static_cast<s32>(total / 3.0f)) {
+                light = "Light_C3";
+            } else if (fuse <= static_cast<s32>((total + total) / 3.0f)) {
+                light = "Light_C2";
+            } else if (fuse <= static_cast<s32>(total + -1.0f)) {
+                light = "Light_C1";
+            }
+            if (light != nullptr) {
+                m_Bomb->changeAnime(light, 1, 0, 0.0f);
+            }
+        }
+        if (ac->m_BakuState > 1 && ac->m_BakuPhase < 11) {
+            for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
+                SacBakuButton& button = ac->m_BakuButtons[i];
+                if (button.m_Target != SAC_BAKU_SIDE_ENEMY) {
+                    continue;
+                }
+                if (g_BtlPads[0].m_Trigger[0] & button.m_Key) {
+                    m_PressTimer = 10.0f;
+                    snd::se::Play("push", "SE_BTL_SYS_Button_Push_Rush", snd::Fade(0.0f), 0.0f, 1.0f);
+                } else {
+                    m_PressTimer -= pouch::g_PouchData->fieldTimeStep;
+                }
+            }
+        }
+    } else if (m_State == BAKUGAME_STATE_END) {
         if (!m_Base->isAnimeLooped(0)) {
             return;
         }
@@ -139,52 +182,6 @@ void UIBakugame::update() {
         m_State = BAKUGAME_STATE_CLOSED;
         if (isDeleteRequested()) {
             release();
-        }
-        return;
-    }
-    if (m_State != BAKUGAME_STATE_SHOWN) {
-        return;
-    }
-    ACWork* ac = g_BattleWork->m_AC;
-    if (ac->m_BakuState < 2) {
-        return;
-    }
-    if (ac->m_BakuPhase < 11) {
-        f32 start = ac->m_BakuFuseStart;
-        GROW_BOMB(this, ac, static_cast<s32>(start * 4.0f / 5.0f), 0, "C1_Grow_C2", "C2",
-                 "SE_BTL_CMN_Sp_Jikan_Bomb_Grow1");
-        GROW_BOMB(this, ac, static_cast<s32>(start * 3.0f / 5.0f), 1, "C2_Grow_C3", "C3",
-                 "SE_BTL_CMN_Sp_Jikan_Bomb_Grow2");
-        GROW_BOMB(this, ac, static_cast<s32>((start + start) / 5.0f), 2, "C3_Grow_C4", "C4",
-                 "SE_BTL_CMN_Sp_Jikan_Bomb_Grow3");
-        GROW_BOMB(this, ac, static_cast<s32>(start / 5.0f), 3, "C4_Grow_C5", "C5", "SE_BTL_CMN_Sp_Jikan_Bomb_Grow4");
-        // The bomb's light: brighter as the fuse runs down.
-        s32 fuse = static_cast<s32>(ac->m_BakuFuse);
-        f32 total = ac->m_BakuFuseStart;
-        const char* light = nullptr;
-        if (fuse <= static_cast<s32>(total / 3.0f)) {
-            light = "Light_C3";
-        } else if (fuse <= static_cast<s32>((total + total) / 3.0f)) {
-            light = "Light_C2";
-        } else if (fuse <= static_cast<s32>(total + -1.0f)) {
-            light = "Light_C1";
-        }
-        if (light != nullptr) {
-            m_Bomb->changeAnime(light, 1, 0, 0.0f);
-        }
-    }
-    if (ac->m_BakuState > 1 && ac->m_BakuPhase < 11) {
-        for (s32 i = 0; i < SAC_BAKU_BUTTON_MAX; i++) {
-            SacBakuButton& button = ac->m_BakuButtons[i];
-            if (button.m_Target != SAC_BAKU_SIDE_ENEMY) {
-                continue;
-            }
-            if (g_BtlPads[0].m_Trigger[0] & button.m_Key) {
-                m_PressTimer = 10.0f;
-                snd::se::Play("push", "SE_BTL_SYS_Button_Push_Rush", snd::Fade(0.0f), 0.0f, 1.0f);
-            } else {
-                m_PressTimer -= pouch::g_PouchData->fieldTimeStep;
-            }
         }
     }
 }

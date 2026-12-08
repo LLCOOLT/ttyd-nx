@@ -126,12 +126,12 @@ void CheckCTree::entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const c
     ShapeObj* self = reinterpret_cast<object::ObjRoot*>(chr->m_HitShape)->FindShape(".");
     ShapeObj* other = mesh->FindShape("mesh");
     result::ResultMeshHit hit;
-    hit.node.assign(name);
-    hit.pos = math::Vec3(pos.x, pos.y, pos.z);
-    hit.normal = math::Vec3(normal.x, normal.y, normal.z);
+    hit.pos._v = vsetq_lane_f32(0.0f, vld1q_f32(&pos.x), 3);
+    hit.normal._v = vsetq_lane_f32(0.0f, vld1q_f32(&normal.x), 3);
     hit.face = 0;
     hit.flags = attribute;
     hit.attribute = word;
+    hit.node.assign(name);
     result::ResultHitPlace hitPlace;
     hitPlace.m_Place = place;
     std::unique_ptr<util::DynamicTuple::DynamicTupleBase> tuple(
@@ -204,14 +204,14 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     wld::chr::HitObj* hitObj = chr->m_HitObj;
     f32 height = hitObj->offsetY + (hitObj->size.get_y() + hitObj->size.get_y());
+    math::Vec3 end(0.0f, height, 0.0f);
     if (player->m_Pera->m_Type == wld::chr::PERA_ROLL) {
-        height = std::fmax(height, 4.2f);
+        end.set_y(std::fmax(height, 4.2f));
     }
     if (player->m_Koopa2D || player->m_Pera->m_Type == wld::chr::PERA_BACKGROUND) {
-        height += std::fmax(player->m_SetPos.get_y() - player->m_Position.get_y(), 0.0f);
+        end.set_y(end.get_y() + std::fmax(player->m_SetPos.get_y() - player->m_Position.get_y(), 0.0f));
     }
-
-    math::Vec3 end = hitObj->pos + math::Vec3(0.0f, height, 0.0f);
+    end = hitObj->pos + end;
     math::Vec3 start = hitObj->pos.get_y() < chr->m_SetPos.get_y() ? hitObj->pos : chr->m_SetPos;
     if (!chr->isCheckMapWaterSurface()) {
         chr->m_SurfaceFound = false;
@@ -240,31 +240,22 @@ void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
         }
     }
 
-    bool inWater = true;
-    if (player->m_Koopa2D) {
-        f32 threshold = player->getKoopa2DLevel() == 3 ? 8.0f : 0.0f;
-        if (depth < threshold) {
-            inWater = false;
-        }
-    } else if (depth < 0.0f) {
-        inWater = false;
-    }
-
-    bool setSurface = true;
-    if (inWater) {
+    f32 threshold = (player->m_Koopa2D && player->getKoopa2DLevel() == 3) ? 8.0f : 0.0f;
+    if (depth >= threshold) {
         chr->m_SurfaceFound = true;
         chr->m_OnSurface = false;
-    } else {
-        bool wasFound = chr->m_SurfaceFound;
-        chr->m_SurfaceFound = false;
-        chr->m_OnSurface = wasFound;
-        setSurface = wasFound;
-    }
-
-    if (setSurface) {
         chr->m_SurfaceHeight = depth;
         chr->m_SurfaceMaterial = static_cast<u8>(query.m_Info.m_PartWord);
         chr->m_SurfaceMove = move;
+    } else if (chr->m_SurfaceFound) {
+        chr->m_SurfaceFound = false;
+        chr->m_OnSurface = true;
+        chr->m_SurfaceHeight = depth;
+        chr->m_SurfaceMaterial = static_cast<u8>(query.m_Info.m_PartWord);
+        chr->m_SurfaceMove = move;
+    } else {
+        chr->m_SurfaceFound = false;
+        chr->m_OnSurface = false;
     }
     if (react) {
         u32 mat = query.m_Info.m_PartWord;

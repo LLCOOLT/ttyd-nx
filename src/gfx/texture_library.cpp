@@ -196,8 +196,28 @@ nn::gfx::ResTexture* TextureLibrary::find(const FindArg& arg, const Entry* begin
             continue;
         }
         std::string key = *arg.m_Prefix + *arg.m_Name;
-        if (nn::gfx::ResTexture* texture = FindInEntry(*entry, key.c_str())) {
-            return texture;
+        const nn::g3d::ResDic* dic = entry->m_Archive->GetTextureDic();
+        for (s32 i = 0; i < dic->GetCount(); ++i) {
+            std::string_view texName = dic->GetKey(i);
+            const char* keyStr = key.c_str();
+            size_t keyLen = keyStr != nullptr ? std::strlen(keyStr) : 0;
+            if (texName.substr(0, keyLen) == keyStr) {
+                return FindInEntry(*entry, texName.data());
+            }
+        }
+        for (s32 i = 0; i < dic->GetCount(); ++i) {
+            std::string_view texName = dic->GetKey(i);
+            const char* prefix = arg.m_Prefix->c_str();
+            size_t prefixLen = prefix != nullptr ? std::strlen(prefix) : 0;
+            if (texName.length() >= prefixLen &&
+                (prefixLen == 0 || std::memcmp(texName.data(), prefix, prefixLen) == 0)) {
+                const char* name = arg.m_Name->c_str();
+                size_t nameLen = name != nullptr ? std::strlen(name) : 0;
+                if (texName.length() >= nameLen &&
+                    (nameLen == 0 || std::memcmp(texName.data() + texName.length() - nameLen, name, nameLen) == 0)) {
+                    return FindInEntry(*entry, texName.data());
+                }
+            }
         }
     }
     return nullptr;

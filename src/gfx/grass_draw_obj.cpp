@@ -210,7 +210,7 @@ void GrassDrawObj::calc() {
     // (state SLOT_COUNT) for m_RestoreFrames of game time, then the grow-back animation starts;
     // when that is over the instance goes back to its idle sway.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
-        GobjGroup* group = gobj->m_Groups[entry.m_GroupIndex].m_Data;
+        GobjGroup* group = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
         if (group == nullptr) {
             continue;
         }
@@ -245,7 +245,7 @@ void GrassDrawObj::calc() {
     // Every group's model steps its animation sets and works out its bone matrices.
     for (GobjManager::Group& group : gobj->m_Groups) {
         if (group.m_Data != nullptr) {
-            grass::GrassModel* model = GetModel(group.m_Data);
+            grass::GrassModel* model = GetModel(group.m_Data.get());
             model->calc();
             model->calcWorld();
         }
@@ -254,7 +254,7 @@ void GrassDrawObj::calc() {
     // What each instance hands the grass shader (the instance's material rows): which bone
     // matrices to take, how its model rotates and bends, its albedo layer and tint.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
-        GobjGroup* data = gobj->m_Groups[entry.m_GroupIndex].m_Data;
+        GobjGroup* data = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
         if (data == nullptr) {
             continue;
         }
@@ -491,7 +491,7 @@ void GrassDrawObj::drawGrass(CommandBuffer& buffer, s32 pass) {
         if (entry.m_Model->isHidden() || entry.m_Model->m_Scene != m_Scene) {
             continue;
         }
-        GobjGroup* group = gobj->m_Groups[entry.m_GroupIndex].m_Data;
+        GobjGroup* group = gobj->m_Groups[entry.m_GroupIndex].m_Data.get();
         if (group == nullptr || group->m_GrassPass != pass) {
             continue;
         }
@@ -528,7 +528,7 @@ bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
         }
         s32 groupIndex = entry.m_GroupIndex;
         gobj->pad_3a4 = 0;
-        entry.m_Model->m_GobjGroup = gobj->m_Groups[groupIndex].m_Data;
+        entry.m_Model->m_GobjGroup = gobj->m_Groups[groupIndex].m_Data.get();
         entry.m_Model->draw(buffer);
         drawn = true;
     }

@@ -207,7 +207,7 @@ void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> >& field) {
     }
 }
 
-// TODO: not traced against main; reads what the writer writes.
+// Reads an array into a vector: resize(object->m_Size) runs before reading count = object->m_Size.
 template <class T>
 void JsonReader::load(NameValue<pouch::detail::vector<T> >& field) {
     MpObject* object = m_Stack.top();
@@ -218,8 +218,8 @@ void JsonReader::load(NameValue<pouch::detail::vector<T> >& field) {
     if (object == nullptr || !object->IsArray()) {
         return;
     }
+    field.m_Value->resize(object->m_Size);
     size_t count = object->m_Size;
-    field.m_Value->resize(count);
     for (size_t i = 0; i < count; i++) {
         m_Stack.push(&(*object->m_Via.array)[i]);
         *this & NameValue<T>("", (*field.m_Value)[i]);

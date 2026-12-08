@@ -16,6 +16,7 @@ class Mobj;
 
 class Manager : public chr::Manager {
 public:
+    Manager();
     ~Manager() override;  // 0x710079daa4
 
     // As the item manager's (slots 2 to 4; 0x710079dc1c, 0x710079dca0, 0x710079dd40).

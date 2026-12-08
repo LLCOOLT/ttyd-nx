@@ -22,6 +22,9 @@ bool CheckHpGaugeDisp(BTLUNIT* unit);
 
 namespace ui {
 
+// 0x71007d99b0
+UIEnemyHP::UIEnemyHP(Manager* manager) : UIBase(manager), m_State(0) {}
+
 UIEnemyHP::~UIEnemyHP() {}
 
 void UIEnemyHP::entry() {
@@ -152,12 +155,12 @@ void UIEnemyHP::draw() {
         }
         // FIXME: battle flag 0x40 places the gauges at the units' home positions.
         math::Vec3 pos = (g_BattleWork->m_BattleFlags & 0x40) ? unit->m_HomePosition : unit->m_Position;
-        f32 x = pos.get_x() + unit->m_HPGaugeOffsetX;
-        f32 y = pos.get_y() + unit->m_HPGaugeOffsetY;
+        pos.set_x(pos.get_x() + unit->m_HPGaugeOffsetX);
+        pos.set_y(pos.get_y() + unit->m_HPGaugeOffsetY);
         if (unit->m_Attribute & unit::UNITATTR_Ceil) {
-            y -= unit->m_StatusMg * unit->m_Height;
+            pos.set_y(pos.get_y() - unit->m_StatusMg * unit->m_Height);
         }
-        math::Vec3 world = math::Vec3(x, y, pos.get_z()) * g_DispScale;
+        math::Vec3 world = pos * g_DispScale;
         math::Vec3 screen(0.0f, 0.0f, 0.0f);
         f32 screenX = 0.0f;
         f32 screenY = 0.0f;

@@ -11,6 +11,7 @@
 #include "gfx/charge_component.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/tessellation_component.h"
 #include "gfx/util/model.h"
 #include "pouch/pouch.h"
 #include "snd/fade.h"
@@ -188,9 +189,19 @@ void Model::setup() {
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, m_ModelLoads.m_ModelKind);
     if (strcmp(m_ModelData->id, "b_mario") == 0) {
         chr::color::SetBadgeColor(chr::ChrHandle(this));
-        // TODO: Mario's paper model shows the gold emblem effect when a pouch badge slot holds
-        // ITEM_BADGE_SUPER_EMBLEM_GOLD (the 200 badge names at pouch + 0x23f0): the effect type 6,
-        // enabled or not, passed to the pera models through a std::function (0x7100a7fed0).
+        s32 goldCount = 0;
+        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
+            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+                goldCount++;
+            }
+        }
+        s32 index = 6;
+        bool on = goldCount > 0;
+        chr::pera_model::ForEachPeraChara(&m_ModelLoads, [index, on](gfx::models::PeraChara* chara) {
+            if (!chara->m_KeepsYFlipBits) {
+                chara->m_YFlipBits[index] = on;
+            }
+        });
     }
     const char* id = m_ModelData->id;
     if (strcmp(id, "c_hone2") == 0 || strcmp(id, "c_hone") == 0 || strcmp(id, "c_honezuka") == 0 ||
@@ -198,8 +209,12 @@ void Model::setup() {
         GetObj(this)->addComponent<gfx::ChargeComponent>();
     }
     if (m_ModelData->m_Files->m_Kind == 0) {
-        // TODO: a paper model gets the component of id 0x34 (0xe0 bytes: 8, 8 and 2.3 at its
-        // 0xd0), set up for the render object (0x7100956340).
+        gfx::models::DefaultObj* obj = GetObj(this);
+        gfx::TessellationComponent* tess = obj->addComponent<gfx::TessellationComponent>();
+        tess->m_OuterLevel = 8.0f;
+        tess->m_InnerLevel = 8.0f;
+        tess->m_Factor = 2.3f;
+        tess->setup(obj);
     }
     if (m_ModelLoads.m_ModelKind == 1) {
         base::Model* model = m_ModelLoads.m_Model.get();
@@ -228,7 +243,7 @@ void Model::setup() {
     GetObj(this)->m_PlayerSilhouette = 0;
     m_ModelLoads.resizeCh(6);
     m_BlendCh = 5;
-    m_ModelLoads.changeAnime("", 0, false, 0);
+    m_ModelLoads.changeAnime("静止", 0, false, 0);
 }
 
 // 0x71007a165c

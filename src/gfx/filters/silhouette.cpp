@@ -48,13 +48,12 @@ Shader* Shader::addOption(const char* name, s32 value) {
 
 // Writes the default choice of every static option, then the choices addOption recorded.
 static void WriteKey(const Shader& shader, s32* key) {
-    const nn::g3d::ResShadingModel* model = shader.m_ShadingModel;
-    for (s32 i = 0; i < model->GetStaticOptionCount(); i++) {
-        const nn::g3d::ResShaderOption* option = model->GetStaticOption(i);
+    for (s32 i = 0; i < shader.m_ShadingModel->GetStaticOptionCount(); i++) {
+        const nn::g3d::ResShaderOption* option = shader.m_ShadingModel->GetStaticOption(i);
         option->WriteStaticKey(key, option->GetDefaultIndex());
     }
     for (const Shader::Option& entry : shader.m_Options) {
-        if (const nn::g3d::ResShaderOption* option = model->FindStaticOption(entry.first.c_str())) {
+        if (const nn::g3d::ResShaderOption* option = shader.m_ShadingModel->FindStaticOption(entry.first.c_str())) {
             option->WriteStaticKey(key, entry.second);
         }
     }
@@ -164,7 +163,7 @@ void Silhouette::draw(CommandBuffer& buffer) {
                                               m_SamplerSlot);
         if (ignoreMat) {
             nn::gfx::GpuAddress matAddr;
-            ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+            ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
             materials->m_Buffer.getGpuAddress(&matAddr);
             buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, matAddr, materials->getSize());
         }
@@ -386,7 +385,7 @@ void Silhouette::calc() {
     }
     ScreenSpaceObj::calc();
     m_Uniform.m_Current ^= 1;
-    if (static_cast<u32>(m_FixMode - 1) < 3) {
+    if (m_FixMode == 1 || m_FixMode == 2) {
         m_FixMode = m_FixMode - 1;
     } else if (m_FixMode == 0) {
         if (!m_DrawsFill) {
@@ -394,7 +393,7 @@ void Silhouette::calc() {
         } else {
             if (m_FadeState < 1) {
                 m_FadeAlpha = m_Manager->m_Renderer->m_SilhouetteVisibility;
-                if (m_ThresholdBegin < 0.01f && m_IsInBattle && !m_MaskIds.empty() && m_StencilMask == 0) {
+                if (m_ThresholdBegin < 0.01f && !m_IsInBattle && !m_MaskIds.empty() && m_StencilMask == 0) {
                     u8* data = m_FillUniform.map<u8>();
                     if (data != nullptr) {
                         for (s32 id : m_MaskIds) {
@@ -411,12 +410,7 @@ void Silhouette::calc() {
             }
             f32 current = m_FadeElapsed;
             f32 t = (m_FadeAlpha - m_ThresholdBegin) / (m_ThresholdEnd - m_ThresholdBegin);
-            if (t <= 0.0f) {
-                t = 0.0f;
-            }
-            if (t > 1.0f) {
-                t = 1.0f;
-            }
+            t = std::min(std::max(t, 0.0f), 1.0f);
             m_FadeTime = 1.0f - t;
             f32 keep = std::pow(0.98f, m_FadeRate * 30.0f);
             m_FadeElapsed = current + (1.0f - keep) * ((1.0f - t) - current);

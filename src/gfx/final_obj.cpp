@@ -105,8 +105,8 @@ void SkeletalBlend::applyTo() {
         nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(m_AnimSet->m_Model->getG3dModel());
         nn::g3d::SkeletonObj* skeleton = const_cast<nn::g3d::SkeletonObj*>(model->GetSkeleton());
         if (active == 1) {
-            for (const std::unique_ptr<gfx::anim::Anim>& animSlot : m_AnimSet->m_Anims) {
-                ModelAnim* anim = animSlot.get();
+            for (s32 i = 0; i < static_cast<s32>(m_AnimSet->m_Anims.size()); i++) {
+                ModelAnim* anim = m_AnimSet->m_Anims[i].get();
                 if (anim != nullptr && anim->m_SkeletalAnim.HasResource()) {
                     anim->m_SkeletalAnim.ApplyTo(skeleton);
                     break;
@@ -117,9 +117,6 @@ void SkeletalBlend::applyTo() {
         }
     }
     if (appliedVisibility) {
-        nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(m_AnimSet->m_Model->getG3dModel());
-        nn::g3d::LocalMtx* localMtx =
-            const_cast<nn::g3d::SkeletonObj*>(model->GetSkeleton())->GetLocalMtxArray();
         for (s32 i = 0; i < static_cast<s32>(m_AnimSet->m_Anims.size()); i++) {
             ModelAnim* anim = m_AnimSet->m_Anims[i].get();
             if (anim == nullptr || !anim->m_BoneVisibilityAnim.HasResource()) {
@@ -131,7 +128,10 @@ void SkeletalBlend::applyTo() {
                 u32 entry = bindTable[j];
                 if ((entry & 0x80000000u) == 0) {
                     s32 boneIndex = static_cast<s32>(entry & 0x7fff);
+                    nn::g3d::ModelObj* model = anim->m_ModelObj;
                     if (!model->IsBoneVisible(boneIndex)) {
+                        nn::g3d::LocalMtx* localMtx =
+                            const_cast<nn::g3d::SkeletonObj*>(model->GetSkeleton())->GetLocalMtxArray();
                         localMtx[boneIndex].scale = nn::util::Vector3fType{0.0f, 0.0f, 0.0f};
                         localMtx[boneIndex].flag &= ~0x03800000u;
                     }

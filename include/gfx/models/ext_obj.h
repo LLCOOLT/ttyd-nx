@@ -116,11 +116,13 @@ public:
     std::vector<std::shared_ptr<Shader>> m_AltShaders;      // 0x9e8
     u8 pad_a00[0xa18 - 0xa00];
     Instance* m_Instances;                    // 0xa18
-    u8 pad_a20[0xa28 - 0xa20];
+    GpuMemory* m_InstanceMemory;              // 0xa20
     std::vector<InstanceSet> m_InstanceSets;  // 0xa28
-    u8 pad_a40[0xa48 - 0xa40];
+    s32 m_InstanceMax;                        // 0xa40
+    s32 m_SetCount;                           // 0xa44
     s32 m_InstanceCount;                      // 0xa48: those of m_Instances filled this frame
-    u8 pad_a4c[0xa58 - 0xa4c];
+    u8 pad_a4c[0xa50 - 0xa4c];
+    u64 m_OpaqueMaterials;                    // 0xa50
     u64 m_HiddenMaterials;                    // 0xa58
     bool m_IsLot;                             // 0xa60
     u8 pad_a61[0xa64 - 0xa61];

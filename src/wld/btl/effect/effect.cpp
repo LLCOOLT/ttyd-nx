@@ -69,41 +69,68 @@ util::HandleBase HandleOf(HandlePtr* object) {
 
 // 0x71007a9734
 Effect::Effect(Manager* manager) : HandlePtr(HANDLE_TYPE_WORLD) {
-    // TODO: the chr::Param at 0x20 is constructed first (0x710040fb44) and destroyed last by
-    // ~Effect (0x7100410c94); the class does not derive from it here (its members are pads).
     m_Manager = manager;
     m_Owner = manager->m_Owner;
+    std::memset(pad_6b8 + (0x6d0 - 0x6b8), 0, 0x72c - 0x6d0);
+    *reinterpret_cast<f32*>(pad_6b8 + (0x72c - 0x6b8)) = 0.07f;
+    *reinterpret_cast<f32*>(pad_6b8 + (0x730 - 0x6b8)) = 0.07f;
+    std::memset(pad_6b8 + (0x734 - 0x6b8), 0, 0x750 - 0x734);
+    *reinterpret_cast<f32*>(pad_6b8 + (0x750 - 0x6b8)) = 1.0f;
+    *reinterpret_cast<f32*>(pad_6b8 + (0x754 - 0x6b8)) = 1.0f;
+    *reinterpret_cast<f32*>(pad_6b8 + (0x758 - 0x6b8)) = 1.0f;
+    std::memset(m_Name, 0, sizeof(m_Name) + sizeof(m_Label));
+    std::strcpy(m_Name, "noname");
     m_Visible = true;
     m_IsEnd = false;
+    m_FollowHidden = false;
     m_Handle = eft::Handle();
     std::memset(m_AnimeNames, 0, sizeof(m_AnimeNames) + 3);
     m_BehindDepth = 0.0f;
     m_CheckBehind = false;
     m_NoCheckBehind = false;
     m_LifeTime = 0.0f;
+    std::memset(pad_c10, 0, 8);
+    m_UseFollowMtx = false;
+    std::memset(pad_c61 + (0xc64 - 0xc61), 0, 0xc70 - 0xc64);
+    m_FollowEffectLocator = nullptr;
     m_FollowEffectOn = false;
+    m_FollowEffectPosOnly = false;
+    m_FollowEffectIgnoreVisible = false;
     m_Follow = false;
+    m_FollowScale = false;
+    m_FollowUnitArg2 = false;
+    m_FollowUnitArg3 = false;
+    m_FollowUnitDisable = false;
     m_FollowPartsLocator = nullptr;
     m_FollowPartsOn = false;
     m_FollowPartsPosOnly = false;
     m_FollowPartsArg3 = false;
     m_FollowPartsArg4 = true;
+    m_FollowOther0Locator = nullptr;
     m_FollowOther0On = false;
+    m_FollowOther0PosOnly = false;
+    m_FollowOther0IgnoreVisible = false;
+    m_FollowOther0CalcAnim = false;
+    m_FollowOther1Locator = nullptr;
     m_FollowOther1On = false;
+    m_FollowOther1PosOnly = false;
+    m_FollowOther1IgnoreVisible = false;
     m_FollowItemLocator = nullptr;
     m_FollowItemOn = false;
+    m_FollowItemScale = false;
+    m_FollowItemPosOnly = false;
     m_FollowMobjLocator = nullptr;
     m_FollowMobjOn = false;
+    m_FollowMobjScale = false;
     m_FollowMobjPosOnly = false;
-    std::strcpy(m_Name, "none");
-    m_FollowPos = math::Vec3::Zero();
+    m_FollowRotate = math::Vec3();
+    m_FollowPos = math::Vec3();
     m_FollowScaleRate = math::Vec3(1.0f, 1.0f, 1.0f);
-    m_MoveStart = math::Vec3::Zero();
-    m_MovePosition = math::Vec3::Zero();
-    m_MoveTarget = math::Vec3::Zero();
-    // TODO: the Param words the constructor sets as well (0x72c: 0.07 twice, the scale at 0x750
-    // to 1, words at 0x734-0x74c, 0xc64-0xc6c, 0xe80-0xe8c and the mode bytes at 0x7d7-0x7e0)
-    // are not mapped.
+    m_MoveStart = math::Vec3();
+    m_MovePosition = math::Vec3();
+    m_MoveTarget = math::Vec3();
+    std::memset(pad_e70 + (0xe80 - 0xe70), 0, 0xe8c - 0xe80);
+    m_MoveMode = 0;
 }
 
 // 0x71007a9b20
@@ -828,9 +855,9 @@ void Effect::setAnimeAlpha(f32 alpha, s32 ch) {
         return;
     }
     // Every model emitter's channel takes the alpha, not only the first one's.
-    eft::Effect* effect = m_Handle.m_Effect;
-    for (s32 i = 0; i < effect->m_EmitterCount; i++) {
-        eft::Emitter* emitter = effect->m_Emitters[i];
+    s32 count = m_Handle.m_Effect->m_EmitterCount;
+    for (s32 i = 0; i < count; i++) {
+        eft::Emitter* emitter = m_Handle.m_Effect->getEmitter(i);
         eft::ModelEmitter* model = emitter != nullptr ? dynamic_cast<eft::ModelEmitter*>(emitter) : nullptr;
         if (model == nullptr) {
             continue;
@@ -839,7 +866,6 @@ void Effect::setAnimeAlpha(f32 alpha, s32 ch) {
         if (set->m_Anims[ch] != nullptr) {
             set->m_Alphas[ch] = alpha;
         }
-        effect = m_Handle.m_Effect;
     }
 }
 

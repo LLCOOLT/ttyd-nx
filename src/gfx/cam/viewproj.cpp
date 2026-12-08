@@ -281,7 +281,7 @@ void Projection::setTypeToPerspective(bool ignored) {
     f32 bottom = -top;
     f32 right = m_Aspect * top;
     FrustumMtx(&m_BaseProjMtx, -right, right, bottom, top, m_Near, m_Far);
-    f32 left = -(m_Aspect * top);
+    f32 left = -(top * m_Aspect);
     calcZoom(&left, &right, &bottom, &top);
     FrustumMtx(m_ProjMtx, left, right, bottom, top, m_Near, m_Far);
     ViewProjMtx(m_ViewProjMtx, m_ViewMtx->_m, m_ProjMtx->_m);
@@ -298,7 +298,8 @@ void Shake::calc(f32 step) {
     f32 height = 0.0f;
     f32 maxWidth = 0.0f;
     f32 maxHeight = 0.0f;
-    bool menu = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) != 0;
+    // FAKE: unroll(disable) (docs/FAKES.md): main keeps the loop over the channels rolled.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < 4; i++) {
         Channel& channel = m_Channels[i];
         if (channel.m_Count < 0.0f) {
@@ -307,7 +308,7 @@ void Shake::calc(f32 step) {
         f32 rate = 1.0f;
         if (channel.m_Type == TYPE_WIND) {
             // A wind sways on a half sine of 6 seconds.
-            if (!menu) {
+            if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0) {
                 f32 phase = channel.m_Phase + step * 30.0f;
                 if (phase >= 180.0f) {
                     phase -= 180.0f;
@@ -383,15 +384,15 @@ bool View::getExtLookAt(math::Vec3* eye, math::Vec3* up, math::Vec3* at) const {
     f32 distance = m_TargetDistance * m_ExtTargetDistanceScale;
     f32 pitch = nn::util::DegreeToRadian(m_TargetRotDeg.GetX() + m_ExtTargetRotDegOffset.get_x());
     f32 yaw = nn::util::DegreeToRadian(m_TargetRotDeg.GetY() + m_ExtTargetRotDegOffset.get_y());
-    f32 twist = nn::util::DegreeToRadian(-(m_TargetRotDeg.GetZ() + m_ExtTargetRotDegOffset.get_z()));
+    f32 twist = nn::util::DegreeToRadian(m_TargetRotDeg.GetZ() + m_ExtTargetRotDegOffset.get_z());
     f32 horizontal = distance * nn::util::CosEst(pitch);
     *eye = math::Vec3(at->get_x() + horizontal * nn::util::SinEst(yaw), at->get_y() + distance * nn::util::SinEst(pitch),
                       at->get_z() + horizontal * nn::util::CosEst(yaw));
     // The up vector: +Y twisted around the view direction.
-    math::Vec3 dir = (*eye - *at) * (1.0f / distance);
+    math::Vec3 dir = Normalized(*eye - *at);
     math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
-    math::Vec3 upright = Normalized(dir.Cross(side));
-    *up = upright * nn::util::CosEst(twist) + side * nn::util::SinEst(twist);
+    math::Vec3 upright = dir.Cross(side);
+    *up = upright * nn::util::CosEst(twist) - side * nn::util::SinEst(twist);
     // TODO: the original builds the up vector with its rotation matrix; check the order of the
     // twist against the disassembly.
     return true;
@@ -532,17 +533,42 @@ void View::calcAim(bool ignored) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 // 0x710023f490
 __attribute__((noinline)) void View::calcRotCam(bool ignored) {
-    // The target one unit in front of the eye at the rotation, the up vector twisted by its roll.
-    m_RotRad = DegreeToRadian(m_RotDeg);
-    math::Mtx43 rotation = math::Mtx43::Identity();
-    rotation.SetRotate(math::Vec3(m_RotRad));
-    math::Vec3 forward = rotation.TransformNormal(math::Vec3(0.0f, 0.0f, -1.0f));
-    m_At = math::Vec3(m_Eye) + forward;
-    m_Up = rotation.TransformNormal(math::Vec3(0.0f, 1.0f, 0.0f));
-    m_TwistRad = m_RotRad.GetZ();
+    f32 pitch = nn::util::DegreeToRadian(-m_RotDeg.GetX());
+    f32 yaw = nn::util::DegreeToRadian(m_RotDeg.GetY());
+    f32 distance = m_TargetDistance;
+    f32 horizontal = distance * nn::util::CosEst(pitch);
+    m_At = math::Vec3(m_Eye.GetX() - horizontal * nn::util::SinEst(yaw),
+                      m_Eye.GetY() - distance * nn::util::SinEst(pitch),
+                      m_Eye.GetZ() - horizontal * nn::util::CosEst(yaw));
     m_TwistDeg = m_RotDeg.GetZ();
-    m_TargetDistance = 1.0f;
-    m_TargetRotDeg = math::Vec3(-m_RotDeg.GetX(), m_RotDeg.GetY() + 180.0f, -m_RotDeg.GetZ());
+    m_TwistRad = nn::util::DegreeToRadian(-m_TwistDeg);
+    math::Vec3 rotRad = DegreeToRadian(m_RotDeg);
+    math::Mtx43 rot;
+    {
+        float32x4_t s, c;
+        nn::util::neon::VectorSinCosEst(&s, &c, rotRad._v);
+        f32 sx = vgetq_lane_f32(s, 0);
+        f32 sy = vgetq_lane_f32(s, 1);
+        f32 sz = vgetq_lane_f32(s, 2);
+        f32 cx = vgetq_lane_f32(c, 0);
+        f32 cy = vgetq_lane_f32(c, 1);
+        f32 cz = vgetq_lane_f32(c, 2);
+        float32x2_t czsz = {cz, sz};
+        float32x4_t szcz = vcombine_f32(float32x2_t{sz, cz}, vdup_n_f32(0.0f));
+        float32x4_t q =
+            vcombine_f32(vmul_f32(vdup_n_f32(sy), czsz), vmul_f32(float32x2_t{cy, 0.0f}, float32x2_t{1.0f, 0.0f}));
+        float32x4_t row1 =
+            vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, cx), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, sx));
+        float32x4_t row2 =
+            vaddq_f32(vmulq_f32(vmulq_n_f32(szcz, sx), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}), vmulq_n_f32(q, cx));
+        rot._m.val[0] = vcombine_f32(vmul_f32(vdup_n_f32(cy), czsz),
+                                     vmul_f32(float32x2_t{sy, 0.0f}, float32x2_t{-1.0f, 0.0f}));
+        rot._m.val[1] = row1;
+        rot._m.val[2] = row2;
+        rot._m.val[3] = nn::util::neon::VectorZero();
+    }
+    m_Up = rot.TransformNormal(math::Vec3(0.0f, 1.0f, 0.0f));
+    m_TargetRotDeg = math::Vec3(-m_RotDeg.GetX(), m_RotDeg.GetY(), -m_RotDeg.GetZ());
     m_TargetRotRad = DegreeToRadian(m_TargetRotDeg);
     updateMatrices();
 }

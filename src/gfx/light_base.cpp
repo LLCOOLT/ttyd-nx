@@ -145,14 +145,14 @@ void LightBase::setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx) {
 
 // 0x71003756a4
 LightGroup::LightGroup(const char* name) : m_NextLightId(0), m_IsEnabled(true), pad_58(0) {
-    // A bounded copy that still walks the whole of `name`.
-    size_t i = 0;
-    for (; i < sizeof(m_Name) - 1 && name[i] != '\0'; i++) {
-        m_Name[i] = name[i];
+    char* dst = m_Name;
+    const char* src = name;
+    for (size_t i = 0; i < sizeof(m_Name) - 1 && *src != '\0'; i++) {
+        *dst++ = *src++;
     }
-    m_Name[i] = '\0';
-    while (name[i] != '\0') {
-        i++;
+    *dst = '\0';
+    while (*src != '\0') {
+        src++;
     }
 }
 

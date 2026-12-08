@@ -72,16 +72,18 @@ void puniModeBubbleBreak(Puni* puni) {
 // then lets it fall (PUNI_MODE_FALL).
 // 0x7100864670
 void puniModeBubbleFall(Puni* puni) {
-    if (puni->m_SubMode == 1 || puni->m_SubMode == 2) {
+    switch (puni->m_SubMode) {
+    case 1:
+    case 2: {
         f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
         // FIXME: m_JumpBaseY holds the rock's angle (degrees), m_JumpA its rise and m_JumpB the
         // side the target lies on (1 or -1); the jump names do not fit this mode.
         f32 angle = puni->m_JumpBaseY;
+        f32 s = nn::util::SinEst(nn::util::DegreeToRadian(angle));
         f32 scale = angle <= 180.0f ? 0.5f : 0.45f;
         f32 next = std::min(step * 5.2941175f + angle, 360.0f);
-        puni->m_JumpA = scale * std::sin(nn::util::DegreeToRadian(angle));
-        puni->m_Velocity.set_z(puni->m_FallSpeedZ);
-        puni->m_Velocity.set_x(puni->m_JumpB * 0.080000006f);
+        puni->m_JumpA = scale * s;
+        puni->m_Velocity = math::Vec3(puni->m_JumpB * 0.080000006f, 0.0f, puni->m_FallSpeedZ);
         puni->m_JumpBaseY = next;
         wld::fld::g_Manager->m_PuniManager->move(puni, 0);
         f32 wait = puni->m_ModeWait;
@@ -92,7 +94,9 @@ void puniModeBubbleFall(Puni* puni) {
         }
         puni->m_SubMode = 5;
         puni->m_RollSpeed = 0.0f;
-    } else if (puni->m_SubMode == 0) {
+        break;
+    }
+    case 0: {
         PuniTarget* target = nullptr;
         for (s32 i = 0; i < PUNI_TAR_NUM; i++) {
             PuniTarget& candidate = g_PuniSystem->m_Targets[i];
@@ -102,9 +106,9 @@ void puniModeBubbleFall(Puni* puni) {
             }
         }
         if (target != nullptr) {
-            bool right = puni->m_Pos.get_x() <= target->m_Pos.get_x();
-            puni->m_JumpB = right ? 1.0f : -1.0f;
-            puni->m_Dir = right ? 90.0f : 270.0f;
+            bool left = puni->m_Pos.get_x() > target->m_Pos.get_x();
+            puni->m_JumpB = left ? -1.0f : 1.0f;
+            puni->m_Dir = left ? 270.0f : 90.0f;
             puni->m_RollSpeed = 0.0f;
             puni->m_ModeWait = 68.0f;
             puni->m_Velocity.set_x(0.080000006f);
@@ -115,7 +119,11 @@ void puniModeBubbleFall(Puni* puni) {
             return;
         }
         puni->m_SubMode = 5;
-    } else if (puni->m_SubMode != 5) {
+        break;
+    }
+    case 5:
+        break;
+    default:
         return;
     }
     puni->m_Mode = PUNI_MODE_FALL;
@@ -395,7 +403,7 @@ void puniModeBubbleNpc(Puni* puni) {
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     s32 mode;
-    if (puni->m_Wind <= 10.0f) {
+    if (!(puni->m_Wind > 10.0f)) {
         if (puni->m_MassTarget == -1) {
             return;
         }
@@ -416,11 +424,10 @@ void puniModeBubbleNpc(Puni* puni) {
     } else {
         puniBubbleNpcEnd(puni);
         ResetPuni(puni);
-        math::Vec3 pos = puni->m_Pos;
         puni->m_PrevMode = puni->m_Mode;
         puni->m_Floor = g_PuniSystem->m_KururinFloor;
-        puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", pos.get_x(), pos.get_y(), pos.get_z(),
-                                          snd::Fade(0.0f), 0.0f, 1.0f);
+        puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                          puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         mode = PUNI_MODE_WIND;
     }
     puni->m_Mode = mode;

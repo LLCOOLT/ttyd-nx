@@ -11,18 +11,25 @@ namespace snd {
 static hid::JoyVibration::Player* CreatePlayer(hid::JoyVibration::Motor* motor) {
     hid::JoyVibration::s_Mutex.Lock();
     hid::JoyVibration::Player* player =
-        new (mem::g_Manager->Alloc(sizeof(hid::JoyVibration::Player), 0x10, 0)) hid::JoyVibration::Player;
-    player->m_Owner = motor;
-    motor->m_Players.push_front(player);
+        new (mem::g_Manager->Alloc(sizeof(hid::JoyVibration::Player), 0x10, 0))
+            hid::JoyVibration::Player{motor};
+    motor->m_Players.push_back(player);
     player->m_Connection.Connect(&player->m_Player, &motor->m_Mixer);
     hid::JoyVibration::s_Mutex.Unlock();
     return player;
 }
 
 // 0x71003c128c
-TargetVibration::TargetVibration(Manager* owner, s32 npad)
-    : m_Owner(owner), m_LeftScale(1.0f), m_RightScale(1.0f), m_FrequencyRate(0.0f), m_Npad(npad),
-      m_LeftPlayer(nullptr), m_RightPlayer(nullptr), m_IsPaused(false), m_IsMuted(false) {
+TargetVibration::TargetVibration(Manager* owner, s32 npad) {
+    m_Owner = owner;
+    m_LeftScale = 1.0f;
+    m_RightScale = 1.0f;
+    m_FrequencyRate = 0.0f;
+    m_Npad = npad;
+    m_LeftPlayer = nullptr;
+    m_RightPlayer = nullptr;
+    m_IsPaused = false;
+    m_IsMuted = false;
     m_Modulation.gainLow = 0.0f;
     m_Modulation.frequencyLow = 0.0f;
     m_Modulation.gainHigh = 0.0f;
@@ -51,18 +58,20 @@ TargetVibration::~TargetVibration() {
 
 // 0x71003c1530
 void TargetVibration::UpdateAmplitude() {
-    nn::hid::VibrationModulation modulation;
-    f32 gain = (m_IsMuted || m_IsPaused) ? 0.0f : m_LeftScale;
-    modulation.gainLow = m_Modulation.gainLow * gain;
-    modulation.frequencyLow = m_Modulation.frequencyLow * m_FrequencyRate;
-    modulation.gainHigh = m_Modulation.gainHigh * gain;
-    modulation.frequencyHigh = m_Modulation.frequencyHigh * m_FrequencyRate;
+    f32 gain = (m_IsPaused | m_IsMuted) ? 0.0f : m_LeftScale;
+    nn::hid::VibrationModulation modulation = m_Modulation;
+    modulation.gainLow *= gain;
+    modulation.gainHigh *= gain;
+    modulation.frequencyLow *= m_FrequencyRate;
+    modulation.frequencyHigh *= m_FrequencyRate;
     m_LeftPlayer->m_Player.SetModulationTo(&m_LeftPlayer->m_Owner->m_Mixer, modulation);
-    gain = (m_IsMuted || m_IsPaused) ? 0.0f : m_RightScale;
-    modulation.gainLow = m_Modulation.gainLow * gain;
-    modulation.frequencyLow = m_Modulation.frequencyLow * m_FrequencyRate;
-    modulation.gainHigh = m_Modulation.gainHigh * gain;
-    modulation.frequencyHigh = m_Modulation.frequencyHigh * m_FrequencyRate;
+
+    gain = (m_IsPaused | m_IsMuted) ? 0.0f : m_RightScale;
+    modulation = m_Modulation;
+    modulation.gainLow *= gain;
+    modulation.gainHigh *= gain;
+    modulation.frequencyLow *= m_FrequencyRate;
+    modulation.frequencyHigh *= m_FrequencyRate;
     m_RightPlayer->m_Player.SetModulationTo(&m_RightPlayer->m_Owner->m_Mixer, modulation);
 }
 

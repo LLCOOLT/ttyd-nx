@@ -880,16 +880,8 @@ bool PouchData::unequipBadge(const char* id) {
     return false;
 }
 
-s32 PouchData::getHammerLv() {
-    if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
-        hammerLv = 3;
-    } else if (checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {
-        hammerLv = 2;
-    } else {
-        hammerLv = checkItem("ITEM_KEY_HAMMER_LV1") != 0;
-    }
-    return hammerLv;
-}
+// FAKE: keeps the out-of-line copy (0x71002a7fa8) emitted while callers inline from pouch.h.
+__attribute__((used)) static s32 (PouchData::*const sKeepGetHammerLv)() = &PouchData::getHammerLv;
 
 void PouchData::reviseMarioParam() {
     maxHp = maxHpBase;
@@ -1190,19 +1182,22 @@ void PouchData::initStatus() {
     renzokuJumpRecord = 0;
     escapeRate = 0;
     for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
-        keyItems[i] = ITEM_NULL;
+        keyItems[i] = "";
     }
     for (s32 i = 0; i < HAVE_ITEM_COUNT; i++) {
-        haveItems[i] = ITEM_NULL;
+        haveItems[i] = "";
     }
     for (s32 i = 0; i < KEEP_ITEM_COUNT; i++) {
-        keepItems[i] = ITEM_NULL;
+        keepItems[i] = "";
     }
     for (s32 i = 0; i < BADGE_COUNT; i++) {
-        haveBadges[i] = ITEM_NULL;
+        haveBadges[i] = "";
     }
     for (s32 i = 0; i < BADGE_COUNT; i++) {
-        equipBadges[i] = ITEM_NULL;
+        equipBadges[i] = "";
+    }
+    for (s32 i = 0; i < BADGE_COUNT; i++) {
+        newBadge[i] = false;
     }
     for (s32 i = 0; i < MAIL_COUNT; i++) {
         mails[i] = "";
@@ -1220,6 +1215,7 @@ void PouchData::initStatus() {
     majinaiCount = 0;
     majinaiLeft = 0;
     majinaiUsed = 0;
+    yoshiName[0] = 0;
     // Main clears the item lists a second time, the new-badge marks with the badges.
     for (s32 i = 0; i < KEY_ITEM_COUNT; i++) {
         keyItems[i] = ITEM_NULL;
@@ -1238,26 +1234,32 @@ void PouchData::initStatus() {
         equipBadges[i] = ITEM_NULL;
     }
     maxBp = 3;
-    maxHpBase = 10;
     maxFpBase = 5;
     unallocatedBp = 3;
-    hp = 10;
-    maxHp = 10;
-    fp = 5;
-    maxFp = 5;
-    level = 1;
-    bootsLv = 0;
-    hammerLv = 0;
     for (s32 id = 1; id < PARTY_COUNT; id++) {
         PouchParty& member = party[id];
         member.joined = false;
         member.away = false;
         member.color = 0;
-        member.maxHp = 10;
-        member.maxHpBase = 10;
         member.hp = 10;
+        member.maxHpBase = 10;
+        member.maxHp = 10;
         member.lv = 0;
     }
+    ap = 0;
+    maxAp = 0;
+    pp = 0;
+    starRank = 0;
+    hp = 10;
+    maxHp = 10;
+    fp = 5;
+    maxFp = 5;
+    maxHpBase = 10;
+    audienceCount = 0.0f;
+    batStageSet = 0;
+    level = 1;
+    bootsLv = 0;
+    hammerLv = 0;
     u16 text[0x400];
     setYoshiName(GetDefaultYoshiName(text), true);
 }

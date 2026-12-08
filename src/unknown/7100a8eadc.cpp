@@ -172,9 +172,11 @@ void ExtDispOn() {
          ++it) {
         it->second->m_InstanceCount = 0;
     }
-    for (s32 i = 0; i < work.m_EntryCount; i++) {
-        const PuniScriptWork::Entry& entry = work.m_Entries[i];
-        gfx::models::ExtObj* model = work.m_Models.find(work.m_ModelNames[entry.m_Model])->second;
+    const PuniScriptWork::Entry* entry = work.m_Entries;
+    for (s32 i = 0; i < work.m_EntryCount; i++, entry++) {
+        std::map<std::string, gfx::models::ExtObj*>::iterator it =
+            work.m_Models.find(work.m_ModelNames[entry->m_Model]);
+        gfx::models::ExtObj* model = it->second;
         model->m_Instances[model->m_InstanceCount++].m_Visible = true;
     }
 }

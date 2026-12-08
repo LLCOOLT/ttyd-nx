@@ -594,7 +594,7 @@ static void SetMultimapTextureDirect(wld::fld::mobj::MobjHandle handle, const as
                                      const as::string& textureName) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
-        mobj->setMultimapTextureDirect(as::basic_string(materialName.c_str()), as::basic_string(textureName.c_str()));
+        mobj->setMultimapTextureDirect(materialName.c_str(), textureName.c_str());
     }
 }
 static void SetVisibilityAnimToScaleFlag(MobjHandle handle, bool enable) {

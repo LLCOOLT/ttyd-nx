@@ -25,9 +25,9 @@ struct SamplerEntry {
     SamplerEntry(const char* label, size_t labelLength, Manager* manager, const nn::gfx::Sampler* sampler,
                  s32 index, const char* name, size_t nameLength);
 
-    s64 m_Selected = 0;      // 0x00: not traced
-    s32 m_Level = 1;         // 0x08: not traced
-    s32 m_LevelMax = 3;      // 0x0c: not traced
+    s64 m_Selected;          // 0x00: not traced
+    s32 m_Level;             // 0x08: not traced
+    s32 m_LevelMax;          // 0x0c: not traced
     // The registered copies, by anisotropy level; -1 when not made.
     s64 m_Slots[LEVEL_COUNT] = {-1, -1, -1, -1};  // 0x10
     std::string m_Label;     // 0x30

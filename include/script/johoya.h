@@ -69,7 +69,7 @@ struct NewsEntry {
 };
 
 // Keti's news table (0x7100ef5ea0).
-extern const NewsEntry g_KetiNews[];
+extern NewsEntry g_KetiNews[];
 
 // The table of the perfect news (0x7100ef5c80).
 extern const NewsEntry g_PerfectNews[];

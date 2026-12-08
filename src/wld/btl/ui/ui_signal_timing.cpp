@@ -150,12 +150,16 @@ void UISignalTiming::draw() {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             s32 count = ac->m_Params[0];
-            if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
-                m_Bomb->show();
-            } else if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_STICK) {
+            switch (ac->m_Params[4]) {
+            case SIGNAL_TIMING_TYPE_STICK:
                 m_Clda->show();
-            } else {
+                break;
+            case SIGNAL_TIMING_TYPE_KEYS:
+                m_Bomb->show();
+                break;
+            default:
                 m_Plate->show();
+                break;
             }
             if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
                 if (!(ac->m_Flag & 2)) {

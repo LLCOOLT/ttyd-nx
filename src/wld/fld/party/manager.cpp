@@ -276,12 +276,16 @@ void Manager::removeAll() {
 PartyHandle Manager::create(const EntryParam& param) {
     Party* party = new (m_PartyAlloc.Alloc()) Party(this);
     party->init(param);
-    m_ChrList.push_front(*party);
+    m_ChrList.push_back(*party);
     party->setup();
     party->m_FollowReset.m_Current = false;
     // A partner placed somewhere starts there, one above the floor.
-    if (param.pos[0] != 0.0f || param.pos[1] != 0.0f || param.pos[2] != 0.0f) {
-        party->setPos(param.pos[0] + 0.0f, param.pos[1] + 1.0f, param.pos[2] + 0.0f);
+    if (param.pos.get_x() != 0.0f || param.pos.get_y() != 0.0f || param.pos.get_z() != 0.0f) {
+        math::Vec3 pos = param.pos + math::Vec3(0.0f, 1.0f, 0.0f);
+        party->m_Position = pos;
+        party->m_SetPos = pos;
+        party->m_SetPosPrev = pos;
+        party->markPositionChanged();
         party->updateAttached();
     }
     return PartyHandle(party);
@@ -315,7 +319,7 @@ void Manager::entryPouchParty() {
         "EXPARTY_CHUCHULINA",
     };
 
-    EntryParam param = {};
+    EntryParam param;
     param.first = true;
     param.follower = false;
 
@@ -337,9 +341,7 @@ void Manager::entryPouchParty() {
 
     param.first = false;
     param.follower = false;
-    param.pos[0] = 0.0f;
-    param.pos[1] = 0.0f;
-    param.pos[2] = 0.0f;
+    param.pos = math::Vec3(0.0f, 0.0f, 0.0f);
     param.name = nullptr;
     param.data = nullptr;
 
@@ -429,13 +431,17 @@ void Manager::startCloudWind() {
         power = m_CloudWindPowerMax;
     }
     // The wind's reach shrinks until it no longer hits the map.
-    do {
-        if (!wind->isHitMap(power, wind)) {
+    while (true) {
+        chr::HitShape::Part* unused;
+        if (!unused->isHitMap(power, wind)) {
             m_CloudWindPowerMax = power;
             return;
         }
         power -= 0.01f;
-    } while (power > 0.0f);
+        if (power <= 0.0f) {
+            break;
+        }
+    }
     m_CloudWindPowerMax = 0.0f;
 }
 

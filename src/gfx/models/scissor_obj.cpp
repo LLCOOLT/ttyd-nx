@@ -13,15 +13,19 @@ static_assert(offsetof(ScissorObj, m_State) == 0x5e0, "");
 static_assert(offsetof(ScissorObj, m_Scissor) == 0x628, "");
 
 // 0x71009609cc
-ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg) : ModelObj(manager, scene, arg.m_Name) {
+ScissorObj::ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg)
+    : ModelObj(manager, scene, arg.m_Name) {
+    pad_5d0[0] = 0;
+    // TODO: main constructs and destroys a second, unused state on the stack here.
+    nn::gfx::ViewportScissorState unused;
     m_Scissor[0] = arg.m_Scissor[0];
     m_Scissor[1] = arg.m_Scissor[1];
     m_Scissor[2] = arg.m_Scissor[2];
     m_Scissor[3] = arg.m_Scissor[3];
-    // TODO: main constructs and destroys a second, unused state on the stack here.
-    nn::gfx::ViewportScissorState unused;
-    f32 scaleX = m_Scene->getWidth() / 1920.0f;
-    f32 scaleY = m_Scene->getHeight() / 1080.0f;
+    f32 width = m_Scene->getWidth();
+    f32 height = m_Scene->getHeight();
+    f32 scaleX = width / 1920.0f;
+    f32 scaleY = height / 1080.0f;
     nn::gfx::ViewportStateInfo viewport = {};
     viewport.SetDefault();
     viewport.SetOriginX(0.0f);

@@ -203,146 +203,186 @@ extern __attribute__((visibility("hidden"))) const ActionParam g_ActionParam;
 // Values the characters' and the player's movement reads and counts (0x7100ee5180; writable, and
 // reached through the GOT from every unit; only the members used are named).
 struct MoveWork {
-    u8 pad_0[0x4];
+    MoveWork() {}
+
+    f32 moveLimitXZ = 1.2f;  // 0x0: player_cpp +0x0 (1.2f)
     // A partner's Fall state turns its jump animation to the fall one once the jump's first word
     // has fallen under this.
-    f32 jumpFallSpeed;  // 0x4
-    f32 shellTime;      // 0x8: PlayerParam::m_ShellTime as a stop restarts (StopWait::restart)
-    u8 pad_c[0x10 - 0xc];
-    f32 jumpPower;      // 0x10
-    f32 jumpPowerSub;       // 0x14
-    f32 jumpPowerSubYoshi;  // 0x18
-    f32 jabaraSpinMin;      // 0x1c
-    f32 jabaraSpinDefault;  // 0x20
-    f32 hipAttackLandWait;  // 0x24: the frames the hip attack waits after landing
+    f32 jumpFallSpeed = -0.1f;  // 0x4
+    f32 shellTime = 20.0f;      // 0x8: PlayerParam::m_ShellTime as a stop restarts (StopWait::restart)
+    f32 unk_0c = 0.5f;          // 0xc
+    f32 jumpPower = 1.0f;       // 0x10
+    f32 jumpPowerSub = 0.07f;       // 0x14
+    f32 jumpPowerSubYoshi = 0.1f;   // 0x18
+    f32 jabaraSpinMin = 0.5f;       // 0x1c
+    f32 jabaraSpinDefault = 0.3f;   // 0x20
+    f32 hipAttackLandWait = 300.0f; // 0x24: the frames the hip attack waits after landing
     // 0x28: on Yoshi, a turn of the stick keeps his full speed (updateStickMove; provisional name).
-    bool yoshiTurnKeepsSpeed;
-    u8 pad_29[0x30 - 0x29];
-    f32 moonSpeedScale;     // 0x30: the style's speeds are scaled by it on the moon (Player::getWalkSpeed)
-    f32 hipAttackSpeedMax;  // 0x34: the hip attack starts while the jump speed lies between these
-    f32 hipAttackSpeedMin;  // 0x38
-    u8 pad_3c[0x40 - 0x3c];
+    bool yoshiTurnKeepsSpeed = true;
+    f32 unk_2c = 0.7f;          // 0x2c
+    f32 moonSpeedScale = 0.6f;     // 0x30: the style's speeds are scaled by it on the moon (Player::getWalkSpeed)
+    f32 hipAttackSpeedMax = 0.6f;  // 0x34: the hip attack starts while the jump speed lies between these
+    f32 hipAttackSpeedMin = -0.25f; // 0x38
+    bool unk_3c = true;            // 0x3c: m_Koopa2D check in player.cpp
     // The camera blend targets of the spring jump's charge levels 1 to 3 (state::JabaraJump::update),
     // and their step as a part of the target. Provisional names. The step the jump's end sets
     // (negated; a tenth of it when the jump did not start) is the word at 0x50,
     // kaitenCameraBlend[0] below (FIXME: named for the spin hammer, which does not read it).
-    f32 jabaraCameraBlend[3];  // 0x40
-    f32 jabaraCameraRate;      // 0x4c
+    f32 jabaraCameraBlend[3] = {0.1f, 0.2f, 0.3f};  // 0x40
+    f32 jabaraCameraRate = 0.08f;                   // 0x4c
     // The camera blend targets of the spin hammer's charge: its start, then levels 1 and 2
     // (state::HammerKaiten::update), their step as a part of the target, and the step the end
     // sets.
-    f32 kaitenCameraBlend[4];  // 0x50: [0] is not read by the spin hammer
-    f32 kaitenCameraRate;      // 0x60
-    f32 kaitenCameraEndStep;   // 0x64
+    f32 kaitenCameraBlend[4] = {0.2f, 0.1f, 0.2f, 0.3f};  // 0x50: [0] is not read by the spin hammer
+    f32 kaitenCameraRate = 0.08f;                         // 0x60
+    f32 kaitenCameraEndStep = 0.08f;                      // 0x64
     // The spin hammer's swing (state::HammerKaitenSwing::update; names invented): its length in
     // milliseconds and its turns at charge levels 1 to 3, then the waits after it, at levels 1
     // and 2 and at level 3.
-    f32 kaitenSwingTime[3];   // 0x68
-    f32 kaitenSwingTurns[3];  // 0x74
-    f32 kaitenEndWait;        // 0x80
-    f32 kaitenLv3EndWait;     // 0x84
-    u8 pad_88[0x8c - 0x88];
-    u32 hammerLevel;  // 0x8c: the hammer's level when set; 0 takes it from the pouch
-    u8 pad_90[0x9c - 0x90];
-    f32 breathLen;     // 0x9c
-    f32 breathHeight;  // 0xa0
-    f32 breathTime;    // 0xa4
-    bool rollFlagA8;   // 0xa8: GetRollSpeedParams
-    bool rollFlagA9;   // 0xa9: GetRollSpeedParams
-    u8 pad_aa[0xac - 0xaa];
-    f32 rollFloatAC;   // 0xac: GetRollSpeedParams
-    f32 rollFloatB0;   // 0xb0: GetRollSpeedParams
+    f32 kaitenSwingTime[3] = {700.0f, 500.0f, 1000.0f};   // 0x68
+    f32 kaitenSwingTurns[3] = {1.0f, 1.0f, 5.0f};         // 0x74
+    f32 kaitenEndWait = 150.0f;                           // 0x80
+    f32 kaitenLv3EndWait = 500.0f;                        // 0x84
+    f32 unk_88 = 0.01f;                                   // 0x88
+    u32 hammerLevel = 0;  // 0x8c: the hammer's level when set; 0 takes it from the pouch
+    bool unk_90 = true;            // 0x90
+    f32 unk_94 = 127.0f / 3.0f;    // 0x94
+    bool unk_98 = false;           // 0x98
+    f32 breathLen = 0.3f;     // 0x9c
+    f32 breathHeight = 0.3f;  // 0xa0
+    f32 breathTime = 500.0f;  // 0xa4
+    bool rollFlagA8 = true;   // 0xa8: GetRollSpeedParams
+    bool rollFlagA9 = true;   // 0xa9: GetRollSpeedParams
+    f32 rollFloatAC = 0.035f; // 0xac: GetRollSpeedParams
+    f32 rollFloatB0 = 0.7f;   // 0xb0: GetRollSpeedParams
     // 0xb4: the frame of the slit mode's start after which it cannot be turned back on a lack of
     // room (state::BeginSlitMode::update; provisional name).
-    f32 slitBeginCancelFrame;
-    f32 jumpPowerNow;   // 0xb8: jumpPower as the rising state took it
-    u8 pad_bc[0xc0 - 0xbc];
-    math::Vec3 fallStartPos;  // 0xc0
-    f32 waterBaseY;     // 0xd0
-    f32 waterRange;     // 0xd4: cleared when the rising state ends
-    u8 pad_d8[0xf4 - 0xd8];
+    f32 slitBeginCancelFrame = 12.0f;
+    f32 jumpPowerNow = 0.0f;   // 0xb8: jumpPower as the rising state took it
+    math::Vec3 fallStartPos = math::Vec3(0.0f, 0.0f, 0.0f);  // 0xc0
+    f32 waterBaseY = 0.0f;     // 0xd0
+    f32 waterRange = 0.0f;     // 0xd4: cleared when the rising state ends
+    f32 unk_d8 = 0.02f;        // 0xd8
+    f32 unk_dc = 1.0f;         // 0xdc
+    f32 unk_e0 = 8.0f;         // 0xe0
+    f32 unk_e4 = 250.0f;       // 0xe4: silhouette fade duration?
+    f32 unk_e8 = 0.3f;         // 0xe8
+    f32 unk_ec = 0.04f;        // 0xec
+    f32 unk_f0 = 0.3f;         // 0xf0
     // 0xf4: a move given to the player from outside; while it is set the walk does not lean the
     // model toward the camera (PlayerStateManager::updateMoveSpeed).
-    f32 outerMoveX;
-    f32 outerMoveZ;  // 0xf8
-    u8 pad_fc[0x108 - 0xfc];
-    s32 slitDepth;      // 0x108: -4 to 4, how far into a gap the slit mode is (Player::setSlitEnterAnime)
-    u8 pad_10c[0x110 - 0x10c];
-    f32 heightDamping;  // 0x110: slows the height's move to the ground (PlayerStateManager::updateHeight)
-    bool collideSilhouette;  // 0x114: adds a group to the player's collide mask (Player::getCollisionMask)
-    u8 pad_115[0x11c - 0x115];
-    f32 silhouetteFade;  // 0x11c: while above 0 a group leaves the collide mask
-    u8 pad_120[0x128 - 0x120];
+    f32 outerMoveX = 0.0f;
+    f32 outerMoveZ = 0.0f;     // 0xf8
+    s32 unk_fc = 0;            // 0xfc
+    s32 unk_100 = 0;           // 0x100
+    s32 unk_104 = 0;           // 0x104
+    s32 slitDepth = 0;      // 0x108: -4 to 4, how far into a gap the slit mode is (Player::setSlitEnterAnime)
+    bool unk_10c = true;    // 0x10c
+    bool unk_10d = false;   // 0x10d
+    bool unk_10e = true;    // 0x10e
+    bool unk_10f = false;   // 0x10f
+    f32 heightDamping = 0.0f;  // 0x110: slows the height's move to the ground (PlayerStateManager::updateHeight)
+    bool collideSilhouette = false;  // 0x114: adds a group to the player's collide mask (Player::getCollisionMask)
+    s32 unk_118 = 0;           // 0x118: checked against 1 in updateVisibility
+    f32 silhouetteFade = 0.0f; // 0x11c: while above 0 a group leaves the collide mask
+    f32 unk_120 = 0.0f;        // 0x120
+    f32 unk_124 = 0.0f;        // 0x124
     // 0x128: scales the move speed of the ground move (PlayerStateManager::updateGroundMove;
     // provisional name).
-    f32 groundMoveScale;
-    u8 pad_12c[0x13c - 0x12c];
+    f32 groundMoveScale = 0.0f;
+    f32 unk_12c = 0.8f;        // 0x12c
+    f32 unk_130 = 200.0f;      // 0x130
+    s32 unk_134 = 0;           // 0x134
+    s32 unk_138 = 0;           // 0x138
     // 0x13c: the slit mode's button toggles it (slitToggleOn) instead of being held
     // (PlayerStateManager::canBeginSlitMode).
-    bool slitToggle;
-    bool slitToggleOn;   // 0x13d
-    u8 pad_13e[0x140 - 0x13e];
-    s32 slitStopCount;   // 0x140: stops after which the slit mode is kept in the open
-    bool fixedSlitMode;  // 0x144 (player::SetFixedSlitMode)
+    bool slitToggle = false;
+    bool slitToggleOn = false;   // 0x13d
+    s32 slitStopCount = 0;   // 0x140: stops after which the slit mode is kept in the open
+    bool fixedSlitMode = false;  // 0x144 (player::SetFixedSlitMode)
     // 0x145: B starts the roll mode from the slit mode at once (checkModeChange; a debug switch).
-    bool rollByButton;
-    u8 pad_146[0x160 - 0x146];
-    f32 koopaWaterCheckScale;  // 0x160: how high above Bowser's feet the water is looked for
-    bool moonGravity;   // 0x164: the moon's gravity outside the moo_* maps too (isMoonGravity)
+    bool rollByButton = false;
+    bool unk_146 = false;      // 0x146
+    s32 unk_148 = 0;           // 0x148
+    f32 unk_14c = 0.8f;        // 0x14c
+    s32 unk_150 = 0;           // 0x150
+    s32 unk_154 = 0;           // 0x154
+    s32 unk_158 = 0;           // 0x158
+    bool unk_15c = false;      // 0x15c
+    f32 koopaWaterCheckScale = 1.2f;  // 0x160: how high above Bowser's feet the water is looked for
+    bool moonGravity = false;   // 0x164: the moon's gravity outside the moo_* maps too (isMoonGravity)
     // The squashes a partner's Stay state gives it after walking and after dashing
     // (Chr::m_Bounce*).
-    bool walkBounceLoop;    // 0x165
-    u8 pad_166[0x168 - 0x166];
-    f32 walkBounceScaleX;   // 0x168
-    f32 walkBounceScaleY;   // 0x16c
-    f32 walkBounceSpeed;    // 0x170
-    bool dashBounceLoop;    // 0x174
-    u8 pad_175[0x178 - 0x175];
-    f32 dashBounceScaleX;   // 0x178
-    f32 dashBounceScaleY;   // 0x17c
-    f32 dashBounceSpeed;    // 0x180
+    bool walkBounceLoop = true;    // 0x165
+    f32 walkBounceScaleX = 13.0f;  // 0x168
+    f32 walkBounceScaleY = 20.0f;  // 0x16c
+    f32 walkBounceSpeed = 1.5f;    // 0x170
+    bool dashBounceLoop = true;    // 0x174
+    f32 dashBounceScaleX = 23.0f;  // 0x178
+    f32 dashBounceScaleY = 20.0f;  // 0x17c
+    f32 dashBounceSpeed = 2.5f;    // 0x180
     // The landing squash a partner's Landing state gives it (Chr::m_Bounce*).
-    bool landBounceLoop;    // 0x184
-    u8 pad_185[0x188 - 0x185];
-    f32 landBounceScaleX;   // 0x188
-    f32 landBounceScaleY;   // 0x18c
-    f32 landBounceSpeed;    // 0x190
-    u8 pad_194[0x1bc - 0x194];
-    f32 rollStickBias;      // 0x1bc: set to 4.0f in RollWork::updateSpeed (InitMoveWork sets 4.0f; provisional name)
-    u8 pad_1c0[0x1e4 - 0x1c0];
+    bool landBounceLoop = true;    // 0x184
+    f32 landBounceScaleX = 23.0f;  // 0x188
+    f32 landBounceScaleY = 30.0f;  // 0x18c
+    f32 landBounceSpeed = 2.5f;    // 0x190
+    bool unk_194 = true;           // 0x194
+    f32 unk_198 = 23.0f;           // 0x198
+    f32 unk_19c = 30.0f;           // 0x19c
+    f32 unk_1a0 = 12.0f;           // 0x1a0
+    f32 unk_1a4 = 8.0f;            // 0x1a4
+    bool unk_1a8 = true;           // 0x1a8
+    f32 unk_1ac = 23.0f;           // 0x1ac
+    f32 unk_1b0 = 30.0f;           // 0x1b0
+    f32 unk_1b4 = 12.0f;           // 0x1b4
+    f32 unk_1b8 = 2.5f;            // 0x1b8
+    f32 rollStickBias = 4.0f;      // 0x1bc: set to 4.0f in RollWork::updateSpeed (InitMoveWork sets 4.0f; provisional name)
+    bool unk_1c0 = false;          // 0x1c0
+    s32 unk_1c4[8] = {};           // 0x1c4..0x1e3
     // 0x1e4: the sinking state does not put the player back after 180 frames far under the map
     // (a debug switch; name invented).
-    bool noWaterDownReset;
-    u8 pad_1e5[0x1e8 - 0x1e5];
+    bool noWaterDownReset = false;
     // The rising state's times (milliseconds; it sets them to 200 and 500 every frame): it may end
     // after the first and turns its animation after the second (names invented).
-    f32 waterUpEndTime;    // 0x1e8
-    f32 waterUpAnimeTime;  // 0x1ec
+    f32 waterUpEndTime = 200.0f;    // 0x1e8
+    f32 waterUpAnimeTime = 500.0f;  // 0x1ec
     // The spin hammer's swing changes the collision object's size, and its end restores the
     // style's (state::HammerKaitenSwing; name invented).
-    bool kaitenResizesHit;  // 0x1f0
-    u8 pad_1f1[0x1f4 - 0x1f1];
-    s32 fallCount;  // 0x1f4: falls off an edge in the plain style (state::Stay::postCollision)
+    bool kaitenResizesHit = false;  // 0x1f0
+    bool unk_1f1 = false;           // 0x1f1
+    s32 fallCount = 0;  // 0x1f4: falls off an edge in the plain style (state::Stay::postCollision)
     // The ground move's speed scale and, below 1, the share of the run speed its move is held
     // to (PlayerStateManager::updateGroundMove; provisional names).
-    f32 groundSpeedScale;  // 0x1f8
+    f32 groundSpeedScale = 1.0f;  // 0x1f8
     // The edge probes of Player::updateVisibility's $_0 (provisional names): the side probes'
     // angle off the facing, how far ahead the probes start (ahead, sideways), how far out they
     // look down (near and far, ahead and sideways), the drop that makes an edge and the rate
     // whose inverse sets the edge wait.
-    f32 edgeSideAngle;       // 0x1fc
-    f32 edgeFrontOffset;     // 0x200
-    f32 edgeSideOffset;      // 0x204
-    f32 edgeFrontNear;       // 0x208
-    f32 edgeFrontFar;        // 0x20c
-    f32 edgeSideNear;        // 0x210
-    f32 edgeSideFar;         // 0x214
-    f32 edgeDropHeight;      // 0x218
-    f32 edgeWaitRate;        // 0x21c
-    u8 pad_220[0x228 - 0x220];
-    s32 edgeWait;            // 0x228: frames, set as a far probe finds an edge
-    f32 groundMoveLimit;   // 0x22c
+    f32 edgeSideAngle = 30.0f;       // 0x1fc
+    f32 edgeFrontOffset = -0.2f;     // 0x200
+    f32 edgeSideOffset = 0.2f;       // 0x204
+    f32 edgeFrontNear = 1.0f;        // 0x208
+    f32 edgeFrontFar = 0.5f;         // 0x20c
+    f32 edgeSideNear = 0.5f;         // 0x210
+    f32 edgeSideFar = 0.5f;          // 0x214
+    f32 edgeDropHeight = -1.0f;      // 0x218
+    f32 edgeWaitRate = 0.3f;         // 0x21c
+    s32 unk_220 = 20;                // 0x220
+    s32 unk_224 = 2;                 // 0x224
+    s32 edgeWait = 0;                // 0x228: frames, set as a far probe finds an edge
+    f32 groundMoveLimit = 0.0f;      // 0x22c
+    s32 unk_230 = 0;                 // 0x230
 };
+static_assert(offsetof(MoveWork, jumpPower) == 0x10);
+static_assert(offsetof(MoveWork, moonSpeedScale) == 0x30);
+static_assert(offsetof(MoveWork, hammerLevel) == 0x8c);
+static_assert(offsetof(MoveWork, fallStartPos) == 0xc0);
+static_assert(offsetof(MoveWork, slitDepth) == 0x108);
+static_assert(offsetof(MoveWork, groundMoveScale) == 0x128);
+static_assert(offsetof(MoveWork, rollStickBias) == 0x1bc);
+static_assert(offsetof(MoveWork, fallCount) == 0x1f4);
+static_assert(offsetof(MoveWork, groundMoveLimit) == 0x22c);
+static_assert(sizeof(MoveWork) == 0x240);
 extern MoveWork g_MoveWork;
 // Puts back g_MoveWork's defaults (0x710086d810; wld::fld::Manager::disposMap).
 void InitMoveWork();
@@ -363,6 +403,16 @@ struct Blink {
 
 // A stop that restarts when its script ends (an element of StopWait::restarts, 0x38 bytes).
 struct StopRestart {
+    StopRestart() : mode(0), restart(false) {}
+    StopRestart(const StopRestart&) = default;
+    StopRestart(StopRestart&& other) noexcept
+        : name(std::move(other.name)),
+          context(other.context.get()),
+          mode(other.mode),
+          restart(other.restart) {}
+    StopRestart& operator=(const StopRestart&) = default;
+    StopRestart& operator=(StopRestart&&) = default;
+
     std::string name;           // the stop's name
     as::ContextHandle context;  // 0x18: the script whose end restarts it (player::AutoRestart)
     s32 mode;                   // 0x30: STOP_RESTART_*
@@ -424,12 +474,8 @@ struct SystemCtrl {
     f32 lastStickX = 0.0f;  // 0x10: the stick as it was last held out
     f32 lastStickY = 0.0f;  // 0x14
     u8 reserved_18[0x20 - 0x18] = {};
-    f32 stickX = 0.0f;  // 0x20: the stick now (PlayerStateManager::updateStickDir)
-    f32 stickY = 0.0f;  // 0x24
-    u8 reserved_28[0x30 - 0x28] = {};
-    f32 rawStickX = 0.0f;  // 0x30: the stick as read last frame, before updateStickDir smoothed it
-    f32 rawStickY = 0.0f;  // 0x34
-    u8 reserved_38[0x40 - 0x38] = {};
+    math::Vec3 stick;  // 0x20: the stick now (PlayerStateManager::updateStickDir)
+    math::Vec3 rawStick;  // 0x30: the stick as read last frame, before updateStickDir smoothed it
     f32 stopTime = 0.0f;  // 0x40: cleared when the stop state starts
     u8 reserved_44[0x4c - 0x44] = {};
     f32 fallLimitY = __builtin_inff();  // 0x4c: +infinity once the falling state ends

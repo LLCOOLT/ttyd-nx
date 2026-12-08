@@ -4,9 +4,12 @@
 #include <cmath>
 
 #include "gfx/anim/anim_set.h"
+#include "math/angle.h"
 #include "script/game.h"
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
+#include "wld/fld/col/manager.h"
+#include "wld/fld/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/state.h"
 
@@ -18,7 +21,7 @@ namespace state {
 namespace {
 
 // The first animation of the player's model, or null.
-gfx::ModelAnim* GetModelAnime(Player* player) {
+inline gfx::ModelAnim* GetModelAnime(Player* player) {
     return player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
 }
 
@@ -83,13 +86,28 @@ void JabaraGrab::update(Player* player) {
         view += stickDir <= view ? -360.0f : 360.0f;
     }
     f32 moveDir = camera + (view - stickDir >= 0.0f ? -90.0f : 90.0f);
-    // TODO: the speed (the walk speed of the model's motion data at 0x6a8 -> 0x20 -> 0x10, by
-    // a tenth of its half while the stick level is 1 or 2), the step along moveDir
-    // (math::MoveDir) and the style's hit radius ahead; when m_Anime names a mesh the step is
-    // tested against it (0x71003dc3c8 on the field's collision at 0x48) and dropped when it
-    // leaves it. The position takes the step.
+    f32 frameScale = player->m_Owner->m_Clock->m_Frames;
+    static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
+    math::Vec3 step = s_Zero;
+    math::Vec3 hitStep = s_Zero;
+    f32 moveSpeed = 0.0f;
+    if (static_cast<u32>(level - 1) < 2) {
+        moveSpeed = frameScale * 0.5f * 0.2f;
+    }
+    if (moveSpeed > 0.0f) {
+        math::MoveDir(step, moveSpeed, moveDir);
+        math::MoveDir(hitStep, player->m_Style->m_HitSize.get_x(), moveDir);
+    }
+    if (!m_Anime.empty()) {
+        f32 yOffset = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
+        math::Vec3 checkPos = player->m_Position + math::Vec3(0.0f, yOffset, 0.0f) + step + hitStep;
+        if (!fld::g_Manager->m_ColManager->isContainBoundingBox(m_Anime, checkPos, 0.0f)) {
+            step = s_Zero;
+        }
+    }
+    player->m_Position += step;
     math::Vec3 move = player->m_MoveVec;
-    f32 speed = move.Length() >= 0.01f ? 1.0f : 0.0f;
+    f32 speed = move.Length() >= 0.01f ? moveSpeed : 0.0f;
     if (!player->m_Direction.isLeft()) {
         speed = -speed;
     }
@@ -101,13 +119,38 @@ void JabaraGrab::update(Player* player) {
     if (base - dir >= 0.0f) {
         speed = -speed;
     }
-    if (speed > 0.0f && m_Side < 0.0f) {
-        player->changeAnime("バーにつかまって移動", 0.0f, 0, false, false);
-    } else if (speed < 0.0f && m_Side > 0.0f) {
-        player->changeAnime("バーにつかまって移動逆", 0.0f, 0, false, false);
+    const char* nextAnime = nullptr;
+    if (speed < 0.0f) {
+        if (m_Side > 0.0f) {
+            nextAnime = "バーにつかまって移動逆";
+        }
+    } else if (speed > 0.0f) {
+        if (m_Side < 0.0f) {
+            nextAnime = "バーにつかまって移動";
+        }
     }
-    // TODO: the animation keeps its frame across the change, its speed follows `speed`, and
-    // m_Side takes the sign (from 0x71008f27b0).
+    if (nextAnime != nullptr) {
+        gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
+        f32 frame = 0.0f;
+        if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
+            frame = anim->m_FrameCtrl->m_EndFrame - anim->m_FrameCtrl->m_Frame;
+        }
+        player->changeAnime(nextAnime, 0.0f, 0, false, false);
+        player->m_ModelLoads.m_Model->setAnimeFrame(frame, 0);
+        m_Side = speed;
+        if (gfx::ModelAnim* newAnim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
+            newAnim->m_Speed = 1.0f;
+        }
+    } else if (speed != 0.0f) {
+        m_Side = speed;
+        if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
+            anim->m_Speed = 1.0f;
+        }
+    } else {
+        if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
+            anim->m_Speed = 0.0f;
+        }
+    }
 }
 
 JabaraHitFall::JabaraHitFall(const char* name, s32 id) : State(name, id) {}

@@ -227,7 +227,6 @@ s32 winMemoListMain(WinWork* wp);
 s32 winMemoDetailMain(WinWork* wp);
 // The memo page set up: its texts, lists and scroll bars (0x7100aaafc0).
 void winMemoSetup(WinWork* wp);
-void winMemoScrollBarReset(Layer*& layer, const std::string& part, const std::string& anim, bool on);
 void winMemoOpen(WinWork* wp);
 // The log's art gallery (the same file; names invented): the units of a row shown
 // (0x7100aad3f0), a chapter's list opened (0x7100aad690), the chapter cursor moved

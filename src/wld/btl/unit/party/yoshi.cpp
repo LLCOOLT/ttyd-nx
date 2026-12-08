@@ -19,7 +19,7 @@ namespace unit {
 namespace party {
 
 // The partner's moves (0x7100edf998).
-const char* partyYoshi_weapons[] = {
+__attribute__((used)) const char* partyYoshi_weapons[] = {
     "PARTY_WEAPON_PYS_NORMAL",
     "PARTY_WEAPON_PYS_LV1_SHOT",
     "PARTY_WEAPON_PYS_LV2_MINIMINI",
@@ -30,7 +30,7 @@ const char* partyYoshi_weapons[] = {
 // them in `*num`.
 // 0x71007162f0
 __attribute__((visibility("hidden"))) void partyYoshiMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyYoshi_weapons[0], partyYoshi_weapons[1], partyYoshi_weapons[2], partyYoshi_weapons[3]);
+    MakePartyWeaponTable(work, num, partyYoshi_weapons);
 }
 
 // The unit work slot of Yoshi's that scales the pitch of his steps (75 +- 25 with the wobble).
@@ -119,12 +119,12 @@ s32 YoshiYoroyoroJumpMove(bool isFirstCall, u32 id, f32 x, f32 y, f32 z, f32 spe
     f32 total = unit->m_MoveTotalFrame;
     f32 phase = (total - static_cast<s32>(unit->m_MoveFrame) % 90) * 360.0f / 90.0f;
     f32 sy = unit->m_MoveStartPosition.get_y();
-    unit->m_MovePosition.set_y(unit->m_JumpSpeed + sy +
-                               (total - unit->m_MoveFrame) * (unit->m_MoveTargetPosition.get_y() - sy) / total);
+    f32 posY = unit->m_JumpSpeed +
+               (sy + (total - unit->m_MoveFrame) * (unit->m_MoveTargetPosition.get_y() - sy) / total);
+    unit->m_MovePosition.set_y(posY);
     unit->m_JumpSpeed = math::SinDeg(phase + 180.0f) * 10.0f;
     unit->m_UnitWork[YOSHI_WORK_STEP_PITCH_SCALE] = UnitWork(static_cast<s32>(math::SinDeg(phase) * -25.0f + 75.0f));
-    unit->m_Position = math::Vec3(unit->m_MovePosition.get_x(), unit->m_MovePosition.get_y(),
-                                  unit->m_MovePosition.get_z());
+    unit->m_Position = math::Vec3(unit->m_MovePosition.get_x(), posY, unit->m_MovePosition.get_z());
     f32 frame = pouch::g_PouchData->fieldTimeStep + timer;
     if (frame > 20.0f) {
         frame = 0.0f;

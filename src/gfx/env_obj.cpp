@@ -223,9 +223,9 @@ void EnvObj::setIblTexture(const char* name, s32 index) {
 }
 
 // 0x710032b900
-// TODO: 36 bytes larger than main; the light reads are not yet in main's order.
 void EnvObj::calc() {
-    f32 time = m_Time + m_Timer->m_Rate * 0.0167f;
+    f32 dt = m_Timer->m_Rate * 0.0167f;
+    f32 time = m_Time + dt;
     m_Time = time > 86400.0f ? time - 86400.0f : time;
     if (m_ScreenWidth != m_Manager->m_Width || m_ScreenHeight != m_Manager->m_Height) {
         m_ScreenWidth = m_Manager->m_Width;
@@ -237,27 +237,33 @@ void EnvObj::calc() {
     Renderer* renderer = m_Manager->m_Renderer;
     {
         const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight : renderer->m_BakeSunLight).m_Light;
-        m_GlobalLightAltitude = sun->m_Altitude;
-        m_GlobalLightAzimuth = sun->m_Azimuth;
-        m_GlobalLightDirection = CalcLightDirection(sun->m_Azimuth, sun->m_Altitude);
+        f32 azimuth = sun->m_Azimuth;
+        f32 altitude = sun->m_Altitude;
+        m_GlobalLightAltitude = altitude;
+        m_GlobalLightAzimuth = azimuth;
+        m_GlobalLightDirection = CalcLightDirection(azimuth, altitude);
         m_DirtyCount = 2;
     }
     {
         renderer = m_Manager->m_Renderer;
         const LightData* sun = (renderer->m_ManualSunEnable ? renderer->m_GlobalLight : renderer->m_BakeSunLight).m_Light;
-        nn::util::Vector4fType scale = renderer->m_ManualSunEnable ?static_cast<const nn::util::Vector4fType&>(nn::util::Vector4f::ConstantOne)
-                                                                   : renderer->m_SunColorScale;
-        nn::util::VectorSet(&m_GlobalLightColor, sun->m_Color._v[0] * scale._v[0], sun->m_Color._v[1] * scale._v[1],
-                            sun->m_Color._v[2] * scale._v[2]);
+        float32x4_t one = vdupq_n_f32(1.0f);
+        float32x4_t bakeScale = renderer->m_SunColorScale._v;
+        float32x4_t scale = renderer->m_ManualSunEnable ? one : bakeScale;
+        float32x4_t color = vmulq_f32(sun->m_Color._v, scale);
+        nn::util::VectorSet(&m_GlobalLightColor, vgetq_lane_f32(color, 0), vgetq_lane_f32(color, 1),
+                            vgetq_lane_f32(color, 2));
     }
     renderer = m_Manager->m_Renderer;
     {
         const LightData* light = renderer->m_EffectLight.m_Light;
-        m_EffectLightAltitude = light->m_Altitude;
-        m_EffectLightAzimuth = light->m_Azimuth;
-        m_EffectLightDirection = CalcLightDirection(light->m_Azimuth, light->m_Altitude);
+        f32 azimuth = light->m_Azimuth;
+        f32 altitude = light->m_Altitude;
+        m_EffectLightAltitude = altitude;
+        m_EffectLightAzimuth = azimuth;
+        m_EffectLightDirection = CalcLightDirection(azimuth, altitude);
         m_DirtyCount = 2;
-        m_EffectLightColor = renderer->m_EffectLight.m_Light->m_Color;
+        m_EffectLightColor._v = renderer->m_EffectLight.m_Light->m_Color._v;
     }
     m_GlobalLightAmbient = m_Manager->m_Renderer->m_DiffuseAmbientLight.m_Light->m_Color;
     m_EffectLightAmbient = m_Manager->m_Renderer->m_EffectDiffuseAmbientLight.m_Light->m_Color;
@@ -322,7 +328,7 @@ void EnvObj::apply() {
     m_AppliedExposureBias = m_GlobalExposureBias;
 
     // "sceneParams" also drive two extra material slots (the lit neon).
-    ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials;
+    ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
     for (s32 slot : SCENE_PARAMS_MATERIALS) {
         ExtraMaterials::Entry& entry = materials->m_Entries[slot];
         entry.m_HasColor = true;

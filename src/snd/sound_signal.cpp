@@ -237,7 +237,7 @@ void SoundSignal::Update() {
     if (m_Destroyed && m_Target == nullptr && voice == nullptr) {
         // A destroyed signal stays until the sounds it leaves playing have ended.
         bool finished = true;
-        for (s32 i = 0; i < m_AnimeChannelCount && finished; i++) {
+        for (s32 i = 0; i < m_AnimeChannelCount; i++) {
             Channel& channel = m_AnimeChannels[i];
             if (channel.voice.GetPtr() != nullptr) {
                 finished = false;
@@ -687,10 +687,11 @@ void SoundSignal::UpdateLightAnime() {
             nextFrame = prevFrame + g_Target->GetFrameCount();
             curFrame = nextFrame;
         } else {
-            f32 startFrame = m_Target->getAnimeStartFrame(i);
-            f32 endFrame = m_Target->getAnimeEndFrame(i);
-            nextFrame = endFrame;
-            curFrame = startFrame > endFrame ? endFrame : startFrame;
+            curFrame = m_Target->getAnimeStartFrame(i);
+            nextFrame = m_Target->getAnimeEndFrame(i);
+            if (curFrame > nextFrame) {
+                curFrame = nextFrame;
+            }
         }
         channel.frame = curFrame;
 
@@ -1177,7 +1178,8 @@ void SoundSignal::SetVoiceAnime(SoundSignal* signal, Voice* voice, const char* n
         signal->m_Actor.Get<Actor>()->SetPos(voice->GetPos());
     }
     channel.data = nullptr;
-    u32 id = signal->m_Owner->FindSoundSignalData(signal->m_Owner->MakeEffectSignalName(name));
+    const char* effectName = signal->m_Owner->MakeEffectSignalName(name);
+    u32 id = signal->m_Owner->FindSoundSignalData(effectName);
     if (id != ~0u && (id & Manager::DATA_SIGNAL) != 0) {
         const data::SoundSignalData* data = data::GetSoundSignalData(id, false);
         channel.data = data;
@@ -1336,15 +1338,20 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 voice = m_Owner->PlayVoice(Handle(), channel->name, name, hash, nullptr, Handle(), param, Handle());
             } else if (data->fromBone) {
-                fnd::Vec3 pos(0.0f, 0.0f, 0.0f);
+                f32 x = 0.0f;
+                f32 y = 0.0f;
+                f32 z = 0.0f;
                 if (m_VoiceAnimeMask == 0 && m_EffectAnimeMask == 0 && m_Target != nullptr) {
-                    pos = m_Target->getBonePosition(data->boneName);
-                    m_Target->updateBones();
+                    fnd::Vec3 pos = m_Target->getBonePosition(data->boneName);
+                    x = pos.x;
+                    y = pos.y;
+                    z = pos.z;
+                    m_Target->update();
                 } else if (actor != nullptr) {
-                    actor->GetPos(pos.x, pos.y, pos.z);
+                    actor->GetPos(x, y, z);
                 }
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), pos.x, pos.y, pos.z, channel->name, name, hash, nullptr, param);
+                voice = m_Owner->PlayVoicePos(Handle(), x, y, z, channel->name, name, hash, nullptr, param);
             } else if (data->atOffset) {
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 voice = m_Owner->PlayVoicePos(Handle(), data->offsetX, data->offsetY, data->offsetZ,
@@ -1353,15 +1360,17 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
                 voice = m_Owner->PlayVoice(Handle(), channel->name, name, hash, nullptr, m_Actor, param, Handle());
             } else {
-                fnd::Vec3 pos(0.0f, 0.0f, 0.0f);
+                f32 x = 0.0f;
+                f32 y = 0.0f;
+                f32 z = 0.0f;
                 if (actor != nullptr) {
-                    actor->GetPos(pos.x, pos.y, pos.z);
+                    actor->GetPos(x, y, z);
                 }
-                pos.x += data->offsetX;
-                pos.y += data->offsetY;
-                pos.z += data->offsetZ;
+                x += data->offsetX;
+                y += data->offsetY;
+                z += data->offsetZ;
                 PlayParam param(0.0f, 0.0f, 1.0f, false, 0, 0x10001, 0);
-                voice = m_Owner->PlayVoicePos(Handle(), pos.x, pos.y, pos.z, channel->name, name, hash, nullptr, param);
+                voice = m_Owner->PlayVoicePos(Handle(), x, y, z, channel->name, name, hash, nullptr, param);
             }
             entry->voice = voice;
         }
@@ -1370,7 +1379,7 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
             entry->looped = played->m_SetUp;
             played->SetHold(true);
             if (m_Target != nullptr) {
-                using NotifyFn = void (*)(SoundSignalTarget*, const Handle&, const Handle&);
+                using NotifyFn = void (*)(SoundSignalTarget*, Handle, Handle);
                 NotifyFn fn = *reinterpret_cast<NotifyFn*>(*reinterpret_cast<u8**>(m_Target) + 0x90);
                 fn(m_Target, entry->voice, m_Actor);
             }

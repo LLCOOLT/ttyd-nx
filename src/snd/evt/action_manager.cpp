@@ -226,7 +226,7 @@ void ActionManager::ReleaseActionSet(ActionSet* set) { DestroyActionSet(set); }
 // 0x710008b24c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from CreateAction, its only caller.
 __attribute__((noinline)) Action::Action(ActionManager* manager, const char* name)
-    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), m_Tag(0), m_Executed(false) {}
+    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), m_Tag(0), m_Executed(false), m_Pos() {}
 
 }  // namespace evt
 }  // namespace snd

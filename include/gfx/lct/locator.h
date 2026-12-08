@@ -53,12 +53,12 @@ public:
     SrtOrderVec3* m_Rotate;     // 0xc0: degrees
     u8 pad_c8[0xd0 - 0xc8];
     // The bone's world position, kept up to date by the model's calc.
-    math::Vec3 m_WorldPos;  // 0xd0
+    nn::util::Vector3f m_WorldPos;  // 0xd0
     // The same in the space of the bone's parent (its local transform).
     nn::util::Vector3fType m_LocalPos;  // 0xe0
     bool m_IsVisible;          // 0xf0: ui::model::Show and Hide with a node set it
     // A hidden locator zeroes its bone's scale instead of hiding the bone.
-    bool m_HidesByScale;       // 0xf1
+    u8 m_HidesByScale;         // 0xf1
     bool m_IsBoneVisible;      // 0xf2: the bone's visibility when the locator was made
     bool m_IsApplied;          // 0xf3: applyToBone replaced the bone's transform
     bool m_IsEnabled;          // 0xf4
@@ -150,30 +150,16 @@ public:
 
     // The locator on bone `boneIndex`, or null.
     Locator* findLocator(s32 boneIndex) {
-        LocatorList::iterator it = m_Locators.begin();
-        for (; it != m_Locators.end(); ++it) {
-            if (it->m_BoneIndex == boneIndex) {
-                break;
-            }
-        }
-        if (it == m_Locators.end()) {
-            return nullptr;
-        }
-        return &*it;
+        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
+            const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
+        return it == m_Locators.end() ? nullptr : &*it;
     }
     // The locator on the bone called `name`, or null.
     Locator* findLocator(const char* name) {
         s32 boneIndex = FindBoneIndex(m_Skeleton, name);
-        LocatorList::iterator it = m_Locators.begin();
-        for (; it != m_Locators.end(); ++it) {
-            if (it->m_BoneIndex == boneIndex) {
-                break;
-            }
-        }
-        if (it == m_Locators.end()) {
-            return nullptr;
-        }
-        return &*it;
+        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
+            const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
+        return it == m_Locators.end() ? nullptr : &*it;
     }
     // A locator on the bone called `name` (find), enabled.
     Locator* createLocator(const char* name) {

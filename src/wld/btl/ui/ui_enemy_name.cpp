@@ -398,19 +398,6 @@ const UIType* UIEnemyName::getType() {
     return GetStaticType();
 }
 
-// The enemies' HP gauges are constructed at the end of this unit in main.
-// 0x71007d99b0
-UIEnemyHP::UIEnemyHP(Manager* manager) : UIBase(manager), m_State(0) {
-    for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
-        m_Gauges[i].m_Model = nullptr;
-        m_Gauges[i].m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-        m_Gauges[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        std::memset(m_Gauges[i].m_Text, 0, sizeof(m_Gauges[i].m_Text));
-        m_Gauges[i].m_Active = false;
-        m_Gauges[i].m_UnitId = -1;
-    }
-}
-
 }  // namespace ui
 }  // namespace btl
 }  // namespace wld

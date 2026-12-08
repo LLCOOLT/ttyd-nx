@@ -38,14 +38,33 @@ class TColorTargetView;
 template <class TTarget>
 class TDescriptorPool;
 
+struct OutOfMemoryEventArg;
+template <class TTarget>
+class TCommandBuffer;
+
 namespace detail {
 template <class TTarget>
 class DescriptorPoolImpl;
-// The SDK's implementation class under TCommandBuffer: the public SetDescriptorPool is an inline
-// forward to it.
+template <class TTarget>
+class VertexStateImpl;
+// The SDK's implementation class under TCommandBuffer: public inline methods forward to it.
 template <class TTarget>
 class CommandBufferImpl {
 public:
+    typedef void (*OutOfMemoryEventCallback)(TCommandBuffer<TTarget>* commandBuffer, const OutOfMemoryEventArg& arg);
+
+    void SetOutOfCommandMemoryEventCallback(OutOfMemoryEventCallback callback);                         // 0x71001fe40c
+    void SetOutOfControlMemoryEventCallback(OutOfMemoryEventCallback callback);                         // 0x71001fe414
+    void SetUnorderedAccessBuffer(int slot, ShaderStage stage, const GpuAddress& address, size_t size);  // 0x71001ff940
+    void SetVertexState(const VertexStateImpl<TTarget>* state);                                          // 0x71001fe914
+    void SetVertexBuffer(int bufferIndex, const GpuAddress& address, ptrdiff_t stride, size_t size);     // 0x71001fea6c
+    void Draw(PrimitiveTopology topology, int vertexCount, int vertexOffset);                            // 0x71001fe4cc
+    void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBuffer,
+                     int indexCount, int baseVertex);                                                    // 0x71001fe584
+    void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBuffer,
+                     int indexCount, int baseVertex, int instanceCount, int baseInstance);               // 0x71001fe604
+    void FlushMemory(int memoryAccessFlags);                                                                 // 0x71001ff670
+    void InvalidateMemory(int memoryAccessFlags);                                                            // 0x71001ff698
     void SetDescriptorPool(const DescriptorPoolImpl<TTarget>* pool);  // 0x71001ff718
 };
 }  // namespace detail
@@ -147,8 +166,12 @@ public:
     ~TCommandBuffer();  // 0x71001fe28c
     void Finalize(TDevice<TTarget>* device);  // 0x71001fe388
     void Initialize(TDevice<TTarget>* device, const CommandBufferInfo& info);  // 0x71001fe290
-    void SetOutOfCommandMemoryEventCallback(OutOfMemoryEventCallback callback);  // 0x71001fe40c
-    void SetOutOfControlMemoryEventCallback(OutOfMemoryEventCallback callback);  // 0x71001fe414
+    void SetOutOfCommandMemoryEventCallback(OutOfMemoryEventCallback callback) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->SetOutOfCommandMemoryEventCallback(callback);
+    }
+    void SetOutOfControlMemoryEventCallback(OutOfMemoryEventCallback callback) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->SetOutOfControlMemoryEventCallback(callback);
+    }
     // The SDK's user pointer (ToData()->pUserPtr, at 0xd8).
     void SetUserPtr(void* value) { *reinterpret_cast<void**>(m_Storage + 0xd8) = value; }
     void* GetUserPtr() const { return *reinterpret_cast<void* const*>(m_Storage + 0xd8); }
@@ -163,7 +186,9 @@ public:
     void End();    // 0x71001fe47c
 
     void SetConstantBuffer(int slot, ShaderStage stage, const GpuAddress& address, size_t size);  // 0x71001ff8d4
-    void SetUnorderedAccessBuffer(int slot, ShaderStage stage, const GpuAddress& address, size_t size);  // 0x71001ff940
+    void SetUnorderedAccessBuffer(int slot, ShaderStage stage, const GpuAddress& address, size_t size) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->SetUnorderedAccessBuffer(slot, stage, address, size);
+    }
     // Binds the texture in `textureSlot` to `slot`, without a sampler (the address is not traced).
     void SetTexture(int slot, ShaderStage stage, const DescriptorSlot& textureSlot);
     // Binds the texture and the sampler in `textureSlot` and `samplerSlot` to `slot` (0x71001ff774).
@@ -175,18 +200,31 @@ public:
     void SetBlendState(const TBlendState<TTarget>* state);                // 0x71001fe798
     void SetDepthStencilState(const TDepthStencilState<TTarget>* state);  // 0x71001fe83c
     void SetRasterizerState(const TRasterizerState<TTarget>* state);      // 0x71001fe69c
-    void SetVertexState(const TVertexState<TTarget>* state);              // 0x71001fe914
+    void SetVertexState(const TVertexState<TTarget>* state) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->SetVertexState(
+            reinterpret_cast<const detail::VertexStateImpl<TTarget>*>(state));
+    }
     // Binds vertex buffer `bufferIndex` (NVN ignores the stride; only inlined copies exist).
-    void SetVertexBuffer(int bufferIndex, const GpuAddress& address, ptrdiff_t stride, size_t size);
+    void SetVertexBuffer(int bufferIndex, const GpuAddress& address, ptrdiff_t stride, size_t size) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->SetVertexBuffer(bufferIndex, address, stride, size);
+    }
     // Draws `vertexCount` vertices from `vertexOffset` (0x71001fe4cc).
-    void Draw(PrimitiveTopology topology, int vertexCount, int vertexOffset);
+    void Draw(PrimitiveTopology topology, int vertexCount, int vertexOffset) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->Draw(topology, vertexCount, vertexOffset);
+    }
     // The width of the lines drawn (0x71001ff760).
     void SetLineWidth(float width);
     // Draws `indexCount` indices of `indexBuffer` (0x71001fe584, 0x71001fe604).
     void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBuffer,
-                     int indexCount, int baseVertex);
+                     int indexCount, int baseVertex) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->DrawIndexed(
+            topology, indexFormat, indexBuffer, indexCount, baseVertex);
+    }
     void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBuffer,
-                     int indexCount, int baseVertex, int instanceCount, int baseInstance);
+                     int indexCount, int baseVertex, int instanceCount, int baseInstance) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->DrawIndexed(
+            topology, indexFormat, indexBuffer, indexCount, baseVertex, instanceCount, baseInstance);
+    }
     // Copies `srcRegion` of `src` into `dstRegion` of `dst`, scaling it (0x71001ff154).
     void BlitImage(TTexture<TTarget>* dst, const TextureCopyRegion& dstRegion, const TTexture<TTarget>* src,
                    const TextureCopyRegion& srcRegion, int copyFlags);
@@ -213,6 +251,12 @@ public:
     void SetViewportScissorState(const TViewportScissorState<TTarget>* state);
     // Runs the commands recorded in `nestedCommandBuffer` from this one (0x71001ff6dc).
     void CallCommandBuffer(const TCommandBuffer<TTarget>* nestedCommandBuffer);
+    void FlushMemory(int memoryAccessFlags) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->FlushMemory(memoryAccessFlags);
+    }
+    void InvalidateMemory(int memoryAccessFlags) {
+        reinterpret_cast<detail::CommandBufferImpl<TTarget>*>(this)->InvalidateMemory(memoryAccessFlags);
+    }
     // Makes `shader` the shader of the stages in `stageBits` (0x71001fe968; null unbinds them).
     void SetShader(const TShader<TTarget>* shader, int stageBits);
 

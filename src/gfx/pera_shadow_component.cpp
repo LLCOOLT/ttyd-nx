@@ -106,8 +106,8 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
         return direction;
     }
     f32 lengthSquared;
-    float32x4_t ref = nn::util::neon::VectorNormalize(&lengthSquared, vnegq_f32(reference._v));
-    float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, vnegq_f32(direction._v));
+    float32x4_t ref = nn::util::neon::VectorNormalize(&lengthSquared, vsetq_lane_f32(0.0f, vnegq_f32(reference._v), 1));
+    float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, vsetq_lane_f32(0.0f, vnegq_f32(direction._v), 1));
     // The angle between the two lines, whichever way they point.
     f32 cosine = vget_lane_f32(nn::util::neon::VectorDot(ref, dir), 0);
     f32 radians = std::acos(cosine);

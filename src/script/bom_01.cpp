@@ -275,6 +275,7 @@ static void bom1000_all_jump(const s32& nDivide, const s32& nNumber) {
 // Sets up the crowd of 250 bob-ombs gathered round the centre.
 // 0x7100a49240
 static void bom1000_minnnanokoe() {
+    std::memset(&s_Entries[0].frame, 0, sizeof(s_Entries) - 0x10);
     for (s32 i = 0; i < 10; i++) {
         s_Entries[i] = {BOM_NAME, "N_WaitA1", i * 4.0f};
     }
@@ -595,7 +596,7 @@ void bom_01::updateCrowd() {
             if (bom.m_Turn) {
                 npc.rotY = math::intplGetValue(0, bom.m_TurnRotY, 0.0f, static_cast<f32>(bom.m_Frames),
                                                static_cast<f32>(bom.m_TurnFrames));
-                *reinterpret_cast<f32*>(npc.pad_a0 + 4) = 1.2f;
+                npc.pivotY = 1.2f;
                 f32 t = static_cast<f32>(5 - bom.m_Frames) / 5.0f;
                 t = std::fmin(std::fmax(t, 0.0f), 1.0f);
                 npc.dir = math::intplGetValue(0, bom.m_TurnFrom, bom.m_TurnDir, t, 1.0f);
@@ -604,7 +605,7 @@ void bom_01::updateCrowd() {
             if (bom.m_Frames < 0) {
                 npc.pos = bom.m_Target;
                 if (bom.m_Turn) {
-                    *reinterpret_cast<f32*>(npc.pad_a0 + 4) = 1.2f;
+                    npc.pivotY = 1.2f;
                     npc.rotY = bom.m_TurnRotY;
                     npc.dir = bom.m_TurnDir;
                 }
@@ -667,7 +668,7 @@ void bom_01::JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 n
     math::Vec3 pos = npc.pos;
     npc.dir = wld::AngleABf(x, z, pos.get_x(), pos.get_z());
     if (index % 20 == 0 && (work->m_Flags & BOM_DISP_OFF) == 0) {
-        snd::se::PlayPos("SFX_STG7_BOMB_TOGETHER2", "", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
+        snd::se::PlayPos("", "SFX_STG7_BOMB_TOGETHER2", snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()),
                          snd::Fade(0.0f), 0.0f, 1.0f);
     }
 }
@@ -676,15 +677,17 @@ void bom_01::JumpTo(f32 x, f32 y, f32 z, f32 speed, f32 gravity, s32 index, u8 n
 void bom_01::Hop(s32 index) {
     wld::fld::nannpc::MassNpc& npc = wld::fld::nannpc::GetMassWork().table[index];
     BomOne& bom = g_Bom->m_Disp->m_Boms[index];
+    math::Vec3 target(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z());
     bom.m_Speed = 0.0f;
-    bom.m_Gravity = 0.01f;
+    bom.m_Gravity = 0.1f * 0.1f;
     bom.m_SpeedY = 0.15f;
     bom.m_Frames = 30;
-    bom.m_Target = npc.pos;
+    bom.m_Target = target;
     bom.m_State = BOM_STATE_JUMP;
     bom.m_NextState = BOM_STATE_STAY;
-    if (pouch::GswEvent().CompareNE("STG8_16") && index % 5 == 0) {
-        snd::se::PlayPos("SFX_STG7_BOMB_TOGETHER2", "",
+    bool ne = pouch::GswEvent().CompareNE("STG8_16");
+    if (ne && index % 5 == 0) {
+        snd::se::PlayPos("", "SFX_STG7_BOMB_TOGETHER2",
                          snd::fnd::Vec3(npc.pos.get_x(), npc.pos.get_y(), npc.pos.get_z()), snd::Fade(0.0f),
                          0.0f, 1.0f);
     }

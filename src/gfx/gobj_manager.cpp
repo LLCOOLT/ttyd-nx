@@ -49,9 +49,8 @@ std::shared_ptr<Shader> CreateGrassShader(const char* name, u32 options) {
 // Starts animation `name` in the next free slot of `data`: the slot plays it and takes `state`.
 inline s32 StartSlot(GobjGroup* data, const char* name, s32 state) {
     s32 slot = data->m_NextSlot;
-    ModelAnimSet* anims = data->m_SlotAnims[slot];
-    if (anims->hasAnime(name)) {
-        anims->play(name, 0, 0);
+    if (data->m_SlotAnims[slot]->hasAnime(name)) {
+        data->m_SlotAnims[slot]->play(name, 0, 0);
     }
     data->m_InstanceStates[slot] = state;
     data->m_NextSlot = (data->m_NextSlot + 1) % GobjGroup::SLOT_COUNT;
@@ -118,15 +117,21 @@ GobjManager::ModelEntry* GobjManager::createBatchObj(models::DefaultObj* model, 
     batch->m_Source = model;
     batch->m_Model = nullptr;
     batch->m_Radius = m_BatchRadius;
-    for (u32 k = 0; k < groupData.m_ShapeCount; k++) {
-        const GobjFile::GroupShape& shape = groupData.m_Shapes[k];
-        for (u32 i = 0; i < shape.m_PointCount; i++) {
-            nn::util::Vector4fType sway = nn::util::Vector4f::ConstantUnitY;
-            if (header->m_Version == 2) {
+    if (header->m_Version == 2) {
+        for (u32 k = 0; k < groupData.m_ShapeCount; k++) {
+            const GobjFile::GroupShape& shape = groupData.m_Shapes[k];
+            for (u32 i = 0; i < shape.m_PointCount; i++) {
+                nn::util::Vector4fType sway = nn::util::Vector4f::ConstantUnitY;
                 const GobjFile::PointV2& point = static_cast<const GobjFile::PointV2*>(shape.m_Points)[i];
                 nn::util::MatrixRowMajor4x3fType matrix = MakeMatrix(point.m_Matrix, point.m_Position);
                 batch->addInstance(shape.m_ShapeIndex, matrix, MakeUserData(point.m_User), sway);
-            } else {
+            }
+        }
+    } else {
+        for (u32 k = 0; k < groupData.m_ShapeCount; k++) {
+            const GobjFile::GroupShape& shape = groupData.m_Shapes[k];
+            for (u32 i = 0; i < shape.m_PointCount; i++) {
+                nn::util::Vector4fType sway = nn::util::Vector4f::ConstantUnitY;
                 const GobjFile::Point& point = static_cast<const GobjFile::Point*>(shape.m_Points)[i];
                 nn::util::MatrixRowMajor4x3fType matrix = MakeMatrix(point.m_Matrix, point.m_Position);
                 nn::util::Vector4fType user = MakeUserData(point.m_User);
@@ -143,10 +148,9 @@ GobjManager::ModelEntry* GobjManager::createBatchObj(models::DefaultObj* model, 
     entry.m_GroupIndex = group;
     m_Models.push_back(entry);
     // One state slot (none) and one timer per instance.
-    ModelEntry& added = m_Models.back();
-    added.m_StateSlots.resize(batch->m_Instances.size(), -1);
-    added.m_Timers.resize(batch->m_Instances.size(), 0.0f);
-    return &added;
+    m_Models.back().m_StateSlots.resize(static_cast<s32>(batch->m_Instances.size()), -1);
+    m_Models.back().m_Timers.resize(static_cast<s32>(batch->m_Instances.size()), 0.0f);
+    return &m_Models.back();
 }
 
 // 0x7100926b34
@@ -163,7 +167,7 @@ void GobjManager::releaseMap() {
     for (Group& group : m_Groups) {
         if (group.m_Data != nullptr) {
             group.m_Data->finalize();
-            group.m_Data = nullptr;
+            group.m_Data.release();
         }
         if (group.m_DataFile != nullptr) {
             group.m_DataFile->m_Manager->release(group.m_DataFile);
@@ -178,7 +182,7 @@ void GobjManager::releaseMap() {
 
 // 0x7100927240
 void GobjManager::ModelEntry::crushInstance(s32 instance) {
-    GobjGroup* data = m_Owner->m_Groups[m_GroupIndex].m_Data;
+    GobjGroup* data = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
     if (data == nullptr) {
         return;
     }
@@ -194,7 +198,7 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
             if (m_StateSlots[i] != newSlot) {
                 continue;
             }
-            GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data;
+            GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
             if (group != nullptr && static_cast<u32>(newSlot) < GobjGroup::SLOT_COUNT &&
                 group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
                 m_StateSlots[i] = GobjGroup::SLOT_COUNT;
@@ -210,7 +214,7 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
 
 // 0x7100927400
 void GobjManager::ModelEntry::restoreInstance(s32 instance) {
-    GobjGroup* data = m_Owner->m_Groups[m_GroupIndex].m_Data;
+    GobjGroup* data = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
     if (data == nullptr) {
         return;
     }
@@ -225,7 +229,7 @@ void GobjManager::ModelEntry::restoreInstance(s32 instance) {
             if (m_StateSlots[i] != newSlot) {
                 continue;
             }
-            GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data;
+            GobjGroup* group = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
             if (group != nullptr && static_cast<u32>(newSlot) < GobjGroup::SLOT_COUNT &&
                 group->m_InstanceStates[newSlot] == GobjGroup::INSTANCE_STATE_CRUSHED) {
                 m_StateSlots[i] = GobjGroup::SLOT_COUNT;

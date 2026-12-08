@@ -56,18 +56,24 @@ extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntri
 static void shadow_queen_1000() {
     // The swarm's crowd entries: seven waiting hands and seven stopped ones, 8 frames apart.
     fld::nannpc::Entry* entry = g_QueenHandEntries;
-    for (s32 frame = 0; frame <= 0x30; frame += 8) {
+    s32 frame = -8;
+#pragma clang loop unroll(disable)
+    do {
+        frame += 8;
         entry->chr = "c_s_hand";
         entry->anime = "N_Small_WaitA1";
         entry->frame = static_cast<f32>(frame);
         entry++;
-    }
-    for (s32 frame = 0; frame <= 0x30; frame += 8) {
+    } while (frame < 0x30);
+    frame = -8;
+#pragma clang loop unroll(disable)
+    do {
+        frame += 8;
         entry->frame = static_cast<f32>(frame);
         entry->chr = "c_s_hand";
         entry->anime = "N_Small_StopA1";
         entry++;
-    }
+    } while (frame < 0x30);
     entry->chr = nullptr;
     fld::nannpc::SetupWithCount(100, g_QueenHandEntries, QueenHandInit, QueenHandMain, nullptr);
     as::Context::current()->done();
@@ -120,9 +126,9 @@ static void queen_hp_drain_1_evt() {
 // 0x7100808550
 static void queen_hp_drain_2_evt() {
     // The native's work variable holds the count (an int, kept between calls).
-    s32& work = as::Context::current()->m_NativeWork.refInt();
-    s32 result = QueenHpDrain2Evt(as::Context::running()->isFirstCall(), &work);
     as::Context* context = as::Context::current();
+    s32 result = QueenHpDrain2Evt(as::Context::running()->isFirstCall(), &context->m_NativeWork.refInt());
+    context = as::Context::current();
     if (result == 0) {
         context->wait();
         return;
@@ -445,25 +451,25 @@ static void shake_ceil() {
             break;
         }
     }
-    ZakoGunWork* work = zakogun_work;
     if (isFirstCall) {
-        work->timer2 = 0.0f;
-        work->start = math::Vec3(0.0f, 130.0f, 0.0f);
-        work->end = math::Vec3(0.0f, 135.0f, 0.0f);
+        zakogun_work->timer2 = 0.0f;
+        zakogun_work->start = math::Vec3(0.0f, 130.0f, 0.0f);
+        zakogun_work->end = math::Vec3(0.0f, 135.0f, 0.0f);
     }
     // It shakes between 130 and 135 for 17 frames, then rests at 130.
-    ceil->m_Position.set_y(IntplValue(work->start.get_y(), work->end.get_y(), 4,
-                                      static_cast<s32>(work->timer2), 9, false));
-    work->timer2 += pouch::g_PouchData->fieldTimeStep;
-    if (work->timer2 > 17.0f) {
+    ceil->m_Position.set_y(IntplValue(zakogun_work->start.get_y(), zakogun_work->end.get_y(), 4,
+                                      static_cast<s32>(zakogun_work->timer2), 9, false));
+    f32 timer = pouch::g_PouchData->fieldTimeStep + zakogun_work->timer2;
+    zakogun_work->timer2 = timer;
+    if (timer > 17.0f) {
         ceil->m_Position.set_y(130.0f);
     }
     as::Context* context = as::Context::current();
-    if (work->timer2 <= 17.0f) {
-        context->wait();
+    if (timer > 17.0f) {
+        context->done();
         return;
     }
-    context->done();
+    context->wait();
 }
 // The index of the unit of UNITKIND_ENEMY_KANBU3 (the last one), or -1.
 static inline s32 FindKanbu3() {
@@ -541,7 +547,9 @@ static void zakogun_attack3_3() {
 // 0x710080b410
 static void zakogun_kanbu_on_ball() {
     // The X-Naut leader stands 45 above the ball.
-    BTLUNIT* kanbu = g_BattleWork->m_Units[FindKanbu3()];
+    BattleWork* work = g_BattleWork;
+    u32 id = FindKanbu3();
+    BTLUNIT* kanbu = work->m_Units[id];
     const math::Vec3& ball = zakogun_work->pos;
     kanbu->m_Position = math::Vec3(ball.get_x(), ball.get_y() + 45.0f, ball.get_z());
     as::Context::current()->done();
@@ -610,8 +618,7 @@ static void majo3_sort(s32 hp0, s32 hp1, s32 hp2, s32& id0, s32& id1, s32& id2) 
 }
 // 0x710080bbe0
 static void battenSatelliteToInside(s32 unitId, s32 num) {
-    (void)num;
-    s32 result = BattenSatelliteToInside(as::Context::running()->isFirstCall(), unitId);
+    s32 result = BattenSatelliteToInside(as::Context::running()->isFirstCall(), unitId, num);
     as::Context* context = as::Context::current();
     if (result == 0) {
         context->wait();

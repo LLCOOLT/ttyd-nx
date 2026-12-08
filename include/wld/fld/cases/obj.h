@@ -49,9 +49,8 @@ public:
     // name, or "<name>/<mesh>"), or null (0x710056e994).
     collision::hit::RelayPoint* _isHit(Obj* obj, chr::Chr* chr);
     // The access balloon `balloon` of the case `obj`: shown over its locator while `chr` touches
-    // it (when `touch`), or while the player's access names its locator; true when the access
-    // is taken (0x710056f1ac).
-    bool _checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch);
+    // it (when `touch`), or while the player's access names its locator (0x710056f1ac).
+    void _checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch);
 };
 
 // An owned object of any type: the parameters of a case's check (RTTI

@@ -14,6 +14,7 @@
 
 #include <cfloat>
 #include <cmath>
+#include <new>
 #include <vector>
 
 namespace gfx {
@@ -82,7 +83,7 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
     m_Params.initialize(m_Manager->m_BufferMemory, sizeof(Params));
     *this += &m_Params;
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
-        *static_cast<Params*>(m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map()) = Params();
+        new (m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map()) Params();
         m_Params.unmap();
         m_Params.m_Current ^= 1;
     }
@@ -382,11 +383,15 @@ inline bool TakeEdgeFrom(float32x4_t* next, float32x4_t point, std::vector<Edge>
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from Shadow::calcMatrices.
 __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* corners, const nn::util::MatrixRowMajor4x3fType& view,
                              const nn::util::MatrixRowMajor4x4fType& projection) {
-    float32x4x4_t viewProjection = nn::util::neon::MatrixMultiply4x4(view._m, projection._m);
+    float32x4x4_t viewProjection = nn::util::neon::MatrixMultiply4x3(view._m, projection._m);
     f32 determinant;
     float32x4x4_t inverse = nn::util::neon::MatrixInverse4x4(&determinant, viewProjection);
     for (s32 i = 0; i < 8; i++) {
-        corners[i]._v = nn::util::neon::VectorTransformCoord(corners[i]._v, inverse);
+        float32x4_t t = nn::util::neon::VectorTransform(corners[i]._v, inverse);
+        f32 invW = 1.0f / vgetq_lane_f32(t, 3);
+        corners[i]._v = nn::util::neon::VectorSet(vgetq_lane_f32(t, 0) * invW,
+                                                  vgetq_lane_f32(t, 1) * invW,
+                                                  vgetq_lane_f32(t, 2) * invW, 0.0f);
     }
 }
 

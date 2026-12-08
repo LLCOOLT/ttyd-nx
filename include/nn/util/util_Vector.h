@@ -429,6 +429,31 @@ inline float32x4x4_t MatrixTranspose4x4(const float32x4x4_t& m) {
     return vld4q_f32(reinterpret_cast<const float*>(m.val));
 }
 
+// Transposes a 4x4 matrix in registers using two rounds of vzipq_f32.
+inline void MatrixTranspose4x4(float32x4x4_t* pOut, const float32x4x4_t& m) {
+    float32x4x2_t xz = vzipq_f32(m.val[0], m.val[2]);
+    float32x4x2_t yw = vzipq_f32(m.val[1], m.val[3]);
+    float32x4x2_t rows01 = vzipq_f32(xz.val[0], yw.val[0]);
+    float32x4x2_t rows23 = vzipq_f32(xz.val[1], yw.val[1]);
+    pOut->val[0] = rows01.val[0];
+    pOut->val[1] = rows01.val[1];
+    pOut->val[2] = rows23.val[0];
+    pOut->val[3] = rows23.val[1];
+}
+
+// Builds a right-handed look-at view matrix (transposed 4x3) in `*pOut`.
+inline void MatrixLookAtRightHanded(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target, float32x4_t up) {
+    float lengthSquared;
+    float32x4_t axisZ = VectorNormalize(&lengthSquared, vsubq_f32(eye, target));
+    float32x4_t negEye = vnegq_f32(eye);
+    float32x4_t axisX = VectorNormalize(&lengthSquared, VectorCross(up, axisZ));
+    float32x4_t axisY = VectorCross(axisZ, axisX);
+    axisX = vsetq_lane_f32(vget_lane_f32(VectorDot(axisX, negEye), 1), axisX, 3);
+    axisY = vsetq_lane_f32(vget_lane_f32(VectorDot(axisY, negEye), 1), axisY, 3);
+    axisZ = vsetq_lane_f32(vget_lane_f32(VectorDot(axisZ, negEye), 1), axisZ, 3);
+    MatrixTranspose4x3(pOut, axisX, axisY, axisZ);
+}
+
 // The inverse of a 4x3 matrix (two Newton steps on the reciprocal estimate); zero when the
 // determinant is 0. `*pOutDeterminant` receives it.
 inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {

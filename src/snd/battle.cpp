@@ -343,21 +343,40 @@ Handle Battle::PlayVariant(const char* slot, const char* name) {
 // 0x71007eb0e8
 Handle Battle::PrepareVariant(const char* slot, const char* name) {
     char variant[0x40];
-    u16 size = pouch::g_PouchData->batStageSet;
-    if (size < 4) {
-        sprintf(variant, "%s_%s", name, m_StageSuffix[size]);
+    const char* suffix;
+    switch (static_cast<u16>(pouch::g_PouchData->batStageSet)) {
+    case 0:
+        suffix = m_StageSuffix[0];
+        sprintf(variant, "%s_%s", name, suffix);
+        break;
+    case 1:
+        suffix = m_StageSuffix[1];
+        sprintf(variant, "%s_%s", name, suffix);
+        break;
+    case 2:
+        suffix = m_StageSuffix[2];
+        sprintf(variant, "%s_%s", name, suffix);
+        break;
+    case 3:
+        suffix = m_StageSuffix[3];
+        sprintf(variant, "%s_%s", name, suffix);
+        break;
+    default:
+        break;
     }
     Handle handle;
-    const char* played = name;
     if (g_Manager->FindData(variant) == 0xffffffff) {
         handle = se::Prepare(slot, name, Fade(0.0f), 0.0f, 1.0f);
+        if (handle.isValid()) {
+            // The music the player has heard (the sound test's list).
+            pouch::g_Switch->setGswf(name, true);
+        }
     } else {
         handle = se::Prepare(slot, variant, Fade(0.0f), 0.0f, 1.0f);
-        played = variant;
-    }
-    if (handle.isValid()) {
-        // The music the player has heard (the sound test's list).
-        pouch::g_Switch->setGswf(played, true);
+        if (handle.isValid()) {
+            // The music the player has heard (the sound test's list).
+            pouch::g_Switch->setGswf(variant, true);
+        }
     }
     return handle;
 }

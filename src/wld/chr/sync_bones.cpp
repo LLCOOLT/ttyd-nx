@@ -9,6 +9,7 @@
 #include "gfx/lct/locator.h"
 #include "gfx/model_obj.h"
 #include "gfx/models/default_obj.h"
+#include "global/c_mesh_wii_u.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "sys/system.h"
 #include "wld/fld/player/state.h"
@@ -38,20 +39,10 @@ static inline const math::Mtx43& GetIdentityMtx() {
 }
 
 // 0x71003d7830
-SyncBones::Bone::Bone() {
-    m_Locator = nullptr;
-    m_Body = nullptr;
-    m_Parent = nullptr;
-    m_Mode = 0;
-    m_Settled = false;
-    m_WasActive = false;
-    m_Fixed = false;
-    // All four matrices start as the identity (a function-local static copy of it).
-    m_Matrix = GetIdentityMtx();
-    m_PrevMatrix = GetIdentityMtx();
-    m_PrevInvMatrix = GetIdentityMtx();
-    m_MtxE0 = GetIdentityMtx();
-}
+SyncBones::Bone::Bone()
+    : m_Locator(nullptr), m_Body(nullptr), m_Parent(nullptr), m_Mode(0), m_Settled(false), m_WasActive(false),
+      m_Fixed(false), m_Matrix(GetIdentityMtx()), m_PrevMatrix(GetIdentityMtx()), m_PrevInvMatrix(GetIdentityMtx()),
+      m_MtxE0(GetIdentityMtx()) {}
 
 static inline bool RowDiffers(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
@@ -162,6 +153,7 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
 void SyncBones::update(const void* matrices, bool sleep, bool force) {
     bool newFrame = m_Frame != static_cast<s32>(sys::g_Counter);
     m_Frame = static_cast<s32>(sys::g_Counter);
+    bool reset = force || newFrame;
     for (size_t i = 0; i < m_Bones.size(); i++) {
         Bone* bone = m_Bones[i];
         Body* body = bone->m_Body;
@@ -170,27 +162,64 @@ void SyncBones::update(const void* matrices, bool sleep, bool force) {
         bone->m_WasActive = flags != 0;
         bool awake = sleep ? true : (static_cast<u32>(body->m_State) >> 31) != 0;
         bool settled = bone->m_Settled;
-        if (force || newFrame) {
+        if (reset) {
             bone->m_Settled = false;
         }
         if (flags != 0 || !awake) {
             body->m_Velocity = 0;
         }
-        bool restarted = wasActive && flags == 0;
-        if (bone->m_Mode == 0 && bone->m_Parent == nullptr) {
-            bool moved = restarted || force;
-            if (flags == 0) {
-                moved |= bone->setMatrix(static_cast<const math::Mtx43*>(matrices), restarted || force);
+        bool forceUpdate = (wasActive && flags == 0) || force;
+        if (bone->m_Mode != 0) {
+            continue;
+        }
+        if (Bone* parent = bone->m_Parent) {
+            if (!parent->m_Settled) {
+                body->m_Velocity = reinterpret_cast<u64>(
+                    reinterpret_cast<CMeshWiiU*>(parent->m_Body)->GetWork());
+                continue;
             }
-            if (awake) {
-                if (restarted || force) {
+            reinterpret_cast<CMeshWiiU*>(body)->SetMatrix(parent->m_Matrix);
+            body->m_Velocity = reinterpret_cast<u64>(
+                reinterpret_cast<CMeshWiiU*>(parent->m_Body)->GetWork());
+            bone->m_Settled = true;
+            continue;
+        }
+        bool moved = forceUpdate;
+        if (flags == 0) {
+            moved |= bone->setMatrix(static_cast<const math::Mtx43*>(matrices), forceUpdate);
+        }
+        if (awake) {
+            if (forceUpdate) {
+                bone->calc();
+            }
+            bool recalc = false;
+            if (flags != 0) {
+                recalc = true;
+            } else if (reset && (settled || moved)) {
+                Bone* root = bone;
+                while (root->m_Parent != nullptr) {
+                    root = root->m_Parent;
+                }
+                bone->m_MtxE0 = root->m_Matrix * bone->m_PrevInvMatrix;
+                static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
+                if (!(bone->m_MtxE0 == s_Identity)) {
+                    recalc = true;
+                }
+            }
+            if (recalc) {
+                body->m_Velocity = 0;
+                if (reset && !forceUpdate) {
                     bone->calc();
                 }
-                (void)settled;
-                (void)moved;
-                // TODO: the chain of parents (m_Parent) is walked to the root and moved with it
-                // (0x71003d84f0-0x71003d87a4).
             }
+        }
+        if (moved) {
+            Bone* root = bone;
+            while (root->m_Parent != nullptr) {
+                root = root->m_Parent;
+            }
+            reinterpret_cast<CMeshWiiU*>(body)->SetMatrix(root->m_Matrix);
+            bone->m_Settled = true;
         }
     }
 }

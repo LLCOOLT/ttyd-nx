@@ -193,14 +193,9 @@ public:
 
     Manager* m_Manager;       // 0x08
     Bus m_Buses[BUS_COUNT];   // 0x10
-    // FIXME: three readings of 0x350. Set by snd::effect::SetUserParam (nothing in the library
-    // reads it); the level the environment sounds' ELEMENT_ENV_LEVEL elements set
-    // (effect::SetEnvLevel); added to every voice's send to effect A.
-    union {
-        s32 m_UserParam;
-        f32 m_EnvLevel;
-        f32 m_MasterSendAuxA;
-    };  // 0x350
+    // Added to every voice's send to effect A; set by snd::effect::SetEnvLevel and Env, cleared
+    // in Effect::Effect and Game.
+    f32 m_MasterSendAuxA;  // 0x350
     Handle m_MS;      // 0x358
     Handle m_EQ;      // 0x368
     Handle m_MSCtrl;  // 0x378

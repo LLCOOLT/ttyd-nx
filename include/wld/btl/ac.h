@@ -774,7 +774,7 @@ public:
     u8 pad_285c[0x2860 - 0x285c];
     // The A, B and X buttons.
     SacBakuButton m_BakuButtons[SAC_BAKU_BUTTON_MAX];  // 0x2860
-    u8 pad_2920[0x2924 - 0x2920];
+    s32 m_BakuUnk2920;                                 // 0x2920
     // The step of the bomb's move, the frame of the step and the length of a timed step.
     s32 m_BakuPhase;       // 0x2924
     f32 m_BakuFrame;       // 0x2928
@@ -805,11 +805,12 @@ public:
     u8 pad_29bc[0x29c0 - 0x29bc];
     // Where the gauge is drawn (it slides in from -1000 to 50) and how full it is drawn (the
     // gauge over 100, at most 1).
-    f32 m_BakuGaugeX;  // 0x29c0
-    f32 m_BakuGaugeY;  // 0x29c4
-    u8 pad_29c8[0x29d0 - 0x29c8];
+    f32 m_BakuGaugeX;     // 0x29c0
+    f32 m_BakuGaugeY;     // 0x29c4
+    f32 m_BakuUnk29c8;    // 0x29c8
+    f32 m_BakuUnk29cc;    // 0x29cc
     f32 m_BakuGaugeRate;  // 0x29d0
-    u8 pad_29d4[0x29d8 - 0x29d4];
+    f32 m_BakuUnk29d4;    // 0x29d4
     // The frames until the bomb goes off and their number at the start
     // (SAC_BAKUGAME_BASE_BOMB_TIME, -60 to +59), and the frames before a press counts again.
     f32 m_BakuFuse;       // 0x29d8
@@ -849,7 +850,7 @@ public:
     math::Vec4 m_BakuStarPos;    // 0x2d60
     math::Vec4 m_BakuStarStart;  // 0x2d70
     math::Vec4 m_BakuStarEnd;    // 0x2d80
-    u8 pad_2d90[0x2da0 - 0x2d90];
+    math::Vec4 m_BakuStarVel;    // 0x2d90
     math::Vec4 m_BakuStarScale;  // 0x2da0
     math::Vec4 m_BakuStarRot;    // 0x2db0
     unit::ModelHandle m_BakuStar;   // 0x2dc0
@@ -859,8 +860,9 @@ public:
     math::Vec4 m_BakuMarioFrom;  // 0x2df0
     math::Vec4 m_BakuMarioTo;    // 0x2e00
     math::Vec4 m_BakuMarioVel;   // 0x2e10
-    u8 pad_2e20[0x2e40 - 0x2e20];
-    math::Vec4 m_BakuPartyVel;     // 0x2e40
+    math::Vec4 m_BakuPartyFrom;  // 0x2e20
+    math::Vec4 m_BakuPartyTo;    // 0x2e30
+    math::Vec4 m_BakuPartyVel;   // 0x2e40
     math::Vec4 m_BakuAudiencePos;  // 0x2e50
     math::Vec4 m_BakuAudienceVel;  // 0x2e60
     // The black Shy Guy's event in the audience (btl_audience_kinopio_audience_in, _out).

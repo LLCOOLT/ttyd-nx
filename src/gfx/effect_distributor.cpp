@@ -20,17 +20,13 @@ inline void DistributeEmitter(const EffectDistributor* distributor, nn::vfx::Emi
     if (emitter->m_pEmitterResource->m_DrawPath != EffectDistributor::DISTRIBUTED_DRAW_PATH) {
         return;
     }
-    s32 view;
     if (fix || distributor->m_ForcesPreModel) {
-        view = EffectDistributor::DRAW_VIEW_FIXED;
+        emitter->SetDrawViewFlag(EffectDistributor::DRAW_VIEW_FIXED);
     } else if (distributor->m_DistributeRequested) {
-        view = EffectDistributor::DRAW_VIEW_DISTRIBUTED;
+        emitter->SetDrawViewFlag(EffectDistributor::DRAW_VIEW_DISTRIBUTED);
     } else if (distributor->m_RestorePending || emitter->m_DrawViewFlag == 10) {
-        view = EffectDistributor::DRAW_VIEW_DISTRIBUTED;
-    } else {
-        return;
+        emitter->SetDrawViewFlag(EffectDistributor::DRAW_VIEW_DISTRIBUTED);
     }
-    emitter->SetDrawViewFlag(view);
 }
 
 }  // namespace
@@ -42,44 +38,57 @@ bool EffectDistributor::destroy() {
 // 0x7100965054
 void EffectDistributor::calc() {
     bool fix = g_Manager->m_Renderer->m_DistributeEffectFixPreModel;
-    if (!m_DistributeRequested && !fix && !m_ForcesPreModel) {
-        m_IsDistributing = false;
-        if (!m_RestorePending) {
-            return;
+    if (!m_DistributeRequested && !fix) {
+        if (!m_ForcesPreModel) {
+            bool restore = m_RestorePending;
+            m_IsDistributing = false;
+            if (!restore) {
+                return;
+            }
         }
-    } else {
-        m_IsDistributing = false;
     }
-    std::vector<std::unique_ptr<eft::Category> >& categories = eft::g_Manager->m_Categories;
-    for (s32 c = static_cast<s32>(categories.size()) - 1; c >= 0; c--) {
-        for (eft::Effect& effect : categories[c]->m_Effects) {
-            for (s32 i = 0; i < effect.m_EmitterCount && i < eft::Effect::EMITTER_MAX; i++) {
-                eft::Emitter* emitter = effect.m_Emitters[i];
-                if (emitter == nullptr) {
-                    continue;
-                }
-                eft::EffectEmitter* effectEmitter = dynamic_cast<eft::EffectEmitter*>(emitter);
-                if (effectEmitter == nullptr) {
-                    continue;
-                }
-                nn::vfx::EmitterSet* set = effectEmitter->m_Handle.GetEmitterSet();
-                if (set == nullptr) {
-                    continue;
-                }
-                s32 count = set->m_pEmitterSetResource->m_EmitterCount;
-                for (s32 j = 0; j < count; j++) {
-                    nn::vfx::Emitter* vfxEmitter = set->GetAliveEmitter(j);
-                    if (vfxEmitter == nullptr) {
+    m_IsDistributing = false;
+    auto distributeAll = [&](bool useFix) {
+        std::vector<std::unique_ptr<eft::Category> >& categories = eft::g_Manager->m_Categories;
+        for (s32 c = static_cast<s32>(categories.size()) - 1; c >= 0; c--) {
+            for (eft::Effect& effect : categories[c]->m_Effects) {
+#pragma unroll
+                for (s32 i = 0; i < eft::Effect::EMITTER_MAX; i++) {
+                    if (i >= effect.m_EmitterCount) {
+                        break;
+                    }
+                    eft::Emitter* emitter = effect.m_Emitters[i];
+                    if (emitter == nullptr) {
                         continue;
                     }
-                    DistributeEmitter(this, vfxEmitter, fix);
-                    for (nn::vfx::Emitter* child = vfxEmitter->m_pChildHead; child != nullptr;
-                         child = child->m_pNextEmitter) {
-                        DistributeEmitter(this, child, fix);
+                    eft::EffectEmitter* effectEmitter = dynamic_cast<eft::EffectEmitter*>(emitter);
+                    if (effectEmitter == nullptr) {
+                        continue;
+                    }
+                    nn::vfx::EmitterSet* set = effectEmitter->m_Handle.GetEmitterSet();
+                    if (set == nullptr) {
+                        continue;
+                    }
+                    s32 count = set->m_pEmitterSetResource->m_EmitterCount;
+                    for (s32 j = 0; j < count; j++) {
+                        nn::vfx::Emitter* vfxEmitter = set->GetAliveEmitter(j);
+                        if (vfxEmitter == nullptr) {
+                            continue;
+                        }
+                        DistributeEmitter(this, vfxEmitter, useFix);
+                        for (nn::vfx::Emitter* child = vfxEmitter->m_pChildHead; child != nullptr;
+                             child = child->m_pNextEmitter) {
+                            DistributeEmitter(this, child, useFix);
+                        }
                     }
                 }
             }
         }
+    };
+    if (fix) {
+        distributeAll(true);
+    } else {
+        distributeAll(false);
     }
     if (m_RestorePending) {
         m_RestorePending = false;

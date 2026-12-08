@@ -3,6 +3,8 @@
 // The triangle mesh of the collision data (global-namespace classes from RTTI: CMeshT and the
 // CMeshWiiU that reads the Wii U collision format). The mesh owns a vertex array and a face array.
 
+#include <string>
+
 #include "math/matrix.h"
 #include "math/vector.h"
 #include "nn/util/util_MathTypes.h"
@@ -128,16 +130,28 @@ public:
     u16 m_Group = 0;  // 0x198
     u8 pad_19a[0x19c - 0x19a];
     // Set while the mesh's collision is switched off (the default mesh starts with it set).
-    u32 m_Disabled : 1 = 0;  // 0x19c
-    u32 pad_19c : 31 = 0;
+    // FAKE: union reads the full 32-bit word while writes update bit 0 (matches
+    // HitObj::checkMeshPassThrough, SetDisableMeshCollision, and CollisionMap::createYLimit).
+    struct DisabledFlag {
+        union {
+            u32 raw = 0;
+            struct {
+                u32 bit : 1;
+                u32 pad : 31;
+            };
+        };
+        explicit operator bool() const { return raw != 0; }
+        bool operator!() const { return raw == 0; }
+        DisabledFlag& operator=(u32 value) {
+            bit = value;
+            return *this;
+        }
+    };
+    DisabledFlag m_Disabled;  // 0x19c
     // 1 for a mesh that CollisionMap::addMesh moves into the field's model.
     s32 m_Kind = 0;  // 0x1a0
     u8 pad_1a4[0x1a8 - 0x1a4];
     void* m_Work = nullptr;
-    // The constructor clears the whole word (0x1b0) and the next one.
-    u64 m_OwnsBuffer : 1 = 0;
-    u64 pad_1b0 : 63 = 0;
-    u64 pad_1b8 = 0;  // cleared by the constructor; no reader known
-    u8* m_Buffer = nullptr;
+    std::string m_Str;  // 0x1b0: assigned "" in CModelWiiU::GetMesh's dummy mesh
     u8 pad_1c8[0x8];
 };

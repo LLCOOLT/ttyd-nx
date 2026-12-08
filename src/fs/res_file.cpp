@@ -6,18 +6,18 @@
 #include "fs/elf_file.h"
 #include "fs/gfx_file.h"
 #include "gfx/manager.h"
+#include "gfx/util/texture.h"
 #include "mem/manager.h"
 #include "nn/g3d/g3d_ResFile.h"
 
 namespace gfx {
-// The archive's registration with the graphics code (0x7100250380) and its removal (0x7100250a80).
+// The archive's registration with the graphics code (0x7100250380).
 void RegisterResFile(nn::g3d::ResFile* file);
-void UnregisterResFile(nn::g3d::ResFile* file);
 // The per-model bindings of an archive (0x70 bytes; built by 0x7100921608, destroyed by
 // 0x7100922664).
 class ResFileBindings {
 public:
-    ResFileBindings(fs::ResFile* file, s32 flags);
+    ResFileBindings(fs::ResFile* file, nn::g3d::ResFile* resFile);
     ~ResFileBindings();
     u8 pad_00[0x70];
 };
@@ -32,7 +32,7 @@ ResFile::ResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
 ResFile::~ResFile() {
     if (getData() != nullptr) {
         if (isFlag(FLAG_REGISTERED)) {
-            gfx::UnregisterResFile(nn::g3d::ResFile::ResCast(getData()));
+            gfx::util::FinalizeResFileTextures(nn::g3d::ResFile::ResCast(getData()));
             nn::g3d::ResFile::ResCast(getData())->ReleaseTexture();
             nn::g3d::ResFile::ResCast(getData())->Cleanup(gfx::g_Manager->getDevice());
             nn::g3d::ResFile::ResCast(getData())->ReleaseMemoryPool();
@@ -45,16 +45,18 @@ ResFile::~ResFile() {
             }
             m_EmbeddedFiles.clear();
         }
-        if (m_Blocks != nullptr) {
-            if (m_Blocks->m_Blocks != nullptr) {
-                for (s32 i = 0; i < m_Blocks->m_Count; i++) {
-                    if (m_Blocks->m_Blocks[i] != nullptr) {
-                        mem::g_Manager->GetAllocator(0)->Free(m_Blocks->m_Blocks[i]);
+        if (auto* blocks = m_Blocks) {
+            if (blocks->m_Blocks != nullptr) {
+                for (s32 i = 0; i < blocks->m_Count; i++) {
+                    if (blocks->m_Blocks[i] != nullptr) {
+                        mem::g_Manager->GetAllocator(0)->Free(blocks->m_Blocks[i]);
                     }
                 }
-                mem::g_Manager->GetAllocator(0)->Free(m_Blocks->m_Blocks);
             }
-            mem::g_Manager->GetAllocator(0)->Free(m_Blocks);
+            if (blocks->m_Blocks != nullptr) {
+                mem::g_Manager->GetAllocator(0)->Free(blocks->m_Blocks);
+            }
+            mem::g_Manager->GetAllocator(0)->Free(blocks);
         }
         if (m_Bindings != nullptr) {
             delete m_Bindings;
@@ -72,21 +74,20 @@ void ResFile::_setupTask() {
         }
         u16 count = nn::g3d::ResFile::ResCast(getData())->GetExternalFileCount();
         for (s32 i = 0; i < count; i++) {
-            nn::g3d::ResFile* res = nn::g3d::ResFile::ResCast(getData());
-            u8* image = res->GetExternalFile(i)->data;
-            if (image[0] == 0x7f && image[1] == 'E' && image[2] == 'L' && image[3] == 'F') {
-                const nn::util::BinString* name = nn::g3d::ResFile::ResCast(getData())->GetExternalFileName(i);
-                const char* text = name != nullptr ? name->chars : nullptr;
+            nn::g3d::ResFile::ExternalFile* ext = nn::g3d::ResFile::ResCast(getData())->GetExternalFile(i);
+            if (ext->data[0] == 0x7f && ext->data[1] == 'E' && ext->data[2] == 'L' && ext->data[3] == 'F') {
+                const char* text = nn::g3d::ResFile::ResCast(getData())->GetExternalFileName(i);
+                u8* image = ext->data;
                 Elf* elf = new Elf();
                 elf->load(image);
                 m_EmbeddedFiles[std::string(text)] = elf;
             }
         }
         if (m_Bindings == nullptr) {
-            m_Bindings = new gfx::ResFileBindings(this, 0);
+            m_Bindings = new gfx::ResFileBindings(this, nullptr);
         }
         if (m_Blocks == nullptr) {
-            BlockTable* table = new BlockTable();
+            BlockTable* table = new BlockTable;
             table->m_File = this;
             table->m_Count = 0;
             table->m_Blocks = nullptr;

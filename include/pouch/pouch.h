@@ -446,7 +446,17 @@ struct PouchData : PouchEventName, PouchStatus {
     void sortItems(s32 type);
 
     // The hammer level from the hammers held, also stored in hammerLv (0x71002a7fa8).
-    s32 getHammerLv();
+    // FAKE: always_inline lets large callers (Hammer::update, UIStatusIcon) inline it.
+    __attribute__((always_inline)) s32 getHammerLv() {
+        if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
+            hammerLv = 3;
+        } else if (checkItem("ITEM_KEY_KAITEN_HAMMER") != 0) {
+            hammerLv = 2;
+        } else {
+            hammerLv = checkItem("ITEM_KEY_HAMMER_LV1") != 0;
+        }
+        return hammerLv;
+    }
 
     u8 getBootsLv() {
         if (checkItem("ITEM_KEY_BELLOWS") != 0) {

@@ -65,12 +65,12 @@ void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tr
     grid->m_Size = grid->m_Max - grid->m_Min;
     // 1 + 4 + 16 + 64 + 256 cells for the four levels below the whole map.
     grid->m_Cells.resize(0x155);
-    for (u32 i = 0; i < grid->m_Cells.size(); i++) {
-        grid->m_Cells[i].clear();
+    for (auto& cell : grid->m_Cells) {
+        cell.clear();
     }
     if (g_CollisionParam.m_DrawTree) {
         // 0x710021c5b0: the scene's face lists for drawing (CCollisionScene, not named yet).
-        scene->CreateFaceLists(dimension);
+        getScene()->CreateFaceLists(dimension);
     }
 }
 
@@ -532,7 +532,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
 
     f32 chrHeight = chr->m_HitHeight;
     f32 halfWidth = chr->m_HitWidth * 0.5f;
-    bool grounded = (chr->m_HitResultFlags >> 16) & 1;
+    u32 grounded = (chr->m_HitResultFlags >> 16) & 1;
     f32 footYOffset = (hitCheckFlags & 0x400000u) ? chrHeight : 0.0f;
     math::Vec3 footOffset(0.0f, footYOffset, 0.0f);
     math::Vec3 curPos = chr->m_Position - footOffset;
@@ -540,8 +540,9 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
     bool flag8OrParam13c = flag8 || param13c;
     u64 mask = reinterpret_cast<uintptr_t>(hit);
 
+    bool param319 = CollisionParamAt<bool>(0x319);
     bool hitFloatGround = false;
-    if (party != nullptr && CollisionParamAt<bool>(0x319) && party->m_FloatState != nullptr &&
+    if (party != nullptr && param319 && party->m_FloatState != nullptr &&
         party->m_FloatState->floating && checkLower) {
         f32 groundY = 0.0f;
         if (chr->m_GroundInfo != nullptr && CollisionParamAt<bool>(0x165) && chr->m_GroundInfo->moving) {
@@ -557,33 +558,30 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
         {
             math::Vec3 start(curPos.get_x(), maxY, curPos.get_z());
             math::Vec3 end(curPos.get_x(), curPos.get_y(), curPos.get_z());
-            if (CheckSegmentFiltered(start, end, &hitPos, &hitNormal, &mask, IsNotFloorFace) &&
-                bestY < hitPos.get_y()) {
-                bestY = hitPos.get_y();
-            }
+            bool ok1 = CheckSegmentFiltered(start, end, &hitPos, &hitNormal, &mask, IsNotFloorFace);
+            f32 hy1 = hitPos.get_y();
+            bestY = (ok1 && bestY < hy1) ? hy1 : bestY;
         }
         {
             math::Vec3 p = curPos + CameraSideOffset(sideOffset);
             math::Vec3 start(p.get_x(), maxY, p.get_z());
             math::Vec3 end(p.get_x(), curPos.get_y(), p.get_z());
-            if (CheckSegmentFiltered(start, end, &hitPos, &hitNormal, &mask, IsNotFloorFace) &&
-                bestY < hitPos.get_y()) {
-                bestY = hitPos.get_y();
-            }
+            bool ok2 = CheckSegmentFiltered(start, end, &hitPos, &hitNormal, &mask, IsNotFloorFace);
+            f32 hy2 = hitPos.get_y();
+            bestY = (ok2 && bestY < hy2) ? hy2 : bestY;
         }
         {
             math::Vec3 p = curPos + CameraSideOffset(-sideOffset);
             math::Vec3 start(p.get_x(), maxY, p.get_z());
             math::Vec3 end(p.get_x(), curPos.get_y(), p.get_z());
-            if (CheckSegmentFiltered(start, end, &hitPos, &hitNormal, &mask, IsNotFloorFace) &&
-                bestY < hitPos.get_y()) {
-                bestY = hitPos.get_y();
-            }
+            bool ok3 = CheckSegmentFiltered(start, end, &hitPos, &hitNormal, &mask, IsNotFloorFace);
+            f32 hy3 = hitPos.get_y();
+            bestY = (ok3 && bestY < hy3) ? hy3 : bestY;
         }
         if (curPos.get_y() < bestY) {
             hitFloatGround = true;
             curPos.set_y(bestY - 0.1f);
-            grounded = true;
+            grounded = 1;
         }
     }
 
@@ -604,7 +602,10 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
     }
 
     bool movedXZ = (curPos.get_x() != prevPos.get_x()) || (curPos.get_z() != prevPos.get_z());
-    if (CollisionParamAt<bool>(0x318) && !movedXZ && grounded && !flag5 && !flag6 && !flag7 &&
+    // FAKE: bitwise-and a3Pre keeps PreLink O3 branch frequency for DownDokan/Ground above the inline threshold
+    // by preventing SimplifyCFG FoldBranchToCommonDest from merging flag5..flag7 into !movedXZ && grounded.
+    u32 a3Pre = static_cast<u32>(!movedXZ) & grounded;
+    if (a3Pre == 1 && !flag5 && !flag6 && !flag7 && CollisionParamAt<bool>(0x318) &&
         (chr->m_HitResultFlags & 0x01000000u) != 0) {
         wld::fld::npc::Npc* npc = wld::chr::DynamicCast<wld::fld::npc::Npc>(chr);
         if (npc == nullptr || npc->m_FallSpeed == 0.0f) {
@@ -825,11 +826,9 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                         if (isKoops) {
                             math::Vec3 hPos = math::Vec3::Zero();
                             math::Vec3 hNorm = math::Vec3::Zero();
-                            math::Vec3 fwd(newPos.get_x() - baseStart.get_x(), 0.0f, newPos.get_z() - baseStart.get_z());
-                            fwd.Normalize();
-                            math::Vec3 segEnd(newPos.get_x() + fwd.get_x() * halfWidth,
-                                              baseCur.get_y() + fwd.get_y() * halfWidth,
-                                              newPos.get_z() + fwd.get_z() * halfWidth);
+                            math::Vec3 fwd = newPos - baseStart;
+                            fwd.XZ_Normalize();
+                            math::Vec3 segEnd = baseCur + fwd * halfWidth;
                             if (CheckSegmentFiltered(baseCur, segEnd, &hPos, &hNorm, &wallMask, IsNotWallFace)) {
                                 curPos.set_x(hPos.get_x() - fwd.get_x() * halfWidth);
                                 curPos.set_z(hPos.get_z() - fwd.get_z() * halfWidth);
@@ -850,7 +849,10 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
             s32 count = wld::fld::g_Manager->m_MaplinkManager->m_DownDokanCount;
             s32 status = 2;
             for (s32 i = 0; i < count; i++) {
-                wld::fld::maplink::LinkNode* link = wld::fld::g_Manager->m_MaplinkManager->m_DownDokans[i];
+                // FAKE: bounds-checked DownDokan indexing keeps loop BFI matching main so FindAabb/~shared_ptr inline.
+                wld::fld::maplink::Manager* mgr = wld::fld::g_Manager->m_MaplinkManager;
+                wld::fld::maplink::LinkNode* link =
+                    (static_cast<size_t>(i) < mgr->m_DownDokanCount) ? mgr->m_DownDokans[i] : nullptr;
                 if (link == nullptr || link->m_Index == util::HANDLE_INDEX_NONE ||
                     util::g_HandleSlots[link->m_Type][link->m_Index].object != link) {
                     continue;
@@ -876,7 +878,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                     if (*shape.m_Mark == 0xff) {
                         f32 minY = box->m_Center.y - 2.0f;
                         f32 maxY = minY + 3.0f;
-                        if (curPos.get_y() >= minY && curPos.get_y() < maxY) {
+                        if (curPos.get_y() >= minY && curPos.get_y() <= maxY) {
                             f32 distSq = math::Vec3(curPos.get_x() - box->m_Center.x, 0.0f,
                                                     curPos.get_z() - box->m_Center.z)
                                              .LengthSquared();
@@ -1196,50 +1198,49 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                     groundHit = true;
                 }
 
-                if (recordedCount <= 0) {
+                math::Vec3 groundNormal(0.0f, 1.0f, 0.0f);
+                if (recordedCount == 1) {
+                    groundNormal = normals[0];
+                    goto apply_ground_hit;
+                } else if (recordedCount == 2) {
+                    groundNormal = normals[0] + normals[1];
+                    SafeNormalize(groundNormal, math::Vec3(0.0f, 1.0f, 0.0f));
+                } else if (recordedCount == 3) {
+                    groundNormal = normals[1] + normals[2];
+                    SafeNormalize(groundNormal, math::Vec3(0.0f, 1.0f, 0.0f));
+                } else if (recordedCount <= 0) {
                     groundHit = false;
                     if (maxGroundY <= -65536.0f) {
                         maxGroundY = curPos.get_y();
                     }
-                } else {
-                    math::Vec3 groundNormal(0.0f, 1.0f, 0.0f);
-                    if (recordedCount == 1) {
-                        groundNormal = normals[0];
-                    } else {
-                        if (recordedCount == 2) {
-                            groundNormal = normals[0] + normals[1];
-                            SafeNormalize(groundNormal, math::Vec3(0.0f, 1.0f, 0.0f));
-                        } else if (recordedCount == 3) {
-                            groundNormal = normals[1] + normals[2];
-                            SafeNormalize(groundNormal, math::Vec3(0.0f, 1.0f, 0.0f));
-                        }
-                        math::Vec3 slopeDiffVec = bestProbeRel - prevProbeRel;
-                        f32 slopeLenSq;
-                        slopeDiffVec._v = nn::util::neon::VectorNormalize(&slopeLenSq, slopeDiffVec._v);
-                        if (slopeLenSq == 0.0f) {
-                            slopeDiffVec.set_x(1.0f);
-                        }
-                        f32 slopeAbsX = std::fabs(slopeDiffVec.get_x());
-                        f32 slopeDiff = std::fabs(slopeAbsX - groundNormal.get_y());
-                        bool doAvg = false;
-                        if (slopeDiff < CollisionParamAt<f32>(0x160)) {
-                            doAvg = !isKoops;
-                            if (isKoops) {
-                                isKoops = true;
-                            }
-                        } else if (!isKoops && (maxGroundY - secondMaxGroundY) < probeOffsetY * 0.5f) {
-                            doAvg = true;
-                        }
-                        if (doAvg) {
-                            if (!chr->m_UseFootNormal && (flag6 || isKpa || movedXZ)) {
-                                isKoops = false;
-                            } else {
-                                isKoops = false;
-                                maxGroundY = (secondMaxGroundY + maxGroundY) * 0.5f;
-                            }
-                        }
+                    goto after_ground_hit;
+                }
+                {
+                    math::Vec3 slopeDiffVec = bestProbeRel - prevProbeRel;
+                    f32 slopeLenSq;
+                    slopeDiffVec._v = nn::util::neon::VectorNormalize(&slopeLenSq, slopeDiffVec._v);
+                    if (slopeLenSq == 0.0f) {
+                        slopeDiffVec.set_x(1.0f);
                     }
-
+                    f32 slopeAbsX = std::fabs(slopeDiffVec.get_x());
+                    f32 slopeDiff = std::fabs(slopeAbsX - groundNormal.get_y());
+                    if (slopeDiff < CollisionParamAt<f32>(0x160)) {
+                        if (isKoops) {
+                            isKoops = true;
+                            goto apply_ground_hit;
+                        }
+                    } else if (isKoops || (maxGroundY - secondMaxGroundY) >= probeOffsetY * 0.5f) {
+                        goto apply_ground_hit;
+                    }
+                    if (!chr->m_UseFootNormal && (flag6 || isKpa || movedXZ)) {
+                        isKoops = false;
+                    } else {
+                        isKoops = false;
+                        maxGroundY = (secondMaxGroundY + maxGroundY) * 0.5f;
+                    }
+                }
+            apply_ground_hit:
+                {
                     if (maxGroundY <= -65536.0f) {
                         maxGroundY = curPos.get_y();
                     }
@@ -1256,6 +1257,7 @@ void MoveOnCollision(wld::chr::Chr* chr, const void* a, const void* b, bool flag
                     std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
                     tree->searchAndEntryMeshHit(chr, contact, static_cast<collision::hit::HitPlace>(0), *results);
                 }
+            after_ground_hit:;
             } else {
                 groundHit = false;
                 maxGroundY = curPos.get_y();
@@ -1565,17 +1567,39 @@ static inline bool ClipSlab(f32 origin, f32 dir, f32 min, f32 max, f32* tmin, f3
 bool IntersectRayAABB(const nn::util::Vector3fType* p, const nn::util::Vector3fType* dir,
                       const nn::util::Vector3fType* center, const nn::util::Vector3fType* extent,
                       nn::util::Vector3fType* hit) {
-    math::Vec3 origin = Load(p);
-    math::Vec3 d = Load(dir);
-    math::Vec3 min = Load(center) - Load(extent);
-    math::Vec3 max = Load(center) + Load(extent);
     f32 tmin = 0.0f;
     f32 tmax = 9999999.0f;
-    if (!ClipSlab(origin.get_x(), d.get_x(), min.get_x(), max.get_x(), &tmin, &tmax) ||
-        !ClipSlab(origin.get_y(), d.get_y(), min.get_y(), max.get_y(), &tmin, &tmax) ||
-        !ClipSlab(origin.get_z(), d.get_z(), min.get_z(), max.get_z(), &tmin, &tmax)) {
-        return false;
+    for (s32 i = 0; i < 3; i++) {
+        f32 origin = p->_v[i];
+        f32 d = dir->_v[i];
+        f32 c = center->_v[i];
+        f32 e = extent->_v[i];
+        if (std::fabs(d) < 0.0001f) {
+            if (origin < c - e || origin > c + e) {
+                return false;
+            }
+        } else {
+            f32 ood = 1.0f / d;
+            f32 t1 = ood * (c - e - origin);
+            f32 t2 = ood * (c + e - origin);
+            if (t1 > t2) {
+                f32 swap = t1;
+                t1 = t2;
+                t2 = swap;
+            }
+            if (t1 > tmin) {
+                tmin = t1;
+            }
+            if (t2 < tmax) {
+                tmax = t2;
+            }
+            if (tmin > tmax) {
+                return false;
+            }
+        }
     }
+    math::Vec3 origin = Load(p);
+    math::Vec3 d = Load(dir);
     hit->_v = (origin + d * tmin)._v;
     return true;
 }
@@ -1605,42 +1629,173 @@ bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn:
 // 0x710021bc50
 bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
                       const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis) {
-    // FAKE: main's first argument is the box's half size and the second its (optional) centre;
-    // the parameter names follow the name in data/functions.csv until the call sites are read.
-    math::Vec3 e = Load(center);
-    math::Vec3 v0 = Load(a);
-    math::Vec3 v1 = Load(b);
-    math::Vec3 v2 = Load(c);
+    float32x4_t va = a->_v;
+    float32x4_t vb = b->_v;
+    float32x4_t vc = c->_v;
+    float32x4_t v0 = va;
+    float32x4_t v1 = vb;
+    float32x4_t v2 = vc;
     if (extent != nullptr) {
-        math::Vec3 offset(extent);
-        v0 -= offset;
-        v1 -= offset;
-        v2 -= offset;
+        float32x4_t boxCenter = reinterpret_cast<const nn::util::Vector3fType*>(extent)->_v;
+        v0 = vsubq_f32(va, boxCenter);
+        v1 = vsubq_f32(vb, boxCenter);
+        v2 = vsubq_f32(vc, boxCenter);
     }
-    // The box's face normals.
-    for (s32 i = 0; i < 3; i++) {
-        f32 p0 = i == 0 ? v0.get_x() : i == 1 ? v0.get_y() : v0.get_z();
-        f32 p1 = i == 0 ? v1.get_x() : i == 1 ? v1.get_y() : v1.get_z();
-        f32 p2 = i == 0 ? v2.get_x() : i == 1 ? v2.get_y() : v2.get_z();
-        f32 r = i == 0 ? e.get_x() : i == 1 ? e.get_y() : e.get_z();
-        f32 lo = std::fmin(p0, std::fmin(p1, p2));
-        f32 hi = std::fmax(p0, std::fmax(p1, p2));
-        if (lo > r || hi < -r) {
+
+    float32x4_t e = center->_v;
+    f32 ex = vgetq_lane_f32(e, 0);
+    f32 ey = vgetq_lane_f32(e, 1);
+    f32 ez = vgetq_lane_f32(e, 2);
+
+    f32 v0x = vgetq_lane_f32(v0, 0);
+    f32 v0y = vgetq_lane_f32(v0, 1);
+    f32 v0z = vgetq_lane_f32(v0, 2);
+    f32 v1x = vgetq_lane_f32(v1, 0);
+    f32 v1y = vgetq_lane_f32(v1, 1);
+    f32 v1z = vgetq_lane_f32(v1, 2);
+    f32 v2x = vgetq_lane_f32(v2, 0);
+    f32 v2y = vgetq_lane_f32(v2, 1);
+    f32 v2z = vgetq_lane_f32(v2, 2);
+
+    auto min2 = [](f32 x, f32 y) { return x < y ? x : y; };
+    auto max2 = [](f32 x, f32 y) { return x < y ? y : x; };
+
+    {
+        f32 lo = v1x < v0x ? v1x : v0x;
+        f32 hi = v1x > v0x ? v1x : v0x;
+        lo = v2x < lo ? v2x : lo;
+        hi = v2x > hi ? v2x : hi;
+        if (lo > ex || hi < -ex) {
             return false;
         }
     }
-    // TODO: main then tests the nine cross products of the box axes and the triangle's edges
-    // (the second half of 0x710021bc50) before the triangle's plane.
-    math::Vec3 normal = (v1 - v0).Cross(v2 - v0);
-    nn::util::Vector3fType plane;
-    plane._v = normal._v;
-    plane._v = vsetq_lane_f32(normal.Dot(v0), plane._v, 3);
-    nn::util::Vector3fType extentV;
-    extentV._v = e._v;
-    if (axis != nullptr) {
-        *axis = 0.0f;
+    {
+        f32 lo = v1y < v0y ? v1y : v0y;
+        f32 hi = v1y > v0y ? v1y : v0y;
+        lo = v2y < lo ? v2y : lo;
+        hi = v2y > hi ? v2y : hi;
+        if (lo > ey || hi < -ey) {
+            return false;
+        }
     }
-    return TestAABBPlane(normal.Dot(v0), &extentV, nullptr, &plane, depth);
+    {
+        f32 lo = v1z < v0z ? v1z : v0z;
+        f32 hi = v1z > v0z ? v1z : v0z;
+        lo = v2z < lo ? v2z : lo;
+        hi = v2z > hi ? v2z : hi;
+        if (lo > ez || hi < -ez) {
+            return false;
+        }
+    }
+
+    // Edge f0 = vb - va
+    {
+        float32x4_t f0 = vsubq_f32(vb, va);
+        f32 f0y = vgetq_lane_f32(vb, 1) - vgetq_lane_f32(va, 1);
+        f32 f0z = vgetq_lane_f32(vb, 2) - vgetq_lane_f32(va, 2);
+        f32 fey = std::fabs(f0y);
+        f32 fez = std::fabs(f0z);
+        {
+            f32 p0 = f0z * v0y - f0y * v0z;
+            f32 p2 = v2y * f0z - f0y * v2z;
+            f32 r = fey * ez + fez * ey;
+            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+                return false;
+            }
+        }
+        f32 f0x = vgetq_lane_f32(f0, 0);
+        f32 fex = std::fabs(f0x);
+        {
+            f32 p0 = f0x * v0z - f0z * v0x;
+            f32 p2 = f0x * v2z - v2x * f0z;
+            f32 r = fex * ez + fez * ex;
+            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+                return false;
+            }
+        }
+        {
+            f32 p0 = f0y * v1x - f0x * v1y;
+            f32 p2 = v2x * f0y - v2y * f0x;
+            f32 r = fex * ey + fey * ex;
+            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+                return false;
+            }
+        }
+    }
+
+    // Edge f1 = vc - vb
+    {
+        float32x4_t f1 = vsubq_f32(vc, vb);
+        f32 f1y = vgetq_lane_f32(vc, 1) - vgetq_lane_f32(vb, 1);
+        f32 f1z = vgetq_lane_f32(vc, 2) - vgetq_lane_f32(vb, 2);
+        f32 fey = std::fabs(f1y);
+        f32 fez = std::fabs(f1z);
+        {
+            f32 p0 = f1z * v0y - f1y * v0z;
+            f32 p2 = v2y * f1z - f1y * v2z;
+            f32 r = fez * ey + fey * ez;
+            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+                return false;
+            }
+        }
+        f32 f1x = vgetq_lane_f32(f1, 0);
+        f32 fex = std::fabs(f1x);
+        {
+            f32 p0 = f1x * v0z - f1z * v0x;
+            f32 p2 = f1x * v2z - v2x * f1z;
+            f32 r = fez * ex + fex * ez;
+            if (min2(p0, p2) > r || max2(p0, p2) < -r) {
+                return false;
+            }
+        }
+        {
+            f32 p0 = f1y * v0x - f1x * v0y;
+            f32 p1 = f1y * v1x - f1x * v1y;
+            f32 r = fey * ex + fex * ey;
+            if (min2(p0, p1) > r || max2(p0, p1) < -r) {
+                return false;
+            }
+        }
+    }
+
+    // Edge f2 = va - vc
+    {
+        float32x4_t f2 = vsubq_f32(va, vc);
+        f32 f2y = vgetq_lane_f32(va, 1) - vgetq_lane_f32(vc, 1);
+        f32 f2z = vgetq_lane_f32(va, 2) - vgetq_lane_f32(vc, 2);
+        f32 fey = std::fabs(f2y);
+        f32 fez = std::fabs(f2z);
+        {
+            f32 p0 = f2z * v0y - f2y * v0z;
+            f32 p1 = f2z * v1y - f2y * v1z;
+            f32 r = fez * ey + fey * ez;
+            if (min2(p0, p1) > r || max2(p0, p1) < -r) {
+                return false;
+            }
+        }
+        f32 f2x = vgetq_lane_f32(f2, 0);
+        f32 fex = std::fabs(f2x);
+        {
+            f32 p0 = f2x * v0z - f2z * v0x;
+            f32 p1 = f2x * v1z - f2z * v1x;
+            f32 r = fez * ex + fex * ez;
+            if (min2(p0, p1) > r || max2(p0, p1) < -r) {
+                return false;
+            }
+        }
+        {
+            f32 p1 = f2y * v1x - f2x * v1y;
+            f32 p2 = v2x * f2y - f2x * v2y;
+            f32 r = fey * ex + fex * ey;
+            if (min2(p1, p2) > r || max2(p1, p2) < -r) {
+                return false;
+            }
+        }
+    }
+
+    const nn::util::Vector3fType* normal = reinterpret_cast<const nn::util::Vector3fType*>(depth);
+    f32 d = vget_lane_f32(nn::util::neon::VectorDot(va, normal->_v), 0);
+    return TestAABBPlane(d, center, reinterpret_cast<const nn::util::Vector3fType*>(extent), normal, axis);
 }
 
 // 0x710021a6ec

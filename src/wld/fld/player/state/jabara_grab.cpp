@@ -214,26 +214,28 @@ static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
 }
 
 // 0x71008f2ac0
-PlayerParam::PlayerParam(Player* player) {
-    m_Player = player;
-    m_ShellTime = 0.0f;
-    m_AccessWaiting = false;
-    m_YAccessType = 0;
-    m_YAccessFlags = 0;
-    m_YAccessBalloon = 0;
-    m_YAccessPos = math::Vec3::Zero();
-    m_YAccessPosSet = false;
-    m_BalloonPos = math::Vec3::Zero();
-    m_BalloonWait = false;
-    m_BalloonAccess = false;
-    m_BalloonTime = 0;
-    m_BalloonDelay = 0;
-    m_DisableAAccessFromPartyAbility = false;
-    m_YAccess = 0;
-    m_YAccessSub = 0;
-    m_YAccessKeep = false;
-    m_BalloonForceOff = false;
-}
+PlayerParam::PlayerParam(Player* player)
+    : m_Player(player),
+      m_ShellTime(0.0f),
+      m_SEVariant(""),
+      m_AccessWaiting(false),
+      m_YAccessType(0),
+      m_YAccessFlags(0),
+      m_YAccessBalloon(0),
+      m_YAccessPos(math::Vec3::Zero()),
+      m_YAccessPosSet(false),
+      m_BalloonFollow(false),
+      m_BalloonPos(math::Vec3::Zero()),
+      m_BalloonWait(false),
+      m_BalloonAccess(false),
+      m_BalloonTime(0),
+      m_BalloonDelay(0),
+      m_DisableAAccessFromPartyAbility(false),
+      m_YAccess(0),
+      m_YAccessSub(0),
+      m_YAccessKeep(false),
+      m_BalloonForceOff(false),
+      m_Unk13c(false) {}
 
 // Back to the values a field starts with: the balloon waits again, the Y access and the access
 // wait are forgotten.
@@ -400,7 +402,7 @@ bool PlayerParam::updateYAccess(chr::Chr* chr) {
 // Offers the Y access `name` with the balloon `balloon` at `pos`; false when it cannot be taken
 // now or one is offered.
 // 0x71008f385c
-bool PlayerParam::requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos) {
+__attribute__((noinline)) bool PlayerParam::requestYAccess(std::string_view name, s32 balloon, const math::Vec3* pos) {
     if (!canAccess(balloon) || m_YAccess) {
         return false;
     }
@@ -542,7 +544,8 @@ void PlayerParam::cancelYAccess(chr::Chr* chr) {
     if (!m_YAccess) {
         return;
     }
-    if (std::string_view(m_SEVariant) != chr->m_Name) {
+    std::string_view name(chr->m_Name);
+    if (m_SEVariant != name) {
         return;
     }
     m_SEVariant = "";
@@ -551,6 +554,7 @@ void PlayerParam::cancelYAccess(chr::Chr* chr) {
         m_YAccessBalloon = 0;
         m_YAccessPos = math::Vec3::Zero();
         m_YAccessPosSet = false;
+        m_BalloonFollow = false;
         m_BalloonPos = math::Vec3::Zero();
         m_YAccessName = "";
         m_YAccessKeep = true;
@@ -638,7 +642,12 @@ bool PlayerParam::hasAccess(std::string_view name) {
         return false;
     }
     std::string text(name);
-    return std::string_view(m_SEVariant.c_str()) == std::string_view(text.c_str());
+    const char* a = m_SEVariant.empty() ? nullptr : m_SEVariant.c_str();
+    const char* b = text.c_str();
+    if (a == nullptr || b == nullptr) {
+        return false;
+    }
+    return std::string_view(a) == std::string_view(b);
 }
 
 // The mobj the player touches in front (the first contact of group 2, else of group 0), or
@@ -666,7 +675,7 @@ PlayerHandle PlayerParam::getFrontMobj() {
 void PlayerParam::updateBalloon() {
     if (m_BalloonWait) {
         s32 time = m_BalloonTime++;
-        if (time >= m_BalloonDelay) {
+        if (m_BalloonDelay <= time) {
             m_BalloonWait = false;
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
             if (balloon != nullptr) {
@@ -703,8 +712,8 @@ void PlayerParam::updateBalloon() {
         const chr::ActionBalloonData* data = FindActionBalloon(m_YAccessBalloon);
         if (label != nullptr && label[0] != '\0') {
             math::Vec3 offset(0.0f, 15.0f, 0.0f);
-            const char* button = (data->flags & 0xa00) ? "Balloon_Y" : "Balloon_A";
-            ui::g_Manager->m_Balloon->open(button, label, &offset, &m_YAccessPos);
+            ui::g_Manager->m_Balloon->open((data->flags & 0xa00) ? "Balloon_Y" : "Balloon_A", label,
+                                           &offset, &m_YAccessPos);
         }
         m_YAccessSub = 0;
         m_AccessWaiting = true;
@@ -713,11 +722,10 @@ void PlayerParam::updateBalloon() {
     }
     if (!m_YAccess && !m_BalloonWait && m_AccessWaiting) {
         m_YAccessBalloon = 0;
+        m_YAccessPos = math::Vec3::Zero();
         m_YAccessPosSet = false;
         m_BalloonFollow = false;
-        static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
-        m_YAccessPos = s_Zero;
-        m_BalloonPos = s_Zero;
+        m_BalloonPos = math::Vec3::Zero();
         m_YAccessName = "";
         m_YAccessKeep = true;
     }
@@ -902,7 +910,7 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
 // Offers the access of the case `name` at its locator `locate`.
 // 0x71008f527c
 bool PlayerParam::requestAccess(std::string_view name, std::string_view locate, s32 balloon,
-                                const math::Vec3* pos, const math::Vec3* prevPos, const char* text) {
+                                const math::Vec3* pos, const math::Vec3* prevPos, std::string_view text) {
     AccessEntry entry;
     entry.active = true;
     entry.chr = nullptr;
@@ -913,7 +921,7 @@ bool PlayerParam::requestAccess(std::string_view name, std::string_view locate, 
     entry.posSet = false;
     entry.balloonFollow = prevPos != nullptr;
     entry.balloonPos = prevPos != nullptr ? *prevPos : math::Vec3Static::Zero();
-    entry.text.assign(text != nullptr ? text : "");
+    entry.text.assign(text);
     entry.isNew = true;
     m_AccessList.push_back(entry);
     AccessEntry& back = m_AccessList.back();
@@ -926,7 +934,7 @@ bool PlayerParam::requestAccess(std::string_view name, std::string_view locate, 
     m_YAccessPosSet = back.posSet;
     m_BalloonFollow = back.balloonFollow;
     m_BalloonPos = back.balloonPos;
-    m_YAccessName = text != nullptr ? text : "";
+    m_YAccessName = text;
     back.isNew = false;
     if (!taken) {
         back.active = false;
@@ -944,22 +952,19 @@ bool PlayerParam::entryAccess(chr::Chr* chr) {
     entry.chr = chr;
     entry.locate = chr->m_Name;
     entry.name = chr->m_Name;
-    const math::Vec3* posPtr;
+    const math::Vec3* pos;
     if (chr->m_Access != nullptr) {
         entry.balloon = chr->m_Access->balloonType;
-        posPtr = &chr->m_Access->offset;
+        pos = &chr->m_Access->offset;
     } else {
         entry.balloon = 0;
-        static const math::Vec3 s_Zero = math::Vec3::Zero();
-        posPtr = &s_Zero;
+        pos = &math::Vec3Static::Zero();
     }
-    entry.pos = *posPtr;
+    entry.pos = math::Vec3(*pos);
     entry.posSet = isNpc;
     entry.balloonFollow = false;
-    static const math::Vec3 s_BalloonZero = math::Vec3::Zero();
-    entry.balloonPos = s_BalloonZero;
+    entry.balloonPos = math::Vec3Static::Zero();
     entry.isNew = true;
-    entry.ended = false;
 
     m_AccessList.push_back(entry);
     AccessEntry& added = m_AccessList.back();

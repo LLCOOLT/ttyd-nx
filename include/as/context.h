@@ -240,8 +240,12 @@ inline void Manager::pushContext(Context* context) {
         asIScriptContext*& slot =
             g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
         slot = *source;
-        g_Manager->m_CurrentContexts[thread] =
-            g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
+        // Named before the read (C++17 evaluates RHS first), so g_Manager dies on `dst`
+        // before the slot value is loaded into x9 (executeContext, createContext).
+        asIScriptContext** src =
+            &g_Manager->m_ContextStacks[thread][g_Manager->m_ContextDepths[thread]];
+        asIScriptContext** dst = &g_Manager->m_CurrentContexts[thread];
+        *dst = *src;
     }
 }
 

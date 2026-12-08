@@ -330,10 +330,9 @@ static void SetForceCalculation(eft::Handle handle, bool calc) {
 }
 
 // The index of the effect data's category `name`, or -1.
-static inline s32 FindCategoryIndex(const char* name) {
-    const eft::DataTable* table = g_Manager->m_DataTable;
+static inline s32 FindCategoryIndex(const eft::DataTable* table, const char* name) {
     const char* const* names = static_cast<const char* const*>(table->m_Categories);
-    for (u32 i = 0; i < table->m_CategoryCount; i++) {
+    for (s32 i = 0; i < static_cast<s32>(table->m_CategoryCount); i++) {
         if (strcmp(names[i], name) == 0) {
             return i;
         }
@@ -357,7 +356,7 @@ static s32 LoadCategory(const as::string& name) {
         if (resources->m_ResidentIndices[slot] >= 0) {
             continue;
         }
-        s32 index = FindCategoryIndex(label);
+        s32 index = FindCategoryIndex(resources->m_Manager->m_DataTable, label);
         if (index >= 0) {
             eft::Resource* resource = resources->find(index);
             if (resource == nullptr || resource->m_IsReleasable) {
@@ -368,7 +367,7 @@ static s32 LoadCategory(const as::string& name) {
         break;
     }
     as::Context::current()->done();
-    return FindCategoryIndex(name.c_str());
+    return FindCategoryIndex(g_Manager->m_DataTable, name.c_str());
 }
 
 // Frees the resident slot of `category` and lets the category be released.

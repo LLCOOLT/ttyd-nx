@@ -48,7 +48,7 @@ s32 ZakogunAttack2Yusuri(bool isFirstCall);  // 0x71006ff150
 s32 ZakogunAttack32(bool isFirstCall);  // 0x7100700f70
 // The satellites of Magnus von Grapple 2.0 (battenSatelliteToInside, ...ToOutside): move the
 // unit `unitId`'s satellites in, or `num` of them out; non-zero when done.
-s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId);  // 0x71006f3230
+s32 BattenSatelliteToInside(bool isFirstCall, s32 unitId, s32 num);  // 0x71006f3230
 s32 BattenSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num);  // 0x71006f39e0
 
 }  // namespace boss

@@ -79,9 +79,9 @@ void ExtraMaterials::update() {
             if (!entry.m_IsVariation && type == 0 && i < FIXED_COUNT) {
                 color = 1.0f;
             }
-            out->m_Color.x = color;
-            out->m_Color.y = color;
-            out->m_Color.z = color;
+            nn::util::Vector3f c;
+            nn::util::VectorSet(&c, color, color, color);
+            nn::util::VectorStore(&out->m_Color, c);
             value = 0.0f;
             if (type < 4) {
                 value = m_Renderer->m_MaterialTypeValues[type];

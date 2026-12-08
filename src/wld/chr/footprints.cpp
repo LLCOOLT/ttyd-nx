@@ -27,8 +27,7 @@ namespace {
 
 // The scene the world draws its models in now (the battle's in a battle).
 inline gfx::SceneObj* GetWorldScene() {
-    GfxObj* gfxObj = g_Wld->m_GfxObj;
-    return gfxObj->m_SceneIndex == 0 ? gfxObj->m_Scenes[0].m_SceneObj : gfxObj->m_Scenes[1].m_SceneObj;
+    return g_Wld->m_GfxObj->getSceneObj();
 }
 
 }  // namespace
@@ -59,13 +58,14 @@ void Footprints::init(u32 type) {
     m_Files[1] = fs::g_Manager->openNow<fs::ResFile>(s_FootprintsData[m_Type].m_FileL, &fs::g_Memory);
 
     // The prints take the two files in turn.
-    u32 side = 0;
+    s32 side = 0;
     for (Print* print = m_Prints; print != m_Prints + PRINT_COUNT; print++) {
         gfx::models::DefaultObj::CreateArg arg;
-        arg.m_Name = nullptr;
-        arg.m_File = m_Files[side];
-        arg.m_Option = nullptr;
+        arg.m_MemoryPoolSet = nullptr;
         arg.m_Flags = 0;
+        arg.m_Name = nullptr;
+        arg.m_Option = nullptr;
+        arg.m_File = m_Files[side];
         arg.m_MemoryPoolSet = GetWorldScene()->m_MemoryPoolSet;
         *print = Print();
 
@@ -89,10 +89,7 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     if (!m_Shown.empty()) {
         // No print until the character is a step from the last one; standing still, none.
         math::Vec3 last = m_Shown.front()->m_Pos;
-        f32 dx = last.get_x() - pos.get_x();
-        f32 dy = last.get_y() - pos.get_y();
-        f32 dz = last.get_z() - pos.get_z();
-        f32 distance = sqrtf(dx * dx + dy * dy + dz * dz);
+        f32 distance = (last - pos).Length();
         f32 step = data.m_StepMin + (speed / 0.45f) * (data.m_StepMax - data.m_StepMin);
         if (distance < step) {
             if (speed <= 0.0f) {
@@ -123,10 +120,21 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     print->m_Alpha = 1.0f;
     m_Shown.push_front(print);
 
-    // TODO: the print's model is placed at m_Pos turned by m_Angle about y (mirrored for the
-    // left foot) through its locator, which is marked changed; then it is shown
-    // (0x7100945d00-0x710094610c).
-    print->m_Model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
+    math::Mtx43 rot = math::Mtx43::MakeRotation(math::Vec3(0.0f, nn::util::DegreeToRadian(print->m_Angle), 0.0f));
+    math::Mtx43 trans =
+        math::Mtx43::MakeTranslation(math::Vec3(print->m_IsLeft ? -data.m_FootOffset : data.m_FootOffset, 0.0f, 0.0f));
+    math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(data.m_Scale, data.m_Scale, data.m_Scale));
+    math::Mtx43 mtx = scale * trans * rot * math::Mtx43::MakeTranslation(print->m_Pos);
+
+    gfx::models::DefaultObj* model = print->m_Model;
+    model->m_Matrix->m_Mtx = mtx;
+    *model->m_Matrix->m_OwnerDirty = true;
+
+    bool wasDirty = model->m_Srt->m_IsDirty;
+    model->m_Srt->m_IsDirty = false;
+    model->setTranslate(math::Vec3(mtx.get_axis_w()));
+    model->m_Srt->m_IsDirty |= wasDirty;
+    model->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
 
     m_NextIsLeft = !m_NextIsLeft;
     m_LastStepTicks = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_TotalTicks;

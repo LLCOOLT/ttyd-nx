@@ -21,7 +21,7 @@ bool Check_HitObjPushMsec::check(Obj* obj, chr::Chr* chr) {
     if (point != nullptr) {
         u32 flags = point->m_Flags;
         u32 mask = ContactStayMask(obj, point);
-        math::Vec3 normal = math::Vec3::Zero();
+        math::Vec3 normal;
         const collision::result::ResultMeshHit* mesh =
             point->m_Info->GetResult<collision::result::ResultMeshHit>();
         if (mesh != nullptr) {

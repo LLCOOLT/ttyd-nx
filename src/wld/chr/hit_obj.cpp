@@ -1446,31 +1446,29 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
         if (vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f) {
             continue;
         }
-        u64 attribute = face.m_Info.m_Attribute;
-        if (attribute & exclude) {
+        if (face.m_Info.m_Attribute & exclude) {
             continue;
         }
-        if (m_WaterOnly && !(attribute & 0x1000000440ull)) {
+        if (m_WaterOnly && !(face.m_Info.m_Attribute & 0x1000000440ull)) {
             continue;
         }
-        s16 mesh = face.m_Info.m_Mesh;
-        if (m_SceneOnly && mesh != -1) {
+        if (m_SceneOnly && face.m_Info.m_Mesh != -1) {
             continue;
         }
-        if (attribute & 0x1000000000002ull) {
+        if (face.m_Info.m_Attribute & 0x1000000000002ull) {
             m_HasWater = true;
         }
         if (slopeCheck) {
             // Upright enough, or of the kinds that always count as walls (bit 23), and never
             // of bit 33.
             f32 normalY = vgetq_lane_f32(face.m_Normal._v, 1);
-            bool upright = (attribute & (1ull << 23)) != 0 ||
+            bool upright = (face.m_Info.m_Attribute & (1ull << 23)) != 0 ||
                            (floorY >= normalY && (!useWallMin || !(wallMinY > normalY)));
-            if (!upright || (attribute & (1ull << 33))) {
+            if (!upright || (face.m_Info.m_Attribute & (1ull << 33))) {
                 continue;
             }
         }
-        if (mesh < 0 && IsFacePartDisabled(scene, face.m_Info.m_Face)) {
+        if (face.m_Info.m_Mesh < 0 && IsFacePartDisabled(scene, face.m_Info.m_Face)) {
             continue;
         }
         m_Indices[m_Count++] = i;
@@ -1495,12 +1493,11 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
             !(vgetq_lane_f32(face.m_Normal._v, 1) >= floorY)) {
             continue;
         }
-        s16 mesh = face.m_Info.m_Mesh;
         if (meshesOnly) {
-            if (mesh < 0) {
+            if (face.m_Info.m_Mesh < 0) {
                 continue;
             }
-        } else if (mesh < 0 && IsFacePartDisabled(scene, face.m_Info.m_Face)) {
+        } else if (face.m_Info.m_Mesh < 0 && IsFacePartDisabled(scene, face.m_Info.m_Face)) {
             continue;
         }
         m_Indices[m_Count++] = i;
@@ -2669,8 +2666,8 @@ void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             collect->m_LeftOut++;
         } else {
             if (collect->m_Count < out->m_Count) {
+                SetFaceTriangle(&out->m_Faces[collect->m_Count], normal, a, b, c);
                 CFaceHitQuery::Face* face = &out->m_Faces[collect->m_Count];
-                SetFaceTriangle(face, normal, a, b, c);
                 face->m_Info.m_Mesh = -1;
                 face->m_Info.m_Behind = behind;
                 face->m_Info.m_Reversed = false;
@@ -2693,8 +2690,8 @@ void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             continue;
         }
         if (collect->m_Count < out->m_Count) {
+            SetFaceTriangle(&out->m_Faces[collect->m_Count], back, a, c, b);
             CFaceHitQuery::Face* face = &out->m_Faces[collect->m_Count];
-            SetFaceTriangle(face, back, a, c, b);
             face->m_Info.m_Mesh = -1;
             face->m_Info.m_Behind = behind;
             face->m_Info.m_Attribute = attribute;

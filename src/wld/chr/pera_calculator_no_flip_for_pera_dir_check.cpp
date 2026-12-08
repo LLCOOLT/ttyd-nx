@@ -220,7 +220,7 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
             m_Args[1].setVariable(vars[1]);
             m_Args[2].setVariable(vars[2]);
         }
-        m_Pending = as::ContextHandle();
+        std::memset(&m_Pending, 0, sizeof(m_Pending));
         *reinterpret_cast<void**>(&m_Pending) = obj;
     } else if (m_Last == nullptr || force) {
         m_Last = &m_Funcs[type];
@@ -230,7 +230,7 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& arg0, cons
         m_Args[0].setVariable(arg0);
         m_Args[1].setVariable(arg1);
         m_Args[2].setVariable(arg2);
-        m_Pending = as::ContextHandle();
+        std::memset(&m_Pending, 0, sizeof(m_Pending));
     }
 }
 
@@ -367,6 +367,7 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
         return;
     }
 
+    f32 renderHeight = chr->m_RenderHeight;
     gfx::CombineAlbedoComponent* firstCombine = nullptr;
     gfx::AfterReflectionComponent* firstReflect = nullptr;
     for (s32 i = 0; i < static_cast<s32>(model->m_Objs.size()); i++) {
@@ -383,7 +384,8 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
             combine = new (::operator new(sizeof(gfx::CombineAlbedoComponent))) gfx::CombineAlbedoComponent;
             obj->m_Components.emplace(0x2f, combine);
             gfx::CombineAlbedoCore::InitArg combineArg = {};
-            std::string texName = std::string(chr->m_Name) + "_FrontReflectionImage";
+            std::string texName = chr->m_Name;
+            texName += "_FrontReflectionImage";
             combineArg.m_Name = texName.c_str();
             combineArg.m_Width = priority;
             combineArg.m_Height = priority;
@@ -406,12 +408,12 @@ void SetupAfterReflection(Chr* chr, const char* kind, s32 category, s32 flags, s
         reflectArg.m_Flag = true;
         reflectArg.m_Kind = std::string_view(kind, category);
         reflectArg.m_Flags = flags;
-        reflectArg.m_Priority = chr->m_RenderHeight;
+        reflectArg.m_Priority = renderHeight;
         reflect->attach(obj, firstReflect, reflectArg);
         if (firstReflect == nullptr) {
             firstReflect = reflect;
             reflect->m_Setting->m_Enable = true;
-            if (reflect->m_Setting->m_Link != nullptr && reflect->m_Setting->m_Link->m_Target != nullptr) {
+            if (reflect->m_Setting->m_Link != nullptr) {
                 reflect->m_Setting->m_Link->m_Target->m_Enable = true;
             }
         }

@@ -296,17 +296,19 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
 // 0x7100251f00
 void DrawFullScreen(CommandBuffer& buffer, Texture* source, ColorBuffer* target, const Sampler& sampler,
                     const std::function<void(CommandBuffer&, nn::gfx::ColorTargetView*)>& setup) {
-    nvnCommandBufferBarrier(buffer.current().GetNvnCommandBuffer(),
+    nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    nn::gfx::ColorTargetView* view = &target->m_Targets[0];
-    setup(buffer, view);
-    const nn::gfx::ColorTargetView* views[1] = {view};
+    const nn::gfx::ColorTargetView* views[1] = {target->m_Targets.get()};
+    setup(buffer, target->m_Targets.get());
     buffer.current().SetRenderTargets(1, views, nullptr);
-    g_Manager->setViewport(buffer, target->m_Info->GetWidth(), target->m_Info->GetHeight());
+    s32 width = target->m_Info->GetWidth();
+    s32 height = target->m_Info->GetHeight();
+    g_Manager->setViewport(buffer, width, height);
     if (source != nullptr) {
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source->getSlot(), sampler.m_Slot);
+        nn::gfx::DescriptorSlot slot = source->getSlot();
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, sampler.m_Slot);
     }
-    nvnCommandBufferDrawArrays(buffer.current().GetNvnCommandBuffer(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
+    nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
 }  // namespace util

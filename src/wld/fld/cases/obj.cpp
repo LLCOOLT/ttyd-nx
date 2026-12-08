@@ -186,17 +186,18 @@ void DefaultCallback(Obj*) {}
 
 // 0x710056cfec
 Obj::Obj()
-    : m_Flags(0),
+    : HandlePtr(HANDLE_TYPE_WORLD),
+      m_Flags(0),
       m_Player(),
       m_Chr(),
       m_Param(),
-      m_Arg(nullptr),
-      m_Arg2(nullptr),
       m_Pos(math::Vec3Static::Zero()),
       m_HasPos(false),
       m_PrevPos(math::Vec3Static::Zero()),
       m_Text(),
       m_HitPos(math::Vec3Static::Zero()) {
+    m_Arg = nullptr;
+    m_Arg2 = nullptr;
     reset();
 }
 

@@ -440,15 +440,14 @@ bool Manager::isReady() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) UIBase::UIBase(Manager* manager)
-    : m_Manager(manager),
+    : HandlePtr(HANDLE_TYPE_WORLD),
+      m_Manager(manager),
       m_Entried(false),
       m_Ready(false),
       m_Visible(false),
       m_DeleteRequested(false),
-      m_Position(0.0f, -1000.0f, 0.0f),
       m_Scale(1.0f, 1.0f, 1.0f),
       m_Scale2(1.0f, 1.0f, 1.0f),
-      m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity),
       m_FixAngle(false),
       m_TargetAngleY(0.0f),
       m_AngleY(0.0f),
@@ -456,8 +455,20 @@ __attribute__((noinline)) UIBase::UIBase(Manager* manager)
       m_MoveType(0),
       m_MoveFrame(0.0f),
       m_MoveFrames(0.0f),
-      m_MoveState(MOVE_STATE_NONE) {
-    *reinterpret_cast<nn::util::MatrixRowMajor4x3fType*>(pad_150) = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+      m_MoveState(MOVE_STATE_NONE),
+      m_Name{} {
+    m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+    const math::Mtx43& id1 = math::Mtx43::Identity();
+    m_Matrix._m.val[0] = id1._m.val[0];
+    m_Matrix._m.val[1] = id1._m.val[1];
+    m_Matrix._m.val[2] = id1._m.val[2];
+    m_Matrix._m.val[3] = id1._m.val[3];
+    const math::Mtx43& id2 = math::Mtx43::Identity();
+    nn::util::MatrixRowMajor4x3fType* unk150 = reinterpret_cast<nn::util::MatrixRowMajor4x3fType*>(pad_150);
+    unk150->_m.val[0] = id2._m.val[0];
+    unk150->_m.val[1] = id2._m.val[1];
+    unk150->_m.val[2] = id2._m.val[2];
+    unk150->_m.val[3] = id2._m.val[3];
 }
 
 // 0x71006a942c
@@ -792,7 +803,12 @@ __attribute__((noinline)) void UIModel::loadLayout(const char* name, const char*
     sprintf(path, "contents:/%s/%s.bfres", folder, layout);
     m_ModelRes = res::g_ResManager->load<res::ResModel>(path);
     res::g_ResManager->popCategory();
-    m_Scene = SceneOf(m_SceneIndex);
+    struct CameraScene {
+        gfx::Camera* m_Camera;
+        gfx::SceneObj* m_Scene;
+        u8 pad_10[0x20 - 0x10];
+    };
+    m_Scene = reinterpret_cast<CameraScene*>(::g_Wld->m_GfxObj->m_Scenes)[static_cast<u32>(m_SceneIndex)].m_Scene;
     m_Is2D = true;
     m_LoadState = 1;
 }
@@ -826,7 +842,13 @@ void UIModel::load(const char* name, const char* folder, const char* model) {
         m_AnimeRes = res::g_ResManager->load<res::ResLight>(path);
     }
     res::g_ResManager->popCategory();
-    m_Scene = SceneOf(m_SceneIndex);
+    struct CameraScene {
+        gfx::Camera* m_Camera;
+        gfx::SceneObj* m_Scene;
+        u8 pad_10[0x20 - 0x10];
+    };
+    CameraScene* scenes = reinterpret_cast<CameraScene*>(::g_Wld->m_GfxObj->m_Scenes);
+    m_Scene = scenes[static_cast<u32>(m_SceneIndex)].m_Scene;
     m_LoadState = 1;
 }
 
@@ -1131,13 +1153,14 @@ void UIModel::setShaderParam(const char* param, const math::Vec3& value) {
     if (!m_ModelCreated) {
         return;
     }
+    math::Vec3 val = value;
     nn::g3d::ModelObj* model = &m_Model->getCurrentObj()->m_G3dModel;
     s32 count = model->GetMaterialCount();
     for (s32 i = 0; i < count; i++) {
         nn::g3d::MaterialObj* material = model->GetMaterial(i);
         s32 index = material->FindShaderParamIndex(param);
         if (index >= 0) {
-            nn::util::VectorStore(static_cast<nn::util::Float3*>(material->EditShaderParam(index)), value);
+            nn::util::VectorStore(static_cast<nn::util::Float3*>(material->EditShaderParam(index)), val);
         }
     }
 }
@@ -1415,7 +1438,7 @@ __attribute__((always_inline)) inline void SetExpandedText(UILayer* layer, const
                                                            const msg::pm2::InsertValues& values, char16_t* buffer,
                                                            s32 size, const char* pane, u32 flags, f32 scale) {
     s32 length = msg::pm2::ExpandText(values, buffer, size, label);
-    msg::TextWriter* writer = GetPaneWriter(layer->m_Layout, pane);
+    msg::TextWriter* writer = GetPaneWriter(layer->m_Layout.get(), pane);
     SetTextAlign(writer, flags);
     SetTextScale(writer, GetTextColor(flags), scale);
     writer->StartPrint();
@@ -1454,10 +1477,8 @@ void UILayer::release() {
             m_LocatorTexts.remove(entry);
         }
     }
-    ::ui::SceneNode* old = m_Layout;
-    if (old != nullptr) {
-        m_Layout = nullptr;
-        ::ui::g_SceneNodes->removeNode(old);
+    if (m_Layout != nullptr) {
+        m_Layout.reset();
     }
     if (m_Scissor != nullptr) {
         m_Scissor->destroy();
@@ -1521,12 +1542,7 @@ void UILayer::load(const char* name, const char* folder, const char* layout) {
     if (!m_ModelCreated) {
         return;
     }
-    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(name);
-    ::ui::SceneNode* old = m_Layout;
-    m_Layout = node;
-    if (old != nullptr) {
-        ::ui::g_SceneNodes->removeNode(old);
-    }
+    m_Layout.reset(::ui::g_SceneNodes->addNode(name));
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
@@ -1536,12 +1552,7 @@ void UILayer::loadFront(const char* name, const char* folder, const char* layout
     if (!m_ModelCreated) {
         return;
     }
-    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(name);
-    ::ui::SceneNode* old = m_Layout;
-    m_Layout = node;
-    if (old != nullptr) {
-        ::ui::g_SceneNodes->removeNode(old);
-    }
+    m_Layout.reset(::ui::g_SceneNodes->addNode(name));
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
@@ -1552,12 +1563,7 @@ __attribute__((noinline)) void UILayer::loadModel(const char* name, const char* 
     if (!m_ModelCreated) {
         return;
     }
-    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(name);
-    ::ui::SceneNode* old = m_Layout;
-    m_Layout = node;
-    if (old != nullptr) {
-        ::ui::g_SceneNodes->removeNode(old);
-    }
+    m_Layout.reset(::ui::g_SceneNodes->addNode(name));
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
@@ -1615,7 +1621,7 @@ void UILayer::clearFollowAll() {
 
 // 0x71006aea70
 void UILayer::setText(const char* label, const char* pane, u32 flags, f32 scale) {
-    msg::TextWriter* writer = GetPaneWriter(m_Layout, pane);
+    msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
     SetTextScale(writer, GetTextColor(flags), scale);
     writer->resetCursor();
@@ -1626,7 +1632,7 @@ void UILayer::setText(const char* label, const char* pane, u32 flags, f32 scale)
 
 // 0x71006aebf0
 void UILayer::setTextLines(const char* label, const char* pane, u32 flags, f32 scale) {
-    msg::TextWriter* writer = GetPaneWriter(m_Layout, pane);
+    msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
     SetTextScale(writer, GetTextColor(flags), scale);
     writer->resetCursor();
@@ -1672,7 +1678,7 @@ void UILayer::setText(const char* label, const char* text, s32 value, char16_t* 
 
 // 0x71006af9b4
 void UILayer::setTextUpTo(const char* label, s32 count, const char* pane, u32 flags, f32 scale) {
-    msg::TextWriter* writer = GetPaneWriter(m_Layout, pane);
+    msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
     SetTextScale(writer, GetTextColor(flags), scale);
     writer->resetCursor();
@@ -1756,12 +1762,7 @@ void UILayer::createModel() {
         return;
     }
     m_Model->getObj()->m_VisibilityAnimToScale = true;
-    ::ui::SceneNode* node = ::ui::g_SceneNodes->addNode(m_Name);
-    ::ui::SceneNode* old = m_Layout;
-    m_Layout = node;
-    if (old != nullptr) {
-        ::ui::g_SceneNodes->removeNode(old);
-    }
+    m_Layout.reset(::ui::g_SceneNodes->addNode(m_Name));
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 

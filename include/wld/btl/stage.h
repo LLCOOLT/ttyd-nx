@@ -178,7 +178,7 @@ struct StageObject {
     u32 m_Flags;
     f32 m_TurnDelay;
     f32 m_TurnCount;
-    u8 pad_c8[0xd8 - 0xc8];
+    u32 unk_c8[4];
     // The map object of the stage object.
     mobj::MobjHandle m_Mobj;
     // Whether the map object is shown: StageWork::main shows and hides it after
@@ -196,7 +196,7 @@ struct StageAttackData {
     // The weights StageWork::nozzleWorkCheck picks the nozzle type 3, 5 or 7 by (9 for the rest).
     s32 m_NozzleTypeRates[3];
     u8 pad_c[0x10 - 0xc];
-    const char* m_WeaponNames[1];
+    const char* m_WeaponNames[9];
 };
 
 // The falling objects of the stage's set (StageWork::m_FallData): the weapon names of the

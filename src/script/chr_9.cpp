@@ -214,18 +214,22 @@ static void DisableHitShapeForPlayer(ChrHandle handle) {
 // 0x71005bcab0
 static void EnableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
-    bool separate = chr->isSeparateHammerHit();
-    wld::chr::HitShape* shape = chr->m_HitShape;
-    shape->findPart(separate ? "hammerhit" : ".")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+    if (chr->isSeparateHammerHit()) {
+        chr->m_HitShape->findPart("hammerhit")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+    } else {
+        chr->m_HitShape->findPart(".")->reaction |= wld::chr::PART_REACTION_STOP_HAMMER;
+    }
     as::Context::current()->done();
 }
 
 // 0x71005bcbd0
 static void DisableStopHammer(ChrHandle handle) {
     Chr* chr = handle.unchecked();
-    bool separate = chr->isSeparateHammerHit();
-    wld::chr::HitShape* shape = chr->m_HitShape;
-    shape->findPart(separate ? "hammerhit" : ".")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+    if (chr->isSeparateHammerHit()) {
+        chr->m_HitShape->findPart("hammerhit")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+    } else {
+        chr->m_HitShape->findPart(".")->reaction &= ~wld::chr::PART_REACTION_STOP_HAMMER;
+    }
     as::Context::current()->done();
 }
 

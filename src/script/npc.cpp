@@ -690,9 +690,12 @@ static void GetViewParam(NpcHandle handle, f32& angle, f32& dist) {
 static void GetProwlParam(NpcHandle handle, math::Vec3& center, math::Vec3& size, f32& rot) {
     Npc* npc = handle.operator->();
     const wld::fld::npc::NpcArea& area = npc->m_ProwlArea;
-    center = math::Vec3(area.center.x, area.center.y, area.center.z);
-    size = math::Vec3(area.size.x, area.size.y, area.size.z);
-    rot = area.rot;
+    math::Vec3 c(area.center.x, area.center.y, area.center.z);
+    math::Vec3 s(area.size.x, area.size.y, area.size.z);
+    f32 r = area.rot;
+    center = c;
+    size = s;
+    rot = r;
     as::Context::current()->done();
 }
 
@@ -700,9 +703,12 @@ static void GetProwlParam(NpcHandle handle, math::Vec3& center, math::Vec3& size
 static void GetTraceParam(NpcHandle handle, math::Vec3& center, math::Vec3& size, f32& rot) {
     Npc* npc = handle.operator->();
     const wld::fld::npc::NpcArea& area = npc->m_TraceArea;
-    center = math::Vec3(area.center.x, area.center.y, area.center.z);
-    size = math::Vec3(area.size.x, area.size.y, area.size.z);
-    rot = area.rot;
+    math::Vec3 c(area.center.x, area.center.y, area.center.z);
+    math::Vec3 s(area.size.x, area.size.y, area.size.z);
+    f32 r = area.rot;
+    center = c;
+    size = s;
+    rot = r;
     as::Context::current()->done();
 }
 
@@ -1296,10 +1302,39 @@ static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::str
     return wld::fld::g_Manager->m_NpcManager->entry(&data);
 }
 
+static inline __attribute__((always_inline)) NpcHandle EntryDispos(const DisposNpc* record, bool force_invisible,
+                                                                 bool force_pos, const math::Vec3& pos, bool force_dir,
+                                                                 f32 dir) {
+    if (record == nullptr) {
+        return NpcHandle();
+    }
+    EntryData data;
+    data.forceDir = false;
+    data.defeated = false;
+    data.forcePos = false;
+    data.fromDispos = false;
+    data.dispos = record;
+    data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
+    data.name = record->name;
+    if (force_pos) {
+        data.forcePos = true;
+        data.pos.x = pos.get_x();
+        data.pos.y = pos.get_y();
+        data.pos.z = pos.get_z();
+    }
+    if (force_dir) {
+        data.forceDir = true;
+        data.dir = dir;
+    }
+    data.fromDispos = true;
+    data.forceInvisible = force_invisible;
+    return wld::fld::g_Manager->m_NpcManager->entry(&data);
+}
+
 // 0x7100625a50
 static NpcHandle Entry(as::string& dispos_id, bool force_invisible) {
     as::Context::current()->done();
-    return EntryRecord(dispos_id, force_invisible, false, math::Vec3::Zero(), false, 0.0f);
+    return EntryDispos(FindDispos(dispos_id), force_invisible, false, math::Vec3::Zero(), false, 0.0f);
 }
 
 // 0x7100625c40
@@ -1721,10 +1756,7 @@ static inline f32 NormalizeDegree(f32 degree) {
 __attribute__((noinline)) static void SetDirToVec(Npc* npc, math::Vec3 vec) {
     f32 x = vec.get_x();
     f32 z = vec.get_z();
-    f32 radian = 0.0f;
-    if (z != 0.0f || x != 0.0f) {
-        radian = nn::util::Atan2Est(x, -z);
-    }
+    f32 radian = nn::util::Atan2Est(x, -z);
     f32 dir = NormalizeDegree(radian * (nn::util::detail::FloatDegree180 / nn::util::detail::FloatPi));
     npc->m_Dir = dir;
     s32 peraType = npc->m_Direction.m_PeraType;
@@ -1850,7 +1882,7 @@ static const u32 TRACE_WALK_HIT_GROUPS = 0x8002;
 // reaches the first (or, with `in_prowl_end`, its prowl area).
 // 0x710062b2e0
 static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
-    Npc* npc = handle.get();
+    Npc* npc = handle.operator->();
     if (npc->m_TracePoints.empty()) {
         if (npc->m_TraceHitOff) {
             wld::chr::HitShape* shape = npc->m_HitShape;
@@ -1867,29 +1899,22 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
             walker->changeAnime(animeSpeed >= walker->m_RunSpeed ? "走り" : "歩き", 0.0f, 0, false,
                                 false);
         }
-        if (handle.get()->m_TraceHitOff) {
-            wld::chr::HitShape* shape = handle.get()->m_HitShape;
+        if (handle.operator->()->m_TraceHitOff) {
+            wld::chr::HitShape* shape = handle.operator->()->m_HitShape;
             shape->setCollideMask(shape->collideMask & ~TRACE_WALK_HIT_GROUPS);
         }
     }
-    math::Vec3 target = npc->m_TracePoints.back();
-    math::Vec3 pos = handle.get()->m_Position;
-    math::Vec3 diff(target.get_x() - pos.get_x(), 0.0f, target.get_z() - pos.get_z());
-    f32 length = diff.Length();
-    math::Vec3 dir = diff;
+    math::Vec3 target(npc->m_TracePoints.back().get_x(), 0.0f, npc->m_TracePoints.back().get_z());
+    math::Vec3 pos(handle.get()->m_Position.get_x(), 0.0f, handle.get()->m_Position.get_z());
+    math::Vec3 dir = target - pos;
+    f32 lengthSq = dir.LengthSquared();
     dir.Normalize();
-    if (length != 0.0f) {
-        // The step of this frame; the target is taken off once it is reached.
-        f32 step = speed * handle.get()->m_Owner->m_Clock->m_Frames;
-        if (step >= length) {
-            pos.set_x(target.get_x());
-            pos.set_z(target.get_z());
-            npc->m_TracePoints.pop_back();
-        } else {
-            pos.set_x(pos.get_x() + dir.get_x() * step);
-            pos.set_z(pos.get_z() + dir.get_z() * step);
-        }
-    } else {
+    if (lengthSq != 0.0f) {
+        f32 dt = handle.get()->m_Owner->m_Clock->m_Frames;
+        pos.set_x(pos.get_x() + speed * dir.get_x() * dt);
+        pos.set_z(pos.get_z() + speed * dir.get_z() * dt);
+    }
+    if (dir.Dot(target - pos) < 0.0f || math::Vec3Static::DistanceSquared(pos, target) < FLT_EPSILON) {
         npc->m_TracePoints.pop_back();
     }
     if (in_prowl_end && !handle.get()->m_TraceProwlContinue) {
@@ -1898,12 +1923,10 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
             npc->m_TracePoints.clear();
         }
     }
-    // TODO: the step above is a draft; the original's test of the reached target and its
-    // ordering against the prowl-area check differ (0x710062b5c0-0x710062b7a0).
     Npc* walker = handle.get();
     walker->m_Position.set_x(pos.get_x());
     walker->m_Position.set_z(pos.get_z());
-    handle.get()->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
+    handle.operator->()->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
     handle.get()->m_NoHitMapSide = true;
     as::Context::current()->wait();
 }

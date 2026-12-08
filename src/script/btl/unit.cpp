@@ -772,15 +772,17 @@ static as::string GetUnitWorkString(s32 id, s32 no) {
     as::string value;
     if (unit != nullptr) {
         UnitWork& work = unit->m_UnitWork[no];
-        if (work.m_Type == UNITWORK_POINTER) {
-            value = static_cast<const char*>(work.m_Value.pointer);
+        const char* str;
+        if (work.m_Type == UNITWORK_STRING) {
+            str = work.m_Value.str;
+        } else if (work.m_Type == UNITWORK_POINTER) {
+            str = static_cast<const char*>(work.m_Value.pointer);
         } else if (work.m_Type == UNITWORK_INT) {
-            value = reinterpret_cast<const char*>(work.m_Value.i);
-        } else if (work.m_Type == UNITWORK_STRING) {
-            value = work.m_Value.str;
+            str = reinterpret_cast<const char*>(work.m_Value.i);
         } else {
-            value = static_cast<const char*>(nullptr);
+            str = nullptr;
         }
+        value = str;
     }
     as::Context::current()->done();
     return value;
@@ -3336,22 +3338,33 @@ static bool CheckGuardMotionEnable(s32 id) {
 // turned to its side's facing.
 static inline void CalcHitPosition(BTLUNIT* unit, UNITPARTS* p, const math::Vec3& own,
                                    const math::Vec3& unit_pos, f32& x, f32& y, f32& z) {
+    s32 dir = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     f32 bx, by, bz;
     if (!(p->m_Attribute & PARTSATTR_Independence)) {
+        f32 ux = unit_pos.get_x();
+        f32 uy = unit_pos.get_y();
+        f32 uz = unit_pos.get_z();
+        f32 ox = p->m_OffsetPos.get_x();
+        f32 oy = p->m_OffsetPos.get_y();
+        f32 oz = p->m_OffsetPos.get_z();
         BTLUNIT* owner = p->m_Unit;
-        by = unit_pos.get_y() + p->m_OffsetPos.get_y();
-        bz = unit_pos.get_z() + p->m_OffsetPos.get_z();
-        bx = unit_pos.get_x() + p->m_OffsetPos.get_x() * static_cast<f32>(owner->m_FaceDirection);
+        bx = ux + ox * static_cast<f32>(owner->m_FaceDirection);
+        by = uy + oy;
+        bz = uz + oz;
     } else {
         bx = own.get_x();
         by = own.get_y();
         bz = own.get_z();
     }
-    f32 mg = unit->m_StatusMg;
-    f32 dir = static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
-    x = bx + p->m_HitBaseOffset.get_x() * mg * dir + mg * p->m_HitOffset.get_x() * dir;
-    y = by + p->m_HitBaseOffset.get_y() * mg + mg * p->m_HitOffset.get_y();
-    z = bz + p->m_HitBaseOffset.get_z() * mg + mg * p->m_HitOffset.get_z();
+    f32 rx = bx + p->m_HitBaseOffset.get_x() * unit->m_StatusMg * dir;
+    f32 ry = by + p->m_HitBaseOffset.get_y() * unit->m_StatusMg;
+    f32 rz = bz + p->m_HitBaseOffset.get_z() * unit->m_StatusMg;
+    rx += unit->m_StatusMg * p->m_HitOffset.get_x() * dir;
+    ry += unit->m_StatusMg * p->m_HitOffset.get_y();
+    rz += unit->m_StatusMg * p->m_HitOffset.get_z();
+    x = rx;
+    y = ry;
+    z = rz;
 }
 
 // 0x71007329a0
@@ -3601,32 +3614,30 @@ static as::Variable GetDataFromDataTable(s32 id, s32 index) {
         if (entry != nullptr) {
             for (; entry->m_Index != 0; entry++) {
                 if (entry->m_Index == index) {
-                    break;
+                    const UnitWork& work = entry->m_Data;
+                    switch (work.m_Type) {
+                    case UNITWORK_POINTER:
+                        if (work.m_Value.pointer != nullptr) {
+                            value.setPointer(work.m_Value.pointer);
+                        }
+                        break;
+                    case UNITWORK_STRING:
+                        value.setString(as::string(work.m_Value.str));
+                        break;
+                    case UNITWORK_FLOAT:
+                        value.setFloat(work.m_Value.f);
+                        break;
+                    case UNITWORK_INT:
+                        value.setInt(static_cast<s32>(work.m_Value.i));
+                        break;
+                    }
+                    goto done;
                 }
             }
         }
-        if (entry == nullptr || entry->m_Index == 0) {
-            value.setInt(0);
-        } else {
-            const UnitWork& work = entry->m_Data;
-            switch (work.m_Type) {
-            case UNITWORK_POINTER:
-                if (work.m_Value.pointer != nullptr) {
-                    value.setPointer(work.m_Value.pointer);
-                }
-                break;
-            case UNITWORK_STRING:
-                value.setString(as::string(work.m_Value.str));
-                break;
-            case UNITWORK_FLOAT:
-                value.setFloat(work.m_Value.f);
-                break;
-            case UNITWORK_INT:
-                value.setInt(static_cast<s32>(work.m_Value.i));
-                break;
-            }
-        }
+        value.setInt(0);
     }
+done:
     as::Context::current()->done();
     return value;
 }
@@ -3943,8 +3954,8 @@ static const s32 ENEMY_ITEM_STEP_RUN = 1;
 static const s32 ENEMY_ITEM_STEP_WAIT = 2;
 
 // The weapon an enemy uses the item weapon `weapon` with: its "_E" variant when there is one.
-static inline data::WEAPON* GetEnemyItemWeapon(const as::string& weapon) {
-    as::string enemy(std::string(weapon.c_str()).append("_E").c_str());
+static inline __attribute__((always_inline)) data::WEAPON* GetEnemyItemWeapon(const as::string& weapon) {
+    as::string enemy(static_cast<const as::basic_string&>(weapon) + "_E");
     data::WEAPON* found = data::g_WeaponTable.Find(enemy.c_str());
     if (found == nullptr) {
         found = data::g_WeaponTable.Find(weapon.c_str());
@@ -3957,14 +3968,15 @@ static inline data::WEAPON* GetEnemyItemWeapon(const as::string& weapon) {
 // as the unit's and waits for it to end.
 static void EnemyItemUse(s32 id, const as::string& weapon) {
     as::Context* context = as::Context::current();
-    context->m_NativeWork.clear();
-    context->m_NativeWork.m_Type = as::Variable::TYPE_INT;
-    static as::ContextHandle s_ItemEvent;
-    BTLUNIT* unit = GetUnit(id);
+    s32 index = wld::btl::BattleTransID(context, id);
+    BTLUNIT* unit = (static_cast<u32>(index) < 64) ? wld::btl::g_BattleWork->m_Units[index] : nullptr;
     if (unit == nullptr) {
         as::Context::current()->done();
         return;
     }
+    context->m_NativeWork.clear();
+    context->m_NativeWork.m_Type = as::Variable::TYPE_INT;
+    static as::ContextHandle s_ItemEvent;
     if (context->isFirstCall()) {
         context->m_NativeWork.m_Value.i = ENEMY_ITEM_STEP_LOAD;
     }
@@ -4129,13 +4141,13 @@ static void JumpContinue(s32 id) {
     if (stage->m_Depth < unit->m_MovePosition.get_z()) {
         ground = stage->m_AudienceAreaHeight;
     }
-    if (ground <= unit->m_MovePosition.get_y()) {
+    if (unit->m_MovePosition.get_y() < ground) {
+        unit->m_MovePosition.set_y(ground);
+        unit->m_Position = math::Vec3(unit->m_MovePosition.get_x(), ground, unit->m_MovePosition.get_z());
+        as::Context::current()->end(as::NATIVE_SUSPEND);
+    } else {
         as::Context::current()->wait();
-        return;
     }
-    unit->m_MovePosition.set_y(ground);
-    unit->m_Position = unit->m_MovePosition;
-    as::Context::current()->done();
 }
 // 0x7100744a90
 // Moves the unit to (ex, ey, ez) in `count` frames (or at its move speed) along a fall: it
@@ -4163,6 +4175,7 @@ static void FallPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count) {
         } else if (dx < 0.0f) {
             unit->m_MoveDirection = -1;
         }
+        f32 dy = ey - pos.get_y();
         f32 frame = unit->m_MoveFrame;
         if (frame == 0.0f) {
             if (unit->m_MoveSpeed == 0.0f) {
@@ -4175,7 +4188,7 @@ static void FallPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count) {
             unit->m_MoveSpeed = distance / frame;
         }
         unit->m_JumpSpeed = 0.0f;
-        unit->m_FallAccel = ((ey - pos.get_y()) / frame) / (frame * -0.5f);
+        unit->m_FallAccel = (dy / frame) / (frame * -0.5f);
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
@@ -4184,19 +4197,19 @@ static void FallPosition(s32 id, f32 ex, f32 ey, f32 ez, f32 count) {
         unit->m_JumpSpeed = speed - t * unit->m_FallAccel;
         unit->m_MovePosition.set_y(unit->m_MovePosition.get_y() + speed);
         MovePos(t * unit->m_MoveSpeed, unit->m_MoveAngle, unit->m_MovePosition);
-        step -= t;
         unit->m_Position = unit->m_MovePosition;
         unit->m_MoveFrame -= t;
         if (unit->m_MoveFrame <= 0.0f) {
             break;
         }
+        step -= t;
     }
-    if (unit->m_MoveFrame > 0.0f) {
-        as::Context::current()->wait();
+    if (unit->m_MoveFrame <= 0.0f) {
+        unit->m_Position = unit->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    unit->m_Position = unit->m_MoveTargetPosition;
-    as::Context::current()->done();
+    as::Context::current()->wait();
 }
 // The height of the ground at depth `z`: the stage's floor, or the audience's area beyond the
 // stage's depth.

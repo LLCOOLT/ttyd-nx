@@ -118,7 +118,8 @@ bool CFaceHitQuery::HitCapsule(f32 radius, f32 height, const math::Vec3& pos, co
             hit.m_Time = result.m_Time;
             hit.m_Pos = result.m_Pos;
             hit.m_Normal = normal;
-            hit.m_Distance = vget_lane_f32(nn::util::neon::VectorDot(a._v, normal._v), 0);
+            float32x4_t d = vmulq_f32(a._v, normal._v);
+            hit.m_Distance = vgetq_lane_f32(d, 0) + vgetq_lane_f32(d, 1) + vgetq_lane_f32(d, 2);
             hit.m_Valid = true;
             hits.push_back(hit);
         }

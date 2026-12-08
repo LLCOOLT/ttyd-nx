@@ -235,10 +235,12 @@ bool Env2dObj::onEvent(s32 event, const void* arg) {
     if (event == 2 || event == 8) {
         // Looks the textures up again under their names.
         for (s32 i = 0; i < IBL_COUNT; i++) {
-            for (s32 env = 0; env < ENV_COUNT; env++) {
-                m_Envs[env].m_IblNames[i] = m_Envs[env].m_IblNames[i].c_str();
-                setIblTexture(m_Envs[env], i);
-            }
+            m_Envs[0].m_IblNames[i] = m_Envs[0].m_IblNames[i].c_str();
+            setIblTexture(m_Envs[0], i);
+            m_Envs[1].m_IblNames[i] = m_Envs[1].m_IblNames[i].c_str();
+            setIblTexture(m_Envs[1], i);
+            m_Envs[2].m_IblNames[i] = m_Envs[2].m_IblNames[i].c_str();
+            setIblTexture(m_Envs[2], i);
         }
         return true;
     }
@@ -246,10 +248,12 @@ bool Env2dObj::onEvent(s32 event, const void* arg) {
         return false;
     }
     for (s32 i = 0; i < IBL_COUNT; i++) {
-        for (s32 env = 0; env < ENV_COUNT; env++) {
-            m_Envs[env].m_IblNames[i] = "";
-            setIblTexture(m_Envs[env], i);
-        }
+        m_Envs[0].m_IblNames[i] = "";
+        setIblTexture(m_Envs[0], i);
+        m_Envs[1].m_IblNames[i] = "";
+        setIblTexture(m_Envs[1], i);
+        m_Envs[2].m_IblNames[i] = "";
+        setIblTexture(m_Envs[2], i);
     }
     return true;
 }

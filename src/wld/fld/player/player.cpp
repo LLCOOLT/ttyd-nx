@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <string_view>
@@ -88,6 +89,9 @@ namespace fld {
 namespace player {
 static inline f32 WrapAngle(f32 angle);
 static inline f32 StickAngle(f32 x, f32 z);
+static inline void stopVibrationSe(snd::Handle& handle) {
+    snd::se::Stop(handle, snd::Fade(0.0f));
+}
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
@@ -1026,7 +1030,7 @@ static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entr
     if (batchGroup.m_Flag) {
         return false;
     }
-    const gfx::GobjGroup* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data;
+    const gfx::GobjGroup* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
     if (groupData == nullptr) {
         return false;
     }
@@ -1376,7 +1380,7 @@ void Player::updateHammerHit() {
 
             gfx::GobjManager* gobjMgr = gfx::g_Manager->m_GobjManager;
             for (gfx::GobjManager::ModelEntry& entry : gobjMgr->m_Models) {
-                gfx::GobjGroup* group = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data;
+                gfx::GobjGroup* group = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
                 if (group == nullptr) {
                     continue;
                 }
@@ -1800,14 +1804,86 @@ const u32 ENCOUNT_WAIT_STATES = (1u << STATE_STYLE_CHANGE) | (1u << STATE_KAITEN
                                 (1u << STATE_ROLL_MODE_END);
 
 // The constructor is inline in create (0x7100521938).
-inline Manager::Manager(cam::RoadData* road) : m_Road(road), m_Param(nullptr) {
-    m_EncountPos = math::Vec3::Zero();
+inline Manager::Manager(cam::RoadData* road)
+    : m_Road(road),
+      m_Param(nullptr),
+      m_DebugInfo(),
+      unk_80(false),
+      unk_81(false),
+      m_HammerPeraMargin(0.0f),
+      unk_88(nullptr),
+      unk_90(false),
+      unk_94(0.0f),
+      unk_98(0.0f),
+      unk_a0(),
+      unk_b0(),
+      m_CorrectAngle(0.0f),
+      m_HammerTurnStep(0.0f),
+      m_HammerTurnLimit(0.0f),
+      unk_cc(0.0f),
+      unk_d0(0.0f),
+      unk_d4(0),
+      unk_d8(0.0f),
+      unk_dc(0.0f),
+      unk_e0(false),
+      unk_e4(0.0f),
+      unk_e8(0.0f),
+      unk_ec(0.0f),
+      unk_f0(0.0f),
+      unk_f4(0.0f),
+      unk_f8(0.0f),
+      unk_fc(false),
+      unk_100(0.0f),
+      unk_104(0.0f),
+      unk_108(0),
+      unk_10c(0.0f),
+      m_SleepMsec(0.0f),
+      unk_114(0),
+      unk_118(nullptr),
+      m_EncountPos(math::Vec3::Zero()) {
     m_Pool.Initialize(1, 0x20);
-    // TODO: the settings at 0x6c-0x110 (bools set to true at 0x6d-0x71, 0x48 and 0x90; the
-    // floats 4.0, 0.0125, 40.0 (0x84), 20.0, -1.0, 6.0, 0.45, 0.4, 1.0, 0.875, 300.0, 480.0, 18.0
-    // and m_SleepMsec = 150000.0; the int 2 at 0x108) are not mapped.
+    m_DebugInfo.unk_8 = 0;
+    m_DebugInfo.unk_c = false;
+    m_DebugInfo.m_CorrectAngle = true;
+    m_DebugInfo.m_HammerTurn = true;
+    m_DebugInfo.m_HammerSide = true;
+    m_DebugInfo.m_HammerSideClamp = true;
+    m_DebugInfo.m_HammerFrontClamp = true;
+    m_DebugInfo.m_HammerTurnFrame = 5.0f;
+    m_DebugInfo.m_HammerPrevStick = true;
+    m_DebugInfo.unk_1c = false;
+    m_DebugInfo.unk_1d = false;
+    m_DebugInfo.unk_1e = false;
+    unk_80 = false;
+    unk_81 = false;
     m_HammerPeraMargin = 40.0f;
+    unk_88 = nullptr;
+    unk_90 = true;
+    unk_94 = 4.0f;
+    unk_98 = 0.005f;
+    m_CorrectAngle = 20.0f;
+    m_HammerTurnStep = 20.0f;
+    m_HammerTurnLimit = 20.0f;
+    unk_cc = -1.0f;
+    unk_d0 = -1.0f;
+    unk_d4 = -1;
+    unk_d8 = -1.0f;
+    unk_dc = 6.0f;
+    unk_e0 = true;
+    unk_e4 = 4.0f;
+    unk_e8 = 6.0f;
+    unk_ec = 0.4f;
+    unk_f0 = 0.45f;
+    unk_f4 = 1.0f;
+    unk_f8 = 0.875f;
+    unk_fc = false;
+    unk_100 = 480.0f;
+    unk_104 = 300.0f;
+    unk_108 = 2;
+    unk_10c = 18.0f;
     m_SleepMsec = 150000.0f;
+    unk_a0 = math::Vec3(0.0f, 0.0f, 0.0f);
+    unk_b0 = math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
 // 0x7100521938
@@ -1851,13 +1927,48 @@ PlayerHandle Manager::getPlayer() {
 }
 
 // 0x7100522c20
-bool Manager::encountStop(bool restart, const char* name) {
+void Manager::encountStop(bool stop, const char* name) {
     Player* player = find(name);
     if (player == nullptr) {
-        return false;
+        return;
     }
-    bool taken;
-    if (restart) {
+    if (stop) {
+        m_EncountPos._v = vsetq_lane_f32(0.0f, player->m_Position._v, 3);
+        StopWait* stopWait = player->m_StopWait.get();
+        if ((stopWait->isStop() || stopWait->request) && stopWait->priority < 0x400) {
+            player->m_Flags->event |= EVENT_ENCOUNT_STOP;
+            player->m_Flags->event |= EVENT_ENCOUNT;
+        }
+        bool wait = false;
+        if (State* state = player->m_StateManager->m_Current) {
+            switch (state->m_Id) {
+            case STATE_STYLE_CHANGE:
+            case STATE_KAITEN_HAMMER_START:
+            case STATE_JABARA_JUMP:
+            case STATE_SHIP_MODE_START:
+            case STATE_SHIP_MODE_END:
+            case STATE_SLIT_MODE_START:
+            case STATE_SLIT_MODE_END:
+            case STATE_ROLL_MODE_START:
+            case STATE_ROLL_MODE_END:
+                wait = true;
+                break;
+            default:
+                break;
+            }
+        }
+        if (wait) {
+            player->m_StopWait->requestStop(player, "Encount Stop", as::ContextHandle(), false, false,
+                                            0x400, true, true, false, true);
+        } else {
+            player->m_StopWait->requestStop(player, "Encount Stop", as::ContextHandle(), false, false,
+                                            0x400, false, true, false, true);
+            player->m_StatusFlags |= chr::STATUS_NO_HIT_MAP;
+            player->m_HitShape->enabled = false;
+            player->setCheckToHitMap(false);
+        }
+        player->m_SystemCtrl->type = SYSTEM_CTRL_ENCOUNT;
+    } else {
         if ((player->m_Flags->event & EVENT_ENCOUNT_STOP) == 0) {
             player->m_Position = m_EncountPos;
         }
@@ -1871,32 +1982,7 @@ bool Manager::encountStop(bool restart, const char* name) {
         player->m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
         player->m_SystemCtrl->dispOffsetTime = 0.0f;
         player->m_SystemCtrl->dispOffsetPos = math::Vec3::Zero();
-        // FIXME: the original returns what setCheckToHitMap left in w0 (the guards' results).
-        taken = true;
-    } else {
-        m_EncountPos = player->m_Position;
-        StopWait* stopWait = player->m_StopWait.get();
-        if ((stopWait->isStop() || stopWait->request) && stopWait->keepFlags < STOP_KEEP_HAMMER) {
-            player->m_Flags->event |= EVENT_ENCOUNT_STOP;
-            player->m_Flags->event |= EVENT_ENCOUNT;
-        }
-        State* state = player->m_StateManager->m_Current;
-        as::ContextHandle context;
-        if (state == nullptr || state->m_Id >= STATE_WATER_UP ||
-            ((1u << state->m_Id) & ENCOUNT_WAIT_STATES) == 0) {
-            stopWait->requestStop(player, "Encount Stop", context, false, false, 0x400, false, true,
-                                  false, false);
-            player->m_StatusFlags |= chr::STATUS_NO_HIT_MAP;
-            player->m_HitShape->enabled = false;
-            player->setCheckToHitMap(false);
-            taken = true;  // FIXME: as above
-        } else {
-            taken = stopWait->requestStop(player, "Encount Stop", context, false, false, 0x400, true,
-                                          true, false, false);
-        }
-        player->m_SystemCtrl->type = SYSTEM_CTRL_ENCOUNT;
     }
-    return taken;
 }
 
 // 0x7100522f20
@@ -1937,14 +2023,13 @@ void PlayerKey::update(Player* player) {
         if ((player->m_StatusFlags & chr::STATUS_GROUND) == 0 || jump) {
             u32 mask = keys.mask | 0x1ffec;
             keys.mask = mask;
-            if (player->isPeraType(chr::PERA_SLIT) && jump) {
+            if (player->isPeraType(chr::PERA_SLIT) & jump) {
                 mask &= ~0x400u;
                 keys.mask = mask;
             }
-            bool planeMode = player->isState(STATE_PLANE_MODE);
-            if ((player->m_MinigameMode && planeMode) || player->m_Koopa2D) {
+            if ((player->m_MinigameMode && player->isState(STATE_PLANE_MODE)) || player->m_Koopa2D) {
                 keys.mask = mask & ~0x40u;
-            } else if (planeMode &&
+            } else if (player->isState(STATE_PLANE_MODE) &&
                        static_cast<state::PlaneMode*>(player->m_StateManager->m_States[STATE_PLANE_MODE].get())
                                ->m_Step == 7) {
                 keys.mask = mask & 0xffff0ebf;
@@ -1963,7 +2048,7 @@ void PlayerKey::update(Player* player) {
             keys.mask = mask;
         }
         PlayerParam* param = g_Manager->m_Param;
-        u32 access = (param->m_YAccess != 0 && (param->m_YAccessFlags & 8) != 0) ? 1 : 8;
+        u32 access = ((param->m_YAccess != 0) & ((param->m_YAccessFlags & 8) != 0)) ? 1 : 8;
         keys.mask = access | mask;
         if (player->m_LectureMode) {
             keys.mask = player->m_LectureMask | access | mask;
@@ -1993,28 +2078,28 @@ void PlayerKey::update(Player* player) {
     }
     if ((off & 0xaaaaaaaa) == 0 && (trigger & KEY_ACCESS) != 0) {
         PlayerParam* param = g_Manager->m_Param;
-        u32 walk = (param->m_YAccess != 0 && (param->m_YAccessFlags & 8) != 0) ? (off | KEY_WALK) : off;
+        u32 walk = ((param->m_YAccess != 0) & ((param->m_YAccessFlags & 8) != 0)) ? (off | KEY_WALK) : off;
         off = (walk & 0x55555555) | KEY_MASK_ACTIONS;
         disabled = off;
     }
     // An action pressed but not turned off turns the others off.
     bool hammerFree = (trigger & KEY_HAMMER) == 0 || (off & KEY_HAMMER) != 0;
     u32 afterHammer = hammerFree ? off : ((off & 0xffff0e10) | 0xf1eb);
-    bool jumpOn = (afterHammer & KEY_JUMP) == 0 && (trigger & KEY_JUMP) != 0;
-    u32 afterJump = jumpOn ? ((off & 0xffff0e10) | 0xf1ee) : afterHammer;
-    bool on80 = (trigger & 0x80) != 0 && (afterJump & 0x80) == 0;
-    u32 after80 = on80 ? ((afterJump & 0xffff0e10) | 0xf16f) : afterJump;
-    bool on20 = (trigger & 0x20) != 0 && (after80 & 0x20) == 0;
-    if (on20) {
+    bool jumpFree = (trigger & KEY_JUMP) == 0 || (afterHammer & KEY_JUMP) != 0;
+    u32 afterJump = jumpFree ? afterHammer : ((off & 0xffff0e10) | 0xf1ee);
+    bool free80 = (trigger & 0x80) == 0 || (afterJump & 0x80) != 0;
+    u32 after80 = free80 ? afterJump : ((afterJump & 0xffff0e10) | 0xf16f);
+    bool free20 = (trigger & 0x20) == 0 || (after80 & 0x20) != 0;
+    if (!free20) {
         after80 = (afterJump & 0xffff0e10) | 0xf1cf;
     }
-    bool on100 = (trigger & 0x100) != 0 && (after80 & 0x100) == 0;
-    u32 result = on100 ? ((after80 & 0xffff0e10) | 0xf0ef) : after80;
+    bool free100 = (trigger & 0x100) == 0 || (after80 & 0x100) != 0;
+    u32 result = free100 ? after80 : ((after80 & 0xffff0e10) | 0xf0ef);
     bool onF040 = (result & 0xf040) == 0 && (trigger & 0xf040) != 0;
     if (onF040) {
         result = (after80 & 0xffff0e10) | 0x1af;
     }
-    if (!hammerFree || jumpOn || on80 || on20 || on100 || onF040) {
+    if (!hammerFree || !jumpFree || !free80 || !free20 || !free100 || onF040) {
         disabled = result;
     }
     if (forceTimer < 1) {
@@ -2665,10 +2750,10 @@ s32 PlayerStateManager::updateStick(bool noX, bool noY) {
     f32 x = 0.0f;
     f32 y = 0.0f;
     if (StickXOn(*player)) {
-        x = player->m_SystemCtrl->stickX;
+        x = player->m_SystemCtrl->stick.get_x();
     }
     if (StickYOn(*player)) {
-        y = player->m_SystemCtrl->stickY;
+        y = player->m_SystemCtrl->stick.get_y();
     }
     if (noX) {
         x = 0.0f;
@@ -2771,7 +2856,7 @@ namespace player {
 // 0x710053d99c
 void PlayerStateManager::endPlaneModeImmediate() {
     Player* player = m_Player;
-    if (!player->m_LectureMode) {
+    if (!player->m_DisablePaperModeBgmControl) {
         snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
         snd::slot::SetLPF("BGM", 0.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
         snd::slot::SetVolume("AMB_Master", 1.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
@@ -2780,7 +2865,11 @@ void PlayerStateManager::endPlaneModeImmediate() {
     // The plain size of the style again.
     math::Vec3 size = player->m_Style->m_HitSize;
     f32 width = size.get_x() + size.get_x();
-    player->setHitSize(math::Vec3(width, player->m_Style->m_HitOffsetY + size.get_y() + size.get_y(), width));
+    math::Vec3 hitSize;
+    hitSize.set_x(width);
+    hitSize.set_y(player->m_Style->m_HitOffsetY + (size.get_y() + size.get_y()));
+    hitSize.set_z(width);
+    player->setHitSize(hitSize);
     chr::HitObj* hit = m_Player->m_HitObj;
     hit->offsetY = m_Player->m_Style->m_HitOffsetY;
     size = m_Player->m_Style->m_HitSize;
@@ -2800,27 +2889,35 @@ void PlayerStateManager::endRollModeImmediate() {
     m_Roll.finish(m_Player);
     m_Player->m_StyleFlags &= ~chr::STYLE_SLIT_MODE;
     m_Player->m_StyleFlags &= ~chr::STYLE_SLIT_NARROW;
-    Player* player = m_Player;
-    if (player->m_Pera != nullptr) {
-        player->m_Pera->update();
+    if (m_Player->m_Pera != nullptr) {
+        m_Player->m_Pera->update();
     }
-    if (!player->m_DisablePaperModeBgmControl) {
-        snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f);
+    if (!m_Player->m_DisablePaperModeBgmControl) {
+        f32 fade = snd::data::GetDefineData("SND_FADE_PERAMODE_OUT")->value.f;
+        snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
         snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_ROLLMODE_OUT")->value.f);
         snd::slot::SetLPFEx("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_ROLLMODE_OUT")->value.f);
     }
-    // TODO: sets the pair of floats at 0xa0 of the object at (g_Wld + 0x30) + 0x228 to (0.018, 0)
-    // and moves a non-zero first one to 0x98 (with 0xa4 to 0x9c); that object is not mapped.
+    cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+    blend->m_NextStep = 0.018f;
+    blend->m_NextTarget = 0.0f;
+    blend = g_Wld->m_CamManager->m_CharacterBlend;
+    if (blend->m_NextStep != 0.0f) {
+        blend->m_Step = blend->m_NextStep;
+        blend->m_Target = blend->m_NextTarget;
+        blend->m_NextStep = 0.0f;
+        blend->m_NextTarget = 0.0f;
+    }
     m_Player->m_SystemCtrl->shipModeEnded = true;
-    player = m_Player;
-    for (u32 i = 0; i < static_cast<u32>(player->m_ModelLoads.m_AnimeNames.size()); i++) {
+    Player* player = m_Player;
+    for (size_t i = 0; player->m_ModelLoads.m_AnimeNames.size() > i; i++) {
         std::string& name = player->m_ModelLoads.m_AnimeNames[i];
         if (!name.empty()) {
             name.assign("");
             player->m_ModelLoads.m_Model.get()->destroyAnime(i);
         }
     }
-    player->m_ModelLoads.setMotion("通常", true);
+    m_Player->m_ModelLoads.setMotion("通常", true);
     m_Player->changeAnime("静止", 0.0f, 0, false, false);
 }
 
@@ -2837,26 +2934,21 @@ namespace chr {
 HitShape::Part* HitShape::addCylinder(std::string_view name, const collision::shape::AACylinder& cylinder,
                                       u32 group, u32 mask) {
     std::string partName(name);
-    // FAKE: HitShape::Part and BoundingShape are one class mapped twice (see col/manager.h).
-    std::unique_ptr<fld::col::BoundingShape> shape(new fld::col::BoundingShape());
-    shape->m_Enabled = true;
-    shape->m_Active = true;
-    shape->m_Cylinder = cylinder;
-    shape->m_Type = fld::col::BOUNDING_SHAPE_CYLINDER;
-    // TODO: m_Kind is the cylinder kind's static object (GOT 0x7100f0bfd8), and the part's other
-    // members get the constructor's defaults (0xff at 0x98-0xa7), as in addSphere.
-    fld::col::BoundingShape& part = *reinterpret_cast<fld::col::BoundingShape*>(
-        parts.emplace_back(reinterpret_cast<Part*>(shape.release())));
-    sizeRead = true;
-    part.m_Name.assign(partName.c_str());
-    part.m_Owner = this;
-    dirty = true;
-    part.m_Group = group;
-    if (part.m_Owner != nullptr) {
-        part.m_Owner->dirty = true;
-    }
-    part.m_Mask = mask;
-    return reinterpret_cast<Part*>(&part);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
+    new (&raw->GetShape<collision::shape::AACylinder>()) collision::shape::AACylinder(cylinder);
+    raw->m_ShapeKind = collision::hit::SHAPE_KIND_AACYLINDER;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::AACylinder>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
+    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    part->m_Name.assign(sv.data(), sv.size());
+    part->m_Owner = root;
+    root->m_Dirty = true;
+    part->SetGroup(group);
+    part->m_CollideMask = mask;
+    return reinterpret_cast<Part*>(part);
 }
 
 }  // namespace chr
@@ -3055,7 +3147,6 @@ static inline f32 WrapAngle(f32 angle);
 
 // 0x710051c040
 f32 Player::getMoveStickAngle(bool raw) {
-    SystemCtrl* ctrl = m_SystemCtrl.get();
     bool releasing = false;
     f32 dx;
     f32 dy;
@@ -3064,44 +3155,41 @@ f32 Player::getMoveStickAngle(bool raw) {
         f32 y = m_HitOffsetZ;
         if (x != 0.0f || y != 0.0f) {
             f32 length = std::sqrt(x * x + y * y);
-            f32 prev = math::Vec2(ctrl->stickX, ctrl->stickY).Length();
+            f32 prev = math::Vec2(m_SystemCtrl->stick.get_x(), m_SystemCtrl->stick.get_y()).Length();
             if (prev > 0.0f && length < prev * 0.9f) {
+                f32 scale = length / prev;
                 bool noX = m_DisableMoveStickX | m_DisableMoveStickXSys;
                 bool noY = m_DisableMoveStickY | m_DisableMoveStickYSys;
-                x = noX ? 0.0f : (length / prev) * m_SystemCtrl->stickX;
-                y = noY ? 0.0f : (length / prev) * m_SystemCtrl->stickY;
+                x = noX ? 0.0f : scale * m_SystemCtrl->stick.get_x();
+                y = noY ? 0.0f : scale * m_SystemCtrl->stick.get_y();
                 releasing = true;
             }
         }
-        bool oneAxis = y == 0.0f || x == 0.0f;
-        ctrl = m_SystemCtrl.get();
-        if (!oneAxis || x == y || std::fabs(y) + std::fabs(x) >= 100.0f) {
-            ctrl->stickX = x;
-            ctrl->stickY = y;
-        } else if (ctrl->stickX == 0.0f && ctrl->stickY == 0.0f) {
-            ctrl->stickX = x;
-            ctrl->stickY = y;
+        if ((x == 0.0f || y == 0.0f) && x != y && std::fabs(y) + std::fabs(x) < 100.0f) {
+            if (m_SystemCtrl->stick.get_x() == 0.0f && m_SystemCtrl->stick.get_y() == 0.0f) {
+                m_SystemCtrl->stick.set_x(x);
+                m_SystemCtrl->stick.set_y(y);
+            } else {
+                m_SystemCtrl->stick.set_x(m_SystemCtrl->rawStick.get_x());
+                m_SystemCtrl->stick.set_y(m_SystemCtrl->rawStick.get_y());
+            }
         } else {
-            ctrl->stickX = ctrl->rawStickX;
-            ctrl->stickY = ctrl->rawStickY;
+            m_SystemCtrl->stick.set_x(x);
+            m_SystemCtrl->stick.set_y(y);
         }
-        m_SystemCtrl->rawStickX = x;
-        m_SystemCtrl->rawStickY = y;
-        bool noX = m_DisableMoveStickX | m_DisableMoveStickXSys;
-        bool noY = m_DisableMoveStickY | m_DisableMoveStickYSys;
-        dx = noX ? 0.0f : m_SystemCtrl->stickX;
-        dy = noY ? 0.0f : m_SystemCtrl->stickY;
+        m_SystemCtrl->rawStick.set_x(x);
+        m_SystemCtrl->rawStick.set_y(y);
+        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->stick.get_x();
+        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->stick.get_y();
     } else {
-        bool noX = m_DisableMoveStickX | m_DisableMoveStickXSys;
-        bool noY = m_DisableMoveStickY | m_DisableMoveStickYSys;
-        dx = noX ? 0.0f : ctrl->lastStickX;
-        dy = noY ? 0.0f : ctrl->lastStickY;
-    }
-    if (m_Koopa2D || m_Pera->m_Type == chr::PERA_BACKGROUND) {
-        dy = 0.0f;
+        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->lastStickX;
+        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->lastStickY;
     }
     if (!releasing && std::fabs(dy) < std::fabs(dx) && std::fabs(dy) < 0.375f) {
         dy = std::fabs(dy) >= 0.1875f ? dy * 0.5f : 0.0f;
+    }
+    if (m_Koopa2D || m_Pera->m_Type == chr::PERA_BACKGROUND) {
+        dy = 0.0f;
     }
     f32 len = math::Vec2(dx, dy).Length();
     if (len < m_StickParam->runLevel && len < m_StickParam->walkLevel) {
@@ -3773,18 +3861,19 @@ void Hammer::update(Player* player) {
             }
             SystemCtrl* ctrl = player->m_SystemCtrl.get();
             bool stickActive = !(player->m_DisabledButtons & 0x10) && (player->getKey().keys.hold & KEY_WALK);
-            f32 sx = stickActive ? ctrl->stickX : 0.0f;
-            f32 sy = stickActive ? ctrl->stickY : 0.0f;
+            f32 sx = stickActive ? ctrl->stick.get_x() : 0.0f;
+            f32 sy = stickActive ? ctrl->stick.get_y() : 0.0f;
             f32 len = (sx != 0.0f || sy != 0.0f) ? std::sqrt(sx * sx + sy * sy) : 0.0f;
             const StickParam* param = player->m_StickParam.get();
-            if (len >= param->runLevel) {
+            if (len >= param->walkLevel || len >= param->runLevel) {
                 ctrl->lastStickX = sx;
                 ctrl->lastStickY = sy;
                 ctrl->stopTime = g_ActionParam.stopTime;
                 ctrl->stickOn = true;
-            } else if (len >= param->walkLevel) {
+            } else {
                 if (ctrl->stopTime > 0.0f) {
-                    ctrl->stopTime = std::fmax(ctrl->stopTime - delta, 0.0f);
+                    ctrl->stopTime -= delta;
+                    ctrl->stopTime = std::fmax(ctrl->stopTime, 0.0f);
                 }
             }
             player->m_SystemCtrl->hammerDir = dir.angle;
@@ -3820,18 +3909,22 @@ void Hammer::update(Player* player) {
     if (hammer->m_State == HAMMER_STATE_END &&
         hammer->m_Frame >= hammer->m_HitFrame + static_cast<f32>(g_ActionParam.hammerEndFrames * 2) &&
         !(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER)) {
-        if (hammer->m_Kept) {
+        if (!hammer->m_Kept) {
             hammer->m_State = HAMMER_STATE_NONE;
-        } else if (hammer->m_State != HAMMER_STATE_NONE) {
-            if ((player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) || player->isOnGround()) {
+        }
+        bool hitStop = (hammer->m_HitFlags & HAMMER_HIT) &&
+                       (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4);
+        if (hitStop || player->isOnGround()) {
+            if (!(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) && !hammer->m_Kept &&
+                hammer->m_State == HAMMER_STATE_NONE) {
                 m_Locked = false;
                 player->m_StateManager->change(STATE_STAY);
-            } else {
-                m_Locked = false;
-                player->m_StopWait->keepFlags &= ~STOP_KEEP_HAMMER;
-                hammer->m_Kept = false;
-                player->m_StateManager->change(STATE_FALL);
             }
+        } else {
+            m_Locked = false;
+            player->m_StopWait->keepFlags &= ~STOP_KEEP_HAMMER;
+            hammer->m_Kept = false;
+            player->m_StateManager->change(STATE_FALL);
         }
     }
 
@@ -3862,17 +3955,14 @@ void Hammer::update(Player* player) {
 
 // 0x710051c580
 void Jump::enter(Player* player) {
-    if (player->m_StateManager->m_Current == nullptr ||
-        (player->m_StateManager->m_Current->m_Id & ~1) != 0x1e) {
+    if (player->m_StateManager->m_Prev == nullptr ||
+        (player->m_StateManager->m_Prev->m_Id & ~1) != 0x1e) {
         player->getStateManager()->updateJumpData();
     }
 
     g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
 
-    bool paperRelease = false;
-    if (*reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(player) + 0x808) == "紙解除") {
-        paperRelease = true;
-    }
+    bool paperRelease = player->isAnime("紙解除");
 
     if (player->m_Jump.data->name == "mario_jabarajump") {
         base::Model* model = player->m_ModelLoads.m_Model.get();
@@ -3974,25 +4064,23 @@ void Jump::enter(Player* player) {
     }
 
     if (player->m_StatusFlags & chr::STATUS_GROUND) {
-        static math::Vec3 s_JumpPos = math::Vec3::Zero();
-        s_JumpPos = math::Vec3::Zero();
-        *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) = s_JumpPos;
+        *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) =
+            math::Vec3Static::Zero();
     }
 
     if (player->m_Jump.data->name == "mario_jumpstand") {
-        static math::Vec3 s_JumpstandPos = math::Vec3::Zero();
-        s_JumpstandPos = math::Vec3::Zero();
-        *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) = s_JumpstandPos;
+        *reinterpret_cast<math::Vec3*>(reinterpret_cast<u8*>(player->m_SystemCtrl.get()) + 0x50) =
+            math::Vec3Static::Zero();
         player->m_MoveSpeed = 0.0f;
     }
 
     hitObj[0x12ce0] = 1;
     hitObj[0x20] = 0;
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x60) = math::Vec3::Zero();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x70) = math::Vec3::Zero();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x80) = math::Vec3::Zero();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0x90) = math::Vec3::Zero();
-    *reinterpret_cast<math::Vec3*>(hitObj + 0xa0) = math::Vec3::Zero();
+    *reinterpret_cast<math::Vec3*>(hitObj + 0x60) = math::Vec3();
+    *reinterpret_cast<math::Vec3*>(hitObj + 0x70) = math::Vec3();
+    *reinterpret_cast<math::Vec3*>(hitObj + 0x80) = math::Vec3();
+    *reinterpret_cast<math::Vec3*>(hitObj + 0x90) = math::Vec3();
+    *reinterpret_cast<math::Vec3*>(hitObj + 0xa0) = math::Vec3();
     *reinterpret_cast<u32*>(hitObj + 0xb0) = 0;
     hitObj[0x12ce1] = 0;
 
@@ -4004,7 +4092,7 @@ void Jump::enter(Player* player) {
 
     const char* seName = nullptr;
     if (player->m_Koopa2D) {
-        auto* st = player->m_StateManager->m_Current;
+        auto* st = player->m_StateManager->m_Prev;
         if (st != nullptr && (st->m_Id & ~1) == 0x1e) {
             static const char* const s_WaterSE[4] = {
                 "SE_KPA_Jump_2D_Small_Water",
@@ -4126,7 +4214,55 @@ void Ototo::enter(Player* player) {
 // 0x710051df48
 void Ototo::update(Player* player) {
     u32 step = player->m_OtotoStep;
-    f32 angle = player->getMoveStickAngle(false);
+    f32 angle;
+    {
+        SystemCtrl* ctrl = player->m_SystemCtrl.get();
+        bool releasing = false;
+        f32 x = player->m_HitOffsetY;
+        f32 y = player->m_HitOffsetZ;
+        if (x != 0.0f || y != 0.0f) {
+            f32 length = std::sqrt(x * x + y * y);
+            f32 prev = math::Vec2(ctrl->stick.get_x(), ctrl->stick.get_y()).Length();
+            if (prev > 0.0f && length < prev * 0.9f) {
+                bool noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
+                bool noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
+                x = noX ? 0.0f : (length / prev) * player->m_SystemCtrl->stick.get_x();
+                y = noY ? 0.0f : (length / prev) * player->m_SystemCtrl->stick.get_y();
+                releasing = true;
+            }
+        }
+        bool oneAxis = y == 0.0f || x == 0.0f;
+        ctrl = player->m_SystemCtrl.get();
+        if (!oneAxis || x == y || std::fabs(y) + std::fabs(x) >= 100.0f) {
+            ctrl->stick.set_x(x);
+            ctrl->stick.set_y(y);
+        } else if (ctrl->stick.get_x() == 0.0f && ctrl->stick.get_y() == 0.0f) {
+            ctrl->stick.set_x(x);
+            ctrl->stick.set_y(y);
+        } else {
+            ctrl->stick.set_x(ctrl->rawStick.get_x());
+            ctrl->stick.set_y(ctrl->rawStick.get_y());
+        }
+        player->m_SystemCtrl->rawStick.set_x(x);
+        player->m_SystemCtrl->rawStick.set_y(y);
+        bool noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
+        bool noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
+        f32 dx = noX ? 0.0f : player->m_SystemCtrl->stick.get_x();
+        f32 dy = noY ? 0.0f : player->m_SystemCtrl->stick.get_y();
+        if (player->m_Koopa2D || player->m_Pera->m_Type == chr::PERA_BACKGROUND) {
+            dy = 0.0f;
+        }
+        if (!releasing && std::fabs(dy) < std::fabs(dx) && std::fabs(dy) < 0.375f) {
+            dy = std::fabs(dy) >= 0.1875f ? dy * 0.5f : 0.0f;
+        }
+        f32 len = math::Vec2(dx, dy).Length();
+        if (len < player->m_StickParam->runLevel && len < player->m_StickParam->walkLevel) {
+            angle = -1.0f;
+        } else {
+            f32 stickAngle = (dx == 0.0f && dy == 0.0f) ? 0.0f : StickAngle(dx, -dy);
+            angle = WrapAngle(WrapAngle(stickAngle + player->m_ModelLoads.m_Model->getCamAngle()));
+        }
+    }
     player->m_SystemCtrl->stickAngle = angle;
     if (step <= 1) {
         player->m_2ndRot.set_x(0.0f);
@@ -4331,8 +4467,9 @@ void Run::update(Player* player) {
     }
     if (player->m_Direction.m_PeraType == 11) {
         static math::Vec3 s_PrevDir = math::Vec3::Zero();
-        math::MoveDir(s_PrevDir, 1.0f, m_Dir);
-        f32 dot = s_PrevDir.get_x() * player->getDirVec().get_x();
+        math::Vec3 dir = s_PrevDir;
+        math::MoveDir(dir, 1.0f, m_Dir);
+        f32 dot = dir.get_x() * player->getDirVec().get_x();
         m_TurnTime -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
         if (m_TurnTime < 0.0f) {
             if (m_TurnTime < -10.0f && dot < 0.0f) {
@@ -4656,25 +4793,25 @@ static bool IsBadRecoverPos(const math::Vec3& pos, math::Vec3* ground) {
     CollisionSegment segment(pos + math::Vec3(0.0f, 1.2f, 0.0f), pos + math::Vec3(0.0f, -1.2f, 0.0f));
     CollisionResult result;
     {
-        // FIXME: main copies the shared pointer at CollisionMap + 0x20 and calls on it; the faces
-        // found come back in a list it frees.
-        CollisionWorld* scene = reinterpret_cast<CollisionWorld*>(g_CollisionScene->m_Scene->m_Tree.get());
-        u64 filter = 0;
-        scene->checkSegmentScene(segment, &result, &filter, nullptr, RECOVER_COLLISION_MASK, 0);
+        std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
+        std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
+        reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
+            segment, &result, reinterpret_cast<const u64*>(&filter), nullptr, RECOVER_COLLISION_MASK, 0);
     }
     if (result.m_Object == nullptr || result.m_Hit.m_Normal.get_y() <= g_CollisionParam.m_FloorNormalY) {
         return true;
     }
     // The object hit is named by the name of the character it belongs to.
-    std::string name(static_cast<const char*>(result.m_Object));
-    chr::Chr* owner = nullptr;
-    for (chr::Chr& chr : chr::g_Manager->m_ChrList) {
-        if (std::strcmp(chr.m_Name, name.c_str()) == 0) {
-            owner = &chr;
-            break;
+    mobj::Mobj* mobj = nullptr;
+    {
+        std::string name(static_cast<const char*>(result.m_Object));
+        for (chr::Chr& chr : chr::g_Manager->m_ChrList) {
+            if (std::strcmp(chr.m_Name, name.c_str()) == 0) {
+                mobj = chr::DynamicCast<mobj::Mobj>(&chr);
+                break;
+            }
         }
     }
-    mobj::Mobj* mobj = owner != nullptr ? chr::DynamicCast<mobj::Mobj>(owner) : nullptr;
     if (mobj != nullptr && mobj->m_Dispos != nullptr && mobj->m_Dispos->noPartyStand) {
         return true;
     }
@@ -4777,10 +4914,7 @@ __attribute__((noinline)) void Player::applyEntryMode() {
         m_PartyByeEvent = as::g_Manager->createNamedContext("updatePartyIsHello", as::ScriptHandle(),
                                                             "void party::updatePartyIsHello()", 0, 0x40, 2);
     }
-    if (isRunning(m_PartyByeEvent)) {
-        as::g_Manager->executeContext(m_PartyByeEvent);
-    }
-    as::g_Manager->executeInherited();
+    as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
 // Helper for Player::playStampSE() so updateVisibility()'s lambda stays $_0.
@@ -4818,8 +4952,7 @@ void Player::playStampSE() {
         kinds.push_back(4);
     }
     if (kinds.empty()) {
-        // FIXME: the last block pushes 1; check whether it runs only for an empty list.
-        kinds.push_back(1);
+        return;
     }
     size_t index = 0;
     if (kinds.size() > 1) {
@@ -4879,6 +5012,13 @@ void Player::updateChildren() {
     Chr::updateChildren();
 }
 
+// FAKE (docs/FAKES.md): calls gfx::FindComponent through a file-local template so SimplifyCFG
+// keeps getCurrentObj()'s empty test and passes a null model into the component search.
+template <class T>
+static T* FindModelComponent(gfx::models::DefaultObj* model) {
+    return gfx::FindComponent<T>(model);
+}
+
 // 0x7100527c70
 void Player::updateBefore() {
     if (!m_UpdateEnabled) {
@@ -4921,17 +5061,17 @@ void Player::updateBefore() {
         m_Dir = m_LockHammerDirValue;
     }
 
-    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model.get()->getCurrentObj();
-    if (gfx::AfterReflectionComponent* reflect = gfx::FindComponent<gfx::AfterReflectionComponent>(obj)) {
+    gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
+    if (gfx::AfterReflectionComponent* reflect = FindModelComponent<gfx::AfterReflectionComponent>(obj)) {
         bool enabled = m_Pera->m_Type != chr::PERA_ROLL;
         reflect->m_Setting->m_Enable = enabled;
-        if (reflect->m_Setting->m_Link != nullptr && reflect->m_Setting->m_Link->m_Target != nullptr) {
+        if (reflect->m_Setting->m_Link != nullptr) {
             reflect->m_Setting->m_Link->m_Target->m_Enable = enabled;
         }
     }
 
-    obj = m_ModelLoads.m_Model.get()->getCurrentObj();
-    if (gfx::AfterReflectionComponent* reflect = gfx::FindComponent<gfx::AfterReflectionComponent>(obj)) {
+    obj = m_ModelLoads.m_Model->getCurrentObj();
+    if (gfx::AfterReflectionComponent* reflect = FindModelComponent<gfx::AfterReflectionComponent>(obj)) {
         if (reflect->m_Link != nullptr) {
             reflect->m_Link->m_Target->m_Show = m_Pera->m_Type != chr::PERA_SLIT;
         }
@@ -5080,7 +5220,7 @@ void Player::updateModelSrt() {
     snd::SoundSignal* signal = static_cast<snd::SoundSignal*>(soundSignal.GetPtr());
     if (signal->m_LastFrame == 1) {
         u32 material = getFootMaterial();
-        std::string modelName = chr::FindModelName(m_ModelName);
+        std::string modelName = chr::FindModelName(std::string(m_ModelName));
         if (m_FootstepSESub) {
             signal = static_cast<snd::SoundSignal*>(soundSignal.GetPtr());
             playMaterialSE(signal->m_LastLabel, modelName.c_str(), material, false,
@@ -5641,7 +5781,7 @@ void Player::updateVisibility() {
     if (!m_UpdateEnabled) {
         return;
     }
-    if (m_Pera->m_Type != chr::PERA_BACKGROUND && !m_Koopa2D) {
+    if (m_Pera->m_Type == chr::PERA_BACKGROUND || m_Koopa2D) {
         *reinterpret_cast<f32*>(reinterpret_cast<u8*>(this) + 0x1300) = m_Position.get_z();
     }
     Chr::updateVisibility();
@@ -5754,7 +5894,7 @@ blink_done:
             camAngle = math::AngleABf(view->m_Eye._v[0], view->m_Eye._v[2], view->m_At._v[0], view->m_At._v[2]);
         }
         math::Vec3 baseAxis(1.0f, 0.0f, 0.0f);
-        f32 segLen = math::Vec2(baseAxis.get_x(), baseAxis.get_y()).Length() * 2.0f;
+        f32 segLen = baseAxis.Length() * 2.0f;
         f32 rad = camAngle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         f32 s = std::sin(rad);
         f32 c = std::cos(rad);
@@ -5768,56 +5908,55 @@ blink_done:
 
         CollisionResult res0;
         CollisionResult res1;
+        CollisionSegment seg0(headA, headB);
+        CollisionSegment seg1(footA, footB);
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
-                CollisionSegment(headA, headB), &res0, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg0, &res0, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
-                CollisionSegment(footA, footB), &res1, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg1, &res1, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
-        f32 distFwd = std::fmin(res0.m_Distance, res1.m_Distance);
-        bool hitAnyFwd = (res0.m_Object != nullptr || res1.m_Object != nullptr);
-        f32 normFwd = hitAnyFwd ? ((distFwd / segLen) * 2.0f - 1.0f) : 2.0f;
-        bool fwdHit = hitAnyFwd && (normFwd >= 0.0f);
-
         CollisionResult res2;
         CollisionResult res3;
+        f32 distFwd = std::fmin(res0.m_Distance, res1.m_Distance);
+        bool hitAnyFwd = (res0.m_Object != nullptr || res1.m_Object != nullptr);
+        f32 normFwdCalc = (distFwd / segLen) * 2.0f - 1.0f;
+        f32 normFwd = hitAnyFwd ? normFwdCalc : 2.0f;
+        bool fwdHit = hitAnyFwd & !(normFwd < 0.0f);
+
+        CollisionSegment seg2(headB, headA);
+        CollisionSegment seg3(footB, footA);
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
-                CollisionSegment(headB, headA), &res2, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg2, &res2, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(
-                CollisionSegment(footB, footA), &res3, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
+                seg3, &res3, reinterpret_cast<const u64*>(&filter), nullptr, 0, 0x2000000);
         }
         f32 distBack = std::fmin(res2.m_Distance, res3.m_Distance);
         bool hitAnyBack = (res2.m_Object != nullptr || res3.m_Object != nullptr);
-        f32 normBack = hitAnyBack ? ((distBack / segLen) * 2.0f - 1.0f) : 2.0f;
-        bool backHit = hitAnyBack && (normBack >= 0.0f);
+        f32 normBackCalc = (distBack / segLen) * 2.0f - 1.0f;
+        f32 normBack = hitAnyBack ? normBackCalc : 2.0f;
+        bool backHit = hitAnyBack & !(normBack < 0.0f);
 
         moveWorkF(0x130) = 200.0f;
-        f32 msStep = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
         bool allowIn = true;
         bool forceInDone = false;
         s32 depth = g_MoveWork.slitDepth;
         if (fwdHit) {
-            moveWorkF(0x134) += msStep;
-            if (backHit) {
-                moveWorkF(0x138) += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
-                if (depth == -3) {
-                    g_MoveWork.slitDepth = -4;
-                    forceInDone = true;
-                }
-            } else {
+            moveWorkF(0x134) += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
+            if (!backHit) {
                 moveWorkF(0x138) = 0.0f;
                 f32 v = std::fmin(std::fmax(1.0f - normFwd, 0.0f), 1.0f);
                 f32 d = moveWorkF(0xfc) - v;
@@ -5831,11 +5970,17 @@ blink_done:
                     g_MoveWork.slitDepth = 0;
                     allowIn = false;
                 }
+            } else {
+                moveWorkF(0x138) += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
+                if (depth == -3) {
+                    g_MoveWork.slitDepth = -4;
+                    forceInDone = true;
+                }
             }
         } else {
             moveWorkF(0x134) = 0.0f;
             if (backHit) {
-                moveWorkF(0x138) += msStep;
+                moveWorkF(0x138) += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
                 f32 v = std::fmin(std::fmax(1.0f - normBack, 0.0f), 1.0f);
                 f32 d = moveWorkF(0x100) - v;
                 if (d != 0.0f) {
@@ -5846,7 +5991,6 @@ blink_done:
                 moveWorkF(0xfc) = 0.0f;
                 if (depth == 4) {
                     g_MoveWork.slitDepth = 1;
-                    g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? 2 : 1;
                     forceInDone = true;
                 }
             } else {
@@ -5878,8 +6022,8 @@ blink_done:
                 }
             }
         }
+        s32 curDepth = g_MoveWork.slitDepth;
         if (!forceInDone) {
-            s32 curDepth = g_MoveWork.slitDepth;
             if (curDepth >= 0) {
                 if (curDepth >= 1 && !backHit && fwdHit && curDepth != 4) {
                     g_MoveWork.slitDepth = 4;
@@ -5906,28 +6050,29 @@ blink_done:
                     curDepth = -4;
                 }
             }
-            if (curDepth != 4 && curDepth != -4) {
-                if (curDepth == 0) {
-                    if (!fwdHit && backHit) {
-                        if (allowIn) {
-                            playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
-                        }
-                        f32 v = std::fmin(std::fmax(1.0f - normBack, 0.0f), 1.0f);
-                        g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? 2 : 1;
-                    } else if (fwdHit && !backHit) {
-                        if (allowIn) {
-                            playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
-                        }
-                        f32 v = std::fmin(std::fmax(1.0f - normFwd, 0.0f), 1.0f);
-                        g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? -2 : -1;
+        }
+        if (curDepth != 4 && curDepth != -4) {
+            if (!forceInDone && curDepth == 0) {
+                if (!fwdHit && backHit) {
+                    if (allowIn) {
+                        playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
                     }
-                } else if (curDepth >= 1 && !fwdHit && backHit) {
-                    f32 v = std::fmin(std::fmax(1.0f - normBack, 0.0f), 1.0f);
-                    g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? 2 : 1;
-                } else if (curDepth <= -1 && fwdHit && !backHit) {
-                    f32 v = std::fmin(std::fmax(1.0f - normFwd, 0.0f), 1.0f);
-                    g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? -2 : -1;
+                    g_MoveWork.slitDepth = 1;
+                    curDepth = 1;
+                } else if (fwdHit && !backHit) {
+                    if (allowIn) {
+                        playSE("SE_MAR_Slit_Get_In", 1.0f, 0.0f);
+                    }
+                    g_MoveWork.slitDepth = -1;
+                    curDepth = -1;
                 }
+            }
+            if (curDepth <= -1 && fwdHit && !backHit) {
+                f32 v = std::fmin(std::fmax(1.0f - normFwd, 0.0f), 1.0f);
+                g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? -2 : -1;
+            } else if (curDepth >= 1 && !fwdHit && backHit) {
+                f32 v = std::fmin(std::fmax(1.0f - normBack, 0.0f), 1.0f);
+                g_MoveWork.slitDepth = v > moveWorkF(0x12c) ? 2 : 1;
             }
         }
     } else {
@@ -6019,13 +6164,9 @@ blink_done:
     moveWorkF(0x124) = maxDepth;
     moveWorkF(0x128) = blendVal;
 
-    bool notCountedFall = false;
-    if (m_Pera->m_Type != chr::PERA_BACKGROUND && !m_Koopa2D) {
-        notCountedFall = !isCountedFall();
-    }
-    bool ototoBlocked;
+    bool ototoBlocked = (m_Pera->m_Type != chr::PERA_BACKGROUND && !m_Koopa2D) ? !isCountedFall() : false;
     if (State* state = m_StateManager->m_Current) {
-        ototoBlocked = (state->m_Id < STATE_STAY || state->m_Id > STATE_RUN) | notCountedFall;
+        ototoBlocked |= (state->m_Id < STATE_STAY || state->m_Id > STATE_RUN);
     } else {
         ototoBlocked = true;
     }
@@ -6040,10 +6181,10 @@ blink_done:
     // 0x7100539a08
     auto probeEdge = [this, &mask](math::Vec3& dirVec, bool stopAtNear, bool sides) -> s32 {
         f32 dir = dirVec.get_x();
-        s32 probes = sides ? 3 : 1;
-        bool found = false;
         bool noEdge = false;
         bool ignore = false;
+        bool found = false;
+        s32 probes = sides ? 3 : 1;
         for (s32 i = 0; i < probes; i++) {
             math::Vec3 eye = m_Position + math::Vec3(0.0f, 1.2f, 0.0f);
             s32 probe = probes - 1 - i;
@@ -6055,51 +6196,68 @@ blink_done:
                 offset = g_MoveWork.edgeFrontOffset;
                 angle = dir;
             } else {
-                angle = probe == 1 ? dir + g_MoveWork.edgeSideAngle
-                                   : probe == 2 ? dir - g_MoveWork.edgeSideAngle : dir;
+                angle = dir;
+                if (probe == 1) {
+                    angle += g_MoveWork.edgeSideAngle;
+                }
+                if (probe == 2) {
+                    angle -= g_MoveWork.edgeSideAngle;
+                }
                 math::MoveDir(out, g_MoveWork.edgeSideNear, angle);
                 offset = g_MoveWork.edgeSideOffset;
             }
             math::MoveDir(eye, offset, dir);
             // The segment outwards: a wall stops the probe.
             CollisionResult wall;
-            bool hitWall = g_CollisionScene->checkSegment(&wall, CollisionSegment(eye, eye + out), nullptr, mask);
-            if (hitWall) {
-                noEdge |= ((wall.m_Hit.m_Attribute >> 44) & 1) != 0;
-                ignore |= ((wall.m_Hit.m_Attribute >> 47) & 1) != 0;
-            }
-            ignore |= g_MoveWork.collideSilhouette;
+            CollisionSegment wallSeg(eye, eye + out);
+            bool hitWall = g_CollisionScene->checkSegment(&wall, wallSeg, nullptr, mask);
             math::Vec4 wallColor = hitWall ? math::Vec4(1.0f, 0.0f, 0.0f, 1.0f)
                                            : math::Vec4(0.0f, 1.0f, 0.0f, 1.0f);
-            if (ignore) {
-                wallColor = math::Vec4(1.0f, 0.0f, 1.0f, 1.0f);
+            if (hitWall) {
+                if ((wall.m_Hit.m_Attribute & (1ULL << 44)) != 0) {
+                    noEdge = true;
+                }
+                if ((wall.m_Hit.m_Attribute & (1ULL << 47)) != 0) {
+                    ignore = true;
+                }
             }
-            if (noEdge) {
-                wallColor = math::Vec4(0.0f, 0.0f, 1.0f, 1.0f);
+            if (g_MoveWork.collideSilhouette) {
+                ignore = true;
             }
+            wallColor = (noEdge || ignore)
+                            ? (noEdge ? math::Vec4(0.0f, 0.0f, 1.0f, 1.0f) : math::Vec4(1.0f, 0.0f, 1.0f, 1.0f))
+                            : wallColor;
             bool nearEnd = true;
+            // FAKE: pragma keeps the two-iteration edge probe loop rolled as in main;
+            // without it clang completely unrolls near/far (~+440 bytes).
+#pragma clang loop unroll(disable)
             while (true) {
-                f32 length = probe == 0 ? (nearEnd ? g_MoveWork.edgeFrontNear : g_MoveWork.edgeFrontFar)
-                                        : (nearEnd ? g_MoveWork.edgeSideNear : g_MoveWork.edgeSideFar);
                 math::Vec3 step = math::Vec3Static::Zero();
-                math::MoveDir(step, length, angle);
+                // FAKE: select MoveWork byte offsets so clang folds the indexed [x27, x8] load.
+                u32 frontOff = nearEnd ? offsetof(MoveWork, edgeFrontNear) : offsetof(MoveWork, edgeFrontFar);
+                u32 sideOff = nearEnd ? offsetof(MoveWork, edgeSideNear) : offsetof(MoveWork, edgeSideFar);
+                math::MoveDir(step, moveWorkF(probe == 0 ? frontOff : sideOff), angle);
                 math::Vec3 start = eye + step;
                 math::Vec3 end = start + math::Vec3(-0.0f, -100.0f, -0.0f);
                 CollisionResult floor;
-                bool hitFloor =
-                    g_CollisionScene->checkSegment(&floor, CollisionSegment(start, end), nullptr, mask);
-                bool dropTooFar = true;
-                if (hitFloor) {
-                    dropTooFar = start.get_y() - floor.m_Hit.m_Pos.get_y() > g_MoveWork.edgeDropHeight;
-                }
+                CollisionSegment floorSeg(start, end);
+                bool hitFloor = g_CollisionScene->checkSegment(&floor, floorSeg, nullptr, mask);
+                f32 dropHeight = g_MoveWork.edgeDropHeight;
+                bool dropTooFar = !hitFloor || (floorSeg.m_Start.get_y() - floor.m_Hit.m_Pos.get_y() > dropHeight);
                 bool attrEdge = hitFloor && static_cast<s32>(floor.m_Hit.m_Attribute) < 0 && floor.m_Hit.m_Word28 == 99;
-                bool edge = attrEdge || (dropTooFar && g_MoveWork.edgeDropHeight > 0.0f);
-                if (!ignore && (noEdge || (!hitWall && edge))) {
-                    if (!nearEnd) {
-                        g_MoveWork.edgeWait = static_cast<s32>(1.0f / g_MoveWork.edgeWaitRate + 1.0f);
+                bool edge = attrEdge || (dropTooFar && dropHeight > 0.0f);
+                bool canEdge = !ignore & (noEdge | (!hitWall & edge));
+                if (nearEnd) {
+                    if (canEdge) {
+                        dirVec.set_x(angle);
+                        found = true;
                     }
-                    dirVec.set_x(angle);
-                    found = true;
+                } else {
+                    if (canEdge) {
+                        g_MoveWork.edgeWait = static_cast<s32>(1.0f / g_MoveWork.edgeWaitRate + 1.0f);
+                        dirVec.set_x(angle);
+                        found = true;
+                    }
                 }
                 if (collision::dbg::g_DebugFlag.m_2d0) {
                     dbg::g_DrawManager->m_Style->m_Width = 0.5f;
@@ -6108,13 +6266,15 @@ blink_done:
                     dbg::g_DrawManager->m_Style->m_Color = wallColor;
                     dbg::g_DrawManager->m_Style->m_Enabled = false;
                     dbg::g_DrawManager->m_Style->m_Enabled = true;
-                    math::Vec4 floorColor = hitFloor ? math::Vec4(1.0f, 0.0f, 0.0f, 1.0f)
-                                                     : math::Vec4(0.0f, 1.0f, 0.0f, 1.0f);
-                    if (dropTooFar) {
-                        floorColor = math::Vec4(1.0f, 0.0f, 1.0f, 1.0f);
-                    }
+                    math::Vec4 floorColor;
                     if (attrEdge) {
                         floorColor = math::Vec4(0.0f, 0.0f, 1.0f, 1.0f);
+                    } else if (dropTooFar) {
+                        floorColor = math::Vec4(1.0f, 0.0f, 1.0f, 1.0f);
+                    } else if (hitFloor) {
+                        floorColor = math::Vec4(1.0f, 0.0f, 0.0f, 1.0f);
+                    } else {
+                        floorColor = math::Vec4(0.0f, 1.0f, 0.0f, 1.0f);
                     }
                     dbg::g_DrawManager->m_Style->m_Color = floorColor;
                     dbg::g_DrawManager->m_Style->m_Enabled = false;
@@ -6146,7 +6306,7 @@ blink_done:
     if (sx == 0.0f && sy == 0.0f) {
         dirVec1.set_x(m_Dir);
     }
-    s32 edge1 = probeEdge(dirVec1, rawStickSum >= 0.1f, true);
+    s32 edge1 = probeEdge(dirVec1, !(rawStickSum < 0.1f), true);
     f32 probeAngle1 = dirVec1.get_x();
 
     s32 edge2 = 0;
@@ -6173,7 +6333,7 @@ blink_done:
     s32 activeEdge1 = ototoBlocked ? 0 : edge1;
     bool nearEdge2 = (edge2 > 0) && !ototoBlocked;
     g_MoveWork.groundMoveLimit = nearEdge2 ? 0.0f : 1.0f;
-    s32 edgeCount = (nearEdge2 || activeEdge1 == 2) ? (moveWorkI(0x230) + 1) : 0;
+    s32 edgeCount = (nearEdge2 | (activeEdge1 == 2)) ? (moveWorkI(0x230) + 1) : 0;
     moveWorkI(0x230) = edgeCount;
     f32 speedScale = 1.0f;
     if (activeEdge1 >= 1) {
@@ -6280,7 +6440,7 @@ blink_done:
             m_Flags->event &= ~EVENT_DAMAGE_PARAM_REQUEST;
         }
     } else if (!m_Star && !m_StarRequest && !m_Blink.enabled &&
-               (!m_StopWait->restarting || m_StopWait->partyAbilityStop) && !isEnableMenu() &&
+               !m_StopWait->isStop() && !isEnableMenu() &&
                !IsWinOpening()) {
         u32 mat;
         if (m_SurfaceFound) {
@@ -6303,7 +6463,7 @@ blink_done:
             collision::result::ResultMeshHit* hit = static_cast<collision::result::ResultMeshHit*>(
                 contact->results->Get(typeid(collision::result::ResultMeshHit)));
             if (hit != nullptr && (hit->flags & 0x80) != 0 && (place == 7 || place == 8)) {
-                if (!(m_Flags->action & ACTION_NO_ACT) || isCheckToHitMapSide()) {
+                if (!(m_Flags->action & ACTION_NO_ACT) | isCheckToHitMapSide()) {
                     if (!(m_Flags->event & EVENT_PARTY_CHANGE)) {
                         startTogeFall();
                     }
@@ -6336,12 +6496,12 @@ blink_done:
 
     g_Manager->m_Param->updateBalloon();
 
-    if (m_StopWait->isStop() && !(m_Flags->action & 6) && (m_StopWait->flags & 3) == 3) {
+    if (m_StopWait->request && !m_StopWait->stopped && !(m_Flags->action & 6) && (m_StopWait->flags & 3) == 3) {
         m_Position.set_x(m_SetPos.get_x());
         m_Position.set_z(m_SetPos.get_z());
     }
 
-    if (m_StopWait->restarting) {
+    if (m_StopWait->stopped) {
         bool hasKeyWaitMsg = false;
         if (msg::Manager* msgMgr = msg::g_Manager) {
             for (const msg::Message& msg : msgMgr->m_Messages) {
@@ -6388,9 +6548,9 @@ blink_done:
             *vibBonePos = math::Vec3Static::Zero();
         } else if (prevStand->get() != stand) {
             prevStand->set(stand);
-            *vibPos0 = math::Vec3(stand->m_Position.get_x(), stand->m_Position.get_y(), stand->m_Position.get_z());
-            *vibPos1 = math::Vec3(stand->m_Rot.get_x(), stand->m_Rot.get_y(), stand->m_Rot.get_z());
-            gfx::models::DefaultObj* obj = stand->m_ModelLoads.m_Model->getCurrentObj();
+            *vibPos0 = math::Vec3(vsetq_lane_f32(0.0f, prevStand->get()->m_Position._v, 3));
+            *vibPos1 = math::Vec3(vsetq_lane_f32(0.0f, prevStand->get()->m_Rot._v, 3));
+            gfx::models::DefaultObj* obj = prevStand->get()->m_ModelLoads.m_Model->getCurrentObj();
             if (obj != nullptr) {
                 gfx::lct::Manager* locs = obj->m_Locators;
                 s32 boneIdx = gfx::lct::FindBoneIndex(locs->m_Skeleton, "Evt_Vibration");
@@ -6400,17 +6560,17 @@ blink_done:
                 }
             }
         } else {
-            math::Vec3 curPos(stand->m_Position.get_x(), stand->m_Position.get_y(), stand->m_Position.get_z());
-            math::Vec3 prevPos = *vibPos0;
-            math::Vec3 curRot(stand->m_Rot.get_x(), stand->m_Rot.get_y(), stand->m_Rot.get_z());
-            math::Vec3 prevRot = *vibPos1;
+            math::Vec3 curPos(vsetq_lane_f32(0.0f, stand->m_Position._v, 3));
+            const math::Vec3& curRot = stand->m_Rot;
+            f32 posDiff = (curPos - *vibPos0).Length();
+            f32 rotDiff = (curRot - *vibPos1).Length();
             *vibPos0 = curPos;
-            *vibPos1 = curRot;
-            if ((curPos - prevPos).Length() > 0.05f || (curRot - prevRot).Length() > 0.1f) {
+            *vibPos1 = math::Vec3(vsetq_lane_f32(0.0f, prevStand->get()->m_Rot._v, 3));
+            if (posDiff > 0.05f || rotDiff > 0.1f) {
                 vibrate = true;
             } else {
                 math::Vec3 prevBone = *vibBonePos;
-                gfx::models::DefaultObj* obj = stand->m_ModelLoads.m_Model->getCurrentObj();
+                gfx::models::DefaultObj* obj = prevStand->get()->m_ModelLoads.m_Model->getCurrentObj();
                 if (obj != nullptr) {
                     gfx::lct::Manager* locs = obj->m_Locators;
                     s32 boneIdx = gfx::lct::FindBoneIndex(locs->m_Skeleton, "Evt_Vibration");
@@ -6426,9 +6586,7 @@ blink_done:
             }
         }
 
-        if (m_Ride != nullptr && m_Ride->chr.get() != nullptr) {
-            vibrate = false;
-        }
+        vibrate &= !(m_Ride != nullptr && m_Ride->chr.get() != nullptr);
         snd::Handle* vibSe = reinterpret_cast<snd::Handle*>(reinterpret_cast<u8*>(this) + 0x1418);
         bool vibPlaying = vibSe->isValid();
         if (vibrate) {
@@ -6436,7 +6594,8 @@ blink_done:
                 *vibSe = playSE("VIB_MOBJ_MoveStep", 1.0f, 0.0f);
             }
         } else if (vibPlaying) {
-            snd::se::Stop(*vibSe, snd::Fade(0.0f));
+            // Helper gives the by-value Fade temporary scoped lifetime so it shares stack slots.
+            stopVibrationSe(*vibSe);
             *vibSe = snd::Handle();
         }
         m_StandMobj.reset();
@@ -6446,12 +6605,7 @@ blink_done:
         snd::Handle* shipSe = reinterpret_cast<snd::Handle*>(reinterpret_cast<u8*>(this) + 0x1308);
         bool playShipLoop = false;
         if (m_Pera->m_Type == chr::PERA_SHIP && m_MoveSpeed > 0.0f && !m_StopShipModeLoopSound) {
-            bool checkMove = false;
-            if (m_StopWait->restarting && !m_StopWait->partyAbilityStop) {
-                checkMove = true;
-            } else if (m_StopWait->stopped) {
-                checkMove = true;
-            }
+            bool checkMove = m_StopWait->isStop() || m_StopWait->request;
             if (!checkMove || m_MoveVec.XZ_Length() >= 0.1f) {
                 playShipLoop = true;
             }
@@ -6485,13 +6639,14 @@ blink_done:
 
     if (isNotYuu01 != 0) {
         bool moveCheck = m_MoveSpeed >= m_Style->m_WalkSpeed;
-        if ((!m_StopWait->restarting || m_StopWait->partyAbilityStop) && m_StopWait->stopped) {
+        if (m_StopWait->isStop() || m_StopWait->request) {
             if (m_MoveVec.XZ_Length() >= 0.1f && std::fabs(m_MoveVec.get_y()) < 0.1f) {
                 moveCheck = true;
             }
         }
-        if (m_Pera->m_Type == chr::PERA_SHIP && !isModeChange() && (m_StatusFlags & 1) != 0 && moveCheck) {
-            if (!m_ShipEffect.isValid() && !m_EraseEffectForPlaceShip) {
+        u32 moveStatus = (m_StatusFlags & 1) & static_cast<u32>(moveCheck);
+        if (m_Pera->m_Type == chr::PERA_SHIP && !isModeChange() && moveStatus != 0) {
+            if (!m_ShipEffect.isValid() & !m_EraseEffectForPlaceShip) {
                 m_ShipEffect = entryEffect("Eff_MAR_FLD_Boat_Wave", math::Vec3Static::Zero());
             }
         } else if (m_ShipEffect.isValid()) {
@@ -6509,11 +6664,11 @@ blink_done:
         }
     } else {
         bool moving = m_MoveVec.XZ_Length() >= 0.1f;
-        if (!m_StopWait->restarting || m_StopWait->partyAbilityStop) {
-            const math::Vec3& zero = math::Vec3Static::Zero();
-            math::Vec3 mp = (m_MovePowerForPaperModeGame && m_Pera->m_Type == chr::PERA_SLIT) ? zero : m_MovePower;
-            if (mp.get_x() != zero.get_x() || mp.get_y() != zero.get_y() ||
-                mp.get_z() != zero.get_z() || std::fabs(mp.get_z()) >= 0.1f) {
+        if (!m_StopWait->isStop()) {
+            math::Vec3 mp = (m_MovePowerForPaperModeGame && m_Pera->m_Type == chr::PERA_SLIT)
+                                ? math::Vec3(0.0f, 0.0f, 0.0f)
+                                : m_MovePower;
+            if (!(mp == math::Vec3Static::Zero())) {
                 moving = true;
             }
         }
@@ -6598,13 +6753,15 @@ blink_done:
             }
             wind->updateOffset();
         }
-    } else if (m_Wind != nullptr && m_Wind->m_Enabled) {
-        m_Wind->m_Enabled = false;
-        m_Wind->m_State = chr::Wind::STATE_ON;
-        m_Wind->m_Phase = 0.0f;
-        m_Wind->m_FadeTime = 0.0f;
-        m_Wind->m_FadeMsec = 0.0f;
-        m_Wind->clearOffset();
+    } else if (chr::Wind* wind = m_Wind.get()) {
+        if (wind->m_Enabled) {
+            wind->m_Enabled = false;
+            wind->m_State = chr::Wind::STATE_ON;
+            wind->m_Phase = 0.0f;
+            wind->m_FadeTime = 0.0f;
+            wind->m_FadeMsec = 0.0f;
+            wind->clearOffset();
+        }
     }
 
     {
@@ -7829,9 +7986,7 @@ s32 PlayerStateManager::getStickLevel(f32 x, f32 y) {
 }
 
 static inline __attribute__((always_inline)) f32 UpdateStickSpin(StickSpin& spin, f32 x, f32 y) {
-    if (std::sqrt(x * x + y * y) <= 0.5f) {
-        spin.active = false;
-    } else {
+    if (std::sqrt(x * x + y * y) > 0.5f) {
         f32 now = StickAngle(x, y);
         if (!spin.active) {
             spin.angle = now;
@@ -7841,17 +7996,24 @@ static inline __attribute__((always_inline)) f32 UpdateStickSpin(StickSpin& spin
             f32 prev = WrapAngle(spin.angle);
             f32 cur = WrapAngle(now);
             if (std::fabs(cur - prev) >= 180.0f) {
-                cur += prev <= cur ? -360.0f : 360.0f;
+                if (cur < prev) {
+                    cur += 360.0f;
+                } else {
+                    cur -= 360.0f;
+                }
             }
-            if (std::fabs(cur - prev) <= 30.0f) {
+            if (std::fabs(cur - prev) > 30.0f) {
+                spin.angle = now;
+                spin.turned += std::fabs(cur - prev);
+            } else {
                 if (spin.frames > 5.0f) {
                     spin.done = true;
                 }
                 return spin.turned / 360.0f;
             }
-            spin.angle = now;
-            spin.turned = std::fabs(cur - prev) + spin.turned;
         }
+    } else {
+        spin.active = false;
     }
     spin.done = false;
     spin.frames = 0.0f;
@@ -7958,7 +8120,8 @@ void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
     for (s32 i = 0; i < count; i++) {
         m_MoveHistory.push_back(xz);
     }
-    while (m_MoveHistory.size() > static_cast<u64>(collision::dbg::g_DebugFlag.m_MoveHistoryMax)) {
+    u64 maxHistory = static_cast<u64>(collision::dbg::g_DebugFlag.m_MoveHistoryMax);
+    while (m_MoveHistory.size() > maxHistory) {
         m_MoveHistory.pop_front();
     }
 }
@@ -8090,13 +8253,31 @@ bool PlayerStateManager::canEndSlitMode() {
     }
     // Walls on both sides along the camera, or on both sides across it, keep the slit mode.
     math::Vec3 center = player->m_Position + math::Vec3(0.0f, 1.0f, 0.0f);
-    math::Vec3 side = CameraAxis(player, false, 1.2f);
-    math::Vec3 front = CameraAxis(m_Player, true, 1.2f);
+    f32 sideAngle = player->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 sideSin = std::sin(sideAngle);
+    f32 sideCos = std::cos(sideAngle);
+    math::Vec3 side(0.0f, 0.0f, 0.0f);
+    side.set_x(sideCos * 1.2f - sideSin * 0.0f);
+    side.set_z(sideSin * 1.2f + sideCos * 0.0f);
+    f32 frontAngle = m_Player->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 frontSin = std::sin(frontAngle);
+    f32 frontCos = std::cos(frontAngle);
+    math::Vec3 front(0.0f, 0.0f, 0.0f);
+    front.set_x(frontCos * 0.0f - frontSin * 1.2f);
+    front.set_z(frontSin * 0.0f + frontCos * 1.2f);
     u64 mask = m_Player->getCollisionMask() & ~0x000c000000000300ull;
-    bool right = HitsMap(center, center + side, mask);
-    bool left = HitsMap(center, center - side, mask);
-    bool ahead = HitsMap(center, center + front, mask);
-    bool behind = HitsMap(center, center - front, mask);
+    CollisionResult resRight;
+    CollisionResult resLeft;
+    CollisionResult resAhead;
+    CollisionResult resBehind;
+    CollisionSegment segRight(center, center + side);
+    CollisionSegment segLeft(center, center - side);
+    CollisionSegment segAhead(center, center + front);
+    CollisionSegment segBehind(center, center - front);
+    bool right = g_CollisionScene->checkSegment(&resRight, segRight, nullptr, mask);
+    bool left = g_CollisionScene->checkSegment(&resLeft, segLeft, nullptr, mask);
+    bool ahead = g_CollisionScene->checkSegment(&resAhead, segAhead, nullptr, mask);
+    bool behind = g_CollisionScene->checkSegment(&resBehind, segBehind, nullptr, mask);
     return !((right && left) || (ahead && behind));
 }
 
@@ -8429,16 +8610,9 @@ void PlayerStateManager::updateStickDir(bool keep) {
     Player* player = m_Player;
     bool noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
     // FIXME: the stick is read from the words the header calls the hit offsets.
-    f32 x = 0.0f;
-    if (!noX) {
-        x = player->m_HitOffsetY;
-    }
+    f32 x = noX ? 0.0f : player->m_HitOffsetY;
     bool noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
-    f32 y = 0.0f;
-    if (!noY) {
-        y = player->m_HitOffsetZ;
-    }
-    SystemCtrl* ctrl = player->m_SystemCtrl.get();
+    f32 y = noY ? 0.0f : player->m_HitOffsetZ;
     bool releasing = false;
     f32 dx;
     f32 dy;
@@ -8446,39 +8620,38 @@ void PlayerStateManager::updateStickDir(bool keep) {
         // A stick coming back to the centre keeps its last direction, shortened.
         if (x != 0.0f || y != 0.0f) {
             f32 length = std::sqrt(x * x + y * y);
-            f32 prev = math::Vec2(ctrl->stickX, ctrl->stickY).Length();
+            f32 prev = math::Vec2(m_Player->m_SystemCtrl->stick.get_x(), m_Player->m_SystemCtrl->stick.get_y()).Length();
             if (prev > 0.0f && length < prev * 0.9f) {
+                f32 scale = length / prev;
                 player = m_Player;
                 noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
                 noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
-                x = noX ? 0.0f : (length / prev) * player->m_SystemCtrl->stickX;
-                y = noY ? 0.0f : (length / prev) * player->m_SystemCtrl->stickY;
+                x = noX ? 0.0f : scale * player->m_SystemCtrl->stick.get_x();
+                y = noY ? 0.0f : scale * player->m_SystemCtrl->stick.get_y();
                 releasing = true;
             }
         }
         // A small stick along one axis keeps the last one read (no flicking between axes).
-        bool oneAxis = y == 0.0f || x == 0.0f;
-        ctrl = m_Player->m_SystemCtrl.get();
-        if (!oneAxis || x == y || std::fabs(y) + std::fabs(x) >= 0.5f) {
-            ctrl->stickX = x;
-            ctrl->stickY = y;
-        } else if (ctrl->stickX == 0.0f && ctrl->stickY == 0.0f) {
-            ctrl->stickX = x;
-            ctrl->stickY = y;
+        if ((x == 0.0f || y == 0.0f) && x != y && std::fabs(y) + std::fabs(x) < 0.5f) {
+            if (m_Player->m_SystemCtrl->stick.get_x() == 0.0f && m_Player->m_SystemCtrl->stick.get_y() == 0.0f) {
+                m_Player->m_SystemCtrl->stick.set_x(x);
+                m_Player->m_SystemCtrl->stick.set_y(y);
+            } else {
+                m_Player->m_SystemCtrl->stick.set_x(m_Player->m_SystemCtrl->rawStick.get_x());
+                m_Player->m_SystemCtrl->stick.set_y(m_Player->m_SystemCtrl->rawStick.get_y());
+            }
         } else {
-            ctrl->stickX = ctrl->rawStickX;
-            ctrl->stickY = ctrl->rawStickY;
+            m_Player->m_SystemCtrl->stick.set_x(x);
+            m_Player->m_SystemCtrl->stick.set_y(y);
         }
-        m_Player->m_SystemCtrl->rawStickX = x;
-        m_Player->m_SystemCtrl->rawStickY = y;
+        m_Player->m_SystemCtrl->rawStick.set_x(x);
+        m_Player->m_SystemCtrl->rawStick.set_y(y);
         player = m_Player;
-        noX = player->m_DisableMoveStickX | player->m_DisableMoveStickXSys;
-        noY = player->m_DisableMoveStickY | player->m_DisableMoveStickYSys;
-        dx = noX ? 0.0f : player->m_SystemCtrl->stickX;
-        dy = noY ? 0.0f : player->m_SystemCtrl->stickY;
+        dx = (player->m_DisableMoveStickX | player->m_DisableMoveStickXSys) ? 0.0f : player->m_SystemCtrl->stick.get_x();
+        dy = (player->m_DisableMoveStickY | player->m_DisableMoveStickYSys) ? 0.0f : player->m_SystemCtrl->stick.get_y();
     } else {
-        dx = noX ? 0.0f : ctrl->lastStickX;
-        dy = noY ? 0.0f : ctrl->lastStickY;
+        dx = noX ? 0.0f : player->m_SystemCtrl->lastStickX;
+        dy = noY ? 0.0f : player->m_SystemCtrl->lastStickY;
     }
     // Bowser's 2D stages and the background move along x only.
     if (player->m_Koopa2D || player->m_Pera->m_Type == chr::PERA_BACKGROUND) {
@@ -8808,7 +8981,10 @@ namespace fld {
 namespace player {
 
 // 0x7100542788
-bool StopWait::requestStop(Player* player, std::string_view name, const as::ContextHandle& context,
+// FAKE: __attribute__((weak)) (docs/FAKES.md): `main` defines StopWait::requestStop in a
+// separate unit, so callers (Manager::encountStop) still pass `rideOff` on the stack instead
+// of DAE/IPRA replacing the unused parameter with `wzr`.
+__attribute__((weak)) bool StopWait::requestStop(Player* player, std::string_view name, const as::ContextHandle& context,
                            bool waitGround, bool noMove, s32 priority, bool waitState, bool noHit,
                            bool autoFall, bool rideOff) {
     (void)rideOff;
@@ -9089,11 +9265,11 @@ void PlayerStateManager::updateStickMove() {
         f32 maxVel = maxSpeed * style->m_StickSpeedScale;
         if (style->m_StickSpeedScale > maxVel) {
             f32 len = stickVec.Length();
-            stickVec = len != 0.0f ? stickVec * (maxVel / len) : math::Vec3::Zero();
+            stickVec = len != 0.0f ? stickVec * (maxVel / len) : math::Vec3Static::Zero();
         }
         math::Vec3 vel = stickVec * frames;
-        math::Vec3 add = math::Vec3::Zero();
-        math::MoveDir(add, style->m_StickSpeedScale * accelRate, m_Player->m_Dir);
+        math::Vec3 add;
+        math::MoveDir(add, style->m_StickSpeedScale * accelRate, target);
         vel += add;
         vel.set_y(0.0f);
         if (speed == 0.0f) {
@@ -9102,7 +9278,7 @@ void PlayerStateManager::updateStickMove() {
         f32 limit = maxVel * frames;
         f32 velLen = vel.Length();
         if (velLen > limit) {
-            vel = velLen != 0.0f ? vel * (limit / velLen) : math::Vec3::Zero();
+            vel = velLen != 0.0f ? vel * (limit / velLen) : math::Vec3Static::Zero();
             velLen = vel.Length();
         }
         moveX = vel.get_x();

@@ -3,6 +3,8 @@
 
 #include "wld/manager.h"
 
+#include <cstring>
+
 #include "collision/hit/shape_obj_manager.h"
 #include "fs/elf_file.h"
 #include "gfx/camera.h"
@@ -59,7 +61,7 @@ void SetupData();
 void SetupDataCounts();
 
 // The battle's resources, loaded by startStaffCredit (0x7102573a68).
-extern res::ResHandle g_BattleResource;
+static res::ResHandle g_BattleResource;
 
 // 0x71002f12fc
 Manager::Manager()
@@ -214,7 +216,9 @@ void Manager::startStaffCredit() {
     }
     startCamera();
     res::PushCategory(3);
-    g_BattleResource = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Resource.elf");
+    char path[256];
+    std::strcpy(path, "contents:/data/battle/data_Resource.elf");
+    g_BattleResource = res::g_ResManager->load<res::ResElf>(path);
     res::g_ResManager->popCategory();
     m_InGame = true;
 }

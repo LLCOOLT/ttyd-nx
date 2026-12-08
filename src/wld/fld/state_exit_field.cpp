@@ -43,6 +43,7 @@
 #include "sys/system.h"
 #include "sys/time/manager.h"
 #include "ui/hud/hud.h"
+#include "wld/cam/manager.h"
 #include "ui/hud/items.h"
 #include "ui/hud/win_model.h"
 #include "ui/manager.h"
@@ -94,7 +95,7 @@ namespace ui {
 namespace hud {
 void OpenPartyMenu();
 void OpenItemMenu();
-bool OpenBadgeMenu();
+void OpenBadgeMenu();
 void OpenJournalMenu();
 }  // namespace hud
 }  // namespace ui
@@ -503,8 +504,14 @@ void StateEnterField::update() {
         if (!snd::IsGroupLoaded()) {
             return;
         }
-        // TODO: sets camera flags (g_Wld->m_CamManager + 0x2d4 / 0x238) and calls
-        // snd::SetListener(0.0f, -50000.0f, 0.0f, 0.0f); snd::HoldListener();
+        cam::Manager* camMgr = g_Wld->m_CamManager;
+        for (s32 i = 0; i <= camMgr->m_Level; i++) {
+            cam::MainCamera* cam = camMgr->m_States[i];
+            cam->m_Listener.m_Disable = true;
+            cam->m_Listener.m_SmoothMove = false;
+            cam->m_Listener.m_Pos = math::Vec3(0.0f, -50000.0f, 0.0f);
+            snd::SetListener(0.0f, -50000.0f, 0.0f, 0.0f);
+        }
         snd::HoldListener();
         m_Step = 14;
     }
@@ -843,10 +850,10 @@ void StateFieldMain::update() {
         mario->m_Jump.data = data;
         return;
     }
-    if (player->m_Koopa2D || player->m_DisableMenu) {
+    if (player->m_Koopa2D || player->m_MinigameMode) {
         return;
     }
-    if (player->m_ForceQuickMenu) {
+    if (player->m_SpareSwitchF34[2]) {
         party::StartHintCommand();
         return;
     }

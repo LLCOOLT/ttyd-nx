@@ -1,6 +1,7 @@
 // fs::LightResFile: a light setting archive (.bfres of scene animations), and gfx::LightAnimSet,
 // the light animations a model plays from one (both in the unit of the file).
 
+#include <algorithm>
 #include <string.h>
 
 #include "fs/crc32.h"
@@ -306,13 +307,6 @@ LightAnimSet::LightAnimSet(fs::LightResFile* const& file) : m_File(file), m_Cloc
 LightAnimSet::~LightAnimSet() {
     m_Anims[0].stop();
     m_Anims[1].stop();
-    // m_Enables, then each channel's hashes and objects (delete[]), in reverse order.
-    for (s32 i = CHANNEL_COUNT - 1; i >= 0; i--) {
-        delete[] m_Anims[i].m_LightHashes;
-        m_Anims[i].m_LightHashes = nullptr;
-        delete[] m_Anims[i].m_AnimObjs;
-        m_Anims[i].m_AnimObjs = nullptr;
-    }
 }
 
 // 0x710039643c
@@ -388,7 +382,7 @@ bool LightAnimSet::bindAnim(s32 animIndex, s32 channel) {
         builder.CalculateMemorySize();
         size_t size = builder.GetWorkMemorySize();
         void* buffer = mem::g_Manager->Alloc(size, 8, ANIM_HEAP);
-        builder.Build(obj, buffer, size);
+        nn::g3d::LightAnimObj::Builder::Build(obj, builder, buffer, size);
         obj->SetResource(res);
         // The channel's objects share the first one's frame controller.
         if (anim.m_FrameCtrl == nullptr) {
@@ -425,22 +419,13 @@ bool LightAnimSet::applyTo(LightInfo* info, u32 nameHash) const {
                 continue;
             }
             const nn::g3d::LightAnimResult* result = anim.m_AnimObjs[i].m_pResult;
-            f32 r = result->color[0][0];
-            r = r <= 0.0f ? 0.0f : r;
-            r = r > 1.0f ? 1.0f : r;
-            f32 g = result->color[0][1];
-            g = g <= 0.0f ? 0.0f : g;
-            g = g > 1.0f ? 1.0f : g;
-            f32 b = result->color[0][2];
-            b = b <= 0.0f ? 0.0f : b;
-            b = b > 1.0f ? 1.0f : b;
-            info->m_Color = {nn::util::neon::VectorSet(r, g, b, 0.0f)};
+            info->m_Color._v[0] = std::min(std::max(result->color[0][0], 0.0f), 1.0f);
+            info->m_Color._v[1] = std::min(std::max(result->color[0][1], 0.0f), 1.0f);
+            info->m_Color._v[2] = std::min(std::max(result->color[0][2], 0.0f), 1.0f);
+            info->m_Color._v[3] = 0.0f;
             applied = true;
             // The animation keeps the intensity in the position's x.
-            f32 intensity = result->pos[0];
-            intensity = intensity <= 0.0f ? 0.0f : intensity;
-            intensity = intensity > 100.0f ? 100.0f : intensity;
-            info->m_AnimIntensity = intensity;
+            info->m_AnimIntensity = std::min(std::max(result->pos[0], 0.0f), 100.0f);
         }
     }
     return applied;

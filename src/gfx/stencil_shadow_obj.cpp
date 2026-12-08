@@ -16,6 +16,7 @@
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/state.h"
 #include "math/vector.h"
+#include "mem/manager.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -69,11 +70,45 @@ void ResetBlock(RichShapeSkeletonBlock* block) {
 
 }  // namespace
 
+static const u8 s_VolumeVertices[0x2a0] = {};
+static const u8 s_VolumeIndices[0x1b0] = {};
+
 // 0x710036a85c
-// Incomplete: the shaders, the volume primitive's buffers and the other states are not written;
-// the skeleton buffers and the volume states are.
-StencilShadowObj::StencilShadowObj(Manager& manager) : RenderObj(manager) {
-    // TODO: the members before 0x6c8, the shaders and the rasterizer at 0xdf8.
+StencilShadowObj::StencilShadowObj(Manager& manager)
+    : ScreenSpaceObj(manager, ScreenSpaceObj::InitArg(1, true, 0, 7, 7, nn::gfx::ComparisonFunction_Less, true)) {
+    m_Kinds[KIND_BOX].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_box");
+    m_Kinds[KIND_BOX].m_StencilShader->addOption("shader_pass", 0);
+    m_Kinds[KIND_BOX].m_StencilShader->selectProgram();
+    m_Kinds[KIND_BOX].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_box");
+    m_Kinds[KIND_BOX].m_ShadeShader->addOption("shader_pass", 1);
+    m_Kinds[KIND_BOX].m_ShadeShader->selectProgram();
+
+    m_Kinds[KIND_CIRCLE].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_circle");
+    m_Kinds[KIND_CIRCLE].m_StencilShader->addOption("shader_pass", 0);
+    m_Kinds[KIND_CIRCLE].m_StencilShader->selectProgram();
+    m_Kinds[KIND_CIRCLE].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_circle");
+    m_Kinds[KIND_CIRCLE].m_ShadeShader->addOption("shader_pass", 1);
+    m_Kinds[KIND_CIRCLE].m_ShadeShader->selectProgram();
+
+    m_Kinds[KIND_ELLIPSE].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_ellipse");
+    m_Kinds[KIND_ELLIPSE].m_StencilShader->addOption("shader_pass", 0);
+    m_Kinds[KIND_ELLIPSE].m_StencilShader->selectProgram();
+    m_Kinds[KIND_ELLIPSE].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_ellipse");
+    m_Kinds[KIND_ELLIPSE].m_ShadeShader->addOption("shader_pass", 1);
+    m_Kinds[KIND_ELLIPSE].m_ShadeShader->selectProgram();
+
+    m_Kinds[KIND_RICHBOX].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_richbox");
+    m_Kinds[KIND_RICHBOX].m_StencilShader->addOption("shader_pass", 0);
+    m_Kinds[KIND_RICHBOX].m_StencilShader->selectProgram();
+    m_Kinds[KIND_RICHBOX].m_ShadeShader = std::make_shared<Shader>("shadow", "stencil_richbox");
+    m_Kinds[KIND_RICHBOX].m_ShadeShader->addOption("shader_pass", 1);
+    m_Kinds[KIND_RICHBOX].m_ShadeShader->selectProgram();
+
+    m_CopyShader = std::make_shared<Shader>("filter", "copy");
+    m_CopyShader->selectProgram();
+    m_PassShader = std::make_shared<Shader>("filter", "pass");
+    m_PassShader->selectProgram();
+
     m_Kinds[KIND_BOX].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(BoxSkeletonBlock));
     // 0x710036edd8
     m_Kinds[KIND_BOX].m_Skeleton.fill<BoxSkeletonBlock>([](BoxSkeletonBlock* block) { ResetBlock(block); });
@@ -89,33 +124,115 @@ StencilShadowObj::StencilShadowObj(Manager& manager) : RenderObj(manager) {
     // 0x710036f190
     m_Kinds[KIND_RICHBOX].m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
+
+    m_ParamBuffer.initialize(m_Manager->m_BufferMemory, 0x10);
+    m_ParamBuffer.clear<math::Vec4>();
+
+    nn::gfx::SamplerInfo samplerInfo;
+    samplerInfo.SetDefault();
+    m_Sampler.Initialize(&m_Manager->m_Device, samplerInfo);
+    m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+
+    m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
+    m_VertexLayout.addAttribute(1, nn::gfx::AttributeFormat_32_32_32_Float);
+    m_VertexLayout.initialize(0x1c);
+
+    m_VertexCount = 0x18;
+    m_IndexCount = 0x6c;
+    {
+        nn::gfx::BufferInfo bufInfo;
+        bufInfo.SetDefault();
+        bufInfo.SetSize(sizeof(s_VolumeVertices));
+        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(&m_Manager->m_Device, bufInfo);
+        ptrdiff_t offset = m_Manager->m_BufferMemory->allocate(align, sizeof(s_VolumeVertices));
+        m_VertexBuffer.Initialize(&m_Manager->m_Device, bufInfo, &m_Manager->m_BufferMemory->m_Pool, offset,
+                                  sizeof(s_VolumeVertices));
+        std::memcpy(m_VertexBuffer.Map(), s_VolumeVertices, sizeof(s_VolumeVertices));
+        m_VertexBuffer.Unmap();
+    }
+    {
+        nn::gfx::BufferInfo bufInfo;
+        bufInfo.SetDefault();
+        bufInfo.SetSize(sizeof(s_VolumeIndices));
+        bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(&m_Manager->m_Device, bufInfo);
+        ptrdiff_t offset = m_Manager->m_BufferMemory->allocate(align, sizeof(s_VolumeIndices));
+        m_IndexBuffer.Initialize(&m_Manager->m_Device, bufInfo, &m_Manager->m_BufferMemory->m_Pool, offset,
+                                 sizeof(s_VolumeIndices));
+        std::memcpy(m_IndexBuffer.Map(), s_VolumeIndices, sizeof(s_VolumeIndices));
+        m_IndexBuffer.Unmap();
+    }
+
+    util::InitializeBlendState(&m_VolumeBlendState, 0, 1, 0xf, false);
+
+    {
+        nn::gfx::RasterizerStateInfo rasterInfo;
+        rasterInfo.SetDefault();
+        rasterInfo.SetFillMode(nn::gfx::FillMode_Solid);
+        rasterInfo.SetCullMode(nn::gfx::CullMode_Back);
+        rasterInfo.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        rasterInfo.SetDepthClipEnabled(false);
+        rasterInfo.SetScissorEnabled(true);
+        m_Rasterizer.Initialize(&m_Manager->m_Device, rasterInfo);
+    }
+
     _initializeVolumePrimitive();
-    // TODO: the rest.
+
+    {
+        nn::gfx::BlendStateInfo blendInfo;
+        blendInfo.SetDefault();
+        nn::gfx::BlendTargetStateInfo* target = new nn::gfx::BlendTargetStateInfo;
+        target->SetDefault();
+        target->SetBlendEnabled(true);
+        target->SetSourceColorBlendFactor(nn::gfx::BlendFactor_One);
+        target->SetDestinationColorBlendFactor(nn::gfx::BlendFactor_Zero);
+        target->SetColorBlendFunction(static_cast<nn::gfx::BlendFunction>(0));
+        target->SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_One);
+        target->SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_One);
+        target->SetAlphaBlendFunction(static_cast<nn::gfx::BlendFunction>(4));
+        target->SetChannelMask(0xf);
+        blendInfo.SetBlendTargetStateInfoArray(target, 1);
+        size_t memSize = nn::gfx::BlendState::GetRequiredMemorySize(blendInfo);
+        void* mem = mem::g_Manager->Alloc(memSize, 8, 3);
+        m_DarkenBlendState.SetMemory(mem, memSize);
+        m_DarkenBlendState.Initialize(&m_Manager->m_Device, blendInfo);
+        delete target;
+    }
+
+    m_ShadowTexture = m_Manager->findColorBuffer("full_r8g8b8a8");
+    m_Darkness = 0.5f;
+    m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 // 0x710036bfc8
-// Incomplete: the states and buffers are finalized; the members before 0x7b0 are not mapped.
 StencilShadowObj::~StencilShadowObj() {
-    nn::gfx::Device* device = &g_Manager->m_Device;
-    m_ClearState.Finalize(device);
-    for (nn::gfx::DepthStencilState& state : m_VolumeStates2) {
-        state.Finalize(device);
-    }
+    nn::gfx::Device* managerDevice = &m_Manager->m_Device;
+    util::FinalizeBlendState(&m_VolumeBlendState);
+    m_Rasterizer.Finalize(&g_Manager->m_Device);
+    m_VolumeRasterizer.Finalize(&g_Manager->m_Device);
     for (nn::gfx::DepthStencilState& state : m_VolumeStates) {
-        state.Finalize(device);
+        state.Finalize(&g_Manager->m_Device);
     }
-    m_VolumeRasterizer.Finalize(device);
-    m_Rasterizer.Finalize(device);
+    for (nn::gfx::DepthStencilState& state : m_VolumeStates2) {
+        state.Finalize(&g_Manager->m_Device);
+    }
+    m_ClearState.Finalize(&g_Manager->m_Device);
+    nn::gfx::Device* vertexDevice = &g_Manager->m_Device;
+    void* vertexMemory = m_VertexLayout.m_State.GetMemory();
+    m_VertexLayout.m_State.Finalize(vertexDevice);
+    if (vertexMemory != nullptr) {
+        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(vertexMemory);
+    }
+    for (nn::gfx::Buffer* buffer : {&m_IndexBuffer, &m_VertexBuffer}) {
+        buffer->Finalize(managerDevice);
+    }
+    util::FinalizeBlendState(&m_DarkenBlendState);
+    m_Sampler.Finalize(&g_Manager->m_Device);
     for (VolumeKind& kind : m_Kinds) {
         kind.m_Skeleton.finalize();
     }
-    // TODO: the shaders, the primitive's buffers and the caster lists.
-}
-
-// Slot 2 is ScreenSpaceObj::destroy in main (identical code; see the header).
-bool StencilShadowObj::destroy() {
-    m_Manager->delayDelete(this);
-    return false;
+    m_ParamBuffer.finalize();
 }
 
 static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj* scene, models::CalcViewArg* arg,
@@ -189,18 +306,13 @@ static inline __attribute__((always_inline)) f32 DistanceSqPointAabb(const math:
 
 // 0x710036ca14
 void StencilShadowObj::calc() {
-    s32& width = *reinterpret_cast<s32*>(pad_60c);
-    s32& height = *reinterpret_cast<s32*>(pad_60c + 4);
-    if (g_Manager->m_Width != width || g_Manager->m_Height != height) {
-        width = g_Manager->m_Width;
-        height = g_Manager->m_Height;
-    }
+    ScreenSpaceObj::calc();
 
-    SceneObj* scene = *reinterpret_cast<SceneObj**>(pad_60c + 0xc);
-    models::CalcViewArg* boxArg = reinterpret_cast<models::CalcViewArg*>(pad_a08 + 0x08);
-    models::CalcViewArg* circleArg = reinterpret_cast<models::CalcViewArg*>(pad_a08 + 0xd8);
-    models::CalcViewArg* ellipseArg = reinterpret_cast<models::CalcViewArg*>(pad_a08 + 0x1a8);
-    models::CalcViewArg* richBoxArg = reinterpret_cast<models::CalcViewArg*>(pad_a08 + 0x278);
+    SceneObj* scene = m_Scene;
+    models::CalcViewArg* boxArg = &m_CasterArgs[KIND_BOX];
+    models::CalcViewArg* circleArg = &m_CasterArgs[KIND_CIRCLE];
+    models::CalcViewArg* ellipseArg = &m_CasterArgs[KIND_ELLIPSE];
+    models::CalcViewArg* richBoxArg = &m_CasterArgs[KIND_RICHBOX];
 
     GatherStencilCasters(scene, ellipseArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_2);
     GatherStencilCasters(scene, boxArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_3);
@@ -324,10 +436,9 @@ void StencilShadowObj::calc() {
     {
         nn::gfx::Buffer& buf = m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer;
         f32* params = static_cast<f32*>(buf.Map());
-        const f32* src = reinterpret_cast<const f32*>(pad_fd4 + (0xfe0 - 0xfd4));
-        params[0] = src[0];
-        params[1] = src[1];
-        params[2] = src[2];
+        params[0] = m_Color.get_x();
+        params[1] = m_Color.get_y();
+        params[2] = m_Color.get_z();
         params[3] = m_Darkness;
         buf.FlushMappedRange(0, m_ParamBuffer.m_Size);
         buf.Unmap();
@@ -370,7 +481,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
 
         box.m_StencilShader->load(buffer.current());
         buffer.current().SetBlendState(&m_VolumeBlendState);
-        buffer.current().SetVertexState(&m_VertexState);
+        buffer.current().SetVertexState(&m_VertexLayout.m_State);
 
         nn::gfx::GpuAddress vtxAddr;
         m_VertexBuffer.GetGpuAddress(&vtxAddr);
@@ -393,9 +504,9 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         nvnPolygonStateSetCullFace(m_Rasterizer.GetNvnPolygonState(), NVN_FACE_BACK);
         buffer.current().SetBlendState(&m_DarkenBlendState);
         box.m_ShadeShader->load(buffer.current());
-        buffer.current().SetBlendState(&m_ScreenBlend);
-        buffer.current().SetDepthStencilState(&m_ScreenDepthStencil);
-        buffer.current().SetRasterizerState(&m_ScreenRasterizer);
+        buffer.current().SetBlendState(&m_Blend);
+        buffer.current().SetDepthStencilState(&m_DepthStencil);
+        buffer.current().SetRasterizerState(&this->ScreenSpaceObj::m_Rasterizer);
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     }
 
@@ -407,7 +518,7 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         std::shared_ptr<FrameBuffer> gBuffer = m_Manager->m_GBuffer;
         nn::gfx::DescriptorSlot depthSlot = gBuffer->m_Depth->getSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_SamplerSlot);
-        buffer.current().SetVertexState(&m_VertexState);
+        buffer.current().SetVertexState(&m_VertexLayout.m_State);
 
         nn::gfx::GpuAddress vtxAddr;
         m_VertexBuffer.GetGpuAddress(&vtxAddr);
@@ -455,9 +566,9 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
     m_CopyShader->load(buffer.current());
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_ShadowTexture->getSlot(),
                                           m_SamplerSlot);
-    buffer.current().SetBlendState(&m_ScreenBlend);
-    buffer.current().SetDepthStencilState(&m_ScreenDepthStencil);
-    buffer.current().SetRasterizerState(&m_ScreenRasterizer);
+    buffer.current().SetBlendState(&m_Blend);
+    buffer.current().SetDepthStencilState(&m_DepthStencil);
+    buffer.current().SetRasterizerState(&this->ScreenSpaceObj::m_Rasterizer);
     buffer.current().SetDepthStencilState(&m_ClearState);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }

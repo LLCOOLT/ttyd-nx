@@ -171,7 +171,7 @@ public:
     // into, which the caller clears. `first` draws the models of m_Scene instead of its own
     // (0x7100a81990).
     // FAKE: noinline (FAKES.md): main calls it from drawMain and drawShading.
-    __attribute__((noinline)) bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first, bool second) const;
+    __attribute__((noinline)) bool _drawCore(CommandBuffer& buffer, int taskIndex, bool first) const;
     // Makes the mips of the component's combined albedo with m_MipmapShader (0x7100a82734).
     void _makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const;
 

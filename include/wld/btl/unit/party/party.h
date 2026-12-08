@@ -54,6 +54,30 @@ inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char* first,
     }
 }
 
+inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s32 idx) {
+    work->m_Weapons[*num].m_ItemIndex = -1;
+    strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
+    work->m_Weapons[*num].m_Weapon = data::g_WeaponTable.Find(weapons[idx]);
+    work->m_Weapons[*num].m_Enable = false;
+    work->m_Weapons[*num].m_Icon = work->m_Weapons[*num].m_Weapon->m_Icon;
+    strcpy(work->m_Weapons[*num].m_Name, work->m_Weapons[*num].m_Weapon->m_MsgName);
+    (*num)++;
+}
+
+inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char** weapons) {
+    s32 level = GetPartyWeaponLevel();
+    AddPartyWeapon(work, num, weapons, 0);
+    if (level >= 0) {
+        AddPartyWeapon(work, num, weapons, 1);
+        if (level >= 1) {
+            AddPartyWeapon(work, num, weapons, 2);
+            if (level >= 2) {
+                AddPartyWeapon(work, num, weapons, 3);
+            }
+        }
+    }
+}
+
 // The unit work slot of Goombella's that holds the step of her Tattle window
 // (ChristineDictionary).
 const s32 CHRISTINE_WORK_DICTIONARY = 0;
@@ -62,7 +86,7 @@ const s32 CHRISTINE_WORK_DICTIONARY = 0;
 // target `targetId` (0x7100713530; the steps as mario::MarioDictionary's).
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId);
 // The message of the tattle of the unit with index `id` (0x7100713430).
-as::string ChristineGetTattle(u32 id);
+as::string ChristineGetTattle(u32 id, s32 partsId);
 // Marks the kind of the unit `id` as tattled in the tattle log (the native _monosiri_flag_on).
 void ChristineSetTattleFlag(u32 id);
 

@@ -775,11 +775,12 @@ static bool IsFirstStrikeEncount(s32 encount_type) {
 static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 encount_flag) {
     bool won = false;
     Npc* npc = handle.operator->();
-    pouch::PouchData* pouch = pouch::g_PouchData;
     if ((npc->m_BattleSetData.m_Flags & wld::fld::npc::NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP) == 0 &&
-        pouch->level >= npc->m_FirstStrikeLevel &&
-        ((pouch->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK") != 0 && IsFirstStrikeEncount(encount_type)) ||
-         (pouch->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") != 0 && IsFirstStrikeEncount(encount_type)))) {
+        pouch::g_PouchData->level >= npc->m_FirstStrikeLevel &&
+        ((pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK") != 0 &&
+          IsFirstStrikeEncount(encount_type)) ||
+         (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") != 0 &&
+          IsFirstStrikeEncount(encount_type)))) {
         won = true;
     } else {
         Npc* target = handle.get();
@@ -787,7 +788,8 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         s32 count = static_cast<s32>(entries.size());
         s32 i;
         for (i = 0; i < std::max(count, 0); i++) {
-            if (entries.at(i).get() == target) {
+            NpcHandle entry = entries[i];
+            if (entry.get() == target) {
                 break;
             }
         }
@@ -1074,9 +1076,18 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
                 continue;
             }
-            const math::Vec3& pos = unit->m_Position;
-            if ((ry != 0.0f && IsNear(pos.get_y(), y, ry)) || (rz != 0.0f && IsNear(pos.get_z(), z, rz)) ||
-                IsNear(pos.get_x(), x, rx)) {
+            const math::Vec3& pos = unit->m_HomePosition;
+            if (ry != 0.0f && IsNear(pos.get_y(), y, ry)) {
+                found = i;
+                break;
+            }
+            bool nearX = IsNear(pos.get_x(), x, rx);
+            if (rz != 0.0f) {
+                if (IsNear(pos.get_z(), z, rz) | nearX) {
+                    found = i;
+                    break;
+                }
+            } else if (nearX) {
                 found = i;
                 break;
             }
@@ -1087,8 +1098,14 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
             if (unit == nullptr || unit->m_Belong != unit::BTL_BELONG_MONSTER) {
                 continue;
             }
-            const math::Vec3& pos = unit->m_Position;
-            if ((rz != 0.0f && IsNear(pos.get_z(), z, rz)) || IsNear(pos.get_y(), y, ry)) {
+            const math::Vec3& pos = unit->m_HomePosition;
+            bool nearY = IsNear(pos.get_y(), y, ry);
+            if (rz != 0.0f) {
+                if (IsNear(pos.get_z(), z, rz) | nearY) {
+                    found = i;
+                    break;
+                }
+            } else if (nearY) {
                 found = i;
                 break;
             }
@@ -1097,7 +1114,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Belong == unit::BTL_BELONG_MONSTER &&
-                IsNear(unit->m_Position.get_z(), z, rz)) {
+                IsNear(unit->m_HomePosition.get_z(), z, rz)) {
                 found = i;
                 break;
             }

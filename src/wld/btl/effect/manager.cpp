@@ -16,6 +16,8 @@ namespace effect {
 
 __attribute__((visibility("hidden"))) Manager* g_Manager = nullptr;
 
+inline EffectHandle::EffectHandle(Effect* object) : Handle<Effect>(object) {}
+
 namespace {
 
 // `effect` as an Effect, or null when its class is not one (the type tree of Effect::getType).
@@ -41,12 +43,12 @@ EffectHandle Finish(Manager* owner, Effect* effect) {
     } else {
         owner->m_List.push_back(*effect);
     }
-    EffectHandle handle;
-    handle.set(effect);
-    return handle;
+    return EffectHandle(effect);
 }
 
 }  // namespace
+
+Manager::Manager() : m_Owner(nullptr), m_List(), m_Alloc() {}
 
 // 0x71007ace48 (the deleting destructor 0x71007acf9c follows it)
 Manager::~Manager() {

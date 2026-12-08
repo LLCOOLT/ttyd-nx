@@ -9,11 +9,14 @@
 
 #include "fs/crc32.h"
 #include "gfx/cam/viewproj.h"
+#include "gfx/camera.h"
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
 #include "math/vector.h"
 #include "nn/util/util_MathEst.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 
 namespace gfx {
 
@@ -61,6 +64,7 @@ EventDistortionFilter::EventDistortionFilter(Manager& manager)
     m_Constants.zero();
 
     m_IgnoresRadius = false;
+    m_SavesForEvent = false;
     m_Amplitude = 0.0f;
     m_InnerRadius = 0.0f;
     m_OuterRadius = 0.01f;
@@ -134,11 +138,11 @@ void EventDistortionFilter::calc() {
         (m_AmplitudeBasePosZ != m_AmplitudeMaxPosZ ? m_AmplitudeMax : m_Amplitude) * m_Intensity;
     constants->m_ClipPosY = m_ClipPosY;
     constants->m_ClipPosZ = m_ClipPosZ;
-    // TODO: the viewport scale is the width and height of the viewport of the current camera
-    // (wld's camera at 0x7100f0bf10 + 8, its view at 0x18 or at 0xb8 when the flag at 0x480 is
-    // set, its viewport rectangle at 0x200) over the manager's screen size.
-    constants->m_ViewportScaleX = 1.0f;
-    constants->m_ViewportScaleY = 1.0f;
+    const cam::Projection* proj = ::g_Wld->m_GfxObj->getCamera3d()->m_Projection;
+    constants->m_ViewportScaleX =
+        (proj->m_OrthoRight - proj->m_OrthoLeft) / static_cast<f32>(m_Manager->m_Width);
+    constants->m_ViewportScaleY =
+        (proj->m_OrthoTop - proj->m_OrthoBottom) / static_cast<f32>(m_Manager->m_Height);
     m_Constants.unmap();
 }
 

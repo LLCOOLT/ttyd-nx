@@ -181,16 +181,18 @@ bool HitSegmentSphere(const math::Vec3& start, const math::Vec3& end, const math
     if (start.get_x() > center.get_x() + radius && end.get_x() > center.get_x() + radius) {
         return false;
     }
-    if (start.get_y() < center.get_y() - radius && end.get_y() < center.get_y() - radius) {
+    f32 cy = center.get_y();
+    if (start.get_y() < cy - radius && end.get_y() < cy - radius) {
         return false;
     }
-    if (start.get_y() > center.get_y() + radius && end.get_y() > center.get_y() + radius) {
+    if (start.get_y() > cy + radius && end.get_y() > cy + radius) {
         return false;
     }
-    if (start.get_z() < center.get_z() - radius && end.get_z() < center.get_z() - radius) {
+    f32 cz = center.get_z();
+    if (start.get_z() < cz - radius && end.get_z() < cz - radius) {
         return false;
     }
-    if (start.get_z() > center.get_z() + radius && end.get_z() > center.get_z() + radius) {
+    if (start.get_z() > cz + radius && end.get_z() > cz + radius) {
         return false;
     }
     math::Vec3 dir = end - start;

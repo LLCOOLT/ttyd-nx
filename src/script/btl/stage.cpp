@@ -994,7 +994,7 @@ namespace {
 // (anonymous namespace)::SortOrderCameraBind; SunlightSetup).
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
-    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner) { m_Name = ""; }
+    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner), m_Dist(0.0f), m_LimitZ(0.0f) { m_Name = ""; }
     // 0x710075a4e0
     ~SortOrderCameraBind() override {
         if (m_Effect.isValid()) {
@@ -1037,17 +1037,20 @@ public:
 // 0x7100759ec0
 static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dist, f32 limitZ,
                           const math::Vec3& offset) {
-    wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.operator->();
-    SortOrderCameraBind* order = new SortOrderCameraBind(&model->getSrt());
-    model->getSrt().m_Orders.push_back(*order);
+    wld::base::Model* model = handle.get()->m_ModelLoads.m_Model.get();
+    gfx::Srt& srt = model->getSrt();
+    SortOrderCameraBind* order = new SortOrderCameraBind(&srt);
+    srt.m_Orders.push_back(*order);
     order->m_Id = id;
     order->m_Dist = dist;
     order->m_LimitZ = limitZ;
     order->m_Offset = offset;
     // The effect called `id` among every category's effects.
+    eft::Manager* mgr = eft::g_Manager;
     const char* name = order->m_Id.c_str();
     eft::Handle found;
-    for (auto& category : eft::g_Manager->m_Categories) {
+    for (u64 i = 0; i < mgr->m_Categories.size(); i++) {
+        eft::Category* category = mgr->m_Categories[i].get();
         for (eft::Effect& effect : category->m_Effects) {
             if (effect.m_Name[0] != '\0' && strcmp(effect.m_Name, name) == 0) {
                 found = eft::Handle(&effect, effect.m_Id);
@@ -1476,10 +1479,11 @@ static bool _object_fall_choice_targe(s32 kind, s32& type, s32& unit, s32& membe
         if (kind == 9) {
             kind = 0;
         }
-        const s32* rates = fall->m_TargetRates[kind];
-        s32 player = rates[0];
-        s32 enemy = player + rates[1];
-        s32 sum = enemy + rates[2];
+        const s32* rates = fall->m_TargetRates[0];
+        s32 idx = kind * 3;
+        s32 player = rates[idx];
+        s32 enemy = player + rates[idx + 1];
+        s32 sum = enemy + rates[idx + 2];
         s32 r = StageRand(sum);
         if (r < player) {
             type = BTLFALLOBJ_TARGETTYPE_PLAYER;
@@ -1502,7 +1506,7 @@ static bool _object_fall_choice_targe(s32 kind, s32& type, s32& unit, s32& membe
         }
         type = BTLFALLOBJ_TARGETTYPE_AUDIENCE;
         unit = -1;
-        s32 row = math::Randi(2);
+        u32 row = math::Randi(2);
         s32 column = row < 3 ? row + math::Randi(11 - row * 2) + 4 : 10;
         member = column + row * 20;
         audience = true;
@@ -1650,7 +1654,7 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
 // 0x71007515d0
 static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side, s32& unitId, s32& partsId) {
     data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
-    u32 flags = weapon->m_TargetFlags;
+    u32 flags = weapon->m_TargetFlags & ~0x300u;
     if (kind != wld::btl::stage::BTLFALLOBJECT_KIND_METEORITE) {
         flags |= 0x200;
     }
@@ -1676,8 +1680,12 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
         work.m_Weapon = weapon;
         SamplingEnemy(&work);
         if (work.m_TargetCount < 1) {
-            as::Context::current()->done();
-            return false;
+            work.m_TargetFlags = (work.m_TargetFlags & ~0x300u) | 0x200;
+            SamplingEnemy(&work);
+            if (work.m_TargetCount <= 0) {
+                as::Context::current()->done();
+                return false;
+            }
         }
         s32 unit;
         s32 parts;
@@ -1993,7 +2001,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                                         break;
                                     }
                                 }
-                            } else if (unit::BTLUNIT* party = g_BattleWork->getParty()) {
+                            } else if (unit::BTLUNIT* party = GetParty()) {
                                 if (pos.get_x() <= party->m_Position.get_x()) {
                                     pos.set_y(pos.get_y() + 20.0f);
                                 }

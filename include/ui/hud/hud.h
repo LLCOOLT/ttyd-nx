@@ -482,7 +482,7 @@ struct StatusWork {
     StatusValues shown;     // 0x4c: what the bar shows now
     u8 pad_64[0x70 - 0x64];
     math::Vec3 marioPos;    // 0x70: where Mario stood when the bar last looked
-    s32 idleFrames;         // 0x80
+    f32 idleFrames;         // 0x80
     f32 stayFrames;         // 0x84: frames the bar stays in after a change
     // Set when the coin-only bar closed itself, cleared when Mario moves.
     s32 idleStop;           // 0x88

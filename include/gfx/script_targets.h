@@ -13,12 +13,14 @@
 
 #include "gfx/darkness_filter.h"
 #include "gfx/house_door_filter.h"
+#include "gfx/models/default_obj.h"
 #include "gfx/scene_obj.h"
 #include "gfx/screen_space_obj.h"
 #include "gfx/shader.h"
 #include "gfx/texture.h"
 #include "gfx/uniform_buffer.h"
 #include "gfx/util/sampler.h"
+#include "gfx/util/state.h"
 #include "gfx/util_mixin.h"
 #include "math/vector.h"
 #include "nn/gfx/gfx_DepthStencilState.h"
@@ -130,13 +132,10 @@ public:
 };
 
 // The stencil shadows of the map (the world's graphics object keeps one).
-class StencilShadowObj : public RenderObj {
+class StencilShadowObj : public ScreenSpaceObj {
 public:
     explicit StencilShadowObj(Manager& manager);  // 0x710036a85c
     ~StencilShadowObj() override;  // 0x710036bfc8
-    // FIXME: RTTI derives the class from ScreenSpaceObj, whose destroy fills slot 2; with the
-    // RenderObj base mapped here the same body is written out (wld::GfxObj::initialize makes one).
-    bool destroy() override;
     // Gathers the shadow casters and fills the skeleton blocks (0x710036ca14).
     void calc() override;
     void draw(CommandBuffer& buffer) override;          // 0x710036de50
@@ -170,35 +169,31 @@ public:
         s32 m_Count;                              // 0xc0
     };
 
-    nn::gfx::BlendState m_ScreenBlend;          // 0x598
-    nn::gfx::DepthStencilState m_ScreenDepthStencil;  // 0x5c0
-    nn::gfx::RasterizerState m_ScreenRasterizer;      // 0x5dc
-    u8 pad_60c[0x620 - 0x60c];
-    Camera* m_Camera;                           // 0x620
+    SceneObj* m_Scene = nullptr;                // 0x618
+    Camera* m_Camera = nullptr;                 // 0x620
     UniformBuffer m_ParamBuffer;                // 0x628
     VolumeKind m_Kinds[KIND_COUNT];             // 0x6c8
     std::shared_ptr<Shader> m_CopyShader;       // 0x9e8: filter/copy, the composite onto the lit buffer
     std::shared_ptr<Shader> m_PassShader;       // 0x9f8: filter/pass (built, not drawn with)
-    u8 pad_a08[0xdc8 - 0xa08];
-    nn::gfx::DescriptorSlot m_SamplerSlot;      // 0xdc8
-    nn::gfx::BlendState m_VolumeBlendState;     // 0xdd0
+    models::CalcViewArg m_CasterArgs[KIND_COUNT];     // 0xa10
+    nn::gfx::Sampler m_Sampler;                       // 0xd50
+    nn::gfx::DescriptorSlot m_SamplerSlot;            // 0xdc8
+    nn::gfx::BlendState m_VolumeBlendState;           // 0xdd0
     // The volume passes' rasterizer; draw switches its cull face per pass.
     nn::gfx::RasterizerState m_Rasterizer;         // 0xdf8
     nn::gfx::RasterizerState m_VolumeRasterizer;   // 0xe28: $_6, back faces culled, depth clip on; never bound
     // The volume passes' states: box $_7-$_9 and rich kinds $_10-$_12 ([2] of each is never
     // bound), $_13 the clear.
     nn::gfx::DepthStencilState m_VolumeStates[3];     // 0xe58
-    u8 pad_eac[0xec8 - 0xeac];
-    nn::gfx::VertexState m_VertexState;               // 0xec8
+    util::VertexLayout m_VertexLayout;                // 0xeb0
     nn::gfx::Buffer m_VertexBuffer;                   // 0xee8
     nn::gfx::Buffer m_IndexBuffer;                    // 0xf30
-    s32 m_VertexCount;                                // 0xf78
-    s32 m_IndexCount;                                 // 0xf7c
+    s32 m_VertexCount = 0;                            // 0xf78
+    s32 m_IndexCount = 0;                             // 0xf7c
     nn::gfx::DepthStencilState m_VolumeStates2[3];    // 0xf80
-    u8 pad_fd4[0xff0 - 0xfd4];
-    f32 m_Darkness;  // 0xff0
-    u8 pad_ff4[0xff8 - 0xff4];
-    ColorBuffer* m_ShadowTexture;                     // 0xff8
+    math::Vec4 m_Color;                               // 0xfe0
+    f32 m_Darkness = 0.0f;                            // 0xff0
+    ColorBuffer* m_ShadowTexture = nullptr;           // 0xff8
     nn::gfx::BlendState m_DarkenBlendState;           // 0x1000
     nn::gfx::DepthStencilState m_ClearState;          // 0x1028
     u8 pad_1044[0x1050 - 0x1044];

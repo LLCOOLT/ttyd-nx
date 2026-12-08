@@ -17,25 +17,26 @@ static inline bool IsScriptShape(const char* shapeName) { return strncmp(shapeNa
 // false for a shape the script does not place.
 // 0x71008c6068
 bool BoundingShapePositions::set(const char* mapName, const char* shapeName, const math::Vec3& pos) {
-    bool ok = IsScriptShape(shapeName);
-    if (!ok) {
-        return ok;
+    if (!IsScriptShape(shapeName)) {
+        return false;
     }
-    for (std::vector<Entry>::iterator it = m_Entries.begin(); it != m_Entries.end(); ++it) {
-        if (strcmp(it->mapName, mapName) == 0 && strcmp(it->shapeName, shapeName) == 0) {
-            it->pos[0] = pos.get_x();
-            it->pos[1] = pos.get_y();
-            it->pos[2] = pos.get_z();
-            return true;
-        }
+    std::vector<Entry>::iterator it =
+        std::find_if(m_Entries.begin(), m_Entries.end(), [mapName, shapeName](const Entry& entry) {
+            return strcmp(entry.mapName, mapName) == 0 && strcmp(entry.shapeName, shapeName) == 0;
+        });
+    if (it != m_Entries.end()) {
+        it->pos[0] = pos.get_x();
+        it->pos[1] = pos.get_y();
+        it->pos[2] = pos.get_z();
+    } else {
+        Entry entry = {};
+        strncpy(entry.mapName, mapName, sizeof(entry.mapName) - 1);
+        strncpy(entry.shapeName, shapeName, sizeof(entry.shapeName) - 1);
+        entry.pos[0] = pos.get_x();
+        entry.pos[1] = pos.get_y();
+        entry.pos[2] = pos.get_z();
+        m_Entries.push_back(entry);
     }
-    Entry entry = {};
-    strncpy(entry.mapName, mapName, sizeof(entry.mapName) - 1);
-    strncpy(entry.shapeName, shapeName, sizeof(entry.shapeName) - 1);
-    entry.pos[0] = pos.get_x();
-    entry.pos[1] = pos.get_y();
-    entry.pos[2] = pos.get_z();
-    m_Entries.push_back(entry);
     return true;
 }
 

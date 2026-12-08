@@ -32,6 +32,7 @@ void FxEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     for (int frame = 0; frame < frameCount; frame++) {
         int32_t* frameSamples = samples + arg.sampleCountPerAudioFrame * frame * arg.channelCount;
         for (int channel = 0; channel < 2; channel++) {
+            int32_t* channelSamples = frameSamples + arg.sampleCountPerAudioFrame * channel;
             for (int index = 0; index < BAND_COUNT; index++) {
                 snd::coef::BiQuadCoef* band = m_Filters->m_Coefs[index].get();
                 float mix = band->m_Mix;
@@ -51,7 +52,7 @@ void FxEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
                 float b0 = coef->m_Coef.b0;
                 float b1 = coef->m_Coef.b1;
                 float b2 = coef->m_Coef.b2;
-                int32_t* sample = frameSamples + arg.sampleCountPerAudioFrame * channel;
+                int32_t* sample = channelSamples;
                 for (uint16_t i = 0; i < arg.sampleCountPerAudioFrame; i++) {
                     float x = static_cast<float>(*sample);
                     float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;

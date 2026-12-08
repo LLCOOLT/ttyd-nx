@@ -10,13 +10,21 @@
 
 #include "gfx/models/default_obj.h"
 #include "math/vector.h"
+#include "msg/handle.h"
 #include "nn/util/util_Vector.h"
 #include "types.h"
 #include "ui/hud/item.h"
 #include "ui/layer.h"
 
+namespace msg {
+class Message;
+extern template class Handle<Message>;
+}  // namespace msg
+
 namespace ui {
 namespace hud {
+
+class Selector;
 
 // ui::hud::NotificationItem is in ui/hud/notification.h.
 
@@ -439,7 +447,7 @@ public:
     f32 m_TurnFrom = 0.0f;    // 0x338
     f32 m_TurnTo = 0.0f;      // 0x33c
     f32 m_Angle = 0.0f;       // 0x340
-    s32 m_TurnInterp = 0;     // 0x344
+    s32 m_TurnInterp = 4;     // 0x344
     s32 m_State = 0;          // 0x348: the step update() is at
     // The stick direction held (left, right), whether the shoulder buttons are used, and
     // whether any input came since the window opened.
@@ -460,6 +468,7 @@ public:
     // A mail waiting to be announced (RTTI ui::hud::Incoming::DisplayItem; 0x28 bytes).
     class DisplayItem {
     public:
+        DisplayItem(std::string id, bool first);
         DisplayItem(const std::string& id, bool first, s32 time) : m_Id(id), m_First(first), m_Time(time) {}
         virtual ~DisplayItem();  // 0x71009b2f18
 
@@ -523,10 +532,13 @@ public:
     u8 pad_2175[0x2178 - 0x2175];
     s32 m_Choice = 0;  // 0x2178: the row chosen
     s32 m_Count = 0;   // 0x217c: the rows shown (21 at most)
-    s32 m_Result = 0;  // 0x2180
+    s32 m_Result = -1;  // 0x2180
     f32 m_Scroll = 0.0f;  // 0x2184: eases half way to the first row shown each frame
     s32 m_Top = 0;     // 0x2188: the first of the seven rows shown
-    u8 pad_218c[0x21c0 - 0x218c];
+    u8 pad_218c[0x2190 - 0x218c];
+    Selector* m_Selector = nullptr;  // 0x2190
+    util::Unowned<msg::Handle<msg::Message> > m_Message;  // 0x2198
+    u8 pad_21b8[0x21c0 - 0x21b8];
 };
 static_assert(sizeof(TouRanking) == 0x21c0, "TouRanking size");
 

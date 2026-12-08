@@ -75,7 +75,8 @@ void Command::enter(Party* party) {
         last->m_Target.first = nullptr;
         last->m_Target.second = player::g_Manager->find("mario");
     }
-    m_StartPos = party->m_Position;
+    math::Vec3 pos = party->m_Position;
+    m_StartPos = pos;
     m_HitShapeActive = party->m_HitShape->isEnabled();
     m_OnJin10 = false;
     if (strcmp(pouch::g_PouchData->mapName.c_str(), "jin_10") == 0) {
@@ -215,7 +216,8 @@ void Command::postCollision(Party* party) {
         f32 maxAngle = mario->m_Direction.m_CorrectAngle;
         party->m_2ndRot.set_y(std::fmin(std::fmax(diff, -maxAngle), maxAngle));
     }
-    m_StartPos = party->m_Position;
+    math::Vec3 pos = party->m_Position;
+    m_StartPos = pos;
     m_HitShapeActive = party->m_HitShape->isEnabled();
 }
 

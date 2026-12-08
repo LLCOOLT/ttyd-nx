@@ -23,23 +23,19 @@ namespace player {
 // A character the player can access (an element of PlayerParam::m_AccessList; the class is not
 // mapped).
 struct AccessEntry {
-    bool active;         // 0x0
-    u8 pad_1[0x8 - 0x1];
-    chr::Chr* chr;  // 0x8
+    bool active = false;         // 0x0
+    chr::Chr* chr = nullptr;  // 0x8
     std::string locate;  // 0x10: the case's locator (CancelAccess compares it)
     std::string name;    // 0x28: the case's name (CancelAccess compares it)
     std::string text;    // 0x40
-    s32 balloon;         // 0x58
-    u8 pad_5c[0x60 - 0x5c];
+    s32 balloon = 0;         // 0x58
     math::Vec3 pos;      // 0x60
-    bool posSet;         // 0x70
-    bool balloonFollow;  // 0x71
-    u8 pad_72[0x80 - 0x72];
+    bool posSet = false;         // 0x70
+    bool balloonFollow = false;  // 0x71
     math::Vec3 balloonPos;  // 0x80
-    bool isNew;          // 0x90
+    bool isNew = false;          // 0x90
     // Set by chr::Access::update when the character stops offering its access.
-    bool ended;  // 0x91
-    u8 pad_92[0x94 - 0x92];
+    bool ended = false;  // 0x91
 };
 
 // The player's settings (the object at Manager + 0x50; the class is not mapped).
@@ -67,7 +63,7 @@ struct PlayerParam {
     bool canAccess(s32 balloon);
     bool isActionBalloon(std::string_view name);
     bool requestAccess(std::string_view name, std::string_view locate, s32 balloon, const math::Vec3* pos,
-                       const math::Vec3* prevPos, const char* text);
+                       const math::Vec3* prevPos, std::string_view text);
 
     // The settings' own helpers (src/wld/fld/player/state/jabara_grab.cpp; names invented): the
     // frame's update (Player::updateMove), the Y button access (offered by requestYAccess at
@@ -141,7 +137,8 @@ public:
         const char* GetName() const override;   // 0x7100522f20
         const char* GetGroup() const override;  // 0x7100522f2c
 
-        u8 pad_8[0xd - 0x8];
+        u32 unk_8;                // 0x8
+        bool unk_c;               // 0xc
         // 0xd: the walk leans the model toward the camera (PlayerStateManager::updateMoveSpeed).
         bool m_CorrectAngle;
         bool m_HammerTurn;        // 0xe
@@ -151,7 +148,11 @@ public:
         u8 pad_12[0x14 - 0x12];
         f32 m_HammerTurnFrame;    // 0x14
         bool m_HammerPrevStick;   // 0x18
-        u8 pad_19[0x20 - 0x19];
+        u8 pad_19[0x1c - 0x19];
+        bool unk_1c;              // 0x1c
+        bool unk_1d;              // 0x1d
+        bool unk_1e;              // 0x1e
+        u8 pad_1f;
     };
 
     // 0x7100521938: makes the manager (fld::Manager::setup) with room for one player, and makes
@@ -176,8 +177,8 @@ public:
     // A handle to the manager's first player (0x7100522abc; the HUD's notifications).
     PlayerHandle getPlayer();
     // 0x7100522c20: stops the player `name` for an encounter ("Encount Stop"), keeping its
-    // position, or with `restart` restarts it and puts it back there. Whether the stop was taken.
-    bool encountStop(bool restart, const char* name);
+    // position, or with `restart` restarts it and puts it back there.
+    void encountStop(bool restart, const char* name);
 
     cam::RoadData* m_Road;  // 0x20: create's argument
     util::FastAllocLite<Player, 0> m_Pool;  // 0x28: the players' storage (one slot)
@@ -186,16 +187,44 @@ public:
     PlayerParam* m_Param;  // 0x50
     u8 pad_58[0x60 - 0x58];
     DebugInfo m_DebugInfo;  // 0x60
-    u8 pad_80[0x84 - 0x80];
+    bool unk_80;            // 0x80
+    bool unk_81;            // 0x81
+    u8 pad_82[0x84 - 0x82];
     // How far past the front and the back a hammer model keeps its side (PeraCalculator_Hammer).
     f32 m_HammerPeraMargin;  // 0x84
-    u8 pad_88[0xc0 - 0x88];
+    void* unk_88;            // 0x88
+    bool unk_90;             // 0x90
+    u8 pad_91[0x94 - 0x91];
+    f32 unk_94;              // 0x94
+    f32 unk_98;              // 0x98
+    u8 pad_9c[0xa0 - 0x9c];
+    math::Vec3 unk_a0;       // 0xa0
+    math::Vec3 unk_b0;       // 0xb0
     f32 m_CorrectAngle;  // 0xc0: how far it leans (Direction::m_CorrectAngle)
     f32 m_HammerTurnStep;   // 0xc4
     f32 m_HammerTurnLimit;  // 0xc8
-    u8 pad_cc[0x110 - 0xcc];
+    f32 unk_cc;             // 0xcc
+    f32 unk_d0;             // 0xd0
+    s32 unk_d4;             // 0xd4
+    f32 unk_d8;             // 0xd8
+    f32 unk_dc;             // 0xdc
+    bool unk_e0;            // 0xe0
+    u8 pad_e1[0xe4 - 0xe1];
+    f32 unk_e4;             // 0xe4
+    f32 unk_e8;             // 0xe8
+    f32 unk_ec;             // 0xec
+    f32 unk_f0;             // 0xf0
+    f32 unk_f4;             // 0xf4
+    f32 unk_f8;             // 0xf8
+    bool unk_fc;            // 0xfc
+    u8 pad_fd[0x100 - 0xfd];
+    f32 unk_100;            // 0x100
+    f32 unk_104;            // 0x104
+    s32 unk_108;            // 0x108
+    f32 unk_10c;            // 0x10c
     f32 m_SleepMsec;  // 0x110 (GetSleepMsec)
-    u8 pad_114[0x120 - 0x114];
+    s32 unk_114;            // 0x114
+    void* unk_118;          // 0x118
     math::Vec3 m_EncountPos;  // 0x120: the player's position as the encounter stopped it
 };
 

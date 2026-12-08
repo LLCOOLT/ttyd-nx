@@ -58,17 +58,17 @@ void ChangeIblComponent::addShape(s32 shapeIndex, const char* specular, const ch
                                   const char* metalSpecular) {
     for (Shape& shape : m_Shapes) {
         if (shape.m_ShapeIndex == shapeIndex) {
-            shape.m_TextureNames[0] = specular;
-            shape.m_TextureNames[1] = diffuse;
-            shape.m_TextureNames[2] = metalSpecular;
+            shape.m_TextureNames[0] = specular != nullptr ? specular : "";
+            shape.m_TextureNames[1] = diffuse != nullptr ? diffuse : "";
+            shape.m_TextureNames[2] = metalSpecular != nullptr ? metalSpecular : "";
             return;
         }
     }
     Shape shape;
-    shape.m_TextureNames[0] = specular;
-    shape.m_TextureNames[1] = diffuse;
-    shape.m_TextureNames[2] = metalSpecular;
     shape.m_ShapeIndex = shapeIndex;
+    shape.m_TextureNames[0] = specular != nullptr ? specular : "";
+    shape.m_TextureNames[1] = diffuse != nullptr ? diffuse : "";
+    shape.m_TextureNames[2] = metalSpecular != nullptr ? metalSpecular : "";
     m_Shapes.push_back(shape);
 }
 

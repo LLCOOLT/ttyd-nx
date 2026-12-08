@@ -629,7 +629,7 @@ public:
     const data::ActionSetData* m_Data;
     // Set to have the manager release the set on its next Update.
     bool m_ReleaseRequested;
-    u8 pad_44[4];
+    u32 unk_44;
     Handle m_Actions[data::ActionSetData::ACTION_COUNT];
     s32 m_ActionCount;
     Handle m_Actor;

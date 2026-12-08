@@ -165,12 +165,11 @@ void Listener::update(const gfx::cam::View* view) {
         // The newest point the view looked at replaces the oldest; the view has settled when
         // they are all the same.
         m_History.pop_back();
-        MainCameraHistoryEntry entry;
-        memcpy(&entry, &view->m_At, sizeof(entry));
-        m_History.push_front(entry);
+        m_History.push_front(view->m_At);
         bool settled = true;
         for (const MainCameraHistoryEntry& old : m_History) {
-            if (memcmp(&old, &entry, sizeof(entry)) != 0) {
+            if (old.GetX() != view->m_At.GetX() || old.GetY() != view->m_At.GetY() ||
+                old.GetZ() != view->m_At.GetZ()) {
                 settled = false;
                 break;
             }
@@ -332,7 +331,8 @@ MainCamera::MainCamera(gfx::CameraController* controller) {
     m_Listener.m_AlwaysHomingPlayer = false;
     m_Listener.m_SmoothMove = false;
     // Three points of history, all zero.
-    MainCameraHistoryEntry zero = {};
+    MainCameraHistoryEntry zero;
+    nn::util::VectorZero(&zero);
     for (s32 i = 0; i < 3; i++) {
         m_Listener.m_History.push_back(zero);
     }
@@ -353,7 +353,7 @@ void MainCamera::reset(s32 option) {
         ResetShift(m_ShiftTranslateX, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
         ResetShift(m_ShiftX, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
         ResetShift(m_PartyShift, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
-        // FIXME: also clears PartyShift's member at 0x4d4.
+        m_PartyShift.m_Damp = 0.0f;
         m_PartyShiftState = 0;
         m_PausePartyShift = false;
     }

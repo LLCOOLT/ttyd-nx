@@ -40,12 +40,12 @@ FxI3dl2ReverbNX::~FxI3dl2ReverbNX() {
 // 0x710009a608
 void FxI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     // The room gains are taken at the full rate.
-    f32 roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
-                                 nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f);
-    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetRoomGain(roomGain);
-    f32 roomHfGain = fx::ScaleGain(param->roomHfGain, nn::atk::EffectI3dl2Reverb::RoomHfGainMin,
-                                   nn::atk::EffectI3dl2Reverb::RoomHfGainMax, 1.0f);
-    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetRoomHfGain(roomHfGain);
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetRoomGain(fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
+                                    nn::atk::EffectI3dl2Reverb::RoomGainMax, 1.0f));
+    static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
+        ->SetRoomHfGain(fx::ScaleGain(param->roomHfGain, nn::atk::EffectI3dl2Reverb::RoomHfGainMin,
+                                      nn::atk::EffectI3dl2Reverb::RoomHfGainMax, 1.0f));
     static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
         ->SetLateReverbDecayTime(nn::TimeSpan::FromMilliSeconds(param->lateReverbDecayTime));
     static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())

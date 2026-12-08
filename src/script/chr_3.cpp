@@ -395,7 +395,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                            context->m_NativeWorks[5].getFloat());
     }
     // A zero target jumps on the spot.
-    math::Vec3 target = pos == math::Vec3::Zero() ? start : pos;
+    math::Vec3 target = pos == math::Vec3() ? start : pos;
 
     if (as::Context::running()->isFirstCall()) {
         start = chr->m_Position;

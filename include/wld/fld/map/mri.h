@@ -999,8 +999,8 @@ extern __attribute__((visibility("hidden"))) f32 g_PuniRetraceCount;  // 0x71025
 // The puni squad manager's tests: whether the characters turn by the camera when Mario plays his
 // "puni_win" motion (0x71025e1fa0, 0x71025e1fa4); the map areas of move (0x71025e1f8c,
 // 0x71025e1f90).
-extern __attribute__((visibility("hidden"))) bool g_PuniTurnByCameraA;  // 0x71025e1fa0
-extern __attribute__((visibility("hidden"))) bool g_PuniTurnByCameraB;  // 0x71025e1fa4
+extern bool g_PuniTurnByCameraA;  // 0x71025e1fa0
+extern bool g_PuniTurnByCameraB;  // 0x71025e1fa4
 extern __attribute__((visibility("hidden"))) bool g_PuniMoveAreaA;      // 0x71025e1f8c
 extern __attribute__((visibility("hidden"))) bool g_PuniMoveAreaB;      // 0x71025e1f90
 // Puni::m_HitKind: a hit that is no floor, updraft or water (the squad manager's hit tests).
@@ -1077,7 +1077,8 @@ inline s32 FieldMsecSince(u64 start) {
 // A random number from `min` to `max`.
 inline f32 RandRange(f32 min, f32 max) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
-    return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
+    f32 t = dist(math::g_RandomEngine) / 32767.0f;
+    return min + (max - min) * t;
 }
 // The floor switch that sinks under the punis' weight (mri_02, mri_14).
 struct SwitchWork {
