@@ -13,6 +13,31 @@
 #include "scene/startup_data.h"
 #include "fs/memory.h"
 
+
+namespace fs {
+// 0x71003b03f0. Main's copy ignores its memory argument and allocates from fs::g_Memory (its only
+// caller, StartupData::load, passes nothing in x2 either), so the generic template is specialised here.
+template <>
+ArchivePropertyFile* Manager::open<ArchivePropertyFile>(const char* name, nn::MemoryResource*) {
+    nn::MemoryResource* memory = &g_Memory;
+    std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
+    u64 hash = crc32(0, name, strlen(name));
+    FileList::iterator it = lowerBound(hash);
+    File* file;
+    if (it == m_Files.end() || it->m_Path.m_Hash != hash ||
+        (file = &*it)->isFlag(File::FLAG_PRELOAD | File::FLAG_DISCARD)) {
+        file = new (memory->allocate(sizeof(ArchivePropertyFile), 0x10)) ArchivePropertyFile(this, name, memory);
+        file->m_RefCount++;
+        m_Files.insert(it, *file);
+        nn::os::SendLightMessageQueue(&m_LoadQueue, reinterpret_cast<uintptr_t>(file));
+    } else {
+        file->m_RefCount++;
+        file->offFlag(File::FLAG_DISCARD);
+    }
+    return static_cast<ArchivePropertyFile*>(file);
+}
+}  // namespace fs
+
 namespace gfx {
 
 // 0x71003af750

@@ -16,6 +16,8 @@ namespace gfx {
 
 class TessellationComponent : public ModelComponent {
 public:
+    static const u16 KIND = 0x34;
+
     // The domain shader's constants (0x14 bytes).
     struct Constants {
         f32 m_Position[3];  // 0x00: the model's translation
@@ -23,6 +25,10 @@ public:
         u32 m_YFlipBits;    // 0x10: the paper model's m_YFlipBits as bits 0-9
     };
 
+    // FAKE: defaulted out of line in src/gfx/tessellation_component.cpp (docs/FAKES.md): an
+    // inline constructor in Model::setup gives that unit an available_externally copy of the
+    // vtable, which then loses dso_local and the destructors reach it through the GOT.
+    TessellationComponent();
     ~TessellationComponent() override;  // 0x71009560f4
     // Creates a "tessellation" shader for each material of `model`, named "<archive>_<model>" of
     // the material's shader and given its options, and the constants (0x7100956340).
@@ -35,9 +41,9 @@ public:
     // Unbinds the hull and domain shaders again (slot 4, 0x7100956a08).
     void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    bool m_Enabled;                                  // 0x08
+    bool m_Enabled = true;                           // 0x08
     u8 pad_9[0x10 - 0x9];
-    models::DefaultObj* m_Model;                     // 0x10
+    models::DefaultObj* m_Model = nullptr;           // 0x10
     std::vector<std::shared_ptr<Shader>> m_Shaders;  // 0x18: one per material, null without one
     UniformBuffer m_Constants;                       // 0x30
     f32 m_OuterLevel;                                // 0xd0: 8 for the battle units

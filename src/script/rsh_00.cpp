@@ -135,16 +135,16 @@ static void ExtEntry() {
 // turned to -45 degrees.
 // 0x7100a5f520
 static void evt_moamoa_set_one(s32 no, math::Vec3& pos) {
-    rsh_00::MoamoaWork* work = rsh_00::g_MoamoaWork;
-    rsh_00::Moamoa* moamoa = &work->m_Moamoas[no];
+    rsh_00::Moamoa* moamoas = rsh_00::g_MoamoaWork->m_Moamoas;
+    rsh_00::Moamoa* moamoa = &moamoas[no];
     wld::fld::nannpc::MassNpc* npc = &wld::fld::nannpc::GetMassWork().table[no];
     moamoa->m_Seq = 3;
-    moamoa->m_Pos = pos;
+    moamoa->m_Pos = math::Vec3(pos);
     moamoa->m_SeqTimer = 0;
     moamoa->m_Phase = 0;
     snd::se::PlayPos("", "SE_EVT_rsh_MOA_Appear1",
-                     snd::fnd::Vec3(work->m_Moamoas->m_Pos.get_x(), work->m_Moamoas->m_Pos.get_y(),
-                                    work->m_Moamoas->m_Pos.get_z()),
+                     snd::fnd::Vec3(moamoas->m_Pos.get_x(), moamoas->m_Pos.get_y(),
+                                    moamoas->m_Pos.get_z()),
                      snd::Fade(0.0f), 0.0f, 1.0f);
     if (!(moamoa->m_Flags & 1)) {
         moamoa->m_Flags |= 1;

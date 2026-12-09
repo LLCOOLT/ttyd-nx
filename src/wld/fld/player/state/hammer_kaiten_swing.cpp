@@ -102,11 +102,12 @@ static void SetKaitenHitSize(Player* player, const math::Vec3& size) {
     math::Vec3 clamped(x, size.get_y(), z);
     chr::HitObj* hit = player->m_HitObj;
     hit->maxRadius = x < z ? z : x;
-    hit->minRadius = z < x ? z : x;
     hit->baseSize = clamped;
     hit->size = clamped;
-    f32 width = size.get_x() * 2.0f;
-    f32 height = player->m_Style->m_HitOffsetY + size.get_y() * 2.0f;
+    hit->minRadius = z < x ? z : x;
+    const math::Vec3& now = player->m_Style->m_HitSize;
+    f32 width = now.get_x() * 2.0f;
+    f32 height = player->m_Style->m_HitOffsetY + now.get_y() * 2.0f;
     player->setHitSize(math::Vec3(width, height, width));
 }
 
@@ -559,23 +560,6 @@ __attribute__((used)) static math::Vec3 s_KaitenEdgeSide[25] = {
     math::Vec3(0.7811598f, -0.62433106f, 0.0f),
 };
 
-// Builds the spin's head poses from the tables, as BuildHammerSweep does for the swing.
-static bool BuildHammerKaitenSweep() {
-    std::vector<math::Mtx43> poses;
-    math::Vec3 axis(0.0f, 0.0f, -1.0f);
-    axis.Normalize();
-    for (s32 i = 0; i < HAMMER_SAMPLES; i++) {
-        math::Vec3 dir = s_KaitenHeadDir[i];
-        math::Vec3 side = axis.Cross(dir);
-        side.Normalize();
-        dir.Normalize();
-        math::Vec3 pos(s_KaitenHeadPos[i].get_x(), s_KaitenHeadPos[i].get_y(), 0.0f);
-        poses.push_back(math::Mtx43(axis, side, dir, pos));
-    }
-    g_HammerKaitenSweep.init(poses);
-    return true;
-}
-
 // The static initialiser builds the tables above and the sweep (its destructor at exit).
 // 0x710090c5b0
 HammerSweep g_HammerKaitenSweep;
@@ -594,10 +578,22 @@ static inline math::Mtx43 CalcKaitenTurnMtx(const user::HammerKaitenShape& shape
 // 0x71009091c0
 void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const std::vector<ShapeObj*>& others,
                          std::vector<ResultPair>& results) {
-    static bool sReady = BuildHammerKaitenSweep();
-    (void)sReady;
     if (others.empty()) {
         return;
+    }
+    if (g_HammerKaitenSweep.m_Frames.empty()) {
+        std::vector<math::Mtx43> poses;
+        math::Vec3 axis(0.0f, 0.0f, -1.0f);
+        axis.Normalize();
+        for (s32 i = 0; i < HAMMER_SAMPLES; i++) {
+            math::Vec3 dir = s_KaitenHeadDir[i];
+            math::Vec3 side = axis.Cross(dir);
+            side.Normalize();
+            dir.Normalize();
+            math::Vec3 pos(s_KaitenHeadPos[i].get_x(), s_KaitenHeadPos[i].get_y(), 0.0f);
+            poses.push_back(math::Mtx43(axis, side, dir, pos));
+        }
+        g_HammerKaitenSweep.init(poses);
     }
 
     HammerKaitenHitCheck check;
@@ -720,7 +716,7 @@ void HitHammerKaitenMesh(user::HammerKaitenShape& shape, ShapeObj* self, const s
                     if (!(apart.LengthSquared() < reach * reach) || meets == 0) {
                         continue;
                     }
-                    if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43::Identity(), theirs->m_Matrix, nullptr)) {
+                    if (!collision::hit::HitShapeObj(probe, *other, math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f), theirs->m_Matrix, nullptr)) {
                         continue;
                     }
                     if ((other->m_Group & static_cast<u32>(self->m_HitIndices[2])) != 0 &&
@@ -890,9 +886,9 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
 
         math::Vec3 da = a - m_Shape->m_Pos;
         math::Vec3 db = b - m_Shape->m_Pos;
-        f32 lenA = std::sqrt(da.get_z() * da.get_z() + da.get_x() * da.get_x());
-        f32 lenB = std::sqrt(db.get_z() * db.get_z() + db.get_x() * db.get_x());
-        f32 lenHead = std::sqrt(headPoint.get_z() * headPoint.get_z() + headPoint.get_x() * headPoint.get_x());
+        f32 lenA = math::Vec3(da.get_x(), 0.0f, da.get_z()).Length();
+        f32 lenB = math::Vec3(db.get_x(), 0.0f, db.get_z()).Length();
+        f32 lenHead = math::Vec3(headPoint.get_x(), 0.0f, headPoint.get_z()).Length();
         f32 share = 0.5f * (lenA / lenHead + lenB / lenHead);
         math::Vec3 p0 = m_Shape->m_Pos + fromHead * share;
         math::Vec3 p1 = m_Shape->m_Pos + toHead * share;
@@ -928,7 +924,7 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
     std::vector<ShapeObj*>::const_iterator it = m_Others->begin();
     for (; it != m_Others->end(); ++it) {
         ShapeObj* shape = *it;
-        if (shape->m_Name == "mesh" && shape->m_Owner->m_Name == name) {
+        if (shape->m_Name == std::string("mesh") && shape->m_Owner->m_Name == name) {
             break;
         }
     }

@@ -7,13 +7,17 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <random>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "gfx/shapes/text_pane.h"
 #include "math/bezier.h"
 #include "math/random.h"
+#include "msg/manager.h"
+#include "msg/text_writer.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "pouch/pouch.h"
 #include "pouch/switch.h"
@@ -315,9 +319,29 @@ s32 winArtViewMain(WinWork* wp) {
         snd::se::Play("", "SE_SYS_Menu_ArtGallery_Art_Select_R", snd::Fade(0.0f), 0.0f, 1.0f);
     }
     if (wp->artZoomed) {
-        // TODO: the zoomed picture pans with the stick (the pouch's bytes at 0x4b0c and 0x4b10
-        // times a speed at 0xf4 of the object 0x7102525048 holds), kept within the part of the
-        // picture past the screen (its scale less 1920 by 1080, halved); logPos keeps the place.
+        s8 stickX = pouch::g_PouchData->stickX[0];
+        s8 stickY = pouch::g_PouchData->stickY[0];
+        if ((stickX | stickY) != 0) {
+            f32 speed = msg::g_Manager->m_ArtViewPanSpeed;
+            gfx::lct::Locator* view = gallery.findLocator("Lct_Artview");
+            if (view != nullptr) {
+                f32 scaleX = view->m_Scale->m_Vec[0];
+                f32 scaleY = view->m_Scale->m_Vec[1];
+                if (scaleX > 1920.0f || scaleY > 1080.0f) {
+                    static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
+                    nn::util::Vector3f delta = s_Zero;
+                    delta.SetX(static_cast<f32>(stickX));
+                    delta.SetY(static_cast<f32>(stickY));
+                    nn::util::Vector3f pos = wp->logPos - math::Vec3(delta) * speed;
+                    f32 maxX = std::max((scaleX - 1920.0f) * 0.5f, 0.0f);
+                    f32 maxY = std::max((scaleY - 1080.0f) * 0.5f, 0.0f);
+                    pos.SetX(std::clamp(pos.GetX(), -maxX, maxX));
+                    pos.SetY(std::clamp(pos.GetY(), -maxY, maxY));
+                    view->m_Translate->set(pos);
+                    wp->logPos = pos;
+                }
+            }
+        }
     }
     if (next == cursor) {
         return 0;
@@ -920,8 +944,10 @@ s32 winSoundListMain(WinWork* wp) {
         } else {
             winExplainSet(wp, 0, hidden ? "msg_menu_kiroku_soundgallery_hidden" : "msg_menu_kiroku_soundgallery_new", "",
                           "", -1);
-            // TODO: the explanation window is shown (Explain + 0x245 = 1, its layer's
-            // "Wdw_Explain_In" on channel 2, + 0x24a = 0x101).
+            g_Manager->m_Explain->m_InRequested = true;
+            g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+            g_Manager->m_Explain->m_Ending = true;
+            g_Manager->m_Explain->m_Shown = true;
         }
     }
     u32 trigger = wp->trigger;
@@ -932,7 +958,10 @@ s32 winSoundListMain(WinWork* wp) {
         snd::se::Play("", "SE_SYS_Menu_SoundGallery_Out_Board", snd::Fade(0.0f), 0.0f, 1.0f);
         wp->galleryState = 0;
         ChapterExplainSet(wp, wp->soundChapter, true);
-        // TODO: the explanation window is shown, as above.
+        g_Manager->m_Explain->m_InRequested = true;
+        g_Manager->m_Explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
+        g_Manager->m_Explain->m_Ending = true;
+        g_Manager->m_Explain->m_Shown = true;
         gallery.playAnim("MainMenu_Log_Gallery_Sound_Out", 1, false, false, false);
         g_WinModel.m_GalleryButtons[chapter].playPartAnim(
             "Lct_New", winSoundGalleryHasNew(wp, chapter) ? "Info_New_On" : "Info_New_Off", 0, false, false, false);
@@ -1120,14 +1149,24 @@ s32 winSoundListMain(WinWork* wp) {
         row = now.cursor;
     }
     now.row = row;
-    // TODO: the cursor finger is put on the selected button's "Lct_C_" (within the rows between
-    // "Lct_Btn_Sound_0" and "Lct_Btn_Sound_1"; CursorFingerSet), 0x7100ab41c0-0x7100ab4500.
+    u32 btnIdx = static_cast<u32>((now.cursor - row) + 1);
+    Layer* btn = btnIdx < SOUND_BUTTON_COUNT ? &g_WinModel.m_SoundButtons[btnIdx] : nullptr;
+    if (btn->m_Model != nullptr && !btn->m_Model->m_Obj->isHidden()) {
+        gfx::lct::Locator* finger = btn->findLocator("Lct_C_");
+        f32 x = finger != nullptr ? math::Vec3(finger->m_WorldPos).get_x() : 0.0f;
+        gfx::lct::Locator* b0 = gallery.findLocator("Lct_Btn_Sound_0");
+        f32 y0 = b0 != nullptr ? math::Vec3(b0->m_WorldPos).get_y() : 0.0f;
+        gfx::lct::Locator* b1 = gallery.findLocator("Lct_Btn_Sound_1");
+        f32 y1 = b1 != nullptr ? math::Vec3(b1->m_WorldPos).get_y() : 0.0f;
+        f32 step = y1 - y0;
+        f32 y = y0 + (step * static_cast<f32>(btnIdx) - step);
+        CursorFingerSet(wp, x, y);
+    }
     if (wp->soundTrack != nullptr) {
         // The playing tune's title scrolls by, 2 a frame, round once it has passed.
         UI* title = gallery.findUI("Lct_Player", "Txt_Title");
         if (title != nullptr) {
-            // TODO: the title's width (0x71002a5780 on the text locator's writer) bounds the scroll.
-            f32 width = 0.0f;
+            f32 width = msg::CalcTextSize(title->m_TextPane.get()->m_Writer, wp->soundTrack->data.title).x;
             f32 scroll = wp->soundTitleScroll + 2.0f;
             wp->soundTitleScroll = scroll <= std::fabs(width) + 400.0f ? scroll : 0.0f;
             gallery.setText("Lct_Player", "Txt_Title", "MainMenuLog_Gallery_Sound_Title_Play", wp->soundTrack->data.title,
@@ -1166,9 +1205,11 @@ void winLogSoundOpen(WinWork* wp) {
     const wld::fld::item::ItemData* badge = wld::fld::item::GetData("ITEM_BADGE_MUSIC_CHANGE");
     const char* texture = nullptr;
     if (badge != nullptr && badge->icon != nullptr) {
-        // TODO: the texture's name is the icon's entry (0x710096db60) of the texture dictionary
-        // of the manager's icon file (m_Files[0]), past its two-byte length.
-        texture = g_Manager->getIconTextureName(badge->icon, false);
+        const char* iconName =
+            std::strcmp(badge->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : badge->icon;
+        s32 index = IconGetIndex(iconName, false);
+        nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(g_Manager->m_Files[0]->getData());
+        texture = texFile->GetTextureName(index);
     }
     g_Manager->setIconTexture(gallery.m_Model->m_Obj->getG3dModel(), "Cmn_Dummy_AM", texture);
     gallery.playAnim("MainMenu_Log_Gallery_Sound_Out", 1, false, false, false);

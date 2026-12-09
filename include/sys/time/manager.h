@@ -16,7 +16,6 @@ public:
           m_PendingStopFlags(0),
           m_Frame(0),
           m_Scale(1.0f),
-          m_Rate(1.0f),
           m_Parent(parent),
           m_UseFixedRate(useFixedRate),
           m_IsPaused(false),
@@ -24,7 +23,9 @@ public:
           m_IsStopped(false),
           m_FixedRate(1.0f),
           m_TotalTicks(0),
-          m_DeltaTicks(0) {}
+          m_DeltaTicks(0) {
+        m_Rate = 1.0f;
+    }
 
     // Once a frame: works out this frame's rate and advances the tick count by it.
     void Update();

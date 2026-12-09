@@ -113,7 +113,7 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
         chr::HitShape::PartDesc desc;
         desc.data = m_MapMesh;
         m_HitShape->addPart("mesh", desc, 0x100, 0x21);
-        m_HitShape->name = "map";
+        m_HitShape->name = std::string_view("map");
         g_CollisionScene->m_MapHitShape = m_HitShape;
         if (!isBattle) {
             chr::SyncBones* sync = new chr::SyncBones();

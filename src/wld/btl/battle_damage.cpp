@@ -257,6 +257,22 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                 }
             }
         }
+        if (attackerId != unit::BTLID_SYSTEM && attacker != nullptr && attacker->m_BadgeKikenDePower != 0 &&
+            attacker->m_Hp <= attacker->m_UnitData->m_PinchHp) {
+            f32 kx, ky, kz;
+            if (part->m_Attribute & unit::PARTSATTR_Independence) {
+                kx = part->m_Position.get_x();
+                ky = part->m_Position.get_y();
+                kz = part->m_Position.get_z();
+            } else {
+                kx = part->m_Unit->m_Position.get_x() + part->m_OffsetPos.get_x() * part->m_Unit->m_FaceDirection;
+                ky = part->m_Unit->m_Position.get_y() + part->m_OffsetPos.get_y();
+                kz = part->m_Unit->m_Position.get_z() + part->m_OffsetPos.get_z();
+            }
+            math::Vec3 effPos((kx + hx) * scale, (ky + hy) * scale, (kz + hz) * scale);
+            effect::Entry(1.0f, g_BattleWork->m_EffectManager, "bikkuri", "Eff_CMN_FLD_Fukidashi_Surprised", effPos,
+                          math::Vec3(0.0f, 0.0f, 0.0f));
+        }
     }
 
     if (damage > 0 && target->m_BadgeDamageFlower > 0) {
@@ -477,11 +493,11 @@ const s32 DAMAGE_PATTERN_NO_ICE = 0x1e;
 const char* const s_PartyLvSuffixes[] = {"_Lv1", "_Lv2", "_Lv3"};
 
 inline s32 PartyLv(unit::BTLUNIT* unit) {
-    if (unit->m_KindId == 1) {
+    if (unit->m_KindId == unit::KIND_ID_PARTY) {
         s32 id = g_BattleWork->getPartyId(unit->m_Kind);
         return pouch::g_PouchData->party[id].lv;
     }
-    if (unit->m_KindId == unit::KIND_ID_PARTY) {
+    if (unit->m_KindId == 1) {
         s32 id = g_BattleWork->getPartyId(unit->m_Kind);
         return pouch::g_PouchData->party[id].lv;
     }
@@ -544,19 +560,7 @@ __attribute__((noinline)) static void MakeDamageSoundExtra(std::string* out, uni
     if (!(flags & 0x80000)) {
         return;
     }
-    if (kind == DAMAGE_KIND_JUMP) {
-        switch (pouch::g_PouchData->getBootsLv()) {
-        case 3:
-            *out = "VIB_BTL_MAR_Attack_Jump_Lv3";
-            break;
-        case 2:
-            *out = "VIB_BTL_MAR_Attack_Jump_Lv2";
-            break;
-        case 1:
-            *out = "VIB_BTL_MAR_Attack_Jump_Lv1";
-            break;
-        }
-    } else if (kind == DAMAGE_KIND_HAMMER) {
+    if (kind == DAMAGE_KIND_HAMMER) {
         switch (pouch::g_PouchData->getHammerLv()) {
         case 3:
             *out = "VIB_BTL_MAR_Attack_Hammer_Lv3";
@@ -570,12 +574,24 @@ __attribute__((noinline)) static void MakeDamageSoundExtra(std::string* out, uni
         }
     } else if (kind == DAMAGE_KIND_PARTY) {
         s32 lv = PartyLv(attacker);
-        if (lv == 2) {
-            *out = "VIB_BTL_MAR_Attack_Party_Lv3";
+        if (lv == 0) {
+            *out = "VIB_BTL_MAR_Attack_Party_Lv1";
         } else if (lv == 1) {
             *out = "VIB_BTL_MAR_Attack_Party_Lv2";
-        } else if (lv == 0) {
-            *out = "VIB_BTL_MAR_Attack_Party_Lv1";
+        } else if (lv == 2) {
+            *out = "VIB_BTL_MAR_Attack_Party_Lv3";
+        }
+    } else if (kind == DAMAGE_KIND_JUMP) {
+        switch (pouch::g_PouchData->getBootsLv()) {
+        case 3:
+            *out = "VIB_BTL_MAR_Attack_Jump_Lv3";
+            break;
+        case 2:
+            *out = "VIB_BTL_MAR_Attack_Jump_Lv2";
+            break;
+        case 1:
+            *out = "VIB_BTL_MAR_Attack_Jump_Lv1";
+            break;
         }
     }
 }
@@ -1913,6 +1929,16 @@ after_effect:
 
 // Whether `weapon` would hit part `part` of `target`: 1 a hit, 2 a miss, 3 dodged by a lucky
 // badge, 5 the part cannot be hit by it, 6 dodged; 1 without a target or part.
+static inline __attribute__((always_inline)) f32 FindParamValue(const char* name) {
+    data::ParamData* param = static_cast<data::ParamData*>(
+        data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+    data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
+    while (param->m_Name == nullptr || strcmp(param->m_Name, name) != 0) {
+        param++;
+    }
+    return param->m_Value;
+}
+
 // 0x7100466b40
 s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                          data::WEAPON* weapon, u32 flags) {
@@ -1962,16 +1988,16 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
     }
     // The lucky badges: each worn one dodges by its rate.
     if (target->m_BadgeTamaNiLucky > 0) {
-        s32 rate = (s32)ParamValue("AVOID_RATE_TAMANI_LUCKY");
         for (s32 i = target->m_BadgeTamaNiLucky; i > 0; i--) {
+            s32 rate = static_cast<s32>(FindParamValue("AVOID_RATE_TAMANI_LUCKY"));
             if (Rand100() >= 100 - rate) {
                 return 3;
             }
         }
     }
     if (target->m_BadgeKekkouLucky > 0) {
-        s32 rate = (s32)ParamValue("AVOID_RATE_KEKKOU_LUCKY");
         for (s32 i = target->m_BadgeKekkouLucky; i > 0; i--) {
+            s32 rate = static_cast<s32>(ParamValue("AVOID_RATE_KEKKOU_LUCKY"));
             if (Rand100() >= 100 - rate) {
                 return 3;
             }
@@ -1998,7 +2024,7 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
         accuracy = accuracy * (s32)ParamValue("GURUGURU_DOWN_RATE") / 100;
     }
     StageWork* stage = g_BattleWork->m_StageWork;
-    if (stage->m_FogTurnCountP > 0 && (target->m_KindId | 2) == 6) {
+    if (stage->m_FogTurnCountP > 0 && (target->m_KindId == unit::KIND_ID_PARTY || target->m_KindId == 4)) {
         accuracy = accuracy * (s32)ParamValue("FOG_HIT_RATE") / 100;
     }
     if (stage->m_FogTurnCountE > 0 && target->m_KindId == 1) {
@@ -2074,16 +2100,6 @@ static inline __attribute__((always_inline)) void CheckSuperguardMash(unit::BTLU
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
         }
     }
-}
-
-static inline __attribute__((always_inline)) f32 FindParamValue(const char* name) {
-    data::ParamData* param = static_cast<data::ParamData*>(
-        data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
-    data::g_ParamDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_DataNum");
-    while (param->m_Name == nullptr || strcmp(param->m_Name, name) != 0) {
-        param++;
-    }
-    return param->m_Value;
 }
 
 static inline __attribute__((always_inline)) void ClearStatusChangeInfo(unit::BTLUNIT* unit, s32 status) {
@@ -2188,8 +2204,11 @@ static inline __attribute__((always_inline)) math::Vec3 GetPartHitPos(unit::BTLU
 }
 
 static inline __attribute__((always_inline)) void RunTargetDamageEvent(unit::BTLUNIT* target, s32 code) {
-    unit::UnitWork func = target->m_DamageEvent.m_Func;
-    if (func.getInt() != 0) {
+    if (target->m_DamageEvent.m_Func.getInt() != 0) {
+        // Copied member by member: the type already read for the test is stored, then the value.
+        unit::UnitWork func;
+        func.m_Type = target->m_DamageEvent.m_Func.m_Type;
+        func.m_Value = target->m_DamageEvent.m_Func.m_Value;
         target->runDamageEvent(code, func);
     }
 }
@@ -2312,6 +2331,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
     }
 
     if (flags & BTL_CODE_FLAG_LASTATTACK) {
+        bool explode = false;
         if (part->m_CounterAttribute & unit::PARTSATTRCOUNTER_Bomb) {
             damage = BattleCalculateDamage(attacker, target, part, weapon, &result, flags);
             math::Vec3 hitPos = GetPartHitPos(target, part);
@@ -2346,28 +2366,20 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                 break;
             }
             BattleDamageSound(attacker, target, part, 999, 0, 0, result, weapon->m_DamagePattern, 0, 0);
+            explode = true;
+        } else if (part->m_CounterAttribute & unit::PARTSATTRCOUNTER_Mine) {
+            if (weapon->m_Element == 1 || weapon->m_Element == 3 || weapon->m_Element == 4 ||
+                ((weapon->m_SpecialFlags & 0x400) && HasStatus(attacker, STATUS_FIRE))) {
+                explode = true;
+            }
+        }
+        if (explode) {
             RunTargetDamageEvent(target, 0x71a);
             damage = 0;
             fpDamage = 0;
             statusRes = 0;
             ret = BTL_CODE_HIT;
             goto after_damage;
-        }
-        if (part->m_CounterAttribute & unit::PARTSATTRCOUNTER_Mine) {
-            bool explode = false;
-            if (weapon->m_Element == 1 || weapon->m_Element == 3 || weapon->m_Element == 4) {
-                explode = true;
-            } else if ((weapon->m_SpecialFlags & 0x400) && HasStatus(attacker, STATUS_FIRE)) {
-                explode = true;
-            }
-            if (explode) {
-                RunTargetDamageEvent(target, 0x71a);
-                damage = 0;
-                fpDamage = 0;
-                statusRes = 0;
-                ret = BTL_CODE_HIT;
-                goto after_damage;
-            }
         }
     }
 
@@ -2547,7 +2559,9 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         u32 localDmgCode = 0x718;
         CheckDamageCodeEmergencyRevival(target, &localDmgCode);
         if (target->m_DamageEvent.m_Func.getInt() != 0) {
-            unit::UnitWork dmgWork = target->m_DamageEvent.m_Func;
+            unit::UnitWork dmgWork;
+            dmgWork.m_Type = target->m_DamageEvent.m_Func.m_Type;
+            dmgWork.m_Value = target->m_DamageEvent.m_Func.m_Value;
             target->runDamageEvent(static_cast<s32>(localDmgCode), dmgWork);
         }
         ret = BTL_CODE_HIT;

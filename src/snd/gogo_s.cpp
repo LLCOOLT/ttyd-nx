@@ -726,30 +726,26 @@ void GogoS::SetFieldListener(f32 x, f32 y, f32 z, f32 dir) {
 }
 
 // 0x71003c434c
-// TODO: the Create* declarations of snd::Manager take fewer arguments than these calls pass
-// (each also takes a channel count, 6, and the number of its users).
 void GogoS::Setup() {
     Manager* manager = g_Manager;
     if (manager->IsDisabled()) {
         return;
     }
-    // TODO: Manager's Create* methods take fewer arguments here than the original calls passed
-    // (extra channel/priority parameters were removed in the header signatures).
     m_FinalMixBridge = manager->CreateFinalMixMultiBridge("FxMultiBridgeFinalMix", 6, 6, 4);
-    m_BridgeAuxE = manager->CreateFxMultiBridge("FxMultiBridgeAuxE", 4, 0, 4, false);
-    m_BridgeAuxD = manager->CreateFxMultiBridge("FxMultiBridgeAuxD", 3, 0, 4, false);
-    m_BridgeAuxC = manager->CreateFxMultiBridge("FxMultiBridgeAuxC", 2, 0, 6, false);
+    m_BridgeAuxE = manager->CreateFxMultiBridge("FxMultiBridgeAuxE", 4, 4, 0, 6, 4);
+    m_BridgeAuxD = manager->CreateFxMultiBridge("FxMultiBridgeAuxD", 4, 3, 0, 6, 4);
+    m_BridgeAuxC = manager->CreateFxMultiBridge("FxMultiBridgeAuxC", 4, 2, 0, 6, 6);
     m_BridgeMain = manager->CreateAuxFxMultiBridge("FxMultiBridgeMain", 4, 0, 0, 6, 2);
-    m_FxMS = manager->CreateFxMS("FxMS", 2, 0, true);
+    m_FxMS = manager->CreateFxMS("FxMS", 4, 2, 0, 6, true);
     m_FxMSCtrl = manager->CreateFxMSCtrl("FxMSCtrl", m_FxMS, 4, 4, 0, 6, true);
-    m_FxMSEQ = manager->CreateFxMSEQ("FxMSEQ", 3, 0, true);
-    m_FxEQ = manager->CreateFxEQ("FxEQ", 2, 0, true);
-    m_FxEQ2 = manager->CreateFxEQ("FxEQ2", 3, 0, true);
+    m_FxMSEQ = manager->CreateFxMSEQ("FxMSEQ", 4, 3, 0, 6, true);
+    m_FxEQ = manager->CreateFxEQ("FxEQ", 4, 2, 0, 6, true);
+    m_FxEQ2 = manager->CreateFxEQ("FxEQ2", 4, 3, 0, 6, true);
     m_FxFFT = manager->CreateFxFFT("FxFFT", m_FxEQ, m_FxEQ2, 4, 4, 0, 6, true);
     m_FinalMix = manager->CreateFinalMixFx("FxFinalMix", 6, 6, true);
     m_FinalMixLimiter = manager->CreateFinalMixSimpleLimiter("FxSimpleLimiter", 6, 6, true);
-    m_FxMuteAuxE = manager->CreateFxMute("FxMuteAuxE", 4, 0, true);
-    m_FxSpeaker = manager->CreateFxSpeaker("FxSpeaker", 2, 0, true);
+    m_FxMuteAuxE = manager->CreateFxMute("FxMuteAuxE", 4, 4, 0, 6, true);
+    m_FxSpeaker = manager->CreateFxSpeaker("FxSpeaker", 4, 2, 0, 6, true);
 
     // The three mono effects, each with its low-pass filter at 4000 Hz.
     fx::FxSample* mono = new (g_ProxyMem->Alloc(sizeof(fx::FxSample), 0x20)) fx::FxSample(g_Manager, "mono", 4, 6);

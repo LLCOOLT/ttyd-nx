@@ -101,7 +101,20 @@ void puniModeWind(Puni* puni) {
             puni->m_YSpeed = inc;
             if (!pastMario) {
                 puni->m_SubMode = 1;
-                return;  // TODO: main goes on into the rise of case 1 this frame
+                // Rise into case 1 this frame.
+                puni->m_JumpB = WindHeight(puni->m_Wind);
+                puni->m_Velocity = puni->m_MoveStart * puni->m_ModeTimer;
+                Spin(puni, step);
+                for (f32 t = step; t > 0.0f; t -= 1.0f) {
+                    puni->m_ModeTimer += puni->m_ModeTimer2;
+                    puni->m_ModeTimer2 += puni->m_YSpeed;
+                }
+                if (puniModeWind_sub(puni) == 0 && (puni->m_JumpB <= puni->m_ModeTimer || pastMario)) {
+                    puni->m_ModeTimer2 = 0.0f;
+                    puni->m_SubMode = 2;
+                    puni->m_YSpeed = dec;
+                }
+                return;
             }
         }
         math::Vec3 velocity = puni->m_MoveStart * puni->m_ModeTimer;
@@ -169,12 +182,15 @@ void puniModeWind(Puni* puni) {
         puni->m_RollScale = 0.0f;
         return;
     }
-    case 3:
+    case 3: {
         // Stopped by a wall: the push carries on along it.
         puni->m_Flags2 |= PUNI_FLAG2_ENEMY_HIT;
         puni->m_SubMode = 4;
-        puni->m_Velocity = puni->m_LastVelocity;
+        math::Vec3 vel = puni->m_LastVelocity;
+        vel.Normalize();
+        puni->m_Velocity = vel * puni->m_Radius;
         break;
+    }
     case 4:
         break;
     default:
@@ -186,9 +202,10 @@ void puniModeWind(Puni* puni) {
 
     // Moved in three steps, each tested for the floor below; out over nothing (or a trap's edge)
     // it falls, unless the map holds it at the edge.
-    // TODO: the three steps and their tests; main runs them unrolled (0x710085f0b0-0x710085f440).
+    math::Vec3 origPos = puni->m_Pos;
     bool fell = false;
-    for (s32 i = 0; i < 3 && !fell; i++) {
+
+    auto stepCheck = [&](bool isLast) __attribute__((always_inline)) -> bool {
         puni->m_Pos = puni->m_Pos + puni->m_Velocity * (1.0f / 3.0f);
         math::Vec3 start(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 0.02f, puni->m_Pos.get_z());
         CollisionSegment segment(start, start + math::Vec3(0.0f, -0.2f, 0.0f));
@@ -196,11 +213,22 @@ void puniModeWind(Puni* puni) {
         if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) ||
             (result.m_Hit.m_Attribute & 0x80000008) == 0x80000000) {
             if (g_PuniFallCheckA) {
-                puni->m_Pos = puni->m_SafePos + puni->m_Velocity + puni->m_Velocity;
-            } else if (!g_PuniFallCheckC) {
+                puni->m_Pos = origPos + puni->m_Velocity + puni->m_Velocity;
                 fell = true;
+                return false;
             }
+            if (isLast || g_PuniFallCheckC) {
+                return true;
+            }
+            fell = true;
         }
+        return false;
+    };
+
+    if (!stepCheck(false) && !stepCheck(false)) {
+        stepCheck(true);
+    } else {
+        fell = true;
     }
     if (!fell) {
         puni->m_SubMode = 5;

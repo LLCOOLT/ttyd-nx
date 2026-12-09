@@ -158,6 +158,8 @@ public:
     f32 m_MonosiriBalloonOffsetZ;  // 0xec
     // The frames the text scrolls for when a page is added (Message::addText).
     s32 m_AddScrollFrames;
+    // The speed the art gallery's zoomed picture pans with the stick.
+    f32 m_ArtViewPanSpeed;  // 0xf4
 };
 
 extern Manager* g_Manager;

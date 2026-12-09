@@ -217,7 +217,7 @@ void Env::StartGroup(Group* group) {
             CalcElementPos(element, elementPos, pos);
             // Only the distance across: at the listener's height.
             elementPos.y = pos.y;
-            f32 distance = fnd::CalcDistance(pos, elementPos);
+            f32 distance = fnd::Distance(pos, elementPos);
             if (distance < nearestDistance) {
                 nearest = element;
                 nearestDistance = distance;
@@ -246,7 +246,7 @@ void Env::StartGroup(Group* group) {
         if (element->m_Type == ELEMENT_ENV_LEVEL) {
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos2);
-            f32 distance = fnd::CalcDistance(pos2, elementPos);
+            f32 distance = fnd::Distance(pos2, elementPos);
             if (distance < nearestDistance) {
                 nearest = element;
                 nearestDistance = distance;
@@ -301,7 +301,7 @@ void Env::UpdateGroup(Group* group) {
             element->m_Pos.x = elementPos.x;
             element->m_Pos.y = elementPos.y;
             element->m_Pos.z = elementPos.z;
-            if (fnd::CalcDistance(pos, element->m_Pos) < 1.0f) {
+            if (fnd::Distance(pos, element->m_Pos) < 1.0f) {
                 if (element->m_Voice.GetPtr() == nullptr) {
                     if (!element->m_UseBGM) {
                         element->m_Voice =
@@ -331,7 +331,7 @@ void Env::UpdateGroup(Group* group) {
             element->m_Pos.x = elementPos.x;
             element->m_Pos.y = elementPos.y;
             element->m_Pos.z = elementPos.z;
-            if (fnd::CalcDistance(pos, element->m_Pos) < 1.0f) {
+            if (fnd::Distance(pos, element->m_Pos) < 1.0f) {
                 for (Element*& other : group->m_Elements) {
                     if (other->m_Type != ELEMENT_BGM_PLAY || other->m_KeepId != element->m_KeepId) {
                         continue;
@@ -355,7 +355,7 @@ void Env::UpdateGroup(Group* group) {
             }
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos);
-            if (fnd::CalcDistance(pos, elementPos) < 1.0f && element->m_Stopped) {
+            if (fnd::Distance(pos, elementPos) < 1.0f && element->m_Stopped) {
                 // Entering this element: the others of its kind wait again.
                 for (Element*& other : group->m_Elements) {
                     if (other->m_Type == element->m_Type && !other->m_Stopped) {
@@ -435,7 +435,7 @@ void Env::UpdateGroup(Group* group) {
             element->m_Pos.z = elementPos.z;
 
             if (!element->m_UserStopped && !element->m_Preparing) {
-                f32 distance = fnd::CalcDistance(listenerPos, element->m_Pos);
+                f32 distance = fnd::Distance(listenerPos, element->m_Pos);
                 if (!element->m_Manual && !group->m_NoEffect) {
                     if (!element->m_Stopped) {
                         if (element->m_Range < distance) {
@@ -782,13 +782,13 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
             CalcCirclePos(pos, listener, point);
             break;
         }
-        if (fnd::CalcDistance(out, listener) > fnd::CalcDistance(point, listener)) {
+        if (fnd::Distance(out, listener) > fnd::Distance(point, listener)) {
             out = point;
         }
     }
     if (element->m_Type == ELEMENT_OVERHEAD) {
         // Directly above the listener, as far as the nearest point.
-        f32 distance = fnd::CalcDistance(listener, out);
+        f32 distance = fnd::Distance(listener, out);
         out.x = listener.x;
         out.y = distance + listener.y;
         out.z = listener.z;
@@ -935,8 +935,8 @@ void Env::CalcLinePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& out)
         out.z = z;
     } else {
         // Beyond an end: the nearer end.
-        f32 distance1 = fnd::CalcDistance(listener.x, listener.y, listener.z, x1, y1, z1);
-        f32 distance2 = fnd::CalcDistance(listener.x, listener.y, listener.z, x2, y1, z2);
+        f32 distance1 = fnd::Distance(listener.x, listener.y, listener.z, x1, y1, z1);
+        f32 distance2 = fnd::Distance(listener.x, listener.y, listener.z, x2, y1, z2);
         if (distance1 < distance2) {
             out.x = x1;
             out.z = z1;

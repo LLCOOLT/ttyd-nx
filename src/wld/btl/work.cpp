@@ -2486,25 +2486,30 @@ bool AudienceWork::itemOn(s32 no, const char* item, s32 max, bool force) {
         }
     }
 
-    for (s32 i = 0; i < max; i++) {
-        AudienceItem* slot = &m_Items[i];
+    AudienceItem* slot = m_Items;
+    s32 i;
+    for (i = 0; i < max; i++, slot++) {
         if (!(slot->m_Flags & 1)) {
-            slot->clear();
-            slot->m_MemberNo = no;
-            slot->m_ItemNo = thrown;
-            slot->m_Force = force;
-            slot->m_Flags |= 1;
-            slot->m_Seq = 0;
-            changeStatus(no, AUDIENCE_STATUS_ITEMON);
-            m_Members[no].m_ItemOnIndex = i;
-            return true;
+            break;
         }
+    }
+    if (i < max) {
+        slot->clear();
+        slot->m_MemberNo = no;
+        slot->m_ItemNo = thrown;
+        slot->m_Force = force;
+        slot->m_Flags |= 1;
+        slot->m_Seq = 0;
+        changeStatus(no, AUDIENCE_STATUS_ITEMON);
+        m_Members[no].m_ItemOnIndex = i;
+        return true;
     }
     return false;
 }
 
 // 0x71006d2e88
-void AudienceItem::clear() {
+// FAKE: noinline (docs/FAKES.md): itemOn calls it out of line.
+__attribute__((noinline)) void AudienceItem::clear() {
     m_Flags = 0;
     m_Seq = 0;
     m_Count = 0.0f;
@@ -4786,20 +4791,20 @@ void AudienceWork::fallObject(s32 no, s32 type) {
         // The eight seats around the one hit run away.
         HitByFall(this, no);
         s32 column = no % AUDIENCE_COLUMNS;
-        for (s32 row = -1; row <= 1; row++) {
-            for (s32 step = -1; step <= 1; step++) {
-                if (row == 0 && step == 0) {
-                    continue;
-                }
-                if (static_cast<u32>(column + step) >= AUDIENCE_COLUMNS) {
-                    continue;
-                }
-                s32 seat = no + row * AUDIENCE_COLUMNS + step;
-                if (CanEscapeFall(this, seat)) {
-                    changeStatus(seat, AUDIENCE_STATUS_ESCAPE_SIDE);
-                    escaped++;
-                    m_TargetNum -= 1.0f;
-                }
+        static const s32 kAround[8][2] = {
+            {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1},
+        };
+        for (s32 i = 0; i < 8; i++) {
+            s32 step = kAround[i][0];
+            s32 row = kAround[i][1];
+            if (static_cast<u32>(column + step) >= AUDIENCE_COLUMNS) {
+                continue;
+            }
+            s32 seat = no + row * AUDIENCE_COLUMNS + step;
+            if (CanEscapeFall(this, seat)) {
+                changeStatus(seat, AUDIENCE_STATUS_ESCAPE_SIDE);
+                escaped++;
+                m_TargetNum -= 1.0f;
             }
         }
         break;
@@ -7093,19 +7098,29 @@ void StageWork::main() {
             if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
                 frame = anim->m_FrameCtrl->m_Frame;
             }
-            f32 rate = 0.0f;
-            if (frame >= fade.m_StartFrame) {
-                rate = IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - fade.m_StartFrame),
-                                  static_cast<s32>(fade.m_EndFrame - fade.m_StartFrame), false);
-            }
+            if (frame < fade.m_StartFrame) {
 #pragma clang loop unroll(full)
-            for (s32 k = 0; k < 4; k++) {
-                const char* material = fade.m_Materials[k];
-                if (material == nullptr || material[0] == '\0') {
-                    continue;
+                for (s32 k = 0; k < 4; k++) {
+                    const char* material = fade.m_Materials[k];
+                    if (material == nullptr || material[0] == '\0') {
+                        continue;
+                    }
+                    if (gfx::models::DefaultObj* obj = loads.m_Model->getCurrentObj()) {
+                        obj->setBakeFade(material, 0.0f);
+                    }
                 }
-                if (gfx::models::DefaultObj* obj = loads.m_Model->getCurrentObj()) {
-                    obj->setBakeFade(material, rate);
+            } else {
+                f32 rate = IntplValue(0.0f, 1.0f, 0, static_cast<s32>(frame - fade.m_StartFrame),
+                                      static_cast<s32>(fade.m_EndFrame - fade.m_StartFrame), false);
+#pragma clang loop unroll(full)
+                for (s32 k = 0; k < 4; k++) {
+                    const char* material = fade.m_Materials[k];
+                    if (material == nullptr || material[0] == '\0') {
+                        continue;
+                    }
+                    if (gfx::models::DefaultObj* obj = loads.m_Model->getCurrentObj()) {
+                        obj->setBakeFade(material, rate);
+                    }
                 }
             }
         }
@@ -7298,7 +7313,8 @@ bool StageWork::nozzleWorkCheck(bool aftereffect, u32 kind) {
 // 0x71006f0f74
 // TODO: main computes the same, but merges the three end-script calls into one call site and
 // keeps the result in a register set before the calls (248 against 292 bytes).
-bool StageWork::turnFog() {
+// FAKE: noinline (docs/FAKES.md): CommandWork::startTurn calls it out of line.
+__attribute__((noinline)) bool StageWork::turnFog() {
     // Runs the end script of whichever fogs ran out this turn: fog_pe_end for both, fog_p_end for
     // the player's side, fog_e_end for the enemies'.
     bool result = true;

@@ -597,11 +597,12 @@ void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
         first = work->getMario();
         break;
     case 7:
-    case 8:
-        // The partner struck first.
-        work->getMario();
-        first = work->getParty();
+    case 8: {
+        // The partner struck first: Mario's partner.
+        unit::BTLUNIT* mario = work->getMario();
+        first = mario->m_KindId == unit::KIND_ID_MARIO ? work->getParty() : work->getMario();
         break;
+    }
     default:
         // The monster struck first, at Mario.
         second = work->getMario();
@@ -2005,9 +2006,7 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
                     weights[index] = 1;
                 }
             } else if (std::strcmp(item, "ITEM_NULL") != 0) {
-                u32 hash = snd::fnd::CalcCrc32(item, 0);
-                const fld::item::ItemData* itemData =
-                    reinterpret_cast<const fld::item::ItemData*>((*data::g_ItemDataTable.SearchHash(item, hash))->m_Data);
+                const fld::item::ItemData* itemData = fld::data::GetItemData(item);
                 if (itemData->fpGain != 0) {
                     if (unit->m_KindId == unit::KIND_ID_PARTY) {
                         s32 marioFp = 0;
@@ -2037,10 +2036,7 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
                             }
                             weights[index] = ((mario->m_MaxFp - mario->m_Fp) * 0.1f + 1.0f) * weights[index];
                         } else {
-                            u32 h2 = snd::fnd::CalcCrc32(work->m_Weapon->m_ItemId, 0);
-                            const fld::item::ItemData* id2 =
-                                reinterpret_cast<const fld::item::ItemData*>(
-                                    (*data::g_ItemDataTable.SearchHash(work->m_Weapon->m_ItemId, h2))->m_Data);
+                            const fld::item::ItemData* id2 = fld::data::GetItemData(work->m_Weapon->m_ItemId);
                             if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
                                 weights[index] = 1;
                             }
@@ -2048,10 +2044,7 @@ void ChoiceSamplingEnemy(WeaponTargetWork* work, u32 flags, s32* unitId, s32* pa
                     } else if (unit->m_Fp < unit->m_MaxFp) {
                         weights[index] = ((unit->m_MaxFp - unit->m_Fp) * 0.1f + 1.0f) * weights[index];
                     } else {
-                        u32 h2 = snd::fnd::CalcCrc32(work->m_Weapon->m_ItemId, 0);
-                        const fld::item::ItemData* id2 =
-                            reinterpret_cast<const fld::item::ItemData*>(
-                                (*data::g_ItemDataTable.SearchHash(work->m_Weapon->m_ItemId, h2))->m_Data);
+                        const fld::item::ItemData* id2 = fld::data::GetItemData(work->m_Weapon->m_ItemId);
                         if (id2->hpGain == 0 && fld::data::GetItemData(work->m_Weapon->m_ItemId)->spGain == 0) {
                             weights[index] = 1;
                         }

@@ -182,11 +182,13 @@ nn::Result Storage::remove(const char* path) {
 
 // 0x710093c550
 StorageTasks::StorageTasks() : m_Slots() {
+    nn::os::MessageQueueType* queue = &m_Queue;
     memset(&m_Thread, 0, offsetof(StorageTasks, m_QueueBuffer) + sizeof(m_QueueBuffer));
     for (s32 i = 0; i < SLOT_COUNT; i++) {
+        m_Slots[i].m_Task = nullptr;
         m_Slots[i].m_Free = true;
     }
-    nn::os::InitializeMessageQueue(&m_Queue, m_QueueBuffer, SLOT_COUNT);
+    nn::os::InitializeMessageQueue(queue, m_QueueBuffer, SLOT_COUNT);
     void* stack = mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0);
     u8* oldStack = m_Stack;
     m_Stack = static_cast<u8*>(stack);

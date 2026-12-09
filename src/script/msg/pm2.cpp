@@ -224,9 +224,10 @@ static void Print(const as::string& msg) {
 static void MsgCallback(s32 type) {
     char decl[0x100];
     sprintf(decl, "void %s(int type)", msg::pm2::g_CallbackFunc.c_str());
-    wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
-    wld::res::ResScript* script = gmap->m_ScriptRes.getAs<wld::res::ResScript>();
-    as::ContextHandle handle = as::g_Manager->createNamedContext("msg_callback", script->getScript(), decl, 0, 0x8000, 2);
+    as::ContextHandle handle = as::g_Manager->createNamedContext(
+        "msg_callback",
+        wld::fld::g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<wld::res::ResScript>()->getScript(), decl, 0,
+        0x8000, 2);
     as::Context* context = handle.get();
     if (context == nullptr) {
         return;
@@ -283,8 +284,9 @@ static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::Inse
 __attribute__((noinline)) static s32 PrintInsertCore(f32 pan, bool first, const as::string& msg, u32* toge,
                                                      const math::Vec3* pos, msg::pm2::PrintCallbackFunc callback,
                                                      const char* speaker, wld::chr::ChrHandle chr, s32 num,
-                                                     as::Variable arg0, as::Variable arg1, as::Variable arg2,
-                                                     as::Variable arg3, std::string voice) {
+                                                     const as::Variable& arg0, const as::Variable& arg1,
+                                                     const as::Variable& arg2, const as::Variable& arg3,
+                                                     std::string voice) {
     const char* label = msg.c_str();
     s32& result = as::Context::current()->m_InheritWork[0].refInt();
     s32& state = as::Context::current()->m_NativeWork.refInt();

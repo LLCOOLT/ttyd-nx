@@ -53,7 +53,15 @@ class TextWriter : public nn::font::TextWriterBase<u16> {
 public:
     // A writer of the message font (its constructor is inlined; main builds one on the stack in
     // msg::CalcWindow).
-    TextWriter();
+    TextWriter()
+        : m_Pane(nullptr),
+          m_OriginX(0.0f),
+          m_OriginY(0.0f),
+          m_BaseScaleX(1.0f),
+          m_BaseScaleY(1.0f),
+          m_WidthRatio(1.0f) {
+        SetFontSize(1.0f);
+    }
     virtual ~TextWriter();  // 0x71002a4a84
 
     // Prints the text of message `label` from the cursor (0x71002a53ac; name invented).

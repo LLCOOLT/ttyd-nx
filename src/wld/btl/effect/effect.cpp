@@ -12,6 +12,7 @@
 #include "eft/manager.h"
 #include "eft/sound_signal.h"
 #include "gfx/anim/anim_set.h"
+#include "gfx/camera.h"
 #include "gfx/lct/locator.h"
 #include "gfx/models/default_obj.h"
 #include "gfx/models/effect_model_obj.h"
@@ -28,6 +29,8 @@
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
+#include "wld/gfx_obj.h"
+#include "wld/manager.h"
 #include "wld/btl/unit/model.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/chr/chr.h"
@@ -62,6 +65,31 @@ gfx::ModelAnim* GetAnime(const Effect* effect, s32 ch) {
 util::HandleBase HandleOf(HandlePtr* object) {
     util::HandleBase handle;
     handle.set(object);
+    return handle;
+}
+
+// The same for an object already tested for null (the item and mobj setters): main builds it from
+// locals, the object's first (the order of the merged values follows the declarations).
+util::HandleBase HandleOfObject(HandlePtr* object) {
+    HandlePtr* cached = nullptr;
+    u64 serial = 0;
+    u32 index = util::HANDLE_INDEX_NONE;
+    u32 type = util::HANDLE_TYPE_NONE;
+    u32 slotIndex = object->m_Index;
+    if (slotIndex != util::HANDLE_INDEX_NONE) {
+        util::HandleSlot& slot = util::g_HandleSlots[object->m_Type][slotIndex];
+        if (slot.object == object) {
+            index = slotIndex;
+            serial = slot.serial;
+            type = object->m_Type;
+            cached = object;
+        }
+    }
+    util::HandleBase handle;
+    handle.m_Serial = serial;
+    handle.m_Index = index;
+    handle.m_Type = type;
+    handle.m_Object = cached;
     return handle;
 }
 
@@ -901,7 +929,7 @@ void Effect::setFollowItem(item::Item* item, const char* locator, bool scale, bo
     if (item == nullptr) {
         return;
     }
-    m_FollowItem = HandleOf(item);
+    m_FollowItem = HandleOfObject(item);
     gfx::models::DefaultObj* obj = item->m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         // Looked up by name once the model is there.
@@ -919,7 +947,7 @@ void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool scale, bo
     if (mobj == nullptr) {
         return;
     }
-    m_FollowMobj = HandleOf(mobj);
+    m_FollowMobj = HandleOfObject(mobj);
     gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model->getCurrentObj();
     if (obj == nullptr) {
         m_FollowMobjLocatorName.assign(locator);
@@ -969,11 +997,9 @@ void Effect::updateBehind() {
     if (effect->m_EmitterCount <= 0 || effect->m_Emitters[0] == nullptr) {
         return;
     }
-    // TODO: the depth of the first emitter's position (Emitter + 0x50) in the view of the scene
-    // camera: the dot of its view matrix's z row (0x18, 0x28, 0x38, plus 0x48) with the position;
-    // the camera is the object at 0x18 (0xb8 while + 0x480 is set) of the object at + 0x8 of the
-    // world's systems (0x7100f0bf10), none of which is mapped.
-    f32 depth = 0.0f;
+    const math::Mtx43& view = g_Wld->m_GfxObj->getCamera3d()->m_ViewMtx;
+    math::Vec3 pos(effect->m_Emitters[0]->m_WorldMatrix._m.val[3]);
+    f32 depth = view.Transform(pos).get_z();
     if (depth < m_BehindDepth - 5.0f) {
         if (m_IsBehind) {
             m_IsBehind = false;

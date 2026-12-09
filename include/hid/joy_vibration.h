@@ -68,7 +68,7 @@ public:
     // levels keep the gains) and applies it to both motors (0x71002770dc).
     void setStrength(s32 level);
 
-    s32 m_NpadId;                                  // 0x000: -1 until setNpad
+    nn::hid::NpadIdType m_NpadId;                  // 0x000: -1 until setNpad
     s32 m_Style;                                   // 0x004
     nn::hid::VibrationDeviceHandle m_Handles[2];   // 0x008
     s32 m_HandleCount;                             // 0x010

@@ -7,7 +7,13 @@
 
 namespace msg {
 
-class HandlePtr : public util::HandlePtr {};
+// The handle table of messages.
+const u32 HANDLE_TYPE_MESSAGE = 3;
+
+class HandlePtr : public util::HandlePtr {
+public:
+    HandlePtr() : util::HandlePtr(HANDLE_TYPE_MESSAGE) {}
+};
 
 // A handle to a message window (RTTI msg::Handle<msg::Message>, msg::Handle<msg::SelectMessage>;
 // script type msg::MessageHandle).

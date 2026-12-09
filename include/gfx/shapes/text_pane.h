@@ -10,6 +10,8 @@
 
 #include "gfx/handle.h"
 #include "gfx/shape.h"
+#include "gfx/uniform_buffer.h"
+#include "msg/text_writer.h"
 #include "nn/gfx/gfx_Sampler.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -35,24 +37,6 @@ class DefaultObj;
 }
 
 namespace shapes {
-
-// What the text pane hands its writer to draw characters with (0x38 bytes, constructed by the
-// SDK's 0x71001bc3d4). Only the fields the constructor sets are mapped.
-class PaneDrawParam {
-public:
-    PaneDrawParam();
-    virtual void reserved();
-    virtual ~PaneDrawParam();
-
-    bool m_Enabled;        // 0x08
-    u8 pad_09[0x14 - 0x09];
-    // Cleared with one 8-byte store at 0x14 (TextPane ctor 0x7100274c30): two words.
-    u32 m_Flags[2];        // 0x14
-    u8 pad_1c[0x20 - 0x1c];
-    void* m_Data[2];       // 0x20
-    bool m_Visible;        // 0x30
-    f32 m_Alpha;           // 0x34
-};
 
 // The handle base is gfx::ShapeObj's (its list node follows at 0x10).
 class TextPane : public ShapeDrawer {
@@ -90,7 +74,7 @@ public:
     s64 m_SamplerSlot;               // 0x1f0
     // The writer's character drawing parameters (0x38 bytes; its deleting destructor is the
     // third vtable slot).
-    std::unique_ptr<PaneDrawParam> m_DrawParam;  // 0x1f8
+    std::unique_ptr<msg::TagProcessor> m_DrawParam;  // 0x1f8
     // (A second copy of the class body declared the constructor as (shape, model, ui, s32
     // fontSize): ui::UI::createTextPane passes the font size as `charMax`. Merged.)
     bool m_Clip;  // 0x200: the text is cut to the pane while a message page scrolls in
@@ -98,10 +82,7 @@ public:
     u8 pad_202[0x210 - 0x202];
     nn::util::Vector4fType m_ClipMin;  // 0x210
     nn::util::Vector4fType m_ClipMax;  // 0x220
-    ptrdiff_t m_BufferOffset;        // 0x230: in the shape's memory
-    size_t m_BufferSize;             // 0x238
-    nn::gfx::Buffer m_VertexBuffer;  // 0x240
-    nn::gfx::Buffer m_IndexBuffer;   // 0x288
+    UniformBuffer m_UniformBuffer;     // 0x230: vertex/index buffers in the shape's memory or TextPanePool
     nn::gfx::Sampler m_ShadowSampler;  // 0x2d0
     s64 m_ShadowSamplerSlot;         // 0x348
     // Constants of the pane's shader, set by the constructor.

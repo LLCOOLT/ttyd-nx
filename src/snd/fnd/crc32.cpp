@@ -62,11 +62,12 @@ __attribute__((noinline)) u32 CalcCrc32(const char* str, u32 length) {
         return 0;
     }
     u32 crc = 0xffffffff;
+    const u8* p = reinterpret_cast<const u8*>(str);
     for (u32 i = 0; str[i] != '\0'; i++) {
         if (length != 0 && i >= length) {
             break;
         }
-        crc = s_Crc32Table[(crc & 0xff) ^ str[i]] ^ (crc >> 8);
+        crc = s_Crc32Table[(crc & 0xff) ^ *p++] ^ (crc >> 8);
     }
     return ~crc;
 }

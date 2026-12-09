@@ -173,6 +173,12 @@ def load_objects():
             fn.words.frombytes(words)
             fn.relocs = relocs
             funcs.setdefault(name, []).append(fn)
+    # A function-local-linkage name defined more than once in one object gets a numeric suffix
+    # (__cxx_global_var_init.1, ...): the rows carry the bare name, so these are candidates too.
+    for name in [n for n in funcs if re.search(r"\.\d+$", n)]:
+        base = re.sub(r"\.\d+$", "", name)
+        if base in funcs:
+            funcs[base].extend(funcs[name])
     return funcs
 
 

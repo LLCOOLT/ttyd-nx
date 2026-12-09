@@ -9,6 +9,7 @@
 #include "as/context.h"
 #include "as/manager.h"
 #include "collision/hit/shape_obj_manager.h"
+#include "collision/object/obj_root.h"
 #include "dbg/mobj_key.h"
 #include "eft/effect.h"
 #include "eft/emitter.h"
@@ -197,7 +198,7 @@ void Item::updateVisibility() {
     m_DistanceHidden = false;
     if (m_Dispos != nullptr && m_DistanceHideLength > 0.0f) {
         const math::Vec3& camPos =
-            *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Scene->m_Camera->m_View->m_Eye);
+            *reinterpret_cast<const math::Vec3*>(&m_ModelLoads.m_Model.get()->m_Scene->m_Camera->m_View->m_Eye);
         f32 distSq = (camPos - m_Position).LengthSquared();
         if (std::isnan(distSq)) {
             distSq = 0.0f;
@@ -283,6 +284,17 @@ void Item::hide() {
 // 0x7100457ac0
 void Item::changeState(ItemStateId id) {
     m_StateManager->change(id);
+}
+
+// Kills `item`'s stay effect and enters effect `name` at the origin in its place: setup's
+// battle effect and the native item::SetStayEffect (which gets it inlined after the link, so
+// the sret temporary of entryEffect does not untail the native's done()). Declared in
+// src/script/item.cpp (wld/fld/item/item.h is wide).
+void EnterStayEffect(Item* item, const char* name) {
+    if (item->m_StayEffect.isValid()) {
+        eft::g_Manager->killEffect(item->m_StayEffect.m_Effect);
+    }
+    item->m_StayEffect = item->entryEffect(name, math::Vec3Static::Zero());
 }
 
 // 0x7100457b44
@@ -502,8 +514,8 @@ void Item::setup(const SetupParam* param) {
     m_RenderDepth = modelData->m_RenderDepth;
     refreshHitShape();
 
-    m_HitShape->name.assign(param->name);
-    m_HitShape->findPart(".")->reaction = 0;
+    m_HitShape->name = std::string_view(param->name);
+    reinterpret_cast<collision::object::ObjRoot*>(m_HitShape)->FindShape(".")->m_HitIndices[3] = 0;
 
     if (!modelData->m_HasAccess) {
         reinterpret_cast<collision::object::ShapeList*>(&m_HitShape->parts)->RemoveShape("access");
@@ -528,7 +540,7 @@ void Item::setup(const SetupParam* param) {
     }
 
     if (m_Dispos != nullptr) {
-        m_HitShape->name.assign(static_cast<const DisposData*>(m_Dispos)->name);
+        m_HitShape->name = std::string_view(static_cast<const DisposData*>(m_Dispos)->name);
     }
     m_TypeHandler->setupStatus(this);
 
@@ -549,7 +561,7 @@ void Item::setup(const SetupParam* param) {
         m_SoundActor = snd::Manager::s_Instance->GetActorHandle(m_Name, 0, -1);
     }
 
-    if (m_ModelLoads.m_AnimeNames[0] != "取得" &&
+    if (std::string_view(m_ModelLoads.m_AnimeNames[0].c_str()) != "取得" &&
         m_ModelLoads.hasAnime("静止", m_ModelLoads.m_ModelStyle, true)) {
         changeAnime("静止", 0.0f, 0, false, false);
         f32 endFrame = 0.0f;
@@ -585,16 +597,14 @@ void Item::setup(const SetupParam* param) {
     }
 
     if (m_Data->btlEffect != nullptr) {
-        if (m_StayEffect.isValid()) {
-            eft::g_Manager->killEffect(m_StayEffect.m_Effect);
-        }
-        m_StayEffect = entryEffect(m_Data->btlEffect, math::Vec3Static::Zero());
+        EnterStayEffect(this, m_Data->btlEffect);
     }
 
     if (m_Dispos != nullptr) {
         const DisposData* disp = static_cast<const DisposData*>(m_Dispos);
         if (disp->distEraseParent != nullptr) {
-            m_DistEraseParent = disp->distEraseParent;
+            const std::string parent(disp->distEraseParent);
+            m_DistEraseParent = parent;
         }
     }
 

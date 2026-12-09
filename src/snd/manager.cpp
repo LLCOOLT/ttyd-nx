@@ -105,7 +105,7 @@ Manager::Manager()
       m_FileStreamManager(nullptr), m_Effect(nullptr), m_Bus(nullptr), m_VibrationGroup(nullptr),
       m_EvtManager(nullptr), m_TriggerManager(nullptr), m_ActionManager(nullptr), m_Setting(),
       m_ListenerIndex(0), m_BadgeBGMMode(0), m_MoonMode(0), m_UseListenerOffset(false),
-      m_MasterVolume(1.0f) {
+      m_MasterVolume(1.0f), m_PlayHistory() {
     // FAKE: the fx lists are made with the rest in the original; an array of lists needs their
     // offset set here.
     for (s32 ch = 0; ch < FX_CHANNEL_COUNT; ch++) {

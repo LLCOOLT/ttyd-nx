@@ -432,31 +432,13 @@ void UseItem::update() {
         m_Cursor.show();
         break;
     }
-    case 4: {
-        bool busy = false;
-        #pragma clang loop unroll(full)
-        for (s32 i = 0; i < 7; i++) {
-            std::string lct = SlotLocator(i);
-            for (std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_Layer.m_PartModels.begin();
-                 it != m_Layer.m_PartModels.end(); ++it) {
-                if (std::strcmp(lct.c_str(), it->first->m_Name) == 0 && it->second != nullptr) {
-                    if (it->second->m_Obj != nullptr && it->second->m_Obj->m_AnimSet != nullptr) {
-                        // check anim playing
-                        if (isBusyAnim(m_Layer)) {
-                            busy = true;
-                        }
-                    }
-                    break;
-                }
-            }
-        }
-        if (!busy) {
+    case 4:
+        if (!isBusyAnim(m_Layer)) {
             m_Cursor.hide();
             m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
             m_Busy = 6;
         }
         break;
-    }
     case USE_ITEM_CLOSE:
         m_Cursor.hide();
         m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
@@ -491,24 +473,17 @@ void UseItem::update() {
 
         for (s32 i = 0; i <= m_PartyCount; i++) {
             if (i == 0) {
-                if (timer % 10 >= 6 || cursor != 0) {
+                const wld::fld::item::ItemData* itemData = getItemData();
+                if (timer % 10 < 6 && cursor == 0 && itemData != nullptr && itemData->fpGain != 0) {
+                    m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch->hp, 0, 0, 0);
+                    m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", pouch->maxHp, 0, 0, 0);
+                    m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", nullptr);
+                    m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", nullptr);
+                } else {
                     m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch->hp, 0, 0, 0);
                     m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", pouch->maxHp, 0, 0, 0);
                     m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", "Wdw_Select_UseItem_05", pouch->fp, 0, 0, 0);
                     m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", "Wdw_Select_UseItem_05", pouch->maxFp, 0, 0, 0);
-                } else {
-                    const wld::fld::item::ItemData* itemData = getItemData();
-                    if (itemData != nullptr && itemData->fpGain != 0) {
-                        m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch->hp, 0, 0, 0);
-                        m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", pouch->maxHp, 0, 0, 0);
-                        m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", nullptr);
-                        m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", nullptr);
-                    } else {
-                        m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num1", "Wdw_Select_UseItem_05", pouch->hp, 0, 0, 0);
-                        m_Layer.setPartText("Lct_MAR", "Txt_Hp_Num2", "Wdw_Select_UseItem_05", pouch->maxHp, 0, 0, 0);
-                        m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num1", "Wdw_Select_UseItem_05", pouch->fp, 0, 0, 0);
-                        m_Layer.setPartText("Lct_MAR", "Txt_Fp_Num2", "Wdw_Select_UseItem_05", pouch->maxFp, 0, 0, 0);
-                    }
                 }
             } else {
                 if (timer % 10 >= 6 && i == cursor) {
@@ -530,7 +505,11 @@ static std::string SlotLocator(s32 slot);
 void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) {
     std::string lct = SlotLocator(slot);
     std::string name;
-    name = std::string(slot == 0 ? "Btn_Select_UseItemMAR_" : "Btn_Select_UseItem_") + std::string(anim);
+    if (slot == 0) {
+        name = std::string("Btn_Select_UseItemMAR_") + std::string(anim);
+    } else {
+        name = std::string("Btn_Select_UseItem_") + std::string(anim);
+    }
     m_Layer.playPartAnim(lct.c_str(), name.c_str(), channel, force, false, false);
 }
 

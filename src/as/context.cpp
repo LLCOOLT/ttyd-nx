@@ -1115,15 +1115,15 @@ static void BuildThread(void* arg) {
             manager->m_ScriptMutex.Lock();
             Script* script = manager->m_Scripts;
             while (script != nullptr) {
-                if (script->m_BuildState == 0) {
+                if (script->m_BuildState != 0) {
+                    script = script->m_Next;
+                } else {
                     manager->m_ScriptMutex.Unlock();
                     manager->m_EngineMutex.Lock();
                     manager->destroyScript(script);
                     manager->m_EngineMutex.Unlock();
                     manager->m_ScriptMutex.Lock();
                     script = manager->m_Scripts;
-                } else {
-                    script = script->m_Next;
                 }
             }
             manager->m_ScriptMutex.Unlock();
@@ -1487,6 +1487,11 @@ void Manager::finalize() {
     m_Initialized = false;
 }
 
+// Loads the script's import `i` from `path`.
+static inline void LoadImport(Manager* manager, Script* script, s32 i, const char* path) {
+    script->m_Imports[i] = manager->loadPrecompiledScript(path, script->m_Persistent, script->m_GlobalSearch);
+}
+
 // 0x71002f8e00
 bool Manager::compileScript(Script* script) {
     if (script == nullptr || !script->isLoaded()) {
@@ -1504,8 +1509,7 @@ bool Manager::compileScript(Script* script) {
         for (s32 i = 0; i < script->m_ImportCount; i++) {
             char path[0x120];
             sprintf(path, "contents:/%s", script->m_ImportNames[i]);
-            script->m_Imports[i] =
-                loadPrecompiledScript(path, script->m_Persistent, script->m_GlobalSearch);
+            LoadImport(this, script, i, path);
             compileScript(script->m_Imports[i].get());
         }
     } else {
@@ -1714,9 +1718,8 @@ __attribute__((noinline)) ContextHandle Manager::createContext(const char* name,
     context->initialize(text, g_Engine->CreateContext(), priority);
     popContext();
 
-    Script* owner = script.get();
     context->m_Script = script;
-    context->m_Module = owner->m_Module;
+    context->m_Module = script->m_Module;
     if (context->m_Module == nullptr) {
         return ContextHandle();
     }

@@ -78,8 +78,9 @@ void EventFeedbackBlurFilter::draw(CommandBuffer& buffer) {
         m_Manager->setScreenViewport(buffer);
         m_Shader->m_Program->Load(&buffer.current());
         nn::gfx::DescriptorSlot captureSlot = m_Capture->getSlot();
+        s32 idx = buffer.m_Current;
         nn::gfx::GpuAddress gpuAddr = m_UniformBuffer.gpuAddress();
-        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, gpuAddr, m_UniformBuffer.m_Size);
+        buffer.m_Buffers[idx].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, gpuAddr, m_UniformBuffer.m_Size);
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, captureSlot, m_SamplerSlot);
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_DepthStencil);

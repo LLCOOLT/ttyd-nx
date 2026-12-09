@@ -2201,8 +2201,6 @@ direct _ZN3mri13g_PuniSpotMapE
 direct _ZN3mri15g_PuniLongReachE
 direct _ZN3mri15g_PuniStarDisp1E
 direct _ZN3mri15g_PuniStarDisp2E
-direct _ZN3mri16g_PuniFallCheckAE
-direct _ZN3mri16g_PuniFallCheckBE
 direct _ZN3mri16g_PuniFallCheckCE
 direct _ZN3mri16g_PuniMaze09WallE
 direct _ZN3mri16g_PuniStairCheckE
@@ -2511,3 +2509,4 @@ direct _ZN3mri16g_PuniAnimName59E
 direct _ZN3mri16g_PuniAnimName60E
 direct _ZN3mri16g_PuniAnimName61E
 direct _ZN3mri16g_PuniAnimName62E
+direct _ZN6yuu_0312g_RunnerDataE

@@ -190,7 +190,17 @@ void ZakogunExtMain() {
                 zako.timer = -1.0f;
                 zako.rot.set_y(0.0f);
                 zako.pos = zako.target;
-                if (i < 3) {
+                if (i >= 3) {
+                    if (i == 3 || i == 4) {
+                        if ((zakogun[0].state == 20) + (zakogun[1].state == 20) + (zakogun[2].state == 20) == 3) {
+                            zako.state = 16;
+                        }
+                    } else if (i == 5) {
+                        if ((zakogun[3].state == 20) + (zakogun[4].state == 20) == 2) {
+                            zako.state = 16;
+                        }
+                    }
+                } else {
                     zako.timer = 0.0f;
                     zako.state = 20;
                     ZakogunSetPose(&zako, 0x15, 1, 1);
@@ -205,14 +215,6 @@ void ZakogunExtMain() {
                         z = scale * z;
                         std::string signal = GetSoundSignalName(unit, name);
                         snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
-                    }
-                } else if (i == 3 || i == 4) {
-                    if ((zakogun[0].state == 20) + (zakogun[1].state == 20) + (zakogun[2].state == 20) == 3) {
-                        zako.state = 16;
-                    }
-                } else if (i == 5) {
-                    if ((zakogun[3].state == 20) + (zakogun[4].state == 20) == 2) {
-                        zako.state = 16;
                     }
                 }
             }

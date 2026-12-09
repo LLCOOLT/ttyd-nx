@@ -106,7 +106,7 @@ u32 GetRelayMeshAttribute(u32 group);
 // (0x71002279d0).
 bool ForEachRelayPoint(u32 groupMask, u32 unused, std::function<void(RelayPoint*)> func);
 // Whether the mesh node `node` of `chr`'s map model is `branch` or below it (0x71002278a0).
-bool CheckBranch(wld::chr::Chr* chr, const std::string& branch, const std::string& node);
+bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node);
 
 }  // namespace hit
 }  // namespace collision

@@ -72,8 +72,7 @@ void JoyVibration::setNpad(s32 npadId, s32 style) {
     }
     m_NpadId = npadId;
     m_Style = style;
-    u32 id = npadId;
-    m_HandleCount = nn::hid::GetVibrationDeviceHandles(m_Handles, 2, id, style);
+    m_HandleCount = nn::hid::GetVibrationDeviceHandles(m_Handles, 2, m_NpadId, style);
     for (s32 i = 0; i < m_HandleCount; i++) {
         nn::hid::InitializeVibrationDevice(m_Handles[i]);
         nn::hid::VibrationDeviceInfo info;

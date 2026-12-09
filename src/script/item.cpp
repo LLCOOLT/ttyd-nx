@@ -27,6 +27,16 @@
 #include "wld/fld/item/manager.h"
 #include "wld/fld/mobj/mobj.h"
 
+namespace wld {
+namespace fld {
+namespace item {
+// Kills the item's stay effect and enters effect `name` at the origin (src/wld/fld/item/item.cpp,
+// declared here because wld/fld/item/item.h is wide).
+void EnterStayEffect(Item* item, const char* name);
+}  // namespace item
+}  // namespace fld
+}  // namespace wld
+
 using wld::fld::item::Item;
 using wld::fld::item::ItemHandle;
 
@@ -263,11 +273,6 @@ static void GetItemManual(ItemHandle handle) {
     as::Context::current()->done();
 }
 
-// The zero vector the entries start the position from (a function-local static copy).
-static const math::Vec3& GetZeroPos() {
-    return math::Vec3Static::Zero();
-}
-
 // The rest of an entry native: `StartItemEntry` enters the item made from `param` on the first
 // call and keeps it in the native's work; `WaitItemEntry` waits until the item is ready and its
 // actions are over.
@@ -400,30 +405,51 @@ static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id,
 static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id, const math::Vec3& pos,
                                    wld::fld::mobj::MobjHandle mobj) {
     ItemHandle ret;
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         wld::fld::item::SetupParam param;
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
-        param.mobj = mobj.get();
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
+        param.mobj = mobj.get();
         ret = wld::fld::item::g_Manager->entry(&param);
         as::Context::current()->m_NativeWork.setPointer(ret.get());
     }
     Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
     if (item == nullptr) {
-        ret = ItemHandle();
+        // FAKE: cleared with the out-of-line setLink, inlined only at link time; main keeps the
+        // copy of the new item's handle's object above, which `ret = ItemHandle()` lets the
+        // compiler drop before the link (docs/FAKES.md).
+        ret.setLink(nullptr);
         as::Context::current()->done();
         return ret;
     }
-    ret = ItemHandle(item);
-    if (!item->m_StateReady || ret->m_ActionScripts.isBusy()) {
+    {
+        // FAKE: the copy reads the object first and stores it last; `ret = ItemHandle(item)` gives
+        // the merged fields in another order (docs/FAKES.md).
+        ItemHandle handle(item);
+        util::HandlePtr* object = handle.m_Object;
+        u64 serial = handle.m_Serial;
+        u32 index = handle.m_Index;
+        u32 type = handle.m_Type;
+        ret.m_Serial = serial;
+        ret.m_Index = index;
+        ret.m_Type = type;
+        ret.m_Object = object;
+    }
+    if (!item->m_StateReady) {
         as::Context::current()->wait();
         return ret;
     }
-    as::Context::current()->done();
+    bool busy = ret->m_ActionScripts.isBusy();
+    as::Context* context = as::Context::current();
+    if (busy) {
+        context->wait();
+    } else {
+        context->done();
+    }
     return ret;
 }
 
@@ -729,6 +755,8 @@ static void GotoEntryState(ItemHandle handle, f32 dir, f32 speed) {
         if (item->m_GetEventName.empty() && item->m_Data->getEvent == nullptr &&
             item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
             item->m_GetEventType = 0;
+            // FAKE: keeps SimplifyCFG from sinking the two m_GetEventType stores into one (docs/FAKES.md).
+            asm("");
         } else {
             item->m_GetEventType = 1;
         }
@@ -889,11 +917,7 @@ static void SetBoundSE(ItemHandle handle, const as::string& label) {
 // 0x71006080b0
 static void SetStayEffect(ItemHandle handle, const as::string& label) {
     Item* item = handle.get();
-    const char* name = label.c_str();
-    if (item->m_StayEffect.isValid()) {
-        eft::g_Manager->killEffect(item->m_StayEffect.m_Effect);
-    }
-    item->m_StayEffect = item->entryEffect(name, GetZeroPos());
+    wld::fld::item::EnterStayEffect(item, label.c_str());
     as::Context::current()->done();
 }
 static void SetGettableEffect(ItemHandle handle, const as::string& label) {

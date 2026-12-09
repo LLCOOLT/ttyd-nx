@@ -2530,7 +2530,7 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
         delete m_Ride;
         m_Ride = created;
     }
-    static const math::Vec3 s_Zero = math::Vec3::Zero();
+    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
     RideRequest request;
     request.param = param;
     request.pos = m_Position;
@@ -2545,6 +2545,23 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
         m_GroundHitIndex = -1;
         m_StyleFlags &= ~0xcu;
     }
+}
+
+// Makes `chr` follow `target`'s locator `locator` (ignoreVisible off), for the natives chr::SetFollow
+// (src/script/chr_8.cpp, which declares it because wld/chr/chr.h is wide). The natives get it
+// inlined only after the link, so the parameter block escaping into setFollow does not untail
+// their closing done().
+void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit) {
+    // Cleared up to ignoreHit first (boneLocal is left as is), then filled in.
+    FollowParam param;
+    param.locator = nullptr;
+    param.keepRelative = false;
+    param.ignoreVisible = false;
+    param.ignoreHit = false;
+    param.locator = locator;
+    param.keepRelative = keepRelative;
+    param.ignoreHit = ignoreHit;
+    chr->setFollow(target, param);
 }
 
 // Places the character on what it rides: updates the ride, follows the ridden model's fade (unless

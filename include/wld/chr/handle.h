@@ -14,6 +14,7 @@ class ChrHandle : public Handle<Chr> {
 public:
     ChrHandle() {}
     explicit ChrHandle(Chr* chr) : Handle<Chr>(chr) {}
+    ChrHandle(Chr* chr, typename util::Handle<Chr>::DeferredTag tag) : Handle<Chr>(chr, tag) {}
     // From the handle of a player, NPC, partner, item, map object or the map: the character, if
     // it is one (DynamicCast<Chr>). Out of line in the character unit (0x710041d93c for players,
     // 0x710041daac for NPCs, and the functions after them).

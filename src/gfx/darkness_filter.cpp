@@ -155,23 +155,29 @@ DarknessFilter::~DarknessFilter() {
 // TODO: main copies each event, looks the names up with the map's operator[] and builds the
 // sub render params name through std::string insertions; this follows the draft's control flow,
 // not its instruction sequence, so the function stays U.
+static void applyEventTrack(DarknessFilter::Event& event, s32 frame, const char* name,
+                            f32* progress, DarknessFilter::EventTrack* track) {
+    const DarknessFilter::EventParam& param = event.m_Params[name];
+    if (!param.m_UseLock) {
+        f32 elapsed = static_cast<f32>(frame) - event.m_BeginTime;
+        track->m_Start = param.m_Start;
+        track->m_Elapsed = elapsed <= 0.0f ? 0.0f : elapsed;
+        track->m_Slope = (param.m_End - param.m_Start) / (event.m_EndTime - event.m_BeginTime);
+        *progress = param.m_Start;
+    }
+}
+
 // 0x71003b0990
 void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
-    if (m_IsPreviewing) {
-        if (m_IsEnded) {
-            for (bool& unlocked : m_Unlocked) {
-                unlocked = false;
-            }
-            finishFrame(params, state);
-            return;
-        }
-        m_IsPreviewing = false;
-        m_Frame = m_RestartFrame;
-    }
     for (bool& unlocked : m_Unlocked) {
         unlocked = false;
     }
-    for (const Event& source : m_Events) {
+    if (!m_IsPreviewing || !m_IsEnded) {
+        if (m_IsPreviewing) {
+            m_IsPreviewing = false;
+            m_Frame = m_RestartFrame;
+        }
+        for (const Event& source : m_Events) {
         Event event = source;
         // A value an event leaves unlocked stays free for the events after it.
         m_Unlocked[0] |= !event.m_Params["filterShadow0_Progress"].m_UseLock;
@@ -187,27 +193,14 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
         if (state != nullptr) {
             // Each value a running event moves: its progress, and the track it follows (the
             // frames since the event began, the change per frame and the first value).
-            struct Value {
-                const char* m_Name;
-                f32* m_Progress;
-                EventTrack* m_Track;
-            };
-            const Value values[4] = {
-                {"filterShadow0_Progress", &state->m_FilterShadowProgress[0], &state->m_FilterShadowTracks[0]},
-                {"filterShadow1_Progress", &state->m_FilterShadowProgress[1], &state->m_FilterShadowTracks[1]},
-                {"decalHShadowProgress", &state->m_DecalHProgress, &state->m_DecalHTrack},
-                {"decalVShadowProgress", &state->m_DecalVProgress, &state->m_DecalVTrack},
-            };
-            for (const Value& value : values) {
-                const EventParam& param = event.m_Params[value.m_Name];
-                if (!param.m_UseLock) {
-                    f32 elapsed = static_cast<f32>(m_Frame) - event.m_BeginTime;
-                    value.m_Track->m_Start = param.m_Start;
-                    value.m_Track->m_Elapsed = elapsed <= 0.0f ? 0.0f : elapsed;
-                    value.m_Track->m_Slope = (param.m_End - param.m_Start) / (event.m_EndTime - event.m_BeginTime);
-                    *value.m_Progress = param.m_Start;
-                }
-            }
+            applyEventTrack(event, m_Frame, "filterShadow0_Progress",
+                            &state->m_FilterShadowProgress[0], &state->m_FilterShadowTracks[0]);
+            applyEventTrack(event, m_Frame, "filterShadow1_Progress",
+                            &state->m_FilterShadowProgress[1], &state->m_FilterShadowTracks[1]);
+            applyEventTrack(event, m_Frame, "decalHShadowProgress",
+                            &state->m_DecalHProgress, &state->m_DecalHTrack);
+            applyEventTrack(event, m_Frame, "decalVShadowProgress",
+                            &state->m_DecalVProgress, &state->m_DecalVTrack);
         }
         // The sub render params change: "default" and the id, blended from m_Start to m_End over
         // the event.
@@ -226,6 +219,7 @@ void DarknessFilter::EventPlayer::play(Params* params, EventState* state) {
                 m_SubRenderValue = blended;
                 g_Manager->m_Renderer->changeSubRenderParamsDirect(name, false, blended);
             }
+        }
         }
     }
     finishFrame(params, state);
@@ -336,7 +330,8 @@ void DarknessFilter::calc() {
         lookDown.SetRotate(math::Vec3(-nn::util::FloatPi * 0.5f, angle, 0.0f));
         math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalHProgress;
         math::Vec3 target = eye + lookDown.TransformNormal(forward);
-        math::Mtx43 view = math::Mtx43::LookAtRightHanded(eye, target, lookDown.TransformNormal(up));
+        math::Mtx43 view;
+        nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, target._v, lookDown.TransformNormal(up)._v);
         StoreTransposed(params->m_DecalHShadowViewProj, view * projection);
     }
     {
@@ -345,7 +340,8 @@ void DarknessFilter::calc() {
         turn.SetRotate(math::Vec3(0.0f, 0.0f, angle));
         math::Vec3 eye = turn.TransformNormal(forward) * m_EventState.m_DecalVProgress;
         math::Vec3 target = eye + forward;
-        math::Mtx43 view = math::Mtx43::LookAtRightHanded(eye, target, turn.TransformNormal(up));
+        math::Mtx43 view;
+        nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, target._v, turn.TransformNormal(up)._v);
         StoreTransposed(params->m_DecalVShadowViewProj, view * projection);
     }
 

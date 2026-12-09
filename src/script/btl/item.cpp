@@ -332,22 +332,30 @@ static void JumpContinue(const ItemHandle& handle) {
         item->m_MoveMode = 1;
         item->m_MovePosition = item->m_Position;
     }
-    for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f; step -= std::fmin(step, 1.0f)) {
-        f32 t = std::fmin(step, 1.0f);
-        f32 speed = item->m_JumpSpeed;
-        item->m_JumpSpeed = speed - t * item->m_FallAccel;
-        item->m_MovePosition.set_y(item->m_MovePosition.get_y() + speed * t);
-        f32 x = item->m_MovePosition.get_x();
-        f32 z = item->m_MovePosition.get_z();
-        MovePos(t * item->m_MoveSpeed, item->m_MoveAngle, &x, &z);
-        item->m_MovePosition.set_x(x);
-        item->m_MovePosition.set_z(z);
-        f32 floor = GetFloorY(z);
-        if (item->m_MovePosition.get_y() < floor) {
-            item->m_MovePosition.set_y(floor);
-            item->m_Position = item->m_MovePosition;
-            as::Context::current()->end(as::NATIVE_SUSPEND);
-            return;
+    // The inner loop is rotated (its test at the bottom); the outer test is the guard.
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    while (step > 0.0f) {
+        while (true) {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speed = item->m_JumpSpeed;
+            item->m_JumpSpeed = speed - t * item->m_FallAccel;
+            item->m_MovePosition.set_y(item->m_MovePosition.get_y() + speed * t);
+            f32 x = item->m_MovePosition.get_x();
+            f32 z = item->m_MovePosition.get_z();
+            MovePos(t * item->m_MoveSpeed, item->m_MoveAngle, &x, &z);
+            item->m_MovePosition.set_x(x);
+            item->m_MovePosition.set_z(z);
+            f32 floor = GetFloorY(z);
+            if (item->m_MovePosition.get_y() < floor) {
+                item->m_MovePosition.set_y(floor);
+                item->m_Position = item->m_MovePosition;
+                as::Context::current()->end(as::NATIVE_SUSPEND);
+                return;
+            }
+            step -= t;
+            if (!(step > 0.0f)) {
+                break;
+            }
         }
     }
     item->m_Position = item->m_MovePosition;

@@ -113,8 +113,12 @@ public:
     const ResBone* GetBone(int boneIndex) const { return &m_pBoneArray[boneIndex]; }
     ResBone* GetBone(int boneIndex) { return &m_pBoneArray[boneIndex]; }
 
+public:
+    u32 GetFlag() const { return m_Flag; }
+
 private:
-    u8 pad_0[0x8];
+    u8 pad_0[0x4];
+    u32 m_Flag;  // 0x4
     const ResDic* m_pBoneDic;  // 0x8
     ResBone* m_pBoneArray;     // 0x10
     const s16* m_pMtxToBoneTable;      // 0x18: the bone of each matrix, the smooth ones first

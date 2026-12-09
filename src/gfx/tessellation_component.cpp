@@ -36,6 +36,8 @@ static Shader* FindShapeShader(TessellationComponent* component, s32 shapeIndex)
     return component->m_Shaders[materialIndex].get();
 }
 
+TessellationComponent::TessellationComponent() = default;
+
 // 0x71009560f4
 TessellationComponent::~TessellationComponent() {
     m_Constants.finalize();

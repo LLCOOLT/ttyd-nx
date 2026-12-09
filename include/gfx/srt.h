@@ -27,6 +27,8 @@ extern bool g_SrtAlwaysDirty;
 class SrtOrder : public nn::util::IntrusiveListBaseNode<SrtOrder> {
 public:
     explicit SrtOrder(Srt* owner);
+    // An order that names itself before the owner is marked dirty.
+    SrtOrder(Srt* owner, const char* name);
     virtual ~SrtOrder() {}
     // Applies the order to the owner's world matrix.
     virtual void apply() = 0;
@@ -220,6 +222,12 @@ public:
 
 inline SrtOrder::SrtOrder(Srt* owner)
     : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty),
+      m_PlacementSize(0) {
+    *m_OwnerDirty = true;
+}
+
+inline SrtOrder::SrtOrder(Srt* owner, const char* name)
+    : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty), m_Name(name),
       m_PlacementSize(0) {
     *m_OwnerDirty = true;
 }

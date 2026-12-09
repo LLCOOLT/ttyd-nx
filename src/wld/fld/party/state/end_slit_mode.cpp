@@ -77,13 +77,16 @@ void EndSlitMode::update(Party* party) {
             end = ctrl->m_EndFrame;
         }
         f32 rate = intplGetValue(14, 0.0f, 1.0f, frame, end);
+        f32 depth = model->m_HitDepth;
         f32 widthGrow = model->m_HitWidth - 0.6f;
         f32 height = model->m_HitHeight;
-        f32 depthGrow = model->m_HitDepth - 0.6f;
+        f32 depthGrow = depth - 0.6f;
         party->m_HitHeight = height;
-        f32 width = rate * widthGrow + 0.6f;
+        f32 widthRise = rate * widthGrow;
+        f32 depthRise = rate * depthGrow;
+        f32 width = widthRise + 0.6f;
         party->m_HitWidth = width;
-        party->m_HitDepth = rate * depthGrow + 0.6f;
+        party->m_HitDepth = depthRise + 0.6f;
         party->refreshHitShape();
         party->m_StatusFlags = (height * width == 0.0f ? chr::STATUS_NO_HIT_SIZE : 0) |
                                (party->m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE);

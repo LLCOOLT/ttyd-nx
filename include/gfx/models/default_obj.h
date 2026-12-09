@@ -23,6 +23,7 @@
 #include "gfx/shape.h"
 #include "gfx/srt.h"
 #include "gfx/uniform_buffer.h"
+#include "mem/manager.h"
 #include "nn/g3d/g3d_Bounding.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "types.h"
@@ -41,6 +42,7 @@ class ResTextureFile;
 }  // namespace nn
 
 namespace gfx {
+class ChargeComponent;
 class ExtraSampler;
 class GobjFile;
 class GobjGroup;
@@ -384,6 +386,13 @@ struct CalcViewArg {
         // The boxes and shadow bones of a paper shadow's shapes.
         TYPE_PERA_SHADOW = 12,
     };
+
+    CalcViewArg() = default;
+    CalcViewArg(const CalcViewArg&) = default;
+    CalcViewArg(CalcViewArg&&) = default;
+    CalcViewArg& operator=(const CalcViewArg&) = default;
+    // FAKE: noinline (main keeps the 652-byte move assignment out of line in TracingPaperObj).
+    __attribute__((noinline)) CalcViewArg& operator=(CalcViewArg&&) = default;
 
     // Grows the bounds by `box` and keeps the box in the list unless the list is off
     // (0x710026b9ac).
@@ -824,6 +833,19 @@ __attribute__((always_inline)) inline T* ModelObj::getComponent() {
     T* component = new (::operator new(sizeof(T))) T;
     m_Components.emplace(T::KIND, component);
     component->attach(static_cast<models::DefaultObj*>(this));
+    return component;
+}
+
+template <>
+ChargeComponent* ModelObj::addComponent<ChargeComponent>();
+
+// A new component of type T at T::KIND.
+template <class T>
+inline T* ModelObj::addComponent() {
+    // FAKE: placement new in the memory manager's storage (docs/FAKES.md): with `new T` the
+    // optimiser knows the component aliases nothing and keeps the map's members in registers.
+    T* component = new (mem::g_Manager->Alloc(sizeof(T), 0x10, 0)) T;
+    m_Components.emplace(T::KIND, component);
     return component;
 }
 

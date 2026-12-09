@@ -59,8 +59,8 @@ inline s32 GetEventNo(const char* name) {
 
 // The index of the item called `name` in the item table, or -1.
 inline s32 GetItemIndex(const char* name) {
-    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
-    const Table& table = wld::btl::data::g_ItemDataTable;
+    typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
+    const Table& table = wld::fld::data::g_ItemFind;
     if (table.m_Sorted == nullptr) {
         return -1;
     }

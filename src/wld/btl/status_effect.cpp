@@ -126,9 +126,9 @@ inline void SizeSmoke(BTLUNIT* unit, effect::EffectHandle& handle, const char* n
         smoke->m_Follow = true;
         smoke->m_FollowScale = true;
     }
-    // TODO: 0x71006bb524 (a check of BattleWork::m_Command, 1) and the unit sound 0x710071c8a4.
-    if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) && unit->m_BaseStatusMg == 1.0f) {
-        (void)se;
+    if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) && !g_BattleWork->m_Command->checkConcluded(true) &&
+        unit->m_BaseStatusMg == 1.0f) {
+        unit->playSe(se, 0.0f, 1.0f, 0.0f);
     }
 }
 

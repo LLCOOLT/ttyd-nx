@@ -197,15 +197,17 @@ void UIZubastar::draw() {
             m_Button->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
         }
         f32 rate = ac->m_ZubaStarGauge / 100.0f;
-        if (rate > 0.0f && m_State == ZUBASTAR_STATE_SHOWN) {
+        if (rate <= 0.0f || m_State != ZUBASTAR_STATE_SHOWN) {
+            if (m_Sound.isValid()) {
+                snd::se::Stop(m_Sound, snd::Fade(0.0f));
+            }
+        } else {
             if (!m_Sound.isValid()) {
                 m_Sound = snd::se::Play("gauge", s_GaugeSe[ac->m_ZubaStarACCount], snd::Fade(0.0f), 0.0f, 1.0f);
             }
             if (m_Sound.isValid()) {
                 snd::se::SetPitch(m_Sound, rate, snd::Fade(0.0f));
             }
-        } else if (m_Sound.isValid()) {
-            snd::se::Stop(m_Sound, snd::Fade(0.0f));
         }
         if (rate >= 1.0f) {
             m_Gauge->changeAnime("AC_Gauge_Meter_Max", 2, 0, 0.0f);

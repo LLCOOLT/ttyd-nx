@@ -130,7 +130,7 @@ static void SetRandomAnime(wld::fld::nannpc::MassNpc& npc, const char* anime) {
 }
 
 // Takes a free script node for the bob-ombs' work and groups the crowd's entries by motion.
-static bom_01::BomWork* AllocWork() {
+static __attribute__((always_inline)) inline bom_01::BomWork* AllocWork() {
     s32 i = 0;
     bom_01::Bom* node = bom_01::g_ScriptNodes;
     while (node->m_Disp != nullptr) {
@@ -304,7 +304,7 @@ void bom_01::prepareCrowd() {
         bom.m_Gravity = 0.0f;
         bom.m_State = 0;
         npc.flags |= 7;
-        npc.mtx = math::Mtx43::Identity();
+        npc.mtx = math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
         bom.m_State = BOM_STATE_WALK;
         bom.m_Wait = RandStep(0.0f, 133.33333f);
 
@@ -704,7 +704,7 @@ void bom_01::prepareStayCrowd() {
         bom.m_Gravity = 0.0f;
         bom.m_State = BOM_STATE_STAY;
         npc.flags |= 3;
-        npc.mtx = math::Mtx43::Identity();
+        npc.mtx = math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
         f32 dx;
         f32 dz;
         bool free;

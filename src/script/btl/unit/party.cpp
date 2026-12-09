@@ -128,7 +128,8 @@ static void _shot_move(s32 id, s32 angle, s32 power, f32& x, f32& y, f32& z, f32
 // Bobbery's bomb-shaped decoy goes off: its fake explosion event runs on it.
 // 0x71007ef730
 static void _bomzou_explosion(s32 bomzou_id) {
-    BTLUNIT* unit = g_BattleWork->getUnit(BattleTransID(as::Context::current(), bomzou_id));
+    s32 index = BattleTransID(as::Context::current(), bomzou_id);
+    BTLUNIT* unit = g_BattleWork->getUnit(index);
     if (unit != nullptr) {
         as::ContextHandle handle = RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id,
                                                 "bomzou_fake_explosion", "fake_explosition_evt", 0);
@@ -153,7 +154,7 @@ static void mono_main() {
     layer.m_FillTypeChanged = layer.m_FillType != gfx::EventFilter::FILL_MONO;
     layer.m_FillType = gfx::EventFilter::FILL_MONO;
     layer.m_FillStrength = strength;
-    as::Context::current()->wait();
+    as::Context::running()->wait();
 }
 
 // The monochrome fades in on the field clock (10 a frame, from 0 on the first call), until it is

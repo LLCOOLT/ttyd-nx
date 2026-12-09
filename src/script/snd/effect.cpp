@@ -29,12 +29,12 @@ static void Setup(const as::string& id) {
     as::Context::current()->done();
 }
 
-// The mono effect's back end parameters, or null when the handle names no mono effect.
-static snd::fx::FxSample::Param* GetMonoParam(snd::Handle& handle) {
-    snd::Handle copy = handle;
-    snd::fx::FxSample* fx = copy.DynamicCast<snd::fx::FxSample>();
-    return fx != nullptr ? fx->GetMonoTarget()->m_Param : nullptr;
-}
+namespace snd {
+namespace fx {
+// The mono effect a handle names, or null (src/snd/fx/fx_sample.cpp).
+FxSample* GetMonoEffect(Handle& handle);
+}  // namespace fx
+}  // namespace snd
 
 // 0x71007e3f80
 static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
@@ -42,9 +42,9 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
     gogo->m_Mono.m_Value = rate;
     gogo->m_Mono.m_Target = rate;
     gogo->m_Mono.m_Step = 0.0f;
-    if (snd::fx::FxSample::Param* param = GetMonoParam(gogo->m_FxMono)) {
-        param->m_Rate = rate;
-        param->m_LpfMax = lpf_max;
+    if (snd::fx::FxSample* fx = snd::fx::GetMonoEffect(gogo->m_FxMono)) {
+        fx->GetMonoTarget()->m_Param->m_Rate = rate;
+        fx->GetMonoTarget()->m_Param->m_LpfMax = lpf_max;
     }
     as::Context::current()->done();
 }
@@ -52,21 +52,23 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
 // 0x71007e40a0
 static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     snd::GogoS* gogo = snd::g_GogoS;
+    snd::fx::FxSample* fx;
     if (fade == 0.0f) {
         gogo->m_Mono.m_Value = rate;
         gogo->m_Mono.m_Target = rate;
         gogo->m_Mono.m_Step = 0.0f;
-        if (snd::fx::FxSample::Param* param = GetMonoParam(gogo->m_FxMono)) {
-            param->m_Rate = rate;
-            param->m_LpfMax = lpf_max;
+        fx = snd::fx::GetMonoEffect(gogo->m_FxMono);
+        if (fx != nullptr) {
+            fx->GetMonoTarget()->m_Param->m_Rate = rate;
         }
     } else {
         // The rate moves there in GogoS::Update.
         gogo->m_Mono.m_Target = rate;
         gogo->m_Mono.m_Step = (rate - gogo->m_Mono.m_Value) / (fade / snd::GogoS::FRAME_MSEC);
-        if (snd::fx::FxSample::Param* param = GetMonoParam(gogo->m_FxMono)) {
-            param->m_LpfMax = lpf_max;
-        }
+        fx = snd::fx::GetMonoEffect(gogo->m_FxMono);
+    }
+    if (fx != nullptr) {
+        fx->GetMonoTarget()->m_Param->m_LpfMax = lpf_max;
     }
     as::Context::current()->done();
 }

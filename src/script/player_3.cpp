@@ -9,6 +9,7 @@
 #include "as/handle.h"
 #include "as/manager.h"
 #include "as/register.h"
+#include "collision/object/obj_root.h"
 #include "math/vector.h"
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
@@ -382,12 +383,27 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
     as::Context::current()->done();
 }
 
+__attribute__((always_inline)) static inline wld::chr::HitShape::Part* FindPart(wld::chr::HitShape* hitShape,
+                                                                               std::string_view name) {
+    collision::hit::ShapeObj* shape =
+        reinterpret_cast<collision::object::ShapeList*>(&hitShape->parts)->GetShape(name);
+    if (shape != nullptr) {
+        return reinterpret_cast<wld::chr::HitShape::Part*>(shape);
+    }
+    static collision::hit::ShapeObj s_Empty = []() {
+        collision::hit::ShapeObj empty;
+        empty.m_Active = false;
+        return empty;
+    }();
+    return reinterpret_cast<wld::chr::HitShape::Part*>(&s_Empty);
+}
+
 // The player's collision shape is in the group of Vivian's hiding.
 // 0x71008ee700
 static bool IsVivianShadow() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    return mario->m_HitShape->findPart(".")->group == VIVIAN_HIDE_GROUP;
+    return FindPart(mario->m_HitShape, ".")->group == VIVIAN_HIDE_GROUP;
 }
 
 // The same, or the player's actions are turned off (ACTION_NO_ACT).
@@ -395,7 +411,7 @@ static bool IsVivianShadow() {
 static bool IsVivianShadowAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
-    if (mario->m_HitShape->findPart(".")->group == VIVIAN_HIDE_GROUP) {
+    if (FindPart(mario->m_HitShape, ".")->group == VIVIAN_HIDE_GROUP) {
         return true;
     }
     return (mario->m_Flags->action & ACTION_NO_ACT) != 0;

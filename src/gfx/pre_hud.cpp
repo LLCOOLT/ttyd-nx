@@ -52,7 +52,7 @@ PreHUD::PreHUD(Manager& manager)
         ShaderVariations variations;
         variations.addOption("sharpen", 7, 4);
         variations.addOption("gamma_type", 10, 3);
-        m_CorrectShaders = variations.build(m_Manager, "filter", 6, "correct");
+        m_CorrectShaders = std::move(variations.build(m_Manager, "filter", 6, "correct"));
     }
     CreateShader(&m_Gauss9Shader, "filter", "fast_gauss9");
     CreateShader(&m_Gauss13Shader, "filter", "fast_gauss13");

@@ -104,19 +104,20 @@ public:
                  s32 value4);
     // Sets the text of node `node` from message `msgLabel` (0x71002ed60c).
     void setText(const char* node, const char* msgLabel);
-    // The same with four or five texts for the message's values (0x71002ed6d4, 0x71002edb3c).
+    // The same with four texts for the message's values (0x71002ed6d4), and on node `node` of the
+    // model on locator `part` (the layout's own when null; 0x71002edb3c).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                  const char* text2, const char* text3);
-    void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
-                 const char* text2, const char* text3, const char* text4);
+    void setText(const char* part, const char* node, const char* msgLabel, const char* text0,
+                 const char* text1, const char* text2, const char* text3);
     // Prints message `msgLabel` at (x, y) of node `node`, and message `msgLabel2` (if any) on the
     // line below (0x71002ee8cc). FAKE: the parameter order of the two floats is a guess.
     void setText(const char* node, const char* msgLabel, const char* msgLabel2, f32 x, f32 y);
-    // The four- and five-text setText, printed from (x, y) (0x71002eea08, 0x71002eee68).
+    // The four-text setText and its `part` form, printed from (x, y) (0x71002eea08, 0x71002eee68).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                  const char* text2, const char* text3, f32 x, f32 y);
-    void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
-                 const char* text2, const char* text3, const char* text4, f32 x, f32 y);
+    void setText(const char* part, const char* node, const char* msgLabel, const char* text0,
+                 const char* text1, const char* text2, const char* text3, f32 x, f32 y);
     // setPartText with one value for the message (0x71002ee678).
     void setPartText(const char* part, const char* node, const char* msgLabel, s32 value);
     // The same with the node as a path, "part/node" for a node of the model on locator `part`

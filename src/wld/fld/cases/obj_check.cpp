@@ -107,7 +107,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                     }
                     if (checkBranch) {
                         const std::string& node = found->m_Info->getMeshName();
-                        matched = collision::hit::CheckBranch(ContactChr(found), branch, node);
+                        matched = collision::hit::CheckBranch(ContactChr(found), branch.c_str(), node.c_str());
                     }
                     if (!matched) {
                         continue;
@@ -151,7 +151,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                 std::string path(locate);
                 size_t slash = path.rfind('/');
                 if (slash == std::string::npos) {
-                    if (collision::hit::CheckBranch(ContactChr(point), path, node)) {
+                    if (collision::hit::CheckBranch(ContactChr(point), path.c_str(), node.c_str())) {
                         found = point;
                     }
                     return;
@@ -160,7 +160,7 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                 std::string branch(path, slash + 1, std::string::npos);
                 chr::Chr* other = ContactChr(point);
                 if (other != nullptr && name == other->m_Name &&
-                    collision::hit::CheckBranch(other, branch, node)) {
+                    collision::hit::CheckBranch(other, branch.c_str(), node.c_str())) {
                     found = point;
                 }
             };
@@ -221,7 +221,7 @@ void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
             stay = collision::hit::RELAY_FLAG_STAY;
             first = collision::hit::RELAY_FLAG_LEAVE;
         }
-        player::PlayerParam* param = player::g_Manager->m_Param;
+        player::PlayerParam* param = player::g_Manager->m_Param.get();
         const char* cur = param->m_SEVariant.c_str();
         if ((param->m_SEVariant.empty() || cur == nullptr) && param->canAccess(balloon)) {
             if ((stay & flags) == 0) {

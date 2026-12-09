@@ -60,9 +60,9 @@ void suifu_lag_update(wld::fld::nannpc::NanNpc* npc);
 
 // The motion sequences of the sailors' modes 1 to 3: motion ids, ended by 0xffff.
 static s16 s_SuifuAnime1[] = {0x0, 0x0, 0x0, 0x1, 0x1, 0x1, 0x2, 0x2, 0x2, 0x3, 0x3, 0x3, 0x4, 0x4, 0x4, 0x5, 0x5, 0x5, 0x6, 0x6, 0x6, 0x7, 0x7, 0x7, 0x8, 0x8, 0x8, 0x9, 0x9, 0x9, 0xa, 0xa, 0xa, 0xb, 0xb, 0xb, 0xc, 0xc, 0xc, 0xd, -1};
-static const s16 s_SuifuAnime2[] = {0xb0, 0xb0, 0xb1, 0xb1, 0xb2, 0xb2, 0xb3, 0xb3, -1};
-static const s16 s_SuifuAnime3[] = {0xb4, 0xb4, 0xb5, 0xb5, 0xb6, 0xb6, 0xb7, 0xb7, 0xb8, 0xb8,
-                                    0xb9, 0xb9, 0xba, 0xba, 0xbb, 0xbb, 0xbc, 0xbc, 0xbd, 0xbd, -1};
+static s16 s_SuifuAnime2[] = {0xb0, 0xb0, 0xb1, 0xb1, 0xb2, 0xb2, 0xb3, 0xb3, -1};
+static s16 s_SuifuAnime3[] = {0xb4, 0xb4, 0xb5, 0xb5, 0xb6, 0xb6, 0xb7, 0xb7, 0xb8, 0xb8,
+                              0xb9, 0xb9, 0xba, 0xba, 0xbb, 0xbb, 0xbc, 0xbc, 0xbd, 0xbd, -1};
 
 // Counts the lag down; then the sailor starts the motion sequence of its mode at a random step.
 void muj_00::suifu_lag_update(wld::fld::nannpc::NanNpc* npc) {
@@ -413,6 +413,7 @@ namespace muj_00 {
 
 // One cell of a ship (0x40 bytes): the matrix of one of its locators (CollectShipCells).
 struct ShipCell {
+    ShipCell() {}
     math::Mtx43 mtx;
 };
 
@@ -473,7 +474,7 @@ extern __attribute__((visibility("hidden"))) TobiWork* g_TobiWork;
 // The motions of the second crowd (NPCs 105 to 204) and of the minions (205 to 304) by
 // g_Dai3Anime (0x7100f00022, 0x7100f00170, 0x7100f001f8).
 static const s16 s_Crowd2Anime[] = {24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, -1};
-static const s16 s_Dai3AnimeAfford[] = {34, 34, 34, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38,
+static s16 s_Dai3AnimeAfford[] = {34, 34, 34, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38,
                                         38, 39, 39, 39, 40, 40, 40, 41, 41, 41, 42, 42, 42, 43,
                                         43, 43, 44, 44, 44, 45, 45, 45, 46, 46, 46, 47, -1};
 static const s16 s_Dai3AnimeFighting[] = {135, 135, 136, 136, 137, 137, 138, 138, 139, 139, 140,
@@ -495,13 +496,13 @@ static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table) {
     do {
         count++;
     } while (*step++ != -1);
-    if (count != 0) {
+    if (count == 0) {
+        table = nullptr;
+        npc->animeNum = 0;
+    } else {
         npc->animeNum = 1;
         f32 fcount = static_cast<f32>(count);
         table += static_cast<s32>(math::Randf(1.0f) * fcount);
-    } else {
-        table = nullptr;
-        npc->animeNum = 0;
     }
     npc->animeTable = table;
 }
@@ -771,27 +772,30 @@ static void nannpc_mode_setup() {
 static void suifu_kyorokyoro_end(s32 nCode) {
     if (nCode == 1) {
         for (s32 i = 10; i < 105; i++) {
-            wld::fld::nannpc::g_Work.table[i].update = nullptr;
-            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
-            wld::fld::nannpc::g_Work.table[i].dir = 90.0f;
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+            npc->update = nullptr;
+            SetRandomStep(npc, s_SuifuAnime1);
+            npc->dir = 90.0f;
         }
     } else if (nCode == 3) {
         for (s32 i = 10; i < 105; i++) {
-            wld::fld::nannpc::g_Work.table[i].update = nullptr;
-            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
-            wld::fld::nannpc::g_Work.table[i].dir =
-                std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) > 499 ? 270.0f : 90.0f;
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+            npc->update = nullptr;
+            SetRandomStep(npc, s_SuifuAnime1);
+            npc->dir = math::Randi(999) < 500 ? 90.0f : 270.0f;
         }
     } else if (nCode == 2) {
         for (s32 i = 10; i < 105; i++) {
-            wld::fld::nannpc::g_Work.table[i].update = nullptr;
-            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
-            wld::fld::nannpc::g_Work.table[i].dir = 270.0f;
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+            npc->update = nullptr;
+            SetRandomStep(npc, s_SuifuAnime1);
+            npc->dir = 270.0f;
         }
     } else {
         for (s32 i = 10; i < 105; i++) {
-            SetRandomStep(&wld::fld::nannpc::g_Work.table[i], s_SuifuAnime1);
-            wld::fld::nannpc::g_Work.table[i].update = nullptr;
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+            npc->update = nullptr;
+            SetRandomStep(npc, s_SuifuAnime1);
         }
     }
     as::Context::current()->done();
@@ -822,7 +826,7 @@ static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, mu
 // rows A, B, C... of columns 1 to n; a missing one is the identity.
 // 0x7100a406e0
 void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::vector<ShipCell>* cells) {
-    const ShipGrid& grid = g_ShipGrids[kind];
+    const ShipGrid& grid = g_ShipGrids[static_cast<u32>(kind)];
     cells->resize(grid.columns * grid.layers * grid.rows + 1);
     for (s32 row = 0; row < grid.rows; row++) {
         for (s32 column = 1; column <= grid.layers * grid.columns; column++) {
@@ -1521,16 +1525,16 @@ static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
 // motions, the second crowd only stops.
 // 0x7100a45aa0
 static void tobikakaru_end() {
-    for (s32 i = 10; i < 105; i++) {
-        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+    for (s32 i = 0; i < 95; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[10 + i];
         npc->update = nullptr;
         SetRandomStep(npc, s_SuifuAnime1);
     }
-    for (s32 i = 105; i < 205; i++) {
-        wld::fld::nannpc::g_Work.table[i].update = nullptr;
+    for (s32 i = 0; i < 100; i++) {
+        wld::fld::nannpc::g_Work.table[105 + i].update = nullptr;
     }
-    for (s32 i = 205; i < 305; i++) {
-        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+    for (s32 i = 0; i < 100; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[205 + i];
         npc->update = nullptr;
         SetRandomStep(npc, s_Dai3AnimeAfford);
     }

@@ -99,6 +99,7 @@ HIDDEN void UpdateShopInfo3();
 namespace shop {
 
 ShopWork g_ShopWork;
+char g_ShopMapName[0x10];
 
 ShopPointItem g_ShopPointItems[SHOP_POINT_ITEM_MAX] = {
     {10, "ITEM_USE_KINOKO"},
@@ -275,7 +276,8 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
     shop::ShopWork& work = shop::g_ShopWork;
     work.m_Closing = false;
     work.m_Mri07 = mri07;
-    std::string mapName = pouch::g_PouchData->mapName;
+    std::strncpy(shop::g_ShopMapName, pouch::g_PouchData->mapName.c_str(), sizeof(shop::g_ShopMapName) - 1);
+    as::string mapName(pouch::g_PouchData->mapName.c_str());
     work.m_Flags = 0;
 
     u32 objCount = objList->GetSize();
@@ -351,7 +353,7 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
         }
 
         char itemName[32];
-        std::snprintf(itemName, sizeof(itemName), "shp%d", i);
+        std::sprintf(itemName, "shp%d", i);
         wld::fld::item::SetupParam param;
         param.mobj = gmap;
         param.name = itemName;
@@ -391,7 +393,7 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
         math::Vec3 center = mtx.Transform(offset);
 
         char bbName[32];
-        std::snprintf(bbName, sizeof(bbName), "BB_shp%d", i);
+        std::sprintf(bbName, "BB_shp%d", i);
         wld::fld::g_Manager->m_ColManager->addBoundingBox(bbName, center, bounds, mtx, "", "");
 
         if (work.m_Goods[i].m_ItemNo == "ITEM_KEY_CONTACT_LENS") {
@@ -442,7 +444,6 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
         {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0, nullptr, nullptr},
         {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr, nullptr},
     };
-    #pragma clang loop unroll(full)
     for (s32 w = 0; w < 3; w++) {
         ui::hud::CounterEntry* entries = ui::hud::g_CounterEntries;
         s32 index = 0;
@@ -1036,7 +1037,7 @@ static void ShopMain() {
         }
     }
 
-    wld::fld::player::PlayerParam* param = wld::fld::g_Manager->m_PlayerManager->m_Param;
+    wld::fld::player::PlayerParam* param = wld::fld::g_Manager->m_PlayerManager->m_Param.get();
     bool noAccess = false;
     if (!param->canAccess(0)) {
         if (param->m_YAccessPosSet || (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
@@ -1108,20 +1109,20 @@ update_balloon:
             char name[0x20];
             std::sprintf(name, "shp%d", cur);
             wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            math::Vec3 pos = math::Vec3::Zero();
+            math::Vec3 pos = math::Vec3(0.0f, 0.0f, 0.0f);
             if (wld::fld::item::Item* p = item.get()) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            math::Vec3 zero0 = math::Vec3::Zero();
-            math::Vec3 zero1 = math::Vec3::Zero();
+            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
             balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
             balloon->m_Pos1 = pos;
             balloon->m_Flag90 = true;
             snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
         } else if (cur == -2) {
-            static math::Vec3 s_ZeroPos = math::Vec3::Zero();
+            static math::Vec3 s_ZeroPos = math::Vec3Static::Zero();
             char name[0x20];
             std::sprintf(name, "shp%d", 0);
             wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
@@ -1131,8 +1132,8 @@ update_balloon:
             }
             pos.set_y(pos.get_y() + 3.6f);
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            math::Vec3 zero0 = math::Vec3::Zero();
-            math::Vec3 zero1 = math::Vec3::Zero();
+            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
             balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
             balloon->m_Pos1 = pos;
             balloon->m_Flag90 = true;

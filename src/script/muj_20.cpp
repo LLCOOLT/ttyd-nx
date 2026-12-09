@@ -9,6 +9,7 @@
 #include "math/angle.h"
 #include "math/bezier.h"
 #include "math/interp.h"
+#include "math/quat.h"
 #include "math/random.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
@@ -88,7 +89,7 @@ static inline math::Vec3 LeavePos(const wld::fld::nannpc::NanNpc* npc, s32 type,
 static inline f32 LeapDistance(const math::Vec3& a, const math::Vec3& b) {
     f32 dx = a.get_x() - b.get_x();
     f32 dz = a.get_z() - b.get_z();
-    return std::fmin(std::fmax(std::sqrt(dz * dz + dx * dx + 0.0f), 12.5f), 50.0f);
+    return std::fmin(std::fmax(math::Vec3(dx, 0.0f, dz).Length(), 12.5f), 50.0f);
 }
 
 // 0x7100a3c1a0
@@ -165,7 +166,7 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
             f32 startY = npc->moveStart.get_y();
             f32 endY = npc->moveEnd.get_y();
             math::Vec3 span = npc->moveEnd - npc->moveStart;
-            f32 reach = std::sqrt(span.get_z() * span.get_z() + span.get_x() * span.get_x() + 0.0f);
+            f32 reach = math::Vec3(span.get_x(), 0.0f, span.get_z()).Length();
             f32 angle = math::CalcDir(endY - startY, -reach);
             f32 apexY = std::fmax(startY, endY) + top;
             if (angle > 180.0f) {
@@ -336,7 +337,7 @@ static void elmos1000tai_nannpc_mode_setup(u32 initFixedSeed) {
             endZ = (c * k * static_cast<f32>(outer) - 100.0f) * 0.1f;
             f32 dx = startX - endX;
             f32 dz = startZ - endZ;
-            len = std::sqrt(dz * dz + dx * dx + 0.0f);
+            len = math::Vec3(dx, 0.0f, dz).Length();
             r = static_cast<f32>(std::uniform_int_distribution<u32>(0, 65)(muj_20::g_Random));
         } while (len < r);
         npc->pos.set_x(math::intplGetValue(0, startX, endX, r, len));
@@ -447,10 +448,8 @@ static void elmos1000tai_body_attack(const math::Vec3& hit_pos, const math::Vec3
                 rz = std::uniform_real_distribution<f32>(0.0f, 1.0f)(math::g_RandomEngine) - 0.5f;
             } while (rx * rx + rz * rz + 0.0f > 0.25f);
             hit++;
-            // TODO: the offset (rx, 0, rz) * 3 turned by the rotation from the z axis to `dir`
-            // (a quaternion built with the constant 0x7100c372c0) and added to hit_pos gives
-            // NanNpc::moveStart, where the NPC leaps to.
-            npc->moveStart = hit_pos + math::Vec3(rx * 3.0f, 0.0f, rz * 3.0f);
+            math::Quat rot = math::Quat::SetRotationArc(math::Vec3(0.0f, 0.0f, 1.0f), dir);
+            npc->moveStart = hit_pos + rot.Rotate(math::Vec3(rx * 3.0f, 0.0f, rz * 3.0f));
         }
         seen++;
     }

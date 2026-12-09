@@ -2010,34 +2010,40 @@ static void JumpPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
 // 0x7100774680
 static void JumpContinue(s32 no) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         member->m_MoveMode = unit::MOVEMODE_MOVE;
         member->m_MovePosition = member->m_Position;
     }
     f32 step = FrameStep();
     while (step > 0.0f) {
-        f32 t = std::fmin(step, 1.0f);
-        f32 speedY = member->m_JumpSpeed;
-        member->m_JumpSpeed = speedY - t * member->m_FallAccel;
-        member->m_MovePosition.set_y(member->m_MovePosition.get_y() + speedY * t);
-        f32 x = member->m_MovePosition.get_x();
-        f32 z = member->m_MovePosition.get_z();
-        MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
-        member->m_MovePosition.set_x(x);
-        member->m_MovePosition.set_z(z);
-        f32 y = member->m_MovePosition.get_y();
-        StageData* stage = g_BattleWork->m_StageData;
-        f32 floor = z > stage->m_Depth ? stage->m_AudienceAreaHeight : 0.0f;
-        if (y < floor) {
-            member->m_MovePosition.set_y(floor);
-            member->m_Position = math::Vec3(x, floor, z);
-            as::Context::current()->end(as::NATIVE_SUSPEND);
-            return;
+        while (true) {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speedY = member->m_JumpSpeed;
+            member->m_MovePosition.set_y(member->m_MovePosition.get_y() + speedY * t);
+            member->m_JumpSpeed = speedY - t * member->m_FallAccel;
+            f32 x = member->m_MovePosition.get_x();
+            f32 z = member->m_MovePosition.get_z();
+            MovePos(t * member->m_MoveSpeed, member->m_MoveAngle, &x, &z);
+            member->m_MovePosition.set_x(x);
+            member->m_MovePosition.set_z(z);
+            StageData* stage = g_BattleWork->m_StageData;
+            f32 floor = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
+            if (member->m_MovePosition.get_y() < floor) {
+                member->m_MovePosition.set_y(floor);
+                // FAKE: copied as a vector and z set again; operator= is rebuilt from the scalars
+                member->m_Position._v = member->m_MovePosition._v;
+                member->m_Position.set_z(z);
+                as::Context::current()->end(as::NATIVE_SUSPEND);
+                return;
+            }
+            step -= t;
+            if (!(step > 0.0f)) {
+                break;
+            }
         }
-        step -= t;
     }
     member->m_Position = member->m_MovePosition;
-    as::Context::current()->wait();
+    as::Context::running()->wait();
 }
 
 // The member walks to (ex, ey, ez) in `count` frames (0: at its move speed).

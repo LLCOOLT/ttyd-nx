@@ -23,6 +23,7 @@
 #include "wld/system.h"
 
 #include <cmath>
+#include <string_view>
 #include <cstring>
 #include <string_view>
 
@@ -287,7 +288,7 @@ void las_05::updateSenkaron() {
             if (senkaron->m_ToEscape || senkaron->m_MesPushing) {
                 f32 ex = pose->pos.get_x() - mario->m_Position.get_x();
                 f32 ez = pose->pos.get_z() - mario->m_Position.get_z();
-                f32 len = std::sqrt(ex * ex + ez * ez);
+                f32 len = math::Vec3(ex, 0.0f, ez).Length();
                 if (len > 0.0f) {
                     karon.m_VelX = (ex / len) * 0.25f;
                     karon.m_VelZ = (ez / len) * 0.25f;
@@ -314,7 +315,7 @@ void las_05::updateSenkaron() {
                     const math::Vec3& head = p->m_SystemCtrl->hammerHeadPos;
                     f32 ix = head.get_x() - pose->pos.get_x();
                     f32 iz = head.get_z() - pose->pos.get_z();
-                    if (std::sqrt(ix * ix + iz * iz) < 8.0f) {
+                    if (math::Vec3(ix, 0.0f, iz).Length() < 8.0f) {
                         g_HammerHitCnt++;
                         hit = true;
                     }
@@ -322,7 +323,7 @@ void las_05::updateSenkaron() {
                 if (!hit && IsChrShape(p, "hammer_kaiten")) {
                     f32 kx = p->m_Position.get_x() - pose->pos.get_x();
                     f32 kz = p->m_Position.get_z() - pose->pos.get_z();
-                    if (std::sqrt(kx * kx + kz * kz) < 8.0f) {
+                    if (math::Vec3(kx, 0.0f, kz).Length() < 8.0f) {
                         g_HammerHitCnt++;
                         hit = true;
                     }
@@ -368,7 +369,7 @@ void las_05::updateSenkaron() {
                         if ((p->m_Flags->action & 0x2800) != 0) {
                             f32 kx = party->m_Position.get_x() - pose->pos.get_x();
                             f32 kz = party->m_Position.get_z() - pose->pos.get_z();
-                            if (std::sqrt(kx * kx + kz * kz) < 2.4f) {
+                            if (math::Vec3(kx, 0.0f, kz).Length() < 2.4f) {
                                 snd::se::PlayPos("", "SE_EVT_las_KRNG_Damage_FlyOff_1",
                                                  snd::fnd::Vec3(pose->pos.get_x(), pose->pos.get_y(),
                                                                 pose->pos.get_z()),
@@ -381,7 +382,7 @@ void las_05::updateSenkaron() {
                         if (IsChrShape(party, "blast_hit")) {
                             f32 bx = party->m_Position.get_x() - pose->pos.get_x();
                             f32 bz = party->m_Position.get_z() - pose->pos.get_z();
-                            if (std::sqrt(bx * bx + bz * bz) < 8.0f) {
+                            if (math::Vec3(bx, 0.0f, bz).Length() < 8.0f) {
                                 g_HammerHitCnt++;
                                 s_HitSounded = true;
                                 push = pose->pos.get_x() > party->m_Position.get_x() ? 0.1f : -0.1f;
@@ -392,7 +393,7 @@ void las_05::updateSenkaron() {
                 }
             }
             if (hit) {
-                f32 dist = std::sqrt(dx * dx + dz * dz);
+                f32 dist = math::Vec3(dx, 0.0f, dz).Length();
                 if (dist > 0.0f) {
                     karon.m_VelX = push + ((dx * 3.0f) / dist) * 0.1f;
                     karon.m_VelZ = ((dz * 3.0f) / dist) * 0.1f;
@@ -427,7 +428,7 @@ void las_05::updateSenkaron() {
             f32 step = pouch::g_PouchData->fieldTimeStep;
             karon.m_Wait -= step;
             if (karon.m_Wait <= 0.0f) {
-                f32 dist = std::sqrt(dx * dx + dz * dz);
+                f32 dist = math::Vec3(dx, 0.0f, dz).Length();
                 karon.m_Wait = 60.0f;
                 if (dist > 0.0f && (karon.m_Flags & KARON_FLAG_CROWDED) == 0) {
                     karon.m_VelX = -(dx / dist) * 0.1f + math::Randf(-0.05f, 0.05f);
@@ -511,8 +512,8 @@ void las_05::updateSenkaron() {
         ((senkaron->m_PushFlags & 2) && mario->m_Position.get_x() < 54.0f)) {
         f32 dx = 54.0f - mario->m_Position.get_x();
         f32 dz = 0.0f - mario->m_Position.get_z();
-        f32 dist = std::sqrt(dx * dx + dz * dz);
-        if (std::strcmp(mario->m_Jump.data->name, "mario_jabarajump") == 0) {
+        f32 dist = math::Vec3(dx, 0.0f, dz).Length();
+        if (std::string_view(mario->m_Jump.data->name) == "mario_jabarajump") {
             senkaron->m_JabaraJump = true;
         }
         if (mario->m_StatusFlags & 1) {
@@ -544,9 +545,8 @@ void las_05::updateSenkaron() {
         }
         f32 vx = (dx / dist) * pushSpeed * 0.1f;
         f32 vz = (dz / dist) * pushSpeed * 0.1f;
-        f32 rem = std::sqrt((54.0f - mario->m_Position.get_x()) * (54.0f - mario->m_Position.get_x()) +
-                            (0.0f - mario->m_Position.get_z()) * (0.0f - mario->m_Position.get_z()));
-        if (rem < std::sqrt(vx * vx + vz * vz)) {
+        f32 rem = math::Vec3(54.0f - mario->m_Position.get_x(), 0.0f, 0.0f - mario->m_Position.get_z()).Length();
+        if (rem < math::Vec3(vx, 0.0f, vz).Length()) {
             mario->m_MovePower = math::Vec3();
             mario->m_Position = math::Vec3(54.0f, 0.0f, 0.0f);
         } else {

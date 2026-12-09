@@ -1018,7 +1018,7 @@ void Npc::entry(const EntryData* data) {
     m_RenderDepth = modelData->m_RenderDepth;
     refreshHitShape();
 
-    m_HitShape->name.assign(data->name);
+    m_HitShape->name = std::string_view(data->name);
 
     if (!modelData->m_HasAccess) {
         collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(m_HitShape);
@@ -1251,11 +1251,11 @@ void Npc::entry(const EntryData* data) {
     }
 
     char scriptPath[0x80] = {};
-    std::snprintf(scriptPath, sizeof(scriptPath), "contents:/script/wld/fld/npc/%s.bin", m_Data->script);
+    std::sprintf(scriptPath, "contents:/script/wld/fld/npc/%s.bin", m_Data->script);
     if (!fs::g_Manager->exists(scriptPath)) {
         std::strcpy(scriptPath, "contents:/script/wld/fld/npc/npc_default.bin");
     }
-    m_Script = res::g_ResManager->load<res::ResScript>(scriptPath);
+    m_Script = res::g_ResManager->loadNow<res::ResScript>(scriptPath);
 
     as::ScriptHandle npcScript = m_Script.getAs<res::ResScript>()->getScript();
     for (s32 i = 0; i < ACTION_TYPE_COUNT; i++) {

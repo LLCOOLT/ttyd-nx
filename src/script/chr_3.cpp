@@ -17,6 +17,7 @@
 #include "nn/util/util_MathEst.h"
 #include "script/game.h"
 #include "sys/time/manager.h"
+#include "wld/angle.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/handle.h"
 
@@ -909,9 +910,7 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
                       f32 trailR) {
     Chr* chr = handle.get();
     math::Vec3 diff = pos - chr->m_Position;
-    if (!height) {
-        diff.set_y(0.0f);
-    }
+    diff = height ? math::Vec3(diff.get_x(), diff.get_y(), diff.get_z()) : math::Vec3(diff.get_x(), 0.0f, diff.get_z());
     f32 dist = diff.Length();
     // FAKE: main looks the running context up here and drops it.
     as::Context::current();
@@ -931,7 +930,7 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
     } else {
         math::Vec3 dir = diff * (1.0f / dist);
         f32 frameSpeed = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate * speed;
-        chr->m_Dir = math::Atan2Deg(diff.get_x(), diff.get_z());
+        chr->m_Dir = wld::AngleABf(0.0f, 0.0f, dir.get_x(), dir.get_z());
         step = dist - trailR;
         if (frameSpeed <= step) {
             step = frameSpeed;
@@ -946,25 +945,24 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
     }
 
     if (!chr->m_FixAnime && (walkAnime == nullptr || walkAnime[0] != '\0')) {
-        const char* anime = nullptr;
         if (speed <= 0.0f) {
-            anime = stayAnime;
-            if (anime == nullptr && chr->m_ModelLoads.hasAnime("静止", chr->m_ModelLoads.m_ModelStyle, true)) {
-                anime = "静止";
+            if (stayAnime != nullptr) {
+                chr->changeAnime(stayAnime, 0.0f, 0, false, false);
+            } else if (chr->m_ModelLoads.hasAnime("静止", chr->m_ModelLoads.m_ModelStyle, true)) {
+                chr->changeAnime("静止", 0.0f, 0, false, false);
             }
         } else if (!alwaysWalk && chr->m_RunSpeed <= (speed >= 0.0f ? speed : chr->m_MoveSpeed)) {
-            anime = runAnime;
-            if (anime == nullptr && chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
-                anime = "走り";
+            if (runAnime != nullptr) {
+                chr->changeAnime(runAnime, 0.0f, 0, false, false);
+            } else if (chr->m_ModelLoads.hasAnime("走り", chr->m_ModelLoads.m_ModelStyle, true)) {
+                chr->changeAnime("走り", 0.0f, 0, false, false);
             }
         } else {
-            anime = walkAnime;
-            if (anime == nullptr && chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
-                anime = "歩き";
+            if (walkAnime != nullptr) {
+                chr->changeAnime(walkAnime, 0.0f, 0, false, false);
+            } else if (chr->m_ModelLoads.hasAnime("歩き", chr->m_ModelLoads.m_ModelStyle, true)) {
+                chr->changeAnime("歩き", 0.0f, 0, false, false);
             }
-        }
-        if (anime != nullptr) {
-            chr->changeAnime(anime, 0.0f, 0, false, false);
         }
     }
 
@@ -982,11 +980,16 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
         (TRAIL_WORK_MOVED_1 | TRAIL_WORK_MOVED_2)) {
         math::Vec3 setDiff = chr->m_SetPos - pos;
         math::Vec3 prevDiff = chr->m_SetPosPrev - pos;
-        if (!height) {
-            setDiff.set_y(0.0f);
-            prevDiff.set_y(0.0f);
+        f32 setDist;
+        f32 prevDist;
+        if (height) {
+            setDist = setDiff.Length();
+            prevDist = prevDiff.Length();
+        } else {
+            setDist = math::Vec3(setDiff.get_x(), 0.0f, setDiff.get_z()).Length();
+            prevDist = math::Vec3(prevDiff.get_x(), 0.0f, prevDiff.get_z()).Length();
         }
-        if (prevDiff.Length() <= speed / 10.0f + setDiff.Length()) {
+        if (prevDist <= speed / 10.0f + setDist) {
             work |= TRAIL_WORK_STALL_1;
         }
     }

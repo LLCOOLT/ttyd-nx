@@ -490,6 +490,12 @@ static void wait_game_end_muki(s32& pow, s32& def) {
     context->done();
 }
 // The muki weapon raises the attack (0) or the defence (1) by `power` for three turns.
+// A weapon's attack or defence change (the two arms of set_weapon share these stores).
+static inline void SetChange(s32& rate, s32& turn, s32& strength, s32 power) {
+    rate = 100;
+    turn = 3;
+    strength = power;
+}
 // 0x71007f7ae0
 static as::string set_weapon(s32 type, s32 power) {
     data::WEAPON* weapon = data::g_WeaponTable.Find("MARIO_WEAPON_MUKI");
@@ -499,17 +505,10 @@ static as::string set_weapon(s32 type, s32 power) {
     weapon->m_DefenceChangeRate = 0;
     weapon->m_DefenceChangeTurn = 0;
     weapon->m_DefenceChangeStrength = 0;
-    switch (type) {
-    case 0:
-        weapon->m_AttackChangeStrength = power;
-        weapon->m_AttackChangeRate = 100;
-        weapon->m_AttackChangeTurn = 3;
-        break;
-    case 1:
-        weapon->m_DefenceChangeStrength = power;
-        weapon->m_DefenceChangeTurn = 3;
-        weapon->m_DefenceChangeRate = 100;
-        break;
+    if (type == 0) {
+        SetChange(weapon->m_AttackChangeRate, weapon->m_AttackChangeTurn, weapon->m_AttackChangeStrength, power);
+    } else if (type == 1) {
+        SetChange(weapon->m_DefenceChangeRate, weapon->m_DefenceChangeTurn, weapon->m_DefenceChangeStrength, power);
     }
     as::Context::current()->done();
     return as::string("MARIO_WEAPON_MUKI");
@@ -756,14 +755,20 @@ static as::string get_img_name(s32 index) {
 static void star_stone_attack_suki(s32 index) {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_SukiStarStoneStep = 9;
-    ac->m_SukiStarStoneFrom.set_x(ac->m_SukiAttackPoints[index].get_x());
-    ac->m_SukiStarStoneFrom.set_y(ac->m_SukiAttackPoints[index].get_y() + 20.0f);
-    ac->m_SukiStarStoneFrom.set_z(ac->m_SukiAttackPoints[index].get_z());
-    ac->m_SukiStarStoneFrom.set_w(0.0f);
-    ac->m_SukiStarStonePos = ac->m_SukiStarStoneFrom;
+    ac->m_SukiStarStoneTimer = 0.0f;
+    ac->m_SukiStarStonePos.set_x(ac->m_SukiAttackPoints[index].get_x());
+    ac->m_SukiStarStonePos.set_y(ac->m_SukiAttackPoints[index].get_y());
+    ac->m_SukiStarStonePos.set_z(ac->m_SukiAttackPoints[index].get_z());
+    ac->m_SukiStarStonePos.set_y(ac->m_SukiStarStonePos.get_y() + 20.0f);
+    ac->m_SukiStarStonePos.set_w(0.0f);
+    ac->m_SukiStarStoneFrom = ac->m_SukiStarStonePos;
     math::Vec3 eye =
         math::Vec3(g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->m_View->m_Eye) / wld::btl::ui::g_DispScale;
-    ac->m_SukiStarStoneTo = math::Vec4(eye.get_x(), eye.get_y() + 50.0f, eye.get_z() + 10.0f, 0.0f);
+    math::Vec4 to(eye._v);
+    to.set_y(eye.get_y() + 50.0f);
+    to.set_z(eye.get_z() + 10.0f);
+    to.set_w(0.0f);
+    ac->m_SukiStarStoneTo = to;
     as::Context::current()->done();
 }
 static void wait_star_stone_attack_end() {

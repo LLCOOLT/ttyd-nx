@@ -50,24 +50,50 @@ void UseCombineAlbedoComponent::calc() {
 // 0x7100a846dc
 void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType,
                                            s32 shapeIndex) {
-    CombineAlbedoScene* scene = g_Manager->m_Renderer->find<CombineAlbedoScene>("combineAlbedoScene");
-    if (scene == nullptr) {
+    if (shaderType != 0) {
         return;
     }
+    nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
+    if (m_Shapes.empty()) {
+        return;
+    }
+    s32 materialIndex = g3dModel->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     for (Shape& shape : m_Shapes) {
-        if (shape.m_ShapeIndex != shapeIndex) {
+        if (shape.m_SubName.empty()) {
             continue;
         }
-        CombineAlbedoCore* core = FindCore(scene, shape.m_Name);
-        if (core == nullptr || !(core->m_IsDrawn || core->m_IsDrawnShading)) {
+        if (shape.m_ShapeIndex != materialIndex) {
+            continue;
+        }
+        CombineAlbedoScene* scene = g_Manager->m_Renderer->find<CombineAlbedoScene>("combineAlbedoScene");
+        if (scene == nullptr) {
             return;
         }
-        CharaEnvObj* env = g_Manager->m_Renderer->find<CharaEnvObj>("CharaEnv");
-        if (env == nullptr) {
+        std::string_view subName = shape.m_SubName;
+        for (ModelObj* model : scene->m_Models) {
+            if (model->isHidden()) {
+                continue;
+            }
+            const CombineAlbedoComponent* component = FindComponent<CombineAlbedoComponent>(model);
+            if (component == nullptr || std::string_view(component->m_Name) != subName) {
+                continue;
+            }
+            if (component->m_Model->isHidden()) {
+                return;
+            }
+            CombineAlbedoCore* core = component->m_Core.get();
+            if (!(core->m_IsDrawn | core->m_IsDrawnShading)) {
+                return;
+            }
+            CharaEnvObj* env = dynamic_cast<CharaEnvObj*>(g_Manager->m_Renderer->findObj("CharaEnv"));
+            if (env == nullptr) {
+                return;
+            }
+            nn::gfx::DescriptorSlot slot = env->m_RainbowSampler.m_Slot;
+            buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, core->m_Target.m_TextureSlot,
+                                                  slot);
             return;
         }
-        buffer.current().SetTextureAndSampler(7, nn::gfx::ShaderStage_Pixel, core->m_Target.m_TextureSlot,
-                                              env->m_RainbowSampler.m_Slot);
         return;
     }
 }

@@ -54,6 +54,7 @@ PartySelect::PartySelect(Manager* manager) : Item(manager) {
     });
     m_Fade.setup("Fade", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
     m_Fade.setOnLoaded([this] { m_Fade.hide(); });
+    memset(m_Party, 0, sizeof(m_Party));
 }
 
 // 0x71009afee8

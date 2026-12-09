@@ -495,16 +495,11 @@ bool IsLostPlayer(const Npc* npc, const player::Player* player) {
     if (GetBodyPart(player)->m_Group == 4 || !const_cast<player::Player*>(player)->isEnableEncount()) {
         return true;
     }
-    if (npc->m_FindManually) {
-        return false;
+    bool lost = true;
+    if (npc->m_FindManually || IsInsideView(npc->m_View, npc, player) || IsInsideArea(npc->m_TraceArea, player)) {
+        lost = false;
     }
-    if (IsInsideView(npc->m_View, npc, player)) {
-        return false;
-    }
-    if (!IsInsideArea(npc->m_TraceArea, player)) {
-        return true;
-    }
-    return false;
+    return lost;
 }
 
 // 0x710054bd00

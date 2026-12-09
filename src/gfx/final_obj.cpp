@@ -58,6 +58,25 @@ bool FinalObj::onEvent(s32 event, const void* arg) {
 
 namespace anim {
 
+namespace {
+
+// FAKE (docs/FAKES.md): SkeletalAnimBlender::ApplyTo with its member function pointer called as the
+// raw {function, adjustment} pair. Main has no virtual-bit test on the call (`ldp x8, x9; add x0,
+// x19, x9, asr #1; blr x8`): its LTO module sees the SDK's s_pFuncApplyTo entries and folds the
+// test; ours only declares the table.
+inline void ApplyBlended(const nn::g3d::SkeletalAnimBlender& blender, nn::g3d::SkeletonObj* skeleton) {
+    struct RawMemberFunction {
+        void (*function)(const void* object, nn::g3d::SkeletonObj* skeleton);
+        ptrdiff_t adjustment;
+    };
+    const RawMemberFunction& apply = reinterpret_cast<const RawMemberFunction&>(
+        nn::g3d::SkeletalAnimBlender::s_pFuncApplyTo[(blender.m_Flag & 3) | ((blender.m_Flag >> 2) & 1)]);
+    apply.function(reinterpret_cast<const char*>(&blender) + (apply.adjustment >> 1), skeleton);
+    blender.m_Flag |= 4;
+}
+
+}  // namespace
+
 // 0x7100358f04
 void SkeletalBlend::calculate() {
     s32 active = countActive();
@@ -70,7 +89,8 @@ void SkeletalBlend::calculate() {
         for (s32 i = 0; i < n; i++) {
             ModelAnim* anim = anims[i].get();
             if (anim != nullptr && anim->m_SkeletalAnim.HasResource()) {
-                anim->m_SkeletalAnim.Calculate();
+                nn::g3d::SkeletalAnimObj& skel = anim->m_SkeletalAnim;
+                skel.Calculate();
                 return;
             }
         }
@@ -83,8 +103,9 @@ void SkeletalBlend::calculate() {
             continue;
         }
         f32 weight = m_AnimSet->m_Anims[i] != nullptr ? m_AnimSet->m_Alphas[i] : 0.0f;
-        anim->m_SkeletalAnim.Calculate();
-        m_Blender.Blend(&anim->m_SkeletalAnim, weight);
+        nn::g3d::SkeletalAnimObj& skel = anim->m_SkeletalAnim;
+        skel.Calculate();
+        m_Blender.Blend(&skel, weight);
     }
 }
 
@@ -113,7 +134,7 @@ void SkeletalBlend::applyTo() {
                 }
             }
         } else {
-            m_Blender.ApplyTo(skeleton);
+            ApplyBlended(m_Blender, skeleton);
         }
     }
     if (appliedVisibility) {
@@ -122,19 +143,14 @@ void SkeletalBlend::applyTo() {
             if (anim == nullptr || !anim->m_BoneVisibilityAnim.HasResource()) {
                 continue;
             }
-            const u32* bindTable = anim->m_BoneVisibilityAnim.m_pBindTable;
             u16 bindCount = anim->m_BoneVisibilityAnim.m_BindCount;
+            nn::g3d::SkeletonObj* skeleton = const_cast<nn::g3d::SkeletonObj*>(anim->m_ModelObj->GetSkeleton());
             for (u16 j = 0; j < bindCount; j++) {
-                u32 entry = bindTable[j];
-                if ((entry & 0x80000000u) == 0) {
-                    s32 boneIndex = static_cast<s32>(entry & 0x7fff);
-                    nn::g3d::ModelObj* model = anim->m_ModelObj;
-                    if (!model->IsBoneVisible(boneIndex)) {
-                        nn::g3d::LocalMtx* localMtx =
-                            const_cast<nn::g3d::SkeletonObj*>(model->GetSkeleton())->GetLocalMtxArray();
-                        localMtx[boneIndex].scale = nn::util::Vector3fType{0.0f, 0.0f, 0.0f};
-                        localMtx[boneIndex].flag &= ~0x03800000u;
-                    }
+                s32 boneIndex = static_cast<s32>(anim->m_BoneVisibilityAnim.m_pBindTable[j] & 0x7fff);
+                if (boneIndex != 0x7fff && !anim->m_ModelObj->IsBoneVisible(boneIndex)) {
+                    nn::g3d::LocalMtx* localMtx = skeleton->GetLocalMtxArray();
+                    localMtx[boneIndex].scale = nn::util::Vector3fType{0.0f, 0.0f, 0.0f};
+                    localMtx[boneIndex].flag &= ~0x03800000u;
                 }
             }
         }

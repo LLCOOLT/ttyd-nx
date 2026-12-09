@@ -28,16 +28,16 @@ class MessageFile : public fs::File {
 public:
     MessageFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory)
         : fs::File(manager, name, memory), m_Binary(nullptr), m_Name(name) {
-        size_t pos = 0;
-        size_t i = m_Name.size();
-        while (i > 0) {
-            i--;
-            if (m_Name[i] == '/') {
-                pos = i + 1;
+        // The name past the last '/' (npos + 1 is 0) up to the first '.'.
+        size_t pos = std::string::npos;
+        const char* data = m_Name.data();
+        for (const char* p = data + m_Name.size(); p != data;) {
+            if (*--p == '/') {
+                pos = p - data;
                 break;
             }
         }
-        m_Name.erase(0, pos);
+        m_Name.erase(0, pos + 1);
         m_Name.erase(m_Name.find("."));
     }
     ~MessageFile() override;      // 0x7100294704

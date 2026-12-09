@@ -278,7 +278,7 @@ bool PeraShadowComponent::calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, b
         TransformCoord(inverse, float32x4_t{centerX, centerY, centerZ - halfDepth - offset, 0.0f});
     nn::util::Vector3fType farPoint = TransformCoord(inverse, float32x4_t{centerX, centerY, farZ + depth, 0.0f});
     float32x4_t ray = vsubq_f32(farPoint._v, nearPoint._v);
-    f32 farDistance = std::sqrt(vaddvq_f32(vmulq_f32(ray, ray)));
+    f32 farDistance = nn::util::neon::VectorLength(ray);
 
     m_ShadowWidth = halfWidth + halfWidth;
     m_ShadowHeight = halfHeight + halfHeight;

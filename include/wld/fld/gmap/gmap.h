@@ -42,7 +42,8 @@ struct MapData {
     const char* m_ScriptName;  // 0x48
     // A second message slot the map loads after its course's (fld::Manager::loadMapMessage).
     const char* m_MessageSlot;  // 0x50
-    u8 pad_58[0x60 - 0x58];
+    // A second effect category the map loads at field entry (StateEnterField::update).
+    const char* m_EffectGroup;  // 0x58
     // The NPC switch group of the map ("NPC_MapGroup_<n>"; fld::Manager::clearNpcGroups) and its
     // kind ("2マップ" maps keep the NPCs of the map before; provisional names).
     s32 m_NpcGroup;           // 0x60

@@ -136,6 +136,14 @@ public:
     void ClearMatVisibility();   // 0x71001ebf00
     // Whether bone `boneIndex` is visible (one bit per bone).
     bool IsBoneVisible(int boneIndex) const { return (m_pBoneVisArray[boneIndex >> 5] >> (boneIndex & 0x1f)) & 1; }
+    // Whether the bone of shape `shape` is visible (the bit array read before the bone index).
+    bool IsBoneVisible(const ResShape* shape) const {
+        const u32* bits = m_pBoneVisArray;
+        int boneIndex = shape->GetBoneIndex();
+        int word = boneIndex >> 5;
+        int shift = boneIndex & 0x1f;
+        return (bits[word] & (1u << shift)) != 0;
+    }
     // Shows or hides bone `boneIndex`; the callback hears of a change.
     void SetBoneVisibility(int boneIndex, bool visible) {
         bool wasVisible = IsBoneVisible(boneIndex);

@@ -16,6 +16,7 @@
 #include "ui/hud/selector.h"
 #include "ui/manager.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
 #include "wld/manager.h"
 #include "wld/res/res.h"
@@ -31,8 +32,8 @@ const u16 WORK_CANCELED = 0x2000;
 
 // The index of the item called `name` in the item table, or -1.
 static s32 GetItemIndex(const char* name) {
-    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
-    const Table& table = wld::btl::data::g_ItemDataTable;
+    typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
+    const Table& table = wld::fld::data::g_ItemFind;
     if (table.m_Sorted == nullptr) {
         return -1;
     }
@@ -178,8 +179,8 @@ static as::string ItemSelect(CScriptArray* array) {
 
 // The index of the item called `name` in the item table, or -1 when it is not found.
 static s32 FindItemIndex(const char* name) {
-    typedef snd::fnd::StringFind<wld::fld::data::ItemData> Table;
-    const Table& table = wld::btl::data::g_ItemDataTable;
+    typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
+    const Table& table = wld::fld::data::g_ItemFind;
     if (table.m_Sorted == nullptr) {
         return -1;
     }
@@ -258,7 +259,7 @@ static void ItemSelectIndex_Create(u64& work, s32 type) {
         return;
     }
     void* opened;
-    ui::hud::OpenItemSelectIndexWindow(&opened, type, std::string());
+    ui::hud::OpenItemSelectIndexWindow(&opened, type, std::string(""));
     work = reinterpret_cast<u64>(opened);
     as::Context::current()->done();
 }

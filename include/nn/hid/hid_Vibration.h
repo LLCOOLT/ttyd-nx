@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include "nn/hid/hid_Npad.h"
 #include "nn/os/os_Tick.h"
 
 namespace nn {
@@ -33,7 +34,7 @@ struct VibrationModulation {
     float frequencyHigh;
 };
 
-int GetVibrationDeviceHandles(VibrationDeviceHandle* handles, int count, const uint32_t& npadId, uint32_t style);
+int GetVibrationDeviceHandles(VibrationDeviceHandle* handles, int count, const NpadIdType& npadId, NpadStyleSet style);
 void InitializeVibrationDevice(const VibrationDeviceHandle& handle);
 void GetVibrationDeviceInfo(VibrationDeviceInfo* info, const VibrationDeviceHandle& handle);
 

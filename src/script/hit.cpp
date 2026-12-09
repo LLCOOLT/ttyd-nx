@@ -363,34 +363,55 @@ static bool IsHitChr(as::string col_name, bool begin_match) {
     return place5 || place4 || back || front || head || foot;
 }
 
-// Whether a contact of `chr`'s shapes with Mario's that has not ended passes `test` on its group.
-template <class Test>
-static inline bool IsHitWithMario(wld::chr::ChrHandle handle, Test test) {
+// FAKE: the four tests go through a helper taking them as values. Its `&&` chain becomes a chain of i1 selects
+// that Reassociate leaves alone (an `and` chain gets each pair put lowest rank first), so the `and`s keep main's
+// operand order: state & self, then other, then the group.
+static inline bool AllOf(bool a, bool b, bool c, bool d) { return a && b && c && d; }
+
+// 0x71005fe5b0
+// Whether a contact of the chr's shapes with Mario's, in place `hitplace`, has not ended.
+static bool IsHitChrHandle(s32 hitplace, wld::chr::ChrHandle handle) {
     wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(handle.operator->()->m_HitShape);
+    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(handle->m_HitShape);
     collision::object::ObjRoot* marioObj = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
     std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
         const HitInfo* info = *it;
         collision::object::ObjRoot* self = info->m_Self != nullptr ? info->m_Self->m_Owner : nullptr;
         collision::object::ObjRoot* other = info->m_Other != nullptr ? info->m_Other->m_Owner : nullptr;
-        if (info->m_State != collision::hit::HIT_STATE_LEAVE && self == obj && other == marioObj &&
-            test(info->m_Group)) {
-            return true;
+        bool marioHit = other == marioObj;
+        bool inPlace = info->m_Group == static_cast<u32>(hitplace);
+        bool live = info->m_State != collision::hit::HIT_STATE_LEAVE;
+        bool ownHit = self == obj;
+        bool hit = AllOf(live, ownHit, marioHit, inPlace);
+        if (hit) {
+            return hit;
         }
     }
     return false;
 }
 
-// 0x71005fe5b0
-static bool IsHitChrHandle(s32 hitplace, wld::chr::ChrHandle handle) {
-    return IsHitWithMario(handle, [hitplace](u32 group) { return group == static_cast<u32>(hitplace); });
-}
-
 // 0x71005fe690
+// Whether a contact of the chr's shapes with Mario's, in any of the places from HIT_PLACE_FOOT to 5, has not ended.
 static bool IsHitChrHandle(wld::chr::ChrHandle handle) {
-    // Any of the places from HIT_PLACE_FOOT to 5.
-    return IsHitWithMario(handle, [](u32 group) { return group < 6; });
+    wld::chr::Chr* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    collision::object::ObjRoot* obj = reinterpret_cast<collision::object::ObjRoot*>(handle->m_HitShape);
+    collision::object::ObjRoot* marioObj = reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape);
+    std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
+    for (std::vector<collision::hit::HitInfoUnit*>::iterator it = units.begin(); it != units.end(); ++it) {
+        const HitInfo* info = *it;
+        collision::object::ObjRoot* self = info->m_Self != nullptr ? info->m_Self->m_Owner : nullptr;
+        collision::object::ObjRoot* other = info->m_Other != nullptr ? info->m_Other->m_Owner : nullptr;
+        bool ownHit = self == obj;
+        bool marioHit = other == marioObj;
+        bool inPlace = info->m_Group < 6;
+        bool live = info->m_State != collision::hit::HIT_STATE_LEAVE;
+        bool hit = AllOf(live, ownHit, marioHit, inPlace);
+        if (hit) {
+            return hit;
+        }
+    }
+    return false;
 }
 
 // 0x71005fe770
@@ -604,14 +625,13 @@ static bool SearchSafetyZone(const math::Vec3& base_pos, f32 length) {
     if (mario == nullptr) {
         return false;
     }
+    math::Vec3 safetyPos;
     const wld::fld::player::PlayerStyle* style = mario->m_Style.get();
     math::Vec3 size = style->m_HitSize;
-    f32 height = style->m_HitOffsetY + size.get_y() + size.get_y();
+    f32 height = size.get_y() * 2.0f + style->m_HitOffsetY;
     u64 mask = mario->getCollisionMask();
-    math::Vec3 dir = mario->getDirVec();
-    // FIXME: main passes a vector on the stack (x1) before base_pos and dir; the declaration of
-    // CollisionWorld::searchSafetyZone (0x7100213524) lacks it.
-    return g_CollisionScene->searchSafetyZone(base_pos, dir, size.get_x(), height, length, mask, 0);
+    return g_CollisionScene->searchSafetyZone(safetyPos, base_pos, mario->getDirVec(), size.get_x(), height, length,
+                                              mask, 0) != 0;
 }
 
 static math::Vec3 GetSafetyZone() {

@@ -708,19 +708,19 @@ public:
 
     // One explanation window (Command_Explain) and its state, which hide() clears.
     struct Explain {
-        UILayer* m_Layer;
+        UILayer* m_Layer = nullptr;
         // EXPLAIN_STATE_*
-        s32 m_State;
+        s32 m_State = 0;
         // A or B was pressed: the window closes once it has been up SYS_MSG_MIN_DISP_FRAME.
-        bool m_SkipRequested;
+        bool m_SkipRequested = false;
     };
     // Explain::m_State: closed, open, closing.
     static const s32 EXPLAIN_STATE_CLOSED = 0;
     static const s32 EXPLAIN_STATE_OPEN = 1;
     static const s32 EXPLAIN_STATE_CLOSING = 2;
 
-    s32 m_State;  // 0x1f0
-    UILayer* m_Layout;  // 0x1f8: Command_Layout
+    s32 m_State = 0;  // 0x1f0
+    UILayer* m_Layout = nullptr;  // 0x1f8: Command_Layout
     Explain m_Explains[MESSAGE_EXPLAIN_MAX];  // 0x200
 
     // Whether a message window is still up (0x710078ac20; not named in main; the battle's act
@@ -848,18 +848,18 @@ public:
 
     // The balloon of one status (Balloon_Condition).
     struct Balloon {
-        UILayer* m_Layer;
+        UILayer* m_Layer = nullptr;
         // The unit the balloon is taken by, null when free.
-        unit::BTLUNIT* m_Unit;  // 0x8
+        unit::BTLUNIT* m_Unit = nullptr;  // 0x8
         // The texts of Txt_Num_Turn (and Txt_Num_Status) and Txt_Num_Turn_Shadow.
-        char16_t m_Text[0x100];        // 0x10
-        char16_t m_ShadowText[0x100];  // 0x210
+        char16_t m_Text[0x100] = {};        // 0x10
+        char16_t m_ShadowText[0x100] = {};  // 0x210
         // How a shown status's balloon goes away: BALLOON_STATE_*, the frames left of the step,
         // its spin (degrees) and its scale.
-        s32 m_State;  // 0x410
-        f32 m_Timer;  // 0x414
-        f32 m_Spin;   // 0x418
-        f32 m_Scale;  // 0x41c
+        s32 m_State = 0;  // 0x410
+        f32 m_Timer = 0.0f;  // 0x414
+        f32 m_Spin = 0.0f;   // 0x418
+        f32 m_Scale = 1.0f;  // 0x41c
     };
     // Balloon::m_State of a shown status: coming in, held, spinning away, gone.
     static const s32 BALLOON_STATE_IN = 0;
@@ -875,9 +875,9 @@ public:
 
     Balloon m_Balloons[STATUS_ICON_BALLOON_MAX];  // 0x1f0
     // Counts the balloons taken (StatusIconDisp::m_Serial).
-    u64 m_Serial;  // 0x32650
+    u64 m_Serial = 0;  // 0x32650
     // 1 once setup has run; draw places the balloons only then.
-    s32 m_State;  // 0x32658
+    s32 m_State = 0;  // 0x32658
 };
 
 // One star of UIStarPoint (layout Sp).
@@ -1060,6 +1060,7 @@ public:
     // One of the three stat objects (HP, FP, BP) the level-up screen offers: its block
     // (Result_LvUp_Unit) and the stage's panel (lvup_panel_*).
     struct SelectObject {
+        SelectObject();
         UILayer* m_Layer;  // 0x0
         mobj::MobjHandle m_Panel;  // 0x8
         u8 pad_28[0x30 - 0x28];
@@ -1161,7 +1162,7 @@ public:
     snd::VoiceHandle m_StarGetSe;  // 0x46c0
     snd::VoiceHandle m_VortexSe;   // 0x46d0
     s32 m_LastAp;                  // 0x46e0
-    s32 m_State;                   // 0x46e4
+    s32 m_State = 0;               // 0x46e4
 };
 
 // The explanation window of the action commands (RTTI wld::btl::ui::UIHelpAC, vtable
@@ -1188,12 +1189,12 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Layout;   // 0x1f0: Command_Layout
-    UILayer* m_Explain;  // 0x1f8: Command_Explain
+    UILayer* m_Layout = nullptr;   // 0x1f0: Command_Layout
+    UILayer* m_Explain = nullptr;  // 0x1f8: Command_Explain
     // Counts down while the window is open; it closes once this has run out.
-    f32 m_Timer;  // 0x200
+    f32 m_Timer = 0.0f;  // 0x200
     // HELP_AC_STATE_*
-    s32 m_State;  // 0x204
+    s32 m_State = 0;  // 0x204
 };
 
 // UIHelpAC::m_State: off, shown, shown until m_Timer runs out, closing.
@@ -1316,21 +1317,21 @@ public:
 
     // One effect (Effect_AC).
     struct Effect {
-        UILayer* m_Layer;
+        UILayer* m_Layer = nullptr;
         // AC_EFFECT_STATE_*
-        s32 m_State;  // 0x08
+        s32 m_State = 0;  // 0x08
         // The frames the loop runs before it ends.
-        f32 m_Timer;  // 0x0c
+        f32 m_Timer = 0.0f;  // 0x0c
         // The kind of input shown (0 to 4); AC_EFFECT_KIND_NONE when free.
-        s32 m_Kind;   // 0x10
+        s32 m_Kind = AC_EFFECT_KIND_NONE;   // 0x10
         u8 pad_14[0x18 - 0x14];
     };
 
     Effect m_Effects[AC_EFFECT_MAX];  // 0x1f0
     // 20 less the effects showing when the last one started (not read again here).
-    f32 m_Depth;  // 0x268
+    f32 m_Depth = 0.0f;  // 0x268
     // 1 once setup() has run.
-    s32 m_State;  // 0x26c
+    s32 m_State = 0;  // 0x26c
 };
 
 // The timing tutor's mark over a unit (Acrobat_Icon; RTTI wld::btl::ui::UIAcrobat;
@@ -1355,13 +1356,13 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Icon;  // 0x1f0: Acrobat_Icon
+    UILayer* m_Icon = nullptr;  // 0x1f0: Acrobat_Icon
     // ACROBAT_UI_STATE_*
-    s32 m_State;  // 0x1f8
+    s32 m_State = 0;  // 0x1f8
     // The timing tutor's mark: shown this frame, at this battle position (BattleAcrobatMain).
-    bool m_Show;  // 0x1fc
+    bool m_Show = false;  // 0x1fc
     u8 pad_1fd[0x200 - 0x1fd];
-    math::Vec3 m_MarkPosition;  // 0x200
+    math::Vec3 m_MarkPosition = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x200
 };
 
 // UIAcrobat::m_State: loading, open.
@@ -1391,11 +1392,11 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Layout;  // 0x1f0: Command_Layout
+    UILayer* m_Layout = nullptr;  // 0x1f0: Command_Layout
     // KEY_ASSIGN_STATE_*
-    s32 m_State;  // 0x1f8
+    s32 m_State = 0;  // 0x1f8
     // 0: the first assignment text (with or without Tattle), else the second.
-    s32 m_Page;  // 0x1fc
+    s32 m_Page = 1;  // 0x1fc
 };
 
 // UIKeyAssign::m_State: off, shown, closing.
@@ -1427,25 +1428,25 @@ public:
         return &s_Type;
     }
 
-    bool m_WindowVisible;
+    bool m_WindowVisible = false;
     u8 pad_1f1[0x1f4 - 0x1f1];
     // Cleared by entry (meaning not traced).
-    s32 m_Work;  // 0x1f4
+    s32 m_Work = 0;  // 0x1f4
     u8 pad_1f8[0x200 - 0x1f8];
-    math::Vec3 m_Offset;  // 0x200: zero from entry
+    math::Vec3 m_Offset = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x200: zero from entry
     // The frames the window has slid in (0 to 15) and the audience count it shows, which
     // follows the audience's by a tenth of the difference each frame.
-    f32 m_WindowTime;  // 0x210
-    f32 m_ShownNum;    // 0x214
+    f32 m_WindowTime = 0.0f;  // 0x210
+    f32 m_ShownNum = 0.0f;    // 0x214
     u8 pad_218[0x220 - 0x218];
     // The window's layout (Command_Layout), whose channel 1 plays the glow around the window
     // (Command_Layout_Audience_Glow).
-    UIModel* m_Glow;  // 0x220
+    UIModel* m_Glow = nullptr;  // 0x220
     // The count's text and its thickness.
-    char16_t m_NumText[0x100];       // 0x228
-    char16_t m_NumThickText[0x100];  // 0x428
+    char16_t m_NumText[0x100] = {};       // 0x228
+    char16_t m_NumThickText[0x100] = {};  // 0x428
     // 1 once setup() has run.
-    s32 m_State;  // 0x628
+    s32 m_State = 0;  // 0x628
 };
 
 // The break slot (vtable 0x7100ee0b90).
@@ -1525,20 +1526,20 @@ public:
     }
 
     // 1 once setup() has run.
-    s32 m_State;  // 0x1f0
+    s32 m_State = 0;  // 0x1f0
     u8 pad_1f4[0x1f8 - 0x1f4];
-    UILayer* m_Window;  // 0x1f8: Wdw_Arena
-    UILayer* m_Check;   // 0x200: AC_Parts_Check
+    UILayer* m_Window = nullptr;  // 0x1f8: Wdw_Arena
+    UILayer* m_Check = nullptr;   // 0x200: AC_Parts_Check
     // ARENA_WINDOW_*
-    s32 m_WindowState;  // 0x208
+    s32 m_WindowState = 0;  // 0x208
     // A or B was pressed while the condition's message is up.
-    bool m_Skipped;  // 0x20c
+    bool m_Skipped = false;  // 0x20c
     u8 pad_20d[0x210 - 0x20d];
     // How the condition stands (0: open, 1 broken, 2 loosely kept, 4 or 6 kept; bit 2 shows
     // the success).
-    s32 m_RuleResult;  // 0x210
+    s32 m_RuleResult = 0;  // 0x210
     // Shown with the status window (btl::ui::StatusWindowOn, StatusWindowOff).
-    bool m_Visible;
+    bool m_Visible = true;
 };
 
 // UIArena::m_WindowState: closed, showing the condition's message, standing with the condition's
@@ -1634,16 +1635,16 @@ public:
     // The layouts of one number.
     struct Number {
         // DAMAGE_NUMBER_KIND_*: 0 while free.
-        s32 m_Kind;           // 0x00
+        s32 m_Kind = 0;           // 0x00
         u8 pad_4[0x8 - 0x4];
-        UILayer* m_Damage;    // Eff_Damage
-        UILayer* m_Recovery;  // Eff_Recovery
+        UILayer* m_Damage = nullptr;    // Eff_Damage
+        UILayer* m_Recovery = nullptr;  // Eff_Recovery
         u8 pad_18[0x20 - 0x18];
         // Where the number rises from, in the battle's world.
-        math::Vec3 m_Position;  // 0x20
-        s32 m_Value;            // 0x30
+        math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x20
+        s32 m_Value = 0;            // 0x30
         // The number's text, expanded by UILayer::setText (0x100 units).
-        char16_t m_Text[0x100];  // 0x34
+        char16_t m_Text[0x100] = {};  // 0x34
         u8 pad_234[0x240 - 0x234];
     };
 
@@ -1654,9 +1655,9 @@ public:
 
     Number m_Numbers[DAMAGE_NUMBER_MAX];  // 0x1f0
     // The depth the next number is drawn at (50 to 80).
-    f32 m_Depth;  // 0x49f0
+    f32 m_Depth = 0.0f;  // 0x49f0
     // 1 once setup() has run.
-    s32 m_State;  // 0x49f4
+    s32 m_State = 0;  // 0x49f4
 };
 
 // The button the audience attack shows (vtable 0x7100ee5038; src/wld/btl/ui/ui_audience_attack.cpp).
@@ -1680,9 +1681,9 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Button;  // 0x1f0: Action_XY
+    UILayer* m_Button = nullptr;  // 0x1f0: Action_XY
     // 0: off, 1: started by AudienceAttackButtonStart, 3: ended.
-    s32 m_State;
+    s32 m_State = 0;
 };
 
 // The buttons of the ring.
@@ -1731,58 +1732,59 @@ public:
 
     // One button of the ring (0x240 bytes).
     struct Button {
-        UILayer* m_Layer;  // Btn_Main
+        UILayer* m_Layer = nullptr;  // Btn_Main
         u8 pad_8[0x10 - 0x8];
-        math::Vec3 m_Position;  // 0x10
-        math::Vec3 m_Scale;     // 0x20
+        math::Vec3 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x10
+        math::Vec3 m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);     // 0x20
         // How far back on the ring the button is, 0 (front) to 1 (back).
-        f32 m_Depth;  // 0x30
-        char16_t m_Text[0x100];  // 0x34
+        f32 m_Depth = 0.0f;  // 0x30
+        char16_t m_Text[0x100] = {};  // 0x34
         // The button's texts are written (draw writes them once).
-        bool m_TextSet;  // 0x234
+        bool m_TextSet = false;  // 0x234
         u8 pad_235[0x240 - 0x235];
     };
 
-    UILayer* m_Layout;  // 0x1f0: Command_Layout
+    UILayer* m_Layout = nullptr;  // 0x1f0: Command_Layout
     u8 pad_1f8[0x200 - 0x1f8];
     Button m_Buttons[RING_COMMAND_BUTTON_MAX];  // 0x200
-    UILayer* m_ChangeButton;  // 0xd40: Action_XY
+    UILayer* m_ChangeButton = nullptr;  // 0xd40: Action_XY
     // The HP balloons of Mario and the partner (Balloon_CautionHP).
-    UILayer* m_PinchPanel;       // 0xd48
-    UILayer* m_PartyPinchPanel;  // 0xd50
+    UILayer* m_PinchPanel = nullptr;       // 0xd48
+    UILayer* m_PartyPinchPanel = nullptr;  // 0xd50
     // Their texts are written (HP1, HP5; Mario's, then the partner's).
-    bool m_PinchTextSet[4];  // 0xd58
+    bool m_PinchTextSet[4] = {};  // 0xd58
     u8 pad_d5c[0xd60 - 0xd5c];
     // The loops of the pinch (HP up to 5) and the danger (HP 1).
     snd::VoiceHandle m_PinchSe;   // 0xd60
     snd::VoiceHandle m_DangerSe;  // 0xd70
     // RING_COMMAND_STATE_*
-    s32 m_State;  // 0xd80
+    s32 m_State = 0;  // 0xd80
     u8 pad_d84[0xd88 - 0xd84];
-    CommandCursor* m_Cursor;      // 0xd88
-    CommandRingItem* m_Items;     // 0xd90
-    u8 pad_d98[0xda0 - 0xd98];
+    CommandCursor* m_Cursor = nullptr;      // 0xd88
+    CommandRingItem* m_Items = nullptr;     // 0xd90
+    u8 pad_d98[0xda0 - 0xd98] = {};
     // RING_COMMAND_OPEN_*: the step of updateOpen.
-    s32 m_OpenState;  // 0xda0
-    u8 pad_da4[0xda8 - 0xda4];
+    s32 m_OpenState = 0;  // 0xda0
+    u8 pad_da4[0xda8 - 0xda4] = {};
     // The cursor's entry when the ring last settled.
-    s32 m_PrevIndex;  // 0xda8
+    s32 m_PrevIndex = 0;  // 0xda8
     // Set once a button has gone far enough for the cursor to move on.
-    s32 m_Moved;  // 0xdac
+    s32 m_Moved = 0;  // 0xdac
     // Each button's RING_BUTTON_FLAG_*, RING_BUTTON_STATE_*, frames in the state, place on the
     // ring and place before the turn.
-    u32 m_ButtonFlags[RING_COMMAND_BUTTON_MAX];  // 0xdb0
-    s32 m_ButtonState[RING_COMMAND_BUTTON_MAX];  // 0xdc4
-    f32 m_ButtonTimer[RING_COMMAND_BUTTON_MAX];  // 0xdd8
-    u8 pad_dec[0xe00 - 0xdec];
-    s32 m_ButtonSlot[RING_COMMAND_BUTTON_MAX];      // 0xe00
-    s32 m_ButtonPrevSlot[RING_COMMAND_BUTTON_MAX];  // 0xe14
-    u8 pad_e28[0xeac - 0xe28];
-    s32 m_Unused;  // 0xeac: cleared by entry
+    u32 m_ButtonFlags[RING_COMMAND_BUTTON_MAX] = {};  // 0xdb0
+    s32 m_ButtonState[RING_COMMAND_BUTTON_MAX] = {};  // 0xdc4
+    f32 m_ButtonTimer[RING_COMMAND_BUTTON_MAX] = {};  // 0xdd8
+    u8 pad_dec[0xe00 - 0xdec] = {};
+    s32 m_ButtonSlot[RING_COMMAND_BUTTON_MAX] = {};      // 0xe00
+    s32 m_ButtonPrevSlot[RING_COMMAND_BUTTON_MAX] = {};  // 0xe14
+    u8 pad_e28[0xeab - 0xe28] = {};
+    u8 pad_eab[1];
+    s32 m_Unused = 0;  // 0xeac: cleared by entry
     // The shift of the ring while the battle stands in the audience area, and whether it is
     // taken.
-    math::Vec3 m_CenterShift;  // 0xeb0
-    bool m_CenterShiftSet;     // 0xec0
+    math::Vec3 m_CenterShift = math::Vec3(0.0f, 0.0f, 0.0f);  // 0xeb0
+    bool m_CenterShiftSet = false;     // 0xec0
 };
 
 // UIRingCommand::m_State: off, opening and open, closing, ended.
@@ -1844,7 +1846,7 @@ public:
     }
 
     // 0 until setup() has run, then 1.
-    s32 m_State;  // 0x1f0
+    s32 m_State = 0;  // 0x1f0
 };
 
 // FAKE: src/wld/btl/ui/types.cpp refers to the GetStaticType() functions, so that the nodes are

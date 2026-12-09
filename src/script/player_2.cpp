@@ -460,7 +460,7 @@ static bool IsJabaraJumpChargeState() {
     return static_cast<state::JabaraJump*>(mario->m_StateManager->m_States[STATE_JABARA_JUMP].get())->m_Step != -1;
 }
 static bool IsAccessYShipCancel() {
-    wld::fld::player::PlayerParam* param = wld::fld::player::g_Manager->m_Param;
+    wld::fld::player::PlayerParam* param = wld::fld::player::g_Manager->m_Param.get();
     as::Context::current()->done();
     return (param->m_YAccess != 0) & (param->m_YAccessType == wld::fld::player::ACCESS_Y_SHIP_CANCEL);
 }
@@ -1003,7 +1003,7 @@ void RollWork::follow(Player* player) {
     f32 length = xz.Length() * 10.0f;
     f32 angle = player->m_Dir;
     if (length > 0.1f) {
-        angle = wld::AngleABf(0.0f, 0.0f, moved.get_x(), moved.get_z());
+        angle = math::CalcDir(moved.get_x(), moved.get_z());
     }
 
     f32 prev = WrapAngle(dir);
@@ -1016,22 +1016,26 @@ void RollWork::follow(Player* player) {
     baseAnglePrev = 180.0f - angle;
     player->m_Dir = angle;
 
+    f32 baseNow = baseAngle;
+    f32 rollNow = rollAngle;
     f32 cam = player->m_ModelLoads.m_Model->getCamAngle();
-    f32 dirRoll = WrapAngle(std::round((270.0f - rollAngle - cam) * 100.0f) / 100.0f);
-    f32 base = WrapAngle(baseAngle);
+    f32 dirRoll = WrapAngle(std::round((270.0f - rollNow - cam) * 100.0f) / 100.0f);
+    f32 base = WrapAngle(baseNow);
+    f32 rollDir = WrapAngle(dirRoll);
     lctAngleZ = 0.0f;
-    if (std::fabs(NearAngle(WrapAngle(dirRoll), base) - base) > 90.0f) {
-        lctAngleX -= length * 7.0f;
-    } else {
-        lctAngleX += length * 7.0f;
-    }
+    bool flip = std::fabs(NearAngle(rollDir, base) - base) > 90.0f;
+    f32 forward = length * 7.0f;
+    f32 back = -(length * 7.0f);
+    lctAngleX += flip ? back : forward;
 
     f32 camera = player->m_ModelLoads.m_Model->getCamAngle();
-    f32 targetRoll = WrapAngle((dirLeft ? -180.0f : 0.0f) + (270.0f - camera - baseAngle));
+    f32 offset = 270.0f - camera - baseAngle;
+    f32 targetRoll = WrapAngle((dirLeft ? -180.0f : 0.0f) + offset);
     f32 curRoll = WrapAngle(rollAngle);
     f32 nearTarget = NearAngle(WrapAngle(targetRoll), curRoll);
-    f32 rate = (std::fabs(moved.get_y()) <= 0.1f && length > 0.1f) ? 0.25f : 0.75f;
-    rollAngle = WrapAngle(rollAngle + (nearTarget - curRoll) * rate);
+    f32 rate = (std::fabs(moved.get_y()) > 0.1f || length > 0.1f) ? 0.25f : 0.75f;
+    rollAngle += (nearTarget - curRoll) * rate;
+    rollAngle = WrapAngle(rollAngle);
     viewAngle = camera + rollAngle;
     sideAngle = 90.0f - viewAngle;
     updateLct(player);

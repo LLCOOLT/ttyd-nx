@@ -50,17 +50,6 @@ OverWriteColor::OverWriteColor(Manager& manager)
       m_Camera(nullptr),
       m_LdrBuffer(nullptr),
       m_CaptureBuffer(nullptr),
-      m_Position(nn::util::MakeVector3fType(0.0f, 0.0f, 0.0f)),
-      m_Azimuth(180.0f),
-      m_Altitude(0.0f),
-      m_BlendWidth(0.0f),
-      m_BlendPower(1.0f),
-      m_WaveFrequency(1.0f),
-      m_WaveAmplitude(0.0f),
-      m_WaveSpeed(0.0f),
-      m_SeedOffset(),
-      m_PositionOffset(0.0f),
-      m_EnablesAxisZBlend(false),
       m_EnablesBlendEX(false),
       m_EnablesBlendTexture(false),
       m_IsFillMode(false) {
@@ -241,21 +230,29 @@ OverWriteColor::~OverWriteColor() {
 void OverWriteColor::calc() {
     ScreenSpaceObj::calc();
     Params* params = m_UniformBuffer.map<Params>();
-    nn::util::Vector3fType direction = CalcLightDirection(m_Azimuth, m_Altitude);
+    nn::util::Vector3fType direction = CalcLightDirection(m_Settings.m_Azimuth, m_Settings.m_Altitude);
     nn::util::Vector3fType position;
-    position._v = vaddq_f32(m_Position._v, m_SeedOffset._v);
+    position._v = vaddq_f32(m_Settings.m_Position._v, m_Settings.m_SeedOffset._v);
+    f32 blendWidth = m_Settings.m_BlendWidth;
     nn::util::VectorStore(&params->m_Position, position);
-    params->m_BlendWidth = m_BlendWidth;
+    params->m_BlendWidth = blendWidth;
+    f32 blendPower = m_Settings.m_BlendPower;
     nn::util::VectorStore(&params->m_Direction, direction);
-    params->m_BlendPower = m_BlendPower;
-    params->m_WaveFrequency = m_WaveFrequency;
-    params->m_WaveAmplitude = m_WaveAmplitude;
-    params->m_WaveSpeed = m_WaveSpeed;
-    params->m_PositionOffset = m_PositionOffset;
+    params->m_BlendPower = blendPower;
+    f32 waveFrequency = m_Settings.m_WaveFrequency;
+    f32 waveAmplitude = m_Settings.m_WaveAmplitude;
+    f32 waveSpeed = m_Settings.m_WaveSpeed;
+    f32 positionOffset = m_Settings.m_PositionOffset;
+    params->m_WaveFrequency = waveFrequency;
+    params->m_WaveAmplitude = waveAmplitude;
+    params->m_WaveSpeed = waveSpeed;
+    params->m_PositionOffset = positionOffset;
+    f32 axisZBlend = m_Settings.m_EnablesAxisZBlend ? 1.0f : 0.0f;
+    f32 fillMode = m_IsFillMode ? 1.0f : 0.0f;
     params->m_Reserved[0] = 0;
     params->m_Reserved[1] = 0;
-    params->m_AxisZBlend = m_EnablesAxisZBlend ? 1.0f : 0.0f;
-    params->m_FillMode = m_IsFillMode ? 1.0f : 0.0f;
+    params->m_AxisZBlend = axisZBlend;
+    params->m_FillMode = fillMode;
     m_UniformBuffer.unmap();
 }
 
@@ -278,20 +275,10 @@ void OverWriteColor::draw(CommandBuffer& buffer) {
 // 0x71009ebbe0
 bool OverWriteColor::onEvent(s32 event, const void* arg) {
     if (event == 1) {
-        m_Azimuth = 180.0f;
-        m_Altitude = 0.0f;
+        m_Settings = Settings();
         m_EnablesBlendEX = false;
         m_EnablesBlendTexture = false;
-        m_BlendWidth = 0.0f;
-        m_BlendPower = 1.0f;
-        m_WaveAmplitude = 0.0f;
-        m_WaveSpeed = 0.0f;
-        m_WaveFrequency = 1.0f;
-        m_SeedOffset = nn::util::Vector3fType();
-        m_PositionOffset = 0.0f;
-        m_EnablesAxisZBlend = false;
         m_IsFillMode = false;
-        m_Position = nn::util::Vector3fType();
     }
     return event == 1;
 }

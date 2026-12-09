@@ -956,15 +956,6 @@ static void InterruptStop(s32 kind) {
     as::Context::current()->done();
 }
 
-namespace wld {
-namespace btl {
-namespace unit {
-// Enters the unit of `entry` into the battle (0x710071690c; not decompiled).
-BTLUNIT* BtlUnitEntry(const data::ENTRYUNIT* entry);
-}  // namespace unit
-}  // namespace btl
-}  // namespace wld
-
 // 0x710065c8e0
 static void InviteApInfoReport() {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -1129,7 +1120,7 @@ static s32 CheckSpace(f32 x, f32 y, f32 z, f32 rx, f32 ry, f32 rz, s32 unused) {
 // first in the phase order, with bit 0 last. The unit's index, or -1.
 static s32 SpawnUnit(const as::string& kind, s32 flags) {
     const data::ENTRYUNIT* entry = data::g_EntryUnitTable.Find(kind.c_str());
-    BTLUNIT* unit = unit::BtlUnitEntry(entry);
+    BTLUNIT* unit = unit::BattleUnitEntry(const_cast<data::ENTRYUNIT*>(entry));
     s32 unitId = -1;
     if (unit != nullptr) {
         if (flags & 2) {

@@ -164,7 +164,7 @@ bool Voice::UpdateVoice(bool start) {
                 if (!m_OwnsActor || m_ForcePosition || actor->m_Following) {
                     SetPos(actor->GetPos());
                 } else {
-                    actor->GetPosTo(&m_Pos);
+                    actor->SetPos(m_Pos);
                 }
             }
         } else {
@@ -353,7 +353,7 @@ bool Voice::AutoStopOutOfRange() {
     Listener* listener = m_Owner->GetListenerHandle(actor->m_Target->m_Index).Get<Listener>();
     f32 lx, ly, lz;
     listener->GetPos(lx, ly, lz);
-    f32 distance = fnd::CalcDistance(x, y, z, lx, ly, lz);
+    f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
     if (distance > GetDistance()) {
         g_Proxy->Print("#SoundLibrary warning : Voice AutoStop Out of range : %s\n", m_Label);
         StopNow();
@@ -510,21 +510,22 @@ void Voice::UpdatePositionVolume(Actor* actor) {
         return;
     }
     f32 x, y, z;
-    actor->GetScreenPos(x, y, z);
-    f32 volume = 1.0f;
+    actor->GetPos(x, y, z);
     if (!g_Proxy->ProjectToScreen(&x, &y, &z)) {
-        volume = 0.0f;
-    } else {
-        x = __builtin_fabsf(x);
-        y = __builtin_fabsf(y);
-        f32 edge = y > x ? y : x;
-        if (edge > 1.0f) {
-            f32 range = g_Proxy->GetPositionVolumeRange();
-            f32 left = __builtin_fmaxf(range - (edge - 1.0f), 0.0f);
-            f32 floor = m_Data->m_PositionVolume;
-            volume = floor + (1.0f - floor) * (left / range);
-        }
+        SetUserVolume(0.0f, 0.0f);
+        return;
     }
+    x = fabsf(x);
+    y = fabsf(y);
+    f32 edge = x > y ? x : y;
+    if (edge <= 1.0f) {
+        SetUserVolume(1.0f, 0.0f);
+        return;
+    }
+    f32 range = g_Proxy->GetPositionVolumeRange();
+    f32 left = fmaxf(range - (edge - 1.0f), 0.0f);
+    f32 floor = m_Data->m_PositionVolume;
+    f32 volume = floor + (1.0f - floor) * (left / range);
     SetUserVolume(volume, 0.0f);
 }
 

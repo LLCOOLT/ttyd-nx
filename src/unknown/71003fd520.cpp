@@ -14,6 +14,7 @@
 #include "gfx/models/default_obj.h"
 #include "math/angle.h"
 #include "math/interp.h"
+#include "math/matrix.h"
 #include "math/random.h"
 #include "mem/manager.h"
 #include "nn/mem/mem_StandardAllocator.h"
@@ -67,6 +68,14 @@ WorkBlock g_WorkBlocks[WORK_BLOCK_NUM];
 void StopCountDownSe() {
     snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
 }
+
+namespace {
+
+__attribute__((always_inline)) void PlayCountDownSe(const char* name, f32 volume) {
+    snd::se::Play("", name, snd::Fade(0.0f), 0.0f, volume);
+}
+
+}  // namespace
 
 // 0x71003fd520
 void CountDownMain() {
@@ -129,9 +138,23 @@ void CountDownMain() {
     if ((work.flags & 5) != 1) {
         return;
     }
-    if (pouch::g_PouchData->courseName != "mri") {
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    static_cast<void>(math::Mtx43::Identity());
+    if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") != 0) {
         return;
     }
+    sec = (remain / 60000) * 100 + (sec % 100);
+    s16 msecMod100 = static_cast<s16>(msec - (static_cast<s16>(msec) / 100) * 100);
+    s8 msecMod10 = static_cast<s8>(msecMod100) % 10;
+    msec -= msecMod10;
     f32 volume = intplGetValue(0, 0.35f, 1.0f - work.angle, work.scale, 1.0f);
     const snd::data::DefineData* defineData = snd::data::GetDefineData("SND_FADE_CINEMA");
     static s32 s_PrevSec = 0;
@@ -142,30 +165,31 @@ void CountDownMain() {
         if (!timer->m_Layer.m_Parts.empty()) {
             gfx::ModelAnim* anim = timer->m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (std::strcmp(anim != nullptr ? anim->m_Name : "", "Info_Timer_In") == 0) {
-                if (anim == nullptr || anim->isEnd()) {
+                if (anim == nullptr || anim->m_FrameCtrl == nullptr ||
+                    anim->m_FrameCtrl->m_Frame == anim->m_FrameCtrl->m_EndFrame) {
                     if (sec >= 60) {
                         if (half) {
-                            snd::se::Play("", "SE_EVT_mri_Count_A_2", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_A_2", volume);
                         } else {
-                            snd::se::Play("", "SE_EVT_mri_Count_A_1", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_A_1", volume);
                         }
                     } else if (sec >= 30) {
                         if (half) {
-                            snd::se::Play("", "SE_EVT_mri_Count_B_2", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_B_2", volume);
                         } else {
-                            snd::se::Play("", "SE_EVT_mri_Count_B_1", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_B_1", volume);
                         }
                     } else if (sec >= 10) {
                         if (half) {
-                            snd::se::Play("", "SE_EVT_mri_Count_C_2", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_C_2", volume);
                         } else {
-                            snd::se::Play("", "SE_EVT_mri_Count_C_1", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_C_1", volume);
                         }
                     } else if (sec >= 0) {
                         if (half) {
-                            snd::se::Play("", "SE_EVT_mri_Count_D_2", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_D_2", volume);
                         } else {
-                            snd::se::Play("", "SE_EVT_mri_Count_D_1", snd::Fade(0.0f), 0.0f, volume);
+                            PlayCountDownSe("SE_EVT_mri_Count_D_1", volume);
                             snd::se::Play("", "SE_EVT_mri_CountDown", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
                     }
@@ -177,7 +201,7 @@ void CountDownMain() {
     s_PrevMsec = msec;
     work.angle =
         std::fmin(work.angle + (pouch::g_PouchData->fieldTimeStep * 1000.0f / 60.0f * 0.001f) / 100.0f, 0.3f);
-    if (pouch::g_PouchData->mapName == "mri_01" && wld::fld::g_Manager->m_CinemaIsOut) {
+    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "mri_01") == 0 && wld::fld::g_Manager->m_CinemaIsOut) {
         f32 step = pouch::g_PouchData->fieldTimeStep * 1000.0f / 60.0f;
         work.scale = std::fmax(work.scale + (-1.0f / defineData->value.f) * step, 0.0f);
     }

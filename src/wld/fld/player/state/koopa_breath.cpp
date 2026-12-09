@@ -51,11 +51,20 @@ void EnableBreathHit(Player* player, bool enable) {
 }
 
 // Bowser stands in the 2D stages' water ("BB_Water"), looked for `scale` of his height above
-// his feet.
+// his feet. The height is taken before the point is built and the scale read inside it: the
+// multiply then keeps the height as its first operand.
 bool IsInWater(Player* player, f32 scale) {
     PlayerStyle* style = player->m_Style.get();
-    math::Vec3 pos = player->m_Position +
-                     math::Vec3(0.0f, (style->m_HitOffsetY + (style->m_HitSize.get_y() + style->m_HitSize.get_y())) * scale, 0.0f);
+    f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
+    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * scale, 0.0f);
+    return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
+}
+
+// The same check at the height MoveWork sets.
+bool IsInWater(Player* player) {
+    PlayerStyle* style = player->m_Style.get();
+    f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
+    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
@@ -240,16 +249,16 @@ void KoopaBreath::postCollision(Player* player) {
         if (!player->m_Koopa2D) {
             return;
         }
-        if (!IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+        if (!IsInWater(player)) {
             if (!player->m_Koopa2D || !IsInWater(player, 0.7f)) {
                 return;
             }
         }
         player->getStateManager()->setSwimJumpData(true);
         const chr::JumpData* jump = player->m_Jump.data;
+        memcpy(player->m_Jump.params, jump->fallParams, sizeof(player->m_Jump.params));
         player->m_Jump.falling = true;
         player->m_Jump.step = 0;
-        memcpy(player->m_Jump.params, jump->fallParams, sizeof(player->m_Jump.params));
         return;
     }
     if (!player->isOnGround()) {
@@ -269,20 +278,20 @@ void KoopaBreath::postCollision(Player* player) {
         player->playSE("SE_KPA_Landing_Large1_Water", 1.0f, 0.0f);
         gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
-        shake.m_Count = 6.0f;
-        shake.m_Frames = 6.0f;
         shake.m_Width = 0.1f;
         shake.m_Height = 0.1f;
+        shake.m_Count = 6.0f;
+        shake.m_Frames = 6.0f;
         break;
     }
     case 3: {
         player->playSE("SE_KPA_Landing_Large2_Water", 1.0f, 0.0f);
         gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
-        shake.m_Count = 6.0f;
-        shake.m_Frames = 6.0f;
         shake.m_Width = 0.1f;
         shake.m_Height = 0.1f;
+        shake.m_Count = 6.0f;
+        shake.m_Frames = 6.0f;
         break;
     }
     default:
@@ -296,13 +305,22 @@ void KoopaBreath::postCollision(Player* player) {
 void KoopaBreath::reset(Player* player) {
     m_Step = -1;
     EnableBreathHit(player, false);
-    StopBreath(m_Effect, m_Se);
+    // StopBreath written out: the fade temporary stays the function's own (no lifetime markers),
+    // so it keeps its slot apart from the water checks' (main's frame 0x100).
+    if (m_Effect.isValid()) {
+        eft::g_Manager->fadeEffect(m_Effect.m_Effect);
+    }
+    m_Effect = eft::Handle();
+    if (m_Se.isValid()) {
+        StopVoice(m_Se.Get<snd::Voice>(), snd::Fade(0));
+    }
+    m_Se = snd::Handle();
     const char* anime;
     if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
-        IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+        IsInWater(player)) {
         anime = "水中下降";
     } else if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
-               IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
+               IsInWater(player)) {
         anime = "ジャンプ下り";
     } else {
         anime = "静止";

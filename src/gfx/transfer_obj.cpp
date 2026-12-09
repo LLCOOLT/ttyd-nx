@@ -131,7 +131,7 @@ const std::shared_ptr<Shader>& ShaderSelector::select(const OptionValue* values,
     ShaderVariations::Combination combination;
     size_t optionCount = m_OptionCounts.size();
     const OptionValue* end = values + count;
-    for (size_t i = 0; i < optionCount; i++) {
+    for (s32 i = 0; i < optionCount; i++) {
         s32 value = 0;
         for (const OptionValue* entry = values; entry != end; entry++) {
             if (entry->m_Length == 0) {
@@ -142,16 +142,14 @@ const std::shared_ptr<Shader>& ShaderSelector::select(const OptionValue* values,
                 continue;
             }
             s32 index = options->FindIndex(entry->m_Name);
-            if (index == -1) {
-                continue;
-            }
-            if (static_cast<u32>(index) == i) {
+            if (index == i) {
                 value = entry->m_Value < 0 ? 0 : entry->m_Value;
                 break;
             }
         }
+        s32 choices = m_OptionCounts[i];
         combination.m_Index += combination.m_Stride * value;
-        combination.m_Stride *= m_OptionCounts[i];
+        combination.m_Stride *= choices;
         combination.m_Values[combination.m_Depth++] = value;
     }
     return m_Programs[combination.m_Index];

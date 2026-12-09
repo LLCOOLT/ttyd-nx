@@ -474,8 +474,9 @@ void OffScreenShadowObj::calc() {
                                                                    m_FrameParams.m_Near, m_FrameParams.m_Far);
     }
     math::Vec3 eye(m_LightPos._v);
-    math::Mtx43 view = math::Mtx43::LookAtRightHanded(eye, math::Vec3(nn::util::Vector3f::ConstantZero),
-                                                      nn::util::Vector3f::ConstantUnitY);
+    math::Mtx43 view;
+    nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, nn::util::Vector3f::ConstantZero._v,
+                                            nn::util::Vector3f::ConstantUnitY._v);
 
     // The Gaussian filter's weights.
     GaussianFilter* filter = m_GaussianFilter.get();
@@ -575,24 +576,19 @@ void OffScreenShadowObj::_drawBlurPass(CommandBuffer& buffer, FrameBuffer* sourc
                                 0.0f, nullptr);
     buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(target->m_ColorTargets[1]), 1.0f, 1.0f, 1.0f,
                                 1.0f, nullptr);
-    buffer.current().SetRenderTargets(target->m_ColorCount, target->m_ColorTargets, target->getDepthTarget());
+    nn::gfx::DepthStencilView* depth = FrameBuffer::SelectDepthTarget(target->m_Depth.get(), target->m_SharedDepth);
+    buffer.current().SetRenderTargets(target->m_ColorCount, target->m_ColorTargets, depth);
+    f32 width = target->m_Width;
+    s32 height = target->m_Height;
     f32 scale = half ? 0.5f : 1.0f;
-    g_Manager->setViewport(buffer, scale * target->m_Width, scale * target->m_Height);
-    if (source->m_ColorCount > 0) {
-        if (!fromDepth) {
-            for (s32 i = 0; i < source->m_ColorCount; i++) {
-                buffer.current().SetTextureAndSampler(i, nn::gfx::ShaderStage_Pixel, source->m_Colors[i]->getSlot(),
-                                                      sampler.m_Slot);
-            }
-        } else {
-            // Texture 0 is the depth, then colours 1 on.
-            buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source->getDepthBuffer()->getSlot(),
-                                                  sampler.m_Slot);
-            for (s32 i = 1; i < source->m_ColorCount; i++) {
-                buffer.current().SetTextureAndSampler(i, nn::gfx::ShaderStage_Pixel, source->m_Colors[i]->getSlot(),
-                                                      sampler.m_Slot);
-            }
+    g_Manager->setViewport(buffer, scale * width, scale * height);
+    for (s32 i = 0; i < source->m_ColorCount; i++) {
+        // With `fromDepth`, texture 0 is the depth instead of the first colour.
+        nn::gfx::DescriptorSlot slot = source->m_Colors[i]->getSlot();
+        if (fromDepth && i == 0) {
+            slot = source->getDepthBuffer()->getSlot();
         }
+        buffer.current().SetTextureAndSampler(i, nn::gfx::ShaderStage_Pixel, slot, sampler.m_Slot);
     }
     if (strip) {
         nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP, 0, 4);

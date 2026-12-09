@@ -19,7 +19,24 @@ FileStreamManager* FileStreamManager::s_Instance;
 // 0x710003dc7c
 FileStreamManager::FileStreamManager(Manager* manager)
     : m_Files(), m_Streams(), m_Manager(manager), m_StreamCount(0), m_FileCount(0), m_Loading(false),
-      m_Cache() {}
+      m_Cache() {
+    for (s32 i = 0; i < FILE_COUNT; i++) {
+        memset(m_Files[i].m_Name, 0, sizeof(m_Files[i].m_Name));
+        m_Files[i].m_Handle.clear();
+        m_Files[i].m_RefCount = 0;
+        m_Files[i].m_Load = false;
+    }
+    for (s32 i = 0; i < STREAM_COUNT; i++) {
+        m_Streams[i].m_File = nullptr;
+        m_Streams[i].m_Name[0] = '\0';
+        m_Streams[i].m_Release = false;
+    }
+    for (s32 j = 0; j < CACHE_SIZE; j++) {
+        for (s32 i = 0; i < CACHE_GROUP_COUNT; i++) {
+            m_Cache[i][j] = nullptr;
+        }
+    }
+}
 
 // 0x710003f7a0 (and the deleting destructor, 0x710003f7bc)
 FileStreamManager::~FileStreamManager() {}
@@ -157,6 +174,7 @@ void FileStreamManager::CacheLoad(u32 group, const char* name) {
             return;
         }
     }
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < CACHE_SIZE; i++) {
         if (cache[i] == nullptr) {
             cache[i] = file;

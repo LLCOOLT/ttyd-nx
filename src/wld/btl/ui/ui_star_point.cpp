@@ -203,9 +203,6 @@ const UIType* UIStarPoint::getType() {
     return GetStaticType();
 }
 
-// The result's star points are constructed at the end of this unit in main.
-// 0x71007dd8a8
-UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_State(0) {}
 
 }  // namespace ui
 }  // namespace btl

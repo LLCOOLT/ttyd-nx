@@ -65,7 +65,12 @@ public:
             return m_FirstBlock[index];
         }
         size_t rest = index - m_FirstCapacity;
-        uint32_t scaled = static_cast<uint32_t>(index) - m_FirstCapacity + 16;
+        // FAKE: block Clang 13 LSR from rewriting (uint32_t)index - m_FirstCapacity into index + zext(-m_FirstCapacity)
+        uint32_t scaledBase = static_cast<uint32_t>(index) - m_FirstCapacity;
+        if (!__builtin_constant_p(index)) {
+            asm("" : "+r"(scaledBase));
+        }
+        uint32_t scaled = scaledBase + 16;
         size_t level;
         if (scaled < 32) {
             level = 0;

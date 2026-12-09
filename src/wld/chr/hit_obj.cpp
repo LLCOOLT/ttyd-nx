@@ -1129,7 +1129,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     f32 dy = move.get_y();
     f32 moveLength = move.Length();
     math::Vec3 flat(move.get_x(), 0.0f, move.get_z());
-    f32 flatLength = std::sqrt(flat.get_x() * flat.get_x() + flat.get_z() * flat.get_z());
+    f32 flatLength = flat.Length();
     if (flatLength > 0.0f) {
         moveDir = flat / flatLength;
     }

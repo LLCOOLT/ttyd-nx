@@ -73,6 +73,7 @@ public:
     bool IsRemovable() const;
     bool IsEnabled() const;
     void SetEnabled(bool enabled);
+    void SetEffectBuffer(void* buffer, size_t size);
 
     uint8_t pad_08[0x68 - 0x08];
 };

@@ -207,6 +207,8 @@ void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* sr
     buffer->reset();
     nn::gfx::CommandBuffer& commands = buffer->current();
     commands.Begin();
+    nn::gfx::TextureSubresource subresource;
+    subresource.SetDefault();
     for (s32 i = 0; i < dst->GetTextureCount(); i++) {
         nn::gfx::ResTexture* to = dst->GetResTexture(i);
         int index = src->FindTextureIndex(to->GetName());
@@ -237,8 +239,6 @@ void CopyTextureMemory(nn::gfx::ResTextureFile* dst, nn::gfx::ResTextureFile* sr
                 region.SetMipLevel(level);
                 region.SetArrayIndex(layer);
                 region.SetArrayLength(info.GetArrayLength());
-                nn::gfx::TextureSubresource subresource;
-                subresource.SetDefault();
                 commands.CopyImage(to->GetTexture(), subresource, 0, 0, 0, from->GetTexture(), region);
                 width >>= 1;
                 height >>= 1;
@@ -301,12 +301,13 @@ void DrawFullScreen(CommandBuffer& buffer, Texture* source, ColorBuffer* target,
     const nn::gfx::ColorTargetView* views[1] = {target->m_Targets.get()};
     setup(buffer, target->m_Targets.get());
     buffer.current().SetRenderTargets(1, views, nullptr);
-    s32 width = target->m_Info->GetWidth();
-    s32 height = target->m_Info->GetHeight();
+    f32 width = target->m_Info->GetWidth();
+    f32 height = target->m_Info->GetHeight();
     g_Manager->setViewport(buffer, width, height);
     if (source != nullptr) {
+        s32 current = buffer.m_Current;
         nn::gfx::DescriptorSlot slot = source->getSlot();
-        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, sampler.m_Slot);
+        buffer.m_Buffers[current].SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, sampler.m_Slot);
     }
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }

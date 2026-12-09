@@ -118,14 +118,16 @@ float32x4_t MakeVectorRotation(float32x4_t from, float32x4_t to) {
     return vbslq_f32(isOpposite, halfTurn, q);
 }
 
-inline void InitializeSampler(nn::gfx::Sampler* sampler,
-                              const std::function<void(nn::gfx::SamplerInfo&)>& setup) {
+// Initializes `sampler` with the default info `setup` changes, and registers it.
+inline nn::gfx::DescriptorSlot InitializeSampler(nn::gfx::Sampler* sampler,
+                                           const std::function<void(nn::gfx::SamplerInfo&)>& setup) {
     nn::gfx::SamplerInfo info = {};
     info.SetDefault();
     if (setup) {
         setup(info);
     }
     sampler->Initialize(&g_Manager->m_Device, info);
+    return g_Manager->registerSampler(sampler);
 }
 
 }  // namespace
@@ -141,7 +143,7 @@ ExponentialFog::ExponentialFog(Manager& manager)
           0.0f,
           100.0f,
           2.0f,
-          {},
+          2.0f,
           -500.0f,
           0,
           0,
@@ -149,7 +151,8 @@ ExponentialFog::ExponentialFog(Manager& manager)
           {1.0f, 1.0f, 1.0f},
           0.0f,
           -90.0f,
-      } {
+      },
+      m_DistFogEnable(false), m_HeightFogEnable(false) {
     // One program per combination of the two switches (see draw).
     for (s32 i = 0; i < 4; i++) {
         m_Shaders[i] = std::make_shared<Shader>("posteft", "exponential_fog");
@@ -161,10 +164,9 @@ ExponentialFog::ExponentialFog(Manager& manager)
     m_Uniform.initialize(m_Manager->m_BufferMemory, sizeof(Block));
     m_Uniform.clear<Block>();
 
-    InitializeSampler(&m_Sampler, [](nn::gfx::SamplerInfo& info) {
+    m_SamplerSlot = InitializeSampler(&m_Sampler, [](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
     });
-    m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
 
     util::InitializeBlendState(&m_BlendState, 1, 1, 0xf, false);
     m_DistFogEnable = false;

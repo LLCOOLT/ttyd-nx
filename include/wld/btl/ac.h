@@ -868,6 +868,18 @@ public:
     // The black Shy Guy's event in the audience (btl_audience_kinopio_audience_in, _out).
     as::ContextHandle m_BakuHeihoEvent;  // 0x2e70
     u8 pad_2e88[0x2e90 - 0x2e88];
+    struct MukiHit {
+        s32 m_State;         // 0x00
+        f32 m_Timer;         // 0x04
+        u8 pad_8[0x10 - 0x08];
+        math::Vec3 m_Pos;    // 0x10
+        math::Vec3 m_Scale;  // 0x20
+        SacMukiPanel* m_Panel;  // 0x30
+        u8 pad_38[0x40 - 0x38];
+    };
+    // The muki game's fields form one unnamed sub-object (0x2e90-0x3890): MainMuki reaches the
+    // hits, panels and cursor from its base (ac + 0x2e90).
+    struct {
     // SAC_MUKI_FLAG_*
     u32 m_MukiFlags;  // 0x2e90
     s32 m_MukiStep;   // 0x2e94
@@ -900,15 +912,6 @@ public:
     bool m_MukiCursorPressed;      // 0x2f24
     u8 pad_2f25[0x2f30 - 0x2f25];
     // Each target point on the 3x3 board (0x40 bytes apart) and the panel it currently holds.
-    struct MukiHit {
-        s32 m_State;         // 0x00
-        f32 m_Timer;         // 0x04
-        u8 pad_8[0x10 - 0x08];
-        math::Vec3 m_Pos;    // 0x10
-        math::Vec3 m_Scale;  // 0x20
-        SacMukiPanel* m_Panel;  // 0x30
-        u8 pad_38[0x40 - 0x38];
-    };
     MukiHit m_MukiHits[SAC_MUKI_HIT_MAX];  // 0x2f30
     SacMukiPanel m_MukiPanels[SAC_MUKI_PANEL_MAX];  // 0x3170
     s32 m_MukiStarStoneStep;   // 0x3560
@@ -928,6 +931,7 @@ public:
     s32 m_MukiDefenseLeft;     // 0x3880
     s32 m_MukiPoisonLeft;      // 0x3884
     u8 pad_3888[0x3890 - 0x3888];
+    };
     // The scissor game (Art Attack; the GameCube release's ScissorWork): SAC_SCISSOR_FLAG_*, a
     // frame count (+2 a frame while the timer runs; the cursor's trail moves every fourth), the
     // loops drawn and the triangles of the loop just closed.

@@ -113,7 +113,8 @@ void UIPowerGaugeLv2::draw() {
             }
             // The gauge's sound rises with it while the command runs.
             f32 gauge = ac->m_PowerLv2Gauge / 100.0f;
-            if (gauge > 0.0f && ac->m_Result == 1) {
+            s32 result = ac->m_Result;
+            if (!(gauge <= 0.0f) && result == 1) {
                 if (!m_GaugeSound.isValid()) {
                     m_GaugeSound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
@@ -141,14 +142,14 @@ void UIPowerGaugeLv2::draw() {
             // How many levels the gauge has (the edges in m_GaugeParams, in percent).
             s32 edge0 = ac->m_GaugeParams[0];
             s32 edge1 = ac->m_GaugeParams[1];
-            s32 edge2;
             s32 levels;
-            if (edge0 < edge1) {
+            s32 edge2;
+            if (edge1 > edge0) {
                 edge2 = ac->m_GaugeParams[2];
                 if (edge2 <= edge1) {
                     levels = 2;
                 } else {
-                    levels = edge2 < ac->m_GaugeParams[3] ? 4 : 3;
+                    levels = ac->m_GaugeParams[3] > edge2 ? 4 : 3;
                 }
             } else {
                 levels = 1;
@@ -163,16 +164,14 @@ void UIPowerGaugeLv2::draw() {
             } else {
                 m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 9, 0, 0.0f);
             }
-            f32 level0 = edge0 / 100.0f;
-            f32 level1 = edge1 / 100.0f;
-            f32 level2 = edge2 / 100.0f;
             switch (levels) {
             case 1:
                 m_Gauge->setAnimeFrame(0.0f, 0);
                 m_Gauge->setAnimeFrame(0.0f, 10);
                 m_Gauge->setAnimeFrame(gauge * 100.0f, 5);
                 break;
-            case 2:
+            case 2: {
+                f32 level0 = edge0 / 100.0f;
                 m_Gauge->setAnimeFrame(1.0f, 0);
                 m_Gauge->setAnimeFrame(0.0f, 5);
                 m_Gauge->setAnimeFrame(0.0f, 6);
@@ -186,7 +185,10 @@ void UIPowerGaugeLv2::draw() {
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
                 }
                 break;
-            case 3:
+            }
+            case 3: {
+                f32 level0 = edge0 / 100.0f;
+                f32 level1 = edge1 / 100.0f;
                 m_Gauge->setAnimeFrame(2.0f, 0);
                 m_Gauge->setAnimeFrame(0.0f, 5);
                 m_Gauge->setAnimeFrame(0.0f, 6);
@@ -196,7 +198,7 @@ void UIPowerGaugeLv2::draw() {
                 if (gauge < level0) {
                     m_Gauge->setAnimeFrame(0.0f, 10);
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 5);
-                } else if (gauge >= level1) {
+                } else if (!(gauge < level1)) {
                     m_Gauge->setAnimeFrame(2.0f, 10);
                     m_Gauge->setAnimeFrame(level0 * 100.0f + 1.0f, 5);
                     m_Gauge->setAnimeFrame(level1 * 100.0f, 6);
@@ -210,12 +212,16 @@ void UIPowerGaugeLv2::draw() {
                     }
                 }
                 break;
-            case 4:
+            }
+            case 4: {
+                f32 level0 = edge0 / 100.0f;
+                f32 level1 = edge1 / 100.0f;
+                f32 level2 = edge2 / 100.0f;
                 m_Gauge->setAnimeFrame(3.0f, 0);
                 m_Gauge->setAnimeFrame(0.0f, 5);
                 m_Gauge->setAnimeFrame(0.0f, 6);
                 m_Gauge->setAnimeFrame(0.0f, 7);
-                if (!ac->m_PowerLv2HasMax || gauge < 1.0f) {
+                if (!ac->m_PowerLv2HasMax || !(gauge >= 1.0f)) {
                     m_Gauge->setAnimeFrame(0.0f, 8);
                 }
                 m_Gauge->setAnimeFrame(level0 * 100.0f, 2);
@@ -244,11 +250,12 @@ void UIPowerGaugeLv2::draw() {
                     m_Gauge->setAnimeFrame(level0 * 100.0f + 1.0f, 5);
                     m_Gauge->setAnimeFrame(level1 * 100.0f, 6);
                     m_Gauge->setAnimeFrame(level2 * 100.0f, 7);
-                    if (!ac->m_PowerLv2HasMax || gauge < 1.0f) {
+                    if (!ac->m_PowerLv2HasMax || !(gauge >= 1.0f)) {
                         m_Gauge->setAnimeFrame(gauge * 100.0f, 8);
                     }
                 }
                 break;
+            }
             }
             m_Gauge->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
             m_Gauge->show();

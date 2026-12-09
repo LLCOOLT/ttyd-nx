@@ -31,8 +31,8 @@ SilhouetteResolver::SilhouetteResolver(Manager& manager)
     });
     m_Color[0] = 45;
     m_Color[1] = 30;
-    m_Color[2] = 20;
     m_Alpha = 0.75f;
+    m_Color[2] = 20;
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
     m_Constants.clear<Constants>();
 }

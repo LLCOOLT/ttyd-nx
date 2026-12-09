@@ -121,6 +121,18 @@ MaskedOffscreenRenderer::MaskedOffscreenRenderer(Manager& manager) : RenderObj(m
     m_Elements.reset(new element::Manager(arg));
 }
 
+namespace {
+const auto StencilSetup = [](s32, nn::gfx::DepthStencilState& state, const element::Element* e, const element::Element*, bool) {
+    bool masked = (e->m_Flags & 0x40) != 0;
+    // The NVN entry points are called directly: the function pointer is loaded before the
+    // stencil function is chosen.
+    pfnc_nvnDepthStencilStateSetStencilFunc(state.GetNvnDepthStencilState(), NVN_FACE_FRONT, masked ? 6 : 3);
+    pfnc_nvnDepthStencilStateSetStencilFunc(state.GetNvnDepthStencilState(), NVN_FACE_BACK, masked ? 6 : 3);
+    state.ToData()->nvnStencilBackRef = e->m_RenderFlags | 1;
+    state.ToData()->nvnStencilFrontRef = e->m_RenderFlags | 1;
+};
+}
+
 // 0x7100956fe4
 // The opaque models of the off-screen scene mark the stencil, the elements of shader type 0x2b
 // of m_Scene are drawn with the stencil test (those without flag 0x40, then those with it), and
@@ -168,13 +180,14 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
         }
         if (hasMask && !isStencilWritten) {
             isStencilWritten = true;
+            SceneObjOffscreen* maskScene = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
             std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
-            BindCamera(buffer, offscreen->m_Camera);
+            BindCamera(buffer, maskScene->m_Camera);
             ResetDrawCache(m_Manager);
             buffer.current().SetDepthStencilState(&m_StencilWrite);
-            SetOffscreenRenderType(offscreen->m_Models, 2);
+            SetOffscreenRenderType(maskScene->m_Models, 2);
             m_Elements->drawPicked(buffer, 4, 0x16);
-            SetOffscreenRenderType(offscreen->m_Models, 0);
+            SetOffscreenRenderType(maskScene->m_Models, 0);
             nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
             std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
         }
@@ -183,14 +196,7 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
         elements->m_DepthStencilOverride = &m_StencilTest;
         // The stencil test of an element of shader type 0x2b: equal to its layer bit, or not equal
         // with flag 0x40.
-        decltype(elements->m_DepthStencilSetup) setup = [](s32, nn::gfx::DepthStencilState& state,
-                                                           const element::Element* e, const element::Element*, bool) {
-            s32 func = (e->m_Flags & 0x40) != 0 ? 6 : 3;
-            nvnDepthStencilStateSetStencilFunc(state.GetNvnDepthStencilState(), NVN_FACE_FRONT, func);
-            nvnDepthStencilStateSetStencilFunc(state.GetNvnDepthStencilState(), NVN_FACE_BACK, func);
-            state.ToData()->nvnStencilBackRef = e->m_RenderFlags | 1;
-            state.ToData()->nvnStencilFrontRef = e->m_RenderFlags | 1;
-        };
+        decltype(elements->m_DepthStencilSetup) setup = StencilSetup;
         setup.swap(elements->m_DepthStencilSetup);
         elements->drawPicked(buffer, 0, 0x25);
         elements->m_DepthStencilOverride = nullptr;
@@ -199,13 +205,14 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
     }
 
     if (isStencilWritten) {
+        SceneObjOffscreen* clearScene = m_Manager->m_Renderer->find<SceneObjOffscreen>("offScreenScene");
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setDepthTarget(buffer);
-        BindCamera(buffer, offscreen->m_Camera);
+        BindCamera(buffer, clearScene->m_Camera);
         ResetDrawCache(m_Manager);
         buffer.current().SetDepthStencilState(&m_StencilClear);
-        SetOffscreenRenderType(offscreen->m_Models, 2);
+        SetOffscreenRenderType(clearScene->m_Models, 2);
         m_Elements->drawPicked(buffer, 4, 0x16);
-        SetOffscreenRenderType(offscreen->m_Models, 0);
+        SetOffscreenRenderType(clearScene->m_Models, 0);
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
     }
 }

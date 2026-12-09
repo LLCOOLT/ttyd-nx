@@ -301,23 +301,32 @@ void EnvObj::apply() {
                 hasTextures = probes->m_Header != nullptr && probes->m_Textures != nullptr;
             }
             gridOffset = {-originX, -originZ, -originY};
-            {
-                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                const GridLightProbe::Header* header = probes->getLevelHeader();
-                if (hasTextures) {
+            if (hasTextures) {
+                {
+                    std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                    const GridLightProbe::Header* header = probes->getLevelHeader();
+                    gridHalfTexel = {0.5f / header->m_CountX, 0.5f / header->m_CountZ, 0.5f / header->m_CountY};
+                }
+                {
+                    std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                    const GridLightProbe::Header* header = probes->getLevelHeader();
                     // From world position to texture coordinates over the whole grid.
                     gridScale = {1.0f / (header->m_Spacing[0] * header->m_CountX),
                                  1.0f / (header->m_Spacing[2] * header->m_CountZ),
                                  1.0f / (header->m_Spacing[1] * header->m_CountY)};
-                    gridHalfTexel = {0.5f / header->m_CountX, 0.5f / header->m_CountZ, 0.5f / header->m_CountY};
-                } else {
-                    gridScale = {1.0f / header->m_Spacing[0], 1.0f / header->m_Spacing[2], 1.0f / header->m_Spacing[1]};
                 }
+            } else {
+                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                const GridLightProbe::Header* header = probes->getLevelHeader();
+                gridScale = {1.0f / header->m_Spacing[0], 1.0f / header->m_Spacing[2], 1.0f / header->m_Spacing[1]};
             }
             // The probes carry a baked shadow of the sun ("shadowLight").
-            probeShadow = std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->findTexture("shadowLight").IsValid()
-                              ? 1.0f
-                              : 0.0f;
+            {
+                std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+                probeShadow = (probes->m_Header != nullptr && probes->findTexture("shadowLight").IsValid())
+                                  ? 1.0f
+                                  : 0.0f;
+            }
         }
     }
 
@@ -444,6 +453,12 @@ void EnvObj::apply() {
 
     constants->m_ScreenSize = {static_cast<f32>(m_ScreenWidth), static_cast<f32>(m_ScreenHeight),
                                1.0f / m_ScreenWidth, 1.0f / m_ScreenHeight};
+    {
+        std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+        if (probes->m_Header != nullptr &&
+            std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->m_Header != nullptr) {
+        }
+    }
 
     // Exposure: 2 to the power of the bias, in the shader's units.
     f32 exposure = exp2f(m_AppliedExposureBias);

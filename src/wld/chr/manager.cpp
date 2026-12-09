@@ -183,10 +183,11 @@ void Manager::drawDebugState() {
 void Bound::update() {
     // One step per frame the owner's clock advanced; the last step is the fraction left.
     f32 frames = chr->m_Owner->m_Clock->m_Frames;
+    u32 grounded = chr->m_GroundFlags & 0x80;
     for (; frames > 0.0f; frames -= 1.0f) {
         f32 step = frames < 1.0f ? frames : 1.0f;
         f32 y = chr->m_Position.get_y();
-        if (y <= 0.0f || (chr->m_GroundFlags & 0x80) != 0) {
+        if (y <= 0.0f || grounded != 0) {
             // On the ground: bounce, and slow the slide.
             if (y < 0.0f) {
                 chr->m_Position.set_y(0.0f);
@@ -204,7 +205,7 @@ void Bound::update() {
             speedY -= 0.07f / (step * gravity);
         }
         y += step * speedY;
-        chr->m_Position.set_y(y > 0.0f ? y : 0.0f);
+        chr->m_Position.set_y(y < 0.0f ? 0.0f : y);
         math::Vec3 pos = chr->m_Position;
         math::MoveDir(pos, step * speed, dir);
         chr->m_Position = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
@@ -213,7 +214,7 @@ void Bound::update() {
         }
         if ((chr->m_StatusFlags & (STATUS_JUMP | STATUS_FALL)) == 0) {
             f32 drag = damping * chr->m_Weight * 1.75f;
-            speed /= drag > 1.0f ? drag : 1.0f;
+            speed /= drag < 1.0f ? 1.0f : drag;
         } else if (speedY < 0.0f) {
             chr->m_StatusFlags &= ~STATUS_JUMP;
             chr->m_StatusFlags |= STATUS_FALL;

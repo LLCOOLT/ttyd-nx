@@ -876,7 +876,8 @@ after_io_coin:
     StatusDrawValues();
 }
 
-void StatusFlashCoin() {
+// FAKE: noinline (docs/FAKES.md): Bound::update and script natives call it out of line.
+__attribute__((noinline)) void StatusFlashCoin() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Coin", 5);
     }

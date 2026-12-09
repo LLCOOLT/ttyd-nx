@@ -43,20 +43,21 @@ static inline void Approach(float& value, float target) {
 // log10 of the average sample that counts as a full-scale band.
 static const float LEVEL_LOG_FULL = 4.516f;
 
-__attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
-                                                             const int32_t* second, int count, float& level) {
-    snd::coef::BiQuadHistory& history = m_Filters->m_History[channel][index];
-    float gain = m_Filters->m_Coefs[index]->m_Mix;
+template <bool HasSecond>
+__attribute__((always_inline)) static inline void MeasureLevelImpl(
+    FxVib* self, int channel, int index, const int32_t* first, const int32_t* second, int count, float& level) {
+    snd::coef::BiQuadHistory& history = self->m_Filters->m_History[channel][index];
+    float gain = self->m_Filters->m_Coefs[index]->m_Mix;
     float x1 = history.x1;
     float x2 = history.x2;
     float y1 = history.y1;
     float y2 = history.y2;
-    m_Mutex.Lock();
-    snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();
-    m_Mutex.Unlock();
+    self->m_Mutex.Lock();
+    snd::coef::BiQuadCoef* coef = self->m_Filters->m_Coefs[index].get();
+    self->m_Mutex.Unlock();
     float average = 0.0f;
     for (int i = 0; i < count; i++) {
-        float x = static_cast<float>(second != nullptr ? first[i] + second[i] : first[i]);
+        float x = static_cast<float>(HasSecond ? first[i] + second[i] : first[i]);
         float y = coef->m_Coef.b2 * x2 + coef->m_Coef.b1 * x1 + coef->m_Coef.b0 * x - coef->m_Coef.a1 * y1 -
                   coef->m_Coef.a2 * y2;
         x2 = x1;
@@ -84,6 +85,15 @@ __attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int 
     history.y2 = y2;
 }
 
+__attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
+                                                             const int32_t* second, int count, float& level) {
+    if (second != nullptr) {
+        MeasureLevelImpl<true>(this, channel, index, first, second, count, level);
+    } else {
+        MeasureLevelImpl<false>(this, channel, index, first, second, count, level);
+    }
+}
+
 // Measures the low and high band of the left (FL + RL) and right (FR + RR) mix, or of the two
 // channels of a stereo mix, then calls the callback. The samples pass through unchanged.
 // 0x71000aeaf0
@@ -105,20 +115,20 @@ void FxVib::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             int32_t* right = frameSamples + arg.sampleCountPerAudioFrame;
             int32_t* rearLeft = frameSamples + arg.sampleCountPerAudioFrame * 2;
             int32_t* rearRight = frameSamples + arg.sampleCountPerAudioFrame * 3;
-            MeasureLevel(0, 0, left, rearLeft, arg.sampleCountPerAudioFrame, m_Levels[0].low);
-            MeasureLevel(0, 1, left, rearLeft, arg.sampleCountPerAudioFrame, m_Levels[0].high);
-            MeasureLevel(1, 0, right, rearRight, arg.sampleCountPerAudioFrame, m_Levels[1].low);
-            MeasureLevel(1, 1, right, rearRight, arg.sampleCountPerAudioFrame, m_Levels[1].high);
+            MeasureLevelImpl<true>(this, 0, 0, left, rearLeft, arg.sampleCountPerAudioFrame, m_Levels[0].low);
+            MeasureLevelImpl<true>(this, 0, 1, left, rearLeft, arg.sampleCountPerAudioFrame, m_Levels[0].high);
+            MeasureLevelImpl<true>(this, 1, 0, right, rearRight, arg.sampleCountPerAudioFrame, m_Levels[1].low);
+            MeasureLevelImpl<true>(this, 1, 1, right, rearRight, arg.sampleCountPerAudioFrame, m_Levels[1].high);
         }
     } else {
         for (int frame = 0; frame < frameCount; frame++) {
             int32_t* frameSamples = samples + arg.sampleCountPerAudioFrame * arg.channelCount * frame;
             int32_t* left = frameSamples;
             int32_t* right = frameSamples + arg.sampleCountPerAudioFrame;
-            MeasureLevel(0, 0, left, nullptr, arg.sampleCountPerAudioFrame, m_Levels[0].low);
-            MeasureLevel(0, 1, left, nullptr, arg.sampleCountPerAudioFrame, m_Levels[0].high);
-            MeasureLevel(1, 0, right, nullptr, arg.sampleCountPerAudioFrame, m_Levels[1].low);
-            MeasureLevel(1, 1, right, nullptr, arg.sampleCountPerAudioFrame, m_Levels[1].high);
+            MeasureLevelImpl<false>(this, 0, 0, left, nullptr, arg.sampleCountPerAudioFrame, m_Levels[0].low);
+            MeasureLevelImpl<false>(this, 0, 1, left, nullptr, arg.sampleCountPerAudioFrame, m_Levels[0].high);
+            MeasureLevelImpl<false>(this, 1, 0, right, nullptr, arg.sampleCountPerAudioFrame, m_Levels[1].low);
+            MeasureLevelImpl<false>(this, 1, 1, right, nullptr, arg.sampleCountPerAudioFrame, m_Levels[1].high);
         }
     }
     m_Mutex.Lock();

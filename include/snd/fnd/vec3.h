@@ -21,12 +21,10 @@ public:
     f32 z = 0.0f;
 };
 
-// The distances and angles of the sound library's placements, angles in degrees (0x71000971c0,
-// 0x7100097180; Distance, Angle and AddPolar are in snd/fnd/math.h).
-f32 CalcDistance(const Vec3& a, const Vec3& b);
-f32 CalcDistance(f32 x1, f32 y1, f32 z1, f32 x2, f32 y2, f32 z2);
-// The distance between two points (0x7100097180).
-f32 CalcDistance(f32 x1, f32 y1, f32 z1, f32 x2, f32 y2, f32 z2);
+// The distance between two points (0x71000971c0, 0x7100097180; also declared in snd/fnd/math.h
+// with Angle and AddPolar).
+f32 Distance(const Vec3& a, const Vec3& b);
+f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1);
 
 }  // namespace fnd
 }  // namespace snd

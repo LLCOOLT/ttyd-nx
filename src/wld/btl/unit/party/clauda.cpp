@@ -21,7 +21,7 @@ __attribute__((used)) const char* partyClauda_weapons[] = {
 // them in `*num`.
 // 0x7100714650
 __attribute__((visibility("hidden"))) void partyClaudaMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyClauda_weapons);
+    MakePartyWeaponTableFlat(work, num, partyClauda_weapons);
 }
 
 data::BATTLEDATA clauda_data_table[] = {

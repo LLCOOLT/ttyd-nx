@@ -461,11 +461,8 @@ void NotificationNews::setMessage(const char* label, const char* itemId, bool fl
     m_Flag = flag;
     if (itemId != nullptr) {
         const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
-        if (item != nullptr && item->labelName != nullptr) {
-            m_Values.values[0] = item->labelName;
-        } else {
-            m_Values.values[0] = itemId;
-        }
+        m_Values.values[0] =
+            (item != nullptr && item->labelName != nullptr) ? item->labelName : itemId;
     }
 }
 

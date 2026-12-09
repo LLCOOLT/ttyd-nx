@@ -380,23 +380,23 @@ void PeraObjShadow::calc() {
         bool isMassInstanced = std::strstr(model->m_Name, "ExtObj") != nullptr;
 
         s32 slot = static_cast<s32>(m_Casters.size());
-        Caster& caster = m_Casters[model->m_Name];
-        caster.m_State = 0xc;
-        caster.m_Bounds.min = {{FLT_MAX, FLT_MAX, FLT_MAX, 0.0f}};
-        caster.m_Bounds.max = {{-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f}};
-        caster.m_Slot = slot;
-        caster.m_Index = slot;
-        caster.m_Enable = true;
-        caster.m_IsMainKind = isMainKind;
-        caster.m_Kind = component->kind();
-        caster.m_Channel = component->m_Channel;
-        caster.m_Flag228 = component->m_Flag75;
-        caster.m_UsesDarknessFade = component->m_UsesDarknessFade;
-        caster.m_IsMassInstanced = isMassInstanced;
-        caster.m_Model = model;
+        m_Casters[model->m_Name] = Caster();
+        m_Casters[model->m_Name].m_Bounds = {{{FLT_MAX, FLT_MAX, FLT_MAX, 0.0f}},
+                                            {{-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f}}};
+        m_Casters[model->m_Name].m_State = 0xc;
+        m_Casters[model->m_Name].m_Slot = slot;
+        m_Casters[model->m_Name].m_Index = slot;
+        m_Casters[model->m_Name].m_Enable = true;
+        m_Casters[model->m_Name].m_IsMainKind = isMainKind;
+        m_Casters[model->m_Name].m_Kind = component->kind();
+        m_Casters[model->m_Name].m_Channel = component->m_Channel;
+        m_Casters[model->m_Name].m_Flag228 = component->m_Flag75;
+        m_Casters[model->m_Name].m_UsesDarknessFade = component->m_UsesDarknessFade;
+        m_Casters[model->m_Name].m_IsMassInstanced = isMassInstanced;
+        m_Casters[model->m_Name].m_Model = model;
         if (isMassInstanced) {
             // The model adds the boxes of its instances to the caster's bounds.
-            model->calcView(&caster);
+            model->calcView(&m_Casters[model->m_Name]);
         }
     }
 

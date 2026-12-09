@@ -2,6 +2,9 @@
 
 #include <string>
 
+#include "as/context.h"
+#include "as/script.h"
+#include "as/manager.h"
 #include "fade/fade.h"
 #include "fs/manager.h"
 #include "gfx/manager.h"
@@ -11,7 +14,10 @@
 #include "math/math.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
+#include "save/manager.h"
 #include "scene/manager.h"
+#include "snd/game.h"
+#include "snd/group_ctrl.h"
 #include "sys/proc/proc.h"
 #include "sys/time/manager.h"
 #include "wld/fld/manager.h"
@@ -105,10 +111,10 @@ A_Logo::A_Logo(Manager* manager)
     gfx::SceneObjOrthoClipZ* scene = new gfx::SceneObjOrthoClipZ(*renderer->m_Manager);
     renderer->add(scene, "logo_scene", 0xe8);
     m_Scene = scene;
-    m_Scene->m_Camera = m_Camera;
+    scene->m_Camera = m_Camera;
     {
         std::shared_ptr<gfx::FrameBuffer> frameBuffer = gfx::g_Manager->m_SceneFrameBuffer;
-        m_Scene->m_FrameBuffer = frameBuffer;
+        scene->m_FrameBuffer = frameBuffer;
     }
     m_Scene->m_CollectMask = 0x3ff;
     m_Scene->m_Pass = 10;
@@ -139,21 +145,18 @@ Scene* A_Logo::Create(Manager* manager, const char* name) {
 
 // 0x71003fbb80
 bool A_Logo::exec() {
-    // Once the system's message data is ready, load the first messages: the title demo's when the
-    // save's event is not the start ("STG0_00").
-    // TODO: the three ready flags are those of the object at +0x28 of the manager at
-    // 0x7100f0c848 (+0x260, +0x2a0, +0x2e0); the load is 0x7100304a78 on 0x7100f0c0d0.
-    if (!m_Started) {
+    // Once the save system's tasks are idle, preload the first map's files: the title demo's
+    // when the save's event is not the start ("STG0_00").
+    if (!m_Started && save::g_Manager->m_Storage->m_Tasks->isIdle()) {
         std::string event = pouch::g_PouchData->configGswEvent;
         m_IsDemo = event != "STG0_00";
-        // TODO: msg load (m_IsDemo ? "dmo_00" : "sys_03", true, 0, 0).
+        fs::g_Manager->preLoad(m_IsDemo ? "dmo_00" : "sys_03", true, false, false);
         m_Started = true;
     }
     f32 rate = FrameRate();
     // With the demo next, any button but the d-pad skips the logos.
-    // TODO: the held buttons are the pouch's key state at 0x4a7c (wld::MakeKey).
-    bool skip = m_IsDemo && (pouch::g_PouchData->buttonTrigger & 0xfff1) != 0;
-    if (skip && m_Step <= STEP_IS_LOGO_WAIT && m_Step != STEP_IS_LOGO) {
+    bool skip = m_IsDemo && (pouch::g_PouchData->buttonHold[0] & 0xfff1) != 0;
+    if (skip && m_Step <= 6 && m_Step != STEP_IS_LOGO) {
         RunFade(5, "black_out", 500);
         m_Step = STEP_SKIP;
     }
@@ -181,8 +184,23 @@ bool A_Logo::exec() {
             return true;
         }
         m_LoadStartTick = TotalTicks();
-        // TODO: waits for the first loaded font of gfx's list at +0x5a78 and for the message
-        // manager's file (0x7100f0c400 +0x12b9, +0x12ba) first.
+        {
+            const std::vector<gfx::TextureLibrary::Entry>& entries = gfx::g_Manager->m_TextureLibrary->m_Entries;
+            if (entries.empty()) {
+                return true;
+            }
+            for (const gfx::TextureLibrary::Entry& entry : entries) {
+                if (!entry.m_IsLoaded) {
+                    return true;
+                }
+            }
+        }
+        if (!as::g_Manager->m_ThreadBuild) {
+            if (as::g_Manager->m_Building) {
+                return true;
+            }
+            as::g_Manager->m_ThreadBuild = true;
+        }
         wld::res::g_ResManager->loadCommon();
         m_Step = STEP_IS_LOGO;
         // fallthrough
@@ -209,13 +227,23 @@ bool A_Logo::exec() {
         m_Step = STEP_FADE_OUT;
         break;
     case STEP_SKIP:
-        // TODO: waits for channel 5's fade and the messages, then clears channel 5 and fades
-        // channel 1 out at once (0x710022f75c, 0x710022e794).
         if (!IsFadeEnd(5)) {
             return true;
         }
+        if (!wld::res::g_ResManager->isLoaded()) {
+            return true;
+        }
+        if (!snd::Game::s_Instance->m_GroupCtrl->IsLoaded()) {
+            return true;
+        }
+        if (as::g_Manager->m_ThreadBuild) {
+            if (as::g_Manager->m_Building) {
+                return true;
+            }
+            as::g_Manager->m_ThreadBuild = false;
+        }
         fade::g_Manager->clear(5);
-        fade::g_Manager->run(1, "black_out", 0, math::Vec3());
+        RunFade(1, "black_out", 0);
         m_Step = STEP_FADE_OUT;
         break;
     case STEP_FADE_OUT:
@@ -237,7 +265,18 @@ bool A_Logo::exec() {
     if (m_Timer > 0.0f) {
         return true;
     }
-    // TODO: waits for the messages as STEP_SKIP does.
+    if (!wld::res::g_ResManager->isLoaded()) {
+        return true;
+    }
+    if (!snd::Game::s_Instance->m_GroupCtrl->IsLoaded()) {
+        return true;
+    }
+    if (as::g_Manager->m_ThreadBuild) {
+        if (as::g_Manager->m_Building) {
+            return true;
+        }
+        as::g_Manager->m_ThreadBuild = false;
+    }
     if (m_IsDemo) {
         // The title demo: the field's dmo_00 through the "demo_title" link.
         wld::fld::g_Manager->m_SceneMap = false;

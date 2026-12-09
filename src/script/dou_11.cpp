@@ -24,7 +24,7 @@ static inline void MakeId(wld::fld::nannpc::Id& id, s32 index) {
         id.name = nullptr;
     } else {
         id.kind = wld::fld::nannpc::ID_INDEX;
-        id.index = index;
+        id.name = reinterpret_cast<const char*>(static_cast<s64>(index));
     }
 }
 
@@ -142,18 +142,23 @@ static void TorinokoSuifu_nannpc_set_func_null(s32 index) {
 
 // 0x7100a47650
 static void TorinokoSuifu_nannpc_animtbl(s32 index, s32 number) {
-    if (number == 0) {
+    // The cases jump past the declarations: the three ids keep their own stack slots, as in main.
+    switch (number) {
+    case 0:
         wld::fld::nannpc::Id id0;
         MakeId(id0, index);
         wld::fld::nannpc::SetAnimeTable(id0, s_SuifuAnime0, -1.0f);
-    } else if (number == 1) {
+        break;
+    case 1:
         wld::fld::nannpc::Id id1;
         MakeId(id1, index);
         wld::fld::nannpc::SetAnimeTable(id1, s_SuifuAnime1, -1.0f);
-    } else {
+        break;
+    default:
         wld::fld::nannpc::Id id2;
         MakeId(id2, index);
         wld::fld::nannpc::SetAnimeTable(id2, s_SuifuAnime2, -1.0f);
+        break;
     }
     as::Context::current()->done();
 }
@@ -186,7 +191,9 @@ static void WatarikiriSuifu_nannpc_entry(s32 index) {
     MakeId(id0, index);
     wld::fld::nannpc::AddNpc(id0);
     wld::fld::nannpc::g_Work.table[index].update = nullptr;
-    wld::fld::nannpc::Id id1 = id0;
+    wld::fld::nannpc::Id id1;
+    id1.kind = id0.kind;
+    id1.name = id0.name;
     wld::fld::nannpc::SetAnimeTable(id1, s_SuifuAnime0, -1.0f);
     as::Context::current()->done();
 }

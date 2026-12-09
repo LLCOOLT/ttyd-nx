@@ -115,15 +115,6 @@ static void LoadModuleNow(std::unique_ptr<res::ResElf>& module, const char* path
     }
 }
 
-// The map's id in its module paths: `map` with `variant` appended when there is one.
-static std::string MapModuleId(const char* map, const char* variant) {
-    std::string id = map;
-    if (variant != nullptr) {
-        id.append(variant);
-    }
-    return id;
-}
-
 // Queues the data module `path` in the current category when the file exists (inline in
 // cacheLoadMapData).
 static inline void CacheModule(const char* path) {
@@ -135,15 +126,15 @@ static inline void CacheModule(const char* path) {
 // Loads the data modules of the map `map` (contents:/data/map/<map>/): its NPCs, map objects,
 // animated objects, object resources, objects, effects, items, battle shapes and links, the
 // links every map shares (once), the map's parameters (MapParam.elf, which lists more modules
-// to load by name). The current map's data table entry can append a variant to the id in some
-// of the paths.
+// to load by name). The current map's data table entry can name a variant that replaces the id
+// in some of the paths.
 // 0x71003e42e0
 void Manager::loadMapData(const char* map) {
     char path[0x100] = {};
     const gmap::MapData* entry = nullptr;
-    const gmap::MapData* table =
-        static_cast<const gmap::MapData*>(g_Wld->m_MapIdData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
+    res::ResElf* mapIds = g_Wld->m_MapIdData.getAs<res::ResElf>();
     const char* current = pouch::g_PouchData->mapName.c_str();
+    const gmap::MapData* table = static_cast<const gmap::MapData*>(mapIds->getSymbol("wld::fld::data::s_data"));
     for (const gmap::MapData* it = table; it != nullptr && it->m_Name != nullptr; it++) {
         if (strcmp(it->m_Name, current) == 0) {
             entry = it;
@@ -152,13 +143,19 @@ void Manager::loadMapData(const char* map) {
     }
 
     {
-        std::string id = MapModuleId(map, entry->m_Variant);
+        std::string id = map;
+        if (entry->m_Variant != nullptr) {
+            id = entry->m_Variant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", id.c_str());
         LoadModuleNow(m_NpcElf, path);
     }
 
     {
-        std::string id = MapModuleId(map, entry->m_ObjVariant);
+        std::string id = map;
+        if (entry->m_ObjVariant != nullptr) {
+            id = entry->m_ObjVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", id.c_str());
         if (fs::g_Manager->exists(path)) {
             res::ResElf* mobj = new res::ResElf();
@@ -168,12 +165,18 @@ void Manager::loadMapData(const char* map) {
     }
 
     {
-        std::string id = MapModuleId(map, entry->m_ObjVariant);
+        std::string id = map;
+        if (entry->m_ObjVariant != nullptr) {
+            id = entry->m_ObjVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", id.c_str());
         LoadModuleNow(m_AobjElf, path);
     }
     {
-        std::string id = MapModuleId(map, entry->m_ObjVariant);
+        std::string id = map;
+        if (entry->m_ObjVariant != nullptr) {
+            id = entry->m_ObjVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf", id.c_str());
         LoadModuleNow(m_GobjResElf, path);
     }
@@ -182,7 +185,10 @@ void Manager::loadMapData(const char* map) {
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Effect.elf", map);
     LoadModuleNow(m_EffectElf, path);
     {
-        std::string id = MapModuleId(map, entry->m_ItemVariant);
+        std::string id = map;
+        if (entry->m_ItemVariant != nullptr) {
+            id = entry->m_ItemVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", id.c_str());
         LoadModuleNow(m_ItemElf, path);
     }
@@ -240,13 +246,16 @@ void Manager::loadBattleSetup(const char*, const char* course) {
                 m_TestModelElf->loadNow(path);
             }
         }
+        course = "test";
     }
-    // TODO: 0x3a0: the test map's own placements (0x71004e2310 with "test").
+    btl::data::LoadMapDispos(course);
     char table[0x100];
     sprintf(table, "btlsetup_%s_tbl", course);
     btl::data::LoadDisposForSetupTable(table);
-    // TODO: 0x400-0x450: "wld::btl::data::btlsetup_tbl" of the battle module is searched for
-    // `table` and the setup it names is kept for the field's encounters.
+    res::ResElf* elf = btl::data::g_DisposRes.getAs<res::ResElf>();
+    fs::ElfFile* file = elf != nullptr ? elf->m_File : nullptr;
+    *reinterpret_cast<void**>(reinterpret_cast<u8*>(this) + 0x210) =
+        file->getSymbol("wld::btl::data::btlsetup_tbl");
 }
 
 // 0x71003e68f0
@@ -1771,22 +1780,34 @@ void Manager::cacheLoadMapData(const char* name) {
     }
 
     {
-        std::string id = MapModuleId(name, map->m_Variant);
+        std::string id = name;
+        if (map->m_Variant != nullptr) {
+            id = map->m_Variant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", id.c_str());
         CacheModule(path);
     }
     {
-        std::string id = MapModuleId(name, map->m_ObjVariant);
+        std::string id = name;
+        if (map->m_ObjVariant != nullptr) {
+            id = map->m_ObjVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", id.c_str());
         CacheModule(path);
     }
     {
-        std::string id = MapModuleId(name, map->m_ObjVariant);
+        std::string id = name;
+        if (map->m_ObjVariant != nullptr) {
+            id = map->m_ObjVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", id.c_str());
         CacheModule(path);
     }
     {
-        std::string id = MapModuleId(name, map->m_ObjVariant);
+        std::string id = name;
+        if (map->m_ObjVariant != nullptr) {
+            id = map->m_ObjVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf", id.c_str());
         CacheModule(path);
     }
@@ -1795,7 +1816,10 @@ void Manager::cacheLoadMapData(const char* name) {
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Effect.elf", name);
     CacheModule(path);
     {
-        std::string id = MapModuleId(name, map->m_ItemVariant);
+        std::string id = name;
+        if (map->m_ItemVariant != nullptr) {
+            id = map->m_ItemVariant;
+        }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", id.c_str());
         CacheModule(path);
     }
@@ -1866,13 +1890,14 @@ void Manager::clearSwitchGroups() {
 
     std::string text = groups;
     std::regex separator(std::string(","));
-    std::vector<std::string> names(std::sregex_token_iterator(text.begin(), text.end(), separator, -1),
-                                   std::sregex_token_iterator());
+    std::sregex_token_iterator it(text.begin(), text.end(), separator, -1);
+    std::sregex_token_iterator end;
+    std::vector<std::string> names(it, end);
     for (const std::string& group : names) {
         if (group == "ALL") {
             pouch::g_Switch->m_Lsw.clear();
             pouch::g_Switch->m_Lswf.clear();
-        } else if (group.empty()) {
+        } else if (group == "") {
             if (!sameCourse) {
                 pouch::g_Switch->clearGroup("COURCE");
             }
@@ -2033,47 +2058,52 @@ void Manager::disposEffects(fs::ElfFile* elf) {
             continue;
         }
         const data::DisposEffect& entry = entries[i];
-        eft::Handle handle;
-        if (entry.m_Joint == nullptr) {
-            if (entry.m_Chr == nullptr) {
+        auto setEffectInfo = [&](const eft::Handle& handle) {
+            if (handle.isValid()) {
+                eft::Effect* effect = handle.m_Effect;
+                if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
+                    size_t length = strlen(entry.m_Name);
+                    if (length > sizeof(effect->m_Name) - 1) {
+                        length = sizeof(effect->m_Name) - 1;
+                    }
+                    memcpy(effect->m_Name, entry.m_Name, length);
+                    effect->m_Name[length] = '\0';
+                }
+            }
+            if (handle.isValid()) {
+                if (entry.m_Group != nullptr && entry.m_Group[0] != '\0') {
+                    handle.m_Effect->m_GroupId.assign(entry.m_Group);
+                }
+            }
+        };
+        if (entry.m_Chr != nullptr) {
+            if (entry.m_Joint != nullptr) {
+                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
+                nn::util::Vector3f pos;
+                nn::util::VectorLoad(&pos, entry.m_Pos);
+                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, pos, entry.m_Scale);
+                setEffectInfo(handle);
+            } else {
+                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
+                nn::util::Vector3f pos;
+                nn::util::VectorLoad(&pos, entry.m_Pos);
+                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, chr, nullptr, pos, entry.m_Scale);
+                setEffectInfo(handle);
+            }
+        } else {
+            if (entry.m_Joint != nullptr) {
+                chr::ChrHandle map(gmap::GetHandle(m_MapData->m_ModelName, gmap::GmapHandle()));
+                nn::util::Vector3f pos;
+                nn::util::VectorLoad(&pos, entry.m_Pos);
+                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, map, entry.m_Joint, pos, entry.m_Scale);
+                setEffectInfo(handle);
+            } else {
                 nn::util::Vector3f pos;
                 nn::util::Vector3f rot;
                 nn::util::VectorLoad(&pos, entry.m_Pos);
                 nn::util::VectorLoad(&rot, entry.m_Rot);
-                handle = eft::g_Manager->entry(entry.m_Label, pos, rot, entry.m_Scale, false);
-            } else {
-                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
-                nn::util::Vector3f pos;
-                nn::util::VectorLoad(&pos, entry.m_Pos);
-                handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, pos, entry.m_Scale);
-            }
-        } else {
-            if (entry.m_Chr == nullptr) {
-                chr::ChrHandle map(gmap::GetHandle(m_MapData->m_ModelName, gmap::GmapHandle()));
-                nn::util::Vector3f pos;
-                nn::util::VectorLoad(&pos, entry.m_Pos);
-                handle = eft::g_Manager->entry(entry.m_Label, map, entry.m_Joint, pos, entry.m_Scale);
-            } else {
-                chr::ChrHandle chr = chr::GetHandle(entry.m_Chr, chr::ChrHandle());
-                nn::util::Vector3f pos;
-                nn::util::VectorLoad(&pos, entry.m_Pos);
-                handle = eft::g_Manager->entry(entry.m_Label, chr, entry.m_Joint, pos, entry.m_Scale);
-            }
-        }
-        if (handle.isValid()) {
-            eft::Effect* effect = handle.m_Effect;
-            if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
-                size_t length = strlen(entry.m_Name);
-                if (length > sizeof(effect->m_Name) - 1) {
-                    length = sizeof(effect->m_Name) - 1;
-                }
-                memcpy(effect->m_Name, entry.m_Name, length);
-                effect->m_Name[length] = '\0';
-            }
-        }
-        if (handle.isValid()) {
-            if (entry.m_Group != nullptr && entry.m_Group[0] != '\0') {
-                handle.m_Effect->m_GroupId.assign(entry.m_Group);
+                eft::Handle handle = eft::g_Manager->entry(entry.m_Label, pos, rot, entry.m_Scale, false);
+                setEffectInfo(handle);
             }
         }
     }

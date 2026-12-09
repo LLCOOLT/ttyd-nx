@@ -17,6 +17,7 @@ public:
 
     const void* GetCurrentPos() const { return m_pCharStrm; }
     uint32_t Next() { return (this->*m_ReadFunc)(); }
+    void Set(const char* stream) { m_pCharStrm = stream; }
     void Set(const uint16_t* stream) { m_pCharStrm = stream; }
 
 private:

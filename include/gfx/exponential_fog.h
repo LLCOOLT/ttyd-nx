@@ -59,7 +59,7 @@ public:
         f32 m_HeightFogStart;          // 0x10
         f32 m_HeightFogEnd;            // 0x14
         f32 m_HeightFogExp;            // 0x18
-        u8 pad_1c[0x20 - 0x1c];
+        f32 m_HeightFogW;              // 0x1c: 2 by default; no parameter sets it
         f32 m_HeightFogFarZClip;       // 0x20
         s32 m_HeightFogStartType;      // 0x24
         s32 m_Blend;                   // 0x28
@@ -76,7 +76,7 @@ public:
 
     u8 pad_614[0x620 - 0x614];
     Params m_Params;               // 0x620 (0x50 bytes: m_Color aligns it to 16)
-    u8 pad_670[0x678 - 0x670];
+    void* m_Reserved670 = nullptr;  // 0x670: cleared by the constructor; not traced
     Camera* m_Camera = nullptr;              // 0x678: the view the fog is drawn from
     ExponentialFogParamsObj* m_ParamsObj = nullptr;  // 0x680: where writeParams writes
     // The four programs of "exponential_fog", by apply_dist | apply_height << 1.

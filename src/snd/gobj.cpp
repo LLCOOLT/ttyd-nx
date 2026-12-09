@@ -30,7 +30,7 @@ static inline bool IsFieldQuiet() {
 static inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
     f32 dx = a.get_x() - b.get_x();
     f32 dz = a.get_z() - b.get_z();
-    f32 distance = sqrtf(dz * dz + dx * dx + 0.0f);
+    f32 distance = math::Vec3(dx, 0.0f, dz).Length();
     return isnan(distance) ? 0.0f : distance;
 }
 
@@ -110,10 +110,10 @@ void Gobj::Update() {
         entry->m_Crushed = false;
         if (IsFieldQuiet()) {
             math::Vec3 pos = (*it)->m_Position;
-            if ((*it)->m_Kind == KIND_WHEAT) {
-                PLAY_ENTRY_SOUND("wheat", **it, "SE_%s_Return", pos);
-            } else if ((*it)->m_Kind == KIND_GRASS) {
+            if ((*it)->m_Kind == KIND_GRASS) {
                 PLAY_ENTRY_SOUND("grass", **it, "SE_%s_Return", pos);
+            } else if ((*it)->m_Kind == KIND_WHEAT) {
+                PLAY_ENTRY_SOUND("wheat", **it, "SE_%s_Return", pos);
             } else {
                 PLAY_ENTRY_SOUND("flower", **it, "SE_%s_Return", pos);
             }
@@ -155,35 +155,52 @@ void Gobj::Prepare() {
             kind = KIND_FLOWER;
         }
         // One radius for every instance: the shape's, or half the bounding box's diagonal.
-        f32 radius;
-        if (!data->m_HasBoundingBox) {
-            radius = data->m_Shape->m_Radius;
-        } else {
+        if (data->m_HasBoundingBox) {
             f32 dx = data->m_BoundingMax.get_x() - data->m_BoundingMin.get_x();
             f32 dz = data->m_BoundingMax.get_z() - data->m_BoundingMin.get_z();
-            radius = sqrtf(dz * dz + dx * dx + 0.0f);
+            f32 radius = math::Vec3(dx, 0.0f, dz).Length();
             if (isnan(radius)) {
                 radius = 0.0f;
             }
             radius *= 0.5f;
-        }
-        gfx::models::BatchObj* batch = GetBatch(&model);
-        for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
-            math::Vec3 pos = GetInstancePosition(batch, i);
-            Cell* cell = getCell(pos.get_x(), pos.get_z());
-            if (cell == nullptr) {
-                continue;
+            gfx::models::BatchObj* batch = GetBatch(&model);
+            for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
+                math::Vec3 pos = GetInstancePosition(batch, i);
+                Cell* cell = getCell(pos.get_x(), pos.get_z());
+                if (cell == nullptr) {
+                    continue;
+                }
+                Entry entry;
+                entry.m_Position = pos;
+                entry.m_Radius = radius;
+                entry.m_Model = &model;
+                entry.m_Instance = i;
+                entry.m_Kind = kind;
+                entry.m_Crushed = false;
+                entry.m_Time = 0.0f;
+                entry.m_Name = name;
+                cell->m_Entries.push_back(entry);
             }
-            Entry entry;
-            entry.m_Position = pos;
-            entry.m_Radius = radius;
-            entry.m_Model = &model;
-            entry.m_Instance = i;
-            entry.m_Kind = kind;
-            entry.m_Crushed = false;
-            entry.m_Time = 0.0f;
-            entry.m_Name = name;
-            cell->m_Entries.push_back(entry);
+        } else {
+            f32 radius = data->m_Shape->m_Radius;
+            gfx::models::BatchObj* batch = GetBatch(&model);
+            for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
+                math::Vec3 pos = GetInstancePosition(batch, i);
+                Cell* cell = getCell(pos.get_x(), pos.get_z());
+                if (cell == nullptr) {
+                    continue;
+                }
+                Entry entry;
+                entry.m_Position = pos;
+                entry.m_Radius = radius;
+                entry.m_Model = &model;
+                entry.m_Instance = i;
+                entry.m_Kind = kind;
+                entry.m_Crushed = false;
+                entry.m_Time = 0.0f;
+                entry.m_Name = name;
+                cell->m_Entries.push_back(entry);
+            }
         }
     }
     m_Mario.m_Reset = true;

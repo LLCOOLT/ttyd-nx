@@ -142,7 +142,7 @@ public:
     void runExit();
     // Replace a texture of the model (mobj::SetMultimapTexture, SetMultimapTextureDirect;
     // 0x7100442770, 0x7100443a18).
-    void setMultimapTexture(const as::basic_string& textureName);
+    void setMultimapTexture(const std::string& textureName);
     void setMultimapTextureDirect(const std::string& materialName, const std::string& textureName);
 
     // The position of the item locator `index` (0x71004422b0).

@@ -263,17 +263,17 @@ void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::Defaul
 
 // 0x7100a83200
 void CombineAlbedoCore::copyResult(CommandBuffer& buffer) const {
-    nn::gfx::TextureSubresource subresource;
-    subresource.SetDefault();
+    Manager* mgr = g_Manager;
+    nn::gfx::TextureSubresource dstSubresource;
+    dstSubresource.SetDefault();
     nn::gfx::TextureCopyRegion region;
     region.SetDefault();
     region.SetWidth(m_Width);
     region.SetHeight(m_Height);
-    nn::gfx::TextureSubresource dstSubresource;
-    dstSubresource.SetDefault();
-    // Into the shared frame buffer's first colour target.
-    nn::gfx::Texture* dst = std::shared_ptr<FrameBuffer>(g_Manager->m_SharedFrameBuffer)->m_Colors[0]->m_Texture.get();
-    buffer.current().CopyImage(dst, dstSubresource, 0, 0, 0, m_Target.m_Texture->m_Texture.get(), region);
+    region.EditSubresource().SetDefault();
+    ColorBuffer* src = std::shared_ptr<FrameBuffer>(mgr->m_SharedFrameBuffer)->m_Colors[0].get();
+    nn::gfx::Texture* dst = m_Target.m_Texture->m_Texture.get();
+    buffer.current().CopyImage(dst, dstSubresource, 0, 0, 0, src->m_Texture.get(), region);
 }
 
 }  // namespace gfx

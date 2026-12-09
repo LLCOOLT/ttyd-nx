@@ -227,14 +227,13 @@ void ExtObj::calcView(const void* view) {
         nn::g3d::Sphere sphere;
         sphere.Transform(m_InstanceSets[instance.m_Set].m_Bounds,
                          reinterpret_cast<const nn::util::MatrixRowMajor4x3fType&>(instance.m_Mtx));
-        f32 r = sphere.radius;
         nn::g3d::Aabb box;
-        box.min._v[0] = sphere.center._v[0] - r;
-        box.min._v[1] = sphere.center._v[1] - r;
-        box.min._v[2] = sphere.center._v[2] - r;
-        box.max._v[0] = sphere.center._v[0] + r;
-        box.max._v[1] = sphere.center._v[1] + r;
-        box.max._v[2] = sphere.center._v[2] + r;
+        box.min._v[0] = sphere.center._v[0] - sphere.radius;
+        box.min._v[1] = sphere.center._v[1] - sphere.radius;
+        box.min._v[2] = sphere.center._v[2] - sphere.radius;
+        box.max._v[0] = sphere.center._v[0] + sphere.radius;
+        box.max._v[1] = sphere.center._v[1] + sphere.radius;
+        box.max._v[2] = sphere.center._v[2] + sphere.radius;
         if (box.min._v[1] < -500.0f) {
             continue;
         }
@@ -330,7 +329,7 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
         m_AltShaders.push_back(depthShader);
     }
 
-    m_Instances = new Instance[m_InstanceMax]();
+    m_Instances.reset(new Instance[m_InstanceMax]());
 
     size_t skelAlign = 0x100;
     size_t skelSize = (m_G3dModel.GetSkeleton()->GetMtxBlockSize() + skelAlign - 1) & ~(skelAlign - 1);
@@ -375,31 +374,30 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
         ModelAnimSet::CreateArg animArg;
         animArg.m_Model = this;
         animArg.m_ResFile = m_G3dFile;
-        set.m_AnimSet = new ModelAnimSet(animArg);
-        set.m_Matrices = new UniformBuffer();
+        set.m_AnimSet.reset(new ModelAnimSet(animArg));
+        set.m_Matrices.reset(new UniformBuffer());
         set.m_Matrices->initialize(m_InstanceMemory, 0x10000);
         size_t skelBufSize = m_G3dModel.GetSkeleton()->GetMtxBlockSize();
         if (skelBufSize != 0) {
-            set.m_SkeletonBlock = new UniformBuffer();
+            set.m_SkeletonBlock.reset(new UniformBuffer());
             set.m_SkeletonBlock->initialize(m_InstanceMemory, skelBufSize);
         }
-        set.m_ShapeBlocks = new UniformBuffer[shapeCount]();
+        set.m_ShapeBlocks.reset(new UniformBuffer[shapeCount]());
         for (s32 j = 0; j < shapeCount; j++) {
             set.m_ShapeBlocks[j].initialize(m_InstanceMemory, 0x100);
         }
-        set.m_ShapeBounds = new nn::util::Float4[shapeCount];
-        set.m_MaterialBlocks = new UniformBuffer[matCount]();
+        set.m_ShapeBounds.reset(new nn::util::Float4[shapeCount]);
+        set.m_MaterialBlocks.reset(new UniformBuffer[matCount]());
         for (s32 j = 0; j < matCount; j++) {
             size_t matBufSize = m_G3dModel.GetMaterial(j)->GetMaterialBlockSize();
             if (matBufSize != 0) {
                 set.m_MaterialBlocks[j].initialize(m_InstanceMemory, matBufSize);
             }
         }
-        set.m_ShapeVisible = new bool[shapeCount];
-        std::memset(set.m_ShapeVisible, 0, shapeCount);
-        set.m_MaterialTextures = new std::vector<nn::g3d::TextureRef>[matCount]();
-        set.m_MaterialSamplers =
-            new std::vector<std::pair<const nn::gfx::Sampler*, nn::gfx::DescriptorSlot>>[matCount]();
+        set.m_ShapeVisible.reset(new bool[shapeCount]);
+        std::memset(set.m_ShapeVisible.get(), 0, shapeCount);
+        set.m_Textures.reset(new std::vector<nn::g3d::TextureRef>[matCount]());
+        set.m_Samplers.reset(new std::vector<InstanceSet::SamplerRef>[matCount]());
         m_InstanceSets.push_back(std::move(set));
     }
 }
@@ -422,8 +420,6 @@ ExtObj::~ExtObj() {
     m_InstanceMemory->destroy();
     m_CullBackRasterizer.Finalize(&g_Manager->m_Device);
     m_CullNoneRasterizer.Finalize(&g_Manager->m_Device);
-    delete[] m_Instances;
-    m_Instances = nullptr;
 }
 
 // 0x71009408c8
@@ -461,7 +457,7 @@ void ExtObj::calcWorld() {
         m_G3dModel.ClearBoneVisibility();
         m_G3dModel.ClearMatVisibility();
 
-        ModelAnimSet* animSet = set.m_AnimSet;
+        ModelAnimSet* animSet = set.m_AnimSet.get();
         for (size_t i = 0; i < animSet->m_Anims.size(); i++) {
             if (ModelAnim* anim = animSet->m_Anims[i].get()) {
                 anim->calc();
@@ -552,16 +548,16 @@ void ExtObj::calcWorld() {
         }
 
         for (s32 matIdx = 0; matIdx < matCount; matIdx++) {
-            set.m_MaterialTextures[matIdx].clear();
-            set.m_MaterialSamplers[matIdx].clear();
+            set.m_Textures[matIdx].clear();
+            set.m_Samplers[matIdx].clear();
             nn::g3d::MaterialObj* mat = m_G3dModel.GetMaterial(matIdx);
             const nn::g3d::ResMaterial* resMat = mat->GetResource();
             for (s32 texIdx = 0; texIdx < resMat->GetTextureCount(); texIdx++) {
-                set.m_MaterialTextures[matIdx].push_back(mat->GetTexture(texIdx));
+                set.m_Textures[matIdx].push_back(mat->GetTexture(texIdx));
             }
             for (s32 smpIdx = 0; smpIdx < resMat->GetSamplerCount(); smpIdx++) {
-                set.m_MaterialSamplers[matIdx].push_back(
-                    std::make_pair(&resMat->GetSamplerArray()[smpIdx], resMat->GetSamplerSlot(smpIdx)));
+                set.m_Samplers[matIdx].push_back(
+                    InstanceSet::SamplerRef{&resMat->GetSamplerArray()[smpIdx], resMat->GetSamplerSlot(smpIdx)});
             }
         }
 

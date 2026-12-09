@@ -154,8 +154,13 @@ mri::Puni* Manager::findLevel(mri::Puni* puni, mri::Puni* other) {
 // result goes to `result` (0x7100a2e764; provisional name).
 // 0x7100a2e764
 s32 Manager::checkHit(const math::Vec3& pos, const math::Vec3& dir, CollisionResult* result) {
-    CollisionSegment segment(pos, math::Vec3(nn::util::neon::VectorZeroW((pos + dir)._v)));
+    CollisionSegment segment;
+    segment.m_Start = pos;
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((pos + dir)._v));
     if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        // FAKE: keeps the not-hit return in its own block (`mov w0, wzr`, not set before the tbz); no code
+        // (docs/FAKES.md).
+        asm("");
         return mri::PUNI_HIT_NONE;
     }
     return GetHitKind(*result);
@@ -190,7 +195,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         puni->m_Pos = puni->m_Pos + velocity;
         return;
     }
-    if (std::sqrt(velocity.get_x() * velocity.get_x() + velocity.get_z() * velocity.get_z() + 0.0f) < 0.1f &&
+    if (math::Vec3(velocity.get_x(), 0.0f, velocity.get_z()).Length() < 0.1f &&
         puni->m_Mode == 2) {
         puni->m_HitKind[0] = mri::PUNI_HIT_OTHER;
         puni->m_Velocity = math::Vec3::Zero();

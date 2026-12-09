@@ -339,17 +339,11 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
     auto holdAtEnd = [&](s32 index, f32 tEnd, bool towardB, f32 dist, f32 y) {
         f32 a = SideLimit(this, limitA, curve->m_LimitAAnim, curve->m_UseLimitAAnim, tEnd);
         f32 b = SideLimit(this, limitB, curve->m_LimitBAnim, curve->m_UseLimitBAnim, tEnd);
-        f32 d;
-        u32 flags;
+        f32 limit = towardB ? b : a;
+        u32 flags = limit < dist ? 2 : 0;
+        f32 d = dist <= limit ? dist : limit;
         if (towardB) {
-            flags = b < dist ? 2 : 0;
-            d = -(dist <= b ? dist : b);
-        } else if (dist <= a) {
-            flags = 0;
-            d = dist;
-        } else {
-            flags = 2;
-            d = a;
+            d = -d;
         }
         out->m_T = tEnd;
         out->m_Pos[0] = points[index].x + d * dirs[index].z;
@@ -449,21 +443,17 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
             f32 t = t0 + (t1 - t0) * u;
             bool towardB = side0z * offZ + side0x * offX >= 0.0f;
             u32 flags = 0;
-            if (noLimits) {
-                // An outline takes a point outside it back onto its line.
-                if (mode != 0 && towardB) {
-                    offX = 0.0f;
-                    offZ = 0.0f;
+            if (!noLimits) {
+                if (t < tA) {
+                    holdAtEnd(pointA, tA, towardB, dist, y0);
+                    hit = true;
+                    continue;
                 }
-            } else if (t < tA) {
-                holdAtEnd(pointA, tA, towardB, dist, y0);
-                hit = true;
-                continue;
-            } else if (t > tB) {
-                holdAtEnd(pointB, tB, towardB, dist, y0);
-                hit = true;
-                continue;
-            } else {
+                if (t > tB) {
+                    holdAtEnd(pointB, tB, towardB, dist, y0);
+                    hit = true;
+                    continue;
+                }
                 f32 a = SideLimit(this, limitA, curve->m_LimitAAnim, curve->m_UseLimitAAnim, t);
                 f32 b = SideLimit(this, limitB, curve->m_LimitBAnim, curve->m_UseLimitBAnim, t);
                 f32 limit = towardB ? b : a;
@@ -472,6 +462,10 @@ bool RoadData::collisionCurve(s32 mode, const void* line, const math::Vec3* pos,
                     offX = (offX / dist) * limit;
                     offZ = (offZ / dist) * limit;
                 }
+            } else if (mode != 0 && towardB) {
+                // An outline takes a point outside it back onto its line.
+                offX = 0.0f;
+                offZ = 0.0f;
             }
             out->m_T = t;
             out->m_Normal[1] = dir0z + (dir1z - dir0z) * u;
@@ -797,10 +791,23 @@ static bool calcCamRoad(f32 aspect, f32 shift, f32 step, RoadCamState* out, cons
                 if (play->m_Target.m_Valid) {
                     // Back along the view from the shifted point to the line through the
                     // layer's last pivot.
-                    // TODO: main solves the two-line intersection on whichever axis of the
-                    // direction is larger.
-                    pivotX = sideHit.m_Pos[0];
-                    pivotZ = sideHit.m_Pos[1];
+                    f32 px = play->m_Target.m_Pos[0];
+                    f32 pz = play->m_Target.m_Pos[2];
+                    f32 dx = sideHit.m_Pos[0] - px;
+                    f32 dz = sideHit.m_Pos[1] - pz;
+                    f32 t;
+                    f32 s;
+                    if (fabsf(dirX) <= fabsf(-dirZ)) {
+                        f32 denom = -dirZ - dirX * (dirX / dirZ);
+                        t = (dz - dirX * (dx / -dirZ)) / denom;
+                        s = (dx + dirX * t) / -dirZ;
+                    } else {
+                        f32 denom = dirZ * (-dirZ / dirX) - dirX;
+                        s = (dx + dirZ * (dz / dirX)) / denom;
+                        t = (dz + dirZ * s) / dirX;
+                    }
+                    pivotX = px + t * (-dirX) - dirZ * s;
+                    pivotZ = pz + dirX * s - dirZ * t;
                 }
             } else {
                 limits = 0;
@@ -1010,7 +1017,7 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         // most 90 frames.
         f32 dot = next.m_Dir[0] * prev.m_Dir[0] + next.m_Dir[1] * prev.m_Dir[1];
         dot = dot > 1.0f ? 1.0f : (dot < -1.0f ? -1.0f : dot);
-        f32 heading = fabsf(math::AcosRad(dot) * (180.0f / 3.1415927f));
+        f32 heading = fabsf(nn::util::AcosEst(dot) * (180.0f / 3.1415927f));
         f32 circle = next.m_Distance * 6.2831855f;
         speed = g_RoadBlendWeights[0] * ((circle * AngleDiff(heading, 0.0f)) / 360.0f);
         f32 v = g_RoadBlendWeights[1] * ((circle * AngleDiff(next.m_Angle, prev.m_Angle)) / 360.0f);
@@ -1039,6 +1046,9 @@ void RoadCamera::calc(f32 aspect, f32 near, f32 shift, f32 step, const math::Vec
         speed = v > speed ? v : speed;
         if (speed > 90.0f) {
             speed = 90.0f;
+        }
+        if (speed < 20.0f) {
+            speed = 20.0f;
         }
         speed = 1.0f / speed;
         if (next.m_Curve != nullptr && next.m_Curve->m_BlendSpeed != 0.0f) {
@@ -1191,8 +1201,8 @@ follow:
             a += 6.2831855f;
         }
         a += r * (b - a);
-        cur.m_Dir[0] = math::SinRad(a);
-        cur.m_Dir[1] = math::CosRad(a);
+        cur.m_Dir[0] = nn::util::SinEst(a);
+        cur.m_Dir[1] = nn::util::CosEst(a);
         cur.m_Distance = from.m_Distance + r * (layer.m_Target.m_Distance - from.m_Distance);
         cur.m_Angle = from.m_Angle + r * (layer.m_Target.m_Angle - from.m_Angle);
         cur.m_Rot = from.m_Rot + r * (layer.m_Target.m_Rot - from.m_Rot);
@@ -1222,9 +1232,9 @@ follow:
         return;
     }
     f32 angle = view.m_Angle * 3.141592f / 180.0f;
-    f32 flat = view.m_Distance * math::CosRad(angle);
+    f32 flat = view.m_Distance * nn::util::CosEst(angle);
     f32 ex = view.m_Dir[0] * flat;
-    f32 ey = view.m_Distance * math::SinRad(angle);
+    f32 ey = view.m_Distance * nn::util::SinEst(angle);
     f32 ez = view.m_Dir[1] * flat;
     out->m_Eye[0] = view.m_Pos[0] + ex;
     out->m_Eye[1] = view.m_Pos[1] + ey;

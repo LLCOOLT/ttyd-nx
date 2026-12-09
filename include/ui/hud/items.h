@@ -436,7 +436,7 @@ public:
     // name invented).
     void collectParty();
 
-    SceneNode* m_Node;  // 0x60: "PartySelect"
+    SceneNode* m_Node = nullptr;  // 0x60: "PartySelect"
     u8 pad_68[0x70 - 0x68];
     Layer m_Layer;  // 0x70: Info_PartyChange
     Layer m_Fade;   // 0x1d0: Fade
@@ -457,7 +457,7 @@ public:
     bool m_HadInput = false;   // 0x34f
     s32 m_Cursor = 0;          // 0x350: the index in m_Party of the partner chosen
     s32 m_Count = 0;           // 0x354
-    s32 m_Party[7] = {};       // 0x358: the party ids that can be chosen
+    s32 m_Party[8] = {};       // 0x358: the party ids that can be chosen
 };
 static_assert(offsetof(PartySelect, m_Fade) == 0x1d0, "PartySelect layout");
 static_assert(offsetof(PartySelect, m_Party) == 0x358, "PartySelect layout");

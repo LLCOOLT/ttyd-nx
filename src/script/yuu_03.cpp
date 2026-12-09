@@ -160,11 +160,12 @@ struct Race {
     s32 m_Ranking;     // the final place (getRanking): m_MarioPlace when Mario passes x 302
     s32 m_NowRanking;  // the place during the race (getNowRanking)
     s32 m_MarioPlace;  // 0x10
-    u8 pad_14[0x18 - 0x14];
-    const RunnerData* m_RunnerData[RUNNER_KIND_NUM];  // 0x18: by kind (resetRace)
 };
 
 extern HIDDEN Race g_Race;
+
+// The "Runner" data of each kind (resetRace; 0x7102608740).
+extern HIDDEN const RunnerData* g_RunnerData[RUNNER_KIND_NUM];
 
 // How many runners of each kind run (0x7102608770).
 struct Runners {
@@ -392,12 +393,9 @@ void initRace() {
 // stamina, a move of the pattern, a free start place in its row and its motion.
 void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const std::string& pattern) {
     runner->m_Kind = kind;
-    f32 stamina = g_Race.m_RunnerData[static_cast<u32>(kind)]->m_Stamina +
+    f32 stamina = g_RunnerData[static_cast<u32>(kind)]->m_Stamina +
                   std::uniform_real_distribution<f32>(-0.1f, 0.1f)(math::g_RandomEngine);
-    if (stamina <= 0.0f) {
-        stamina = 0.0f;
-    }
-    runner->m_Stamina = std::fmin(stamina, 1.0f);
+    runner->m_Stamina = std::fmin(std::fmax(stamina, 0.0f), 1.0f);
     runner->m_Pattern = std::string(pattern);
     runner->m_Move = std::uniform_int_distribution<s32>(0, g_AIPatterns[runner->m_Pattern]->m_Num)(math::g_RandomEngine);
     runner->m_Cheer = false;
@@ -407,26 +405,28 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
     s32 row = runner->m_Index % 26;
     f32 x = (runner->m_Index / 26) * -1.44f + 0.0f + (row & 1) * -0.72f;
     npc->pos.set_x(x);
+    npc->pos.set_y(0.0f);
     // Draws a z in the row until no runner before stands within 3 in x and 0.14 in z (at most 100
     // draws).
-    const wld::fld::nannpc::MassNpc* table = wld::fld::nannpc::GetMassWork().table;
     for (s32 tries = 0;;) {
-        f32 z = row - 12.5f + std::generate_canonical<f32, 24>(math::g_RandomEngine) * 2.0f - 1.0f;
+        f32 z = (row - 12.5f) + (std::generate_canonical<f32, 24>(math::g_RandomEngine) * 2.0f - 1.0f);
         npc->pos.set_z(z);
         if (runner->m_Index < 1) {
             break;
         }
-        s32 i;
-        for (i = 0; i < runner->m_Index; i++) {
-            f32 dx = table[i].pos.get_x() - npc->pos.get_x();
+        bool overlap = false;
+        for (s32 i = 0; i < runner->m_Index; i++) {
+            const wld::fld::nannpc::MassNpc& other = wld::fld::nannpc::GetMassWork().table[i];
+            f32 dx = other.pos.get_x() - npc->pos.get_x();
             if (dx >= -3.0f && dx <= 3.0f) {
-                f32 dz = table[i].pos.get_z() - z;
+                f32 dz = other.pos.get_z() - z;
                 if (dz >= 0.0f && dz < 0.14f) {
+                    overlap = true;
                     break;
                 }
             }
         }
-        if (i >= runner->m_Index || ++tries == 100) {
+        if (!overlap || ++tries == 100) {
             break;
         }
     }
@@ -532,17 +532,17 @@ void resetRace() {
             const RunnerData* data = table != nullptr ? &table[i] : nullptr;
             std::string id(data->m_Id);
             if (id.compare("キノピオ") == 0) {
-                g_Race.m_RunnerData[RUNNER_KINO] = data;
+                g_RunnerData[RUNNER_KINO] = data;
             } else if (id.compare("チューさん") == 0) {
-                g_Race.m_RunnerData[RUNNER_CHU] = data;
+                g_RunnerData[RUNNER_CHU] = data;
             } else if (id.compare("ボムへい") == 0) {
-                g_Race.m_RunnerData[RUNNER_BOM] = data;
+                g_RunnerData[RUNNER_BOM] = data;
             } else if (id.compare("ルイージ") == 0) {
-                g_Race.m_RunnerData[RUNNER_L] = data;
+                g_RunnerData[RUNNER_L] = data;
             } else if (id.compare("ノコリン") == 0) {
-                g_Race.m_RunnerData[RUNNER_N] = data;
+                g_RunnerData[RUNNER_N] = data;
             } else if (id.compare("情報屋") == 0) {
-                g_Race.m_RunnerData[RUNNER_J] = data;
+                g_RunnerData[RUNNER_J] = data;
             }
         }
     }
@@ -994,7 +994,7 @@ void updateRace() {
                     SetRunAnime(npc, runner->m_Kind);
                 }
                 wld::fld::player::Player* player = wld::fld::player::g_Manager->find("mario");
-                const RunnerData* data = g_Race.m_RunnerData[runner->m_Kind];
+                const RunnerData* data = g_RunnerData[runner->m_Kind];
                 const RunnerAIData* ai = g_AIPatterns[runner->m_Pattern];
                 f32 x = pos.get_x();
                 f32 y = pos.get_y();
@@ -1215,7 +1215,7 @@ void updateRace() {
                         }
                     }
                     if (!landed) {
-                        const RunnerData* kindData = g_Race.m_RunnerData[runner->m_Kind];
+                        const RunnerData* kindData = g_RunnerData[runner->m_Kind];
                         runner->m_SpeedY -= kindData->m_Gravity / 60.0f;
                         f32 slowest = kindData->m_MinSpeedY / 60.0f;
                         if (runner->m_SpeedY < slowest) {

@@ -585,7 +585,7 @@ static bool FloorKururin_Check(wld::fld::mobj::MobjHandle handle) {
 static void SetMultimapTexture(wld::fld::mobj::MobjHandle handle, const as::string& textureName) {
     as::Context::current()->done();
     if (Mobj* mobj = handle.get()) {
-        mobj->setMultimapTexture(as::basic_string(textureName.c_str()));
+        mobj->setMultimapTexture(textureName.c_str());
     }
 }
 

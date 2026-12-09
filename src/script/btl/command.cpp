@@ -8,6 +8,7 @@
 #include "wld/btl/target.h"
 #include "wld/btl/command/constants.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
 
 using namespace wld::btl;
@@ -206,30 +207,23 @@ static inline bool IsCommandUnit(const unit::BTLUNIT* unit) {
 
 // The weapon of the item an enemy holds (looked up without null checks).
 static inline data::WEAPON* GetPossessionItemWeapon(unit::BTLUNIT* unit) {
-    const wld::fld::item::ItemData* item = wld::fld::item::GetData(unit->m_PossessionItem.c_str());
-    return data::g_WeaponTable.Find(item->weapon);
+    const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(unit->m_PossessionItem.c_str());
+    return data::GetWeapon(item->weapon);
 }
 
 // Part `partsId` of `target`: its first part for a negative id, else the part with that id (the
 // last part when none has it).
 static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* target, s32 partsId) {
     unit::UNITPARTS* parts = target->m_Parts;
-    if (partsId >= 0) {
-        while (parts->m_Next != nullptr && parts->getId() != partsId) {
+    if (partsId >= 0 && parts->m_Next != nullptr) {
+        do {
+            if (parts->getId() == partsId) {
+                break;
+            }
             parts = parts->m_Next;
-        }
+        } while (parts != nullptr);
     }
     return parts;
-}
-
-// Ends a damage check: the script goes on while it runs, and is stopped when it does not (or
-// when `stop` is set).
-static inline void EndDamageCheck(as::Context* context, bool stop) {
-    if (!stop && context->m_State == as::Context::STATE_RUNNING) {
-        as::Context::current()->done();
-        return;
-    }
-    as::g_Manager->stopContext(as::ContextHandle(context), true);
 }
 
 // 0x710075d3c0
@@ -256,8 +250,8 @@ static as::string GetWeaponAddress(s32 id) {
         if (IsCommandUnit(unit)) {
             weapon = GetSelectWeapon();
         } else {
-            const wld::fld::item::ItemData* item = wld::fld::item::GetData(unit->m_PossessionItem.c_str());
-            weapon = item->weapon != nullptr ? data::g_WeaponTable.Find(item->weapon) : nullptr;
+            const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(unit->m_PossessionItem.c_str());
+            weapon = item->weapon != nullptr ? data::GetWeapon(item->weapon) : nullptr;
         }
         if (weapon != nullptr) {
             address = weapon->m_Name;
@@ -340,11 +334,23 @@ static void PayWeaponCost(s32 id) {
 // 0x710075ec30
 static s32 PreCheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
     as::Context* context = as::Context::current();
-    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
-    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, targetId)];
+    s32 attackerId = BattleTransID(context, id);
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(attackerId);
+    s32 targetUnitId = BattleTransID(context, targetId);
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetUnitId)];
     unit::UNITPARTS* parts = GetTargetParts(target, partsId);
     s32 result = BattlePreCheckDamage(attacker, target, parts, GetSelectWeapon(), mode);
-    EndDamageCheck(context, result < 0);
+    if (result < 0) {
+        as::ContextHandle handle(context);
+        as::g_Manager->stopContext(handle, true);
+        return result;
+    }
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return result;
+    }
+    as::ContextHandle handle(context);
+    as::g_Manager->stopContext(handle, true);
     return result;
 }
 
@@ -355,13 +361,20 @@ static s32 PreCheckCounter(s32 id, s32 targetId, s32 partsId, s32 code) {
     as::Context* context = as::Context::current();
     CounterWork work = {};
     work.m_AttackHits = true;
-    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
-    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, targetId)];
+    s32 attackerId = BattleTransID(context, id);
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(attackerId);
+    s32 targetUnitId = BattleTransID(context, targetId);
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetUnitId)];
     unit::UNITPARTS* parts = GetTargetParts(target, partsId);
     u32 flags;
     s32 result = BattleCheckCounter(&work, attacker, target, parts, GetSelectWeapon(), &flags);
     (void)code;
-    EndDamageCheck(context, false);
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return result;
+    }
+    as::ContextHandle handle(context);
+    as::g_Manager->stopContext(handle, true);
     return result;
 }
 
@@ -370,11 +383,23 @@ static s32 PreCheckCounter(s32 id, s32 targetId, s32 partsId, s32 code) {
 // 0x710075f210
 static s32 CheckDamage(s32 id, s32 targetId, s32 partsId, s32 mode) {
     as::Context* context = as::Context::current();
-    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
-    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, targetId)];
+    s32 attackerId = BattleTransID(context, id);
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(attackerId);
+    s32 targetUnitId = BattleTransID(context, targetId);
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetUnitId)];
     unit::UNITPARTS* parts = GetTargetParts(target, partsId);
     s32 result = BattleCheckDamage(attacker, target, parts, GetSelectWeapon(), mode);
-    EndDamageCheck(context, result < 0);
+    if (result < 0) {
+        as::ContextHandle handle(context);
+        as::g_Manager->stopContext(handle, true);
+        return result;
+    }
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return result;
+    }
+    as::ContextHandle handle(context);
+    as::g_Manager->stopContext(handle, true);
     return result;
 }
 

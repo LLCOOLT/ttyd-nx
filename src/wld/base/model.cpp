@@ -525,7 +525,8 @@ SoundSignalTarget::~SoundSignalTarget() {}
 bool SoundSignalTarget::isEffect() { return false; }
 
 // 0x71003c9d08
-Srt::Srt() {
+// FAKE: noinline (docs/FAKES.md): main calls Srt::Srt() out of line from Model::Model.
+__attribute__((noinline)) Srt::Srt() {
     m_Scale = createSrtOrder_MulScaleVec3(nullptr);
     m_Scale->m_Name = "スケール";
     m_RotateOffset = createSrtOrder_MulTranslateVec3(nullptr);

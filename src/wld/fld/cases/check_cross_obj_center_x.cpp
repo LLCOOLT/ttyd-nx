@@ -32,11 +32,16 @@ static bool IsOnNegativeSide(const std::string& locator, const collision::hit::R
         for (u64 i = 0; i < shapes.CountObbs(); i++) {
             if (std::string(shapes.GetObb(i).m_Name) == locator) {
                 const CBShapeData::Obb& obb = *shapes.GetObb(i).m_Obb;
-                math::Mtx43 mtx(math::Vec3(obb.m_Axes[0]._v), math::Vec3(obb.m_Axes[1]._v),
-                                math::Vec3(obb.m_Axes[2]._v), math::Vec3());
-                math::Quat rot = math::Quat::FromRotationMatrix(mtx);
-                rot.Inverse();
-                math::Vec3 local = rot.Rotate(chr->m_Position - math::Vec3(obb.m_Center._v));
+                math::Vec3 a0(obb.m_Axes[0]._v);
+                math::Vec3 a1(obb.m_Axes[1]._v);
+                math::Vec3 a2(obb.m_Axes[2]._v);
+                math::Vec3 c(obb.m_Center._v);
+                math::Mtx44 mtx(math::Vec4(a0.get_x(), a0.get_y(), a0.get_z(), 0.0f),
+                                math::Vec4(a1.get_x(), a1.get_y(), a1.get_z(), 0.0f),
+                                math::Vec4(a2.get_x(), a2.get_y(), a2.get_z(), 0.0f),
+                                math::Vec4(c.get_x(), c.get_y(), c.get_z(), 1.0f));
+                mtx.Inverse();
+                math::Vec3 local = mtx.TransformCoord(chr->m_Position);
                 return local.get_x() < 0.0f;
             }
         }
@@ -50,9 +55,16 @@ static bool IsOnNegativeSide(const std::string& locator, const collision::hit::R
             if (shape->m_Active && shape->m_ShapeKind == collision::hit::SHAPE_KIND_OBB) {
                 shape->MarkChanged();
                 const collision::shape::OBB& box = shape->GetShape<collision::shape::OBB>();
-                math::Quat rot = math::Quat::FromRotationMatrix(box.matrix);
-                rot.Inverse();
-                math::Vec3 local = rot.Rotate(chr->m_Position - box.GetCenter());
+                math::Vec3 ax0(box.matrix._m.val[0]);
+                math::Vec3 ax1(box.matrix._m.val[1]);
+                math::Vec3 ax2(box.matrix._m.val[2]);
+                math::Vec3 c = box.GetCenter();
+                math::Mtx44 mtx(math::Vec4(ax0.get_x(), ax0.get_y(), ax0.get_z(), 0.0f),
+                                math::Vec4(ax1.get_x(), ax1.get_y(), ax1.get_z(), 0.0f),
+                                math::Vec4(ax2.get_x(), ax2.get_y(), ax2.get_z(), 0.0f),
+                                math::Vec4(c.get_x(), c.get_y(), c.get_z(), 1.0f));
+                mtx.Inverse();
+                math::Vec3 local = mtx.TransformCoord(chr->m_Position);
                 return local.get_x() < 0.0f;
             }
         }

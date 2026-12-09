@@ -3,12 +3,14 @@
 // The field's players (RTTI wld::fld::player::Manager, derived from wld::chr::Manager).
 
 #include <list>
+#include <memory>
 #include <string_view>
 
 #include "collision/dbg/debug_flag.h"
 #include "collision/fast_alloc.h"
 #include "math/vector.h"
 #include "types.h"
+#include "wld/chr/handle.h"
 #include "wld/chr/manager.h"
 #include "wld/fld/player/handle.h"
 #include "wld/fld/player/player.h"
@@ -47,7 +49,7 @@ struct PlayerParam {
     void reset();
 
     // The mobj in front of the player (player::GetFrontMobj).
-    PlayerHandle getFrontMobj();  // 0x71008f4540
+    chr::ChrHandle getFrontMobj();  // 0x71008f4540
 
     // Offers the access of `chr`; whether it was taken (0x71008f55b0; not named in
     // data/functions.csv yet, the name is invented).
@@ -182,9 +184,7 @@ public:
 
     cam::RoadData* m_Road;  // 0x20: create's argument
     util::FastAllocLite<Player, 0> m_Pool;  // 0x28: the players' storage (one slot)
-    // FIXME: a std::unique_ptr<PlayerParam> (its reset is 0x71005231c0); kept a pointer for the
-    // natives that read it.
-    PlayerParam* m_Param;  // 0x50
+    std::unique_ptr<PlayerParam> m_Param;  // 0x50
     u8 pad_58[0x60 - 0x58];
     DebugInfo m_DebugInfo;  // 0x60
     bool unk_80;            // 0x80

@@ -19,6 +19,14 @@ using wld::chr::ChrHandle;
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
+namespace wld {
+namespace chr {
+// Makes `chr` follow `target` with a FollowParam of these fields (src/wld/chr/chr.cpp; declared
+// here because wld/chr/chr.h is wide).
+void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit);
+}  // namespace chr
+}  // namespace wld
+
 // The origin the locator positions start from when a bone is missing.
 static inline const math::Vec3& ZeroPos() {
     return math::Vec3Static::Zero();
@@ -62,24 +70,13 @@ static inline bool GetBonePos(Chr* chr, const char* name, math::Vec3* pos) {
 // 0x71005b9520
 static void SetFollow(ChrHandle handle, ChrHandle target, const as::string& lct_name, bool keep_relative,
                       bool only_translate) {
-    Chr* chr = handle.get();
-    wld::chr::FollowParam param;
-    param.locator = lct_name.c_str();
-    param.keepRelative = keep_relative;
-    param.ignoreVisible = false;
-    param.ignoreHit = only_translate;
-    chr->setFollow(target, param);
+    wld::chr::FollowChr(handle.get(), target, lct_name.c_str(), keep_relative, only_translate);
     as::Context::current()->done();
 }
 
 // 0x71005b9670
 static void SetFollow(ChrHandle handle, ChrHandle target, bool keep_relative) {
-    wld::chr::FollowParam param;
-    param.locator = nullptr;
-    param.keepRelative = keep_relative;
-    param.ignoreVisible = false;
-    param.ignoreHit = false;
-    handle.unchecked()->setFollow(target, param);
+    wld::chr::FollowChr(handle.unchecked(), target, nullptr, keep_relative, false);
     as::Context::current()->done();
 }
 
@@ -137,7 +134,7 @@ static void SetFollow(ChrHandle handle, const as::string& my_lct, const as::stri
 // 0x71005ba250
 static void ForceEnableFollowFade(ChrHandle handle) {
     gfx::models::DefaultObj* model = handle->m_ModelLoads.m_Model->getCurrentObj();
-    model->getComponent<gfx::ModelFadeComponent>();
+    model->addComponent<gfx::ModelFadeComponent>()->attach(model);
     as::Context::current()->done();
 }
 

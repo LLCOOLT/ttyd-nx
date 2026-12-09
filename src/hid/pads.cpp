@@ -41,7 +41,7 @@ __attribute__((noinline)) JoyPad::JoyPad() : m_Device(nullptr), m_IsJoyDual(fals
     nn::hid::InitializeNpad();
     nn::hid::SetSupportedNpadIdType(s_NpadIds, 2);
     nn::hid::SetSupportedNpadStyleSet(7);
-    nn::hid::SetNpadJoyHoldType(1);
+    nn::hid::SetNpadJoyHoldType(nn::hid::NpadJoyHoldType_Horizontal);
     JoyVibration::initialize();
     Device* device = new Device;
     Device* old = m_Device;

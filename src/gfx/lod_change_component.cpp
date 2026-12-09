@@ -13,6 +13,8 @@
 
 namespace gfx {
 
+LodChangeComponent::LodChangeComponent() : m_Model(nullptr), m_Time(0.0f), m_Duration(0.1f), m_Enable(false) {}
+
 // 0x7100965b60
 LodChangeComponent::~LodChangeComponent() {
     m_Constants.finalize();

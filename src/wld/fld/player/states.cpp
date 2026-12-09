@@ -450,7 +450,7 @@ namespace {
 bool IsKoopaInWater(Player* player, f32 scale) {
     PlayerStyle* style = player->m_Style.get();
     math::Vec3 pos = player->m_Position +
-                     math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y()) * scale, 0.0f);
+                     math::Vec3(0.0f, (style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f) * scale, 0.0f);
     return !col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 

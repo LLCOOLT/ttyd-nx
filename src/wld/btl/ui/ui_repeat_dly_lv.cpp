@@ -458,6 +458,9 @@ void UIRepeatDlyLv::draw() {
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 6);
                     if (m_PrevGaugeValue < t1) {
                         snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                        if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                            g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv1", 0.0f, 1.0f, 0.0f);
+                        }
                     }
                 } else if (gauge < t3) {
                     m_Gauge->setAnimeFrame(2.0f, 0xb);
@@ -466,6 +469,9 @@ void UIRepeatDlyLv::draw() {
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 7);
                     if (m_PrevGaugeValue < t2) {
                         snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv2", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                        if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                            g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv2", 0.0f, 1.0f, 0.0f);
+                        }
                     }
                 } else {
                     m_Gauge->setAnimeFrame(3.0f, 0xb);
@@ -475,6 +481,9 @@ void UIRepeatDlyLv::draw() {
                     m_Gauge->setAnimeFrame(gauge * 100.0f, 8);
                     if (m_PrevGaugeValue < t3) {
                         snd::se::Play("lv", "SE_BTL_SYS_Gauge_Max", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
+                        if (ac->m_Params[0] == 1 && !(ac->m_Flag & 0x20)) {
+                            g_BattleWork->getParty()->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Max", 0.0f, 1.0f, 0.0f);
+                        }
                     }
                 }
                 break;

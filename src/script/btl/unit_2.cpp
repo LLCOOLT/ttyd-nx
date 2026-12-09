@@ -50,6 +50,19 @@ static inline void SetKeep(math::Vec3& v, f32 x, f32 y, f32 z) {
     }
 }
 
+// SetKeep for a part's move target: the height is kept (or set) before the plane's coordinates.
+static inline void SetKeepYXZ(math::Vec3& v, f32 x, f32 y, f32 z) {
+    if (y != KEEP_F) {
+        v.set_y(y);
+    }
+    if (x != KEEP_F) {
+        v.set_x(x);
+    }
+    if (z != KEEP_F) {
+        v.set_z(z);
+    }
+}
+
 // The part `parts` of the unit a script means by `id`, or null.
 static inline UNITPARTS* GetParts(s32 id, s32 parts) {
     BTLUNIT* unit = GetUnit(id);
@@ -1249,15 +1262,15 @@ static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
                 state = BLEND_MM_STATE_NEXT;
             }
             if (step.end <= frame) {
-                context->m_NativeWorks[0].setInt(index + 1);
+                context->m_NativeWorks[0].m_Value.i = index + 1;
                 if (index + 1 >= data->count) {
                     break;
                 }
-                context->m_NativeWork.setInt(BLEND_MM_STATE_WAIT_ANIME);
+                context->m_NativeWork.m_Value.i = BLEND_MM_STATE_WAIT_ANIME;
                 continue;
             }
-            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
-            context->m_NativeWorks[2].setFloat(frame + pouch::g_PouchData->fieldTimeStep);
+            context->m_NativeWork.m_Value.i = BLEND_MM_STATE_FADE;
+            context->m_NativeWorks[2].m_Value.f = frame + pouch::g_PouchData->fieldTimeStep;
             as::Context::current()->wait();
             return;
         }
@@ -1267,7 +1280,7 @@ static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
             const char* anime = model != nullptr ? model->m_ModelLoads.m_AnimeNames[0].c_str() : "";
             if (std::strcmp(anime, step.anime) != 0) {
                 f32 waited = context->m_NativeWorks[3].getFloat() + pouch::g_PouchData->fieldTimeStep;
-                context->m_NativeWorks[3].setFloat(waited);
+                context->m_NativeWorks[3].m_Value.f = waited;
                 if (waited <= 10.0f) {
                     as::Context::current()->wait();
                     return;
@@ -1280,13 +1293,13 @@ static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
                 p->setBakeFade(step.material, 1.0f);
                 break;
             }
-            context->m_NativeWork.setInt(BLEND_MM_STATE_FADE);
+            context->m_NativeWork.m_Value.i = BLEND_MM_STATE_FADE;
         } else if (state != BLEND_MM_STATE_FADE) {
             as::Context::current()->wait();
             return;
         }
         f32 frame = GetPartsAnimeFrame(p);
-        context->m_NativeWorks[2].setFloat(frame);
+        context->m_NativeWorks[2].m_Value.f = frame;
         if (step.start <= frame) {
             ApplyBlendMMStep(p, step, GetBlendMMRate(step, frame));
         }
@@ -1294,7 +1307,7 @@ static void BlendMM(s32 id, s32 parts, const as::string& id_name) {
             as::Context::current()->wait();
             return;
         }
-        context->m_NativeWorks[0].setInt(index + 1);
+        context->m_NativeWorks[0].m_Value.i = index + 1;
         if (index + 1 >= data->count) {
             break;
         }
@@ -2411,54 +2424,62 @@ static void JumpPartsContinue(s32 id, s32 parts) {
 // 0x71007c4e10
 static void FallPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame) {
     UNITPARTS* p = GetParts(id, parts);
+    as::Context* context = as::Context::current();
     if (p == nullptr) {
-        as::Context::current()->done();
+        context->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (context->isFirstCall()) {
         p->m_JumpFrame = frame;
         p->m_MoveMode = MOVEMODE_MOVE;
-        f32 startY = p->m_Position.get_y();
-        f32 distance = StartPartsMove(p, x, y, z);
+        math::Vec3 pos = p->m_Position;
+        SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+        SetKeepYXZ(p->m_MoveTargetPosition, x, y, z);
+        f32 dx = x - pos.get_x();
+        f32 dz = z - pos.get_z();
+        p->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), x, z);
+        f32 distance = std::sqrt(dx * dx + dz * dz);
         p->m_MoveDistance = distance;
-        f32 count = p->m_JumpFrame;
-        if (count == 0.0f) {
-            f32 speed = p->m_MoveSpeed;
-            if (speed == 0.0f) {
-                speed = 1.0f;
+        if (dx > 0.0f) {
+            p->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            p->m_MoveDirection = -1;
+        }
+        f32 dy = y - pos.get_y();
+        f32 frame = p->m_JumpFrame;
+        if (frame != 0.0f) {
+            p->m_MoveSpeed = distance / frame;
+        } else {
+            if (p->m_MoveSpeed == 0.0f) {
                 p->m_MoveSpeed = 1.0f;
             }
-            s32 frames = static_cast<s32>(distance / speed);
-            count = frames != 0 ? static_cast<f32>(frames) : 1.0f;
-            p->m_JumpFrame = count;
-        } else {
-            p->m_MoveSpeed = distance / count;
+            s32 frames = static_cast<s32>(distance / p->m_MoveSpeed);
+            frame = frames != 0 ? static_cast<f32>(frames) : 1.0f;
+            p->m_JumpFrame = frame;
         }
         p->m_JumpSpeed = 0.0f;
-        p->m_FallAccel = ((y - startY) / count) / (count * -0.5f);
+        p->m_FallAccel = (dy / frame) / (frame * -0.5f);
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    f32 left = p->m_JumpFrame;
     while (step > 0.0f) {
         f32 t = std::fmin(step, 1.0f);
-        f32 speedY = p->m_JumpSpeed;
-        p->m_JumpSpeed = speedY - t * p->m_FallAccel;
-        p->m_MovePosition.set_y(p->m_MovePosition.get_y() + speedY);
-        StepPartsMove(p, t * p->m_MoveSpeed);
-        step -= t;
+        f32 speed = p->m_JumpSpeed;
+        p->m_JumpSpeed = speed - t * p->m_FallAccel;
+        p->m_MovePosition.set_y(p->m_MovePosition.get_y() + speed);
+        wld::btl::MovePos(t * p->m_MoveSpeed, p->m_MoveAngle, p->m_MovePosition);
         p->m_Position = p->m_MovePosition;
-        left = p->m_JumpFrame - t;
-        p->m_JumpFrame = left;
-        if (left <= 0.0f) {
+        p->m_JumpFrame -= t;
+        if (p->m_JumpFrame <= 0.0f) {
             break;
         }
+        step -= t;
     }
-    if (left > 0.0f) {
-        as::Context::current()->wait();
+    if (p->m_JumpFrame <= 0.0f) {
+        p->m_Position = p->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    p->m_Position = p->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::current()->wait();
 }
 
 // The part moves on the XZ plane toward (x, y, z) in `frame` frames (0: at its move speed); its
@@ -2474,38 +2495,49 @@ static void MovePartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame,
     if (context->isFirstCall()) {
         p->m_JumpFrame = frame;
         p->m_MoveMode = MOVEMODE_MOVE;
-        f32 distance = StartPartsMove(p, x, y, z);
+        math::Vec3 pos = p->m_Position;
+        SetKeep(p->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
+        SetKeepYXZ(p->m_MoveTargetPosition, x, y, z);
+        f32 dx = x - pos.get_x();
+        f32 dz = z - pos.get_z();
+        p->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), x, z);
+        f32 distance = std::sqrt(dx * dx + dz * dz);
         p->m_MoveDistance = distance;
-        if (p->m_JumpFrame == 0.0f) {
+        if (dx > 0.0f) {
+            p->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            p->m_MoveDirection = -1;
+        }
+        if (p->m_JumpFrame != 0.0f) {
+            p->m_MoveSpeed = distance / p->m_JumpFrame;
+        } else {
             f32 speed = p->m_MoveSpeed;
             s32 frames = static_cast<s32>(distance / speed);
             f32 count = frames != 0 ? static_cast<f32>(frames) : 1.0f;
             p->m_JumpFrame = count;
             p->m_MoveSpeed = speed + (distance - speed * count) / count;
-        } else {
-            p->m_MoveSpeed = distance / p->m_JumpFrame;
         }
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    f32 left = p->m_JumpFrame;
-    while (step > 0.0f) {
-        f32 t = std::fmin(step, 1.0f);
-        // As in main, the step is the whole move speed whatever the frame's time.
-        wld::btl::MovePos(p->m_MoveSpeed, p->m_MoveAngle, p->m_MovePosition);
-        step -= t;
-        p->m_Position = p->m_MovePosition;
-        left = p->m_JumpFrame - t;
-        p->m_JumpFrame = left;
-        if (left <= 0.0f) {
-            break;
-        }
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            // As in main, the step is the whole move speed whatever the frame's time.
+            wld::btl::MovePos(p->m_MoveSpeed, p->m_MoveAngle, p->m_MovePosition);
+            p->m_Position = p->m_MovePosition;
+            p->m_JumpFrame -= t;
+            if (p->m_JumpFrame <= 0.0f) {
+                break;
+            }
+            step -= t;
+        } while (step > 0.0f);
     }
-    if (left > 0.0f) {
-        as::Context::current()->wait();
+    if (p->m_JumpFrame <= 0.0f) {
+        p->m_Position = p->m_MoveTargetPosition;
+        as::Context::current()->end(as::NATIVE_SUSPEND);
         return;
     }
-    p->m_Position = p->m_MoveTargetPosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    as::Context::current()->wait();
 }
 
 // The height of the ground at depth `z`: the stage's floor, or the audience's area beyond the

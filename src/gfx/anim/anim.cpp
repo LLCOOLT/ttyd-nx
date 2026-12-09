@@ -532,20 +532,21 @@ ModelAnimSet::ModelAnimSet(const CreateArg& arg)
     anim::SkeletalBlend* blend = new anim::SkeletalBlend();
     blend->m_AnimSet = this;
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
-    *reinterpret_cast<void**>(&blend->m_Blender.pad_18[8]) = modelObj->GetSkeleton();
+    blend->m_Blender.m_pSkeleton = modelObj->GetSkeleton();
+    blend->m_Blender.m_pCallback = nullptr;
     u16 maxBones = static_cast<u16>(
         static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetResource()->GetSkeleton()->GetBoneCount());
     void* buf = mem::g_Manager->Alloc(maxBones != 0 ? maxBones * 0x50 : 0, 0x10, 3);
     blend->m_Blender.m_pBufferPtr = buf;
-    *reinterpret_cast<u16*>(&blend->m_Blender.pad_00[8]) = maxBones;
-    *reinterpret_cast<u16*>(&blend->m_Blender.pad_00[10]) = maxBones;
-    *reinterpret_cast<void**>(&blend->m_Blender.pad_00[0]) = (buf != nullptr && maxBones != 0) ? buf : nullptr;
+    blend->m_Blender.m_MaxBoneCount = maxBones;
+    blend->m_Blender.m_BoneCount = maxBones;
+    blend->m_Blender.m_pResultBuffer = (buf != nullptr && maxBones != 0) ? buf : nullptr;
     blend->m_Blender.m_Flag = 8;
     u16 boneCount = static_cast<u16>(
         static_cast<nn::g3d::ModelObj*>(blend->m_AnimSet->m_Model->getG3dModel())->GetSkeleton()->GetResource()->GetBoneCount());
-    *reinterpret_cast<u16*>(&blend->m_Blender.pad_00[10]) = boneCount;
+    blend->m_Blender.m_BoneCount = boneCount;
     blend->m_Blender.m_Flag = (blend->m_Blender.m_Flag & ~0xfu) | 0xeu;
-    std::memset(*reinterpret_cast<void**>(&blend->m_Blender.pad_00[0]), 0, boneCount * 0x50);
+    std::memset(blend->m_Blender.m_pResultBuffer, 0, boneCount * 0x50);
     m_SkeletalBlend.reset(blend);
     // TODO: bind the skeletal, bone visibility, material and shape animations of m_ResFile to m_ModelObj
     // (nnSdk PreBind calls 0x71001f14cc, 0x71001ed894, 0x71001ef31c, 0x71001f0e48).

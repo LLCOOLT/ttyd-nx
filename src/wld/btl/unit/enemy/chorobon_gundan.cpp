@@ -29,10 +29,10 @@ data::BATTLEDATA chorobonGundan_data_table[] = {
 };
 
 data::UNITPARTSFIXDATA chorobonGundan_parts[] = {
-    {1, {}, "btl_un_chorobon_gundan", "c_chorobon", {}, math::Vec3(0.0f, 0.0f, 0.0f),
-     math::Vec3(0.0f, 25.0f, 0.0f), math::Vec3(0.0f, 30.0f, 0.0f), 0, 0, 20, 30, 255, {},
+    {1, "btl_un_chorobon_gundan", "c_chorobon", math::Vec3(0.0f, 0.0f, 0.0f),
+     math::Vec3(0.0f, 25.0f, 0.0f), math::Vec3(0.0f, 30.0f, 0.0f), 0, 0, 20, 30, 255,
      "ENEMY_CHOROBON_GUNDAN_DEFENCE", "ENEMY_CHOROBON_GUNDAN_DEFENCE_ATTR", 0x3000001, 0,
-     "chorobonGundan_pose_table", {}},
+     "chorobonGundan_pose_table"},
 };
 
 data::UNITFIXDATA unit_chorobon_gundan("ENEMY_CHOROBON_GUNDAN_BASIC_PARAM", 0x240000,
@@ -79,7 +79,7 @@ void ChorogunExtInit() {
     for (s32 i = 0; i < fld::nannpc::GetMassWork().num; i++, pose++) {
         Chorogun& c = cs[i];
         pose->flags = 1;
-        pose->mtx = math::Mtx43::Identity();
+        pose->mtx = math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
         pose->dir = 90.0f;
         pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         c.m_Flags = 0;

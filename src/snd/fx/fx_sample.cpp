@@ -6,6 +6,7 @@
 #include "nn/diag/diag_Abort.h"
 #include "nn/util/util_MathEst.h"
 #include "snd/fx/atk/fx_sample.h"
+#include "snd/handle_ptr.h"
 #include "snd/target/base_nx.h"
 #include "snd/target/fx_base.h"
 
@@ -22,8 +23,7 @@ FxSample::FxSample(Manager* owner, const char* name, s32 type, s32 option) : FxB
     m_WorkSize = m_Target->m_Aux->GetRequiredMemSize();
     m_Work = g_Target->AllocFxBuffer(m_WorkSize, 0);
     NN_ABORT_UNLESS_NOT_NULL(m_Work);
-    // TODO: main then hands the buffer to the user effect: 0x71001aed48 stores m_Work and
-    // m_WorkSize at nn::atk::EffectAux + 0x38 (not mapped).
+    m_Target->m_Aux->SetEffectBuffer(m_Work, m_WorkSize);
 }
 
 // 0x7100866f44
@@ -59,6 +59,14 @@ void FxSample::Disable() {
 
 // 0x71008673e4
 bool FxSample::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+
+// The mono effect `handle` names, through a copy of the handle, or null when it names none (the
+// natives snd::effect::SetMonoEffectParam, src/script/snd/effect.cpp, which declares it; inlined
+// there after the link, so the copy's escape does not untail their closing done()).
+FxSample* GetMonoEffect(Handle& handle) {
+    Handle copy = handle;
+    return copy.DynamicCast<FxSample>();
+}
 
 }  // namespace fx
 }  // namespace snd

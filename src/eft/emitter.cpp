@@ -453,28 +453,20 @@ inline void MulAxisRotate(nn::util::MatrixRowMajor4x3fType* matrix, s32 axis, f3
     if (degree == 0.0f) {
         return;
     }
-    f32 s;
-    f32 c;
-    nn::util::SinCosEst(&s, &c, degree * (nn::util::FloatPi / nn::util::detail::FloatDegree180));
-    float32x4x4_t r;
+    f32 radian = degree * (nn::util::FloatPi / nn::util::detail::FloatDegree180);
+    float32x4_t rad = vdupq_n_f32(0.0f);
     switch (axis) {
     case 0:
-        r.val[0] = float32x4_t{1.0f, 0.0f, 0.0f, 0.0f};
-        r.val[1] = float32x4_t{0.0f, c, s, 0.0f};
-        r.val[2] = float32x4_t{0.0f, -s, c, 0.0f};
+        rad = vsetq_lane_f32(radian, rad, 0);
         break;
     case 1:
-        r.val[0] = float32x4_t{c, 0.0f, -s, 0.0f};
-        r.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
-        r.val[2] = float32x4_t{s, 0.0f, c, 0.0f};
+        rad = vsetq_lane_f32(radian, rad, 1);
         break;
     default:
-        r.val[0] = float32x4_t{c, s, 0.0f, 0.0f};
-        r.val[1] = float32x4_t{-s, c, 0.0f, 0.0f};
-        r.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
+        rad = vsetq_lane_f32(radian, rad, 2);
         break;
     }
-    r.val[3] = vdupq_n_f32(0.0f);
+    float32x4x4_t r = nn::util::neon::MatrixSetRotateXyz(rad);
     matrix->_m = nn::util::neon::MatrixMultiply4x3(matrix->_m, r);
 }
 
@@ -498,9 +490,12 @@ void Srt::setTransform(const nn::util::Vector3fType& translate,
     MulAxisRotate(&matrix, 1, rotate._v[1]);
     MulAxisRotate(&matrix, 0, rotate._v[0]);
     if (!(scale._v[0] == 1.0f && scale._v[1] == 1.0f && scale._v[2] == 1.0f)) {
-        matrix._m.val[0] = vmulq_n_f32(matrix._m.val[0], scale._v[0]);
-        matrix._m.val[1] = vmulq_n_f32(matrix._m.val[1], scale._v[1]);
-        matrix._m.val[2] = vmulq_n_f32(matrix._m.val[2], scale._v[2]);
+        float32x4x4_t s;
+        s.val[0] = nn::util::neon::VectorSetLanes(scale._v[0], 0.0f, 0.0f);
+        s.val[1] = nn::util::neon::VectorSetLanes(0.0f, scale._v[1], 0.0f);
+        s.val[2] = nn::util::neon::VectorSetLanes(0.0f, 0.0f, scale._v[2]);
+        s.val[3] = vdupq_n_f32(0.0f);
+        matrix._m = nn::util::neon::MatrixMultiply4x3(matrix._m, s);
     }
     matrix._m.val[3] = translate._v;
     m_Matrix->m_Mtx = matrix;

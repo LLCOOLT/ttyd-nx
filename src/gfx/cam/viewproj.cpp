@@ -408,7 +408,8 @@ void View::getEyeAndDir(math::Vec3* eye, math::Vec3* dir) const {
         lookUp = m_Up;
         lookAt = m_At;
     }
-    math::Mtx43 view = math::Mtx43::LookAtRightHanded(lookEye, lookAt, lookUp);
+    math::Mtx43 view;
+    nn::util::neon::MatrixLookAtRightHanded(&view._m, lookEye._v, lookAt._v, lookUp._v);
     if (m_ShakeOffset != nullptr) {
         view.set_axis_w(view.get_axis_w() + *m_ShakeOffset);
     }
@@ -427,7 +428,7 @@ __attribute__((always_inline)) void View::updateMatrices() {
         up = m_Up;
         at = m_At;
     }
-    *m_ViewMtx = math::Mtx43::LookAtRightHanded(eye, at, up);
+    nn::util::neon::MatrixLookAtRightHanded(&m_ViewMtx->_m, eye._v, at._v, up._v);
     if (m_ShakeOffset != nullptr) {
         m_ViewMtx->set_axis_w(m_ViewMtx->get_axis_w() + *m_ShakeOffset);
     }
@@ -483,7 +484,7 @@ void View::calcLookAt(bool ignored) {
     f32 pitch = nn::util::Atan2Est(offset.get_y(), horizontal);
     f32 yaw = nn::util::Atan2Est(offset.get_x(), offset.get_z());
     // The twist: the angle of the up vector around the direction.
-    math::Vec3 dir = Normalized(offset);
+    math::Vec3 dir = offset * (1.0f / m_TargetDistance);
     math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
     math::Vec3 upright = Normalized(dir.Cross(side));
     math::Vec3 up(m_Up);
@@ -493,38 +494,30 @@ void View::calcLookAt(bool ignored) {
     m_TargetRotRad = math::Vec3(pitch, yaw, -twist);
     m_TargetRotDeg = RadianToDegree(m_TargetRotRad);
     // The camera rotation looks back along the direction.
-    f32 backHorizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
-    m_RotRad = math::Vec3(nn::util::Atan2Est(-offset.get_y(), backHorizontal),
-                          nn::util::Atan2Est(-offset.get_x(), -offset.get_z()), twist);
-    m_RotDeg = RadianToDegree(m_RotRad);
-    // TODO: four sqrtf calls in main; the fourth's operand and the rotation's signs are not checked
-    // against the disassembly (0x710023da6c is 3.5 KB of NEON).
+    m_RotDeg = math::Vec3(-m_TargetRotDeg.GetX(), m_TargetRotDeg.GetY() + 180.0f, m_TwistDeg);
+    m_RotRad = DegreeToRadian(m_RotDeg);
     updateMatrices();
 }
 
 // 0x710023e80c
 void View::calcAim(bool ignored) {
-    m_TwistRad = nn::util::DegreeToRadian(m_TwistDeg);
-    math::Vec3 eye(m_Eye);
-    math::Vec3 at(m_At);
-    math::Vec3 offset = eye - at;
-    f32 horizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
-    m_TargetDistance = std::sqrt(offset.get_x() * offset.get_x() + offset.get_y() * offset.get_y() +
-                                 offset.get_z() * offset.get_z());
-    f32 pitch = nn::util::Atan2Est(offset.get_y(), horizontal);
-    f32 yaw = nn::util::Atan2Est(offset.get_x(), offset.get_z());
-    m_TargetRotRad = math::Vec3(pitch, yaw, -m_TwistRad);
-    m_TargetRotDeg = RadianToDegree(m_TargetRotRad);
+    math::Vec3 offset = math::Vec3(m_Eye) - math::Vec3(m_At);
+    m_TargetDistance = offset.Length();
+    math::Vec3 dir = -Normalized(offset);
+    f32 pitchDeg = nn::util::RadianToDegree(nn::util::AsinEst(dir.get_y()));
+    f32 yawDeg = nn::util::RadianToDegree(-nn::util::Atan2Est(dir.get_x(), dir.get_z()));
+    m_TargetRotDeg = math::Vec3(pitchDeg, yawDeg, m_TwistDeg);
+    m_TargetRotRad = DegreeToRadian(m_TargetRotDeg);
+    m_RotDeg = math::Vec3(-pitchDeg, yawDeg, -m_TwistDeg);
+    m_RotRad = DegreeToRadian(m_RotDeg);
     // The up vector: +Y twisted around the direction.
-    math::Vec3 dir = Normalized(offset);
-    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(dir));
-    math::Vec3 upright = Normalized(dir.Cross(side));
-    m_Up = upright * nn::util::CosEst(m_TwistRad) + side * nn::util::SinEst(m_TwistRad);
-    f32 backHorizontal = std::sqrt(offset.get_x() * offset.get_x() + offset.get_z() * offset.get_z());
-    m_RotRad = math::Vec3(nn::util::Atan2Est(-offset.get_y(), backHorizontal),
-                          nn::util::Atan2Est(-offset.get_x(), -offset.get_z()), m_TwistRad);
-    m_RotDeg = RadianToDegree(m_RotRad);
-    // TODO: as calcLookAt; not checked against the disassembly (0x710023e80c, 3.1 KB).
+    math::Vec3 back = -dir;
+    math::Vec3 side = Normalized(math::Vec3(0.0f, 1.0f, 0.0f).Cross(back));
+    math::Vec3 upright = Normalized(back.Cross(side));
+    f32 twistRad = nn::util::DegreeToRadian(m_TwistDeg);
+    f32 s, c;
+    nn::util::SinCosEst(&s, &c, twistRad);
+    m_Up = upright * c + side * s;
     updateMatrices();
 }
 

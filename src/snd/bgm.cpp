@@ -347,11 +347,13 @@ void BGM::SetVolumeEx(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
+    // The entry under the top one (under the timer's music); its index is taken before the timer test.
+    std::size_t under = m_Stack.size() - 2;
     if (m_Stack.back().m_IsTimer) {
         if (m_Stack.size() == 1) {
             return;
         }
-        Entry& entry = m_Stack[m_Stack.size() - 2];
+        Entry& entry = m_Stack[under];
         if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
             Voice* voice = entry.GetChannel(ch).m_Voice.Get<Voice>();
             if (voice != nullptr) {
@@ -387,12 +389,14 @@ void BGM::SetVolume(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
+    // The entry under the top one (under the timer's music); its index is taken before the timer test.
+    std::size_t under = m_Stack.size() - 2;
     if (m_Stack.back().m_IsTimer) {
         // Under the timer's music the volume only reaches music that is muted or paused.
         if (m_Stack.size() == 1) {
             return;
         }
-        Entry& entry = m_Stack[m_Stack.size() - 2];
+        Entry& entry = m_Stack[under];
         if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
             Voice* voice = entry.GetChannel(ch).m_Voice.Get<Voice>();
             if (voice != nullptr) {
@@ -414,6 +418,8 @@ void BGM::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
+    // The entry under the top one (under the timer's music); its index is taken before the timer test.
+    std::size_t under = m_Stack.size() - 2;
     if (!m_Stack.back().m_IsTimer) {
         Channel& channel = m_Stack.back().GetChannel(ch);
         Voice* voice = channel.m_Voice.Get<Voice>();
@@ -426,7 +432,7 @@ void BGM::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     if (m_Stack.size() == 1) {
         return;
     }
-    Entry& entry = m_Stack[m_Stack.size() - 2];
+    Entry& entry = m_Stack[under];
     if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
         Voice* voice = entry.GetChannel(ch).m_Voice.Get<Voice>();
         if (voice != nullptr) {
@@ -440,11 +446,13 @@ void BGM::SetVolumeEx(f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
+    // The entry under the top one (under the timer's music); its index is taken before the timer test.
+    std::size_t under = m_Stack.size() - 2;
     if (m_Stack.back().m_IsTimer) {
         if (m_Stack.size() == 1) {
             return;
         }
-        Entry& entry = m_Stack[m_Stack.size() - 2];
+        Entry& entry = m_Stack[under];
         if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
             for (s32 i = 0; i < CHANNEL_COUNT; i++) {
                 Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
@@ -691,18 +699,18 @@ void BGM::SetMuteVolume(f32 vol, f32 fade) {
 // The music the non-timer functions work on: the top one, or the one under the timer's.
 // 0x7100072c78
 bool BGM::IsActive() {
-    if (m_Stack.size() == 0) {
-        return false;
-    }
-    if (m_Stack.back().m_IsTimer) {
+    if (IsActiveTimer()) {
         if (m_Stack.size() == 1) {
             return false;
         }
-        HandlePtr* voice = m_Stack.end()[-2].m_Channels[0].m_Voice.GetPtr();
+        HandlePtr* voice = m_Stack[m_Stack.size() - 2].m_Channels[0].m_Voice.GetPtr();
         if (voice == nullptr) {
             return false;
         }
         return static_cast<Voice*>(voice)->IsActive();
+    }
+    if (m_Stack.size() == 0) {
+        return false;
     }
     HandlePtr* voice = m_Stack.back().m_Channels[0].m_Voice.GetPtr();
     if (voice == nullptr) {
@@ -713,18 +721,18 @@ bool BGM::IsActive() {
 
 // 0x7100072cd8
 bool BGM::IsActive(s32 ch) {
-    if (m_Stack.size() == 0) {
-        return false;
-    }
-    if (m_Stack.back().m_IsTimer) {
+    if (IsActiveTimer()) {
         if (m_Stack.size() == 1) {
             return false;
         }
-        HandlePtr* voice = m_Stack.end()[-2].GetChannel(ch).m_Voice.GetPtr();
+        HandlePtr* voice = m_Stack[m_Stack.size() - 2].GetChannel(ch).m_Voice.GetPtr();
         if (voice == nullptr) {
             return false;
         }
         return static_cast<Voice*>(voice)->IsActive();
+    }
+    if (m_Stack.size() == 0) {
+        return false;
     }
     HandlePtr* voice = m_Stack.back().GetChannel(ch).m_Voice.GetPtr();
     if (voice == nullptr) {
@@ -1380,13 +1388,15 @@ void BGM::SetVolume(f32 vol, f32 fade) {
     if (m_Stack.size() == 0) {
         return;
     }
+    // The entry under the top one (under the timer's music); its index is taken before the timer test.
+    std::size_t under = m_Stack.size() - 2;
     Entry& top = m_Stack.back();
     if (top.m_IsTimer) {
         // Under the timer's music the volume only reaches music that is muted or paused.
         if (m_Stack.size() == 1) {
             return;
         }
-        Entry& entry = m_Stack[m_Stack.size() - 2];
+        Entry& entry = m_Stack[under];
         if (entry.m_IsMutedForFF || entry.m_IsMuted || entry.m_IsPaused || entry.m_IsPaused2) {
             for (s32 i = 0; i < CHANNEL_COUNT; i++) {
                 Voice* voice = entry.m_Channels[i].m_Voice.Get<Voice>();
@@ -1508,18 +1518,18 @@ void Start() {
 // 0x7100075dc0
 bool IsActive() {
     BGM* bgm = s_Instance;
-    if (bgm->m_Stack.size() == 0) {
-        return false;
-    }
-    if (bgm->m_Stack.back().m_IsTimer) {
+    if (bgm->IsActiveTimer()) {
         if (bgm->m_Stack.size() == 1) {
             return false;
         }
-        HandlePtr* voice = bgm->m_Stack.end()[-2].m_Channels[0].m_Voice.GetPtr();
+        HandlePtr* voice = bgm->m_Stack[bgm->m_Stack.size() - 2].m_Channels[0].m_Voice.GetPtr();
         if (voice == nullptr) {
             return false;
         }
         return static_cast<Voice*>(voice)->IsActive();
+    }
+    if (bgm->m_Stack.size() == 0) {
+        return false;
     }
     HandlePtr* voice = bgm->m_Stack.back().m_Channels[0].m_Voice.GetPtr();
     if (voice == nullptr) {
@@ -1531,18 +1541,18 @@ bool IsActive() {
 // 0x7100075e30
 bool IsActive(s32 ch) {
     BGM* bgm = s_Instance;
-    if (bgm->m_Stack.size() == 0) {
-        return false;
-    }
-    if (bgm->m_Stack.back().m_IsTimer) {
+    if (bgm->IsActiveTimer()) {
         if (bgm->m_Stack.size() == 1) {
             return false;
         }
-        HandlePtr* voice = bgm->m_Stack.end()[-2].GetChannel(ch).m_Voice.GetPtr();
+        HandlePtr* voice = bgm->m_Stack[bgm->m_Stack.size() - 2].GetChannel(ch).m_Voice.GetPtr();
         if (voice == nullptr) {
             return false;
         }
         return static_cast<Voice*>(voice)->IsActive();
+    }
+    if (bgm->m_Stack.size() == 0) {
+        return false;
     }
     HandlePtr* voice = bgm->m_Stack.back().GetChannel(ch).m_Voice.GetPtr();
     if (voice == nullptr) {

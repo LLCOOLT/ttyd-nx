@@ -52,6 +52,9 @@ extern __attribute__((visibility("hidden"))) bool g_PuniPlatformCheck;
 // The dizzy stars over the jabbies are drawn (either switch).
 extern __attribute__((visibility("hidden"))) bool g_PuniStarDisp1;
 extern __attribute__((visibility("hidden"))) bool g_PuniStarDisp2;
+// The fall tests of the modes (mri.h): defined here, so only this unit reaches them directly.
+bool g_PuniFallCheckB;  // 0x71025e1f88
+bool g_PuniFallCheckA;  // 0x71025e1fa8
 // Puni turn switches (0x71025e1f4c - 0x71025e1f5c).
 extern bool g_PuniTurnEnabledA;  // 0x71025e1f4c
 extern bool g_PuniTurnEnabledB;  // 0x71025e1f50
@@ -63,7 +66,7 @@ extern bool g_PuniTurnIdle;      // 0x71025e1f5c
 static inline f32 DistanceXZ(f32 x, f32 z, f32 cx, f32 cz) {
     f32 dx = x - cx;
     f32 dz = z - cz;
-    f32 distance = sqrtf(dz * dz + dx * dx + 0.0f);
+    f32 distance = math::Vec3(dx, 0.0f, dz).Length();
     return isnan(distance) ? 0.0f : distance;
 }
 
@@ -1093,7 +1096,7 @@ void UpdatePuniCallback(Puni* puni) {
     g_PuniMoveAreaB = strcmp(mapName, "mri_17") == 0;
 
     wld::fld::player::StopWait* stopWait = wld::fld::player::g_Manager->find("mario")->m_StopWait.get();
-    g_PuniTurnWin = stopWait->name == "item_bomb" && (stopWait->isStop() || stopWait->request);
+    g_PuniTurnWin = stopWait->name == std::string("item_bomb") && (stopWait->isStop() || stopWait->request);
 
     // Both branches match the original binary (an identical counter step in each).
     if (posChangeCount == prevPosChangeCount) {
@@ -1430,9 +1433,7 @@ bool IsInCrossArea(f32 size, f32 x, f32 z) {
 // 0x71008432a0
 void DispPuniNum(s32 kind, u32 numbers) {
     (void)kind;
-    const char* shopMap = *reinterpret_cast<const char* const*>(
-        reinterpret_cast<const u8*>(&shop::g_ShopWork) + 0x168);
-    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), shopMap) != 0 ||
+    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), shop::g_ShopMapName) != 0 ||
         shop::g_ShopWork.m_Flags != 0) {
         return;
     }

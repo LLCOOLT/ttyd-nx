@@ -812,7 +812,6 @@ static void SpinYFrame(ChrHandle handle, f32 spin, f32 frame, s32 type) {
 // 0x71005a92f0
 HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const math::Vec3& dest_pos,
                          const math::Vec3& dest_up_pos, s32 interp_type, f32 interp_pow) {
-    as::Context* context = as::Context::current();
     if (as::Context::running()->isFirstCall()) {
         // The landing point and its up vector.
         math::Vec3 up = dest_up_pos;
@@ -829,36 +828,50 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
             }
         }
         Chr* chr = handle.get();
-        context->m_NativeWorks[12].setInt(chr->m_Direction.m_PeraType);
+        as::Context::current()->m_NativeWorks[12].setInt(chr->m_Direction.m_PeraType);
         chr->m_Direction.setPeraType(wld::chr::PeraType_Nothing);
-        context->m_NativeWork2.setFloat(spin_frame);
-        context->m_NativeWorks[0].setFloat(spin_num * 360.0f);
+        as::Context::current()->m_NativeWork2.setFloat(spin_frame);
+        as::Context::current()->m_NativeWorks[0].setFloat(spin_num * 360.0f);
+        up.Normalize();
+        math::Vec3 modelUp(nn::util::neon::VectorTransformNormal(
+            math::Vec3(0.0f, 1.0f, 0.0f)._v,
+            chr->m_ModelLoads.m_Model.operator->()->getObj()->m_Srt->m_WorldMatrix._m));
+        modelUp.Normalize();
         // The start: the character's rotation (degrees about x, y and z) as a quaternion.
         math::Vec3 rot = chr->m_Rot;
         math::Quat start = math::Quat::FromEulerianAngle(nn::util::DegreeToRadian(rot.get_z()),
                                                          nn::util::DegreeToRadian(rot.get_y()),
                                                          nn::util::DegreeToRadian(rot.get_x()));
-        context->m_NativeWorks[1].setFloat(start.get_w());
-        context->m_NativeWorks[2].setFloat(start.get_x());
-        context->m_NativeWorks[3].setFloat(start.get_y());
-        context->m_NativeWorks[4].setFloat(start.get_z());
-        // TODO: the end rotation: main builds it from the model's matrix (the render object's
-        // world matrix at 0x6a0) and the up vector (normalised, 0x71005a9800 to 0x71005aa600);
-        // the turn from the model's up to `up` is a stand-in.
-        up.Normalize();
-        math::Quat end = math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), up) * start;
-        context->m_NativeWorks[5].setFloat(end.get_w());
-        context->m_NativeWorks[6].setFloat(end.get_x());
-        context->m_NativeWorks[7].setFloat(end.get_y());
-        context->m_NativeWorks[8].setFloat(end.get_z());
-        context->m_NativeWorks[9].setFloat(up.get_x());
-        context->m_NativeWorks[10].setFloat(up.get_y());
-        context->m_NativeWorks[11].setFloat(up.get_z());
-        context->m_NativeWork.setFloat(0.0f);
+        as::Context::current()->m_NativeWorks[2].setFloat(start.get_x());
+        as::Context::current()->m_NativeWorks[3].setFloat(start.get_y());
+        as::Context::current()->m_NativeWorks[4].setFloat(start.get_z());
+        as::Context::current()->m_NativeWorks[1].setFloat(start.get_w());
+        math::Quat end = math::Quat::MakeVectorRotation(modelUp, up) * start;
+        as::Context::current()->m_NativeWorks[6].setFloat(end.get_x());
+        as::Context::current()->m_NativeWorks[7].setFloat(end.get_y());
+        as::Context::current()->m_NativeWorks[8].setFloat(end.get_z());
+        as::Context::current()->m_NativeWorks[5].setFloat(end.get_w());
+        math::Vec3 axis = (dest_pos - chr->m_Position).Cross(math::Vec3(0.0f, 1.0f, 0.0f));
+        as::Context::current()->m_NativeWorks[9].setFloat(axis.get_x());
+        as::Context::current()->m_NativeWorks[10].setFloat(axis.get_y());
+        as::Context::current()->m_NativeWorks[11].setFloat(axis.get_z());
+        as::Context::current()->m_NativeWork.setFloat(0.0f);
     }
 
-    f32 frames = context->m_NativeWork2.getFloat();
-    f32 frame = context->m_NativeWork.getFloat() + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    f32 frames = as::Context::current()->m_NativeWork2.getFloat();
+    f32 spinDeg = as::Context::current()->m_NativeWorks[0].getFloat();
+    math::Quat start(as::Context::current()->m_NativeWorks[2].getFloat(),
+                     as::Context::current()->m_NativeWorks[3].getFloat(),
+                     as::Context::current()->m_NativeWorks[4].getFloat(),
+                     as::Context::current()->m_NativeWorks[1].getFloat());
+    math::Quat end(as::Context::current()->m_NativeWorks[6].getFloat(),
+                   as::Context::current()->m_NativeWorks[7].getFloat(),
+                   as::Context::current()->m_NativeWorks[8].getFloat(),
+                   as::Context::current()->m_NativeWorks[5].getFloat());
+    math::Vec3 axis(as::Context::current()->m_NativeWorks[9].getFloat(),
+                    as::Context::current()->m_NativeWorks[10].getFloat(),
+                    as::Context::current()->m_NativeWorks[11].getFloat());
+    f32 frame = as::Context::current()->m_NativeWork.getFloat() + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     if (frames <= frame) {
         frame = frames;
     }
@@ -872,15 +885,9 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
             rate = rate * interp_pow + (1.0f - interp_pow) * linear;
         }
     }
-    math::Quat start(context->m_NativeWorks[2].getFloat(), context->m_NativeWorks[3].getFloat(),
-                     context->m_NativeWorks[4].getFloat(), context->m_NativeWorks[1].getFloat());
-    math::Quat end(context->m_NativeWorks[6].getFloat(), context->m_NativeWorks[7].getFloat(),
-                   context->m_NativeWorks[8].getFloat(), context->m_NativeWorks[5].getFloat());
     math::Quat turn = math::Quat::Slerp(start, end, rate);
     // The spin so far about the axis, as the half angle of a quaternion.
-    math::Vec3 axis(context->m_NativeWorks[9].getFloat(), context->m_NativeWorks[10].getFloat(),
-                    context->m_NativeWorks[11].getFloat());
-    f32 half = context->m_NativeWorks[0].getFloat() * rate * 0.017453292f * 0.5f;
+    f32 half = spinDeg * rate * 0.017453292f * 0.5f;
     f32 sinHalf = nn::util::SinEst(half);
     math::Quat spin(axis.get_x() * sinHalf, axis.get_y() * sinHalf, axis.get_z() * sinHalf, nn::util::CosEst(half));
     math::Quat q = spin * turn;
@@ -901,12 +908,12 @@ HIDDEN void SpinLandCore(ChrHandle handle, f32 spin_num, f32 spin_frame, const m
     f32 rotZ = std::atan2(2.0f * (qw * qz + qx * qy), 1.0f - 2.0f * (qy * qy + qz * qz));
     Chr* chr = handle.get();
     chr->m_Rot = math::Vec3(rotX * 57.29578f, rotY * 57.29578f, rotZ * 57.29578f);
-    context->m_NativeWork.setFloat(frame);
+    as::Context::current()->m_NativeWork.setFloat(frame);
     if (frame < frames) {
         as::Context::current()->wait();
         return;
     }
-    chr->m_Direction.setPeraType(context->m_NativeWorks[12].getInt());
+    chr->m_Direction.setPeraType(as::Context::current()->m_NativeWorks[12].getInt());
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 

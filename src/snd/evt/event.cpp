@@ -12,8 +12,8 @@ namespace evt {
 Event::~Event() {
     if (m_Condition.GetPtr() != nullptr) {
         fnd::Delete(static_cast<IEvent*>(m_Condition.GetPtr()));
+        m_Condition.clear();
     }
-    m_Condition.clear();
     if (m_Script != nullptr) {
         Manager* manager = m_Manager;
         Handle script;

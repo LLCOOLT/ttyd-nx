@@ -2,14 +2,24 @@
 
 // The Npad (controller) part of the NintendoSDK's nn::hid (imports).
 
+#include <stddef.h>
 #include <stdint.h>
+
+#include "nn/util/util_BitFlagSet.h"
 
 namespace nn {
 namespace hid {
 
 typedef uint32_t NpadIdType;
+struct NpadStyleTag;
+
+// How a single Joy-Con is held.
+enum NpadJoyHoldType {
+    NpadJoyHoldType_Vertical = 0,
+    NpadJoyHoldType_Horizontal = 1,
+};
 // NpadStyleFullKey (bit 0), NpadStyleHandheld (bit 1), NpadStyleJoyDual (bit 2), ...
-typedef uint32_t NpadStyleSet;
+typedef util::BitFlagSet<32, NpadStyleTag> NpadStyleSet;
 
 const NpadIdType NpadId_No1 = 0;
 const NpadIdType NpadId_Handheld = 0x20;
@@ -40,9 +50,9 @@ struct NpadHandheldState : NpadState {};
 struct NpadJoyDualState : NpadState {};
 
 void InitializeNpad();
-void SetSupportedNpadIdType(const NpadIdType* ids, int count);
+void SetSupportedNpadIdType(const NpadIdType* ids, size_t count);
 void SetSupportedNpadStyleSet(NpadStyleSet styles);
-void SetNpadJoyHoldType(int holdType);
+void SetNpadJoyHoldType(NpadJoyHoldType holdType);
 NpadStyleSet GetNpadStyleSet(const NpadIdType& id);
 void GetNpadState(NpadFullKeyState* outValue, const NpadIdType& id);
 void GetNpadState(NpadHandheldState* outValue, const NpadIdType& id);

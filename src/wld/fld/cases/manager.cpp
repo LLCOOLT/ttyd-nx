@@ -62,11 +62,11 @@ void Manager::checkPlayer(player::Player* player) {
                 f32 cy = m_Current->m_HitPos.get_z() - mario->m_Position.get_z();
                 f32 ox = obj->m_HitPos.get_x() - mario->m_Position.get_x();
                 f32 oy = obj->m_HitPos.get_z() - mario->m_Position.get_z();
-                f32 currentDist = sqrtf(cy * cy + cx * cx + 0.0f);
+                f32 currentDist = math::Vec3(cx, 0.0f, cy).Length();
                 if (isnan(currentDist)) {
                     currentDist = 0.0f;
                 }
-                f32 objDist = sqrtf(oy * oy + ox * ox + 0.0f);
+                f32 objDist = math::Vec3(ox, 0.0f, oy).Length();
                 if (isnan(objDist)) {
                     objDist = 0.0f;
                 }

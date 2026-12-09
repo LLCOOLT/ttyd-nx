@@ -11,6 +11,11 @@
 namespace ui {
 namespace hud {
 
+// Prints `length` units of `text` from the cursor of `writer` through a copy of its base writer
+// (keyboard.cpp; declared here because ui/hud/items.h is wide). It is inlined here only after the
+// link, so the copy's escape into PrintImpl does not untail the closing EndPrint.
+void PrintKeyLabel(msg::TextWriter* writer, const u16* text, s32 length);
+
 namespace {
 
 // Prints `length` units of `text` on the text locator `node` of `layer`'s model, from the
@@ -23,11 +28,7 @@ inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
     writer->StartPrint();
     writer->resetCursor();
-    {
-        nn::font::TextWriterBase<u16> printer(*writer);
-        printer.PrintImpl(key->m_Text, key->m_TextLength, 0, nullptr, nullptr);
-        writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
-    }
+    PrintKeyLabel(writer, key->m_Text, key->m_TextLength);
     writer->EndPrint();
 }
 

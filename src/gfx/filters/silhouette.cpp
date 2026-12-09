@@ -359,10 +359,11 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
 
 // 0x7100368be8
 Silhouette::~Silhouette() {
-    m_Sampler.Finalize(&m_Manager->m_Device);
+    auto* dev0 = &g_Manager->m_Device;
+    m_Sampler.Finalize(dev0);
     m_FillUniform.finalize();
     util::FinalizeBlendState(&m_Blend2);
-    m_FillBlend.Finalize(&g_Manager->m_Device);
+    m_FillBlend.Finalize(&m_Manager->m_Device);
     m_MaskWrite.Finalize(&g_Manager->m_Device);
     m_MaskTest.Finalize(&g_Manager->m_Device);
     m_StencilTest.Finalize(&g_Manager->m_Device);

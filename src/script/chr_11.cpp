@@ -1315,8 +1315,8 @@ static void SetOpacityToDecal(ChrHandle handle, const as::string& name, f32 opac
                 continue;
             }
             s32 materialIndex = resShape->GetMaterialIndex();
-            const nn::g3d::ResModel* res = GetResModel(model);
-            handle->m_ModelLoads.m_Model->getObj()->setOpacity(res->GetMaterial(materialIndex)->GetName(), opacity);
+            const nn::g3d::ResMaterial* material = GetResModel(model)->GetMaterial(materialIndex);
+            handle.unchecked()->m_ModelLoads.m_Model->getObj()->setOpacity(material->GetName(), opacity);
         }
     });
     as::Context::current()->done();
@@ -1800,9 +1800,11 @@ static void SetForemostDrawCoating(ChrHandle handle, bool enable) {
     ForEachModel(handle, [&enable](DefaultObj* model) {
         s32 count = GetResModel(model)->GetShapeCount();
         for (s32 i = 0; i < count; i++) {
-            gfx::Shape* shape = model->m_Shapes[i];
+            const std::unique_ptr<gfx::Shape>* shapes = model->m_Shapes.data();
+            bool on = enable;
+            gfx::Shape* shape = shapes[i].get();
             bool isDecal = shape->m_RenderCategory == gfx::Shape::RENDER_CATEGORY_DECAL;
-            if (enable) {
+            if (on) {
                 if (!isDecal) {
                     shape->m_SpecialMask |= gfx::Shape::SPECIAL_MASK_FOREMOST_COATING;
                 }

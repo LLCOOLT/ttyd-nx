@@ -326,14 +326,16 @@ void GrassModel::calcWorld() {
     m_G3dModel.CalculateMaterial(m_CalcBufferIndex);
     writeShapeParams();
     BonesBlock* block = m_Bones.map<BonesBlock>();
-    for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
-        // The 4x4 matrix's rows taken as a 4x3 one, stored by columns.
-        nn::util::MatrixRowMajor4x3fType matrix;
-        matrix._m = m_BoneMatrices[i]._m;
-        nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, matrix);
-        nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
+    if (block != nullptr) {
+        for (s32 i = 0; i < BONE_MATRIX_COUNT; i++) {
+            // The 4x4 matrix's rows taken as a 4x3 one, stored by columns.
+            nn::util::MatrixRowMajor4x3fType matrix;
+            matrix._m = m_BoneMatrices[i]._m;
+            nn::util::MatrixStore(&block->m_Bones[i].m_Matrix, matrix);
+            nn::util::VectorStore(&block->m_Bones[i].m_Color, m_BoneColors[i]);
+        }
+        m_Bones.unmap();
     }
-    m_Bones.unmap();
 }
 
 // 0x710038d6e8

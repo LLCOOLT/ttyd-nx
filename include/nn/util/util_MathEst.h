@@ -68,25 +68,22 @@ inline float AtanPoly(float x) {
 
 }  // namespace detail
 
-// The polynomials are evaluated by Horner's scheme, one step per statement and innermost
-// coefficient first. Written inside each function (not in a shared helper), the steps keep the
-// operand order of the game's code.
+// The polynomials are evaluated by Horner's scheme, innermost coefficient first, each multiply
+// written inside the add (no named product). Written inside each function (not in a shared
+// helper), the steps keep the operand order of the game's code; with -g this form also leaves the
+// debug values main's A57 FP load balancing sees (snd::coef::Apf::Calc, PeakingEQ::Calc).
 
 // sin(x) = x * (1 - x^2/3! + x^4/5! - ...)
 __attribute__((always_inline)) inline float SinEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
     float x2 = x * x;
-    float y = detail::SinCoefficients[0] * x2;
-    y = detail::SinCoefficients[1] - y;
-    y = x2 * y;
-    y = y - detail::SinCoefficients[2];
-    y = x2 * y;
-    y = detail::SinCoefficients[3] + y;
-    y = x2 * y;
-    y = y - detail::SinCoefficients[4];
-    y = x2 * y;
-    y = y + 1.0f;
+    float y = detail::SinCoefficients[0];
+    y = detail::SinCoefficients[1] - y * x2;
+    y = x2 * y - detail::SinCoefficients[2];
+    y = detail::SinCoefficients[3] + x2 * y;
+    y = x2 * y - detail::SinCoefficients[4];
+    y = x2 * y + 1.0f;
     return x * y;
 }
 
@@ -95,16 +92,12 @@ __attribute__((always_inline)) inline float CosEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
     float x2 = x * x;
-    float y = detail::CosCoefficients[0] * x2;
-    y = detail::CosCoefficients[1] - y;
-    y = x2 * y;
-    y = y - detail::CosCoefficients[2];
-    y = x2 * y;
-    y = detail::CosCoefficients[3] + y;
-    y = x2 * y;
-    y = y - detail::CosCoefficients[4];
-    y = x2 * y;
-    y = y + 1.0f;
+    float y = detail::CosCoefficients[0];
+    y = detail::CosCoefficients[1] - y * x2;
+    y = x2 * y - detail::CosCoefficients[2];
+    y = detail::CosCoefficients[3] + x2 * y;
+    y = x2 * y - detail::CosCoefficients[4];
+    y = x2 * y + 1.0f;
     return sign * y;
 }
 
@@ -174,6 +167,34 @@ inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x
     c = vbslq_f32(notReflected, c, vnegq_f32(c));
     *pOutSin = s;
     *pOutCos = c;
+}
+
+inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
+    float32x4_t s, c;
+    VectorSinCosEst(&s, &c, radian);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t czsz = vzip1_f32(c_hi, s_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x2_t zero = vdup_n_f32(0.0f);
+    float32x4_t szcz = vcombine_f32(szcz2, zero);
+    float32x2_t cy_dup = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_0 = vset_lane_f32(0.0f, cy_dup, 1);
+    float32x2_t sy_cy = vmul_f32(vdup_n_f32(vgetq_lane_f32(s, 1)), czsz);
+    float32x4_t q = vcombine_f32(sy_cy, cy_0);
+    float32x4_t row0 = vcombine_f32(
+        vmul_f32(czsz, cy_dup),
+        vmul_f32(vset_lane_f32(0.0f, vdup_n_f32(vgetq_lane_f32(s, 1)), 1), float32x2_t{-1.0f, 0.0f}));
+    float32x4_t row1 = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, c, 0), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}),
+                                 vmulq_laneq_f32(q, s, 0));
+    float32x4_t row2 = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, s, 0), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}),
+                                 vmulq_laneq_f32(q, c, 0));
+    float32x4x4_t r;
+    r.val[0] = row0;
+    r.val[1] = row1;
+    r.val[2] = row2;
+    r.val[3] = vdupq_n_f32(0.0f);
+    return r;
 }
 
 }  // namespace neon

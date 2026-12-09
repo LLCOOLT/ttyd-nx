@@ -200,6 +200,16 @@ public:
             m_Light->m_Visible = visible;
         }
     }
+
+    // LightBase::setDirection, with the light read once (DefaultObj::createLights).
+    void setDirection(f32 azimuth, f32 altitude) {
+        if (isValid()) {
+            LightInfo* light = m_Light;
+            light->m_Azimuth = azimuth;
+            light->m_Altitude = altitude;
+            light->m_Direction = CalcLightDirection(azimuth, altitude);
+        }
+    }
 };
 
 // The global (directional) light of a scene, held by the renderer.
@@ -220,13 +230,17 @@ public:
 
 // A light that owns its data rather than leaving it to a light group: the renderer's global,
 // event and effect lights (0x30 bytes each, from 0x60 in gfx::Renderer). The name is invented.
+struct LightOwner {
+    std::shared_ptr<LightData> m_Owner;  // 0x20
+};
+
+// FAKE: the owning pointer sits in a base, not a field: a field with a destructor keeps the
+// OwnedLight vtable store in gfx::Renderer's destructor, which main does not have.
 template <class T>
-struct OwnedLight : public T {
+struct OwnedLight : public T, public LightOwner {
     // Makes new data of the light's type called `name` and points the light at it
     // (0x7100347da4 for DirectionalLight, 0x7100347fac for AmbientLight).
     void create(const char* name);
-
-    std::shared_ptr<LightData> m_Owner;  // 0x20
 };
 
 // The point and spot lights of one scene (std::shared_ptr<gfx::LightGroup> in RTTI).

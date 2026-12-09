@@ -81,7 +81,7 @@ void DecalShieldComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     entry.m_Type = type;
     entry.m_AlphaSampler = alphaSampler;
     entry.m_Names = tags;
-    m_Entries.push_back(std::move(entry));
+    m_Entries.push_back(entry);
 }
 
 // 0x71009f1e2c

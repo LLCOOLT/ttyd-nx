@@ -370,12 +370,21 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
         s32 frame = cursor.m_Frame;
         // The segments the head's points sweep in this step.
         if (!collision::dbg::g_DebugFlag.m_HammerNoSegments) {
-            for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-                const math::Vec3& a = m_Head[frame][k];
-                const math::Vec3& b = m_Head[frame + 1][k];
-                CollisionSegment segment(m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_From), m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_To));
-                checkScene(segment, m_Faces, cursor, false);
-                if (!sceneOnly) {
+            if (sceneOnly) {
+                for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
+                    const math::Vec3& a = m_Head[frame][k];
+                    const math::Vec3& b = m_Head[frame + 1][k];
+                    CollisionSegment segment(m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_From),
+                                             m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_To));
+                    checkScene(segment, m_Faces, cursor, false);
+                }
+            } else {
+                for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
+                    const math::Vec3& a = m_Head[frame][k];
+                    const math::Vec3& b = m_Head[frame + 1][k];
+                    CollisionSegment segment(m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_From),
+                                             m_Pos + math::Vec3Static::Lerp(a, b, cursor.m_To));
+                    checkScene(segment, m_Faces, cursor, false);
                     checkShapes(segment, cursor);
                 }
             }
@@ -396,7 +405,7 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
                 axis = math::Vec3Static::Lerp(m_Dir[frame], m_Dir[frame + 1], cursor.m_From);
             }
             axis.Normalize();
-            f32 height = axis.get_y() < 0.0f ? std::sqrt(deltaLenSq) : 0.0f;
+            f32 height = axis.get_y() < 0.0f ? delta.Length() : 0.0f;
             math::Vec3 dir = (collision::dbg::g_DebugFlag.pad_27c == 0 && axis.get_y() < 0.0f) ? -axis : axis;
             math::Quat rot = math::Quat::SetRotationArc(math::Vec3(0.0f, 1.0f, 0.0f), dir);
             math::Mtx43 mtx;
@@ -595,7 +604,7 @@ void HammerHitCheck::entryMeshHit(f32 frame, const CollisionResult& result) {
     std::vector<ShapeObj*>::const_iterator it = m_Others->begin();
     for (; it != m_Others->end(); ++it) {
         ShapeObj* shape = *it;
-        if (shape->m_Owner->m_Name == name && shape->m_Name == "mesh") {
+        if (shape->m_Owner->m_Name == name && shape->m_Name == std::string("mesh")) {
             break;
         }
     }

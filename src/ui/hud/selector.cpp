@@ -1617,8 +1617,8 @@ void SelectMain() {
             work->basePos = pos1->m_WorldPos;
             work->rowPos = pos2->m_WorldPos;
         } else {
-            work->basePos = math::Vec3::Zero();
-            work->rowPos = math::Vec3::Zero();
+            work->basePos = math::Vec3(0.0f, 0.0f, 0.0f);
+            work->rowPos = math::Vec3(0.0f, 0.0f, 0.0f);
         }
         work->rowHeight = work->basePos.get_y() - work->rowPos.get_y();
         work->cursorPos.x = work->basePos.get_x() + static_cast<f32>(data->offsetX);
@@ -1771,8 +1771,8 @@ void SelectMain() {
             work->basePos = pos1->m_WorldPos;
             work->rowPos = pos2->m_WorldPos;
         } else {
-            work->basePos = math::Vec3::Zero();
-            work->rowPos = math::Vec3::Zero();
+            work->basePos = math::Vec3(0.0f, 0.0f, 0.0f);
+            work->rowPos = math::Vec3(0.0f, 0.0f, 0.0f);
         }
         work->rowHeight = work->basePos.get_y() - work->rowPos.get_y();
         work->hasLayout = true;
@@ -2967,8 +2967,7 @@ bool IsMessageClosed(const char* msg) {
     return true;
 }
 
-// 0x710097ad00
-void InitMessageWindows() {
+__attribute__((always_inline)) static inline void InitMessageWindowsImpl() {
     MessageWindowManager* manager =
         static_cast<MessageWindowManager*>(mem::g_Manager->Alloc(sizeof(MessageWindowManager), 0x10, 0));
     g_MessageWindowManager = manager;
@@ -2980,10 +2979,15 @@ void InitMessageWindows() {
     }
 }
 
+// 0x710097ad00
+void InitMessageWindows() {
+    InitMessageWindowsImpl();
+}
+
 // 0x710097ae30
 void ReInitMessageWindows() {
     if (g_MessageWindowManager == nullptr) {
-        InitMessageWindows();
+        InitMessageWindowsImpl();
     }
 #pragma clang loop unroll(full)
     for (MessageWindow& window : g_MessageWindowManager->m_Windows) {

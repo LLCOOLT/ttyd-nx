@@ -90,7 +90,8 @@ AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : m_File(file), m
             continue;
         }
         const nn::g3d::ResFile::ResUserData& userData = anim.pUserData[index];
-        std::vector<AnimCollectBox> boxes;
+        AnimCollectBoxes entry;
+        entry.m_AnimIndex = i;
         // The first value is skipped; seven follow for each box.
         const s32* values = static_cast<const s32*>(userData.pData);
         for (s32 j = 1; j < userData.count; j += 7) {
@@ -103,11 +104,8 @@ AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : m_File(file), m
             box.m_Max[0] = data->m_Max[0];
             box.m_Max[1] = data->m_Max[1];
             box.m_Max[2] = data->m_Max[2];
-            boxes.push_back(box);
+            entry.m_Boxes.push_back(box);
         }
-        AnimCollectBoxes entry;
-        entry.m_AnimIndex = i;
-        entry.m_Boxes = boxes;
         m_CollectBoxes.push_back(entry);
     }
 }

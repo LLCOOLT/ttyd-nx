@@ -477,6 +477,9 @@ struct FaceHit;
 
 // A face the collision object's walk met (0x40 bytes; name invented).
 struct MapContact {
+    MapContact() = default;
+    MapContact(const MapContact& other) : info(other.info), normal(other.normal), pos(other.pos) {}
+
     CFaceHitQuery::FaceInfo info;  // 0x00
     u8 pad_18[0x20 - 0x18];
     math::Vec3 normal;  // 0x20
@@ -487,6 +490,9 @@ static_assert(sizeof(MapContact) == 0x40, "MapContact layout");
 // Up to `capacity` records in a buffer of the object (0x18 bytes; name invented).
 template <typename T>
 struct ContactList {
+    ContactList() = default;
+    ContactList(const ContactList& other) : data(other.data), capacity(other.capacity), count(other.count) {}
+
     // Adds `record` unless the buffer is full.
     void add(const T& record) {
         if (count != static_cast<u64>(static_cast<s64>(capacity))) {

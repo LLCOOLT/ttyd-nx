@@ -150,7 +150,8 @@ void DecideBattleRewards(FieldBattleInfo* info) {
             s32 weightSum = 0;
             for (const BtlUnitItemEntry* entry = items;
                  entry->m_Weight > 0 || std::strcmp(entry->m_Item, "ITEM_NULL") != 0; entry++) {
-                if (set->m_PossessionItemSub[i] != "ITEM_NULL" && set->m_PossessionItemSub[i] == entry->m_Item) {
+                if (set->m_PossessionItemSub[i] != "ITEM_NULL" &&
+                    set->m_PossessionItemSub[i] == std::string(entry->m_Item)) {
                     continue;
                 }
                 weightSum += entry->m_Weight;
@@ -161,7 +162,8 @@ void DecideBattleRewards(FieldBattleInfo* info) {
             std::uniform_int_distribution<s32> itemDist(0, weightSum - 1);
             s32 pick = itemDist(math::g_RandomEngine);
             for (const BtlUnitItemEntry* entry = items;; entry++) {
-                if (set->m_PossessionItemSub[i] != "ITEM_NULL" && set->m_PossessionItemSub[i] == entry->m_Item) {
+                if (set->m_PossessionItemSub[i] != "ITEM_NULL" &&
+                    set->m_PossessionItemSub[i] == std::string(entry->m_Item)) {
                     continue;
                 }
                 pick -= entry->m_Weight;
@@ -178,7 +180,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
         s32 count = 0;
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 8; i++) {
-            if (set->m_PossessionItem[i] != "ITEM_NULL" && set->m_PossessionItemSub[i] == "ITEM_NULL") {
+            if (std::strcmp(set->m_PossessionItem[i].c_str(), "ITEM_NULL") != 0 && set->m_PossessionItemSub[i] == "ITEM_NULL") {
                 count++;
             }
         }
@@ -187,7 +189,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
             s32 pick = itemDist(math::g_RandomEngine);
             #pragma clang loop unroll(full)
             for (s32 i = 0; i < 8; i++) {
-                if (set->m_PossessionItem[i] != "ITEM_NULL" && set->m_PossessionItemSub[i] == "ITEM_NULL") {
+                if (std::strcmp(set->m_PossessionItem[i].c_str(), "ITEM_NULL") != 0 && set->m_PossessionItemSub[i] == "ITEM_NULL") {
                     if (--pick < 0) {
                         set->m_SetItem1 = set->m_PossessionItem[i];
                         break;

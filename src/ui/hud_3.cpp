@@ -196,7 +196,7 @@ inline void SetPartLabel(Layer* layer, const char* part, const char* node, const
         msg::TextWriter* writer = ui->m_TextPane.operator->()->m_Writer;
         writer->StartPrint();
         writer->resetCursor();
-        writer->printLabel(label);
+        msg::CalcLabelWidth(writer, label);
         writer->EndPrint();
     }
 }
@@ -554,7 +554,7 @@ s32 winRootMain(WinWork* wp) {
         if (wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) {
             s32 goldCount = 0;
             for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+                if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_SUPER_EMBLEM_GOLD") == 0) {
                     goldCount++;
                 }
             }
@@ -568,7 +568,7 @@ s32 winRootMain(WinWork* wp) {
         snd::g_GogoS->ResumeMenuOut(snd::data::GetDefineData("SND_FADE_MENU_OUT")->value.f);
         s32 musicCount = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
+            if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_MUSIC_CHANGE") == 0) {
                 musicCount++;
             }
         }
@@ -629,7 +629,7 @@ s32 winRootMain(WinWork* wp) {
         menuTextState = 10;
         s32 musicCount = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_MUSIC_CHANGE") {
+            if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_MUSIC_CHANGE") == 0) {
                 musicCount++;
             }
         }
@@ -667,7 +667,6 @@ s32 winRootMain(WinWork* wp) {
     }
 
     s32 step = static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-    #pragma clang loop unroll(full)
     for (s32 i = 0; i < 6; i++) {
         WinTab& tab = wp->tabs[i];
         switch (TabState(tab)) {
@@ -712,7 +711,6 @@ s32 winRootMain(WinWork* wp) {
         }
     }
 
-    #pragma clang loop unroll(full)
     for (s32 i = 0; i < 6; i++) {
         WinSheet& sheet = wp->sheets[i];
         switch (sheet.timer) {
@@ -1113,6 +1111,20 @@ __attribute__((always_inline)) inline void SetupWinLayer(Layer* layer, const cha
     layer->load();
 }
 
+// Layer::show written out: main has it inlined before the caller is optimised, so the model
+// pointer the caller tests afterwards is read again on every path.
+inline void ShowLayer(Layer& layer) {
+    for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
+        part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    if (layer.m_ScissorTop != nullptr) {
+        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+    if (layer.m_ScissorBottom != nullptr) {
+        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+}
+
 // Shows the thin black fade just behind a window at depth `z` and fades it in.
 inline void FadeInBehind(f32 z) {
     Layer& fade = g_WinModel.m_Fade;
@@ -1120,7 +1132,7 @@ inline void FadeInBehind(f32 z) {
         return;
     }
     if (!fade.isShown()) {
-        fade.show();
+        ShowLayer(fade);
     }
     if (fade.m_Model != nullptr) {
         fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z - 1.0f, 0.0f};
@@ -1540,7 +1552,11 @@ inline u32 MailKindOrder(const wld::fld::data::UIMailData* data) {
     return 3;
 }
 
+}  // namespace
+
 // Writes a letter's title in UTF-8, or nothing when it has none.
+// Outside the anonymous namespace: an internal helper would get `data->title` loaded at the call
+// (argument promotion), before the manager.
 inline void GetMailTitle(char* out, s32 size, const wld::fld::data::UIMailData* data) {
     msg::Manager* manager = msg::g_Manager;
     u16 text[0x400];
@@ -1552,6 +1568,8 @@ inline void GetMailTitle(char* out, s32 size, const wld::fld::data::UIMailData* 
         out[0] = '\0';
     }
 }
+
+namespace {
 
 // Writes the text with this label in UTF-8, or nothing when there is no label.
 inline void GetLabelText(char* out, s32 size, const char* label) {
@@ -2117,6 +2135,61 @@ bool winSortCheck(WinWork* wp) {
 
 namespace {
 
+// The buttons of each kind of sort window, each list ended by an empty entry.
+const WinSortData s_SortItem[] = {
+    {"Wdw_Sort_Btn01", "msg_menu_sort_aiueo", winSortItemAiueo},
+    {"Wdw_Sort_Btn02", "msg_menu_sort_kind", winSortItemKind},
+    {nullptr, nullptr, nullptr},
+};
+const WinSortData s_SortKey[] = {
+    {"Wdw_Sort_Btn01", "msg_menu_sort_aiueo", winSortKeyAiueo},
+    {"Wdw_Sort_Btn02", "msg_menu_sort_kind", winSortKeyKind},
+    {nullptr, nullptr, nullptr},
+};
+const WinSortData s_SortBadge[] = {
+    {"Wdw_Sort_Btn01", "msg_menu_sort_aiueo", winSortBadgeAiueo},
+    {"Wdw_Sort_Btn02", "msg_menu_sort_kind", winSortBadgeKind},
+    {"Wdw_Sort_Btn03", "msg_menu_sort_bp", winSortBadgeBp},
+    {nullptr, nullptr, nullptr},
+};
+const WinSortData s_SortBadgeList[] = {
+    {"Wdw_Sort_Btn01", "msg_menu_sort_aiueo", winSortBadgeListAiueo},
+    {"Wdw_Sort_Btn02", "msg_menu_sort_kind", winSortBadgeListKind},
+    {"Wdw_Sort_Btn03", "msg_menu_sort_bp", winSortBadgeListBp},
+    {nullptr, nullptr, nullptr},
+};
+const WinSortData s_SortLogBadge[] = {
+    {"Wdw_Sort_Btn01", "msg_menu_sort_aiueo", winSortLogBadgeAiueo},
+    {"Wdw_Sort_Btn02", "msg_menu_sort_kind", winSortLogBadgeKind},
+    {"Wdw_Sort_Btn03", "msg_menu_sort_bp", winSortLogBadgeBp},
+    {nullptr, nullptr, nullptr},
+};
+const WinSortData s_SortLogFood[] = {
+    {"Wdw_Sort_Btn01", "msg_menu_sort_aiueo", winSortLogFoodAiueo},
+    {"Wdw_Sort_Btn02", "msg_menu_sort_kind", winSortLogFoodKind},
+    {nullptr, nullptr, nullptr},
+};
+const WinSortData s_SortLogEnemy[] = {
+    {"Wdw_Sort_Btn04", "msg_menu_sort_number", winSortLogEnemyNumber},
+    {"Wdw_Sort_Btn05", "msg_menu_sort_place", winSortLogEnemyPlace},
+    {"Wdw_Sort_Btn01", "msg_menu_sort_aiueo", winSortLogEnemyAiueo},
+    {nullptr, nullptr, nullptr},
+};
+const WinSortData s_SortMail[] = {
+    {"Wdw_Sort_Btn06", "msg_menu_sort_aiueo", winSortMailAiueo},
+    {"Wdw_Sort_Btn04", "msg_menu_sort_number", winSortMailOrder},
+    {nullptr, nullptr, nullptr},
+};
+
+}  // namespace
+
+// 0x7100ed0d38
+const WinSortData* const g_WinSortData[WIN_SORT_KIND_COUNT] = {
+    s_SortItem, s_SortKey, s_SortBadge, s_SortBadgeList, s_SortLogBadge, s_SortLogFood, s_SortLogEnemy, s_SortMail,
+};
+
+namespace {
+
 // The check mark of sort button `index`: on, the way the list is sorted, for the button of the
 // last sort.
 inline const char* SortCheckAnim(const WinWork* wp, s32 index) {
@@ -2476,9 +2549,11 @@ void winLogInit(WinWork* wp) {
         Layer& button = model.m_LogButtons[i];
         const WinLogText& text = wp->logTexts[i];
         button.show();
-        std::string anim = i == wp->logCursor ? "Btn_Common_Log_Select" : "Btn_Common_Log_Default";
+        std::string anim =
+            i == wp->logCursor ? std::string("Btn_Common_Log_Select") : std::string("Btn_Common_Log_Default");
         button.playAnim(anim.c_str(), 0, false, false, false);
-        std::string lockAnim = text.enabled ? "Btn_Common_Log_Unlock" : "Btn_Common_Log_Lock";
+        std::string lockAnim =
+            text.enabled ? std::string("Btn_Common_Log_Unlock") : std::string("Btn_Common_Log_Lock");
         button.playAnim(lockAnim.c_str(), 1, false, false, false);
         std::string label = std::to_string(i + 1).insert(0, "MainMenuLog_Btn0");
         button.setText("Txt_Btn", label.c_str());
@@ -2564,7 +2639,7 @@ s32 winLogMain(WinWork* wp) {
         }
         gfx::lct::Locator* lct = g_WinModel.m_LogButtons[wp->logCursor].findLocator("Lct_C_");
         math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.GetX(), lct->m_WorldPos.GetY(), lct->m_WorldPos.GetZ())
-                                        : math::Vec3::Zero();
+                                        : math::Vec3Static::Zero();
         if (wp->cursorX != pos.get_x() || wp->cursorY != pos.get_y()) {
             if (!std::isnan(pos.get_x()) && !std::isnan(pos.get_y())) {
                 if (pos.get_x() > 3840.0f || pos.get_x() < -3840.0f ||
@@ -5061,22 +5136,28 @@ s32 winMarioMain(WinWork* wp) {
                             count += 1.0f;
                         }
                         controller->playAnim("MainMenu_MAR_Controller_Open", 1, false, false, false);
-                        HoldAnimFrame(controller, count);
+                        if (!controller->m_Parts.empty()) {
+                            if (gfx::ModelAnim* anim = controller->m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
+                                anim->m_Speed = 0.0f;
+                            }
+                            controller->setAnimFrame(1, count);
+                        }
                         controller->playAnim(hid::g_Manager->m_IsFullKey ? "MainMenu_MAR_Controller_ProCon"
                                                                           : "MainMenu_MAR_Controller_JoyCon",
                                              0, false, false, false);
                         if (count >= 6.0f) {
-                            s32 partners = CountPresentPartners();
-                            if (partners == 0) {
+                            switch (pouch::g_PouchData->getPartyCount()) {
+                            case 0:
                                 controller->playAnim("MainMenu_MAR_Controller_Party_Disable", 2, false, false, false);
                                 controller->playAnim("MainMenu_MAR_Controller_PartyAbility_Disable", 3, false, false,
                                                      false);
                                 controller->playAnim("MainMenu_MAR_Controller_PartyHint_Disable", 5, false, false,
                                                      false);
-                            }
-                            if (partners <= 1) {
+                                [[fallthrough]];
+                            case 1:
                                 controller->playAnim("MainMenu_MAR_Controller_PartyChange_Disable", 4, false, false,
                                                      false);
+                                break;
                             }
                             if (wld::fld::player::GetMario()->m_Pera->m_Type == wld::chr::PERA_DOT) {
                                 controller->playAnim("MainMenu_MAR_Controller_MAR_Dot_Disable", 6, false, false, false);
@@ -5104,7 +5185,12 @@ s32 winMarioMain(WinWork* wp) {
                         FadeInBehind(z);
                         picture->playAnim("Wdw_AcImg_In", 0, false, false, false);
                         picture->playAnim("Wdw_AcImg_Type_SpSkill", 1, false, false, false);
-                        HoldAnimFrame(picture, static_cast<f32>(skill));
+                        if (!picture->m_Parts.empty()) {
+                            if (gfx::ModelAnim* anim = picture->m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
+                                anim->m_Speed = 0.0f;
+                            }
+                            picture->setAnimFrame(1, static_cast<f32>(skill));
+                        }
                         if (picture->m_Model != nullptr) {
                             picture->m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z, 0.0f};
                         }
@@ -5127,7 +5213,7 @@ s32 winMarioMain(WinWork* wp) {
                             msg::TextWriter* writer = NodeWriter(picture, "Txt_Note");
                             writer->StartPrint();
                             writer->resetCursor();
-                            writer->printLabel(weapon->m_MsgNote);
+                            msg::CalcLabelWidth(writer, weapon->m_MsgNote);
                             writer->EndPrint();
                         }
                     });

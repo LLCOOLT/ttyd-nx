@@ -171,7 +171,7 @@ void ModelFadeRenderer::draw(CommandBuffer& buffer) {
     // Resolve the texture onto the frame buffer.
     std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setRenderTargets(buffer);
     m_Manager->setScreenViewport(buffer);
-    m_Shader->load(buffer.current());
+    m_Shader->m_Program->Load(&buffer.current());
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, m_Target.m_TextureSlot,
                                           m_Target.m_SamplerSlot);
     buffer.current().SetBlendState(&m_Blend);

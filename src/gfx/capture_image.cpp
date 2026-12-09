@@ -85,9 +85,14 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
         cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
     }
     buffer.current().SetBlendState(&m_Blend);
-    buffer.current().SetDepthStencilState(m_CreateMaskType == 0 ? &m_MaskDepthStencil : &m_MaskNoDepthStencil);
+    if (m_CreateMaskType != 0) {
+        buffer.current().SetDepthStencilState(&m_MaskNoDepthStencil);
+    } else {
+        buffer.current().SetDepthStencilState(&m_MaskDepthStencil);
+    }
     // FIXME: pass 11 of the renderer's views, which drawPicked culls against; not traced.
-    m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    Manager* manager = m_Manager;
+    manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, 5, 0x25);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
@@ -432,12 +437,8 @@ void CaptureImage::drawBlend(CommandBuffer& buffer, bool masked) {
     buffer.current().SetBlendState(&m_BlendState);
     nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, slot, m_BlendSampler.m_Slot);
-    nn::gfx::GpuAddress address;
-    m_BlendConstants.getGpuAddress(&address);
-    nn::gfx::CommandBuffer& cmd = buffer.current();
-    cmd.SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, 8);
-    cmd.SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, 8);
-    m_BlendShader->load(buffer.current());
+    m_BlendConstants.bindVertexPixel(buffer, 4, 8);
+    m_BlendShader->m_Program->Load(&buffer.current());
     if (!masked) {
         buffer.current().SetDepthStencilState(&m_DepthStencil);
     }

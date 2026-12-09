@@ -108,12 +108,10 @@ static_assert(sizeof(UNITDATA) == 0x200, "UNITDATA layout");
 // The fixed data of one part of a unit kind; a kind's parts are consecutive entries.
 struct UNITPARTSFIXDATA {
     s32 m_Id;
-    u8 pad_4[0x8 - 0x4];
     // The part's name and its model's (the GameCube release's BattleUnitKindPart partName and
     // modelName).
     const char* m_Name;       // 0x08
     const char* m_ModelName;  // 0x10
-    u8 pad_18[0x20 - 0x18];
     // The part's offsets (btl::unit::SetPosOffsetFromPartsData, SetHitOffsetFromPartsData).
     math::Vec3 m_PosOffset;
     math::Vec3 m_HitOffset;
@@ -123,7 +121,6 @@ struct UNITPARTSFIXDATA {
     s32 m_Width;       // 0x58
     s32 m_Height;      // 0x5c
     s32 m_BaseAlpha;   // 0x60
-    u8 pad_64[0x68 - 0x64];
     // The names of the part's entries in g_DefenceTable, g_DefenceAttrTable and g_PoseTable.
     const char* m_Defence;
     const char* m_DefenceAttr;
@@ -131,8 +128,8 @@ struct UNITPARTSFIXDATA {
     u32 m_Attribute;         // 0x78
     u32 m_CounterAttribute;  // 0x7c
     const char* m_PoseTable;
-    u8 pad_88[0x90 - 0x88];
 };
+static_assert(sizeof(UNITPARTSFIXDATA) == 0x90, "UNITPARTSFIXDATA layout");
 
 // One entry of a part's pose table (UNITPARTS::m_PoseTable).
 struct BATTLEPOSE {

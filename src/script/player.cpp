@@ -1701,14 +1701,15 @@ static wld::fld::mobj::MobjHandle GetAccessWaitMobj() {
     }
     return wld::fld::mobj::MobjHandle();
 }
-static wld::fld::player::PlayerHandle GetFrontMobj() {
+// 0x7100646670
+static wld::chr::ChrHandle GetFrontMobj() {
     as::Context::current()->done();
     return wld::fld::player::g_Manager->m_Param->getFrontMobj();
 }
 // 0x7100646730
 static bool CheckAccessWaitObject(wld::chr::ChrHandle obj) {
     as::Context::current()->done();
-    wld::fld::player::PlayerParam* param = wld::fld::player::g_Manager->m_Param;
+    wld::fld::player::PlayerParam* param = wld::fld::player::g_Manager->m_Param.get();
     if (!param->m_AccessWaiting) {
         return false;
     }

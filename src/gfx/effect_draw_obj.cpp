@@ -157,7 +157,8 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
             prevDepth = fb->m_SharedDepth;
             fb->m_SharedDepth = static_cast<DepthBuffer*>(m_ReplacementDepth);
         }
-        fb->setRenderTargets(buffer);
+        SceneObj::SetRenderTargets(buffer, fb.get(),
+                                 FrameBuffer::SelectDepthTarget(fb->m_Depth.get(), fb->m_SharedDepth));
         fb->setViewport(buffer);
     }
 
@@ -233,7 +234,8 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
             m_Scene->m_ElementManager->drawPicked(buffer, 4, 0x25);
             nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
             if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
-                fb->setRenderTargets(buffer);
+                SceneObj::SetRenderTargets(buffer, fb.get(),
+                                 FrameBuffer::SelectDepthTarget(fb->m_Depth.get(), fb->m_SharedDepth));
             }
             // The effects, only where the stencil is 1 (getDrawDepthStencilState gives m_MaskedDrawState).
             manager->draw(&buffer.current(), m_DrawFlags, m_SortsEmitters, this);

@@ -715,7 +715,7 @@ void PlaneMode::update(Player* player) {
     }
     case 8:
         if (m_Se.isValid()) {
-            m_Se.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
+            m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
         }
         m_StepTime = 0.0f;
         if (m_EndReason == 3) {
@@ -750,7 +750,7 @@ void PlaneMode::update(Player* player) {
             center->m_IsEnabled = false;
         }
         if (m_Se.isValid()) {
-            m_Se.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
+            m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
         }
         if (!s_Params.m_PlayEndAnime) {
             m_Step = 12;

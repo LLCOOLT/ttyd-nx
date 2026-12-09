@@ -12,7 +12,14 @@
 #include "snd/fade.h"
 #include "snd/ff.h"
 #include "snd/file_stream_manager.h"
+#include "snd/fx/fx_base.h"
+#include "snd/fx/final_mix_data.h"
+// FAKE: FxFinalMix hidden in this unit only (docs/FAKES.md): main's Handle::DynamicCast<FxFinalMix>
+// reaches FxFinalMix's type identity directly (adrp/add) and FxBase's through the GOT, while
+// fx_final_mix.cpp reaches the same object through the GOT.
+#pragma GCC visibility push(hidden)
 #include "snd/fx/fx_final_mix.h"
+#pragma GCC visibility pop
 #include "snd/group_ctrl.h"
 #include "snd/listener.h"
 #include "snd/manager.h"
@@ -27,10 +34,6 @@
 #include "snd/evt/trigger.h"
 
 namespace snd {
-
-// FAKE: declared here until its header has it. The space distance between two points (the unit
-// snd/evt/trigger_set, 0x7100097180; also declared in src/snd/wind.cpp).
-f32 CalcDistance(f32 x1, f32 y1, f32 z1, f32 x2, f32 y2, f32 z2);
 
 Game* Game::s_Instance;
 
@@ -503,7 +506,7 @@ void Game::ChangeSurround(const char* surround, const char* vibration) {
 void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
     if (!m_CutScene || m_DisableCutSceneChangeVolCtrl) {
         SetListenerPos(x, y, z);
-        SetListenerDir(dir);
+        SetListenerAngle(dir);
         return;
     }
     SlotHandle handle = Manager::s_Instance->GetSlotHandle(GetAmbSlotName());
@@ -522,7 +525,7 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
             }
         }
         if (!m_Jumping) {
-            f32 dist = CalcDistance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
+            f32 dist = fnd::Distance(x, y, z, m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
             if (dist < JUMP_DIST_MAX && m_JumpDist <= dist) {
                 amb->SetVolumeEx(m_JumpVolume, JUMP_FADE_OUT);
                 m_Jumping = true;
@@ -535,7 +538,7 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
         }
     }
     SetListenerPos(m_ListenerPos.x, m_ListenerPos.y, m_ListenerPos.z);
-    SetListenerDir(m_ListenerDir);
+    SetListenerAngle(m_ListenerDir);
 }
 
 // 0x7100087a28

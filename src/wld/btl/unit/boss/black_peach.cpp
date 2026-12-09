@@ -68,8 +68,10 @@ struct QueenHandWork {
     u8 pad_9b4[0x9b8 - 0x9b4];
 };
 
-// The swarm (0x71025b4840).
-static QueenHandWork* s_QueenHand;
+// The swarm (0x71025b4840). Not static: the code reloads it after stores through other
+// pointers (QueenHpDrain2Evt's count), which it does not for a file-local whose address never escapes.
+// FAKE: hidden, so the script natives that inline its users still reach it with adrp (docs/FAKES.md).
+__attribute__((visibility("hidden"))) QueenHandWork* s_QueenHand;
 
 // The crowd entries the swarm is set up from (0x71025b4380), filled by shadow_queen_1000.
 __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
@@ -253,15 +255,21 @@ void QueenHandMain() {
         // GW10: the unit the swarm moves with, or -1.
         s32 id = pouch::g_Switch->getGsw("GW10");
         if (id == -1) {
-            f32 scale = ui::g_DispScale;
-            pose->pos.set_x(hand->pos.x * scale);
-            pose->pos.set_y(scale * hand->pos.y);
-            pose->pos.set_z(hand->pos.z * scale);
+            pose->pos.set_x(hand->pos.x * ui::g_DispScale);
+            pose->pos.set_y(ui::g_DispScale * hand->pos.y);
+            pose->pos.set_z(hand->pos.z * ui::g_DispScale);
         } else {
             BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(id)];
-            pose->pos.set_x(ui::g_DispScale * (unit->m_Position.get_x() + hand->pos.x - unit->m_HomePosition.get_x()));
-            pose->pos.set_y(ui::g_DispScale * (unit->m_Position.get_y() + hand->pos.y - unit->m_HomePosition.get_y()));
-            pose->pos.set_z(ui::g_DispScale * (unit->m_Position.get_z() + hand->pos.z - unit->m_HomePosition.get_z()));
+            f32 x = unit->m_Position.get_x();
+            f32 y = unit->m_Position.get_y();
+            f32 z = unit->m_Position.get_z();
+            f32 homeX = unit->m_HomePosition.get_x();
+            f32 homeY = unit->m_HomePosition.get_y();
+            f32 homeZ = unit->m_HomePosition.get_z();
+            f32 dx = x + hand->pos.x - homeX;
+            pose->pos.set_x(ui::g_DispScale * dx);
+            pose->pos.set_y(ui::g_DispScale * (y + hand->pos.y - homeY));
+            pose->pos.set_z(ui::g_DispScale * (z + hand->pos.z - homeZ));
         }
         // The hands stand still while that unit is stunned.
         id = pouch::g_Switch->getGsw("GW10");

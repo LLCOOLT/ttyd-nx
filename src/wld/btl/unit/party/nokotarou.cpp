@@ -20,8 +20,31 @@ __attribute__((used)) const char* partyNokotarou_weapons[] = {
 // Adds the partner's weapons for its rank to the command menu's list from entry `*num` on, counting
 // them in `*num`.
 // 0x7100714bf0
+// A weapon whose menu icon is `icon` rather than the weapon's own.
+static inline void AddNokotarouWeapon(CommandWork* work, s32* num, s32 idx, const char* icon) {
+    work->m_Weapons[*num].m_ItemIndex = -1;
+    strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
+    work->m_Weapons[*num].m_Weapon = data::g_WeaponTable.Find(partyNokotarou_weapons[idx]);
+    work->m_Weapons[*num].m_Enable = false;
+    work->m_Weapons[*num].m_Icon = icon;
+    strcpy(work->m_Weapons[*num].m_Name, work->m_Weapons[*num].m_Weapon->m_MsgName);
+    (*num)++;
+}
+
 __attribute__((visibility("hidden"))) void partyNokotarouMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyNokotarou_weapons);
+    BTLUNIT* partyUnit = g_BattleWork->getParty();
+    s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
+    s32 level = pouch::g_PouchData->party[partyId].lv;
+    AddNokotarouWeapon(work, num, 0, "ICON_ID_BATTLE_PARTY_WAZA");
+    if (level >= 0) {
+        AddNokotarouWeapon(work, num, 1, "ICON_ID_BATTLE_PARTY_WAZA_1");
+        if (level >= 1) {
+            AddPartyWeapon(work, num, partyNokotarou_weapons, 2);
+            if (level >= 2) {
+                AddPartyWeapon(work, num, partyNokotarou_weapons, 3);
+            }
+        }
+    }
 }
 
 data::ENTRYUNIT entry_koura = {"コウラのマモリ", 0, 0x4000001, math::Vec3(1000.0f, 0.0f, 1000.0f)};

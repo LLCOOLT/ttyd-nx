@@ -532,9 +532,10 @@ void OmniShadow::calc() {
                 light->m_IntensitySubMul <= 0.0f || !light->m_CastShadow) {
                 continue;
             }
-            // TODO: with m_LightCastShadowMode 2 the distance is taken from the renderer's
-            // vector at 0x30 (not mapped) instead of the player's position.
-            float32x4_t offset = vsubq_f32(m_Renderer->m_PlayerPosition._v, light->m_Position._v);
+            const math::Vec3& targetPos = m_Renderer->m_LightCastShadowMode == 2
+                                              ? m_Renderer->m_LightCastShadowPos
+                                              : m_Renderer->m_PlayerPosition;
+            float32x4_t offset = vsubq_f32(targetPos._v, light->m_Position._v);
             candidates.push_back({g, l, nn::util::neon::VectorLengthSquared(offset)});
         }
     }
@@ -636,8 +637,14 @@ void OmniShadow::calc() {
             info.m_Direction[2] = 1.0f;
             info.m_Direction[3] = 0.0f;
             if (m_OffsetsOmniCameraDir) {
-                // TODO: cam::View::getEyeAndDir of the camera's view, the direction flattened
-                // and normalised.
+                math::Vec3 eye, dir;
+                m_Camera->m_View->getEyeAndDir(&eye, &dir);
+                dir.set_y(0.0f);
+                dir.Normalize();
+                info.m_Direction[0] = dir.get_x();
+                info.m_Direction[1] = 0.0f;
+                info.m_Direction[2] = dir.get_z();
+                info.m_Direction[3] = 0.0f;
             }
             PointLightShadowRenderer* point = m_PointRenderers[i].get();
             point->setLight(info);
@@ -653,9 +660,32 @@ void OmniShadow::calc() {
             entry.m_Renderer->calc(m_ShadowMap->m_Width, m_ShadowMap->m_Height);
         }
     }
-    // TODO: the renderers' matrices, near ends and depth ranges go into the renderer's light
-    // constants (Renderer + 0x2278 to 0x2368, not mapped), and Renderer + 0x24dc takes
-    // 1 - m_SpotLightShadowDarkness / 100.
+    for (s32 i = 0; i < 2; i++) {
+        PointLightShadowRenderer* point = m_PointRenderers[i].get();
+        if (point->m_IsActive) {
+            nn::util::MatrixStore(&m_Renderer->m_OmniPointViewMatrices[i], point->m_ViewMatrix);
+            m_Renderer->m_OmniPointDepth[i].m_Near = point->m_Near;
+            m_Renderer->m_OmniPointDepth[i].m_InverseDepthRange = 1.0f / (point->m_Far - point->m_Near);
+        }
+    }
+    for (s32 i = 0; i < 2; i++) {
+        SpotLightShadowRenderer* spot = m_SpotRenderers[i].get();
+        if (spot->m_IsActive) {
+            nn::util::MatrixRowMajor4x4fType mat;
+            mat._m.val[0] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 0), spot->m_ViewMatrix._m.val[0], 3);
+            mat._m.val[1] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 1), spot->m_ViewMatrix._m.val[1], 3);
+            mat._m.val[2] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 2), spot->m_ViewMatrix._m.val[2], 3);
+            mat._m.val[3] = vsetq_lane_f32(vgetq_lane_f32(spot->m_Projection._v, 3), spot->m_ViewMatrix._m.val[3], 3);
+            nn::util::MatrixStore(&m_Renderer->m_OmniSpotViewProj[i], mat);
+        }
+    }
+    s32 kindCount = 0;
+    for (const OmniShadowCasters::Entry& entry : m_Casters->m_Entries) {
+        if (entry.m_Kind != -1) {
+            m_Renderer->m_OmniShadowKinds[kindCount++] = static_cast<f32>(entry.m_Renderer->m_Layer);
+        }
+    }
+    m_Renderer->m_DropShadowAmount = 1.0f - m_SpotLightShadowDarkness * 0.01f;
 }
 
 // 0x7100391fd8

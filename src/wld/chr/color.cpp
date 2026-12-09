@@ -38,8 +38,9 @@ void SetBadgeColor(ChrHandle handle) {
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
     Chr* chr = handle.get();
+    Chr* target;
     if (chr == nullptr) {
-        return;
+        goto done;
     }
     // 0x710095ca5c
     chr->notifyEvent([color](ModelCtrl& loads) {
@@ -63,10 +64,21 @@ __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
         }
         loads.m_Set->applyTextures(loads.m_Model.get());
     });
-    Chr* target = handle.get();
+    target = handle.get();
     target->changeAnime(target->m_ModelLoads.m_AnimeNames[0].c_str(), 0.0f, 0, true, true);
-    OnSetBadgeColor event;
-    handle.get()->onEvent(ChrEvent{&event, &typeid(OnSetBadgeColor)});
+    // FAKE: the early-out jumps past `message` (docs/FAKES.md): clang 13 gives a local that a goto
+    // bypasses no lifetime markers, so StackColoring keeps it apart from the std::function's slot
+    // (main's frame 0x70, the event at sp) while `event` still shares that slot.
+    ChrEvent message;
+    {
+        OnSetBadgeColor event;
+        Chr* receiver = handle.get();
+        message.data = &event;
+        message.type = &typeid(OnSetBadgeColor);
+        receiver->onEvent(message);
+    }
+done:
+    return;
 }
 
 // 0x710095c850
@@ -132,7 +144,7 @@ void SetGoldTexture(ChrHandle handle) {
             gfx::models::DefaultObj* obj = model->m_Objs[i]->obj;
             const char* name = obj->m_G3dFile->GetName();
             std::string_view nameView(name);
-            if (nameView.compare(0, 13, "MAR_Transform") != 0 && nameView.compare(0, 9, "MAR_Plane") != 0 &&
+            if (nameView.substr(0, 13) != "MAR_Transform" && nameView.substr(0, 9) != "MAR_Plane" &&
                 nameView != "MAR_Ship") {
                 continue;
             }

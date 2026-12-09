@@ -79,12 +79,6 @@ public:
     f32 CalcVolume() const override;
     f32 CalcLpf() const override;
 
-    // Its slots 9, 10 and 19: the position into a vector, the position on the screen and its
-    // volume as voices take it.
-    void GetPosTo(fnd::Vec3* pos);
-    void GetScreenPos(f32& x, f32& y, f32& z);
-    f32 CalcActorVolume();
-
     // The frame's work, run by the manager: takes over the parent's parameters, or moves the
     // values by `frames` and the position towards m_MovePos (0x7100027af4).
     void UpdateActor(f32 frames);

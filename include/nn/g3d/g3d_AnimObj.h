@@ -3,6 +3,9 @@
 // Play policies of NintendoWare's g3d animation runtime (statically linked into main): what a
 // frame controller does with a frame outside the animation's range.
 
+#include <cstring>
+
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "types.h"
 
 namespace nn {
@@ -26,8 +29,7 @@ public:
 
     virtual ~SkeletalAnimObj() {}
     virtual void Reserved1();
-    virtual void Reserved2();
-    // Evaluates the animation at its frame (slot 3).
+    // Evaluates the animation at its frame (slot 3, +0x18).
     virtual void Calculate();
     // Writes the evaluated result into `skeleton` (0x71001f9574).
     void ApplyTo(SkeletonObj* skeleton) const;
@@ -55,23 +57,38 @@ public:
 
 // Blends several skeletal animations into one result (inlined in main; the blend and apply
 // steps go through the member function tables s_pFuncBlend/s_pFuncApplyTo). 0x28 bytes (the
-// owner allocates it within a 0x30-byte object); only the work buffer is mapped.
-class SkeletalAnimBlender {
+// owner allocates it within a 0x30-byte object).
+class SkeletalAnimBlender final {
 public:
+    typedef void (SkeletalAnimBlender::*BlendFunc)(SkeletalAnimObj*, f32);
     typedef void (SkeletalAnimBlender::*ApplyToFunc)(SkeletonObj*) const;
 
-    void ClearResult();
-    void Blend(SkeletalAnimObj* anim, f32 weight);
+    void ClearResult() {
+        m_Flag |= 0xc;
+        std::memset(m_pResultBuffer, 0, sizeof(u8) * 0x50 * m_BoneCount);
+        Blend(nullptr, 1.0f);
+    }
+    void Blend(SkeletalAnimObj* anim, f32 weight) {
+        m_Flag &= ~4;
+        u32 resFlag = anim != nullptr ? static_cast<const u32*>(anim->m_pRes)[1]
+                                      : m_pSkeleton->GetResource()->GetFlag();
+        u32 idx = ((resFlag >> 12) & 7) | (m_Flag & 2) | (m_pCallback != nullptr ? 4 : 0);
+        (this->*s_pFuncBlend[idx])(anim, weight);
+    }
     void ApplyTo(SkeletonObj* skeleton) const {
         (this->*s_pFuncApplyTo[(m_Flag & 3) | ((m_Flag >> 2) & 1)])(skeleton);
         m_Flag |= 4;
     }
 
-    u8 pad_00[0x0c];
-    mutable u32 m_Flag;  // 0x0c
-    void* m_pBufferPtr;  // 0x10: the work buffer, freed by the owner
-    u8 pad_18[0x28 - 0x18];
+    void* m_pResultBuffer;     // 0x00
+    u16 m_MaxBoneCount;        // 0x08
+    u16 m_BoneCount;           // 0x0a
+    mutable u32 m_Flag;        // 0x0c
+    void* m_pBufferPtr;        // 0x10: the work buffer, freed by the owner
+    void* m_pCallback;         // 0x18
+    SkeletonObj* m_pSkeleton;  // 0x20
 
+    static const BlendFunc s_pFuncBlend[8];
     static const ApplyToFunc s_pFuncApplyTo[4];
 };
 

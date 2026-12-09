@@ -542,17 +542,10 @@ public:
     };
     // A triangle with its normal (0x60 bytes).
     struct Face {
-        Face() {
-            m_Normal._v = nn::util::neon::VectorZero();
-            m_Vertices[0]._v = nn::util::neon::VectorZero();
-            m_Vertices[1]._v = nn::util::neon::VectorZero();
-            m_Vertices[2]._v = nn::util::neon::VectorZero();
-        }
-        Face(const Face& other) : m_Info(other.m_Info), m_Normal(other.m_Normal) {
-            m_Vertices[0] = other.m_Vertices[0];
-            m_Vertices[1] = other.m_Vertices[1];
-            m_Vertices[2] = other.m_Vertices[2];
-        }
+        Face() = default;
+        Face(const Face& other)
+            : m_Info(other.m_Info), m_Normal(other.m_Normal),
+              m_Vertices{other.m_Vertices[0], other.m_Vertices[1], other.m_Vertices[2]} {}
         Face& operator=(const Face&) = default;
 
         FaceInfo m_Info;                       // 0x00

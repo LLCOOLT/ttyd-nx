@@ -21,6 +21,7 @@ class DefaultObj;
 // each; Shape's destructor deletes them). Not mapped further.
 class ShapeDrawer : public HandlePtr {
 public:
+    ShapeDrawer() : HandlePtr(0) {}
     virtual ~ShapeDrawer() = default;
     virtual void update() {}
     // Draws the shape into `buffer` (slot 4).

@@ -846,7 +846,7 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
     m_BlurMaps[0].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr, nullptr,
                              nullptr);
 
-    auto initRowSampler = [](nn::gfx::SamplerInfo& info) {
+    std::function<void(nn::gfx::SamplerInfo&)> initRowSampler = [](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
         info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
         info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);

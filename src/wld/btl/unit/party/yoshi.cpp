@@ -30,7 +30,7 @@ __attribute__((used)) const char* partyYoshi_weapons[] = {
 // them in `*num`.
 // 0x71007162f0
 __attribute__((visibility("hidden"))) void partyYoshiMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, partyYoshi_weapons);
+    MakePartyWeaponTableFlat(work, num, partyYoshi_weapons);
 }
 
 // The unit work slot of Yoshi's that scales the pitch of his steps (75 +- 25 with the wobble).

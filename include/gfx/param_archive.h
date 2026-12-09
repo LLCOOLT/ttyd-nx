@@ -95,14 +95,17 @@ public:
     fs::ArchiveProperties::Property* loadProperty() const {
         return *const_cast<fs::ArchiveProperties::Property* const volatile*>(&m_Property);
     }
+    ParamTable* loadTable() const {
+        return *const_cast<ParamTable* const volatile*>(&m_Table);
+    }
 
     // Enters directory `name` for the names that follow.
     void pushPrefix(const char* name) {
         fs::ArchiveProperties::Property* property = loadProperty();
         if (property != nullptr) {
             property->pushPrefix(name);
-        } else if (m_Table != nullptr) {
-            std::string& prefix = m_Table->m_Prefix;
+        } else if (ParamTable* table = loadTable()) {
+            std::string& prefix = table->m_Prefix;
             prefix.append(name);
             prefix.append("/");
         }
@@ -116,8 +119,8 @@ public:
         fs::ArchiveProperties::Property* property = m_Property;
         if (property != nullptr) {
             property->pushPrefix(name);
-        } else if (m_Table != nullptr) {
-            std::string& prefix = m_Table->m_Prefix;
+        } else if (ParamTable* table = loadTable()) {
+            std::string& prefix = table->m_Prefix;
             prefix.append(name);
             prefix.append("/");
         }
@@ -132,8 +135,8 @@ public:
             if (pos != std::string::npos) {
                 prefix.erase(pos + 1);
             }
-        } else if (m_Table != nullptr) {
-            std::string& prefix = m_Table->m_Prefix;
+        } else if (ParamTable* table = loadTable()) {
+            std::string& prefix = table->m_Prefix;
             size_t pos = prefix.find_last_of("/", prefix.size() - 2);
             if (pos != std::string::npos) {
                 prefix.erase(pos + 1);

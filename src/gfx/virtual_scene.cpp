@@ -237,7 +237,7 @@ void VirtualScene::calc() {
             }
             m_BoundsDir = {{0.0f, 0.0f, 0.0f, 0.0f}};
             f32 angle = m_CameraAspect < 1.0f ? m_CameraAspect * m_Fovy : m_Fovy;
-            f32 distance = std::sqrt(half[2] * half[2] + half[0] * half[0] + half[1] * half[1]) / std::sin(angle);
+            f32 distance = math::Vec3(half[0], half[1], half[2]).Length() / std::sin(angle);
             m_CaptureRangeOffset = {{(m_BoundsMin._v[0] + m_BoundsMax._v[0]) * 0.5f,
                                      (m_BoundsMin._v[1] + m_BoundsMax._v[1]) * 0.5f,
                                      (m_BoundsMin._v[2] + m_BoundsMax._v[2]) * 0.5f,
@@ -279,7 +279,8 @@ void VirtualScene::calc() {
     math::Vec3 eye(m_Eye.x, m_Eye.y, m_Eye.z);
     math::Vec3 at(m_At.x, m_At.y, m_At.z);
     math::Vec3 up(m_Up.x, m_Up.y, m_Up.z);
-    math::Mtx43 view = math::Mtx43::LookAtRightHanded(eye, at, up);
+    math::Mtx43 view;
+    nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, at._v, up._v);
     // TODO: main inlines the projection with nn::util::TanEst and multiplies it into the view
     // element by element.
     math::Mtx44 proj = math::Mtx44::PerspectiveFieldOfViewRightHanded(m_Fovy, m_CameraAspect, m_Near, m_Far);

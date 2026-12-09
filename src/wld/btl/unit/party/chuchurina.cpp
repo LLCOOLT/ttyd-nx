@@ -19,7 +19,7 @@ namespace party {
 
 // The partner's moves (0x7100edf910; TODO: the first slot's name is not traced, the first move
 // is named directly).
-const char* partyChuchurina_weapons[] = {
+__attribute__((used)) const char* partyChuchurina_weapons[] = {
     nullptr,
     "PARTY_WEAPON_PCR_MADOWASE",
     "PARTY_WEAPON_PCR_STEAL",
@@ -30,8 +30,7 @@ const char* partyChuchurina_weapons[] = {
 // them in `*num`.
 // 0x71007140b0
 __attribute__((visibility("hidden"))) void partyChuchurinaMakeWeaponTable(CommandWork* work, s32* num) {
-    MakePartyWeaponTable(work, num, "PARTY_WEAPON_PCR_NORMAL_L_LAST", partyChuchurina_weapons[2],
-                         partyChuchurina_weapons[1], partyChuchurina_weapons[3]);
+    MakePartyWeaponTable(work, num, "PARTY_WEAPON_PCR_NORMAL_L_LAST", partyChuchurina_weapons, 2, 1, 3);
 }
 
 // The strength of the monochrome, faded out by ChuchurinaMonoOff (0x71025c0e78).

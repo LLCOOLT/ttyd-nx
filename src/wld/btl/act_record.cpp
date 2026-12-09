@@ -25,19 +25,19 @@ const s32 RULE_KEEP_KEPT = 6;
 // A bound of 0xff and up stands for none.
 const u32 RULE_PARAM_NONE = 0xff;
 
-inline u32 MarioActions(BattleWork* wp) {
+__attribute__((always_inline)) inline u32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
            wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount +
            wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_MarioEscapes;
 }
 
-inline u32 PartyActions(BattleWork* wp) {
+__attribute__((always_inline)) inline u32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
            wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges + wp->m_PartyCharges +
            wp->m_PartySuperCharges + wp->m_PartyEscapes;
 }
 
-inline void CheckWaitRule(BattleWork* wp, FieldBattleInfo* rec, u32 count) {
+__attribute__((always_inline)) inline void CheckWaitRule(BattleWork* wp, FieldBattleInfo* rec, u32 count) {
     if (wp->m_TurnCount <= rec->m_RuleParam2 || rec->m_RuleParam2 >= RULE_PARAM_NONE) {
         rec->m_RuleKeepResult = count == 0 ? RULE_KEEP_LOOSE : RULE_KEEP_BROKEN;
     }
@@ -310,9 +310,31 @@ void BtlActRec_JudgeRuleKeep() {
     case RULE_WAIT_ALL_ACT:
     case RULE_WAIT_MARIO_ATTACK:
     case RULE_WAIT_PARTY_ATTACK:
-    case RULE_WAIT_ALL_ATTACK:
-        BtlActRec_JudgeTurnRuleKeep();
+    case RULE_WAIT_ALL_ATTACK: {
+        u32 count;
+        switch (rec->m_ArenaMatch) {
+        case RULE_WAIT_MARIO_ACT:
+            count = MarioActions(wp);
+            break;
+        case RULE_WAIT_PARTY_ACT:
+            count = PartyActions(wp);
+            break;
+        case RULE_WAIT_ALL_ACT:
+            count = MarioActions(wp) + PartyActions(wp);
+            break;
+        case RULE_WAIT_MARIO_ATTACK:
+            count = wp->m_MarioFireDamageCount;
+            break;
+        case RULE_WAIT_PARTY_ATTACK:
+            count = wp->m_PartyFireDamageCount;
+            break;
+        default:
+            count = wp->m_MarioFireDamageCount + wp->m_PartyFireDamageCount;
+            break;
+        }
+        CheckWaitRule(wp, rec, count);
         break;
+    }
     case 66: {
         u32 count = wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
                     wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges +

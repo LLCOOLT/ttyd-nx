@@ -47,9 +47,10 @@ void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
     }
     nn::gfx::GpuAddress address;
     m_Camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
-    buffer.current().SetBlendState(&m_Blend);
+    nn::gfx::CommandBuffer& current = buffer.current();
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
+    current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+    buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
     buffer.current().SetDepthStencilState(&m_MaskWrite);
     Renderer* renderer = m_Manager->m_Renderer;
     // The renderer's pass 11 view is what drawPicked culls the elements against.
@@ -77,17 +78,19 @@ void HouseDoorFilter::draw(CommandBuffer& buffer) {
 
     // The colour buffer of the screen, drawn with the depth (and stencil) of the scene.
     s32 captureIndex = capture->m_StackIndex;
-    const nn::gfx::ColorTargetView* colorTarget;
     {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-        colorTarget = frame->m_Colors[0]->m_Targets.get();
+        const nn::gfx::ColorTargetView* colorTarget;
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+            colorTarget = frame->m_Colors[0]->m_Targets.get();
+        }
+        nn::gfx::DepthStencilView* depthTarget;
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+            depthTarget = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
+        }
+        buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
     }
-    nn::gfx::DepthStencilView* depthTarget;
-    {
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        depthTarget = FrameBuffer::SelectDepthTarget(frame->m_Depth.get(), frame->m_SharedDepth);
-    }
-    buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
     s32 width = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Width;
     s32 height = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Height;
     m_Manager->setViewport(buffer, static_cast<f32>(width), static_cast<f32>(height));
@@ -96,13 +99,17 @@ void HouseDoorFilter::draw(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_Blend);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, texture, m_Sampler.m_Slot);
-    nn::gfx::GpuAddress address;
-    m_UniformBuffer.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
+    {
+        nn::gfx::GpuAddress address;
+        m_UniformBuffer.getGpuAddress(&address);
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(Params));
+        buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(Params));
+    }
     m_Shader->load(buffer.current());
-    const nn::gfx::DepthStencilState* states[] = {&m_MaskEqual, &m_MaskNotEqual, &m_DepthStencil};
-    buffer.current().SetDepthStencilState(states[m_StencilMaskMode]);
+    {
+        const nn::gfx::DepthStencilState* states[] = {&m_MaskEqual, &m_MaskNotEqual, &m_DepthStencil};
+        buffer.current().SetDepthStencilState(states[m_StencilMaskMode]);
+    }
     buffer.current().SetRasterizerState(&m_Rasterizer);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);

@@ -275,11 +275,10 @@ void CaptureFloor::draw(CommandBuffer& buffer) {
     subresource.SetDefault();
     nn::gfx::TextureCopyRegion region;
     region.SetDefault();
-    s32 index = m_BufferIndex;
-    region.SetWidth(m_Colors[index].m_Width);
-    region.SetHeight(m_Colors[index].m_Height);
-    region.SetOffsetU((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Width - m_Colors[index].m_Width) / 2);
-    region.SetOffsetV((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height - m_Colors[index].m_Height) / 2);
+    region.SetWidth(m_Colors[m_BufferIndex].m_Width);
+    region.SetHeight(m_Colors[m_BufferIndex].m_Height);
+    region.SetOffsetU((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Width - region.GetWidth()) >> 1);
+    region.SetOffsetV((std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Height - region.GetHeight()) >> 1);
     auto copyImage2D = [&](nn::gfx::Texture* dst, const nn::gfx::TextureSubresource& dstSubresource, s32 dstU, s32 dstV,
                            s32 dstW, const nn::gfx::Texture* src, const nn::gfx::TextureCopyRegion& srcCopyRegion) {
         NVNcopyRegion srcRegion{srcCopyRegion.GetOffsetU(), srcCopyRegion.GetOffsetV(), srcCopyRegion.GetOffsetW(),
@@ -292,15 +291,15 @@ void CaptureFloor::draw(CommandBuffer& buffer) {
         NVNtextureView dstView;
         nvnTextureViewSetDefaults(&dstView);
         nvnTextureViewSetLevels(&dstView, dstSubresource.GetMipLevel(), 1);
-        nvnCommandBufferCopyTextureToTexture(buffer.currentNvn(), src->ToData()->pNvnTexture, &srcView, &srcRegion,
+        nvnCommandBufferCopyTextureToTexture(buffer.current().GetNvnCommandBuffer(), src->ToData()->pNvnTexture, &srcView, &srcRegion,
                                              dst->ToData()->pNvnTexture, &dstView, &dstRegion,
                                              NVN_COPY_FLAGS_ENGINE_2D_BIT);
     };
-    copyImage2D(m_Colors[index].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+    copyImage2D(m_Colors[m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->m_Texture.get(), region);
-    copyImage2D(m_Masks[index].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+    copyImage2D(m_Masks[m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
-    copyImage2D(m_ThirdColors[index].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
+    copyImage2D(m_ThirdColors[m_BufferIndex].m_Texture->m_Texture.get(), subresource, 0, 0, 0,
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->m_Texture.get(), region);
 }
 

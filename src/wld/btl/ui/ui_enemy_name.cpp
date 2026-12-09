@@ -32,6 +32,9 @@ namespace ui {
 // The battle's icon textures (defined in src/wld/btl/ui/ui_layer.cpp).
 extern fs::BntxFile* g_BattleIconFile;
 
+// 0x71007d4eec
+UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager) {}
+
 UIEnemyName::~UIEnemyName() {}
 
 // 0x71007d53b8

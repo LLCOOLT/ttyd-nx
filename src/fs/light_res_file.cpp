@@ -367,12 +367,12 @@ bool LightAnimSet::play(const char* name, s32 channel) {
 
 // 0x7100396898
 bool LightAnimSet::bindAnim(s32 animIndex, s32 channel) {
-    fs::LightResFile* file = static_cast<fs::LightResFile*>(m_File);
-    const nn::g3d::ResSceneAnim* scene = nn::g3d::ResFile::ResCast(file->getData())->GetSceneAnim(animIndex);
+    const nn::g3d::ResSceneAnim* scene =
+        nn::g3d::ResFile::ResCast(static_cast<fs::LightResFile*>(m_File)->getData())->GetSceneAnim(animIndex);
     LightAnim& anim = m_Anims[channel];
     anim.m_AnimObjCount = scene->GetLightAnimCount();
     for (s32 i = 0; i < anim.m_AnimObjCount; i++) {
-        m_Enables[i] = file->m_IndexTables[animIndex][i];
+        m_Enables[i] = static_cast<fs::LightResFile*>(m_File)->m_IndexTables[animIndex][i];
     }
     for (s32 i = 0; i < anim.m_AnimObjCount; i++) {
         const nn::g3d::ResLightAnim* res = scene->GetLightAnim(i);

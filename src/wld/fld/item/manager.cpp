@@ -36,6 +36,11 @@ namespace wld {
 namespace fld {
 namespace item {
 
+// 0x7100557784 (misnamed ChrHandle::ChrHandle(const ItemHandle&) in functions.csv)
+chr::ChrHandle ItemHandle::toChrHandle() const {
+    return chr::ChrHandle(get());
+}
+
 Manager::Manager(cam::RoadData* road)
     : m_Road(road),
       m_DropItemMax(0x100),
@@ -301,7 +306,7 @@ void UseItem(ItemHandle item, const std::string& id) {
     if (data->hpGain != 0) {
         static s32 s_HpCount = 0;
         std::string prefix = "item";
-        prefix.append(std::to_string(++s_HpCount));
+        prefix.append(std::to_string(++s_HpCount).c_str());
         as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         char name[256];
         sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
@@ -315,7 +320,7 @@ void UseItem(ItemHandle item, const std::string& id) {
     } else if (data->fpGain != 0) {
         static s32 s_FpCount = 0;
         std::string prefix = "item";
-        prefix.append(std::to_string(++s_FpCount));
+        prefix.append(std::to_string(++s_FpCount).c_str());
         as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         char name[256];
         sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");
@@ -329,7 +334,7 @@ void UseItem(ItemHandle item, const std::string& id) {
     } else if (data->spGain != 0) {
         static s32 s_SpCount = 0;
         std::string prefix = "item";
-        prefix.append(std::to_string(++s_SpCount));
+        prefix.append(std::to_string(++s_SpCount).c_str());
         as::ScriptHandle script = FindScript(as::g_Manager, "player_default");
         char name[256];
         sprintf(name, "%s_%s", prefix.c_str(), "item_recovery");

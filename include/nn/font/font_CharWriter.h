@@ -41,6 +41,7 @@ struct DispStringBuffer {
 
 class CharWriter {
 public:
+    CharWriter();  // 0x71001b8d10
     // Empty in this build (0x71001b8d40).
     ~CharWriter();
 
@@ -88,6 +89,7 @@ public:
     // The height and ascent of a line of the font at the writer's scale (0x71001b8d7c, 0x71001b8db4).
     float GetFontHeight() const;
     float GetFontAscent() const;
+    float PrintGlyph(const Glyph* glyph);
     void SetFont(const Font* font) { m_pFont = font; }
     float GetCharSpace() const { return m_CharSpace; }
     void SetCharSpace(float space) { m_CharSpace = space; }
@@ -97,30 +99,39 @@ public:
     void SetDispStringBuffer(DispStringBuffer* buffer) { m_pDispStringBuffer30 = buffer; }
     DispStringBuffer* GetDispStringBuffer() const { return m_pDispStringBuffer; }
 
-private:
+protected:
     nn::util::Color4u8 m_TextColors[2];  // 0x0: the top and bottom colours
     uint8_t pad_8[0xc - 0x8];
     float m_ScaleX;  // 0xc
     float m_ScaleY;  // 0x10
     float m_CursorX;  // 0x14
     float m_CursorY;  // 0x18
-    uint8_t pad_1c[0x24 - 0x1c];
+    uint8_t pad_1c[0x20 - 0x1c];
+    float m_FixedWidth;  // 0x20
     float m_FontSize;  // 0x24: the style's font size
     const Font* m_pFont;  // 0x28
     DispStringBuffer* m_pDispStringBuffer30;  // 0x30
-    uint8_t pad_38;                           // 0x38
+    bool m_IsWidthFixed;                      // 0x38
     uint8_t m_DrawFlags;  // 0x39
-    uint8_t pad_3a[0x40 - 0x3a];
+    uint8_t pad_3a[0x3c - 0x3a];
+    float m_WidthLimit;   // 0x3c
     float m_CharSpace;  // 0x40: extra spacing between characters
     float m_LineSpace;  // 0x44: added to each line feed
-    uint8_t pad_48[0x50 - 0x48];
+    float m_Reserved48;     // 0x48
+    int32_t m_TabWidth;     // 0x4c
     // How the lines are aligned and the text is placed against the cursor (nn::font
     // TextWriterBase draw flags: 0x1/0x2 centre/right the lines, 0x10/0x20 the origin, 0x100 the
     // vertical middle).
     uint32_t m_DrawFlag;  // 0x50
     uint8_t pad_54[0x58 - 0x54];
-    DispStringBuffer* m_pDispStringBuffer;  // 0x58
-    uint8_t pad_60[0x68 - 0x60];
+    union {
+        DispStringBuffer* m_pDispStringBuffer;  // 0x58
+        void* m_pTagProcessor;                  // 0x58
+    };
+    uint8_t m_Reserved60;   // 0x60
+    uint8_t m_Reserved61;   // 0x61
+    uint8_t m_Reserved62;   // 0x62
+    uint8_t pad_63[0x68 - 0x63];
 };
 
 }  // namespace font

@@ -169,13 +169,17 @@ void UpdateWithAnime() {
         }
         npc.paper->texId = anime;
         npc.paper->dir = -npc.dir;
-        if (npc.flags & 2) {
+        bool hidden = (npc.flags & 2) != 0;
+        // The flags and the paper are read before the test; the later stores read npc.paper again (main's
+        // load order).
+        Paper* paper = npc.paper;
+        if (hidden) {
             // Hidden: out of sight below the map.
-            npc.paper->pos.set_x(0.0f);
+            paper->pos.set_x(0.0f);
             npc.paper->pos.set_y(-1000.0f);
             npc.paper->pos.set_z(0.0f);
         } else {
-            npc.paper->pos.set_x(npc.pos.get_x());
+            paper->pos.set_x(npc.pos.get_x());
             npc.paper->pos.set_y(npc.pos.get_y());
             npc.paper->pos.set_z(npc.pos.get_z());
         }
@@ -332,16 +336,16 @@ void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
         return;
     }
     npc->animeNum = 1;
-    f32 count = num;
-    if (rate < 0.0f || rate >= 1.0f) {
-        if (rate == 1.0f) {
-            npc->animeTable = &table[num - 1];
-            return;
-        }
-        std::uniform_real_distribution<f32> dist(0.0f, 1.0f);
-        rate = dist(math::g_RandomEngine);
+    if (rate >= 0.0f && rate < 1.0f) {
+        npc->animeTable = &table[(s32)(num * rate)];
+        return;
     }
-    npc->animeTable = &table[(s32)(rate * count)];
+    if (rate == 1.0f) {
+        npc->animeTable = table + num - 1;
+        return;
+    }
+    std::uniform_real_distribution<f32> dist(0.0f, 1.0f);
+    npc->animeTable = &table[(s32)(num * dist(math::g_RandomEngine))];
 }
 
 // 0x710045cfb0

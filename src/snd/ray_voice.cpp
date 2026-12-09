@@ -91,7 +91,7 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
         f32 c = cosf(angle);
         math::Vec3 pos(center.x + (x * c - z * s), center.y + y, center.z + x * s + z * c);
         math::Vec3 diff = eye - pos;
-        f32 length = sqrtf(diff.get_x() * diff.get_x() + diff.get_y() * diff.get_y() + diff.get_z() * diff.get_z());
+        f32 length = diff.Length();
         if (isnan(length)) {
             length = 0.0f;
         }

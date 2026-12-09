@@ -36,19 +36,19 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_SpSkill4_Layout
-    UILayer* m_Panels[9];  // 0x1f8: AC_SpSkill4_TargetStar
-    UILayer* m_Cursor;  // 0x240: AC_SpSkill4_Cursor
-    UILayer* m_Button;  // 0x248: AC_Parts_Key
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_SpSkill4_Layout
+    UILayer* m_Panels[9] = {};  // 0x1f8: AC_SpSkill4_TargetStar
+    UILayer* m_Cursor = nullptr;  // 0x240: AC_SpSkill4_Cursor
+    UILayer* m_Button = nullptr;  // 0x248: AC_Parts_Key
     // The texts of the attack and defence counts.
-    char16_t m_AttackText[0x100];   // 0x250
-    char16_t m_DefenseText[0x100];  // 0x450
+    char16_t m_AttackText[0x100] = {};   // 0x250
+    char16_t m_DefenseText[0x100] = {};  // 0x450
     // Where the base's nine target points are on the screen (draw reads them each frame).
     math::Vec3 m_TargetPoints[MUKI_TARGET_POINT_MAX];  // 0x650
     // The frames the press glow has left.
-    f32 m_PressTimer;  // 0x6e0
+    f32 m_PressTimer = 0.0f;  // 0x6e0
     // MUKI_STATE_*
-    s32 m_State;  // 0x6e4
+    s32 m_State = 0;  // 0x6e4
 };
 
 // UIMuki::m_State: off, shown, ending, closing (until the base layout's two closing animations

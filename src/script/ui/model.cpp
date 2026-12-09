@@ -199,12 +199,12 @@ __attribute__((noinline)) void Model::itemTextureReplace(const char* itemId) {
 }
 
 // 0x71009803c8
-math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
+// FAKE: noinline (docs/FAKES.md): GetLocatorWorldPos tail-calls this out of line.
+__attribute__((noinline)) math::Vec3 Model::getLocatorWorldPos(const char* lct, const char* node) {
     BindModel* part = m_Layer.getPartModel(lct);
     gfx::lct::Locator* locator = part->m_Obj->m_Locators->findLocator(node);
     if (locator != nullptr) {
-        const math::Vec3& pos = locator->m_WorldPos;
-        return math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
+        return locator->m_WorldPos;
     }
     return math::Vec3Static::Zero();
 }
@@ -1720,8 +1720,7 @@ static math::Vec3 GetLocatorWorldPos(u64& work, const as::string& node) {
     const char* name = node.c_str();
     gfx::lct::Locator* locator = model->m_Layer.m_Model->m_Obj->m_Locators->findLocator(name);
     if (locator != nullptr) {
-        const math::Vec3& pos = locator->m_WorldPos;
-        return math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
+        return locator->m_WorldPos;
     }
     return math::Vec3Static::Zero();
 }
@@ -1747,9 +1746,7 @@ static void SetLocatorPos(u64& work, const as::string& node, const math::Vec3& p
         if (locator != nullptr) {
             locator->m_IsEnabled = true;
             gfx::SrtOrderVec3* order = locator->m_Translate;
-            order->setX(pos.get_x());
-            order->setY(pos.get_y());
-            order->setZ(pos.get_z());
+            order->set(pos);
         }
     }
     as::Context::current()->done();

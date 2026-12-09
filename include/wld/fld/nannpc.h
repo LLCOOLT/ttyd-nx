@@ -249,20 +249,20 @@ struct MassNpc {
 // for the field and one used while pouch::PouchData::gameoverNoCheck is set; the crowd's release
 // (0x710045e6c0) clears the one in use. Only what the natives use is mapped.
 struct MassWork {
-    s32 num;         // 0x00: the number of NPCs
+    s32 num = 0;     // 0x00: the number of NPCs
     u8 pad_4[0x8 - 0x4];
-    MassNpc* table;  // 0x08
+    MassNpc* table = nullptr;  // 0x08
     // The set-up's main hook (extMain runs it unless the menu or a pause stops the game).
     std::function<void()> main;  // 0x10
     // The set-up's entries, ended by a null character; each pose's MassNpc::texId indexes them.
-    const Entry* entries;  // 0x40
+    const Entry* entries = nullptr;  // 0x40
     // The model files the set-up opened, one per character.
     std::vector<fs::ResFile*> files;  // 0x48
     // The model of each character, drawn as instances.
     std::map<std::string, gfx::models::ExtObj*> models;  // 0x60
     // The instance set of its model that each entry is drawn with.
-    s32* entrySets;  // 0x78
-    bool disp;       // 0x80: eki_00's SetMoamoaDisp
+    s32* entrySets = nullptr;  // 0x78
+    bool disp = true;  // 0x80: eki_00's SetMoamoaDisp
     u8 pad_81[0x90 - 0x81];
 };
 

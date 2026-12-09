@@ -223,7 +223,7 @@ void SeqVoice::Initialize(const PlayParam& param) {
     if (Actor* actor = m_Actor.Get<Actor>()) {
         SetFlags(actor->GetFlags());
         if (m_OwnsActor) {
-            actor->Release();
+            actor->Update();
             actor->UpdateActor(g_Proxy->GetFrameMilliSeconds());
         }
     }
@@ -613,7 +613,7 @@ bool SeqVoice::IsOutOfRange() {
             Handle listenerHandle = m_Owner->GetListenerHandle(actor->m_Target->m_Index);
             Listener* listener = listenerHandle.Get<Listener>();
             listener->GetPos(lx, ly, lz);
-            f32 distance = fnd::CalcDistance(x, y, z, lx, ly, lz);
+            f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
             if (distance > GetDistance()) {
                 g_Proxy->Print("#SoundLibrary warning : SeqVoice AutoStop Out of range : %s\n", m_DataName);
                 return true;
@@ -889,7 +889,7 @@ void SeqVoice::UpdateDistance() {
                 listener->GetPos(lx, ly, lz);
                 f32 ax, ay, az;
                 actor->GetPos(ax, ay, az);
-                f32 dist = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
+                f32 dist = fnd::Distance(lx, ly, lz, ax, ay, az);
                 f32 step = (m_Length / static_cast<f32>(segments)) * 0.5f;
                 f32 threshold = step;
                 for (size_t i = 0; i < static_cast<u32>(segments); i++) {
@@ -1336,6 +1336,9 @@ template <typename ChildCheck>
 static inline bool IsSeqVoiceActiveImpl(SeqVoice* voice, ChildCheck&& checkChild) {
     if (voice->m_Data->m_AutoStop >= 0.0f && !voice->IsEnvelopeEnd()) {
         if (!voice->m_KillRequested) {
+            // FAKE: keeps the branch to the shared false return (SimplifyCFG would return the cset); the assume
+            // emits no code and, unlike an empty asm, leaves the jump table compressed (docs/FAKES.md).
+            __builtin_assume(voice->m_Data->m_AutoStop >= 0.0f);
             return true;
         }
         return false;
@@ -1453,10 +1456,70 @@ bool SeqVoice::IsPaused() const { return m_Paused; }
 
 // 0x71000488fc
 u32 SeqVoice::CountLabel(const char* label) {
+    // ForEachChild's walk written out: the count's loop phis come after the widened index's, as in
+    // main (through ForEachChild the index is widened before the count is promoted).
     u32 count = 0;
-    ForEachChild([label, &count](Voice* child) {
-        count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
-    });
+
+    switch (m_Buffer->m_Type) {
+    case data::SeqVoiceBuffer::TYPE_RANDOM:
+        if (Voice* child = GetChild(m_Children->m_Random)) {
+            count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SHUFFLE:
+        if (Voice* child = GetChild(m_Children->m_Shuffle)) {
+            count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_CYCLE:
+        if (Voice* child = GetChild(m_Children->m_Cycle)) {
+            count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_PARALLEL:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Parallel[i])) {
+                count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SELECT:
+        if (Voice* child = GetChild(m_Children->m_Select)) {
+            count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_SEQUENCE:
+        if (Voice* child = GetChild(m_Children->m_Sequence)) {
+            count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_DISTANCE:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Distance[i])) {
+                count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_BLEND:
+        if (Voice* child = GetChild(m_Children->m_Blend)) {
+            count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_LAYER:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Layer[i])) {
+                count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+            }
+        }
+        break;
+    case data::SeqVoiceBuffer::TYPE_EVENT:
+        for (s32 i = 0; i < m_Info->m_Count; i++) {
+            if (Voice* child = GetChild(m_Children->m_Event[i])) {
+                count += strcmp(child->m_SubLabel, label) == 0 ? 1 : 0;
+            }
+        }
+        break;
+    }
     return count;
 }
 

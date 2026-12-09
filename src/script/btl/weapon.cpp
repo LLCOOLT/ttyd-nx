@@ -224,8 +224,22 @@ static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& we
     unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetId)];
     unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
     u32 flags;
-    s32 result = BattleCheckCounter(&work, attacker, target, parts, FindWeapon(weapon), &flags);
-    EndDamageCheck(context, false);
+    // FindWeapon written out: its hash local and the stop's ContextHandle are the function's last
+    // locals (the lowest stack slots) in main, not the first as an inlined helper's would be.
+    data::WEAPON* found = nullptr;
+    const char* name = weapon.c_str();
+    if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
+        u32 hash = snd::fnd::CalcCrc32(name, 0);
+        snd::fnd::StringFind<data::WEAPON>::SearchData** it = snd::fnd::StringFind<data::WEAPON>::Search(data::g_WeaponTable.m_Sorted, data::g_WeaponTable.m_Count, hash, name, 0);
+        if (it != nullptr) found = (*it)->m_Data;
+    }
+    s32 result = BattleCheckCounter(&work, attacker, target, parts, found, &flags);
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return result;
+    }
+    as::ContextHandle handle(context);
+    as::g_Manager->stopContext(handle, true);
     return result;
 }
 // 0x710074bb00
@@ -233,11 +247,32 @@ static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& we
 // stopped when it misses.
 static s32 CheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon, s32 mode) {
     as::Context* context = as::Context::current();
-    unit::BTLUNIT* attacker = g_BattleWork->getUnit(BattleTransID(context, id));
-    unit::BTLUNIT* target = g_BattleWork->m_Units[BattleTransID(context, t_unit)];
+    s32 attackerId = BattleTransID(context, id);
+    unit::BTLUNIT* attacker = g_BattleWork->getUnit(attackerId);
+    s32 targetId = BattleTransID(context, t_unit);
+    unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(targetId)];
     unit::UNITPARTS* parts = GetTargetParts(target, t_parts);
-    s32 result = BattleCheckDamage(attacker, target, parts, FindWeapon(weapon), mode);
-    EndDamageCheck(context, result < 0);
+    // FindWeapon written out: its hash local and the stop's ContextHandle are the function's last
+    // locals (the lowest stack slots) in main, not the first as an inlined helper's would be.
+    data::WEAPON* found = nullptr;
+    const char* name = weapon.c_str();
+    if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
+        u32 hash = snd::fnd::CalcCrc32(name, 0);
+        snd::fnd::StringFind<data::WEAPON>::SearchData** it = snd::fnd::StringFind<data::WEAPON>::Search(data::g_WeaponTable.m_Sorted, data::g_WeaponTable.m_Count, hash, name, 0);
+        if (it != nullptr) found = (*it)->m_Data;
+    }
+    s32 result = BattleCheckDamage(attacker, target, parts, found, mode);
+    if (result < 0) {
+        as::ContextHandle handle(context);
+        as::g_Manager->stopContext(handle, true);
+        return result;
+    }
+    if (context->m_State == as::Context::STATE_RUNNING) {
+        as::Context::current()->done();
+        return result;
+    }
+    as::ContextHandle handle(context);
+    as::g_Manager->stopContext(handle, true);
     return result;
 }
 // 0x710074c0a0

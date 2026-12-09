@@ -16,6 +16,10 @@
 
 namespace wld {
 namespace btl {
+
+// Out of line at compile time so ThinLTO keeps the 0..63 range test before dereferencing `unit`.
+unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
+
 namespace unit {
 namespace party {
 
@@ -23,8 +27,9 @@ namespace party {
 // when it has none.
 // 0x7100713430
 as::string ChristineGetTattle(u32 id, s32 partsId) {
-    BTLUNIT* unit = g_BattleWork->getUnit(id);
-    std::string kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
+    std::string kind;
+    BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
+    kind = unit->m_KindMonosiri == "" ? unit->m_Kind : unit->m_KindMonosiri;
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
 }
 
@@ -39,13 +44,14 @@ void ChristineSetTattleFlag(u32 id) {
 // waits a frame (3), 4 closes the window (5), 5 waits until it is closed (6).
 // 0x7100713530
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
-    BTLUNIT* unit = g_BattleWork->getUnit(id);
-    UnitWork& work = unit->m_UnitWork[CHRISTINE_WORK_DICTIONARY];
-    s32 step = work.getInt();
+    BattleWork* work = g_BattleWork;
+    BTLUNIT* unit = BattleGetUnitPtr(work, id);
+    UnitWork& uw = unit->m_UnitWork[CHRISTINE_WORK_DICTIONARY];
+    s32 step = uw.getInt();
     switch (step) {
     case 1: {
-        ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
-        BTLUNIT* target = g_BattleWork->getUnit(targetId);
+        ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
+        BTLUNIT* target = BattleGetUnitPtr(g_BattleWork, targetId);
         view->open(data::g_UnitDataTable.Find(target->m_Kind.c_str()));
         step = 2;
         break;
@@ -54,7 +60,7 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
         step = 3;
         break;
     case 4: {
-        ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
+        ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
         view->m_Base->changeAnime("AC_Layout_KURS2_Out", 0, 0, 0.0f);
         snd::se::Play("window_out", "SE_BTL_KURS_Learning_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
         view->m_State = ui::MONOSIRI_VIEW_STATE_END;
@@ -62,12 +68,12 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
         break;
     }
     case 5: {
-        ui::UIMonosiriView* view = g_BattleWork->m_UIManager->getUI<ui::UIMonosiriView>();
+        ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
         step = view->m_State == ui::MONOSIRI_VIEW_STATE_NONE ? 6 : 5;
         break;
     }
     }
-    work = UnitWork(step);
+    uw = UnitWork(step);
 }
 
 // The partner's moves (0x7100edf8f0).

@@ -3,6 +3,7 @@
 #include "gfx/model_component.h"
 
 #include "nn/util/util_MathTypes.h"
+#include <cstring>
 
 namespace gfx {
 
@@ -30,11 +31,19 @@ OverWriteColorComponent::~OverWriteColorComponent() {
 // 0x71009ec8a8
 void OverWriteColorComponent::calc() {
     OverWriteColorConstants* constants = m_UniformBuffer.map<OverWriteColorConstants>();
-    nn::util::VectorStore(&constants->m_Albedo, m_Albedo);
-    constants->m_Alpha = m_Alpha;
-    constants->m_Emission = m_Emission;
-    constants->m_EmissionAlpha = m_EmissionAlpha;
-    constants->m_UsesAlpha = m_BlendType == 2 ? 0.0f : 1.0f;
+    const f32* albedo = reinterpret_cast<const f32*>(&m_Albedo);
+    f32 albedoZ = albedo[2];
+    f32 alpha = m_Alpha;
+    std::memcpy(&constants->m_Albedo, albedo, 2 * sizeof(f32));
+    constants->m_Albedo.z = albedoZ;
+    constants->m_Alpha = alpha;
+    f32 emission = m_Emission;
+    bool opaque = m_BlendType == 2;
+    f32 emissionAlpha = m_EmissionAlpha;
+    f32 usesAlpha = opaque ? 0.0f : 1.0f;
+    constants->m_Emission = emission;
+    constants->m_EmissionAlpha = emissionAlpha;
+    constants->m_UsesAlpha = usesAlpha;
     constants->pad_1c = 0;
     m_UniformBuffer.unmap();
 }

@@ -49,13 +49,15 @@ bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
 // offered while the player stands on it (group 0), and the pipe is kept as the player's.
 // 0x7100570218
 bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
-    player::PlayerParam* param = player::g_Manager->m_Param;
-    bool current = std::string_view(obj->m_Name) == param->m_DokanCaseName;
-    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, chr, obj->m_Locate);
+    player::PlayerParam* param = player::g_Manager->m_Param.get();
+    std::string_view name(obj->m_Name);
+    bool current = param->m_DokanCaseName == name;
+    const char* locate = obj->m_Locate;
+    collision::hit::RelayPoint* point = collision::hit::GetRelayTable().find(0xd, chr, locate);
     if (point != nullptr && (point->m_Flags & 0x22) != 0) {
         return true;
     }
-    point = collision::hit::GetRelayTable().find(0, chr, obj->m_Locate);
+    point = collision::hit::GetRelayTable().find(0, chr, locate);
     if (point == nullptr) {
         player::CancelAccess(std::string_view(obj->m_Name), std::string_view(obj->m_Locate));
         if (current) {
@@ -64,9 +66,10 @@ bool Check_Dokan::_checkDown(Obj* obj, chr::Chr* chr) {
         return false;
     }
     u32 flags = point->m_Flags;
-    param = player::g_Manager->m_Param;
+    param = player::g_Manager->m_Param.get();
+    bool empty = param->m_SEVariant.empty();
     const char* cur = param->m_SEVariant.c_str();
-    if (param->m_SEVariant.empty() || cur == nullptr) {
+    if (empty || cur == nullptr) {
         if ((flags & collision::hit::RELAY_FLAG_STAY) != 0 && !current) {
             std::string_view name(obj->m_Name);
             std::string_view locate(obj->m_Locate);

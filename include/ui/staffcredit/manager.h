@@ -23,8 +23,8 @@ struct Credit {
     s32 location;
     f32 speed;
     // Where the entry moves (2D); startFrame and appearRate are read from the same place.
-    f32 start[2];
-    f32 end[2];
+    f32 start[2] = {};
+    f32 end[2] = {};
     f32 lifeTime;
     f32 rotZ;
     f32 scale;

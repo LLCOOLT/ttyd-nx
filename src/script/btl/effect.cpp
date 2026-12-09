@@ -321,48 +321,56 @@ static void JumpPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
         f32 dz = ez - pos.get_z();
         effect->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
         f32 distance = std::sqrt(dx * dx + dz * dz);
-        effect->m_MoveDirection = dx < 0.0f ? -1 : 1;
+        if (dx >= 0.0f) {
+            effect->m_MoveDirection = 1;
+        } else if (dx < 0.0f) {
+            effect->m_MoveDirection = -1;
+        }
         f32 frame = effect->m_MoveFrame;
         f32 speed;
-        if (frame == 0.0f) {
+        f32 moved;
+        if (frame != 0.0f) {
+            speed = distance / frame;
+            moved = frame * speed;
+            effect->m_MoveSpeed = speed;
+        } else {
             speed = effect->m_MoveSpeed;
             frame = distance / speed;
             effect->m_MoveFrame = frame;
-        } else {
-            speed = distance / frame;
-            effect->m_MoveSpeed = speed;
+            moved = speed * frame;
         }
-        effect->m_MoveDistance = distance - speed * frame;
+        effect->m_MoveDistance = distance - moved;
         if (frame == 0.0f) {
             as::Context::current()->done();
             return;
         }
-        effect->m_MoveSpeed = speed + (distance - speed * frame) / frame;
+        effect->m_MoveSpeed = speed + (distance - moved) / frame;
         effect->m_JumpSpeed = (ey - pos.get_y()) / frame + frame * effect->m_FallAccel * 0.5f;
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    f32 frame = effect->m_MoveFrame;
-    while (step > 0.0f) {
-        f32 t = std::fmin(step, 1.0f);
-        math::Vec3 pos = effect->m_MovePosition;
-        f32 y = pos.get_y() + effect->m_JumpSpeed * t;
-        effect->m_JumpSpeed -= t * effect->m_FallAccel;
-        effect->m_MovePosition = math::Vec3(pos.get_x(), y, pos.get_z());
-        if (effect->m_JumpSpeed < 0.0f && y < effect->m_MoveTarget.get_y()) {
-            effect->m_MovePosition = math::Vec3(pos.get_x(), effect->m_MoveTarget.get_y(), pos.get_z());
-        }
-        f32 x = effect->m_MovePosition.get_x();
-        f32 z = effect->m_MovePosition.get_z();
-        MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
-        frame = effect->m_MoveFrame - t;
-        effect->m_MoveFrame = frame;
-        if (frame > 0.0f) {
-            step -= t;
-        }
-        effect->m_MovePosition = math::Vec3(x, effect->m_MovePosition.get_y(), z);
-        if (frame <= 0.0f) {
-            break;
-        }
+    f32 frame;
+    if (step > 0.0f) {
+        do {
+            f32 t = std::fmin(step, 1.0f);
+            math::Vec3 pos = effect->m_MovePosition;
+            f32 y = pos.get_y() + effect->m_JumpSpeed * t;
+            effect->m_JumpSpeed -= t * effect->m_FallAccel;
+            effect->m_MovePosition = math::Vec3(pos.get_x(), y, pos.get_z());
+            if (effect->m_JumpSpeed < 0.0f && y < effect->m_MoveTarget.get_y()) {
+                effect->m_MovePosition = math::Vec3(pos.get_x(), effect->m_MoveTarget.get_y(), pos.get_z());
+            }
+            f32 x = effect->m_MovePosition.get_x();
+            f32 z = effect->m_MovePosition.get_z();
+            MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
+            frame = effect->m_MoveFrame - t;
+            effect->m_MoveFrame = frame;
+            if (frame > 0.0f) {
+                step -= t;
+            }
+            effect->m_MovePosition = math::Vec3(x, effect->m_MovePosition.get_y(), z);
+        } while (frame > 0.0f && step > 0.0f);
+    } else {
+        frame = effect->m_MoveFrame;
     }
     effect->m_Position = effect->m_MovePosition;
     if (frame > 0.0f) {
@@ -386,32 +394,34 @@ static void JumpContinue(const effect::EffectHandle& handle) {
         effect->m_MoveMode = effect::EFFECT_MOVE_MODE_MOVE;
         effect->m_MovePosition = effect->m_Position;
     }
+    // The inner loop is rotated (its test at the bottom); the outer test is the guard.
     f32 step = pouch::g_PouchData->fieldTimeStep;
-    while (true) {
-        if (step <= 0.0f) {
-            effect->m_Position = effect->m_MovePosition;
-            as::Context::current()->wait();
-            return;
+    while (step > 0.0f) {
+        while (true) {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speed = effect->m_JumpSpeed;
+            effect->m_JumpSpeed = speed - t * effect->m_FallAccel;
+            effect->m_MovePosition.set_y(effect->m_MovePosition.get_y() + speed * t);
+            f32 x = effect->m_MovePosition.get_x();
+            f32 z = effect->m_MovePosition.get_z();
+            MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
+            effect->m_MovePosition.set_x(x);
+            effect->m_MovePosition.set_z(z);
+            f32 floor = GetFloorY(z);
+            if (effect->m_MovePosition.get_y() < floor) {
+                effect->m_MovePosition.set_y(floor);
+                effect->m_Position = effect->m_MovePosition;
+                as::Context::current()->end(as::NATIVE_SUSPEND);
+                return;
+            }
+            step -= t;
+            if (!(step > 0.0f)) {
+                break;
+            }
         }
-        f32 t = std::fmin(step, 1.0f);
-        f32 speed = effect->m_JumpSpeed;
-        math::Vec3 pos = effect->m_MovePosition;
-        effect->m_JumpSpeed = speed - t * effect->m_FallAccel;
-        f32 x = pos.get_x();
-        f32 z = pos.get_z();
-        effect->m_MovePosition = math::Vec3(x, pos.get_y() + speed * t, z);
-        MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
-        f32 y = effect->m_MovePosition.get_y();
-        effect->m_MovePosition = math::Vec3(x, y, z);
-        f32 floor = GetFloorY(z);
-        if (y < floor) {
-            effect->m_MovePosition = math::Vec3(x, floor, z);
-            effect->m_Position = effect->m_MovePosition;
-            break;
-        }
-        step -= t;
     }
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    effect->m_Position = effect->m_MovePosition;
+    as::Context::running()->wait();
 }
 
 // Drops the effect onto (ex, ey, ez) in `count` frames (0: at its move speed), starting with no

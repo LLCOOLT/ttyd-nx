@@ -74,7 +74,7 @@ void Actor::UpdateActor(f32 frames) {
         } else {
             f32 dx = m_MovePos.x - x;
             f32 dz = m_MovePos.z - z;
-            f32 distance = fnd::CalcDistance(0.0f, 0.0f, dx, dz);
+            f32 distance = fnd::Distance(0.0f, 0.0f, dx, dz);
             if (distance < 0.1f) {
                 x = m_MovePos.x;
                 y = m_MovePos.y;

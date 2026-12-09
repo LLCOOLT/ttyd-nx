@@ -85,10 +85,10 @@ void CBShapeDataWiiU::Load(void* stream) {
             obb.m_Center = reader->ReadVec3();
             obb.m_Extent = reader->ReadVec3();
             obb.m_HalfSize = reader->ReadVec3();
-            obb.m_Axes[0] = reader->ReadVec3();
-            obb.m_Axes[1] = reader->ReadVec3();
-            obb.m_Axes[2] = reader->ReadVec3();
-            obb.m_Translate = reader->ReadVec3();
+#pragma nounroll
+            for (s32 j = 0; j < 4; j++) {
+                obb.m_Axes[j] = reader->ReadVec3();
+            }
         }
         for (u32 i = 0; i < m_Obbs.m_Count; i++) {
             BuildRotation(m_Obbs.m_Items[i].m_Axes);
@@ -130,6 +130,7 @@ void CBShapeDataWiiU::Load(void* stream) {
                 points[j] = reader->ReadVec3();
             }
 
+#pragma nounroll
             for (s32 row = 0; row < 4; row++) {
                 hull.m_Rotation[row] = reader->ReadVec3();
             }

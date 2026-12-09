@@ -46,22 +46,24 @@ const f32 SHADER_PARAMS[0x20] = {
 
 // 0x7100274c30
 TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax)
-    : m_Shape(shape), m_Model(model), m_Locator(locator), m_CharMax(charMax) {
-    m_Writer = new msg::TextWriter();
+    : m_Shape(shape),
+      m_Model(model),
+      m_Locator(locator),
+      m_CharMax(charMax),
+      m_Writer(new msg::TextWriter()),
+      m_Pool(nullptr),
+      m_SamplerSlot(-1),
+      m_DrawParam(new msg::TagProcessor()),
+      m_Clip(false),
+      m_ClipSet(false),
+      m_UniformBuffer(),
+      m_ShadowSamplerSlot(-1),
+      m_NarrowStyle(false),
+      m_CharCount(0) {
     nn::font::DispStringBuffer* dispString =
         new (m_DispString) nn::font::DispStringBuffer();
-    m_Pool = nullptr;
-    m_SamplerSlot = -1;
-    m_DrawParam.reset(new PaneDrawParam());
-    m_Clip = false;
-    m_ClipSet = false;
     m_ClipMin._v = nn::util::Vector3f::ConstantZero._v;
     m_ClipMax._v = nn::util::Vector3f::ConstantZero._v;
-    m_BufferOffset = 0;
-    m_BufferSize = 0;
-    m_ShadowSamplerSlot = -1;
-    m_NarrowStyle = false;
-    m_CharCount = 0;
 
     nn::font::DispStringBuffer::InitializeArg dispArg = {};
     dispArg.charCountMax = m_CharMax;
@@ -115,9 +117,8 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
     }
 
     if (useShared) {
-        reinterpret_cast<UniformBuffer*>(&m_BufferOffset)
-            ->initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
-                         nn::gfx::GpuAccess_VertexBuffer);
+        m_UniformBuffer.initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
+                                   nn::gfx::GpuAccess_VertexBuffer);
     } else {
         GpuMemory::InitArg poolArg;
         poolArg.m_Name = "TextPanePool";
@@ -127,19 +128,19 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
         g_Manager->addGpuMemory(m_Pool);
 
         size_t bufSize = static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE;
-        m_BufferSize = bufSize;
+        m_UniformBuffer.m_Size = bufSize;
         nn::gfx::BufferInfo bufInfo = {};
         bufInfo.SetDefault();
         bufInfo.SetSize(bufSize);
         bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
         size_t bufAlign = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, bufInfo);
         ptrdiff_t vtxOff = m_Pool->allocate(bufAlign, bufInfo.GetSize());
-        m_VertexBuffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, vtxOff,
-                                  bufInfo.GetSize());
+        m_UniformBuffer.m_Buffers[0].m_Buffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, vtxOff,
+                                                         bufInfo.GetSize());
         size_t idxAlign = nn::gfx::Buffer::GetBufferAlignment(&g_Manager->m_Device, bufInfo);
         ptrdiff_t idxOff = m_Pool->allocate(idxAlign, bufInfo.GetSize());
-        m_IndexBuffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, idxOff,
-                                 bufInfo.GetSize());
+        m_UniformBuffer.m_Buffers[1].m_Buffer.Initialize(&g_Manager->m_Device, bufInfo, &m_Pool->m_Pool, idxOff,
+                                                         bufInfo.GetSize());
     }
 
     nn::gfx::VertexStateInfo vsInfo = {};
@@ -197,8 +198,7 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
     m_Writer->m_BaseScaleX = 1.0f;
     m_Writer->m_BaseScaleY = -1.0f;
     m_Writer->SetScale(m_Writer->GetFontSize() * m_Writer->m_WidthRatio, -m_Writer->GetFontSize());
-    m_Writer->SetTagProcessor(
-        reinterpret_cast<nn::font::TagProcessorBase<u16>*>(m_DrawParam.get()));
+    m_Writer->SetTagProcessor(m_DrawParam.get());
     m_Writer->SetFont(&font::g_Manager->m_Font);
     m_Writer->SetDrawFlag(0x111);
     m_Writer->ClearDrawFlags(0xff);
@@ -212,11 +212,11 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
 TextPane::~TextPane() {
     nn::gfx::Device* device = &g_Manager->m_Device;
     m_VertexState.Finalize(device);
-    if (m_VertexBuffer.IsInitialized()) {
-        m_VertexBuffer.Finalize(device);
+    if (m_UniformBuffer.m_Buffers[0].m_Buffer.IsInitialized()) {
+        m_UniformBuffer.m_Buffers[0].m_Buffer.Finalize(device);
     }
-    if (m_IndexBuffer.IsInitialized()) {
-        m_IndexBuffer.Finalize(device);
+    if (m_UniformBuffer.m_Buffers[1].m_Buffer.IsInitialized()) {
+        m_UniformBuffer.m_Buffers[1].m_Buffer.Finalize(device);
     }
     if (m_Pool != nullptr) {
         m_Pool->destroy();
@@ -364,9 +364,8 @@ void TextPane::draw(CommandBuffer& cmd) {
         }
     }
 
-    s32 bufIdx = *reinterpret_cast<s32*>(&m_BufferOffset) ^ 1;
-    *reinterpret_cast<s32*>(&m_BufferOffset) = bufIdx;
-    nn::gfx::Buffer* vtxBuf = &(&m_VertexBuffer)[bufIdx];
+    m_UniformBuffer.m_Current ^= 1;
+    nn::gfx::Buffer* vtxBuf = &m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer;
     TextVertex* vertices = static_cast<TextVertex*>(vtxBuf->Map());
     TextVertex* curVtx = vertices;
 

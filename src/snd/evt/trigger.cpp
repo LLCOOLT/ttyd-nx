@@ -21,9 +21,9 @@ Trigger::Trigger(TriggerManager* manager, const char* name)
       m_Id(0), m_Fired(false), m_Actions(nullptr), m_TimerFired(false), m_ReleaseFired(false), m_Timer(0.0f),
       m_Pos(), m_MinY(0.0f), m_MaxY(0.0f), m_Range(0.0f), m_Inside(false), m_EnterFired(false),
       m_LeaveFired(true), m_Volume(1.0f), m_StringFired(false), m_FlagValue(0), m_LastFlagValue(0),
-      m_FlagFired(false), m_VibVoice(), m_SeqVoice(), m_Actor() {
-    memset(m_String, 0, sizeof(m_String));
+      m_FlagFired(false), m_String(), m_VibVoice(), m_SeqVoice(), m_Actor() {
     nn::os::InitializeMutex(&m_Mutex, true, 0);
+    m_String[0] = '\0';
 }
 
 // 0x710009375c
@@ -81,6 +81,17 @@ void Trigger::CleanActions() {
     nn::os::UnlockMutex(&m_Mutex);
 }
 
+static inline __attribute__((always_inline)) void FireConditionInline(Trigger* self, bool& fired) {
+    if (self->m_Data->fireOnce != 0) {
+        if (!fired) {
+            fired = true;
+            self->Fire();
+        }
+    } else if (self->m_Data->fireAlways != 0) {
+        self->Fire();
+    }
+}
+
 // 0x71000939f8
 void Trigger::Update(f32 frames) {
     if (m_Released || m_Data == nullptr || m_Actions == nullptr) {
@@ -89,7 +100,7 @@ void Trigger::Update(f32 frames) {
     m_Fired = false;
 
     if (m_Data->useTimer != 0) {
-        FireCondition(m_TimerFired);
+        FireConditionInline(this, m_TimerFired);
         if (m_Timer > 0.0f) {
             m_Timer -= frames / FRAME_MSEC;
             if (m_Timer <= 0.0f) {
@@ -176,7 +187,7 @@ void Trigger::Update(f32 frames) {
         }
         if (distance < range) {
             m_Inside = true;
-            FireCondition(m_EnterFired);
+            FireConditionInline(this, m_EnterFired);
         } else if (range + 1.0f <= distance) {
             // TODO: as in the original, a trigger without fireOnce that fires always also fires
             // here, outside the range.
@@ -225,7 +236,7 @@ void Trigger::Update(f32 frames) {
                                                           data->mask, m_Pos);
         }
         if (range <= distance) {
-            FireCondition(m_LeaveFired);
+            FireConditionInline(this, m_LeaveFired);
         } else if (distance < range - 1.0f) {
             m_LeaveFired = false;
         }
@@ -258,7 +269,7 @@ void Trigger::Update(f32 frames) {
     switch (m_Data->flagOp) {
     case FLAG_OP_EQUAL:
         if (flag->m_Value == m_Data->flagValue) {
-            FireCondition(m_FlagFired);
+            FireConditionInline(this, m_FlagFired);
         } else {
             m_FlagFired = false;
         }
@@ -266,7 +277,7 @@ void Trigger::Update(f32 frames) {
     case FLAG_OP_CHANGE:
         if (flag->m_Value != m_FlagValue) {
             m_FlagValue = flag->m_Value;
-            FireCondition(m_FlagFired);
+            FireConditionInline(this, m_FlagFired);
         } else {
             m_FlagFired = false;
         }
@@ -274,7 +285,7 @@ void Trigger::Update(f32 frames) {
     case FLAG_OP_INCREASE:
         if (m_FlagValue < flag->m_Value) {
             if (m_LastFlagValue != flag->m_Value) {
-                FireCondition(m_FlagFired);
+                FireConditionInline(this, m_FlagFired);
             }
         } else {
             m_FlagFired = false;
@@ -283,7 +294,7 @@ void Trigger::Update(f32 frames) {
     case FLAG_OP_DECREASE:
         if (flag->m_Value < m_FlagValue) {
             if (m_LastFlagValue != flag->m_Value) {
-                FireCondition(m_FlagFired);
+                FireConditionInline(this, m_FlagFired);
             }
         } else {
             m_FlagFired = false;
@@ -296,7 +307,7 @@ void Trigger::Update(f32 frames) {
 }
 
 // 0x7100093f40
-void Trigger::Fire() {
+__attribute__((noinline)) void Trigger::Fire() {
     m_Fired = true;
     for (ActionNode* node = m_Actions; node != nullptr; node = node->m_Next) {
         Action* action = node->m_Action.Get<Action>();

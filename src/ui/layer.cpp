@@ -441,6 +441,27 @@ __attribute__((always_inline)) inline void SetExpandedTextAt(Layer* layer, const
     writer->EndPrint();
 }
 
+// The same, printed from (x, y), on the model on locator `part` (or the layout's own).
+__attribute__((always_inline)) inline void SetExpandedTextPartAt(Layer* layer, const char* part, const char* node,
+                                  const char* msgLabel, const msg::pm2::InsertValues& values, f32 x, f32 y,
+                                  char16_t* text) {
+    s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
+    BindModel** slot = &layer->m_Model;
+    if (part != nullptr) {
+        std::map<gfx::lct::Locator*, BindModel*>::iterator it = layer->m_PartModels.begin();
+        while (std::strcmp(part, it->first->m_Name) != 0) {
+            ++it;
+        }
+        slot = &it->second;
+    }
+    SceneNode* root = layer->m_Root;
+    msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
+    writer->StartPrint();
+    writer->setOrigin(x, y);
+    PrintText(writer, text, length);
+    writer->EndPrint();
+}
+
 // The same, printed from (x, y).
 __attribute__((always_inline)) inline void SetExpandedTextAt(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
                               const msg::pm2::InsertValues& values, f32 x, f32 y) {
@@ -606,7 +627,7 @@ void Layer::setText(const char* node, const char* msgLabel) {
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Model, m_Root, node));
     writer->StartPrint();
     writer->resetCursor();
-    writer->printLabel(msgLabel);
+    msg::CalcLabelWidth(writer, msgLabel);
     writer->EndPrint();
 }
 
@@ -622,17 +643,17 @@ void Layer::setText(const char* node, const char* msgLabel, const char* text0, c
     SetExpandedText(this, node, msgLabel, values, text);
 }
 
+// The four-text setText on node `node` of the model on locator `part` (or the layout's own).
 // 0x71002edb3c
-void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
-                    const char* text2, const char* text3, const char* text4) {
+void Layer::setText(const char* part, const char* node, const char* msgLabel, const char* text0,
+                    const char* text1, const char* text2, const char* text3) {
     msg::pm2::InsertValues values;
-    SetValue(values, 0, text0);
+    values.values[0] = msg::Message::Value(text0);
     SetValue(values, 1, text1);
     SetValue(values, 2, text2);
     SetValue(values, 3, text3);
-    SetValue(values, 4, text4);
     char16_t text[TEXT_SIZE];
-    SetExpandedText(this, node, msgLabel, values, text);
+    SetExpandedTextPart(this, part, node, msgLabel, values, text);
 }
 
 // 0x71002ee00c
@@ -649,7 +670,7 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
     msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
     writer->StartPrint();
     writer->resetCursor();
-    writer->printLabel(msgLabel);
+    msg::CalcLabelWidth(writer, msgLabel);
     writer->EndPrint();
 }
 
@@ -683,10 +704,22 @@ void Layer::setPartText(const char* part, const char* node, const char* msgLabel
 // 0x71002ee678
 void Layer::setPartText(const char* part, const char* node, const char* msgLabel, s32 value) {
     msg::pm2::InsertValues values;
-    values.values[0] = msg::Value(value);
-    // TODO: prints through 0x71002a5210 (a msg::TextWriter member) rather than PrintImpl.
-    char16_t text[TEXT_SIZE];
-    SetExpandedTextPart(this, part, node, msgLabel, values, text);
+    char16_t text[1024];
+    s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
+    BindModel** slot = &m_Model;
+    if (part != nullptr) {
+        std::map<gfx::lct::Locator*, BindModel*>::iterator it = m_PartModels.begin();
+        while (std::strcmp(part, it->first->m_Name) != 0) {
+            ++it;
+        }
+        slot = &it->second;
+    }
+    SceneNode* root = m_Root;
+    msg::TextWriter* writer = GetWriter(GetTextUI(*slot, root, node));
+    writer->resetCursor();
+    writer->StartPrint();
+    msg::CalcPageWidth(writer, reinterpret_cast<const u16*>(text), length, value);
+    writer->EndPrint();
 }
 
 // 0x71002ee8cc
@@ -694,7 +727,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
     msg::TextWriter* writer = GetWriter(GetTextUI(m_Model, m_Root, node));
     writer->StartPrint();
     writer->setOrigin(x, y);
-    writer->printLabel(msgLabel);
+    msg::CalcLabelWidth(writer, msgLabel);
     if (msgLabel2 != nullptr) {
         f32 y2 = writer->GetCursorY();
         writer->SetCursorX(x);
@@ -703,7 +736,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
         y2 += lineFeed * writer->GetScaleY() + writer->GetLineSpace();
         writer->SetCursorY(y2);
         writer->m_OriginY = y2;
-        writer->printLabel(msgLabel2);
+        msg::CalcLabelWidth(writer, msgLabel2);
     }
     writer->EndPrint();
 }
@@ -712,7 +745,7 @@ void Layer::setText(const char* node, const char* msgLabel, const char* msgLabel
 void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                     const char* text2, const char* text3, f32 x, f32 y) {
     msg::pm2::InsertValues values;
-    SetValue(values, 0, text0);
+    values.values[0] = msg::Message::Value(text0);
     SetValue(values, 1, text1);
     SetValue(values, 2, text2);
     SetValue(values, 3, text3);
@@ -721,16 +754,15 @@ void Layer::setText(const char* node, const char* msgLabel, const char* text0, c
 }
 
 // 0x71002eee68
-void Layer::setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
-                    const char* text2, const char* text3, const char* text4, f32 x, f32 y) {
+void Layer::setText(const char* part, const char* node, const char* msgLabel, const char* text0,
+                    const char* text1, const char* text2, const char* text3, f32 x, f32 y) {
     msg::pm2::InsertValues values;
-    SetValue(values, 0, text0);
+    values.values[0] = msg::Message::Value(text0);
     SetValue(values, 1, text1);
     SetValue(values, 2, text2);
     SetValue(values, 3, text3);
-    SetValue(values, 4, text4);
     char16_t text[TEXT_SIZE];
-    SetExpandedTextAt(this, node, msgLabel, values, x, y, text);
+    SetExpandedTextPartAt(this, part, node, msgLabel, values, x, y, text);
 }
 
 // 0x71002ef348
@@ -741,7 +773,7 @@ void Layer::setText(const std::string& node, const std::string& msgLabel) {
     }
     writer->StartPrint();
     writer->resetCursor();
-    writer->printLabel(msgLabel.c_str());
+    msg::CalcLabelWidth(writer, msgLabel.c_str());
     writer->EndPrint();
 }
 
@@ -960,7 +992,7 @@ void SetupTextUI(UI* ui, const UIModelData::Part* part) {
         LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, part->m_Color, &color);
         writer->SetTextColor(*reinterpret_cast<const nn::util::Color4u8*>(&color));
     }
-    writer->printLabel(part->m_FontName);
+    msg::CalcLabelWidth(writer, part->m_FontName);
     writer->EndPrint();
 }
 
@@ -1059,7 +1091,8 @@ std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
                 new (::operator new(sizeof(gfx::VirtualRenderComponent))) gfx::VirtualRenderComponent();
             model->m_Obj->m_Components.emplace(gfx::VirtualRenderComponent::KIND, comp);
             comp->m_Model = model->m_Obj;
-            comp->m_Name = "";
+            const std::string name = "";
+            comp->m_Name = name;
         }
     }
 

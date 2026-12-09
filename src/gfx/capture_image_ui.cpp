@@ -25,8 +25,9 @@ void CaptureImageUI::calc() {
 static void BindCamera(CommandBuffer& buffer, Camera* camera) {
     nn::gfx::GpuAddress address;
     camera->m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
+    nn::gfx::CommandBuffer& command = buffer.current();
+    command.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, sizeof(Camera::Uniform));
+    command.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
 }
 
 // Forgets what the draw thread bound last, so that the next draws bind their states again.
@@ -49,26 +50,29 @@ void CaptureImageUI::draw(CommandBuffer& buffer) {
     if (!m_IsCaptureRequested && !m_IsCaptureKept) {
         return;
     }
-    SceneObj* scene = m_Scene;
-    s32 count = scene->m_ElementManager->pickup(
+    s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return (e->m_CollectType & 0x80) != 0; }, 1);
     if (count >= 1) {
         CaptureImage* capture = m_Manager->m_Renderer->find<CaptureImage>("CaptureImage");
         if (capture != nullptr) {
             ColorBuffer* target = capture->m_StackBuffers[capture->m_StackIndex];
             BeginCapture(buffer, target);
+            SceneObj* scene = m_Scene;
             const nn::gfx::TextureInfo* info = target->m_Info.get();
+            s32 width = info->GetWidth();
+            s32 height = info->GetHeight();
             scene->m_HasCustomSize = true;
-            scene->m_CustomWidth = info->GetWidth();
-            scene->m_CustomHeight = info->GetHeight();
+            scene->m_CustomWidth = width;
+            scene->m_CustomHeight = height;
             BindCamera(buffer, m_Camera);
             ResetDrawCache(m_Manager);
-            scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
+            m_Scene->m_ElementManager->drawPicked(buffer, 0, 0x25);
 
             BeginCapture(buffer, capture->m_StackBuffers[1 - capture->m_StackIndex]);
             buffer.current().SetBlendState(&m_Blend);
             ResetDrawCache(m_Manager);
-            scene->m_ElementManager->drawPicked(buffer, 1, 0x1d);
+            m_Scene->m_ElementManager->drawPicked(buffer, 1, 0x1d);
+            scene = m_Scene;
             scene->m_HasCustomSize = false;
             scene->m_CustomWidth = 0;
             scene->m_CustomHeight = 0;

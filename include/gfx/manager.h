@@ -455,12 +455,17 @@ public:
     };
     // A model of a group (0x48 bytes; the grass draws walk them).
     struct ModelEntry {
+        ModelEntry() = default;
+        ModelEntry(const ModelEntry& other);
+        ModelEntry(ModelEntry&&) = default;
+        ModelEntry& operator=(const ModelEntry&) = default;
+        ModelEntry& operator=(ModelEntry&&) = default;
+
         GobjManager* m_Owner;         // 0x00
         // FIXME: snd::Gobj reads it as a models::BatchObj (its m_Source, m_Groups and
         // m_Instances); the grass draws as a DefaultObj.
         models::DefaultObj* m_Model;  // 0x08
         s32 m_GroupIndex;             // 0x10: into m_Groups
-        u8 pad_14[0x18 - 0x14];
         // Per instance of m_Model, its slot in m_Data's instance states (-1: none; SLOT_COUNT:
         // crushed and waiting).
         std::vector<s32> m_StateSlots;  // 0x18
@@ -740,9 +745,9 @@ public:
     Manager* m_Manager;  // 0x00
     std::vector<Entry> m_Entries;  // 0x08
     // The player's position, which the player silhouette is centred above (provisional name).
-    math::Vec3 m_PlayerPosition;   // 0x20
-    math::Vec3 pad_30;             // 0x30
-    s32 m_LightCastShadowMode = 0; // 0x40: SetFixedModeForLightCastShadow
+    math::Vec3 m_PlayerPosition;      // 0x20
+    math::Vec3 m_LightCastShadowPos;  // 0x30
+    s32 m_LightCastShadowMode = 0;    // 0x40: SetFixedModeForLightCastShadow
     u8 pad_44[0x48 - 0x44];
     std::vector<std::shared_ptr<LightGroup>> m_LightGroups;  // 0x48
     // The renderer's own lights, named by initialize. EnvObj::calc reads them.
@@ -913,7 +918,15 @@ public:
     f32 m_SunShadowTexelSize[3];         // 0x2258: one over each cascade's map side
     u8 pad_2264[0x2268 - 0x2264];
     f32 m_SunShadowBias[3];              // 0x2268: "bias3" xyz
-    u8 pad_2274[0x23e8 - 0x2274];
+    u8 pad_2274[0x2278 - 0x2274];
+    nn::util::FloatColumnMajor4x3 m_OmniPointViewMatrices[2];  // 0x2278
+    nn::util::FloatColumnMajor4x4 m_OmniSpotViewProj[2];       // 0x22d8
+    struct {
+        f32 m_Near;
+        f32 m_InverseDepthRange;
+    } m_OmniPointDepth[2];                                     // 0x2358
+    f32 m_OmniShadowKinds[2];                                  // 0x2368
+    u8 pad_2370[0x23e8 - 0x2370];
     // ShadowReceiver::calc copies its normal offset scales here (provisional name).
     f32 m_NormalOffsetScale[2];  // 0x23e8
     u8 pad_23f0[0x23f8 - 0x23f0];
@@ -1211,10 +1224,10 @@ public:
     // Creates the shared colour buffer `name`. `resize` is called when the screen size changes,
     // `setup` adjusts the texture before it is created and `copy` copies it (wld::GfxObj's
     // capture buffers) (0x710030bc00).
-    ColorBuffer* createColorBuffer(const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
-                                   const std::function<void(ColorBuffer*, s32, s32)>& resize,
-                                   const std::function<void(TextureInitArg&)>& setup,
-                                   const std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>& copy);
+    bool createColorBuffer(const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
+                           const std::function<void(ColorBuffer*, s32, s32)>& resize,
+                           const std::function<void(TextureInitArg&)>& setup,
+                           const std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>& copy);
     // The shared colour buffer called `name` ("pre_hud", "full_r11g11b10", ...) (0x710030f408).
     ColorBuffer* findColorBuffer(const char* name);
     // The shared depth buffer called `name` ("full_d24s8", ...), or null (0x710030f6b0).
@@ -1303,7 +1316,7 @@ public:
     template <class T>
     struct GeneralBuffer {
         std::string m_Name;                                // 0x00
-        T* m_Buffer;                                       // 0x18
+        std::unique_ptr<T> m_Buffer;                       // 0x18
         std::function<void(T*, s32, s32)> m_Resize;        // 0x20
         std::function<bool(T*, s32, s32, CommandBuffer&, s32)> m_Copy;  // 0x50
     };

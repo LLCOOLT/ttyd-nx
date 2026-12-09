@@ -363,8 +363,15 @@ __attribute__((always_inline)) inline void BeginWeaponTargetSelect(CommandWork* 
     }
 }
 
+// FAKE: a handle whose constructor is not constexpr, so that the static below is initialised at
+// run time under a guard as in main (snd::Handle's constructor is constexpr in snd/handle_ptr.h).
+struct DangerVoiceHandle : snd::VoiceHandle {
+    DangerVoiceHandle() {}
+    using snd::VoiceHandle::operator=;
+};
+
 inline void UpdateMarioDangerVoice(BTLUNIT* actUnit) {
-    static snd::VoiceHandle s_DangerSe;
+    static DangerVoiceHandle s_DangerSe;
     if (actUnit == nullptr || actUnit->m_Belong != unit::BTL_BELONG_PLAYER ||
         actUnit->m_MovePhase != seq::UNITMOVEPHASE_PLAYER) {
         return;
@@ -1353,19 +1360,25 @@ __attribute__((noinline)) static void RunKouraDeleteEvent() {
 // 0x71006ba220
 // FAKE: noinline (docs/FAKES.md)
 __attribute__((noinline)) static void RunBattleEndEvents() {
+    BattleWork* wp = g_BattleWork;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        BTLUNIT* unit = wp->m_Units[i];
         if (unit == nullptr || unit->m_DataTable == nullptr) {
             continue;
         }
-        for (const data::BATTLEDATA* entry = unit->m_DataTable; entry->m_Index != 0; entry++) {
-            if (entry->m_Index == UNIT_DATA_BATTLE_END_EVENT && entry->m_Data.m_Type == unit::UNITWORK_STRING) {
-                as::ContextHandle handle = unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName,
-                                                              unit->m_Id, "BattleEndEvent", entry->m_Data.m_Value.str, 0);
-                if (handle.get() != nullptr) {
-                    handle->m_BattleUnitId = unit->m_Id;
+        const data::BATTLEDATA* entry = unit->m_DataTable;
+        while (entry->m_Index != 0) {
+            if (entry->m_Index == UNIT_DATA_BATTLE_END_EVENT) {
+                if (entry->m_Data.m_Type == unit::UNITWORK_STRING) {
+                    as::ContextHandle handle = unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName,
+                                                                  unit->m_Id, "BattleEndEvent", entry->m_Data.m_Value.str, 0);
+                    if (handle.get() != nullptr) {
+                        handle->m_BattleUnitId = unit->m_Id;
+                    }
                 }
+                break;
             }
+            entry++;
         }
     }
 }
@@ -1626,7 +1639,8 @@ void CommandWork::phaseFirstProcess() {
 }
 
 // 0x71006bad90
-static void MakePhaseEventTable() {
+// FAKE: noinline (docs/FAKES.md): main keeps it out of line from phaseFirstProcess.
+__attribute__((noinline)) static void MakePhaseEventTable() {
     BattleWork* wp = g_BattleWork;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         wp->m_PhaseMoveTable[i].m_UnitId = -1;
@@ -1642,11 +1656,11 @@ static void MakePhaseEventTable() {
         PhaseMoveEntry& entry = wp->m_PhaseMoveTable[num++];
         entry.m_UnitId = i;
         f32 x = unit->m_HomePosition.get_x();
-        entry.m_Priority = static_cast<s32>(x >= 0.0f ? x + 1000.0f : -x);
+        entry.m_Priority = static_cast<s32>(x < 0.0f ? std::fabs(x) : x + 1000.0f);
     }
     for (s32 i = 0; i < num - 1; i++) {
         for (s32 j = 0; j < num - 1 - i; j++) {
-            if (wp->m_PhaseMoveTable[j + 1].m_Priority < wp->m_PhaseMoveTable[j].m_Priority) {
+            if (wp->m_PhaseMoveTable[j].m_Priority > wp->m_PhaseMoveTable[j + 1].m_Priority) {
                 PhaseMoveEntry swap = wp->m_PhaseMoveTable[j];
                 wp->m_PhaseMoveTable[j] = wp->m_PhaseMoveTable[j + 1];
                 wp->m_PhaseMoveTable[j + 1] = swap;
@@ -1696,10 +1710,17 @@ __attribute__((weak)) bool CommandWork::waitAllActiveEvtEnd(bool all) {
         return false;
     }
     if (!stage->m_NozzleWaitsEnemy) {
-        if (IsEventRunning(stage->m_NozzleTurnEvent[2]) || IsEventRunning(stage->m_NozzleTurnEvent[0]) ||
-            IsEventRunning(stage->m_NozzleTurnEvent[1])) {
+        if (IsEventRunning(stage->m_NozzleTurnEvent[2])) {
             return false;
         }
+        if (unit::IsRunningEvent(stage->m_NozzleTurnEvent[0])) {
+            return false;
+        }
+        stage->m_NozzleTurnEvent[0].reset();
+        if (unit::IsRunningEvent(stage->m_NozzleTurnEvent[1])) {
+            return false;
+        }
+        stage->m_NozzleTurnEvent[1].reset();
     }
     if (!stage->m_FogWaitsEnemy && IsEventRunning(stage->m_FogEvent)) {
         return false;
@@ -1724,12 +1745,12 @@ inline bool IsFighting(BTLUNIT* unit, s32 belong, bool skipPreDead) {
     if (unit == nullptr || unit->m_Belong != belong) {
         return false;
     }
-    s32 turn, power;
-    unit->getStatus(STATUS_DEAD, &turn, &power);
-    if (turn != 0) {
+    if (skipPreDead && (unit->m_UnitFlags & unit::UNITFLAG_PreDead)) {
         return false;
     }
-    return !skipPreDead || !(unit->m_UnitFlags & unit::UNITFLAG_PreDead);
+    s32 turn, power;
+    unit->getStatus(STATUS_DEAD, &turn, &power);
+    return turn == 0;
 }
 
 }  // namespace
@@ -1746,15 +1767,15 @@ bool CommandWork::checkConcluded(bool all) {
         bool lost = true;
         if (condition != 0) {
             if (condition & BATTLE_LOSS_ALL_UNITS) {
-                lost = true;
-                for (s32 j = 0; j < UNIT_MAX; j++) {
+                s32 j;
+                for (j = 0; j < UNIT_MAX; j++) {
                     BTLUNIT* unit = g_BattleWork->m_Units[j];
                     if (IsFighting(unit, i, all) &&
                         !(unit->m_Attribute & (unit::UNITATTR_Corpse | unit::UNITATTR_Noncombatant))) {
-                        lost = false;
                         break;
                     }
                 }
+                lost = (j >= UNIT_MAX);
             } else {
                 lost = false;
             }

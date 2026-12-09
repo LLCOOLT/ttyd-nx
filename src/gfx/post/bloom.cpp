@@ -346,11 +346,15 @@ Bloom::Bloom(Manager& manager)
     m_HdrBuffer = m_Manager->findColorBuffer("full_r11g11b10");
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); });
+    std::function<void(TextureInitArg&)> texSetup;
+    std::function<void(nn::gfx::SamplerInfo&)> samplerSetup;
     for (s32 i = 0; i < 4; i++) {
         s32 width = (800u >> i) & ~1u;
         s32 height = (450u >> i) & ~1u;
-        m_BlurTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr);
-        m_BlurWorkTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr);
+        m_BlurTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, texSetup,
+                                    samplerSetup);
+        m_BlurWorkTargets[i].initialize(width, height, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, texSetup,
+                                        samplerSetup);
     }
     m_LdrBuffer = m_Manager->findColorBuffer("full_r8g8b8a8");
 

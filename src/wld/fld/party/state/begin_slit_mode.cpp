@@ -114,7 +114,8 @@ void BeginSlitMode::postCollision(Party* party) {
         !(sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_MENU | sys::SYSTEM_FLAG_BERO)) &&
         (party->m_FloatState == nullptr || !party->m_FloatState->floating)) {
         m_Finished = true;
-        party->changeState(STATE_FALL);
+        party->m_PrevStateId = party->m_StateManager->m_Current->m_Id;
+        party->m_StateManager->change(STATE_FALL);
     }
     if (static_cast<u32>(party->m_StateTime) > 7 && party->checkFollowJump() && m_Finished) {
         party->m_FollowJumpCount++;

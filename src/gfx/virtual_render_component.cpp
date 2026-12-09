@@ -67,7 +67,8 @@ const nn::g3d::Aabb& VirtualRenderComponent::calcBounds() {
                     shapeBounds[i].min = submeshBounds[0].min;
                     shapeBounds[i].max = submeshBounds[0].max;
                     shapeBounds[i].min._v = vaddq_f32(offset._v, shapeBounds[i].min._v);
-                    shapeBounds[i].max._v = vaddq_f32(offset._v, shapeBounds[i].max._v);
+                    nn::g3d::Aabb& box = shapeBounds[i];
+                    box.max._v = vaddq_f32(offset._v, box.max._v);
                     for (s32 j = 1; j < shape->GetResource()->GetSubMeshCount(); j++) {
                         shapeBounds[i].Merge(shapeBounds[i], submeshBounds[j]);
                     }

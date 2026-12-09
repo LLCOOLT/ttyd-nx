@@ -58,13 +58,6 @@ const s32 REGION_AMERICA = 2;
 const s32 REGION_EUROPE = 4;
 const s32 REGION_ASIA = 8;
 
-// The region of each language of the console (nn::settings::Language order).
-static const s32 s_LanguageRegion[17] = {
-    REGION_JAPAN,  REGION_AMERICA, REGION_EUROPE,  REGION_EUROPE, REGION_EUROPE, REGION_EUROPE,
-    REGION_ASIA,   REGION_ASIA,    REGION_EUROPE,  REGION_EUROPE, REGION_EUROPE, REGION_ASIA,
-    REGION_EUROPE, REGION_AMERICA, REGION_AMERICA, REGION_ASIA,   REGION_ASIA,
-};
-
 // The column of a credits line that holds the value for `region` (the table at 0x7100d3d2d8;
 // Japan's is the default).
 static s32 RegionColumn(s32 region) {
@@ -82,17 +75,18 @@ static s32 RegionColumn(s32 region) {
 
 // The entry that ends the credits, at the end of the staff credit time.
 static inline void InsertEnd(Manager* manager) {
+    f32 startTime = manager->m_Time * 60.0f;
     Credit end;
-    end.startTime = manager->m_Time * 60.0f;
+    end.startTime = startTime;
     end.type = Manager::CREDIT_END;
     end.label = "";
-    end.location = LOCATION_CENTER;
-    end.speed = 1.0f;
+    end.lifeTime = 1.0f;
     end.start[0] = 0.0f;
     end.start[1] = 0.0f;
     end.end[0] = 0.0f;
     end.end[1] = 0.0f;
-    end.lifeTime = 1.0f;
+    end.location = LOCATION_CENTER;
+    end.speed = 1.0f;
     end.rotZ = 0.0f;
     end.scale = 0.0f;
     end.scaleRegion1 = 0.0f;
@@ -120,7 +114,7 @@ void StartProcess() {
 // 0x71008bae0c
 Manager::Manager()
     : m_Loaded(false), m_Phase(0), m_PlayTime(0.0f), m_CurrentId(0), m_LoadTime(0.0f), m_PairCount(0),
-      m_LastPairCount(0), m_Region(REGION_JAPAN), m_Current(nullptr), m_Credits(), m_ScrollSpeed(0.0f),
+      m_LastPairCount(0), m_Region(REGION_JAPAN), m_Credits(), m_ScrollSpeed(0.0f),
       m_OnePersonHeight(0.0f), m_CompanyHeight(0.0f), m_PartHeight(0.0f), m_CenterSpace(0.0f), m_Time(0.0f),
       m_OnePersonInterval(0.0f), m_CompanyInterval(0.0f), m_PartInterval(0.0f), m_ScreenTime(0.0f),
       m_TwoPersonsBaseX(), m_OnePersonBaseX(0.0f), m_CompanyBaseX(0.0f), m_PartBaseX(0.0f), m_Owned(),
@@ -128,8 +122,62 @@ Manager::Manager()
     m_Credits.reserve(0x800);
     if (m_UseDebugRegion) {
         m_Region = m_DebugRegion;
-    } else if ((u32)sys::g_Language < 17) {
-        m_Region = s_LanguageRegion[sys::g_Language];
+    } else {
+        // The region of each language of the console (nn::settings::Language order); a switch,
+        // as main's lookup table indexes the language sign-extended.
+        switch (sys::g_Language) {
+        case 0:
+            m_Region = REGION_JAPAN;
+            break;
+        case 1:
+            m_Region = REGION_AMERICA;
+            break;
+        case 2:
+            m_Region = REGION_EUROPE;
+            break;
+        case 3:
+            m_Region = REGION_EUROPE;
+            break;
+        case 4:
+            m_Region = REGION_EUROPE;
+            break;
+        case 5:
+            m_Region = REGION_EUROPE;
+            break;
+        case 6:
+            m_Region = REGION_ASIA;
+            break;
+        case 7:
+            m_Region = REGION_ASIA;
+            break;
+        case 8:
+            m_Region = REGION_EUROPE;
+            break;
+        case 9:
+            m_Region = REGION_EUROPE;
+            break;
+        case 10:
+            m_Region = REGION_EUROPE;
+            break;
+        case 11:
+            m_Region = REGION_ASIA;
+            break;
+        case 12:
+            m_Region = REGION_EUROPE;
+            break;
+        case 13:
+            m_Region = REGION_AMERICA;
+            break;
+        case 14:
+            m_Region = REGION_AMERICA;
+            break;
+        case 15:
+            m_Region = REGION_ASIA;
+            break;
+        case 16:
+            m_Region = REGION_ASIA;
+            break;
+        }
     }
     m_LoadTime = 0.0f;
     load();
@@ -156,10 +204,10 @@ Manager::~Manager() {
 // The layout scenes of the field's 2D and of the fade, which the credits hide.
 // 0x71008bb204
 // Inline hint: main inlines it into the destructor.
-__attribute__((used)) inline void Manager::setCreditVisible(bool visible) {
+__attribute__((noinline)) void Manager::setCreditVisible(bool visible) {
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
-    gfx::SceneObj* fade = renderer->find<gfx::SceneObj>("fade_scene");
-    gfx::SceneObj* scene2d = renderer->find<gfx::SceneObj>("fldScene2d");
+    gfx::RenderObj* fade = renderer->find<gfx::RenderObj>("fade_scene");
+    gfx::RenderObj* scene2d = renderer->find<gfx::RenderObj>("fldScene2d");
     if (fade != nullptr) {
         fade->setHiddenByScript(!visible);
     }
@@ -189,7 +237,7 @@ bool Manager::exec() {
 }
 
 // 0x71008bb394
-void Manager::reload() {
+__attribute__((noinline)) void Manager::reload() {
     m_LoadTime = 0.0f;
     load();
     InsertEnd(this);
@@ -375,7 +423,7 @@ void Manager::addCredit(s32 type, const char* label, u32 channel, f32 scale, f32
     if (interval > 0.0f) {
         advance(interval);
     }
-    m_Credits.push_back(credit);
+    m_Credits.push_back(std::move(credit));
     m_LastPairCount = m_PairCount;
 }
 

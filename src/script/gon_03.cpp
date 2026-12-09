@@ -80,8 +80,10 @@ static inline f32 Rand01() {
 static inline bool IsHammerImpact(wld::fld::player::Player* mario) {
     collision::hit::ShapeObj* shape =
         reinterpret_cast<collision::object::ObjRoot*>(mario->m_HitShape)->FindShape("hammer_impact");
-    // TODO: also the two flags of the shape's owner at 0x108 and 0x10c (an ObjRoot, not mapped),
-    // checked when it has one.
+    const u8* owner = *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(shape) + 0x18);
+    if (owner != nullptr && (!owner[0x108] || !owner[0x10c])) {
+        return false;
+    }
     return shape->m_Enabled && shape->m_Active && (mario->m_Flags->action & 2);
 }
 
@@ -100,9 +102,11 @@ void gon_03::initSenkaron() {
         pose->pos.set_x(s_BasePos.get_x() + x * 0.1f);
         pose->pos.set_y(s_BasePos.get_y() + 20.0f);
         f32 z = Rand01() * 265.0f - 125.0f;
-        pose->pos.set_z(s_BasePos.get_z() + z * 0.1f);
+        f32 baseZ = s_BasePos.get_z();
         pose->dir = 90.0f;
-        g_Karons[i].state = KARON_STATE_DROP;
+        Karon& karonDrop = g_Karons[i];
+        pose->pos.set_z(baseZ + z * 0.1f);
+        karonDrop.state = KARON_STATE_DROP;
         f32 wait = Rand01() * 49.0f + 1.0f;
         Karon& karon = g_Karons[i];
         karon.velY = -0.5f;
@@ -223,20 +227,38 @@ void gon_03::updateSenkaron() {
                 break;
             }
             if (!senkaron->m_MesPushing) {
-                // TODO: only while the field's object at manager 0x28 -> 0x68 exists (not
-                // mapped); its state 0x2610 == 2 with Mario's action flags 0x2800 also knocks the
-                // beetles within 2.4 of its position 0x30 flying (SE_EVT_gon_KRNG_Damage_FlyOff_1,
-                // push 0.1 away from it).
-                if (IsHammerImpact(mario)) {
-                    const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
-                    f32 dx = head.get_x() - pose->pos.get_x();
-                    f32 dz = head.get_z() - pose->pos.get_z();
-                    if (std::sqrt(dx * dx + dz * dz) < 8.0f) {
-                        senkaron->m_HammerHitCnt++;
-                        FlyOff(karon, *pose, mario, 0.0f);
-                        if (hitPos.get_y() <= -1000.0f) {
-                            hitPos = pose->pos;
+                const u8* mgrPtr = *reinterpret_cast<const u8* const*>(
+                    reinterpret_cast<const u8*>(wld::fld::g_Manager) + 0x28);
+                const u8* obj = *reinterpret_cast<const u8* const*>(mgrPtr + 0x68);
+                if (obj != nullptr) {
+                    bool doFly = false;
+                    f32 push = 0.0f;
+                    if (IsHammerImpact(mario)) {
+                        const math::Vec3& head = mario->m_SystemCtrl->hammerHeadPos;
+                        f32 dx = head.get_x() - pose->pos.get_x();
+                        f32 dz = head.get_z() - pose->pos.get_z();
+                        if (std::sqrt(dx * dx + dz * dz) < 8.0f) {
+                            senkaron->m_HammerHitCnt++;
+                            doFly = true;
+                            if (hitPos.get_y() <= -1000.0f) {
+                                hitPos = pose->pos;
+                            }
                         }
+                    } else if (*reinterpret_cast<const s32*>(obj + 0x2610) == 2 &&
+                               (mario->m_Flags->action & 0x2800) != 0) {
+                        const math::Vec3& objPos = *reinterpret_cast<const math::Vec3*>(obj + 0x30);
+                        f32 dx = objPos.get_x() - pose->pos.get_x();
+                        f32 dz = objPos.get_z() - pose->pos.get_z();
+                        if (std::sqrt(dx * dx + dz * dz) < 2.4f) {
+                            snd::se::PlayPos("", "SE_EVT_gon_KRNG_Damage_FlyOff_1",
+                                             snd::fnd::Vec3(pose->pos.get_x(), pose->pos.get_y(), pose->pos.get_z()),
+                                             snd::Fade(0.0f), 0.0f, 1.0f);
+                            push = pose->pos.get_x() < objPos.get_x() ? -0.1f : 0.1f;
+                            doFly = true;
+                        }
+                    }
+                    if (doFly) {
+                        FlyOff(karon, *pose, mario, push);
                     }
                 }
             }
@@ -355,16 +377,28 @@ void gon_03::updateSenkaron() {
     f32 dz = (s_BasePos.get_z() / 0.1f + 0.0f) - mario->m_Position.get_z() / 0.1f;
     f32 dist = std::sqrt(dx * dx + dz * dz);
     f32 speed = 0.0f;
-    // TODO: the speed: none while Mario's state is 0x11 (state manager 0x28 -> 0x48), stopped
-    // (STOP_WAIT_AIR) or swinging the hammer; 2.3 to 2.8 in the air (y >= 0.01); else from
-    // the player's move speed (0x140 of the state manager's player, 0x7100535eec, 0x71005391f8)
-    // 0.7 to 3.3.
-    if ((mario->m_StopWait->flags & wld::fld::player::STOP_WAIT_AIR) == 0 &&
-        mario->m_Hammer->m_State == wld::fld::player::HAMMER_STATE_NONE) {
-        if (mario->m_Position.get_y() >= 0.01f) {
-            speed = Rand01() * 0.5f + 2.3f;
-        } else {
-            speed = Rand01() * 0.5f + 2.0f;
+    wld::fld::player::Player* mario2 = wld::fld::g_Manager->m_PlayerManager->find("mario");
+    if (mario2 == nullptr ||
+        *reinterpret_cast<const s32*>(
+            *reinterpret_cast<const u8* const*>(
+                reinterpret_cast<const u8*>(mario2->m_StateManager.get()) + 0x28) +
+            0x48) != 0x11) {
+        wld::fld::player::Player* smPlayer = *reinterpret_cast<wld::fld::player::Player* const*>(
+            reinterpret_cast<const u8*>(mario->m_StateManager.get()) + 0x40);
+        if ((smPlayer->m_StopWait->flags & wld::fld::player::STOP_WAIT_AIR) == 0 &&
+            smPlayer->m_Hammer->m_State == wld::fld::player::HAMMER_STATE_NONE) {
+            if (mario->m_Position.get_y() >= 0.01f) {
+                speed = Rand01() * 0.5f + 2.3f;
+            } else {
+                f32 moveSpeed = smPlayer->m_MoveSpeed;
+                if (moveSpeed > 0.0f && moveSpeed <= smPlayer->getWalkSpeed()) {
+                    speed = Rand01() * 0.5f + 2.0f;
+                } else if (moveSpeed > smPlayer->getWalkSpeed() && moveSpeed <= smPlayer->getRunSpeed()) {
+                    speed = Rand01() * 0.5f + 2.8f;
+                } else {
+                    speed = Rand01() * 0.5f + 0.7f;
+                }
+            }
         }
     }
     f32 step = pouch::g_PouchData->fieldTimeStep;

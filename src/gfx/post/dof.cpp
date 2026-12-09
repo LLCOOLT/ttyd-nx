@@ -223,18 +223,24 @@ void EventDof::draw(CommandBuffer& buffer) {
 
 // 0x71009138ec
 Dof::~Dof() {
-    m_StencilWrite.Finalize(&m_Manager->m_Device);
-    m_NoDepth.Finalize(&m_Manager->m_Device);
-    m_Sampler.finalize();
+    Manager* manager = m_Manager;
+    nn::gfx::Device* first = &g_Manager->m_Device;
+    m_StencilWrite.Finalize(first);
+    m_NoDepth.Finalize(&g_Manager->m_Device);
+    m_Sampler.m_Sampler.Finalize(&manager->m_Device);
     m_ParamBuffer.finalize();
-    m_IndexBuffer.Finalize(&m_Manager->m_Device);
-    m_VertexBuffer.Finalize(&m_Manager->m_Device);
-    void* memory = m_VertexLayout.m_State.GetMemory();
-    m_VertexLayout.m_State.Finalize(&m_Manager->m_Device);
+    nn::gfx::Buffer* indexBuffer = &m_IndexBuffer;
+    nn::gfx::Buffer* vertexBuffer = &m_VertexBuffer;
+    indexBuffer->Finalize(&manager->m_Device);
+    vertexBuffer->Finalize(&manager->m_Device);
+    nn::gfx::VertexState* state = &m_VertexLayout.m_State;
+    nn::gfx::Device* device = &g_Manager->m_Device;
+    void* memory = state->GetMemory();
+    state->Finalize(device);
     if (memory != nullptr) {
         mem::g_Manager->GetAllocator(Manager::HEAP)->Free(memory);
     }
-    m_MaskRasterizer.Finalize(&m_Manager->m_Device);
+    m_MaskRasterizer.Finalize(&g_Manager->m_Device);
 }
 
 // 0x7100912d04

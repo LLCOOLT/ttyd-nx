@@ -56,8 +56,9 @@ public:
     // (T::load with `args`) and added when the list has none. Instances: ResModel 0x71003ebcc4,
     // ResTexture 0x71003ebf98, ResFile 0x71003ec26c, ResElf 0x71003ec540, ResLight 0x71003ec814,
     // ResScript 0x71003e91ac, ResScript with the two script flags 0x71003f906c.
+    // FAKE: noinline (docs/FAKES.md): main keeps Manager::load<T> instantiations out of line in callers (B_Title::exec, ModelSet::load, etc.) while ThinLTO inlines them.
     template <class T, class... Args>
-    ResHandle load(const char* path, Args&&... args) {
+    __attribute__((noinline)) ResHandle load(const char* path, Args&&... args) {
         List& list = m_Lists[m_Category];
         List::iterator it =
             std::find_if(list.begin(), list.end(), [path](Res& r) { return strcmp(path, r.m_Name) == 0; });
@@ -74,8 +75,9 @@ public:
     }
     // load() with T::loadNow in place of T::load: the resource is read at once. Instance:
     // ResTexture 0x71004ac838 (emitted in ui/hud_3; name invented in its drafting).
+    // FAKE: noinline (docs/FAKES.md): main keeps Manager::loadNow<T> instantiations out of line in callers while ThinLTO inlines them.
     template <class T, class... Args>
-    ResHandle loadNow(const char* path, Args&&... args) {
+    __attribute__((noinline)) ResHandle loadNow(const char* path, Args&&... args) {
         List& list = m_Lists[m_Category];
         List::iterator it =
             std::find_if(list.begin(), list.end(), [path](Res& r) { return strcmp(path, r.m_Name) == 0; });

@@ -470,6 +470,7 @@ bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_
                 run->m_InheritWork[0].setVariable(source->m_InheritWork[0]);
                 run->m_InheritWork[1].setVariable(source->m_InheritWork[1]);
                 run->m_InheritData = source->m_InheritData;
+#pragma clang loop unroll(full)
                 for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
                     m_NoticeContext.get()->m_LocalWork[i].setVariable(as::Context::current()->m_LocalWork[i]);
                 }

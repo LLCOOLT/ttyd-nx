@@ -99,20 +99,7 @@ public:
     static const size_t ORDERS_OFFSET = MATRIX_OFFSET + sizeof(gfx::SrtOrderMtx43);
 
     // Inlined into the emitter constructors (0x710092eb68, 0x710092f698).
-    Srt() : m_Bind(nullptr), m_Translate(nullptr), m_Scale(nullptr), m_Rotate(nullptr),
-            m_Matrix(nullptr) {
-        m_BindWork = operator new(WORK_SIZE);
-        m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
-        u8* work = static_cast<u8*>(m_BindWork) + ORDERS_OFFSET;
-        m_Scale = createSrtOrder_MulScaleVec3(work);
-        m_Scale->m_Name = "スケール（１）";
-        work += (m_Scale->m_PlacementSize + 0xfu) & ~0xfu;
-        m_Rotate = createSrtOrder_MulRotateVec3(0, work);
-        m_Rotate->m_Name = "回転（１）";
-        work += (m_Rotate->m_PlacementSize + 0xfu) & ~0xfu;
-        m_Translate = createSrtOrder_MulTranslateVec3(work);
-        m_Translate->m_Name = "座標（１）";
-    }
+    Srt();
     ~Srt() override;  // 0x7100931304
     // Sets the translation, rotation (degrees) and scale, through a matrix order made on first
     // use; nothing is made for the identity (0x7100930b34).

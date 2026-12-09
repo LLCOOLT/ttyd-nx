@@ -110,30 +110,30 @@ void Manager::loadData() {
     }
     m_ResManager->m_CategoryStack.push_front(m_ResManager->m_Category);
     m_ResManager->m_Category = 9;
-    m_MapIdData = m_ResManager->load<res::ResElf>("contents:/data/map/MapId.elf");
-    m_NpcData = m_ResManager->load<res::ResElf>("contents:/data/character/data_character_npc.elf");
-    m_PartyData = m_ResManager->load<res::ResElf>("contents:/data/character/data_character_party.elf");
-    m_MobjData = m_ResManager->load<res::ResElf>("contents:/data/character/data_character_mobj.elf");
-    m_AobjData = m_ResManager->load<res::ResElf>("contents:/data/character/data_character_aobj.elf");
-    m_ItemData = m_ResManager->load<res::ResElf>("contents:/data/character/data_character_item.elf");
-    m_ModelNpcData = m_ResManager->load<res::ResElf>("contents:/data/model/data_model_npc.elf");
-    m_ModelPlayerData = m_ResManager->load<res::ResElf>("contents:/data/model/data_model_player.elf");
-    m_ModelMobjData = m_ResManager->load<res::ResElf>("contents:/data/model/data_model_mobj.elf");
-    m_ModelGobjData = m_ResManager->load<res::ResElf>("contents:/data/model/data_model_gobj.elf");
-    m_ModelItemData = m_ResManager->load<res::ResElf>("contents:/data/model/data_model_item.elf");
-    m_ModelBattleData = m_ResManager->load<res::ResElf>("contents:/data/model/data_model_battle.elf");
-    m_FldData = m_ResManager->load<res::ResElf>("contents:/data/map/data_map_itemlottable.elf");
-    m_UiData = m_ResManager->load<res::ResElf>("contents:/data/data_ui.elf");
+    m_MapIdData = m_ResManager->loadNow<res::ResElf>("contents:/data/map/MapId.elf");
+    m_NpcData = m_ResManager->loadNow<res::ResElf>("contents:/data/character/data_character_npc.elf");
+    m_PartyData = m_ResManager->loadNow<res::ResElf>("contents:/data/character/data_character_party.elf");
+    m_MobjData = m_ResManager->loadNow<res::ResElf>("contents:/data/character/data_character_mobj.elf");
+    m_AobjData = m_ResManager->loadNow<res::ResElf>("contents:/data/character/data_character_aobj.elf");
+    m_ItemData = m_ResManager->loadNow<res::ResElf>("contents:/data/character/data_character_item.elf");
+    m_ModelNpcData = m_ResManager->loadNow<res::ResElf>("contents:/data/model/data_model_npc.elf");
+    m_ModelPlayerData = m_ResManager->loadNow<res::ResElf>("contents:/data/model/data_model_player.elf");
+    m_ModelMobjData = m_ResManager->loadNow<res::ResElf>("contents:/data/model/data_model_mobj.elf");
+    m_ModelGobjData = m_ResManager->loadNow<res::ResElf>("contents:/data/model/data_model_gobj.elf");
+    m_ModelItemData = m_ResManager->loadNow<res::ResElf>("contents:/data/model/data_model_item.elf");
+    m_ModelBattleData = m_ResManager->loadNow<res::ResElf>("contents:/data/model/data_model_battle.elf");
+    m_FldData = m_ResManager->loadNow<res::ResElf>("contents:/data/map/data_map_itemlottable.elf");
+    m_UiData = m_ResManager->loadNow<res::ResElf>("contents:/data/data_ui.elf");
     m_ActionBalloonData =
-        m_ResManager->load<res::ResElf>("contents:/data/param/data_param_actionballoon.elf");
-    m_PlayerData = m_ResManager->load<res::ResElf>("contents:/data/param/data_param_player.elf");
-    m_ChrData = m_ResManager->load<res::ResElf>("contents:/data/param/data_param_jump.elf");
-    m_EventFlagData = m_ResManager->load<res::ResElf>("contents:/data/event/EventFlg.elf");
-    m_PartyHintData = m_ResManager->load<res::ResElf>("contents:/data/param/data_param_partyhint.elf");
-    m_FieldData = m_ResManager->load<res::ResElf>("contents:/data/param/data_param_field.elf");
-    m_GobjData = m_ResManager->load<res::ResElf>("contents:/data/param/data_param_gobj.elf");
-    m_GobjItemData = m_ResManager->load<res::ResElf>("contents:/data/param/data_param_gobj_item.elf");
-    m_HouseDoorData = m_ResManager->load<res::ResElf>("contents:/data/param/data_param_housedoor.elf");
+        m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_actionballoon.elf");
+    m_PlayerData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_player.elf");
+    m_ChrData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_jump.elf");
+    m_EventFlagData = m_ResManager->loadNow<res::ResElf>("contents:/data/event/EventFlg.elf");
+    m_PartyHintData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_partyhint.elf");
+    m_FieldData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_field.elf");
+    m_GobjData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_gobj.elf");
+    m_GobjItemData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_gobj_item.elf");
+    m_HouseDoorData = m_ResManager->loadNow<res::ResElf>("contents:/data/param/data_param_housedoor.elf");
     SetupDataCounts();
 
     m_NpcData.getAs<res::ResElf>()->m_File->buildLookup<fld::npc::NpcData>("wld::fld::data::s_npcData");
@@ -218,7 +218,7 @@ void Manager::startStaffCredit() {
     res::PushCategory(3);
     char path[256];
     std::strcpy(path, "contents:/data/battle/data_Resource.elf");
-    g_BattleResource = res::g_ResManager->load<res::ResElf>(path);
+    g_BattleResource = res::g_ResManager->loadNow<res::ResElf>(path);
     res::g_ResManager->popCategory();
     m_InGame = true;
 }

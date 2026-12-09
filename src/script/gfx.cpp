@@ -1957,7 +1957,7 @@ static void DisableBlendEX_OverWriteColor() {
 
 static void SetPosition_OverWriteColor(const math::Vec3& pos) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
-        color->m_Position = pos;
+        color->m_Settings.m_Position = pos;
     }
     as::Context::current()->done();
 }
@@ -1966,7 +1966,7 @@ static math::Vec3 GetPosition_OverWriteColor() {
     gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor");
     math::Vec3 pos;
     if (color != nullptr) {
-        pos = math::Vec3(color->m_Position._v);
+        pos = math::Vec3(color->m_Settings.m_Position._v);
     }
     as::Context::current()->done();
     return pos;
@@ -1974,32 +1974,32 @@ static math::Vec3 GetPosition_OverWriteColor() {
 
 static void SetDirection_OverWriteColor(f32 azimuth, f32 altitude) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
-        color->m_Azimuth = azimuth;
-        color->m_Altitude = altitude;
+        color->m_Settings.m_Azimuth = azimuth;
+        color->m_Settings.m_Altitude = altitude;
     }
     as::Context::current()->done();
 }
 
 static void SetBlendParams_OverWriteColor(f32 blendWidth, f32 blendPower) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
-        color->m_BlendPower = blendPower;
-        color->m_BlendWidth = blendWidth;
+        color->m_Settings.m_BlendPower = blendPower;
+        color->m_Settings.m_BlendWidth = blendWidth;
     }
     as::Context::current()->done();
 }
 
 static void SetBlendWave_OverWriteColor(f32 frequency, f32 amplitude, f32 speed) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
-        color->m_WaveFrequency = frequency;
-        color->m_WaveAmplitude = amplitude;
-        color->m_WaveSpeed = speed;
+        color->m_Settings.m_WaveFrequency = frequency;
+        color->m_Settings.m_WaveAmplitude = amplitude;
+        color->m_Settings.m_WaveSpeed = speed;
     }
     as::Context::current()->done();
 }
 
 static void SetPositionOffset_OverWriteColor(f32 positionOffset) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
-        color->m_PositionOffset = positionOffset;
+        color->m_Settings.m_PositionOffset = positionOffset;
     }
     as::Context::current()->done();
 }
@@ -2013,14 +2013,14 @@ static void SetEnableBlendTexture_OverWriteColor(bool enable) {
 
 static void SetEnableAxisZBlend_OverWriteColor(bool enable) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
-        color->m_EnablesAxisZBlend = enable;
+        color->m_Settings.m_EnablesAxisZBlend = enable;
     }
     as::Context::current()->done();
 }
 
 static void SetSeedOffset_OverWriteColor(const math::Vec3& seedOffset) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
-        color->m_SeedOffset._v = seedOffset._v;
+        color->m_Settings.m_SeedOffset._v = seedOffset._v;
     }
     as::Context::current()->done();
 }

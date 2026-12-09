@@ -32,6 +32,15 @@ struct RenderingTarget {
     RenderingTarget() = default;
     RenderingTarget(const wld::chr::ChrHandle& chr, const char* texture)
         : m_Chr(chr), m_Texture(texture) {}
+    RenderingTarget(const RenderingTarget&) = default;
+    RenderingTarget(RenderingTarget&&) = default;
+    RenderingTarget& operator=(RenderingTarget&&) = default;
+    RenderingTarget& operator=(const RenderingTarget& other) {
+        m_Chr = other.m_Chr;
+        m_Texture = other.m_Texture;
+        return *this;
+    }
+
 
     wld::chr::ChrHandle m_Chr;
     std::string m_Texture;  // 0x20

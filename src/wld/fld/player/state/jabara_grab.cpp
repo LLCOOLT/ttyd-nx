@@ -268,13 +268,13 @@ void PlayerParam::update() {
                 taken = updateYAccess(entry.chr);
             } else {
                 taken = requestYAccess(entry.locate, entry.balloon, &entry.pos);
-                m_YAccessPosSet = entry.posSet;
-                m_BalloonFollow = entry.balloonFollow;
-                m_BalloonPos.set_x(entry.balloonPos.get_x());
-                m_BalloonPos.set_y(entry.balloonPos.get_y());
-                m_BalloonPos.set_z(entry.balloonPos.get_z());
-                m_YAccessName = entry.text;
             }
+            m_YAccessPosSet = entry.posSet;
+            m_BalloonFollow = entry.balloonFollow;
+            m_BalloonPos.set_x(entry.balloonPos.get_x());
+            m_BalloonPos.set_y(entry.balloonPos.get_y());
+            m_BalloonPos.set_z(entry.balloonPos.get_z());
+            m_YAccessName = entry.text;
             entry.isNew = false;
             if (!taken) {
                 entry.active = false;
@@ -291,7 +291,7 @@ void PlayerParam::update() {
                 m_YAccess = 0;
                 if (m_AccessWaiting) {
                     m_YAccessBalloon = 0;
-                    static const math::Vec3 s_Zero = math::Vec3::Zero();
+                    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
                     m_YAccessPos = s_Zero;
                     m_YAccessPosSet = false;
                     m_BalloonFollow = false;
@@ -306,13 +306,7 @@ void PlayerParam::update() {
         entry.active = false;
     }
 
-    for (auto it = m_AccessList.begin(); it != m_AccessList.end();) {
-        if (!it->active) {
-            it = m_AccessList.erase(it);
-        } else {
-            ++it;
-        }
-    }
+    m_AccessList.remove_if([](const AccessEntry& entry) { return !entry.active; });
 
     if (m_AccessWaiting && g_MoveWork.shellTime > 0.0f) {
         if (m_BalloonFollow) {
@@ -621,8 +615,10 @@ bool PlayerParam::isActionBalloon(std::string_view name) {
     bool differs = true;
     {
         std::string text(name);
-        const char* a = m_SEVariant.empty() ? nullptr : m_SEVariant.c_str();
         const char* b = text.c_str();
+        bool empty = m_SEVariant.empty();
+        const char* variant = m_SEVariant.c_str();
+        const char* a = empty ? nullptr : variant;
         if (a != nullptr && b != nullptr && std::string_view(a) == std::string_view(b)) {
             differs = false;
         }
@@ -653,20 +649,18 @@ bool PlayerParam::hasAccess(std::string_view name) {
 // The mobj the player touches in front (the first contact of group 2, else of group 0), or
 // none.
 // 0x71008f4540
-PlayerHandle PlayerParam::getFrontMobj() {
-    collision::hit::RelayTable& table = collision::hit::GetRelayTable();
-    mobj::Mobj* mobj = nullptr;
-    if (collision::hit::RelayPoint* point = table.findKind(2, 0)) {
-        mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point));
-    }
-    if (mobj == nullptr) {
-        if (collision::hit::RelayPoint* point = table.findKind(0, 0)) {
-            mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point));
+chr::ChrHandle PlayerParam::getFrontMobj() {
+    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findKind(2, 0)) {
+        if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
+            return chr::ChrHandle(mobj, util::Handle<chr::Chr>::DeferredTag{});
         }
     }
-    // FIXME: the handle is a mobj::MobjHandle (its vtable is the mobj handle's); the header
-    // declares a PlayerHandle for the native player::GetFrontMobj.
-    return PlayerHandle(mobj::MobjHandle(mobj));
+    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findKind(0, 0)) {
+        if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
+            return chr::ChrHandle(mobj);
+        }
+    }
+    return chr::ChrHandle();
 }
 
 // The access balloon: after m_BalloonDelay frames of m_BalloonWait, the balloon of the Y
@@ -711,14 +705,16 @@ void PlayerParam::updateBalloon() {
         const char* label = FindActionBalloon(m_YAccessBalloon)->label;
         const chr::ActionBalloonData* data = FindActionBalloon(m_YAccessBalloon);
         if (label != nullptr && label[0] != '\0') {
+            bool yButton = (data->flags & 0xa00) != 0;
             math::Vec3 offset(0.0f, 15.0f, 0.0f);
-            ui::g_Manager->m_Balloon->open((data->flags & 0xa00) ? "Balloon_Y" : "Balloon_A", label,
+            ui::g_Manager->m_Balloon->open(yButton ? "Balloon_Y" : "Balloon_A", label,
                                            &offset, &m_YAccessPos);
         }
-        m_YAccessSub = 0;
+        s32 balloonType = m_YAccessBalloon;
         m_AccessWaiting = true;
+        m_YAccessSub = 0;
         m_Unk13c = true;
-        m_YAccessType = m_YAccessBalloon;
+        m_YAccessType = balloonType;
     }
     if (!m_YAccess && !m_BalloonWait && m_AccessWaiting) {
         m_YAccessBalloon = 0;
@@ -733,6 +729,14 @@ void PlayerParam::updateBalloon() {
 
 // Whether `player` hits the access shape of `chr` ("access", else its "." shape) and faces it.
 // 0x71008f4b0c
+static inline void SetAccessIndices(s32* dst, s32 i0, s32 i1, s32 i2, s32 i3, s32 i4, s32 i5, s32 i6, s32 i7,
+                                    s32 i8, s32 i9, s32 i10, s32 i11, s32 i12, s32 i13, s32 i14, s32 i15) {
+    dst[0] = i0; dst[1] = i1; dst[2] = i2; dst[3] = i3;
+    dst[4] = i4; dst[5] = i5; dst[6] = i6; dst[7] = i7;
+    dst[8] = i8; dst[9] = i9; dst[10] = i10; dst[11] = i11;
+    dst[12] = i12; dst[13] = i13; dst[14] = i14; dst[15] = i15;
+}
+
 bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
     collision::object::ObjRoot* chrObj = reinterpret_cast<collision::object::ObjRoot*>(chr->m_HitShape);
     collision::object::ObjRoot* playerObj = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
@@ -783,65 +787,53 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
                     }
                 }
             }
-            static const s32 kIndices[16] = {1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 4, 12, 12, 8};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 4, 12, 12, 8);
             break;
         }
         case 1: {
-            static const s32 kIndices[16] = {1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 4, 12, 12, 8};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 4, 12, 12, 8);
             break;
         }
         case 2:
         case 12:
         default: {
-            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 4, 12, 12, 8};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 4, 12, 12, 8);
             break;
         }
         case 3: {
-            static const s32 kIndices[16] = {1, 3, 3, 2, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 1, 3, 3, 2, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             break;
         }
         case 4: {
-            static const s32 kIndices[16] = {0, 2, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 8, 0, 0};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 2, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 8, 0, 0);
             break;
         }
         case 5: {
-            static const s32 kIndices[16] = {1, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 4, 0, 0, 0};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 1, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 4, 0, 0, 0);
             break;
         }
         case 6: {
-            static const s32 kIndices[16] = {0, 3, 3, 0, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 3, 3, 0, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10);
             break;
         }
         case 7: {
-            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10);
             break;
         }
         case 8: {
-            static const s32 kIndices[16] = {0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             break;
         }
         case 9: {
-            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 0, 0, 0};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 0, 0, 0, 0, 10, 0, 10, 0, 10, 0, 10, 0, 0, 0, 0);
             break;
         }
         case 10: {
-            static const s32 kIndices[16] = {0, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 0, 0, 0, 0};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 0, 0, 0, 5, 0, 5, 0, 5, 0, 5, 0, 0, 0, 0, 0);
             break;
         }
         case 11: {
-            static const s32 kIndices[16] = {0, 0, 0, 0, 5, 10, 5, 10, 5, 12, 12, 10, 4, 12, 12, 8};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 0, 0, 0, 5, 10, 5, 10, 5, 12, 12, 10, 4, 12, 12, 8);
             break;
         }
         case 13: {
@@ -857,18 +849,15 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
                     }
                 }
             }
-            static const s32 kIndices[16] = {1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 5, 15, 15, 10};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 1, 3, 3, 2, 5, 3, 3, 10, 5, 12, 12, 10, 5, 15, 15, 10);
             break;
         }
         case 14: {
-            static const s32 kIndices[16] = {1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10);
             break;
         }
         case 15: {
-            static const s32 kIndices[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10};
-            std::memcpy(indices, kIndices, sizeof(indices));
+            SetAccessIndices(indices, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10);
             break;
         }
         }
@@ -1003,7 +992,7 @@ static bool SameText(const std::string& text, std::string_view view) {
 // Takes back the access a case `name` at `locate` offered: its entries end.
 // 0x71008f59a0
 void CancelAccess(std::string_view name, std::string_view locate) {
-    PlayerParam* param = g_Wld->m_FldManager->m_PlayerManager->m_Param;
+    PlayerParam* param = g_Wld->m_FldManager->m_PlayerManager->m_Param.get();
     for (AccessEntry& entry : param->m_AccessList) {
         if (SameText(entry.name, name) && SameText(entry.locate, locate)) {
             entry.ended = true;

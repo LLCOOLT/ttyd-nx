@@ -546,10 +546,17 @@ static void zakogun_attack3_3() {
 }
 // 0x710080b410
 static void zakogun_kanbu_on_ball() {
-    // The X-Naut leader stands 45 above the ball.
+    // The X-Naut leader stands 45 above the ball. The search is FindKanbu3's, written out: inlined
+    // from the helper, the loop is rotated with its test after the increment.
     BattleWork* work = g_BattleWork;
-    u32 id = FindKanbu3();
-    BTLUNIT* kanbu = work->m_Units[id];
+    s32 found = -1;
+    for (s32 i = 0; i < UNIT_MAX; i++) {
+        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        if (unit != nullptr && unit->m_KindBase == "UNITKIND_ENEMY_KANBU3") {
+            found = i;
+        }
+    }
+    BTLUNIT* kanbu = work->m_Units[(u32)found];
     const math::Vec3& ball = zakogun_work->pos;
     kanbu->m_Position = math::Vec3(ball.get_x(), ball.get_y() + 45.0f, ball.get_z());
     as::Context::current()->done();

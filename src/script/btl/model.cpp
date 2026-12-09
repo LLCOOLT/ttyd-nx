@@ -425,22 +425,30 @@ static void JumpContinue(const ModelHandle& handle) {
         model->m_MoveMode = 1;
         model->m_MovePosition = model->m_Position;
     }
-    for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f; step -= std::fmin(step, 1.0f)) {
-        f32 t = std::fmin(step, 1.0f);
-        f32 speed = model->m_JumpSpeed;
-        model->m_MovePosition.set_y(model->m_MovePosition.get_y() + speed * t);
-        model->m_JumpSpeed = speed - t * model->m_FallAccel;
-        f32 x = model->m_MovePosition.get_x();
-        f32 z = model->m_MovePosition.get_z();
-        MovePos(t * model->m_MoveSpeed, model->m_MoveAngle, &x, &z);
-        model->m_MovePosition.set_x(x);
-        model->m_MovePosition.set_z(z);
-        f32 floor = GetFloorY(z);
-        if (model->m_MovePosition.get_y() < floor) {
-            model->m_MovePosition.set_y(floor);
-            model->m_Position = model->m_MovePosition;
-            as::Context::current()->end(as::NATIVE_SUSPEND);
-            return;
+    // The inner loop is rotated (its test at the bottom); the outer test is the guard.
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    while (step > 0.0f) {
+        while (true) {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speed = model->m_JumpSpeed;
+            model->m_MovePosition.set_y(model->m_MovePosition.get_y() + speed * t);
+            model->m_JumpSpeed = speed - t * model->m_FallAccel;
+            f32 x = model->m_MovePosition.get_x();
+            f32 z = model->m_MovePosition.get_z();
+            MovePos(t * model->m_MoveSpeed, model->m_MoveAngle, &x, &z);
+            model->m_MovePosition.set_x(x);
+            model->m_MovePosition.set_z(z);
+            f32 floor = GetFloorY(z);
+            if (model->m_MovePosition.get_y() < floor) {
+                model->m_MovePosition.set_y(floor);
+                model->m_Position = model->m_MovePosition;
+                as::Context::current()->end(as::NATIVE_SUSPEND);
+                return;
+            }
+            step -= t;
+            if (!(step > 0.0f)) {
+                break;
+            }
         }
     }
     model->m_Position = model->m_MovePosition;

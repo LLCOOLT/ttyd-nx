@@ -444,7 +444,7 @@ void extMain() {
         MassNpc& pose = work->table[i];
         gfx::models::ExtObj* model = work->models.find(std::string(work->entries[pose.texId].chr))->second;
         gfx::models::ExtObj::Instance& instance = model->m_Instances[model->m_InstanceCount++];
-        instance.m_Mtx = math::Mtx43::ToMatrix4x4f(pose.mtx);
+        instance.m_Mtx = pose.mtx;
         instance.m_Set = work->entrySets[pose.texId];
         instance.m_Visible = work->disp ? (pose.flags & 1) != 0 : false;
         instance.m_Alpha = pose.alpha;

@@ -2341,68 +2341,67 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                             out[length++] = text[k];
                         }
                     }
-                } else if (lang == 3) {
-                    static const char* const kDeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein",
-                                                                "Article_den", "Article_den", "Article_den"};
-                    static const char* const kDeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein",
-                                                                  "Article_Die", "Article_Die", "Article_Die"};
-                    static const char* const kDeEinUpper[6] = {"Article_Ein", "Article_Eine", "Article_Ein",
-                                                                "Article_Die", "Article_Die", "Article_Die"};
-                    static const char* const kDeEinenLower[6] = {"Article_einen", "Article_eine", "Article_ein",
-                                                                  "Article_die", "Article_die", "Article_die"};
-                    static const char* const kDeEinem[6] = {"Article_einem", "Article_einer", "Article_einem",
-                                                            "Article_den", "Article_den", "Article_den"};
-                    const char* art = nullptr;
-                    bool withSub = false;
-                    if (type == 17 || type == 20) {
-                        art = kDeEinenUpper[gender];
-                        withSub = true;
-                    } else if (type == 18) {
-                        art = kDeEinUpper[gender];
-                        withSub = true;
-                    } else if (type == 19) {
-                        art = kDeEinLower[gender];
-                        withSub = true;
-                    } else if (type == 21) {
-                        art = kDeEinenLower[gender];
-                        withSub = true;
-                    } else if (type == 23 || type == 24) {
-                        art = kDeEinem[gender];
-                        withSub = (type == 24);
-                    } else if (type == 29) {
-                        u16 idx = text[4];
-                        art = kDeEinem[idx < 8 ? subGenders[idx] : 0];
-                    }
-                    if (art != nullptr) {
-                        appendLabelCase(art);
-                        if (withSub) {
-                            appendLabelCase(subLabel);
-                        }
-                        capitalize = false;
-                    } else {
-                        for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                            out[length++] = text[k];
-                        }
-                    }
-                } else if (lang == 8) {
-                    static const char* const kNlDe[6] = {"Article_de", "Article_de", "Article_het",
-                                                         "Article_de", "Article_de", "Article_de"};
-                    static const char* const kNlEen[6] = {"Article_een", "Article_een", "Article_een",
-                                                          "", "", ""};
-                    if (type == 0x1a) {
-                        appendLabelCase(kNlDe[gender]);
-                        capitalize = false;
-                    } else if (type == 0x1b) {
-                        appendLabelCase(kNlEen[gender]);
-                        capitalize = false;
-                    } else {
-                        for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                            out[length++] = text[k];
-                        }
-                    }
                 } else {
-                    for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
-                        out[length++] = text[k];
+                    bool copyTag = true;
+                    if (lang == 3) {
+                        static const char* const kDeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein",
+                                                                    "Article_den", "Article_den", "Article_den"};
+                        static const char* const kDeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein",
+                                                                      "Article_Die", "Article_Die", "Article_Die"};
+                        static const char* const kDeEinUpper[6] = {"Article_Ein", "Article_Eine", "Article_Ein",
+                                                                    "Article_Die", "Article_Die", "Article_Die"};
+                        static const char* const kDeEinenLower[6] = {"Article_einen", "Article_eine", "Article_ein",
+                                                                      "Article_die", "Article_die", "Article_die"};
+                        static const char* const kDeEinem[6] = {"Article_einem", "Article_einer", "Article_einem",
+                                                                "Article_den", "Article_den", "Article_den"};
+                        const char* art = nullptr;
+                        bool withSub = false;
+                        if (type == 17 || type == 20) {
+                            art = kDeEinenUpper[gender];
+                            withSub = true;
+                        } else if (type == 18) {
+                            art = kDeEinUpper[gender];
+                            withSub = true;
+                        } else if (type == 19) {
+                            art = kDeEinLower[gender];
+                            withSub = true;
+                        } else if (type == 21) {
+                            art = kDeEinenLower[gender];
+                            withSub = true;
+                        } else if (type == 23 || type == 24) {
+                            art = kDeEinem[gender];
+                            withSub = (type == 24);
+                        } else if (type == 29) {
+                            u16 idx = text[4];
+                            art = kDeEinem[idx < 8 ? subGenders[idx] : 0];
+                        }
+                        if (art != nullptr) {
+                            appendLabelCase(art);
+                            if (withSub) {
+                                appendLabelCase(subLabel);
+                            }
+                            capitalize = false;
+                            copyTag = false;
+                        }
+                    } else if (lang == 8) {
+                        static const char* const kNlDe[6] = {"Article_de", "Article_de", "Article_het",
+                                                             "Article_de", "Article_de", "Article_de"};
+                        static const char* const kNlEen[6] = {"Article_een", "Article_een", "Article_een",
+                                                              "", "", ""};
+                        if (type == 0x1a) {
+                            appendLabelCase(kNlDe[gender]);
+                            capitalize = false;
+                            copyTag = false;
+                        } else if (type == 0x1b) {
+                            appendLabelCase(kNlEen[gender]);
+                            capitalize = false;
+                            copyTag = false;
+                        }
+                    }
+                    if (copyTag) {
+                        for (u16 k = 0; k < tagUnits && length + 1 < size; k++) {
+                            out[length++] = text[k];
+                        }
                     }
                 }
             } else {
@@ -2744,6 +2743,43 @@ s32 CompareItemSortIndexReverse(const void* a, const void* b) {
     return 0;
 }
 
+// The number of message window styles in the UI data.
+static inline s32 MessageStyleCount() {
+    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    if (elf->m_File == nullptr) {
+        return 0;
+    }
+    const MessageStyle* styles =
+        static_cast<const MessageStyle*>(elf->getSymbol("wld::fld::data::s_uiMessageData"));
+    if (styles == nullptr) {
+        return 0;
+    }
+    s32 count = 0;
+    for (const MessageStyle* style = styles; style->name != nullptr; style++) {
+        count++;
+    }
+    return count;
+}
+
+// Message window style `index` of the UI data, or null.
+static inline const MessageStyle* FindMessageStyle(u32 index) {
+    wld::res::ResElf* elf = g_Wld->m_UiData.getAs<wld::res::ResElf>();
+    if (elf->m_File != nullptr) {
+        const MessageStyle* styles =
+            static_cast<const MessageStyle*>(elf->getSymbol("wld::fld::data::s_uiMessageData"));
+        if (styles != nullptr) {
+            u32 count = 0;
+            for (const MessageStyle* style = styles; style->name != nullptr; style++) {
+                count++;
+            }
+            if (index < count) {
+                return &styles[index];
+            }
+        }
+    }
+    return nullptr;
+}
+
 // 0x7100299374
 Message::Message(Manager* manager, const MessageParam& param)
     : HandlePtr(),
@@ -2866,23 +2902,20 @@ Message::Message(Manager* manager, const MessageParam& param)
     nn::util::Strlcpy(m_Label, label, sizeof(m_Label));
     m_ScrollFrameNum = g_Manager->m_AddScrollFrames;
 
-    u32 styleIdx = g_Manager->getStyleIndex(m_Label);
-    const MessageStyle* styles = static_cast<const MessageStyle*>(
-        g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_uiMessageData"));
-    u32 styleCount = 0;
-    if (styles != nullptr) {
-        while (styles[styleCount].name != nullptr) {
-            styleCount++;
-        }
-    }
-    if (styleIdx >= styleCount) {
+    s32 styleIdx = static_cast<s32>(g_Manager->getStyleIndex(m_Label)) -
+                   static_cast<s32>(g_Manager->getStyleIndex("Style_Normal"));
+    if (styleIdx < 0) {
         styleIdx = 0;
     }
-    m_Style = styles != nullptr && styleIdx < styleCount ? &styles[styleIdx] : nullptr;
+    if (!(MessageStyleCount() > styleIdx)) {
+        styleIdx = 0;
+    }
+    m_Style = FindMessageStyle(styleIdx);
 
+    bool isLastPage = true;
+    {
     std::vector<std::string> parts;
     util::Split(parts, std::string(m_Label), '#');
-    bool isLastPage = true;
     if (parts.size() >= 2) {
         s32 page = 0;
         std::sscanf(parts[1].c_str(), "%d", &page);
@@ -2892,6 +2925,7 @@ Message::Message(Manager* manager, const MessageParam& param)
         m_Page = page;
         nn::util::Strlcpy(m_Label, parts[0].c_str(), sizeof(m_Label));
         isLastPage = (page == GetPageNum(m_Label) - 1);
+    }
     }
 
     if (!isSmallTalk() && GetSkipFlag(m_Label)) {
@@ -2919,11 +2953,12 @@ Message::Message(Manager* manager, const MessageParam& param)
         m_PageLastSE = styleSe[3];
     }
 
-    if (wld::chr::Chr* chr = param.speaker.get()) {
+    if (param.speaker.get() != nullptr) {
         m_Toge.m_TargetChr = param.speaker;
-        m_Toge.m_TargetType = 1;
-        m_Toge.m_TargetSet = true;
-        setSpeaker(chr->m_Name);
+        bool found = param.speaker.get() != nullptr;
+        m_Toge.m_TargetType = found;
+        m_Toge.m_TargetSet = found;
+        setSpeaker(param.speaker.get()->m_Name);
     } else if (const char* voice = g_Manager->getVoice(m_Label)) {
         setVoice(voice);
     }

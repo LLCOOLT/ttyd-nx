@@ -36,7 +36,9 @@ void Block::postCollision(Npc* npc) {
     }
     if (IsTalkAccess(npc->m_Access)) {
         if (npc->m_PrevAnime.empty()) {
-            npc->pushActionPrev();
+            npc->m_PrevAnime = npc->m_ModelLoads.m_AnimeNames[0].c_str();
+            npc->m_PrevMotion = npc->getMotionName();
+            npc->m_PrevDir = npc->m_Dir;
         }
         npc->changeState(NPC_STATE_TALKABLE, false);
         return;

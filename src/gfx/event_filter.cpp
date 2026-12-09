@@ -2,8 +2,7 @@
 //
 // Lambda numbers: main numbers drawCore's element filter $_0, _writeStencilOnDrawMask's $_1,
 // _writeStencilOnLayerMask's $_2, the constructor's state and sampler lambdas $_3-$_7, and the
-// depth-stencil setup at namespace scope $_8. TODO: $_8 is used by drawCore but numbered last; the order of definitions
-// that gives these numbers is not checked.
+// depth-stencil setup at namespace scope $_8. $_8 is a namespace-scope constant (its type name is gfx::(anonymous)::$_8).
 
 #include <cmath>
 #include <cstring>
@@ -246,6 +245,14 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
     return arg;
 }
 
+// The element manager's depth-stencil setup while the layer masks are drawn: each element writes its layer.
+const auto LayerStencilSetup = [](s32 pass, nn::gfx::DepthStencilState& state, const element::Element* e,
+                                  const element::Element* previous, bool first) {
+    s32 layer = FindStencilLayer(e);
+    state.ToData()->nvnStencilBackRef = layer;
+    state.ToData()->nvnStencilFrontRef = layer;
+};
+
 }  // namespace
 
 // Incomplete: the shaders, constant buffers, states and sampler are written; the rest of the
@@ -352,7 +359,7 @@ EventFilter::EventFilter(Manager& manager)
 
 // 0x7100397c78
 EventFilter::~EventFilter() {
-    m_Sampler.Finalize(&m_Manager->m_Device);
+    m_Sampler.Finalize(&g_Manager->m_Device);
     util::FinalizeBlendState(&m_Blend);
     util::FinalizeBlendState(&m_AlphaBlend);
     m_MaskWrite.Finalize(&g_Manager->m_Device);
@@ -361,11 +368,7 @@ EventFilter::~EventFilter() {
     m_MaskTest.Finalize(&g_Manager->m_Device);
     for (s32 i = 0; i < LAYER_COUNT; i++) {
         m_LayerParams[i].finalize();
-    }
-    for (s32 i = 0; i < LAYER_COUNT; i++) {
         m_LayerAlphas[i].finalize();
-    }
-    for (s32 i = 0; i < LAYER_COUNT; i++) {
         m_LayerExtras[i].finalize();
     }
     m_DarkFrameBuffer.finalize();
@@ -416,15 +419,7 @@ void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
     m_Manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
     elements->m_DepthStencilOverride = m_NoDepthTestWhenMask ? &m_LayerMaskWriteNoDepth : &m_LayerMaskWrite;
-    std::function<void(s32, nn::gfx::DepthStencilState&, const element::Element*, const element::Element*, bool)>
-        // The element manager's depth-stencil setup while the layer masks are drawn: each element writes
-        // its layer.
-        setup = [](s32 pass, nn::gfx::DepthStencilState& state, const element::Element* e,
-                   const element::Element* previous, bool first) {
-            s32 layer = FindStencilLayer(e);
-            state.ToData()->nvnStencilBackRef = layer;
-            state.ToData()->nvnStencilFrontRef = layer;
-        };
+    decltype(elements->m_DepthStencilSetup) setup = LayerStencilSetup;
     setup.swap(elements->m_DepthStencilSetup);
     elements->drawPicked(buffer, 1, 1);
     elements->m_DepthStencilOverride = nullptr;
@@ -462,8 +457,6 @@ void EventFilter::calc() {
                 math::Mtx43 invView(view);
                 invView.Inverse();
                 math::Mtx44 viewProj = view * m_Camera->m_ProjMtx;
-                math::Mtx44 invProj(m_Camera->m_ProjMtx);
-                invProj.Inverse();
                 math::Mtx44 invViewProj(viewProj);
                 invViewProj.Inverse();
                 nn::util::MatrixStore(&extra->m_View, view);
@@ -471,7 +464,6 @@ void EventFilter::calc() {
                 nn::util::MatrixStore(&extra->m_ShakeView, view);
                 nn::util::MatrixStore(&extra->m_Proj, m_Camera->m_ProjMtx);
                 nn::util::MatrixStore(&extra->m_ViewProj, viewProj);
-                nn::util::MatrixStore(&extra->m_InvProj, invProj);
                 nn::util::MatrixStore(&extra->m_InvViewProj, invViewProj);
                 m_LayerExtras[i].unmap();
             }

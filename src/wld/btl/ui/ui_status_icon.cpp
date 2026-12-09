@@ -985,16 +985,17 @@ std::string* const s_MonosiriGroups[] = {
 
 // Marks the unit kind `kind` as tattled: its GSWF, the place it was first met in, and its bit in
 // the battle's tattles.
-inline void MarkMonosiri(const char* kind) {
+inline void MarkMonosiri(const std::string& kind) {
     char name[0x100];
-    sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind);
+    sprintf(name, "GSWF_BTL_MONOSIRI_%s", kind.c_str());
     pouch::g_Switch->setGswf(name, true);
+    const char* kindStr = kind.c_str();
     const char* area =
         GetMonosiriMapArea(pouch::g_PouchData->mapName.c_str(), pouch::g_PouchData->courseName.c_str());
-    if (GetMonosiriPlaceIndex(kind) == 0) {
-        SetMonosiriPlaceIndex(kind, GetMonosiriAreaIndex(area));
+    if (GetMonosiriPlaceIndex(kindStr) == 0) {
+        SetMonosiriPlaceIndex(kindStr, GetMonosiriAreaIndex(area));
     }
-    s32 index = GetMonosiriDataIndex(kind);
+    s32 index = GetMonosiriDataIndex(kind.c_str());
     wld::btl::g_BattleWork->m_MonosiriFlags[index / 32] |= 1 << (index % 32);
 }
 
@@ -1018,7 +1019,7 @@ const MonosiriData* GetMonosiriData(const char* kind) {
 
 // The index of the tattle data of unit kind `kind`, or 0.
 // 0x71007901b0
-s32 GetMonosiriDataIndex(const char* kind) {
+__attribute__((noinline)) s32 GetMonosiriDataIndex(const char* kind) {
     if (kind == nullptr) {
         return 0;
     }
@@ -1083,27 +1084,27 @@ bool IsMonosiriDone(wld::btl::unit::BTLUNIT* unit) {
 // 0x7100790560
 void SetMonosiriFlag(const std::string& kind) {
     for (u32 i = 0; i < sizeof(s_MonosiriGroups) / sizeof(s_MonosiriGroups[0]); i++) {
-        for (const std::string* entry = s_MonosiriGroups[i]; *entry != "UNITKIND_NULL"; entry++) {
-            if (*entry == kind) {
-                for (const std::string* other = s_MonosiriGroups[i]; *other != "UNITKIND_NULL"; other++) {
-                    std::string name = *other;
-                    MarkMonosiri(name.c_str());
+        for (s32 j = 0; s_MonosiriGroups[i][j] != "UNITKIND_NULL"; j++) {
+            if (s_MonosiriGroups[i][j] == kind) {
+                for (s32 k = 0; s_MonosiriGroups[i][k] != "UNITKIND_NULL"; k++) {
+                    std::string name = s_MonosiriGroups[i][k];
+                    MarkMonosiri(name);
                 }
                 return;
             }
         }
     }
-    MarkMonosiri(kind.c_str());
+    MarkMonosiri(kind);
 }
 
 // 0x7100790e90
-s32 GetMonosiriPlaceIndex(const char* kind) {
+__attribute__((noinline)) s32 GetMonosiriPlaceIndex(const char* kind) {
     std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
     return pouch::g_Switch->getGsw(key.c_str());
 }
 
 // 0x7100791000
-void SetMonosiriPlaceIndex(const char* kind, s32 index) {
+__attribute__((noinline)) void SetMonosiriPlaceIndex(const char* kind, s32 index) {
     std::string key = "GSW_BTL_MONOSIRI_PLACE_" + std::string(kind);
     pouch::g_Switch->setGsw(key.c_str(), index);
 }

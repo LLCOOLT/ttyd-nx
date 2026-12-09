@@ -53,7 +53,7 @@ namespace hud {
 namespace {
 
 // Stops channel 1 of `unit` and sets its frame to `frame`, clearing end/loop flags.
-inline void SetRankIconAnim(Layer& unit, f32 frame) {
+inline __attribute__((always_inline)) void SetRankIconAnim(Layer& unit, f32 frame) {
     if (!unit.m_Parts.empty()) {
         if (gfx::ModelAnim* anim = unit.m_Model->m_Obj->m_AnimSet->m_Anims[1].get()) {
             anim->m_Speed = 0.0f;
@@ -181,7 +181,7 @@ inline const char* MemberAnim(s32 cursor) {
 }
 
 // The row animation of the fighter whose ranking row is `row`: the player's or another's.
-inline const char* RankingTypeAnim(s32 row) {
+inline __attribute__((always_inline)) const char* RankingTypeAnim(s32 row) {
     s32 n = 0;
     for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
         const tou_main::Fighter& fighter = tou_main::g_Ranking.fighters[i];
@@ -197,7 +197,7 @@ inline const char* RankingTypeAnim(s32 row) {
 }
 
 // Shows every part of `layer` (Layer::show inlined).
-inline void ShowLayer(Layer& layer) {
+inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
     }
@@ -276,7 +276,18 @@ void TouRanking::update() {
                 }
             }
             m_Count = std::min(count, ROW_COUNT);
-            for (s32 i = 0; i < m_Count; i++) {
+            if (m_Count > 0) {
+                const char* fighter = tou_main::GetListFighterName(0, false);
+                Layer& unit = m_Units[0];
+                ShowLayer(unit);
+                unit.setText("Txt_Mine", "Wdw_Select_Arena_Team", "stg3_tou_sensyu_20", nullptr, nullptr, nullptr);
+                unit.setText("Txt_Enemy", "Wdw_Select_Arena_Team", fighter, nullptr, nullptr, nullptr);
+                unit.playAnim("Unit_Select_Arena_Default", 0, false, false, false);
+                unit.playAnim("Unit_Select_Arena_Icon_Rank", 1, false, false, false);
+                SetRankIconAnim(unit, 2.0f);
+                unit.playAnim(RankingTypeAnim(0), 2, false, false, false);
+            }
+            for (s32 i = 1; i < m_Count; i++) {
                 const char* fighter = tou_main::GetListFighterName(i, false);
                 Layer& unit = m_Units[i];
                 ShowLayer(unit);
@@ -284,12 +295,9 @@ void TouRanking::update() {
                 unit.setText("Txt_Enemy", "Wdw_Select_Arena_Team", fighter, nullptr, nullptr, nullptr);
                 unit.playAnim("Unit_Select_Arena_Default", 0, false, false, false);
                 unit.playAnim("Unit_Select_Arena_Icon_Rank", 1, false, false, false);
-                // The rank icon stops on its frame: the champion's (2), the next ten (1), the
-                // rest (0).
-                SetRankIconAnim(unit, i == 0 ? 2.0f : (i < 11 ? 1.0f : 0.0f));
-                if (i > 0) {
-                    unit.setText("Txt_Rank_Num", "Wdw_Select_Arena_RankNum", i, 0, 0, 0, 0);
-                }
+                // The rank icon stops on its frame: the next ten (1), the rest (0).
+                SetRankIconAnim(unit, i < 11 ? 1.0f : 0.0f);
+                unit.setText("Txt_Rank_Num", "Wdw_Select_Arena_RankNum", i, 0, 0, 0, 0);
                 unit.playAnim(RankingTypeAnim(i), 2, false, false, false);
             }
             m_Units[m_Choice].playAnim("Unit_Select_Arena_Select", 0, false, false, false);

@@ -37,7 +37,7 @@ void DestroyActionSet(Handle& set);
 // The plane and space distances between two points, the angle in degrees from the first point to
 // the second on the plane, and a step of `dist` along `angle` (snd/fnd/vec3.h).
 using fnd::Angle;
-using fnd::CalcDistance;
+using fnd::Distance;
 using fnd::AddPolar;
 
 namespace {
@@ -352,7 +352,7 @@ void Wind::UpdateElement(Element* element) {
     fnd::Vec3& cur = element->m_Pos;
     f32 dist;
     if (!pos->IsFlat()) {
-        dist = CalcDistance(cur.x, cur.y, cur.z, pos->m_End.x, pos->m_End.y, pos->m_End.z);
+        dist = Distance(cur.x, cur.y, cur.z, pos->m_End.x, pos->m_End.y, pos->m_End.z);
     } else {
         dist = fnd::Distance(cur.x, cur.z, pos->m_End.x, pos->m_End.z);
     }
@@ -403,7 +403,7 @@ void Wind::UpdateElement(Element* element) {
     }
 
     // Out of the voice's reach the voice stops; it starts again once the listener is back.
-    if (CalcDistance(listenerPos, cur) >= element->m_Range) {
+    if (Distance(listenerPos, cur) >= element->m_Range) {
         if (element->m_OutOfRange) {
             return;
         }

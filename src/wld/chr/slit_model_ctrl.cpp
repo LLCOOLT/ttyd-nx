@@ -81,7 +81,10 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
                             }
                             if (i == 2) {
                                 size_t length = strlen(file.name);
-                                return length > 3 && memcmp(file.name + length - 4, "_Dot", 4) == 0;
+                                if (length <= 3) {
+                                    return false;
+                                }
+                                return memcmp(file.name + length - 4, "_Dot", 4) == 0;
                             }
                             return false;
                         });
@@ -108,8 +111,7 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
             continue;
         }
         std::string albedoName = std::string(name) + s_Suffixes[i];
-        // TODO: the render object's name is set to "<name>-<suffix>" (copied into its 0x40-byte
-        // name at 0x20 with "<noname>" for none) before the component is made.
+        nn::util::Strlcpy(obj->m_Name, albedoName.c_str(), static_cast<int>(sizeof(obj->m_Name)));
         gfx::CombineAlbedoComponent* component = new gfx::CombineAlbedoComponent();
         obj->m_Components[gfx::CombineAlbedoComponent::KIND] = component;
         gfx::CombineAlbedoCore::InitArg arg = {};
@@ -136,7 +138,7 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
         }
         gfx::models::DefaultObj* obj = unit->obj;
         std::string albedoName = std::string(name) + "_reflection";
-        // TODO: as above, the object's name is set first ("_%s" format, 0x7100c6f7b2).
+        nn::util::Strlcpy(obj->m_Name, albedoName.c_str(), static_cast<int>(sizeof(obj->m_Name)));
         gfx::CombineAlbedoComponent* component = new gfx::CombineAlbedoComponent();
         obj->m_Components[gfx::CombineAlbedoComponent::KIND] = component;
         gfx::CombineAlbedoCore::InitArg arg = {};
@@ -154,9 +156,14 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
             first = component;
         }
     }
-    // TODO: the rest of 0x7100a85580 (from 0x7100a86090): m_ReflectionAlbedo takes the first
-    // component and the reflection model's animation is set to rest.
     m_ReflectionAlbedo = first;
+    reflection->m_CurrentObj = 0;
+    if (m_Loads4.m_ModelStyle != 1) {
+        m_Loads4.m_ModelStyle = 1;
+        m_Loads4.reload();
+    }
+    m_Loads4.changeAnime(s_RestAnime, 0, false, 0);
+    m_Loads4.resizeCh(2);
 }
 
 // 0x7100a86638
@@ -176,24 +183,20 @@ void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
             m_Loads.reload();
         }
         m_Loads.changeAnime(front, 0, false, 0);
-        if (!m_DotMode) {
-            const char* back = m_Loads2.hasAnime(anime.c_str(), 1, m_NoBackModel) ? anime.c_str() : s_RestAnime;
-            if (m_Loads2.m_ModelStyle != 1) {
-                m_Loads2.m_ModelStyle = 1;
-                m_Loads2.reload();
-            }
-            m_Loads2.changeAnime(back, 0, false, 0);
-            if (!m_DotMode) {
-                return;
-            }
+        const char* back = m_Loads2.hasAnime(anime.c_str(), 1, m_NoBackModel) ? anime.c_str() : s_RestAnime;
+        if (m_Loads2.m_ModelStyle != 1) {
+            m_Loads2.m_ModelStyle = 1;
+            m_Loads2.reload();
         }
+        m_Loads2.changeAnime(back, 0, false, 0);
+    } else {
+        const char* dot = m_Loads3.hasAnime(anime.c_str(), 0, m_NoBackModel) ? anime.c_str() : s_RestAnime;
+        if (m_Loads3.m_ModelStyle != 0) {
+            m_Loads3.m_ModelStyle = 0;
+            m_Loads3.reload();
+        }
+        m_Loads3.changeAnime(dot, 0, false, 0);
     }
-    const char* dot = m_Loads3.hasAnime(anime.c_str(), 0, m_NoBackModel) ? anime.c_str() : s_RestAnime;
-    if (m_Loads3.m_ModelStyle != 0) {
-        m_Loads3.m_ModelStyle = 0;
-        m_Loads3.reload();
-    }
-    m_Loads3.changeAnime(dot, 0, false, 0);
 }
 
 // The combined albedo of every render object of `model` takes the mode's volume (inlined three
@@ -278,6 +281,12 @@ void SlitModelCtrl::setAnimeEnabled(bool enabled) {
 }
 
 // 0x7100a864a8
+// replaceName with the names passed by value: the two string temporaries get no lifetime markers,
+// so they keep stack slots of their own (useDotTexture's first call; main's frame 0x90).
+static inline void ReplaceNameBy(gfx::UseCombineAlbedoComponent* component, std::string from, std::string to) {
+    component->replaceName(from, to);
+}
+
 void SlitModelCtrl::useDotTexture(const ModelCtrl& owner) {
     m_DotMode = true;
     // FIXME: owner's m_Model (0x90) is read as SlitModelCtrl::Model's; ModelCtrl maps 0x18 bytes.
@@ -287,7 +296,7 @@ void SlitModelCtrl::useDotTexture(const ModelCtrl& owner) {
     if (component == nullptr) {
         return;
     }
-    component->replaceName("_front", "_dot");
+    ReplaceNameBy(component, "_front", "_dot");
     component->replaceName("_back", "_dot");
 }
 

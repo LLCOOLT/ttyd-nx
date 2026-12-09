@@ -24,7 +24,6 @@ namespace gfx {
 EventDistortionFilter::EventDistortionFilter(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}),
       m_Viewproj(nullptr) {
-    m_Center = nn::util::Vector3f::ConstantZero;
     m_InnerRadius = 0.0f;
     m_OuterRadius = 0.01f;
     m_Amplitude = 0.0f;
@@ -41,6 +40,7 @@ EventDistortionFilter::EventDistortionFilter(Manager& manager)
     m_ClipsYZ = false;
     m_ClipPosY = 0.0f;
     m_ClipPosZ = 0.0f;
+    nn::gfx::Device* device = &m_Manager->m_Device;
 
     m_Shaders[0] = std::make_shared<Shader>("filter", "distortion");
     m_Shaders[0]->addOption("clip_yz", 0);
@@ -51,13 +51,15 @@ EventDistortionFilter::EventDistortionFilter(Manager& manager)
     m_CopyShader = std::make_shared<Shader>("filter", "copy");
     m_CopyShader->selectProgram();
 
-    nn::gfx::SamplerInfo info = {};
-    info.SetDefault();
-    m_Sampler.Initialize(&m_Manager->m_Device, info);
-    m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
-    info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
-    m_LinearSampler.Initialize(&m_Manager->m_Device, info);
-    m_LinearSamplerSlot = m_Manager->registerSampler(&m_LinearSampler);
+    {
+        nn::gfx::SamplerInfo info = {};
+        info.SetDefault();
+        m_Sampler.Initialize(device, info);
+        m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+        info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
+        m_LinearSampler.Initialize(device, info);
+        m_LinearSamplerSlot = m_Manager->registerSampler(&m_LinearSampler);
+    }
 
     m_ScreenCopy = m_Manager->findColorBuffer("full_r11g11b10");
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
@@ -78,7 +80,6 @@ EventDistortionFilter::EventDistortionFilter(Manager& manager)
     m_ClipsYZ = false;
     m_ClipPosY = 0.0f;
     m_ClipPosZ = 0.0f;
-    m_Constants.m_Current ^= 1;
     m_Center = nn::util::Vector3f::ConstantZero;
     m_ScreenCenter = nn::util::Vector3f::ConstantZero;
 }
@@ -94,7 +95,6 @@ EventDistortionFilter::~EventDistortionFilter() {
 // 0x7100966968
 void EventDistortionFilter::calc() {
     ScreenSpaceObj::calc();
-    m_Constants.m_Current ^= 1;
     math::Vec3 world(m_Center._v[0], m_Center._v[1] + 2.0f,
                      m_Center._v[2]);
     math::Vec3 screen;

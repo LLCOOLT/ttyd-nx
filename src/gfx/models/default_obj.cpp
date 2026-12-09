@@ -50,6 +50,8 @@ extern void (*pfnc_nvnCommandBufferEndQuery)(NVNcommandBuffer* commandBuffer, in
 #include "gfx/hologram_component.h"
 #include "gfx/virtual_render_component.h"
 #include "gfx/script_targets.h"
+#include "gfx/tessellation_component.h"
+#include "gfx/models/pera_chara.h"
 #include "gfx/vat_component.h"
 #include "math/random.h"
 #include "fs/crc32.h"
@@ -1100,7 +1102,7 @@ bool DefaultObj::isShapeVisible(s32 shapeIndex) const {
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
         return false;
     }
-    return m_G3dModel.IsBoneVisible(m_G3dModel.GetShape(shapeIndex)->GetResource()->GetBoneIndex());
+    return m_G3dModel.IsBoneVisible(m_G3dModel.GetShape(shapeIndex)->GetResource());
 }
 
 // 0x710026bd90
@@ -1590,9 +1592,8 @@ void DefaultObj::writeShapeParams() {
     }
 }
 
-// 0x710026606c
-void DefaultObj::calcLocators() {
-    lct::Manager* locators = m_Locators;
+static inline __attribute__((always_inline)) void CalcLocatorsInline(DefaultObj* self) {
+    lct::Manager* locators = self->m_Locators;
     if (!locators->m_Locators.empty()) {
         bool overrides = false;
         for (lct::Locator& locator : locators->m_Locators) {
@@ -1606,11 +1607,11 @@ void DefaultObj::calcLocators() {
             skeleton->SetCallbackBoneIndex(skeleton->GetBoneCount() == 0 ? 0xffff : 0);
         }
     }
-    if (m_Srt->update()) {
-        m_LocatorChanged = true;
+    if (self->m_Srt->update()) {
+        self->m_LocatorChanged = true;
     }
-    m_G3dModel.CalculateWorld(m_Srt->m_WorldMatrix);
-    locators = m_Locators;
+    self->m_G3dModel.CalculateWorld(self->m_Srt->m_WorldMatrix);
+    locators = self->m_Locators;
     nn::g3d::SkeletonObj* skeleton = const_cast<nn::g3d::SkeletonObj*>(locators->m_Skeleton);
     if (skeleton->GetCalculateWorldCallback() == &locators->m_Callback) {
         skeleton->SetCalculateWorldCallback(nullptr);
@@ -1618,6 +1619,11 @@ void DefaultObj::calcLocators() {
     for (lct::Locator& locator : locators->m_Locators) {
         locator.calcAfter();
     }
+}
+
+// 0x710026606c
+void DefaultObj::calcLocators() {
+    CalcLocatorsInline(this);
 }
 
 // 0x7100266194
@@ -1979,9 +1985,12 @@ void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
             continue;
         }
         nn::gfx::DescriptorSlot samplerSlot = materialObj->GetResource()->GetSamplerSlot(slot);
-        // TODO: when m_ExtraSamplers[materialIndex] has an entry for samplerIndex, main binds
-        // that gfx::ExtraSampler's slot instead (the 64-bit slot at +0x10 indexed by an s32 the
-        // word at +0x4c selects; gfx::ExtraSampler is not mapped).
+        const auto& extraMap = m_ExtraSamplers[materialIndex];
+        auto found = extraMap.find(samplerIndex);
+        if (found != extraMap.end()) {
+            const SamplerEntry* entry = found->second.get();
+            samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_DefaultIndex]);
+        }
         if (samplerSlot.IsValid()) {
             nn::gfx::DescriptorSlot textureSlot = materialObj->GetTexture(slot).descriptorSlot;
             util::SetTextureAndSampler(&buffer.current(), textureSlot, samplerSlot, shader->m_Program, i);
@@ -2050,8 +2059,44 @@ __attribute__((noinline)) void DefaultObj::calcAnim() {
         }
     }
     if (!deferred) {
-        calcLocators();
+        CalcLocatorsInline(this);
     }
+}
+
+__attribute__((always_inline)) static inline void DrawShapeMesh(DefaultObj* model, nn::gfx::CommandBuffer& commands,
+                                                              const nn::g3d::ResMesh* mesh, CollectType type,
+                                                              s32 shapeIndex, s32 start, s32 count) {
+    auto it = model->m_Components.find(0x34);
+    if (it != model->m_Components.end() && it->second != nullptr) {
+        TessellationComponent* tess = static_cast<TessellationComponent*>(it->second);
+        if (tess->m_Enabled && (type == 9 || type == 11) &&
+            (!tess->m_Model->isBatched() || static_cast<PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+            nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(tess->m_Model->getG3dModel());
+            s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+            if (tess->m_Shaders[materialIndex].get() != nullptr) {
+                struct SubMeshData {
+                    u32 offset;
+                    u32 count;
+                };
+                const u8* raw = reinterpret_cast<const u8*>(mesh);
+                const SubMeshData* subMeshes = *reinterpret_cast<const SubMeshData* const*>(raw + 0x00);
+                const nn::gfx::Buffer* indexBuffer = *reinterpret_cast<const nn::gfx::Buffer* const*>(raw + 0x10);
+                nn::gfx::IndexFormat indexFormat = *reinterpret_cast<const nn::gfx::IndexFormat*>(raw + 0x28);
+                s32 baseVertex = *reinterpret_cast<const s32*>(raw + 0x30);
+                u32 firstOffset = subMeshes[start].offset;
+                const SubMeshData& last = subMeshes[start + count - 1];
+                s32 indexCount =
+                    static_cast<s32>(last.count + ((last.offset - firstOffset) >> static_cast<s32>(indexFormat)));
+                nn::gfx::GpuAddress addr;
+                indexBuffer->GetGpuAddress(&addr);
+                addr.ToData()->value += firstOffset;
+                commands.DrawIndexed(static_cast<nn::gfx::PrimitiveTopology>(9), indexFormat, addr, indexCount,
+                                     baseVertex, 1, 0);
+                return;
+            }
+        }
+    }
+    mesh->Draw(&commands, start, count, 1);
 }
 
 // 0x7100266de4
@@ -2097,10 +2142,10 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
     if (doSubMesh && (reinterpret_cast<const u8*>(m_Renderer)[0x7451] & 2) && mesh->GetSubMeshCount() > 1) {
         nn::g3d::SubMeshRange range;
         while (shapeObj->MakeSubMeshRange(&range, m_Renderer->m_Views[type], 0)) {
-            mesh->Draw(&commands, range.m_Start, range.m_Count, 1);
+            DrawShapeMesh(this, commands, mesh, type, shapeIndex, range.m_Start, range.m_Count);
         }
     } else {
-        mesh->Draw(&commands, 0, mesh->GetSubMeshCount(), 1);
+        DrawShapeMesh(this, commands, mesh, type, shapeIndex, 0, mesh->GetSubMeshCount());
     }
     if (querySamples) {
         const UniformBuffer& query =
@@ -3741,16 +3786,6 @@ void DefaultObj::_createMaterials(nn::g3d::ResModel* res) {
 static inline void AttachAuroraFilm(AuroraFilmComponent* film, models::DefaultObj* model, const std::string& shadingModel) {
     film->m_Model = model;
     film->m_ShadingModel = shadingModel;
-}
-
-// A new component of type T at T::KIND.
-template <class T>
-inline T* ModelObj::addComponent() {
-    // FAKE: placement new in the memory manager's storage (docs/FAKES.md): with `new T` the
-    // optimiser knows the component aliases nothing and keeps the map's members in registers.
-    T* component = new (mem::g_Manager->Alloc(sizeof(T), 0x10, 0)) T;
-    m_Components.emplace(T::KIND, component);
-    return component;
 }
 
 namespace models {

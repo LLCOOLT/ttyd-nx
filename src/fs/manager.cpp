@@ -644,7 +644,11 @@ void Manager::autoPreLoad() {
     }
     std::sort(maps.begin(), maps.end());
     maps.erase(std::unique(maps.begin(), maps.end()), maps.end());
-    std::sort(maps.begin(), maps.end());
+    // The maps of other courses first, the current course's last.
+    std::sort(maps.begin(), maps.end(), [](const std::string& a, const std::string& b) {
+        const char* course = wld::fld::g_Manager->m_MapData->m_CourseId;
+        return a.compare(0, strlen(course), course) != 0 && b.compare(0, strlen(course), course) == 0;
+    });
 
     // The map the player came from goes first.
     as::string last = field->m_MaplinkManager->m_LastMapId;

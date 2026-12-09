@@ -49,14 +49,17 @@ EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)),
       unk_618(nullptr) {
     resetParams();
+    nn::gfx::Device* device = &m_Manager->m_Device;
     m_Shader = std::make_shared<Shader>("filter", "event_radialblur");
     m_Shader->selectProgram();
     m_CopyShader = std::make_shared<Shader>("filter", "copy");
     m_CopyShader->selectProgram();
-    nn::gfx::SamplerInfo info = {};
-    info.SetDefault();
-    m_Sampler.Initialize(&m_Manager->m_Device, info);
-    m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+    {
+        nn::gfx::SamplerInfo info = {};
+        info.SetDefault();
+        m_Sampler.Initialize(device, info);
+        m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+    }
     m_Target = m_Manager->findColorBuffer("full_r11g11b10");
     m_UniformBuffer.initialize(m_Manager->m_BufferMemory, sizeof(Params));
     m_UniformBuffer.zero();

@@ -86,10 +86,8 @@ bool B_Title::exec() {
         g_Wld->startGame();
         // The title event's script, loaded in category 8 with both script flags.
         wld::res::PushCategory(8);
-        bool flag1 = false;
-        bool flag2 = true;
         wld::res::ResHandle script = wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_title.bin",
-                                                                      flag1, flag2);
+                                                                      false, true);
         wld::res::g_ResManager->popCategory();
         wld::res::PushCategory(5);
         wld::btl::data::LoadResources("Title");

@@ -1,0 +1,23 @@
+diff --git a/lld/ELF/LTO.cpp b/lld/ELF/LTO.cpp
+index e8710e3..5642954 100644
+--- a/lld/ELF/LTO.cpp
++++ b/lld/ELF/LTO.cpp
+@@ -354,10 +354,15 @@ std::vector<InputFile *> BitcodeCompiler::compile() {
+   }
+ 
+   if (config->saveTemps) {
+-    if (!buf[0].empty())
+-      saveBuffer(buf[0], config->outputFile + ".lto.o");
++    // ttyd-switch: with --thinlto-cache-dir every task's object comes back in
++    // files[] (a cache hit, or a miss committed to the cache) and buf[] stays empty; save those.
++    auto obj = [&](unsigned i) -> StringRef {
++      return files[i] ? files[i]->getBuffer() : StringRef(buf[i]);
++    };
++    if (!obj(0).empty())
++      saveBuffer(obj(0), config->outputFile + ".lto.o");
+     for (unsigned i = 1; i != maxTasks; ++i)
+-      saveBuffer(buf[i], config->outputFile + Twine(i) + ".lto.o");
++      saveBuffer(obj(i), config->outputFile + Twine(i) + ".lto.o");
+   }
+ 
+   if (config->ltoEmitAsm) {

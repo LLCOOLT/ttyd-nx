@@ -36,9 +36,8 @@ bool Script::isLoaded() {
     if (m_Loaded) {
         return true;
     }
-    ScriptHandle* import = m_Imports;
-    for (s64 i = 0; i < m_ImportCount; i++, import++) {
-        Script* script = import->get();
+    for (s32 i = 0; i < m_ImportCount; i++) {
+        Script* script = m_Imports[i].get();
         if (script == nullptr || !script->isLoaded()) {
             return false;
         }

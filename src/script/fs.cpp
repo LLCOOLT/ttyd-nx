@@ -175,8 +175,9 @@ void Config::load(const char* path) {
 }
 
 // 0x71009595c0
-void Config::save(const char* path) {
-    char file[] = "save:/cf.bin";
+void Config::save() {
+    char file[0x100];
+    std::strcpy(file, "save:/cf.bin");
     u8* buffer = new u8[CONFIG_BUFFER_SIZE]();
     nn::nlib::MemoryOutputStream stream(buffer, CONFIG_BUFFER_SIZE);
     {

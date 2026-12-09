@@ -40,8 +40,9 @@ public:
 
 // 0x7100aa6650
 void SunlightObj::apply() {
+    eft::Manager* manager = eft::g_Manager;
     const char* name = m_Id.c_str();
-    const auto& categories = eft::g_Manager->m_Categories;
+    const auto& categories = manager->m_Categories;
     for (size_t i = 0; i < categories.size(); i++) {
         eft::Category* category = categories[i].get();
         for (eft::Effect& effect : category->m_Effects) {

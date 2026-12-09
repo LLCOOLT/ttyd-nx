@@ -436,7 +436,7 @@ void Manager::_initializeGeneralBuffer() {
         }
         general.m_Name = "full_d24s8";
         DepthBuffer* depth = new DepthBuffer(this);
-        general.m_Buffer = depth;
+        general.m_Buffer.reset(depth);
         TextureInitArg arg = {};
         arg.m_Width = 1600;
         arg.m_Height = 900;
@@ -642,16 +642,15 @@ void Manager::calc() {
     m_TextureLibrary->update();
     // The delayed work runs once its frames have passed.
     m_RunsDelay = true;
-    std::list<std::unique_ptr<Delay>>::iterator it = m_DelayQueue.m_List.begin();
-    while (it != m_DelayQueue.m_List.end()) {
+    for (std::list<std::unique_ptr<Delay>>::iterator it = m_DelayQueue.m_List.begin(); it != m_DelayQueue.m_List.end();) {
         Delay* delay = it->get();
         if (delay->m_Frames == 0) {
             delay->exec();
             it = m_DelayQueue.m_List.erase(it);
-        } else {
-            delay->m_Frames--;
-            ++it;
+            continue;
         }
+        delay->m_Frames--;
+        ++it;
     }
     m_RunsDelay = false;
     for (Camera* camera : m_Cameras) {
@@ -839,7 +838,7 @@ void Manager::main() {
                 bool more;
                 do {
                     buffer->current().Begin();
-                    more = general.m_Copy(general.m_Buffer, width, height, *buffer, pass);
+                    more = general.m_Copy(general.m_Buffer.get(), width, height, *buffer, pass);
                     buffer->current().End();
                     m_Queue.ExecuteCommand(&m_CommandBuffer->current(), nullptr);
                     m_Queue.Sync();
@@ -857,7 +856,7 @@ void Manager::resizeGeneralColorBuffers(s32 width, s32 height, bool skipCopied) 
     for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
         GeneralBuffer<ColorBuffer>& general = m_GeneralColorBuffers[i];
         if (general.m_Buffer != nullptr && general.m_Resize && (!skipCopied || !general.m_Copy)) {
-            general.m_Resize(general.m_Buffer, width, height);
+            general.m_Resize(general.m_Buffer.get(), width, height);
         }
     }
 }
@@ -867,7 +866,7 @@ void Manager::resizeGeneralDepthBuffers(s32 width, s32 height) {
     for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
         GeneralBuffer<DepthBuffer>& general = m_GeneralDepthBuffers[i];
         if (general.m_Buffer != nullptr && general.m_Resize) {
-            general.m_Resize(general.m_Buffer, width, height);
+            general.m_Resize(general.m_Buffer.get(), width, height);
         }
     }
 }
@@ -928,9 +927,7 @@ void Manager::setSharedFrameBufferView(CommandBuffer& buffer) {
 // 0x710030efa0
 void Manager::setFrameBufferView(CommandBuffer& buffer) {
     FrameBuffer* frameBuffer = m_FrameBuffer.get();
-    const nn::gfx::ColorTargetView* target = frameBuffer->m_ColorTargets[0];
-    buffer.current().SetRenderTargets(
-        1, &target, FrameBuffer::SelectDepthTarget(frameBuffer->m_Depth.get(), frameBuffer->m_SharedDepth));
+    frameBuffer->setRenderTarget(buffer, 0);
     setViewport(buffer, static_cast<f32>(m_Width), static_cast<f32>(m_Height));
 }
 
@@ -953,11 +950,9 @@ void Manager::destroyColorBuffer(const char* name) {
         if (general.m_Buffer == nullptr || general.m_Name != name) {
             continue;
         }
-        ColorBuffer* buffer = general.m_Buffer;
-        general.m_Buffer = nullptr;
+        ColorBuffer* buffer = general.m_Buffer.release();
         DelayQueue& queue = m_DelayQueue;
-        queue.m_List.push_back(std::unique_ptr<Delay>(new DelayCleanup(buffer)));
-        Delay* delay = queue.m_List.back().get();
+        std::unique_ptr<Delay>& delay = queue.m_List.emplace_back(new DelayCleanup(buffer));
         delay->m_Target = toDelayTarget(static_cast<void*>(buffer));
         s64 serial = queue.m_Serial++;
         if (queue.m_Serial < 0) {
@@ -1010,7 +1005,7 @@ ColorBuffer* Manager::findColorBuffer(const char* name) {
             break;
         }
     }
-    return found != nullptr ? found->m_Buffer : nullptr;
+    return found != nullptr ? found->m_Buffer.get() : nullptr;
 }
 
 // 0x710030f6b0
@@ -1022,42 +1017,41 @@ DepthBuffer* Manager::findDepthBuffer(const char* name) {
             break;
         }
     }
-    return found != nullptr ? found->m_Buffer : nullptr;
+    return found != nullptr ? found->m_Buffer.get() : nullptr;
 }
 
 // 0x710030bc00
-ColorBuffer* Manager::createColorBuffer(const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
-                                        const std::function<void(ColorBuffer*, s32, s32)>& resize,
-                                        const std::function<void(TextureInitArg&)>& setup,
-                                        const std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>& copy) {
-    // TODO (1256 bytes): the first free slot of m_GeneralColorBuffers gets the name, a new
-    // ColorBuffer initialized from a TextureInitArg of the size and format (adjusted by
-    // `setup`, in m_InvisibleMemory), its targets, and the two functions.
-    for (s32 i = 0; i < GENERAL_BUFFER_COUNT; i++) {
-        GeneralBuffer<ColorBuffer>& general = m_GeneralColorBuffers[i];
+bool Manager::createColorBuffer(const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
+                                const std::function<void(ColorBuffer*, s32, s32)>& resize,
+                                const std::function<void(TextureInitArg&)>& setup,
+                                const std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>& copy) {
+    for (GeneralBuffer<ColorBuffer>& general : m_GeneralColorBuffers) {
         if (general.m_Buffer != nullptr) {
             continue;
         }
-        TextureInitArg arg = {};
+        general.m_Name = name;
+        general.m_Buffer.reset(new ColorBuffer(this));
+        TextureInitArg arg;
         arg.m_Width = width;
         arg.m_Height = height;
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
         arg.m_Format = format;
+        arg.m_TileMode = 2;
+        arg.m_MultisampleCount = 1;
+        arg.m_GpuAccessFlags = 0xa0;
         arg.m_MemoryIndex = 2;
         if (setup) {
             setup(arg);
         }
-        ColorBuffer* buffer = new ColorBuffer(this);
+        ColorBuffer* buffer = general.m_Buffer.get();
         buffer->initialize(arg);
-        buffer->initializeTargets();
-        general.m_Name = name;
-        general.m_Buffer = buffer;
+        buffer->createTargets(arg.m_ArrayLength, arg.m_Format);
         general.m_Resize = resize;
         general.m_Copy = copy;
-        return buffer;
+        return true;
     }
-    return nullptr;
+    return false;
 }
 
 // 0x710030c0e8

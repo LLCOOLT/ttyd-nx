@@ -105,6 +105,9 @@ void Manager::main() {
                 PairWithIdeographs(pairFont(3), m_Files[23], m_Files[2]);
                 pairFont(8).SetFont(m_Files[35]->getFont(), &pairFont(3));
                 pairFont(8).SetAlternateChar(0x25a1);
+                PairWithIdeographs(pairFont(4), m_Files[24], m_Files[3]);
+                pairFont(9).SetFont(m_Files[36]->getFont(), &pairFont(4));
+                pairFont(9).SetAlternateChar(0x25a1);
                 PairWithIdeographs(pairFont(5), m_Files[25], m_Files[4]);
                 pairFont(10).SetFont(m_Files[37]->getFont(), &pairFont(5));
                 pairFont(10).SetAlternateChar(0x25a1);
@@ -115,6 +118,8 @@ void Manager::main() {
             case 7:
                 PairWithHangul(pairFont(3), m_Files[2], m_Files[28]);
                 pairFont(3).SetAlternateChar(0x25a1);
+                PairWithHangul(pairFont(4), m_Files[3], m_Files[29]);
+                pairFont(4).SetAlternateChar(0x25a1);
                 PairWithHangul(pairFont(5), m_Files[4], m_Files[30]);
                 pairFont(5).SetAlternateChar(0x25a1);
                 PairWithHangul(pairFont(6), m_Files[5], m_Files[31]);
@@ -124,6 +129,8 @@ void Manager::main() {
             case 16:
                 PairWithIdeographs(pairFont(3), m_Files[18], m_Files[2]);
                 pairFont(3).SetAlternateChar(0x25a1);
+                PairWithIdeographs(pairFont(4), m_Files[19], m_Files[3]);
+                pairFont(4).SetAlternateChar(0x25a1);
                 PairWithIdeographs(pairFont(5), m_Files[20], m_Files[4]);
                 pairFont(5).SetAlternateChar(0x25a1);
                 PairWithIdeographs(pairFont(6), m_Files[21], m_Files[5]);

@@ -107,14 +107,17 @@ void LoadHintData() {
         HintEntry entry;
         entry.eventFrom = pouch::GetGswEventNo(data->eventFrom, 0);
         entry.eventTo = entry.eventFrom;
-        if (std::string(data->eventTo).size() != 0) {
-            entry.eventTo = pouch::GetGswEventNo(data->eventTo, 0);
+        {
+            std::string eventTo(data->eventTo);
+            if (eventTo.size() != 0) {
+                entry.eventTo = pouch::GetGswEventNo(data->eventTo, 0);
+            }
         }
         entry.hasPlace = std::string(data->maps).size() != 0 || std::string(data->boxes).size() != 0;
         entry.partyId = pouch::GetPartyId(data->party);
         entry.partyNeeded = pouch::GetPartyId(data->partyNeeded);
         entry.data = data;
-        s_HintEntries.push_back(entry);
+        s_HintEntries.emplace_back(entry);
     }
 }
 
@@ -208,14 +211,15 @@ static inline bool CheckHintFlags(const char* list, bool all) {
 
 // Whether the script function `decl` of the hint script returns true; it runs as the thread
 // "party_hint_script_check".
-static inline bool CheckHintScript(const char* decl) {
+static inline bool CheckHintScript(const char* funcName) {
+    std::string decl = "as_u8 " + std::string(funcName) + "(void)";
     as::Script* script = s_HintScript.getAs<res::ResScript>()->getScript().get();
-    if (as::g_Manager->findFunction(script, decl, nullptr, false) == nullptr) {
+    if (as::g_Manager->findFunction(script, decl.c_str(), nullptr, false) == nullptr) {
         return false;
     }
     as::ContextHandle context = as::g_Manager->createNamedContext(
-        "party_hint_script_check", as::ScriptHandle(s_HintScript.getAs<res::ResScript>()->getScript()), decl, 0,
-        0x10, 2);
+        "party_hint_script_check", as::ScriptHandle(s_HintScript.getAs<res::ResScript>()->getScript()),
+        decl.c_str(), 0, 0x10, 2);
     bool result = false;
     as::g_Manager->executeContext(context, &result);
     return result;

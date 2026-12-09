@@ -374,7 +374,8 @@ public:
 // Parse is called with the words after the keyword, phase 0 first, until it returns PARSE_DONE.
 class IScriptParser {
 public:
-    virtual ~IScriptParser() {}
+    // FAKE: the empty statement keeps the vtable store (clang skips it for an empty body; docs/FAKES.md).
+    virtual ~IScriptParser() { ; }
     virtual std::string GetName() const = 0;
     enum ParseResult {
         PARSE_MORE,

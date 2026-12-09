@@ -447,7 +447,7 @@ bool ForEachRelayPoint(u32 groupMask, u32 unused, std::function<void(RelayPoint*
 }
 
 // 0x71002278a0
-bool CheckBranch(wld::chr::Chr* chr, const std::string& branch, const std::string& node) {
+bool CheckBranch(wld::chr::Chr* chr, const char* branch, const char* node) {
     if (chr == nullptr) {
         return false;
     }
@@ -455,7 +455,7 @@ bool CheckBranch(wld::chr::Chr* chr, const std::string& branch, const std::strin
         return false;
     }
     std::shared_ptr<mesh::MeshData> data = chr->m_MapMesh;
-    return IsSceneNodeInBranch(branch, node, data->m_Scene.get());
+    return IsInCollisionGroup(branch, node, reinterpret_cast<const CCollisionSceneWiiU*>(data->m_Scene.get()));
 }
 
 // ---- the objects -------------------------------------------------------------------------------

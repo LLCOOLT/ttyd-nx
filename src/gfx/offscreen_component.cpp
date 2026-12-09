@@ -119,11 +119,17 @@ void OffscreenComponent::calc() {
     constants->m_BlendRate[1] = blendRate1;
     constants->m_BlendRateSet = blendRateSet;
     constants->m_BlendToFrameBuffer = blendToFrameBuffer;
-    std::memcpy(constants->m_MulColor, m_MulColor, sizeof(m_MulColor));
-    std::memcpy(constants->m_AddColor, m_AddColor, sizeof(m_AddColor));
+    std::memcpy(constants->m_MulColor, m_MulColor, 2 * sizeof(f32));
+    constants->m_MulColor[2] = m_MulColor[2];
+    std::memcpy(constants->m_AddColor, m_AddColor, 2 * sizeof(f32));
+    constants->m_AddColor[2] = m_AddColor[2];
     constants->m_MulColor[3] = 1.0f;
     constants->m_AddColor[3] = 1.0f;
-    std::memcpy(constants->m_EdgeParams, m_EdgeParams, sizeof(m_EdgeParams));
+    std::memcpy(constants->m_EdgeParams, m_EdgeParams, 2 * sizeof(f32));
+    f32 edge2 = m_EdgeParams[2];
+    f32 edge3 = m_EdgeParams[3];
+    constants->m_EdgeParams[2] = edge2;
+    constants->m_EdgeParams[3] = edge3;
     constants->m_BlendPixelPattern = m_BlendPixelPattern;
     constants->m_NonBlendPixelAlphaType = m_NonBlendPixelAlphaType;
     m_Constants.unmap();
@@ -329,10 +335,10 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (!m_ShapeCaptures[shapeIndex].m_Visible) {
         return false;
     }
-    models::DefaultObj* obj = static_cast<models::DefaultObj*>(m_TargetModel);
-    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(obj->getResFile());
+    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_TargetModel->getResFile());
     s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();
-    const nn::g3d::ResShaderAssign* assign = obj->m_Materials[materialIndex]->m_ShaderAssign;
+    const nn::g3d::ResShaderAssign* assign =
+        static_cast<models::DefaultObj*>(m_TargetModel)->m_Materials[materialIndex]->m_ShaderAssign;
     std::string shadingModel(assign->GetShadingModelName());
     {
         std::string archive(assign->GetShaderArchiveName());

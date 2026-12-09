@@ -852,11 +852,13 @@ void Manager::update() {
         m_Step = 13;
         break;
     }
-    case 13:
+    case 13: {
         m_Step = 4;
+        u32 flags = m_Flags;
         m_ExitContext.reset();
-        m_Flags &= ~FLAG_EXIT;
+        m_Flags = flags & ~FLAG_EXIT;
         break;
+    }
     }
 }
 
@@ -885,7 +887,7 @@ bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         return true;
     }
     const char* enter = handle.get()->m_EnterLocate.c_str();
-    math::Vec3 pos = math::Vec3::Zero();
+    math::Vec3 pos(0.0f, 0.0f, 0.0f);
     if (*enter == 0 || strcmp(enter, "none") == 0) {
         if (strcmp(handle.get()->locateOrNull(), "none") != 0 && *handle.get()->locateOrNull() != 0) {
             pos = g_Manager->m_ColManager->getBoundingShapePos(handle.get()->locateOrNull());
@@ -896,7 +898,7 @@ bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         g_Manager->m_ColManager->getBoundingShapeSize(handle.get()->enterLocateOrNull());
     }
     if (std::isnan(pos.get_y())) {
-        pos = math::Vec3::Zero();
+        pos = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     if (!checkGround) {
         x = pos.get_x();

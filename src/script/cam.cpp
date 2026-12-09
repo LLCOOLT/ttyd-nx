@@ -231,10 +231,8 @@ static void SetRoadTargetChr(ChrHandle chr) {
 static ChrHandle GetRoadTargetChr() {
     MainCamera* state = GetManager()->current();
     Target* target = state->m_Target.get();
-    if (target == nullptr) {
-        target = &state->m_StaticTarget;
-    }
-    ChrHandle chr(target->getChr());
+    Target* fallback = &state->m_StaticTarget;
+    ChrHandle chr(target != nullptr ? target->getChr() : fallback->getChr());
     as::Context::current()->done();
     return chr;
 }
@@ -254,10 +252,8 @@ static math::Vec3 GetRoadTargetPos() {
     as::Context::current()->done();
     MainCamera* state = GetManager()->current();
     Target* target = state->m_Target.get();
-    if (target == nullptr) {
-        target = &state->m_StaticTarget;
-    }
-    return target->getPos();
+    Target* fallback = &state->m_StaticTarget;
+    return target != nullptr ? target->getPos() : fallback->getPos();
 }
 
 

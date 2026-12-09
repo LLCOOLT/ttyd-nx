@@ -99,8 +99,9 @@ void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mes
     if (shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count != 0) {
         CCollisionSceneWiiU* scene = getScene();
         shapes.m_Name = mesh->m_Name;
-        if (&shapes != &scene->m_ShapeData && scene->m_ShapeData.m_Children.size() < 1000) {
-            scene->m_ShapeData.m_Children.push_back(&shapes);
+        CBShapeData* child = &shapes;
+        if (child != &scene->m_ShapeData && scene->m_ShapeData.m_Children.size() < 1000) {
+            scene->m_ShapeData.m_Children.push_back(child);
         }
     }
     m_Meshes.emplace_back(mesh);
@@ -257,95 +258,119 @@ static void SafeNormalize(math::Vec3& v, const math::Vec3& fallback) {
 }
 
 // 0x7100213524
-bool CollisionWorld::searchSafetyZone(const math::Vec3& pos, const math::Vec3& dir, f32 width, f32 height,
-                                      f32 depth, u64 mask, u32 flags) {
+s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, const math::Vec3& dir, f32 width,
+                                     f32 height, f32 depth, u64 mask, u32 flags) {
     m_Scene->m_SafetyZones.clear();
     // The box around the character: 1% larger than its size, raised by half its height.
-    f32 halfHeight = (height + 2.7f + 6.0f) * 0.5f * 1.01f;
-    math::Vec3 size((width + depth) * 1.01f, halfHeight, (width + depth) * 1.01f);
-    math::Vec3 center(pos.get_x(), pos.get_y() + halfHeight - 6.0f, pos.get_z());
+    f32 halfHeight = (height + 2.7f + 6.0f) * 0.5f;
+    math::Vec3 size = math::Vec3(width + depth, halfHeight, width + depth) * 1.01f;
+    math::Vec3 center = pos + math::Vec3(0.0f, size.get_y() - 6.0f, 0.0f);
 
     std::unique_ptr<FaceHitList, FaceHitListDeleter> faces =
         reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->collectFaces(center, size, mask, 0x200);
-    f32 baseAngle = math::CalcDir(dir.get_x(), dir.get_z());
+    f32 lenSq;
+    math::Vec3 normDir(nn::util::neon::VectorNormalize(&lenSq, dir._v));
+    if (lenSq == 0.0f) {
+        normDir._v = nn::util::Vector3f::ConstantZero._v;
+    }
+    f32 baseAngle = math::CalcDir(normDir.get_x(), normDir.get_z());
     if (!faces) {
-        return false;
+        return 0;
     }
 
     math::Vec3 upOffset(0.0f, height * 0.5f, 0.0f);
     math::Vec3 raisedPos = pos + upOffset;
-    f32 radius = width + depth;
 
     static const f32 kAngles[8] = {0.0f, 45.0f, -45.0f, 90.0f, -90.0f, 135.0f, -135.0f, 180.0f};
     math::Vec3 candidates[8];
     for (s32 i = 0; i < 8; i++) {
         math::Vec3 offset(0.0f, 0.0f, 0.0f);
         math::MoveDir(offset, 1.0f, baseAngle + kAngles[i]);
-        candidates[i] = pos + offset * radius;
+        candidates[i] = pos + offset * depth;
         candidates[i]._v = vsetq_lane_f32(0.0f, candidates[i]._v, 3);
     }
 
-    math::Vec3 minStepUp(0.0f, height < 1.0f ? height : 1.0f, 0.0f);
+    math::Vec3 minStepUp(0.0f, __builtin_fminf(height * 0.5f, 1.0f), 0.0f);
+    math::Vec3 fullUp(0.0f, height, 0.0f);
     math::Vec3 floorStartOff(0.0f, 2.7f, 0.0f);
     math::Vec3 floorEndOff(0.0f, -6.0f, 0.0f);
 
     for (s32 i = 0; i < 8; i++) {
-        for (s32 j = -1; j < 8; j++) {
+        math::Vec3 centerPos;
+        s32 j;
+        for (j = -1; j < 8; j++) {
             math::Vec3 cand = candidates[i];
             if (j >= 0) {
                 math::Vec3 stepOffset(0.0f, 0.0f, 0.0f);
-                math::MoveDir(stepOffset, 1.0f, static_cast<f32>(j) * 360.0f * 0.125f);
+                math::MoveDir(stepOffset, width, static_cast<f32>(j) * 360.0f * 0.125f);
                 cand += stepOffset;
             }
             CollisionSegment floorSeg(cand + floorStartOff, cand + floorEndOff);
             CollisionResult res;
-            if (!reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(floorSeg, &res,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0)) {
-                break;
-            }
-            if (res.m_Hit.m_Normal.get_y() <= 0.0f) {
+            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(floorSeg, &res,
+                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+            if (res.m_Object == nullptr || res.m_Hit.m_Normal.get_y() <= g_CollisionParam.m_FloorNormalY) {
                 break;
             }
             if ((flags & 1) != 0) {
-                u32 attr = res.m_Hit.m_Word28 & 0xff;
-                if (attr > 0x12 || (((1u << attr) & 0x40202u) == 0)) {
-                    continue;
+                bool ok = false;
+                switch (res.m_Hit.m_Word28 & 0xff) {
+                case 1:
+                case 9:
+                case 18:
+                    ok = true;
+                    break;
+                default:
+                    break;
                 }
-            }
-            if (j == -1) {
-                cand = res.m_Hit.m_Pos;
-            }
-            CollisionSegment wallSeg(raisedPos, cand + upOffset);
-            CollisionResult wallRes;
-            if (reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(wallSeg, &wallRes,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0)) {
-                break;
-            }
-            CollisionSegment upSeg(res.m_Hit.m_Pos + minStepUp, res.m_Hit.m_Pos + upOffset);
-            CollisionResult upRes;
-            if (reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(upSeg, &upRes,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0)) {
-                break;
-            }
-            CollisionSegment downSeg(res.m_Hit.m_Pos + upOffset, res.m_Hit.m_Pos + minStepUp);
-            CollisionResult downRes;
-            if (reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(downSeg, &downRes,
-                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0)) {
-                continue;
-            }
-            if (!m_Scene->m_SafetyZones.empty()) {
-                f32 bestDiff = __builtin_fabsf(pos.get_y() - m_Scene->m_SafetyZones.front().get_y());
-                f32 candDiff = __builtin_fabsf(pos.get_y() - cand.get_y());
-                if (candDiff + 1.0f < bestDiff) {
-                    m_Scene->m_SafetyZones.push_front(cand);
+                if (!ok) {
                     break;
                 }
             }
-            m_Scene->m_SafetyZones.push_back(cand);
-            break;
+            if (j == -1) {
+                centerPos = res.m_Hit.m_Pos;
+                centerPos._v = vsetq_lane_f32(0.0f, centerPos._v, 3);
+            }
+            CollisionSegment wallSeg(raisedPos, cand + upOffset);
+            CollisionResult wallRes;
+            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(wallSeg, &wallRes,
+                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+            if (wallRes.m_Object != nullptr) {
+                break;
+            }
+            CollisionSegment upSeg(res.m_Hit.m_Pos + minStepUp, res.m_Hit.m_Pos + fullUp);
+            CollisionResult upRes;
+            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(upSeg, &upRes,
+                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+            if (upRes.m_Object != nullptr) {
+                break;
+            }
+            CollisionSegment downSeg(res.m_Hit.m_Pos + fullUp, res.m_Hit.m_Pos + minStepUp);
+            CollisionResult downRes;
+            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(downSeg, &downRes,
+                reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
+            if (downRes.m_Object != nullptr) {
+                break;
+            }
+        }
+        if (j < 8) {
+            continue;
+        }
+        if (m_Scene->m_SafetyZones.empty()) {
+            out = centerPos;
+            m_Scene->m_SafetyZones.push_front(centerPos);
+        } else {
+            f32 bestDiff = __builtin_fabsf(pos.get_y() - out.get_y());
+            f32 candDiff = __builtin_fabsf(pos.get_y() - centerPos.get_y());
+            if (candDiff + 1.0f < bestDiff) {
+                out = centerPos;
+                m_Scene->m_SafetyZones.push_front(centerPos);
+            } else {
+                m_Scene->m_SafetyZones.push_back(centerPos);
+            }
         }
     }
-    return !m_Scene->m_SafetyZones.empty();
+    return m_Scene->m_SafetyZones.size();
 }
 
 // A shape as the shape tests take it: its data and the type that picks the test.

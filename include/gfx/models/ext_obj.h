@@ -28,25 +28,19 @@ class ExtObj : public DefaultObj {
 public:
     // A set of instances of the model (0x90 bytes).
     struct InstanceSet {
-        ModelAnimSet* m_AnimSet;         // 0x00: the set's animation (nannpc::SetupWithCount plays it)
-        UniformBuffer* m_Matrices;       // 0x08: one 0x40-byte matrix per instance
-        UniformBuffer* m_SkeletonBlock;  // 0x10
-        UniformBuffer* m_ShapeBlocks;    // 0x18: one per shape
-        nn::util::Float4* m_ShapeBounds; // 0x20: one per shape
-        UniformBuffer* m_MaterialBlocks; // 0x28: one per material
-        bool* m_ShapeVisible;            // 0x30: one per shape
-        union {
-            std::vector<nn::g3d::TextureRef>* m_MaterialTextures;  // 0x38: one per material
-            std::vector<nn::g3d::TextureRef>* m_Textures;          // 0x38
-        };
+        std::unique_ptr<ModelAnimSet> m_AnimSet;          // 0x00: the set's animation (nannpc::SetupWithCount plays it)
+        std::unique_ptr<UniformBuffer> m_Matrices;        // 0x08: one 0x40-byte matrix per instance
+        std::unique_ptr<UniformBuffer> m_SkeletonBlock;   // 0x10
+        std::unique_ptr<UniformBuffer[]> m_ShapeBlocks;   // 0x18: one per shape
+        std::unique_ptr<nn::util::Float4[]> m_ShapeBounds; // 0x20: one per shape
+        std::unique_ptr<UniformBuffer[]> m_MaterialBlocks; // 0x28: one per material
+        std::unique_ptr<bool[]> m_ShapeVisible;            // 0x30: one per shape
+        std::unique_ptr<std::vector<nn::g3d::TextureRef>[]> m_Textures;  // 0x38: one per material
         struct SamplerRef {
             const nn::gfx::Sampler* m_Sampler;
             nn::gfx::DescriptorSlot m_Slot;
         };
-        union {
-            std::vector<std::pair<const nn::gfx::Sampler*, nn::gfx::DescriptorSlot>>* m_MaterialSamplers;  // 0x40: one per material
-            std::vector<SamplerRef>* m_Samplers;                                                           // 0x40
-        };
+        std::unique_ptr<std::vector<SamplerRef>[]> m_Samplers;  // 0x40: one per material
         s32 m_ShadowCount;               // 0x48
         s32 m_First;                     // 0x4c: the first instance of the set in m_Matrices
         s32 m_Count;                     // 0x50
@@ -58,8 +52,8 @@ public:
 
     // One instance drawn this frame (0x50 bytes; wld::base::extMain fills them).
     struct Instance {
-        math::Mtx44 m_Mtx;  // 0x00
-        s32 m_Set;          // 0x40: the InstanceSet
+        nn::util::MatrixRowMajor4x3f m_Mtx;  // 0x00
+        s32 m_Set;                           // 0x40: the InstanceSet
         bool m_Visible;     // 0x44
         u8 pad_45[0x48 - 0x45];
         f32 m_Alpha;        // 0x48
@@ -114,8 +108,8 @@ public:
     std::vector<std::shared_ptr<Shader>> m_BaseShaders;     // 0x9b8
     std::vector<std::shared_ptr<Shader>> m_InstanceShaders; // 0x9d0
     std::vector<std::shared_ptr<Shader>> m_AltShaders;      // 0x9e8
-    u8 pad_a00[0xa18 - 0xa00];
-    Instance* m_Instances;                    // 0xa18
+    std::vector<std::shared_ptr<Shader>> m_ExtraShaders;    // 0xa00 (provisional name)
+    std::unique_ptr<Instance[]> m_Instances;                // 0xa18
     GpuMemory* m_InstanceMemory;              // 0xa20
     std::vector<InstanceSet> m_InstanceSets;  // 0xa28
     s32 m_InstanceMax;                        // 0xa40

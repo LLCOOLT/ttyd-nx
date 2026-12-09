@@ -79,8 +79,10 @@ Camera::Camera(Manager* manager, const InitArg& arg) : cam::Viewproj(), DelayDel
 
 // 0x710024832c
 Camera::~Camera() {
-    delete m_Controller;
-    m_Controller = nullptr;
+    if (m_Controller != nullptr) {
+        delete m_Controller;
+        m_Controller = nullptr;
+    }
     m_Uniform.finalize();
 }
 

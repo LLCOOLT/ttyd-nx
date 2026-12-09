@@ -32,6 +32,9 @@
 
 namespace gfx {
 
+// Defined beside GridLightProbe::load (src/unknown/71003b9134.cpp).
+bool LoadGridLightProbe(GridLightProbe& probes, bool keepLevels, const char* name);
+
 namespace {
 
 // The extra material slots Renderer::calc fills (ExtraMaterials::m_Entries; provisional names).
@@ -60,7 +63,9 @@ auto MakeCompare(F&& compare) {
 // The argument of EVENT_LIGHT_PROBES_LOADED when loadRenderParams sends it: the name of the
 // set just loaded (the rest is zero; not traced further).
 struct LightProbesLoadedArg {
-    u8 pad_00[0x38] = {};
+    u8 pad_00[0x28] = {};
+    s32 pad_28 = 0;
+    u64 pad_30 = 0;
     std::string m_Name;  // 0x38
 };
 
@@ -138,7 +143,8 @@ void CopyName(char (&value)[N], const char* name) {
 
 // Reads or writes the fixed-size string `value` of `size` bytes as `name` (inlined into
 // loadRenderParams for each string member). A missing name reads as empty.
-void ExchangeString(ParamArchive& archive, const char* name, char* value, size_t size) {
+__attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive, const char* name, char* value,
+                                                          size_t size) {
     if (fs::ArchiveProperties::Property* property = archive.m_Property) {
         fs::ArchiveProperties::Value* entry = property->get(name, true, false);
         if (!archive.m_IsReading) {
@@ -423,7 +429,7 @@ void Renderer::applyLightProbe(const RenderParamsEntry& params) {
         return;
     }
     std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-    probes->load(1, name, std::vector<std::string>());
+    LoadGridLightProbe(*probes, true, name);
     m_LightProbeName.assign(name);
 }
 
@@ -564,9 +570,10 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     }
     if (material.IsBlockBufferValid()) {
         size_t size = material.GetMaterialBlockSize();
-        nn::gfx::CommandBuffer& commands = buffer.current();
+        s32 current = buffer.m_Current;
         nn::gfx::GpuAddress address;
         block->GetGpuAddress(&address);
+        nn::gfx::CommandBuffer& commands = buffer.m_Buffers[current];
         commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, size);
         commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, size);
     }
@@ -723,15 +730,19 @@ bool Renderer::changeItemParams(const char* id, size_t length, bool reset, bool 
         resetItemSettings();
         m_ItemParamsId.clear();
     }
-    ParamArchive archive = {nullptr, nullptr, reset};
+    ParamArchive archive = {nullptr, nullptr, false};
     std::string name;
+    fs::ArchiveProperties::Property* prop;
     {
         scene::StartupData::PropertyRef item =
             scene::g_StartupData->getProperty(scene::StartupData::KIND_ITEM, id, length, reset);
         name = item.m_Name;
-        archive.m_Property = item.m_Property;
+        prop = item.m_Property;
+        if (item.m_Property != nullptr) {
+            archive = {item.m_Property, nullptr, reset};
+        }
     }
-    if (archive.m_Property != nullptr || archive.m_Table != nullptr) {
+    if (prop != nullptr) {
         archive.pushPrefix("0");
         bool useSubSetting = other ? false : m_ItemUseSubSetting;
         archive.exchange("nonMetalBeautyLightingRatio", &m_ItemNonMetalBeautyLightingRatio,
@@ -859,7 +870,7 @@ void Renderer::changeGridLightProbe(const char* id, size_t length) {
     }
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        probes->load(1, id, std::vector<std::string>());
+        LoadGridLightProbe(*probes, true, id);
     }
     m_LightProbeName.assign(id, length);
     if (m_SubParamsFrom != nullptr && strcmp(m_SubParamsFrom->m_Category, "default") == 0) {
@@ -900,7 +911,7 @@ void Renderer::clearOtherRenderParams() {
     params->m_HashedKeys = false;
     m_SavedEnvParams.reset(params);
     exchangeEnvParams(m_SavedEnvParams.get(), false);
-    m_SavedParams.assign(m_Params.begin(), m_Params.end());
+    m_SavedParams = m_Params;
     m_SavedSubParamsTo = m_SubParamsTo;
     m_SavedSubSettingPlaceStates = std::move(m_SubSettingPlaceStates);
     m_SubSettingPlaceStates.clear();
@@ -913,16 +924,41 @@ void Renderer::clearOtherRenderParams() {
     probes->m_Depth = std::min(probes->m_Depth + 1, 1);
 }
 
+// The scope's property and name from the startup data; the archive reads or writes it.
+template <typename Scope>
+static inline void FindProperty(Scope& scope, const char* id, size_t length, bool immediate) {
+    std::string& name = scope.name;
+    scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(scope.kind, id, length, immediate);
+    scope.property = ref.m_Property;
+    name = ref.m_Name;
+    if (ref.m_Property != nullptr) {
+        scope.archive.m_Property = ref.m_Property;
+        scope.archive.m_Table = nullptr;
+        scope.archive.m_IsReading = immediate;
+    }
+}
+
+// A call of changeSubRenderParams from an inlined helper: its string argument then gets lifetime
+// markers and shares its stack slot.
+__attribute__((always_inline)) static inline void ChangeSubParams(Renderer* renderer, const char* category) {
+    renderer->changeSubRenderParams(std::string(category), 1, 0, 0.0f);
+}
+
 // 0x71003524dc
 void Renderer::endOtherRenderParams() {
     if (!m_HasRenderParams || m_SavedOptimizationId.empty()) {
         return;
     }
     if (m_SavedEnvParams == nullptr) {
-        scene::StartupData::PropertyRef env = scene::g_StartupData->getProperty(
-            scene::StartupData::KIND_RENDER_PARAMS, m_SavedOptimizationId.c_str(), m_SavedOptimizationId.size(), true);
-        if (env.m_Property != nullptr) {
-            exchangeEnvParams(env.m_Property, true);
+        struct {
+            s32 kind = scene::StartupData::KIND_RENDER_PARAMS;
+            ParamArchive archive = {nullptr, nullptr, false};
+            fs::ArchiveProperties::Property* property = nullptr;
+            std::string name;
+        } scope;
+        FindProperty(scope, m_SavedOptimizationId.c_str(), m_SavedOptimizationId.size(), true);
+        if (scope.property != nullptr) {
+            exchangeEnvParams(scope.property, true);
         }
     }
     m_ParamsFileIndex = std::max(m_ParamsFileIndex - 1, 0);
@@ -947,21 +983,22 @@ void Renderer::endOtherRenderParams() {
     }
     // The sub probes of the saved categories, each once.
     m_SubProbeNames.clear();
-    for (std::vector<RenderParamsEntry>::iterator it = m_SavedParams.begin(); it != m_SavedParams.end(); ++it) {
-        if (it->m_SubProbe[0] != '\0') {
-            m_SubProbeNames.emplace_back(it->m_SubProbe);
+    for (RenderParamsEntry& params : m_SavedParams) {
+        if (params.m_SubProbe[0] != '\0') {
+            m_SubProbeNames.emplace_back(params.m_SubProbe);
         }
     }
     std::sort(m_SubProbeNames.begin(), m_SubProbeNames.end());
-    m_SubProbeNames.erase(std::unique(m_SubProbeNames.begin(), m_SubProbeNames.end()), m_SubProbeNames.end());
+    std::string* last = std::unique(m_SubProbeNames.data(), m_SubProbeNames.data() + m_SubProbeNames.size());
+    m_SubProbeNames.erase(m_SubProbeNames.begin() + (last - m_SubProbeNames.data()), m_SubProbeNames.end());
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        probes->load(true, m_SavedLightProbeName.c_str(), std::vector<std::string>());
+        LoadGridLightProbe(*probes, true, m_SavedLightProbeName.c_str());
     }
-    m_Params.assign(m_SavedParams.begin(), m_SavedParams.end());
+    m_Params = m_SavedParams;
     if (m_SavedSubParamsTo != nullptr) {
         m_SubSettingPlaceStates = std::move(m_SavedSubSettingPlaceStates);
-        changeSubRenderParams(std::string(m_SavedSubParamsTo->m_Category), 1, 0, 0.0f);
+        ChangeSubParams(this, m_SavedSubParamsTo->m_Category);
         m_SavedSubParamsTo = nullptr;
     }
     m_SavedSubSettingPlaceStates.clear();
@@ -1423,7 +1460,7 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
             size_t length = strlen(name);
             {
                 std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-                probes->load(true, name, std::vector<std::string>());
+                LoadGridLightProbe(*probes, true, name);
             }
             m_LightProbeName.assign(name, length);
         }

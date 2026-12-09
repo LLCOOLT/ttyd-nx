@@ -64,13 +64,15 @@ static inline bool IsAnnounceOpen(s32 window) {
 // clock), and waits until the time is up or the window has closed.
 // 0x7100780120
 static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 frame) {
-    btlui::Manager* manager = g_BattleWork->m_UIManager;
     f32& left = as::Context::current()->m_NativeWork.refFloat();
-    if (msg.length() == 0) {
-        as::Context::current()->done();
+    btlui::Manager* manager = g_BattleWork->m_UIManager;
+    size_t length = msg.size();
+    as::Context* running = as::Context::running();
+    if (length == 0) {
+        running->done();
         return;
     }
-    if (as::Context::running()->isFirstCall()) {
+    if (running->isFirstCall()) {
         left = frame;
         btlui::Manager::Work& work = manager->m_Works[type];
         ClearAnnounce(work);
@@ -102,7 +104,7 @@ static const f32 ANNOUNCE_STACK_GAP = 20.0f;
 static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& msg, f32 frame,
                                      const as::string& param) {
     s32& window = as::Context::current()->m_NativeWork2.refInt();
-    if (msg.length() == 0) {
+    if (msg.size() == 0) {
         as::Context::current()->done();
         return;
     }
@@ -155,13 +157,15 @@ static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& m
 // AnnounceMessage with the number `param` for the message's insert value.
 // 0x7100780950
 static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg, f32 frame, s32 param) {
-    btlui::Manager* manager = g_BattleWork->m_UIManager;
     f32& left = as::Context::current()->m_NativeWork.refFloat();
-    if (msg.length() == 0) {
-        as::Context::current()->done();
+    btlui::Manager* manager = g_BattleWork->m_UIManager;
+    size_t length = msg.size();
+    as::Context* running = as::Context::running();
+    if (length == 0) {
+        running->done();
         return;
     }
-    if (as::Context::running()->isFirstCall()) {
+    if (running->isFirstCall()) {
         left = frame;
         btlui::Manager::Work& work = manager->m_Works[type];
         ClearAnnounce(work);

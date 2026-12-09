@@ -41,39 +41,40 @@ static inline unit::BTLUNIT* FindGenkiMario() {
     return nullptr;
 }
 
-// Makes a layer of the display and adds it to the children.
-static inline UILayer* NewGenkiLayer(UIBase* parent, Manager* manager) {
-    UILayer* layer = new UILayer(manager);
-    parent->addChild(layer);
-    return layer;
-}
-
 // 0x71007f1f9c
 UIGenki::~UIGenki() {}
 
 // 0x71007f1fe4
 void UIGenki::entry() {
+    if (isEntried()) {
+        return;
+    }
     m_State = GENKI_STATE_NONE;
-    m_Base = NewGenkiLayer(this, m_Manager);
+    m_Base = new UILayer(m_Manager);
+    addChild(m_Base);
     m_Base->load("base", "ui/battle", "AC_SpSkill1_6_Layout");
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < TARGET_MAX; i++) {
-        m_Targets[i].m_Icon = NewGenkiLayer(this, m_Manager);
+        m_Targets[i].m_Icon = new UILayer(m_Manager);
+        addChild(m_Targets[i].m_Icon);
         m_Targets[i].m_Icon->loadModel("icon", "ui/battle", "AC_SpSkill1_6_TargetIcon");
     }
-    m_Arrow = NewGenkiLayer(this, m_Manager);
+    m_Arrow = new UILayer(m_Manager);
+    addChild(m_Arrow);
     m_Arrow->load("base", "ui/battle", "AC_SpSkill1_6_Arrow");
-    m_HealIcons[0] = NewGenkiLayer(this, m_Manager);
+    m_HealIcons[0] = new UILayer(m_Manager);
+    addChild(m_HealIcons[0]);
     m_HealIcons[0]->load("hp", "ui/battle", "AC_SpSkill1_6_HealIcon");
-    m_HealIcons[1] = NewGenkiLayer(this, m_Manager);
+    m_HealIcons[1] = new UILayer(m_Manager);
+    addChild(m_HealIcons[1]);
     m_HealIcons[1]->load("fp", "ui/battle", "AC_SpSkill1_6_HealIcon");
-    m_HealIcons[2] = NewGenkiLayer(this, m_Manager);
+    m_HealIcons[2] = new UILayer(m_Manager);
+    addChild(m_HealIcons[2]);
     m_HealIcons[2]->load("php", "ui/battle", "AC_SpSkill1_6_HealIcon");
-    m_Stick = NewGenkiLayer(this, m_Manager);
+    m_Stick = new UILayer(m_Manager);
+    addChild(m_Stick);
     m_Stick->load("stick", "ui/battle", "AC_Parts_Stick");
-    if (!m_Entried) {
-        m_Entried = true;
-    }
+    UIBase::entry();
 }
 
 // 0x71007f3394

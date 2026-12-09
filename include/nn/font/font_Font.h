@@ -10,6 +10,26 @@
 namespace nn {
 namespace font {
 
+struct Glyph {
+    const void* pTexture;        // 0x00
+    int16_t left;                // 0x08
+    uint16_t glyphWidth;         // 0x0a
+    uint16_t charWidth;          // 0x0c
+    uint16_t widthsPad;          // 0x0e
+    uint16_t cellWidth;          // 0x10
+    uint16_t cellHeight;         // 0x12
+    uint16_t texWidth;           // 0x14
+    uint16_t texHeight;          // 0x16
+    uint16_t cellX;              // 0x18
+    uint16_t cellY;              // 0x1a
+    uint16_t texFormat;          // 0x1c
+    uint8_t isLinear;            // 0x1e
+    uint8_t sheetIndex;          // 0x1f
+    const void* pTextureObject;  // 0x20
+    int16_t baselinePos;         // 0x28
+    uint8_t pad2a[6];            // 0x2a..0x2f
+};
+
 class Font {
 public:
     virtual const void* GetRuntimeTypeInfo() const;  // slot 0 (+0x00)
@@ -24,10 +44,28 @@ public:
     virtual int GetTextureFormat() const;            // slot 10 (+0x50)
     // The height of a line (virtual slot 11, +0x58).
     virtual int GetLineFeed() const;
+    virtual void Slot12();                           // slot 12 (+0x60)
+    virtual void Slot13();                           // slot 13 (+0x68)
+    virtual void Slot14();                           // slot 14 (+0x70)
+    // The character drawn for those neither font has (virtual slot 15, +0x78).
+    virtual void SetAlternateChar(uint16_t code);
+    virtual int GetCharWidth(uint32_t c) const;       // slot 16 (+0x80)
+    virtual void Slot17();                            // slot 17 (+0x88)
+    virtual bool GetGlyph(Glyph* glyph, uint32_t c) const;  // slot 18 (+0x90)
+    virtual void Slot19();                            // slot 19 (+0x98)
+    virtual void Slot20();                            // slot 20 (+0xa0)
+    virtual void Slot21();                            // slot 21 (+0xa8)
+    virtual int GetKerning(uint32_t c0, uint32_t c1) const;  // slot 22 (+0xb0)
+    virtual int GetCharacterCode() const;             // slot 23 (+0xb8)
+    virtual int GetBaselinePos() const;               // slot 24 (+0xc0)
 
-    // A reader for UTF-16 texts in the font's encoding (0x71001b9270; the argument only picks
-    // the overload).
+    // Readers for char (0x71001b91fc) and UTF-16 (0x71001b9270) texts; the int overload keeps
+    // existing `GetCharStrmReader(0)` callers unambiguous.
+    const CharStrmReader GetCharStrmReader(char dummy) const;
     const CharStrmReader GetCharStrmReader(uint16_t dummy) const;
+    const CharStrmReader GetCharStrmReader(int dummy) const {
+        return GetCharStrmReader(static_cast<uint16_t>(dummy));
+    }
 };
 
 // Two fonts in one: the characters the primary font lacks come from the alternate one (0x28
@@ -39,7 +77,7 @@ public:
     // Sets the two fonts (0x71001b9b24).
     void SetFont(const Font* primary, const Font* alternate);
     // The character drawn for those neither font has (0x71001b9f0c).
-    void SetAlternateChar(uint16_t code);
+    void SetAlternateChar(uint16_t code) override;
     // Whether either font has the character (0x71001ba1f4; a virtual of nn::font::Font, declared
     // plain here so that the vtable is not changed).
     bool HasGlyph(uint16_t code) const;

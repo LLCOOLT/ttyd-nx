@@ -196,6 +196,7 @@ static inline bool IsOwnerThere(const ExtMoamoa& elem) {
     const UnitWork& owner = *elem.owner;
     switch (owner.m_Type) {
     case UNITWORK_POINTER:
+        return owner.m_Value.pointer != reinterpret_cast<void*>(-1);
     case UNITWORK_STRING:
         return owner.m_Value.i != -1;
     case Same:
@@ -289,8 +290,8 @@ void MoamoaGuruguru() {
         return;
     }
     f32 count = 0.0f;
-    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
     ExtMoamoa* elem = work->elems;
+    fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
     for (s32 i = 0; i < moamoa_work->count; i++, pose++, elem++) {
         if (!IsOwnerThere(*elem)) {
             continue;
@@ -317,8 +318,9 @@ void MoamoaGuruguru() {
         if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
             continue;
         }
+        f32 x = pose->pos.get_x();
         f32 scale = btl::ui::g_DispScale;
-        elem->vel.set_x(pose->pos.get_x() / scale);
+        elem->vel.set_x(x / scale);
         elem->vel.set_y(pose->pos.get_y() / scale);
         elem->vel.set_z(pose->pos.get_z() / scale);
         elem->pos2 = math::Vec3(0.0f, 1.0f, 0.0f);
@@ -350,11 +352,12 @@ s32 MoamoaBomb(bool isFirstCall) {
         work->bombTime = 240.0f;
     }
     if (!(sys::g_Counter & 1)) {
-        s32 launched = 0;
-        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
         ExtMoamoa* elem = moamoa_work->elems;
-        for (s32 i = 0; i < moamoa_work->count; i++, pose++, elem++) {
-            if (pose->pos.get_y() < -20.0f || (elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
+        s32 i = 0;
+        s32 launched = 0;
+        for (; i < moamoa_work->count; i++, pose++, elem++) {
+            if (!(pose->pos.get_y() >= -20.0f) || (elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {
                 continue;
             }
             elem->flags |= EXT_MOAMOA_FLAG_DRIVEN;
@@ -373,8 +376,8 @@ s32 MoamoaBomb(bool isFirstCall) {
     work = moamoa_work;
     bool left = false;
     if (work->count > 0) {
-        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
         ExtMoamoa* elem = work->elems;
+        fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
         f32 scale = btl::ui::g_DispScale;
         for (s32 i = 0; i < work->count; i++, pose++, elem++) {
             if (!(elem->flags & EXT_MOAMOA_FLAG_DRIVEN)) {

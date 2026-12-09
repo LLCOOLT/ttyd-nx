@@ -19,12 +19,15 @@ namespace snd {
 
 // 0x710002a284
 EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* name, s32 channelNum)
-    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Channels(nullptr), m_DebugState(0),
+    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Channels(nullptr), m_DebugState(0), m_DebugName(), m_Suffix(),
       m_IsTriggerDisabled(false), m_IgnoresConsole(false), m_IsReleasing(false), m_ActiveChannels(0),
       m_ChannelNum(channelNum), m_Factory(factory) {
-    m_DebugName[0] = '\0';
-    m_Suffix[0] = '\0';
-    m_Channels = static_cast<Channel*>(Alloc(sizeof(Channel) * channelNum, ALLOC_ALIGNMENT));
+    Channel* channels = static_cast<Channel*>(Alloc(sizeof(Channel) * channelNum, ALLOC_ALIGNMENT));
+    Channel* previous = m_Channels;
+    m_Channels = channels;
+    if (previous != nullptr) {
+        Free(previous);
+    }
     for (s32 i = 0; i < m_ChannelNum; i++) {
         Channel& channel = m_Channels[i];
         channel.m_Frame = -1.0f;
@@ -37,6 +40,8 @@ EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* n
         channel.m_TriggerSet.clear();
         channel.m_Action.clear();
     }
+    m_DebugName[0] = '\0';
+    m_Suffix[0] = '\0';
 }
 
 // 0x710002a400 (the deleting destructor is 0x710002a4f8)

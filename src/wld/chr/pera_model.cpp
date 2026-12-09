@@ -60,7 +60,9 @@ void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::Per
     set->currentObj = saved;
 }
 
-void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable) {
+// FAKE: always_inline (docs/FAKES.md): main has no out-of-line copy and inlines it at every call
+// site (BTLUNIT::disp has six), which ThinLTO does not do on its own.
+__attribute__((always_inline)) void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable) {
     s32 index = type;
     u8 on = enable;
     ForEachPeraChara(ctrl, [index, on](gfx::models::PeraChara* chara) {

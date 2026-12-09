@@ -64,11 +64,17 @@ Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
     m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
 
     // The three environments' settings.
-    for (s32 i = 0; i < IBL_COUNT; i++) {
-        m_Envs[0].m_IblNames[i] = std::string();
+    {
+        std::string empty;
+        for (s32 i = 0; i < IBL_COUNT; i++) {
+            m_Envs[0].m_IblNames[i] = empty;
+        }
     }
-    for (s32 i = 0; i < IBL_COUNT; i++) {
-        m_Envs[1].m_IblNames[i] = std::string();
+    {
+        std::string empty;
+        for (s32 i = 0; i < IBL_COUNT; i++) {
+            m_Envs[1].m_IblNames[i] = empty;
+        }
     }
     m_Envs[1].m_LightAltitude = 17.0f;
     m_Envs[1].m_LightAzimuth = 180.0f;
@@ -77,8 +83,11 @@ Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
     m_Envs[1].m_AmbientIntensity = 3.0f;
     m_Envs[1].m_SpecAmbientMetalIntensity = 1.0f;
     m_Envs[1].m_DiffIblIntensity = 0.9f;
-    for (s32 i = 0; i < IBL_COUNT; i++) {
-        m_Envs[2].m_IblNames[i] = std::string();
+    {
+        std::string empty;
+        for (s32 i = 0; i < IBL_COUNT; i++) {
+            m_Envs[2].m_IblNames[i] = empty;
+        }
     }
     m_Envs[2].m_LightColor = {0.6f, 0.43f, 0.5f, 0.0f};
     m_Envs[2].m_LightAltitude = 17.0f;

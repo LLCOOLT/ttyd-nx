@@ -204,17 +204,13 @@ inline u32 PadRepeat() {
 const u32 PAD_KEY_UP = BTLPAD_STICK_UP | BTLPAD_PAD_UP;
 const u32 PAD_KEY_DOWN = BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN;
 
-// A sound of the menus.
-inline void PlayMenuSe(const char* name) {
-    snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
-}
-
 // The disabled button under the cursor of an open list plays its push.
 inline void PushDisabledButtons(ui::UICommandList* list) {
     if (list->m_State <= 7 && ((1 << list->m_State) & 0xc1)) {
         return;  // off, closing or closed
     }
     ui::UICommandListEntries* entries = list->m_Entries;
+#pragma clang loop unroll(disable)
     for (s64 i = 0; i < entries->m_Num; i++) {
         ui::UILayer* layout = list->m_Buttons[i].m_Layout;
         if (std::strcmp(layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
@@ -254,7 +250,7 @@ bool CommandWork::mainMonosiriList() {
     if (PadTrigger() & BTLPAD_A) {
         CommandMonosiri& entry = m_MonosiriList[index];
         if (entry.m_Enable) {
-            PlayMenuSe("SE_BTL_SYS_Enemmy_Decide");
+            snd::se::Play("", "SE_BTL_SYS_Enemmy_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             m_MonosiriId = entry.m_Id;
             m_State = 0x24;
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
@@ -264,7 +260,7 @@ bool CommandWork::mainMonosiriList() {
             m_Flags &= ~COMMAND_FLAG_MONOSIRI_LIST;
             return true;
         }
-        PlayMenuSe("SE_SYS_NG");
+        snd::se::Play("", "SE_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
         m_EventStarted = 0;
         s32 error = m_MonosiriList[cursor->m_Index].m_Disable;
         if (error != 0) {
@@ -280,14 +276,14 @@ bool CommandWork::mainMonosiriList() {
         if (PadRepeat() & PAD_KEY_DOWN) {
             cursor->m_Index = index + 1;
             if (num >= 2) {
-                PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+                snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             return false;
         }
     } else if (PadTrigger() & PAD_KEY_DOWN) {
         cursor->m_Index = 0;
         if (num >= 2) {
-            PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+            snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         return false;
     }
@@ -295,19 +291,19 @@ bool CommandWork::mainMonosiriList() {
         if (PadTrigger() & PAD_KEY_UP) {
             cursor->m_Index = num - 1;
             if (num >= 2) {
-                PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+                snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             return false;
         }
     } else if (PadRepeat() & PAD_KEY_UP) {
         cursor->m_Index = index - 1;
         if (num >= 2) {
-            PlayMenuSe("SE_BTL_SYS_Enemy_Cursor");
+            snd::se::Play("", "SE_BTL_SYS_Enemy_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
         }
         return false;
     }
     if (PadTrigger() & BTLPAD_B) {
-        PlayMenuSe("SE_BTL_SYS_Ring_Cancel");
+        snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
         m_State = 1;
         m_Flags &= ~COMMAND_FLAG_MONOSIRI_LIST;

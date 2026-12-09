@@ -58,8 +58,9 @@ TargetVibration::~TargetVibration() {
 
 // 0x71003c1530
 void TargetVibration::UpdateAmplitude() {
+    nn::hid::VibrationModulation modulation;
     f32 gain = (m_IsPaused | m_IsMuted) ? 0.0f : m_LeftScale;
-    nn::hid::VibrationModulation modulation = m_Modulation;
+    modulation = m_Modulation;
     modulation.gainLow *= gain;
     modulation.gainHigh *= gain;
     modulation.frequencyLow *= m_FrequencyRate;

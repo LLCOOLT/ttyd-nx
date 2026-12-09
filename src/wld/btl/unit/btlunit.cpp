@@ -2947,7 +2947,7 @@ void UNITPARTS::soundSignalMain() {
         return;
     }
     // The unit's size and its own addition to the signal's sound names.
-    std::string add;
+    std::string add = "";
     s32 turn = 0;
     s32 power;
     m_Unit->getStatus(STATUS_BIG, &turn, &power);
@@ -2960,7 +2960,7 @@ void UNITPARTS::soundSignalMain() {
         }
     }
     if (m_Unit->m_SoundSignalAddName != "") {
-        add.append(m_Unit->m_SoundSignalAddName.c_str());
+        add.append(m_Unit->m_SoundSignalAddName);
     }
     snd::SoundSignal::SetAddName(signal, add.c_str());
     // A footstep the signal asked for: "<label><ground suffix>", else the signal's name, else
@@ -3139,7 +3139,19 @@ void ReleaseSubScript() {
 }
 
 // 0x7100726b20
-void LoadItemScript(const char* dir, const char* name) { LoadKindScript(g_ItemScript, dir, name); }
+// Unlike LoadSubScript, the release goes through a by-value handle (its own stack slot, no lifetime
+// markers) and the path buffer is declared first (the highest slot).
+void LoadItemScript(const char* dir, const char* name) {
+    char path[0x100];
+    if (g_ItemScript.get() != nullptr) {
+        res::ReleaseHandle(res::g_ResManager, res::ResHandle(g_ItemScript.get()));
+    }
+    res::PushCategory(SUB_SCRIPT_CATEGORY);
+    sprintf(path, "contents:/script/wld/btl/unit/%s/%s.bin", dir, name);
+    res::ResHandle loaded = res::g_ResManager->loadNow<res::ResScript>(path);
+    res::g_ResManager->popCategory();
+    g_ItemScript = loaded;
+}
 
 // 0x7100726d10
 void StopSubScript() {
@@ -3215,6 +3227,34 @@ static inline void StepGuardTime(f32& time) {
     }
 }
 
+namespace {
+
+__attribute__((always_inline)) inline bool IsRunningEventInline(const as::ContextHandle& handle) {
+    as::Context* context = handle.get();
+    return context != nullptr && context->m_HandleIndex != as::HandlePtr::INVALID_INDEX &&
+           as::g_HandleTable[context->m_HandleIndex].ptr == context &&
+           context->m_State == as::Context::STATE_RUNNING;
+}
+
+__attribute__((always_inline)) inline void SetPoseSpeedRateInline(unit::UNITPARTS* parts, f32 rate) {
+    parts->m_PoseSpeedRate = rate;
+    unit::Model* model = parts->m_Model.get();
+    if (model == nullptr) {
+        return;
+    }
+    base::Model* base = model->m_ModelLoads.m_Model.get();
+    if (base == nullptr) {
+        return;
+    }
+    gfx::ModelAnim* anim = base->getCurrentObj()->m_AnimSet->m_Anims[0].get();
+    if (anim != nullptr) {
+        f32 speed = parts->m_PoseFrameRate * rate * parts->m_MotionSpeed;
+        anim->m_Speed = speed;
+    }
+}
+
+}  // namespace
+
 // 0x71007225c4
 void BattleActionCommandGuardMain(ACWork* ac) {
     data::WeaponAC* defence = data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
@@ -3264,7 +3304,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
         bool cancelGuard = false;
         u32 dmgDiff = static_cast<u32>(mario->m_DamagePattern) - 0x28;
         bool active = false;
-        if (!unit::IsRunningEvent(mario->m_DamageEventContext)) {
+        if (!IsRunningEventInline(mario->m_DamageEventContext)) {
             active = canGuard;
         } else {
             cancelGuard = (mario->m_UnitFlags & unit::UNITFLAG_DAMAGE_CANCEL_GUARD) != 0;
@@ -3277,7 +3317,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                 if (ac->m_MarioGuard.m_CounterTime <= 0.0f) {
                     ac->m_MarioGuard.m_CounterMashTime =
                         cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
-                    if (!unit::IsRunningEvent(mario->m_DataEventChildContext) &&
+                    if (!IsRunningEventInline(mario->m_DataEventChildContext) &&
                         (dmgDiff < 3 || !unit::IsRunningEvent(mario->m_DamageEventContext))) {
                         unit::UNITPARTS* parts = mario->findBodyParts();
                         if (mario->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
@@ -3297,7 +3337,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                     ac->m_MarioGuard.m_GuardMashTime =
                         cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
                     unit::UNITPARTS* parts = mario->findBodyParts();
-                    parts->setPoseSpeedRate(1.0f);
+                    SetPoseSpeedRateInline(parts, 1.0f);
                     if (!(mario->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
                         (dmgDiff < 3 || !unit::IsRunningEvent(mario->m_DamageEventContext)) &&
                         !(mario->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
@@ -3345,7 +3385,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                     counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
                     ac->m_MarioGuard.m_CounterTime = static_cast<f32>(cFrames);
                     ac->m_MarioGuard.m_CounterMashTime = static_cast<f32>(defenceMash);
-                    if (!unit::IsRunningEvent(mario->m_DataEventChildContext)) {
+                    if (!IsRunningEventInline(mario->m_DataEventChildContext)) {
                         unit::KillEvent(mario->m_DamageEventContext);
                         mario->m_RotDir = 0.0f;
                     }
@@ -3400,7 +3440,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
 
     bool cancelGuard = false;
     u32 dmgDiff = static_cast<u32>(party->m_DamagePattern) - 0x28;
-    if (!unit::IsRunningEvent(party->m_DamageEventContext)) {
+    if (!IsRunningEventInline(party->m_DamageEventContext)) {
         if (!canGuard) {
             return;
         }
@@ -3419,7 +3459,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
         if (ac->m_PartyGuard.m_CounterTime <= 0.0f) {
             ac->m_PartyGuard.m_CounterMashTime =
                 cancelGuard ? static_cast<f32>(cMash) * 0.5f : static_cast<f32>(cMash);
-            if (!unit::IsRunningEvent(party->m_DataEventChildContext) &&
+            if (!IsRunningEventInline(party->m_DataEventChildContext) &&
                 (dmgDiff < 3 || !unit::IsRunningEvent(party->m_DamageEventContext))) {
                 unit::UNITPARTS* parts = party->findBodyParts();
                 if (party->m_StatusFlags & unit::STATUSFLAG_DEFEND) {
@@ -3439,7 +3479,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
             ac->m_PartyGuard.m_GuardMashTime =
                 cancelGuard ? static_cast<f32>(gMash) * 0.5f : static_cast<f32>(gMash);
             unit::UNITPARTS* parts = party->findBodyParts();
-            parts->setPoseSpeedRate(1.0f);
+            SetPoseSpeedRateInline(parts, 1.0f);
             if (!(party->m_StatusFlags & unit::STATUSFLAG_DEFEND) &&
                 (dmgDiff < 3 || !unit::IsRunningEvent(party->m_DamageEventContext)) &&
                 !(party->m_UnitFlags & unit::UNITFLAG_Drain_Pose)) {
@@ -3477,7 +3517,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
         counterEnabled && (g_BtlPads[0].m_Trigger[0] & BTLPAD_B)) {
         ac->m_PartyGuard.m_CounterTime = static_cast<f32>(cFrames);
         ac->m_PartyGuard.m_CounterMashTime = static_cast<f32>(defenceMash);
-        if (!unit::IsRunningEvent(party->m_DataEventChildContext)) {
+        if (!IsRunningEventInline(party->m_DataEventChildContext)) {
             unit::KillEvent(party->m_DamageEventContext);
             party->m_RotDir = 0.0f;
         }
@@ -3630,6 +3670,8 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
         }
         if (ac->m_PartyGuard.m_CounterTime > 0.0f) {
             ac->m_PartyGuard.m_CounterTime = ac->m_PartyGuard.m_CounterFrames;
+            // FAKE: keeps SimplifyCFG from sinking this load/store pair into one with Mario's (docs/FAKES.md).
+            asm("");
         }
     }
 }
@@ -3655,6 +3697,8 @@ static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
         if (ac->m_PartyGuard.m_CounterMashTime > 0.0f) {
             ac->m_ResultACDefence = AC_DEFENCE_MASHED;
             ac->m_PartyGuard.m_CounterMashTime = 1.0f;
+            // FAKE: keeps SimplifyCFG from sinking these stores into one with Mario's (docs/FAKES.md).
+            asm("");
         }
     }
 }

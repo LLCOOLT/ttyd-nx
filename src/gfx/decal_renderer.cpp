@@ -693,7 +693,7 @@ bool IsCameraInBox(const DecalRenderer::LocalData& decal, const Camera* camera) 
     f32 dy = py - (m[3][1] + m[0][1] * x + m[1][1] * nearY + m[2][1] * z);
     f32 dz = pz - (m[3][2] + m[0][2] * x + m[1][2] * nearY + m[2][2] * z);
     f32 dw = pw - (m[3][3] + m[0][3] * x + m[1][3] * nearY + m[2][3] * z);
-    f32 reach = std::sqrt(dz * dz + dx * dx + dw * dw + dy * dy) + 0.5f;
+    f32 reach = math::Vec4(dx, dy, dz, dw).Length() + 0.5f;
     return reach - std::fabs(px) >= 0.0f && reach - std::fabs(py + 0.5f) >= 0.0f && reach - std::fabs(pz) >= 0.0f;
 }
 

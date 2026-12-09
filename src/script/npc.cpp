@@ -1283,10 +1283,11 @@ static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::str
     data.forceDir = false;
     data.defeated = false;
     data.forcePos = false;
-    data.fromDispos = false;
     data.dispos = record;
     data.script = wld::fld::g_Manager->m_GmapManager->getGmap();
     data.name = record->name;
+    data.fromDispos = true;
+    data.forceInvisible = force_invisible;
     if (force_pos) {
         data.forcePos = true;
         data.pos.x = pos.get_x();
@@ -1297,8 +1298,6 @@ static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::str
         data.forceDir = true;
         data.dir = dir;
     }
-    data.fromDispos = true;
-    data.forceInvisible = force_invisible;
     return wld::fld::g_Manager->m_NpcManager->entry(&data);
 }
 

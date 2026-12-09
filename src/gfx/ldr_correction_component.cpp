@@ -27,7 +27,7 @@ void LdrCorrectionComponent::beginShape(CommandBuffer& buffer, u64 shaderType, M
     if (m_ShapeIndex != shapeIndex) {
         return;
     }
-    m_Shader->load(buffer.current());
+    m_Shader->m_Program->Load(&buffer.current());
     // The filter is looked up without an end check: it is always registered.
     std::vector<Renderer::Entry>& entries = g_Manager->m_Renderer->m_Entries;
     std::vector<Renderer::Entry>::iterator it = entries.begin();
@@ -42,7 +42,9 @@ void LdrCorrectionComponent::beginShape(CommandBuffer& buffer, u64 shaderType, M
         const nn::gfx::GpuAddress& address = filter->m_Constants.gpuAddress();
         buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_Constants.m_Size);
     }
-    buffer.current().SetTexture(0, nn::gfx::ShaderStage_Pixel, m_PreHud->getSlot());
+    s32 current = buffer.m_Current;
+    nn::gfx::DescriptorSlot slot = m_PreHud->getSlot();
+    buffer.m_Buffers[current].SetTexture(0, nn::gfx::ShaderStage_Pixel, slot);
 }
 
 }  // namespace gfx

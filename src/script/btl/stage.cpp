@@ -713,15 +713,15 @@ static bool CheckObjectHasAnime(s32 index, const as::string& name) {
 // The model animation the motion's animation `name` plays, or "".
 // 0x7100756910
 static as::string CheckObjectFindMayaAnime(s32 index, const as::string& name) {
+    StageObject& obj = g_BattleWork->m_StageWork->m_Objects[index];
     as::string anime("");
-    mobj::Mobj* object = GetMobj(index);
+    mobj::Mobj* object = obj.m_Mobj.get();
     if (object != nullptr) {
         const char* str = name.c_str();
+        s32 style = object->m_ModelLoads.m_ModelStyle;
         const wld::chr::ModelCtrl::AnimeEntry* entry =
-            object->m_ModelLoads.findAnime(object->m_ModelLoads.m_MotionName, object->m_ModelLoads.m_ModelStyle, str, true);
-        if (!entry->name.empty()) {
-            anime = entry->name.c_str();
-        }
+            object->m_ModelLoads.findAnime(object->m_ModelLoads.m_MotionName, style, str, true);
+        anime = entry->name.empty() ? nullptr : entry->name.c_str();
     }
     as::Context::current()->done();
     return anime;
@@ -994,7 +994,7 @@ namespace {
 // (anonymous namespace)::SortOrderCameraBind; SunlightSetup).
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
-    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner), m_Dist(0.0f), m_LimitZ(0.0f) { m_Name = ""; }
+    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner, ""), m_Dist(0.0f), m_LimitZ(0.0f) {}
     // 0x710075a4e0
     ~SortOrderCameraBind() override {
         if (m_Effect.isValid()) {
@@ -1043,8 +1043,9 @@ static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dis
     srt.m_Orders.push_back(*order);
     order->m_Id = id;
     order->m_Dist = dist;
+    math::Vec3 pos = offset;
     order->m_LimitZ = limitZ;
-    order->m_Offset = offset;
+    order->m_Offset = pos;
     // The effect called `id` among every category's effects.
     eft::Manager* mgr = eft::g_Manager;
     const char* name = order->m_Id.c_str();
@@ -1726,8 +1727,10 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
             s32 turn = 0;
             s32 power = 0;
             enemy->getStatus(0x1b, &turn, &power);
-            if (turn == 0 && enemy->m_AttackEventContext.get() == nullptr &&
-                enemy->m_DamageEventContext.get() == nullptr) {
+            as::Context* attack = enemy->m_AttackEventContext.get();
+            as::Context* damage = enemy->m_DamageEventContext.get();
+            if (turn == 0 && (attack == nullptr || attack->m_State != as::Context::STATE_RUNNING) &&
+                (damage == nullptr || damage->m_State != as::Context::STATE_RUNNING)) {
                 s64 reaction = enemy->getData(0x3e);
                 if (reaction != 0) {
                     as::ContextHandle ctx = unit::RunUnitEvent(
@@ -1765,7 +1768,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
         }
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(10, pos.get_x(), pos.get_y(), pos.get_z());
         guardTarget->m_DamagePattern = 0;
-        if (guardTarget->m_DamageEvent.m_Func.m_Value.i != 0) {
+        if (guardTarget->m_DamageEvent.m_Func.getInt() != 0) {
             guardTarget->runDamageEvent(0x128, guardTarget->m_DamageEvent.m_Func);
         }
     };
@@ -1820,7 +1823,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
                 handleGuardSuccess(curTarget);
             } else if (pre == 6) {
                 curTarget->m_DamagePattern = 0;
-                if (curTarget->m_DamageEvent.m_Func.m_Value.i != 0) {
+                if (curTarget->m_DamageEvent.m_Func.getInt() != 0) {
                     curTarget->runDamageEvent(0x129, curTarget->m_DamageEvent.m_Func);
                 }
             }

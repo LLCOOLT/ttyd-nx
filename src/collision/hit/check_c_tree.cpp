@@ -18,6 +18,7 @@
 #include "collision/hit/shape_obj_manager.h"
 #include "collision/object/obj_root.h"
 #include "global/c_collision_scene.h"
+#include "math/angle.h"
 #include "sys/time/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/player/hammer.h"
@@ -276,7 +277,7 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
     if (chr == nullptr) {
         return;
     }
-    wld::fld::player::Player* player = dynamic_cast<wld::fld::player::Player*>(chr);
+    wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     u64 exclude = chr->getCollisionMask();
     wld::chr::HitObj* hitObj = chr->m_HitObj;
     if (g_CollisionParam.m_DisablePlayerMapHit && player != nullptr) {
@@ -297,12 +298,17 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
 
     hitObj->begin(chr->m_Position, m_MeshData->m_Scene.get(), 0, dt);
     hitObj->walk(m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), exclude);
-    chr->m_Position = hitObj->pos;
+    hitObj->pos.set_y(math::TruncateToPow2(hitObj->pos.get_y(), -16));
+    chr->m_Position.set_x(hitObj->pos.get_x());
+    chr->m_Position.set_y(hitObj->pos.get_y());
+    chr->m_Position.set_z(hitObj->pos.get_z());
 
     if (!hitObj->m_Rising && !hitObj->m_Airborne) {
+        wld::chr::HitObj::Contact bestContact{};
         f32 targetY = chr->m_Position.get_y() + chr->m_HitOffsetPos.get_y();
         f32 bestDist = FLT_MAX;
-        s32 bestIdx = -1;
+        bool foundContact = false;
+        s32 bestIdx = 0;
         for (s32 i = 0; i < hitObj->contactCount; i++) {
             const wld::chr::HitObj::Contact& contact = hitObj->contacts[i];
             if (contact.part == 0) {
@@ -310,34 +316,40 @@ void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& 
             }
             f32 dist = std::fabs(contact.pos.get_y() - targetY);
             if (dist < bestDist) {
+                if (hitObj->floors.count < hitObj->floors.capacity) {
+                    wld::chr::MapContact& mc = hitObj->floors.data[hitObj->floors.count++];
+                    mc.info = contact.info;
+                    mc.pos = contact.pos;
+                    mc.normal = contact.normal;
+                }
+                foundContact = true;
                 bestDist = dist;
                 bestIdx = i;
             }
         }
-        if (bestIdx >= 0) {
-            const wld::chr::HitObj::Contact& contact = hitObj->contacts[bestIdx];
-            walker::HitContactData contactData;
-            contactData.m_Attribute = contact.attribute;
-            contactData.m_Word08 = static_cast<u32>(contact.faceWord);
-            contactData.m_Face = static_cast<u32>(contact.faceWord >> 32);
-            contactData.m_Mesh = contact.group;
-            contactData.m_Normal =
-                nn::util::Float3{contact.normal.get_x(), contact.normal.get_y(), contact.normal.get_z()};
-            contactData.m_Pos = nn::util::Float3{contact.pos.get_x(), contact.pos.get_y(), contact.pos.get_z()};
-            chr->m_HitFootFlag = contactData.m_Attribute;
-            chr->m_HitFootMaterials[0] = contactData.m_Word08;
-            chr->m_HitFootMaterials[1] = contactData.m_Word08;
-
-            const CCollisionScene* scene = m_MeshData->m_Scene.get();
-            std::vector<object::ObjRoot*>& objects = ::g_Wld->m_ShapeObjManager->m_Objects;
-            std::vector<object::ObjRoot*>::iterator found = std::find_if(
-                objects.begin(), objects.end(),
-                [this](object::ObjRoot* obj) { return HoldsMeshData(obj, m_MeshData); });
-            if (found != objects.end()) {
-                entryMeshHit(chr, *found, GetContactName(scene, contactData), HIT_PLACE_FLOOR,
-                             contactData.m_Attribute, contactData.m_Word08, contactData.m_Pos,
-                             contactData.m_Normal, results);
+        if (foundContact) {
+            bestContact = hitObj->contacts[bestIdx];
+            chr->m_HitFootFlag = bestContact.attribute;
+            chr->m_HitFootMaterials[0] = static_cast<u8>(bestContact.faceWord);
+            chr->m_HitFootMaterials[1] = static_cast<u8>(bestContact.faceWord);
+        }
+        const CCollisionScene* scene = m_MeshData->m_Scene.get();
+        std::vector<object::ObjRoot*>& objects = ::g_Wld->m_ShapeObjManager->m_Objects;
+        std::vector<object::ObjRoot*>::iterator found = std::find_if(
+            objects.begin(), objects.end(),
+            [this](object::ObjRoot* obj) { return HoldsMeshData(obj, m_MeshData); });
+        if (found != objects.end()) {
+            const char* contactName = nullptr;
+            if (bestContact.info.m_Mesh == -1) {
+                contactName = scene->GetFacePartName(bestContact.info.m_PartWord);
+            } else if (bestContact.info.m_Mesh >= 0) {
+                contactName = scene->GetMesh(bestContact.info.m_Mesh)->GetName();
             }
+            nn::util::Float3 pos{bestContact.pos.get_x(), bestContact.pos.get_y(), bestContact.pos.get_z()};
+            nn::util::Float3 normal{bestContact.normal.get_x(), bestContact.normal.get_y(),
+                                    bestContact.normal.get_z()};
+            entryMeshHit(chr, *found, contactName, HIT_PLACE_FLOOR, bestContact.attribute,
+                         static_cast<u32>(bestContact.faceWord), pos, normal, results);
         }
     } else {
         if (hitObj->floors.count > 0) {

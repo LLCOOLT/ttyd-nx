@@ -513,10 +513,11 @@ static PartyHandle Entry(const as::string& party_id) {
             break;
         }
     }
+    as::Context* ctx = as::Context::current();
     if (ready) {
-        as::Context::current()->done();
+        ctx->done();
     } else {
-        as::Context::current()->wait();
+        ctx->wait();
     }
     return PartyHandle(party.get());
 }
@@ -721,8 +722,10 @@ static void StopWait(bool wait_ground, bool no_move, bool force_reset_follow) {
 static void StopWait(as::string name, bool wait_ground, bool no_move, bool force_reset_follow) {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
     if (as::Context::current()->isFirstCall()) {
-        for (Party* party : list) {
-            StopParty(party, wait_ground, no_move, force_reset_follow, name.c_str());
+        for (Party*& party : list) {
+            party->stop(wait_ground, no_move, name.c_str());
+            party->resetAction(force_reset_follow);
+            party->stopActionScript();
         }
     }
     for (Party* party : list) {

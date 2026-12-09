@@ -35,17 +35,17 @@ public:
         return &s_Type;
     }
 
-    UILayer* m_Base;  // 0x1f0: AC_Layout
-    UILayer* m_Photo;  // 0x1f8: List_Enemy_Thumb
-    UILayer* m_Memo;  // 0x200: List_Enemy_Status
+    UILayer* m_Base = nullptr;  // 0x1f0: AC_Layout
+    UILayer* m_Photo = nullptr;  // 0x1f8: List_Enemy_Thumb
+    UILayer* m_Memo = nullptr;  // 0x200: List_Enemy_Status
     // The texts of the HP, of the attack and defence, and of the place.
-    char16_t m_HpText[0x100];     // 0x208
-    char16_t m_PowerText[0x100];  // 0x408
-    char16_t m_PlaceText[0x100];  // 0x608
+    char16_t m_HpText[0x100] = {};     // 0x208
+    char16_t m_PowerText[0x100] = {};  // 0x408
+    char16_t m_PlaceText[0x100] = {};  // 0x608
     // The unit kind shown.
-    const data::UNITDATA* m_Data;  // 0x808
+    const data::UNITDATA* m_Data = nullptr;  // 0x808
     // MONOSIRI_VIEW_STATE_*
-    s32 m_State;  // 0x810
+    s32 m_State = 0;  // 0x810
 };
 
 // UIMonosiriView::m_State: off, shown, closing.

@@ -40,7 +40,16 @@ public:
     template <class U>
     allocator(const allocator<U>&) {}
 
-    T* allocate(size_t n) { return static_cast<T*>(GetHeap().Allocate(n * sizeof(T))); }
+    T* allocate(size_t n) {
+        // FAKE: keep n * sizeof(T) computed before GetHeap().Allocate null-buffer check in vector<u32>::__append
+        if constexpr (sizeof(T) == 4) {
+            size_t size = n * sizeof(T);
+            asm("" : "+r"(size));
+            return static_cast<T*>(GetHeap().Allocate(size));
+        } else {
+            return static_cast<T*>(GetHeap().Allocate(n * sizeof(T)));
+        }
+    }
     void deallocate(T* ptr, size_t) { g_Heap.Free(ptr); }
 };
 

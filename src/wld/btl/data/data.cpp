@@ -57,6 +57,9 @@ template class StringFindSearchData<wld::btl::data::ENTRYUNIT>;
 }  // namespace fnd
 }  // namespace snd
 
+// main defines this instance in wld/manager.cpp
+extern template wld::res::ResHandle wld::res::Manager::loadNow<wld::res::ResElf>(const char*);
+
 namespace wld {
 namespace btl {
 namespace data {
@@ -301,47 +304,47 @@ void LoadData() {
     manager->pushCategory(3);
     char path[0x100];
     sprintf(path, "%s/unit/data_BattleUnit_enemy.elf", "contents:/data/battle");
-    g_UnitEnemyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_UnitEnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/unit/data_BattleUnit_mapobj.elf", "contents:/data/battle");
-    g_UnitMapObjDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_UnitMapObjDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/unit/data_BattleUnit_mario.elf", "contents:/data/battle");
-    g_UnitMarioDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_UnitMarioDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/unit/data_BattleUnit_npc.elf", "contents:/data/battle");
-    g_UnitNpcDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_UnitNpcDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/unit/data_BattleUnit_party.elf", "contents:/data/battle");
-    g_UnitPartyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_UnitPartyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/unit/data_BattleUnitParts.elf", "contents:/data/battle");
-    g_UnitPartsDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_UnitPartsDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/unit/data_BattlePoseTable.elf", "contents:/data/battle");
-    g_PoseTableDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_PoseTableDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/weapon/data_battle_weapon_enemy.elf", "contents:/data/battle");
-    g_WeaponEnemyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_WeaponEnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/weapon/data_battle_weapon_item.elf", "contents:/data/battle");
-    g_WeaponItemDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_WeaponItemDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/weapon/data_battle_weapon_mario.elf", "contents:/data/battle");
-    g_WeaponMarioDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_WeaponMarioDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/weapon/data_battle_weapon_other.elf", "contents:/data/battle");
-    g_WeaponOtherDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_WeaponOtherDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/weapon/data_battle_weapon_party.elf", "contents:/data/battle");
-    g_WeaponPartyDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_WeaponPartyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/data_ItemList.elf", "contents:/data/battle");
-    g_ItemListDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_ItemListDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/data_HeartParam.elf", "contents:/data/battle");
-    g_HeartParamDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_HeartParamDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/data_FallObj.elf", "contents:/data/battle");
-    g_FallObjDataRes = res::g_ResManager->load<res::ResElf>(path);
+    g_FallObjDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
 
     s_WeaponACMarioDataRes =
-        res::g_ResManager->load<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_mario_ac.elf");
+        res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_mario_ac.elf");
     s_WeaponACPartyDataRes =
-        res::g_ResManager->load<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_party_ac.elf");
-    g_ResourceDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Resource.elf");
-    g_EnemyDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Monosiri.elf");
+        res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_party_ac.elf");
+    g_ResourceDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Resource.elf");
+    g_EnemyDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Monosiri.elf");
     g_AudienceDataRes =
-        res::g_ResManager->load<res::ResElf>("contents:/data/battle/audience/data_battle_audiencekind.elf");
-    g_ParamDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Parameter.elf");
-    g_NozzleDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_Nozzle.elf");
-    s_BlendMMDataRes = res::g_ResManager->load<res::ResElf>("contents:/data/battle/data_BlendMM.elf");
+        res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/audience/data_battle_audiencekind.elf");
+    g_ParamDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Parameter.elf");
+    g_NozzleDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Nozzle.elf");
+    s_BlendMMDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_BlendMM.elf");
 
     manager->pushCategory(4);
     const ResourceGroup* groups =
@@ -898,9 +901,9 @@ namespace data {
 static void LoadDisposModules(const char* area) {
     char path[0x100];
     sprintf(path, "%s/dispos/%s/data_BattleDispos.elf", "contents:/data/battle", area);
-    g_DisposRes = res::g_ResManager->load<res::ResElf>(path);
+    g_DisposRes = res::g_ResManager->loadNow<res::ResElf>(path);
     sprintf(path, "%s/dispos/bti/data_BattleDispos.elf", "contents:/data/battle");
-    g_DisposCommonRes = res::g_ResManager->load<res::ResElf>(path);
+    g_DisposCommonRes = res::g_ResManager->loadNow<res::ResElf>(path);
 }
 
 // 0x71004e2310
@@ -916,7 +919,11 @@ void LoadMapDispos(const char* area) {
 void PreloadDispos(const char* area) {
     res::PushCategory(10);
     if (area != nullptr) {
-        LoadDisposModules(area);
+        char path[0x100];
+        sprintf(path, "%s/dispos/%s/data_BattleDispos.elf", "contents:/data/battle", area);
+        g_DisposRes = res::g_ResManager->load<res::ResElf>(path);
+        sprintf(path, "%s/dispos/bti/data_BattleDispos.elf", "contents:/data/battle");
+        g_DisposCommonRes = res::g_ResManager->load<res::ResElf>(path);
     }
     res::g_ResManager->popCategory();
 }

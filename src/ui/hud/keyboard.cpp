@@ -240,8 +240,9 @@ void Keyboard::setupToOffScreen() {
             SetOffScreen(key->m_Layer);
         }
     }
-    if (m_CursorKey->m_Layer.isLoaded()) {
-        SetOffScreen(m_CursorKey->m_Layer);
+    KeyModel* cursorKey = m_CursorKey;
+    if (cursorKey->m_Layer.isLoaded()) {
+        SetOffScreen(cursorKey->m_Layer);
     }
     for (s32 i = 0; i < 4; i++) {
         KeyModel* key = m_DecisionNext[i];
@@ -783,6 +784,14 @@ void Keyboard::update() {
         m_KeyboardLayer.update();
     }
     m_Cursor.update();
+}
+
+// Prints `length` units of `text` from the cursor of `writer` through a copy of its base writer
+// (KeyModel's lambda; declared in key_model.cpp).
+void PrintKeyLabel(msg::TextWriter* writer, const u16* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(text, length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
 }
 
 }  // namespace hud

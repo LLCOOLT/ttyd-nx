@@ -61,7 +61,7 @@ f32 TruncateToPow2(f32 value, s8 exponent) {
     } bits;
     bits.f = value;
     u32 biased = (bits.u >> 23) & 0xff;
-    s32 shift = static_cast<s32>(static_cast<u32>(exponent) - biased + 151u);
+    s32 shift = exponent + 151 - static_cast<s32>(biased);
     if (shift >= 24) {
         return 0.0f;
     }

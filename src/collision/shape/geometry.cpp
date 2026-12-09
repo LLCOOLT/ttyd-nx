@@ -485,7 +485,7 @@ bool CalcPushCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 height
         return false;
     }
     push = math::Vec3(centerA.get_x() - centerB.get_x(), 0.0f, centerA.get_z() - centerB.get_z());
-    f32 distance = push.Length();
+    f32 distance = std::sqrt(push.LengthSquared());
     if (push.LengthSquared() != 0.0f) {
         push.Normalize();
     }

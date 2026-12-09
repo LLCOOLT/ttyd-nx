@@ -910,7 +910,10 @@ void UIRingCommand::getRingCenter(math::Vec3* center) {
     // While the battle stands in the audience area and the camera is still, the ring moves by
     // where the camera's point now falls on the screen.
     BattleCamera* camera = wp->m_Camera;
-    if (camera->m_Mode == 0 && camera->m_MoveSpeed.Length() <= 0.2f && !m_CenterShiftSet) {
+    const math::Vec3& speed = camera->m_MoveSpeed;
+    f32 moveSpeed = std::sqrt(speed.get_x() * speed.get_x() + speed.get_y() * speed.get_y() +
+                              speed.get_z() * speed.get_z());
+    if (camera->m_Mode == 0 && moveSpeed <= 0.2f && !m_CenterShiftSet) {
         f32 y = (wp->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) ? 43.0f : 0.0f;
         m_CenterShift = math::Vec3(-100.0f, y, -5.0f);
         m_CenterShift = GetScreenPosition(math::Vec3(-100.0f, y, -5.0f) * g_DispScale);

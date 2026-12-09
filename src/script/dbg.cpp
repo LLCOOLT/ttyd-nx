@@ -152,7 +152,7 @@ math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const
             as::g_Manager->updateEnd();
         }
     }
-    return math::Vec3(value);
+    return math::Vec3(value._v);
 }
 
 // A script string getter's value as the C++ string the watch shows.
@@ -192,7 +192,7 @@ __attribute__((always_inline)) inline std::string Getter<as::string*>::Call<std:
         as::g_Manager->update();
         as::g_Manager->updateEnd();
     }
-    return std::string(value->c_str());
+    return std::string(value->data(), value->size());
 }
 
 
@@ -788,6 +788,8 @@ void DebugWindow::AddRadioButtonCore(const as::string& button_name, s32 index, a
                                      asIScriptFunction* setter, ui::ColorType displayColorType) {
     AddCallback(button_name, CALLBACK_RADIO_GET, getter, nullptr, displayColorType);
     AddCallback(button_name, CALLBACK_RADIO_SET, setter, nullptr, displayColorType);
+    as::ScriptHandle* script = &GetScriptRoot()->m_Script;
+    (void)script;
     AddEntry(GetButtonPath(button_name).c_str());
     getter->Release();
     setter->Release();

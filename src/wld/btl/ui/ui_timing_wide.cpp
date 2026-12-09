@@ -23,12 +23,12 @@ namespace ui {
 
 // Where the battle position `world` is on the screen, in the UI's units from the centre; the
 // centre when it is not in view.
-static inline math::Vec2 GetScreenPosition(const math::Vec3& world) {
-    math::Vec3 screen;
+static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
+    math::Vec3 screen(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-        return math::Vec2(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f);
+        return math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
     }
-    return math::Vec2(0.0f, 0.0f);
+    return math::Vec3(0.0f, 0.0f, 0.0f);
 }
 
 // The number of targets the command shows keys for (ACWork::m_TargetPositionCount, at most
@@ -112,7 +112,7 @@ void UITimingWide::draw() {
                 // A key over each target; the one for the current target (m_Params[4]) shows.
                 s32 count = GetKeyCount(ac);
                 for (s32 i = 0; i < count; i++) {
-                    math::Vec2 pos = GetScreenPosition(g_DispScale * math::Vec3(ac->m_TargetPositions[i]._v));
+                    math::Vec3 pos = GetScreenPosition(g_DispScale * math::Vec3(ac->m_TargetPositions[i]._v));
                     m_Keys[i].m_Plate->m_Position = math::Vec3(pos.get_x() + 0.0f, pos.get_y() + 100.0f, 0.0f);
                     if (ac->m_Params[4] < TIMING_WIDE_KEY_MAX && i == ac->m_Params[4]) {
                         m_Keys[i].m_Plate->show();
@@ -130,22 +130,25 @@ void UITimingWide::draw() {
                         m_Keys[i].m_Button->hide();
                     }
                 }
-                for (s32 i = 0; i < count; i++) {
-                    if (ac->m_Result == 1) {
-                        m_Keys[i].m_Plate->changeAnime("AC_VVA4_State_Default", 2, 0, 0.0f);
-                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
-                    } else if (ac->m_Result == 2) {
-                        m_Keys[i].m_Plate->changeAnime("AC_VVA4_State_Success", 2, 0, 0.0f);
-                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                UITimingWideKey* key = m_Keys;
+                for (s64 i = 0; i < count; i++, key++) {
+                    if (ac->m_Result == 2) {
+                        key->m_Plate->changeAnime("AC_VVA4_State_Success", 2, 0, 0.0f);
+                        key->m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
+                    } else if (ac->m_Result == 1) {
+                        key->m_Plate->changeAnime("AC_VVA4_State_Default", 2, 0, 0.0f);
+                        key->m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                     } else {
-                        m_Keys[i].m_Plate->changeAnime("AC_VVA4_State_Fail", 2, 0, 0.0f);
-                        m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                        key->m_Plate->changeAnime("AC_VVA4_State_Fail", 2, 0, 0.0f);
+                        key->m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                     }
                 }
             } else {
                 // The held stick: pushed left once 45 frames have passed, until the window
                 // (m_Params[2] less m_Params[5]) opens.
-                if (static_cast<s32>(ac->m_TimingWideTime) < ac->m_Params[2] - ac->m_Params[5]) {
+                s32 start = ac->m_Params[5];
+                s32 wide = static_cast<s32>(ac->m_TimingWideTime);
+                if (ac->m_Params[2] - start > wide) {
                     if (ac->m_Timer <= 1000) {
                         m_StickTime += pouch::g_PouchData->fieldTimeStep;
                         if (m_StickTime <= 45.0f) {

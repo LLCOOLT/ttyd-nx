@@ -180,6 +180,9 @@ void GobjManager::releaseMap() {
     }
 }
 
+// 0x7100927d3c
+GobjManager::ModelEntry::ModelEntry(const ModelEntry&) = default;
+
 // 0x7100927240
 void GobjManager::ModelEntry::crushInstance(s32 instance) {
     GobjGroup* data = m_Owner->m_Groups[m_GroupIndex].m_Data.get();

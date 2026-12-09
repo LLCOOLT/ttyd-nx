@@ -191,7 +191,8 @@ void gor_00::updateGundanGatherNpc(wld::fld::nannpc::NanNpc* npc) {
         break;
     }
     case 2: {
-        math::Vec3 d = npc->hpos - npc->pos;
+        math::Vec3 pos = npc->pos;
+        math::Vec3 d = npc->hpos - pos;
         f32 dist = std::sqrt(d.get_x() * d.get_x() + d.get_z() * d.get_z());
         f32 dir = wld::AngleABf(npc->pos.get_x(), npc->pos.get_z(), npc->hpos.get_x(), npc->hpos.get_z());
         s32 extra = math::Randi(0, 179);

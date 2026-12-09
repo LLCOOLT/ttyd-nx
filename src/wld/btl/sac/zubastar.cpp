@@ -250,46 +250,44 @@ s32 ZubaStarMain(bool first) {
         }
         break;
     case 8: {
-        static const math::Vec4 s_CutLines1[6] = {
-            math::Vec4(18.067f, 540.0f, 0.0f, 0.0f),   math::Vec4(794.537f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(656.888f, 540.0f, 0.0f, 0.0f),  math::Vec4(-219.57f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(934.526f, 540.0f, 0.0f, 0.0f),  math::Vec4(169.255f, -540.0f, 0.0f, 0.0f),
+        static constexpr float32x4_t s_CutLines1[6] = {
+            {18.067f, 540.0f, 0.0f, 0.0f},   {794.537f, -540.0f, 0.0f, 0.0f},
+            {656.888f, 540.0f, 0.0f, 0.0f},  {-219.57f, -540.0f, 0.0f, 0.0f},
+            {934.526f, 540.0f, 0.0f, 0.0f},  {169.255f, -540.0f, 0.0f, 0.0f},
         };
-        static const math::Vec4 s_CutLines2[6] = {
-            math::Vec4(-17.397f, 540.0f, 0.0f, 0.0f),  math::Vec4(510.827f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(434.3f, 540.0f, 0.0f, 0.0f),    math::Vec4(850.533f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(454.831f, 540.0f, 0.0f, 0.0f),  math::Vec4(-198.449f, -540.0f, 0.0f, 0.0f),
+        static constexpr float32x4_t s_CutLines2[6] = {
+            {-17.397f, 540.0f, 0.0f, 0.0f},  {510.827f, -540.0f, 0.0f, 0.0f},
+            {434.3f, 540.0f, 0.0f, 0.0f},    {850.533f, -540.0f, 0.0f, 0.0f},
+            {454.831f, 540.0f, 0.0f, 0.0f},  {-198.449f, -540.0f, 0.0f, 0.0f},
         };
-        static const math::Vec4 s_CutLines3[6] = {
-            math::Vec4(148.723f, 540.0f, 0.0f, 0.0f),  math::Vec4(-93.924f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(204.718f, 540.0f, 0.0f, 0.0f),  math::Vec4(378.304f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(484.696f, 540.0f, 0.0f, 0.0f),  math::Vec4(258.847f, -540.0f, 0.0f, 0.0f),
+        static constexpr float32x4_t s_CutLines3[6] = {
+            {148.723f, 540.0f, 0.0f, 0.0f},  {-93.924f, -540.0f, 0.0f, 0.0f},
+            {204.718f, 540.0f, 0.0f, 0.0f},  {378.304f, -540.0f, 0.0f, 0.0f},
+            {484.696f, 540.0f, 0.0f, 0.0f},  {258.847f, -540.0f, 0.0f, 0.0f},
         };
-        static const math::Vec4 s_CutLines4[6] = {
-            math::Vec4(68.022f, 540.0f, 0.0f, 0.0f),   math::Vec4(-74.457f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(284.516f, 540.0f, 0.0f, 0.0f),  math::Vec4(-24.497f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(595.379f, 540.0f, 0.0f, 0.0f),  math::Vec4(726.756f, -540.0f, 0.0f, 0.0f),
+        static constexpr float32x4_t s_CutLines4[6] = {
+            {68.022f, 540.0f, 0.0f, 0.0f},   {-74.457f, -540.0f, 0.0f, 0.0f},
+            {284.516f, 540.0f, 0.0f, 0.0f},  {-24.497f, -540.0f, 0.0f, 0.0f},
+            {595.379f, 540.0f, 0.0f, 0.0f},  {726.756f, -540.0f, 0.0f, 0.0f},
         };
-        static const math::Vec4 s_CutLines5[6] = {
-            math::Vec4(-157.308f, 540.0f, 0.0f, 0.0f), math::Vec4(47.462f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(445.816f, 540.0f, 0.0f, 0.0f),  math::Vec4(169.255f, -540.0f, 0.0f, 0.0f),
-            math::Vec4(813.079f, 540.0f, 0.0f, 0.0f),  math::Vec4(537.077f, -540.0f, 0.0f, 0.0f),
+        static constexpr float32x4_t s_CutLines5[6] = {
+            {-157.308f, 540.0f, 0.0f, 0.0f}, {47.462f, -540.0f, 0.0f, 0.0f},
+            {445.816f, 540.0f, 0.0f, 0.0f},  {169.255f, -540.0f, 0.0f, 0.0f},
+            {813.079f, 540.0f, 0.0f, 0.0f},  {537.077f, -540.0f, 0.0f, 0.0f},
         };
-        static const math::Vec4* const s_CutTable[6] = {
+        static constexpr const float32x4_t* s_CutTable[6] = {
             nullptr, s_CutLines1, s_CutLines2, s_CutLines3, s_CutLines4, s_CutLines5,
         };
 
         ac->m_ZubaStarMainStep = 9;
         ac->m_ZubaStarStep = 7;
 
-        const math::Vec4* table = s_CutTable[ac->m_ZubaStarACCount];
+        const math::Vec4* table = reinterpret_cast<const math::Vec4*>(s_CutTable[ac->m_ZubaStarACCount]);
         std::vector<math::Vec4> candidates;
-        #pragma clang loop unroll(full)
         for (s32 i = 0; i < 3; i++) {
             const math::Vec4& a = table[i * 2 + 0];
             const math::Vec4& b = table[i * 2 + 1];
             bool used = false;
-            #pragma clang loop unroll(full)
             for (s32 j = 0; j < 16; j++) {
                 if (lines[j].state != 0 &&
                     (lines[j].start.x == a.get_x() || lines[j].end.x == a.get_x()) &&
@@ -384,7 +382,6 @@ s32 ZubaStarMain(bool first) {
         if (ui->isShow()) {
             ui->release();
         }
-        #pragma clang loop unroll(full)
         for (s32 i = 0; i < 16; i++) {
             lines[i].state = 0;
         }
@@ -429,7 +426,6 @@ s32 ZubaStarMain(bool first) {
         ac->m_ZubaStarStep = 8;
         drawFrame = 0.0f;
         s32 idx = 0;
-        #pragma clang loop unroll(full)
         for (; idx < 16; idx++) {
             if (lines[idx].state == 0) {
                 break;
@@ -562,7 +558,6 @@ s32 ZubaStarMain(bool first) {
     }
     }
 
-    #pragma clang loop unroll(full)
     for (s32 i = 0; i < 16; i++) {
         if (lines[i].state == 5) {
             lines[i].frame += pouch::g_PouchData->fieldTimeStep;
@@ -573,7 +568,6 @@ s32 ZubaStarMain(bool first) {
     }
 
     ui::UIZubastar* ui = g_BattleWork->m_UIManager->getUI<ui::UIZubastar>();
-    #pragma clang loop unroll(full)
     for (s32 i = 0; i < 16; i++) {
         if (lines[i].state == 5) {
             f32 x0 = ((lines[i].start.x + 960.0f) / 960.0f - 1.0f) * 1920.0f * 0.5f;
@@ -643,8 +637,8 @@ s32 ZubaStarBomb(bool first) {
             piece->m_End = math::Vec4(((x / n - 104.0f) * 600.0f) / 200.0f + 0.0f, -1000.0f, 200.0f, 0.0f);
             s32 spin = math::Randi(0, 0x7fff);
             piece->m_Frame = 0.0f;
-            f32 length = static_cast<f32>(frames + 30);
             piece->m_RotSpeed = (spin * 70.0f) / 32767.0f - 35.0f;
+            f32 length = static_cast<f32>(frames + 30);
             piece->m_RiseSpeed = (length * 1.25f * length + ((piece->m_End.get_y() - piece->m_Start.get_y()) +
                                                             (piece->m_End.get_y() - piece->m_Start.get_y()))) /
                                  (length + length);
@@ -657,29 +651,21 @@ s32 ZubaStarBomb(bool first) {
                                           piece->m_Duration, false));
             f32 z = IntplValue(piece->m_Start.get_z(), piece->m_End.get_z(), 0, static_cast<s32>(piece->m_Frame),
                                piece->m_Duration, false);
-            f32 y = piece->m_Pos.get_y();
-            f32 frame = piece->m_Frame;
             piece->m_Pos.set_z(z);
             piece->m_Pos.set_w(0.0f);
+            f32 frame = piece->m_Frame;
             // The rise falls by 1.25 a frame, in steps of at most a frame.
             f32 left = frame - piece->m_PrevFrame;
-            if (left > 0.0f) {
-                f32 rise = piece->m_RiseSpeed;
-                f32 rot = piece->m_Rot;
-                do {
-                    f32 step = fminf(left, 1.0f);
-                    left -= step;
-                    y += rise * step;
-                    rot += piece->m_RotSpeed * step;
-                    rise += step * -1.25f;
-                } while (left > 0.0f);
-                piece->m_RiseSpeed = rise;
-                piece->m_Rot = rot;
-                piece->m_Pos.set_y(y);
+            while (left > 0.0f) {
+                f32 step = fminf(left, 1.0f);
+                left -= step;
+                piece->m_Pos.set_y(piece->m_Pos.get_y() + piece->m_RiseSpeed * step);
+                piece->m_Rot += piece->m_RotSpeed * step;
+                piece->m_RiseSpeed += step * -1.25f;
             }
             piece->m_PrevFrame = frame;
-            frame = pouch::g_PouchData->fieldTimeStep + frame;
-            piece->m_Frame = frame;
+            piece->m_Frame = pouch::g_PouchData->fieldTimeStep + piece->m_Frame;
+            frame = piece->m_Frame;
             if (static_cast<s32>(frame) > piece->m_Duration) {
                 piece->m_State = SAC_ZUBASTAR_PIECE_END;
             }

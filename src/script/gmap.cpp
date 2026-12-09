@@ -206,31 +206,35 @@ static void DestroyAnime(s32 idx) {
 
 // 0x71005f4460
 static bool IsAnimeContinue(s32 idx) {
+    as::Context* context;
     if (as::Context::running()->isFirstCall()) {
         Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
-        as::Context* context = as::Context::current();
+        context = as::Context::current();
         if (gmap == nullptr) {
-            context->done();
-            return false;
+            goto done;
         }
         context->m_NativeWork.setPointer(gmap);
     }
-    as::Context::current()->done();
+    context = as::Context::current();
+done:
+    context->done();
     return false;
 }
 
 // 0x71005f4630
 static void WaitAnimeNextLoop(s32 idx) {
+    as::Context* context;
     if (as::Context::running()->isFirstCall()) {
         Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
-        as::Context* context = as::Context::current();
+        context = as::Context::current();
         if (gmap == nullptr) {
-            context->done();
-            return;
+            goto done;
         }
         context->m_NativeWork.setPointer(gmap);
     }
-    as::Context::current()->done();
+    context = as::Context::current();
+done:
+    context->done();
 }
 
 static void SetAnimeFrame(f32 frame, s32 index) {
@@ -754,9 +758,9 @@ static as::string GetLastStageId() {
 static void SetIgnoreDokanName() {
     as::Context::current()->done();
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
-    if (!links->m_ExitLink.m_Name.empty()) {
+    if (links->m_ExitLink.nameOrNull() != nullptr) {
         const char* name = links->m_ExitLink.nextNameOrNull();
-        wld::fld::player::g_Manager->m_Param->m_DokanCaseName = name;
+        wld::fld::player::g_Manager->m_Param->m_DokanCaseName = std::string_view(name);
     }
 }
 

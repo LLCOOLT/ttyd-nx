@@ -344,6 +344,35 @@ inline msg::TextWriter* NodeWriter(Layer* layer, const char* node) {
     return layer->findUI(layer->m_Model, node)->m_TextPane.get()->m_Writer;
 }
 
+// Layer::show written out: main has it inlined before the caller is optimised, so the model
+// pointer the caller tests afterwards is read again on every path.
+inline void ShowLayer(Layer& layer) {
+    for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
+        part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
+    }
+    if (layer.m_ScissorTop != nullptr) {
+        layer.m_ScissorTop->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+    if (layer.m_ScissorBottom != nullptr) {
+        layer.m_ScissorBottom->m_Flags &= ~Layer::OBJECT_DIRTY;
+    }
+}
+
+// Shows the thin black fade just behind a window at depth `z` and fades it in.
+inline void FadeInBehind(f32 z) {
+    Layer& fade = g_WinModel.m_Fade;
+    if (fade.m_Parts.empty()) {
+        return;
+    }
+    if (!fade.isShown()) {
+        ShowLayer(fade);
+    }
+    if (fade.m_Model != nullptr) {
+        fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z - 1.0f, 0.0f};
+    }
+    fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
+}
+
 }  // namespace
 
 // Opens the window with the picture of move `skill` of party menu entry `entry`, its name, its
@@ -368,16 +397,7 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
     f32 z = 210.0f;
     // 0x710049da20
     window->setOnLoaded([window, entry, skill, z] {
-        WinModel& model = g_WinModel;
-        if (!model.m_Fade.m_Parts.empty()) {
-            if (!model.m_Fade.isShown()) {
-                model.m_Fade.show();
-            }
-            if (model.m_Fade.m_Model != nullptr) {
-                model.m_Fade.m_Model->m_Translate = float32x4_t{0.0f, 0.0f, z - 1.0f, 0.0f};
-            }
-            model.m_Fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
-        }
+        FadeInBehind(z);
         window->playAnim("Wdw_AcImg_In", 0, false, false, false);
         window->playAnim(s_AcImgTypes[entry], 1, false, false, false);
         if (!window->m_Parts.empty()) {
@@ -409,7 +429,7 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
         msg::TextWriter* writer = NodeWriter(window, "Txt_Note");
         writer->StartPrint();
         writer->resetCursor();
-        writer->printLabel(note.c_str());
+        msg::CalcLabelWidth(writer, note.c_str());
         writer->EndPrint();
     });
 }

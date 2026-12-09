@@ -254,6 +254,34 @@ void StateGameOverForField::update() {
     m_Step++;
 }
 
+static inline void LoadResidentEffect(const char* category) {
+    if (category == nullptr || category[0] == '\0') {
+        return;
+    }
+    eft::ResourceManager* eftRes = eft::g_Manager->m_Resources;
+    for (s32 i = 0; i < eft::ResourceManager::RESIDENT_MAX; i++) {
+        if (eftRes->m_ResidentIndices[i] < 0) {
+            eft::DataTable* data = eftRes->m_Manager->m_DataTable;
+            s32 index = -1;
+            const char* const* categories = static_cast<const char* const*>(data->m_Categories);
+            for (s32 j = 0; j < static_cast<s32>(data->m_CategoryCount); j++) {
+                if (std::strcmp(categories[j], category) == 0) {
+                    index = j;
+                    break;
+                }
+            }
+            if (index >= 0) {
+                eft::Resource* resource = eftRes->find(index);
+                if (resource == nullptr || resource->m_IsReleasable) {
+                    eftRes->m_ResidentIndices[i] = index;
+                    eftRes->load(category);
+                }
+            }
+            break;
+        }
+    }
+}
+
 // 0x710054d854
 void StateEnterField::update() {
     switch (m_Step) {
@@ -370,9 +398,8 @@ void StateEnterField::update() {
         const gmap::MapData* mapData = g_Manager->m_MapData;
         const gmap::MapData* groupData = gmap::FindMapData(mapData->m_MapId, "");
         if (groupData != nullptr) {
-            // TODO: loads the map's stage/group sound banks into the group controller when set
-            // (0x710054e604-0x710054e7a8) and calls eft::g_Manager->m_Resources->load(...).
-            (void)groupData;
+            LoadResidentEffect(groupData->m_CourseId);
+            LoadResidentEffect(groupData->m_EffectGroup);
         }
         std::map<std::string, std::string> jonMap;
         jonMap["jon_01"] = "jon_00";
@@ -457,8 +484,12 @@ void StateEnterField::update() {
                 return;
             }
         }
-        // TODO: waits for the field's transition proc (DAT_7102578e80) if running, and for
-        // eft::g_Manager->m_Resources->m_Pending.
+        if (g_ExitFiber != nullptr) {
+            return;
+        }
+        if (!eft::g_Manager->m_Resources->m_Pending.empty()) {
+            return;
+        }
         m_Step = 10;
     }
     // fallthrough
@@ -1095,7 +1126,7 @@ void EndBattle() {
 
         s32 goldCount = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
+            if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_SUPER_EMBLEM_GOLD") == 0) {
                 goldCount++;
             }
         }
@@ -1499,7 +1530,7 @@ void StateBattle::update() {
         const char* loadName = defaultStage;
         const char* optStage = nullptr;
         if (bgSet->m_StageId != nullptr && bgSet->m_StageId[0] != '\0') {
-            snprintf(stageBuf, sizeof(stageBuf), "%s_%s", s_BattleStageNames[pouchData->batStageSet],
+            std::sprintf(stageBuf, "%s_%s", s_BattleStageNames[pouchData->batStageSet],
                      bgSet->m_StageId);
             std::string customStage(stageBuf);
             if (scene::g_StartupData->hasProperty(scene::StartupData::KIND_RENDER_PARAMS,

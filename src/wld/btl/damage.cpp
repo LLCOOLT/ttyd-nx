@@ -8,7 +8,9 @@
 #include "pouch/pouch.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
+#include "wld/btl/effect.h"
 #include "wld/btl/unit/btlunit.h"
+#include "wld/btl/unit/constants.h"
 #include "wld/btl/target.h"
 #include "wld/btl/ui/ui.h"
 
@@ -72,15 +74,58 @@ inline u64 GetUnitWorkValue(const unit::UnitWork& work) {
 // GetRegistStatus (0x710046d3f0) live in src/wld/btl/battle_damage.cpp alongside
 // BattleDamageSound and BattleSetStatusDamage.
 
+namespace ui {
+extern f32 g_DispScale;
+}  // namespace ui
+
 // Plays the effect of a resisted element (Eff_CMN_BTL_Res_Fire, _Ice, _Thunder, _Explosion) at
 // part `parts` of `unit`.
 // 0x710046d5d0
-static void RegistEffectEntry(unit::BTLUNIT* unit, unit::UNITPARTS* parts, s32 element) {
-    (void)unit;
-    (void)parts;
-    (void)element;
-    // TODO: the position (the part's own, or its unit's plus its offset; the bats below), and
-    // the effect by `element` ("regist" is the effect's group).
+__attribute__((used)) static void RegistEffectEntry(unit::BTLUNIT* unit, unit::UNITPARTS* parts, s32 element) {
+    f32 partZ;
+    if ((parts->m_Attribute & unit::PARTSATTR_Independence) != 0) {
+        partZ = parts->m_Position.get_z();
+    } else {
+        partZ = parts->m_Unit->m_Position.get_z() + parts->m_OffsetPos.get_z();
+    }
+    f32 x = unit->m_Position.get_x() + unit->m_StatusEffectOffset.get_x() * unit->m_StatusMg;
+    f32 y;
+    if ((unit->m_Attribute & 2) != 0 &&
+        (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
+         unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN")) {
+        y = unit->m_Position.get_y() - unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+    } else {
+        y = unit->m_Position.get_y() + unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+    }
+    f32 z = (partZ + parts->m_HitBaseOffset.get_z() * unit->m_StatusMg +
+             parts->m_HitOffset.get_z() * unit->m_StatusMg) +
+            (unit->m_StatusEffectOffset.get_z() * unit->m_StatusMg + 20.0f);
+    switch (element) {
+    case unit::DEFENCE_FIRE: {
+        math::Vec3 pos = math::Vec3(x, y, z + 10.0f) * ui::g_DispScale;
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Fire", pos,
+                      math::Vec3(0.0f, 0.0f, 0.0f));
+        break;
+    }
+    case unit::DEFENCE_ICE: {
+        math::Vec3 pos = math::Vec3(x, y, z + 10.0f) * ui::g_DispScale;
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Ice", pos,
+                      math::Vec3(0.0f, 0.0f, 0.0f));
+        break;
+    }
+    case unit::DEFENCE_EXP: {
+        math::Vec3 pos = math::Vec3(x, y, z + 10.0f) * ui::g_DispScale;
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Explosion", pos,
+                      math::Vec3(0.0f, 0.0f, 0.0f));
+        break;
+    }
+    case unit::DEFENCE_THUNDER: {
+        math::Vec3 pos = math::Vec3(x, y, z + 10.0f) * ui::g_DispScale;
+        effect::Entry(1.0f, g_BattleWork->m_EffectManager, "regist", "Eff_CMN_BTL_Res_Thunder", pos,
+                      math::Vec3(0.0f, 0.0f, 0.0f));
+        break;
+    }
+    }
 }
 
 // Ends the attack on every unit the weapon targets: runs each target's data event 10 (the

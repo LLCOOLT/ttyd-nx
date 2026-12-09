@@ -10,6 +10,7 @@
 #include "gfx/scene_obj.h"
 #include "math/interp.h"
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_MathEst.h"
 #include "sys/time/manager.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/gmap/gmap.h"
@@ -120,7 +121,7 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
     print->m_Alpha = 1.0f;
     m_Shown.push_front(print);
 
-    math::Mtx43 rot = math::Mtx43::MakeRotation(math::Vec3(0.0f, nn::util::DegreeToRadian(print->m_Angle), 0.0f));
+    math::Mtx43 rot(nn::util::neon::MatrixSetRotateXyz(math::Vec3(0.0f, nn::util::DegreeToRadian(print->m_Angle), 0.0f)._v));
     math::Mtx43 trans =
         math::Mtx43::MakeTranslation(math::Vec3(print->m_IsLeft ? -data.m_FootOffset : data.m_FootOffset, 0.0f, 0.0f));
     math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(data.m_Scale, data.m_Scale, data.m_Scale));

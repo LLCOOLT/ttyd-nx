@@ -389,19 +389,20 @@ public:
     // "filter"/"overwrite_color_blend_ex" with option "mode" 0 and 1.
     std::shared_ptr<Shader> m_BlendExShaders[2];  // 0x708
     u8 pad_728[0x730 - 0x728];
-    nn::util::Vector3fType m_Position;    // 0x730
-    f32 m_Azimuth;                  // 0x740
-    f32 m_Altitude;                 // 0x744
-    f32 m_BlendWidth;               // 0x748
-    f32 m_BlendPower;               // 0x74c
-    f32 m_WaveFrequency;            // 0x750
-    f32 m_WaveAmplitude;            // 0x754
-    f32 m_WaveSpeed;                // 0x758
-    u8 pad_75c[0x760 - 0x75c];
-    nn::util::Vector3fType m_SeedOffset;  // 0x760
-    f32 m_PositionOffset;           // 0x770
-    bool m_EnablesAxisZBlend;       // 0x774
-    u8 pad_775[0x780 - 0x775];
+    struct Settings {
+        nn::util::Vector3fType m_Position = {};    // 0x00 (0x730)
+        f32 m_Azimuth = 180.0f;                    // 0x10 (0x740)
+        f32 m_Altitude = 0.0f;                     // 0x14 (0x744)
+        f32 m_BlendWidth = 0.0f;                   // 0x18 (0x748)
+        f32 m_BlendPower = 1.0f;                   // 0x1c (0x74c)
+        f32 m_WaveFrequency = 1.0f;                // 0x20 (0x750)
+        f32 m_WaveAmplitude = 0.0f;                // 0x24 (0x754)
+        f32 m_WaveSpeed = 0.0f;                    // 0x28 (0x758)
+        nn::util::Vector3fType m_SeedOffset = {};  // 0x30 (0x760)
+        f32 m_PositionOffset = 0.0f;               // 0x40 (0x770)
+        bool m_EnablesAxisZBlend = false;          // 0x44 (0x774)
+    };
+    Settings m_Settings;  // 0x730
     bool m_EnablesBlendEX;          // 0x780
     bool m_EnablesBlendTexture;     // 0x781
     bool m_IsFillMode;              // 0x782

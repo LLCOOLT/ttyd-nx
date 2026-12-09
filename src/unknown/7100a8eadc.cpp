@@ -110,7 +110,7 @@ void CreatePunis(s32 count, const char* nameTable, void (*init)(Puni*), void (*u
             if (anim0 != nullptr) {
                 anim0->setFrame(*reinterpret_cast<const f32*>(*puni + 0x40));
             }
-            if (*puni == TOGESTRING && animName == TOGEANIM_DWN) {
+            if (TOGESTRING.compare(*puni) == 0 && std::strcmp(animName, TOGEANIM_DWN.c_str()) == 0) {
                 it->second->m_InstanceSets[setIdx].m_AnimSet->play("N_Light_WaitA1", 1, 0);
                 gfx::ModelAnim* anim1 = it->second->m_InstanceSets[setIdx].m_AnimSet->m_Anims[1].get();
                 if (anim1 != nullptr) {
@@ -177,7 +177,9 @@ void ExtDispOn() {
         std::map<std::string, gfx::models::ExtObj*>::iterator it =
             work.m_Models.find(work.m_ModelNames[entry->m_Model]);
         gfx::models::ExtObj* model = it->second;
-        model->m_Instances[model->m_InstanceCount++].m_Visible = true;
+        gfx::models::ExtObj::Instance& instance = model->m_Instances[model->m_InstanceCount];
+        model->m_InstanceCount++;
+        instance.m_Visible = true;
     }
 }
 
@@ -310,7 +312,7 @@ __attribute__((noinline)) void UpdatePuniSystem() {
             mtx = s_Identity;
         }
         gfx::models::ExtObj::Instance& inst = model->m_Instances[model->m_InstanceCount++];
-        inst.m_Mtx = math::Mtx44(mtx._m);
+        inst.m_Mtx = mtx;
         inst.m_Set = instanceId;
         inst.m_Visible = (entry.m_Flags & 1) != 0;
     }

@@ -38,22 +38,6 @@ inline void AddPartyWeapon(CommandWork* work, s32* num, const char* name) {
     (*num)++;
 }
 
-// The moves of a partner by level: the first always, the others from levels 0, 1 and 2 on.
-inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char* first, const char* lv0,
-                                 const char* lv1, const char* lv2) {
-    s32 level = GetPartyWeaponLevel();
-    AddPartyWeapon(work, num, first);
-    if (level >= 0) {
-        AddPartyWeapon(work, num, lv0);
-        if (level >= 1) {
-            AddPartyWeapon(work, num, lv1);
-            if (level >= 2) {
-                AddPartyWeapon(work, num, lv2);
-            }
-        }
-    }
-}
-
 inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s32 idx) {
     work->m_Weapons[*num].m_ItemIndex = -1;
     strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
@@ -64,8 +48,31 @@ inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s3
     (*num)++;
 }
 
-inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char** weapons) {
-    s32 level = GetPartyWeaponLevel();
+// The moves of a partner by level where the first is a name of its own and the others are in
+// `weapons` (at the indices of ranks 0, 1 and 2).
+// FAKE: always_inline (docs/FAKES.md): main has the whole table in each partner's function.
+__attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char* first,
+                                                                const char** weapons, s32 lv0, s32 lv1, s32 lv2) {
+    BTLUNIT* partyUnit = g_BattleWork->getParty();
+    s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
+    s32 level = pouch::g_PouchData->party[partyId].lv;
+    AddPartyWeapon(work, num, first);
+    if (level >= 0) {
+        AddPartyWeapon(work, num, weapons, lv0);
+    }
+    if (level >= 1) {
+        AddPartyWeapon(work, num, weapons, lv1);
+    }
+    if (level >= 2) {
+        AddPartyWeapon(work, num, weapons, lv2);
+    }
+}
+
+// FAKE: always_inline (docs/FAKES.md): main has the whole table in each partner's function.
+__attribute__((always_inline)) inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char** weapons) {
+    BTLUNIT* partyUnit = g_BattleWork->getParty();
+    s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
+    s32 level = pouch::g_PouchData->party[partyId].lv;
     AddPartyWeapon(work, num, weapons, 0);
     if (level >= 0) {
         AddPartyWeapon(work, num, weapons, 1);
@@ -75,6 +82,24 @@ inline void MakePartyWeaponTable(CommandWork* work, s32* num, const char** weapo
                 AddPartyWeapon(work, num, weapons, 3);
             }
         }
+    }
+}
+
+// The same where each rank is tested on its own (Clauda, Yoshi).
+// FAKE: always_inline (docs/FAKES.md): main has the whole table in each partner's function.
+__attribute__((always_inline)) inline void MakePartyWeaponTableFlat(CommandWork* work, s32* num, const char** weapons) {
+    BTLUNIT* partyUnit = g_BattleWork->getParty();
+    s32 partyId = g_BattleWork->getPartyId(partyUnit->m_Kind);
+    s32 level = pouch::g_PouchData->party[partyId].lv;
+    AddPartyWeapon(work, num, weapons, 0);
+    if (level >= 0) {
+        AddPartyWeapon(work, num, weapons, 1);
+    }
+    if (level >= 1) {
+        AddPartyWeapon(work, num, weapons, 2);
+    }
+    if (level >= 2) {
+        AddPartyWeapon(work, num, weapons, 3);
     }
 }
 

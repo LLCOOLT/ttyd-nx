@@ -7,10 +7,7 @@
 namespace gfx {
 
 RenderObj::RenderObj(Manager& manager) : m_Manager(&manager) {
-    // FAKE: the copy of the eight characters and the terminator are separate so that the
-    // copy is a plain load, which lets LTO fold the string into the derived constructors.
-    std::memcpy(m_Name, "<noname>", 8);
-    m_Name[8] = '\0';
+    nn::util::Strlcpy(m_Name, "<noname>", static_cast<int>(sizeof(m_Name)));
 }
 
 RenderObj::~RenderObj() {

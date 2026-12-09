@@ -56,6 +56,7 @@ public:
     ItemId GetItemId(const char* label) const;
     uint32_t GetItemFileId(ItemId id) const;
     bool ReadFileInfo(uint32_t fileId, FileInfo* info) const;
+    bool detail_ReadFileInfo(uint32_t fileId, FileInfo* info) const;
     int32_t GetGroupState(ItemId id) const;
     bool ReadSoundInfo(SoundInfo* info, ItemId id) const;
     bool ReadReleaseInfo(ReleaseInfo* info, ItemId id) const;
@@ -400,6 +401,10 @@ public:
     struct InitializeBufferSet {
         void* workMem;
         size_t workMemSize;
+        void* memoryPoolMem;
+        size_t memoryPoolMemSize;
+        void* circularBufferSinkMem;
+        size_t circularBufferSinkMemSize;
     };
     // The memory Initialize needs (0x7100183918), the set-up and its end (0x71001844a0,
     // 0x7100184510), the callback of every sound frame (0x71001846a0), one rendering when the

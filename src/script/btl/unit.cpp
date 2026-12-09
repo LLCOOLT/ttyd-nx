@@ -3059,12 +3059,16 @@ static void AfterReactionEntry(s32 id, s32 dataindex) {
         }
     }
     if (!entered) {
+        s32 slot = -1;
         for (s32 i = 0; i < UNIT_MAX; i++) {
             if (entries[i].m_UnitId == -1) {
-                entries[i].m_UnitId = index;
-                entries[i].m_DataIndex = dataindex;
+                slot = i;
                 break;
             }
+        }
+        if (slot != -1) {
+            entries[slot].m_UnitId = index;
+            entries[slot].m_DataIndex = dataindex;
         }
     }
     as::Context::current()->done();
@@ -3100,7 +3104,7 @@ static void ReplaceParts(s32 id, s32 old_parts, const as::string& new_data, s32 
                 p->m_HitCursorOffset = math::Vec3(0.0f, 0.0f, 0.0f);
                 p->m_HitSortOffset = 0;
             }
-            unit->resetPartsModels();
+            DispEntAnime(unit);
         }
         Model* model = p->m_Model.get();
         if (model != nullptr && !model->m_StateReady) {
@@ -3596,9 +3600,19 @@ static void RunDataEvent(s32 id, s32 index) {
     s32 unit_index = BattleTransID(as::Context::current(), id);
     BTLUNIT* unit = g_BattleWork->getUnit(unit_index);
     if (unit != nullptr) {
-        as::Context* context = as::Context::current();
-        if (context->isFirstCall()) {
-            StartDataEvent(unit, unit_index, index, "runDataEvent", context);
+        if (as::Context::current()->isFirstCall()) {
+            bool found = false;
+            for (const data::BATTLEDATA* entry = unit->m_DataTable; entry != nullptr && entry->m_Index != 0; entry++) {
+                if (entry->m_Index == index) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                as::Context::current()->done();
+                return;
+            }
+            StartDataEvent(unit, unit_index, index, "runDataEvent", as::Context::current());
         }
     }
     as::Context::current()->done();
@@ -3615,14 +3629,16 @@ static as::Variable GetDataFromDataTable(s32 id, s32 index) {
             for (; entry->m_Index != 0; entry++) {
                 if (entry->m_Index == index) {
                     const UnitWork& work = entry->m_Data;
+                    void* raw = work.m_Value.pointer;
                     switch (work.m_Type) {
                     case UNITWORK_POINTER:
-                        if (work.m_Value.pointer != nullptr) {
-                            value.setPointer(work.m_Value.pointer);
+                        if (raw != nullptr) {
+                            value.m_Value.pointer = raw;
+                            value.m_Type = as::Variable::TYPE_POINTER;
                         }
                         break;
                     case UNITWORK_STRING:
-                        value.setString(as::string(work.m_Value.str));
+                        value.setString(as::string(static_cast<const char*>(raw)));
                         break;
                     case UNITWORK_FLOAT:
                         value.setFloat(work.m_Value.f);
@@ -3899,7 +3915,9 @@ static as::string PickupItem(s32 id) {
         for (const UnitItemEntry* e = list; e->m_Rate > 0 || strcmp(e->m_Item, "ITEM_NULL") != 0; e++) {
             total += e->m_Rate;
         }
-        if (total > 0) {
+        if (total <= 0) {
+            // No entry has a rate: the item stays ITEM_NULL.
+        } else {
             s32 pick = math::Randi(0, total - 1);
             for (const UnitItemEntry* e = list;; e++) {
                 pick -= e->m_Rate;
@@ -3955,7 +3973,8 @@ static const s32 ENEMY_ITEM_STEP_WAIT = 2;
 
 // The weapon an enemy uses the item weapon `weapon` with: its "_E" variant when there is one.
 static inline __attribute__((always_inline)) data::WEAPON* GetEnemyItemWeapon(const as::string& weapon) {
-    as::string enemy(static_cast<const as::basic_string&>(weapon) + "_E");
+    as::string enemy(weapon);
+    enemy += "_E";
     data::WEAPON* found = data::g_WeaponTable.Find(enemy.c_str());
     if (found == nullptr) {
         found = data::g_WeaponTable.Find(weapon.c_str());
@@ -4126,19 +4145,25 @@ static void JumpContinue(s32 id) {
         math::Vec3 pos = unit->m_Position;
         SetKeep(unit->m_MovePosition, pos.get_x(), pos.get_y(), pos.get_z());
     }
+    // The inner loop is rotated (its test at the bottom); the outer test is the guard.
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
-        f32 t = std::fmin(step, 1.0f);
-        f32 speed = unit->m_JumpSpeed;
-        unit->m_JumpSpeed = speed - t * unit->m_FallAccel;
-        unit->m_MovePosition.set_y(unit->m_MovePosition.get_y() + speed);
-        MovePos(t * unit->m_MoveSpeed, unit->m_MoveAngle, unit->m_MovePosition);
-        step -= t;
-        unit->m_Position = unit->m_MovePosition;
+        while (true) {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speed = unit->m_JumpSpeed;
+            unit->m_JumpSpeed = speed - t * unit->m_FallAccel;
+            unit->m_MovePosition.set_y(unit->m_MovePosition.get_y() + speed);
+            MovePos(t * unit->m_MoveSpeed, unit->m_MoveAngle, unit->m_MovePosition);
+            step -= t;
+            unit->m_Position = unit->m_MovePosition;
+            if (!(step > 0.0f)) {
+                break;
+            }
+        }
     }
     StageData* stage = g_BattleWork->m_StageData;
     f32 ground = 0.0f;
-    if (stage->m_Depth < unit->m_MovePosition.get_z()) {
+    if (!(stage->m_Depth >= unit->m_MovePosition.get_z())) {
         ground = stage->m_AudienceAreaHeight;
     }
     if (unit->m_MovePosition.get_y() < ground) {

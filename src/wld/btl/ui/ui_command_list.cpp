@@ -37,18 +37,24 @@ namespace ui {
 
 extern fs::BntxFile* g_BattleIconFile;
 
-// The delays the buttons come in with (frames, one button after the other).
-static const f32 s_InDelays[COMMAND_LIST_BUTTON_MAX] = {-2.0f, -4.0f, -6.0f, -8.0f, -10.0f, -12.0f, -14.0f};
+// The delays the buttons come in with (frames, one button after the other). Not const and not
+// static, as main's StartList shows: a table that may alias the list keeps loop idiom from turning
+// the loop's flag stores into a memset before the link.
+f32 s_InDelays[COMMAND_LIST_BUTTON_MAX] = {-2.0f, -4.0f, -6.0f, -8.0f, -10.0f, -12.0f, -14.0f};
 
 // The frames a step of the list takes (a fifth of the status blink time).
 static inline s32 GetStepFrames() {
     return pouch::g_PouchData->statusBlinkTime / 5;
 }
 
-// The list's work as each open leaves it: every button comes in after its delay.
-static inline void ResetButtons(UICommandList* list) {
+// The list's work as it opens on `cursor`'s entries: the scroll reset and every button coming in
+// after its delay.
+static inline void StartList(UICommandList* list, CommandWork* command, CommandCursor* cursor) {
     list->m_ScrollState = COMMAND_LIST_SCROLL_NONE;
     list->m_ScrollFrame = 0;
+    list->m_Entries = cursor;
+    command->m_RingTurning = false;
+    list->m_OpenIndex = cursor->m_Index;
     list->m_Scroll = 0.0f;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         list->m_ButtonFlags[i] = 0;
@@ -58,10 +64,9 @@ static inline void ResetButtons(UICommandList* list) {
     }
 }
 
-// The ring behind the list: shown and its buttons brought back (`back` clear), or its buttons put
-// back at once (a list that returns to the ring).
-static inline void ReturnRing(bool back, bool keepGrow) {
-    UIRingCommand* ring = g_BattleWork->m_UIManager->getUI<UIRingCommand>();
+// The ring behind the list (`ring`, looked up by the caller): shown and its buttons brought back
+// (`back` clear), or its buttons put back at once (a list that returns to the ring).
+static inline void ReturnRing(UIRingCommand* ring, bool back, bool keepGrow) {
     if (!back) {
         ring->show();
         ring = g_BattleWork->m_UIManager->getUI<UIRingCommand>();
@@ -97,8 +102,9 @@ static inline void ReturnRing(bool back, bool keepGrow) {
         ring->m_ButtonTimer[index] = 0.0f;
         ring->m_ButtonSlot[index] = i;
         ring->m_ButtonFlags[index] = RING_BUTTON_FLAG_DRAW;
+        bool last = i == cursor->m_Num - 1;
         bool started = g_BattleWork->m_Command->m_EventStarted != 0;
-        if (i != cursor->m_Num - 1) {
+        if (!last) {
             ring->m_ButtonState[index] = started ? 11 : 10;
         } else {
             ring->m_ButtonState[index] = started ? 2 : 0;
@@ -106,12 +112,16 @@ static inline void ReturnRing(bool back, bool keepGrow) {
     }
 }
 
-// The layout, the cursor and the scroll arrows as a list opens, the buttons' icons cleared.
-#define ShowList(list, num)                                                     \
+// The layout (at its last frame when `settled`), the cursor and the scroll arrows as a list opens,
+// the buttons' icons cleared.
+#define ShowList(list, num, settled)                                            \
     do {                                                                        \
         (list)->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);                      \
         (list)->m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);            \
         (list)->m_Layout->hideLocator("Num_Audience");                          \
+        if (settled) {                                                          \
+            (list)->m_Layout->setAnimeFrame(999.0f, 0);                         \
+        }                                                                       \
         (list)->m_Layout->show();                                               \
         (list)->m_Cursor->changeAnime("Cursor_Finger1_Loop", 0, 0, 0.0f);       \
         (list)->m_Cursor->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);        \
@@ -122,11 +132,8 @@ static inline void ReturnRing(bool back, bool keepGrow) {
         (list)->m_ScrollArrow->setAnimeSpeed(0.0f, 0);                          \
         (list)->m_ScrollArrow->show();                                          \
         _Pragma("clang loop unroll(disable)")                                     \
-        for (s32 i = 0; i < (num); i++) {                                       \
+        for (s32 i = 0; i < (num) && i < COMMAND_LIST_BUTTON_MAX; i++) {        \
             (list)->m_Buttons[i].m_Layout->deleteAnime(2);                      \
-            if (i > 5) {                                                        \
-                break;                                                          \
-            }                                                                   \
         }                                                                       \
         (list)->m_Visible = true;                                               \
     } while (0)
@@ -536,14 +543,12 @@ void UICommandList::hide() {
 // 0x71007d1d6c
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from CommandWork::openWeaponList.
 __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, CommandWeapon* weapons, s32 mode) {
-    CommandWork* command = g_BattleWork->m_Command;
-    m_Entries = cursor;
-    command->m_RingTurning = false;
-    ResetButtons(this);
+    BattleWork* wp = g_BattleWork;
+    CommandWork* command = wp->m_Command;
+    StartList(this, command, cursor);
     m_Weapons = weapons;
-    m_OpenIndex = cursor->m_Index;
-    ReturnRing(mode & 1, (mode >> 2) & 1);
-    ShowList(this, cursor->m_Num);
+    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), mode & 1, (mode >> 2) & 1);
+    ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_WEAPON;
     updateWeapon();
 }
@@ -552,74 +557,60 @@ __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, Comman
 void UICommandList::openOperation(s32 back) {
     BattleWork* wp = g_BattleWork;
     CommandWork* command = wp->m_Command;
-    unit::BTLUNIT* attacker = wp->m_Units[wp->m_AttackUnitId];
+    unit::BTLUNIT* attacker = wp->getUnit(wp->m_AttackUnitId);
     CommandCursor* cursor =
         attacker->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
-    m_Entries = cursor;
-    command->m_RingTurning = false;
-    ResetButtons(this);
-    m_OpenIndex = cursor->m_Index;
-    ReturnRing(back & 1, false);
-    ShowList(this, cursor->m_Num);
+    StartList(this, command, cursor);
+    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_OPERATION;
     updateOperation();
 }
 
 // 0x71007d2484
 void UICommandList::openChangeParty(s32 back) {
-    CommandWork* command = g_BattleWork->m_Command;
+    BattleWork* wp = g_BattleWork;
+    CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    m_Entries = cursor;
-    command->m_RingTurning = false;
-    ResetButtons(this);
-    m_OpenIndex = cursor->m_Index;
-    ReturnRing(back & 1, false);
-    ShowList(this, cursor->m_Num);
-    if (back & 1) {
-        m_Layout->setAnimeFrame(999.0f, 0);
-    }
+    StartList(this, command, cursor);
+    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ShowList(this, cursor->m_Num, back & 1);
     m_State = COMMAND_LIST_KIND_CHANGE_PARTY;
     updateChangeParty();
 }
 
 // 0x71007d27ac
 void UICommandList::openChangePartyKeep(s32 back) {
-    CommandWork* command = g_BattleWork->m_Command;
+    BattleWork* wp = g_BattleWork;
+    CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
-    m_Entries = cursor;
-    command->m_RingTurning = false;
-    ResetButtons(this);
-    m_OpenIndex = cursor->m_Index;
-    ReturnRing(back & 1, false);
-    ShowList(this, cursor->m_Num);
+    StartList(this, command, cursor);
+    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_CHANGE_PARTY;
     updateChangeParty();
 }
 
 // 0x71007d2ab0
 void UICommandList::openMultiItem(s32 back) {
-    CommandWork* command = g_BattleWork->m_Command;
+    BattleWork* wp = g_BattleWork;
+    CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
-    m_Entries = cursor;
-    command->m_RingTurning = false;
-    ResetButtons(this);
-    m_OpenIndex = cursor->m_Index;
-    ReturnRing(back & 1, false);
-    ShowList(this, cursor->m_Num);
+    StartList(this, command, cursor);
+    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_MULTI_ITEM;
     updateMultiItem();
 }
 
 // 0x71007d2db4
 void UICommandList::openMonosiri(s32 back) {
-    CommandWork* command = g_BattleWork->m_Command;
+    BattleWork* wp = g_BattleWork;
+    CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
-    m_Entries = cursor;
-    command->m_RingTurning = false;
-    ResetButtons(this);
-    m_OpenIndex = cursor->m_Index;
-    ReturnRing(back & 1, false);
-    ShowList(this, cursor->m_Num);
+    StartList(this, command, cursor);
+    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_MONOSIRI;
     updateMonosiri();
 }
@@ -1167,9 +1158,6 @@ void UICommandList::updateButtons() {
         }
     }
 }
-
-// 0x71007d4eec
-UIEnemyName::UIEnemyName(Manager* manager) : UIBase(manager) {}
 
 }  // namespace ui
 }  // namespace btl

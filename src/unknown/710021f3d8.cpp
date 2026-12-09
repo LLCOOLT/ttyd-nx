@@ -118,8 +118,8 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> CollisionWorld::collectFaces(co
     wld::chr::CollectSceneFaces(&collect, &faceList, &bounds);
     wld::chr::CollectModelFaces(&collect, &faceList, &bounds);
 
-    s32 found = collect.m_Found;
-    if (found < static_cast<s32>(max)) {
+    u32 found = collect.m_Found;
+    if (found < max) {
         // The face after the last one ends the list.
         faces[found].m_Info.m_Mesh = -2;
         faces[found].m_Normal._v = vsetq_lane_f32(2.0f, faces[found].m_Normal._v, 0);

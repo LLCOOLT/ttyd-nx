@@ -1401,8 +1401,29 @@ s32 winGetGalleryChapter() {
 // the log's lists). Called on map setup and release.
 // 0x710047751c
 void winReInit(WinWork* wp) {
-    static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
-    std::memset(wp, 0, offsetof(WinWork, menuText));
+    wp->flags = 0;
+    wp->hold = 0;
+    wp->trigger = 0;
+    wp->triggerRepeat = 0;
+    wp->stickHold = 0;
+    wp->repeat = 0;
+    wp->stickRepeat = 0;
+    wp->lectureStep = 0;
+    wp->openPage = 0;
+    wp->openRequested = false;
+    wp->openTimer = 0;
+    wp->state = 0;
+    wp->lockCount = 0;
+    wp->tab = 0;
+    wp->tabCount = 0;
+    for (s32 i = 0; i < 6; i++) {
+        wp->tabs[i] = WinTab{};
+    }
+    for (s32 i = 0; i < 6; i++) {
+        wp->sheets[i] = WinSheet{};
+    }
+    wp->sortReturnState = 0;
+    wp->menuTextMenu = 0;
     wp->menuText.clear();
     wp->menuTextLine = 0;
     wp->menuTextLines = 0;
@@ -1490,9 +1511,9 @@ void winReInit(WinWork* wp) {
     wp->logSubState = 0;
     wp->logMapOpen = false;
     wp->logEntries.clear();
-    wp->logMapScroll = s_Zero;
-    wp->logMapZoomFrom = s_Zero;
-    wp->logMapZoomTo = s_Zero;
+    wp->logMapScroll = math::Vec3Static::Zero();
+    wp->logMapZoomFrom = math::Vec3Static::Zero();
+    wp->logMapZoomTo = math::Vec3Static::Zero();
     wp->logMapZoomed = false;
     wp->logMapZooming = false;
     wp->logMapZoomTime = 0.0f;
@@ -1550,7 +1571,7 @@ void winReInit(WinWork* wp) {
     }
     wp->artZoomed = false;
     wp->artZoomTime = 0.0f;
-    wp->logPos = s_Zero;
+    wp->logPos = math::Vec3Static::Zero();
     wp->artView = nullptr;
     wp->soundChapter = 0;
     for (s32 i = 0; i < 10; i++) {
@@ -2210,7 +2231,7 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
     snd::se::Play("", "SE_SYS_Menu_Record_Window_In", snd::Fade(0.0f), 0.0f, 1.0f);
     listLayer.show();
     listLayer.playPartAnim("Lct_Scroll", "Scroll_L_Type_Log", 0, false, false, false);
-    std::string unit = "Unit_List_Frame_";
+    as::string unit = "Unit_List_Frame_";
     const s16* ids = nullptr;
     s32 count = 0;
     switch (list) {
@@ -2242,7 +2263,7 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row) {
             continue;
         }
         layer.show();
-        std::string anim = (i & 1) == 0 ? unit + "1" : unit + "2";
+        as::string anim = (i & 1) == 0 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[index]);
         if (IsItemCollected(item)) {
@@ -2350,9 +2371,6 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
 // The index of the icon called `name` in the HUD's icon archive, of its 3D set with `is3d`
 // (0x710096db60, unit ui/hud_4; not decompiled yet, name invented).
 s32 IconGetIndex(const char* name, bool is3d);
-// Whether the log lists item `item` as a badge with its BP: a badge of a kind the log shows, the
-// gold emblem only once it is collected (0x710099f740; not decompiled yet, name invented).
-bool winLogIsBadge(const wld::fld::item::ItemData* item);
 
 namespace {
 
@@ -2401,10 +2419,30 @@ inline void SetItemIcon(BindModel* model, const char* itemId) {
     manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
 }
 
+// The same on `layer`'s model for the item `entry`: the model and the id are read inside, after
+// the manager, and the manager the icon archive comes from is read before the item lookup.
+inline void SetItemIcon(Layer& layer, const wld::fld::item::ItemData* entry) {
+    Manager* manager = g_Manager;
+    void* g3dModel = layer.m_Model->m_Obj->getG3dModel();
+    const char* texture = nullptr;
+    Manager* icons = g_Manager;
+    const wld::fld::item::ItemData* item = wld::fld::item::GetData(entry->id);
+    if (item != nullptr && item->icon != nullptr) {
+        const char* icon =
+            std::strcmp(item->icon, "ICON_ID_EVENT_ENGAEDGE_RING_S") == 0 ? "ICON_ID_EVENT_ENGAEDGE_RING" : item->icon;
+        s32 index = IconGetIndex(icon, false);
+        texture = nn::gfx::ResTextureFile::ResCast(icons->m_Files[0]->getData())->GetTextureName(index);
+    }
+    manager->setIconTexture(g3dModel, "Cmn_Dummy_AM", texture);
+}
+
 // Whether item `item` was ever collected (its "SysItem_<id>_Collected" save flag).
 inline bool IsItemCollected(const wld::fld::item::ItemData* item) {
     return pouch::g_Switch->getGswf(wld::fld::item::GetCollectedFlag(as::string(item->id)).c_str());
 }
+
+// Whether the global save flag `name` is set (the switch is read before the name's text).
+inline bool SwitchGswf(const std::string& name) { return pouch::g_Switch->getGswf(name.c_str()); }
 
 // The text writer of the text locator `node` of `layer`'s own model, or null.
 inline msg::TextWriter* FindWriter(Layer& layer, const char* node) {
@@ -2460,7 +2498,7 @@ inline void StopPartAnim(Layer& layer, const char* part) {
 
 // 0x710048612c
 void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
-    std::string unit = "Unit_List_Frame_";
+    as::string unit = "Unit_List_Frame_";
     const s16* ids;
     s32 count;
     if (list == 1) {
@@ -2488,7 +2526,7 @@ void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
         }
         layer.show();
         // The frames of the units alternate by row.
-        std::string anim = (i & 1) == top % 2 ? unit + "1" : unit + "2";
+        as::string anim = (i & 1) == top % 2 ? unit + "1" : unit + "2";
         layer.playAnim(anim.c_str(), 0, false, false, false);
         const wld::fld::item::ItemData* item = WinItemData(ids[row]);
         if (IsItemCollected(item)) {
@@ -2512,8 +2550,8 @@ void winLogListPreviewShow(WinWork* wp, s32 id) {
         return;
     }
     const wld::fld::item::ItemData* item = &table[id];
-    bool collected = IsItemCollected(item);
-    s32 needBp = winLogIsBadge(item) ? item->needBp : -1;
+    bool collected = SwitchGswf(wld::fld::item::GetCollectedFlag(as::string(item->id)));
+    s32 needBp = winLogBadgeIsListed(item) ? item->needBp : -1;
     if (!collected) {
         list.playAnim("MainMenu_Log_List_Preview_Icon_Unkown", 1, false, false, false);
         winExplainSet(&g_WinWork, -2, "msg_menu_none_explain", "", "", -1);
@@ -2523,8 +2561,14 @@ void winLogListPreviewShow(WinWork* wp, s32 id) {
     list.playAnim("MainMenu_Log_List_Preview_Icon_Open", 1, false, false, false);
     winExplainSet(&g_WinWork, -2, item->monosiriLabel, item->labelName, "", needBp);
     setLayerText(&list, "Txt_Name", "MainMenuLog_List05", item->labelName);
-    SetItemIcon(list.m_Model, item->id);
+    SetItemIcon(list, item);
 }
+
+namespace {
+
+inline math::Vec3 Vec2ToVec3(const math::Vec2& v) { return math::Vec3(v.x, v.y, 0.0f); }
+
+}  // namespace
 
 // 0x7100486e24
 void winLogMemoOpen() {
@@ -2545,8 +2589,8 @@ void winLogMemoOpen() {
         button.playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
         if (i < g_WinWork.memoStarPieces.size()) {
             std::string number = g_WinWork.memoStarPieces[i];
-            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
-            button.setTextBox("Txt_", "un_starpiece_00" + number, s_Origin, 1, 1, "MainMenuLog_Memo_List_Title");
+            std::string msg = "un_starpiece_00" + number;
+            button.setTextBox("Txt_", msg, Vec2ToVec3(math::Vec2Static::Zero()), 1, 1, "MainMenuLog_Memo_List_Title");
         }
     }
     model.m_MemoShineButtons[0].playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
@@ -2555,8 +2599,8 @@ void winLogMemoOpen() {
         button.playAnim("Btn_Select_Log_Memo_Default", 0, false, false, false);
         if (i < g_WinWork.memoShines.size()) {
             std::string number = g_WinWork.memoShines[i];
-            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
-            button.setTextBox("Txt_", "un_supercoin_00" + number, s_Origin, 1, 1, "MainMenuLog_Memo_List_Title");
+            std::string msg = "un_supercoin_00" + number;
+            button.setTextBox("Txt_", msg, math::Vec3::Zero(), 1, 1, "MainMenuLog_Memo_List_Title");
         }
     }
 }
@@ -2617,12 +2661,12 @@ void winMemoStarPieceButtonsUpdate(WinWork* wp, s32 top) {
             continue;
         }
         s32 row = i + top - 1;
-        if (i + top < 1 || static_cast<u32>(row) >= g_WinWork.memoStarPieces.size()) {
+        if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoStarPieces.size()) {
             button.refresh();
         } else {
             button.show();
-            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
-            button.setTextBox("Txt_", "un_starpiece_00" + g_WinWork.memoStarPieces.at(row), s_Origin, 1, 1,
+            std::string msg = "un_starpiece_00" + g_WinWork.memoStarPieces.at(row);
+            button.setTextBox("Txt_", msg, Vec2ToVec3(math::Vec2Static::Zero()), 1, 1,
                               "MainMenuLog_Memo_List_Title");
         }
     }
@@ -2636,12 +2680,12 @@ void winMemoShineButtonsUpdate(WinWork* wp, s32 top) {
             continue;
         }
         s32 row = i + top - 1;
-        if (i + top < 1 || static_cast<u32>(row) >= g_WinWork.memoShines.size()) {
+        if (row < 0 || static_cast<u32>(row) >= g_WinWork.memoShines.size()) {
             button.refresh();
         } else {
             button.show();
-            static const math::Vec3 s_Origin(nn::util::Vector3f::ConstantZero);
-            button.setTextBox("Txt_", "un_supercoin_00" + g_WinWork.memoShines.at(row), s_Origin, 1, 1,
+            std::string msg = "un_supercoin_00" + g_WinWork.memoShines.at(row);
+            button.setTextBox("Txt_", msg, math::Vec3::Zero(), 1, 1,
                               "MainMenuLog_Memo_List_Title");
         }
     }
@@ -2657,42 +2701,6 @@ inline f32 MemoLocatorY(const char* name) {
     return pos.GetY();
 }
 
-// Scrolls one of the memo's lists (`buttons`, under locator `first`) a quarter of the way towards
-// row `row` and places its buttons, as winMailListScroll does the mail list's. Returns the first
-// row shown, or -1 when the list did not move.
-__attribute__((always_inline)) inline bool MemoListScroll(Layer* buttons, const char* first, const char* second,
-                                                           f32* scroll, s32 row, f32* outY, f32* outBase, f32* outStep,
-                                                           s32* outTop, s32* prevTop) {
-    f32 step = std::round(MemoLocatorY(second) - MemoLocatorY(first));
-    if (std::fabs(step) < 1.0f) {
-        return false;
-    }
-    f32 prev = *scroll;
-    f32 delta = (step * static_cast<f32>(row) - prev) * 0.25f;
-    *scroll = std::fabs(delta) > 1.0f ? prev + delta : step * static_cast<f32>(row);
-    f32 size = std::fabs(step);
-    f32 rest = std::fabs(*scroll);
-    while (rest > size) {
-        rest -= size;
-    }
-    f32 offset = *scroll < 0.0f ? -rest : rest;
-    f32 margin = step * 0.5f + 10.0f;
-    f32 base = MemoLocatorY(first) - step;
-    f32 back = step > 0.0f ? -step : step;
-    f32 y = base - offset;
-    while (y >= base - margin) {
-        y += back;
-    }
-    s32 pt = static_cast<s32>((step + (prev - margin)) / step);
-    s32 nt = static_cast<s32>((step + (*scroll - margin)) / step);
-    *prevTop = pt;
-    *outTop = nt;
-    *outY = y;
-    *outBase = base;
-    *outStep = step;
-    return true;
-}
-
 }  // namespace
 
 // 0x7100488154
@@ -2700,12 +2708,31 @@ void winMemoStarPieceListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32
     if (g_WinWork.memoStarPieces.empty()) {
         return;
     }
-    f32 y, base, step;
-    s32 newTop, prevTop;
-    if (!MemoListScroll(g_WinModel.m_MemoStarPieceButtons, "Lct_Btn_Starpiece_1", "Lct_Btn_Starpiece_2", scroll,
-                        row, &y, &base, &step, &newTop, &prevTop)) {
+    f32 step = std::round(MemoLocatorY("Lct_Btn_Starpiece_2") - MemoLocatorY("Lct_Btn_Starpiece_1"));
+    if (std::fabs(step) < 1.0f) {
         return;
     }
+    f32 target = step * static_cast<f32>(row);
+    f32 prev = *scroll;
+    f32 delta = (target - prev) * 0.25f;
+    *scroll = std::fabs(delta) > 1.0f ? prev + delta : target;
+    f32 now = *scroll;
+    f32 size = std::fabs(step);
+    f32 rest = std::fabs(now);
+    while (rest > size) {
+        rest -= size;
+    }
+    f32 offset = now < 0.0f ? -rest : rest;
+    f32 margin = step * 0.5f + 10.0f;
+    f32 base = MemoLocatorY("Lct_Btn_Starpiece_1") - step;
+    f32 limit = base - margin;
+    f32 y = base - offset;
+    f32 back = step > 0.0f ? -step : step;
+    while (y >= limit) {
+        y += back;
+    }
+    s32 prevTop = static_cast<s32>((step + (prev - margin)) / step);
+    s32 newTop = static_cast<s32>((step + (*scroll - margin)) / step);
     if (prevTop != newTop) {
         winMemoStarPieceButtonsUpdate(wp, newTop);
         winMemoScrollBar(wp, "Lct_Scroll_Starpiece_Select", row, g_WinWork.memoStarPieces.size(), 8);
@@ -2730,12 +2757,31 @@ void winMemoShineListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cur
     if (g_WinWork.memoShines.empty()) {
         return;
     }
-    f32 y, base, step;
-    s32 newTop, prevTop;
-    if (!MemoListScroll(g_WinModel.m_MemoShineButtons, "Lct_Btn_Shine_1", "Lct_Btn_Shine_2", scroll, row, &y,
-                        &base, &step, &newTop, &prevTop)) {
+    f32 step = std::round(MemoLocatorY("Lct_Btn_Shine_2") - MemoLocatorY("Lct_Btn_Shine_1"));
+    if (std::fabs(step) < 1.0f) {
         return;
     }
+    f32 target = step * static_cast<f32>(row);
+    f32 prev = *scroll;
+    f32 delta = (target - prev) * 0.25f;
+    *scroll = std::fabs(delta) > 1.0f ? prev + delta : target;
+    f32 now = *scroll;
+    f32 size = std::fabs(step);
+    f32 rest = std::fabs(now);
+    while (rest > size) {
+        rest -= size;
+    }
+    f32 offset = now < 0.0f ? -rest : rest;
+    f32 margin = step * 0.5f + 10.0f;
+    f32 base = MemoLocatorY("Lct_Btn_Shine_1") - step;
+    f32 limit = base - margin;
+    f32 y = base - offset;
+    f32 back = step > 0.0f ? -step : step;
+    while (y >= limit) {
+        y += back;
+    }
+    s32 prevTop = static_cast<s32>((step + (prev - margin)) / step);
+    s32 newTop = static_cast<s32>((step + (*scroll - margin)) / step);
     if (prevTop != newTop) {
         winMemoShineButtonsUpdate(wp, newTop);
         winMemoScrollBar(wp, "Lct_Scroll_Shine_Select", row, g_WinWork.memoShines.size(), 8);

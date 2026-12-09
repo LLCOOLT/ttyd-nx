@@ -1152,7 +1152,7 @@ namespace {
 
 // The player's settings, through the world's field.
 inline fld::player::PlayerParam* GetPlayerParam() {
-    return g_Wld->m_FldManager->m_PlayerManager->m_Param;
+    return g_Wld->m_FldManager->m_PlayerManager->m_Param.get();
 }
 
 // Marks the access entries of `chr` as ended.
@@ -1407,8 +1407,7 @@ namespace fld {
 namespace party {
 
 // 0x71005018ac
-Affect::Affect() : m_Type(0), m_BaseType(0), m_Disabled(false), m_Frames(-1) {
-    std::memset(m_Work, 0, sizeof(Affect) - offsetof(Affect, m_Work));
+Affect::Affect() : m_Type(0), m_BaseType(0), m_Disabled(false), m_Frames(-1), m_Work() {
     for (std::string& motion : m_Motions) {
         motion = "";
     }
@@ -1508,7 +1507,7 @@ void DrawView(f32 r, f32 g, f32 b, const NpcView& view, const chr::Chr* npc) {
     f32 top = hasHeight ? view.top : 0.5f;
     f32 bottom = hasHeight ? view.bottom : -0.5f;
     math::Vec3 pos = npc->m_Position;
-    static const math::Vec3 s_Zero = math::Vec3::Zero();
+    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
     s32 count = static_cast<s32>(segments);
     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(r, g, b, 0.3f);
     math::Mtx43 mtx = math::Mtx43::Identity();
@@ -1528,7 +1527,7 @@ void DrawView(f32 r, f32 g, f32 b, const NpcView& view, const chr::Chr* npc) {
     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(1.0f, 1.0f, 1.0f, 0.8f);
     for (s32 i = 0; i <= count; i++) {
         if (i == 0 || i == count) {
-            static const math::Vec3 s_EdgeZero = math::Vec3::Zero();
+            static const math::Vec3 s_EdgeZero = math::Vec3Static::Zero();
             static_cast<void>(s_EdgeZero);
         }
     }

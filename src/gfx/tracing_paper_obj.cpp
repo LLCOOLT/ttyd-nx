@@ -435,8 +435,7 @@ void TracingPaperObj::calc() {
         if (m_Groups.find(layer) == m_Groups.end()) {
             models::CalcViewArg arg = {};
             arg.m_Type = 1;
-            m_Groups[layer] = std::move(arg);
-            m_Groups[layer].reset();
+            (m_Groups[layer] = std::move(arg)).reset();
         }
         if (m_IsDirty) {
             component->addLayerBounds(&m_Groups[layer]);

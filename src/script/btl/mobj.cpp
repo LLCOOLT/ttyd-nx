@@ -660,40 +660,46 @@ static void JumpPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
 // 0x71008242d0
 static void JumpContinue(const MobjHandle& handle) {
     Mobj* mobj = handle.get();
+    as::Context* context = as::Context::current();
     if (mobj == nullptr) {
-        as::Context::current()->done();
+        context->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (context->isFirstCall()) {
         mobj->m_Moving = 1;
         mobj->m_MovePos = mobj->m_Position;
     }
     // Falls on along the jump until it is below the floor (the audience's floor past the
-    // stage's depth).
-    f32 time = pouch::g_PouchData->fieldTimeStep;
-    f32 x = mobj->m_MovePos.get_x();
-    f32 z = mobj->m_MovePos.get_z();
-    while (time > 0.0f) {
-        f32 step = std::fmin(time, 1.0f);
-        f32 y = mobj->m_MovePos.get_y() + mobj->m_JumpSpeed * step;
-        mobj->m_JumpSpeed -= step * mobj->m_FallAccel;
-        wld::btl::MovePos(step * mobj->m_MoveSpeed, mobj->m_MoveDir, &x, &z);
-        mobj->m_MovePos = math::Vec3(x, y, z);
-        wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
-        f32 floor = 0.0f;
-        if (stage->m_Depth < z) {
-            floor = stage->m_AudienceAreaHeight;
+    // stage's depth). The inner loop is rotated (its test at the bottom); the outer test is the
+    // guard.
+    f32 step = pouch::g_PouchData->fieldTimeStep;
+    while (step > 0.0f) {
+        while (true) {
+            f32 t = std::fmin(step, 1.0f);
+            f32 speed = mobj->m_JumpSpeed;
+            mobj->m_JumpSpeed = speed - t * mobj->m_FallAccel;
+            mobj->m_MovePos.set_y(mobj->m_MovePos.get_y() + speed * t);
+            f32 x = mobj->m_MovePos.get_x();
+            f32 z = mobj->m_MovePos.get_z();
+            wld::btl::MovePos(t * mobj->m_MoveSpeed, mobj->m_MoveDir, &x, &z);
+            mobj->m_MovePos.set_x(x);
+            mobj->m_MovePos.set_z(z);
+            wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;
+            f32 floor = stage->m_Depth >= z ? 0.0f : stage->m_AudienceAreaHeight;
+            if (mobj->m_MovePos.get_y() < floor) {
+                mobj->m_MovePos.set_y(floor);
+                mobj->m_Position = mobj->m_MovePos;
+                as::Context::current()->end(as::NATIVE_SUSPEND);
+                return;
+            }
+            step -= t;
+            if (!(step > 0.0f)) {
+                break;
+            }
         }
-        if (y < floor) {
-            mobj->m_MovePos = math::Vec3(x, floor, z);
-            mobj->m_Position = mobj->m_MovePos;
-            as::Context::current()->end(as::NATIVE_SUSPEND);
-            return;
-        }
-        time -= step;
     }
     mobj->m_Position = mobj->m_MovePos;
-    as::Context::current()->wait();
+    as::Context::running()->wait();
 }
 
 // 0x7100824600

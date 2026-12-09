@@ -148,16 +148,12 @@ void UIBakugame::update() {
             // The bomb's light: brighter as the fuse runs down.
             s32 fuse = static_cast<s32>(ac->m_BakuFuse);
             f32 total = ac->m_BakuFuseStart;
-            const char* light = nullptr;
             if (fuse <= static_cast<s32>(total / 3.0f)) {
-                light = "Light_C3";
+                m_Bomb->changeAnime("Light_C3", 1, 0, 0.0f);
             } else if (fuse <= static_cast<s32>((total + total) / 3.0f)) {
-                light = "Light_C2";
+                m_Bomb->changeAnime("Light_C2", 1, 0, 0.0f);
             } else if (fuse <= static_cast<s32>(total + -1.0f)) {
-                light = "Light_C1";
-            }
-            if (light != nullptr) {
-                m_Bomb->changeAnime(light, 1, 0, 0.0f);
+                m_Bomb->changeAnime("Light_C1", 1, 0, 0.0f);
             }
         }
         if (ac->m_BakuState > 1 && ac->m_BakuPhase < 11) {
@@ -166,7 +162,7 @@ void UIBakugame::update() {
                 if (button.m_Target != SAC_BAKU_SIDE_ENEMY) {
                     continue;
                 }
-                if (g_BtlPads[0].m_Trigger[0] & button.m_Key) {
+                if (button.m_Key & g_BtlPads[0].m_Trigger[0]) {
                     m_PressTimer = 10.0f;
                     snd::se::Play("push", "SE_BTL_SYS_Button_Push_Rush", snd::Fade(0.0f), 0.0f, 1.0f);
                 } else {

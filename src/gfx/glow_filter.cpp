@@ -159,6 +159,7 @@ GlowFilter::GlowFilter(Manager& manager)
         m_ParamBuffer.m_Buffers[m_ParamBuffer.m_Current].m_Buffer.Unmap();
         m_ParamBuffer.m_Current ^= 1;
     }
+    #pragma clang loop unroll(disable)
     for (s32 level = 0; level < 4; level++) {
         for (s32 dir = 0; dir < 2; dir++) {
             UniformBuffer& buffer = m_BlurBuffers[level][dir];

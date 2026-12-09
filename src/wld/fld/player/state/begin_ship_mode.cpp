@@ -71,6 +71,20 @@ void BeginShipMode::enter(Player* player) {
     SetGoldTextureInline(player);
 }
 
+// Sets the character's motion when it has a motion source and the motion differs (Chr::changeMotion
+// inlined, as main has it here).
+// FAKE: always_inline (Chr::changeMotion is noinline for its other callers).
+__attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::Chr* chr, const char* name) {
+    if (chr->m_ModelLoads.m_MotionSource == nullptr) {
+        return;
+    }
+    if (std::strcmp(chr->m_ModelLoads.m_MotionName.c_str(), name) == 0) {
+        return;
+    }
+    chr->m_ModelLoads.m_MotionName.assign(name);
+    chr->m_ModelLoads.reload();
+}
+
 // The steps: 1 the jump up to its peak, 2 the paper's turn (to the back when m_Angle is 180 or
 // more), 3 its animation, 4 the boat's turn, 5 its animation, 6 the ship mode set and the stay.
 // 0x71008f69f8
@@ -86,19 +100,20 @@ void BeginShipMode::update(Player* player) {
         m_Step = 2;
         return;
     case 2: {
-        player->changeMotion("ボートモード");
+        f32 turned = angle + 0.0f;
+        ChangeMotionInline(player, "ボートモード");
         player->changeAnime("紙変身", 0.0f, 0, false, false);
         f32 dir;
-        if (angle + 0.0f >= 180.0f) {
-            player->selectBackModel();
-            dir = 270.0f;
-        } else {
+        if (turned < 180.0f) {
             player->selectNoBackModel();
             dir = 90.0f;
+        } else {
+            player->selectBackModel();
+            dir = 270.0f;
         }
-        m_Step = 3;
         player->m_Dir = dir;
         player->m_ModelDir = dir;
+        m_Step = 3;
         return;
     }
     case 3:
@@ -127,8 +142,9 @@ void BeginShipMode::update(Player* player) {
         }
         player->changeAnime("静止", 0.0f, 0, false, false);
         cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
+        f32 step = -m_CameraRate * m_CameraEndRate;
         blend->m_NextTarget = 0.0f;
-        blend->m_NextStep = m_CameraEndRate * -m_CameraRate;
+        blend->m_NextStep = step;
         player->m_StyleFlags |= chr::STYLE_SHIP_MODE;
         if (player->m_Pera != nullptr) {
             player->m_Pera->update();

@@ -480,23 +480,17 @@ void BaseNX::InitializeSoundSystem() {
     param.enableProfiler = false;
     // The sink feeds the back end's own audio output (and the debug capture); the renderer then
     // neither outputs to the device nor renders on its own.
-    if (g_Proxy->IsDebugEnabled()) {
-        param.enableCircularBufferSink = true;
-    } else if (g_Proxy->IsAudioOutEnabled()) {
-        param.enableCircularBufferSink = !m_AudioOutFailed;
-    } else {
-        param.enableCircularBufferSink = false;
-    }
-    if (g_Proxy->IsStreamEnabled()) {
-        param.enableRendererOutput = g_Proxy->IsAudioOutEnabled() ? m_AudioOutFailed : true;
-    } else {
-        param.enableRendererOutput = false;
-    }
-    param.enableUserRendering = g_Proxy->IsAudioOutEnabled() && !m_AudioOutFailed;
+    param.enableCircularBufferSink =
+        g_Proxy->IsDebugEnabled() ? true : g_Proxy->IsAudioOutEnabled() ? m_AudioOutFailed == 0 : false;
+    param.enableRendererOutput =
+        g_Proxy->IsStreamEnabled() ? (g_Proxy->IsAudioOutEnabled() ? m_AudioOutFailed != 0 : true) : false;
+    param.enableUserRendering = g_Proxy->IsAudioOutEnabled() ? m_AudioOutFailed == 0 : false;
 
     size_t size = nn::atk::SoundSystem::GetRequiredMemSize(param);
     m_SoundSystemBuffer.reset(static_cast<u8*>(snd::Alloc(size, 4)));
-    nn::atk::SoundSystem::InitializeBufferSet buffers = {m_SoundSystemBuffer.get(), size};
+    nn::atk::SoundSystem::InitializeBufferSet buffers;
+    buffers.workMem = m_SoundSystemBuffer.get();
+    buffers.workMemSize = size;
     if (!nn::atk::SoundSystem::Initialize(param, buffers)) {
         m_Finalized = true;
     }
@@ -600,6 +594,7 @@ void BaseNX::OnSoundFrame(uintptr_t arg) {
         size_t dataSize = 0;
         if (outChannels == 6) {
             for (s32 channel = 0; channel < 6; channel++) {
+                #pragma clang loop unroll(disable)
                 for (size_t i = 0; i < sampleCount; i++) {
                     out[i * 6 + channelOrder[channel]] = sinkSample(i, channel);
                 }
@@ -1706,7 +1701,7 @@ f32 BaseNX::GetReleaseVolume(const char* voice, f32 x, f32 y, f32 z) {
         if (release.release != 1.0f) {
             f32 lx, ly, lz;
             m_Manager->GetListenerHandle(-1).Get<Listener>()->GetPosition(&lx, &ly, &lz);
-            f32 distance = fnd::CalcDistance(lx, ly, lz, x, y, z);
+            f32 distance = fnd::Distance(lx, ly, lz, x, y, z);
             f32 time = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseDelay();
             f32 frameTime = m_Manager->GetListenerHandle(-1).Get<Listener>()->GetReleaseFrameTime();
             // TODO: the release is walked until it has covered `distance` (the sound's travel time);
@@ -2697,7 +2692,7 @@ void StartInfoNX::SetParams(void* params) {
     }
     u32 fileId = base->m_Archives[sound->m_Archive].GetSoundArchive()->GetItemFileId(sound->m_SoundId);
     nn::atk::SoundArchive::FileInfo info;
-    base->m_Archives[sound->m_Archive].GetSoundArchive()->ReadFileInfo(fileId, &info);
+    base->m_Archives[sound->m_Archive].GetSoundArchive()->detail_ReadFileInfo(fileId, &info);
     // For a stream the file info's address is its external path.
     const char* stream = strstr(static_cast<const char*>(info.address), "stream/");
     if (stream == nullptr) {

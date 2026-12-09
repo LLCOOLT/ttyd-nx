@@ -237,10 +237,12 @@ void Group::LoadItem(const char* name) {
     if (data != nullptr || id == -1) {
         return;
     }
+    s32 arc = archive;
     Command* command = new (Alloc(sizeof(Command), ALLOC_ALIGNMENT)) Command();
     command->type = COMMAND_LOAD_ITEM;
     command->id = id;
-    command->archive = archive;
+    command->archive = arc;
+    command->name[COMMAND_NAME_LENGTH - 1] = '\0';
     m_Mutex.Lock();
     m_Commands.emplace_back(command);
     m_Mutex.Unlock();

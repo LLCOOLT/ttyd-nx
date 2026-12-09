@@ -309,7 +309,7 @@ void SoundSignal::UpdateRangeVoices() {
         actor->GetPos(ax, ay, az);
         f32 lx, ly, lz;
         m_Owner->GetListenerHandle().Get<Listener>()->GetPos(lx, ly, lz);
-        f32 distance = fnd::CalcDistance(lx, ly, lz, ax, ay, az);
+        f32 distance = fnd::Distance(lx, ly, lz, ax, ay, az);
         if (distance > channel.range + 5.0f && voice != nullptr) {
             g_Proxy->Print("#SoundLibrary warning : SoundSignal AutoStop Out of range : %s\n", voice->m_Label);
             StopVoice(voice, Fade(0.0f));
@@ -1100,7 +1100,8 @@ void SoundSignal::SetTarget(SoundSignal* signal, SoundSignalTarget* target, cons
         signal->m_Actor.Get<Actor>()->SetPos(signal->m_Target->getPosition());
     }
     channel.data = nullptr;
-    u32 id = signal->m_Owner->FindDataId(signal->m_Owner->MakeEffectSignalName(name));
+    const char* label = signal->m_Owner->MakeSoundSignalName(name);
+    u32 id = signal->m_Owner->FindSoundSignalData(label);
     if (id != ~0u) {
         if ((id & Manager::ID_SIGNAL_DATA) != 0) {
             const data::SoundSignalData* data = data::GetSoundSignalData(id, 0);
@@ -1111,8 +1112,8 @@ void SoundSignal::SetTarget(SoundSignal* signal, SoundSignalTarget* target, cons
             signal->m_LastLabel[0] = '\0';
             signal->m_LastName[0] = '\0';
         } else {
-            channel.voice = signal->m_Owner->PlayVoice(Handle(), name, id, nullptr, signal->m_Actor,
-                                                       PlayParam());
+            channel.voice = signal->m_Owner->PlayVoiceIndex(Handle(), name, id, nullptr, signal->m_Actor,
+                                                            PlayParam());
             if (Voice* voice = channel.voice.Get<Voice>()) {
                 voice->SetHold(true);
             }

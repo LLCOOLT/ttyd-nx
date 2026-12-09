@@ -1,9 +1,11 @@
 // The game's toolkit 3D engine (snd::Sound3DEngineGogoS): the toolkit's calculation of a sound's
 // volume, pan, pitch and filter over the listeners, with the actor's distance rate.
 
+#include <arm_neon.h>
 #include <math.h>
 
 #include "nn/atk/atk_Sound3DEngine.h"
+#include "nn/util/util_Vector.h"
 #include "snd/gogo_s.h"
 #include "snd/proxy_mem_snd.h"
 
@@ -60,12 +62,9 @@ void Sound3DEngineGogoS::UpdateAmbientParam(nn::atk::SoundAmbientParam* out,
         float distance;
         if (updateFlags & (nn::atk::SOUND3D_UPDATE_VOLUME | nn::atk::SOUND3D_UPDATE_PRIORITY |
                            nn::atk::SOUND3D_UPDATE_FILTER | nn::atk::SOUND3D_UPDATE_PITCH)) {
-            float sum = 0.0f;
-            for (s32 i = 0; i < 4; i++) {
-                actorToListener[i] = actor->position[i] - listener.m_Position[i];
-                sum += actorToListener[i] * actorToListener[i];
-            }
-            distance = sqrtf(sum);
+            float32x4_t diff = vsubq_f32(vld1q_f32(actor->position), vld1q_f32(listener.m_Position));
+            vst1q_f32(actorToListener, diff);
+            distance = nn::util::neon::VectorLength(diff);
         } else {
             distance = 0.0f;
         }

@@ -8,7 +8,9 @@
 #include "gfx/cam/viewproj.h"
 #include "gfx/camera.h"
 #include "gfx/models/default_obj.h"
+#include "gfx/models/pera_chara.h"
 #include "gfx/srt.h"
+#include "gfx/tessellation_component.h"
 #include "gfx/texture.h"
 #include "gfx/util/model.h"
 #include "nn/g3d/g3d_Bounding.h"
@@ -194,6 +196,7 @@ void ModelTranslucentComponent::calc() {
             f32 maxX = 0.0f;
             f32 maxY = 0.0f;
             const nn::g3d::Aabb& box = bounds.m_ShapeBox;
+#pragma unroll
             for (s32 i = 0; i < 8; i++) {
                 const nn::util::Vector3fType& cx = (i & 1) != 0 ? box.max : box.min;
                 const nn::util::Vector3fType& cy = (i & 2) != 0 ? box.max : box.min;
@@ -220,9 +223,12 @@ void ModelTranslucentComponent::calc() {
     }
     {
         auto it = model->m_Components.find(0x34);
-        if (it != model->m_Components.end() && it->second != nullptr &&
-            static_cast<Kind34Component*>(it->second)->m_Enabled) {
-            scaleX *= 1.5f;
+        if (it != model->m_Components.end() && it->second != nullptr) {
+            TessellationComponent* tess = static_cast<TessellationComponent*>(it->second);
+            if (tess->m_Enabled &&
+                (!tess->m_Model->isBatched() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+                scaleX *= 1.5f;
+            }
         }
     }
 

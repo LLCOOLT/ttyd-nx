@@ -764,8 +764,8 @@ public:
     // The frame task of the collision (empty; "g_Collision->main", 0x71002122b8).
     void main();
     // Refills the map's safety zones around `pos` (0x7100213524; script SearchSafetyZone).
-    bool searchSafetyZone(const math::Vec3& pos, const math::Vec3& dir, f32 width, f32 height, f32 depth,
-                          u64 mask, u32 flags);
+    s32 searchSafetyZone(math::Vec3& out, const math::Vec3& pos, const math::Vec3& dir, f32 width, f32 height,
+                         f32 depth, u64 mask, u32 flags);
     // The shape test of the shapes `a` and `b` (holders with their std::type_info at 0x08) on the
     // data `dataA` and `dataB`; with `pos`, the test that also gives the hit position (0x710021400c).
     bool checkShapes(const void* a, const void* b, const void* dataA, const void* dataB, math::Vec3* pos);

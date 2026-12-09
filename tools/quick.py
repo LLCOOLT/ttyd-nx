@@ -328,6 +328,15 @@ def main():
                 broken.append(f"{r_[0]} {r_[3]}")
     for b in broken:
         print(f"  BREAKS {b}")
+    # Other U rows of this unit that the new object makes pass.
+    for r_ in rows:
+        if r_[1] == "U" and r_[3] in new and r_[3] in old and r_[3] != name:
+            f_new, f_old = new[r_[3]][0], old[r_[3]][0]
+            if f_new.size == f_old.size and f_new.words == f_old.words:
+                continue
+            a_ = int(r_[0], 16) - check.BASE
+            if status(f_new, a_, int(r_[2]))[0] != "mismatch":
+                print(f"  FIXES {r_[0]} {r_[3]}")
     if old:
         changed = sorted(n_ for n_ in set(new) | set(old)
                          if [(f.size, f.words) for f in new.get(n_, [])] != [(f.size, f.words) for f in old.get(n_, [])])

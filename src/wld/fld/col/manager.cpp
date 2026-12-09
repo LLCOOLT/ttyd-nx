@@ -31,8 +31,10 @@ static bool ContainsPoint(const BoundingShape& shape, const math::Vec3& pos) {
     }
     if (shape.m_Type == BOUNDING_SHAPE_BOX) {
         const collision::shape::OBB& box = shape.m_Box;
-        math::Mtx43 rotation = math::Mtx43::MakeTranspose(box.matrix);
-        math::Vec3 local = rotation.TransformNormal(pos - box.GetCenter());
+        math::Vec3 offset = pos - box.GetCenter();
+        math::Mtx43 rotation = box.matrix;
+        rotation.SetTranslate(math::Vec3Static::Zero());
+        math::Vec3 local = math::Mtx43::MakeTranspose(rotation).TransformNormal(offset);
         const math::Vec3& extent = box.extent;
         return -extent.get_x() < local.get_x() && local.get_x() < extent.get_x() &&
                -extent.get_y() < local.get_y() && local.get_y() < extent.get_y() &&
@@ -362,19 +364,20 @@ std::string_view FindHitShape(const std::string& keyword, const math::Vec3& pos,
 
 // 0x71003dd5fc
 const char* Manager::findAttribute(const math::Vec3& pos) {
-    gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
+    gmap::Manager* manager = fld::g_Manager->m_GmapManager;
+    gmap::Gmap* gmap = GmapCount(manager) != 0 ? manager->getGmap() : nullptr;
     if (gmap == nullptr || gmap->m_HitShape == nullptr) {
         return nullptr;
     }
-    s32 best = -2;
     const std::string* attribute = nullptr;
+    s32 best = -2;
     static const std::regex s_Number("\\d+");
     // 0x71003dd900
-    auto pick = [&best, &attribute](const Entry& entry) {
+    auto pick = [&best, &attribute](const std::string& name, const std::string& attr) {
         std::smatch match;
-        s32 priority = std::regex_search(entry.m_Name, match, s_Number) ? std::stoi(match.str()) : -1;
+        s32 priority = std::regex_search(name, match, s_Number) ? static_cast<s32>(std::stoul(match.str())) : -1;
         if (best < priority) {
-            attribute = &entry.m_Attribute;
+            attribute = &attr;
             best = priority;
         }
     };
@@ -382,13 +385,13 @@ const char* Manager::findAttribute(const math::Vec3& pos) {
         if (entry.m_Attribute.empty() || entry.m_Shape == nullptr) {
             continue;
         }
-        if (entry.m_Shape->m_Type == BOUNDING_SHAPE_SPHERE) {
+        if (entry.m_Shape->m_Type == BOUNDING_SHAPE_BOX) {
             if (ContainsPoint(*entry.m_Shape, pos)) {
-                pick(entry);
+                pick(entry.m_Name, entry.m_Attribute);
             }
-        } else if (entry.m_Shape->m_Type == BOUNDING_SHAPE_BOX) {
+        } else if (entry.m_Shape->m_Type == BOUNDING_SHAPE_SPHERE) {
             if (ContainsPoint(*entry.m_Shape, pos)) {
-                pick(entry);
+                pick(entry.m_Name, entry.m_Attribute);
             }
         }
     }

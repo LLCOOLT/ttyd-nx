@@ -231,16 +231,26 @@ __attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)
 
 namespace {
 
-// The directory of each language under contents:/msg (0x7100ebd4d8; 16-byte entries, the first
-// used for languages out of range).
+// The directory of each language under contents:/msg, by sys::g_Language (0x7100ebd4d0; the
+// first is used for languages out of range).
 struct LanguageDir {
+    s32 language;
     const char* name;
-    const char* code;
 };
-extern const LanguageDir s_LanguageDirs[17];
+const LanguageDir s_LanguageDirs[17] = {
+    {0, "JPja"},        {1, "US_English_Final"}, {2, "EU_French"},  {3, "EU_German"},
+    {4, "EU_Italian"},  {5, "EU_Spanish"},       {6, "CNzh"},       {7, "KRko"},
+    {8, "EU_Dutch"},    {9, "EU_English"},       {10, "EU_English"}, {11, "TWzh"},
+    {12, "EU_English"}, {13, "US_French"},       {14, "US_Spanish"}, {15, "CNzh"},
+    {16, "TWzh"},
+};
 
 const char* GetLanguageDir() {
-    u32 index = static_cast<u32>(sys::g_Language) - 1 < 16 ? static_cast<u32>(sys::g_Language) : 0;
+    u32 language = static_cast<u32>(sys::g_Language) - 1;
+    u64 index = 0;
+    if (language < 16) {
+        index = static_cast<u64>(language) + 1;
+    }
     return s_LanguageDirs[index].name;
 }
 
@@ -328,7 +338,7 @@ void Manager::loadFile(const char* name, s32 slot) {
         return;
     }
     MessageFile* file = fs::g_Manager->open<MessageFile>(path, &fs::g_Memory);
-    m_Files.push_back(FileEntry(file, slot));
+    m_Files.push_back(std::make_pair(file, slot));
 }
 
 // 0x7100289c6c

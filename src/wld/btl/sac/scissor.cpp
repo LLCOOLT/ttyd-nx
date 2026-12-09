@@ -493,6 +493,7 @@ s32 ScissorControl(bool first) {
                 points[ac->m_ScissorPointCount - 1].y = oy;
                 points[i].y = oy;
                 // The points before the crossing are dropped onto it.
+#pragma clang loop unroll(disable)
                 for (s32 k = 0; k < i; k++) {
                     points[k] = points[i];
                 }

@@ -64,10 +64,7 @@ template <>
 void CalcShapeBounds(shape::AACylinder& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
     obj.m_HitPos = shape.center + math::Vec3(0.0f, shape.height * 0.5f, 0.0f);
-    math::Vec3 extent;
-    extent.set_x(shape.radius);
-    extent.set_y(shape.height * 0.5f);
-    obj.m_HitDistance = extent.Length();
+    obj.m_HitDistance = math::Vec3(shape.radius, shape.height * 0.5f, 0.0f).Length();
 }
 
 template <>
@@ -189,13 +186,13 @@ static inline void PlaceOnOwner(shape::Segment& shape, const PlaceContext& place
     if (!dir.Normalize()) {
         dir = math::Vec3(0.0f, 0.0f, 0.0f);
     }
-    dir = dir * place.scale;
-    shape.start = shape.start - dir;
-    shape.end = shape.end + dir;
+    dir *= place.scale;
+    shape.start -= dir;
+    shape.end += dir;
 }
 static inline void PlaceOnOwner(shape::AABB& shape, const PlaceContext& place) {
-    shape.extent = shape.extent + math::Vec3(place.scale, place.scale, place.scale);
     shape.center = OwnerFrame(place).Place(shape.center);
+    shape.extent += math::Vec3(place.scale, place.scale, place.scale);
 }
 static inline void PlaceOnOwner(shape::YAOBB& shape, const PlaceContext& place) {
     shape.extent = shape.extent + math::Vec3(place.scale, place.scale, place.scale);

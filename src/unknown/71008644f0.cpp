@@ -25,10 +25,6 @@ static const char* const BUBBLE_NPC_GUIDE = "ガイド";
 static const char* const BUBBLE_NPC_GUIDE_SIS = "ガイド妹";
 static const char* const BUBBLE_NPC_RIVAL = "ライバル";
 
-static wld::fld::npc::Npc* GetBubbleNpc(const char* name) {
-    return wld::fld::npc::GetHandle(name, wld::fld::npc::NpcHandle()).operator->();
-}
-
 // A random number from -1 to 1 (the system's 15-bit random number).
 static f32 BubbleRandom() {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
@@ -200,34 +196,46 @@ void puniModeBubbleFloat(Puni* puni) {
     }
 }
 
+// True when the floor under `pos` is a trap floor (attribute bit 31, not bit 3 nor a 'c' face).
+static bool OnTrapFloor(const math::Vec3& pos) {
+    math::Vec3 start = pos + math::Vec3(0.0f, 0.1f, 0.0f);
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((start + math::Vec3(0.0f, -0.3f, 0.0f))._v));
+    CollisionResult result;
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
+        return false;
+    }
+    if (result.m_Hit.m_Attribute & 8) {
+        return false;
+    }
+    if (static_cast<char>(result.m_Hit.m_Word28) == 'c') {
+        return false;
+    }
+    return (result.m_Hit.m_Attribute & 0x80000000) != 0;
+}
+
 // The puni drifts to where the punis get stuck (PuniSystem::m_HamariPos), give or take 0.1, when
 // the map tests its floor and the floor is there; then it strays (PUNI_MODE_HAGURE).
 // 0x7100864d20
 void puniModeBubbleDrift(Puni* puni) {
-    s32 next;
-    if (puni->m_SubMode == 1) {
-        next = 0;
+    switch (puni->m_SubMode) {
+    case 0:
+        if (g_PuniFallCheckA && OnTrapFloor(puni->m_Pos)) {
+            puni->m_Pos = g_PuniSystem->m_HamariPos;
+            f32 dx = BubbleRandom() * 0.1f;
+            puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);
+            f32 dz = BubbleRandom() * 0.1f;
+            puni->m_Pos.set_z(puni->m_Pos.get_z() + dz);
+            puni->m_PrevPos = puni->m_Pos;
+        }
+        puni->m_SubMode = 1;
+        break;
+    case 1:
         puni->m_Mode = PUNI_MODE_HAGURE;
-    } else {
-        if (puni->m_SubMode != 0) {
-            return;
-        }
-        next = 1;
-        if (g_PuniFallCheckA) {
-            math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
-            CollisionSegment segment(start, math::Vec3(nn::util::neon::VectorZeroW((start + math::Vec3(0.0f, -0.3f, 0.0f))._v)));
-            CollisionResult result;
-            if (g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR) &&
-                !(result.m_Hit.m_Attribute & 8) && static_cast<char>(result.m_Hit.m_Word28) != 'c' &&
-                (result.m_Hit.m_Attribute & 0x80000000)) {
-                puni->m_Pos = g_PuniSystem->m_HamariPos;
-                puni->m_Pos.set_x(puni->m_Pos.get_x() + BubbleRandom() * 0.1f);
-                puni->m_Pos.set_z(puni->m_Pos.get_z() + BubbleRandom() * 0.1f);
-                puni->m_PrevPos = puni->m_Pos;
-            }
-        }
+        puni->m_SubMode = 0;
+        break;
     }
-    puni->m_SubMode = next;
 }
 
 // The puni sways in its bubble: it turns from side to side a random number of times, rests, and
@@ -373,29 +381,51 @@ void puniBubbleNpcEnd(Puni* puni) {
 }
 
 // Shows a bubble NPC in place of a special character, at its place and direction.
-static void ShowBubbleNpc(Puni* puni, const char* name) {
-    wld::fld::npc::Npc* npc = GetBubbleNpc(name);
-    puni->m_Flags |= PUNI_FLAG_NoDisp;
-    npc->show();
-    npc->m_Position = puni->m_Pos;
-    npc->m_Dir = puni->m_Dir;
-    puni->m_Flags |= PUNI_FLAG_Option;
+// Where the story stands against the event called `name` (pouch::GswEvent::CompareNo).
+static inline s32 CompareEvent(const char* name) {
+    // FAKE: CompareNo works on the global pouch and never reads its object; main passes no
+    // object at all (x0 is left as it is), which an object that is never set gives.
+    const pouch::GswEvent* event;
+    return event->CompareNo(as::string(name).c_str());
 }
 
 // A special character in a bubble: before the event STG2_21_04 it is drawn as its NPC. A target
 // gathers it (PUNI_MODE_MASS) and the wind takes it (PUNI_MODE_WIND), each ending the NPC.
 // 0x7100865410
 void puniModeBubbleNpc(Puni* puni) {
+    // The NPC lookups are written out: main gives each one's handles stack slots of their own,
+    // which an inlined helper's would share.
     if (puni->m_SubMode == 0) {
-        if (pouch::GswEvent().CompareNo(as::string("STG2_21_04").c_str()) == -1) {
+        if (CompareEvent("STG2_21_04") == -1) {
             if (puni->m_Flags & PUNI_FLAG_Guide) {
-                ShowBubbleNpc(puni, BUBBLE_NPC_GUIDE);
+                {
+                    wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle(BUBBLE_NPC_GUIDE, wld::fld::npc::NpcHandle()).operator->();
+                    puni->m_Flags |= PUNI_FLAG_NoDisp;
+                    npc->show();
+                    npc->m_Position = puni->m_Pos;
+                    npc->m_Dir = puni->m_Dir;
+                    puni->m_Flags |= PUNI_FLAG_Option;
+                }
             }
             if (puni->m_Flags & PUNI_FLAG_GuideSis) {
-                ShowBubbleNpc(puni, BUBBLE_NPC_GUIDE_SIS);
+                {
+                    wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle(BUBBLE_NPC_GUIDE_SIS, wld::fld::npc::NpcHandle()).operator->();
+                    puni->m_Flags |= PUNI_FLAG_NoDisp;
+                    npc->show();
+                    npc->m_Position = puni->m_Pos;
+                    npc->m_Dir = puni->m_Dir;
+                    puni->m_Flags |= PUNI_FLAG_Option;
+                }
             }
             if (puni->m_Flags & PUNI_FLAG_Rival) {
-                ShowBubbleNpc(puni, BUBBLE_NPC_RIVAL);
+                {
+                    wld::fld::npc::Npc* npc = wld::fld::npc::GetHandle(BUBBLE_NPC_RIVAL, wld::fld::npc::NpcHandle()).operator->();
+                    puni->m_Flags |= PUNI_FLAG_NoDisp;
+                    npc->show();
+                    npc->m_Position = puni->m_Pos;
+                    npc->m_Dir = puni->m_Dir;
+                    puni->m_Flags |= PUNI_FLAG_Option;
+                }
             }
         }
         puni->m_PrevMode = puni->m_Mode;
@@ -403,32 +433,32 @@ void puniModeBubbleNpc(Puni* puni) {
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
     }
     s32 mode;
-    if (!(puni->m_Wind > 10.0f)) {
+    if (puni->m_Wind > 10.0f) {
+        puniBubbleNpcEnd(puni);
+        ResetPuni(puni);
+        puni->m_Floor = g_PuniSystem->m_KururinFloor;
+        puni->m_PrevMode = puni->m_Mode;
+        puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                          puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+        mode = PUNI_MODE_WIND;
+    } else {
         if (puni->m_MassTarget == -1) {
             return;
         }
         if (puni->m_Flags & PUNI_FLAG_Guide) {
-            GetBubbleNpc(BUBBLE_NPC_GUIDE)->hide();
+            wld::fld::npc::GetHandle(BUBBLE_NPC_GUIDE, wld::fld::npc::NpcHandle())->hide();
         }
         if (puni->m_Flags & PUNI_FLAG_GuideSis) {
-            GetBubbleNpc(BUBBLE_NPC_GUIDE_SIS)->hide();
+            wld::fld::npc::GetHandle(BUBBLE_NPC_GUIDE_SIS, wld::fld::npc::NpcHandle())->hide();
         }
         if (puni->m_Flags & PUNI_FLAG_Rival) {
-            GetBubbleNpc(BUBBLE_NPC_RIVAL)->hide();
+            wld::fld::npc::GetHandle(BUBBLE_NPC_RIVAL, wld::fld::npc::NpcHandle())->hide();
         }
         puni->m_Flags |= PUNI_FLAG_Option;
         puniBubbleNpcEnd(puni);
         ResetPuni(puni);
         puni->m_PrevMode = puni->m_Mode;
         mode = PUNI_MODE_MASS;
-    } else {
-        puniBubbleNpcEnd(puni);
-        ResetPuni(puni);
-        puni->m_PrevMode = puni->m_Mode;
-        puni->m_Floor = g_PuniSystem->m_KururinFloor;
-        puni->m_WindSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_Voice1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
-                                          puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-        mode = PUNI_MODE_WIND;
     }
     puni->m_Mode = mode;
     puni->m_SubMode = 0;

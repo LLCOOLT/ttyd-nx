@@ -658,13 +658,12 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
                                               m_TileTexture.m_SamplerSlot);
     }
 
-    FrameBuffer* gBuffer = m_Manager->m_GBuffer.get();
-    nn::gfx::DescriptorSlot albedoSlot = gBuffer->m_Colors[0]->getSlot();
-    nn::gfx::DescriptorSlot normalSlot = gBuffer->m_Colors[1]->getSlot();
-    nn::gfx::DescriptorSlot materialSlot = gBuffer->m_Colors[2]->getSlot();
-    nn::gfx::DescriptorSlot depthSlot = gBuffer->getDepthBuffer()->getSlot();
-    nn::gfx::DescriptorSlot sceneColor0Slot = m_Manager->m_FrameBuffer->m_Colors[0]->getImageSlot(0);
-    nn::gfx::DescriptorSlot sceneColor1Slot = m_Manager->m_FrameBuffer->m_Colors[1]->getImageSlot(0);
+    nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[0]->getSlot();
+    nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[1]->getSlot();
+    nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->m_Colors[2]->getSlot();
+    nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
+    nn::gfx::DescriptorSlot sceneColor0Slot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->getImageSlot(0);
+    nn::gfx::DescriptorSlot sceneColor1Slot = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1]->getImageSlot(0);
 
     nvnCommandBufferBarrier(buffer.currentNvn(),
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT |
@@ -672,7 +671,8 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
 
     bool useDarkFlame = renderer->m_EnablesDarkFlame;
     bool useBakedSun = !renderer->m_ManualSunEnable;
-    u32 useGiYOffset = *reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(m_Manager->m_LightProbes.get()) + 0x110);
+    u32 useGiYOffset = *reinterpret_cast<const u8*>(
+        reinterpret_cast<const u8*>(std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes).get()) + 0x110);
 
     s32 pointLightType = m_HasSpotLights ? 1 : 2;
     if (m_LightCount < 1) {
@@ -808,10 +808,10 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
         buffer.current().Dispatch((m_Manager->m_Width + 15) / 16, (m_Manager->m_Height + 15) / 16, 1);
     } else {
         const nn::gfx::ColorTargetView* targets[2] = {
-            m_Manager->m_FrameBuffer->m_Colors[0]->m_Targets.get(),
-            m_Manager->m_FrameBuffer->m_Colors[1]->m_Targets.get(),
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[0]->m_Targets.get(),
+            std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->m_Colors[1]->m_Targets.get(),
         };
-        nn::gfx::DepthStencilView* depthTarget = m_Manager->m_GBuffer->getDepthTarget();
+        nn::gfx::DepthStencilView* depthTarget = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthTarget();
         buffer.current().SetRenderTargets(2, targets, depthTarget);
         m_Manager->setScreenViewport(buffer);
         buffer.current().SetRasterizerState(&m_PrimitiveRasterizer);

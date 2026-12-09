@@ -195,6 +195,13 @@ bool GridLightProbe::load(bool keepLevels, const char* name, const std::vector<s
     return true;
 }
 
+// FAKE: load with no sub probes. The callers in other files call this and ThinLTO inlines it there;
+// in this file load's sub probes are known readonly, so the empty list's destructor is gone
+// before the import, as in the original callers.
+bool LoadGridLightProbe(GridLightProbe& probes, bool keepLevels, const char* name) {
+    return probes.load(keepLevels, name, std::vector<std::string>());
+}
+
 // 0x71003ba638
 void GridLightProbe::reset(bool keepLevels) {
     if (!keepLevels) {

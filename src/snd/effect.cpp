@@ -26,17 +26,6 @@ namespace {
 // The channel of an entry as the Fx makers take it: 1 to 10, anything else 0.
 inline s32 FxChannel(s32 channel) { return static_cast<u32>(channel - 1) < 10 ? channel : 0; }
 
-// Moves a return volume towards its target by `time` milliseconds.
-inline void MoveVolume(Effect::Bus& bus, f32 time) {
-    if (bus.m_VolumeStep != 0.0f) {
-        bus.m_Volume = bus.m_Volume + time * bus.m_VolumeStep;
-        if (bus.m_VolumeStep < 0.0f ? bus.m_Volume < bus.m_TargetVolume : bus.m_Volume > bus.m_TargetVolume) {
-            bus.m_Volume = bus.m_TargetVolume;
-            bus.m_VolumeStep = 0.0f;
-        }
-    }
-}
-
 // Starts moving a return volume to `value` over `fade` milliseconds (at once for 0).
 inline void SetVolume(Effect::Bus& bus, f32 value, f32 fade, s32 channel) {
     bus.m_TargetVolume = value;
@@ -86,8 +75,15 @@ void Effect::Update() {
     f32 time = g_Target->GetFrameTime() / g_Proxy->GetFrameMilliSeconds();
     for (s32 i = 0; i < BUS_COUNT; i++) {
         Bus& bus = m_Buses[i];
+        // The volume moves towards its target by `time` milliseconds.
         f32 prev = bus.m_Volume;
-        MoveVolume(bus, time);
+        if (bus.m_VolumeStep != 0.0f) {
+            bus.m_Volume = prev + time * bus.m_VolumeStep;
+            if (bus.m_VolumeStep < 0.0f ? bus.m_Volume < bus.m_TargetVolume : bus.m_Volume > bus.m_TargetVolume) {
+                bus.m_Volume = bus.m_TargetVolume;
+                bus.m_VolumeStep = 0.0f;
+            }
+        }
         if (prev != bus.m_Volume) {
             ApplyParam(i, bus.m_Channel);
         }

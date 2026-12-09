@@ -336,9 +336,9 @@ inline float32x4_t QuaternionNormalize(float* pOutLengthSquared, float32x4_t q) 
     float32x2_t dot = VectorDot(q, q);
     float32x4_t lengthSquared = vcombine_f32(dot, dot);
     float32x4_t rsqrt = vrsqrteq_f32(lengthSquared);
-    uint32x4_t isSmall = vcgtq_f32(epsilon, lengthSquared);
     rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(rsqrt, lengthSquared)));
     rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(lengthSquared, rsqrt)));
+    uint32x4_t isSmall = vcgtq_f32(epsilon, lengthSquared);
     *pOutLengthSquared = vgetq_lane_f32(
         vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(lengthSquared), isSmall)), 0);
     return vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vmulq_f32(q, rsqrt)), isSmall));

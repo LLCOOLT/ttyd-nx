@@ -1599,15 +1599,14 @@ void GfxObj::setupMapGfx(Category category, const char* label, const char* param
         m_Scenes[0].m_SceneObj->m_Label = std::string(label);
     }
     const char* id = params != nullptr ? params : label;
-    size_t idLen = std::strlen(id);
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
     if (preferred == nullptr || !renderer->changeCharaParams(preferred, std::strlen(preferred), true, true)) {
-        gfx::g_Manager->m_Renderer->changeCharaParams(id, idLen, true, false);
+        gfx::g_Manager->m_Renderer->changeCharaParams(id, std::strlen(id), true, false);
     }
     renderer = gfx::g_Manager->m_Renderer;
     if (preferred == nullptr ||
         !renderer->changeItemParams(preferred, std::strlen(preferred), true, false, true)) {
-        renderer->changeItemParams(id, idLen, true, false, false);
+        renderer->changeItemParams(id, std::strlen(id), true, false, false);
     }
     gfx::EffectParamsSet* effect = gfx::g_Manager->m_Renderer->m_EffectParams.get();
     if (preferred == nullptr || !effect->change(preferred, std::strlen(preferred), true, true)) {
@@ -1706,6 +1705,8 @@ void GfxObj::finalize() {
         }
         probes->reset(false);
     }
+    m_Scenes[1].m_OffscreenCamera->m_Manager->removeCamera(m_Scenes[1].m_OffscreenCamera);
+    m_Scenes[1].m_OffscreenOrthoCamera->m_Manager->removeCamera(m_Scenes[1].m_OffscreenOrthoCamera);
     m_Scenes[1].m_Camera2dAfter->m_Manager->removeCamera(m_Scenes[1].m_Camera2dAfter);
     m_Scenes[1].m_Camera2d->m_Manager->removeCamera(m_Scenes[1].m_Camera2d);
     m_Scenes[1].m_Camera3d->m_Manager->removeCamera(m_Scenes[1].m_Camera3d);
@@ -1714,8 +1715,9 @@ void GfxObj::finalize() {
     m_Camera3d->m_Manager->removeCamera(m_Camera3d);
     m_Camera3dOrtho->m_Manager->removeCamera(m_Camera3dOrtho);
     gfx::g_Manager->m_Renderer->m_EventSilhouette2 = nullptr;
-    for (const std::string& name : s_RenderObjNames) {
-        gfx::g_Manager->m_Renderer->remove(name.c_str());
+    for (std::vector<std::string>::const_reverse_iterator it = s_RenderObjNames.rbegin();
+         it != s_RenderObjNames.rend(); ++it) {
+        gfx::g_Manager->m_Renderer->remove(it->c_str());
     }
     s_RenderObjNames.clear();
     gfx::g_Manager->destroyColorBuffer("full_r10g10b10a2");

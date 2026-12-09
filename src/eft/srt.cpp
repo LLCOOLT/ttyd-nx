@@ -11,6 +11,21 @@
 
 namespace eft {
 
+Srt::Srt() : m_Bind(nullptr), m_Translate(nullptr), m_Scale(nullptr), m_Rotate(nullptr),
+        m_Matrix(nullptr) {
+    m_BindWork = operator new(WORK_SIZE);
+    m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+    u8* work = static_cast<u8*>(m_BindWork) + ORDERS_OFFSET;
+    m_Scale = createSrtOrder_MulScaleVec3(work);
+    m_Scale->m_Name = "スケール（１）";
+    work += (m_Scale->m_PlacementSize + 0xfu) & ~0xfu;
+    m_Rotate = createSrtOrder_MulRotateVec3(0, work);
+    m_Rotate->m_Name = "回転（１）";
+    work += (m_Rotate->m_PlacementSize + 0xfu) & ~0xfu;
+    m_Translate = createSrtOrder_MulTranslateVec3(work);
+    m_Translate->m_Name = "座標（１）";
+}
+
 Srt::~Srt() {
     clearOrders();
     operator delete(m_BindWork);

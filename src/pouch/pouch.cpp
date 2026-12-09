@@ -1037,8 +1037,20 @@ bool PouchData::isGalleryArtAllOpen(s32 group) {
     return true;
 }
 
+namespace {
+// The starting event of a new game's settings. Built in a helper (NRVO): main zeroes the member,
+// then assigns the name out of line, in place of the inline constructor from a pointer.
+std::string DefaultGswEvent() {
+    std::string event;
+    event = "STG0_00";
+    return event;
+}
+}  // namespace
+
 // 0x71002a6fa8
-PouchData::PouchData() = default;
+PouchData::PouchData()
+    : followingParty(0), exParty(0), followerPartyId(0), koopaCoin(0), koopaScore(0), loadSlot(0), saveSlot(0),
+      configVibe(0), configBright(0), configGswEvent(DefaultGswEvent()) {}
 
 // 0x71002a6a04
 PouchData::~PouchData() = default;
@@ -1117,8 +1129,8 @@ void PouchData::initWork() {
     battleFlag = false;
     majinaiCoinUpDisabled = false;
     yuugijouWork.init();
-    koopaCoin = 0;
     koopaScore = 0;
+    koopaCoin = 0;
     titleSeq = 0;
     countDown.flags = 0;
     gobjItemCount = 0;

@@ -205,6 +205,8 @@ class TextureSubresource {
 public:
     void SetDefault();  // 0x71001fdee0
 
+    void SetMipLevel(s32 value) { m_MipLevel = static_cast<u16>(value); }
+    void SetArrayIndex(s32 value) { m_ArrayIndex = value; }
     s32 GetMipLevel() const { return m_MipLevel; }
     s32 GetArrayIndex() const { return m_ArrayIndex; }
 
@@ -224,9 +226,10 @@ public:
     void SetDepth(s32 value) { m_Depth = value; }
     void SetOffsetU(s32 value) { m_OffsetU = value; }
     void SetOffsetV(s32 value) { m_OffsetV = value; }
-    void SetMipLevel(s32 value) { m_MipLevel = static_cast<u16>(value); }
-    void SetArrayIndex(s32 value) { m_ArrayIndex = value; }
+    void SetMipLevel(s32 value) { m_Subresource.SetMipLevel(value); }
+    void SetArrayIndex(s32 value) { m_Subresource.SetArrayIndex(value); }
     void SetArrayLength(s32 value) { m_ArrayLength = value; }
+    TextureSubresource& EditSubresource() { return m_Subresource; }
 
     s32 GetOffsetU() const { return m_OffsetU; }
     s32 GetOffsetV() const { return m_OffsetV; }
@@ -234,21 +237,19 @@ public:
     s32 GetWidth() const { return m_Width; }
     s32 GetHeight() const { return m_Height; }
     s32 GetDepth() const { return m_Depth; }
-    s32 GetMipLevel() const { return m_MipLevel; }
-    s32 GetArrayIndex() const { return m_ArrayIndex; }
+    s32 GetMipLevel() const { return m_Subresource.GetMipLevel(); }
+    s32 GetArrayIndex() const { return m_Subresource.GetArrayIndex(); }
     s32 GetArrayLength() const { return m_ArrayLength; }
 
 private:
-    s32 m_OffsetU = 0;        // 0x00
-    s32 m_OffsetV = 0;        // 0x04
-    s32 m_OffsetW = 0;        // 0x08
-    s32 m_Width = 0;          // 0x0c
-    s32 m_Height = 0;         // 0x10
-    s32 m_Depth = 0;          // 0x14
-    u16 m_MipLevel = 0;       // 0x18
-    u16 m_Reserved1a = 0;
-    s32 m_ArrayIndex = 0;     // 0x1c
-    s32 m_ArrayLength = 0;    // 0x20
+    s32 m_OffsetU = 0;                // 0x00
+    s32 m_OffsetV = 0;                // 0x04
+    s32 m_OffsetW = 0;                // 0x08
+    s32 m_Width = 0;                  // 0x0c
+    s32 m_Height = 0;                 // 0x10
+    s32 m_Depth = 0;                  // 0x14
+    TextureSubresource m_Subresource; // 0x18
+    s32 m_ArrayLength = 0;            // 0x20
 };
 
 // A buffer and the part of a texture it is copied to (0x30 bytes).

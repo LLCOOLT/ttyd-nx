@@ -48,6 +48,21 @@ static inline bool RowDiffers(const math::Vec3& a, const math::Vec3& b) {
     return a.get_x() != b.get_x() || a.get_y() != b.get_y() || a.get_z() != b.get_z();
 }
 
+static inline float32x4x4_t Multiply4x3(float32x4x4_t a, float32x4x4_t b) {
+    float32x4x4_t r;
+    for (s32 i = 0; i < 3; i++) {
+        float32x4_t v = vmulq_laneq_f32(b.val[0], a.val[i], 0);
+        v = vfmaq_laneq_f32(v, b.val[1], a.val[i], 1);
+        v = vfmaq_laneq_f32(v, b.val[2], a.val[i], 2);
+        r.val[i] = v;
+    }
+    float32x4_t v = vmulq_laneq_f32(b.val[0], a.val[3], 0);
+    v = vfmaq_laneq_f32(v, b.val[1], a.val[3], 1);
+    v = vfmaq_laneq_f32(v, b.val[2], a.val[3], 2);
+    r.val[3] = vaddq_f32(b.val[3], v);
+    return r;
+}
+
 // 0x71003d7af0
 bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
     math::Mtx43 local;
@@ -72,7 +87,7 @@ bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
 }
 
 // 0x71003d7d48
-void SyncBones::Bone::calc() {
+__attribute__((noinline)) void SyncBones::Bone::calc() {
     if (m_Parent != nullptr) {
         return;
     }
@@ -200,9 +215,12 @@ void SyncBones::update(const void* matrices, bool sleep, bool force) {
                 while (root->m_Parent != nullptr) {
                     root = root->m_Parent;
                 }
-                bone->m_MtxE0 = root->m_Matrix * bone->m_PrevInvMatrix;
+                bone->m_MtxE0._m = Multiply4x3(bone->m_PrevInvMatrix._m, root->m_Matrix._m);
                 static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
-                if (!(bone->m_MtxE0 == s_Identity)) {
+                if (RowDiffers(bone->m_MtxE0.get_axis_x(), s_Identity.get_axis_x()) ||
+                    RowDiffers(bone->m_MtxE0.get_axis_y(), s_Identity.get_axis_y()) ||
+                    RowDiffers(bone->m_MtxE0.get_axis_z(), s_Identity.get_axis_z()) ||
+                    RowDiffers(bone->m_MtxE0.get_axis_w(), s_Identity.get_axis_w())) {
                     recalc = true;
                 }
             }
@@ -273,6 +291,7 @@ void SyncBones::updateVisible(const void* chrState, bool hidden) {
 // pairs ((2, 3), (3, 3), (1, 4) ... (3, 10)), of Color4f (1, 1, 1, 1) and of float vectors, the
 // 0x68-byte array destroyed by 0x71003d8b50 and two vectors of 0x38-byte polymorphic entries
 // (0x71003dad74). Not written.
+static std::vector<std::vector<f32>> s_FloatVectors;
 
 }  // namespace chr
 }  // namespace wld

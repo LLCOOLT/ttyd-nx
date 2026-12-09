@@ -2,8 +2,8 @@
 
 // nn::font::TagProcessorBase<CharType> from the NintendoSDK (RTTI): handles the tags of a text
 // being printed or measured. Slot 0 returns the class's runtime type information (a function-local
-// static, 0x71002a696c for UTF-16), the destructors follow, then Process and CalculateRect; only
-// what msg::TagProcessor overrides is declared.
+// static, 0x71002a696c for UTF-16), the destructors follow, then Process, CalculateRect,
+// AcquireLineHeight, and the Begin/End print and rect-calculation hooks.
 
 #include "nn/font/font_TextWriterBase.h"
 
@@ -27,6 +27,15 @@ public:
     virtual ~TagProcessorBase();  // 0x71001bc3e8
     virtual Operation Process(uint16_t code, PrintContext<CharType>* context);
     virtual Operation CalculateRect(Rectangle* rect, PrintContext<CharType>* context, uint16_t code);
+    virtual float AcquireLineHeight(const TextWriterBase<CharType>* writer) const;
+    virtual void BeginPrint(PrintContext<CharType>* context);
+    virtual void EndPrint(PrintContext<CharType>* context);
+    virtual void BeginCalculateRect(PrintContext<CharType>* context);
+    virtual void EndCalculateRect(PrintContext<CharType>* context);
+    virtual void BeginPrint(const TextWriterBase<CharType>* writer, const CharType* begin, const CharType* end);
+    virtual void EndPrint(const TextWriterBase<CharType>* writer, const CharType* begin, const CharType* end);
+    virtual void BeginCalculateRect(const TextWriterBase<CharType>* writer, const CharType* begin, const CharType* end);
+    virtual void EndCalculateRect(const TextWriterBase<CharType>* writer, const CharType* begin, const CharType* end);
 };
 
 }  // namespace font

@@ -89,7 +89,7 @@ void UIAC::entry() {
             text.m_Layer->load("prize", "ui/battle", "Txt_Lucky");
         } else if (i == AC_ACROBAT_TEXT) {
             text.m_Layer->load("prize", "ui/battle", "Txt_Acrobat");
-        } else if (i >= AC_GUARD_TEXT_FIRST && i < AC_ACROBAT_TEXT) {
+        } else if (static_cast<u32>(i - AC_GUARD_TEXT_FIRST) < 4u) {
             text.m_Layer->load("prize", "ui/battle", "Txt_GuardJudge");
         } else {
             text.m_Layer->load("prize", "ui/battle", "Txt_AttackJudge");
@@ -177,13 +177,13 @@ void UIAC::update() {
         }
         math::Vec3& pos = text.m_Layer->m_Position;
         f32 x = pos.get_x();
+        f32 y = pos.get_y();
         if (x < minX) {
             x = minX;
         }
         if (x > maxX) {
             x = maxX;
         }
-        f32 y = pos.get_y();
         if (y < minY) {
             y = minY;
         }

@@ -1145,9 +1145,9 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
 }
 
 // The player's Mario, or null.
-static inline BTLUNIT* FindPlayerMario() {
+static inline BTLUNIT* FindPlayerMario(BattleWork* work = g_BattleWork) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        BTLUNIT* unit = work->m_Units[i];
         if (unit != nullptr && unit->m_KindId == unit::KIND_ID_MARIO && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
         }
@@ -1156,9 +1156,9 @@ static inline BTLUNIT* FindPlayerMario() {
 }
 
 // The player's partner out now (not a stand-in), or null.
-static inline BTLUNIT* FindPlayerParty() {
+static inline BTLUNIT* FindPlayerParty(BattleWork* work = g_BattleWork) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        BTLUNIT* unit = g_BattleWork->m_Units[i];
+        BTLUNIT* unit = work->m_Units[i];
         if (unit != nullptr && !(unit->m_UnitFlags & unit::UNITFLAG_NoPartyCharactor) &&
             unit->m_KindId == unit::KIND_ID_PARTY && unit->m_Belong == unit::BTL_BELONG_PLAYER) {
             return unit;
@@ -1173,32 +1173,16 @@ static inline bool CanPayWeapon(BTLUNIT* unit, data::WEAPON* weapon) {
     if (payer->m_Fp < (s32)unit->getWeaponCost(weapon)) {
         return false;
     }
-    return weapon->m_SpCost * 100 <= pouch::g_PouchData->ap;
-}
-
-// Fills an operation entry of a charge weapon.
-static inline void SetChargeOperation(CommandOperation* entry, BTLUNIT* act, s32 kind, const char* name,
-                                      const char* icon) {
-    data::WEAPON* weapon = data::GetWeapon(name);
-    entry->m_Kind = kind;
-    entry->m_Enable = CanPayWeapon(act, weapon);
-    entry->m_Cost = act->getWeaponCost(weapon);
-    entry->m_Disable = !entry->m_Enable;
-    std::strcpy(entry->m_Name, weapon->m_MsgName);
-    entry->m_Icon = icon;
-    entry->m_Help = weapon->m_MsgExplain;
-    if (act->m_Attribute & unit::UNITATTR_Hide) {
-        entry->m_Enable = false;
-        entry->m_Disable = OPERATION_DISABLE_NOW;
-    }
+    s32 ap = pouch::g_PouchData->ap;
+    return weapon->m_SpCost * 100 <= ap;
 }
 
 // 0x71006c8298
 void CommandWork::makeOperationTable() {
-    pouch::PouchData* pouch = pouch::g_PouchData;
     BTLUNIT* act = g_BattleWork->m_Units[static_cast<u32>(g_BattleWork->m_AttackUnitId)];
     BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
-    CommandCursor* cursor = act->m_KindId == unit::KIND_ID_MARIO ? &m_MarioOperation : &m_PartyOperation;
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    CommandCursor* cursor = act->m_KindId != unit::KIND_ID_MARIO ? &m_PartyOperation : &m_MarioOperation;
     u32 num = 0;
     if (makePartyTable() >= 2) {
         // The partner change, when there is a partner to change to.
@@ -1209,7 +1193,8 @@ void CommandWork::makeOperationTable() {
         std::strcpy(entry->m_Name, "btl_cmd_op_chg_party");
         BTLUNIT* party = act;
         if (act->m_KindId != unit::KIND_ID_PARTY) {
-            party = act->m_KindId == unit::KIND_ID_MARIO ? FindPlayerParty() : FindPlayerMario();
+            BattleWork* work = g_BattleWork;
+            party = act->m_KindId == unit::KIND_ID_MARIO ? FindPlayerParty(work) : FindPlayerMario(work);
         }
         entry->m_Icon = GetPartyIcon(party->m_Kind);
         entry->m_Help = "btl_hlp_cmd_operation_changeparty";
@@ -1226,35 +1211,58 @@ void CommandWork::makeOperationTable() {
     }
     if (pouch->starStones != 0) {
         // The appeal, once a crystal star is in hand.
-        CommandOperation* entry = &m_Operations[num++];
+        CommandOperation* entry = &m_Operations[num];
         entry->m_Kind = seq::ACT_OPERATION_APPEAL;
+        entry->m_Enable = true;
         entry->m_Icon = "ICON_ID_BATTLE_APPEAL";
+        std::strcpy(entry->m_Name, "btl_cmd_op_appeal");
         entry->m_Disable = 0;
         entry->m_Cost = 0;
-        entry->m_Enable = true;
-        std::strcpy(entry->m_Name, "btl_cmd_op_appeal");
+        num++;
         entry->m_Help = "btl_hlp_cmd_operation_appeal";
     }
     if (act->m_BadgeCharge != 0) {
-        SetChargeOperation(&m_Operations[num], act, seq::ACT_OPERATION_CHARGE,
-                           act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponNormalCharge : g_WeaponNormalChargeP,
-                           "ICON_ID_BATTLE_CHARGE");
+        data::WEAPON* weapon =
+            data::GetWeapon(act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponNormalCharge : g_WeaponNormalChargeP);
+        CommandOperation* entry = &m_Operations[num];
+        entry->m_Kind = seq::ACT_OPERATION_CHARGE;
+        entry->m_Enable = CanPayWeapon(act, weapon);
+        entry->m_Cost = act->getWeaponCost(weapon);
+        entry->m_Disable = !entry->m_Enable;
+        std::strcpy(entry->m_Name, weapon->m_MsgName);
+        entry->m_Icon = "ICON_ID_BATTLE_CHARGE";
+        entry->m_Help = weapon->m_MsgExplain;
+        if (act->m_Attribute & unit::UNITATTR_Hide) {
+            entry->m_Enable = false;
+            entry->m_Disable = OPERATION_DISABLE_NOW;
+        }
         num++;
     }
     if (act->m_BadgeSuperCharge != 0) {
-        SetChargeOperation(&m_Operations[num], act, seq::ACT_OPERATION_SUPER_CHARGE,
-                           act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponSuperCharge : g_WeaponSuperChargeP,
-                           "ICON_ID_BATTLE_S_CHARGE");
+        data::WEAPON* weapon =
+            data::GetWeapon(act->m_KindId == unit::KIND_ID_MARIO ? g_WeaponSuperCharge : g_WeaponSuperChargeP);
+        CommandOperation* entry = &m_Operations[num];
+        entry->m_Kind = seq::ACT_OPERATION_SUPER_CHARGE;
+        entry->m_Enable = CanPayWeapon(act, weapon);
+        entry->m_Cost = act->getWeaponCost(weapon);
+        entry->m_Disable = !entry->m_Enable;
+        std::strcpy(entry->m_Name, weapon->m_MsgName);
+        entry->m_Icon = "ICON_ID_BATTLE_S_CHARGE";
+        entry->m_Help = weapon->m_MsgExplain;
+        if (act->m_Attribute & unit::UNITATTR_Hide) {
+            entry->m_Enable = false;
+            entry->m_Disable = OPERATION_DISABLE_NOW;
+        }
         num++;
     }
     // The defence, always there.
     CommandOperation* defend = &m_Operations[num];
-    std::strcpy(defend->m_Name, "btl_cmd_op_defend");
     defend->m_Kind = seq::ACT_OPERATION_DEFEND;
-    defend->m_Disable = 0;
-    defend->m_Cost = 0;
     defend->m_Enable = true;
+    std::strcpy(defend->m_Name, "btl_cmd_op_defend");
+    defend->m_Disable = 0;
     defend->m_Icon = "ICON_ID_BATTLE_DEFENSE";
+    defend->m_Cost = 0;
     defend->m_Help = "btl_hlp_cmd_operation_defend";
     if (act->m_Attribute & unit::UNITATTR_Hide) {
         defend->m_Enable = false;
@@ -1267,8 +1275,8 @@ void CommandWork::makeOperationTable() {
     const unit::UnitStatus& status = act->m_Status;
     bool enable = status.m_SleepTurn == 0 && status.m_StopTurn == 0 && status.m_FreezeTurn == 0 &&
                   status.m_KoTurn == 0 && !(act->m_StatusFlags & unit::STATUSFLAG_TURN);
-    std::strcpy(escape->m_Name, "btl_cmd_op_escape");
     escape->m_Enable = enable;
+    std::strcpy(escape->m_Name, "btl_cmd_op_escape");
     escape->m_Cost = 0;
     escape->m_Icon = "ICON_ID_BATTLE_NIGERU";
     escape->m_Help = "btl_hlp_cmd_operation_escape";
@@ -1352,11 +1360,19 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
     }
     WeaponTargetWork work;
     memset(&work, 0, sizeof(work));
-    work.m_AttackUnitId = unit->m_Id;
-    work.m_TargetBelong = static_cast<s8>(belong);
-    work.m_TargetFlags = weapon->m_TargetFlags;
-    work.m_AttackFlags = weapon->m_AttackFlags;
-    work.m_Dir = static_cast<s8>(-g_BattleWork->m_Alliances[belong].m_FaceDirection);
+    // Everything is read before the work is filled in.
+    s32 attackUnitId = unit->m_Id;
+    s32 targetBelong = static_cast<s8>(belong);
+    u32 targetFlags = weapon->m_TargetFlags;
+    u32 attackFlags = weapon->m_AttackFlags;
+    s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
+    work.m_AttackUnitId = attackUnitId;
+    work.m_Weapon = weapon;
+    s32 dir = static_cast<s8>(-face);
+    work.m_TargetBelong = targetBelong;
+    work.m_TargetFlags = targetFlags;
+    work.m_AttackFlags = attackFlags;
+    work.m_Dir = dir;
     // A confused unit aims at the other side.
     if (g_BattleWork->m_Units[static_cast<u32>(work.m_AttackUnitId)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
         u32 side = work.m_TargetFlags & WEAPON_TARGET_FLAG_SIDE_MASK;
@@ -1366,7 +1382,6 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
             work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_FLAG_SIDE_MASK) | WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
-    work.m_Weapon = weapon;
     SamplingEnemy(&work);
     return work.m_TargetCount;
 }
@@ -1427,12 +1442,11 @@ static inline void DisableRingItem(CommandRingItem* item, s32 disable) {
 
 // 0x71006c5b1c
 void CommandWork::makeActClassTable() {
-    BattleWork* wp = g_BattleWork;
     BTLUNIT* unit = GetActUnit();
-    BattleSetData* setData = wp->m_FieldBattleInfo->m_SetData;
+    BattleSetData* setData = g_BattleWork->m_FieldBattleInfo->m_SetData;
     pouch::PouchData* pouch = pouch::g_PouchData;
-    CommandCursor* cursor = &m_PartyActClass;
-    u32 num = 0;
+    CommandCursor* cursor = unit->m_KindId == unit::KIND_ID_MARIO ? &m_MarioActClass : &m_PartyActClass;
+    s32 num = 0;
     if (unit->m_KindId == unit::KIND_ID_MARIO) {
         // The jump.
         CommandRingItem* item = &m_Ring[0];
@@ -1448,16 +1462,16 @@ void CommandWork::makeActClassTable() {
         if (unit->m_BadgeHammerOnly != 0) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_MarioJumpDisableTurn > 0) {
+        if (g_BattleWork->m_MarioJumpDisableTurn > 0) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
         if (setData->m_Flags & BATTLESET_FLAG_NO_JUMP) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_BattleFlags & BATTLEFLAG_LECTURE_NO_JUMP) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_JUMP) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_JUMP) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_JUMP) {
             // The shortcut takes the first jump at once: it needs a target.
             makeSelectWeaponTable(seq::ACTCLASS_JUMP);
             if (CountWeaponTargets(unit, m_Weapons[0].m_Weapon) < 1) {
@@ -1467,7 +1481,6 @@ void CommandWork::makeActClassTable() {
         strcpy(item->m_Layout, "Battle_Btn_Main_01");
         item->m_Icon = GetJumpIcon(pouch->bootsLv);
         num = 1;
-        cursor = &m_MarioActClass;
     }
     if (unit->m_KindId == unit::KIND_ID_PARTY) {
         // The partner's moves.
@@ -1478,7 +1491,7 @@ void CommandWork::makeActClassTable() {
         if (unit->m_SkillDisableTurn != 0) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_BattleFlags & BATTLEFLAG_LECTURE_NO_PARTY_TECH) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_PARTY_TECH) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_06");
@@ -1499,16 +1512,16 @@ void CommandWork::makeActClassTable() {
         if (unit->m_BadgeJumpOnly != 0) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_MarioHammerDisableTurn > 0) {
+        if (g_BattleWork->m_MarioHammerDisableTurn > 0) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
         if (setData->m_Flags & BATTLESET_FLAG_NO_HAMMER) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_BattleFlags & BATTLEFLAG_LECTURE_NO_HAMMER) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_HAMMER) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_HAMMER) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_HAMMER) {
             makeSelectWeaponTable(seq::ACTCLASS_HAMMER);
             if (CountWeaponTargets(unit, m_Weapons[0].m_Weapon) < 1) {
                 DisableRingItem(item, RING_DISABLE_NO_HAMMER_TARGET);
@@ -1524,10 +1537,10 @@ void CommandWork::makeActClassTable() {
         item->m_Kind = seq::ACTCLASS_ITEM;
         item->m_Enable = unit->m_Status.m_OverTurnCount == 0;
         item->m_Disable = item->m_Enable ? 0 : RING_DISABLE_NOW;
-        if (unit->m_KindId == unit::KIND_ID_MARIO ? wp->m_MarioItemDisableTurn > 0 : unit->m_ItemDisableTurn != 0) {
+        if (unit->m_KindId == unit::KIND_ID_MARIO ? g_BattleWork->m_MarioItemDisableTurn > 0 : unit->m_ItemDisableTurn != 0) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_03");
@@ -1542,37 +1555,40 @@ void CommandWork::makeActClassTable() {
         if (unit->m_Attribute & UNIT_ATTRIBUTE_NO_SUPER_ACTION) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
-        if (wp->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_NO_SUPER_ACTION_MASK) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_04");
         item->m_Icon = "ICON_ID_BATTLE_SAC";
     }
-    if (!(wp->m_BattleFlags & BATTLEFLAG_LECTURE_FREE)) {
+    if (!(g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_FREE)) {
         // The operations.
-        CommandRingItem* item = &m_Ring[num++];
+        CommandRingItem* item = &m_Ring[num];
         item->m_Disable = 0;
         item->m_Kind = seq::ACTCLASS_OPERATION;
         item->m_Enable = true;
-        if (wp->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
+        num++;
         strcpy(item->m_Layout, "Battle_Btn_Main_05");
         item->m_Icon = "ICON_ID_BATTLE_SAKUSEN";
-    } else {
+    }
+    if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_FREE) {
         // The free lecture ends from the ring.
-        CommandRingItem* item = &m_Ring[num++];
+        CommandRingItem* item = &m_Ring[num];
         item->m_Disable = 0;
         item->m_Kind = seq::ACTCLASS_LECTURE_END;
         item->m_Enable = true;
         strcpy(item->m_Layout, "btl_cmd_act_lecture_end");
         item->m_Icon = "ICON_ID_BATTLE_END";
-        if (wp->m_BattleFlags & BATTLEFLAG_LECTURE_NO_END) {
+        if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_END) {
             DisableRingItem(item, RING_DISABLE_NOW);
         }
+        num++;
     }
     cursor->m_Num = num;
-    if ((s32)num <= cursor->m_Index) {
+    if (cursor->m_Index >= num) {
         cursor->m_Index = num - 1;
     }
 }

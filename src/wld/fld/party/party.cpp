@@ -696,8 +696,9 @@ __attribute__((noinline)) void Party::resetAction(bool forceResetFollow) {
     }
     as::g_Manager->stopContext(m_DamageEvent, true);
     m_DamageEventStarted = false;
+    m_DamageEventCount = 0;
     m_DamageEvent.reset();
-    // TODO: the word at 0x9cc is cleared, and the handle at 0x9e8 reset, with it.
+    m_DamageHitChr.reset();
     if (forceResetFollow) {
         runAction("void force_reset_follow()");
         if (as::Context* action = m_ActionContext.get()) {
@@ -714,10 +715,18 @@ __attribute__((noinline)) void Party::resetAction(bool forceResetFollow) {
             m_ActionId = -1;
         }
     }
-    // TODO: for each model of the partner (the model's object list at 0x100, made current in turn
-    // through its index at 0xf8 and restored after): when its animation map (0x5c0, keyed by u16)
-    // holds an animation of kind 6 and the object's mode (0x910) is 2, the mode becomes {1, 2}
-    // and the animation's rate (0x144) 0.12.
+    u32 prevObj = m_ModelLoads.m_Model->m_CurrentObj;
+    for (s32 i = 0; i < static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size()); i++) {
+        m_ModelLoads.m_Model->m_CurrentObj = i;
+        if (gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj()) {
+            if (gfx::FindComponent<gfx::ModelFadeComponent>(obj) != nullptr && obj->m_FadeType == 2) {
+                obj->m_FadeType = 1;
+                obj->m_PrevFadeType = 2;
+                gfx::FindComponent<gfx::ModelFadeComponent>(obj)->m_Step = 0.12f;
+            }
+        }
+    }
+    m_ModelLoads.m_Model->m_CurrentObj = prevObj;
 }
 
 // 0x710042f5cc
@@ -781,21 +790,15 @@ std::shared_ptr<void> Party::getExtension() {
     return std::shared_ptr<void>();
 }
 
-// Whether a locator sits on `bone` (a function object, not a lambda: the file's lambdas keep
-// their numbers).
-struct OnBone {
-    s32 bone;
-    bool operator()(const gfx::lct::Locator& locator) const { return locator.m_BoneIndex == bone; }
-};
-
 // Gives the partner the hit object of the kind `data` names and builds its hit shape; a partner
 // without a hit area (`area` is zero) gets status bit 0x2000.
-static void SetupHitObject(Party* party, const data::PartyData* data, f32 area) {
+static void SetupHitObject(Party* party, const data::ModelData* data, f32 area) {
     party->m_StatusFlags = (party->m_StatusFlags & ~0x2000u) | (area == 0.0f ? 0x2000u : 0u);
-    party->m_HitShapeKind = data->hitObjType;
+    party->m_HitShapeKind = data->m_HitObjType;
     party->m_HitObject = reinterpret_cast<chr::HitObject*>(
-        party->m_HitShapeKind != -1 ? g_Wld->m_ShapeObjManager->m_Ctrls[party->m_HitShapeKind]
-                                    : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
+        party->m_HitShapeKind != -1
+            ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(party->m_HitShapeKind)]
+            : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     party->m_HitObject->setupShape(party->m_HitShape, party);
     party->refreshHitShape();
 }
@@ -841,16 +844,12 @@ void Party::onAnimeEvent(s32 event) {
             gfx::lct::Manager* locators = model->m_Locators;
             s32 bone = locators->findBoneIndex("Export");
             if (bone >= 0) {
-                gfx::lct::LocatorList& list = locators->m_Locators;
-            gfx::lct::LocatorList::iterator it = std::find_if(list.begin(), list.end(), OnBone{bone});
-            gfx::lct::Locator* locator = it == list.end() ? nullptr : &*it;
-            if (locator == nullptr) {
+                gfx::lct::Locator* locator = locators->findLocator(bone);
+                if (locator == nullptr) {
                 locator = locators->add(bone);
             }
                 locator->m_IsEnabled = true;
-                locator->m_Translate->setX(0.0f);
-                locator->m_Translate->setY(0.0f);
-                locator->m_Translate->setZ(0.0f);
+                locator->m_Translate->set(math::Vec3(0.0f, 0.0f, 0.0f));
                 if (gfx::models::DefaultObj* current = m_ModelLoads.m_Model->getCurrentObj()) {
                     current->m_LocatorChanged = true;
                 }
@@ -860,10 +859,10 @@ void Party::onAnimeEvent(s32 event) {
             return;
         }
         m_Direction.m_Flags &= ~chr::DIRECTION_RESET_PERA;
-        const data::PartyData* data = data::FindPartyData(m_FloatState->dataName);
-        f32 width = data->hitWidth;
-        f32 height = data->hitHeight;
-        f32 depth = data->hitDepth;
+        const data::ModelData* data = data::FindModelNpc(m_FloatState->dataName);
+        f32 width = data->m_HitWidth;
+        f32 height = data->m_HitHeight;
+        f32 depth = data->m_HitDepth;
         m_HitHeight = height;
         m_HitWidth = width;
         m_HitDepth = depth;
@@ -873,8 +872,8 @@ void Party::onAnimeEvent(s32 event) {
     }
     if (event == 3) {
         m_Direction.setPeraType(9);
-        const data::PartyData* data = data::FindPartyData(m_FloatState->dataName);
-        f32 height = data->hitHeight;
+        const data::ModelData* data = data::FindModelNpc(m_FloatState->dataName);
+        f32 height = data->m_HitHeight;
         m_HitWidth = 0.6f;
         m_HitDepth = 0.6f;
         m_HitHeight = height;
@@ -1045,7 +1044,7 @@ Party::Party(Manager* manager)
     : chr::Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_StateManager(nullptr), m_Script(),
       m_ScriptRes(), m_ActionFuncs(), m_ActionScript(), m_InitFunc(), m_CommandFunc(), m_CancelFunc(),
       m_StayFunc(), m_Command(), m_SubCommand(), m_CancelAction(), m_StayEvent(), m_Tired(false),
-      m_FloatState(nullptr), m_Target(), m_TargetGroundPos(), m_NextFollower(nullptr), m_TargetDistance(0.0f),
+      m_FloatState(nullptr), m_TargetGroundPos(), m_NextFollower(nullptr), m_TargetDistance(0.0f),
       m_FollowDest(), m_HomePosCandidate(), m_ValidHomePos(), m_GroundY(0.0f), m_StepDistance(0.0f),
       m_FollowHeight(0.0f), m_NowDir(0.0f), m_FollowOffsetPosition(), m_KeepHidden(false),
       m_JumpDisabled(false), m_FollowPointJump(false), m_SlimTimer(0.0f), m_FollowHistory(),
@@ -1061,7 +1060,7 @@ Party::Party(Manager* manager)
       m_CheckToHitMapSide(true), m_SeparateTime(0), m_SeparateDistance(0.0f), m_Separating(false),
       m_StuckCount(0), m_StuckTargetPos(), m_AirTime(0), m_StopNames(), m_StopTime(0), m_FollowWait(0),
       m_LostCount(0), m_DebugDraw(false), m_DebugDrawFollowPath(false), m_IsFollower(false),
-      m_DebugDrawFollowRays(false), m_Unk26a0(0), m_ReturnPos(), m_StayTime(0), m_ReturnCount(0),
+      m_DebugDrawFollowRays(false), m_Unk26a0(0), m_ReturnPos(), m_StayTime(0),
       m_ReturnLimit(10), m_Unk26d0(), m_MoveVoicePhase(0.0f), m_MoveVoiceFadeTime(0.0f),
       m_MoveSound(true), m_SlitModel(new chr::SlitModelCtrl()), m_KouraHitChr(), m_ReleaseAbilityKeep(false) {
     setWorkCount(16);
@@ -1352,12 +1351,11 @@ void Party::init(const EntryParam& param) {
     if (texture != nullptr && static_cast<u32>(m_Direction.m_PeraType - 1) >= 4) {
         m_ModelLoads.m_Model->getObj()->replaceTexture("Main_Albedo", texture);
     }
-    if (model->m_Files->m_Kind == 1) {
-        m_Direction.setPeraType(chr::PeraType_3D);
-    } else if (model->m_Files->m_Kind == 0) {
-        if (m_FloatState->fixedPera) {
-            m_Direction.setPeraType(chr::PeraType_Normal);
-        } else {
+    s32 kind = model->m_Files->m_Kind;
+    if (kind == 1 || (kind == 0 && m_FloatState->fixedPera)) {
+        // A 3D model, or a paper model whose type is fixed: one call with the type chosen.
+        m_Direction.setPeraType(kind == 1 ? chr::PeraType_3D : chr::PeraType_Normal);
+    } else if (kind == 0) {
             if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
                 m_Direction.setPeraType(chr::PeraType_HaveBackModel);
             } else {
@@ -1365,7 +1363,6 @@ void Party::init(const EntryParam& param) {
             }
             m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
             m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
-        }
     }
     m_SlitModel->initialize(model, m_Name);
     chr::color::SetBadgeColor(chr::ChrHandle(this));
@@ -2691,7 +2688,7 @@ void Party::updateMove() {
             const f32* row = reinterpret_cast<const f32*>(&skel->GetWorldMtxArray()[boneIdx]._m.val[3]);
             f32 dx = row[0] - m_Position.get_x();
             f32 dz = row[2] - m_Position.get_z();
-            windDist = sqrtf(dx * dx + dz * dz) * 0.9f + 6.5f;
+            windDist = math::Vec3(dx, 0.0f, dz).Length() * 0.9f + 6.5f;
         }
     }
     collision::hit::ShapeObj* windHit = hitRoot->FindShape("wind_hit");
@@ -2992,12 +2989,12 @@ void Party::updateHit() {
     for (std::vector<collision::hit::HitInfoUnit*>::const_iterator it = hitRoot->m_HitInfos.m_Units.begin();
          it != hitRoot->m_HitInfos.m_Units.end(); ++it) {
         collision::hit::HitInfoUnit* pair = *it;
-        if (pair->m_Other != nullptr && pair->m_Other->m_Name == "koura_hit" && pair->m_Self != nullptr &&
+        if (pair->m_Other != nullptr && pair->m_Other->m_Name == std::string("koura_hit") && pair->m_Self != nullptr &&
             pair->m_Self->m_Owner != nullptr) {
             reinterpret_cast<chr::ChrHandle*>(reinterpret_cast<u8*>(this) + 0x2760)
                 ->set(static_cast<chr::Chr*>(pair->m_Self->m_Owner->m_User));
         }
-        if (pair->m_Self != nullptr && pair->m_Self->m_Name == "koura_hit" && pair->m_Other != nullptr &&
+        if (pair->m_Self != nullptr && pair->m_Self->m_Name == std::string("koura_hit") && pair->m_Other != nullptr &&
             pair->m_Other->m_Owner != nullptr) {
             reinterpret_cast<chr::ChrHandle*>(reinterpret_cast<u8*>(this) + 0x2760)
                 ->set(static_cast<chr::Chr*>(pair->m_Other->m_Owner->m_User));
@@ -3164,7 +3161,9 @@ HitShape::Part* HitShape::addBox(std::string_view name, const Box& box, u32 grou
     std::string partName(name);
     std::string_view sv(partName);
     collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
-    new (&raw->GetShape<Box>()) Box(box);
+    // The box is copied as the shape's own type (its matrix copy).
+    new (&raw->GetShape<collision::shape::YAOBB>())
+        collision::shape::YAOBB(*reinterpret_cast<const collision::shape::YAOBB*>(&box));
     raw->m_ShapeKind = collision::hit::SHAPE_KIND_YAOBB;
     raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::YAOBB>::s_Instance;
     std::unique_ptr<collision::hit::ShapeObj> shape(raw);

@@ -408,6 +408,7 @@ s32 MainSuki(bool first, s32 arg) {
         break;
     }
 
+    #pragma clang loop unroll(full)
     for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
         ACWork::SukiKey& key = ac->m_SukiKeys[i];
         if (key.m_State == 1) {

@@ -70,22 +70,9 @@ void UpdateBottakuruTable();
 // The two bits of badge `index` in `bits`.
 inline s32 GetKind(const u8* bits, s32 index) {
     s32 slot = index & 3;
-    u16 mask;
-    switch (slot) {
-    case 0:
-        mask = 0x3;
-        break;
-    case 1:
-        mask = 0xc;
-        break;
-    case 2:
-        mask = 0x30;
-        break;
-    default:
-        mask = 0xc0;
-        break;
-    }
-    return (bits[(s16)index / 4] & mask) >> (slot * 2);
+    s32 shift = slot * 2;
+    u16 mask = static_cast<u16>(0x00c00030000c0003ULL >> (slot * 16));
+    return (bits[(s16)index / 4] & mask) >> shift;
 }
 
 // An item as the badge stock functions take it: its id, with the value tag of a string.
@@ -374,14 +361,15 @@ static void ListWinDisp(shop::WinEntry* win);
 static void PointWinDisp(shop::WinEntry* win);
 
 // Opens a window of `desc` in the first free counter entry: its index.
-static inline s32 OpenWindow(const ui::hud::CounterDesc* desc) {
-    ui::hud::CounterEntry* entry = ui::hud::g_CounterEntries;
+static s32 OpenWindow(const ui::hud::CounterDesc* desc) {
+    s32 count = ui::hud::g_CounterReady ? ui::hud::COUNTER_ENTRY_COUNT : 0;
     s32 index = 0;
-    while (index < (ui::hud::g_CounterReady ? ui::hud::COUNTER_ENTRY_COUNT : 0) &&
-           (entry->flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
-        index++;
-        entry++;
+    for (; index < count; index++) {
+        if (!(ui::hud::g_CounterEntries[index].flags & ui::hud::COUNTER_ENTRY_ACTIVE)) {
+            break;
+        }
     }
+    ui::hud::CounterEntry* entry = &ui::hud::g_CounterEntries[index];
     entry->flags = ui::hud::COUNTER_ENTRY_ACTIVE;
     entry->state = 0;
     entry->timer = 0;
@@ -395,6 +383,118 @@ static inline s32 OpenWindow(const ui::hud::CounterDesc* desc) {
     entry->param = 0;
     return index;
 }
+
+namespace {
+
+void SetPriceText(ui::Layer* layer, s32 price);
+
+// Shows the price unit "Unit_Price<i>" over each goods not sold, bound to its item "bdg<i>".
+// 0x7100677f20
+void name_disp_all() {
+    for (s64 i = 0; i < s_Work.goodsCount; i++) {
+        char name[0x20];
+        std::sprintf(name, "bdg%d", static_cast<s32>(i));
+        wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
+        if (item.get() == nullptr) {
+            continue;
+        }
+        bool show = (s_Work.soldOut[i] & 1) == 0;
+        math::Vec3 pos = item.get()->m_Position;
+        gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
+        math::Mtx43 view = camera->m_ViewMtx;
+        math::Mtx44 proj = camera->m_ProjMtx;
+        s32 price = s_Work.prices[i];
+        std::string unit = std::move(std::to_string(static_cast<s32>(i)).insert(0, "Unit_Price"));
+        ui::Layer* layer = ui::g_Manager->findBind(unit.c_str());
+        if (layer != nullptr) {
+            if (!layer->m_Parts.empty()) {
+                if (show) {
+                    layer->show();
+                } else {
+                    layer->hide();
+                }
+                if (layer->m_Model != nullptr) {
+                    layer->m_Model->m_Translate = (item.get()->m_Position + math::Vec3(0.0f, 1.0f, 0.0f))._v;
+                }
+                layer->playAnim("Unit_Price_In", 0, false, false, false);
+                SetPriceText(layer, price);
+            }
+            continue;
+        }
+        layer = ui::g_Manager->addBind(unit.c_str());
+        ui::SceneNode* root = ui::g_SceneNodes->m_First;
+        while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
+            root = root->m_Next;
+        }
+        std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+        gfx::SceneObj* scene = nullptr;
+        for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
+            if (std::strcmp(it->m_Name, "fldScene3d") == 0) {
+                if (it->m_Obj != nullptr) {
+                    scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+                }
+                break;
+            }
+        }
+        layer->setup("Unit_Price", root, scene);
+        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
+        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
+        s32 idx = static_cast<s32>(i);
+        std::function<void()> follow = [layer, screen, price, item, idx, show]() {
+            // 0x7100679a18
+            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+                part->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
+            }
+            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
+                part->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_LDR;
+            }
+            if (show) {
+                layer->show();
+            } else {
+                layer->hide();
+            }
+            if (layer->m_Model != nullptr) {
+                layer->m_Model->m_Obj->m_Srt->setBillboardType(1);
+                layer->m_Model->m_Obj->m_Srt->setBillboard(::g_Wld->m_GfxObj->getCamera3d());
+            }
+            wld::fld::item::Item* pItem = item.get();
+            if (layer->m_Model != nullptr) {
+                layer->m_Model->m_Translate = vsetq_lane_f32(0.0f, pItem->m_Position._v, 3);
+            }
+            float32x4_t scale = {0.0225f, 0.0225f, 0.0225f, 0.0f};
+            layer->m_Model->m_Scale = scale;
+            layer->playAnim("Unit_Price_In", 0, false, false, false);
+            SetPriceText(layer, price);
+        };
+        layer->setOnLoaded(follow);
+    }
+}
+
+// Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
+inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 length) {
+    nn::font::TextWriterBase<u16> printer(*writer);
+    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
+}
+
+// Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`.
+// 0x7100679500
+// FAKE: noinline (docs/FAKES.md).
+__attribute__((noinline)) void SetPriceText(ui::Layer* layer, s32 price) {
+    msg::pm2::InsertValues values;
+    values.values[0] = price;
+    char16_t buf[0x40];
+    size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
+    ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
+    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+    writer.StartPrint();
+    writer.resetCursor();
+    msg::SetTextStyle(&writer, "Shop_00");
+    PrintPriceText(&writer, buf, static_cast<s32>(length));
+    writer.EndPrint();
+}
+
+}  // namespace
 
 // Sets up the badge shop of gor_01: the goods of the pouch's bargain list on the shelf of the
 // map object "Mobj_gor_01_ShopBadge", each with its price balloon ("BB_badgeshp%d").
@@ -489,9 +589,9 @@ static void Setup() {
         {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr,
          reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(PointWinDisp)},
     };
-    s_Work.windows[0] = OpenWindow(&s_WindowDescs[0]);
-    s_Work.windows[1] = OpenWindow(&s_WindowDescs[1]);
-    s_Work.windows[2] = OpenWindow(&s_WindowDescs[2]);
+    for (s32 i = 0; i < 3; i++) {
+        s_Work.windows[i] = OpenWindow(&s_WindowDescs[i]);
+    }
 
     ui::Layer* layer = ui::g_Manager->addBind("Shop_Normal");
     ui::SceneNode* root = ui::g_SceneNodes->m_First;
@@ -671,117 +771,6 @@ static void PointWinDisp(shop::WinEntry* win) {
     }
 }
 
-namespace {
-
-void SetPriceText(ui::Layer* layer, s32 price);
-
-// Shows the price unit "Unit_Price<i>" over each goods not sold, bound to its item "bdg<i>".
-// 0x7100677f20
-void name_disp_all() {
-    for (s64 i = 0; i < s_Work.goodsCount; i++) {
-        char name[0x20];
-        std::sprintf(name, "bdg%d", static_cast<s32>(i));
-        wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-        if (item.get() == nullptr) {
-            continue;
-        }
-        bool show = (s_Work.soldOut[i] & 1) == 0;
-        math::Vec3 pos = item.get()->m_Position;
-        gfx::Camera* camera = ::g_Wld->m_GfxObj->getCamera3d();
-        math::Mtx43 view = camera->m_ViewMtx;
-        math::Mtx44 proj = camera->m_ProjMtx;
-        s32 price = s_Work.prices[i];
-        std::string unit = std::move(std::to_string(static_cast<s32>(i)).insert(0, "Unit_Price"));
-        ui::Layer* layer = ui::g_Manager->findBind(unit.c_str());
-        if (layer != nullptr) {
-            if (!layer->m_Parts.empty()) {
-                if (show) {
-                    layer->show();
-                } else {
-                    layer->hide();
-                }
-                if (layer->m_Model != nullptr) {
-                    layer->m_Model->m_Translate = (item.get()->m_Position + math::Vec3(0.0f, 1.0f, 0.0f))._v;
-                }
-                layer->playAnim("Unit_Price_In", 0, false, false, false);
-                SetPriceText(layer, price);
-            }
-            continue;
-        }
-        layer = ui::g_Manager->addBind(unit.c_str());
-        ui::SceneNode* root = ui::g_SceneNodes->m_First;
-        while (root != nullptr && std::strcmp(root->m_Name, "root") != 0) {
-            root = root->m_Next;
-        }
-        std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
-        gfx::SceneObj* scene = nullptr;
-        for (std::vector<gfx::Renderer::Entry>::iterator it = scenes.begin(); it != scenes.end(); ++it) {
-            if (std::strcmp(it->m_Name, "fldScene3d") == 0) {
-                if (it->m_Obj != nullptr) {
-                    scene = dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
-                }
-                break;
-            }
-        }
-        layer->setup("Unit_Price", root, scene);
-        math::Vec3 screen = proj.TransformCoord(view.Transform(math::Vec3(pos.get_x(), pos.get_y() + 2.0f, pos.get_z())));
-        screen = math::Vec3(screen.get_x() * 960.0f, screen.get_y() * 540.0f, -210.0f);
-        s32 idx = static_cast<s32>(i);
-        std::function<void()> follow = [layer, screen, price, item, idx, show]() {
-            // 0x7100679a18
-            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
-                part->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
-            }
-            for (const std::unique_ptr<ui::BindModel>& part : layer->m_Parts) {
-                part->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_LDR;
-            }
-            if (show) {
-                layer->show();
-            } else {
-                layer->hide();
-            }
-            if (layer->m_Model != nullptr) {
-                layer->m_Model->m_Obj->m_Srt->setBillboardType(1);
-                layer->m_Model->m_Obj->m_Srt->setBillboard(::g_Wld->m_GfxObj->getCamera3d());
-            }
-            wld::fld::item::Item* pItem = item.get();
-            if (layer->m_Model != nullptr) {
-                layer->m_Model->m_Translate = vsetq_lane_f32(0.0f, pItem->m_Position._v, 3);
-            }
-            float32x4_t scale = {0.0225f, 0.0225f, 0.0225f, 0.0f};
-            layer->m_Model->m_Scale = scale;
-            layer->playAnim("Unit_Price_In", 0, false, false, false);
-            SetPriceText(layer, price);
-        };
-        layer->setOnLoaded(follow);
-    }
-}
-
-// Prints `length` units of `text` from the writer's cursor, through a copy of its base writer.
-inline void PrintPriceText(msg::TextWriter* writer, const char16_t* text, s32 length) {
-    nn::font::TextWriterBase<u16> printer(*writer);
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
-    writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
-}
-
-// Writes `price` with the message "Shop_00" into the "Txt_Price" pane of `layer`.
-// 0x7100679500
-// FAKE: noinline (docs/FAKES.md).
-__attribute__((noinline)) void SetPriceText(ui::Layer* layer, s32 price) {
-    msg::pm2::InsertValues values;
-    values.values[0] = price;
-    char16_t buf[0x40];
-    size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
-    ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
-    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
-    writer.StartPrint();
-    writer.resetCursor();
-    msg::SetTextStyle(&writer, "Shop_00");
-    PrintPriceText(&writer, buf, static_cast<s32>(length));
-    writer.EndPrint();
-}
-
-}  // namespace
 
 // The shop's process while its layout is open: the balloons over the goods Mario stands at,
 // the badge box ("Mobj_BoxBadgeA", badgeshop::badge_box_evt) and the purchase
@@ -806,7 +795,7 @@ static void ShopMain() {
         }
     }
 
-    wld::fld::player::PlayerParam* param = wld::fld::g_Manager->m_PlayerManager->m_Param;
+    wld::fld::player::PlayerParam* param = wld::fld::g_Manager->m_PlayerManager->m_Param.get();
     bool noAccess = false;
     if (!param->canAccess(0)) {
         if (param->m_YAccessPosSet || (mario->m_StopWait->stopped && !mario->m_StopWait->restarting)) {
@@ -869,28 +858,28 @@ update_balloon:
             char name[0x20];
             std::sprintf(name, "bdg%d", cur);
             wld::fld::item::ItemHandle item = wld::fld::item::GetHandle(name, wld::fld::item::ItemHandle());
-            math::Vec3 pos = math::Vec3::Zero();
+            math::Vec3 pos = math::Vec3(0.0f, 0.0f, 0.0f);
             if (wld::fld::item::Item* p = item.get()) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            math::Vec3 zero0 = math::Vec3::Zero();
-            math::Vec3 zero1 = math::Vec3::Zero();
+            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
             balloon->open("Balloon_A", "ActionBalloon_buy", &zero0, &zero1);
             balloon->m_Pos1 = pos;
             balloon->m_Flag90 = true;
             snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
         } else if (cur == -2) {
             wld::fld::mobj::MobjHandle box = wld::fld::mobj::GetHandle("Mobj_BoxBadgeA", wld::fld::mobj::MobjHandle());
-            math::Vec3 pos = math::Vec3::Zero();
+            math::Vec3 pos = math::Vec3(0.0f, 0.0f, 0.0f);
             if (wld::fld::mobj::Mobj* p = box.get()) {
                 pos = p->m_Position;
             }
             pos.set_y(pos.get_y() + 3.6f);
             ui::hud::Balloon* balloon = ui::g_Manager->m_Balloon;
-            math::Vec3 zero0 = math::Vec3::Zero();
-            math::Vec3 zero1 = math::Vec3::Zero();
+            math::Vec3 zero0 = math::Vec3(0.0f, 0.0f, 0.0f);
+            math::Vec3 zero1 = math::Vec3(0.0f, 0.0f, 0.0f);
             balloon->open("Balloon_A", "ActionBalloon_access", &zero0, &zero1);
             balloon->m_Pos1 = pos;
             balloon->m_Flag90 = true;

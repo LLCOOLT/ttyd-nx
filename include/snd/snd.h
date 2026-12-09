@@ -92,11 +92,10 @@ void EnterField();
 void PrepareField();
 void ResetField();
 void Reset();
-// The listener: its position (0x7100026b50) and direction in degrees (0x7100026b70); switches to
+// The listener: its position (0x7100026b50; its direction is SetListenerAngle above); switches to
 // the other of the two listeners (0x7100026d10); the listener of the sound signals
 // (0x7100027650); the surround of the vibration (0x7100027690).
 void SetListenerPos(f32 x, f32 y, f32 z);
-void SetListenerDir(f32 dir);
 void SwitchListener();
 void SetSubListener(f32 x, f32 y, f32 z, f32 dir);
 void SetVibrationSurround(const data::SurroundData* data);

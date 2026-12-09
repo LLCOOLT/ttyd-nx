@@ -18,6 +18,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// 0x71007dd8a8
+UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_State(0) {}
+
 UIResultStarPoint::~UIResultStarPoint() {}
 
 // 0x71007dde6c
@@ -95,7 +98,7 @@ void UIResultStarPoint::draw() {
 }
 
 void UIResultStarPoint::show() {
-    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Position = math::Vec3();
     m_Layout->show();
 }
 
@@ -112,8 +115,8 @@ void UIResultStarPoint::hide() {
 // 0x71007de77c
 void UIResultStarPoint::startResult() {
     CommandWork* command = g_BattleWork->m_Command;
-    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-    m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Position = math::Vec3();
+    m_Layout->m_Position = math::Vec3();
     m_Layout->changeAnime("Result_In1", 0, 0, 0.0f);
     m_Layout->show();
     m_StarPoints = command->m_ResultStarPoint;
@@ -160,8 +163,8 @@ void UIResultStarPoint::startBonus() {
     if (m_Bonus <= 0) {
         return;
     }
-    m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-    m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+    m_Position = math::Vec3();
+    m_Layout->m_Position = math::Vec3();
     m_Layout->changeAnime("Bonus_In1", 0, 0, 0.0f);
     m_Layout->show();
     snd::se::Play("bonus", "SE_BTL_CMN_ClearBonus", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -361,23 +364,22 @@ const UIType* UIResultStarPoint::getType() {
 }
 
 // The level-up screen is constructed at the end of this unit in main.
+UILevelUp::SelectObject::SelectObject() {
+    std::memset(m_ValueText, 0, sizeof(m_ValueText) + sizeof(m_NextValueText));
+    m_Layer = nullptr;
+    m_Position = math::Vec3();
+    m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+    m_State = LEVEL_UP_OBJECT_STATE_NONE;
+    m_Value = 0;
+    m_NextValue = 0;
+    m_Time = 0.0f;
+    m_Bounce = 0.0f;
+    m_ScaleRate = 1.0f;
+    m_Visible = true;
+}
+
 // 0x71007e03c0
 UILevelUp::UILevelUp(Manager* manager) : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr) {
-    for (s32 i = 0; i < LEVEL_UP_SELECT_MAX; i++) {
-        SelectObject& object = m_SelectObjects[i];
-        object.m_Layer = nullptr;
-        object.m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-        object.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        object.m_State = LEVEL_UP_OBJECT_STATE_NONE;
-        object.m_Value = 0;
-        object.m_NextValue = 0;
-        object.m_Time = 0.0f;
-        object.m_Bounce = 0.0f;
-        object.m_ScaleRate = 1.0f;
-        object.m_Visible = true;
-        std::memset(object.m_ValueText, 0, sizeof(object.m_ValueText));
-        std::memset(object.m_NextValueText, 0, sizeof(object.m_NextValueText));
-    }
     m_SelectIndex = LEVEL_UP_SELECT_NONE;
     std::strcpy(m_Name, "UILevelUp");
     m_State = LEVEL_UP_STATE_NONE;

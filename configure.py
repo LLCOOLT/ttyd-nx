@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate build.ninja for the TTYD (Switch) decomp.
 
-  python configure.py [--compiler PATH_TO_ZIG_OR_CLANG] [--clang-headers DIR] [--zig-lib DIR]
+  python configure.py [--compiler PATH_TO_CLANG_OR_ZIG] [--clang-headers DIR] [--zig-lib DIR]
 
 Every .cpp under src/ and lib/ is compiled with the original toolchain's flags (LLVM 13,
 see docs/TOOLCHAIN.md). AngelScript and as::string become build/obj/<same path>.o. The rest
@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "too
 import ninja_syntax  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-from paths import COMPILERS  # noqa: E402
+from paths import COMPILERS, MAIN_CHECKOUT  # noqa: E402
 
 
 def _default_zig():
@@ -40,6 +40,23 @@ def _default_zig():
 
 
 DEFAULT_ZIG, DEFAULT_ZIG_EXE = _default_zig()
+
+
+def _default_clang():
+    """The patched clang 13 (tools/llvm13/build.bat, docs/TOOLCHAIN.md "Patched clang 13"): this
+    checkout's compilers/, then the main checkout's, so every worktree finds the shared build."""
+    exe = "clang.exe" if os.name == "nt" else "clang"
+    for base in (COMPILERS, os.path.join(MAIN_CHECKOUT, "compilers")):
+        path = os.path.join(base, "llvm-13-patched", "bin", exe)
+        if os.path.exists(path):
+            return path
+    return None
+
+
+DEFAULT_CLANG = _default_clang()
+# Back-end options always passed to the patched clang and the ThinLTO link (docs/TOOLCHAIN.md):
+# the SDK fork's trap word 0xe7ffdefe for llvm.trap instead of brk #1.
+DEFAULT_MLLVM = ["-aarch64-trap-a32-udf"]
 
 # Code generation flags shared by every unit (measured, docs/TOOLCHAIN.md).
 CODEGEN = [
@@ -100,16 +117,79 @@ LTO_LINK = ["-m", "aarch64linux", "-pie", "--export-dynamic", "--unresolved-symb
             "--lto-O2", "--save-temps"]
 LTO_OUT = "build/lto/game.elf"
 
+
+def lto_jobs():
+    """--thinlto-jobs=$TTYD_LTO_JOBS, or nothing (lld's default, one thread per core). A cap of 4
+    made a private link up to 3x slower on a quiet machine, so it is opt-in. The code generated
+    does not depend on it (each unit is code-generated alone; the outputs keep their unit order)."""
+    v = os.environ.get("TTYD_LTO_JOBS", "").strip()
+    return [f"--thinlto-jobs={int(v)}"] if v.isdigit() and int(v) > 0 else []
+
+
+# The ThinLTO cache: code generation is skipped for every unit
+# whose bitcode, imports and link options are unchanged since some earlier link, in any worktree.
+# Only with an ld.lld that keeps --save-temps' .lto.o for cached units (tools/llvm13/lld-cache.patch,
+# marked by ld.lld.features beside it): stock lld 13 writes them empty, and check.py reads them.
+LTO_CACHE_FEATURE = "save-temps-cache"
+LTO_CACHE_POLICY = "prune_interval=30m:prune_after=72h:cache_size_bytes=3g"
+
+
+def lto_cache(ld_exe, mllvm):
+    """The cache directory for this linker and these -mllvm options, or None.
+
+    $TTYD_LTO_CACHE: a directory (default: the main checkout's build/lto-cache), or off/0 for none.
+    lld's cache keys hold the bitcode, imports and LTO options but not -mllvm options or the linker
+    binary, so those pick a subdirectory: a build trying a back-end option never shares objects with
+    the default build. Subdirectories unused for a week are removed."""
+    import hashlib
+    import shutil
+    import time
+    v = os.environ.get("TTYD_LTO_CACHE", "").strip()
+    if v.lower() in ("off", "0", "no", "none"):
+        return None
+    feat = os.path.join(os.path.dirname(ld_exe), "ld.lld.features")
+    try:
+        if LTO_CACHE_FEATURE not in open(feat).read().split():
+            return None
+        st = os.stat(ld_exe + (".exe" if os.name == "nt" else ""))
+    except OSError:
+        return None
+    base = os.path.abspath(v) if v else os.path.join(MAIN_CHECKOUT, "build", "lto-cache")
+    tag = hashlib.sha256(f"{st.st_size}|{int(st.st_mtime)}|{' '.join(mllvm)}".encode()).hexdigest()[:12]
+    try:
+        for d in os.listdir(base):
+            p = os.path.join(base, d)
+            if d != tag and os.path.isdir(p) and time.time() - os.path.getmtime(p) > 7 * 86400:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
+    return posix(os.path.join(base, tag))
+
+# Units built with tools/libcxx_strfree/string ahead of libc++'s (FAKE "GOT hoist
+#"): their std::string frees merge the long-bit and null tests into one branch as main's do
+# outside loops, so MachineCSE hoists mem::g_Manager's GOT address. Only units whose O functions
+# all keep matching with it are listed.
+STRFREE_UNITS = [
+    "src/ui/hud/selector.cpp",
+    "src/wld/btl/effect/effect.cpp",
+    "src/wld/btl/work.cpp",
+    "src/wld/chr/chr.cpp",
+    "src/wld/fld/maplink/link_node.cpp",
+]
+
 # Units built with full debug information (-g). main was compiled with -g: the DBG_VALUEs of named
 # locals end the multiply chains of the A57 FP load-balancing pass, which decides some float registers. Only units
 # whose sources have been checked against it are listed; -g leaves the code of the others unchanged
 # or changes it where their locals do not yet follow main's.
 DEBUG_INFO = [
+    "src/msg/message.cpp",
     "lib/angelscript/source/as_module.cpp",
     "lib/angelscript/source/as_objecttype.cpp",
     "src/collision/shape/hit_test.cpp",
     "src/math/bezier_curve.cpp",
     "src/script/party.cpp",
+    "src/snd/coef/apf.cpp",
+    "src/snd/coef/peaking_eq.cpp",
     "src/snd/data/data.cpp",
     "src/snd/param.cpp",
     "src/snd/seq_voice.cpp",
@@ -129,8 +209,15 @@ def posix(p):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--compiler", default=os.path.join(DEFAULT_ZIG, DEFAULT_ZIG_EXE),
-                    help="zig.exe (used as 'zig clang') or a clang++ 13 executable")
+    ap.add_argument("--compiler", default=os.environ.get("TTYD_COMPILER") or DEFAULT_CLANG,
+                    help="zig.exe (used as 'zig clang') or a clang 13 executable with ld.lld beside it "
+                         "(default: $TTYD_COMPILER, else the patched clang 13 in compilers/llvm-13-patched/bin)")
+    ap.add_argument("--mllvm", action="append", default=None,
+                    help="an -mllvm option for both clang and the LTO link, for the patched clang 13 "
+                         "(docs/TOOLCHAIN.md, \"Patched clang 13\"); repeatable. Default: $TTYD_MLLVM, space-separated")
+    ap.add_argument("--mllvm-cc", action="append", default=None,
+                    help="an -mllvm option for clang only (a front-end option that ld.lld does not know, "
+                         "e.g. -clang-this-attrs=0); repeatable. Default: $TTYD_MLLVM_CC, space-separated")
     ap.add_argument("--clang-headers", default=os.path.join(DEFAULT_ZIG, "lib", "include"),
                     help="clang builtin headers (stddef.h, stdarg.h, ...)")
     ap.add_argument("--zig-lib", default=os.path.join(DEFAULT_ZIG, "lib"),
@@ -139,6 +226,20 @@ def main():
                     help="directory of a compile cache shared by worktrees (tools/cccache.py); '' turns it off. "
                          "Remembered in build/cc_cache.txt, so later runs without the option keep it")
     a = ap.parse_args()
+    if a.mllvm is None:
+        a.mllvm = os.environ.get("TTYD_MLLVM", "").split()
+    if a.mllvm_cc is None:
+        a.mllvm_cc = os.environ.get("TTYD_MLLVM_CC", "").split()
+    if a.compiler is None:
+        sys.exit("patched clang 13 not found: compilers/llvm-13-patched/bin/clang.exe (this checkout or the main one).\n"
+                 "Build it once with tools/llvm13/build.bat (docs/TOOLCHAIN.md, \"Patched clang 13\").\n"
+                 "Zig's clang is not used by default: it lacks -aarch64-trap-a32-udf and loses the abstract-class D0Ev rows.\n"
+                 "To build with another compiler anyway, pass --compiler or set $TTYD_COMPILER.")
+    is_zig = os.path.basename(a.compiler).lower().startswith("zig")
+    # The fork options exist only in the patched clang; Zig (an explicit override) would reject them.
+    all_mllvm = ([] if is_zig else [o for o in DEFAULT_MLLVM if o not in a.mllvm]) + a.mllvm
+    mllvm = [x for o in all_mllvm for x in ("-mllvm", o)]
+    mllvm_cc = mllvm + [x for o in a.mllvm_cc for x in ("-mllvm", o)]
     cc_cache_file = os.path.join(ROOT, "build", "cc_cache.txt")
     if a.cc_cache is None:
         a.cc_cache = open(cc_cache_file).read().strip() if os.path.exists(cc_cache_file) else ""
@@ -149,7 +250,6 @@ def main():
 
     if not os.path.exists(a.compiler):
         sys.exit(f"compiler not found: {a.compiler}\nSee docs/TOOLCHAIN.md for how to get clang 13.0.1.")
-    is_zig = os.path.basename(a.compiler).lower().startswith("zig")
     cc = posix(a.compiler) + (" clang" if is_zig else "")
     ld = posix(a.compiler) + " ld.lld" if is_zig else posix(os.path.join(os.path.dirname(a.compiler), "ld.lld"))
     clang_inc = posix(a.clang_headers)
@@ -180,14 +280,17 @@ def main():
             src = posix(src)
             if src in disabled or any(u[0] == src for u in units):
                 continue
-            units.append((src, headers[hdrs] + extra + (["-g"] if src in DEBUG_INFO else []), lto))
+            hdr = headers[hdrs]
+            if src in STRFREE_UNITS:
+                hdr = ["-isystem", "tools/libcxx_strfree"] + hdr
+            units.append((src, hdr + extra + (["-g"] if src in DEBUG_INFO else []), lto))
 
     with open(os.path.join(ROOT, "build.ninja"), "w", newline="\n") as f:
         n = ninja_syntax.Writer(f, width=120)
         n.comment("Generated by configure.py. Do not edit.")
         n.variable("ninja_required_version", "1.10")
         n.variable("cc", cc)
-        n.variable("cflags", " ".join(CODEGEN + ["-nostdinc++", "-nostdlibinc"]))
+        n.variable("cflags", " ".join(CODEGEN + ["-nostdinc++", "-nostdlibinc"] + mllvm_cc))
         n.newline()
         cache = f"{posix(sys.executable)} -I tools/cccache.py {posix(a.cc_cache)} " if a.cc_cache else ""
         n.rule("cc", cache + "$cc $cflags $extra -MMD -MF $out.d -c $in -o $out",
@@ -196,17 +299,25 @@ def main():
         py = posix(sys.executable)
         n.rule("lto_exports", f"{py} -I tools/lto.py exports $out", description="LTO exports")
         n.rule("lto_stubs", f"{py} -I tools/lto.py stubs $out", description="LTO stubs")
-        n.rule("lto_link", f"{ld} {' '.join(LTO_LINK)} --version-script $map -o $out @$out.rsp",
+        cache_dir = None if is_zig else lto_cache(ld, mllvm)
+        lto_cache_opts = [f"--thinlto-cache-dir={cache_dir}",
+                          f"--thinlto-cache-policy={LTO_CACHE_POLICY}"] if cache_dir else []
+        n.rule("lto_link", f"{ld} {' '.join(LTO_LINK + mllvm + lto_cache_opts + lto_jobs())} --version-script $map -o $out @$out.rsp",
                rspfile="$out.rsp", rspfile_content="$in", description="LTO $out")
         n.rule("configure", f"{posix(sys.executable)} configure.py --compiler {posix(a.compiler)} "
-                            f"--clang-headers {posix(a.clang_headers)} --zig-lib {posix(a.zig_lib)}",
+                            f"--clang-headers {posix(a.clang_headers)} --zig-lib {posix(a.zig_lib)}"
+                            + "".join(f" --mllvm={o}" for o in a.mllvm)
+                            + "".join(f" --mllvm-cc={o}" for o in a.mllvm_cc),
                generator=True, description="CONFIGURE")
         n.newline()
         objs, bitcode = [], []
         for src, extra, lto in units:
             stem = os.path.splitext(src)[0]
             # -MMD leaves system headers out of the depfiles, so name the libc++ configuration explicitly.
-            implicit = ["tools/libcxx/__config_site", "tools/libcxx/__config", "tools/libcxx/__locale"] if "tools/libcxx" in extra else []
+            implicit = ["tools/libcxx/__config_site", "tools/libcxx/__config", "tools/libcxx/__locale",
+                        "tools/libcxx/__random/uniform_int_distribution.h"] if "tools/libcxx" in extra else []
+            if "tools/libcxx_strfree" in extra:
+                implicit.append("tools/libcxx_strfree/string")
             if lto:
                 out = "build/bc/" + stem + ".bc"
                 n.build(out, "cc", src, implicit=implicit, variables={"extra": " ".join(extra + [LTO_FLAG])})

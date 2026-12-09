@@ -127,12 +127,20 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     m_TextureMemory = textureMemory;
 
     // The luma planes, the chroma planes and the colour textures, by pair.
-    m_Textures[0].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
-    m_Textures[2].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
-    m_Textures[1].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory);
-    m_Textures[3].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory);
-    m_Textures[4].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
-    m_Textures[5].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
+    std::function<void(gfx::TextureInitArg&)> emptyTexFn;
+    std::function<void(nn::gfx::SamplerInfo&)> emptySamplerFn;
+    m_Textures[0].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory, emptyTexFn,
+                             emptySamplerFn);
+    m_Textures[2].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory, emptyTexFn,
+                             emptySamplerFn);
+    m_Textures[1].initialize(width, height, nn::gfx::ImageFormat_R8_Unorm, m_TextureMemory, emptyTexFn,
+                             emptySamplerFn);
+    m_Textures[3].initialize(halfWidth, halfHeight, nn::gfx::ImageFormat_R8_G8_Unorm, m_TextureMemory, emptyTexFn,
+                             emptySamplerFn);
+    m_Textures[4].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory, emptyTexFn,
+                             emptySamplerFn);
+    m_Textures[5].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory, emptyTexFn,
+                             emptySamplerFn);
 }
 
 MovieDrawObj::~MovieDrawObj() {
@@ -450,12 +458,45 @@ static void ReadTrackInfo(const movie::MediaData& data, TrackInfo* info) {
     data.FindInt32("height", &info->m_Height);
 }
 
+static void InitAudioOutputHandler(MovieAudioOutputHandler* handler) {
+    handler->m_OutputSampleRate = 48000;
+    handler->m_ChannelCount = 2;
+    handler->m_SampleRate = -1;
+    handler->m_InputChannelCount = -1;
+    handler->m_FrameSize = 0;
+    handler->m_PresentationTime = 0;
+    handler->m_ThreadStackSize = 0x20000;
+    handler->m_ThreadStack = nullptr;
+    handler->m_ThreadPriority = 0x10;
+    handler->m_ChunkMemory = nullptr;
+    handler->m_ChunkMemorySize = 0x20000;
+    handler->m_ChunkCount = 0x10;
+    handler->m_ChunkCapacity = 0x2000;
+    handler->m_ChunkSize = 0x1000;
+    handler->m_Accumulate = false;
+    handler->m_SleepTime = 0x1047;
+    handler->m_AudioBufferSize = 0x8000;
+    handler->m_EndOfStream = false;
+    handler->m_Clock = nullptr;
+    handler->m_StartPts = -1;
+    handler->m_StartTime = 0;
+    handler->m_PlayedSamples = 0;
+    handler->m_Paused = false;
+    handler->m_Upmix = false;
+    handler->m_UpmixBuffer = nullptr;
+    handler->m_LastPts = 0;
+    handler->m_ChunkCountPlayed = 0;
+    handler->m_ChannelLayout = 0;
+    handler->m_LastFlags = 0;
+    for (s32 i = 0; i < 6; i++) {
+        handler->m_ChannelMap[i] = i;
+    }
+}
+
 // 0x7100953968
 // Opens the file, picks the first VP9 or AVC track and the first Vorbis track (unless the audio
 // is disabled), creates their decoders and extractor threads, the draw object of the video and
 // the audio output, then the event thread, and starts the decoders.
-// FIXME: main reads each track's description twice (into two sets of locals) and builds the
-// audio output handler with its inlined constructor's defaults.
 void Movie::play(const char* path, const PlayParam& param) {
     m_Path = path;
     m_HasTarget = param.m_HasTarget;
@@ -493,6 +534,20 @@ void Movie::play(const char* path, const PlayParam& param) {
     for (s32 i = 0; i < trackCount; i++) {
         movie::MediaData data;
         m_Extractor->GetTrackConfiguration(i, &data);
+        const char* mime = nullptr;
+        s32 bitRate = 0;
+        s32 frameRate = 0;
+        s32 channelCount = 0;
+        s32 sampleRate = 0;
+        s32 width = 0;
+        s32 height = 0;
+        data.FindString("mime", &mime);
+        data.FindInt32("bit-rate", &bitRate);
+        data.FindInt32("frame-rate", &frameRate);
+        data.FindInt32("channel-count", &channelCount);
+        data.FindInt32("sample-rate", &sampleRate);
+        data.FindInt32("width", &width);
+        data.FindInt32("height", &height);
         TrackInfo info;
         ReadTrackInfo(data, &info);
         if ((strstr(info.m_Mime, "video/x-vnd.on2.vp9") != nullptr || strstr(info.m_Mime, "video/avc") != nullptr) &&
@@ -516,9 +571,14 @@ void Movie::play(const char* path, const PlayParam& param) {
                     break;
                 }
             }
-            MovieDrawObj* drawObj = new MovieDrawObj(*gfx::g_Manager, this, info.m_Width, info.m_Height);
-            bool hasTarget = !param.m_RenderingTargets.empty() || param.m_Target != 0;
-            renderer->add(drawObj, name.c_str(), hasTarget ? 0 : 0xd1);
+            MovieDrawObj* drawObj;
+            if (!param.m_RenderingTargets.empty()) {
+                drawObj = new MovieDrawObj(*gfx::g_Manager, this, info.m_Width, info.m_Height);
+                renderer->add(drawObj, name.c_str(), 0);
+            } else {
+                drawObj = new MovieDrawObj(*gfx::g_Manager, this, info.m_Width, info.m_Height);
+                renderer->add(drawObj, name.c_str(), param.m_Target != 0 ? 0 : 0xd1);
+            }
             m_DrawObj = drawObj;
         } else if (strstr(info.m_Mime, "audio/vorbis") != nullptr && m_AudioDecoder == nullptr &&
                    !param.m_DisableAudio) {
@@ -531,8 +591,13 @@ void Movie::play(const char* path, const PlayParam& param) {
             m_AudioDecoder->Configure(&data);
             StartMovieThread(m_AudioExtractorThread, audioExtractorThread, this, "AudioExtractor");
             m_Clock.reset(new MovieClock());
+            m_Clock->m_MediaTime = -1;
+            m_Clock->m_SystemTime = -1;
+            m_Clock->m_LastPts = 0x7fffffffffffffffLL;
+            m_Clock->m_StartPts = -1;
             m_Clock->reset();
             m_Sound.reset(new MovieAudioOutputHandler());
+            InitAudioOutputHandler(m_Sound.get());
             m_SampleRate = info.m_SampleRate;
             m_ChannelCount = info.m_ChannelCount;
             m_Sound->initialize(m_Clock.get(), nullptr);
@@ -638,7 +703,8 @@ void Movie::audioExtractorThread(void* arg) {
 
 // Queues the free input buffers of `decoder` and has the extractor thread fill them (inlined
 // into eventThread).
-static void TakeInputBuffers(movie::Decoder* decoder, MovieQueue& inputs, MovieQueue& commands) {
+static inline __attribute__((always_inline)) void TakeInputBuffers(movie::Decoder* decoder, MovieQueue& inputs,
+                                                                   MovieQueue& commands) {
     s32 index = 0;
     s32 remaining = 0;
     if (decoder->DequeueInputBuffer(&index, &remaining) != 0) {
@@ -647,7 +713,8 @@ static void TakeInputBuffers(movie::Decoder* decoder, MovieQueue& inputs, MovieQ
     nn::os::SendLightMessageQueue(&inputs.m_Queue, index);
     nn::os::SendLightMessageQueue(&commands.m_Queue, Movie::COMMAND_READ);
     for (s32 i = 0; i < remaining; i++) {
-        if (decoder->DequeueInputBuffer(&index, nullptr) == 0) {
+        s32 dummy = 0;
+        if (decoder->DequeueInputBuffer(&index, &dummy) == 0) {
             nn::os::SendLightMessageQueue(&inputs.m_Queue, index);
             nn::os::SendLightMessageQueue(&commands.m_Queue, Movie::COMMAND_READ);
         }
@@ -692,12 +759,14 @@ void Movie::eventThread(void* arg) {
         nn::os::MultiWaitType multiWait;
         nn::os::MultiWaitHolderType holders[HOLDER_COUNT];
         nn::os::InitializeMultiWait(&multiWait);
+#pragma unroll
         for (s32 i = 0; i < HOLDER_COUNT; i++) {
             nn::os::InitializeMultiWaitHolder(&holders[i], events[i]);
             nn::os::LinkMultiWaitHolder(&multiWait, &holders[i]);
         }
         nn::os::MultiWaitHolderType* signalled = nn::os::WaitAny(&multiWait);
         s32 which = -1;
+#pragma unroll
         for (s32 i = HOLDER_COUNT - 1; i >= 0; i--) {
             if (signalled == &holders[i]) {
                 which = i;
@@ -716,53 +785,62 @@ void Movie::eventThread(void* arg) {
         switch (which) {
         case 0:
             TakeInputBuffers(video, movie->m_VideoInputBuffers, movie->m_VideoCommands);
+            nn::os::ClearEvent(&movie->m_VideoDecoderEvent0.m_Event);
             break;
         case 1:
             if (video->DequeueOutputBuffer(&index, &time, &flags, &remaining) == 0) {
                 AddFrame(movie->m_DrawObj, index, time, flags);
                 for (s32 i = 0; i < remaining; i++) {
-                    if (video->DequeueOutputBuffer(&index, &time, &flags, nullptr) == 0) {
+                    s32 dummy = 0;
+                    if (video->DequeueOutputBuffer(&index, &time, &flags, &dummy) == 0) {
                         AddFrame(movie->m_DrawObj, index, time, flags);
                     }
                 }
             }
+            nn::os::ClearEvent(&movie->m_VideoDecoderEvent1.m_Event);
             break;
         case 2:
             ReadOutputFormat(video);
+            nn::os::ClearEvent(&movie->m_VideoDecoderEvent2.m_Event);
             break;
         case 3:
             if (video->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
             }
+            nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);
             break;
         case 4:
             TakeInputBuffers(audio, movie->m_AudioInputBuffers, movie->m_AudioCommands);
+            nn::os::ClearEvent(&movie->m_AudioDecoderEvent0.m_Event);
             break;
         case 5:
             if (audio->DequeueOutputBuffer(&index, &time, &flags, &remaining) == 0) {
                 movie->m_Sound->onOutputBufferAvailable(index, time, flags);
                 for (s32 i = 0; i < remaining; i++) {
-                    if (audio->DequeueOutputBuffer(&index, &time, &flags, nullptr) == 0) {
+                    s32 dummy = 0;
+                    if (audio->DequeueOutputBuffer(&index, &time, &flags, &dummy) == 0) {
                         movie->m_Sound->onOutputBufferAvailable(index, time, flags);
                     }
                 }
             }
+            nn::os::ClearEvent(&movie->m_AudioDecoderEvent1.m_Event);
             break;
         case 6:
             ReadOutputFormat(audio);
+            nn::os::ClearEvent(&movie->m_AudioDecoderEvent2.m_Event);
             break;
         case 7:
             if (audio->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
             }
+            nn::os::ClearEvent(&movie->m_AudioDecoderEvent3.m_Event);
             break;
         case QUIT:
-            nn::os::ClearEvent(events[QUIT]);
+            nn::os::ClearEvent(&movie->m_QuitEvent.m_Event);
             return;
         default:
-            continue;
+            break;
         }
-        nn::os::ClearEvent(events[which]);
     }
 }
 

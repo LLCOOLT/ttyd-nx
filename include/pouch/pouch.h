@@ -490,8 +490,7 @@ struct PouchData : PouchEventName, PouchStatus {
         mails[count] = id;
     }
 
-    u8 pad_4784[0x4788 - 0x4784];
-    PouchParty party[PARTY_COUNT];
+    alignas(8) PouchParty party[PARTY_COUNT];
     s32 followingParty;
     s32 exParty;
     s32 followerPartyId;
@@ -499,7 +498,6 @@ struct PouchData : PouchEventName, PouchStatus {
     u8 koopaCoin;
     u8 pad_47f5[0x47f8 - 0x47f5];
     u32 koopaScore;
-    u8 pad_47fc[0x4800 - 0x47fc];
     std::string stageName;
     std::string courseName;
     std::string mapName;
@@ -529,12 +527,10 @@ struct PouchData : PouchEventName, PouchStatus {
     std::string configGswEvent;
     bool configJoinChuchurina;
     bool configJoinYoshi;
-    u8 pad_498a[2];
     s32 configLuigiStory;
     s32 configYoshiColor;
-    u8 pad_4994[0x4998 - 0x4994];
     // The date and time of the last save.
-    u16 year;
+    alignas(8) u16 year;
     u8 month;
     u8 day;
     u8 hour;
@@ -559,7 +555,6 @@ struct PouchData : PouchEventName, PouchStatus {
     bool newGame;  // 0x49b8
     u8 pad_49b9[0x4a34 - 0x49b9];
     u8 startMode;
-    u8 pad_4a35[0x4a38 - 0x4a35];
     BoundingShapePositions boundingShapes;
     s64 playTime;
     // FIXME: two readings of the same words were merged; each pair names one member.
@@ -622,7 +617,6 @@ struct PouchData : PouchEventName, PouchStatus {
     u8 triggerRight[4];    // 0x4b20
     // The battle camera's shake, by byte (initGame sets all eight to 1).
     u8 cameraShake[8];
-    u8 pad_4b2c[0x4b30 - 0x4b2c];
     // The battle being entered: the character met (a wld::chr::ChrHandle), the kind of the
     // encounter (btl::GetEncountType), the entry's words and name, and its setup. initWork clears
     // them; what the words hold is not known.
@@ -632,10 +626,8 @@ struct PouchData : PouchEventName, PouchStatus {
     s32 encountNo;  // 0x4b58
     u8 pad_4b5c[0x4b60 - 0x4b5c];
     s32 encountKind;  // 0x4b60
-    u8 pad_4b64[0x4b68 - 0x4b64];
     std::string encountName;  // 0x4b68
     s32 encountCount;  // 0x4b80
-    u8 pad_4b84[0x4b88 - 0x4b84];
     s64 encountTime;  // 0x4b88
     wld::btl::BattleSetData battleSetData;  // 0x4b90
     s32 battleResult;  // btl GetResult
@@ -647,19 +639,14 @@ struct PouchData : PouchEventName, PouchStatus {
     // Two names the battle returns to (cleared by initWork).
     std::string battleReturnNames[2];  // 0x5000
     s32 battleReturnWork;  // 0x5030
-    u8 pad_5034[0x5038 - 0x5034];
-    bool battleFlag;  // 0x5038
+    alignas(8) bool battleFlag;  // 0x5038
     // Set by btl::DisableMajinaiCoinUp.
     bool majinaiCoinUpDisabled;
-    u8 pad_503a[0x5040 - 0x503a];
-    BadgeShopWork badgeShopWork;
-    u8 pad_54d4[0x54d8 - 0x54d4];
+    alignas(8) BadgeShopWork badgeShopWork;
     // The casino's records (the save data writes them and the yuu minigames' as "yuugijouWork").
-    YuugijouWork yuugijouWork;
+    alignas(8) YuugijouWork yuugijouWork;
     JohoyaSaveData johoyaSaveData;
-    u8 pad_584f;
     s32 gobjItemCount;
-    u8 pad_5854[0x5858 - 0x5854];
 };
 static_assert(offsetof(PouchData, keyItems) == 0x50, "PouchData layout");
 static_assert(offsetof(PouchData, mails) == 0x3778, "PouchData layout");

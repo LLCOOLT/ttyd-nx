@@ -171,8 +171,10 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
         if (!clearsColor) {
             frame->clearDepthStencil(buffer);
         } else {
-            buffer.current().ClearColor(const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]), 1.0f, 1.0f,
-                                        1.0f, 1.0f, nullptr);
+            s32 current = buffer.m_Current;
+            nn::gfx::ColorTargetView* color = const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]);
+            buffer.m_Buffers[current].ClearColor(color, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+
         }
         m_IsCleared = true;
     }

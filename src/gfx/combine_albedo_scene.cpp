@@ -235,7 +235,7 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
     m_MipmapShader->selectProgram();
 
     struct TargetSpec {
-        const char* name;
+        std::string_view name;
         s32 width;
         s32 height;
     };
@@ -245,7 +245,7 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
         {"128x128", 128, 128},
     };
     for (s32 i = 0; i < 3; i++) {
-        Target& target = m_Targets[m_TargetCount++];
+        Target& target = m_Targets[m_TargetCount];
         target.m_Name = specs[i].name;
         FrameBuffer::Info info = {};
         info.m_Width = specs[i].width;
@@ -260,6 +260,7 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
         target.m_FrameBuffer = std::make_unique<FrameBuffer>(m_Manager);
         target.m_FrameBuffer->initialize(info, nullptr);
         m_Finalizer += target.m_FrameBuffer.get();
+        m_TargetCount++;
     }
 }
 
@@ -294,7 +295,7 @@ void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoC
     if (component->m_Core->m_Target.m_Texture->m_ViewCount <= 1) {
         return;
     }
-    m_MipmapShader->load(buffer.current());
+    m_MipmapShader->m_Program->Load(&buffer.current());
     nn::gfx::DescriptorSlot source = component->m_Core->m_Target.m_Texture->getImageSlot(0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Compute, source, m_Sampler.m_Slot);
     for (s32 i = 1; i < 4; i++) {
@@ -303,7 +304,9 @@ void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoC
     }
     s32 w = component->m_Core->m_Target.m_Width / 2;
     s32 h = component->m_Core->m_Target.m_Height / 2;
-    buffer.current().Dispatch((w + 7) / 8, (h + 7) / 8, 1);
+    s32 groupsX = (w + 7) / 8;
+    s32 groupsY = (h + 7) / 8;
+    buffer.current().Dispatch(groupsX, groupsY, 1);
 }
 
 namespace {
@@ -319,8 +322,9 @@ static __attribute__((always_inline)) inline void BeginSceneDraw(CombineAlbedoSc
     ExtraMaterials* materials = scene->m_Manager->m_Renderer->m_ExtraMaterials.get();
     nn::gfx::GpuAddress address;
     materials->m_Buffer.getGpuAddress(&address);
+    s32 current = buffer.m_Current;
     size_t size = materials->getSize();
-    buffer.current().SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
+    buffer.m_Buffers[current].SetUnorderedAccessBuffer(3, nn::gfx::ShaderStage_Pixel, address, size);
 }
 
 // Clears the colour targets and the depth of the manager's shared frame buffer, which the albedo

@@ -220,7 +220,7 @@ const char* Pouch::save(s32 slot, const char* path) {
         }
         if (changed) {
             as::string current(pouch::g_PouchData->gswEvent);
-            data->configGswEvent = current.c_str();
+            data->configGswEvent = std::string_view(current.c_str());
         }
         if (!data->configJoinChuchurina && pouch::g_PouchData->party[7].joined) {
             changed = true;
@@ -236,9 +236,9 @@ const char* Pouch::save(s32 slot, const char* path) {
         }
         if (data->configLuigiStory == 0 && pouch::g_PouchData->checkItem("ITEM_KEY_LUIGI__BOOK5") != 0) {
             data->configLuigiStory = 1;
-            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config, nullptr), false);
+            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
         } else if (data->loadSlot != data->saveSlot || changed) {
-            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config, nullptr), false);
+            g_Manager->m_Storage->post(std::bind(&Config::save, g_Manager->m_Config), false);
         }
     }
     g_Manager->m_Storage->post(std::bind(&Pouch::writeTask, this), false);

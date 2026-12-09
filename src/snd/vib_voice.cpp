@@ -328,7 +328,7 @@ bool VibVoice::AutoStopOutOfRange() {
     Listener* listener = m_Owner->GetListenerHandle(actor->m_Target->m_Index).Get<Listener>();
     f32 lx, ly, lz;
     listener->GetPos(lx, ly, lz);
-    f32 distance = fnd::CalcDistance(x, y, z, lx, ly, lz);
+    f32 distance = fnd::Distance(x, y, z, lx, ly, lz);
     if (distance > GetDistance()) {
         g_Proxy->Print("#SoundLibrary warning : VibVoice AutoStop Out of range : %s\n", m_Label);
         StopNow();
@@ -987,13 +987,17 @@ static void SetUpSound(Voice* voice) {
     *reinterpret_cast<Voice**>(reinterpret_cast<u8*>(voice->m_Sound) + 0x20) = voice;
     voice->m_StartInfo = target::g_Target->CreateStartInfo();
     voice->m_Label = voice->m_Data->m_SoundLabel;
-    if (voice->m_Data->m_Name[0] == '\0') {
-        voice->m_SubLabel = voice->m_Data->m_LabelName;
+    const char* subLabel = voice->m_Data->m_Name;
+    if (subLabel[0] == '\0') {
+        subLabel = voice->m_Data->m_LabelName;
+        // FAKE: keeps the branch (SimplifyCFG would fold it into a csel); no code (docs/FAKES.md).
+        asm("" : "+r"(subLabel));
     }
+    voice->m_SubLabel = subLabel;
     voice->m_SoundId = target::g_Target->GetItemIdArchive(voice->m_Data->m_SoundLabel, &voice->m_ArchiveId,
                                                          &voice->m_ArchiveData);
     if (voice->m_SoundId == -1 && voice->m_Data->m_NoSound == 0) {
-        g_Proxy->PrintError("#SoundLibrary error : InvalidSoundId : %s\n", voice->m_Label);
+        voice->PrintStartError(3, voice->m_Label);
         voice->m_Invalid = true;
     }
     voice->m_Sound->SetArchive(voice->m_ArchiveId);

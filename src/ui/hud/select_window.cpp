@@ -573,8 +573,7 @@ __attribute__((always_inline)) inline void SettingWindowClose(WinWork* wp) {
     }
     if (wp->settingVibeOpen != pouch::g_PouchData->configVibe ||
         wp->settingBrightOpen != pouch::g_PouchData->configBright) {
-        save::g_Manager->m_Storage->post(
-            std::bind(&save::data::Config::save, save::g_Manager->m_Config, nullptr), false);
+        save::g_Manager->m_Storage->post(std::bind(&save::data::Config::save, save::g_Manager->m_Config), false);
     }
 }
 
@@ -1100,10 +1099,10 @@ bool Explain::prepare() {
             anim->m_Speed = 0.0f;
         }
     }
-    reinterpret_cast<gfx::shapes::PaneDrawParam*>(
+    reinterpret_cast<msg::TagProcessor*>(
         *reinterpret_cast<void**>(
             reinterpret_cast<u8*>(m_Layer.findUI("Txt_Explain")->m_TextPane.get()->m_Writer) + 0x60))
-        ->m_Alpha = 0.5f;
+        ->m_RubyScale = 0.5f;
     m_InRequested = false;
     m_LayoutReady = true;
     return true;
@@ -1772,7 +1771,7 @@ s32 winLogMapMain(WinWork* wp) {
         gfx::lct::Locator* mapLct = g_WinModel.m_LogMap.findLocator("Lct_Map");
         math::Vec3 mapPos = mapLct != nullptr
                                 ? math::Vec3(mapLct->m_WorldPos)
-                                : math::Vec3::Zero();
+                                : math::Vec3(0.0f, 0.0f, 0.0f);
         math::Vec3 target;
         if (!wp->logMapZoomed) {
             winLogMapHideLocator(&g_WinModel.m_LogMap, "Arrow_Up");
@@ -1812,7 +1811,7 @@ s32 winLogMapMain(WinWork* wp) {
                 for (const wld::fld::data::UIMapData& entry : wp->logEntries) {
                     gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(entry.locator);
                     math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos)
-                                                    : math::Vec3::Zero();
+                                                    : math::Vec3(0.0f, 0.0f, 0.0f);
                     f32 dx = pos.get_x() - from.get_x();
                     f32 dy = pos.get_y() - from.get_y();
                     f32 dist = std::sqrt(dx * dx + dy * dy);
@@ -1827,7 +1826,7 @@ s32 winLogMapMain(WinWork* wp) {
                 if (bestEntry != nullptr) {
                     gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(bestEntry->locator);
                     math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos)
-                                                    : math::Vec3::Zero();
+                                                    : math::Vec3(0.0f, 0.0f, 0.0f);
                     f32 stepX = std::fmin(std::fmax(pos.get_x() - from.get_x(), -20.0f), 20.0f);
                     f32 stepY = std::fmin(std::fmax(pos.get_y() - from.get_y(), -20.0f), 20.0f);
                     from += math::Vec3(stepX, stepY, pos.get_z() - from.get_z());
@@ -1848,7 +1847,7 @@ s32 winLogMapMain(WinWork* wp) {
     if (!g_WinModel.m_LogMapWorld.isPartAnimEnd(nullptr, 0)) {
         if (wp->logMapOpen) {
             s32 area = wld::fld::data::GetCurrentAreaIndex();
-            wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf.get();
+            wld::res::ResElf* fieldData = g_Wld->m_UiData.getAs<wld::res::ResElf>();
             const wld::fld::data::UIMapData* mapData =
                 fieldData != nullptr ? static_cast<const wld::fld::data::UIMapData*>(
                                            fieldData->getSymbol("wld::fld::data::s_UIMapData"))
@@ -1857,11 +1856,11 @@ s32 winLogMapMain(WinWork* wp) {
                 s32 idx = (area == 26) ? 0 : area;
                 gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(mapData[idx].locator);
                 math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.GetX(), lct->m_WorldPos.GetY(), lct->m_WorldPos.GetZ())
-                                                : math::Vec3::Zero();
+                                                : math::Vec3(0.0f, 0.0f, 0.0f);
                 gfx::lct::Locator* expLct = g_WinModel.m_LogMapWorld.findLocator("Export");
                 math::Vec3 expPos =
                     expLct != nullptr ? math::Vec3(expLct->m_WorldPos.GetX(), expLct->m_WorldPos.GetY(), expLct->m_WorldPos.GetZ())
-                                      : math::Vec3::Zero();
+                                      : math::Vec3(0.0f, 0.0f, 0.0f);
                 math::Vec3 diff = pos - expPos;
                 f32 clampX = diff.get_x() > 420.0f ? diff.get_x() - 420.0f
                                                    : (diff.get_x() < -420.0f ? diff.get_x() + 420.0f : 0.0f);
@@ -1881,7 +1880,7 @@ s32 winLogMapMain(WinWork* wp) {
             const wld::fld::data::UIMapData& entry = wp->logEntries[i];
             gfx::lct::Locator* lct = g_WinModel.m_LogMapWorld.findLocator(entry.locator);
             math::Vec3 pos = lct != nullptr ? math::Vec3(lct->m_WorldPos.GetX(), lct->m_WorldPos.GetY(), lct->m_WorldPos.GetZ())
-                                            : math::Vec3::Zero();
+                                            : math::Vec3(0.0f, 0.0f, 0.0f);
             f32 dx = pos.get_x() - from.get_x();
             f32 dy = pos.get_y() - from.get_y();
             f32 dist = std::sqrt(dx * dx + dy * dy);
@@ -2056,7 +2055,7 @@ void winLogMapOpen(WinWork* wp) {
 
     wp->logEntries.clear();
     if (openCount >= 0) {
-        wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf.get();
+        wld::res::ResElf* fieldData = g_Wld->m_UiData.getAs<wld::res::ResElf>();
         const wld::fld::data::UIMapData* mapData =
             fieldData != nullptr ? static_cast<const wld::fld::data::UIMapData*>(
                                        fieldData->getSymbol("wld::fld::data::s_UIMapData"))
@@ -2117,7 +2116,7 @@ void winLogMapOpen(WinWork* wp) {
     g_WinModel.m_LogMapWorld.setAnimFrame(2, starStoneFrame);
 
     s32 area = wld::fld::data::GetCurrentAreaIndex();
-    if (wld::res::ResElf* fieldData = wld::fld::g_Manager->m_FieldDataElf.get()) {
+    if (wld::res::ResElf* fieldData = g_Wld->m_UiData.getAs<wld::res::ResElf>()) {
         if (area == 0x1a) {
             area = 0;
         }
@@ -2409,7 +2408,7 @@ __attribute__((noinline)) void winLogEnemyListUpdate(WinWork* wp) {
                 char gswf[0x40];
                 sprintf(gswf, "GSWF_BTL_MONOSIRI_UNITKIND_ENEMY_%s", entry->kind);
                 bool isRampell = std::strcmp(entry->kind, "RAMPELL") == 0 &&
-                                 static_cast<u32>(pouch::GswEvent().CompareNo("STG4_14")) < 2;
+                                 static_cast<u32>(pouch::GswEvent().CompareNo(as::string("STG4_14").c_str())) < 2;
                 bool known = pouch::g_Switch->getGswf(gswf);
                 char unitName[0x40];
                 sprintf(unitName, "btl_un_%s", unitData->m_UnitName);
@@ -3430,11 +3429,12 @@ inline const UISelectWindowData& KindData(const SelectWork* work) {
 
 // The part locator of row `index`: "Lct_Pos_01" to "Lct_Pos_10", the rows taking turns.
 inline std::string RowLocator(s32 index) {
+    s32 number = index % 10 + 1;
     std::string name = "Lct_Pos_";
-    if (index % 10 < 9) {
+    if (number < 10) {
         name += "0";
     }
-    name += std::to_string(index % 10 + 1);
+    name += std::to_string(number);
     return name;
 }
 
@@ -3514,7 +3514,7 @@ std::string SelectWindow::getSeenFlag(s32 index) {
     } else {
         id = static_cast<u16>(m_Work->items[index].itemId);
     }
-    return std::string("GSWF_EVT_") + name + std::string("_ADDED_") + std::to_string(id);
+    return std::string("GSWF_EVT_") + name + "_ADDED_" + std::to_string(id);
 }
 
 // 0x71009a6e54
@@ -3766,11 +3766,13 @@ void SelectWindow::playRowAnim(s32 index, const char* anim, s32 channel, s32 fra
     }
     std::string lct = RowLocator(index);
     std::string name = RowAnimName(KindData(m_Work).rowAnimPrefix, anim).c_str();
+    const char* lctName = lct.c_str();
+    const char* animName = name.c_str();
     if (m_WindowLayer.m_Parts.empty()) {
         return;
     }
-    BindModel* model = m_WindowLayer.findPartModel(lct.c_str());
-    if (model == nullptr || !model->m_Obj->m_AnimSet->hasAnime(name.c_str())) {
+    BindModel* model = m_WindowLayer.findPartModel(lctName);
+    if (model == nullptr || !model->m_Obj->m_AnimSet->hasAnime(animName)) {
         return;
     }
     m_WindowLayer.playPartAnim(lct.c_str(), name.c_str(), channel, true, false, false);
@@ -3858,9 +3860,11 @@ __attribute__((always_inline)) inline void PrintRowLabel(gfx::shapes::TextPane* 
     char16_t text[0x40];
     s32 length = msg::pm2::ExpandText(values, text, 0x80, label.c_str());
     msg::TextWriter writer(*pane->m_Writer);
+    writer.StartPrint();
+    writer.resetCursor();
     msg::SetTextStyle(&writer, label.c_str());
-    nn::font::TextWriterBase<u16> printer = writer;
-    printer.PrintImpl(reinterpret_cast<const u16*>(text), length, 0, nullptr, nullptr);
+    PrintTextWriter(&writer, text, length);
+    writer.EndPrint();
 }
 
 }  // namespace
@@ -3984,15 +3988,35 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
         playRowAnim(index, "Open_Rank", 7, pouch::g_Switch->getGswf("GSWF_GOR_01_POWERUPYA_USTONE"));
         break;
     }
-    case WINMGR_SELECT_MODE_MARIOLEVELUP:
+    case WINMGR_SELECT_MODE_MARIOLEVELUP: {
+        u32 stat = static_cast<u16>(row.itemId);
+        s32 value = *s_MarioStats[stat];
+        m_WindowLayer.setPartText(lct.c_str(), "Txt_Num1", "Wdw_Select_Item_01", s_LevelGains[stat] + value, 0, 0, 0);
+        m_WindowLayer.setPartText(lct.c_str(), "Txt_Num2", "Wdw_Select_Item_01", value, 0, 0, 0);
+        playRowAnim(index, "Adjust_Up", 6, -1);
+        const char* icon;
+        const char* label;
+        s16 which = m_Work->items[index].itemId;
+        if (which == 2) {
+            icon = "ICON_ID_COMMON_BP_ITEM";
+            label = "MainMenuMario_Status_03";
+        } else if (which == 1) {
+            icon = "ICON_ID_COMMON_FP_ITEM";
+            label = "MainMenuMario_Status_02";
+        } else {
+            icon = "ICON_ID_COMMON_HP_ITEM";
+            label = "MainMenuMario_Status_01";
+        }
+        rowLabel.assign(label);
+        texture = g_Manager->getIconTextureName(icon, true);
+        break;
+    }
     case WINMGR_SELECT_MODE_MARIOLEVELDOWN: {
         u32 stat = static_cast<u16>(row.itemId);
         s32 value = *s_MarioStats[stat];
-        bool up = m_Work->getKindIndex() == WINMGR_SELECT_MODE_MARIOLEVELUP;
-        m_WindowLayer.setPartText(lct.c_str(), "Txt_Num1", "Wdw_Select_Item_01",
-                                  up ? s_LevelGains[stat] + value : value - s_LevelGains[stat], 0, 0, 0);
+        m_WindowLayer.setPartText(lct.c_str(), "Txt_Num1", "Wdw_Select_Item_01", value - s_LevelGains[stat], 0, 0, 0);
         m_WindowLayer.setPartText(lct.c_str(), "Txt_Num2", "Wdw_Select_Item_01", value, 0, 0, 0);
-        playRowAnim(index, up ? "Adjust_Up" : "Adjust_Down", 6, -1);
+        playRowAnim(index, "Adjust_Down", 6, -1);
         const char* icon;
         const char* label;
         s16 which = m_Work->items[index].itemId;
@@ -4131,7 +4155,10 @@ void SelectWindow::drawRow(f32 rate, s32 index, s32 from) {
     if (gfx::shapes::TextPane* pane = FindRowPane(m_WindowLayer, lct.c_str(), NodesOf(KindData(m_Work)).nameNode)) {
         if (NodesOf(KindData(m_Work)).nameLabel == nullptr) {
             msg::TextWriter writer(*pane->m_Writer);
-            writer.printLabel(nameLabel);
+            writer.StartPrint();
+            writer.resetCursor();
+            msg::CalcLabelWidth(&writer, nameLabel);
+            writer.EndPrint();
         } else {
             std::string label(NodesOf(KindData(m_Work)).nameLabel);
             msg::pm2::InsertValues values;
@@ -4196,7 +4223,7 @@ void SelectWindow::printTitle(const char* label) {
     msg::TextWriter writer(*pane->m_Writer);
     writer.StartPrint();
     writer.resetCursor();
-    writer.printLabel(label);
+    msg::CalcLabelWidth(&writer, label);
     writer.EndPrint();
 }
 

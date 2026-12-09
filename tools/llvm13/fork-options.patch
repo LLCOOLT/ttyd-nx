@@ -1,0 +1,122 @@
+diff --git a/clang/lib/CodeGen/CGCall.cpp b/clang/lib/CodeGen/CGCall.cpp
+index 47a4ed35b..32ede8773 100644
+--- a/clang/lib/CodeGen/CGCall.cpp
++++ b/clang/lib/CodeGen/CGCall.cpp
+@@ -39,9 +39,15 @@
+ #include "llvm/IR/IntrinsicInst.h"
+ #include "llvm/IR/Intrinsics.h"
+ #include "llvm/Transforms/Utils/Local.h"
++#include "llvm/Support/CommandLine.h"
+ using namespace clang;
+ using namespace CodeGen;
+ 
++// ttyd-switch: what the `this` parameter is marked with.
++static llvm::cl::opt<unsigned> ThisAttrs(
++    "clang-this-attrs", llvm::cl::Hidden, llvm::cl::init(2),
++    llvm::cl::desc("this: 2 nonnull+dereferenceable+align, 1 dereferenceable_or_null+align, 0 none"));
++
+ /***/
+ 
+ unsigned CodeGenTypes::ClangCallConvToLLVMCallConv(CallingConv CC) {
+@@ -2325,7 +2331,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
+   // unless this is a thunk function.
+   // FIXME: fix this properly, https://reviews.llvm.org/D100388
+   if (FI.isInstanceMethod() && !IRFunctionArgs.hasInallocaArg() &&
+-      !FI.arg_begin()->type->isVoidPointerType() && !IsThunk) {
++      !FI.arg_begin()->type->isVoidPointerType() && !IsThunk && ThisAttrs != 0) {
+     auto IRArgs = IRFunctionArgs.getIRArgs(0);
+ 
+     assert(IRArgs.second == 1 && "Expected only a single `this` pointer.");
+@@ -2335,7 +2341,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
+     QualType ThisTy =
+         FI.arg_begin()->type.castAs<PointerType>()->getPointeeType();
+ 
+-    if (!CodeGenOpts.NullPointerIsValid &&
++    if (!CodeGenOpts.NullPointerIsValid && ThisAttrs >= 2 &&
+         getContext().getTargetAddressSpace(FI.arg_begin()->type) == 0) {
+       Attrs.addAttribute(llvm::Attribute::NonNull);
+       Attrs.addDereferenceableAttr(getMinimumObjectSize(ThisTy).getQuantity());
+diff --git a/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp b/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
+index 3ab9b2507..688cca5a8 100644
+--- a/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
++++ b/llvm/lib/Target/AArch64/AArch64AsmPrinter.cpp
+@@ -56,6 +56,7 @@
+ #include "llvm/Support/raw_ostream.h"
+ #include "llvm/Target/TargetMachine.h"
+ #include "llvm/Transforms/Instrumentation/HWAddressSanitizer.h"
++#include "llvm/Support/CommandLine.h"
+ #include <algorithm>
+ #include <cassert>
+ #include <cstdint>
+@@ -1136,6 +1137,11 @@ void AArch64AsmPrinter::emitFMov0(const MachineInstr &MI) {
+ // instructions) auto-generated.
+ #include "AArch64GenMCPseudoLowering.inc"
+ 
++// ttyd-switch: the SDK compiler encodes llvm.trap as 0xe7ffdefe.
++static cl::opt<bool> TrapA32Udf(
++    "aarch64-trap-a32-udf", cl::Hidden, cl::init(false),
++    cl::desc("Emit llvm.trap (brk #1) as the word 0xe7ffdefe"));
++
+ void AArch64AsmPrinter::emitInstruction(const MachineInstr *MI) {
+   // Do any auto-generated pseudo lowerings.
+   if (emitPseudoExpansionLowering(*OutStreamer, MI))
+@@ -1155,6 +1161,12 @@ void AArch64AsmPrinter::emitInstruction(const MachineInstr *MI) {
+   switch (MI->getOpcode()) {
+   default:
+     break;
++  case AArch64::BRK:
++    if (TrapA32Udf && MI->getOperand(0).getImm() == 1) {
++      TS->emitInst(0xe7ffdefe);
++      return;
++    }
++    break;
+   case AArch64::HINT: {
+     // CurrentPatchableFunctionEntrySym can be CurrentFnBegin only for
+     // -fpatchable-function-entry=N,0. The entry MBB is guaranteed to be
+diff --git a/llvm/lib/Transforms/Utils/SimplifyCFG.cpp b/llvm/lib/Transforms/Utils/SimplifyCFG.cpp
+index d86ecbb6d..302914a5b 100644
+--- a/llvm/lib/Transforms/Utils/SimplifyCFG.cpp
++++ b/llvm/lib/Transforms/Utils/SimplifyCFG.cpp
+@@ -1052,6 +1052,11 @@ static void FitWeights(MutableArrayRef<uint64_t> Weights) {
+   }
+ }
+ 
++// ttyd-switch: 13.0.0-rc1/rc2 behaviour, before 84a3be8296 (PR51125).
++static cl::opt<bool> BonusLiveOut(
++    "simplifycfg-bonus-liveout", cl::Hidden, cl::init(false),
++    cl::desc("FoldBranchToCommonDest: allow bonus instructions with uses outside the block (SSAUpdater)"));
++
+ static void CloneInstructionsIntoPredecessorBlockAndUpdateSSAUses(
+     BasicBlock *BB, BasicBlock *PredBlock, ValueToValueMapTy &VMap) {
+   Instruction *PTI = PredBlock->getTerminator();
+@@ -1094,6 +1099,21 @@ static void CloneInstructionsIntoPredecessorBlockAndUpdateSSAUses(
+ 
+     // Update (liveout) uses of bonus instructions,
+     // now that the bonus instruction has been cloned into predecessor.
++    if (BonusLiveOut) {
++      SSAUpdater SSAUpdate;
++      SSAUpdate.Initialize(BonusInst.getType(),
++                           (NewBonusInst->getName() + ".merge").str());
++      SSAUpdate.AddAvailableValue(BB, &BonusInst);
++      SSAUpdate.AddAvailableValue(PredBlock, NewBonusInst);
++      for (Use &U : make_early_inc_range(BonusInst.uses())) {
++        auto *UI = cast<Instruction>(U.getUser());
++        if (UI->getParent() != PredBlock)
++          SSAUpdate.RewriteUseAfterInsertions(U);
++        else // Use is in the same block as, and comes before, NewBonusInst.
++          SSAUpdate.RewriteUse(U);
++      }
++      continue;
++    }
+     // Note that we expect to be in a block-closed SSA form for this to work!
+     for (Use &U : make_early_inc_range(BonusInst.uses())) {
+       auto *UI = cast<Instruction>(U.getUser());
+@@ -3223,7 +3243,7 @@ bool llvm::FoldBranchToCommonDest(BranchInst *BI, DomTreeUpdater *DTU,
+     };
+ 
+     // Does this instruction require rewriting of uses?
+-    if (!all_of(I.uses(), IsBCSSAUse))
++    if (!BonusLiveOut && !all_of(I.uses(), IsBCSSAUse))
+       return false;
+   }
+ 

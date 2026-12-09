@@ -402,6 +402,8 @@ void Mobj::updateBefore() {
     mario->m_StandMobj.set(this);
 }
 
+static std::string ItemCountName(const dbg::mobj::ObjectKey* dispos);
+
 // 0x7100438e78
 void Mobj::drawDebugInfo() {
     const MobjItemSet* sets;
@@ -417,25 +419,14 @@ void Mobj::drawDebugInfo() {
         return;
     }
     std::string text = std::string(m_Name) + "  [" + m_Data->id + "]";
+    bool global = m_ItemCountGlobal;
     pouch::Switch* sw = pouch::g_Switch;
     s32 count;
-    if (m_ItemCountGlobal) {
-        const dbg::mobj::ObjectKey* dispos = m_Dispos;
-        std::string countName;
-        countName.append("Switch_");
-        countName.append(dispos->mapId);
-        countName.append("_");
-        countName.append(dispos->disposId);
-        countName.append("_ItemCount");
+    if (global) {
+        std::string countName = ItemCountName(m_Dispos);
         count = sw->getGsw(countName.c_str());
     } else {
-        const dbg::mobj::ObjectKey* dispos = m_Dispos;
-        std::string countName;
-        countName.append("Switch_");
-        countName.append(dispos->mapId);
-        countName.append("_");
-        countName.append(dispos->disposId);
-        countName.append("_ItemCount");
+        std::string countName = ItemCountName(m_Dispos);
         count = sw->getLsw("COURCE", countName.c_str());
     }
     text.append("\r\n");
@@ -443,9 +434,10 @@ void Mobj::drawDebugInfo() {
     text.append(set->id);
     text.append("] ");
     text.append(std::to_string(count).c_str());
-    math::Vec3 screen;
+    // Not a math::Vec3 of its own: main leaves the result uninitialised before the call.
+    nn::util::Vector3fType screen;
     math::Vec3 pos = m_Position;
-    m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(&screen, pos);
+    m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), pos);
 }
 
 // The script function `name` of `script` if it has one, else `altName`'s, else `fallback`, set
@@ -1458,8 +1450,12 @@ void Mobj::runInit() {
     as::ScriptHandle script = m_Script;
     if (as::g_Manager->findFunction(script, decl.c_str()) == nullptr) {
         script = FindEventScript(this, decl.c_str());
+        if (as::g_Manager->findFunction(script, decl.c_str()) != nullptr) {
+            script.reset();
+        }
     }
-    RunEvent(this, nullptr, script, decl, "init");
+    RunEvent(this, &m_ScriptFuncs[0].m_Context, script, decl, "init");
+    m_ScriptFuncs[0].m_Context.reset();
     if (m_Dispos == nullptr) {
         return;
     }
@@ -1520,14 +1516,16 @@ __attribute__((noinline)) void Mobj::directReaction(s32 hitPlace, bool direct) {
             paused = reinterpret_cast<const u8*>(pouch::g_PouchData)[0x49a5] != 0;
         }
     }
-    ui::hud::WinWork& win = ui::hud::g_WinWork;
-    if ((win.flags & 0x1000) != 0) {
-        return;
+    // The status window opening holds the reaction back, unless the window is hidden.
+    const ui::hud::WinWork& win = ui::hud::g_WinWork;
+    bool opening = false;
+    if ((win.flags & ui::hud::WIN_HIDDEN) == 0) {
+        if (win.openTimer != 0 && win.openTimer < 200) {
+            return;
+        }
+        opening = win.openRequested;
     }
-    if (win.openTimer != 0 && win.openTimer < 200) {
-        return;
-    }
-    if (win.openRequested || paused) {
+    if (opening || paused) {
         return;
     }
     if (direct) {
@@ -1661,7 +1659,7 @@ static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char
 }
 
 // 0x7100442770
-void Mobj::setMultimapTexture(const as::basic_string& textureName) {
+void Mobj::setMultimapTexture(const std::string& textureName) {
     nn::g3d::ModelObj* g3dModel =
         static_cast<nn::g3d::ModelObj*>(m_ModelLoads.m_Model->getObj()->getG3dModel());
     if (g3dModel == nullptr) {
@@ -2744,18 +2742,18 @@ bool UnitSetup() {
     FieldBattleInfo* info = wp->m_FieldBattleInfo;
     BattleSetData* setData = info->m_SetData;
     const BattleSetGroup* group = setData->m_Group;
+    pouch::PouchData* pouch = pouch::g_PouchData;
 
     wp->m_Alliances[0].m_LossCondition = BATTLE_LOSS_LEADERS;
     wp->m_Alliances[0].m_FaceDirection = 1;
-    wp->m_Alliances[0].m_Defeated = false;
     wp->m_Alliances[1].m_LossCondition = BATTLE_LOSS_ALL_UNITS;
     wp->m_Alliances[1].m_FaceDirection = -1;
-    wp->m_Alliances[1].m_Defeated = false;
     wp->m_Alliances[2].m_LossCondition = 0;
     wp->m_Alliances[2].m_FaceDirection = 1;
-    wp->m_Alliances[2].m_Defeated = false;
 
-    pouch::PouchData* pouch = pouch::g_PouchData;
+    wp->m_Alliances[0].m_Defeated = false;
+    wp->m_Alliances[1].m_Defeated = false;
+    wp->m_Alliances[2].m_Defeated = false;
 
     BTLUNIT* sysUnit = unit::BattleUnitEntry(&s_SystemEntryUnit);
     sysUnit->equipItems(3, nullptr, false);
@@ -2776,9 +2774,10 @@ bool UnitSetup() {
         party->setParamFromPouch();
     }
 
-    for (s32 i = 0; i < group->m_ExpRate; i++) {
+    const auto* unitData = group->m_Units;
+    for (s32 i = 0; i < group->m_ExpRate; i++, unitData++) {
         BTLUNIT* unit = unit::BattleUnitEntry(const_cast<data::ENTRYUNIT*>(
-            reinterpret_cast<const data::ENTRYUNIT*>(&group->m_Units[i])));
+            reinterpret_cast<const data::ENTRYUNIT*>(unitData)));
         unit->m_PartyNumber = i;
         unit->m_PossessionItem = "ITEM_NULL";
         unit->m_StolenItem = "ITEM_NULL";
@@ -2786,8 +2785,8 @@ bool UnitSetup() {
         // enemy of the same number.
         if (setData->m_StolenItem[unit->m_PartyNumber] != "ITEM_NULL") {
             unit->m_StolenItem = setData->m_StolenItem[unit->m_PartyNumber];
-            unit->m_UnitFlags |= 0x40000000;
             unit->m_StolenCoin = setData->m_StolenWork[unit->m_PartyNumber];
+            unit->m_UnitFlags |= 0x40000000;
             setData->m_StolenItem[unit->m_PartyNumber] = "ITEM_NULL";
             setData->m_StolenWork[unit->m_PartyNumber] = 0;
         } else if ((setData->m_Flags & 0x200000) == 0 && setData->m_PossessionItem[i] != "ITEM_NULL") {

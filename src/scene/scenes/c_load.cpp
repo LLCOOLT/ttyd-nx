@@ -1244,11 +1244,21 @@ void C_Load::changeMode(s32 mode) {
         }
         break;
     case 3:
-    case 13:
-        // The slot picked to play (3) or delete (13) goes to the middle, the others out.
+        // The slot picked to play (3) goes to the middle, the others out.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
             if (i == m_Cursor) {
-                m_SlotInPos[i] = LocatorPos(m_BaseLayer, m_NextMode == 3 ? "Lct_Decide" : "Lct_Delete");
+                m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Decide");
+            } else {
+                std::string out = SlotLocatorName("Lct_Out_", i + 1);
+                m_SlotInPos[i] = LocatorPos(m_BaseLayer, out.c_str());
+            }
+        }
+        break;
+    case 13:
+        // The slot picked to delete (13) goes to the middle, the others out.
+        for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
+            if (i == m_Cursor) {
+                m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Delete");
             } else {
                 std::string out = SlotLocatorName("Lct_Out_", i + 1);
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, out.c_str());

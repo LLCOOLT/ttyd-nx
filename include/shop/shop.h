@@ -146,10 +146,13 @@ struct ShopWork {
     bool m_Mri07;
     // Set by Close before its wait.
     bool m_Closing;  // 0x162
-    u8 pad_163[0x178 - 0x163];
+    u8 pad_163[0x168 - 0x163];
 };
 
 extern ShopWork g_ShopWork;
+
+// The map the shop was set up in (Setup_core copies the pouch's map name; 0x71025ae0b0).
+extern char g_ShopMapName[0x10];
 
 // A reward for shop points (g_ShopPointItems, ended by point -1).
 struct ShopPointItem {

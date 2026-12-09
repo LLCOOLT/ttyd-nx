@@ -73,15 +73,29 @@ void Walk::update(Party* party) {
         party->changeState(STATE_STAY);
     } else {
         f32 distance = party->m_TargetDistance;
-        if (distance <= party->m_LostTime) {
-            party->changeState(STATE_STAY);
-        } else {
+        s32 nextState = -1;
+        if (distance > party->m_LostTime) {
+            bool near = party->m_NearFollow;
             f32 radius = FollowRadius(party);
-            if (radius + (party->m_NearFollow ? 0.0f : 1.5f) <= distance) {
-                party->changeState(STATE_DASH);
-            } else if (distance < FollowRadius(party) + 0.0f) {
-                party->changeState(STATE_STAY);
+            f32 margin;
+            if (near) {
+                margin = 0.0f;
+                // FAKE: keeps main's branch over the two constants (a select otherwise: fcsel); no code
+                // (docs/FAKES.md).
+                asm("" : "+w"(margin));
+            } else {
+                margin = 1.5f;
             }
+            if (distance >= radius + margin) {
+                nextState = STATE_DASH;
+            } else if (distance < FollowRadius(party) + 0.0f) {
+                nextState = STATE_STAY;
+            }
+        } else {
+            nextState = STATE_STAY;
+        }
+        if (nextState >= 0) {
+            party->changeState(static_cast<PartyStateId>(nextState));
         }
         party->checkStep();
         if (party->m_FollowJump) {

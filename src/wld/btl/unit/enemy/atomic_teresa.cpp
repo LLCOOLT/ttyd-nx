@@ -196,7 +196,7 @@ void TeresaExtMain() {
             pose->scale = math::Vec3(sx, sy, pose->scale.get_z());
             if (boo.timer <= 0.0f) {
                 pose->flags |= 2;
-                boo.vel = math::Vec3::Zero();
+                boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
                 boo.state = 9;
                 boo.timer = 150.0f;
                 if (i == 0 && unit != nullptr) {
@@ -230,7 +230,7 @@ void TeresaExtMain() {
             } else if (boo.state == 10) {
                 boo.timer -= step;
                 if (boo.timer <= 0.0f) {
-                    boo.vel = math::Vec3::Zero();
+                    boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
                     boo.state = ATM_TERESA_STATE_BIKKURI_END;
                 }
             } else {
@@ -246,7 +246,7 @@ void TeresaExtMain() {
                         teresa[j].state = 18;
                         teresa[j].animType = ATM_TERESA_ANIM_GATHER;
                         teresa[j].animFrame = 0.0f;
-                        teresa[j].vel = math::Vec3::Zero();
+                        teresa[j].vel = math::Vec3(0.0f, 0.0f, 0.0f);
                     }
                 }
             }
@@ -296,7 +296,7 @@ void TeresaExtMain() {
             boo.vel = (boo.target - pose->pos) / 10.0f;
             boo.timer -= step;
             if (boo.timer <= 0.0f) {
-                boo.vel = math::Vec3::Zero();
+                boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
                 boo.state = ATM_TERESA_STATE_GATHERED;
                 pose->flags &= ~2;
                 if (i == 0 && unit != nullptr) {
@@ -372,7 +372,7 @@ void TeresaExtMain() {
             boo.vel = (boo.target - pose->pos) / 7.5f;
             boo.timer -= step;
             if (boo.timer <= 0.0f) {
-                boo.vel = math::Vec3::Zero();
+                boo.vel = math::Vec3(0.0f, 0.0f, 0.0f);
                 boo.state = 70;
             }
             break;

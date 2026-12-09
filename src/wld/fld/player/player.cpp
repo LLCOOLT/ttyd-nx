@@ -26,6 +26,7 @@
 #include "wld/chr/color.h"
 #include "wld/chr/pera_model.h"
 #include "wld/chr/slit_model_ctrl.h"
+#include "math/math.h"
 #include "math/matrix.h"
 #include "nn/util/util_MathEst.h"
 #include "fade/fade.h"
@@ -1095,8 +1096,7 @@ void Player::updateHammerHit() {
         }
         if (contact->other->kind == 0) {
             hammer->m_HitKind = HAMMER_HIT_KIND_MESH;
-            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->results);
-            attribute = meshHit != nullptr ? *reinterpret_cast<const u8*>(&meshHit->attribute) : 0;
+            attribute = mesh != nullptr ? *reinterpret_cast<const u8*>(&mesh->attribute) : 0;
         }
         bool reached = false;
         if (!hit && hammer->m_SwingTime != 0.0f) {
@@ -1109,8 +1109,7 @@ void Player::updateHammerHit() {
         } else {
             reinterpret_cast<HammerPart*>(hammerPart)->swingPassed = true;
             hammer->m_SwingTime = hammer->m_SwingTime < result->frame ? result->frame : hammer->m_SwingTime;
-            ::collision::result::ResultMeshHit* meshHit = GetMeshHit(contact->results);
-            u64 flags = meshHit != nullptr ? meshHit->flags : 0;
+            u64 flags = mesh != nullptr ? mesh->flags : 0;
             hammer->m_HitThrough = (flags >> 31) & 1;
             passed = true;
         }
@@ -1178,7 +1177,6 @@ void Player::updateHammerHit() {
         stopped = true;
     }
     if (hit || passed) {
-        setSlideVec(math::Vec3Static::Zero());
         setSlideVec(math::Vec3Static::Zero());
     }
     bool triggerHit = stopped;
@@ -1288,13 +1286,11 @@ void Player::updateHammerHit() {
             if (modelObj->m_AnimSet->m_Anims[1] != nullptr) {
                 modelObj->m_AnimSet->m_Anims[1]->m_Speed = 0.0f;
             }
-            gfx::models::DefaultObj* modelObj2 = m_ModelLoads.m_Model->getObj();
-            if (modelObj2->m_AnimSet->m_Anims[0] != nullptr) {
-                modelObj2->m_AnimSet->m_Alphas[0] = 1.0f;
+            if (modelObj->m_AnimSet->m_Anims[0] != nullptr) {
+                modelObj->m_AnimSet->m_Alphas[0] = 1.0f;
             }
-            gfx::models::DefaultObj* modelObj3 = m_ModelLoads.m_Model->getObj();
-            if (modelObj3->m_AnimSet->m_Anims[1] != nullptr) {
-                modelObj3->m_AnimSet->m_Alphas[1] = 1.0f;
+            if (modelObj->m_AnimSet->m_Anims[1] != nullptr) {
+                modelObj->m_AnimSet->m_Alphas[1] = 1.0f;
             }
             m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
             m_ModelLoads.m_Model->setAnimeFrame(hammer->m_HitFrame, 1);
@@ -1896,9 +1892,6 @@ Manager* Manager::create(cam::RoadData* road) {
 // 0x7100521710
 Manager::~Manager() {
     m_Pool.Finalize();
-    // FIXME: main resets m_Param through std::unique_ptr (0x71005231c0).
-    delete m_Param;
-    m_Param = nullptr;
 }
 
 // 0x7100521c58
@@ -2047,7 +2040,7 @@ void PlayerKey::update(Player* player) {
             mask |= 0x1ed;
             keys.mask = mask;
         }
-        PlayerParam* param = g_Manager->m_Param;
+        PlayerParam* param = g_Manager->m_Param.get();
         u32 access = ((param->m_YAccess != 0) & ((param->m_YAccessFlags & 8) != 0)) ? 1 : 8;
         keys.mask = access | mask;
         if (player->m_LectureMode) {
@@ -2077,7 +2070,7 @@ void PlayerKey::update(Player* player) {
         disabled = off;
     }
     if ((off & 0xaaaaaaaa) == 0 && (trigger & KEY_ACCESS) != 0) {
-        PlayerParam* param = g_Manager->m_Param;
+        PlayerParam* param = g_Manager->m_Param.get();
         u32 walk = ((param->m_YAccess != 0) & ((param->m_YAccessFlags & 8) != 0)) ? (off | KEY_WALK) : off;
         off = (walk & 0x55555555) | KEY_MASK_ACTIONS;
         disabled = off;
@@ -2360,7 +2353,7 @@ bool PlayerStateManager::isStartJump() {
         return false;
     }
     bool systemCtrl = Player::isRunning(player->m_SystemCtrlEvent);
-    PlayerParam* param = g_Manager->m_Param;
+    PlayerParam* param = g_Manager->m_Param.get();
     if (((param->m_YAccessFlags & 1) && param->m_YAccess != 0) || (player->m_Flags->event & EVENT_NO_JUMP) ||
         opening || systemCtrl) {
         return false;
@@ -2620,11 +2613,11 @@ __attribute__((noinline)) bool PlayerStateManager::canHammerHitEffect() {
     if (gmap == nullptr) {
         return true;
     }
-    std::string_view name = gmap->m_Data->m_MapId;
-    if ((player->m_Koopa2D || player->isPeraType(chr::PERA_BACKGROUND)) && name == "pik_02") {
+    if ((player->m_Koopa2D || player->isPeraType(chr::PERA_BACKGROUND)) &&
+        std::string_view(gmap->m_Data->m_MapId) == "pik_02") {
         return false;
     }
-    return !(name == "gra_05" && player->m_Position.get_y() < -5.0f);
+    return !(std::string_view(gmap->m_Data->m_MapId) == "gra_05" && player->m_Position.get_y() < -5.0f);
 }
 
 // 0x7100539ef8
@@ -2864,14 +2857,12 @@ void PlayerStateManager::endPlaneModeImmediate() {
     }
     // The plain size of the style again.
     math::Vec3 size = player->m_Style->m_HitSize;
-    f32 width = size.get_x() + size.get_x();
-    math::Vec3 hitSize;
-    hitSize.set_x(width);
-    hitSize.set_y(player->m_Style->m_HitOffsetY + (size.get_y() + size.get_y()));
-    hitSize.set_z(width);
+    f32 width = size.get_x() * 2.0f;
+    math::Vec3 hitSize(width, player->m_Style->m_HitOffsetY + size.get_y() * 2.0f, width);
     player->setHitSize(hitSize);
     chr::HitObj* hit = m_Player->m_HitObj;
     hit->offsetY = m_Player->m_Style->m_HitOffsetY;
+    hit = m_Player->m_HitObj;
     size = m_Player->m_Style->m_HitSize;
     f32 x = size.get_x();
     f32 z = size.get_z();
@@ -3212,7 +3203,7 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
         }
     }
     if (count > 0) {
-        *pos = sum * (1.0f / count);
+        *pos = sum / static_cast<f32>(count);
         return true;
     }
     if (m_StateManager->m_Current == nullptr || m_StateManager->m_Current->m_Id != STATE_OTOTO) {
@@ -3222,13 +3213,17 @@ bool Player::checkEdgeGround(math::Vec3* pos) {
     start.set_y(start.get_y() + m_HitHeight * 0.5f);
     math::Vec3 end = start;
     math::MoveDir(end, m_HitWidth + 0.1f, m_Dir);
+    CollisionSegment segment(start, end);
     CollisionResult result;
-    if (g_CollisionScene->checkSegment(&result, CollisionSegment(start, end), nullptr, getCollisionMask()) &&
-        (result.m_Hit.m_Attribute & 0x40) != 0) {
-        *pos = result.m_Hit.m_Normal;
-        return true;
+    u64 mask = getCollisionMask();
+    if (!g_CollisionScene->checkSegment(&result, segment, nullptr, mask)) {
+        return false;
     }
-    return false;
+    if ((result.m_Hit.m_Attribute & 0x40) == 0) {
+        return false;
+    }
+    *pos = result.m_Hit.m_Normal;
+    return true;
 }
 
 // 0x710051d870
@@ -3439,15 +3434,15 @@ void AirDown::update(Player* player) {
     }
     if ((player->m_StatusFlags & chr::STATUS_JUMP) &&
         player->m_Jump.params[0] < g_MoveWork.jumpFallSpeed &&
-        player->m_ModelLoads.m_AnimeNames[0] == "ジャンプ") {
+        std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "ジャンプ") {
         player->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
     }
     f32 damping = g_MoveWork.heightDamping;
     if (damping != 0.0f) {
-        if (player->m_ModelLoads.m_AnimeNames[0] != "隙間入る上") {
+        if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) != "隙間入る上") {
             player->changeAnime("隙間入る上", 0.0f, 0, false, false);
         }
-    } else if (damping == 0.0f && player->m_ModelLoads.m_AnimeNames[0] == "隙間入る上") {
+    } else if (damping == 0.0f && std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "隙間入る上") {
         player->changeAnime("ジャンプ下り", 0.0f, 0, false, false);
     }
     m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
@@ -3648,24 +3643,25 @@ void AirUp::postCollision(Player* player) {
             shake->m_Channels[0].m_Height = 0.1f;
         }
     } else if (std::string_view(player->m_Jump.data->name) == "mario_jabarajump") {
-        static const math::Vec3 s_Offsets[17] = {
-            math::Vec3(0.0f, 0.0f, 0.0f),   math::Vec3(0.0f, 0.0f, -0.25f),
-            math::Vec3(0.0f, 0.0f, 0.25f),  math::Vec3(0.0f, 0.0f, -0.5f),
-            math::Vec3(0.0f, 0.0f, 0.5f),   math::Vec3(0.0f, 0.0f, -0.75f),
-            math::Vec3(0.0f, 0.0f, 0.75f),  math::Vec3(0.0f, 0.0f, -1.0f),
-            math::Vec3(0.0f, 0.0f, 1.0f),   math::Vec3(0.0f, 0.0f, -1.25f),
-            math::Vec3(0.0f, 0.0f, 1.25f),  math::Vec3(0.0f, 0.0f, -1.5f),
-            math::Vec3(0.0f, 0.0f, 1.5f),   math::Vec3(0.0f, 0.0f, -1.75f),
-            math::Vec3(0.0f, 0.0f, 1.75f),  math::Vec3(0.0f, 0.0f, -2.0f),
-            math::Vec3(0.0f, 0.0f, 2.0f),
+        static constexpr float32x4_t s_Offsets[17] = {
+            {0.0f, 0.0f, 0.0f, 0.0f},   {0.0f, 0.0f, -0.25f, 0.0f},
+            {0.0f, 0.0f, 0.25f, 0.0f},  {0.0f, 0.0f, -0.5f, 0.0f},
+            {0.0f, 0.0f, 0.5f, 0.0f},   {0.0f, 0.0f, -0.75f, 0.0f},
+            {0.0f, 0.0f, 0.75f, 0.0f},  {0.0f, 0.0f, -1.0f, 0.0f},
+            {0.0f, 0.0f, 1.0f, 0.0f},   {0.0f, 0.0f, -1.25f, 0.0f},
+            {0.0f, 0.0f, 1.25f, 0.0f},  {0.0f, 0.0f, -1.5f, 0.0f},
+            {0.0f, 0.0f, 1.5f, 0.0f},   {0.0f, 0.0f, -1.75f, 0.0f},
+            {0.0f, 0.0f, 1.75f, 0.0f},  {0.0f, 0.0f, -2.0f, 0.0f},
+            {0.0f, 0.0f, 2.0f, 0.0f},
         };
         f32 height = player->m_Jump.data->fallParams[0] * 2.0f + player->m_Jump.data->params[0];
         bool hitGrab = false;
 #pragma clang loop unroll(full)
         for (s32 i = 0; i < 17; i++) {
             CollisionResult result;
-            math::Vec3 start = player->m_Position + s_Offsets[i];
-            math::Vec3 end = player->m_Position + math::Vec3(0.0f, height, 0.0f) + s_Offsets[i];
+            const math::Vec3& offset = *reinterpret_cast<const math::Vec3*>(&s_Offsets[i]);
+            math::Vec3 start = player->m_Position + offset;
+            math::Vec3 end = player->m_Position + math::Vec3(0.0f, height, 0.0f) + offset;
             if (g_CollisionScene->checkSegment(&result, CollisionSegment(start, end), nullptr)) {
                 if ((result.m_Hit.m_Attribute & (1ull << 52)) != 0) {
                     hitGrab = true;
@@ -3682,7 +3678,7 @@ void AirUp::postCollision(Player* player) {
                 f32 halfX = boundSize.get_x() - 1.2f;
                 f32 x = std::min(std::max(player->m_Position.get_x(), boundPos.get_x() - halfX),
                                  boundPos.get_x() + halfX);
-                if (player->m_ModelLoads.m_AnimeNames[0] == "バーにつかまって回転") {
+                if (std::strcmp(player->m_ModelLoads.m_AnimeNames[0].c_str(), "バーにつかまって回転") == 0) {
                     player->getStateManager()->setStyleChange("バーにつかまって回転", "通常", "通常", []() {});
                 } else {
                     player->getStateManager()->setStyleChange("バーにつかまる", "通常", "通常", []() {});
@@ -3759,10 +3755,20 @@ static const HammerSwingAnime s_HammerSwingAnimes[3] = {
 static void AddSwingShape(Player* player, f32 hammerDir, f32 scale) {
     collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
     std::string name("hammer");
-    std::unique_ptr<collision::hit::ShapeObj> shape(new collision::hit::ShapeObj);
-    user::HammerShape& swing = shape->SetShape<user::HammerShape>();
+    // The swing is built with its angle and scale and copied in as SetShape's ReplaceShape would
+    // place a default one (main stores both among the shape's other members), before the owner
+    // takes it.
+    collision::hit::ShapeObj* obj = new collision::hit::ShapeObj;
+    user::HammerShape swing;
     swing.m_Yaw = hammerDir;
     swing.m_Scale = scale;
+    obj->MarkChanged();
+    obj->ClearShape();
+    new (obj->m_Shape) user::HammerShape(swing);
+    obj->m_ShapeKind = collision::hit::ShapeKindOf<user::HammerShape>::value;
+    obj->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<user::HammerShape>::s_Instance;
+    obj->MarkChanged();
+    std::unique_ptr<collision::hit::ShapeObj> shape(obj);
     collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
     root->m_Changed = true;
     added->m_Name.assign(name.c_str(), name.size());
@@ -3774,6 +3780,9 @@ static void AddSwingShape(Player* player, f32 hammerDir, f32 scale) {
 
 // 0x7100518960
 void Hammer::enter(Player* player) {
+    // FAKE: the unused offset vector is declared first, without a constructor (no early zero
+    // store), so its stack slot sits above the stick result's as in main.
+    nn::util::Vector3f offset;
     player->m_Flags->action |= 0x2;
     wld::fld::player::Hammer* hammer = player->m_Hammer.get();
     hammer->reset();
@@ -3799,6 +3808,7 @@ void Hammer::enter(Player* player) {
         bool changed;
         f32 stickPower;
         f32 stickAngle;
+        f32 pad[2];  // FAKE: 24 bytes, main's slot for the result (sp+8, below the offset's)
     } dir;
     player->updateHammerDir(reinterpret_cast<f32*>(&dir), true);
     player->m_SystemCtrl->stopTime = dir.stickPower;
@@ -3806,7 +3816,7 @@ void Hammer::enter(Player* player) {
     player->m_Direction.setPeraType(10);
     player->m_SystemCtrl->hammerDir = dir.angle;
     player->m_Dir = dir.angle;
-    u32 level = g_MoveWork.hammerLevel;
+    s32 level = g_MoveWork.hammerLevel;
     if (level == 0) {
         level = pouch::g_PouchData->getHammerLv();
     }
@@ -3820,8 +3830,8 @@ void Hammer::enter(Player* player) {
     f32 scale = player->m_Scale.get_x();
     f32 hammerDir = player->m_SystemCtrl->hammerDir;
     // FIXME: main moves a vector and does not use it.
-    math::Vec3 offset = math::Vec3(0.0f, 0.0f, 0.0f);
-    math::MoveDir(offset, 2.5f, hammerDir);
+    offset = math::Vec3(0.0f, 0.0f, 0.0f);
+    math::MoveDir(static_cast<math::Vec3&>(offset), 2.5f, hammerDir);
     AddSwingShape(player, hammerDir, scale);
     m_Locked = true;
     m_Unused = false;
@@ -4104,7 +4114,7 @@ void Jump::enter(Player* player) {
             if (static_cast<u32>(lv) <= 3) {
                 seName = s_WaterSE[lv];
             }
-        } else if (pouch::g_PouchData->stageName == "kpa_30") {
+        } else if (std::strcmp(pouch::g_PouchData->stageName.c_str(), "kpa_30") == 0) {
             static const char* const s_SeabedSE[4] = {
                 "SE_KPA_Jump_2D_Small_Seabed",
                 "SE_KPA_Jump_2D_Seabed",
@@ -4259,8 +4269,8 @@ void Ototo::update(Player* player) {
         if (len < player->m_StickParam->runLevel && len < player->m_StickParam->walkLevel) {
             angle = -1.0f;
         } else {
-            f32 stickAngle = (dx == 0.0f && dy == 0.0f) ? 0.0f : StickAngle(dx, -dy);
-            angle = WrapAngle(WrapAngle(stickAngle + player->m_ModelLoads.m_Model->getCamAngle()));
+            f32 stickAngle = (dx == 0.0f && dy == 0.0f) ? 0.0f : math::Atan2Deg(dx, -dy);
+            angle = WrapAngle(stickAngle + player->m_ModelLoads.m_Model->getCamAngle());
         }
     }
     player->m_SystemCtrl->stickAngle = angle;
@@ -4466,7 +4476,7 @@ void Run::update(Player* player) {
         player->m_HitObj->noStepWalls = false;
     }
     if (player->m_Direction.m_PeraType == 11) {
-        static math::Vec3 s_PrevDir = math::Vec3::Zero();
+        static math::Vec3 s_PrevDir = math::Vec3Static::Zero();
         math::Vec3 dir = s_PrevDir;
         math::MoveDir(dir, 1.0f, m_Dir);
         f32 dot = dir.get_x() * player->getDirVec().get_x();
@@ -4664,7 +4674,8 @@ void Stay::update(Player* player) {
         }
     }
 
-    if (player->m_DisablePinchAnim && player->m_ModelLoads.m_AnimeNames[0] == "静止(ヘロヘロ)") {
+    if (player->m_DisablePinchAnim &&
+        std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "静止(ヘロヘロ)") {
         player->changeAnime("静止", 0.0f, 0, false, false);
     }
     if (m_AnimeWait > 0 && --m_AnimeWait == 0) {
@@ -4715,7 +4726,8 @@ void Stay::update(Player* player) {
         player->m_HitObj->noStepWalls = false;
     }
 
-    if (!player->m_StopWait->isStop() && player->m_ModelLoads.m_AnimeNames[0] == "静止(ヘロヘロ)") {
+    if (!player->m_StopWait->isStop() &&
+        std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "静止(ヘロヘロ)") {
         gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
         if (anim == nullptr || anim->m_IsLooped) {
             m_DangerVoice = player->playSE("V_MAR_Danger", 1.0f, 0.0f);
@@ -5131,11 +5143,7 @@ PlayerHandle Manager::entry() {
     }
     player->init("mario", model);
     m_ChrList.push_back(*player);
-    // FIXME: m_Param is a std::unique_ptr in main (reset 0x71005231c0).
-    PlayerParam* param = new PlayerParam(player);
-    PlayerParam* old = m_Param;
-    m_Param = param;
-    delete old;
+    m_Param.reset(new PlayerParam(player));
     return PlayerHandle(player);
 }
 
@@ -7415,7 +7423,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DSphere(const collisi
         }
         collision::hit::ShapeObj* body = root->FindShape(".");
         if (!off && IsKoopa2DShapeOn(body) &&
-            collision::hit::HitShapeObj(probe, *body, math::Mtx43::Identity(), root->m_Matrix, nullptr)) {
+            collision::hit::HitShapeObj(probe, *body, math::Mtx43(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f), root->m_Matrix, nullptr)) {
             hits.push_back(chr);
         }
     }
@@ -7577,7 +7585,7 @@ namespace player {
 
 // The offset Bowser's landing smoke is started at.
 static inline const math::Vec3& LandingSmokeOffset() {
-    static const math::Vec3 s_Offset = math::Vec3::Zero();
+    static const math::Vec3 s_Offset = math::Vec3Static::Zero();
     return s_Offset;
 }
 
@@ -8087,7 +8095,7 @@ void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
     // The move of one frame.
     math::Vec3 step = move;
     if (speed > 0.01f) {
-        step = move * (1.0f / speed);
+        step /= speed;
     }
     math::Vec3 xz = step;
     xz.set_y(0.0f);
@@ -8098,20 +8106,18 @@ void Player::updatePosHistory(f32 speed, const math::Vec3& move) {
         // The slide keeps `inertia` of itself and takes at least the rest of the step.
         math::Vec3 dir = xz;
         f32 length = dir.Length();
+        f32 keep = inertia / (1.0f - inertia);
+        f32 whole = length / (1.0f - inertia);
         if (!dir.Normalize()) {
             dir = math::Vec3(0.0f, 0.0f, 0.0f);
         }
-        f32 add = (inertia / (1.0f - inertia)) * length;
-        f32 rest = length / (1.0f - inertia) - m_SlideVec.Length();
-        if (add <= rest) {
-            add = rest;
-        }
-        math::Vec3 slide = m_SlideVecPrev + dir * add;
-        slide = slide - slide * inertia;
+        f32 add = keep * length;
+        f32 rest = whole - m_SlideVec.Length();
+        math::Vec3 slide = m_SlideVecPrev + dir * std::max(rest, add);
+        slide -= slide * inertia;
         if (slide.Length() > getRunSpeed()) {
-            math::Vec3 unit = slide;
-            unit.Normalize();
-            slide = unit * getRunSpeed();
+            slide.Normalize();
+            slide *= getRunSpeed();
         }
         m_SlideVecPrev = slide;
     }
@@ -8239,12 +8245,6 @@ static inline math::Vec3 CameraAxis(Player* player, bool front, f32 length) {
     return math::Vec3(c * length - s * 0.0f, 0.0f, s * length + c * 0.0f);
 }
 
-// Whether a segment from `from` to `to` hits the map (skipping what `mask` leaves out).
-static inline bool HitsMap(const math::Vec3& from, const math::Vec3& to, u64 mask) {
-    CollisionResult result;
-    return g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), nullptr, mask);
-}
-
 // 0x71005400ec
 bool PlayerStateManager::canEndSlitMode() {
     Player* player = m_Player;
@@ -8289,15 +8289,35 @@ bool PlayerStateManager::canEndRollMode() {
     }
     // As canEndSlitMode two units up, and the room above the head.
     math::Vec3 center = player->m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
-    math::Vec3 side = CameraAxis(player, false, 1.2f);
-    math::Vec3 front = CameraAxis(m_Player, true, 1.2f);
+    f32 sideAngle = player->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 sideSin = std::sin(sideAngle);
+    f32 sideCos = std::cos(sideAngle);
+    math::Vec3 side(0.0f, 0.0f, 0.0f);
+    side.set_x(sideCos * 1.2f - sideSin * 0.0f);
+    side.set_z(sideSin * 1.2f + sideCos * 0.0f);
+    f32 frontAngle = m_Player->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 frontSin = std::sin(frontAngle);
+    f32 frontCos = std::cos(frontAngle);
+    math::Vec3 front(0.0f, 0.0f, 0.0f);
+    front.set_x(frontCos * 0.0f - frontSin * 1.2f);
+    front.set_z(frontSin * 0.0f + frontCos * 1.2f);
     math::Vec3 foot = m_Player->m_Position + math::Vec3(0.0f, 1.0f, 0.0f);
     u64 mask = m_Player->getCollisionMask() & ~0x0008000000000200ull;
-    bool right = HitsMap(center, center + side, mask);
-    bool left = HitsMap(center, center - side, mask);
-    bool ahead = HitsMap(center, center + front, mask);
-    bool behind = HitsMap(center, center - front, mask);
-    bool above = HitsMap(foot, foot + math::Vec3(0.0f, 3.0f, 0.0f), mask);
+    CollisionResult resRight;
+    CollisionResult resLeft;
+    CollisionResult resAhead;
+    CollisionResult resBehind;
+    CollisionResult resAbove;
+    CollisionSegment segRight(center, center + side);
+    CollisionSegment segLeft(center, center - side);
+    CollisionSegment segAhead(center, center + front);
+    CollisionSegment segBehind(center, center - front);
+    CollisionSegment segAbove(foot, foot + math::Vec3(0.0f, 3.0f, 0.0f));
+    bool right = g_CollisionScene->checkSegment(&resRight, segRight, nullptr, mask);
+    bool left = g_CollisionScene->checkSegment(&resLeft, segLeft, nullptr, mask);
+    bool ahead = g_CollisionScene->checkSegment(&resAhead, segAhead, nullptr, mask);
+    bool behind = g_CollisionScene->checkSegment(&resBehind, segBehind, nullptr, mask);
+    bool above = g_CollisionScene->checkSegment(&resAbove, segAbove, nullptr, mask);
     return !((right && left) || (ahead && behind) || above);
 }
 
@@ -8314,15 +8334,36 @@ bool Player::isSlitNarrowArea() {
     // Walls on both sides along the camera, in front of the player and behind, two units up; or
     // the player is already in a gap.
     math::Vec3 base = m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
-    math::Vec3 side = CameraAxis(this, false, 1.2f);
-    math::Vec3 front = CameraAxis(this, true, 1.2f);
+    f32 sideAngle = m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 sideSin = std::sin(sideAngle);
+    f32 sideCos = std::cos(sideAngle);
+    math::Vec3 side(0.0f, 0.0f, 0.0f);
+    side.set_x(sideCos * 1.2f - sideSin * 0.0f);
+    side.set_z(sideSin * 1.2f + sideCos * 0.0f);
+    f32 frontAngle = m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
+    f32 frontSin = std::sin(frontAngle);
+    f32 frontCos = std::cos(frontAngle);
+    math::Vec3 front(0.0f, 0.0f, 0.0f);
+    front.set_x(frontCos * 0.0f - frontSin * 1.2f);
+    front.set_z(frontSin * 0.0f + frontCos * 1.2f);
     math::Vec3 ahead = base + front;
+    CollisionResult resAheadRight;
+    CollisionResult resAheadLeft;
+    CollisionResult resBehindRight;
+    CollisionResult resBehindLeft;
+    CollisionSegment segAheadRight(ahead, ahead + side);
+    CollisionSegment segAheadLeft(ahead, ahead - side);
     math::Vec3 behind = base - front;
-    bool aheadRight = HitsMap(ahead, ahead + side, getCollisionMask());
-    bool aheadLeft = HitsMap(ahead, ahead - side, getCollisionMask());
-    bool behindRight = HitsMap(behind, behind + side, getCollisionMask());
-    bool behindLeft = HitsMap(behind, behind - side, getCollisionMask());
-    bool narrow = (aheadRight && aheadLeft) || (behindRight && behindLeft);
+    CollisionSegment segBehindRight(behind, behind + side);
+    CollisionSegment segBehindLeft(behind, behind - side);
+    bool aheadRight = g_CollisionScene->checkSegment(&resAheadRight, segAheadRight, nullptr, getCollisionMask());
+    bool aheadLeft = g_CollisionScene->checkSegment(&resAheadLeft, segAheadLeft, nullptr, getCollisionMask());
+    bool behindRight = g_CollisionScene->checkSegment(&resBehindRight, segBehindRight, nullptr, getCollisionMask());
+    bool behindLeft = g_CollisionScene->checkSegment(&resBehindLeft, segBehindLeft, nullptr, getCollisionMask());
+    bool narrow = false;
+    if ((aheadRight && aheadLeft) || (behindRight && behindLeft)) {
+        narrow = true;
+    }
     return narrow | (g_MoveWork.slitDepth > 0);
 }
 
@@ -9049,9 +9090,12 @@ __attribute__((weak)) bool StopWait::requestStop(Player* player, std::string_vie
     // Talking turns the sound down, but not for the encounters' stops.
     u32 action = player->m_Flags->action;
     if ((action & 6) == 0 && priority != 800 && name != "Encount Stop" && name != "npc_encount") {
-        // TODO: snd::g_Manager's talk fade (see restart) goes to SND_VOLUME_TALKING_BGM, _AMB and
-        // _SE over SND_FADE_TALKING's milliseconds.
-        (void)snd::data::GetDefineData("SND_FADE_TALKING");
+        f32 fade = snd::data::GetDefineData("SND_FADE_TALKING")->value.f;
+        snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentTalkField;
+        silent.m_BGM.m_Target = snd::data::GetDefineData("SND_VOLUME_TALKING_BGM")->value.f;
+        silent.m_Amb.m_Target = snd::data::GetDefineData("SND_VOLUME_TALKING_AMB")->value.f;
+        silent.m_SE.m_Target = snd::data::GetDefineData("SND_VOLUME_TALKING_SE")->value.f;
+        silent.Start(fade);
     }
     player->m_StatusFlags &= ~static_cast<u32>(chr::STATUS_NO_CTRL);
     request = true;
@@ -9121,7 +9165,7 @@ bool PlayerStateManager::canBeginSlitMode() {
         if (dist[2] + dist[3] < 2.4f) {
             open = false;
             // gra_00: walls across the camera do not count.
-            if (pouch::g_PouchData->mapName == "gra_00") {
+            if (std::strcmp(pouch::g_PouchData->mapName.c_str(), "gra_00") == 0) {
                 f32 angle = m_Player->m_ModelLoads.m_Model->getCamAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
                 f32 s = std::sin(angle);
                 f32 c = std::cos(angle);

@@ -31,31 +31,34 @@ static void TurnInLine(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(pu
 // 0x7100a50d80
 static void WinJump(Puni* puni) {
     if (puni->m_SubMode == 0) {
+        u64 now = pouch::g_PouchData->fieldTime;
         puni->m_JumpA = -7.2000003f;
         puni->m_JumpB = 7.2000003f;
         puni->m_RouteEnd = 0;
         puni->m_JumpBaseY = puni->m_Pos.get_y();
         puni->m_SubMode = 1;
-        puni->m_StartTime = pouch::g_PouchData->fieldTime;
+        puni->m_StartTime = now;
     } else if (puni->m_SubMode != 1) {
         return;
     }
-    s32 msec = mri::FieldMsecSince(puni->m_StartTime);
-    if (msec > 100) {
-        if (puni->m_RouteEnd == 0) {
-            puni->m_JumpFrame = 0;
-            puni->m_RouteEnd = 1;
-        }
-        if (msec > 199) {
-            puni->m_SubMode = 0;
-            puni->m_Mode = 0x1c;
-            puni->m_Anim = 3;
-            puni->m_Pos.set_y(puni->m_JumpBaseY);
-            return;
-        }
+    pouch::PouchData* pouch = pouch::g_PouchData;
+    u64 start = puni->m_StartTime;
+    nn::os::Tick tick = {static_cast<int64_t>(pouch->fieldTime - start)};
+    s32 msec = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+    if (msec > 100 && puni->m_RouteEnd == 0) {
+        puni->m_JumpFrame = 0;
+        puni->m_RouteEnd = 1;
     }
-    f32 t = msec / 200.0f;
-    puni->m_Pos.set_y(puni->m_JumpBaseY + t * (t * puni->m_JumpA + puni->m_JumpB));
+    if (msec < 200) {
+        f32 t = msec / 200.0f;
+        f32 rise = t * (t * puni->m_JumpA + puni->m_JumpB);
+        puni->m_Pos.set_y(puni->m_JumpBaseY + rise);
+        return;
+    }
+    puni->m_SubMode = 0;
+    puni->m_Mode = 0x1c;
+    puni->m_Anim = 3;
+    puni->m_Pos.set_y(puni->m_JumpBaseY);
 }
 
 // Hides every jabbi that is out.

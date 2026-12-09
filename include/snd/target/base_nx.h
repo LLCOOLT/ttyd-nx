@@ -799,7 +799,7 @@ public:
     nn::audio::AudioOut m_AudioOut;                    // 0x8020
     nn::os::SystemEvent m_AudioOutEvent;               // 0x8188
     // Set when no audio output could be opened, and while Finalize takes it down.
-    bool m_AudioOutFailed;    // 0x81b8
+    u8 m_AudioOutFailed;      // 0x81b8: a flag, tested against 0
     bool m_AudioOutStopping;  // 0x81b9
     // The samples read from the circular buffer sink and not yet sent, in bytes, and the
     // output's channel count (6, or 2 when six would not open).
