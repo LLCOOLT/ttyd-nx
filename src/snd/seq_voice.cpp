@@ -506,7 +506,7 @@ bool SeqVoice::UpdateVoice(bool force) {
             return false;
         }
         if (!IsNoPlayList()) {
-            m_Owner->OnVoiceStart(m_Buffer->m_Name, 1, 0, m_Invalid);
+            m_Owner->AddPlayHistory(m_Buffer->m_Name, true, false, m_Invalid);
         }
         g_Proxy->OnVoiceStart(this);
         Param::Update(0.0f);
@@ -1524,7 +1524,7 @@ u32 SeqVoice::CountLabel(const char* label) {
 }
 
 // 0x7100048b94
-f32 SeqVoice::CalcVolume() { return CalcVolume(nullptr); }
+f32 SeqVoice::CalcVolume() const { return const_cast<SeqVoice*>(this)->CalcVolume(nullptr); }
 
 // 0x7100048b9c
 f32 SeqVoice::CalcVolume(Slot* skip) {
@@ -1915,12 +1915,14 @@ VoiceHandle SeqVoice::PlayChild(const data::VoiceBuffer* data, data::SeqVoiceInf
     if (data->m_SlotName[0] != '\0') {
         slot.clear();
     }
-    PlayParam param(Fade(0.0f), 0.0f, 1.0f, m_Mode, m_PlayFlags, m_PlayId);
-    param.m_Restart = m_NoParentSlot;
+    PlayParam param(0.0f, 0.0f, 1.0f, m_NoParentSlot, m_Mode, m_PlayFlags, m_PlayId);
+    Manager* owner = m_Owner;
     param.m_Prepare = layer;
     Handle actor = m_Actor;
     Handle self(static_cast<HandlePtr*>(this));
-    VoiceHandle handle = m_Owner->PlayVoice(slot, "", data, element, actor, param, self);
+    // PlayVoiceData takes the buffer as its flag name argument and the element as its info.
+    VoiceHandle handle = owner->PlayVoiceData(slot, "", reinterpret_cast<const char*>(data),
+                                                reinterpret_cast<const data::VoiceInfo*>(element), actor, param, self);
     Voice* child = handle.Get<Voice>();
     if (child == nullptr || !child->IsActive()) {
         *length = m_Owner->m_DefaultLength;
@@ -1943,12 +1945,22 @@ bool Voice::IsFlags(u32 flags) const { return (m_Flags & flags) != 0; }
 // 0x710004a688
 bool Voice::IsHold() const { return m_Hold; }
 
+namespace {
+
+// Copies `src` into `dst`, an empty string for null.
+inline void CopyName(char* dst, const char* src) {
+    if (src == nullptr) {
+        dst[0] = '\0';
+    } else {
+        strcpy(dst, src);
+    }
+}
+
+}  // namespace
+
 // 0x710004a690
 void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
-    if (sub == nullptr) {
-        return;
-    }
-    strcpy(m_Name, sub->m_Name);
+    CopyName(m_Name, sub->m_Name);
     m_Kind = sub->m_Kind;
     if (sub->m_SlotName[0] != '\0') {
         strcpy(m_SlotName, sub->m_SlotName);
@@ -1995,7 +2007,8 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     if (sub->m_SlotLimit >= -9999) {
         m_SlotLimit = sub->m_SlotLimit;
     }
-    strcpy(m_FlagName, sub->m_FlagName);
+    const char* flagName = sub->m_FlagName;
+    strcpy(m_FlagName, flagName);
     m_FlagId = sub->m_FlagId;
     if (sub->m_Priority >= -9999) {
         m_Priority = sub->m_Priority;
@@ -2179,30 +2192,68 @@ void data::VoiceBuffer::Merge(const VoiceBuffer* sub) {
     if (sub->m_SignalOffsetMode >= -9999) {
         m_SignalOffsetMode = sub->m_SignalOffsetMode;
     }
-#pragma clang loop unroll(full)
-    for (s32 i = 0; i < OPTION_COUNT; i++) {
-        if (sub->m_Options[i] >= -9999) {
-            m_Options[i] = sub->m_Options[i];
-        }
+    // The options one by one: a loop, even fully unrolled, gives option 1 its own constant.
+    if (sub->m_Options[0] >= -9999) {
+        m_Options[0] = sub->m_Options[0];
+    }
+    if (sub->m_Options[1] >= -9999) {
+        m_Options[1] = sub->m_Options[1];
+    }
+    if (sub->m_Options[2] >= -9999) {
+        m_Options[2] = sub->m_Options[2];
+    }
+    if (sub->m_Options[3] >= -9999) {
+        m_Options[3] = sub->m_Options[3];
+    }
+    if (sub->m_Options[4] >= -9999) {
+        m_Options[4] = sub->m_Options[4];
+    }
+    if (sub->m_Options[5] >= -9999) {
+        m_Options[5] = sub->m_Options[5];
+    }
+    if (sub->m_Options[6] >= -9999) {
+        m_Options[6] = sub->m_Options[6];
+    }
+    if (sub->m_Options[7] >= -9999) {
+        m_Options[7] = sub->m_Options[7];
+    }
+    if (sub->m_Options[8] >= -9999) {
+        m_Options[8] = sub->m_Options[8];
+    }
+    if (sub->m_Options[9] >= -9999) {
+        m_Options[9] = sub->m_Options[9];
+    }
+    if (sub->m_Options[10] >= -9999) {
+        m_Options[10] = sub->m_Options[10];
+    }
+    if (sub->m_Options[11] >= -9999) {
+        m_Options[11] = sub->m_Options[11];
+    }
+    if (sub->m_Options[12] >= -9999) {
+        m_Options[12] = sub->m_Options[12];
+    }
+    if (sub->m_Options[13] >= -9999) {
+        m_Options[13] = sub->m_Options[13];
+    }
+    if (sub->m_Options[14] >= -9999) {
+        m_Options[14] = sub->m_Options[14];
+    }
+    if (sub->m_Options[15] >= -9999) {
+        m_Options[15] = sub->m_Options[15];
+    }
+    if (sub->m_Options[16] >= -9999) {
+        m_Options[16] = sub->m_Options[16];
+    }
+    if (sub->m_Options[17] >= -9999) {
+        m_Options[17] = sub->m_Options[17];
+    }
+    if (sub->m_Options[18] >= -9999) {
+        m_Options[18] = sub->m_Options[18];
+    }
+    if (sub->m_Options[19] >= -9999) {
+        m_Options[19] = sub->m_Options[19];
     }
 }
-
-}  // namespace snd
-
-namespace snd {
-
-namespace {
-
-// Copies `src` into `dst`, an empty string for null.
-inline void CopyName(char* dst, const char* src) {
-    if (src == nullptr) {
-        dst[0] = '\0';
-    } else {
-        strcpy(dst, src);
-    }
-}
-
-}  // namespace
 
 // 0x710004c244
 void data::SlotBuffer::Set(const SlotData* data) {
@@ -2214,7 +2265,8 @@ void data::SlotBuffer::Set(const SlotData* data) {
     m_HpfOffset = data->hpf;
     m_FilterCount = data->filterCount;
     for (s32 i = 0; i < SIGNAL_COUNT; i++) {
-        CopyName(m_SignalNames[i], data->m_SignalNames[i]);
+        const char* name = data->m_SignalNames[i];
+        CopyName(m_SignalNames[i], name);
     }
 }
 
@@ -2222,7 +2274,7 @@ void data::SlotBuffer::Set(const SlotData* data) {
 void Slot::Initialize() {
     for (s32 i = 0; i < EVENT_SET_COUNT; i++) {
         if (m_Data.m_SignalNames[i][0] != '\0') {
-            m_TriggerSets[i] = GetManager()->m_TriggerManager->CreateTriggerSet(m_Data.m_SignalNames[i], GetName());
+            m_TriggerSets[i] = m_Owner->m_TriggerManager->CreateTriggerSet(m_Data.m_SignalNames[i], GetName());
             if (m_TriggerSets[i].isValid()) {
                 m_TriggerSets[i].Get<evt::TriggerSet>()->SetSeqVoice(Handle(this));
             }
@@ -2231,16 +2283,16 @@ void Slot::Initialize() {
     for (s32 i = 0; i < EVENT_SET_COUNT; i++) {
         if (m_Data.m_SignalNames[EVENT_SET_COUNT + i][0] != '\0') {
             m_ActionSets[i] =
-                GetManager()->m_ActionManager->CreateActionSet(m_Data.m_SignalNames[EVENT_SET_COUNT + i], GetName());
+                m_Owner->m_ActionManager->CreateActionSet(m_Data.m_SignalNames[EVENT_SET_COUNT + i], GetName());
             if (m_ActionSets[i].isValid()) {
                 m_ActionSets[i].Get<evt::ActionSet>()->SetSlot(Handle(this));
             }
         }
     }
     if (m_Data.m_ParentName[0] != '\0') {
-        m_Parent = Handle(GetManager()->FindSlot(m_Data.m_ParentName));
+        m_Parent = Handle(m_Owner->FindSlot(m_Data.m_ParentName));
     } else {
-        m_Parent = GetManager()->m_SystemSlot;
+        m_Parent = m_Owner->m_SystemSlot;
     }
 }
 

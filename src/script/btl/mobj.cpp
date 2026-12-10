@@ -114,23 +114,24 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
     f32& waited = context->m_NativeWorks[3].refFloat();
 
     Mobj* mobj = handle.get();
+    as::Context* current = as::Context::current();
     if (mobj == nullptr) {
-        as::Context::current()->done();
+        current->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (current->isFirstCall()) {
+        state = BLEND_MM_STATE_WAIT_ANIME;
         const char* id = id_name.c_str();
-        // Finds the entry (the last one when none is called `id_name`).
+        // Finds the entry (the first one when none is called `id_name`).
         const BlendMMData* data = static_cast<const BlendMMData*>(
             g_BlendMMDataRes.getAs<wld::res::ResElf>()->getSymbol("wld::btl::data::s_blendMMData"));
         const BlendMMData* found = data;
-        for (const BlendMMData* entry = data; entry->id != nullptr; entry++) {
-            found = entry;
-            if (std::strcmp(entry->id, id) == 0) {
+        for (s32 i = 0; data[i].id != nullptr; i++) {
+            if (std::strcmp(data[i].id, id) == 0) {
+                found = &data[i];
                 break;
             }
         }
-        state = BLEND_MM_STATE_WAIT_ANIME;
         dataPtr = const_cast<BlendMMData*>(found);
         index = 0;
         noAnime = false;
@@ -149,29 +150,35 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
         const BlendMMStep& step = data->steps[index];
         if (noAnime) {
             // No animation: the steps run on the native's own clock.
-            if (state == BLEND_MM_STATE_WAIT_ANIME) {
+            f32 rate;
+            switch (state) {
+            case BLEND_MM_STATE_WAIT_ANIME:
                 if (step.start == 0.0f && step.end == 0.0f) {
-                    ApplyBlendMMStep<fromRes>(mobj, step, 1.0f);
-                    state = BLEND_MM_STATE_NEXT;
-                } else {
-                    state = BLEND_MM_STATE_FADE;
+                    rate = 1.0f;
+                    goto apply;
                 }
-            }
-            if (state == BLEND_MM_STATE_FADE) {
+                state = BLEND_MM_STATE_FADE;
+                [[fallthrough]];
+            case BLEND_MM_STATE_FADE:
                 if (step.start <= frame) {
-                    ApplyBlendMMStep<fromRes>(mobj, step, GetBlendMMRate(step, frame));
+                    rate = GetBlendMMRate(step, frame);
+                apply:
+                    ApplyBlendMMStep<fromRes>(mobj, step, rate);
                 }
                 state = BLEND_MM_STATE_NEXT;
-            }
-            if (step.end <= frame) {
-                index++;
-                if (index >= data->count) {
-                    break;
+                [[fallthrough]];
+            case BLEND_MM_STATE_NEXT:
+                if (step.end <= frame) {
+                    index++;
+                    if (index >= data->count) {
+                        goto finished;
+                    }
+                    state = BLEND_MM_STATE_WAIT_ANIME;
+                    continue;
                 }
-                state = BLEND_MM_STATE_WAIT_ANIME;
-                continue;
+                state = BLEND_MM_STATE_FADE;
+                break;
             }
-            state = BLEND_MM_STATE_FADE;
             frame += pouch::g_PouchData->fieldTimeStep;
             as::Context::running()->wait();
             return;
@@ -215,7 +222,8 @@ static inline void RunBlendMM(const MobjHandle& handle, const as::string& id_nam
             break;
         }
     }
-    context->done();
+finished:
+    as::Context::current()->done();
 }
 
 // 0x7100820210
@@ -267,7 +275,11 @@ static as::string GetModelID(const MobjHandle& handle) {
     Mobj* mobj = handle.get();
     as::Context::current()->done();
     const char* id = "";
-    if (mobj != nullptr && mobj->m_ModelData != nullptr) {
+    if (mobj == nullptr) {
+        // FAKE: keeps the null object's "" in its own block (main has one per null test); no code
+        // (docs/FAKES.md).
+        asm("" : "+r"(id));
+    } else if (mobj->m_ModelData != nullptr) {
         id = mobj->m_ModelData->id;
     }
     return as::string(id);
@@ -711,8 +723,8 @@ static void FallPosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         return;
     }
     if (context->isFirstCall()) {
-        mobj->m_MoveCount = count;
         mobj->m_Moving = 1;
+        mobj->m_MoveCount = count;
         math::Vec3 pos = mobj->m_Position;
         mobj->m_MovePos = pos;
         mobj->m_MoveTarget = math::Vec3(ex, ey, ez);
@@ -833,6 +845,18 @@ static void MovePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context::running()->wait();
 }
 
+// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
+// counts as 1.
+static inline f32 DivePhase(Mobj* mobj, f32 rest) {
+    if (rest == 0.0f) {
+        rest = 1.0f;
+    }
+    if (mobj->m_MoveDistance == 0.0f) {
+        mobj->m_MoveDistance = 1.0f;
+    }
+    return nn::util::DegreeToRadian((1.0f - rest / mobj->m_MoveDistance) * 180.0f);
+}
+
 // 0x7100824fa0
 static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type,
                          s32 linetype) {
@@ -842,9 +866,8 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         return;
     }
     // A type of 100 and up keeps the target where the move ends (type - 100 is the curve).
-    s32 intpl = type < 100 ? type : type - 100;
-    as::Context* context = as::Context::running();
-    if (context->isFirstCall()) {
+    s32 intpl = type >= 100 ? type - 100 : type;
+    if (as::Context::current()->isFirstCall()) {
         math::Vec3 pos = mobj->m_Position;
         mobj->m_MoveCount = count;
         mobj->m_Moving = 1;
@@ -907,19 +930,10 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             f32 ry = target.get_y() - cur.get_y();
             f32 rz = target.get_z() - cur.get_z();
             f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            if (rest == 0.0f) {
-                rest = 1.0f;
-            }
-            if (mobj->m_MoveDistance == 0.0f) {
-                mobj->m_MoveDistance = 1.0f;
-            }
-            f32 phase = nn::util::DegreeToRadian((1.0f - rest / mobj->m_MoveDistance) * 180.0f);
             f32 x = mobj->m_MovePos.get_x();
             f32 y = mobj->m_MovePos.get_y();
-            f32 offsetX = 0.0f;
-            f32 offsetY;
             if (linetype != 0) {
-                f32 wave = nn::util::SinEst(phase);
+                f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
                 f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
@@ -930,23 +944,25 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 }
                 f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                 f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                step -= t;
+                mobj->m_Position = math::Vec3(x + offsetX, y + offsetY, mobj->m_MovePos.get_z());
             } else {
-                f32 wave = nn::util::SinEst(phase);
+                f32 wave = nn::util::SinEst(DivePhase(mobj, rest));
                 if (mode == 0) {
                     wave = 0.0f;
                 }
-                offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+                f32 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
                 if (mode >= 1) {
                     offsetY = offsetY * height;
                 }
+                step -= t;
+                mobj->m_Position = math::Vec3(x, y + offsetY, mobj->m_MovePos.get_z());
             }
-            step -= t;
-            mobj->m_Position = math::Vec3(x + offsetX, y + offsetY, mobj->m_MovePos.get_z());
         } while (step > 0.0f);
     }
-    as::Context::running()->wait();
+    as::Context::current()->wait();
 }
 
 // 0x7100825940: the registrations (the unit's static initialiser).

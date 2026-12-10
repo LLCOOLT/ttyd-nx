@@ -34,6 +34,20 @@ GerstnerWaveComponent::~GerstnerWaveComponent() {
     m_Sampler.finalize();
 }
 
+// The scope's property and name from the startup data; the archive reads it.
+template <typename Scope>
+static inline void FindWaveProperty(Scope& scope, const char* id, size_t length) {
+    std::string& name = scope.name;
+    scene::StartupData::PropertyRef ref = scene::g_StartupData->getProperty(scope.kind, id, length, true);
+    scope.property = ref.m_Property;
+    name = ref.m_Name;
+    if (ref.m_Property != nullptr) {
+        scope.archive.m_Property = ref.m_Property;
+        scope.archive.m_Table = nullptr;
+        scope.archive.m_IsReading = true;
+    }
+}
+
 // 0x71009554cc
 void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     if (m_Model == nullptr) {
@@ -85,18 +99,17 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     m_Shapes.push_back(shape);
 
     // The waves are the map's parameters.
+    // The kind, the archive, the property and its name in one block (as the renderer's scopes).
+    struct {
+        s32 kind = 6;
+        ParamArchive archive = {nullptr, nullptr, false};
+        fs::ArchiveProperties::Property* property = nullptr;
+        std::string name;
+    } scope;
+    ParamArchive& archive = scope.archive;
     const std::string& mapName = pouch::g_PouchData->mapName;
-    scene::StartupData::PropertyRef ref =
-        scene::g_StartupData->getProperty(6, mapName.c_str(), std::strlen(mapName.c_str()), true);
-    ParamArchive archive;
-    archive.m_Property = nullptr;
-    archive.m_Table = nullptr;
-    archive.m_IsReading = false;
-    if (ref.m_Property != nullptr) {
-        archive.m_Property = ref.m_Property;
-        archive.m_IsReading = true;
-    }
-    if (ref.m_Property == nullptr) {
+    FindWaveProperty(scope, mapName.c_str(), std::strlen(mapName.c_str()));
+    if (scope.property == nullptr) {
         return;
     }
     for (s32 i = 0; i < WAVE_COUNT; i++) {

@@ -71,7 +71,9 @@ public:
         BoundingShape* m_Shape;    // 0x48
     };
 
-    Manager() : m_Initialized(false) {}
+    // Out of line next to the destructor: inline here, the constructing unit's copy of the vtable
+    // makes it preemptible and ~Manager stores it through the GOT.
+    Manager();
     virtual ~Manager();  // 0x71003dae3c
 
     void initialize() {

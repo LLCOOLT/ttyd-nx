@@ -405,11 +405,14 @@ void Message::stateNextPage() {
     if (m_SubTextLocator != nullptr) {
         printPage(m_SubTextLocator, pos);
     }
-    if (m_ScrollFrame < m_ScrollFrames) {
-        getTextPane()->m_Clip = m_ClipScroll;
+    // The pane is looked up once, after the scroll test (main keeps the lookup's null path).
+    bool in_place = !(m_ScrollFrame < m_ScrollFrames);
+    gfx::shapes::TextPane* pane = getTextPane();
+    if (!in_place) {
+        pane->m_Clip = m_ClipScroll;
         return;
     }
-    getTextPane()->m_Clip = false;
+    pane->m_Clip = false;
     // The page is in place: print on from it.
     memset(getTextPane()->m_CharWork, 0, sizeof(gfx::shapes::TextPane::m_CharWork));
     m_PageTop = m_TextPos;
@@ -1023,6 +1026,27 @@ void SetTextColorWhite(TextWriter* writer) {
     white.b = color.b;
     white.a = color.a;
     writer->SetTextColor(white);
+}
+
+namespace {
+
+// The colour called `label` in the message project.
+inline nn::util::Color4u8 GetLabelColor(const char* label) {
+    Manager* manager = g_Manager;
+    LMS_Color color;
+    LMS_GetColorByLabel(manager->m_Project->m_Binary, label, &color);
+    nn::util::Color4u8 result;
+    result.r = color.r;
+    result.g = color.g;
+    result.b = color.b;
+    result.a = color.a;
+    return result;
+}
+
+}  // namespace
+
+nn::util::Color4u8 GetBlackOrWhite(bool black) {
+    return black ? GetLabelColor("BLACK") : GetLabelColor("WHITE");
 }
 
 // 0x71002a4ce8
@@ -1743,7 +1767,11 @@ void Message::calcTextPos(f32* x, f32* y) {
 }
 
 // 0x710029ec98
+// Stays U: main also counts the UI data's styles before reading style `style` (a loop whose
+// result is not used).
 void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char* label) {
+    // The expanded text (declared first: it is at the top of main's frame).
+    char16_t text[0x1000];
     // A writer of the message font with its own tag processor, to measure the text.
     TagProcessor tagProcessor;
     pm2::InsertValues values;
@@ -1753,10 +1781,9 @@ void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char
     writer.SetTagProcessor(&tagProcessor);
     // The first line starts one line below the top, by the font's height.
     f32 top = UsesAltTextPos() ? -70.0f : -56.0f;
-    writer.SetCursor(0.0f, top - writer.GetScaleY() * static_cast<f32>(font::g_Manager->m_Font.GetLineFeed()));
-    char16_t text[0x1000];
+    writer.SetCursor(0.0f, top - writer.GetScaleY() * static_cast<f32>(writer.GetFont()->GetLineFeed()));
     size_t length = pm2::ExpandText(values, text, 0x2000, baseLabel.c_str());
-    u32 style = g_Manager->getStyleIndex(baseLabel.c_str());
+    s32 style = g_Manager->getStyleIndex(baseLabel.c_str());
     const MessageStyle* styles = static_cast<const MessageStyle*>(
         g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_uiMessageData"));
     f32 width;
@@ -1765,25 +1792,29 @@ void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char
         width = 1152.0f;
         height = 384.0f;
     } else {
-        // TODO: main measures the text twice; the first result is not used.
+        // The text is measured once for the width and once for the height.
         nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
         writer.CalcStringRect(&rect, reinterpret_cast<const u16*>(text), length);
+        width = static_cast<f32>(static_cast<s32>(rect.right - rect.left) + 0x4a);
         rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};
         writer.CalcStringRect(&rect, reinterpret_cast<const u16*>(text), length);
-        width = static_cast<f32>(static_cast<s32>(rect.right - rect.left) + 0x4a);
         height = static_cast<f32>(static_cast<s32>(rect.bottom - rect.top) + 0x23);
     }
     // Above the target on screen.
-    f32 screenX = 0.0f;
-    f32 screenY = 0.0f;
+    gfx::Camera* camera3d = nullptr;
     for (gfx::Camera* camera : gfx::g_Manager->m_Cameras) {
         if (strcmp(camera->m_Name, "camera3d") == 0) {
-            math::Vec3 screen;
-            if (camera->calcScreenPosForMessage(&screen, target)) {
-                screenX = screen.get_x() * 1920.0f * 0.5f;
-                screenY = screen.get_y() * 1080.0f * 0.5f + 100.0f;
-            }
+            camera3d = camera;
             break;
+        }
+    }
+    f32 screenX = 0.0f;
+    f32 screenY = 0.0f;
+    if (camera3d != nullptr) {
+        math::Vec3 screen;
+        if (camera3d->calcScreenPosForMessage(&screen, target)) {
+            screenX = screen.get_x() * 1920.0f * 0.5f;
+            screenY = screen.get_y() * 1080.0f * 0.5f + 100.0f;
         }
     }
     size.set_x(width);
@@ -2546,7 +2577,7 @@ TagProcessor::Operation TagProcessor::Process(u16 code, nn::font::PrintContext<u
                     f32 spacing = (baseWidth / static_cast<f32>(baseLen)) * g_Manager->m_RubySpacing;
                     spacing += spacing;
                     f32 shift;
-                    if (rubyWidth <= baseWidth + spacing) {
+                    if (!(rubyWidth > baseWidth + spacing)) {
                         shift = rubyWidth - baseWidth;
                     } else {
                         shift = spacing;
@@ -2783,7 +2814,6 @@ static inline const MessageStyle* FindMessageStyle(u32 index) {
 // 0x7100299374
 Message::Message(Manager* manager, const MessageParam& param)
     : HandlePtr(),
-      m_AnimeLines(),
       m_Icons(),
       m_Manager(manager),
       m_Stopped(false),
@@ -2818,7 +2848,7 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_SelectWaitFrame(g_Manager->m_DefaultPrintWait),
       m_SelectDefaultCursor(0),
       m_SelectDefaultCursorSet(false),
-      m_Toge(),
+      m_Toge(this),
       m_Star(this),
       m_ShakeCount(0),
       m_ShakeAmpX(0.0f),
@@ -2838,7 +2868,6 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_Billboard(false),
       m_PageWaitMsec(-1),
       m_PageTimerExtraMsec(0.0f),
-      m_WaitFrame(0),
       m_ScrollFrame(0.0f),
       m_ScrollFrames(0.0f),
       m_ScrollFrom(0.0f),
@@ -2876,13 +2905,11 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_AutoHide(true),
       m_SmallVoice2DMode(false),
       m_TalkAnimeFrame(0),
-      m_VoicePlayed(false),
       m_KeyX(false),
       m_SkipLocked(false),
       m_NextKeyWait(false),
       m_Toge4(false),
       m_ScrollFrameNum(12),
-      m_ScriptContext(nullptr),
       m_TalkScript(),
       m_StayScript(),
       m_TalkState(0),
@@ -2896,8 +2923,6 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_VoiceHandle(),
       m_ClipScroll(param.flag),
       m_VoiceCount(0) {
-    m_Toge.m_Owner = this;
-
     const char* label = param.label != nullptr ? param.label : "<noname>";
     nn::util::Strlcpy(m_Label, label, sizeof(m_Label));
     m_ScrollFrameNum = g_Manager->m_AddScrollFrames;
@@ -2937,20 +2962,19 @@ Message::Message(Manager* manager, const MessageParam& param)
 
     if (m_Style->pad_67 != 0) {
         m_PrintSpeed = 0;
-        m_NextKeyWait = true;
+        m_PrintAtOnce = true;
     }
-    const char* const* styleSe = reinterpret_cast<const char* const*>(m_Style->pad_28);
-    if (styleSe[0] != nullptr) {
-        m_OpenSE = styleSe[0];
+    if (m_Style->openSE != nullptr) {
+        m_OpenSE = m_Style->openSE;
     }
-    if (styleSe[1] != nullptr) {
-        m_CloseSE = styleSe[1];
+    if (m_Style->closeSE != nullptr) {
+        m_CloseSE = m_Style->closeSE;
     }
-    if (styleSe[2] != nullptr) {
-        m_PageSE = styleSe[2];
+    if (m_Style->pageSE != nullptr) {
+        m_PageSE = m_Style->pageSE;
     }
-    if (styleSe[3] != nullptr) {
-        m_PageLastSE = styleSe[3];
+    if (m_Style->pageLastSE != nullptr) {
+        m_PageLastSE = m_Style->pageLastSE;
     }
 
     if (param.speaker.get() != nullptr) {
@@ -2993,33 +3017,32 @@ Message::Message(Manager* manager, const MessageParam& param)
     }
     if (std::strcmp(m_Style->name, "FaceSmallTalk") == 0) {
         m_FaceLeft = true;
+        m_FaceRight = false;
         if (const char* voice = g_Manager->getVoice(m_Label)) {
             setVoice(voice);
         }
     }
     if (std::strcmp(m_Style->name, "small_3d") == 0) {
-        m_PosZSet = false;
-        m_FollowClamp = true;
+        m_Toge.m_FixRotate = true;
+        m_Toge.m_FixRotateDeg = 0.0f;
     }
 
     if (isSmallTalk()) {
-        const u16* text = reinterpret_cast<const u16*>(g_Manager->getText(m_Label));
+        const u16* text = g_Manager->getText(m_Label);
         s32 len = g_Manager->getTextSize(m_Label);
         bool hasWaitTag = false;
-        if (text != nullptr && len > 0) {
-            for (s32 i = 0; i < len; i++) {
-                u16 ch = text[i];
-                if (ch == 0xe) {
-                    if (text[i + 1] == 1 && text[i + 2] == 0) {
-                        hasWaitTag = true;
-                    }
-                    i += 3 + (text[i + 3] / 2);
-                } else if (ch == 0xf) {
-                    i += 2;
-                } else if (ch == 0) {
-                    break;
-                }
+        for (s64 i = 0; i != len; i++) {
+            u16 ch = *text;
+            if (ch == 0xe) {
+                text += 3;
+                hasWaitTag |= (text[-2] == 1) & (text[-1] == 0);
+                text += text[0] / 2;
+            } else if (ch == 0xf) {
+                text += 2;
+            } else if (ch == 0) {
+                break;
             }
+            text++;
         }
         if (!hasWaitTag) {
             m_PageWaitMsec = 1000;
@@ -3536,7 +3559,7 @@ void Message::stateOpen() {
                 if (group == 1 && type == 3) {
                     m_PrintSpeed = *speedArg;
                     if (m_PrintSpeed == 0) {
-                        m_NextKeyWait = true;
+                        m_PrintAtOnce = true;
                         break;
                     }
                 }
@@ -3547,7 +3570,7 @@ void Message::stateOpen() {
         }
     }
 
-    m_State = m_NextKeyWait ? STATE_PRINT : STATE_OPEN_WAIT;
+    m_State = m_PrintAtOnce ? STATE_PRINT : STATE_OPEN_WAIT;
 }
 
 namespace {
@@ -4040,7 +4063,7 @@ void Message::statePrint() {
         writer->EndPrint();
 
         if (m_SubTextLocator != nullptr) {
-            TextWriter* subWriter = m_SubTextLocator->m_TextPane->m_Writer;
+            TextWriter* subWriter = m_SubTextLocator->m_TextPane->m_Writer.get();
             subWriter->setOrigin(posX, posY);
             LMS_Color black;
             LMS_GetColorByLabel(g_Manager->m_Project->m_Binary, "BLACK", &black);
@@ -4107,10 +4130,10 @@ void Message::statePrint() {
                     if (slot >= 0) {
                         Icon& icon = m_Icons[slot];
                         icon.name = nameBuf;
-                        *reinterpret_cast<math::Vec3*>(&icon.pad_18[0x20 - 0x18]) = math::Vec3(
+                        icon.pos = math::Vec3(
                             static_cast<f32>(iconX) - 350.0f + static_cast<f32>(iconX),
                             static_cast<f32>(iconY) - 150.0f, m_Pos.get_z() + 50.0f);
-                        *reinterpret_cast<u32*>(&icon.pad_18[0x30 - 0x18]) = iconParam;
+                        icon.param = iconParam;
                         const IconData* iconData = SearchIconData(nameBuf);
                         if (iconData != nullptr && iconData->se != nullptr && !iconSePlayed) {
                             iconSePlayed = true;
@@ -4576,7 +4599,7 @@ void Message::update() {
             break;
         case TARGET_CHR: {
             wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
-            if (chr != nullptr && (m_Toge.m_TalkWait > 0 || chr->getModelAlpha() == 0.0f)) {
+            if (chr != nullptr && (m_Toge.m_TalkWait > 0 || chr->getModelFrame() == 0.0f)) {
                 goto DoneTalkEnd;
             }
             found = chr != nullptr;
@@ -4686,7 +4709,7 @@ void Message::updateToge() {
             f32 halfW;
             if (m_Style->autoDepth) {
                 nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
-                nn::font::TextWriterBase<u16>* writer = getTextPane()->m_Writer;
+                nn::font::TextWriterBase<u16>* writer = getTextPane()->m_Writer.get();
                 writer->CalcStringRect(&rect, reinterpret_cast<const u16*>(m_Text), m_TextLength);
                 s32 w = static_cast<s32>(rect.right - rect.left);
                 rect = nn::font::Rectangle{0.0f, 0.0f, 0.0f, 0.0f};

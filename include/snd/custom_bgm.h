@@ -13,8 +13,10 @@
 
 namespace snd {
 
-class __attribute__((visibility("hidden"))) CustomBGM : public BGM {
+class CustomBGM : public BGM {
 public:
+    // Out of line for the vtable's sake (see snd::Gobj), inlined by the link.
+    CustomBGM();
     ~CustomBGM() override;  // 0x7100849b24 (deleting 0x7100849c34)
     // The library's update, then the flags of the voices that started playing, and the music box
     // stopped unless it is kept (0x7100849c78).
@@ -41,11 +43,11 @@ public:
     // The train music: its source, the distance at which it is quietest, the volume and the
     // low-pass filter there, and whether it is on.
     math::Vec3 m_TrainPos;
-    f32 m_TrainMaxDist;
-    f32 m_TrainMinVol;
-    f32 m_TrainMaxLPF;
+    f32 m_TrainMaxDist = 40.0f;
+    f32 m_TrainMinVol = 0.5f;
+    f32 m_TrainMaxLPF = 0.5f;
     u8 pad_4c[0x50 - 0x4c];
-    bool m_TrainEnabled;
+    bool m_TrainEnabled = false;
     u8 pad_51[0x58 - 0x51];
     // The music box voice.
     Handle m_MusicBox;  // 0x58
@@ -56,7 +58,7 @@ public:
         char m_FlagName[0x40];
     };
     // Update stops the music box unless this is set.
-    bool m_KeepMusicBox;  // 0x68
+    bool m_KeepMusicBox = false;  // 0x68
     u8 pad_69[0x70 - 0x69];
     std::list<PendingVoice*> m_PendingVoices;  // 0x70
 };

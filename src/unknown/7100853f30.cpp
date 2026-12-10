@@ -80,18 +80,23 @@ void puniModeMass(Puni* puni) {
 
     PuniTarget& mass = system->m_Targets[target];
     f32 distance = puni->m_MassTargetDistance;
-    f32 reached = (system->m_AreaCode == 18 || system->m_AreaCode == 13) ? 0.2f : PUNI_MASS_DIST;
-    if (distance > reached) {
-        if (distance < PUNI_MASS_DIST_REV && system->Random() % 3 == 0) {
+    if ((system->m_AreaCode == 18 || system->m_AreaCode == 13) ? distance > 0.2f : distance > PUNI_MASS_DIST) {
+        if (distance < PUNI_MASS_DIST_REV && static_cast<u32>(system->Random()) % 3 == 0 /* unsigned remainder, as main */) {
             // Now and then a puni near the target backs off.
-            math::Vec3 offset = puni->m_Pos - mass.m_Pos;
-            offset.XZ_Normalize();
+            math::Vec3 offset;
+            offset = puni->m_Pos - mass.m_Pos;
+            offset.Normalize();
+            // Flattened after the normalize; set_z clears w (main zeroes lane 3 here).
             offset.set_y(0.0f);
+            offset.set_z(offset.get_z());
             puni->m_Velocity = puni->m_Velocity + offset * PUNI_MASS_SPEED_REV;
         } else {
-            math::Vec3 offset = mass.m_Pos - puni->m_Pos;
-            offset.XZ_Normalize();
+            math::Vec3 offset;
+            offset = mass.m_Pos - puni->m_Pos;
+            offset.Normalize();
+            // Flattened after the normalize; set_z clears w (main zeroes lane 3 here).
             offset.set_y(0.0f);
+            offset.set_z(offset.get_z());
             puni->m_Velocity = puni->m_Velocity + offset * PUNI_MASS_SPEED;
         }
     } else {

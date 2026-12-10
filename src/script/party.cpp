@@ -669,38 +669,16 @@ static inline bool IsStopped(Party* party) {
     return !party->m_Action.get() && party->m_NoFollowMove;
 }
 
-// Stops every active partner and waits until all have stopped; they then stand still.
-static __attribute__((always_inline)) inline void StopWaitAll(bool wait_ground, bool no_move,
-                                                              bool force_reset_follow, const char* name) {
-    std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
-    if (as::Context::current()->isFirstCall()) {
-        for (Party* party : list) {
-            StopParty(party, wait_ground, no_move, force_reset_follow, name);
-        }
-    }
-    for (Party* party : list) {
-        if (!IsStopped(party)) {
-            as::Context::current()->wait();
-            return;
-        }
-    }
-    for (Party* party : list) {
-        if (!party->m_FixAnime) {
-            party->changeAnime("静止", 4.0f, 0, false, false);
-        }
-    }
-    as::Context::current()->done();
-}
-
-// The same for one partner.
+// Stops the partner and waits until it has stopped; it then stands still.
 static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handle, bool wait_ground, bool no_move,
                                                               bool force_reset_follow, const char* name) {
     Party* party = handle.get();
+    as::Context* context = as::Context::current();
     if (party == nullptr) {
-        as::Context::current()->done();
+        context->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (context->isFirstCall()) {
         StopParty(party, wait_ground, no_move, force_reset_follow, name);
     }
     if (!IsStopped(party)) {
@@ -715,13 +693,32 @@ static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handl
 
 // 0x7100632920
 static void StopWait(bool wait_ground, bool no_move, bool force_reset_follow) {
-    StopWaitAll(wait_ground, no_move, force_reset_follow, "#no_name");
+    std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
+    if (as::Context::running()->isFirstCall()) {
+        for (Party*& party : list) {
+            party->stop(wait_ground, no_move, "#no_name");
+            party->resetAction(force_reset_follow);
+            party->stopActionScript();
+        }
+    }
+    for (Party* party : list) {
+        if (!IsStopped(party)) {
+            as::Context::running()->wait();
+            return;
+        }
+    }
+    for (Party* party : list) {
+        if (!party->m_FixAnime) {
+            party->changeAnime("静止", 4.0f, 0, false, false);
+        }
+    }
+    as::Context::current()->done();
 }
 
 // 0x7100632c60
 static void StopWait(as::string name, bool wait_ground, bool no_move, bool force_reset_follow) {
     std::list<Party*> list = wld::fld::g_Manager->m_PartyManager->getActivePartyList();
-    if (as::Context::current()->isFirstCall()) {
+    if (as::Context::running()->isFirstCall()) {
         for (Party*& party : list) {
             party->stop(wait_ground, no_move, name.c_str());
             party->resetAction(force_reset_follow);
@@ -730,7 +727,7 @@ static void StopWait(as::string name, bool wait_ground, bool no_move, bool force
     }
     for (Party* party : list) {
         if (!IsStopped(party)) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
     }
@@ -750,7 +747,23 @@ static void StopWait(PartyHandle handle, bool wait_ground, bool no_move, bool fo
 // 0x7100633320
 static void StopWait(PartyHandle handle, as::string name, bool wait_ground, bool no_move,
                      bool force_reset_follow) {
-    StopWaitOne(handle, wait_ground, no_move, force_reset_follow, name.c_str());
+    Party* party = handle.get();
+    as::Context* context = as::Context::current();
+    if (party == nullptr) {
+        context->done();
+        return;
+    }
+    if (context->isFirstCall()) {
+        StopParty(party, wait_ground, no_move, force_reset_follow, name.c_str());
+    }
+    if (!IsStopped(party)) {
+        as::Context::current()->wait();
+        return;
+    }
+    if (!party->m_FixAnime) {
+        party->changeAnime("静止", 4.0f, 0, false, false);
+    }
+    as::Context::current()->done();
 }
 
 // 0x7100633690
@@ -1195,12 +1208,12 @@ static bool s_SavedDisableShortcutBy;
 // Cancels the following partner's action, then waits until its scripts and Mario allow going on.
 // `force` cancels the running action first.
 __attribute__((always_inline)) static inline void CancelFollowingAction(bool force) {
-    as::Context* context = as::Context::current();
+    s32& step = as::Context::current()->m_NativeWork.refInt();
+    as::ContextHandle& waited = as::Context::current()->m_NativeWork2.refHandle();
     if (as::Context::running()->isFirstCall()) {
-        context->m_NativeWork.setInt(CANCEL_STEP_START);
-        context->m_NativeWork2.setHandle(as::ContextHandle());
+        step = CANCEL_STEP_START;
+        waited = as::ContextHandle();
     }
-    s32& step = context->m_NativeWork.refInt();
     if (step == CANCEL_STEP_START) {
         wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
         Party* party = wld::fld::party::g_Manager->m_Following;

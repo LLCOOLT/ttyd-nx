@@ -939,7 +939,9 @@ static void UnsetAccessBalloonFixedPos(ObjHandle handle) {
 static void SetAccessMonoshiriLabel(ObjHandle handle, const as::string& label) {
     if (Obj* obj = handle.get()) {
         const as::basic_string& text = label;
-        obj->m_Text.assign(text.data(), text.size());
+        const char* p = text.data();
+        size_t n = text.size();
+        obj->m_Text.assign(p, n);
     }
     as::Context::current()->done();
 }
@@ -965,13 +967,12 @@ static void Kill(ObjHandle handle) {
 
 // The declaration of the case's function `func`: it takes the argument when there is one.
 static inline as::string CaseFunctionDecl(const char* func, CScriptAny* arg) {
-    char decl[256];
-    const char* str = "";
     if (func != nullptr) {
+        char decl[256];
         sprintf(decl, arg != nullptr ? "void %s(any@ arg)" : "void %s(void)", func);
-        str = decl;
+        return as::string(decl);
     }
-    return as::string(str);
+    return as::string("");
 }
 
 // Moves the parameters of a case from `from` to `to`.
@@ -1011,12 +1012,15 @@ void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const 
             func = as::g_Manager->findMethod(gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript(),
                                              classType->GetNamespace(), classType->GetName(),
                                              CaseFunctionDecl(data.m_Func, arg).c_str());
+            if (func != nullptr) {
+                data.m_Script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+            }
         } else {
             func = as::g_Manager->findFunction(gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript(),
                                                CaseFunctionDecl(data.m_Func, arg).c_str());
-        }
-        if (func != nullptr) {
-            data.m_Script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+            if (func != nullptr) {
+                data.m_Script = gmap->m_ScriptRes.getAs<wld::res::ResScript>()->getScript();
+            }
         }
     }
     data.m_Callback = nullptr;

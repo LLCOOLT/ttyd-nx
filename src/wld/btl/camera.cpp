@@ -43,6 +43,18 @@ inline unit::UNITPARTS* GetUnitParts(s32 unitId, s32 partsId) {
     return unit->getParts(partsId);
 }
 
+// The part with id `id` of `unit`, which has one.
+inline unit::UNITPARTS* FindParts(unit::BTLUNIT* unit, s32 id) {
+    unit::UNITPARTS* parts = unit->m_Parts;
+    if (id < 0 || parts->m_Next == nullptr) {
+        return parts;
+    }
+    while (parts->getId() != id) {
+        parts = parts->m_Next;
+    }
+    return parts;
+}
+
 // The default face direction of the side of `unit`.
 inline f32 GetAllianceDirection(unit::BTLUNIT* unit) {
     return static_cast<f32>(g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection);
@@ -103,8 +115,8 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
         setMode(0, 0);
         return;
     }
-    parts[0] = g_BattleWork->getUnit(work->m_HomingUnit[0])->getParts(work->m_HomingParts[0]);
-    parts[1] = g_BattleWork->getUnit(work->m_HomingUnit[1])->getParts(work->m_HomingParts[1]);
+    parts[0] = GetUnitParts(work->m_HomingUnit[0], work->m_HomingParts[0]);
+    parts[1] = FindParts(g_BattleWork->getUnit(work->m_HomingUnit[1]), work->m_HomingParts[1]);
     unit::BTLUNIT* target = units[1];
     unit::UNITPARTS* hit = parts[1];
     f32 hitX = hit->m_Attribute & unit::PARTSATTR_Independence
@@ -153,7 +165,7 @@ void BattleCamera::modeZoomUnit2(BattleCamera* work, unit::BTLUNIT** units, unit
         return;
     }
     parts[0] = GetUnitParts(work->m_HomingUnit[0], work->m_HomingParts[0]);
-    parts[1] = g_BattleWork->getUnit(work->m_HomingUnit[1])->getParts(work->m_HomingParts[1]);
+    parts[1] = FindParts(g_BattleWork->getUnit(work->m_HomingUnit[1]), work->m_HomingParts[1]);
     unit::BTLUNIT* target = units[1];
     unit::UNITPARTS* hit = parts[1];
     math::Vec3 pos = units[0]->m_Position;
@@ -187,9 +199,10 @@ void BattleCamera::modeHomingParts(BattleCamera* work, unit::BTLUNIT** units, un
     }
     unit::BTLUNIT* unit = units[0];
     unit::UNITPARTS* part = parts[0];
+    s32 face = g_BattleWork->m_Alliances[unit->m_Belong].m_FaceDirection;
     math::Vec3 pos = GetPartsPos(part);
     f32 scale = unit->m_StatusMg;
-    f32 dir = GetAllianceDirection(unit);
+    f32 dir = static_cast<f32>(face);
     f32 x = pos.get_x() + scale * part->m_HitBaseOffset.get_x() * dir + scale * part->m_HitOffset.get_x() * dir;
     f32 height = pos.get_y() + scale * part->m_HitBaseOffset.get_y() + scale * part->m_HitOffset.get_y() +
                  (static_cast<f32>(unit->m_Height) - 50.0f) * 0.5f;
@@ -285,14 +298,15 @@ void BattleCamera::modeHomingUnitAudience(BattleCamera* work, unit::BTLUNIT** un
         setMode(0, 0);
         return;
     }
-    parts[0] = g_BattleWork->getUnit(work->m_HomingUnit[0])->getParts(work->m_HomingParts[0]);
+    unit::BTLUNIT* unit = g_BattleWork->getUnit(work->m_HomingUnit[0]);
+    parts[0] = unit != nullptr ? unit->getParts(work->m_HomingParts[0]) : nullptr;
     if (parts[0] == nullptr) {
         setMode(0, 0);
         return;
     }
     // FIXME: main stores 10 here every frame (what the field means for this mode is not known).
     work->m_HomingAudience = 10;
-    math::Vec3 pos = units[0]->m_Position;
+    const math::Vec3& pos = units[0]->m_Position;
     f32 audienceX = work->m_HomingPos[1].get_x();
     f32 span = audienceX - work->m_HomingPos[0].get_x();
     f32 rate = 0.5f;
@@ -307,6 +321,7 @@ void BattleCamera::modeHomingUnitAudience(BattleCamera* work, unit::BTLUNIT** un
     }
     rate = 1.0f - rate;
     f32 rise = (pos.get_y() - work->m_HomingPos[0].get_y()) + -100.0f;
+    f32 zoom2 = work->m_Zoom + work->m_Zoom;
     if (rise > 0.0f) {
         rise = 0.0f;
     }
@@ -314,7 +329,7 @@ void BattleCamera::modeHomingUnitAudience(BattleCamera* work, unit::BTLUNIT** un
     if (rise <= -30.0f) {
         rise = -30.0f;
     }
-    f32 zoom = (work->m_Zoom + work->m_Zoom) * rate;
+    f32 zoom = zoom2 * rate;
     f32 lift = (125.0f - rise) * -rate;
     moveTo(1, 1, x, lift + 110.0f, 750.0f - zoom, x, lift + 60.0f, 0.0f - zoom, dX, dY, dZ, dAtX, dAtY, dAtZ);
     std::strcpy(m_ModeName, "かめら　ゆにっとかんきゃくかんついび");

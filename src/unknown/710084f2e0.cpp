@@ -37,10 +37,10 @@ void puniModeParent(Puni* puni) {
     s32 prevAnim = puni->m_AnimTime;
     f32 step = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     if (prevAnim == POSE_NOM_NUM || prevAnim == POSE_WLK_NUM) {
-        puni->m_Anim = puni->m_MoveDistance >= PUNI_OPTION_STAY_WALK_SEP ? POSE_WLK_NUM : POSE_NOM_NUM;
+        puni->m_Anim = puni->m_MoveDistance < PUNI_OPTION_STAY_WALK_SEP ? POSE_NOM_NUM : POSE_WLK_NUM;
         puni->m_AnimHold = 0.0f;
     } else {
-        puni->m_Anim = puni->m_MoveDistance >= PUNI_OPTION_STAY_WALK_SEP ? POSE_WLK_NUM : POSE_NOM_NUM;
+        puni->m_Anim = puni->m_MoveDistance < PUNI_OPTION_STAY_WALK_SEP ? POSE_NOM_NUM : POSE_WLK_NUM;
         puni->m_AnimHold += step;
         if (puni->m_AnimHold > PUNI_ANIME_KANKAKU) {
             puni->m_AnimHold = 0.0f;
@@ -114,7 +114,7 @@ void puniModeParent(Puni* puni) {
                 puni->m_Roll = 0.0f;
                 puni->m_RollScale = 0.0f;
                 puni->m_RollSpeed = 0.0f;
-                MakeFollowersStray(puni);
+                puniHagureFollows(puni);
                 ResetPuni(puni);
                 return;
             }
@@ -194,20 +194,20 @@ void puniModeParent(Puni* puni) {
 
     // Follow the leader: step towards it while too far.
     f32 reach = puni->m_Radius + leader->m_Radius + puni->m_Height + puni->m_Weight;
-    if (puni->m_LeaderDistance <= reach) {
-        math::Vec3 velocity = puni->m_Velocity;
-        puni->m_Velocity = velocity;
-        if (leader->m_Random == 0 || puni->m_LeaderDistance <= step * velocity.XZ_Length()) {
-            puni->m_PrevMode = PUNI_MODE_PARENT_MAIN;
-            return;
-        }
-    } else {
+    if (puni->m_LeaderDistance > reach) {
         math::Vec3 toward(offset.get_x(), 0.0f, offset.get_z());
         toward.Normalize();
         puni->m_Speed = PUNI_WALK_MAX_SPEED;
         puni->m_Velocity = puni->m_Velocity + math::Vec3(toward.get_x() * 0.1f, 0.0f, toward.get_z() * 0.1f);
         if (leader->m_Random == 0 || puni->m_Radius + reach <= puni->m_LeaderDistance ||
             puni->m_LeaderDistance <= step * puni->m_Velocity.XZ_Length()) {
+            puni->m_PrevMode = PUNI_MODE_PARENT_MAIN;
+            return;
+        }
+    } else {
+        math::Vec3 velocity = puni->m_Velocity;
+        puni->m_Velocity = velocity;
+        if (leader->m_Random == 0 || !(puni->m_LeaderDistance > step * velocity.XZ_Length())) {
             puni->m_PrevMode = PUNI_MODE_PARENT_MAIN;
             return;
         }

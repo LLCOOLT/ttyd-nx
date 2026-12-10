@@ -90,8 +90,8 @@ A_Boot::A_Boot(Manager* manager) : Scene(manager), m_NoSaveData(false), pad_69(f
     pouch::g_PouchData->initGame(nullptr, false);
     pouch::g_PouchData->titleSeq = 0;
     const char* path = nullptr;
-    save::g_Manager->m_Storage->post(std::bind(&save::data::Config::load, save::g_Manager->m_Config, path),
-                                     false);
+    save::data::Config* config = save::g_Manager->m_Config;
+    save::g_Manager->m_Storage->post(std::bind(&save::data::Config::load, config, path), false);
     as::g_Manager->destroyScripts();
 }
 

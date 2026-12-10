@@ -36,23 +36,60 @@ enum HitType {
     HIT_TYPE_MESH = 2,   // a ResultMeshHit
 };
 
-class HitInfo {
+// A record's hit result: owned like a unique_ptr, cloned when the record is copied.
+class HitResultPtr {
 public:
-    HitInfo() : m_Self(nullptr), m_Other(nullptr), m_State(HIT_STATE_NONE), m_Group(0), m_Result(), m_Updated(false) {}
-    HitInfo(const HitInfo& other)
-        : m_Self(other.m_Self), m_Other(other.m_Other), m_State(other.m_State), m_Group(other.m_Group),
-          m_Result(other.m_Result != nullptr ? other.m_Result->Clone() : nullptr), m_Updated(false) {}
+    using pointer = util::DynamicTuple::DynamicTupleBase*;
+
+    HitResultPtr() : m_Ptr() {}
+    HitResultPtr(const HitResultPtr& other) : m_Ptr(other.m_Ptr != nullptr ? other.m_Ptr->Clone() : nullptr) {}
+
+    HitResultPtr& operator=(std::unique_ptr<util::DynamicTuple::DynamicTupleBase>&& ptr) {
+        m_Ptr = std::move(ptr);
+        return *this;
+    }
+    pointer get() const { return m_Ptr.get(); }
+    pointer operator->() const { return m_Ptr.get(); }
+    bool operator==(std::nullptr_t) const { return m_Ptr == nullptr; }
+    bool operator!=(std::nullptr_t) const { return m_Ptr != nullptr; }
+
+    std::unique_ptr<util::DynamicTuple::DynamicTupleBase> m_Ptr;
+};
+
+// A contact without its frame flag (0x20 bytes): what HitInfoList::entry copies a record into
+// before taking a slot. The copy is defaulted: main copies the shapes, state and group as one
+// 0x18-byte block, then clones the result.
+class HitContact {
+public:
+    HitContact() : m_Self(nullptr), m_Other(nullptr), m_State(HIT_STATE_NONE), m_Group(0), m_Result() {}
+
+    ShapeObj* m_Self;       // 0x00
+    ShapeObj* m_Other;      // 0x08
+    s32 m_State;            // 0x10: HitState
+    u32 m_Group;            // 0x14
+    HitResultPtr m_Result;  // 0x18
+};
+static_assert(sizeof(HitContact) == 0x20, "HitContact layout");
+
+class HitInfo : public HitContact {
+public:
+    HitInfo() : HitContact(), m_Updated(false) {}
+    HitInfo(const HitContact& contact) : HitContact(contact), m_Updated(true) {}
 
     // The same two shapes in the same group with an equal result (or both without one).
     bool IsSame(const HitInfo& other) const {
         if (m_Self != other.m_Self || m_Other != other.m_Other || m_Group != other.m_Group) {
             return false;
         }
-        if (m_Result == nullptr || other.m_Result == nullptr) {
-            return m_Result == nullptr && other.m_Result == nullptr;
+        const util::DynamicTuple::DynamicTupleBase* result = m_Result.get();
+        const util::DynamicTuple::DynamicTupleBase* otherResult = other.m_Result.get();
+        if (result == nullptr) {
+            return otherResult == nullptr;
         }
-        return m_Result->GetTypeList().name() == other.m_Result->GetTypeList().name() &&
-               m_Result->Equals(other.m_Result.get());
+        if (otherResult == nullptr) {
+            return false;
+        }
+        return result->GetTypeList() == otherResult->GetTypeList() && result->Equals(otherResult);
     }
 
     // The result of type T, or null.
@@ -72,17 +109,12 @@ public:
     // object; "" when there is none (0x7100221a24).
     const std::string& getName() const;
 
-    ShapeObj* m_Self;   // 0x00
-    ShapeObj* m_Other;  // 0x08
-    s32 m_State;        // 0x10: HitState
-    u32 m_Group;        // 0x14
-    std::unique_ptr<util::DynamicTuple::DynamicTupleBase> m_Result;  // 0x18
-    bool m_Updated;     // 0x20: entered again this frame
+    bool m_Updated;  // 0x20: entered again this frame
 };
 
 class HitInfoUnit : public HitInfo {
 public:
-    HitInfoUnit(const HitInfo& info) : HitInfo(info) {}
+    HitInfoUnit(const HitContact& contact) : HitInfo(contact) {}
 };
 static_assert(sizeof(HitInfoUnit) == 0x28, "HitInfoUnit layout");
 

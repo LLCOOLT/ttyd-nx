@@ -14,6 +14,7 @@
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
 #include "snd/snd.h"
+#include "script/badgeshop.h"
 #include "wld/angle.h"
 #include "wld/base/model.h"
 #include "wld/btl/battle.h"
@@ -3131,40 +3132,34 @@ static void RecoverFP(s32 id, s32 fp) {
 static s32 GetExp(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     s32 exp = 0;
-    if (unit != nullptr) {
+    if (unit != nullptr && pouch::g_PouchData->level <= unit->m_Rank) {
         s32 levels = unit->m_Rank - pouch::g_PouchData->level;
-        if (levels >= 0) {
-            f32 rate;
-            switch (g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_ExpRate) {
-            case 0:
-                rate = 1.0f;
-                break;
-            case 1:
-                rate = 1.0f;
-                break;
-            case 2:
-                rate = 1.0f;
-                break;
-            case 3:
-                rate = 1.1f;
-                break;
-            case 4:
-                rate = 1.3f;
-                break;
-            default:
-                rate = 1.5f;
-                break;
-            }
-            exp = unit->m_UnitData->m_Exp + static_cast<s32>(rate * levels * 0.5f);
+        f32 rate;
+        switch (g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_ExpRate) {
+        case 0:
+            rate = 1.0f;
+            break;
+        case 1:
+            rate = 1.0f;
+            break;
+        case 2:
+            rate = 1.0f;
+            break;
+        case 3:
+            rate = 1.1f;
+            break;
+        case 4:
+            rate = 1.3f;
+            break;
+        default:
+            rate = 1.5f;
+            break;
         }
+        exp = unit->m_UnitData->m_Exp + static_cast<s32>(rate * levels * 0.5f);
     }
     as::Context::current()->done();
     return exp;
 }
-
-// FIXME: takes a badge that does not fit in the full badge list elsewhere (0x71009ba220; not
-// decompiled, the name is a guess; its argument is a UNITWORK_STRING naming the badge).
-void StoreOverflowBadge(const UnitWork& badge);
 
 // The item the battle makes of a returned item, and the heights they bounce to.
 static const char* const BACK_ITEM_NAME = "item";
@@ -3172,6 +3167,11 @@ static const f32 BACK_COIN_HEIGHT = 80.0f;
 static const f32 BACK_ITEM_HEIGHT = 90.0f;
 // The frames between the coins.
 static const f32 BACK_COIN_INTERVAL = 8.0f;
+
+// The battle's item manager (read at each use).
+static inline wld::btl::item::Manager* BackItems() {
+    return static_cast<wld::btl::item::Manager*>(g_BattleWork->m_ItemManager);
+}
 
 // Places the returned item `handle` at the unit.
 static inline void PlaceBackItem(const item::ItemHandle& handle, BTLUNIT* unit) {
@@ -3190,14 +3190,13 @@ static as::string GetBackItem(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     std::string item = "ITEM_NULL";
     if (unit != nullptr && (unit->m_UnitFlags & UNITFLAG_ItemStolen) && unit->m_StolenItem != "ITEM_NULL") {
-        item = unit->m_StolenItem;
+        item = unit->m_StolenItem.c_str();
         unit->m_UnitFlags &= ~UNITFLAG_ItemStolen;
-        wld::btl::item::Manager* items = static_cast<wld::btl::item::Manager*>(g_BattleWork->m_ItemManager);
         if (item == "ITEM_USE_COIN") {
             if (unit->m_StolenCoin != 0) {
                 item::ItemHandle last;
                 for (u32 i = 0; i < static_cast<u32>(unit->m_StolenCoin); i++) {
-                    item::ItemHandle coin = items->entryBound(BACK_ITEM_NAME, item.c_str(),
+                    item::ItemHandle coin = BackItems()->entryBound(BACK_ITEM_NAME, item.c_str(),
                                                         static_cast<f32>(i) * BACK_COIN_INTERVAL, 1.0f,
                                                         BACK_COIN_HEIGHT);
                     if (coin.get() != nullptr) {
@@ -3216,25 +3215,26 @@ static as::string GetBackItem(s32 id) {
                 item = "ITEM_NULL";
             }
         } else {
-            item::ItemHandle back = items->entryBound(BACK_ITEM_NAME, item.c_str(), 0.0f, 1.0f, BACK_ITEM_HEIGHT);
+            item::ItemHandle back = BackItems()->entryBound(BACK_ITEM_NAME, item.c_str(), 0.0f, 1.0f, BACK_ITEM_HEIGHT);
             PlaceBackItem(back, unit);
             const wld::fld::item::ItemData* data = wld::fld::item::GetData(item.c_str());
-            if (data == nullptr || data->kind < wld::fld::item::ITEM_KIND_BADGE_JUMP ||
-                data->kind > wld::fld::item::ITEM_KIND_BADGE_OTHER) {
-                if (!pouch::g_PouchData->canGetItem("ITEM_USE_KINOKO")) {
-                    item = "ITEM_NULL";
-                }
-            } else {
+            if (data != nullptr && data->kind >= wld::fld::item::ITEM_KIND_BADGE_JUMP &&
+                data->kind <= wld::fld::item::ITEM_KIND_BADGE_OTHER) {
+                pouch::PouchData* pouch = pouch::g_PouchData;
                 s32 count = 0;
                 for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-                    if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
+                    if (pouch->haveBadges[i] != "ITEM_NULL") {
                         count++;
                     }
                 }
                 if (count >= pouch::BADGE_COUNT) {
-                    StoreOverflowBadge(UnitWork(item.c_str()));
+                    // A badge that does not fit goes back to the sellers' stock.
+                    const badgeshop::ItemKey key = {badgeshop::ITEM_KEY_STRING, item.c_str()};
+                    badgeshop::ThrowInc(key);
                     item = "ITEM_NULL";
                 }
+            } else if (!pouch::g_PouchData->canGetItem("ITEM_USE_KINOKO")) {
+                item = "ITEM_NULL";
             }
         }
         unit->m_StolenItem = "ITEM_NULL";
@@ -3624,36 +3624,34 @@ static as::Variable GetDataFromDataTable(s32 id, s32 index) {
     BTLUNIT* unit = GetUnit(id);
     as::Variable value;
     if (unit != nullptr) {
-        const data::BATTLEDATA* entry = unit->m_DataTable;
-        if (entry != nullptr) {
-            for (; entry->m_Index != 0; entry++) {
-                if (entry->m_Index == index) {
-                    const UnitWork& work = entry->m_Data;
-                    void* raw = work.m_Value.pointer;
-                    switch (work.m_Type) {
-                    case UNITWORK_POINTER:
-                        if (raw != nullptr) {
-                            value.m_Value.pointer = raw;
-                            value.m_Type = as::Variable::TYPE_POINTER;
-                        }
-                        break;
-                    case UNITWORK_STRING:
-                        value.setString(as::string(static_cast<const char*>(raw)));
-                        break;
-                    case UNITWORK_FLOAT:
-                        value.setFloat(work.m_Value.f);
-                        break;
-                    case UNITWORK_INT:
-                        value.setInt(static_cast<s32>(work.m_Value.i));
-                        break;
-                    }
-                    goto done;
-                }
+        // Not found: the integer 0.
+        UnitWork work;
+        for (const data::BATTLEDATA* entry = unit->m_DataTable; entry != nullptr && entry->m_Index != 0; entry++) {
+            if (entry->m_Index == index) {
+                work.m_Type = entry->m_Data.m_Type;
+                work.m_Value.pointer = entry->m_Data.m_Value.pointer;
+                break;
             }
         }
-        value.setInt(0);
+        void* raw = work.m_Value.pointer;
+        switch (work.m_Type) {
+        case UNITWORK_POINTER:
+            if (raw != nullptr) {
+                value.m_Value.pointer = raw;
+                value.m_Type = as::Variable::TYPE_POINTER;
+            }
+            break;
+        case UNITWORK_STRING:
+            value.setString(as::string(static_cast<const char*>(raw)));
+            break;
+        case UNITWORK_FLOAT:
+            value.refFloat() = work.m_Value.f;
+            break;
+        case UNITWORK_INT:
+            value.setInt(static_cast<s32>(work.m_Value.i));
+            break;
+        }
     }
-done:
     as::Context::current()->done();
     return value;
 }
@@ -4484,8 +4482,15 @@ static inline void SetPartsKage(UNITPARTS* p) {
     u32 current = base->m_CurrentObj;
     for (s32 i = 0; i < static_cast<s32>(base->m_Objs.size()); i++) {
         base->m_CurrentObj = i;
-        // FIXME: how main tests the object for a PeraChara is not traced.
-        gfx::models::PeraChara* pera = dynamic_cast<gfx::models::PeraChara*>(base->getCurrentObj());
+        if (base->m_Objs.empty()) {
+            continue;
+        }
+        // A PeraChara by the node's type.
+        wld::base::ModelUnit* unit = base->m_Objs[base->m_CurrentObj];
+        gfx::models::DefaultObj* obj = unit->obj;
+        const std::type_info* type = reinterpret_cast<const std::type_info*>(unit->m_TypeInfo);
+        gfx::models::PeraChara* pera =
+            *type == typeid(gfx::models::PeraChara) ? static_cast<gfx::models::PeraChara*>(obj) : nullptr;
         if (pera != nullptr && !pera->m_KeepsYFlipBits) {
             if (pera->m_UsesWhiteBackValue != true) {
                 pera->m_FirstCalcFlags[2] = true;

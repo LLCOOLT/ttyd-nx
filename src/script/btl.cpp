@@ -676,9 +676,6 @@ using wld::fld::npc::Npc;
 using wld::fld::npc::NpcHandle;
 using wld::fld::party::PartyHandle;
 
-// Runs the battle script event `name` with the function `func` (0x7100725f40; not decompiled).
-as::ContextHandle RunBattleEvent(const char* name, const char* func, s32 arg);
-
 // 0x710065a3a0
 static void SetBattleRule(NpcHandle handle, s32 type, s32 param0, s32 param1) {
     Npc* npc = handle.operator->();
@@ -787,8 +784,8 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         std::vector<NpcHandle>& entries = wld::fld::npc::g_Manager->m_BattleEntries;
         s32 count = static_cast<s32>(entries.size());
         s32 i;
-        for (i = 0; i < std::max(count, 0); i++) {
-            NpcHandle entry = entries[i];
+        for (i = 0; i < count; i++) {
+            NpcHandle entry = entries.at(i);
             if (entry.get() == target) {
                 break;
             }
@@ -815,35 +812,35 @@ static void Drop(NpcHandle handle) {
     as::Context* context = as::Context::current();
     s32& step = context->m_NativeWork.refInt();
     as::ContextHandle& event = context->m_NativeWork2.refHandle();
-    pouch::PouchData* pouch = pouch::g_PouchData;
     if (!as::Context::running()->isFirstCall()) {
         if (step == 0) {
-            step = pouch->battleResult == 1 && pouch->majinaiUsed == 4 ? 1 : 10;
+            // The coin bonus only for a won battle with the lucky start (4) used.
+            bool won = pouch::g_PouchData->battleResult == 1;
+            bool lucky = pouch::g_PouchData->majinaiUsed == 4;
+            step = lucky && won ? 1 : 10;
         }
         if (step == 2) {
             as::Context* running = event.get();
             if (running != nullptr && running->m_State == 1) {
-                as::Context::running()->wait();
-                return;
+                goto wait;
             }
-            pouch->majinaiCount--;
-            pouch->majinaiLeft = -1;
-            pouch->majinaiUsed = 0;
+            pouch::g_PouchData->majinaiCount--;
+            pouch::g_PouchData->majinaiLeft = -1;
+            pouch::g_PouchData->majinaiUsed = 0;
             step = 10;
         } else {
             if (step == 1) {
-                pouch->majinaiCount--;
-                pouch->majinaiLeft = -1;
-                pouch->majinaiUsed = 0;
-                if (pouch->majinaiCount == 0) {
+                pouch::g_PouchData->majinaiCount--;
+                pouch::g_PouchData->majinaiLeft = -1;
+                pouch::g_PouchData->majinaiUsed = 0;
+                if (pouch::g_PouchData->majinaiCount == 0) {
                     g_BattleWork->m_BattleFlags |= BATTLEFLAG_MAJINAI_EFFECT_END;
                 }
-                event = RunBattleEvent("marioAttackEvent_MajinaiCoinUp", "marioAttackEvent_MajinaiCoinUp", 0);
+                event = wld::btl::unit::RunEvent("marioAttackEvent_MajinaiCoinUp", "marioAttackEvent_MajinaiCoinUp", 0);
                 step++;
             }
             if (step != 10) {
-                as::Context::running()->wait();
-                return;
+                goto wait;
             }
         }
     } else {
@@ -851,6 +848,10 @@ static void Drop(NpcHandle handle) {
     }
     g_BattleWork->drop(handle);
     as::Context::current()->done();
+    return;
+wait:
+    // The coin event still runs, or the drop waits a frame.
+    as::Context::running()->wait();
 }
 
 static s32 GetMarioLv() {

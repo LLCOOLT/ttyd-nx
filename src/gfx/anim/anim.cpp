@@ -6,6 +6,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "fs/crc32.h"
 #include "fs/gfx_file.h"
 #include "gfx/anim/skeletal_blend.h"
 #include "gfx/camera.h"
@@ -22,9 +23,6 @@
 #include "wld/cam/manager.h"
 
 namespace gfx {
-
-// The 32-bit hash the animation table is keyed by (0x7100000860; an SDK routine, seed 0).
-u32 CalcNameHash(u32 seed, const char* data, size_t length);
 
 namespace anim {
 
@@ -620,25 +618,25 @@ ModelAnim* ModelAnimSet::play(const char* name, s32 index, u64 flags) {
     arg.m_LoopFrame = -1;
     arg.m_BlendFrame = -1;
     arg.m_Flags = -1;
-    std::unordered_map<u32, AnimTableEntry*>::iterator it = m_Table->m_Entries.find(CalcNameHash(0, name, strlen(name)));
+    u32 hash = crc32(0, name, strlen(name));
+    std::unordered_map<u32, AnimTableEntry*>::iterator it = m_Table->m_Entries.find(hash);
     if (it == m_Table->m_Entries.end()) {
         return nullptr;
     }
-    const AnimTableEntry* entry = it->second;
     if ((flags & 1) == 0) {
-        arg.m_StartFrame = entry->m_StartFrame;
+        arg.m_StartFrame = it->second->m_StartFrame;
     }
     if ((flags & 2) == 0) {
-        arg.m_EndFrame = entry->m_EndFrame;
+        arg.m_EndFrame = it->second->m_EndFrame;
     }
     if ((flags & 4) == 0) {
-        arg.m_LoopFrame = entry->m_LoopFrame;
+        arg.m_LoopFrame = it->second->m_LoopFrame;
     }
     if ((flags & 8) == 0) {
-        arg.m_BlendFrame = entry->m_BlendFrame;
+        arg.m_BlendFrame = it->second->m_BlendFrame;
     }
     if ((flags & 0x10) == 0) {
-        arg.m_Flags = entry->m_Flags;
+        arg.m_Flags = it->second->m_Flags;
     }
     m_Alphas[index] = 1.0f;
     ModelAnim* anim = new ModelAnim(arg);
@@ -668,7 +666,7 @@ ModelAnim* ModelAnimSet::getAnime(s32 index) const {
 
 // 0x710023a4fc
 bool ModelAnimSet::hasAnime(const char* name) {
-    u32 hash = CalcNameHash(0, name, strlen(name));
+    u32 hash = crc32(0, name, strlen(name));
     return m_Table->m_Entries.find(hash) != m_Table->m_Entries.end();
 }
 

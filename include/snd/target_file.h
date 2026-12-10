@@ -80,11 +80,26 @@ public:
 };
 
 // The vibration of one controller: a player per motor (left, right) fed from vibration files.
-class TargetVibration {
+// FAKE: (docs/FAKES.md) the first fields in a polymorphic base set by its constructor: main stores
+// TargetVibration's vtable after them (the base's own vtable store is dead).
+class TargetVibrationBase {
+public:
+    TargetVibrationBase(Manager* owner, s32 npad)
+        : m_Owner(owner), m_LeftScale(1.0f), m_RightScale(1.0f), m_FrequencyRate(0.0f), m_Npad(npad) {}
+    virtual ~TargetVibrationBase() {}
+
+    Manager* m_Owner;      // 0x08
+    f32 m_LeftScale;       // 0x10
+    f32 m_RightScale;      // 0x14
+    f32 m_FrequencyRate;   // 0x18
+    s32 m_Npad;            // 0x1c
+};
+
+class TargetVibration : public TargetVibrationBase {
 public:
     // Makes the two players on the motors of controller `npad` (0x71003c128c).
     TargetVibration(Manager* owner, s32 npad);
-    virtual ~TargetVibration();  // 0x71003c1480
+    ~TargetVibration() override;  // 0x71003c1480
 
     virtual void Initialize();       // 0x71003c18a0
     // Hands the players the scaled modulation (0x71003c1530).
@@ -115,11 +130,6 @@ public:
     virtual void SetCurrentPosition(s32 position);
     virtual void SetCurrentPositions(s32 left, s32 right);
 
-    Manager* m_Owner;      // 0x08
-    f32 m_LeftScale;       // 0x10
-    f32 m_RightScale;      // 0x14
-    f32 m_FrequencyRate;   // 0x18
-    s32 m_Npad;            // 0x1c
     hid::JoyVibration::Player* m_LeftPlayer;   // 0x20
     hid::JoyVibration::Player* m_RightPlayer;  // 0x28
     nn::hid::VibrationModulation m_Modulation;  // 0x30

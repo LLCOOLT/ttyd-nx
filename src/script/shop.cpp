@@ -67,6 +67,12 @@ static inline const wld::fld::item::ItemData* FindItemData(const char* id) {
         ->m_Data;
 }
 
+// The windows' handlers (defined with the natives below).
+static void NameWinDisp(shop::WinEntry* win);
+static void ListWinMain(shop::WinEntry* win);
+static void ListWinDisp(shop::WinEntry* win);
+static void PointWinDisp(shop::WinEntry* win);
+
 namespace shop {
 
 // FAKE: hidden declarations with `direct` stand-ins, as for the natives (not decompiled yet).
@@ -184,8 +190,7 @@ void UpdateShopInfo2() {
     s32 max = have + free;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
     if (layer != nullptr && !layer->m_Parts.empty()) {
-        ui::UI* ui = layer->findUI("Lct_Info_Shop_02", "Txt_Title");
-        msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+        msg::TextWriter writer(*layer->findUI("Lct_Info_Shop_02", "Txt_Title")->m_TextPane.get()->m_Writer.get());
         writer.StartPrint();
         writer.resetCursor();
         msg::CalcLabelWidth(&writer, "Shop_Info_01");
@@ -219,8 +224,7 @@ void UpdateShopInfo3() {
     s32 max = kept + free;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
     if (layer != nullptr && !layer->m_Parts.empty()) {
-        ui::UI* ui = layer->findUI("Lct_Info_Shop_03", "Txt_Title");
-        msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+        msg::TextWriter writer(*layer->findUI("Lct_Info_Shop_03", "Txt_Title")->m_TextPane.get()->m_Writer.get());
         writer.StartPrint();
         writer.resetCursor();
         msg::CalcLabelWidth(&writer, "Shop_Info_03");
@@ -440,9 +444,13 @@ __attribute__((noinline)) void Setup_core(CScriptArray* objList, const as::strin
         "shop_main", as::Context::current()->m_Script, "void shop::main_evt()", 0, 0x8000, 2);
 
     static const ui::hud::CounterDesc s_ShopDescs[3] = {
-        {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr, nullptr},
-        {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0, nullptr, nullptr},
-        {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr, nullptr},
+        {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr,
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(NameWinDisp)},
+        {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0,
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(ListWinMain),
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(ListWinDisp)},
+        {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr,
+         reinterpret_cast<void (*)(ui::hud::CounterEntry*)>(PointWinDisp)},
     };
     for (s32 w = 0; w < 3; w++) {
         ui::hud::CounterEntry* entries = ui::hud::g_CounterEntries;
@@ -997,10 +1005,11 @@ static void ItemLctMain() {
         if (item == nullptr || !item->isVisible()) {
             continue;
         }
+        // The models are reached without the handles' empty tests (operator->).
         wld::base::Model* model =
             (shop::g_ShopWork.m_ShopperNpc != nullptr)
-                ? reinterpret_cast<wld::chr::Chr*>(shop::g_ShopWork.m_ShopperNpc)->m_ModelLoads.m_Model.get()
-                : wld::fld::g_Manager->m_GmapManager->getGmap()->m_ModelLoads.m_Model.get();
+                ? reinterpret_cast<wld::chr::Chr*>(shop::g_ShopWork.m_ShopperNpc)->m_ModelLoads.m_Model.operator->()
+                : wld::fld::g_Manager->m_GmapManager->getGmap()->m_ModelLoads.m_Model.operator->();
         gfx::models::DefaultObj* obj = model->getCurrentObj();
         if (obj == nullptr) {
             continue;
@@ -1283,6 +1292,8 @@ void UIEndLayout(bool usu) {
 // The name window: the name of the goods the cursor is on.
 // 0x7100682360
 static void NameWinDisp(shop::WinEntry* win) {
+    shop::UpdateShopInfo1();
+    shop::UpdateShopInfo2();
     shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
     const char* name = FindItemData(goods.m_ItemNo.c_str())->labelName;
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
@@ -1332,7 +1343,7 @@ void SetHelpText(const char* label);
 // 0x71006824c0
 static void ListWinDisp(shop::WinEntry* win) {
     shop::Goods& goods = shop::g_ShopWork.m_Goods[shop::g_ShopWork.m_CurrentGoods];
-    const wld::fld::item::ItemData* data = FindItemData(goods.m_ItemNo.c_str());
+    const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(goods.m_ItemNo.c_str());
     msg::pm2::SetHelpText(data->contentsLabel);
     win->help.assign(g_HelpText);
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
@@ -1409,7 +1420,7 @@ __attribute__((noinline)) static void SetupShopPointWindow(ui::Layer* layer) {
             values.values[0] = std::move(val);
             size_t len = msg::pm2::ExpandText(values, buf, 0x80, "Wdw_ShopPoint_02");
             ui::UI* ui = layer->findUI(part.c_str(), "Txt_Name");
-            msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+            msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer.get());
             writer.StartPrint();
             msg::SetTextStyle(&writer, "Wdw_ShopPoint_02");
             nn::font::TextWriterBase<u16> printer(writer);
@@ -1422,7 +1433,7 @@ __attribute__((noinline)) static void SetupShopPointWindow(ui::Layer* layer) {
             values.values[0] = item.m_Point;
             size_t len = msg::pm2::ExpandText(values, buf, 0x80, "Wdw_ShopPoint_01");
             ui::UI* ui = layer->findUI(part.c_str(), "Txt_Point");
-            msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+            msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer.get());
             writer.StartPrint();
             msg::SetTextStyle(&writer, "Wdw_ShopPoint_01");
             nn::font::TextWriterBase<u16> printer(writer);
@@ -1452,7 +1463,7 @@ static void SetPriceText(ui::Layer* layer, s32 price) {
     char16_t buf[0x40];
     size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
     ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
-    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer.get());
     writer.StartPrint();
     writer.resetCursor();
     msg::SetTextStyle(&writer, "Shop_00");

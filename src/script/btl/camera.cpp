@@ -320,17 +320,20 @@ static void ShakeH(f32 h0, f32 h1, f32 frame, s32 type, s32 pri) {
 // 0x7100761260
 static void SetMoveTo(f32 x, f32 y, f32 z, f32 ax, f32 ay, f32 az, f32 frame, s32 type, s32 pri) {
     BattleCamera* camera = g_BattleWork->m_Camera;
+    s32 frames = static_cast<s32>(frame);
     if (camera->m_PriLimit <= pri) {
         gfx::cam::View* view = GetView();
         f32 scale = wld::btl::ui::g_DispScale;
-        camera->m_MoveToStartEye =
-            math::Vec3(view->m_Eye.GetX() / scale, view->m_Eye.GetY() / scale, view->m_Eye.GetZ() / scale);
+        camera->m_MoveToStartEye.set_x(view->m_Eye.GetX() / scale);
+        camera->m_MoveToStartEye.set_y(GetView()->m_Eye.GetY() / scale);
+        camera->m_MoveToStartEye.set_z(GetView()->m_Eye.GetZ() / scale);
         camera->m_MoveToEye = math::Vec3(x, y, z);
-        camera->m_MoveToStartAt =
-            math::Vec3(view->m_At.GetX() / scale, view->m_At.GetY() / scale, view->m_At.GetZ() / scale);
-        camera->m_MoveToFrame = static_cast<s32>(frame);
+        camera->m_MoveToStartAt.set_x(GetView()->m_At.GetX() / scale);
+        camera->m_MoveToStartAt.set_y(GetView()->m_At.GetY() / scale);
+        camera->m_MoveToStartAt.set_z(GetView()->m_At.GetZ() / scale);
+        camera->m_MoveToFrame = frames;
         camera->m_MoveToType = type;
-        camera->m_MoveToCount = static_cast<f32>(static_cast<s32>(frame));
+        camera->m_MoveToCount = static_cast<f32>(frames);
         camera->m_MoveToAt = math::Vec3(ax, ay, az);
     }
     as::Context::current()->done();
@@ -361,15 +364,18 @@ static void GetTargetPos(f32& x, f32& y, f32& z) {
 // Waits until the camera has stopped (its last step 0.2 or less); never ends on the first call.
 // 0x7100761bb0
 static void WaitMoveEnd() {
-    if (as::Context::current()->isFirstCall()) {
-        as::Context::current()->wait();
+    if (as::Context::running()->isFirstCall()) {
+        as::Context::running()->wait();
         return;
     }
     const math::Vec3& speed = g_BattleWork->m_Camera->m_MoveSpeed;
-    f32 len = std::sqrt(speed.get_z() * speed.get_z() + speed.get_x() * speed.get_x() +
-                        speed.get_y() * speed.get_y());
+    f32 x = speed.get_x();
+    f32 y = speed.get_y();
+    f32 z = speed.get_z();
+    f32 len = std::sqrt(x * x + y * y + z * z);
+    bool stopped = !(len > 0.2f);
     as::Context* context = as::Context::current();
-    if (len <= 0.2f) {
+    if (stopped) {
         context->done();
         return;
     }

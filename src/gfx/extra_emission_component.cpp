@@ -7,6 +7,8 @@
 
 namespace gfx {
 
+ExtraEmissionComponent::~ExtraEmissionComponent() {}
+
 // 0x71009dec60
 void ExtraEmissionComponent::calc() {
     if (!m_Enable) {

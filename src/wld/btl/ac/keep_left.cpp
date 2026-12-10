@@ -39,17 +39,17 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 s32 KeepLeftMain() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 step = ac->m_Timer;
-    bool paused;
+    bool running;
     ac->m_Params[3] = 0;
     if (step == 0) {
         ac->m_KeepLeftPrevStep = -1;
-        paused = false;
+        running = true;
     } else if (ac->m_Params[2] != 0) {
         ac->m_Params[3] = 1;
-        paused = true;
+        running = false;
     } else {
         ac->m_Params[3] = 0;
-        paused = false;
+        running = true;
     }
     bool changed = step != ac->m_KeepLeftPrevStep;
     ac->m_KeepLeftPrevStep = step;
@@ -58,7 +58,7 @@ s32 KeepLeftMain() {
     // A step that moves on to another runs that one in the same frame, unless the command is
     // paused (ACWork::m_Params[3]).
     for (;;) {
-        if (paused) {
+        if (!running) {
             return 1;
         }
         switch (step) {
@@ -101,15 +101,16 @@ s32 KeepLeftMain() {
                 }
                 return 0;
             }
-            if ((g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) || ac->m_AutoSuccessCount > 0) {
+            if (!(g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) && ac->m_AutoSuccessCount <= 0) {
+                ac->m_KeepLeftTime -= FrameStep();
+                if (!(ac->m_KeepLeftTime <= 0.0f)) {
+                    return 1;
+                }
+            } else {
                 ac->m_OutputParams[0] = 1;
                 ac->m_OutputParams[1] = 0;
                 ac->m_Timer = 1001;
                 ac->m_KeepLeftLights = 1;
-                return 1;
-            }
-            ac->m_KeepLeftTime -= FrameStep();
-            if (!(ac->m_KeepLeftTime <= 0.0f)) {
                 return 1;
             }
             // The stick was never held.
@@ -142,7 +143,8 @@ s32 KeepLeftMain() {
                 s32 lit = ac->m_KeepLeftLights;
                 ac->m_OutputParams[1]++;
                 ac->m_KeepLeftLights = lit + 1;
-                if (lit > ac->m_Params[0]) {
+                s32 star = ac->m_Params[0];
+                if (lit > star) {
                     // Held past the star.
                     ac->m_Timer = 1003;
                     ac->m_OutputParams[2] = 2;
@@ -154,7 +156,7 @@ s32 KeepLeftMain() {
                     next = true;
                 } else {
                     bool playing = ac->m_KeepLeftSounds[lit - 1].isValid();
-                    if (lit >= ac->m_Params[0] && !playing) {
+                    if (lit >= star && !playing) {
                         ac->m_Params[4] = 1;
                     }
                     ac->m_KeepLeftStarTime = 0.0f;
@@ -192,10 +194,10 @@ s32 KeepLeftMain() {
                     next = true;
                 }
             }
-            if (!next && autoCount <= 0) {
-                return 1;
+            if (next || autoCount > 0) {
+                break;
             }
-            break;
+            return 1;
         }
         case 1003:
             ac->m_Timer = 1004;
@@ -206,7 +208,7 @@ s32 KeepLeftMain() {
             return 1;
         case 1006: {
             ac->m_KeepLeftEndWait -= FrameStep();
-            if (ac->m_KeepLeftEndWait > 0.0f) {
+            if (!(ac->m_KeepLeftEndWait <= 0.0f)) {
                 return 1;
             }
             ui::UIKeepLeft* disp = g_BattleWork->m_UIManager->getUI<ui::UIKeepLeft>();
@@ -229,7 +231,7 @@ s32 KeepLeftMain() {
         changed = step != ac->m_KeepLeftPrevStep;
         ac->m_KeepLeftPrevStep = step;
         ac->m_KeepLeftStepChanged = changed;
-        paused = ac->m_Params[3] != 0;
+        running = ac->m_Params[3] == 0;
     }
 }
 

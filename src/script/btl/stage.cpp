@@ -570,9 +570,13 @@ static void SetPositionIronFrameWire(f32 x, f32 y, f32 z) {
 
 // 0x7100759dc0
 static mobj::MobjHandle GetObjectMobj(s32 index) {
-    StageObject& object = g_BattleWork->m_StageWork->m_Objects[index];
-    as::Context::current()->done();
-    return object.m_Mobj;
+    StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
+    as::Context* context = as::Context::current();
+    s64 i = index;
+    // FAKE: keeps main's sxtw of the index before done()'s call (ours sinks it after); no code (docs/FAKES.md).
+    asm("" : "+r"(i));
+    context->done();
+    return objects[i].m_Mobj;
 }
 
 static void ChangeSubRenderParams(const as::string& id, f32 msec) {
@@ -877,8 +881,13 @@ static void SetObjectAnimeFrame(s32 index, f32 frame) {
 
 // 0x7100758230
 static as::string GetObjectAnimeName(s32 index, s32 ch) {
+    StageObject* objects = g_BattleWork->m_StageWork->m_Objects;
+    s64 i = index;
+    // FAKE: main reads the objects and extends the index before the string's constructor call
+    // (ours after it); no code (docs/FAKES.md).
+    asm("" : "+r"(objects), "+r"(i));
     as::string name("");
-    mobj::Mobj* object = GetMobj(index);
+    mobj::Mobj* object = objects[i].m_Mobj.get();
     if (object != nullptr) {
         name = object->m_ModelLoads.m_AnimeNames[ch].c_str();
     }
@@ -994,7 +1003,7 @@ namespace {
 // (anonymous namespace)::SortOrderCameraBind; SunlightSetup).
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
-    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner, ""), m_Dist(0.0f), m_LimitZ(0.0f) {}
+    explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner, "<?>"), m_Dist(0.0f), m_LimitZ(0.0f) {}
     // 0x710075a4e0
     ~SortOrderCameraBind() override {
         if (m_Effect.isValid()) {
@@ -1053,6 +1062,8 @@ static void SunlightSetup(mobj::MobjHandle handle, const as::string& id, f32 dis
     for (u64 i = 0; i < mgr->m_Categories.size(); i++) {
         eft::Category* category = mgr->m_Categories[i].get();
         for (eft::Effect& effect : category->m_Effects) {
+            // FAKE: (docs/FAKES.md) keeps `name` in a register across the loop body.
+            asm("" : "+r"(name));
             if (effect.m_Name[0] != '\0' && strcmp(effect.m_Name, name) == 0) {
                 found = eft::Handle(&effect, effect.m_Id);
                 goto done;
@@ -1585,6 +1596,14 @@ static inline bool StageChance(s32 chance) {
     return dist(math::g_RandomEngine) < chance;
 }
 
+// Whether `unit` has turns left of `status`.
+static inline bool HasStatusTurns(unit::BTLUNIT* unit, s32 status) {
+    s32 turn;
+    s32 power;
+    unit->getStatus(status, &turn, &power);
+    return turn != 0;
+}
+
 // Makes the falling object of kind `kind` easier on Mario: a fork while he sleeps, water while
 // another status troubles him, and coins while his HP is low, each by the chances of the
 // battle's parameters. Any other unit `unitId` keeps `kind`.
@@ -1593,12 +1612,9 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
     using namespace wld::btl::stage;
     (void)targetType;
     s32 result = kind;
-    if (g_BattleWork->m_Units[unitId]->m_KindId == unit::KIND_ID_MARIO) {
+    if (g_BattleWork->m_Units[static_cast<u32>(unitId)]->m_KindId == unit::KIND_ID_MARIO) {
         unit::BTLUNIT* mario = g_BattleWork->getMario();
-        s32 turn;
-        s32 power;
-        mario->getStatus(STATUS_SLEEP, &turn, &power);
-        if (turn != 0) {
+        if (HasStatusTurns(mario, STATUS_SLEEP)) {
             // FIXME: main searches the parameter table inline (wld::btl::data::s_Data).
             s32 chance = static_cast<s32>(data::GetParamData("ADJUST_SLEEP_STATUS_FALL_FORK", 0)->m_Value);
             result = StageChance(chance) ? BTLFALLOBJECT_KIND_FORK : kind;
@@ -1606,8 +1622,7 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
             static const s32 s_BadStatuses[] = {STATUS_STAN, STATUS_GURUGURU, STATUS_POISON, STATUS_CONFUSION};
             bool bad = false;
             for (s32 status : s_BadStatuses) {
-                mario->getStatus(status, &turn, &power);
-                if (turn != 0) {
+                if (HasStatusTurns(mario, status)) {
                     bad = true;
                     break;
                 }
@@ -1618,9 +1633,13 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
             static const s32 s_MoreBadStatuses[] = {STATUS_FIRE,      STATUS_FREEZE,  STATUS_SMALL,
                                                     STATUS_YOWAYOWA,  STATUS_SOFT,    STATUS_OVERTURN,
                                                     STATUS_SLOW,      STATUS_TERROR};
-            for (s32 i = 0; !bad && i < 8; i++) {
-                mario->getStatus(s_MoreBadStatuses[i], &turn, &power);
-                bad = turn != 0;
+            if (!bad) {
+                for (s32 status : s_MoreBadStatuses) {
+                    if (HasStatusTurns(mario, status)) {
+                        bad = true;
+                        break;
+                    }
+                }
             }
             if (bad) {
                 s32 chance = static_cast<s32>(data::GetParamData("ADJUST_BAD_STATUS_FALL_WATER", 0)->m_Value);
@@ -1628,19 +1647,20 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
             } else {
                 unit::BTLUNIT* player = g_BattleWork->getMario();
                 f32 hp1 = data::GetParamData("ADJUST_PLAYER_HP1", 0)->m_Value;
-                f32 hp2 = data::GetParamData("ADJUST_PLAYER_HP2", 0)->m_Value;
+                s32 hp2 = static_cast<s32>(data::GetParamData("ADJUST_PLAYER_HP2", 0)->m_Value);
                 f32 coin1 = data::GetParamData("ADJUST_HP1_FALL_COIN", 0)->m_Value;
                 f32 coin2 = data::GetParamData("ADJUST_HP2_FALL_COIN", 0)->m_Value;
                 std::uniform_int_distribution<s32> dist(0, 99);
                 s32 r = dist(math::g_RandomEngine);
-                s32 rate = player->m_MaxHp != 0 ? player->m_Hp * 100 / player->m_MaxHp : 0;
-                result = BTLFALLOBJECT_KIND_COIN;
-                if (static_cast<s32>(hp2) < rate) {
-                    if (static_cast<s32>(coin1) <= r || static_cast<s32>(hp1) < rate) {
-                        result = kind;
+                s32 rate = player->m_Hp * 100 / player->m_MaxHp;
+                if (hp2 < rate) {
+                    if (r < static_cast<s32>(coin1)) {
+                        if (rate <= static_cast<s32>(hp1)) {
+                            result = BTLFALLOBJECT_KIND_COIN;
+                        }
                     }
-                } else if (static_cast<s32>(coin2) <= r) {
-                    result = kind;
+                } else if (r < static_cast<s32>(coin2)) {
+                    result = BTLFALLOBJECT_KIND_COIN;
                 }
             }
         }

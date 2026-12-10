@@ -6,14 +6,12 @@
 
 #include "gfx/models/default_obj.h"
 #include "gfx/shapes/text_pane.h"
+#include "mem/manager.h"
+#include "msg/manager.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 
 #define HIDDEN __attribute__((visibility("hidden")))
-
-// FAKE: 0x710028a658 called on the object behind GOT slot 0x7100f0c3b0 (not mapped): the size
-// of the font called `name`.
-HIDDEN s32 FindFontSize(const char* name);
 
 namespace ui {
 
@@ -39,8 +37,9 @@ inline bool HasPrefix(const char* name, const char* prefix) {
 
 // Releases one hold on `locator`, deleting it at the last.
 inline void ReleaseLocator(gfx::lct::Locator* locator) {
+    gfx::lct::Manager* manager = locator->m_Manager;
     if (--locator->m_RefCount <= 0) {
-        gfx::lct::LocatorList& list = locator->m_Manager->m_Locators;
+        gfx::lct::LocatorList& list = manager->m_Locators;
         if (locator->nn::util::IntrusiveListNode::IsLinked()) {
             list.erase(list.iterator_to(*locator));
         }
@@ -57,7 +56,7 @@ s32 FontSizeOf(const UIModelData* data, const char* name) {
                 return part.m_FontSize;
             }
             if (part.m_FontSize < 0 && part.m_FontName != nullptr) {
-                return FindFontSize(part.m_FontName);
+                return msg::g_Manager->getCharNum(part.m_FontName);
             }
             break;
         }
@@ -91,8 +90,18 @@ UI::~UI() {}
 // 0x71002e8468
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line in SceneNode::addUIs.
 __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
-    gfx::Shape* shape = m_ShapeIndex >= 0 ? m_Owner->m_Shapes[m_ShapeIndex] : nullptr;
-    gfx::shapes::TextPane* pane = new gfx::shapes::TextPane(shape, m_Owner, this, fontSize);
+    gfx::Shape* shape = nullptr;
+    if (m_ShapeIndex >= 0) {
+        // The index converted first: the arm then starts with it, not the m_Owner read, and
+        // m_Owner stays read in both arms (SimplifyCFG hoists a shared first instruction).
+        size_t index = m_ShapeIndex;
+        shape = m_Owner->m_Shapes[index];
+    }
+    gfx::models::DefaultObj* owner = m_Owner;
+    // FAKE: placement new in the memory manager's storage (docs/FAKES.md): main reloads the
+    // pane's handle fields after the stores into m_TextPane.
+    gfx::shapes::TextPane* pane = new (mem::g_Manager->Alloc(sizeof(gfx::shapes::TextPane), 0x10, 0))
+        gfx::shapes::TextPane(shape, owner, this, fontSize);
     shape->m_Drawers.push_back(*pane);
     m_TextPane.set(pane);
 }
@@ -101,13 +110,33 @@ __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
 // locator for each "Txt_" one and hands each "Csr_" locator to the text locator before it.
 template <class FontSize>
 static void AddUIs(SceneNode* node, gfx::models::DefaultObj* model, FontSize fontSize) {
-    s32 count = GetBoneCount(model);
+    const nn::g3d::SkeletonObj* skeleton = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton();
+    s32 count = skeleton->GetBoneCount();
     UI* text = nullptr;
     for (s32 i = 0; i < count; i++) {
-        const char* name = GetBoneName(model, i);
-        gfx::lct::Manager* locators = model->m_Locators;
-        if (HasPrefix(name, "Csr_")) {
-            gfx::lct::Locator* cursor = locators->add(i);
+        const nn::g3d::ResDic* dic = skeleton->GetResource()->GetBoneDic();
+        const char* name = dic != nullptr ? dic->GetKeyString(i) : nullptr;
+        if (HasPrefix(name, "Txt_")) {
+            gfx::lct::Manager* locators = model->m_Locators;
+            gfx::lct::FindLocator(locators, i);
+            text = new UI(node, locators, i, 0);
+            text->m_RefCount++;
+            locators->m_Locators.push_back(*text);
+            UI* prev = nullptr;
+            UI* cur = node->m_UIs;
+            while (cur != nullptr && text->m_Priority <= cur->m_Priority) {
+                prev = cur;
+                cur = cur->m_Next;
+            }
+            if (cur == node->m_UIs) {
+                node->m_UIs = text;
+            } else {
+                prev->m_Next = text;
+            }
+            text->m_Next = cur;
+            text->createTextPane(fontSize(name));
+        } else if (HasPrefix(name, "Csr_")) {
+            gfx::lct::Locator* cursor = model->addLocator(i);
             if (cursor->m_ShapeIndex >= 0) {
                 if (text != nullptr) {
                     text->m_Cursor = cursor;
@@ -119,26 +148,6 @@ static void AddUIs(SceneNode* node, gfx::models::DefaultObj* model, FontSize fon
                 cursor->m_IsVisible = false;
             }
             ReleaseLocator(cursor);
-        } else if (HasPrefix(name, "Txt_")) {
-            locators->findLocator(i);
-            text = new UI(node, locators, i, 0);
-            text->m_RefCount++;
-            locators->m_Locators.push_back(*text);
-            UI* prev = nullptr;
-            UI* cur = node->m_UIs;
-            if (cur != nullptr && cur->m_Priority >= text->m_Priority) {
-                do {
-                    prev = cur;
-                    cur = cur->m_Next;
-                } while (cur != nullptr && text->m_Priority <= cur->m_Priority);
-            }
-            if (cur == node->m_UIs) {
-                node->m_UIs = text;
-            } else {
-                prev->m_Next = text;
-            }
-            text->m_Next = cur;
-            text->createTextPane(fontSize(name));
         }
     }
 }

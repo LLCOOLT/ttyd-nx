@@ -113,8 +113,15 @@ public:
     // Creates a `width` x `height` color buffer of `format` and its sampler, each description
     // changed by its setup function, and registers both with the manager (0x7100251a88).
     void initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
-                    const std::function<void(TextureInitArg&)>& textureSetup = nullptr,
-                    const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup = nullptr);
+                    const std::function<void(TextureInitArg&)>& textureSetup,
+                    const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup);
+    // The same without a texture setup, and without either (src/gfx/uniform_buffer.cpp; only inlined
+    // copies exist in main). The empty setups made here are known in this file not to be written by
+    // the full initialize, so their destructors fold away before ThinLTO imports these into the
+    // callers; an empty setup the caller passes keeps its destructor (main: GlowFilter, ReflectionObj).
+    void initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
+                    const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup);
+    void initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory);
 
     void finalize() {
         if (m_Texture != nullptr) {

@@ -40,6 +40,8 @@ struct PrintContext {
 
 template <typename CharType>
 class TagProcessorBase;
+template <typename CharType>
+class ExtendedTagProcessorBase;
 
 template <typename CharType>
 class TextWriterBase : public CharWriter {
@@ -62,6 +64,9 @@ public:
     void SetTagProcessor(TagProcessorBase<CharType>* processor) { m_pTagProcessor = processor; }
 
     static TagProcessorBase<CharType> m_DefaultTagProcessor;
+    // Not referenced by any code of the game; constructed by the explicit instantiations
+    // (0x71009398f0, 0x710093adc0).
+    static ExtendedTagProcessorBase<CharType> m_DefaultExtendedTagProcessor;
 
     // Height of a single line (font linefeed * scaleY + m_LineSpace; 0x710093854c, 0x7100939954).
     float GetLineHeight() const;

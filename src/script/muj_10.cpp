@@ -152,7 +152,7 @@ void Skip::on() {
     m_Layer.show();
     m_Layer.playAnim("Info_System_Key_On", 0, false, false, false);
     m_Layer.playAnim("Info_System_Key_TypeS", 1, false, false, false);
-    msg::TextWriter* writer = m_Layer.findUI(m_Layer.m_Model, "Txt_Key")->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = m_Layer.findUI(m_Layer.m_Model, "Txt_Key")->m_TextPane.get()->m_Writer.get();
     writer->StartPrint();
     writer->resetCursor();
     msg::CalcLabelWidth(writer, "Info_Skip");
@@ -948,7 +948,7 @@ void muj_10::updateSteppingBack(wld::fld::nannpc::NanNpc* npc) {
     }
     f32 msec = distance * 1000.0f / npc->speed;
     f32 elapsed = static_cast<f32>(static_cast<u32>(TicksToMsec(pouch::g_PouchData->fieldTime - npc->startTime)));
-    if (msec <= elapsed) {
+    if (!(msec > elapsed)) {
         npc->mode = STEP_DONE;
         npc->pos = npc->hpos;
         SetRandomAnime(npc, s_SuifuWaitAnime);

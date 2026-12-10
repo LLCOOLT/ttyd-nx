@@ -98,13 +98,9 @@ inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::E
         if (posData.m_Type == 0) {
             continue;
         }
-        s32 type = posData.m_Type;
-        fnd::Vec3 pos1(posData.m_X1, posData.m_Y1, posData.m_Z1);
-        fnd::Vec3 pos2(posData.m_X2, posData.m_Y2, posData.m_Z2);
-        EnvBGM::Pos* pos = envBGM->m_PosAlloc.Create();
-        pos->m_Type = type;
-        pos->m_Pos1 = pos1;
-        pos->m_Pos2 = pos2;
+        EnvBGM::Pos* pos = envBGM->m_PosAlloc.Create(posData.m_Type,
+                                                     fnd::Vec3(posData.m_X1, posData.m_Y1, posData.m_Z1),
+                                                     fnd::Vec3(posData.m_X2, posData.m_Y2, posData.m_Z2));
         element->m_Positions.emplace_back(pos);
     }
 }
@@ -269,16 +265,18 @@ void EnvBGM::StartGroup(Group* group) {
         return;
     }
 
-    // The nearest mix element sets the music's channel volumes at once.
+    // The nearest mix element sets the music's channel volumes at once. The searches use an
+    // iterator: main reads `*it` again for the nearest element only when it is nearer (a branch).
     Element* nearest = nullptr;
     f32 nearestDistance = START_DISTANCE;
-    for (Element*& element : group->m_Elements) {
-        if (element->m_Type == ELEMENT_MIX) {
+    for (std::vector<Element*>::iterator it = group->m_Elements.begin(), end = group->m_Elements.end(); it != end;
+         ++it) {
+        if ((*it)->m_Type == ELEMENT_MIX) {
             fnd::Vec3 elementPos;
-            CalcElementPos(element, elementPos, pos);
+            CalcElementPos(*it, elementPos, pos);
             f32 distance = fnd::Distance(pos, elementPos);
             if (distance < nearestDistance) {
-                nearest = element;
+                nearest = *it;
                 nearestDistance = distance;
             }
         }
@@ -311,13 +309,14 @@ void EnvBGM::StartGroup(Group* group) {
     // The nearest mark element sets the track volumes of its channels; the others stop.
     nearest = nullptr;
     nearestDistance = START_DISTANCE;
-    for (Element*& element : group->m_Elements) {
-        if (element->m_Type == ELEMENT_MARK) {
+    for (std::vector<Element*>::iterator it = group->m_Elements.begin(), end = group->m_Elements.end(); it != end;
+         ++it) {
+        if ((*it)->m_Type == ELEMENT_MARK) {
             fnd::Vec3 elementPos;
-            CalcElementPos(element, elementPos, pos);
+            CalcElementPos(*it, elementPos, pos);
             f32 distance = fnd::Distance(pos, elementPos);
             if (distance < nearestDistance) {
-                nearest = element;
+                nearest = *it;
                 nearestDistance = distance;
             }
         }
@@ -432,7 +431,7 @@ void EnvBGM::UpdateGroup(Group* group) {
             fnd::Vec3 elementPos;
             CalcElementPos(element, elementPos, pos);
             f32 rate = CalcMixRate(element, elementPos, pos);
-            if (rate <= 0.0f) {
+            if (!(rate > 0.0f)) {
                 if (!found) {
                     for (s32 ch = 0; ch < 8; ch++) {
                         if ((element->m_ChannelMask & (1 << ch)) != 0) {
@@ -818,8 +817,10 @@ void EnvBGM::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& l
             f32 boxMaxX = centerX + halfX;
             f32 boxMinZ = centerZ - halfZ;
             f32 boxMaxZ = centerZ + halfZ;
-            point.x = listener.x < boxMinX ? boxMinX : (listener.x > boxMaxX ? boxMaxX : listener.x);
-            point.z = listener.z < boxMinZ ? boxMinZ : (listener.z > boxMaxZ ? boxMaxZ : listener.z);
+            f32 x = listener.x < boxMinX ? boxMinX : listener.x;
+            point.x = x > boxMaxX ? boxMaxX : x;
+            f32 z = listener.z < boxMinZ ? boxMinZ : listener.z;
+            point.z = z > boxMaxZ ? boxMaxZ : z;
             f32 high = y1 > y2 ? y1 : y2;
             f32 low = y1 > y2 ? y2 : y1;
             if (low > listener.y) {

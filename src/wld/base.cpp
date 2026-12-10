@@ -69,7 +69,9 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         }
         bool repeat = false;
         for (s32 j = 0; j < i; j++) {
-            if (IsSameEntry(entries[j], entries[i])) {
+            // Written out: through IsSameEntry the test becomes a bool merged into `repeat`.
+            if (strcmp(entries[i].chr, entries[j].chr) == 0 && strcmp(entries[i].anime, entries[j].anime) == 0 &&
+                entries[i].frame == entries[j].frame) {
                 repeat = true;
             }
         }
@@ -79,8 +81,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
     }
 
     // One model per character.
-    s32 entryNum = 0;
-    for (const Entry* entry = entries; entry->chr != nullptr; entry++, entryNum++) {
+    for (const Entry* entry = entries; entry->chr != nullptr; entry++) {
         if (work.models.find(std::string(entry->chr)) != work.models.end()) {
             continue;
         }
@@ -119,7 +120,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         }
         fs::ResFile* file = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
 
-        gfx::models::ExtObj::InitArg arg = {};
+        gfx::models::ExtObj::InitArg arg;
         arg.m_Name = chr;
         arg.m_File = file;
         arg.m_InstanceMax = count;
@@ -135,6 +136,11 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
 
     // The instance set of each entry: each new entry plays its motion at its frame in the next
     // set of its character's model.
+    // The entries are counted again (main's own loop).
+    s32 entryNum = 0;
+    for (const Entry* entry = entries; entry->chr != nullptr; entry++) {
+        entryNum++;
+    }
     s32* entrySets = static_cast<s32*>(mem::g_Manager->Alloc(entryNum * sizeof(s32), 0x10, 0));
     memset(entrySets, 0, entryNum * sizeof(s32));
     s32* old = work.entrySets;
@@ -150,7 +156,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
             }
             bool repeat = false;
             for (s32 j = 0; j < i; j++) {
-                if (IsSameEntry(entries[j], entries[i])) {
+                if (IsSameEntry(entries[i], entries[j])) {
                     // As in main: the earlier entry's index, not its set.
                     work.entrySets[i] = j;
                     repeat = true;
@@ -176,15 +182,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
 
     // The poses.
     work.num = count;
-    MassNpc* table = static_cast<MassNpc*>(mem::g_Manager->Alloc(count * sizeof(MassNpc), 0x10, 0));
-    for (s32 i = 0; i < count; i++) {
-        MassNpc& pose = table[i];
-        memset(&pose, 0, sizeof(pose));
-        pose.mtx = math::Mtx43::Identity();
-        pose.alpha = 1.0f;
-        pose.pos = math::Vec3(0.0f, 0.0f, 0.0f);
-        pose.scale = math::Vec3(1.0f, 1.0f, 1.0f);
-    }
+    MassNpc* table = new MassNpc[count];
     MassNpc* oldTable = work.table;
     work.table = table;
     if (oldTable != nullptr) {

@@ -725,6 +725,8 @@ static inline snd::VoiceHandle PlayChrSE(Chr* chr, const char* actorName, const 
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* flagName, f32 vol, f32 fade) {
     if (m_SE && flagName != nullptr) {
+        // FAKE: steers the register of `flagName` to main's; no code (docs/FAKES.md).
+        asm("" : "+r"(flagName));
         return PlayChrSE(this, m_Name, flagName, vol, fade);
     }
     snd::VoiceHandle empty;
@@ -964,8 +966,8 @@ void Chr::setGroundPart(u32 part) {
             inv.val[1] = mesh->m_InvMatrix._m.val[1];
             inv.val[2] = mesh->m_InvMatrix._m.val[2];
             inv.val[3] = mesh->m_InvMatrix._m.val[3];
-            m_GroundInfo->hasTransform = true;
         }
+        m_GroundInfo->hasTransform = mesh->m_IsTransformed;
     }
     m_GroundInfo->isResolved = true;
     m_GroundInfo->partId = part;
@@ -1163,306 +1165,7 @@ ChrHandle& ChrHandle::operator=(const Handle<T>& h) {
 template ChrHandle& ChrHandle::operator=(const Handle<fld::npc::Npc>& h);
 template ChrHandle& ChrHandle::operator=(const Handle<fld::party::Party>& h);
 
-// The names of the floor materials (Chr::m_SurfaceMaterial; "Plain" past the table).
-extern const char* const g_MaterialNames[MATERIAL_NAME_COUNT];
 
-static const char* GetMaterialName(u32 material) {
-    return material < MATERIAL_NAME_COUNT ? g_MaterialNames[material] : "Plain";
-}
-
-// The names a material sound or effect is looked up by, best first: `base`, the material and the
-// style, then each of the player's variant, the floor attribute and the map, course and stage
-// names after it; then `base` with the walk or run of `chr` and the material; then without the
-// variants. `play` tries one name.
-// FAKE: the two functions spell the lookup out each in their own lambda.
-#define TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)          \
-    s_Name = base;                                                                             \
-    s_Name += "_";                                                                             \
-    s_Name += GetMaterialName(material);                                                       \
-    if (style != nullptr) {                                                                    \
-        s_Name += "_";                                                                         \
-        s_Name += style;                                                                       \
-    }                                                                                          \
-    {                                                                                          \
-        const std::string& variant = fld::player::g_Manager->m_Param->m_SEVariant;             \
-        if (!variant.empty()) {                                                                \
-            s_Try = s_Name;                                                                    \
-            s_Try += "_";                                                                      \
-            s_Try += variant.c_str();                                                          \
-            if (play(chr, s_Try)) {                                                            \
-                return true;                                                                   \
-            }                                                                                  \
-        }                                                                                      \
-    }                                                                                          \
-    if (attribute != nullptr && *attribute != '\0') {                                          \
-        s_Try = s_Name;                                                                        \
-        s_Try += "_";                                                                          \
-        s_Try += attribute;                                                                    \
-        if (play(chr, s_Try)) {                                                                \
-            return true;                                                                       \
-        }                                                                                      \
-    }                                                                                          \
-    for (const std::string* place : {&pouch::g_PouchData->mapName, &pouch::g_PouchData->courseName, \
-                                     &pouch::g_PouchData->stageName}) {                         \
-        if (!place->empty()) {                                                                 \
-            s_Try = s_Name;                                                                    \
-            s_Try += "_";                                                                      \
-            s_Try += place->c_str();                                                           \
-            if (play(chr, s_Try)) {                                                            \
-                return true;                                                                   \
-            }                                                                                  \
-        }                                                                                      \
-    }                                                                                          \
-    s_Try = base;                                                                              \
-    s_Try += chr->isWalkSpeed() ? "_Walk_" : "_Run_";                                          \
-    s_Try += GetMaterialName(material);                                                        \
-    if (play(chr, s_Try)) {                                                                    \
-        return true;                                                                           \
-    }                                                                                          \
-    return play(chr, s_Name);
-
-// 0x710041e480
-eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 material,
-                                    const math::Mtx43* mtx, const char* attribute, const char* style,
-                                    bool follow) {
-    eft::Handle result;
-    if (name == nullptr) {
-        return result;
-    }
-    std::pair<const eft::EffectData*, const eft::EffectData*> range =
-        eft::g_Manager->m_DataTable->findCached(name, false);
-    if (range.first == nullptr) {
-        return result;
-    }
-    static std::string s_Base;
-    static std::string s_Try;
-    static std::string s_Name;
-    s_Base = name;
-    auto play = [mtx, &result, range, follow](Chr* chr, const std::string& label) -> bool {
-        const eft::EffectData* data = nullptr;
-        eft::DataTable* table = eft::g_Manager->m_DataTable;
-        if (table->m_Data != nullptr && !label.empty() && range.first != nullptr &&
-            range.first != &eft::g_DefaultEffectData) {
-            u32 lo = static_cast<u32>(range.first - table->m_Data);
-            u32 hi = static_cast<u32>(range.second - table->m_Data);
-            if (lo != hi) {
-                for (;;) {
-                    u32 mid = (lo + hi) >> 1;
-                    s32 cmp = strcmp(table->m_Data[mid].m_Name, label.c_str());
-                    if (cmp == 0) {
-                        data = &table->m_Data[mid];
-                        break;
-                    }
-                    hi = cmp < 0 ? hi : mid;
-                    lo = cmp < 0 ? mid + 1 : lo;
-                    if (lo == hi) {
-                        break;
-                    }
-                }
-            }
-        }
-        if (data == nullptr) {
-            return false;
-        }
-        math::Vec3 offset = math::Vec3::Zero();
-        if (chr->m_SurfaceFound || chr->m_OnSurface) {
-            offset.set_y(chr->m_SurfaceHeight);
-        }
-        if (follow) {
-            if (table->find(label.c_str()) != nullptr) {
-                result = eft::g_Manager->entry(label.c_str(), chr->m_Position + offset,
-                                               nn::util::Vector3f::ConstantZero, 1.0f, false);
-            } else {
-                result = eft::Handle();
-            }
-        } else {
-            result = chr->entryEffect(label.c_str(), offset);
-        }
-        if (eft::Effect* effect = result.isValid() ? result.m_Effect : nullptr) {
-            if ((effect->m_Data->m_BindFlags & 1) == 0) {
-                math::Vec3 pos = chr->m_Position + offset;
-                for (s32 i = 0; i < effect->m_EmitterCount; i++) {
-                    if (eft::Emitter* emitter = effect->getEmitter(i)) {
-                        eft::SetOrderX(emitter->m_Translate, pos.get_x());
-                        eft::SetOrderY(emitter->m_Translate, pos.get_y());
-                        eft::SetOrderZ(emitter->m_Translate, pos.get_z());
-                    }
-                }
-            }
-            if (mtx != nullptr) {
-                for (s32 i = 0; i < effect->m_EmitterCount; i++) {
-                    if (eft::Emitter* emitter = effect->getEmitter(i)) {
-                        emitter->setWorldMatrix(*mtx);
-                    }
-                }
-            }
-        }
-        return true;
-    };
-    auto tryNames = [this, attribute, style, play](const std::string& base, u32 material) -> bool {
-        TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
-    };
-    if (suffix != nullptr && *suffix != '\0') {
-        std::string label(s_Base);
-        label += "_";
-        label += suffix;
-        if (tryNames(label.c_str(), material)) {
-            return result;
-        }
-    }
-    if (tryNames(s_Base, material)) {
-        return result;
-    }
-    if (tryNames(s_Base, 0)) {
-        return result;
-    }
-    std::string label(name);
-    play(this, label);
-    return result;
-}
-
-// 0x710041e890
-snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 material, bool ray,
-                                     f32 vol, f32 lpf) {
-    snd::VoiceHandle result;
-    if (name == nullptr || *name == '\0') {
-        return result;
-    }
-    static std::string s_Base;
-    static std::string s_Try;
-    static std::string s_Name;
-    s_Base = name;
-    const char* attribute = nullptr;
-    const char* style = nullptr;
-    // Plays `label` when the sound data has it.
-    // 0x710041f938
-    auto play = [vol, lpf, ray, &result](Chr* chr, const std::string& label) -> bool {
-        u32 id = snd::g_Manager->FindData(label.c_str());
-        if (id != 0xffffffff) {
-            result = chr->playSE(label.c_str(), vol, 0.0f);
-            if (result.isValid()) {
-                result.Get<snd::Voice>()->SetLpf(lpf, 0.0f);
-                if (ray) {
-                    if (snd::SeqVoice* voice = result.DynamicCast<snd::SeqVoice>()) {
-                        voice->m_Prepared = true;
-                    }
-                }
-            }
-        }
-        return id != 0xffffffff;
-    };
-    // 0x710041f53c
-    auto tryNames = [this, attribute, style, play](const std::string& base, u32 material) -> bool {
-        TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
-    };
-    if (suffix != nullptr && *suffix != '\0') {
-        std::string label(s_Base);
-        label += "_";
-        label += suffix;
-        if (tryNames(label.c_str(), material)) {
-            return result;
-        }
-    }
-    if (tryNames(s_Base, material)) {
-        return result;
-    }
-    if (tryNames(s_Base, 0)) {
-        return result;
-    }
-    std::string label(name);
-    if (snd::g_Manager->FindData(label.c_str()) != 0xffffffff) {
-        result = playSE(label.c_str(), vol, 0.0f);
-        if (result.isValid()) {
-            result.Get<snd::Voice>()->SetLpf(lpf, 0.0f);
-            if (ray) {
-                if (snd::SeqVoice* voice = result.DynamicCast<snd::SeqVoice>()) {
-                    voice->m_Prepared = true;
-                }
-            }
-        }
-    }
-    return result;
-}
-#undef TRY_MATERIAL_NAMES
-
-// 0x710041fd18
-// FAKE: the empty statement makes the body non-trivial, so clang keeps the vtable store the
-// original has (as FxBase's destructor).
-KeyControl::~KeyControl() { ; }
-
-// 0x7102554d88: no function of this file reads it; the player makes it on first use.
-KeyField** g_KeyFieldHolder;
-
-// 0x710041fb74
-void KeyField::update(KeyState* state) {
-    u32 pad = hid::g_Manager->m_PadHold;
-    f32 stickX = hid::g_Manager->m_Sticks[0];
-    f32 stickY = hid::g_Manager->m_Sticks[1];
-    // The pad's buttons as the character's keys.
-    u32 keys = stickX * stickX + stickY * stickY > 0.01f ? KEY_STICK : 0;
-    if (pad & hid::PAD_A) {
-        keys |= 0x1 | 0x2 | 0x8 | 0x40000;
-    }
-    if (pad & hid::PAD_B) {
-        keys |= 0x4 | 0x80000 | 0x100000;
-    }
-    if (pad & hid::PAD_X) {
-        keys |= 0x80 | 0x20000;
-    }
-    if (pad & hid::PAD_Y) {
-        keys |= 0x200 | 0x800;
-    }
-    if (pad & (hid::PAD_MINUS | hid::PAD_PLUS | hid::PAD_SELECT)) {
-        keys |= 0x40;
-    }
-    if (pad & hid::PAD_ZL) {
-        keys |= 0x20;
-    }
-    if (pad & hid::PAD_ZR) {
-        keys |= 0x400;
-    }
-    if (pad & hid::PAD_L) {
-        keys |= 0x100;
-    }
-    if (pad & hid::PAD_R) {
-        keys |= 0x10000;
-    }
-    if (pad & hid::PAD_UP) {
-        keys |= 0x2000;
-    }
-    if (pad & hid::PAD_DOWN) {
-        keys |= 0x8000;
-    }
-    if (pad & hid::PAD_LEFT) {
-        keys |= 0x1000;
-    }
-    if (pad & hid::PAD_RIGHT) {
-        keys |= 0x4000;
-    }
-    u32 mask = state->mask;
-    u32 hold = (~state->keep & ~mask & keys) | (state->hold & state->keep);
-    u32 prev = (state->prevMask & ~mask & state->raw) | state->hold;
-    u32 changed = hold ^ prev;
-    state->release = changed & prev;
-    state->raw = keys;
-    state->hold = hold;
-    state->trigger = changed & (~state->keep & ~mask & keys);
-    if (state->stickLocked) {
-        if (stickX * state->lockDirX + stickY * state->lockDirY <= 0.0f) {
-            state->stickLocked = false;
-        } else {
-            stickX = 0.0f;
-            stickY = 0.0f;
-        }
-    }
-    state->prevMask = mask;
-    if (mask & KEY_STICK) {
-        stickX = 0.0f;
-        stickY = 0.0f;
-    }
-    state->stickX = stickX;
-    state->stickY = stickY;
-}
 
 // The model of the map object or item called `name` (its own model name), or an empty string.
 // 0x7100417570
@@ -1640,10 +1343,10 @@ __attribute__((noinline)) void Chr::refreshHitShape() {
         math::Vec3 size = m_AccessSize;
         math::Vec3 offset = m_AccessOffsetPos;
         if (size.get_z() != size.get_x() && size.get_z() != 0.0f) {
-            shape->MarkChanged();
             f32 height = size.get_y();
             f32 radiusX = size.get_x() * 0.5f;
             f32 radiusZ = size.get_z() * 0.5f;
+            shape->MarkChanged();
             shape->ClearShape();
             collision::shape::Ellipse& ellipse = *new (shape->m_Shape) collision::shape::Ellipse{
                 math::Mtx43::MakeTranslation(offset), radiusX, radiusZ, height};
@@ -1654,11 +1357,11 @@ __attribute__((noinline)) void Chr::refreshHitShape() {
         } else {
             collision::shape::AACylinder cyl;
             cyl.center = offset;
-            shape->MarkChanged();
             cyl.radius = size.get_x() * 0.5f;
             cyl.height = size.get_y();
+            shape->MarkChanged();
             shape->ClearShape();
-            *new (shape->m_Shape) collision::shape::AACylinder = cyl;
+            new (shape->m_Shape) collision::shape::AACylinder(cyl);
             shape->m_ShapeKind = collision::hit::SHAPE_KIND_AACYLINDER;
             shape->m_ShapeFuncs =
                 &util::type_traits::SpecialFunctionsTemplate<collision::shape::AACylinder>::s_Instance;
@@ -1716,6 +1419,12 @@ static inline void ChangeNoBackModelStyle(Chr* chr, bool front) {
     }
 }
 
+// The camera angle of the character's model, read in its own function: the caller then has no
+// plain &m_ModelLoads before its first use (main computes it after applyDir).
+static inline f32 GetModelCameraAngle(Chr* chr) {
+    return chr->m_ModelLoads.m_Model.get()->getCameraAngle();
+}
+
 // Turns the back face off: faces the camera's side, turns by flipping only and takes the model
 // without a back when the character faces right.
 // 0x71004162c0
@@ -1726,7 +1435,7 @@ __attribute__((noinline)) void Chr::disableBackFace() {
         return;
     }
     bool left = m_Direction.isLeft();
-    f32 camAngle = m_ModelLoads.m_Model.get()->getCameraAngle();
+    f32 camAngle = GetModelCameraAngle(this);
     m_Dir = (left ? 270.0f : 90.0f) + camAngle;
     applyDir(true, true);
     m_Direction.finishTurn();
@@ -1960,16 +1669,8 @@ Param::~Param() {}
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) void Chr::updateBefore() {
-    struct PrBaseParam {
-        bool useCos;
-        f32 speed;
-        f32 duration;
-        f32 powerX;
-        f32 powerZ;
-    };
-    static const PrBaseParam s_OtherParam = {true, 23.0f, 30.0f, 12.0f, 8.0f};
-    static const PrBaseParam s_PlayerParam = {true, 23.0f, 30.0f, 12.0f, 2.5f};
-
+    // The paper bounce when a character's paper turn ends: g_MoveWork's unk_194... for the
+    // others, unk_1a8... for Mario on side 2 (use cos, speed, duration, power x, power z).
     PrBase& prBase = getPrBase();
     prBase.entry(this);
     if (m_WasPeraEnd && !m_Direction.isPeraEnd()) {
@@ -1977,22 +1678,22 @@ __attribute__((noinline)) void Chr::updateBefore() {
         if (mario == this && pouch::g_PouchData->side == 2) {
             if (prBase.m_Ended) {
                 prBase.m_OnlyX = false;
-                prBase.m_UseCos = s_PlayerParam.useCos;
-                prBase.m_Speed = s_PlayerParam.speed;
-                prBase.m_Duration = s_PlayerParam.duration;
+                prBase.m_Speed = fld::player::g_MoveWork.unk_1ac;
+                prBase.m_UseCos = fld::player::g_MoveWork.unk_1a8;
+                prBase.m_Duration = fld::player::g_MoveWork.unk_1b0;
                 prBase.m_Time = 0.0f;
-                prBase.m_PowerX = s_PlayerParam.powerX;
-                prBase.m_PowerZ = s_PlayerParam.powerZ;
+                prBase.m_PowerX = fld::player::g_MoveWork.unk_1b4;
+                prBase.m_PowerZ = fld::player::g_MoveWork.unk_1b8;
             }
         } else {
             if (prBase.m_Ended) {
                 prBase.m_OnlyX = false;
-                prBase.m_UseCos = s_OtherParam.useCos;
-                prBase.m_Speed = s_OtherParam.speed;
-                prBase.m_Duration = s_OtherParam.duration;
+                prBase.m_Speed = fld::player::g_MoveWork.unk_198;
+                prBase.m_UseCos = fld::player::g_MoveWork.unk_194;
+                prBase.m_Duration = fld::player::g_MoveWork.unk_19c;
                 prBase.m_Time = 0.0f;
-                prBase.m_PowerX = s_OtherParam.powerX;
-                prBase.m_PowerZ = s_OtherParam.powerZ;
+                prBase.m_PowerX = fld::player::g_MoveWork.unk_1a0;
+                prBase.m_PowerZ = fld::player::g_MoveWork.unk_1a4;
             }
         }
     }
@@ -2509,9 +2210,9 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
     if (ride != nullptr) {
         if (ride->chr.get() != nullptr && param.keepRelative) {
             // The model's transform, taken into the frame of the ridden character's locator.
-            placement._m = m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m;
+            placement = math::Mtx43(m_ModelLoads.m_Model->getSrt().m_WorldMatrix._m);
             if (ride->field_7b) {
-                math::Mtx43 inv = ride->relativeMtx;
+                math::Mtx43 inv = ride->localMtx;
                 inv.Inverse();
                 placement = inv * placement;
             }
@@ -2527,12 +2228,15 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
     }
     if (m_Ride == nullptr) {
         Ride* created = new Ride();
-        delete m_Ride;
+        Ride* old = m_Ride;
         m_Ride = created;
+        delete old;
     }
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-    RideRequest request;
-    request.param = param;
+    RideRequest request = {{nullptr, false, false, false, false}, math::Vec3Static::Zero()};
+    request.param.locator = param.locator;
+    request.param.keepRelative = param.keepRelative;
+    request.param.ignoreVisible = param.ignoreVisible;
+    request.param.ignoreHit = param.ignoreHit;
     request.pos = m_Position;
     request.relative = relative;
     if (m_Ride->attach(target, request)) {
@@ -2643,41 +2347,40 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
     }
 
     if (!m_ModelLoads.changesObj(name, index) && blend > 0.0f) {
-        if (m_BlendDuration <= 0.0f || m_BlendFrame != 0.0f) {
+        if (!(m_BlendDuration > 0.0f) || m_BlendFrame != 0.0f) {
             gfx::ModelAnim* anim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[index].get();
             f32 frame = 0.0f;
             f32 speed = 1.0f;
             if (anim != nullptr) {
                 if (anim->m_FrameCtrl != nullptr) {
                     frame = anim->m_FrameCtrl->m_Frame;
-                } else {
-                    speed = anim->m_Speed;
                 }
-            }
-            if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
-                speed = 1.0f;
+                speed = anim->m_Speed;
             }
             m_ModelLoads.changeAnime(m_ModelLoads.m_AnimeNames[index].c_str(), m_BlendCh, true, 0x1e);
             m_ModelLoads.m_Model.get()->setAnimeFrame(frame, m_BlendCh);
             gfx::ModelAnim* blendAnim = m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[m_BlendCh].get();
             if (blendAnim != nullptr) {
                 blendAnim->m_Speed = speed;
+            }
+            if (m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Anims[m_BlendCh].get() != nullptr) {
                 m_ModelLoads.m_Model.get()->getObj()->m_AnimSet->m_Alphas[m_BlendCh] = 1.0f;
             }
-            if (snd::SoundSignal* signal = m_ModelLoads.m_Model.get()->m_SoundSignal.Get<snd::SoundSignal>()) {
+            if (snd::SoundSignal* signal = snd::Handle(m_ModelLoads.m_Model.get()->m_SoundSignal).Get<snd::SoundSignal>()) {
                 snd::SoundSignal::StopAnime(signal, m_BlendCh, true, 33.0f);
             }
-            if (snd::EffectSignal* signal = m_ModelLoads.m_Model.get()->m_EffectSignal.Get<snd::EffectSignal>()) {
+            if (snd::EffectSignal* signal = snd::Handle(m_ModelLoads.m_Model.get()->m_EffectSignal).Get<snd::EffectSignal>()) {
                 snd::EffectSignal::StopAnime(signal, m_BlendCh, true);
             }
         }
         m_BlendFrame = 0.0f;
         m_BlendDuration = blend;
     } else if (m_BlendFrame > 0.0f) {
-        if (!m_ModelLoads.m_AnimeNames[m_BlendCh].empty()) {
-            m_ModelLoads.m_AnimeNames[m_BlendCh] = "";
+        s32 ch = m_BlendCh;
+        if (!m_ModelLoads.m_AnimeNames[ch].empty()) {
+            m_ModelLoads.m_AnimeNames[ch] = "";
         }
-        m_ModelLoads.m_Model.get()->destroyAnime(m_BlendCh);
+        m_ModelLoads.m_Model.get()->destroyAnime(ch);
         m_BlendFrame = 0.0f;
         m_BlendDuration = 0.0f;
     }
@@ -2697,8 +2400,9 @@ __attribute__((noinline)) s32 Chr::changeAnime(const char* name, f32 blend, s32 
     }
 
     if ((prevStyle & ~2) == 1 && m_ModelLoads.m_ModelStyle == 0) {
-        f32 angle = m_Direction.isTargetLeft() ? 270.0f : 90.0f;
-        m_Dir = angle + m_ModelLoads.m_Model.get()->getCameraAngle();
+        bool left = m_Direction.isTargetLeft();
+        f32 camera = m_ModelLoads.m_Model.get()->getCameraAngle();
+        m_Dir = (left ? 270.0f : 90.0f) + camera;
         applyDir(true, true);
         if (m_Direction.m_Pera != nullptr) {
             m_Direction.m_Pera->finish();
@@ -2950,7 +2654,7 @@ void Chr::updateShadow() {
             f32 rad = (360.0f - camAngle) * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
             rotMtx.SetRotate(math::Vec3(0.0f, rad, 0.0f));
             rotMtx._m.val[3] = m_EmotionBalloon.m_Effect.m_Effect->m_Emitters[0]->m_Translate->m_Vec;
-            for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+            for (u32 i = 0; i < effect->m_EmitterCount; i++) {
                 if (eft::Emitter* emitter = effect->getEmitter(i)) {
                     emitter->setWorldMatrix(rotMtx);
                 }
@@ -2960,7 +2664,7 @@ void Chr::updateShadow() {
                                       ? m_EmotionBalloon.m_Effect.m_Effect
                                       : nullptr) {
             math::Vec3 balloonPos = balloonOffset + math::Vec3(basePos.get_x(), height + basePos.get_y(), basePos.get_z());
-            for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+            for (u32 i = 0; i < effect->m_EmitterCount; i++) {
                 if (eft::Emitter* emitter = effect->getEmitter(i)) {
                     emitter->m_Translate->set(balloonPos);
                 }

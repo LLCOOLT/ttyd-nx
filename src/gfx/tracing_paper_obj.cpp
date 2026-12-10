@@ -444,12 +444,15 @@ void TracingPaperObj::calc() {
     }
     m_ElementManager->m_ViewMode = 2;
 
+    // The albedo colour is made linear before the buffer is mapped.
+    f32 albedo[3] = {SrgbToLinear(m_AlbedoMulColor._v[0]), SrgbToLinear(m_AlbedoMulColor._v[1]),
+                     SrgbToLinear(m_AlbedoMulColor._v[2])};
     m_SceneBuffer.m_Current ^= 1;
     SceneConstants* constants =
         static_cast<SceneConstants*>(m_SceneBuffer.m_Buffers[m_SceneBuffer.m_Current].m_Buffer.Map());
-    constants->m_AlbedoMulColor[0] = SrgbToLinear(m_AlbedoMulColor._v[0]);
-    constants->m_AlbedoMulColor[1] = SrgbToLinear(m_AlbedoMulColor._v[1]);
-    constants->m_AlbedoMulColor[2] = SrgbToLinear(m_AlbedoMulColor._v[2]);
+    constants->m_AlbedoMulColor[0] = albedo[0];
+    constants->m_AlbedoMulColor[1] = albedo[1];
+    constants->m_AlbedoMulColor[2] = albedo[2];
     constants->m_AlphaTestThreshold = m_AlphaTestThreshold;
     SetSceneLight(constants, 0, m_Lights[LIGHT_FRONT], 0.0f, 0.0f, -1.0f);
     SetSceneLight(constants, 1, m_Lights[LIGHT_BACK], 0.0f, 0.0f, 1.0f);

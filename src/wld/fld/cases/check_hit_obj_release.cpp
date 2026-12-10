@@ -14,7 +14,7 @@ bool Check_HitObjRelease::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
     bool hit;
-    if (point != nullptr && ContactStays(point->m_Flags, ContactStayMask(obj, point))) {
+    if (point != nullptr && ContactHasAll(point->m_Flags, ContactStayMask(obj, point))) {
         KeepContactChr(obj, point);
         hit = false;
         param->m_Touching = true;

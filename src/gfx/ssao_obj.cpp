@@ -47,7 +47,7 @@ SsaoObj::SsaoObj(Manager& manager)
     m_ClearShader = std::make_shared<Shader>("posteft", "clear_ssao");
     m_ClearShader->selectProgram();
 
-    m_Occlusion.initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr);
+    m_Occlusion.initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr, nullptr);
     m_Finalizer += &m_Occlusion;
 
     m_UniformBuffer.initialize(m_Manager->m_BufferMemory, sizeof(Params));
@@ -114,32 +114,32 @@ void SsaoObj::draw(CommandBuffer& buffer) {
 // 0x7100380778
 void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
     if (!afterReflection) {
-        buffer.current().ClearColor(m_Occlusion.m_Texture->m_Targets.get(), 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
+        nn::gfx::ColorTargetView* clearTarget = m_Occlusion.m_Texture->m_Targets.get();
+        buffer.current().ClearColor(clearTarget, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
         m_IsOcclusionCleared = false;
     }
-    if (!(m_AppliesOnlyToAR && !afterReflection) && !m_IsHidden && m_Intensity > 0.001f) {
+    if (!m_IsHidden && !(m_AppliesOnlyToAR && !afterReflection) && m_Intensity > 0.001f) {
         nn::gfx::DescriptorSlot normalSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(1);
         nn::gfx::DescriptorSlot depthSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthSlot();
         nn::gfx::DescriptorSlot albedoSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(0);
         nn::gfx::DescriptorSlot materialSlot = std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getColorSlot(2);
 
         // With the stencil the pass draws into the occlusion over the scene's depth.
-        bool usesStencil;
-        if ((m_UsesStencil && m_AppliesOnlyToChara) || afterReflection) {
-            if (m_UsesStencil && m_AppliesOnlyToChara) {
-                buffer.current().SetDepthStencilState(&m_StencilTests[afterReflection]);
-            } else {
-                buffer.current().SetDepthStencilState(&m_CharaStencilTest);
-            }
+        bool usesStencil = true;
+        if (m_UsesStencil && m_AppliesOnlyToChara) {
+            buffer.current().SetDepthStencilState(&m_StencilTests[afterReflection]);
+        } else if (afterReflection) {
+            buffer.current().SetDepthStencilState(&m_CharaStencilTest);
+        } else {
+            m_Occlusion.setRenderTarget(buffer, true);
+            usesStencil = false;
+        }
+        if (usesStencil) {
             const nn::gfx::ColorTargetView* target = m_Occlusion.m_Texture->m_Targets.get();
             nn::gfx::DepthStencilView* depth =
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->m_Targets.get();
             buffer.current().SetRenderTargets(1, &target, depth);
             m_Manager->setScreenViewport(buffer);
-            usesStencil = true;
-        } else {
-            m_Occlusion.setRenderTarget(buffer, true);
-            usesStencil = false;
         }
 
         if (!m_UsesStencil && m_AppliesOnlyToChara) {
@@ -151,12 +151,7 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
         } else {
             m_Shader->load(buffer.current());
         }
-        {
-            nn::gfx::GpuAddress address;
-            m_Camera->m_Uniform.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
-            buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-        }
+        m_Camera->setConstantBuffer(buffer, true, true, false, false);
         {
             nn::gfx::GpuAddress address;
             m_UniformBuffer.getGpuAddress(&address);

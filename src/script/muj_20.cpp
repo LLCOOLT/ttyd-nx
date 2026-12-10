@@ -29,9 +29,12 @@ extern __attribute__((visibility("hidden"))) s32 g_BodyAttackHits;    // 0x71026
 extern __attribute__((visibility("hidden"))) s32 g_BodyAttackCount;   // 0x710260ae8c
 extern __attribute__((visibility("hidden"))) f32 g_LeaveDistance;     // 0x710260ae90
 
+// A vector the unit zeroes at start-up (0x710260a4b0) that no code of the game reads.
+__attribute__((visibility("hidden"))) math::Vec3 g_UnreadVec;
+
 // The crowd's own generator, seeded by the script so the crowd stands the same each time
 // (0x710260a4c0).
-extern __attribute__((visibility("hidden"))) std::mt19937 g_Random;
+__attribute__((visibility("hidden"))) std::mt19937 g_Random(1);
 
 // NanNpc::mode of the crowd: fading in after a lag, waiting (3), hit by the body attack (4),
 // leaping off (5 to 7); leaving (200 to 203).

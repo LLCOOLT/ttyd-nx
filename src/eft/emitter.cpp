@@ -112,9 +112,8 @@ create:
     if ((billboardFlags & 1) || (billboardFlags & 2)) {
         setBillboardType((billboardFlags & 1) ? 2 : 1);
     }
-    if ((set->m_pEmitterSetResource->m_pResEmitterSet->m_CalcSpeed & 0xff) != 0) {
-        m_Timer.m_Scale =
-            static_cast<u8>(set->m_pEmitterSetResource->m_pResEmitterSet->m_CalcSpeed);
+    if (u8 speed = set->m_pEmitterSetResource->m_pResEmitterSet->m_CalcSpeed) {
+        m_Timer.m_Scale = speed;
     }
     for (s32 i = 0; i < set->m_pEmitterSetResource->m_EmitterCount; i++) {
         nn::vfx::Emitter* emitter = set->GetAliveEmitter(i);
@@ -359,7 +358,11 @@ bool ModelEmitter::calc() {
         m_Model->DefaultObj::calc();
         m_Model->DefaultObj::calcWorld();
     }
-    gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
+    // FAKE: main addresses m_Model from `this` again after the join (ours keeps the member's
+    // address in a saved register across both arms); no code (docs/FAKES.md).
+    ModelEmitter* self = this;
+    asm("" : "+r"(self));
+    gfx::ModelAnimSet* animSet = self->m_Model->m_AnimSet;
     if (animSet != nullptr) {
         gfx::ModelAnim* anim = animSet->m_Anims[0].get();
         if (anim != nullptr) {
@@ -595,15 +598,15 @@ static const s32 LIGHT_PARAM_TYPE = 100;
 // changed too); an empty light unless the parameters are a light's and the emitter has a scene.
 // The light has the parameters' radii, colour and intensity, and does not take the probes' light
 // scale or the back surface.
-static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* param, std::string* name) {
+static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* param, std::string name) {
     if (param->m_Type != LIGHT_PARAM_TYPE || emitter->m_Scene == nullptr) {
         return EmitterLight();
     }
     EmitterLight light = CreatePointLight(emitter);
     std::string suffix = std::to_string(static_cast<s32>(light.m_Id));
     suffix.insert(0, ".");
-    name->append(suffix);
-    light.m_PointLight.setName(name->c_str());
+    name.append(suffix);
+    light.m_PointLight.setName(name.c_str());
     light.m_PointLight.setInnerRadius(param->m_InnerRadius);
     light.m_PointLight.setOuterRadius(param->m_OuterRadius);
     light.m_PointLight.setColor(LoadVector3(param->m_Color));
@@ -616,13 +619,13 @@ static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* par
 
 // 0x710092b690
 // The same for a spot light: the parameters' cone angles, and no shadow flag.
-static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* param, std::string* name) {
+static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* param, std::string name) {
     if (param->m_Type != LIGHT_PARAM_TYPE || emitter->m_Scene == nullptr) {
         return EmitterLight();
     }
     EmitterLight light = CreateSpotLight(emitter);
-    name->append("." + std::to_string(static_cast<s32>(light.m_Id)));
-    light.m_SpotLight.setName(name->c_str());
+    name.append("." + std::to_string(static_cast<s32>(light.m_Id)));
+    light.m_SpotLight.setName(name.c_str());
     light.m_SpotLight.setConeAngles(param->m_InnerCone, param->m_OuterCone);
     light.m_SpotLight.setRadius(param->m_OuterRadius, param->m_InnerRadius);
     light.m_SpotLight.setColor(LoadVector3(param->m_Color));
@@ -679,17 +682,15 @@ static u64 CreateParticleLight(nn::vfx::Emitter* vfxEmitter, bool point) {
     if (param == nullptr) {
         return 0;
     }
-    std::string name("clpt.");
+    std::string name("ptcl.");
     if (emitter->m_Effect != nullptr) {
         name.append(emitter->m_Effect->m_Name[0] != '\0' ? emitter->m_Effect->m_Name : "<noname>");
     }
     if (point) {
-        std::string lightName(name);
-        EmitterLight light = AddPointLight(emitter, param, &lightName);
+        EmitterLight light = AddPointLight(emitter, param, name);
         return light.m_PointLight.isValid() ? light.m_Id : 0;
     } else {
-        std::string lightName(name);
-        EmitterLight light = AddSpotLight(emitter, param, &lightName);
+        EmitterLight light = AddSpotLight(emitter, param, name);
         return light.m_SpotLight.isValid() ? light.m_Id : 0;
     }
 }
@@ -718,11 +719,21 @@ static bool IsEmitterLightShown(const Emitter* emitter) {
     return !g_Manager->m_IsHidden && emitter->m_IsFinished;
 }
 
+// A copy of the emitter's light `id`, or an empty light.
+static inline EmitterLight FindLight(const Emitter* emitter, u64 id) {
+    for (const EmitterLight& entry : emitter->m_Lights) {
+        if (entry.m_Id == id) {
+            return entry;
+        }
+    }
+    return EmitterLight();
+}
+
 // 0x7100928f80
 // Every frame, keeps the point light of an effect's emitter (made the first time, id 1) at the
 // emitter: its position is the emitter's, its radii follow the emitter's x scale (flag bit 0), its
 // brightness the emitter's fade values (bit 2), and it is shown with the emitter.
-static void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
+void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
         return;
@@ -731,16 +742,10 @@ static void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
     if (param == nullptr) {
         return;
     }
-    EmitterLight light;
-    for (const EmitterLight& entry : emitter->m_Lights) {
-        if (entry.m_Id == 1) {
-            light = entry;
-            break;
-        }
-    }
+    EmitterLight light = FindLight(emitter, 1);
     if (!light.m_PointLight.isValid()) {
         std::string name = MakeEmitterLightName(emitter);
-        light = AddPointLight(emitter, param, &name);
+        light = AddPointLight(emitter, param, name);
     }
     nn::util::Vector3fType position;
     position._v = arg.pEmitter->m_WorldPosition;
@@ -760,7 +765,7 @@ static void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
 // The same for the spot light, found by the vfx emitter's name (made the first time and named
 // so); its cone angles follow the emitter's x scale and its radii its z scale, and it is
 // pointed by SetSpotLightTarget.
-static void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
+void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
         return;
@@ -772,7 +777,7 @@ static void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
     EmitterLight light = emitter->findSpotLight(std::string(arg.pEmitter->m_pEmitterResource->name));
     if (!light.m_SpotLight.isValid()) {
         std::string name = MakeEmitterLightName(emitter);
-        light = AddSpotLight(emitter, param, &name);
+        light = AddSpotLight(emitter, param, name);
         // Named after the vfx emitter, which is how the next frame finds it.
         std::string foundName(arg.pEmitter->m_pEmitterResource->name);
         for (EmitterLight& entry : emitter->m_Lights) {
@@ -804,24 +809,24 @@ static void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
 }
 
 // 0x7100929ea0
-static bool OnParticleEmitNone(nn::vfx::ParticleEmitArg& arg) {
+bool OnParticleEmitNone(nn::vfx::ParticleEmitArg& arg) {
     return false;
 }
 
 // 0x7100929eb0
-static bool OnParticleEmitPointLight(nn::vfx::ParticleEmitArg& arg) {
+bool OnParticleEmitPointLight(nn::vfx::ParticleEmitArg& arg) {
     arg.pUserData = reinterpret_cast<void*>(CreateParticleLight(arg.pEmitter, true));
     return true;
 }
 
 // 0x710092a830
-static bool OnParticleEmitSpotLight(nn::vfx::ParticleEmitArg& arg) {
+bool OnParticleEmitSpotLight(nn::vfx::ParticleEmitArg& arg) {
     arg.pUserData = reinterpret_cast<void*>(CreateParticleLight(arg.pEmitter, false));
     return true;
 }
 
 // 0x710092a800
-static bool OnParticleRemoveLight(nn::vfx::ParticleRemoveArg& arg) {
+bool OnParticleRemoveLight(nn::vfx::ParticleRemoveArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter != nullptr) {
         emitter->destroyLight(reinterpret_cast<u64>(arg.pUserData));
@@ -832,7 +837,7 @@ static bool OnParticleRemoveLight(nn::vfx::ParticleRemoveArg& arg) {
 // 0x710092a180
 // Keeps a particle's point light at the particle (its position, scale, and color through the
 // vfx calculation routines 0x71001cf9d8 and 0x71001cffa4).
-static bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
+bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
         return true;
@@ -884,7 +889,7 @@ static bool OnParticleCalcPointLight(nn::vfx::ParticleCalcArg& arg) {
 
 // 0x710092a860
 // The same for a spot light, pointed by SetSpotLightTarget.
-static bool OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
+bool OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
         return true;
@@ -1017,11 +1022,26 @@ static bool OnCustomFieldCalc(nn::vfx::CustomFieldArg& arg) {
     return true;
 }
 
-// What eft::Manager::initialize does with the vfx system's callbacks: a light for each emitter
-// (custom actions 1 and 2) or particle (3 and 4; 3 and 4 follow the particle), the shaders of the
-// draw paths and the custom field.
-void SetUpVfxCallbacks(nn::vfx::System* system) {
-    using nn::vfx::CallbackId;
+// What eft::Manager::initialize registers with the vfx system: first the shaders of the draw paths
+// (custom shaders 2 to 7) and the custom field (custom shader 8)...
+void SetUpDrawPathCallbacks(nn::vfx::System* system) {
+    using nn::vfx::CallbackSet;
+    CallbackSet customField;
+    customField.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomFieldCalc);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader8, customField);
+    CallbackSet drawPath;
+    drawPath.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader2, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader3, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader4, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader5, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader6, drawPath);
+    system->SetCallback(nn::vfx::CallbackId_CustomShader7, drawPath);
+}
+
+// ...then a light for each emitter (custom actions 1 and 2) or particle (3 and 4; 3 and 4 follow
+// the particle).
+void SetUpLightCallbacks(nn::vfx::System* system) {
     using nn::vfx::CallbackSet;
     CallbackSet pointLightEmitter;
     pointLightEmitter.m_EmitterPostCalc = OnEmitterPostCalcPointLight;
@@ -1042,16 +1062,6 @@ void SetUpVfxCallbacks(nn::vfx::System* system) {
     spotLightParticle.m_ParticleRemove = OnParticleRemoveLight;
     spotLightParticle.m_ParticleCalc = OnParticleCalcSpotLight;
     system->SetCallback(nn::vfx::CallbackId_CustomAction5, spotLightParticle);
-    CallbackSet drawPath;
-    drawPath.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);
-    // FAKE: pragma loop unroll(disable) keeps SetUpVfxCallbacks <= 100 IR insts for ThinLTO import (docs/FAKES.md)
-#pragma clang loop unroll(disable)
-    for (s32 id = nn::vfx::CallbackId_CustomShader2; id <= nn::vfx::CallbackId_CustomShader7; id++) {
-        system->SetCallback(static_cast<CallbackId>(id), drawPath);
-    }
-    CallbackSet customField;
-    customField.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnCustomFieldCalc);
-    system->SetCallback(nn::vfx::CallbackId_CustomShader8, customField);
 }
 
 // 0x710092e138

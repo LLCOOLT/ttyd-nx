@@ -109,9 +109,9 @@ public:
     virtual nn::util::MatrixRowMajor4x3fType getShapeMatrix(s32 shapeIndex) const {
         return nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     }
-    // Slot 10. FIXME: the grass's batches call it with the shape index of the instance's run (as
-    // their row 7); the row's name has no parameter.
-    virtual f32 getAlpha() const { return 1.0f; }
+    // The alpha of shape `shapeIndex` (slot 10; GrassDrawObj::calc passes the shape of an
+    // instance's run).
+    virtual f32 getAlpha(s32 shapeIndex) const { return 1.0f; }
     // The name of the bone of shape `shapeIndex` (slot 11).
     virtual const char* getShapeBoneName(s32 shapeIndex) const { return nullptr; }
     // Centre and radius of shape `shapeIndex` (slot 12).

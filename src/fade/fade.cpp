@@ -436,10 +436,36 @@ inline void MarkLocatorChanged(gfx::models::DefaultObj* model) {
 
 }  // namespace
 
+// Turns the depth test of `scene`'s elements on or off.
+inline void SetDepthTest(gfx::SceneObjOrthoClipZ* scene, bool enable) {
+    gfx::element::Manager* elements = scene->m_ElementManager.get();
+    elements->m_DepthTest = enable;
+    for (s32 i = 0; i < 3; i++) {
+        pfnc_nvnDepthStencilStateSetDepthTestEnable(elements->m_DepthStencilStates[i].GetNvnDepthStencilState(), enable);
+    }
+}
+
+// Says whether `scene` draws into the shared target and whether it draws alone.
+inline void SetSharedTarget(gfx::SceneObjOrthoClipZ* scene, bool usesSharedTarget, bool drawsAlone) {
+    scene->m_UsesSharedTarget = usesSharedTarget;
+    scene->m_DrawsAlone = drawsAlone;
+}
+
+// The depths `scene` picks its elements between.
+inline void SetClipDepth(gfx::SceneObjOrthoClipZ* scene, f32 max, f32 min) {
+    scene->m_ClipDepthMax = max;
+    scene->m_ClipDepthMin = min;
+}
+
+// `scene` draws the models `modelScene` collects.
+inline void SetModelScene(gfx::SceneObjOrthoClipZ* scene, gfx::SceneObj* modelScene) {
+    scene->m_ModelScene = modelScene;
+}
+
 // 0x710022df28
 Manager::Manager()
     : m_Fades(), m_Scene(nullptr), m_SceneNear(nullptr), m_ShadowReceiver(nullptr), m_Camera(nullptr),
-      m_HasNextRun(false), m_NextRunName(), m_DataFile(nullptr), m_NowLoading(nullptr), m_NoNowLoading(false) {
+      m_NextRunName(), m_DataFile(nullptr), m_NowLoading(nullptr), m_NoNowLoading(false) {
     m_DataFile = fs::g_Manager->openNow<fs::ElfFile>("contents:/data/param/data_param_fade.elf", &fs::g_Memory);
     for (u32 i = 0; i < CHANNEL_COUNT; i++) {
         m_Fades[i] = nullptr;
@@ -452,10 +478,10 @@ Manager::Manager()
         cameraArg.m_IsOrtho = true;
         cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
         cameraArg.m_Aspect = 16.0f / 9.0f;
-        cameraArg.m_Near = 0.0f;
-        cameraArg.m_Far = 500.0f;
         cameraArg.m_Left = -960.0f;
         cameraArg.m_Right = 960.0f;
+        cameraArg.m_Near = 0.0f;
+        cameraArg.m_Far = 500.0f;
         cameraArg.m_Bottom = -540.0f;
         cameraArg.m_Top = 540.0f;
         cameraArg.m_Unk2c = 0.0f;
@@ -466,11 +492,9 @@ Manager::Manager()
         gfxManager->addCamera(camera);
         m_Camera = camera;
         gfx::cam::View* view = camera->m_View;
-        view->m_Eye = math::Vec3(0.0f, 0.0f, 200.0f);
-        view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
         view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
-        view->m_TwistDeg = 0.0f;
-        view->m_TwistRad = 0.0f;
+        view->m_At = math::Vec3(0.0f, 0.0f, 0.0f);
+        view->m_Eye = math::Vec3(0.0f, 0.0f, 200.0f);
         view->calcLookAt(false);
     }
 
@@ -481,16 +505,11 @@ Manager::Manager()
     m_Scene = scene;
     scene->m_Camera = m_Camera;
     scene->m_FrameBuffer = std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SceneFrameBuffer);
-    scene->m_CollectMask = 0x3ff;
-    scene->m_Pass = 10;
-    scene->m_ElementManager->m_DepthTest = false;
-    for (s32 i = 0; i < 3; i++) {
-        pfnc_nvnDepthStencilStateSetDepthTestEnable(scene->m_ElementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
-    }
-    m_Scene->m_UsesSharedTarget = true;
-    m_Scene->m_DrawsAlone = false;
-    m_Scene->m_ClipDepthMax = 100.0f;
-    m_Scene->m_ClipDepthMin = -300.0f;
+    m_Scene->m_CollectMask = 0x3ff;
+    m_Scene->m_Pass = 10;
+    SetDepthTest(m_Scene, false);
+    SetSharedTarget(m_Scene, true, false);
+    SetClipDepth(m_Scene, 100.0f, -300.0f);
     m_Scene->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
 
     renderer = gfx::g_Manager->m_Renderer;
@@ -499,18 +518,13 @@ Manager::Manager()
     m_SceneNear = sceneNear;
     sceneNear->m_Camera = m_Camera;
     sceneNear->m_FrameBuffer = std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SceneFrameBuffer);
-    sceneNear->m_CollectMask = 0x3ff;
-    sceneNear->m_Pass = 10;
-    sceneNear->m_ElementManager->m_DepthTest = false;
-    for (s32 i = 0; i < 3; i++) {
-        pfnc_nvnDepthStencilStateSetDepthTestEnable(sceneNear->m_ElementManager->m_DepthStencilStates[i].GetNvnDepthStencilState(), false);
-    }
-    sceneNear->m_UsesSharedTarget = true;
-    sceneNear->m_DrawsAlone = false;
-    sceneNear->m_ClipDepthMax = 200.0f;
-    sceneNear->m_ClipDepthMin = 100.0f;
-    sceneNear->m_ModelScene = m_Scene;
-    sceneNear->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
+    m_SceneNear->m_CollectMask = 0x3ff;
+    m_SceneNear->m_Pass = 10;
+    SetDepthTest(m_SceneNear, false);
+    SetSharedTarget(m_SceneNear, true, false);
+    SetClipDepth(m_SceneNear, 200.0f, 100.0f);
+    SetModelScene(m_SceneNear, m_Scene);
+    m_SceneNear->m_UpdateMode = gfx::RenderObj::UPDATE_MODE_NONE;
 
     renderer = gfx::g_Manager->m_Renderer;
     gfx::PlanarShadowReceiver* receiver = new gfx::PlanarShadowReceiver(*renderer->m_Manager);

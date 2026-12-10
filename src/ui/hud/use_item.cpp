@@ -169,7 +169,7 @@ void UseItem::setPartyStatus(s32 slot, const UseItemParty* party) {
     }
 }
 
-static std::string SlotLocator(s32 slot);
+std::string SlotLocator(s32 slot);
 
 // 0x71009b3d08
 void UseItem::update() {
@@ -499,7 +499,7 @@ void UseItem::update() {
     m_Cursor.update();
 }
 
-static std::string SlotLocator(s32 slot);
+std::string SlotLocator(s32 slot);
 
 // 0x71009b5990
 void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) {
@@ -515,8 +515,10 @@ void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) 
 
 // The locator of the window's slot `slot`: Mario's, or partner `slot`'s.
 // 0x71009b5870
+// Not static: main returns the string through x8 with the slot in w0 (a static one becomes fastcc,
+// sret pointer in x0).
 // FAKE: noinline (docs/FAKES.md).
-__attribute__((noinline)) static std::string SlotLocator(s32 slot) {
+__attribute__((noinline)) std::string SlotLocator(s32 slot) {
     if (slot == 0) {
         return "Lct_MAR";
     }

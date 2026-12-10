@@ -174,6 +174,17 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
 // Incomplete: the scene, shaders and frame buffers set up around the states are not decompiled yet
 // 0x7100a80928
 CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
+    {
+        nn::gfx::RasterizerStateInfo info = {};
+        info.SetDefault();
+        info.SetFillMode(nn::gfx::FillMode_Solid);
+        info.SetCullMode(nn::gfx::CullMode_Back);
+        info.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        info.SetDepthClipEnabled(false);
+        info.SetScissorEnabled(true);
+        m_Rasterizer.Initialize(&g_Manager->m_Device, info);
+        m_Finalizer += &m_Rasterizer;
+    }
     util::InitializeDepthStencilState(
         &m_DepthTestWrite,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -211,15 +222,13 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_AlphaMaxBlend, 1, 1, 0xf, false,
+    util::InitializeBlendState(&m_AlphaMaxBlend, 1, 1, 0xf, false, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    info.SetAlphaBlendFunction(nn::gfx::BlendFunction_Max);
                                    info.SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_One);
                                    info.SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_Zero);
                                });
-    m_Finalizer += &m_AlphaMaxBlend;
-    util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false);
-    m_Finalizer += &m_Blend;
+    util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false, &m_Finalizer);
     m_Sampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);

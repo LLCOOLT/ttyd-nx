@@ -227,14 +227,16 @@ void UILevelUp::draw() {
             object.m_Panel.get()->hide();
             continue;
         }
-        object.m_Layer->m_Position = object.m_Position;
+        math::Vec3 pos(object.m_Position.get_x(), object.m_Position.get_y(), object.m_Position.get_z());
+        f32 y = pos.get_y();
+        object.m_Layer->m_Position = pos;
         object.m_Layer->m_Scale = object.m_Scale * object.m_ScaleRate;
         object.m_Layer->show();
         // The panel stands under the block, raised by the bounce.
-        object.m_Panel.get()->m_Position = math::Vec3(
-            object.m_Position.get_x(), object.m_Position.get_y() - 3.0f + object.m_Bounce, object.m_Position.get_z());
+        object.m_Panel.get()->m_Position = math::Vec3(pos.get_x(), y - 3.0f + object.m_Bounce, pos.get_z());
+        mobj::Mobj* panel = object.m_Panel.get();
         static const math::Vec3 s_One(nn::util::Vector3f::ConstantOne);
-        object.m_Panel.get()->m_Scale = s_One * object.m_ScaleRate;
+        panel->m_Scale = s_One * object.m_ScaleRate;
         object.m_Panel.get()->show();
         if (i == LEVEL_UP_SELECT_BP) {
             object.m_Layer->setText("Battle_LvUp_Block_03", "Txt_BP", 0x10004, 1.0f);
@@ -405,6 +407,8 @@ void UILevelUp::selectHP() {
 }
 
 // 0x71007e2a24
+// Stays U (772 against 792 bytes): main's shared call has no second null test of the handle;
+// without ChangeLight's test here GVN forwards the arms' handle loads into the call.
 void UILevelUp::selectFP() {
     if (m_SelectIndex != LEVEL_UP_SELECT_FP) {
         snd::se::Play("", "SE_BTL_CMN_LvUp_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -412,12 +416,22 @@ void UILevelUp::selectFP() {
     m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_HP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_BP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
-        m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
-        ChangeLight(m_Lights[LEVEL_UP_SELECT_BP], "C2_OFF_C1");
-    } else if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
+    // The light that was on goes off: each arm tests its handle, one ChangeLight after them
+    // (main's arms jump to a shared call through the handle's address).
+    mobj::MobjHandle* light = nullptr;
+    if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
-        ChangeLight(m_Lights[LEVEL_UP_SELECT_HP], "C2_OFF_C1");
+        if (m_Lights[LEVEL_UP_SELECT_HP].get() != nullptr) {
+            light = &m_Lights[LEVEL_UP_SELECT_HP];
+        }
+    } else if (m_SelectIndex == LEVEL_UP_SELECT_BP) {
+        m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
+        if (m_Lights[LEVEL_UP_SELECT_BP].get() != nullptr) {
+            light = &m_Lights[LEVEL_UP_SELECT_BP];
+        }
+    }
+    if (light != nullptr) {
+        ChangeLight(*light, "C2_OFF_C1");
     }
     m_SelectIndex = LEVEL_UP_SELECT_FP;
     ChangeLight(m_Lights[LEVEL_UP_SELECT_FP], "C1_ON_C2");

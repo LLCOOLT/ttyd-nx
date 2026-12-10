@@ -345,7 +345,9 @@ struct WeaponAC {
     // Eight parameters for each level.
     s32 m_Params[7][8];
     s32 m_GaugeParams[4];
+    u8 pad_f8[0x108 - 0xf8];
 };
+static_assert(sizeof(WeaponAC) == 0x108, "WeaponAC layout (LoadData walks the AC tables with a 0x108 stride)");
 struct ENTRYUNIT;
 
 // The other tables: the unit kinds (0x7102573c20), their fixed data (0x7102573c40), the items

@@ -204,10 +204,6 @@ void UIAC::draw() {
                 continue;
             }
             switch (text.m_Kind) {
-            case 0:
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_7", 0x10004, 1.0f);
-                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
-                break;
             case 1:
                 text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_6", 0x10004, 1.0f);
                 text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
@@ -246,6 +242,10 @@ void UIAC::draw() {
             case AC_TEXT_LUCKY:
                 text.m_Layer->setText(text.m_Message, "Txt_Lucky", 0x10004, 1.0f);
                 text.m_Layer->setText(text.m_Message, "Txt_Lucky_Thickness", 0x10004, 1.0f);
+                break;
+            case 0:
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_7", 0x10004, 1.0f);
+                text.m_Layer->setText(text.m_Message, "Txt_AttackJudge_Thickness", 0x10004, 1.0f);
                 break;
             default:
                 break;

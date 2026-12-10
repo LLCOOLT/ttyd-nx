@@ -128,8 +128,9 @@ public:
     // (0x7100948b48).
     void exchangeParams(ParamArchive& archive) override;
 
-    // Marks the stencil where the scene's elements of shader type 13 are (inlined into draw).
-    void _drawStencil(CommandBuffer& buffer);
+    // Marks the stencil where the scene's elements of shader type 13 are, with its camera; false when
+    // none is picked (inlined into draw).
+    bool _drawStencil(CommandBuffer& buffer);
 
     // The parameters' defaults (inlined into the constructor and exchangeParams).
     void resetParams() {

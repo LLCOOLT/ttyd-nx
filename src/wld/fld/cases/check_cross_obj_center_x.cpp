@@ -78,7 +78,7 @@ static bool IsOnNegativeSide(const std::string& locator, const collision::hit::R
 bool Check_CrossObjCenterX::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
-    if (point == nullptr || (ContactStayMask(obj, point) & ~point->m_Flags) != 0) {
+    if (point == nullptr || !ContactHasAll(point->m_Flags, ContactStayMask(obj, point))) {
         param->m_Left = false;
         param->m_Right = false;
         param->m_Side = 0;

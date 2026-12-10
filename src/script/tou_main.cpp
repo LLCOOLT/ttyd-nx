@@ -686,33 +686,34 @@ static void evt_tou_get_fighter_tribe(s32 idx, s32 num, as::string& tribe) {
 }
 
 // The team name of the fighter `index`, the key of the rule weights.
-static inline const char* GetTeamName(s32 index) {
-    switch (index) {
-    case 0: return "ゴールド・ホーク";
-    case 1: return "トゲノコエース";
-    case 2: return "バーストワンワン";
-    case 3: return "トリプルブロス";
-    case 4: return "ヤリクロウ";
-    case 5: return "レッドデビルズ";
-    case 6: return "チョロボン３";
-    case 7: return "ザ・ウラウラン";
-    case 8: return "ポーキングストーンズ";
-    case 9: return "ザ・トゲトゲン";
-    case 10: return "こうてつウォーリアーズ";
-    case 11: return "ボロドーズ";
-    case 12: return "ボンバーズ";
-    case 13: return "ハイパーズ";
-    case 14: return "パックンガッスン＋";
-    case 15: return "ジュゲムとなかまたち";
-    case 16: return "ボーン・ワイルダース";
-    case 17: return "サンボ三兄弟";
-    case 18: return "コウラーズ";
-    case 19: return "クリクリブラザーズ";
-    case 20: return "マリオ";
-    case 21: return "ナイトウイングス";
-    case 22: return "ヒンニャーハンニャー";
-    default: return "";
-    }
+// The team names by fighter index (a lookup by unsigned index: main extends it with uxtw).
+static const char* const s_TeamNames[23] = {
+    "ゴールド・ホーク",
+    "トゲノコエース",
+    "バーストワンワン",
+    "トリプルブロス",
+    "ヤリクロウ",
+    "レッドデビルズ",
+    "チョロボン３",
+    "ザ・ウラウラン",
+    "ポーキングストーンズ",
+    "ザ・トゲトゲン",
+    "こうてつウォーリアーズ",
+    "ボロドーズ",
+    "ボンバーズ",
+    "ハイパーズ",
+    "パックンガッスン＋",
+    "ジュゲムとなかまたち",
+    "ボーン・ワイルダース",
+    "サンボ三兄弟",
+    "コウラーズ",
+    "クリクリブラザーズ",
+    "マリオ",
+    "ナイトウイングス",
+    "ヒンニャーハンニャー",
+};
+static inline const char* GetTeamName(u32 index) {
+    return index < 23 ? s_TeamNames[index] : "";
 }
 
 // The leagues the rule weights are given for: the minor league, the major league and after the
@@ -725,7 +726,9 @@ struct RuleWeights {
     const char* league;
     s32 weights[19];
 };
-static const RuleWeights s_RuleWeights[43] = {
+// Not const (and not static) in main: before the link its loads may alias what the draw writes,
+// so they stay in the draw loop; after the link the never-written table folds.
+RuleWeights s_RuleWeights[43] = {
     {"ゴールド・ホーク", "一部リーグ", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10}},
     {"トゲノコエース", "一部リーグ", {0, 0, 10, 0, 0, 10, 10, 10, 10, 10, 0, 10, 0, 0, 0, 0, 0, 10, 0}},
     {"バーストワンワン", "一部リーグ", {0, 0, 10, 10, 0, 10, 10, 10, 10, 10, 0, 10, 0, 0, 0, 10, 0, 10, 0}},
@@ -820,9 +823,9 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
         }
         s32 tries = choices < 2 ? 1 : 100;
 
-        char name[64];
         if (!pouch::g_Switch->getGswf("GSWF_TOU_RULE_HISTORY_INIT")) {
             for (s32 i = 0; i < RULE_HISTORY_NUM; i++) {
+                char name[128];
                 std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i);
                 pouch::g_Switch->setGsw(name, 19);
             }
@@ -847,11 +850,12 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
                 }
             }
             if (drawn >= 19) {
-                drawn = std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) > 499 ? 3 : 2;
+                drawn = std::uniform_int_distribution<s32>(0, 999)(math::g_RandomEngine) < 500 ? 2 : 3;
             }
             f32 chance = std::uniform_real_distribution<f32>(0.0f, 1.0f)(math::g_RandomEngine);
             f32 keep = 1.0f;
             for (s32 i = 0; i < RULE_HISTORY_NUM; i++) {
+                char name[128];
                 std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i);
                 if (pouch::g_Switch->getGsw(name) == drawn) {
                     f32 rate = IntplValue(0.1f, 1.0f, 11, i, RULE_HISTORY_NUM, false);
@@ -870,19 +874,33 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
             }
         }
         for (s32 i = RULE_HISTORY_NUM - 2; i >= 0; i--) {
+            char name[128];
             std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i);
             s32 past = pouch::g_Switch->getGsw(name);
             std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i + 1);
             pouch::g_Switch->setGsw(name, past);
         }
-        std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", 0);
-        pouch::g_Switch->setGsw(name, drawn);
+        {
+            char name[128];
+            std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", 0);
+            pouch::g_Switch->setGsw(name, drawn);
+        }
         rule = &s_Rules[drawn];
     }
     rule_id = rule->ruleId;
     p0 = rule->p0;
     p1 = rule->p1;
-    msg = rule->msg[league][0];
+    switch (league) {
+    case 0:
+        msg = rule->msg[0][0];
+        break;
+    case 1:
+        msg = rule->msg[1][0];
+        break;
+    default:
+        msg = rule->msg[2][0];
+        break;
+    }
     as::Context::current()->done();
 }
 

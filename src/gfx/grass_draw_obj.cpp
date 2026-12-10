@@ -57,7 +57,7 @@ void SetViewport(Manager* manager, CommandBuffer& buffer, f32 x, f32 y, f32 widt
 
 // Builds `state` for one render target that adds with the given factors (main inlines this where
 // it is used).
-void InitializeBlendTarget(nn::gfx::BlendState* state, nn::gfx::BlendFactor sourceColor,
+void InitializeBlendTarget(const RenderObj* obj, nn::gfx::BlendState* state, nn::gfx::BlendFactor sourceColor,
                            nn::gfx::BlendFactor destinationColor, nn::gfx::BlendFactor sourceAlpha,
                            nn::gfx::BlendFactor destinationAlpha) {
     nn::gfx::BlendStateInfo info = {};
@@ -74,7 +74,7 @@ void InitializeBlendTarget(nn::gfx::BlendState* state, nn::gfx::BlendFactor sour
     info.SetBlendTargetStateInfoArray(target, 1);
     size_t size = nn::gfx::BlendState::GetRequiredMemorySize(info);
     state->SetMemory(mem::g_Manager->Alloc(size, 8, 3), size);
-    state->Initialize(&g_Manager->m_Device, info);
+    state->Initialize(&obj->m_Manager->m_Device, info);
     delete target;
 }
 
@@ -83,15 +83,13 @@ void InitializeBlendTarget(nn::gfx::BlendState* state, nn::gfx::BlendFactor sour
 // 0x7100376674
 GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager) {
     m_SkipsHidden = false;
-    GpuMemory* memory = manager.m_BufferMemory;
 
     // The influence pass (shader_pass 0) and the shadow pass (shader_pass 1) of the grass shaders.
     m_Shader = std::make_shared<Shader>("grass", "influence");
-    m_Shader->addOption("shader_pass", 0);
-    m_Shader->selectProgram();
+    m_Shader->addOption("shader_pass", 0)->selectProgram();
     m_ShadowShader = std::make_shared<Shader>("grass", "influence");
-    m_ShadowShader->addOption("shader_pass", 1);
-    m_ShadowShader->selectProgram();
+    m_ShadowShader->addOption("shader_pass", 1)->selectProgram();
+    GpuMemory* memory = m_Manager->m_BufferMemory;
 
     // The constants of the influence fill pass, of each influencer's disc and of the grass: 0x1c
     // bytes each, zeroed.
@@ -105,8 +103,8 @@ GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager) {
     m_GrassBuffer.zero();
 
     // The two influence maps: 256x256 half floats, read with a transparent border around them.
-    for (util::TextureSet& map : m_InfluenceMaps) {
-        map.initialize(256, 256, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr, nullptr,
+    for (s32 i = 0; i < 2; i++) {
+        m_InfluenceMaps[i].initialize(256, 256, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
                        [](nn::gfx::SamplerInfo& info) {
                            info.SetBorderColorType(nn::gfx::TextureBorderColorType_TransparentBlack);
                            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
@@ -121,9 +119,9 @@ GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager) {
 
     // The influence map's fill pass multiplies what is there by its colour and alpha; each
     // influencer's disc is added.
-    InitializeBlendTarget(&m_InfluenceFillBlendState, nn::gfx::BlendFactor_Zero, nn::gfx::BlendFactor_SourceColor,
+    InitializeBlendTarget(this, &m_InfluenceFillBlendState, nn::gfx::BlendFactor_Zero, nn::gfx::BlendFactor_SourceColor,
                           nn::gfx::BlendFactor_Zero, nn::gfx::BlendFactor_SourceAlpha);
-    InitializeBlendTarget(&m_InfluenceStampBlendState, nn::gfx::BlendFactor_One, nn::gfx::BlendFactor_One,
+    InitializeBlendTarget(this, &m_InfluenceStampBlendState, nn::gfx::BlendFactor_One, nn::gfx::BlendFactor_One,
                           nn::gfx::BlendFactor_One, nn::gfx::BlendFactor_Zero);
 
     // The influence passes: solid triangles, back-culled, scissored, no depth clip.
@@ -150,16 +148,15 @@ GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager) {
     pfnc_nvnDepthStencilStateSetDepthTestEnable(m_InfluenceDepthState.GetNvnDepthStencilState(), false);
     pfnc_nvnDepthStencilStateSetDepthWriteEnable(m_InfluenceDepthState.GetNvnDepthStencilState(), false);
 
-    m_MapOrigin[0] = -64.0f;
-    m_MapOrigin[1] = -64.0f;
-    m_GrassParams[1] = 0.8f;
-    m_Influencers.reserve(INFLUENCER_COUNT);
     m_CastsShadow[0] = true;
     m_CastsShadow[1] = true;
     m_CastsShadow[2] = true;
+    m_MapOrigin[0] = -64.0f;
+    m_MapOrigin[1] = -64.0f;
+    m_Influencers.reserve(INFLUENCER_COUNT);
     m_UpdatesInfluence = true;
     m_EventFlag = true;
-    manager.m_GobjManager->m_DrawsModel = true;
+    m_Manager->m_GobjManager->m_DrawsModel = true;
 }
 
 // 0x71003772b4
@@ -220,20 +217,24 @@ void GrassDrawObj::calc() {
             if (slot < 0) {
                 continue;
             }
-            if (static_cast<u32>(slot) < GobjGroup::SLOT_COUNT && group->m_InstanceStates[slot] == INSTANCE_STATE_CRUSH_OVER) {
+            // The entry's own group, looked up again from its owner.
+            GobjGroup* own = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
+            if (own != nullptr && static_cast<u32>(slot) < GobjGroup::SLOT_COUNT &&
+                own->m_InstanceStates[slot] == INSTANCE_STATE_CRUSH_OVER) {
                 entry.m_StateSlots[i] = GobjGroup::SLOT_COUNT;
                 entry.m_Timers[i] = 0;
                 continue;
             }
             if (entry.m_StateSlots[i] == GobjGroup::SLOT_COUNT) {
                 // Game time: nothing passes while the animations are paused.
+                GobjManager* manager = m_Manager->m_GobjManager;
                 f32 step = 0.0f;
-                if (!gobj->m_IsAnimePaused) {
-                    const sys::time::Timer* clock = static_cast<const sys::time::Timer*>(gobj->m_AnimClock);
+                if (!manager->m_IsAnimePaused) {
+                    const sys::time::Timer* clock = static_cast<const sys::time::Timer*>(manager->m_AnimClock);
                     step = clock != nullptr ? clock->m_Rate : 1.0f;
                 }
                 entry.m_Timers[i] += step;
-                if (static_cast<s32>(entry.m_Timers[i]) >= gobj->m_RestoreFrames) {
+                if (static_cast<s32>(entry.m_Timers[i]) >= m_Manager->m_GobjManager->m_RestoreFrames) {
                     entry.restoreInstance(i);
                 }
             } else if (group->m_InstanceStates[entry.m_StateSlots[i]] == INSTANCE_STATE_RETURN_OVER) {
@@ -245,9 +246,8 @@ void GrassDrawObj::calc() {
     // Every group's model steps its animation sets and works out its bone matrices.
     for (GobjManager::Group& group : gobj->m_Groups) {
         if (group.m_Data != nullptr) {
-            grass::GrassModel* model = GetModel(group.m_Data.get());
-            model->calc();
-            model->calcWorld();
+            GetModel(group.m_Data.get())->calc();
+            GetModel(group.m_Data.get())->calcWorld();
         }
     }
 
@@ -277,16 +277,20 @@ void GrassDrawObj::calc() {
             s32 slot = entry.m_StateSlots[i];
             s32 bank = slot >= 0 ? slot + 0x10 : (i & 3) | (phase % 4) * 4;
 
+            f32 pattern = (group->m_Behavior & 4) != 0 ? 1.0f : 0.0f;
             f32 height;
             if (group->m_HasBoundingBox) {
                 height = group->m_BoundingMax.y - group->m_BoundingMin.y;
             } else {
                 height = data->m_Shape->m_Radius * 2.0f;
             }
+            s32 rotationY = group->m_RotationFlags[1];
+            s32 rotationX = group->m_RotationFlags[0];
+            f32 bend = group->m_BendStrength;
             // The alpha of the shape the instance's run is of (1 without a source model).
             f32 alpha = 1.0f;
             if (batch->m_Source != nullptr) {
-                alpha = batch->m_Source->getAlpha();
+                alpha = batch->m_Source->getAlpha(batch->m_Groups[instance.m_Group].m_Shape);
             }
             // The group's per-variant colour (zero without any) and detail layer (0 without).
             nn::util::Vector4fType tint;
@@ -295,35 +299,35 @@ void GrassDrawObj::calc() {
                 tint = group->m_List68[static_cast<s32>(variant)];
             }
             s32 detail = group->m_DetailLayers.empty() ? 0 : group->m_DetailLayers[static_cast<s32>(variant)];
-            batch->m_Instances[i].m_Material[0] = static_cast<f32>(group->m_RotationFlags[1]);
-            batch->m_Instances[i].m_Material[1] = static_cast<f32>(bank);
-            batch->m_Instances[i].m_Material[2] = static_cast<f32>(group->m_RotationFlags[0]);
-            batch->m_Instances[i].m_Material[3] = std::max(0.0f, group->m_BendStrength + percent * -0.01f);
-            batch->m_Instances[i].m_Material[4] = variant;  // the albedo array layer
-            batch->m_Instances[i].m_Material[5] = (group->m_Behavior & 4) != 0 ? 1.0f : 0.0f;
-            batch->m_Instances[i].m_Material[6] = height;
-            batch->m_Instances[i].m_Material[7] = alpha;
-            batch->m_Instances[i].m_Material[8] = nn::util::VectorGetX(tint);
-            batch->m_Instances[i].m_Material[9] = nn::util::VectorGetY(tint);
-            batch->m_Instances[i].m_Material[10] = nn::util::VectorGetZ(tint);
-            batch->m_Instances[i].m_Material[11] = static_cast<f32>(detail);
+            models::BatchObj* target = GetBatch(&entry);
+            target->m_Instances[i].m_Material[0] = static_cast<f32>(rotationY);
+            target->m_Instances[i].m_Material[1] = static_cast<f32>(bank);
+            target->m_Instances[i].m_Material[2] = static_cast<f32>(rotationX);
+            target->m_Instances[i].m_Material[3] = std::max(bend + percent * -0.01f, 0.0f);
+            target->m_Instances[i].m_Material[4] = variant;  // the albedo array layer
+            target->m_Instances[i].m_Material[5] = pattern;
+            target->m_Instances[i].m_Material[6] = height;
+            target->m_Instances[i].m_Material[7] = alpha;
+            target->m_Instances[i].m_Material[8] = nn::util::VectorGetX(tint);
+            target->m_Instances[i].m_Material[9] = nn::util::VectorGetY(tint);
+            target->m_Instances[i].m_Material[10] = nn::util::VectorGetZ(tint);
+            target->m_Instances[i].m_Material[11] = static_cast<f32>(detail);
         }
     }
 
     // The batched models take the sway settings, then update.
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
-        models::BatchObj* batch = GetBatch(&entry);
-        batch->m_TiltsBySway = gobj->m_TiltsBySway;
-        batch->m_SwayScale = gobj->m_SwayScale;
-        batch->calc();
-        batch->calcWorld();
+        GetBatch(&entry)->m_TiltsBySway = gobj->m_TiltsBySway;
+        GetBatch(&entry)->m_SwayScale = gobj->m_SwayScale;
+        GetBatch(&entry)->calc();
+        GetBatch(&entry)->calcWorld();
     }
 
     // The influence pass's constants: the fill value, twice.
     {
         f32* fill = m_SceneBuffer.map<f32>();
         if (fill != nullptr) {
-            f32 value = gobj->m_InfluenceMode == 1 ? gobj->m_InfluenceFill[1] : gobj->m_InfluenceFill[0];
+            f32 value = m_Manager->m_GobjManager->m_InfluenceMode == 1 ? gobj->m_InfluenceFill[1] : gobj->m_InfluenceFill[0];
             fill[0] = value;
             fill[1] = value;
             m_SceneBuffer.unmap();
@@ -345,7 +349,7 @@ void GrassDrawObj::calc() {
         grass->m_MapBias = -1.0f / 512.0f;
         grass->m_Params[0] = m_GrassParams[0];
         grass->m_Params[1] = m_GrassParams[1];
-        grass->m_Reach = gobj->m_InfluenceReach;
+        grass->m_Reach = m_Manager->m_GobjManager->m_InfluenceReach;
         m_GrassBuffer.unmap();
     }
 }
@@ -380,6 +384,7 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             s32 height = std::max(256 - std::abs(shiftZ), 0);
             region.SetWidth(width);
             region.SetHeight(height);
+            region.EditSubresource().SetDefault();
             region.SetMipLevel(0);
             region.SetArrayIndex(0);
             buffer.current().ClearColor(m_InfluenceMaps[map].m_Texture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f,
@@ -422,7 +427,7 @@ void GrassDrawObj::draw(CommandBuffer& buffer) {
             f32 radius = vgetq_lane_f32(influencer.m_PositionRadius._v, 3);
             nn::util::Vector4fType* data = static_cast<nn::util::Vector4fType*>(constants.m_Buffers[constants.m_Current].m_Buffer.Map());
             if (data != nullptr) {
-                *data = influencer.m_PositionRadius;
+                data->_v = influencer.m_PositionRadius._v;
             }
             constants.unmap();
 

@@ -210,7 +210,7 @@ s32 ShotTargetMain() {
             return 1;
         case 1004: {
             ac->m_ShotEndWait -= FrameStep();
-            if (ac->m_ShotEndWait > 0.0f) {
+            if (!(ac->m_ShotEndWait <= 0.0f)) {
                 return 1;
             }
             ui::UIShotTarget* disp = g_BattleWork->m_UIManager->getUI<ui::UIShotTarget>();

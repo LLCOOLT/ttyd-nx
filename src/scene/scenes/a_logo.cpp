@@ -162,7 +162,7 @@ bool A_Logo::exec() {
     }
     switch (m_Step) {
     case STEP_NINTENDO_LOGO:
-        m_LogoFiles[0] = fs::g_Manager->open<fs::ResFile>("contents:/ui/demo/Nin_Logo.bfres", &fs::g_Memory);
+        m_LogoFiles[0] = fs::g_Manager->openNow<fs::ResFile>("contents:/ui/demo/Nin_Logo.bfres", &fs::g_Memory);
         m_Logos[0] = CreateLogo(m_Scene, "NinLogo", m_LogoFiles[0]);
         RunFade(1, "black_in", 1000);
         m_Step = STEP_NINTENDO_LOGO_WAIT;
@@ -209,7 +209,7 @@ bool A_Logo::exec() {
             return true;
         }
         m_Logos[0]->m_HideFlags |= 1;
-        m_LogoFiles[1] = fs::g_Manager->open<fs::ResFile>("contents:/ui/demo/IS_Logo.bfres", &fs::g_Memory);
+        m_LogoFiles[1] = fs::g_Manager->openNow<fs::ResFile>("contents:/ui/demo/IS_Logo.bfres", &fs::g_Memory);
         m_Logos[1] = CreateLogo(m_Scene, "IsLogo", m_LogoFiles[1]);
         RunFade(1, "black_in", 1000);
         m_Step = STEP_IS_LOGO_WAIT;

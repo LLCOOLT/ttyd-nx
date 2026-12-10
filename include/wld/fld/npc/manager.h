@@ -44,7 +44,9 @@ public:
     cam::RoadData* m_Road;  // 0x20
     // The NPCs' storage (slots of sizeof(Npc); remove gives them back).
     util::FastAllocLite<Npc, 0> m_Pool;  // 0x28
-    u8 pad_50[0x58 - 0x50];
+    // Zeroed by the constructor; its use is not traced.
+    u32 m_Unk50;  // 0x50
+    u8 pad_54[0x58 - 0x54];
     // The NPC whose battle btl::Start started.
     NpcHandle m_BattleNpc;  // 0x58
     // The NPCs that have started a battle the field has not entered yet (wld::fld::Manager::isBattle).

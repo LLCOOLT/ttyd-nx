@@ -96,19 +96,19 @@ public:
     nn::gfx::DepthStencilState m_InfluenceDepthState;     // 0x3148
     // The corner of the influence map, in world units: the player less 64, truncated; and last
     // frame's.
-    f32 m_MapOrigin[2];                // 0x3164: x and z
-    f32 m_PreviousMapOrigin[2];        // 0x316c
-    bool m_MapMoved;                   // 0x3174: the origin changed this frame
+    f32 m_MapOrigin[2] = {};           // 0x3164: x and z
+    f32 m_PreviousMapOrigin[2] = {};   // 0x316c
+    bool m_MapMoved = false;           // 0x3174: the origin changed this frame
     // Whether the grass casts into shadow map 0 and 1 (drawShadowCaster).
     bool m_CastsShadow[3];             // 0x3175
     // Whether the influence maps are kept up to date; without it they are cleared every frame
     // (nothing in this class sets it).
-    bool m_UpdatesInfluence;           // 0x3178
+    bool m_UpdatesInfluence = false;   // 0x3178
     // Set by event 1: the maps are cleared at the next draw.
-    bool m_EventFlag;                  // 0x3179
+    bool m_EventFlag = false;          // 0x3179
     u8 pad_317a[0x317c - 0x317a];
     // The grass constants' second row (the shader's use of it is not traced).
-    f32 m_GrassParams[2];              // 0x317c: 0 and 0.8
+    f32 m_GrassParams[2] = {0.0f, 0.8f};  // 0x317c: 0 and 0.8
     u8 pad_3184[0x3188 - 0x3184];
     std::vector<Influencer> m_Influencers;  // 0x3188
 };

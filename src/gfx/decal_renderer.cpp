@@ -653,6 +653,12 @@ void DecalRenderer::draw(CommandBuffer& buffer) {
     drawEx(buffer, DRAW_PASS_DEFAULT, false, false, nullptr);
 }
 
+void DecalRenderer::drawPassIfShown(CommandBuffer& buffer, DrawPass pass) {
+    if (!isHidden()) {
+        drawEx(buffer, pass, false, false, nullptr);
+    }
+}
+
 namespace {
 
 // The G-buffer or frame buffer targets a decal kind draws into (drawEx switches between them in

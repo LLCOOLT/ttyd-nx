@@ -38,7 +38,6 @@ public:
     Mtx43(const nn::util::MatrixRowMajor4x3f& m) : nn::util::MatrixRowMajor4x3f(m) {}
     Mtx43(const Mtx43& m) : nn::util::MatrixRowMajor4x3f(m) {}
     explicit Mtx43(float32x4x4_t m) { _m = m; }
-    ~Mtx43() {}
 
     Vec3 get_axis_x() const;
     Vec3 get_axis_y() const;

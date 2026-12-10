@@ -25,7 +25,7 @@ inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
     if (ui == nullptr) {
         return;
     }
-    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->StartPrint();
     writer->resetCursor();
     PrintKeyLabel(writer, key->m_Text, key->m_TextLength);

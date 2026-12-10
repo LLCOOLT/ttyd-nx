@@ -136,20 +136,19 @@ void UIDeka::draw() {
                 }
             }
         }
-        if (static_cast<u32>(step - 2) < 5) {
+        if (static_cast<u32>(ac->m_DekaDispStep - 2) < 5) {
             for (s32 i = 0; i < DEKA_PLATE_KEY_MAX; i++) {
                 UIDekaPlate& plate = m_Plates[m_Plate];
                 UIDekaKey& key = m_Keys[m_Plate * DEKA_PLATE_KEY_MAX + i];
                 SacDekaTiming& timing = ac->m_DekaTimings[i];
                 f32 left = plate.m_Layer->getLocatorWorldPos("Lct_KeyBase_Leftmost").get_x();
                 f32 right = plate.m_Layer->getLocatorWorldPos("Lct_Key_Rightmost").get_x();
+                f32 offset = ((right + 61.0f) - (left + -200.0f)) * (timing.m_Pos / ac->m_DekaGaugeLen) +
+                             timing.m_DispOffset;
                 plate.m_Layer->setFollow("Lct_KeyBase_Leftmost", key.m_Base, false);
                 key.m_Base->show();
                 key.m_Button->show();
-                key.m_Base->m_FollowOffset =
-                    math::Vec3(((right + 61.0f) - (left + -200.0f)) * (timing.m_Pos / ac->m_DekaGaugeLen) +
-                                   timing.m_DispOffset + -200.0f,
-                               0.0f, 0.0f);
+                key.m_Base->m_FollowOffset = math::Vec3(offset + -200.0f, 0.0f, 0.0f);
                 if (timing.m_Pos == (ac->m_DekaGaugeLen - span * 0.5f) + -2.0f) {
                     // The last button sits at the right end of the plate.
                     key.m_Base->clearFollow(key.m_Button);
@@ -177,12 +176,9 @@ void UIDeka::draw() {
                     }
                 }
                 switch (timing.m_Hit) {
-                case 2:
-                    if (!key.m_Check->isShow()) {
-                        snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
-                    }
-                    key.m_Check->changeAnime("AC_Parts_Check_Batsu", 0, 0, 0.0f);
-                    key.m_Check->show();
+                case 0:
+                    key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
+                    key.m_Check->hide();
                     break;
                 case 1:
                     if (!key.m_Check->isShow()) {
@@ -192,9 +188,12 @@ void UIDeka::draw() {
                     key.m_Check->changeAnime("AC_Parts_Check_Maru", 0, 0, 0.0f);
                     key.m_Check->show();
                     break;
-                case 0:
-                    key.m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
-                    key.m_Check->hide();
+                case 2:
+                    if (!key.m_Check->isShow()) {
+                        snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    key.m_Check->changeAnime("AC_Parts_Check_Batsu", 0, 0, 0.0f);
+                    key.m_Check->show();
                     break;
                 }
             }

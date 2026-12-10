@@ -194,13 +194,18 @@ void ExtDispOff() {
          ++it) {
         it->second->m_InstanceCount = 0;
     }
-    for (s32 i = 0; i < work.m_EntryCount; i++) {
-        const PuniScriptWork::Entry& entry = work.m_Entries[i];
+    const PuniScriptWork::Entry* entries = work.m_Entries;
+    for (s32 i = 0; i < work.m_EntryCount; i++, entries++) {
+        const PuniScriptWork::Entry& entry = *entries;
         if (((entry.m_Flags >> 10) & 1) == 0) {
             continue;
         }
-        gfx::models::ExtObj* model = work.m_Models.find(work.m_ModelNames[entry.m_Model])->second;
-        model->m_Instances[model->m_InstanceCount++].m_Visible = false;
+        std::map<std::string, gfx::models::ExtObj*>::iterator found =
+            work.m_Models.find(work.m_ModelNames[entry.m_Model]);
+        gfx::models::ExtObj* model = found->second;
+        gfx::models::ExtObj::Instance& instance = model->m_Instances[model->m_InstanceCount];
+        model->m_InstanceCount++;
+        instance.m_Visible = false;
     }
 }
 
@@ -223,7 +228,7 @@ __attribute__((noinline)) void UpdatePuniSystem() {
         work.m_Draw();
     }
     f32 camDir = wld::GetCamDir();
-    f32 baseAngle = camDir > -360.0f ? -camDir : -360.0f - camDir;
+    f32 baseAngle = camDir <= -360.0f ? -360.0f - camDir : -camDir;
     for (s32 i = 0; i < work.m_EntryCount; i++) {
         PuniScriptWork::Entry& entry = work.m_Entries[i];
         f32 angle = baseAngle - entry.m_Dir + 90.0f;

@@ -524,7 +524,7 @@ void PlaneMode::update(Player* player) {
                             glide->time += diff * 0.1f;
                         }
                         if (glideStick < 0.0f) {
-                            if (glide->time > -45.0f) {
+                            if (!(glide->time <= -45.0f)) {
                                 glide->time -= glideRate1;
                             } else {
                                 glide->time = -45.0f;
@@ -532,7 +532,7 @@ void PlaneMode::update(Player* player) {
                         }
                     }
                 } else {
-                    if (!(glide->time > 0.0f && glide->rate > 0.0f)) {
+                    if (glide->time <= 0.0f || glide->rate <= 0.0f) {
                         if (glide->rate > 0.0f && glide->rate < 1.0f) {
                             glide->time += 0.0f;
                         }
@@ -604,7 +604,7 @@ void PlaneMode::update(Player* player) {
                                     angleScale = 0.0f;
                                 }
                                 f32 pull = std::sin(angleScale * 18.0f * nn::util::detail::FloatPi / 180.0f) * (-8.0f);
-                                glide->pull = pull > -2.0f ? pull : -4.0f;
+                                glide->pull = pull <= -2.0f ? -4.0f : pull;
                                 glide->time += glide->pull;
                             }
                             glide->value += (0.0f - glide->value) * 0.1f;
@@ -718,10 +718,10 @@ void PlaneMode::update(Player* player) {
             m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
         }
         m_StepTime = 0.0f;
-        if (m_EndReason == 3) {
-            player->playSE("SE_MAR_PaperPlane_HitGround", 1.0f, 0.0f);
-        } else if (m_EndReason == 4) {
+        if (m_EndReason == 4) {
             player->playSE("SE_MAR_PaperPlane_HitWall", 1.0f, 0.0f);
+        } else if (m_EndReason == 3) {
+            player->playSE("SE_MAR_PaperPlane_HitGround", 1.0f, 0.0f);
         }
         m_Step = 9;
         return;

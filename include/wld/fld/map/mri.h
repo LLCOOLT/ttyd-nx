@@ -745,12 +745,13 @@ struct PuniSystem {
 
     // The floor height nearest to `y`.
     f32 nearestFloor(f32 y) const {
-        f32 floor = m_FloorY[0];
         f32 distance = std::fabs(y - m_FloorY[0]);
+        f32 floor = m_FloorY[0];
         for (s32 i = 1; i < 4; i++) {
-            if (std::fabs(y - m_FloorY[i]) < distance) {
-                distance = std::fabs(y - m_FloorY[i]);
+            f32 d = std::fabs(y - m_FloorY[i]);
+            if (distance > d) {
                 floor = m_FloorY[i];
+                distance = d;
             }
         }
         return floor;
@@ -810,9 +811,6 @@ void puniModeBubble(Puni* puni);
 void puniModeBubbleNpc(Puni* puni);
 // Whether the player is near enough for `puni` to join it (0x710083ed80).
 bool searchMario(Puni* puni);
-// Makes the characters behind `puni` (m_Follower, m_Target) stray, and those behind them
-// (0x710083ebf0).
-void MakeFollowersStray(Puni* puni);
 
 // The maze of the puni maps: a grid of cells, each the distance to the exit (low byte, 0 for
 // none), the way out (bits 8-11) and the layer (bits 12-15) (0x71025de7d0).
@@ -1074,12 +1072,10 @@ inline s32 FieldMsecSince(u64 start) {
     return nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
 }
 
-// A random number from `min` to `max`.
-inline f32 RandRange(f32 min, f32 max) {
-    std::uniform_int_distribution<s32> dist(0, 0x7fff);
-    f32 t = dist(math::g_RandomEngine) / 32767.0f;
-    return min + (max - min) * t;
-}
+// A random number from `min` to `max`, in steps of 1/32767. Out of line in the puni system's unit
+// (710083ebf0.cpp): main's callers get it inlined only at the link, so their own closing call
+// stays a tail call and their loads are not narrowed around it.
+f32 RandRange(f32 min, f32 max);
 // The floor switch that sinks under the punis' weight (mri_02, mri_14).
 struct SwitchWork {
     s32 m_State;   // cleared with the others when the script starts the switch

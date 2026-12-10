@@ -20,6 +20,7 @@
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
 #include "wld/fld/item/data.h"
+#include "wld/fld/item/lot.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
@@ -268,12 +269,15 @@ static bool IsNextSetOnceItem(MobjHandle handle) {
     as::Context::current()->done();
     Mobj* mobj = handle.operator->();
     dbg::mobj::ObjectKey* dispos = mobj->m_Dispos;
-    if (dispos == nullptr || dispos->itemSetId == nullptr) {
+    if (dispos == nullptr || dispos->itemSets[0].id == nullptr) {
         return false;
     }
-    // FIXME: the dispos record holds MobjItemSet entries from itemSetId on.
+    // FAKE: the sets' address as a byte offset of the record, not `dispos->itemSets`: a GEP
+    // apart from the id test's, so it is computed next to the call (`add x1, x8, #0x60`) instead
+    // of being folded into the test's load (`ldr x8, [x1, #0x60]!`).
     const wld::fld::mobj::MobjItemSet* set =
-        mobj->getItemSet(reinterpret_cast<const wld::fld::mobj::MobjItemSet*>(&dispos->itemSetId));
+        mobj->getItemSet(reinterpret_cast<const wld::fld::mobj::MobjItemSet*>(
+            reinterpret_cast<const u8*>(dispos) + offsetof(dbg::mobj::ObjectKey, itemSets)));
     if (set == nullptr || set->id == nullptr) {
         return false;
     }
@@ -282,29 +286,17 @@ static bool IsNextSetOnceItem(MobjHandle handle) {
         return false;
     }
     // The entry the lot gives first: index 0, or the first one with weight.
-    s32 pick = -1;
-    if (lot->totalWeight < 1) {
-        if (lot->fixedNum > 0) {
-            pick = 0;
-        }
-    } else {
-        for (u32 i = 0; i < lot->entryNum; i++) {
-            if (static_cast<s32>(i) < lot->fixedNum ? i == 0 : lot->entries[i].weight > 0) {
-                pick = i;
-                break;
-            }
-        }
-    }
-    if (pick < 0 || lot->entries[pick].itemId == nullptr) {
+    const wld::fld::item::ItemLotData::Entry* entry = wld::fld::item::PickLotEntry(lot, 0, 0);
+    if (entry == nullptr || entry->itemId == nullptr) {
         return false;
     }
-    s32 kind = wld::fld::item::GetData(lot->entries[pick].itemId)->kind;
+    s32 kind = wld::fld::item::GetData(entry->itemId)->kind;
     return static_cast<u32>(kind - 1) < 4;
 }
 static bool IsDisposItemSet(MobjHandle handle) {
     as::Context::current()->done();
     dbg::mobj::ObjectKey* dispos = handle->m_Dispos;
-    if (dispos != nullptr && dispos->itemSetId != nullptr) {
+    if (dispos != nullptr && dispos->itemSets[0].id != nullptr) {
         return true;
     }
     return false;
@@ -360,8 +352,8 @@ static as::string GetItemSetID(MobjHandle handle, s32 tableNo) {
     Mobj* mobj = handle.operator->();
     // The dispos record's item set, else the kind's.
     const wld::fld::mobj::MobjItemSet* sets = nullptr;
-    if (mobj->m_Dispos != nullptr && mobj->m_Dispos->itemSetId != nullptr) {
-        sets = reinterpret_cast<const wld::fld::mobj::MobjItemSet*>(&mobj->m_Dispos->itemSetId);
+    if (mobj->m_Dispos != nullptr && mobj->m_Dispos->itemSets[0].id != nullptr) {
+        sets = reinterpret_cast<const wld::fld::mobj::MobjItemSet*>(mobj->m_Dispos->itemSets);
     } else if (mobj->m_Data != nullptr && mobj->m_Data->itemSets[0].id != nullptr) {
         sets = mobj->m_Data->itemSets;
     }

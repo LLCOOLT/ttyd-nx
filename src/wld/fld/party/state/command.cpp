@@ -174,15 +174,17 @@ void Command::postCollision(Party* party) {
                             }
                         }
                     }
-                    break;
+                    // The first effect of that name only, in every category.
+                    goto windbreath_done;
                 }
             }
         }
     }
+windbreath_done:
     party->m_SubOffsetPos.set_y(0.0f);
     if (party->m_PartyMemberType == 6) {
         npc::Npc* shadow = npc::g_Manager->find("カゲ隠れの影");
-        if (shadow != nullptr && shadow->isDrawn()) {
+        if (shadow != nullptr && shadow->isVisible()) {
             shadow->m_Position = mario->m_Position + party->m_FollowOffsetPosition;
             shadow->m_Direction.setPeraType(0);
             shadow->m_RotOrder = 3;

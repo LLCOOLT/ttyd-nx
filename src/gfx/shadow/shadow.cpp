@@ -12,6 +12,7 @@
 #include "nn/util/util_MathEst.h"
 #include "nn/util/util_Vector.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <new>
@@ -45,7 +46,10 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
     m_Index = index;
     m_UsesAltFormat = usesAltFormat;
     m_UsesColor = usesColor;
-    m_GetTextureSlot = [](int i) { return i + 8; };
+    {
+        std::function<int(int)> getTextureSlot = [](int i) { return i + 8; };
+        m_GetTextureSlot = getTextureSlot;
+    }
     {
         nn::gfx::SamplerInfo info = {};
         info.SetDefault();
@@ -378,6 +382,31 @@ inline bool TakeEdgeFrom(float32x4_t* next, float32x4_t point, std::vector<Edge>
 }
 
 }  // namespace
+
+// nn::g3d::Aabb::Set (0x71001f2ad0) written out: main inlines it into Shadow::calcMatrices.
+inline float32x4_t MakeVector3(f32 x, f32 y, f32 z) {
+    float32x4_t v = nn::util::neon::VectorZero();
+    v = vsetq_lane_f32(x, v, 0);
+    v = vsetq_lane_f32(y, v, 1);
+    v = vsetq_lane_f32(z, v, 2);
+    return v;
+}
+
+inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, int count) {
+    float32x4_t min = points[0]._v;
+    float32x4_t max = points[0]._v;
+    for (int i = 0; i < count; i++) {
+        float32x4_t point = points[i]._v;
+        min = MakeVector3(std::min(vgetq_lane_f32(min, 0), vgetq_lane_f32(point, 0)),
+                          std::min(vgetq_lane_f32(min, 1), vgetq_lane_f32(point, 1)),
+                          std::min(vgetq_lane_f32(min, 2), vgetq_lane_f32(point, 2)));
+        max = MakeVector3(std::max(vgetq_lane_f32(max, 0), vgetq_lane_f32(point, 0)),
+                          std::max(vgetq_lane_f32(max, 1), vgetq_lane_f32(point, 1)),
+                          std::max(vgetq_lane_f32(max, 2), vgetq_lane_f32(point, 2)));
+    }
+    box->min._v = min;
+    box->max._v = max;
+}
 
 // 0x710091cb10
 // Takes the eight corners from clip space into the world: each through the inverse of
@@ -794,7 +823,7 @@ void Shadow::calcMatrices(const nn::util::Vector3fType& cameraView, const nn::ut
     }
     UnprojectCorners(m_Vectors, m_View, m_Projection);
     nn::g3d::Aabb box;
-    box.Set(m_Vectors, 8);
+    SetAabb(&box, m_Vectors, 8);
     m_RenderView.SetBoxAndPlanes(box, m_Vectors);
 
     Params* params = static_cast<Params*>(m_Params.m_Buffers[m_Params.m_Current].m_Buffer.Map());

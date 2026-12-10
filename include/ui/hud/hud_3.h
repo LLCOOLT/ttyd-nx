@@ -325,10 +325,6 @@ s32 winBadgeMain(WinWork* wp);
 void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet);
 // Places the units of badge list `list` from `offset`, `rowHeight` apart (0x71004bae30).
 void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowHeight);
-// Draws row `row` of a badge list at `pos`: the badge `id` (-1 for none), its BP `needBp`,
-// whether it is worn, disabled, chosen and new (0x710048b5d8; not named in functions.csv yet).
-void winBadgeUnitDisp(WinWork* wp, s32 row, const math::Vec3& pos, s32 id, bool list, s32 needBp, bool worn,
-                      bool disabled, bool selected, bool isNew);
 
 // winGetLocatorPos (0x710047f2d0) is in ui/hud/win_model.h.
 
@@ -338,7 +334,7 @@ void winBadgeUnitDisp(WinWork* wp, s32 row, const math::Vec3& pos, s32 id, bool 
 // windows opened (0x7100993800, 0x7100994040, 0x7100994a20); its frame and those of the three
 // windows (0x7100994d60, 0x7100995230, 0x71009959b0, 0x7100996110); its texts and cursor reset
 // as the pause menu opens (0x7100996650).
-void winSettingVibeTextSet();
+void winSettingVibeTextSet(WinWork* wp);
 void winSettingVibeOpen(WinWork* wp);
 void winSettingBrightOpen(WinWork* wp);
 void winSettingTitleBackOpen(WinWork* wp);

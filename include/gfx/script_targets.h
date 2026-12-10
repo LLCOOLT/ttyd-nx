@@ -166,7 +166,7 @@ public:
         // shader_pass 1: the box kind's full-screen resolve, the rich kinds' shaded back faces.
         std::shared_ptr<Shader> m_ShadeShader;    // 0x10
         UniformBuffer m_Skeleton;                 // 0x20
-        s32 m_Count;                              // 0xc0
+        s32 m_Count = 0;                          // 0xc0
     };
 
     SceneObj* m_Scene = nullptr;                // 0x618
@@ -297,7 +297,7 @@ public:
     util::Sampler m_LinearSampler;    // 0x760
     util::Sampler m_Sampler;          // 0x7e0: the sampler the captures are read with
     s32 m_CopyType;             // 0x860
-    s32 m_FlipType;             // 0x864: picks m_CopyShaders
+    u32 m_FlipType;             // 0x864: picks m_CopyShaders
     s32 m_CreateMaskType;       // 0x868
     s32 m_ExtMaskType;          // 0x86c
     s32 m_StackIndex;           // 0x870: 0 or 1

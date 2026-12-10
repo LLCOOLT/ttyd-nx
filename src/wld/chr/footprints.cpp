@@ -93,7 +93,7 @@ void Footprints::updateHit(const math::Vec3& pos, f32 dir, f32 speed) {
         f32 distance = (last - pos).Length();
         f32 step = data.m_StepMin + (speed / 0.45f) * (data.m_StepMax - data.m_StepMin);
         if (distance < step) {
-            if (speed <= 0.0f) {
+            if (!(speed > 0.0f)) {
                 return;
             }
             nn::os::Tick since;

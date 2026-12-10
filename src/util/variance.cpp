@@ -62,22 +62,4 @@ WorkerPool::WorkerPool()
     }
 }
 
-// 0x71002f125c
-void WorkerPool::WorkerMain(void* arg) {
-    Worker* worker = static_cast<Worker*>(arg);
-    if (worker == nullptr) {
-        return;
-    }
-    for (;;) {
-        worker->m_Start.wait();
-        if (worker->m_Function == nullptr) {
-            break;
-        }
-        (*worker->m_Function)(worker->m_Counter);
-        worker->m_Function = nullptr;
-        worker->m_Counter = nullptr;
-        worker->m_Idle.signal();
-    }
-}
-
 }  // namespace gfx

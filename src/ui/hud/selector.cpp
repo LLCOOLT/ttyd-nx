@@ -31,6 +31,7 @@
 #include "ui/hud/hud.h"
 #include "ui/hud/hud_3.h"
 #include "ui/hud/select_window.h"
+#include "math/matrix.h"
 #include "math/vector.h"
 #include "pouch/switch.h"
 #include "script/badgeshop.h"
@@ -90,19 +91,21 @@ inline s32 FindSelectItem(const std::string& name) {
 // The counter windows' state (0x7102604880 tells whether g_CounterEntries is set up), the
 // counter the window natives open (0x7102604840), and the frames before the next coin sound
 // (0x7102604850; GC coinwin_se_wait).
-extern bool g_CounterReady;
-extern CounterWork g_CounterWork;
-extern s32 g_CounterSEWait;
+// Hidden: main defines them in this unit and reaches them directly.
+extern __attribute__((visibility("hidden"))) bool g_CounterReady;
+extern __attribute__((visibility("hidden"))) CounterWork g_CounterWork;
+extern __attribute__((visibility("hidden"))) s32 g_CounterSEWait;
 // What a counter window is (0x7100ef2d00).
-extern const CounterDesc s_CounterDesc;
+extern __attribute__((visibility("hidden"))) const CounterDesc s_CounterDesc;
 
 }  // namespace hud
 }  // namespace ui
 
+// The help text, as UTF-8 (0x7102604890).
+extern __attribute__((visibility("hidden"))) char g_HelpText[0xa00];
+
 namespace msg {
 namespace pm2 {
-
-extern char g_HelpText[0xa00];
 
 // 0x71009702a0
 // FAKE: noinline (docs/FAKES.md): keeps ThinLTO from inlining or inferring constant return.
@@ -169,7 +172,9 @@ namespace ui {
 namespace hud {
 
 // 0x7100970770
-void OpenItemSelectWindow(const s32* items, std::string addItem) {
+// FAKE: noinline (docs/FAKES.md): keeps ThinLTO from importing it, so ItemSelect_Create does not
+// learn that it only reads `addItem` and keeps the temporary's destructor as main does.
+__attribute__((noinline)) void OpenItemSelectWindow(const s32* items, std::string addItem) {
     s32 item = FindSelectItem(addItem);
     SelectValue kind;
     kind.type = SELECT_VALUE_LIST;
@@ -191,6 +196,20 @@ __attribute__((noinline)) void OpenItemSelectIndexWindow(void** work, s32 type, 
         kind.value.i = type;
         *work = OpenSelectWindow(kind, item, 1, false, false);
     }
+}
+
+// Opens the select window of kind `type` (SELECT_VALUE_NULL or an int kind). Inlined into
+// SelectIndex_Create at link time, so it has no address of its own in main.
+SelectWork* OpenSelectIndexWindow(s32 type, bool restoreCursor) {
+    SelectValue kind;
+    if (type == SELECT_VALUE_NULL) {
+        kind.type = SELECT_VALUE_NULL;
+        kind.value.i = 0;
+        return OpenSelectWindow(kind, 0, 1, false, restoreCursor);
+    }
+    kind.type = SELECT_VALUE_INT;
+    kind.value.i = type;
+    return OpenSelectWindow(kind, 0, 1, false, restoreCursor);
 }
 
 // 0x7100970980
@@ -324,42 +343,43 @@ s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* lab
 
 // 0x71009710d0
 void OpenCounter(s32 kind, CounterWork** work) {
+    g_CounterWork.kind = kind;
     CounterEntry* entry = g_CounterEntries;
-    g_CounterWork.entry = 0;
-    if (g_CounterReady) {
-        // The first free entry.
-        while (g_CounterWork.entry < COUNTER_ENTRY_COUNT && (entry->flags & COUNTER_ENTRY_ACTIVE)) {
-            g_CounterWork.entry++;
-            entry++;
+    // The first free entry.
+    // FAKE: the flag read as a byte compared with 1 (main's cmp #1; a bool load is tested by its bit).
+    s32 count = *reinterpret_cast<const u8*>(&g_CounterReady) == 1 ? COUNTER_ENTRY_COUNT : 0;
+    s32 index;
+    for (index = 0; index < count; index++, entry++) {
+        if (!(entry->flags & COUNTER_ENTRY_ACTIVE)) {
+            break;
         }
     }
-    g_CounterWork.kind = kind;
-    entry->timer = 0;
-    entry->alpha = 0;
     entry->flags = COUNTER_ENTRY_ACTIVE;
     entry->state = 0;
+    entry->timer = 0;
+    entry->desc = &s_CounterDesc;
     entry->rect[0] = s_CounterDesc.rect[0];
     entry->rect[1] = s_CounterDesc.rect[1];
     entry->rect[2] = s_CounterDesc.rect[2];
     entry->rect[3] = s_CounterDesc.rect[3];
-    entry->desc = &s_CounterDesc;
+    entry->priority = 0;
     entry->param0 = nullptr;
     entry->param = 0;
+    g_CounterWork.entry = index;
     g_CounterWork.frame = 0;
-    switch (kind) {
-    case COUNTER_COIN:
-        g_CounterWork.value = pouch::g_PouchData->coin;
-        break;
-    case COUNTER_SHINE:
-        g_CounterWork.value = pouch::g_PouchData->superCoin;
-        break;
-    case COUNTER_STAR_PIECE:
+    if (kind == COUNTER_STAR_PIECE) {
         g_CounterWork.value = pouch::g_PouchData->starPiece;
-        break;
+    } else if (kind == COUNTER_SHINE) {
+        g_CounterWork.value = pouch::g_PouchData->superCoin;
+    } else if (kind == COUNTER_COIN) {
+        g_CounterWork.value = pouch::g_PouchData->coin;
+    }
+    CounterEntry& counter = g_CounterEntries[index];
+    if (counter.flags & COUNTER_ENTRY_ACTIVE) {
+        counter.param0 = &g_CounterWork;
     }
     CounterEntry& opened = g_CounterEntries[g_CounterWork.entry];
     if (opened.flags & COUNTER_ENTRY_ACTIVE) {
-        opened.param0 = &g_CounterWork;
         opened.state = COUNTER_STATE_OPEN;
         opened.timer = 0;
         opened.param = 0;
@@ -1963,7 +1983,8 @@ void SelectMarioHelp(CounterEntry* entry) {
 // 0x71009775a0
 void SelectTitleDisp() {
     SelectWork* work = GetSelectWork();
-    if (g_CounterEntries[work->titleEntry].flags & COUNTER_ENTRY_ANIMATING) {
+    s32 entry = work->titleEntry;
+    if (g_CounterEntries[entry].flags & COUNTER_ENTRY_ANIMATING) {
         return;
     }
     const char* title;
@@ -1982,9 +2003,11 @@ void SelectTitleDisp() {
     }
     u16 buf[0x400];
     msg::g_Manager->copyLabelText(buf, sizeof(buf), title, false, false, false);
-    nn::util::ConvertStringUtf16NativeToUtf8(msg::pm2::g_HelpText, sizeof(msg::pm2::g_HelpText), buf);
+    nn::util::ConvertStringUtf16NativeToUtf8(g_HelpText, sizeof(g_HelpText), buf);
     if (work->getKindIndex() == 20) {
-        static const nn::util::MatrixRowMajor4x3f s_Mtx = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
+        // Main reads the identity matrix twice here (both guarded loads kept, the values unused).
+        static_cast<void>(math::Mtx43::Identity());
+        static_cast<void>(math::Mtx43::Identity());
     }
     if (work->itemCount > work->getWindowData()->rowCount && (g_PouchData->vCount & 0x1c) <= 0x13) {
         work->getWindowData();
@@ -2041,6 +2064,8 @@ inline msg::Message* GetWindowMessage(s32 window) {
 // NPC named as the speaker (0x7100977870; GameCube msgSetStayPose).
 // 0x7100977870
 static void SetStayPose(MessageWindowOwner** owner) {
+    // FAKE: (docs/FAKES.md) keeps `owner` in its argument register at the entry.
+    asm("" : "+r"(owner));
     MessageWindowOwner* data = *owner;
     if (data->m_Flags & MessageWindowOwner::FLAG_BATTLE_UNIT) {
         wld::btl::unit::ChangeStayPose(data->m_UnitId);
@@ -2064,15 +2089,15 @@ void SetMessageVoice(s32 window, const char* voice) {
     if (g_MessageWindowManager == nullptr) {
         return;
     }
-    msg::Message* message = GetWindowMessage(window);
-    if (message == nullptr || voice == nullptr) {
+    MessageWindow& slot = g_MessageWindowManager->m_Windows[window];
+    if (slot.m_Message.get() == nullptr || voice == nullptr) {
         return;
     }
-    message->setVoice(voice);
+    slot.m_Message.get()->setVoice(voice);
     // A voice named, not switched, turns the voice back on.
     std::string name(voice);
     if (!name.empty() && name != "Enable" && name != "Disable") {
-        GetWindowMessage(window)->m_VoiceDisabled = false;
+        slot.m_Message.get()->m_VoiceDisabled = false;
     }
 }
 
@@ -2991,7 +3016,10 @@ void ReInitMessageWindows() {
     }
 #pragma clang loop unroll(full)
     for (MessageWindow& window : g_MessageWindowManager->m_Windows) {
-        window.clear();
+        window.clearAll();
+        window.m_Flags = 0;
+        window.m_Owner = nullptr;
+        window.m_Selector = nullptr;
     }
 }
 
@@ -3136,7 +3164,7 @@ std::string Selector::getButtonSize() {
     s32 width = 0;
     bool wide = false;
     if (ui != nullptr) {
-        msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+        msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
         for (s32 i = 0; i < m_RowCount; i++) {
             const Row& row = m_Rows[i];
             msg::SetTextStyle(writer, m_Label.c_str());
@@ -3159,20 +3187,25 @@ std::string Selector::getButtonSize() {
                     wide = true;
                 }
             }
-            if (rowWidth > width) {
-                width = rowWidth;
-            }
+            width = std::max(width, rowWidth);
         }
     }
+    // A large style that fits in a medium button takes the medium one.
     const char* style = msg::g_Manager->getStyleData(m_Label.c_str())->name;
+    bool medium;
     if (strcmp(style, "select_l") == 0) {
-        if (width > 480) {
+        if (width <= 480) {
+            medium = true;
+        } else {
             return "L";
         }
-        return "S";
+    } else {
+        medium = strcmp(msg::g_Manager->getStyleData(m_Label.c_str())->name, "select_m") == 0;
     }
-    bool medium = strcmp(msg::g_Manager->getStyleData(m_Label.c_str())->name, "select_m") == 0;
-    return (medium && (width > 320 || wide)) ? "M" : "S";
+    if ((width > 320 || wide) && medium) {
+        return "M";
+    }
+    return "S";
 }
 
 namespace {
@@ -3192,7 +3225,7 @@ void SetButtonNumber(UI* ui, s32 value) {
     msg::pm2::InsertValues values;
     values.values[0] = value;
     s32 length = msg::pm2::ExpandText(values, text, sizeof(text), "Btn_Select_Talk_00");
-    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->m_Pane->m_NarrowStyle = true;
     writer->StartPrint();
     writer->resetCursor();
@@ -3346,7 +3379,7 @@ void Selector::update() {
                         txtNode = "Txt_S_Coin";
                     }
                     if (UI* txtUI = m_Layer.findUI(btnName.c_str(), txtNode)) {
-                        msg::TextWriter* writer = txtUI->m_TextPane.get()->m_Writer;
+                        msg::TextWriter* writer = txtUI->m_TextPane.get()->m_Writer.get();
                         writer->resetCursor();
                         writer->StartPrint();
                         msg::SetTextStyle(writer, m_Label.c_str());

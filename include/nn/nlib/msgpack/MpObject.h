@@ -158,6 +158,14 @@ inline int Unbox(const MpObject* object, double* value) {
     return 13;
 }
 
+// The data of a string, array, map, binary or extension value lives outside the object.
+inline void MpObjectDeleter::operator()(MpObject* object) const {
+    if (static_cast<uint32_t>(object->m_Type - MpObject::kString) <= MpObject::kExt - MpObject::kString) {
+        ReleaseMpObjectData(object);
+    }
+    FreeMpObject(object);
+}
+
 }  // namespace msgpack
 }  // namespace nlib
 }  // namespace nn

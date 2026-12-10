@@ -11,12 +11,16 @@ namespace gfx {
 // 0x7100915844
 void FrameBuffer::initialize(const Info& info, void* memory) {
     GpuMemory* gpuMemory = static_cast<GpuMemory*>(memory);
+    for (s32 i = 0; i < COLOR_COUNT_MAX; i++) {
+        m_ColorTargets[i] = nullptr;
+    }
     m_Width = info.m_Width;
     m_Height = info.m_Height;
     m_ColorCount = info.m_ColorCount;
     if (info.m_HasColor) {
         for (s32 i = 0; i < m_ColorCount; i++) {
-            m_Colors[i].reset(new ColorBuffer(m_Manager));
+            Manager* manager = m_Manager;
+            m_Colors[i].reset(new ColorBuffer(manager));
             TextureInitArg arg;
             arg.m_Width = info.m_Width;
             arg.m_Height = info.m_Height;
@@ -28,10 +32,10 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
             arg.m_TileMode = 2;
             // FIXME: the last field of the arg takes the mip count here.
             arg.m_MultisampleCount = info.m_MipCounts[i] < 2 ? 1 : info.m_MipCounts[i];
-            if (gpuMemory == nullptr) {
-                m_Colors[i]->initialize(arg);
-            } else {
+            if (gpuMemory != nullptr) {
                 m_Colors[i]->initialize(arg, gpuMemory);
+            } else {
+                m_Colors[i]->initialize(arg);
             }
             m_Colors[i]->createTargets(arg.m_ArrayLength, arg.m_Format);
         }
@@ -40,7 +44,8 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
         }
     }
     if (info.m_HasDepth) {
-        m_Depth.reset(new DepthBuffer(m_Manager));
+        Manager* manager = m_Manager;
+        m_Depth.reset(new DepthBuffer(manager));
         TextureInitArg arg;
         arg.m_Width = info.m_Width;
         arg.m_Height = info.m_Height;
@@ -51,10 +56,10 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
         arg.m_MemoryIndex = 2;
         arg.m_TileMode = 2;
         arg.m_MultisampleCount = 1;
-        if (gpuMemory == nullptr) {
-            m_Depth->initialize(arg);
-        } else {
+        if (gpuMemory != nullptr) {
             m_Depth->initialize(arg, gpuMemory);
+        } else {
+            m_Depth->initialize(arg);
         }
         m_Depth->createTargets(arg.m_ArrayLength);
     }

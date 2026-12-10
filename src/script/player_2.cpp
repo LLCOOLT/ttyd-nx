@@ -1033,11 +1033,15 @@ void RollWork::follow(Player* player) {
     f32 targetRoll = WrapAngle((dirLeft ? -180.0f : 0.0f) + offset);
     f32 curRoll = WrapAngle(rollAngle);
     f32 nearTarget = NearAngle(WrapAngle(targetRoll), curRoll);
-    f32 rate = (std::fabs(moved.get_y()) > 0.1f || length > 0.1f) ? 0.25f : 0.75f;
+    bool rising = std::fabs(moved.get_y()) > 0.1f;
+    bool far = length > 0.1f;
+    f32 rate = (far || rising) ? 0.25f : 0.75f;
     rollAngle += (nearTarget - curRoll) * rate;
     rollAngle = WrapAngle(rollAngle);
-    viewAngle = camera + rollAngle;
-    sideAngle = 90.0f - viewAngle;
+    f32 view = camera + rollAngle;
+    f32 side = 90.0f - view;
+    viewAngle = view;
+    sideAngle = side;
     updateLct(player);
     player->m_Rot.set_y(0.0f);
 }
@@ -1045,9 +1049,11 @@ void RollWork::follow(Player* player) {
 // 0x71008e72b8
 // FAKE: noinline (docs/FAKES.md): main keeps it out of line from EndRollMode::enter.
 __attribute__((noinline)) bool RollWork::isLeft(Player* player) {
-    f32 camera = WrapAngle(player->getCameraAngle() + 180.0f);
-    f32 dir = NearAngle(WrapAngle(player->m_Dir), camera);
-    return dir - camera > 0.0f;
+    f32 camAngle = player->m_ModelLoads.m_Model->getCamAngle();
+    f32 dir = player->m_Dir;
+    f32 camera = WrapAngle(camAngle + 180.0f);
+    f32 nearDir = NearAngle(WrapAngle(dir), camera);
+    return nearDir - camera > 0.0f;
 }
 
 // The angle `angle` in (-180, 180].
@@ -1093,24 +1099,36 @@ static f32 StickAngle(f32 x, f32 z) {
     if (ax > az) {
         f32 angle = (az / ax) * 45.0f;
         f32 t = angle + angle;
-        s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+        s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
         angle *= g_AtanOctantTable[index];
         if (x >= 0.0f) {
-            return z < 0.0f ? 90.0f - angle : angle + 90.0f;
+            if (z >= 0.0f) {
+                return 90.0f + angle;
+            }
+            return 90.0f - angle;
         }
-        return z < 0.0f ? angle + 270.0f : 270.0f - angle;
+        if (z >= 0.0f) {
+            return 270.0f - angle;
+        }
+        return 270.0f + angle;
     }
     if (z == 0.0f) {
         return 0.0f;
     }
     f32 angle = (ax / az) * 45.0f;
     f32 t = angle + angle;
-    s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+    s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
     angle *= g_AtanOctantTable[index];
     if (z >= 0.0f) {
-        return x < 0.0f ? angle + 180.0f : 180.0f - angle;
+        if (x >= 0.0f) {
+            return 180.0f - angle;
+        }
+        return 180.0f + angle;
     }
-    return x >= 0.0f ? angle : 360.0f - angle;
+    if (x >= 0.0f) {
+        return angle;
+    }
+    return 360.0f - angle;
 }
 
 f32 g_RollUnk510;

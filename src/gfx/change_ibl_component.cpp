@@ -69,7 +69,7 @@ void ChangeIblComponent::addShape(s32 shapeIndex, const char* specular, const ch
     shape.m_TextureNames[0] = specular != nullptr ? specular : "";
     shape.m_TextureNames[1] = diffuse != nullptr ? diffuse : "";
     shape.m_TextureNames[2] = metalSpecular != nullptr ? metalSpecular : "";
-    m_Shapes.push_back(shape);
+    m_Shapes.emplace_back(shape);
 }
 
 }  // namespace gfx

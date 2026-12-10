@@ -250,7 +250,20 @@ public:
     // The probes' textures ("yoffsets", "shadowLight"; GIVolumes::applyProbeShadow).
     void* m_Textures;  // 0x78
     // Per level: the files pushed, the names of the sets, and the id the level was pushed for.
-    std::vector<fs::File*> m_LevelFiles[LEVEL_COUNT];    // 0x80
+    // FAKE: an allocator that declares construct() keeps libc++'s element-by-element relocation
+    // when a level's vector grows (main's push has the loop, not a memcpy; docs/FAKES.md).
+    template <class T>
+    struct LevelAllocator : std::allocator<T> {
+        template <class U>
+        struct rebind {
+            typedef LevelAllocator<U> other;
+        };
+        LevelAllocator() {}
+        template <class U>
+        LevelAllocator(const LevelAllocator<U>&) {}
+        void construct(T* p, const T& v) { ::new (static_cast<void*>(p)) T(v); }
+    };
+    std::vector<fs::File*, LevelAllocator<fs::File*> > m_LevelFiles[LEVEL_COUNT];  // 0x80
     std::vector<std::string> m_LevelNames[LEVEL_COUNT];  // 0xb0
     std::string m_LevelIds[LEVEL_COUNT];                 // 0xe0
     bool m_UsesGiVolumeYOffset;                            // 0x110: header +0x50 < FLT_EPSILON; the use_gi_volumes_yoffset shader option (only tik_05)
@@ -459,7 +472,14 @@ public:
         ModelEntry(const ModelEntry& other);
         ModelEntry(ModelEntry&&) = default;
         ModelEntry& operator=(const ModelEntry&) = default;
-        ModelEntry& operator=(ModelEntry&&) = default;
+        ModelEntry& operator=(ModelEntry&& other) {
+            m_Owner = other.m_Owner;
+            m_Model = other.m_Model;
+            m_GroupIndex = other.m_GroupIndex;
+            m_StateSlots = std::move(other.m_StateSlots);
+            m_Timers = std::move(other.m_Timers);
+            return *this;
+        }
 
         GobjManager* m_Owner;         // 0x00
         // FIXME: snd::Gobj reads it as a models::BatchObj (its m_Source, m_Groups and
@@ -1091,13 +1111,22 @@ public:
 
             T* m_Obj;  // 0x20
         };
-        DelayDelete* target = toDelayTarget(obj);
+        // FAKE: for a Camera (null-checked cast to the DelayDelete base) main forms the target after the
+        // allocation; the other types (this pointers) keep it first (docs/FAKES.md).
+        constexpr bool lateTarget = std::is_same<T, Camera>::value;
+        DelayDelete* target = nullptr;
+        if (!lateTarget) {
+            target = toDelayTarget(obj);
+        }
         DelayQueue& queue = m_DelayQueue;
         s64 serial = queue.m_Serial++;
         if (queue.m_Serial < 0) {
             queue.m_Serial = 0;
         }
         Delay* delay = new DelayT(obj);
+        if (lateTarget) {
+            target = toDelayTarget(obj);
+        }
         delay->m_Target = target;
         delay->m_Serial = serial;
         queue.m_List.push_back(std::unique_ptr<Delay>(delay));

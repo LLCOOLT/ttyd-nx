@@ -66,18 +66,9 @@
 namespace ui {
 namespace hud {
 
-// The scene called `name` of the renderer, or null (as in the HUD's natives). Not file-local, so
-// that its lambda does not take a number from the callbacks' ones.
-inline gfx::SceneObj* FindScene(const char* name) {
-    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
-    std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
-        scenes.begin(), scenes.end(),
-        [name](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, name) == 0; });
-    if (it != scenes.end() && it->m_Obj != nullptr) {
-        return dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
-    }
-    return nullptr;
-}
+// The scene called `name` of the renderer, or null (as in the HUD's natives; defined at the end of
+// the file).
+gfx::SceneObj* FindScene(const char* name);
 
 namespace {
 
@@ -242,7 +233,7 @@ inline bool CaptionCanOpen(wld::fld::player::Player* mario) {
 // telop print their place this way).
 inline void MeasurePlaceText(Layer& layer, const char* node, const char* label, bool white) {
     UI* ui = layer.findUI(node);
-    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->resetCursor();
     if (white) {
         msg::SetTextColorWhite(writer);
@@ -291,7 +282,7 @@ void Caption::update() {
             }
             {
                 UI* ui = m_Layer.findUI("Txt_Place");
-                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                 writer->resetCursor();
                 msg::SetTextColorWhite(writer);
                 writer->StartPrint();
@@ -389,7 +380,7 @@ void Telop::update() {
         switch (m_State) {
             case 1: {
                 UI* ui = m_Layer.findUI("Txt_Place");
-                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                 writer->resetCursor();
                 writer->StartPrint();
                 msg::CalcLabelWidth(writer, m_MsgLabel.c_str());
@@ -578,7 +569,9 @@ __attribute__((always_inline)) inline void SettingWindowClose(WinWork* wp) {
 }
 
 // 0x71009936f0
-void winSettingVibeTextSet() {
+// FAKE: weak keeps the unused `wp`, which every caller passes in x0 (dead-argument elimination
+// drops it otherwise).
+__attribute__((weak)) void winSettingVibeTextSet(WinWork* wp) {
     std::string state = "MainMenuLog_Setting_Vibe_State_" + std::to_string(pouch::g_PouchData->configVibe + 3);
     g_WinModel.m_Menus[WIN_MENU_SETTING].setText("Txt_Vibe_State", "MainMenuLog_Setting_State", state.c_str(),
                                                   nullptr, nullptr, nullptr);
@@ -830,11 +823,11 @@ s32 winSettingVibeMain(WinWork* wp) {
     } else if ((trigger & WIN_KEY_B) != 0) {
         PlaySe("SE_SYS_Menu_Setting_Vibration_Close");
         wp->settingState = 0;
-        winSettingVibeTextSet();
+        winSettingVibeTextSet(wp);
         SettingWindowClose(wp);
         g_WinWork.flags |= WIN_CLOSING;
     } else if ((trigger & WIN_KEY_PAD_LEFT) != 0) {
-        winSettingVibeTextSet();
+        winSettingVibeTextSet(wp);
         SettingWindowClose(wp);
         return -2;
     } else if ((wp->stickRepeat & WIN_KEY_STICK_LEFT) != 0) {
@@ -1037,7 +1030,7 @@ void winSettingSetup(WinWork* wp) {
     page.setPartText("Lct_Bright", "Txt_Btn_Sdw", "MainMenuLog_Setting_Btn_Bright");
     page.setPartText("Lct_TitleBack", "Txt_Btn", "MainMenuLog_Setting_Btn_TitleBack");
     page.setPartText("Lct_TitleBack", "Txt_Btn_Sdw", "MainMenuLog_Setting_Btn_TitleBack");
-    winSettingVibeTextSet();
+    winSettingVibeTextSet(wp);
     page.setText("Txt_Bright_State", "MainMenuLog_Setting_State", pouch::g_PouchData->configBright, 0, 0, 0, 0);
 }
 
@@ -1101,7 +1094,7 @@ bool Explain::prepare() {
     }
     reinterpret_cast<msg::TagProcessor*>(
         *reinterpret_cast<void**>(
-            reinterpret_cast<u8*>(m_Layer.findUI("Txt_Explain")->m_TextPane.get()->m_Writer) + 0x60))
+            reinterpret_cast<u8*>(m_Layer.findUI("Txt_Explain")->m_TextPane.get()->m_Writer.get()) + 0x60))
         ->m_RubyScale = 0.5f;
     m_InRequested = false;
     m_LayoutReady = true;
@@ -1160,7 +1153,7 @@ void Explain::updateTexts() {
         return;
     }
     UI* ui = m_Layer.findUI("Txt_Explain");
-    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->resetCursor();
     writer->StartPrint();
     msg::CalcLabelLinesWidth(writer, m_Texts[0].c_str(), m_Line, 2, m_Texts[1].c_str(), m_Texts[2].c_str());
@@ -1175,9 +1168,8 @@ void Explain::updateTexts() {
         m_Layer.playAnim("Wdw_Explain_Hands_Off", 4, false, false, false);
     } else {
         m_Layer.playAnim("Wdw_Explain_Hands_On", 4, false, false, false);
-        const wld::fld::item::ItemData* item = static_cast<const wld::fld::item::ItemData*>(m_Owner);
-        s32 count = pouch::g_PouchData->checkItem(item->id);
-        m_Layer.setText("Txt_Hands_Num", "Wdw_Explain_Hands_Num", count, 0, 0, 0, 0);
+        m_Layer.setText("Txt_Hands_Num", "Wdw_Explain_Hands_Num",
+                        pouch::g_PouchData->checkItem(static_cast<const wld::fld::item::ItemData*>(m_Owner)->id), 0, 0, 0, 0);
     }
     m_Layer.playAnim(m_ShowShine ? "Wdw_Explain_Shine_On" : "Wdw_Explain_Shine_Off", 5, false, false, false);
 }
@@ -1202,16 +1194,10 @@ void Explain::out(s32 mode) {
     m_Shown = false;
 }
 
-// 0x7100997938
-void Explain::update() {
-    if (!prepare()) {
-        return;
-    }
-    if (m_InRequested) {
-        m_Layer.show();
-    } else {
-        m_Layer.refresh();
-    }
+// The stick scrolls the text two lines at a time; the scroll bar follows. Not inline: it is
+// inlined into update() only at the link, so update()'s closing m_Layer.update() stays a tail
+// call (the sounds' fades escape here, not in update()).
+void Explain::updateScroll() {
     if (m_ControlEnabled && m_Shown) {
         u32 stick = pouch::g_PouchData->stickTrigger;
         if ((stick & EXPLAIN_SCROLL_UP) != 0) {
@@ -1262,11 +1248,11 @@ void Explain::update() {
                                                  static_cast<f32>(target), m_ScrollFrame, total));
         }
         m_ScrollPos = pos;
-        if (prevFrame < frames && m_ScrollFrames <= m_ScrollFrame) {
-            if (pos == 100) {
-                PlaySe("SE_SYS_Menu_MessageBar_DownStop_L");
-            } else if (pos == 0) {
+        if (prevFrame < frames && !(m_ScrollFrame < m_ScrollFrames)) {
+            if (pos == 0) {
                 PlaySe("SE_SYS_Menu_MessageBar_UpStop_L");
+            } else if (pos == 100) {
+                PlaySe("SE_SYS_Menu_MessageBar_DownStop_L");
             } else if (prevPos < pos) {
                 PlaySe("SE_SYS_Menu_MessageBar_DownStop_S");
             } else {
@@ -1277,6 +1263,19 @@ void Explain::update() {
         // The scroll bar's animation (channel 0) is held at frame `pos`.
         m_Layer.setAnimFrame(0, static_cast<f32>(pos));
     }
+}
+
+// 0x7100997938
+void Explain::update() {
+    if (!prepare()) {
+        return;
+    }
+    if (m_InRequested) {
+        m_Layer.show();
+    } else {
+        m_Layer.refresh();
+    }
+    updateScroll();
     m_Layer.update();
 }
 
@@ -1350,7 +1349,7 @@ inline void SetStoneExplain(WinWork* wp) {
 void winLogStarStoneStart(WinWork* wp) {
     wp->logState = 3;
     wp->stoneAngle = static_cast<f32>(wp->stoneCursor) * 51.42857f;
-    winLogStarStoneOpen();
+    winLogStarStoneOpen(wp);
     winLogStarStonePlace(wp, wp->stoneAngle);
     wp->logWindowOffset = 360.0f;
     SetStoneExplain(wp);
@@ -1595,9 +1594,7 @@ void winLogFoodListUpdate(WinWork* wp) {
 
 // Sorts a log list by `compare` (qqsort's pointer sort, inlined).
 inline void SortLogList(WinItemList& list, QQSortCompare compare) {
-    if (list.count > 1) {
-        qqsort(list.ids, list.count, sizeof(list.ids[0]), compare);
-    }
+    qqsort(list.ids, list.count, sizeof(list.ids[0]), compare);
 }
 
 // 0x710099fc10
@@ -1661,20 +1658,23 @@ static inline void SetMapArrow(Layer& map, const std::string& name, bool show) {
 
 void winLogMapScrollSet(WinWork* wp, const math::Vec3& pos) {
     // The overshoot of `pos` past the map's edge (830 across, 380 up and 180 down).
+    bool zoomed = wp->logMapZoomed;
+    math::Vec3 scroll = wp->logMapScroll;
+    math::Vec3 target = pos;
     math::Vec3 over = math::Vec3Static::Zero();
-    if (pos.get_x() > 830.0f) {
-        over.set_x(pos.get_x() - 830.0f);
-    } else if (pos.get_x() < -830.0f) {
-        over.set_x(pos.get_x() + 830.0f);
+    if (target.get_x() > 830.0f) {
+        over.set_x(target.get_x() - 830.0f);
+    } else if (target.get_x() < -830.0f) {
+        over.set_x(target.get_x() + 830.0f);
     }
-    if (pos.get_y() > 380.0f) {
-        over.set_y(pos.get_y() - 380.0f);
-    } else if (pos.get_y() < -180.0f) {
-        over.set_y(pos.get_y() + 180.0f);
+    if (target.get_y() > 380.0f) {
+        over.set_y(target.get_y() - 380.0f);
+    } else if (target.get_y() < -180.0f) {
+        over.set_y(target.get_y() + 180.0f);
     }
-    math::Vec3 scroll = wp->logMapScroll - over;
-    math::Vec3 from = pos - over;
-    if (wp->logMapZoomed) {
+    math::Vec3 from = target - over;
+    if (zoomed) {
+        scroll -= over;
         // The zoomed map scrolls 420 across and 500 up and down at most.
         math::Vec3 clamp = math::Vec3Static::Zero();
         if (scroll.get_x() > 420.0f) {
@@ -1687,12 +1687,14 @@ void winLogMapScrollSet(WinWork* wp, const math::Vec3& pos) {
         } else if (scroll.get_y() < -500.0f) {
             clamp.set_y(scroll.get_y() + 500.0f);
         }
-        scroll = scroll - clamp;
+        scroll -= clamp;
         Layer& map = g_WinModel.m_LogMap;
-        SetMapArrow(map, "Arrow_Up", scroll.get_y() > -500.0f);
-        SetMapArrow(map, "Arrow_Down", scroll.get_y() < 500.0f);
-        SetMapArrow(map, "Arrow_Right", scroll.get_x() > -420.0f);
-        SetMapArrow(map, "Arrow_Left", scroll.get_x() < 420.0f);
+        f32 y = scroll.get_y();
+        f32 x = scroll.get_x();
+        SetMapArrow(map, "Arrow_Up", y > -500.0f);
+        SetMapArrow(map, "Arrow_Down", y < 500.0f);
+        SetMapArrow(map, "Arrow_Right", x > -420.0f);
+        SetMapArrow(map, "Arrow_Left", x < 420.0f);
     }
     wp->logMapScroll = scroll;
     wp->logMapZoomFrom = from;
@@ -2005,7 +2007,7 @@ void winLogMapOpen(WinWork* wp) {
     wp->logMapZooming = true;
     wp->logMapCursor = -1;
 
-    winLogPagesHide();
+    winLogPagesHide(wp);
     g_WinModel.m_LogWindow.playAnim("Wdw_Common_L_In", 0, false, false, false);
     PlaySe("SE_SYS_Menu_Record_Window_In");
 
@@ -2170,24 +2172,24 @@ void winLogMapOpen(WinWork* wp) {
         }
     }
 
-    if (wld::res::ResTexture* curTex = g_WinModel.m_Res0.getAs<wld::res::ResTexture>()) {
+    if (g_WinModel.m_Res0.get() != nullptr) {
+        wld::res::ResTexture* curTex = g_WinModel.m_Res0.getAs<wld::res::ResTexture>();
         if (needLoad || std::strcmp(curTex->m_Name, texPath) != 0) {
-            if (g_WinModel.m_Res1.isValid()) {
-                wld::res::g_Manager->release(g_WinModel.m_Res1);
+            if (wld::res::Res* old = g_WinModel.m_Res1.get()) {
+                wld::res::g_Manager->release(wld::res::ResHandle(old));
             }
             g_WinModel.m_Res1 = g_WinModel.m_Res0;
-            g_WinModel.m_Res0 = wld::res::ResHandle();
-            needLoad = true;
+            g_WinModel.m_Res0.reset();
         }
-    } else {
-        needLoad = true;
     }
 
-    if (hasTexture && needLoad) {
+    // Loaded when it is to be reloaded or none is kept.
+    if (hasTexture && (needLoad || g_WinModel.m_Res0.get() == nullptr)) {
         g_WinModel.m_Res0 = wld::res::g_Manager->loadNow<wld::res::ResTexture>(texPath);
     }
 
-    if (wld::res::ResTexture* tex = g_WinModel.m_Res0.getAs<wld::res::ResTexture>()) {
+    if (g_WinModel.m_Res0.get() != nullptr) {
+        wld::res::ResTexture* tex = g_WinModel.m_Res0.getAs<wld::res::ResTexture>();
         obj->setTextureFile(0, nn::gfx::ResTextureFile::ResCast(tex->m_File->getData()));
     }
 
@@ -2224,10 +2226,9 @@ void winLogMonosiriExit(WinWork* wp) {
     s32 matCount = g3dModel.GetMaterialCount();
     for (s32 i = 0; i < matCount; i++) {
         nn::g3d::MaterialObj* mat = g3dModel.GetMaterial(i);
-        const nn::g3d::ResMaterial* res = mat->GetResource();
-        s32 texCount = res->GetTextureCount();
+        s32 texCount = mat->GetResource()->GetTextureCount();
         for (s32 j = 0; j < texCount; j++) {
-            mat->SetTexture(j, res->GetTexture(j));
+            mat->SetTexture(j, mat->GetResource()->GetTexture(j));
         }
     }
     Layer& model = g_WinModel.m_LevelUpMarioChr;
@@ -2258,16 +2259,13 @@ void winLogEnemyPageStart(WinWork* wp) {
     setLayerText(page, std::string("Txt_Num2_Sdw"), std::string("MainMenuLog_List04"), wp->logEnemyCount);
     winLogEnemyInfoUpdate(wp);
     winLogEnemyListUpdate(wp);
-    char name[0x40];
     for (s32 i = 1; i <= 16; i++) {
+        char name[0x40];
         sprintf(name, "Lct_EnemyNum%02d", i);
         page->playPartAnim(name, "Unit_List_Enemy_Default", 0, false, false, false);
     }
-    if (wp->logEnemyCursor != -1 && wp->logEnemyCursor >= 0) {
-        sprintf(name, "Lct_EnemyNum%02d", wp->logEnemyCursor + 1);
-        page->playPartAnim(name, "Unit_List_Enemy_Select", 0, false, false, false);
-    }
-    winLogEnemyListOpen();
+    winLogEnemyCursorAnim(wp, -1, wp->logEnemyCursor);
+    winLogEnemyListOpen(wp);
     g_Manager->m_Explain->out(1);
 }
 
@@ -2311,10 +2309,11 @@ void winLogEnemyInfoUpdate(WinWork* wp) {
     setLayerText(layer, std::string("Lct_Status/Txt_EnemyName_Sdw"), std::string("MainMenuLog_List_Enemy07"),
                  std::string(nameLabel));
 
-    std::string key = std::string("UNITKIND_ENEMY_") + entry->kind;
-    const MonosiriData* mono = GetMonosiriData(key.c_str());
+    std::string key = "UNITKIND_ENEMY_" + std::string(entry->kind);
+    const MonosiriData* etc = GetMonosiriData(key.c_str());
     const char* placeFmt =
-        (mono != nullptr && mono->placeEtc) ? "MainMenuLog_List_Enemy09_etc" : "MainMenuLog_List_Enemy09";
+        (etc != nullptr && etc->placeEtc) ? "MainMenuLog_List_Enemy09_etc" : "MainMenuLog_List_Enemy09";
+    const MonosiriData* mono = GetMonosiriData(key.c_str());
     const char* placeName = nullptr;
     if (mono != nullptr && mono->placeFixed) {
         placeName = mono->place;
@@ -2517,7 +2516,7 @@ s32 winLogEnemyListMain(WinWork* wp) {
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
         explain->m_Ending = true;
         explain->m_Shown = true;
-        winSortEntry(wp, 6, -229.0f, 150.0f);
+        winSortEntry(wp, 6, -310.0f, 150.0f);
         wp->logMenu = wp->logState;
         wp->logState = 10;
         winLogEnemyCursorAnim(wp, wp->logEnemyCursor % 16, -1);
@@ -2765,7 +2764,7 @@ void SetPuniText(Layer* layer, const std::string& node, const std::string& msgLa
     if (ui == nullptr) {
         return;
     }
-    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->StartPrint();
     writer->resetCursor();
     msg::pm2::InsertValues values;
@@ -3336,8 +3335,8 @@ void SelectWindow::build() {
 }
 
 void SelectWindow::buildWindow(s32 kind) {
-    SceneNode* root = m_Node;
     Layer& layer = m_WindowLayer;
+    SceneNode* root = m_Node;
     gfx::SceneObj* scene = FindScene("fldScene2d");
     const UISelectWindowData* data = static_cast<const UISelectWindowData*>(
         g_Wld->m_UiData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_UISelectWindowData"));
@@ -4268,6 +4267,19 @@ void winLogEnemyListMake(WinWork* wp) {
     wp->logEnemyCursor = 0;
     wp->logEnemyTop = 0;
     wp->logEnemyCount = static_cast<s32>(wp->logEnemies.size());
+}
+
+// Out of line: src/script/ui/model.cpp calls it and gets it only at the link. Defined last so that
+// its lambda takes the last number of the unit's lambdas (`$_N`), after the callbacks' ones.
+gfx::SceneObj* FindScene(const char* name) {
+    std::vector<gfx::Renderer::Entry>& scenes = gfx::g_Manager->m_Renderer->m_Entries;
+    std::vector<gfx::Renderer::Entry>::iterator it = std::find_if(
+        scenes.begin(), scenes.end(),
+        [name](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, name) == 0; });
+    if (it != scenes.end() && it->m_Obj != nullptr) {
+        return dynamic_cast<gfx::SceneObj*>(it->m_Obj.get());
+    }
+    return nullptr;
 }
 
 }  // namespace hud

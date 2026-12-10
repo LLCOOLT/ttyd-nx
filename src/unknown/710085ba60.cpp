@@ -147,7 +147,7 @@ void puniModeAttack(Puni* puni) {
     if (std::isnan(dist)) {
         dist = 0.0f;
     }
-    if (dist <= puni->m_Opponent->m_AttackRange) {
+    if (!(dist > puni->m_Opponent->m_AttackRange)) {
         puniParaAttack(puni, puni->m_Opponent);
         return;
     }
@@ -285,28 +285,34 @@ void puniModeDamagePose(Puni* puni) {
     }
         // fallthrough
     case 1:
+        puni->m_Velocity = math::Vec3(0.0f, -PUNI_FALL_YSPEED, 0.0f);
         puni->m_YSpeed = 0.0f;
         puni->m_Anim = POSE_DMG_NUM;
         puni->m_SubMode = 2;
-        puni->m_Velocity = math::Vec3(0.0f, -PUNI_FALL_YSPEED, 0.0f);
         break;
     case 2: {
         puni->m_Velocity.set_y(puni->m_Velocity.get_y() - PUNI_FALL_ADD_YSPEED);
         f32 speed = math::Vec3Static::Distance(math::Vec3Static::Zero(), puni->m_Velocity);
+        wld::fld::sentai::puni::Manager* puniManager = wld::fld::g_Manager->m_PuniManager;
         math::Vec3 from;
         from = puni->m_Pos + math::Vec3(0.0f, 0.01f, 0.0f);
-        wld::fld::g_Manager->m_PuniManager->fall(puni, from, math::Vec3(0.0f, -1.0f, 0.0f), speed);
+        puniManager->fall(puni, from, math::Vec3(0.0f, -1.0f, 0.0f), speed);
         if (puni->m_HitKind[0] == PUNI_HIT_NONE && puni->m_HitKind[1] == PUNI_HIT_NONE) {
-            if (puni->m_Pos.get_y() > -PUNI_NONE_PARAM) {
+            if (!(puni->m_Pos.get_y() <= -PUNI_NONE_PARAM)) {
                 return;
             }
             puniReturnHamari(puni);
+            puni->m_SubMode = 3;
         } else if (puni->m_HitKind[0] == PUNI_HIT_FLOOR || puni->m_HitKind[1] == PUNI_HIT_FLOOR) {
+            puni->m_SubMode = 3;
         } else if (puni->m_HitKind[0] == PUNI_HIT_UPDRAFT || puni->m_HitKind[1] == PUNI_HIT_UPDRAFT) {
+            puni->m_SubMode = 3;
         } else if (puni->m_HitKind[0] == PUNI_HIT_WATER || puni->m_HitKind[1] == PUNI_HIT_WATER) {
             eft::g_Manager->entryByMap("Eff_CMN_FLD_Water_Drop", puni->m_Pos, math::Vec3::Zero(), 0.4f, true);
+            puni->m_SubMode = 3;
+        } else {
+            puni->m_SubMode = 3;
         }
-        puni->m_SubMode = 3;
         break;
     }
     case 3:
@@ -360,12 +366,12 @@ void puniModePiyori(Puni* puni) {
     case 5:
         // Back to what it did before, or away when it is weak.
         if (puni->m_PrevMode == PUNI_MODE_PIYORI) {
-            if (puni->m_Hp * 100 / puni->m_MaxHp <= PUNI_DANGER_RATE) {
-                puni->m_Mode = PUNI_MODE_ESCAPE;
-                puni->m_Anim = POSE_RUN2_NUM;
-            } else {
+            if (puni->m_Hp * 100 / puni->m_MaxHp > PUNI_DANGER_RATE) {
                 puni->m_Mode = PUNI_MODE_NORMAL;
                 puni->m_Anim = POSE_NOM2_NUM;
+            } else {
+                puni->m_Mode = PUNI_MODE_ESCAPE;
+                puni->m_Anim = POSE_RUN2_NUM;
             }
         } else {
             puni->m_Mode = puni->m_PrevMode;

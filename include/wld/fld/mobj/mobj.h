@@ -4,6 +4,7 @@
 // constructor 0x71004379d8). Only what the natives and the decompiled overrides use is mapped.
 
 #include <stddef.h>
+#include <memory>
 #include <vector>
 
 #include "as/handle.h"
@@ -230,7 +231,7 @@ public:
     bool m_KindActive;  // 0x126a
     bool m_Hidden;  // 0x126b: set by hide, cleared by show
     u8 pad_126c[0x1270 - 0x126c];
-    MobjStateManager* m_StateManager;  // 0x1270
+    std::unique_ptr<MobjStateManager> m_StateManager;  // 0x1270
     s32 m_StateId;  // 0x1278: the state last changed to (mobj::LockHole, Delete)
     s32 m_StateId2;  // 0x127c: initialized to 2
     res::ResHandle m_ScriptRes;  // 0x1280: the script resource m_Script came from

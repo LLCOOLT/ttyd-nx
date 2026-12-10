@@ -1,5 +1,9 @@
 // The pouch script natives and pouch::GswEvent (script type sw::GswEvent).
 
+// FAKE (docs/FAKES.md): as in src/wld/btl/data/data.cpp, the searches let the hash escape, so
+// SetGswEvent's strcpy after them is no tail call.
+#define SND_FND_STRING_FIND_HASH_ESCAPES
+
 #include <stdio.h>
 #include <string.h>
 
@@ -50,8 +54,24 @@ inline s32 GetCurrentEventNo() {
 // Moves the story progress to the event called `name`. The progress never goes back: an earlier
 // event only builds a warning (whose print is compiled out).
 static void SetGswEvent(const char* name) {
-    char message[0x80];
-    if (GetEventNo(g_PouchData->gswEvent) > GetEventNo(name)) {
+    const char* current = g_PouchData->gswEvent;
+    // Both searches written out (GetEventNo stays a call before the link); each hash shares the
+    // message's stack slot.
+    s32 currentNo;
+    {
+        u32 hash = snd::fnd::CalcCrc32(current, 0);
+        currentNo = *(*snd::fnd::StringFind<s32>::Search(s_GswEventTable.m_Sorted, s_GswEventTable.m_Count, hash,
+                                                          current, 0))
+                         ->m_Data;
+    }
+    s32 no;
+    {
+        u32 hash = snd::fnd::CalcCrc32(name, 0);
+        no = *(*snd::fnd::StringFind<s32>::Search(s_GswEventTable.m_Sorted, s_GswEventTable.m_Count, hash, name, 0))
+                  ->m_Data;
+    }
+    if (currentNo > no) {
+        char message[0x80];
         sprintf(message, "#警告...進行フラグは戻せません！(%s->%s)", g_PouchData->gswEvent, name);
         std::string warning(message);
         return;

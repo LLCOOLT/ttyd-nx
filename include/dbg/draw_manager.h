@@ -12,7 +12,16 @@
 
 namespace dbg {
 
-class DrawManager {
+class DrawManager;
+extern DrawManager* g_DrawManager;
+
+// Publishes the manager in g_DrawManager before its members are built. FAKE (docs/FAKES.md): an
+// invented empty base; main stores the global before the unique_ptrs' null stores.
+struct DrawManagerInstance {
+    explicit DrawManagerInstance(DrawManager* manager) { g_DrawManager = manager; }
+};
+
+class DrawManager : private DrawManagerInstance {
 public:
     // An empty object of heap 0 (not traced further).
     struct Context {};

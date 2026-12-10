@@ -122,34 +122,38 @@ public:
     // hidden while the menu is open (inlined into each state of update).
     void step();
 
-    math::Vec3 m_Offset;     // 0x60: zero
-    math::Vec3 m_CurPos;     // 0x70: starts at (1200, -222), off screen to the right
+    math::Vec3 m_Offset = nn::util::Vector3f::ConstantZero;  // 0x60
+    // 0x70: starts at (1200, -222), off screen to the right
+    math::Vec3 m_CurPos = nn::util::Vector3f::ConstantZero;
     // 0x80: (650, -222); y goes up 90 and z down 1 for each newer notice, x back to 1200 to close.
-    math::Vec3 m_TargetPos;
-    SceneNode* m_Node;       // 0x90: "NotificationNews"
+    math::Vec3 m_TargetPos = nn::util::Vector3f::ConstantZero;
+    SceneNode* m_Node = nullptr;  // 0x90: "NotificationNews"
     u8 pad_98[0xa0 - 0x98];
     Layer m_Layer;  // 0xa0: "Info_GetKeyItem"
     fs::BntxFile* m_IconFile;  // 0x200: "contents:/ui/icon/icon.bntx"
     msg::TagProcessor m_TagProcessor;  // 0x208
     char16_t m_Text[0x400];  // 0x240: the expanded message
-    s32 m_Frame;    // 0xa40
-    s32 m_Timer;    // 0xa44: the frames it stays (60; the third newer notice clears it)
-    s32 m_Row;      // 0xa48: the newer notices opened below it
-    s32 m_State;    // 0xa4c: 0 load, 1 show, 2 open, 3 wait, 4 leave, NEWS_STATE_CLOSING, 6 done
+    s32 m_Frame = 0;    // 0xa40
+    s32 m_Timer = 0;    // 0xa44: the frames it stays (60; the third newer notice clears it)
+    s32 m_Row = 0;      // 0xa48: the newer notices opened below it
+    s32 m_State = 0;    // 0xa4c: 0 load, 1 show, 2 open, 3 wait, 4 leave, NEWS_STATE_CLOSING, 6 done
     msg::pm2::InsertValues m_Values;  // 0xa50: the item's name
     std::string m_Label;   // 0xb98
     std::string m_ItemId;  // 0xbb0
     std::string m_Text2;   // 0xbc8: freed by the destructor; nothing seen sets it
-    bool m_Flag;           // 0xbe0: setMessage's `flag` (true until set)
+    bool m_Flag = true;    // 0xbe0: setMessage's `flag` (true until set)
     u8 pad_be1[0xbe4 - 0xbe1];
-    // The fade of the notice's opacity: from m_AlphaFrom to m_AlphaTo over m_FadeFrames along
-    // curve m_FadeType (a math::MOVE_TYPE_*), m_Alpha now.
-    f32 m_FadeFrame;   // 0xbe4
-    f32 m_FadeFrames;  // 0xbe8
-    f32 m_AlphaFrom;   // 0xbec
-    f32 m_AlphaTo;     // 0xbf0
-    f32 m_Alpha;       // 0xbf4
-    s32 m_FadeType;    // 0xbf8
+    // The fade of the notice's opacity: from `from` to `to` over `frames` along curve `type` (a
+    // math::MOVE_TYPE_*), `value` now; the constructor fills it in one block (main's single base).
+    struct Fade {
+        f32 frame = 0.0f;
+        f32 frames = 0.0f;
+        f32 from = 1.0f;
+        f32 to = 1.0f;
+        f32 value = 1.0f;
+        s32 type = 11;
+    };
+    Fade m_Fade;  // 0xbe4
     u8 pad_bfc[0xc00 - 0xbfc];
 };
 static_assert(sizeof(NotificationNews) == 0xc00, "NotificationNews layout");

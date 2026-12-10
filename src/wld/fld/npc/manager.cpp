@@ -40,13 +40,14 @@ bool IsSameBattleSet(Npc* a, Npc* b) {
 
 Manager::Manager(cam::RoadData* road)
     : m_Road(road),
+      m_Unk50(0),
       m_ReactionNpc(nullptr),
       pad_98{},
       m_DeleteEscaped(true),
-      pad_9b(0),
       m_BattleEncountType(0),
       m_BattleAttackMode(0),
-      m_BattleAttackFlag(0) {
+      m_BattleAttackFlag(0),
+      m_HideDisabled(false) {
     m_Pool.Initialize(0x100, 0x20);
 }
 
@@ -218,7 +219,8 @@ NpcHandle Manager::entry(const EntryData* data) {
             }
             npc->m_StateMachine->change(NPC_STATE_DISPOS_PREPARE);
         }
-        return NpcHandle(npc);
+        // FAKE (docs/FAKES.md): main keeps util::Handle<Npc>'s vtable store on this path only.
+        return NpcHandle(npc, util::Handle<Npc>::DeferredTag());
     }
     npc = new (m_Pool.Alloc()) Npc(this);
     npc->entry(data);
@@ -296,6 +298,10 @@ static inline std::string DefeatFlag(const NpcEntry* entry) {
     return flag;
 }
 
+// Appends `n` in decimal. Inlined, so its to_string temporary gets the first stack slot (shared
+// with the "NPC_" name), which keeps the two name arms' assignments apart.
+static inline void AppendNumber(std::string& s, s32 n) { s += std::to_string(n); }
+
 // 0x710054a7f8
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
@@ -316,7 +322,7 @@ __attribute__((noinline)) void NpcEntry::setDefeat(bool defeat) {
         if (mapData != nullptr && mapData->m_GroupName != nullptr &&
             std::strcmp(mapData->m_GroupName, "グループ") == 0) {
             std::string tmp = "NPC_MapGroup_";
-            tmp += std::to_string(mapData->m_NpcGroup);
+            AppendNumber(tmp, mapData->m_NpcGroup);
             lswf = tmp;
         } else {
             std::string tmp = "NPC_";
@@ -347,7 +353,7 @@ __attribute__((noinline)) bool NpcEntry::isDefeated() {
         if (mapData != nullptr && mapData->m_GroupName != nullptr &&
             std::strcmp(mapData->m_GroupName, "グループ") == 0) {
             std::string tmp = "NPC_MapGroup_";
-            tmp += std::to_string(mapData->m_NpcGroup);
+            AppendNumber(tmp, mapData->m_NpcGroup);
             lswf = tmp;
         } else {
             std::string tmp = "NPC_";

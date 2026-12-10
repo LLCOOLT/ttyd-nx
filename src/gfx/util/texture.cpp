@@ -24,10 +24,11 @@ namespace g3d {
 
 // 0x71002508c4
 ResExternalFile* ResFile::FindExternalFile(const char* name) {
+    int index;
     if (m_pExternalFileDic == nullptr) {
         return nullptr;
     }
-    int index = m_pExternalFileDic->FindIndex(name);
+    index = m_pExternalFileDic->FindIndex(name);
     if (index == -1) {
         return nullptr;
     }
@@ -118,14 +119,32 @@ void FinalizeTextureFile(nn::gfx::ResTextureFile* file) {
     g_Manager->unregisterTextureFile(file);
 }
 
+// Whether `name` starts with `prefix` (the bone names are the language code, "__" and more).
+static inline bool StartsWith(const std::string& name, const std::string& prefix) {
+    size_t size = prefix.size();
+    const char* p = prefix.data();
+    const char* q = name.data();
+    for (; size != 0; size--, p++, q++) {
+        if (*p != *q) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether a bone name starts with "LANG" (the parent of the per-language bones).
+static inline bool IsLangBone(const char* name) {
+    return name[0] == 'L' && name[1] == 'A' && name[2] == 'N' && name[3] == 'G';
+}
+
 // 0x7100250380
 void InitializeResFileTextures(nn::g3d::ResFile* file) {
     char name[0x40] = {};
+    char localizedName[0x40] = {};
     std::sprintf(name, "%s.bntx", file->GetName());
     nn::g3d::ResExternalFile* textures = file->FindExternalFile(name);
-    sys::g_LanguageCode = nn::settings::LanguageCode::Make(sys::g_Language);
-    char localizedName[0x40] = {};
-    std::sprintf(localizedName, "%s.%s.bntx", file->GetName(), sys::g_LanguageCode.string);
+    std::sprintf(localizedName, "%s.%s.bntx", file->GetName(),
+                 (sys::g_LanguageCode = nn::settings::LanguageCode::Make(sys::g_Language)).string);
     nn::g3d::ResExternalFile* localized = file->FindExternalFile(localizedName);
     file->SetUserPtr(localized);
     nn::gfx::ResTextureFile* textureFile = nullptr;
@@ -162,10 +181,9 @@ void InitializeResFileTextures(nn::g3d::ResFile* file) {
             for (s32 i = 0; i < boneCount; i++) {
                 nn::g3d::ResBone* bone = skeleton->GetBone(i);
                 s32 parentIndex = bone->GetParentIndex();
-                if (parentIndex < boneCount &&
-                    std::strncmp(skeleton->GetBone(parentIndex)->GetName(), "LANG", 4) == 0) {
+                if (parentIndex < boneCount && IsLangBone(skeleton->GetBone(parentIndex)->GetName())) {
                     std::string boneName(bone->GetName());
-                    if (boneName == lang) {
+                    if (StartsWith(boneName, lang)) {
                         bone->SetFlag(bone->GetFlag() | 0x0f000000);
                         bone->SetScale(nn::util::Float3{1.0f, 1.0f, 1.0f});
                     } else {

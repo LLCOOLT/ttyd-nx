@@ -15,6 +15,7 @@
 #include "as/file.h"
 #include "as/handle.h"
 #include "as/manager.h"
+#include "as/memory.h"
 #include "as/memory_stream.h"
 #include "as/proxy.h"
 #include "as/register.h"
@@ -616,55 +617,57 @@ void Manager::destroyScript(Script* script) {
             releaseScript(script->m_Imports[i]);
         }
     }
-    if (m_Scripts != nullptr) {
-        if (m_Scripts == script) {
-            s64 start = g_ProxyAS->GetTick();
-            m_Scripts = script->m_Next;
-            if (script->m_Built) {
+    // The script before it in the list (none when it is the first).
+    Script* first = m_Scripts;
+    Script* prev = nullptr;
+    if (first == nullptr) {
+        m_ScriptMutex.Unlock();
+        return;
+    }
+    if (first != script) {
+        Script* cur = first;
+        for (;;) {
+            if (cur->m_Next == nullptr) {
                 m_ScriptMutex.Unlock();
-                s32 result = g_Engine->DiscardModule(script->m_Name);
-                m_ScriptMutex.Lock();
-                if (result < 0) {
-                    g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
-                                           "Script failed to DiscardModule.");
-                }
+                return;
             }
-            m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
-            // Main reads the flag here and does nothing with it.
-            if (m_ThreadBuild) {
+            if (cur->m_Next == script) {
+                break;
             }
-            script->finalize();
-            script->~Script();
-            m_ScriptAlloc.m_List.free(script);
-        } else {
-            Script* prev = m_Scripts;
-            while (prev->m_Next != nullptr) {
-                if (prev->m_Next == script) {
-                    s64 start = g_ProxyAS->GetTick();
-                    prev->m_Next = script->m_Next;
-                    if (script->m_Built) {
-                        g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
-                        m_ScriptMutex.Unlock();
-                        s32 result = g_Engine->DiscardModule(script->m_Name);
-                        m_ScriptMutex.Lock();
-                        if (result < 0) {
-                            g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR,
-                                                   "Script failed to DiscardModule.");
-                        }
-                    }
-                    m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
-                    // Main reads the flag here and does nothing with it.
-                    if (m_ThreadBuild) {
-                    }
-                    script->finalize();
-                    script->~Script();
-                    m_ScriptAlloc.m_List.free(script);
-                    break;
-                }
-                prev = prev->m_Next;
+            cur = cur->m_Next;
+        }
+        prev = cur;
+    }
+    s64 start = g_ProxyAS->GetTick();
+    if (prev != nullptr) {
+        prev->m_Next = script->m_Next;
+        if (script->m_Built) {
+            g_Engine->GetModule(script->m_Name, asGM_ONLY_IF_EXISTS);
+            m_ScriptMutex.Unlock();
+            s32 result = g_Engine->DiscardModule(script->m_Name);
+            m_ScriptMutex.Lock();
+            if (result < 0) {
+                g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR, "Script failed to DiscardModule.");
+            }
+        }
+    } else {
+        m_Scripts = first->m_Next;
+        if (script->m_Built) {
+            m_ScriptMutex.Unlock();
+            s32 result = g_Engine->DiscardModule(script->m_Name);
+            m_ScriptMutex.Lock();
+            if (result < 0) {
+                g_Engine->WriteMessage(script->m_Name, 0, 0, asMSGTYPE_ERROR, "Script failed to DiscardModule.");
             }
         }
     }
+    m_DiscardTime += g_ProxyAS->GetMilliSeconds(g_ProxyAS->GetTick() - start);
+    // Main reads the flag here and does nothing with it.
+    if (m_ThreadBuild) {
+    }
+    script->finalize();
+    script->~Script();
+    m_ScriptAlloc.m_List.free(script);
     m_ScriptMutex.Unlock();
 }
 
@@ -683,6 +686,8 @@ ContextHandle Manager::findContext(const char* name) {
             m_ScriptMutex.Lock();
             for (Context* context = m_ContextLists[i]; context != nullptr;
                  context = context->m_Next) {
+                // FAKE: steers the register of `name` to main's; no code (docs/FAKES.md).
+                asm("" : "+r"(name));
                 if (context->m_HandleIndex != HandlePtr::INVALID_INDEX &&
                     g_HandleTable[context->m_HandleIndex].ptr == context &&
                     context->m_State == Context::STATE_RUNNING &&
@@ -1056,18 +1061,14 @@ EXECUTE_CONTEXT(string*, *result = static_cast<string*>(context->m_ScriptContext
 
 #undef EXECUTE_CONTEXT
 
-// Called by initialize, in units not decompiled yet; the names are placeholders until those
-// units are named.
-void InitializeScriptPools();                // 0x71003bd680
-void* ScriptAlloc(size_t size);              // 0x71003be4b0
-void ScriptFree(void* ptr);                  // 0x71003be4c0
+// Called by initialize.
 void RegisterTypedefs(asIScriptEngine* engine);  // 0x71003012b0: f64, f32, s64, u64...
 
 }  // namespace as
 
-// The add-on's math functions (0x71000c5db0; it tests asGetLibraryOptions for
+// The add-on's print functions (0x71000c5db0; it tests asGetLibraryOptions for
 // "AS_MAX_PORTABILITY").
-void RegisterScriptMath(asIScriptEngine* engine);
+void RegisterScriptPrint(asIScriptEngine* engine);
 
 namespace as {
 
@@ -1157,13 +1158,15 @@ static inline void RegisterAll(R* head, F registerOne) {
 }
 
 // 0x71002f37bc
+// Stays U (2568 against 2580 bytes): the asSFuncPtr copies in the registration lambdas load in
+// another pairing, and main keeps &m_ContextStacks in x20 across the first memset.
 void Manager::initialize() {
     if (m_Initialized) {
         return;
     }
     ProxyAS* proxy = static_cast<ProxyAS*>(g_ProxyAS);
     nn::os::SetTlsValue(proxy->m_ThreadIndexSlot, proxy->m_ThreadCount++);
-    InitializeScriptPools();
+    InitializePools();
 
     m_StreamAlloc.initialize(0xa0);
     m_ScriptAlloc.initialize(0xa0);
@@ -1184,7 +1187,7 @@ void Manager::initialize() {
     RegisterStdStringUtils(g_Engine);
     RegisterScriptAny(g_Engine);
     RegisterScriptWeakRef(g_Engine);
-    RegisterScriptMath(g_Engine);
+    RegisterScriptPrint(g_Engine);
     RegisterTypedefs(g_Engine);
     // Every namespace gets the typedefs too.
     RegisterAll(RegisterNamespace::s_Head, [](RegisterNamespace*) { RegisterTypedefs(g_Engine); });
@@ -1215,8 +1218,7 @@ void Manager::initialize() {
     g_Engine->BeginConfigGroup("AS");
 
     // m_Scripts and m_ContextLists, and the context stacks up to the depths.
-    m_Scripts = nullptr;
-    memset(m_ContextLists, 0, sizeof(m_ContextLists));
+    memset(&m_Scripts, 0, sizeof(m_Scripts) + sizeof(m_ContextLists));
     memset(m_ContextStacks, 0,
            sizeof(m_ContextStacks) + sizeof(m_CurrentContexts) + sizeof(m_ContextDepths));
     m_BuildExit = false;
@@ -1228,8 +1230,8 @@ void Manager::initialize() {
     m_BuildThread = static_cast<nn::os::ThreadType*>(
         mem::g_Manager->Alloc(sizeof(nn::os::ThreadType), 0x1000, SCRIPT_HEAP));
     m_BuildStack = mem::g_Manager->Alloc(0x10000, 0x1000, SCRIPT_HEAP);
-    nn::os::CreateThread(m_BuildThread, BuildThread, this, m_BuildStack, 0x10000, 0x1d,
-                         nn::os::GetCurrentCoreNumber() + 1);
+    s32 core = nn::os::GetCurrentCoreNumber() + 1;
+    nn::os::CreateThread(m_BuildThread, BuildThread, this, m_BuildStack, 0x10000, 0x1d, core);
     nn::os::SetThreadName(m_BuildThread, "AS_Build");
     nn::os::StartThread(m_BuildThread);
 
@@ -1385,59 +1387,102 @@ std::string GetScriptName(const char* path) {
     return "dummy";
 }
 
-// The search of findMethod and findImportedMethod: the class in the script's module, then in
-// the scripts it imports.
-#define FIND_METHOD(self)                                                                      \
-    if (script == nullptr || script->m_Module == nullptr) {                                    \
-        return nullptr;                                                                        \
-    }                                                                                          \
-    asIScriptModule* module = script->m_Module;                                                \
-    if (ns == nullptr) {                                                                       \
-        ns = "";                                                                               \
-    }                                                                                          \
-    if (type == nullptr) {                                                                     \
-        type = "";                                                                             \
-    }                                                                                          \
-    pushContext(nullptr);                                                                      \
-    asIScriptFunction* func = nullptr;                                                         \
-    s32 count = module->GetObjectTypeCount();                                                  \
-    for (s32 i = 0; i < count && func == nullptr; i++) {                                       \
-        asITypeInfo* info = module->GetObjectTypeByIndex(i);                                   \
-        if (strcmp(info->GetNamespace(), ns) == 0 && strcmp(info->GetName(), type) == 0) {     \
-            /* Asked once per method of the class, as main does. */                            \
-            for (s32 n = info->GetMethodCount(); n > 0 && func == nullptr; n--) {              \
-                func = info->GetMethodByDecl(decl, true);                                      \
-            }                                                                                  \
-        }                                                                                      \
-    }                                                                                          \
-    popContext();                                                                              \
-    if (func != nullptr) {                                                                     \
-        return func;                                                                           \
-    }                                                                                          \
-    for (s32 i = 0; i < script->m_ImportCount; i++) {                                          \
-        Script* import = script->m_Imports[i].get();                                           \
-        if (import != nullptr && (func = self(import, ns, type, decl)) != nullptr) {           \
-            return func;                                                                       \
-        }                                                                                      \
-    }                                                                                          \
-    return nullptr;
-
 // 0x71002fab70
+// The method `decl` of the class `type` of namespace `ns`: in the script's module, then in the
+// scripts it imports.
 asIScriptFunction* Manager::findMethod(Script* script, const char* ns, const char* type,
                                        const char* decl) {
-    FIND_METHOD(findMethod)
+    if (script == nullptr || script->m_Module == nullptr) {
+        return nullptr;
+    }
+    asIScriptModule* module = script->m_Module;
+    if (ns == nullptr) {
+        ns = "";
+    }
+    if (type == nullptr) {
+        type = "";
+    }
+    pushContext(nullptr);
+    asIScriptFunction* func;
+    bool found = false;
+    s32 count = module->GetObjectTypeCount();
+    for (s32 i = 0; i < count; i++) {
+        asITypeInfo* info = module->GetObjectTypeByIndex(i);
+        if (strcmp(info->GetNamespace(), ns) == 0 && strcmp(info->GetName(), type) == 0) {
+            // Asked once per method of the class, as main does.
+            for (s32 j = 0, n = info->GetMethodCount(); j < n; j++) {
+                if (asIScriptFunction* method = info->GetMethodByDecl(decl, true)) {
+                    func = method;
+                    found = true;
+                    goto done;
+                }
+            }
+        }
+    }
+done:
+    popContext();
+    if (found) {
+        return func;
+    }
+    for (s32 i = 0; i < script->m_ImportCount; i++) {
+        Script* import = script->m_Imports[i].get();
+        if (import != nullptr) {
+            if (asIScriptFunction* method = findMethod(import, ns, type, decl)) {
+                return method;
+            }
+        }
+    }
+    return nullptr;
 }
 
 // 0x71002fd368
-asIScriptFunction* Manager::findImportedMethod(Script* script, const char* ns, const char* type,
-                                               const char* decl) {
-    FIND_METHOD(findImportedMethod)
+// The module that declares the class `type` of namespace `ns` with the method `decl`: the script's
+// own module, else the one the scripts it imports find (run's lookup of a class object's script).
+asIScriptModule* Manager::findClassModule(Script* script, const char* ns, const char* type,
+                                          const char* decl) {
+    if (script == nullptr || script->m_Module == nullptr) {
+        return nullptr;
+    }
+    asIScriptModule* module = script->m_Module;
+    if (ns == nullptr) {
+        ns = "";
+    }
+    if (type == nullptr) {
+        type = "";
+    }
+    pushContext(nullptr);
+    bool found = false;
+    s32 count = module->GetObjectTypeCount();
+    for (s32 i = 0; i < count; i++) {
+        asITypeInfo* info = module->GetObjectTypeByIndex(i);
+        if (strcmp(info->GetNamespace(), ns) == 0 && strcmp(info->GetName(), type) == 0) {
+            // Asked once per method of the class, as findMethod does.
+            for (s32 j = 0, n = info->GetMethodCount(); j < n; j++) {
+                if (info->GetMethodByDecl(decl, true) != nullptr) {
+                    found = true;
+                    goto done;
+                }
+            }
+        }
+    }
+done:
+    popContext();
+    if (found) {
+        return module;
+    }
+    for (s32 i = 0; i < script->m_ImportCount; i++) {
+        Script* import = script->m_Imports[i].get();
+        if (import != nullptr) {
+            if (asIScriptModule* found = findClassModule(import, ns, type, decl)) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
 }
 
 #undef FIND_METHOD
 
-// Called by finalize, in a unit not decompiled yet (initialize's InitializeScriptPools undone).
-void FinalizeScriptPools();  // 0x71003bdcd0
 
 // Ends and frees an executer (inline in finalize).
 static inline void DestroyExecuter(Executer*& executer) {
@@ -1479,7 +1524,7 @@ void Manager::finalize() {
     }
     g_Engine->Release();
     g_Engine = nullptr;
-    FinalizeScriptPools();
+    FinalizePools();
     m_StreamAlloc.finalize();
     m_ScriptAlloc.finalize();
     m_ContextAlloc.finalize();
@@ -1614,13 +1659,13 @@ inline __attribute__((always_inline)) Context* Manager::newContext(const char* n
     Context* context = new (m_ContextAlloc.m_List.alloc()) Context(this);
     ContextHandle handle(context);
     char text[0x80];
+    const char* contextName = name;
     if (serial) {
         sprintf(text, "%s_%16zx", name, reinterpret_cast<size_t>(context));
-    } else {
-        strcpy(text, name);
+        contextName = text;
     }
     pushContext(handle.get());
-    context->initialize(text, g_Engine->CreateContext(), priority);
+    context->initialize(contextName, g_Engine->CreateContext(), priority);
     popContext();
     context->m_Script = ScriptHandle(owner);
     context->m_Module = owner != nullptr ? owner->m_Module : nullptr;

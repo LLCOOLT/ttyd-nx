@@ -353,7 +353,7 @@ void UIArena::update() {
     } else if (m_WindowState == ARENA_WINDOW_MESSAGE) {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
         work.m_Message.m_Frames -= pouch::g_PouchData->fieldTimeStep;
-        if (work.m_Message.m_Frames > 0.0f) {
+        if (!(work.m_Message.m_Frames <= 0.0f)) {
             f32 minFrames = FindParamValue("SYS_MSG_MIN_DISP_FRAME");
             if (g_BtlPads[0].m_Trigger[0] & (BTLPAD_A | BTLPAD_B)) {
                 m_Skipped = true;

@@ -27,8 +27,39 @@ Data g_Data;
 // fortune teller can tell of.
 const s32 STARPIECE_FLAG_NUM = 100;
 const s32 SHINE_FLAG_NUM = 42;
-extern const char* const g_StarpieceFlags[STARPIECE_FLAG_NUM];
-extern const char* const g_ShineFlags[SHINE_FLAG_NUM];
+const char* const g_StarpieceFlags[STARPIECE_FLAG_NUM] = {
+    "GSWF_STARPIECE_00", "GSWF_STARPIECE_01", "GSWF_STARPIECE_02", "GSWF_STARPIECE_03", "GSWF_STARPIECE_04",
+    "GSWF_STARPIECE_05", "GSWF_STARPIECE_06", "GSWF_STARPIECE_07", "GSWF_STARPIECE_08", "GSWF_STARPIECE_09",
+    "GSWF_STARPIECE_10", "GSWF_STARPIECE_11", "GSWF_STARPIECE_12", "GSWF_STARPIECE_13", "GSWF_STARPIECE_14",
+    "GSWF_STARPIECE_15", "GSWF_STARPIECE_16", "GSWF_STARPIECE_17", "GSWF_STARPIECE_18", "GSWF_STARPIECE_19",
+    "GSWF_STARPIECE_20", "GSWF_STARPIECE_21", "GSWF_STARPIECE_22", "GSWF_STARPIECE_23", "GSWF_STARPIECE_24",
+    "GSWF_STARPIECE_25", "GSWF_STARPIECE_26", "GSWF_STARPIECE_27", "GSWF_STARPIECE_28", "GSWF_STARPIECE_29",
+    "GSWF_STARPIECE_30", "GSWF_STARPIECE_31", "GSWF_STARPIECE_32", "GSWF_STARPIECE_33", "GSWF_STARPIECE_34",
+    "GSWF_STARPIECE_35", "GSWF_STARPIECE_36", "GSWF_STARPIECE_37", "GSWF_STARPIECE_38", "GSWF_STARPIECE_39",
+    "GSWF_STARPIECE_40", "GSWF_STARPIECE_41", "GSWF_STARPIECE_42", "GSWF_STARPIECE_43", "GSWF_STARPIECE_44",
+    "GSWF_STARPIECE_45", "GSWF_STARPIECE_46", "GSWF_STARPIECE_47", "GSWF_STARPIECE_48", "GSWF_STARPIECE_49",
+    "GSWF_STARPIECE_50", "GSWF_STARPIECE_51", "GSWF_STARPIECE_52", "GSWF_STARPIECE_53", "GSWF_STARPIECE_54",
+    "GSWF_STARPIECE_55", "GSWF_STARPIECE_56", "GSWF_STARPIECE_57", "GSWF_STARPIECE_58", "GSWF_STARPIECE_59",
+    "GSWF_STARPIECE_60", "GSWF_STARPIECE_61", "GSWF_STARPIECE_62", "GSWF_STARPIECE_63", "GSWF_STARPIECE_64",
+    "GSWF_STARPIECE_65", "GSWF_STARPIECE_66", "GSWF_STARPIECE_67", "GSWF_STARPIECE_68", "GSWF_STARPIECE_69",
+    "GSWF_STARPIECE_70", "GSWF_STARPIECE_71", "GSWF_STARPIECE_72", "GSWF_STARPIECE_73", "GSWF_STARPIECE_74",
+    "GSWF_STARPIECE_75", "GSWF_STARPIECE_76", "GSWF_STARPIECE_77", "GSWF_STARPIECE_78", "GSWF_STARPIECE_79",
+    "GSWF_STARPIECE_80", "GSWF_STARPIECE_81", "GSWF_STARPIECE_82", "GSWF_STARPIECE_83", "GSWF_STARPIECE_84",
+    "GSWF_STARPIECE_85", "GSWF_STARPIECE_86", "GSWF_STARPIECE_87", "GSWF_STARPIECE_88", "GSWF_STARPIECE_89",
+    "GSWF_STARPIECE_90", "GSWF_STARPIECE_91", "GSWF_STARPIECE_92", "GSWF_STARPIECE_93", "GSWF_STARPIECE_94",
+    "GSWF_STARPIECE_95", "GSWF_STARPIECE_96", "GSWF_STARPIECE_97", "GSWF_STARPIECE_98", "GSWF_STARPIECE_99",
+};
+const char* const g_ShineFlags[SHINE_FLAG_NUM] = {
+    "GSWF_SHINE_00", "GSWF_SHINE_01", "GSWF_SHINE_02", "GSWF_SHINE_03", "GSWF_SHINE_04",
+    "GSWF_SHINE_05", "GSWF_SHINE_06", "GSWF_SHINE_07", "GSWF_SHINE_08", "GSWF_SHINE_09",
+    "GSWF_SHINE_10", "GSWF_SHINE_11", "GSWF_SHINE_12", "GSWF_SHINE_13", "GSWF_SHINE_14",
+    "GSWF_SHINE_15", "GSWF_SHINE_16", "GSWF_SHINE_17", "GSWF_SHINE_18", "GSWF_SHINE_19",
+    "GSWF_SHINE_20", "GSWF_SHINE_21", "GSWF_SHINE_22", "GSWF_SHINE_23", "GSWF_SHINE_24",
+    "GSWF_SHINE_25", "GSWF_SHINE_26", "GSWF_SHINE_27", "GSWF_SHINE_28", "GSWF_SHINE_29",
+    "GSWF_SHINE_30", "GSWF_SHINE_31", "GSWF_SHINE_32", "GSWF_SHINE_33", "GSWF_SHINE_34",
+    "GSWF_SHINE_35", "GSWF_SHINE_36", "GSWF_SHINE_37", "GSWF_SHINE_38", "GSWF_SHINE_39",
+    "GSWF_SHINE_40", "GSWF_SHINE_41",
+};
 
 // The index of `flag` in `flags`, or -1.
 inline s32 FindFlag(const char* flag, const char* const* flags, s32 num) {
@@ -223,8 +254,8 @@ inline as::string GetCollectLabel(s32 speakNo, bool read, const char* prefix,
     s32 n = 0;
     const char* text = "";
     bool found = false;
+    char label[128];
     for (; i < data.m_Count; i++) {
-        char label[128];
         sprintf(label, "%s_%04d", prefix, data.m_Entries[i].m_No);
         if (msg::GetReadFlag(label) != read) {
             continue;
@@ -279,10 +310,11 @@ inline s32 MakeCollectTable(bool fill, const wld::fld::data::UICollectData* (*ge
     if (table == nullptr || table->flag == nullptr) {
         return 0;
     }
-    s64 last = -1;
-    while (table[last + 1].flag != nullptr) {
-        last++;
+    s64 num = 0;
+    while (table[num].flag != nullptr) {
+        num++;
     }
+    s64 last = num - 1;
     s32 count = 0;
     for (s64 i = 0;; i++) {
         const wld::fld::data::UICollectData* entries = getTable();
@@ -291,10 +323,10 @@ inline s32 MakeCollectTable(bool fill, const wld::fld::data::UICollectData* (*ge
             s32 no = pouch::GetGswEventNo(entry->event, 0);
             if (no != -1 && no <= now) {
                 s32 found = -1;
-                if (g_Data.m_Mode == MODE_STARPIECE) {
-                    found = FindFlag(entry->flag, g_StarpieceFlags, STARPIECE_FLAG_NUM);
-                } else if (g_Data.m_Mode == MODE_SUPERCOIN) {
+                if (g_Data.m_Mode == MODE_SUPERCOIN) {
                     found = FindFlag(entry->flag, g_ShineFlags, SHINE_FLAG_NUM);
+                } else if (g_Data.m_Mode == MODE_STARPIECE) {
+                    found = FindFlag(entry->flag, g_StarpieceFlags, STARPIECE_FLAG_NUM);
                 }
                 if (found != -1) {
                     if (fill) {

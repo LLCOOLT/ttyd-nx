@@ -55,8 +55,8 @@ void ZakogunExtInit() {
     #pragma clang loop unroll(full)
     for (s32 i = 0; i < 6; i++) {
         zakogun_work->models[i] = g_BattleWork->m_UnitModelManager->entry(s_ZakoModelNames[i], "c_zako_n");
-        Model* model = zakogun_work->models[i].get();
-        // TODO: the model's byte at 0xf90 (in Model::pad_f90) is set to 1 here.
+        Model* model = zakogun_work->models[i].operator->();
+        model->m_FootstepEnabled = true;
         if (!model->m_SoundActor.isValid()) {
             model->m_SoundActor = snd::g_Manager->GetActorHandle(model->m_Name, 0, -1);
         }

@@ -30,10 +30,13 @@ public:
     virtual bool isEnd() = 0;
     virtual bool isEffect() = 0;
     virtual f32 getAnimeFrame(s32 index) = 0;
+    // Slot 6 returns the end frame of the model's animation `index` (the implementers' names are older):
+    // slots 5 and 6 are the model animation's frame and end frame, 7 and 8 the light animation's.
     virtual f32 getAnimeSpeed(s32 index) = 0;
     virtual f32 getAnimeStartFrame(s32 index) { return 0.0f; }
     virtual f32 getAnimeEndFrame(s32 index) { return 0.0f; }
     virtual bool isVisible(s32 index) = 0;
+    f32 getModelAnimeEndFrame(s32 index) { return getAnimeSpeed(index); }
     virtual const char* getName() = 0;
     virtual const char* getAnimeName() = 0;
     virtual fnd::Vec3 getPosition() = 0;

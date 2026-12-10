@@ -37,7 +37,7 @@ bool IsAnimePlaying(Player* player) {
         return false;
     }
     gfx::AnimFrameCtrl* ctrl = anim->m_FrameCtrl;
-    return ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame;
+    return ctrl != nullptr && !(ctrl->m_Frame >= ctrl->m_EndFrame);
 }
 
 // The first animation of the player's model has reached its end (or there is none).
@@ -250,21 +250,21 @@ void JabaraHitFall::update(Player* player) {
         player->changeAnime("ジャバラジャンプ激突2", 0.0f, 0, false, false);
         m_Time = 0;
         m_Step++;
-        return;
+        break;
     case 1:
         if (m_Time <= 300) {
             return;
         }
         player->changeAnime("ジャバラジャンプ激突3", 0.0f, 0, false, false);
         m_Step++;
-        return;
+        break;
     case 2:
         if (IsAnimePlaying(player)) {
             break;
         }
         player->changeAnime("ジャバラジャンプ激突落下1", 0.0f, 0, false, false);
         m_Step++;
-        return;
+        break;
     case 3: {
         if (IsAnimePlaying(player)) {
             break;
@@ -272,8 +272,8 @@ void JabaraHitFall::update(Player* player) {
         player->changeAnime("ジャバラジャンプ激突落下2", 0.0f, 0, false, false);
         player->m_StatusFlags =
             (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
+        player->m_HitObj->m_Rising = false;
         chr::HitObj* hit = player->m_HitObj;
-        hit->m_Rising = false;
         hit->isResolved = false;
         hit->m_Airborne = true;
         hit->pushCount = 0;
@@ -281,25 +281,21 @@ void JabaraHitFall::update(Player* player) {
             push = math::Vec3();
         }
         // The jump goes on from its fall words, stepped until it falls faster than 0.3.
-        const chr::JumpData* jump = player->m_Jump.data;
-        for (s32 i = 0; i < 4; i++) {
-            player->m_Jump.params[i] = jump->fallParams[i];
-        }
+        std::memmove(player->m_Jump.params, player->m_Jump.data->fallParams, sizeof(player->m_Jump.params));
         player->m_Jump.falling = true;
         player->m_Jump.step = 0;
-        f32 stepCount = 0.0f;
+        f32 accelStep = player->m_Jump.params[3];
         while (player->m_Jump.params[0] > -0.3f) {
-            stepCount += 1.0f;
-            if (static_cast<s32>(stepCount) & 1) {
-                player->m_Jump.params[2] += player->m_Jump.params[3];
+            player->m_Jump.step += 1.0f;
+            if (static_cast<s32>(player->m_Jump.step) & 1) {
+                player->m_Jump.params[2] += accelStep;
                 player->m_Jump.params[1] += player->m_Jump.params[2];
                 player->m_Jump.params[0] += player->m_Jump.params[1];
             }
         }
-        player->m_Jump.step = stepCount;
-        m_Played = false;
         m_Step++;
-        return;
+        m_Played = false;
+        break;
     }
     case 4:
         player->getStateManager()->updateHeight();
@@ -310,14 +306,12 @@ void JabaraHitFall::update(Player* player) {
             player->playSE("V_MAR_Bellows_JumpCancel", 1.0f, 0.0f);
         }
         if (!m_Played) {
-            CollisionResult result;
             CollisionSegment seg(player->m_Position, player->m_Position + math::Vec3(0.0f, -2.8f, 0.0f));
+            CollisionResult result;
             if (g_CollisionScene->checkSegment(&result, seg, nullptr, player->getCollisionMask())) {
                 snd::Handle handle = player->m_ModelLoads.m_Model->m_SoundSignal;
                 if (handle.isValid()) {
-                    if (snd::SoundSignal* signal = static_cast<snd::SoundSignal*>(handle.GetPtr())) {
-                        signal->StopAnimeAll(33.0f, false);
-                    }
+                    snd::SoundSignal::StopAnimeAll(static_cast<snd::SoundSignal*>(handle.GetPtr()), 33.0f, false);
                 }
                 m_Played = true;
             }
@@ -330,7 +324,7 @@ void JabaraHitFall::update(Player* player) {
         player->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
         m_Time = 0;
         m_Step++;
-        return;
+        break;
     case 6: {
         if (m_Time > 300 || (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
             m_Time = 0;
@@ -338,10 +332,12 @@ void JabaraHitFall::update(Player* player) {
             player->m_SystemCtrl->shipModeEnded = true;
             player->m_StateManager->change(STATE_JUMP);
         }
-        nn::util::Float3 pos = {player->m_Position.get_x(), player->m_Position.get_y(), player->m_Position.get_z()};
-        f32 radius = gfx::g_Manager->m_GobjManager->m_MapParams[0];
-        if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
-            grass->addInfluencer(pos, radius, 1);
+        auto* manager = gfx::g_Manager;
+        math::Vec3 pos = player->m_Position;
+        f32 radius = manager->m_GobjManager->m_MapParams[0];
+        auto* renderer = manager->m_GobjManager->m_Manager->m_Renderer;
+        if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
+            grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(pos), radius, 1);
         }
         break;
     }
@@ -349,11 +345,12 @@ void JabaraHitFall::update(Player* player) {
         return;
     }
     if (m_Step == 4) {
-        m_WaitTime += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        f32 waitTime = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate + m_WaitTime;
+        m_WaitTime = waitTime;
         f32 y = player->m_Position.get_y();
         f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
                            ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
-        if (m_WaitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
+        if (waitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.collideSilhouette) {
             player->m_SetPosPrev = player->m_SetPos;
             player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
             player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);

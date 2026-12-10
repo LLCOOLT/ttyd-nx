@@ -66,29 +66,28 @@ JoyVibration::JoyVibration() : m_NpadId(-1) {
 }
 
 // 0x7100276f88
-void JoyVibration::setNpad(s32 npadId, s32 style) {
-    if (m_NpadId == npadId && m_Style == style) {
+void JoyVibration::setNpad(s32 npadId, nn::hid::NpadStyleSet style) {
+    if (m_NpadId == npadId && m_Style == static_cast<s32>(style._storage[0])) {
         return;
     }
     m_NpadId = npadId;
-    m_Style = style;
+    m_Style = style._storage[0];
     m_HandleCount = nn::hid::GetVibrationDeviceHandles(m_Handles, 2, m_NpadId, style);
     for (s32 i = 0; i < m_HandleCount; i++) {
         nn::hid::InitializeVibrationDevice(m_Handles[i]);
         nn::hid::VibrationDeviceInfo info;
         nn::hid::GetVibrationDeviceInfo(&info, m_Handles[i]);
-        Motor* motor;
-        if (info.position == nn::hid::VibrationDevicePosition_Right) {
-            motor = &m_Right;
-        } else if (info.position == nn::hid::VibrationDevicePosition_Left) {
-            motor = &m_Left;
-        } else {
-            continue;
+        if (info.position == nn::hid::VibrationDevicePosition_Left) {
+            m_Left.m_Handle = m_Handles[i];
+            m_Left.m_Connection.Disconnect();
+            m_Left.m_Target.SetVibrationDeviceHandle(m_Left.m_Handle);
+            m_Left.m_Connection.Connect(&m_Left.m_Mixer, &m_Left.m_Target);
+        } else if (info.position == nn::hid::VibrationDevicePosition_Right) {
+            m_Right.m_Handle = m_Handles[i];
+            m_Right.m_Connection.Disconnect();
+            m_Right.m_Target.SetVibrationDeviceHandle(m_Right.m_Handle);
+            m_Right.m_Connection.Connect(&m_Right.m_Mixer, &m_Right.m_Target);
         }
-        motor->m_Handle = m_Handles[i];
-        motor->m_Connection.Disconnect();
-        motor->m_Target.SetVibrationDeviceHandle(motor->m_Handle);
-        motor->m_Connection.Connect(&motor->m_Mixer, &motor->m_Target);
     }
 }
 

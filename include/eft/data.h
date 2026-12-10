@@ -89,12 +89,12 @@ public:
     // The entry called `name`, or g_DefaultEffectData.
     const EffectData* get(const char* name) const { return search(name, &g_DefaultEffectData); }
 
-    fs::ElfFile* m_File;        // 0x00: the effect data file
-    const EffectData* m_Data;   // 0x08: eft::data::s_data
-    u32 m_DataCount;            // 0x10: eft::data::s_dataCount
+    fs::ElfFile* m_File = nullptr;        // 0x00: the effect data file
+    const EffectData* m_Data = nullptr;   // 0x08: eft::data::s_data
+    u32 m_DataCount = 0;                  // 0x10: eft::data::s_dataCount
     u8 pad_14[0x18 - 0x14];
-    const void* m_Categories;   // 0x18: eft::data::s_category
-    u32 m_CategoryCount;        // 0x20: eft::data::s_categoryCount
+    const void* m_Categories = nullptr;   // 0x18: eft::data::s_category
+    u32 m_CategoryCount = 0;              // 0x20: eft::data::s_categoryCount
     // Entries already looked up by name; emptied when the tables are read again.
     std::unordered_map<std::string, std::pair<const EffectData*, const EffectData*>> m_Cache;  // 0x28
 };

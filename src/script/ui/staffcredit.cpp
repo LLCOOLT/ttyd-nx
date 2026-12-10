@@ -92,6 +92,9 @@ static inline void InsertEnd(Manager* manager) {
     end.scaleRegion1 = 0.0f;
     end.baseX = 0.0f;
     end.align = ALIGN_CENTER;
+    // FAKE: keeps the align store apart from the next two (main stores moveType and animeChannel as one
+    // zero doubleword); no code (docs/FAKES.md).
+    asm("");
     end.moveType = 0;
     end.animeChannel = 0;
     manager->insert(end);
@@ -209,10 +212,10 @@ __attribute__((noinline)) void Manager::setCreditVisible(bool visible) {
     gfx::RenderObj* fade = renderer->find<gfx::RenderObj>("fade_scene");
     gfx::RenderObj* scene2d = renderer->find<gfx::RenderObj>("fldScene2d");
     if (fade != nullptr) {
-        fade->setHiddenByScript(!visible);
+        fade->m_HideFlags = (fade->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) | !visible;
     }
     if (scene2d != nullptr) {
-        scene2d->setHiddenByScript(!visible);
+        scene2d->m_HideFlags = (scene2d->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) | !visible;
     }
     m_CreditVisible = visible;
 }

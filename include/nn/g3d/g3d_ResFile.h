@@ -110,6 +110,14 @@ public:
 
     // The scene animations (a light archive's light settings) and their count.
     const ResSceneAnim* GetSceneAnim(int index) const { return &m_pSceneAnimArray[index]; }
+    // The scene animation called `name`, or null (inlined: the dictionary search).
+    const ResSceneAnim* FindSceneAnim(const char* name) const {
+        if (m_pSceneAnimDic == nullptr) {
+            return nullptr;
+        }
+        int index = m_pSceneAnimDic->FindIndex(name);
+        return index != -1 && m_pSceneAnimArray != nullptr ? &m_pSceneAnimArray[index] : nullptr;
+    }
     int GetSceneAnimCount() const { return m_SceneAnimCount; }
 
 private:

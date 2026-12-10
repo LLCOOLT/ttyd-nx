@@ -193,7 +193,8 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     m_Memory = memory;
     }
     m_Target.initialize(m_Width, m_Height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, memory,
-                        [this](TextureInitArg& textureArg) { textureArg.m_MultisampleCount = m_MipCount; });
+                        [this](TextureInitArg& textureArg) { textureArg.m_MultisampleCount = m_MipCount; },
+                        nullptr);
     // The mips are written as images (_makeMipmap).
     ColorBuffer* texture = m_Target.m_Texture.get();
     texture->m_HasImageSlots = true;
@@ -272,8 +273,9 @@ void CombineAlbedoCore::copyResult(CommandBuffer& buffer) const {
     region.SetHeight(m_Height);
     region.EditSubresource().SetDefault();
     ColorBuffer* src = std::shared_ptr<FrameBuffer>(mgr->m_SharedFrameBuffer)->m_Colors[0].get();
+    s32 current = buffer.m_Current;
     nn::gfx::Texture* dst = m_Target.m_Texture->m_Texture.get();
-    buffer.current().CopyImage(dst, dstSubresource, 0, 0, 0, src->m_Texture.get(), region);
+    buffer.m_Buffers[current].CopyImage(dst, dstSubresource, 0, 0, 0, src->m_Texture.get(), region);
 }
 
 }  // namespace gfx

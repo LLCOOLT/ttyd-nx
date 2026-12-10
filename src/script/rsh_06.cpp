@@ -24,6 +24,7 @@
 #include "math/matrix.h"
 #include "math/random.h"
 #include "math/vector.h"
+#include "nn/g3d/g3d_ModelObj.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_MathEst.h"
 #include "pouch/pouch.h"
@@ -198,8 +199,13 @@ HIDDEN void updateCrowd();   // 0x7100a697a0
 
 }  // namespace rsh_06
 
+// The loop of Mario pushing into the crowd (0x7102610700).
+// FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it first, as main
+// does (docs/FAKES.md).
+static snd::Handle s_PushSe(static_cast<const snd::HandlePtr*>(nullptr));
+
 // The crowd (0x7100f022b0).
-static const wld::fld::nannpc::Entry s_CrowdEntries[] = {
+static wld::fld::nannpc::Entry s_CrowdEntries[] = {
     {"モアモア", "N_WaitA1", 0.0f},
     {"モアモア", "N_WaitA1", 2.0f},
     {"モアモア", "N_WaitA1", 4.0f},
@@ -288,10 +294,10 @@ static void SetMoamoaFlag(bool f, u32 flag) {
 // 0x7100a68390
 static void MoamoaBlow() {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
-    rsh_06::MoamoaPart* parts = moamoa->m_Parts;
-    for (s32 i = 0; i < moamoa->m_PartCount; i++) {
-        parts[i].m_State = rsh_06::MOAMOA_PART_STATE_BLOWN;
-        parts[i].m_Flags &= ~rsh_06::MOAMOA_PART_FLAG_HOLD;
+    rsh_06::MoamoaPart* part = moamoa->m_Parts;
+    for (s32 i = 0; i < moamoa->m_PartCount; i++, part++) {
+        part->m_Flags &= ~rsh_06::MOAMOA_PART_FLAG_HOLD;
+        part->m_State = rsh_06::MOAMOA_PART_STATE_BLOWN;
     }
     as::Context::current()->done();
 }
@@ -345,6 +351,78 @@ static const MoamoaKind s_Kinds[] = {
 static const u8 MOAMOA_KIND_WAIT_B = 11;
 
 // A random number from `min` to `max`.
+// The base's bone pairs the parts are spread between (0x7100ecbdd8; main reaches it through the
+// GOT, so it is not file-local).
+extern const char* const g_MoamoaBoneNames[61][2];
+const char* const g_MoamoaBoneNames[61][2] = {
+    {"Hip_Jnt", "Arm_C1_Jnt"},
+    {"Arm_C1_Jnt", "Arm_C2_Jnt"},
+    {"Arm_C2_Jnt", "Arm_C3_Jnt"},
+    {"Arm_C3_Jnt", "Arm_C4_Jnt"},
+    {"Arm_C4_Jnt", "Arm_C5_Jnt"},
+    {"Arm_C5_Jnt", "Arm_C6_Jnt"},
+    {"Hip_Jnt", "Arm_B1_Jnt"},
+    {"Arm_B1_Jnt", "Arm_B2_Jnt"},
+    {"Arm_B2_Jnt", "Arm_B3_Jnt"},
+    {"Arm_B3_Jnt", "Arm_B4_Jnt"},
+    {"Arm_B4_Jnt", "Arm_B5_Jnt"},
+    {"Arm_B5_Jnt", "Arm_B6_Jnt"},
+    {"Hip_Jnt", "Arm_A1_Jnt"},
+    {"Arm_A1_Jnt", "Arm_A2_Jnt"},
+    {"Arm_A2_Jnt", "Arm_A3_Jnt"},
+    {"Arm_A3_Jnt", "Arm_A4_Jnt"},
+    {"Arm_A4_Jnt", "Arm_A5_Jnt"},
+    {"Arm_A5_Jnt", "Arm_A6_Jnt"},
+    {"Hip_Jnt", "Arm_D1_Jnt"},
+    {"Arm_D1_Jnt", "Arm_D2_Jnt"},
+    {"Arm_D2_Jnt", "Arm_D3_Jnt"},
+    {"Arm_D3_Jnt", "Arm_D4_Jnt"},
+    {"Arm_D4_Jnt", "Arm_D5_Jnt"},
+    {"Arm_D5_Jnt", "Arm_D6_Jnt"},
+    {"Arm_D6_Jnt", "Arm_D7_Jnt"},
+    {"Arm_D7_Jnt", "Arm_D8_Jnt"},
+    {"Arm_D8_Jnt", "UpArm_D1_Jnt"},
+    {"UpArm_D1_Jnt", "UpArm_D2_Jnt"},
+    {"UpArm_D2_Jnt", "UpArm_D3_Jnt"},
+    {"UpArm_D3_Jnt", "UpArm_D4_Jnt"},
+    {"UpArm_D4_Jnt", "UpArm_D5_Jnt"},
+    {"Arm_D8_Jnt", "UnderArm_D1_Jnt"},
+    {"UnderArm_D1_Jnt", "UnderArm_D2_Jnt"},
+    {"UnderArm_D2_Jnt", "UnderArm_D3_Jnt"},
+    {"UnderArm_D3_Jnt", "UnderArm_D4_Jnt"},
+    {"UnderArm_D4_Jnt", "UnderArm_D5_Jnt"},
+    {"Hip_Jnt", "LegL_B1_Jnt"},
+    {"LegL_B1_Jnt", "LegL_B2_Jnt"},
+    {"LegL_B2_Jnt", "LegL_B3_Jnt"},
+    {"LegL_B3_Jnt", "LegL_B4_Jnt"},
+    {"LegL_B4_Jnt", "LegL_B5_Jnt"},
+    {"LegL_B5_Jnt", "LegL_B6_Jnt"},
+    {"Hip_Jnt", "LegL_A1_Jnt"},
+    {"LegL_A1_Jnt", "LegL_A2_Jnt"},
+    {"LegL_A2_Jnt", "LegL_A3_Jnt"},
+    {"LegL_A3_Jnt", "LegL_A4_Jnt"},
+    {"LegL_A4_Jnt", "LegL_A5_Jnt"},
+    {"LegL_A5_Jnt", "LegL_A6_Jnt"},
+    {"Hip_Jnt", "LegR_B1_Jnt"},
+    {"LegR_B1_Jnt", "LegR_B2_Jnt"},
+    {"LegR_B2_Jnt", "LegR_B3_Jnt"},
+    {"LegR_B3_Jnt", "LegR_B4_Jnt"},
+    {"LegR_B4_Jnt", "LegR_B5_Jnt"},
+    {"LegR_B5_Jnt", "LegR_B6_Jnt"},
+    {"Hip_Jnt", "LegR_A1_Jnt"},
+    {"LegR_A1_Jnt", "LegR_A2_Jnt"},
+    {"LegR_A2_Jnt", "LegR_A3_Jnt"},
+    {"LegR_A3_Jnt", "LegR_A4_Jnt"},
+    {"LegR_A4_Jnt", "LegR_A5_Jnt"},
+    {"LegR_A5_Jnt", "LegR_A6_Jnt"},
+    {"Hip_Jnt", "Center_Jnt"},
+};
+
+// The "base" NPC the crowd gathers on.
+static inline wld::fld::npc::Npc* GetBaseNpc() {
+    return wld::fld::npc::GetHandle("base", wld::fld::npc::NpcHandle()).get();
+}
+
 static inline f32 RandRange(f32 min, f32 max) {
     std::uniform_int_distribution<s32> dist(0, 0x7fff);
     return min + (max - min) * (dist(math::g_RandomEngine) / 32767.0f);
@@ -384,7 +462,9 @@ __attribute__((always_inline)) static inline void SetPartKindAnim(rsh_06::Moamoa
 
 // Turns every part's crowd NPC -45 degrees about y, holds the parts in the boss and sets them
 // fused with their waiting animation.
-static inline void FuseParts() {
+// FAKE: always_inline (docs/FAKES.md): main inlines it into both natives before their done() call is
+// marked a tail call (the rotation matrix escapes), so done()'s handler release is a plain call.
+__attribute__((always_inline)) static inline void FuseParts() {
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     rsh_06::MoamoaPart* part = moamoa->m_Parts;
     wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
@@ -431,8 +511,9 @@ static void MoamoaFusion() {
 // The same at once: every part starts fusing with no delay.
 // 0x7100a67be0
 static void MoamoaFusionSkip() {
-    if (as::Context::current()->isFirstCall()) {
-        rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
+    bool first = as::Context::current()->isFirstCall();
+    rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
+    if (first) {
         rsh_06::MoamoaPart* part = moamoa->m_Parts;
         wld::fld::nannpc::MassNpc* npc = wld::fld::nannpc::GetMassWork().table;
         for (s32 i = 0; i < moamoa->m_PartCount; i++, part++, npc++) {
@@ -446,10 +527,9 @@ static void MoamoaFusionSkip() {
             part->m_Flags |= rsh_06::MOAMOA_PART_FLAG_FUSE;
         }
     }
-    rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
     for (s32 i = 0; i < moamoa->m_PartCount; i++) {
         if (!(moamoa->m_Parts[i].m_Flags & rsh_06::MOAMOA_PART_FLAG_FUSED)) {
-            as::Context::current()->wait();
+            as::Context::running()->wait();
             return;
         }
     }
@@ -486,42 +566,47 @@ static void SetMoamoaKind(bool onoff, u32 mode) {
 // spare; then the bones of the base they follow and the kind each part shows.
 // 0x7100a68550
 void rsh_06::prepareCrowd() {
-    g_Moamoa = static_cast<Moamoa*>(g_ScriptAllocator.Allocate(sizeof(Moamoa), 0x20));
-    std::memset(g_Moamoa, 0, sizeof(Moamoa));
-    Moamoa* moamoa = g_Moamoa;
-    moamoa->m_StampPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    Moamoa* moamoa = static_cast<Moamoa*>(g_ScriptAllocator.Allocate(sizeof(Moamoa), 0x20));
+    g_Moamoa = moamoa;
+    std::memset(moamoa, 0, sizeof(Moamoa));
     moamoa->m_BasePos = math::Vec3(201.0f, 7.81f, 2.0f);
+    moamoa->m_StampPos = math::Vec3(0.0f, 0.0f, 0.0f);
     moamoa->m_PartCount = wld::fld::nannpc::GetMassWork().num;
-    moamoa->m_Parts = static_cast<MoamoaPart*>(g_ScriptAllocator.Allocate(moamoa->m_PartCount * sizeof(MoamoaPart), 0x20));
+    g_Moamoa->m_Parts = static_cast<MoamoaPart*>(g_ScriptAllocator.Allocate(moamoa->m_PartCount * sizeof(MoamoaPart), 0x20));
+    moamoa = g_Moamoa;
     std::memset(moamoa->m_Parts, 0, moamoa->m_PartCount * sizeof(MoamoaPart));
     moamoa->m_Scale = 1.0f;
 
     // The animations: one per run of entries with the same character and animation.
-    char chr[32];
-    char anim[32];
-    chr[0] = '\0';
-    anim[0] = '\0';
-    moamoa->m_AnimNum = -1;
-    s32 first = 0;
-    s32 n = 1;
-    for (const wld::fld::nannpc::Entry* entry = s_CrowdEntries; entry->chr != nullptr; entry++, n++) {
-        if (std::strcmp(entry->chr, chr) != 0) {
-            std::strcpy(chr, entry->chr);
-            anim[0] = '\0';
-        }
-        if (std::strcmp(entry->anime, anim) != 0) {
-            first = n - 1;
-            std::strcpy(anim, entry->anime);
-            moamoa->m_AnimNum++;
-        }
-        MoamoaAnim* a = &moamoa->m_Anims[moamoa->m_AnimNum];
-        std::strcpy(a->m_Chr, chr);
-        std::strcpy(a->m_Anim, anim);
-        a->m_First = first;
-        a->m_Num = n;
-        a->m_Frames = entry->frame;
-        a->m_Loop = 1;
-        a->m_Loop = anim[0] != 'J';
+    {
+        char chr[32];
+        char anim[32];
+        chr[0] = '\0';
+        anim[0] = '\0';
+        moamoa->m_AnimNum = -1;
+        s32 first;
+        s32 n = 1;
+        const wld::fld::nannpc::Entry* entry = s_CrowdEntries;
+        do {
+            if (std::strcmp(entry->chr, chr) != 0) {
+                std::strcpy(chr, entry->chr);
+                anim[0] = '\0';
+            }
+            if (std::strcmp(entry->anime, anim) != 0) {
+                first = n - 1;
+                std::strcpy(anim, entry->anime);
+                moamoa->m_AnimNum++;
+            }
+            std::strcpy(moamoa->m_Anims[moamoa->m_AnimNum].m_Chr, chr);
+            std::strcpy(moamoa->m_Anims[moamoa->m_AnimNum].m_Anim, anim);
+            moamoa->m_Anims[moamoa->m_AnimNum].m_First = first;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Num = n;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Frames = entry->frame;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Loop = 1;
+            moamoa->m_Anims[moamoa->m_AnimNum].m_Loop = anim[0] != 'J';
+            entry++;
+            n++;
+        } while (entry->chr != nullptr);
     }
     moamoa->m_AnimNum++;
 
@@ -568,9 +653,21 @@ void rsh_06::prepareCrowd() {
         part->m_Offset = math::Vec3(RandRange(-1.0f, 1.0f), RandRange(-1.0f, 1.0f), RandRange(-1.0f, 1.0f));
     }
 
-    // TODO: +0x840 to +0xbd8: the "base" NPC's model: one bone cache entry (0x180 bytes,
-    // 0x7100254354) per bone of its skeleton, then m_Bones[i] = the bones named by the pairs at
-    // 0x7100f0e480 (gfx::lct::FindBoneIndex).
+    // Every bone of the "base" NPC's model gets an enabled locator; the bone pairs are looked up
+    // by name.
+    wld::fld::npc::Npc* base = GetBaseNpc();
+    u32 boneCount = static_cast<nn::g3d::ModelObj*>(base->m_ModelLoads.m_Model->getCurrentObj()->getG3dModel())
+                        ->GetSkeleton()
+                        ->GetBoneCount();
+    for (u32 i = 0; i < boneCount; i++) {
+        base->m_ModelLoads.m_Model->getCurrentObj()->m_Locators->add(i)->m_IsEnabled = true;
+    }
+    for (s32 i = 0; i < 61; i++) {
+        const nn::g3d::SkeletonObj* skeleton =
+            static_cast<nn::g3d::ModelObj*>(base->m_ModelLoads.m_Model->getCurrentObj()->getG3dModel())->GetSkeleton();
+        g_Moamoa->m_Bones[i].m_From = gfx::lct::FindBoneIndex(skeleton, g_MoamoaBoneNames[i][0]);
+        g_Moamoa->m_Bones[i].m_To = gfx::lct::FindBoneIndex(skeleton, g_MoamoaBoneNames[i][1]);
+    }
 
     // The parts are spread over the bone pairs in turn.
     part = g_Moamoa->m_Parts;
@@ -651,9 +748,7 @@ void rsh_06::prepareCrowd() {
 static void GetBonePos(const rsh_06::MoamoaPart* part, math::Vec3* pos);
 static void PlayFlyOffSe(const math::Vec3& pos);
 
-// The loop of Mario pushing into the crowd (0x7102610700), and the time he has walked into it
-// since it started (0x7102610998).
-static snd::VoiceHandle s_PushSe;
+// The time Mario has walked into the crowd since the push loop (s_PushSe) started (0x7102610998).
 static f32 s_PushTime;
 
 // `deg` in radians.
@@ -1409,7 +1504,7 @@ void rsh_06::updateCrowd() {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from updateCrowd.
 // 0x7100a6e0a0
 __attribute__((noinline)) static void GetBonePos(const rsh_06::MoamoaPart* part, math::Vec3* pos) {
-    wld::fld::npc::Npc* base = wld::fld::npc::GetHandle("base", wld::fld::npc::NpcHandle()).operator->();
+    wld::fld::npc::Npc* base = GetBaseNpc();
     gfx::models::DefaultObj* obj = base->m_ModelLoads.m_Model->getCurrentObj();
     math::Vec3 from(0.0f, 0.0f, 0.0f);
     math::Vec3 to(0.0f, 0.0f, 0.0f);
@@ -1418,8 +1513,11 @@ __attribute__((noinline)) static void GetBonePos(const rsh_06::MoamoaPart* part,
         to = obj->m_Locators->add(rsh_06::g_Moamoa->m_Bones[static_cast<s16>(part->m_Bone)].m_To)->m_WorldPos;
     }
     f32 t = static_cast<f32>(part->m_BoneSlot) / static_cast<f32>(rsh_06::g_Moamoa->m_BoneCounts[static_cast<s16>(part->m_Bone)]);
-    f32 u = 1.0f - t;
-    *pos = to * t + from * u;
+    math::Vec3 near;
+    near = to * t;
+    math::Vec3 far;
+    far = from * (1.0f - t);
+    *pos = near + far;
 }
 
 // The fly-off sound at `pos`, louder the more parts were hit this frame.

@@ -911,12 +911,15 @@ void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool po
     if (parts == nullptr) {
         return;
     }
-    unit::Model* model = parts->m_Model.get();
-    m_FollowParts = HandleOf(parts);
-    if (model == nullptr) {
+    // The model is tested before the parts' handle is built in each branch (main looks it up
+    // again for the locator after the handle's stores).
+    if (parts->m_Model.get() == nullptr) {
+        util::HandleBase handle = HandleOf(parts);
         m_FollowPartsLocator = nullptr;
+        m_FollowParts = handle;
     } else {
-        m_FollowPartsLocator = model->m_ModelLoads.m_Model.get()->getObj()->m_Locators->find(locator);
+        m_FollowParts = HandleOf(parts);
+        m_FollowPartsLocator = parts->m_Model->m_ModelLoads.m_Model->getObj()->m_Locators->find(locator);
     }
     m_FollowPartsPosOnly = posOnly;
     m_FollowPartsArg3 = arg3;
@@ -990,7 +993,7 @@ void Effect::disableSoundSignal() {
 
 // 0x71007aca64
 void Effect::updateBehind() {
-    if (!m_CheckBehind || !m_Visible || m_IsEnd || m_NoCheckBehind) {
+    if (!m_CheckBehind || !IsTargetFollowVisible(this) || m_NoCheckBehind) {
         return;
     }
     eft::Effect* effect = m_Handle.m_Effect;

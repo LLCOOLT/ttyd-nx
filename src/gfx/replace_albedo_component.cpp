@@ -9,6 +9,8 @@
 
 namespace gfx {
 
+ReplaceAlbedoComponent::~ReplaceAlbedoComponent() {}
+
 namespace {
 
 // Binds `texture` to every sampler of shape `shapeIndex`'s material called "_a0".

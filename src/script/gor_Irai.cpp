@@ -166,8 +166,8 @@ static void irai_cancel_func(s32 num) {
     as::Context::current()->done();
 }
 
-// Copies the text of message `label` (a string value, or none) into `out` (`size` bytes) as UTF-8.
-static void CopyIraiText(char* out, s32 size, const wld::btl::unit::UnitWork& label) {
+// The text of message `label` (a string value, or none) as UTF-8, in g_HelpText.
+static const char* LoadIraiText(const wld::btl::unit::UnitWork& label) {
     const char* name = GetIraiStr(label);
     if (name != nullptr) {
         u16 text[0x400];
@@ -176,7 +176,7 @@ static void CopyIraiText(char* out, s32 size, const wld::btl::unit::UnitWork& la
     } else {
         g_HelpText[0] = '\0';
     }
-    nn::util::Strlcpy(out, g_HelpText, size);
+    return g_HelpText;
 }
 
 // Makes the board: the requests open by the story's progress, and the texts of all of them.
@@ -196,54 +196,65 @@ static void irai_init_func() {
 
     u32 num = 6;
     if (pouch::GswEvent().CompareLE("STG1_17")) {
-        work->m_List[num++] = 7;
-        work->m_List[num++] = 8;
-        work->m_List[num++] = 9;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 7;
+        list[num++] = 8;
+        list[num++] = 9;
     }
     if (pouch::GswEvent().CompareLE("STG2_25")) {
-        work->m_List[num++] = 10;
-        work->m_List[num++] = 11;
-        work->m_List[num++] = 12;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 10;
+        list[num++] = 11;
+        list[num++] = 12;
     }
     if (pouch::GswEvent().CompareLE("STG3_32")) {
-        work->m_List[num++] = 13;
-        work->m_List[num++] = 14;
-        work->m_List[num++] = 15;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 13;
+        list[num++] = 14;
+        list[num++] = 15;
     }
     if (pouch::GswEvent().CompareLE("STG4_15_05")) {
-        work->m_List[num++] = 16;
-        work->m_List[num++] = 18;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 16;
+        list[num++] = 18;
     }
     if (pouch::GswEvent().CompareLE("STG5_43")) {
-        work->m_List[num++] = 20;
-        work->m_List[num++] = 21;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 20;
+        list[num++] = 21;
     }
     if (pouch::GswEvent().CompareLE("STG5_END")) {
-        work->m_List[num++] = 19;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 19;
     }
     if (pouch::GswEvent().CompareLE("STG6_54")) {
-        work->m_List[num++] = 22;
-        work->m_List[num++] = 23;
-        work->m_List[num++] = 24;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 22;
+        list[num++] = 23;
+        list[num++] = 24;
     }
     if (pouch::GswEvent().CompareLE("STG7_20")) {
-        work->m_List[num++] = 17;
-        work->m_List[num++] = 25;
-        work->m_List[num++] = 27;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 17;
+        list[num++] = 25;
+        list[num++] = 27;
         if (pouch::g_Switch->getGswf("GSWF_IRI_COMP_18")) {
-            work->m_List[num++] = 26;
+            gor_Irai::g_Work->m_List[num++] = 26;
         }
     }
     if (pouch::GswEvent().CompareLE("STG8_16")) {
-        work->m_List[num++] = 28;
-        work->m_List[num++] = 29;
-        work->m_List[num++] = 30;
+        s32* list = gor_Irai::g_Work->m_List;
+        list[num++] = 28;
+        list[num++] = 29;
+        list[num++] = 30;
     }
-    work->m_Num = num;
+    gor_Irai::g_Work->m_Num = num;
 
     for (s32 i = 0; i < gor_Irai::IRAI_MAX; i++) {
-        CopyIraiText(work->m_Client[i], sizeof(work->m_Client[i]), s_IraiClients[i]);
-        CopyIraiText(work->m_Contents[i], sizeof(work->m_Contents[i]), s_IraiContents[i]);
+        const char* client = LoadIraiText(s_IraiClients[i]);
+        nn::util::Strlcpy(gor_Irai::g_Work->m_Client[i], client, sizeof(gor_Irai::g_Work->m_Client[i]));
+        const char* contents = LoadIraiText(s_IraiContents[i]);
+        nn::util::Strlcpy(gor_Irai::g_Work->m_Contents[i], contents, sizeof(gor_Irai::g_Work->m_Contents[i]));
     }
     work->m_Cursor = 0;
     work->m_Top = 0;

@@ -43,6 +43,8 @@
 #include "wld/res/res.h"
 #include "wld/gfx_obj.h"
 #include "wld/btl/effect.h"
+#include "wld/btl/item/item.h"
+#include "wld/btl/item/manager.h"
 
 namespace wld {
 namespace btl {
@@ -998,60 +1000,47 @@ void AudienceWork::mainMemberStatus(s32 no) {
 namespace wld {
 namespace btl {
 
-namespace unit {
-// Creates a unit model of `model` with the animation group `anime` under `manager`
-// (0x710079c440; not decompiled yet, named here).
-ModelHandle CreateModel(f32 frame, ModelManager* manager, const char* model, const char* anime);
-}  // namespace unit
-
-namespace effect {
-// Creates the effect `name` of group `group` under `manager` at `pos`, turned by `rot`
-// (0x71007ad14c), and fixes `effect` to the locator `locator` of `model` (0x71007ac74c); not
-// decompiled yet, named here.
-EffectHandle CreateEffect(f32 rate, EffectManager* manager, const char* name, const char* group,
-                          const math::Vec3& pos, const math::Vec3& rot);
-void AttachToLocator(Effect* effect, unit::Model* model, const char* locator, bool follow, s32 arg);
-}  // namespace effect
-
 namespace sac {
 
-// The models of the crystal stars (0x7100ece690) and the effects that sparkle around each
-// (0x7100d27a48).
+// The models of the crystal stars (0x7100ece690).
 extern __attribute__((visibility("hidden"))) const char* g_StarModelNames[];
-extern __attribute__((visibility("hidden"))) const char* const g_StarEffectNames[];
 
 // 0x7100452290
-unit::ModelHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect) {
+item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect) {
     const char* name = g_StarModelNames[star];
-    unit::ModelHandle handle = unit::CreateModel(0.0f, g_BattleWork->m_ModelManager, name, name);
-    unit::Model* model = handle.get();
-    model->m_Position = math::Vec3(x, y, z);
-    model->m_ModelScale = math::Vec3(0.75f, 0.75f, 0.75f);
-    model->m_Scale = math::Vec3(scale, scale, scale);
+    item::ItemHandle handle;
+    handle = static_cast<item::Manager*>(g_BattleWork->m_ItemManager)->entry(0.0f, name, name);
+    handle.get()->m_Position = math::Vec3(x, y, z);
+    handle.get()->m_ModelScale = math::Vec3(0.75f, 0.75f, 0.75f);
+    handle.get()->m_Scale = math::Vec3(scale, scale, scale);
     if (noEffect) {
         return handle;
     }
 
     // The sparkles rising from the star, and the star's own around it, follow its locator.
-    math::Vec3 pos(0.0f, -1000.0f, 0.0f);
-    math::Vec3 rot(0.0f, 0.0f, 0.0f);
-    effect::EffectHandle rise = effect::CreateEffect(1.0f, g_BattleWork->m_EffectManager,
-                                                     "Eff_CMN_GEN_Starstone_Kirakira_Rise",
-                                                     "Eff_CMN_GEN_Starstone_Kirakira_Rise", pos, rot);
-    effect::AttachToLocator(rise.get(), handle.get(), "Lct_Eff", true, 0);
-    rise.get()->m_LifeTime = 60.0f;
-    rise.get()->m_Scale = math::Vec3(scale, scale, scale);
-
-    effect::EffectHandle sparkle = effect::CreateEffect(1.0f, g_BattleWork->m_EffectManager, name,
-                                                        g_StarEffectNames[star], pos, rot);
-    effect::AttachToLocator(sparkle.get(), handle.get(), "Lct_Eff", true, 0);
-    sparkle.get()->m_Scale = math::Vec3(scale, scale, scale);
-    // The model keeps its sparkles.
-    unit::Model* starModel = handle.get();
-    starModel->m_StarEffectIndex = sparkle.m_Index;
-    starModel->m_StarEffectSerial = sparkle.m_Serial;
-    starModel->m_StarEffectTable = sparkle.m_Type;
-    starModel->m_StarEffect = sparkle.get();
+    {
+        effect::EffectHandle rise = effect::Entry(1.0f, g_BattleWork->m_EffectManager,
+                                                  "Eff_CMN_GEN_Starstone_Kirakira_Rise",
+                                                  "Eff_CMN_GEN_Starstone_Kirakira_Rise",
+                                                  math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+        rise.get()->setFollowItem(handle.get(), "Lct_Eff", true, false);
+        rise.get()->m_LifeTime = 60.0f;
+        rise.get()->m_Scale = math::Vec3(scale, scale, scale);
+    }
+    {
+        static const char* const s_EffectNames[] = {
+            "Eff_CMN_GEN_Starstone_Kirakira_01", "Eff_CMN_GEN_Starstone_Kirakira_02",
+            "Eff_CMN_GEN_Starstone_Kirakira_03", "Eff_CMN_GEN_Starstone_Kirakira_04",
+            "Eff_CMN_GEN_Starstone_Kirakira_05", "Eff_CMN_GEN_Starstone_Kirakira_06",
+            "Eff_CMN_GEN_Starstone_Kirakira_07",
+        };
+        effect::EffectHandle sparkle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, name, s_EffectNames[star],
+                                                     math::Vec3(0.0f, -1000.0f, 0.0f), math::Vec3(0.0f, 0.0f, 0.0f));
+        sparkle.get()->setFollowItem(handle.get(), "Lct_Eff", true, false);
+        sparkle.get()->m_Scale = math::Vec3(scale, scale, scale);
+        // The item keeps its sparkles.
+        handle.get()->m_Effect = sparkle;
+    }
     return handle;
 }
 

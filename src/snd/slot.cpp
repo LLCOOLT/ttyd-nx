@@ -360,10 +360,31 @@ inline Voice* FindLowestPriority(Slot* slot, Voice* voice, s32& count) {
     return lowest;
 }
 
+// Against the newest voice of the same data (whose decimated volume is `volume`): -1 if it started
+// too recently (`warning`), 1 if `voice` plays decimated, 0 otherwise.
+inline s32 Decimate(Voice* voice, Voice* newest, f32& volume, const char* warning) {
+    const data::VoiceBuffer* newestData = newest->m_Data;
+    f32 played = newest->GetPlayFrames();
+    if (played < newestData->m_DecimationTime / g_Proxy->GetFrameMilliSeconds()) {
+        // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
+        g_Proxy->Print(warning, voice->m_Label);
+        return -1;
+    }
+    if (newestData->m_DecimationRange > 0.0f &&
+        newest->GetPlayFrames() < newestData->m_DecimationRange / g_Proxy->GetFrameMilliSeconds()) {
+        volume = volume + (newestData->m_DecimationVolume - volume) * 0.25f;
+        voice->SetDistanceVolume(volume);
+        voice->SetDistanceLpf(newestData->m_DecimationLpf);
+        return 1;
+    }
+    return 0;
+}
+
 // FAKE: always_inline (docs/FAKES.md): main inlines it into IsPlayable(Voice*) and IsPlayable(SeqVoice*).
 // The checks of Slot::IsPlayable for a plain or a sequence voice, with the warnings of its kind.
 __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, s32 index, f32& decimationVolume,
-                                                      const char* firstWarning, const char* stopWarning) {
+                                                      const char* decimationWarning, const char* firstWarning,
+                                                      const char* stopWarning) {
     const data::VoiceBuffer* data = voice->m_Data;
     s32 count = 0;
     bool counted = false;
@@ -372,23 +393,14 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
         counted = true;
         bool decimate = false;
         if (newest != nullptr) {
-            const data::VoiceBuffer* newestData = newest->m_Data;
-            f32 played = newest->GetPlayFrames();
-            if (played < newestData->m_DecimationTime / g_Proxy->GetFrameMilliSeconds()) {
-                // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
-                g_Proxy->Print(newest->m_IsSeqVoice ? "#SoundLibrary warning : SeqVoice Decimation Priority : %s\n"
-                                                     : "#SoundLibrary warning : Voice Decimation Priority : %s\n",
-                                voice->m_Label);
+            s32 result = newest->m_IsSeqVoice
+                             ? Decimate(voice, newest, static_cast<SeqVoice*>(newest)->m_SeqInfo->m_DecimationVolume,
+                                        "#SoundLibrary warning : SeqVoice Decimation Priority : %s\n")
+                             : Decimate(voice, newest, newest->m_Info->m_DecimationVolume, decimationWarning);
+            if (result < 0) {
                 return false;
             }
-            if (newestData->m_DecimationRange > 0.0f &&
-                newest->GetPlayFrames() < newestData->m_DecimationRange / g_Proxy->GetFrameMilliSeconds()) {
-                f32& volume = DecimationVolume(newest);
-                volume = volume + (newestData->m_DecimationVolume - volume) * 0.25f;
-                voice->SetDistanceVolume(volume);
-                voice->SetDistanceLpf(newestData->m_DecimationLpf);
-                decimate = true;
-            }
+            decimate = result != 0;
         }
         if (!decimate) {
             decimationVolume = 1.0f;
@@ -442,6 +454,7 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
 bool Slot::IsPlayable(Voice* voice) {
     m_Mutex.Lock();
     bool playable = CheckVoice(this, voice, voice->m_Info->m_DataIndex, voice->m_Info->m_DecimationVolume,
+                               "#SoundLibrary warning : Voice Decimation Priority : %s\n",
                                "#SoundLibrary warning : Voice First Priority : %s\n",
                                "#SoundLibrary warning : Voice Stop LowPriority : %s\n");
     m_Mutex.Unlock();
@@ -452,6 +465,7 @@ bool Slot::IsPlayable(Voice* voice) {
 bool Slot::IsPlayable(SeqVoice* voice) {
     m_Mutex.Lock();
     bool playable = CheckVoice(this, voice, voice->m_SeqInfo->m_DataIndex, voice->m_SeqInfo->m_DecimationVolume,
+                               "#SoundLibrary warning : SeqVoice Decimation Priority : %s\n",
                                "#SoundLibrary warning : SeqVoice First Priority : %s\n",
                                "#SoundLibrary warning : SeqVoice Stop LowPriority : %s\n");
     m_Mutex.Unlock();
@@ -863,7 +877,11 @@ f32 Slot::CalcVolume() const {
             actions[i] = m_ActionVolumes[i].m_Value;
         }
     }
-    return volume * actions[0] * actions[1] * actions[2] * actions[3];
+    volume *= actions[0];
+    volume *= actions[1];
+    volume *= actions[2];
+    volume *= actions[3];
+    return volume;
 }
 
 // 0x7100050004

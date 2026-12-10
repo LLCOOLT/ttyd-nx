@@ -219,9 +219,12 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
 
 // 0x7100956e00
 MaskedOffscreenRenderer::~MaskedOffscreenRenderer() {
-    m_StencilWrite.Finalize(&g_Manager->m_Device);
-    m_StencilTest.Finalize(&g_Manager->m_Device);
-    m_StencilClear.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_StencilWrite.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_StencilTest.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_StencilClear.Finalize(&manager->m_Device);
 }
 
 // 0x7100956f30

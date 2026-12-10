@@ -17,9 +17,10 @@ Manager* g_Manager;
 void Timer::Update() {
     if (m_Frame != g_Counter) {
         m_Frame = g_Counter;
+        u32 stopFlags = m_StopFlags;
         u32 active = GetActiveSystemFlags();
         f32 rate = 0.0f;
-        if ((m_StopFlags & active) == 0) {
+        if ((stopFlags & active) == 0) {
             rate = m_Parent != nullptr ? m_Parent->m_Rate : 1.0f;
         }
         m_StopFlags |= m_PendingStopFlags & ~active;

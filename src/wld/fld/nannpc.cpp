@@ -271,6 +271,7 @@ void Main() {
 // 0x710045cbb0
 void AddNpc(__attribute__((noescape)) const Id& id) {
     MassNpc* pose = GetMassWork().table;
+    NanNpc* table = g_Work.table;
     for (s32 i = 0; i < g_Work.tableSize; i++, pose++) {
         const char* name;
         if (id.kind == ID_POINTER) {
@@ -278,28 +279,30 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
         } else if (id.kind == ID_INDEX) {
             sprintf(g_NameBuffer, "%06x", (s32)id.index);
             name = g_NameBuffer;
+            table = g_Work.table;
         } else {
             name = id.kind == ID_NAME ? id.name : nullptr;
         }
-        NanNpc& npc = g_Work.table[i];
+        NanNpc& npc = table[i];
         if (npc.paper == nullptr) {
             strcpy(npc.name, name);
             npc.paper = reinterpret_cast<Paper*>(pose);
             npc.flags = 0;
+            *reinterpret_cast<u16*>(npc.pad_1a) = 0;
             npc.pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             npc.hpos = math::Vec3(0.0f, 0.0f, 0.0f);
             npc.prevPos = math::Vec3(0.0f, -1000.0f, 0.0f);
             npc.height = 32.0f;
             npc.width = 32.0f;
-            npc.animeTable = nullptr;
+            npc.startTime = 0;
             npc.animeNum = 0;
-            npc.anime = 0;
             npc.dir = 0.0f;
             pose->dir = -0.0f;
             return;
         }
     }
 }
+
 
 // 0x710045cd20
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
@@ -324,8 +327,8 @@ __attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f
     npc->width = width;
 }
 
-// 0x710045ce60
-void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
+// The table setter's body, inlined into both overloads (main has a copy in the Id overload).
+static inline void SetAnimeTableCore(NanNpc* npc, const s16* table, f32 rate) {
     s32 num = 0;
     while (table[num] != -1) {
         num++;
@@ -348,32 +351,41 @@ void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
     npc->animeTable = &table[(s32)(num * dist(math::g_RandomEngine))];
 }
 
+// 0x710045ce60
+void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate) {
+    SetAnimeTableCore(npc, table, rate);
+}
+
 // 0x710045cfb0
 void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
     NanNpc* npc = nullptr;
     if (g_Work.tableSize > 0) {
+        // The id is copied first: its kind and name are read once, before the searches.
+        Id key = id;
         NanNpc* npcs = g_Work.table;
-        if (id.kind == ID_POINTER) {
+        if (key.kind == ID_POINTER) {
             for (s32 i = 0; i < g_Work.tableSize; i++) {
-                if (strcmp(npcs[i].name, id.name) == 0) {
+                if (strcmp(npcs[i].name, key.name) == 0) {
                     npc = &npcs[i];
                     break;
                 }
             }
-        } else if (id.kind == ID_NAME) {
+        } else if (key.kind == ID_NAME) {
             for (s32 i = 0; i < g_Work.tableSize; i++) {
-                if (strcmp(npcs[i].name, id.name) == 0) {
+                if (strcmp(npcs[i].name, key.name) == 0) {
                     npc = &npcs[i];
                     break;
                 }
             }
-        } else if (id.kind == ID_INDEX) {
+        } else if (key.kind == ID_INDEX) {
             for (s32 i = 0; i < g_Work.tableSize; i++) {
-                sprintf(g_NameBuffer, "%06x", (s32)id.index);
+                sprintf(g_NameBuffer, "%06x", (s32)key.index);
                 if (strcmp(npcs[i].name, g_NameBuffer) == 0) {
                     npc = &npcs[i];
                     break;
                 }
+                // sprintf may move the table: read again for the next slot.
+                npcs = g_Work.table;
             }
         } else {
             for (s32 i = 0; i < g_Work.tableSize; i++) {
@@ -384,7 +396,7 @@ void SetAnimeTable(const Id& id, const s16* table, f32 rate) {
             }
         }
     }
-    SetAnimeTable(npc, table, rate);
+    SetAnimeTableCore(npc, table, rate);
 }
 
 // 0x710045d250

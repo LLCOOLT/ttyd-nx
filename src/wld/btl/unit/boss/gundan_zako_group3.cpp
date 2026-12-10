@@ -87,13 +87,13 @@ static inline void SetPose(ZakoGun& zako, s32 base, s32 num, s32 div) {
     zako.poseCount = 0;
 }
 
-// Moves `zako` along the ground from start to target on its timer, its height by its velocity
-// under gravity over this frame's step.
+// Moves `zako` along the ground from start to target on its timer (read again for each call), its
+// height by its velocity under gravity over this frame's step.
 static inline void MoveLeap(ZakoGun& zako) {
-    s32 time = (s32)(zako.timerMax - zako.timer);
-    s32 duration = (s32)zako.timerMax;
-    zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0, time, duration, false));
-    zako.pos.set_z(IntplValue(zako.start.get_z(), zako.target.get_z(), 0, time, duration, false));
+    zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), 0, (s32)(zako.timerMax - zako.timer),
+                              (s32)zako.timerMax, false));
+    zako.pos.set_z(IntplValue(zako.start.get_z(), zako.target.get_z(), 0, (s32)(zako.timerMax - zako.timer),
+                              (s32)zako.timerMax, false));
     for (f32 step = pouch::g_PouchData->fieldTimeStep; step > 0.0f;) {
         f32 dt = std::fmin(step, 1.0f);
         zako.pos.set_y(zako.pos.get_y() + zako.vel.get_y());
@@ -104,13 +104,34 @@ static inline void MoveLeap(ZakoGun& zako) {
 
 // Moves `zako` from start to `end` on its timer, the height too when `y` is set.
 static inline void MoveLine(ZakoGun& zako, const math::Vec3& end, bool y) {
-    s32 time = (s32)(zako.timerMax - zako.timer);
-    s32 duration = (s32)zako.timerMax;
-    zako.pos.set_x(IntplValue(zako.start.get_x(), end.get_x(), 0, time, duration, false));
+    zako.pos.set_x(IntplValue(zako.start.get_x(), end.get_x(), 0, (s32)(zako.timerMax - zako.timer),
+                              (s32)zako.timerMax, false));
     if (y) {
-        zako.pos.set_y(IntplValue(zako.start.get_y(), end.get_y(), 0, time, duration, false));
+        zako.pos.set_y(IntplValue(zako.start.get_y(), end.get_y(), 0, (s32)(zako.timerMax - zako.timer),
+                                  (s32)zako.timerMax, false));
     }
-    zako.pos.set_z(IntplValue(zako.start.get_z(), end.get_z(), 0, time, duration, false));
+    zako.pos.set_z(IntplValue(zako.start.get_z(), end.get_z(), 0, (s32)(zako.timerMax - zako.timer),
+                              (s32)zako.timerMax, false));
+}
+
+// The display offset of `unit` into those of `x`, `y`, `z` that are not POSITION_KEEP; all 0
+// without a unit.
+static inline void GetDispOffset(BTLUNIT* unit, f32& x, f32& y, f32& z) {
+    if (unit == nullptr) {
+        x = 0.0f;
+        y = 0.0f;
+        z = 0.0f;
+        return;
+    }
+    if (x != POSITION_KEEP) {
+        x = unit->m_DispOffset.get_x();
+    }
+    if (y != POSITION_KEEP) {
+        y = unit->m_DispOffset.get_y();
+    }
+    if (z != POSITION_KEEP) {
+        z = unit->m_DispOffset.get_z();
+    }
 }
 
 // Plays the sound `name` once while `played` is clear, and sets it.
@@ -125,13 +146,16 @@ static inline void PlayOnce(bool& played, const char* name) {
 // each of the 500 members through its state (running in, standing in line, gathering into the
 // ball of ZakogunAttack32 and breaking out of it, falling and running off), its pose turned and
 // placed in display units. The timers count in frames of the field clock's step.
-// FIXME: drafted after the GameCube release and the Switch disassembly; the order of the
-// matrix products and the ball's turn (applied to the matrix only, not the place) are not
-// checked.
+// The matrix products' order and the ball's turn (applied to the matrix only, not the place) are
+// as in main.
 // 0x71006ffb30
 void ZakogunExtMain3() {
     BTLUNIT* unit = FindZakoGroup();
     bool allInLine = true;
+    // The display offsets are read only into components that are not POSITION_KEEP: as in main,
+    // they start unset and keep the previous member's values.
+    f32 ballOffsetX, ballOffsetY, ballOffsetZ;
+    f32 offsetX, offsetY, offsetZ;
     fld::nannpc::MassNpc* pose = fld::nannpc::GetMassWork().table;
     for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++, pose++) {
         ZakoGun& zako = zakogun[i];
@@ -318,7 +342,6 @@ void ZakogunExtMain3() {
             break;
         }
 
-        math::Vec3 offset = unit != nullptr ? unit->m_DispOffset : math::Vec3(0.0f, 0.0f, 0.0f);
         f32 scale = btl::ui::g_DispScale;
         if ((u8)(zako.state - 35) < 6) {
             // On the ball: turned on it, then with the ball's turn, at its place on the ball.
@@ -328,13 +351,14 @@ void ZakogunExtMain3() {
             rot.SetRotateAxis('z', zako.rot.get_z());
             pose->mtx = pose->mtx * rot;
             pose->pos = math::Vec3(zako.ofs.get_x() * scale, scale * zako.ofs.get_y(),
-                                   scale * (i * 0.18f + ball->pos.get_z() - 15.0f));
+                                   scale * (i * 0.18f + (ball->pos.get_z() - 15.0f)));
             rot.SetRotateAxis('z', ball->angle);
             pose->mtx = rot * pose->mtx;
+            GetDispOffset(unit, ballOffsetX, ballOffsetY, ballOffsetZ);
             scale = btl::ui::g_DispScale;
-            pose->pos = math::Vec3(pose->pos.get_x() + scale * (offset.get_x() + ball->pos.get_x()),
-                                   pose->pos.get_y() + scale * (offset.get_y() + ball->pos.get_y()),
-                                   pose->pos.get_z() + scale * (offset.get_z() + ball->pos.get_z()));
+            pose->pos = math::Vec3(pose->pos.get_x() + scale * (ballOffsetX + ball->pos.get_x()),
+                                   pose->pos.get_y() + scale * (ballOffsetY + ball->pos.get_y()),
+                                   pose->pos.get_z() + scale * (ballOffsetZ + ball->pos.get_z()));
             zako.pos = math::Vec3(pose->pos.get_x() / scale, pose->pos.get_y() / scale, pose->pos.get_z() / scale);
         } else {
             pose->mtx = math::Mtx43::Identity();
@@ -345,9 +369,10 @@ void ZakogunExtMain3() {
             pose->mtx = pose->mtx * rot;
             rot.SetRotateAxis('z', zako.rot.get_z());
             pose->mtx = pose->mtx * rot;
+            GetDispOffset(unit, offsetX, offsetY, offsetZ);
             scale = btl::ui::g_DispScale;
-            pose->pos = math::Vec3(scale * (offset.get_x() + zako.pos.get_x()), scale * (offset.get_y() + zako.pos.get_y()),
-                                   scale * (i * 0.03f + offset.get_z() + zako.pos.get_z()));
+            pose->pos = math::Vec3(scale * (offsetX + zako.pos.get_x()), scale * (offsetY + zako.pos.get_y()),
+                                   scale * (i * 0.03f + (offsetZ + zako.pos.get_z())));
         }
         allInLine = allInLine && zako.state == 15;
     }

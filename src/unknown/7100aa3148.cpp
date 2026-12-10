@@ -72,10 +72,9 @@ struct HintEntry {
 
 // A hint that fits, with its score: 1 for a map that matches, 2 for a box, 3 more for the
 // partner, 6 more for the condition.
-struct HintCandidate {
-    const HintEntry* entry;
-    s32 score;
-};
+// (a std::pair: the sort's swaps move the members one by one; first is the hint, second its
+// score)
+using HintCandidate = std::pair<const HintEntry*, s32>;
 
 // The hints, sorted by eventFrom (0x7102616c40).
 static std::vector<HintEntry> s_HintEntries;
@@ -309,7 +308,7 @@ void SelectHint(std::string& hint) {
             }
             score += 6;
         }
-        HintCandidate candidate = {&entry, score};
+        HintCandidate candidate(&entry, score);
         candidates.push_back(candidate);
     }
     if (candidates.empty()) {
@@ -319,7 +318,7 @@ void SelectHint(std::string& hint) {
     size_t chosen = 0;
     bool random = true;
     for (HintCandidate& candidate : candidates) {
-        if (candidate.entry->data->priority != HINT_PRIORITY_RANDOM) {
+        if (candidate.first->data->priority != HINT_PRIORITY_RANDOM) {
             random = false;
             break;
         }
@@ -330,13 +329,13 @@ void SelectHint(std::string& hint) {
     } else {
         // 0x7100aa4d50 and the helpers after it: the sort, by score and then priority.
         std::sort(candidates.begin(), candidates.end(), [](const HintCandidate& a, const HintCandidate& b) {
-            if (a.score != b.score) {
-                return a.score > b.score;
+            if (a.second == b.second) {
+                return a.first->data->priority > b.first->data->priority;
             }
-            return a.entry->data->priority > b.entry->data->priority;
+            return a.second > b.second;
         });
     }
-    hint.assign(candidates[chosen].entry->data->label);
+    hint.assign(candidates[chosen].first->data->label);
 }
 
 }  // namespace party

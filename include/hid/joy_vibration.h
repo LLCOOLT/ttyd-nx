@@ -63,7 +63,7 @@ public:
 
     // Reads the device handles of the npad and connects each motor to its device
     // (0x7100276f88); nothing when the npad and style are the ones already set.
-    void setNpad(s32 npadId, s32 style);
+    void setNpad(s32 npadId, nn::hid::NpadStyleSet style);
     // Sets both gains of the modulation from STRENGTH_GAINS[level + 2] (level -2 to 1; other
     // levels keep the gains) and applies it to both motors (0x71002770dc).
     void setStrength(s32 level);

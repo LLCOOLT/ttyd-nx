@@ -126,9 +126,9 @@ static void evt_sub_entrymgr_getreg(s32 data, f32& r0, f32& r1, f32& r2) {
 // to 0.
 static f32 nami_running_yure_func() {
     f32 deg = static_cast<f32>(static_cast<u32>(pouch::g_PouchData->vCount)) * 2.0f;
-    f32 yure = nn::util::SinEst(deg * 6.2831855f / 360.0f);
+    f32 yure = nn::util::SinEst(deg * 6.2831855f / 360.0f) * 5.0f;
     as::Context::current()->done();
-    return yure * 5.0f - 5.0f;
+    return yure - 5.0f;
 }
 
 // A position the natives place things from (the map's base point).

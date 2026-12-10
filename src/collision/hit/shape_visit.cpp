@@ -138,6 +138,16 @@ public:
         return math::Vec3(vsetq_lane_f32(0.0f, vaddq_f32(m_W._v, r), 3));
     }
 
+    // The point `p` in the world, its fourth lane kept (a matrix's translation row).
+    float32x4_t PlaceRow(const math::Vec3& p) const { return vaddq_f32(m_W._v, Rotate(p)._v); }
+
+    // Scales the axes to length 1 again (the matrix shapes' rotation).
+    void NormalizeAxes() {
+        m_X._v = Axis(m_X, math::Vec3(1.0f, 0.0f, 0.0f))._v;
+        m_Y._v = Axis(m_Y, math::Vec3(0.0f, 1.0f, 0.0f))._v;
+        m_Z._v = Axis(m_Z, math::Vec3(0.0f, 0.0f, 1.0f))._v;
+    }
+
 private:
     static math::Vec3 Axis(math::Vec3 axis, const math::Vec3& fallback) {
         if (!axis.Normalize()) {
@@ -173,10 +183,11 @@ static inline void PlaceOnOwner(user::HammerKaitenShape& shape, const PlaceConte
 // translation placed.
 static inline void PlaceMatrix(math::Mtx43& matrix, const PlaceContext& place) {
     OwnerFrame frame(place);
+    frame.NormalizeAxes();
     matrix._m.val[0] = frame.Rotate(math::Vec3(matrix._m.val[0]))._v;
     matrix._m.val[1] = frame.Rotate(math::Vec3(matrix._m.val[1]))._v;
     matrix._m.val[2] = frame.Rotate(math::Vec3(matrix._m.val[2]))._v;
-    matrix._m.val[3] = frame.Place(math::Vec3(matrix._m.val[3]))._v;
+    matrix._m.val[3] = frame.PlaceRow(math::Vec3(matrix._m.val[3]));
 }
 static inline void PlaceOnOwner(shape::Segment& shape, const PlaceContext& place) {
     OwnerFrame frame(place);
@@ -195,17 +206,18 @@ static inline void PlaceOnOwner(shape::AABB& shape, const PlaceContext& place) {
     shape.extent += math::Vec3(place.scale, place.scale, place.scale);
 }
 static inline void PlaceOnOwner(shape::YAOBB& shape, const PlaceContext& place) {
-    shape.extent = shape.extent + math::Vec3(place.scale, place.scale, place.scale);
     PlaceMatrix(shape.matrix, place);
+    shape.extent += math::Vec3(place.scale, place.scale, place.scale);
 }
 static inline void PlaceOnOwner(shape::OBB& shape, const PlaceContext& place) {
-    shape.extent = shape.extent + math::Vec3(place.scale, place.scale, place.scale);
     PlaceMatrix(shape.matrix, place);
+    shape.extent += math::Vec3(place.scale, place.scale, place.scale);
 }
 static inline void PlaceOnOwner(shape::Ellipse& shape, const PlaceContext& place) {
     PlaceMatrix(shape.matrix, place);
-    shape.radiusX += place.scale;
-    shape.radiusZ += place.scale;
+    f32 scale = place.scale;
+    shape.radiusX += scale;
+    shape.radiusZ += scale;
 }
 
 // A centre and a radius, which grows by the scale.

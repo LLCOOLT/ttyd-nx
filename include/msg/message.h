@@ -51,7 +51,11 @@ struct MessageStyle {
     const char* inAnime;    // played when the text scrolls in
     const char* outAnime;   // played when the window closes or the text scrolls out
     const char* waitAnime;  // played once the window is open
-    u8 pad_28[0x48 - 0x28];
+    // The window's sounds (Message::m_OpenSE, m_CloseSE, m_PageSE, m_PageLastSE), or null.
+    const char* openSE;  // 0x28
+    const char* closeSE;
+    const char* pageSE;
+    const char* pageLastSE;
     // Where the text starts in the window (Message::calcTextPos), and where in the languages
     // that use the second position.
     f32 textX;
@@ -105,7 +109,7 @@ struct Toge {
     // hooks a MulTranslateVec3 callback on each (0x71002a3938).
     void createTails();
 
-    Toge() = default;
+    explicit Toge(Message* owner) : m_Owner(owner) {}
 
     Message* m_Owner = nullptr;
     s32 m_ShownDir = 4;  // the direction the tail was last turned to
@@ -127,7 +131,7 @@ struct Toge {
     // While a selector is open the tail shrinks, after m_ShrinkDelay frames.
     bool m_Shrink = false;
     s32 m_ShrinkDelay = 0;
-    u8 pad_44[0x50 - 0x44] = {};
+    u8 pad_44[0x50 - 0x44];
     math::Vec3 m_Target = {0.0f, 0.0f, 0.0f};  // where the tail points
     math::Vec3 m_TargetOffset = {0.0f, 0.0f, 0.0f};
     // The speaker the tail points at: a character or a battle unit (m_TargetType), or the
@@ -141,15 +145,15 @@ struct Toge {
     s32 m_TalkWait = 0;
     std::string m_TalkAnime = "\xE4\xBC\x9A\xE8\xA9\xB1";  // the speaker's animations while the text prints and waits
     std::string m_StayAnime = "\xE9\x9D\x99\xE6\xAD\xA2";
-    std::string m_Motion;  // the speaker's motion (wld::chr::Chr::changeMotion)
+    std::string m_Motion = "";  // the speaker's motion (wld::chr::Chr::changeMotion)
     u8 pad_108[0x110 - 0x108] = {};
     // The locator of a fixed tail (Toge + 0x110; what finds it is not known).
     gfx::lct::Locator* m_TailLocator = nullptr;
     // The tail's locators (Tail_U, Tail_D, Tail_L, Tail_R) and the MulTranslateVec3 orders
     // added to them (Toge + 0x118 and + 0x138).
     gfx::lct::Locator* m_TailLocators[4] = {};
-    gfx::SrtOrderVec3* m_TailOrders[4] = {};
-    u8 pad_158[0x160 - 0x158] = {};
+    gfx::SrtOrderVec3* m_TailOrders[4];
+    u8 pad_158[0x160 - 0x158];
 };
 
 // A value a tag in the text inserts (SetValue): a number or a text, told apart by its type.
@@ -250,8 +254,12 @@ public:
 
     // A picture placed by a tag in the text, with the name of its effect.
     struct Icon {
+        Icon() {}
         std::string name;
-        u8 pad_18[0x40 - 0x18];
+        u8 pad_18[0x20 - 0x18];
+        math::Vec3 pos = {0.0f, 0.0f, 0.0f};  // where the icon is drawn (16 bytes)
+        u32 param;  // the icon tag's parameter
+        u8 pad_34[0x40 - 0x34];
     };
 
     // Up to three lines of a message text, as UTF-8 (0x20). The constructor reads them from the
@@ -263,7 +271,7 @@ public:
 
         static const s32 MAX = 3;
         std::string lines[MAX];
-        s32 count;
+        s32 count = 0;
     };
 
     // A value a tag in the text inserts (SetValue): a number or a text, told apart by its type.
@@ -474,7 +482,7 @@ public:
     static const s32 TOGE_SHRINK_DELAY = 4;
 
     // The writer of the window's text pane.
-    TextWriter* getTextWriter() const { return m_TextLocator->m_TextPane->m_Writer; }
+    TextWriter* getTextWriter() const { return m_TextLocator->m_TextPane->m_Writer.get(); }
     // The text pane, or null when it is gone.
     gfx::shapes::TextPane* getTextPane() const {
         return static_cast<gfx::shapes::TextPane*>(m_TextLocator->m_TextPane.get());
@@ -483,7 +491,9 @@ public:
     // prints the page into a copy of its writer to move the cursor past it.
     // FAKE: always_inline; main inlines both calls of stateNextPage.
     __attribute__((always_inline)) void printPage(ui::UI* locator, const math::Vec2& pos) {
-        TextWriter* writer = locator->m_TextPane->m_Writer;
+        // FAKE: the writer read as the raw pointer behind the unique_ptr; through get() stateNextPage
+        // keeps one register fewer (956 vs 964 bytes).
+        TextWriter* writer = *reinterpret_cast<TextWriter* const*>(&locator->m_TextPane->m_Writer);
         writer->SetCursor(pos.get_x(), pos.get_y() + m_ScrollY);
         writer->StartPrint();
         if (m_ScrollFrame < m_ScrollFrames) {
@@ -499,7 +509,7 @@ public:
     void calcTextPos(f32* x, f32* y);
     // Empties the text pane of `locator`.
     static void clearText(ui::UI* locator) {
-        TextWriter* writer = locator->m_TextPane->m_Writer;
+        TextWriter* writer = locator->m_TextPane->m_Writer.get();
         writer->StartPrint();
         writer->EndPrint();
     }
@@ -599,7 +609,7 @@ public:
     s32 m_StateDelay;  // frames before the state handler runs again
     u8 pad_2424[0x2428 - 0x2424];
     nn::os::Tick m_PageTimerStart;  // when the page timer started (the timer's total ticks)
-    u8 pad_2430[0x2434 - 0x2430];
+    u8 pad_2430[0x2434 - 0x2430] = {};
     s32 m_PageTimerMsec;
     s32 m_SelectWaitFrame;
     s32 m_SelectDefaultCursor;
@@ -660,7 +670,7 @@ public:
     math::Vec3 m_Pos;
     math::Vec3 m_Scale;
     math::Vec3 m_Rot;  // 0x26b0
-    u8 pad_26c0[0x26d0 - 0x26c0];
+    u8 pad_26c0[0x26d0 - 0x26c0] = {};
     bool m_Priority;
     nn::util::Color4u8 m_TextColor;          // 0x26d1
     u8 pad_26d5[0x26d8 - 0x26d5];
@@ -692,14 +702,14 @@ public:
     bool m_SmallVoice2DMode;
     u8 pad_28e7[0x28e8 - 0x28e7];
     s32 m_TalkAnimeFrame;  // EnableSmallTalkAnime sets 20
-    u8 pad_28ec;
+    u8 pad_28ec = 0;
     bool m_VoicePlayed;  // playVoice ran (or found the voice disabled)
     bool m_KeyX;  // X moves the text on too
     bool m_SkipLocked;  // the keys do not skip the text
     bool m_NextKeyWait;  // with the style's nextKeyWait: the next page waits for the key
-    u8 pad_28f1[0x28f2 - 0x28f1];
+    bool m_PrintAtOnce = false;  // print speed 0 (the style or a speed tag): open goes straight to printing
     bool m_Toge4;
-    u8 pad_28f3[0x28f4 - 0x28f3];
+    u8 pad_28f3[0x28f4 - 0x28f3] = {};
     s32 m_ScrollFrameNum;
     // The script msg::WaitScript runs the talk and stay functions of, and the functions.
     as::Context* m_ScriptContext;  // 0x28f8
@@ -714,7 +724,7 @@ public:
     std::string m_PageLastSE;
     std::string m_ScrollSE;
     std::string m_Unk29b0;  // 0x29b0
-    u8 pad_29c8[0x29d0 - 0x29c8];
+    u8 pad_29c8[0x29d0 - 0x29c8] = {};
     snd::VoiceHandle m_VoiceHandle;  // the voice of the text
     bool m_ClipScroll;  // the text pane cuts the text while a page scrolls in
     s32 m_VoiceCount;  // the voices played since the text started

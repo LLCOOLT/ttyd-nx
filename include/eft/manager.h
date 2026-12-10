@@ -107,7 +107,7 @@ public:
                    const gfx::cam::View* view, f32 near, f32 far);
     // Draws the emitters of the draw paths in `drawPathFlag` into `cmd`, `drawObj` being the
     // render object they are drawn for (0x710022c0a4).
-    bool draw(nn::gfx::CommandBuffer* cmd, u32 drawPathFlag, bool flag, gfx::RenderObj* drawObj);
+    bool draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx::RenderObj* drawObj);
     // Show or hide every effect of the group `groupId`, or every effect of the other groups
     // (0x710022d7dc, 0x710022d968, 0x710022dae8, 0x710022dc74).
     void showGroup(const std::string& groupId);
@@ -165,10 +165,11 @@ public:
     EffectSignal* m_EffectSignal;  // 0x128
 };
 
-// Registers the callbacks the vfx system calls for the game's custom actions (the lights of
-// emitters and particles) and custom shaders (the draw paths and the custom field); defined with
-// them in emitter.cpp.
-void SetUpVfxCallbacks(nn::vfx::System* system);
+// Register the callbacks the vfx system calls for the game's custom shaders (the draw paths and
+// the custom field), then for its custom actions (the lights of emitters and particles); defined
+// with them in emitter.cpp.
+void SetUpDrawPathCallbacks(nn::vfx::System* system);
+void SetUpLightCallbacks(nn::vfx::System* system);
 
 // Requests the resource files the effect `label` needs, unless they are all loaded already
 // (0x710022cb40).

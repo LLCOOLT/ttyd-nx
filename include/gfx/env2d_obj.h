@@ -6,6 +6,7 @@
 
 #include <string>
 
+#include "gfx/env_obj.h"
 #include "gfx/render_obj.h"
 #include "gfx/uniform_buffer.h"
 #include "nn/gfx/gfx_DescriptorSlot.h"
@@ -27,22 +28,17 @@ public:
         f32 m_LightAzimuth;   // 0x04
         f32 m_ExposureBias;   // 0x08: written as its power of two
         u8 pad_0c[0x10 - 0x0c];
-        nn::util::Float4 m_LightColor;  // 0x10: written times pi
-        // The ambient, metal specular ambient and diffuse IBL intensities, each written to all
-        // three channels of its constant.
-        f32 m_AmbientIntensity;          // 0x20
-        f32 m_SpecAmbientMetalIntensity;  // 0x24
-        f32 m_DiffIblIntensity;          // 0x28
-        u8 pad_2c[0x30 - 0x2c];
+        nn::util::Vector3fType m_LightColor;  // 0x10: written times pi
+        // The ambient (x), metal specular ambient (y) and diffuse IBL (z) intensities, each
+        // written to all three channels of its constant.
+        nn::util::Vector3fType m_Intensities;  // 0x20
         nn::util::Float4 m_Params;  // 0x30: copied to the constants as they are (not traced)
         std::string m_IblNames[IBL_COUNT];  // 0x40: as EnvObj's
         nn::gfx::DescriptorSlot m_IblSlots[IBL_COUNT];  // 0x88
     };
 
-    // The constants of an environment (0x1e0 bytes; the layout is EnvObj's, not mapped).
-    struct Constants {
-        f32 m_Values[0x78];
-    };
+    // The constants of an environment: EnvObj's (0x1e0 bytes).
+    using Constants = EnvObj::Constants;
 
     explicit Env2dObj(Manager& manager);  // 0x71009ef2b4
     ~Env2dObj() override;                 // 0x71009ef9f0

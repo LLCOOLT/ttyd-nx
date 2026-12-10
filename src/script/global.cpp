@@ -70,17 +70,20 @@ static void wait_frame(f32 frame) {
         !(rate > 0.0f)) {
         as::Context::current()->m_NativeWork.setFloat(frame);
     }
+    bool finished = true;
     if (as::Context::current()->m_NativeWork.getFloat() > 0.0f) {
         f32 step = GetFrameRate(as::Context::current());
         as::Variable& left = as::Context::current()->m_NativeWork;
         left.setFloat(left.refFloat() - step);
         f32 remaining = as::Context::current()->m_NativeWork.getFloat();
-        if (remaining > 0.0f || (lastState & WAIT_STATE_MASK) != WAIT_STOPPED) {
-            as::Context::current()->wait();
-            return;
-        }
+        finished = !(remaining > 0.0f || (lastState & WAIT_STATE_MASK) != WAIT_STOPPED);
     }
-    as::Context::current()->done();
+    as::Context* context = as::Context::current();
+    if (finished) {
+        context->done();
+        return;
+    }
+    context->wait();
 }
 
 // Waits `msec` milliseconds of 60 frames a second.
@@ -464,9 +467,46 @@ static bool search_function(const as::string& func) {
     return false;
 }
 
+// The object `handle` names, as the table's HandlePtr (as::Handle<T>::get() before its cast).
+// FAKE: stands in for an untyped accessor of as::Handle (include/as/handle.h is wide): the
+// null result typed as HandlePtr keeps main's null test before the m_Parent store
+static inline as::HandlePtr* GetHandlePtr(const as::ContextHandle& handle) {
+    if (handle.m_Index == as::HandlePtr::INVALID_INDEX) {
+        return nullptr;
+    }
+    as::HandleEntry& entry = as::g_HandleTable[handle.m_Index];
+    if (entry.ptr == nullptr) {
+        return nullptr;
+    }
+    return entry.serial == handle.m_Serial ? entry.ptr : nullptr;
+}
+
+// The new context becomes a child of the starting one.
+inline __attribute__((always_inline)) static void SetParent(as::ContextHandle& handle) {
+    as::ContextHandle parent(as::Context::current());
+    static_cast<as::Context*>(GetHandlePtr(handle))->m_Parent = parent;
+}
+
+// The brother forms: stopping the starting context stops the new one too.
+inline __attribute__((always_inline)) static void SetBrother(as::ContextHandle& handle) {
+    handle.get()->m_Brother = as::ContextHandle(as::Context::current());
+}
+
+inline __attribute__((always_inline)) static void MarkChild(as::ContextHandle& handle) {
+    handle->m_Flags |= as::Context::FLAG_CHILD;
+    handle->m_Flags |= as::Context::FLAG_INHERITED;
+}
+
+// Passes `arg` to the function the new context runs.
+inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& handle, CScriptAny* arg) {
+    handle.get()->m_ScriptContext->SetArgObject(0, arg);
+}
+
 // A context started by run(), post_run() or their brother forms takes over the starting
-// context's characters, its inherited values and its local work variables.
-inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle& handle) {
+// context's characters, its inherited values and its local work variables, is passed `arg`
+// first when `passArg` is set, and becomes a child of the starting context (SetParent).
+inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle& handle, CScriptAny* arg = nullptr,
+                                                              bool passArg = false) {
     as::Context* parent = as::Context::running();
     as::Context* child = handle.operator->();
     child->m_Gmap = parent->m_Gmap;
@@ -483,33 +523,15 @@ inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle&
     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
         handle.get()->m_LocalWork[i].setVariable(as::Context::current()->m_LocalWork[i]);
     }
-}
-
-// The new context becomes a child of the starting one.
-inline __attribute__((always_inline)) static void SetParent(as::ContextHandle& handle) {
-    as::ContextHandle parent(as::Context::current());
-    handle.get()->m_Parent = parent;
-}
-
-// The brother forms: stopping the starting context stops the new one too.
-inline __attribute__((always_inline)) static void SetBrother(as::ContextHandle& handle) {
-    handle.get()->m_Brother = as::ContextHandle(as::Context::current());
-}
-
-inline __attribute__((always_inline)) static void MarkChild(as::ContextHandle& handle) {
-    handle->m_Flags |= as::Context::FLAG_CHILD;
-    handle->m_Flags |= as::Context::FLAG_INHERITED;
+    if (passArg) {
+        SetArg(handle, arg);
+    }
+    SetParent(handle);
 }
 
 inline __attribute__((always_inline)) static void InheritContext(as::ContextHandle& handle) {
     InheritWork(handle);
-    SetParent(handle);
     MarkChild(handle);
-}
-
-// Passes `arg` to the function the new context runs.
-inline __attribute__((always_inline)) static void SetArg(as::ContextHandle& handle, CScriptAny* arg) {
-    handle.get()->m_ScriptContext->SetArgObject(0, arg);
 }
 
 // The script of the function the running context runs: where a function the script asked for
@@ -519,25 +541,30 @@ inline __attribute__((always_inline)) static as::ScriptHandle RunningFunctionScr
     return as::g_Manager->findScript(name);
 }
 
-// Looks `decl` up in `target`; when it is not there, `target` becomes the running function's
-// script. Returns the function found in `target`, or null.
-inline __attribute__((always_inline)) static asIScriptFunction* FindTarget(as::ScriptHandle& target,
+// Looks `decl` up in `target` (the caller then falls back to the running function's script,
+// RunningFunctionScript, when it is not there). Returns the function found, or null.
+inline __attribute__((always_inline)) static asIScriptFunction* FindTarget(const as::ScriptHandle& target,
                                                                            const char* decl) {
     as::Manager* manager = as::g_Manager;
     as::Script* caller = CallerScript(manager);
-    asIScriptFunction* func = manager->findFunction(target.get(), decl, caller, false);
-    if (func == nullptr) {
-        target = RunningFunctionScript();
-    }
-    return func;
+    return manager->findFunction(target.get(), decl, caller, false);
+}
+
+// Looks the method `decl` of the class `type` up in `target`.
+inline __attribute__((always_inline)) static asIScriptFunction* FindMethod(const as::ScriptHandle& target,
+                                                                           asITypeInfo* type, const char* decl) {
+    as::Manager* manager = as::g_Manager;
+    const char* nameSpace = type->GetNamespace();
+    const char* name = type->GetName();
+    return manager->findMethod(target.get(), nameSpace, name, decl);
 }
 
 // Starts `decl` of `target` with the running context's priority and run control.
 inline __attribute__((always_inline)) static as::ContextHandle CreateContext(const as::ScriptHandle& target,
                                                                              const char* decl, u64 flags) {
     as::Script* s = target.get();
-    return as::g_Manager->createContext(s->m_Name, target, decl, as::Context::running()->m_Priority,
-                                        as::Context::running()->m_RunCtrl, flags);
+    return as::g_Manager->createContext(s->m_Name, target, decl, as::Context::current()->m_Priority,
+                                        as::Context::current()->m_RunCtrl, flags);
 }
 
 // The script that declares the class `type`, as run() finds it: the class's own module, or the
@@ -545,11 +572,10 @@ inline __attribute__((always_inline)) static as::ContextHandle CreateContext(con
 inline __attribute__((always_inline)) static as::ScriptHandle FindClassScript(asITypeInfo* type,
                                                                               const as::ScriptHandle& target,
                                                                               const char* decl) {
-    asIScriptModule* module = type->GetModule();
-    if (module == nullptr) {
-        module = as::g_Manager->findClassModule(target.get(), type->GetNamespace(), type->GetName(),
-                                                decl);
-    }
+    asIScriptModule* module = type->GetModule() != nullptr
+                                  ? type->GetModule()
+                                  : as::g_Manager->findClassModule(target.get(), type->GetNamespace(),
+                                                                   type->GetName(), decl);
     if (module == nullptr) {
         return RunningFunctionScript();
     }
@@ -562,10 +588,10 @@ inline __attribute__((always_inline)) static as::ContextHandle CreateMethodConte
                                                                                    asITypeInfo* type, const char* decl,
                                                                                    u64 flags) {
     as::Script* s = target.get();
-    return as::g_Manager->createMethodContext(s->m_Name, target, classObj.GetObject(),
+    return as::g_Manager->createMethodContext(s->m_Name, target, classObj.GetValueObject(),
                                               type->GetNamespace(), type->GetName(), decl,
-                                              as::Context::running()->m_Priority,
-                                              as::Context::running()->m_RunCtrl, flags);
+                                              as::Context::current()->m_Priority,
+                                              as::Context::current()->m_RunCtrl, static_cast<u32>(flags));
 }
 
 // 0x710031b1b0
@@ -595,13 +621,13 @@ static as::ContextHandle run(const as::ScriptHandle& script, const as::string& f
     as::ContextHandle handle;
     char decl[256];
     sprintf(decl, "void %s(any@ arg)", func.c_str());
-    FindTarget(target, decl);
+    if (FindTarget(target, decl) == nullptr) {
+        target = RunningFunctionScript();
+    }
     if (target.get() != nullptr) {
         handle = CreateContext(target, decl, 2);
         if (handle.get() != nullptr) {
-            InheritWork(handle);
-            SetArg(handle, arg);
-            SetParent(handle);
+            InheritWork(handle, arg, true);
             MarkChild(handle);
         }
     }
@@ -623,12 +649,14 @@ enum ClassLookup {
 // `brother` also makes the running context its brother.
 inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
     const CScriptAny* classObj, const as::string& func, u64 flags, bool brother, ClassLookup lookup) {
-    as::ScriptHandle target(as::Context::running()->m_Script.get());
+    as::ScriptHandle target(as::Context::current()->m_Script.get());
     as::ContextHandle handle;
     char decl[256];
     sprintf(decl, "void %s(void)", func.c_str());
     if (classObj == nullptr) {
-        FindTarget(target, decl);
+        if (FindTarget(target, decl) == nullptr) {
+            target = RunningFunctionScript();
+        }
         if (target.get() != nullptr) {
             handle = CreateContext(target, decl, flags);
         }
@@ -636,8 +664,7 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
         asITypeInfo* type = as::g_Engine->GetTypeInfoById(classObj->GetTypeId());
         if (lookup == LOOKUP_MODULE) {
             target = FindClassScript(type, target, decl);
-        } else if (as::g_Manager->findMethod(target.get(), type->GetNamespace(), type->GetName(),
-                                             decl) == nullptr) {
+        } else if (FindMethod(target, type, decl) == nullptr) {
             target = RunningFunctionScript();
         }
         if (target.get() != nullptr) {
@@ -646,7 +673,6 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
     }
     if (handle.get() != nullptr) {
         InheritWork(handle);
-        SetParent(handle);
         if (brother) {
             SetBrother(handle);
         }
@@ -659,13 +685,13 @@ inline __attribute__((always_inline)) static as::ContextHandle RunFunction(
 // 0x710031cc60
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) static as::ContextHandle run(const CScriptAny& classObj, const as::string& func) {
-    return RunFunction(&classObj, func, 2, false, LOOKUP_MODULE);
+__attribute__((noinline)) static as::ContextHandle run(const CScriptAny* classObj, const as::string& func) {
+    return RunFunction(classObj, func, 2, false, LOOKUP_MODULE);
 }
 
-// Without a class object: the null reference tells the callee to look in the calling script.
+// Without a class object (null): the callee looks in the calling script.
 static as::ContextHandle run(const as::string& func) {
-    return run(*static_cast<const CScriptAny*>(nullptr), func);
+    return run(nullptr, func);
 }
 
 // Starts `func(arg)` of the running context's script; `flags` and `brother` as for RunFunction.
@@ -673,28 +699,29 @@ static as::ContextHandle run(const as::string& func) {
 // links; the other forms look the function up again and pass the argument first.
 inline __attribute__((always_inline)) static as::ContextHandle RunFunctionArg(
     const as::string& func, CScriptAny* arg, u64 flags, bool brother, bool withFunction) {
-    as::ScriptHandle target(as::Context::running()->m_Script.get());
+    as::ScriptHandle target(as::Context::current()->m_Script.get());
     as::ContextHandle handle;
     char decl[256];
     sprintf(decl, "void %s(any@ arg)", func.c_str());
     asIScriptFunction* function = FindTarget(target, decl);
+    if (function == nullptr) {
+        target = RunningFunctionScript();
+    }
     if (as::Script* s = target.get()) {
         if (withFunction) {
             handle = as::g_Manager->createContext(s->m_Name, target, decl, function,
-                                                  as::Context::running()->m_Priority,
-                                                  as::Context::running()->m_RunCtrl, flags);
+                                                  as::Context::current()->m_Priority,
+                                                  as::Context::current()->m_RunCtrl, flags);
         } else {
             handle = CreateContext(target, decl, flags);
         }
         if (handle.get() != nullptr) {
-            InheritWork(handle);
             if (withFunction) {
-                SetParent(handle);
+                InheritWork(handle);
                 SetBrother(handle);
                 SetArg(handle, arg);
             } else {
-                SetArg(handle, arg);
-                SetParent(handle);
+                InheritWork(handle, arg, true);
                 if (brother) {
                     SetBrother(handle);
                 }
@@ -715,13 +742,13 @@ static as::ContextHandle run(const as::string& func, CScriptAny* arg) {
 // 0x710031eb30
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) static as::ContextHandle post_run(const CScriptAny& classObj, const as::string& func) {
-    return RunFunction(&classObj, func, 3, false, LOOKUP_METHOD);
+__attribute__((noinline)) static as::ContextHandle post_run(const CScriptAny* classObj, const as::string& func) {
+    return RunFunction(classObj, func, 3, false, LOOKUP_METHOD);
 }
 
-// Without a class object: the null reference tells the callee to look in the calling script.
+// Without a class object (null): the callee looks in the calling script.
 static as::ContextHandle post_run(const as::string& func) {
-    return post_run(*static_cast<const CScriptAny*>(nullptr), func);
+    return post_run(nullptr, func);
 }
 
 // 0x710031fba0
@@ -732,13 +759,44 @@ static as::ContextHandle post_run(const as::string& func, CScriptAny* arg) {
 // 0x7100320950
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
-__attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny& classObj, const as::string& func) {
-    return RunFunction(&classObj, func, 2, true, LOOKUP_METHOD);
+__attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny* classObj, const as::string& func) {
+    as::ScriptHandle target(as::Context::current()->m_Script.get());
+    as::ContextHandle handle;
+    char decl[256];
+    sprintf(decl, "void %s(void)", func.c_str());
+    if (classObj == nullptr) {
+        if (FindTarget(target, decl) == nullptr) {
+            target = RunningFunctionScript();
+        }
+        if (target.get() != nullptr) {
+            handle = CreateContext(target, decl, 2);
+            if (handle.get() != nullptr) {
+            InheritWork(handle);
+            SetBrother(handle);
+            MarkChild(handle);
+            }
+        }
+    } else {
+        asITypeInfo* type = as::g_Engine->GetTypeInfoById(classObj->GetTypeId());
+        if (FindMethod(target, type, decl) == nullptr) {
+            target = RunningFunctionScript();
+        }
+        if (target.get() != nullptr) {
+            handle = CreateMethodContext(target, *classObj, type, decl, 2);
+            if (handle.get() != nullptr) {
+            InheritWork(handle);
+            SetBrother(handle);
+            MarkChild(handle);
+            }
+        }
+    }
+    as::Context::current()->done();
+    return handle;
 }
 
-// Without a class object: the null reference tells the callee to look in the calling script.
+// Without a class object (null): the callee looks in the calling script.
 static as::ContextHandle run_brother(const as::string& func) {
-    return run_brother(*static_cast<const CScriptAny*>(nullptr), func);
+    return run_brother(nullptr, func);
 }
 
 // 0x71003223c0
@@ -748,7 +806,23 @@ static as::ContextHandle run_brother(const as::string& func, CScriptAny* arg) {
 
 // 0x7100323220
 static as::ContextHandle post_run_brother(const as::string& func) {
-    return RunFunction(nullptr, func, 3, true, LOOKUP_METHOD);
+    as::ScriptHandle target(as::Context::current()->m_Script.get());
+    as::ContextHandle handle;
+    char decl[256];
+    sprintf(decl, "void %s(void)", func.c_str());
+    if (FindTarget(target, decl) == nullptr) {
+        target = RunningFunctionScript();
+    }
+    if (target.get() != nullptr) {
+        handle = CreateContext(target, decl, 3);
+        if (handle.get() != nullptr) {
+            InheritWork(handle);
+            SetBrother(handle);
+            MarkChild(handle);
+        }
+    }
+    as::Context::current()->done();
+    return handle;
 }
 
 // 0x7100324040
@@ -1072,13 +1146,13 @@ static as::RegisterGlobalFunction s_clear_parent("", asFUNCTION(clear_parent), "
 static as::RegisterGlobalFunction s_search_function("", asFUNCTION(search_function), "bool search_function(const string& func)");
 static as::RegisterGlobalFunction s_run("", asFUNCTIONPR(run, (const as::ScriptHandle&, const as::string&), as::ContextHandle), "as::ContextHandle run(const as::ScriptHandle& script, const string& func)");
 static as::RegisterGlobalFunction s_run2("", asFUNCTIONPR(run, (const as::ScriptHandle&, const as::string&, CScriptAny*), as::ContextHandle), "as::ContextHandle run(const as::ScriptHandle& script, const string& func, any@ arg)");
-static as::RegisterGlobalFunction s_run3("", asFUNCTIONPR(run, (const CScriptAny&, const as::string&), as::ContextHandle), "as::ContextHandle run(const any& class_obj, const string& func)");
+static as::RegisterGlobalFunction s_run3("", asFUNCTIONPR(run, (const CScriptAny*, const as::string&), as::ContextHandle), "as::ContextHandle run(const any& class_obj, const string& func)");
 static as::RegisterGlobalFunction s_run4("", asFUNCTIONPR(run, (const as::string&), as::ContextHandle), "as::ContextHandle run(const string& func)");
 static as::RegisterGlobalFunction s_run5("", asFUNCTIONPR(run, (const as::string&, CScriptAny*), as::ContextHandle), "as::ContextHandle run(const string& func, any@ arg)");
-static as::RegisterGlobalFunction s_post_run("", asFUNCTIONPR(post_run, (const CScriptAny&, const as::string&), as::ContextHandle), "as::ContextHandle post_run(const any& class_obj, const string& func)");
+static as::RegisterGlobalFunction s_post_run("", asFUNCTIONPR(post_run, (const CScriptAny*, const as::string&), as::ContextHandle), "as::ContextHandle post_run(const any& class_obj, const string& func)");
 static as::RegisterGlobalFunction s_post_run2("", asFUNCTIONPR(post_run, (const as::string&), as::ContextHandle), "as::ContextHandle post_run(const string& func)");
 static as::RegisterGlobalFunction s_post_run3("", asFUNCTIONPR(post_run, (const as::string&, CScriptAny*), as::ContextHandle), "as::ContextHandle post_run(const string& func, any@ arg)");
-static as::RegisterGlobalFunction s_run_brother("", asFUNCTIONPR(run_brother, (const CScriptAny&, const as::string&), as::ContextHandle), "as::ContextHandle run_brother(const any& class_obj, const string& func)");
+static as::RegisterGlobalFunction s_run_brother("", asFUNCTIONPR(run_brother, (const CScriptAny*, const as::string&), as::ContextHandle), "as::ContextHandle run_brother(const any& class_obj, const string& func)");
 static as::RegisterGlobalFunction s_run_brother2("", asFUNCTIONPR(run_brother, (const as::string&), as::ContextHandle), "as::ContextHandle run_brother(const string& func)");
 static as::RegisterGlobalFunction s_run_brother3("", asFUNCTIONPR(run_brother, (const as::string&, CScriptAny*), as::ContextHandle), "as::ContextHandle run_brother(const string& func, any@ arg)");
 static as::RegisterGlobalFunction s_post_run_brother("", asFUNCTIONPR(post_run_brother, (const as::string&), as::ContextHandle), "as::ContextHandle post_run_brother(const string& func)");

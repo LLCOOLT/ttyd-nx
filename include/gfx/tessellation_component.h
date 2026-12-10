@@ -46,9 +46,9 @@ public:
     models::DefaultObj* m_Model = nullptr;           // 0x10
     std::vector<std::shared_ptr<Shader>> m_Shaders;  // 0x18: one per material, null without one
     UniformBuffer m_Constants;                       // 0x30
-    f32 m_OuterLevel;                                // 0xd0: 8 for the battle units
-    f32 m_InnerLevel;                                // 0xd4: 8
-    f32 m_Factor;                                    // 0xd8: 2.3
+    f32 m_OuterLevel = 8.0f;                         // 0xd0
+    f32 m_InnerLevel = 8.0f;                         // 0xd4
+    f32 m_Factor = 2.3f;                             // 0xd8
 };
 
 }  // namespace gfx

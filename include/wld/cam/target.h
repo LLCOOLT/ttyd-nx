@@ -17,6 +17,9 @@ namespace cam {
 
 class Target : public HandlePtr {
 public:
+    Target() = default;
+    // Takes a slot of the handle table `type`.
+    explicit Target(u32 type) : HandlePtr(type) {}
     // Slot 2: the position looked at.
     virtual nn::util::Vector3f getPos();
     // Slot 3: the same, raised a little (StaticTarget: 0.1 up).
@@ -31,6 +34,8 @@ public:
 // A fixed point (vtable 0x7100ecb2a0).
 class StaticTarget : public Target {
 public:
+    // Takes a slot of the world's handle table.
+    StaticTarget() : Target(HANDLE_TYPE_WORLD), m_Pos() {}
     nn::util::Vector3f getPos() override;        // 0x71003ccad4
     nn::util::Vector3f getRaisedPos() override;  // 0x71003ccadc
     f32 getOffsetY() override;                   // 0x71003ccb0c

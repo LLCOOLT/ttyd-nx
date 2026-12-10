@@ -160,8 +160,9 @@ public:
         // The voice's flag name.
         char m_Name[0x40] = {};
         Handle m_Slot;
-        // The point nearest the listener, as last computed.
-        fnd::Vec3 m_Pos;
+        // The point nearest the listener, as last computed. Value-initialised: its own memset is
+        // kept inside the element's (FastAlloc<Element>::Alloc stores m_Pos.z and its padding again).
+        fnd::Vec3 m_Pos = fnd::Vec3();
         // The voice's audible range: beyond it the voice stops.
         f32 m_Range = 0.0f;
         f32 m_Fade = 0.0f;
@@ -354,6 +355,8 @@ public:
     public:
         // Leaves the type and the corners to the caller (no zeroing when a pool makes one).
         Pos() {}
+        Pos(s32 type, const fnd::Vec3& pos1, const fnd::Vec3& pos2)
+            : m_Type(type), m_Pos1(pos1), m_Pos2(pos2) {}
 
         s32 m_Type;
         fnd::Vec3 m_Pos1;

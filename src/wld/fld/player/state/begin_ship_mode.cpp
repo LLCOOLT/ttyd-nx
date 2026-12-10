@@ -22,6 +22,14 @@ namespace fld {
 namespace player {
 namespace state {
 
+BeginShipMode::~BeginShipMode() {}
+
+void BeginShipMode::postCollision(Player* player) {}
+
+void BeginShipMode::exit(Player* player) {
+    player->m_EraseEffectForPlaceShip = false;
+}
+
 namespace {
 
 // The first animation of the player's model has reached its end (or there is none).

@@ -6,3 +6,7 @@
 # gfx::Manager::delayDelete<ModelObj>'s DelayT vtable: main defines it with SceneObj::removeModel
 # and ModelObj::destroy reaches it through the GOT.
 gfx/scene_obj
+
+# fs::CacheFile's destructor: main's D2 is the manager unit's copy (the vtable through the GOT), its
+# D0 the vtable's unit's (src/fs/cache_file.cpp).
+fs/manager

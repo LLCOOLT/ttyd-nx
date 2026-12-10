@@ -1849,7 +1849,7 @@ void BaseNX::UpdateVoice(Voice* voice) {
     f32 base;
     f32 lo;
     f32 hi;
-    if (frac <= 0.0f) {
+    if (!(frac > 0.0f)) {
         hi = g_SemitoneRatios[whole + 84];
         lo = g_SemitoneRatios[whole > -84 ? whole + 83 : 0];
         base = hi;
@@ -1898,7 +1898,7 @@ void BaseNX::UpdateVoice(Voice* voice) {
     handle.SetPitch(pitch);
     if (sound->m_Lpf != lpf) {
         sound->m_Lpf = lpf;
-        if (lpf <= 0.0f) {
+        if (!(lpf > 0.0f)) {
             handle.SetLpfFreq(0.0f);
         } else {
             handle.SetLpfFreq(-lpf);
@@ -1907,7 +1907,7 @@ void BaseNX::UpdateVoice(Voice* voice) {
     if (sound->m_Biquad != biquad || sound->m_BiquadType != biquadType) {
         sound->m_Biquad = biquad;
         sound->m_BiquadType = biquadType;
-        if (biquad <= 0.0f) {
+        if (!(biquad > 0.0f)) {
             handle.SetBiquadFilter(-1, 0.0f);
         } else {
             if (biquadType < 6) {
@@ -2550,38 +2550,6 @@ const char* BaseNX::GetAddonArchiveName(s32 archive, s32 addon) {
 // 0x710006de8c
 s32 BaseNX::GetArchiveCount() { return m_ArchiveCount; }
 
-// 0x710006de98
-StartInfoNX::Params::Params() {
-    m_StartOffset = 0.0f;
-    m_Rate = 1.0f;
-    m_Volume = 0x7f;
-    m_Mute[0] = 0;
-    m_Mute[1] = 0;
-    m_Flags = 0;
-    m_Priority[0] = 0;
-    m_Priority[1] = 0;
-    m_Hold = 0;
-    for (s32 i = 0; i < 8; i++) {
-        Track& track = m_Tracks[i];
-        track.m_Volume = 0x7f;
-        track.m_Mute[0] = 0;
-        track.m_Mute[1] = 0;
-        track.m_Mute[2] = 0;
-        track.m_Pan = 0x40;
-        track.m_Span[0] = 0;
-        track.m_Span[1] = 0;
-        track.m_Span[2] = 0;
-        track.m_Bank[0] = 0xff;
-        track.m_Bank[1] = 0xff;
-        track.m_Flags[0] = 0;
-        track.m_Flags[1] = 0;
-        track.m_Flags[2] = 0;
-        track.m_Flags[3] = 0;
-    }
-    m_PlayerId = -1;
-    m_UserData = 0;
-}
-
 // The parameters hook's defaults (0x710006e03c-0x710006e0e4) and its destructor (0x710006e0ec).
 // 0x710006e03c
 bool SoundArchiveParametersHook::IsTargetItem(const char* label) { return false; }
@@ -3090,12 +3058,20 @@ Sound3DActorNX::Sound3DActorNX(s32 archive, s32 index) : m_Index(index), m_Archi
     BaseNX* base = BaseNX::GetInstance();
     nn::atk::SoundThreadLock lock;
     BaseNX::Archive& record = base->m_Archives[m_Archive];
-    m_Actor.reset(new (snd::Alloc(sizeof(nn::atk::Sound3DActor), 0x20))
-                      nn::atk::Sound3DActor(&record.m_Player, &record.m_Sound3DManagers[m_Index]));
+    nn::atk::SoundArchivePlayer* player = &record.m_Player;
+    nn::atk::Sound3DManager* manager = &record.m_Sound3DManagers[m_Index];
+    // FAKE: main computes both addresses before the allocation call (ours after it); no code (docs/FAKES.md).
+    asm("" : "+r"(player), "+r"(manager));
+    m_Actor.reset(new (snd::Alloc(sizeof(nn::atk::Sound3DActor), 0x20)) nn::atk::Sound3DActor(player, manager));
 }
 
 // 0x710006147c
-Sound3DActorNX::~Sound3DActorNX() { m_Actor.reset(); }
+Sound3DActorNX::~Sound3DActorNX() { m_Actor.reset(nullptr); }
+
+// The archive `index` of `base`, or null when it is not open.
+static inline BaseNX::Archive* GetOpenArchive(BaseNX* base, s32 index) {
+    return base->m_Archives[index].m_IsOpen ? &base->m_Archives[index] : nullptr;
+}
 
 // 0x71000615c8
 s32 Sound3DActorNX::StartSound(SoundHandle* handle, StartInfo* info, Voice* voice) {
@@ -3111,10 +3087,12 @@ s32 Sound3DActorNX::StartSound(SoundHandle* handle, StartInfo* info, Voice* voic
     const data::VoiceBuffer* data = voice->m_Data;
     nn::atk::SoundArchive::Sound3DInfo sound3DInfo;
     sound3DInfo.decayCurve = data->m_3DDecayCurve == 1 ? 1 : 2;
-    sound3DInfo.decayRatio = data->m_3DDecayRatios[g_Proxy->GetOutputMode() == 1 ? 0 : 1];
+    sound3DInfo.decayRatio =
+        g_Proxy->GetOutputMode() == 1 ? data->m_3DDecayRatios[0] : data->m_3DDecayRatios[1];
     sound3DInfo.dopplerFactor = static_cast<u8>(data->m_3DDopplerFactor);
     sound3DInfo.flags = data->m_3DVolume != 0 ? 1 : 0;
-    if (data->m_3DPriority != 0) {
+    // Bit 1 comes from the field at 0x31c, bit 4 from 0x320 (see the FIXME in voice_buffer.h).
+    if (data->m_3DFilter != 0) {
         sound3DInfo.flags |= 2;
     }
     if (data->m_3DPan != 0) {
@@ -3123,19 +3101,18 @@ s32 Sound3DActorNX::StartSound(SoundHandle* handle, StartInfo* info, Voice* voic
     if (data->m_3DSpan != 0) {
         sound3DInfo.flags |= 8;
     }
-    if (data->m_3DFilter != 0) {
+    if (data->m_3DPriority != 0) {
         sound3DInfo.flags |= 0x10;
     }
     if (data->m_3DFlags >= 0) {
         sound3DInfo.flags |= data->m_3DFlags << 8;
     }
-    BaseNX::Archive* archive =
-        base->m_Archives[m_Archive].m_IsOpen ? &base->m_Archives[m_Archive] : nullptr;
+    BaseNX::Archive* archive = GetOpenArchive(base, m_Archive);
     archive->m_Hook.m_Sound3DInfo = &sound3DInfo;
     s32 result = m_Actor->StartSound(&static_cast<SoundHandleNX*>(handle)->m_Handle,
                                      handle->m_SoundId, handle->m_GroupName,
                                      &static_cast<StartInfoNX*>(info)->m_Flags);
-    archive = base->m_Archives[m_Archive].m_IsOpen ? &base->m_Archives[m_Archive] : nullptr;
+    archive = GetOpenArchive(base, m_Archive);
     archive->m_Hook.m_Sound3DInfo = nullptr;
     return result;
 }

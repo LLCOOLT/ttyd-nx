@@ -92,7 +92,7 @@ ModelFadeRenderer::ModelFadeRenderer(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(1)),
       m_Renderer(m_Manager->m_Renderer) {
     // 0x710095eba0
-    m_Target.initialize(1600, 900, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr, nullptr,
+    m_Target.initialize(1600, 900, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
                         [](nn::gfx::SamplerInfo& info) {
                             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
                             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);

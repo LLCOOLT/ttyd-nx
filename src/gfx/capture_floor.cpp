@@ -44,24 +44,24 @@ CaptureFloor::CaptureFloor(Manager& manager) : RenderObj(manager) {
         m_Colors[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
             arg.m_MemoryIndex = 1;
-        });
+        }, nullptr);
         m_Finalizer += &m_Colors[i];
         m_Masks[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
             arg.m_MemoryIndex = 1;
-        });
+        }, nullptr);
         m_Finalizer += &m_Masks[i];
         m_SecondColors[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
                                      [](TextureInitArg& arg) {
                                          arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
                                          arg.m_MemoryIndex = 1;
-                                     });
+                                     }, nullptr);
         m_Finalizer += &m_SecondColors[i];
         m_ThirdColors[i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
                                     [](TextureInitArg& arg) {
                                         arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
                                         arg.m_MemoryIndex = 1;
-                                    });
+                                    }, nullptr);
         m_Finalizer += &m_ThirdColors[i];
     }
 }
@@ -334,10 +334,10 @@ void CaptureFloor::findFloorMobjs() {
                 continue;
             }
             m_FloorPositions[m_FloorCount]._v =
-                float32x4_t{entry->m_Position[0], entry->m_Position[1], entry->m_Position[2], 0.0f};
+                nn::util::neon::VectorSet(entry->m_Position[0], entry->m_Position[1], entry->m_Position[2]);
             m_FloorRotations[m_FloorCount]._v =
-                float32x4_t{degreeToRadian * entry->m_Rotation[0], degreeToRadian * entry->m_Rotation[1],
-                            degreeToRadian * entry->m_Rotation[2], 0.0f};
+                nn::util::neon::VectorSet(degreeToRadian * entry->m_Rotation[0], degreeToRadian * entry->m_Rotation[1],
+                                          degreeToRadian * entry->m_Rotation[2]);
             if (m_FloorCount == 0) {
                 wld::fld::mobj::MobjHandle handle = wld::fld::mobj::GetHandle(entry->m_Name, wld::fld::mobj::MobjHandle());
                 wld::fld::mobj::Mobj* mobj = handle.get();

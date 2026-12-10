@@ -80,11 +80,13 @@ void LasStarPlaneComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
         uniformIndex = it->second.m_UniformIndex;
         buffer.current().SetTextureAndSampler(6, nn::gfx::ShaderStage_Pixel, it->second.m_Texture, m_Sampler.m_Slot);
     }
+    const UniformBuffer& uniforms = m_Uniforms[uniformIndex];
+    s32 current = buffer.m_Current;
+    s32 index = uniforms.m_Current;
     nn::gfx::GpuAddress address;
-    nn::gfx::CommandBuffer& commands = buffer.current();
-    m_Uniforms[uniformIndex].getGpuAddress(&address);
-    commands.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
-    commands.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+    uniforms.m_Buffers[index].m_Buffer.GetGpuAddress(&address);
+    buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+    buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
 }
 
 // 0x71009f2b34

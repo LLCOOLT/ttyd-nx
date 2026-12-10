@@ -169,7 +169,7 @@ void Effect::ApplyParam(s32 busIndex, s32 channel) {
 
 // 0x71000293ac
 void Effect::SetData(s32 busIndex, const data::EffectData* data) {
-    if (m_Manager->IsTargetSuspended()) {
+    if (m_Manager->IsDisabled()) {
         return;
     }
     Bus& bus = m_Buses[busIndex];
@@ -247,7 +247,7 @@ void Effect::SetData(s32 busIndex, const data::EffectData* data) {
                 made = false;
                 break;
             }
-            bus.m_HasFx[entryBus][entry.channel] = made;
+            bus.m_HasFx[entryBus][static_cast<u32>(entry.channel)] = made;
             bus.m_Fx[count] = fx;
         }
         // Every bus keeps an Fx on its first two channels.

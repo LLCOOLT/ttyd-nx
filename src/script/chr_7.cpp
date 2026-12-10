@@ -508,7 +508,7 @@ HIDDEN void DirectEmotionBalloonCtrl(const math::Vec3& pos, wld::chr::EmotionBal
     }
     if (balloon->m_Effect.isValid()) {
         eft::Effect* effect = balloon->m_Effect.m_Effect;
-        for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+        for (u32 i = 0; i < effect->m_EmitterCount; i++) {
             if (eft::Emitter* emitter = effect->m_Emitters[i]) {
                 emitter->m_Translate->setX(pos.get_x());
                 emitter->m_Translate->setY(pos.get_y());
@@ -524,7 +524,7 @@ HIDDEN void DirectEmotionBalloonCtrl(const math::Vec3& pos, wld::chr::EmotionBal
             mtx.SetRotate(angle);
             eft::Effect* current = balloon->m_Effect.m_Effect;
             mtx.SetTranslate(math::Vec3(current->m_Emitters[0]->m_Translate->m_Vec));
-            for (s32 i = 0; i < current->m_EmitterCount; i++) {
+            for (u32 i = 0; i < current->m_EmitterCount; i++) {
                 if (eft::Emitter* emitter = current->m_Emitters[i]) {
                     emitter->setWorldMatrix(mtx);
                 }

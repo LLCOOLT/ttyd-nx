@@ -24,6 +24,7 @@
 #include "wld/fld/item/data.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/item/lot.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/mobj/mobj.h"
 
@@ -290,11 +291,17 @@ __attribute__((always_inline)) static inline ItemHandle WaitItemEntry() {
         return ItemHandle();
     }
     ItemHandle handle(item);
-    if (!item->m_StateReady || handle->m_ActionScripts.isBusy()) {
+    if (!item->m_StateReady) {
         as::Context::current()->wait();
-        return ItemHandle(handle.get());
+    } else {
+        bool busy = handle->m_ActionScripts.isBusy();
+        as::Context* context = as::Context::current();
+        if (busy) {
+            context->wait();
+        } else {
+            context->done();
+        }
     }
-    as::Context::current()->done();
     return ItemHandle(handle.get());
 }
 
@@ -306,7 +313,7 @@ __attribute__((always_inline)) static inline bool IsNoEntryItem(const as::string
 // 0x7100601a80
 static ItemHandle Entry(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        as::Context::current()->done();
+        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
     if (as::Context::current()->isFirstCall()) {
@@ -316,6 +323,7 @@ static ItemHandle Entry(const as::string& name, const as::string& id, const math
         param.itemId = id.c_str();
         param.pos = pos;
         param.vanishState = VanishType_time;
+        param.dropKind = EntryType_Normal;
         param.outSideControl = true;
         entered = wld::fld::item::g_Manager->entry(&param);
         as::Context::current()->m_NativeWork.setPointer(entered.get());
@@ -326,7 +334,7 @@ static ItemHandle Entry(const as::string& name, const as::string& id, const math
 // 0x71006020a0
 static ItemHandle EntryGallery(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        as::Context::current()->done();
+        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
     if (as::Context::current()->isFirstCall()) {
@@ -335,6 +343,7 @@ static ItemHandle EntryGallery(const as::string& name, const as::string& id, con
         param.itemId = id.c_str();
         param.pos = pos;
         param.vanishState = VanishType_time;
+        param.dropKind = EntryType_Normal;
         param.outSideControl = true;
         param.gallery = true;
         StartItemEntry(param);
@@ -345,7 +354,7 @@ static ItemHandle EntryGallery(const as::string& name, const as::string& id, con
 // 0x71006026c0
 static ItemHandle EntryForEvent(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        as::Context::current()->done();
+        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
     if (as::Context::current()->isFirstCall()) {
@@ -365,7 +374,7 @@ static ItemHandle EntryForEvent(const as::string& name, const as::string& id, co
 // 0x7100602ce0
 static ItemHandle EntryDrop(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        as::Context::current()->done();
+        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
     if (as::Context::current()->isFirstCall()) {
@@ -384,7 +393,7 @@ static ItemHandle EntryDrop(const as::string& name, const as::string& id, const 
 // 0x7100603300
 static ItemHandle EntryDropDiscard(const as::string& name, const as::string& id, const math::Vec3& pos) {
     if (IsNoEntryItem(id)) {
-        as::Context::current()->done();
+        // The "KP" items: an empty handle, and the native is not done (main has no done() here).
         return ItemHandle();
     }
     if (as::Context::current()->isFirstCall()) {
@@ -454,22 +463,52 @@ static ItemHandle EntryDropForMobj(const as::string& name, const as::string& id,
 }
 
 // 0x7100603e30
-static ItemHandle EntryDropRecycle(ItemHandle handle, const math::Vec3& pos) {
+// The item `handle` names, or null; the empty-handle test left out (EntryDropRecycle).
+__attribute__((always_inline)) static inline Item* GetSlotItem(const ItemHandle& handle) {
+    util::HandleSlot& slot = util::g_HandleSlots[handle.m_Type][handle.m_Index];
+    Item* object = static_cast<Item*>(slot.object);
+    if (object == nullptr) {
+        return nullptr;
+    }
+    return slot.serial == handle.m_Serial ? object : nullptr;
+}
+
+static ItemHandle EntryDropRecycle(ItemHandle source, const math::Vec3& pos) {
+    ItemHandle handle;
     if (as::Context::current()->isFirstCall()) {
-        // A new item in place of `handle`'s, with its name, map object, placement and kind.
+        // A new item in place of `source`'s, with its name, map object, placement and kind.
         wld::fld::item::SetupParam param;
-        param.name = handle->m_Name;
-        param.itemId = handle->getId();
+        param.name = GetSlotItem(source)->m_Name;
+        param.itemId = source->getId();
         param.pos = pos;
         param.vanishState = VanishType_time;
         param.dropKind = EntryType_Drop;
         param.outSideControl = true;
-        param.mobj = handle->m_Mobj;
-        param.dispos = handle->m_Dispos;
-        param.entryKind = handle->m_EntryKind;
-        StartItemEntry(param);
+        param.mobj = source->m_Mobj;
+        param.dispos = source->m_Dispos;
+        param.entryKind = source->m_EntryKind;
+        handle = wld::fld::item::g_Manager->entry(&param);
+        as::Context::current()->m_NativeWork.setPointer(handle.get());
     }
-    return WaitItemEntry();
+    Item* item = static_cast<Item*>(as::Context::current()->m_NativeWork.getPointer());
+    if (item == nullptr) {
+        handle = ItemHandle();
+        as::Context::current()->done();
+        return handle;
+    }
+    handle = ItemHandle(item);
+    if (!item->m_StateReady) {
+        as::Context::running()->wait();
+        return handle;
+    }
+    bool busy = handle->m_ActionScripts.isBusy();
+    as::Context* context = as::Context::current();
+    if (busy) {
+        context->wait();
+        return handle;
+    }
+    context->done();
+    return handle;
 }
 
 // 0x7100604390
@@ -479,11 +518,13 @@ static void WaitIsReady(ItemHandle handle) {
         as::Context::current()->done();
         return;
     }
-    if (!item->m_StateReady) {
-        as::Context::current()->wait();
+    bool ready = item->m_StateReady;
+    as::Context* context = as::Context::current();
+    if (!ready) {
+        context->wait();
         return;
     }
-    as::Context::current()->done();
+    context->done();
 }
 static void Display(ItemHandle handle) {
     Item* item = handle.operator->();
@@ -569,31 +610,6 @@ static s32 GetItemLotCount(const as::string& name) {
     const wld::fld::item::ItemLotData* lot = FindItemLot(name.c_str());
     return lot != nullptr ? lot->count : 0;
 }
-// The entry of `lot` that index `index` (for the fixed entries) or the weight `weight` (for the
-// others) picks, or -1.
-static inline s32 PickLotEntry(const wld::fld::item::ItemLotData* lot, s32 index, u32 weight) {
-    // The counts are compared as signed numbers.
-    if (static_cast<s32>(lot->totalWeight) < 1) {
-        if (index >= 0 && index < lot->fixedNum) {
-            return index;
-        }
-        return -1;
-    }
-    for (s32 i = 0; i < static_cast<s32>(lot->entryNum); i++) {
-        if (i < lot->fixedNum) {
-            if (i == index) {
-                return i;
-            }
-        } else {
-            if (weight < lot->entries[i].weight) {
-                return i;
-            }
-            weight -= lot->entries[i].weight;
-        }
-    }
-    return -1;
-}
-
 // 0x7100605270
 static bool GetItemTable(const as::string& name, s32 index, as::string& item_id, f32& rate) {
     // Built but never used: a missing entry gives an empty id.
@@ -608,11 +624,12 @@ static bool GetItemTable(const as::string& name, s32 index, as::string& item_id,
             if (static_cast<s32>(lot->totalWeight) >= 1) {
                 roll %= lot->totalWeight;
             }
-            s32 pick = PickLotEntry(lot, index, roll);
-            if (pick >= 0) {
-                const char* id = lot->entries[pick].itemId;
+            const wld::fld::item::ItemLotData::Entry* entry =
+                wld::fld::item::PickLotEntry(lot, index, roll);
+            if (entry != nullptr) {
+                const char* id = entry->itemId;
                 item_id = id != nullptr ? id : "";
-                value = lot->entries[pick].rate;
+                value = entry->rate;
                 found = true;
             }
         }
@@ -633,11 +650,11 @@ static bool IsItemSetOnceItem(const as::string& name) {
         return false;
     }
     // The first entry picked: index 0, or the first weighted one.
-    s32 pick = PickLotEntry(lot, 0, 0);
-    if (pick < 0 || lot->entries[pick].itemId == nullptr) {
+    const wld::fld::item::ItemLotData::Entry* entry = wld::fld::item::PickLotEntry(lot, 0, 0);
+    if (entry == nullptr || entry->itemId == nullptr) {
         return false;
     }
-    s32 kind = wld::fld::item::GetData(lot->entries[pick].itemId)->kind;
+    s32 kind = wld::fld::item::GetData(entry->itemId)->kind;
     return kind >= ITEM_KIND_KEY_NORMAL && kind <= ITEM_KIND_KEY_STARSTONE;
 }
 

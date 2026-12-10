@@ -177,8 +177,8 @@ GlowFilter::GlowFilter(Manager& manager)
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); });
     for (s32 i = 0; i < 4; i++) {
-        m_BlurTargets[i].initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr);
-        m_BlurWorkTargets[i].initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr);
+        m_BlurTargets[i].initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
+        m_BlurWorkTargets[i].initialize(800 >> i, 450 >> i, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr);
     }
 
     util::InitializeDepthStencilState(

@@ -90,7 +90,8 @@ void Manager::stop(const char* path) {
 
 // 0x7100848410
 void Manager::preload(const char* path) {
-    if (m_Preloads.find(path) != m_Preloads.end()) {
+    const std::map<std::string, fs::File*>& preloads = m_Preloads;
+    if (preloads.find(path) != preloads.end()) {
         return;
     }
     fs::File* file = fs::g_Manager->open<fs::File>(path, &fs::g_Memory);

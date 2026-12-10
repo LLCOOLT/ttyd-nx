@@ -58,6 +58,32 @@ inline void EntryEffect(effect::EffectHandle& handle, const char* name, const ch
     }
 }
 
+// The world position of a part (UNITPARTS::getPosition inlined).
+inline math::Vec3 GetPartsPos(UNITPARTS* parts) {
+    if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
+        BTLUNIT* unit = parts->m_Unit;
+        return math::Vec3(unit->m_Position.get_x() + parts->m_OffsetPos.get_x() * unit->m_FaceDirection,
+                          unit->m_Position.get_y() + parts->m_OffsetPos.get_y(),
+                          unit->m_Position.get_z() + parts->m_OffsetPos.get_z());
+    }
+    return parts->m_Position;
+}
+
+// The position of the unit's body: its model's while the model is placed, else the body part's.
+inline math::Vec3 GetBodyPartsModelPos(BTLUNIT* unit) {
+    UNITPARTS* body = unit->getBodyParts();
+    if (body != nullptr) {
+        if (unit::Model* model = body->m_Model.get()) {
+            if (unit::ModelPlacement* placement = model->m_Placement) {
+                return math::Vec3(placement->m_Position.get_x() / ui::g_DispScale,
+                                  placement->m_Position.get_y() / ui::g_DispScale,
+                                  placement->m_Position.get_z() / ui::g_DispScale);
+            }
+        }
+    }
+    return GetPartsPos(body);
+}
+
 // The position of the unit's body: its model's while the model is placed, else the unit's.
 inline math::Vec3 GetBodyModelPos(BTLUNIT* unit) {
     UNITPARTS* body = unit->getBodyParts();
@@ -73,16 +99,6 @@ inline math::Vec3 GetBodyModelPos(BTLUNIT* unit) {
     return unit->m_Position;
 }
 
-// The world position of a part (UNITPARTS::getPosition inlined).
-inline math::Vec3 GetPartsPos(UNITPARTS* parts) {
-    if (!(parts->m_Attribute & unit::PARTSATTR_Independence)) {
-        BTLUNIT* unit = parts->m_Unit;
-        return math::Vec3(unit->m_Position.get_x() + parts->m_OffsetPos.get_x() * unit->m_FaceDirection,
-                          unit->m_Position.get_y() + parts->m_OffsetPos.get_y(),
-                          unit->m_Position.get_z() + parts->m_OffsetPos.get_z());
-    }
-    return parts->m_Position;
-}
 
 // Places the effect at `pos` (battle units), shown unless the unit's attributes hide it.
 inline void PlaceEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
@@ -107,28 +123,13 @@ inline bool IsBasabasa(const std::string& kind) {
            kind == "UNITKIND_ENEMY_BASABASA_GREEN";
 }
 
-// The smoke of a size change back to normal, at the unit's feet; the sound of the change when
-// the unit lives and the battle is not ending.
-inline void SizeSmoke(BTLUNIT* unit, effect::EffectHandle& handle, const char* name, const char* se, bool back) {
-    math::Vec3 pos(unit->m_Position.get_x() * ui::g_DispScale, unit->m_Position.get_y() * ui::g_DispScale,
-                   unit->m_Position.get_z() * ui::g_DispScale);
+// The smoke of a size change, at the unit's feet and following it.
+inline void SizeSmoke(BTLUNIT* unit, effect::EffectHandle& handle, const char* name) {
+    math::Vec3 pos = unit->m_Position * ui::g_DispScale;
     handle = effect::Entry(1.0f, g_BattleWork->m_EffectManager, name, "Eff_CMN_BTL_kpa_Smoke", pos,
                            math::Vec3(0.0f, 0.0f, 0.0f));
-    effect::Effect* smoke = handle.get();
-    if (!back) {
-        if (smoke != nullptr) {
-            smoke->setFollowUnit(unit, true, 0, 0);
-        }
-        return;
-    }
-    if (smoke != nullptr) {
-        smoke->m_FollowUnit.set(util::GetRegistered<util::HandlePtr>(unit));
-        smoke->m_Follow = true;
-        smoke->m_FollowScale = true;
-    }
-    if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) && !g_BattleWork->m_Command->checkConcluded(true) &&
-        unit->m_BaseStatusMg == 1.0f) {
-        unit->playSe(se, 0.0f, 1.0f, 0.0f);
+    if (effect::Effect* smoke = handle.get()) {
+        smoke->setFollowUnit(unit, true, 0, 0);
     }
 }
 
@@ -206,9 +207,8 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
         math::Vec3 pos = GetBodyModelPos(unit);
         UNITPARTS* body = unit->getBodyParts();
         PlaceEffect(unit, unit->m_SleepEffect, pos.get_x() + unit->m_SleepEffectOffset.get_x(),
-                    pos.get_y() +
-                        unit->m_StatusMg * (unit->m_SleepEffectOffset.get_y() + unit->m_Height) * 1.4f +
-                        body->m_EffectOffsetY,
+                    pos.get_y() + (unit->m_StatusMg * (unit->m_SleepEffectOffset.get_y() + unit->m_Height) * 1.4f +
+                                   body->m_EffectOffsetY),
                     pos.get_z() + unit->m_SleepEffectOffset.get_z());
     }
 
@@ -218,38 +218,43 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
     if (biribiri && !attacking) {
         EntryEffect(unit->m_BiribiriEffect, "Biribiri", "Eff_CMN_BTL_Condition_Spark");
         math::Vec3 pos = GetBodyModelPos(unit);
-        f32 dy = unit->m_StatusMg * (unit->m_BiribiriEffectOffset.get_y() + unit->m_Height - 32.0f) * 0.03125f *
-                 32.0f * 0.5f;
+        f32 dy = unit->m_StatusMg * ((unit->m_BiribiriEffectOffset.get_y() + unit->m_Height - 32.0f) * 0.03125f *
+                                     32.0f * 0.5f);
         if ((unit->m_Attribute & unit::UNITATTR_Ceil) && IsBasabasa(unit->m_Kind)) {
             dy = -30.0f;
         }
         UNITPARTS* body = unit->getBodyParts();
         PlaceEffect(unit, unit->m_BiribiriEffect, pos.get_x() + unit->m_BiribiriEffectOffset.get_x(),
-                    pos.get_y() + dy + body->m_EffectOffsetY,
+                    pos.get_y() + (dy + body->m_EffectOffsetY),
                     pos.get_z() + unit->m_BiribiriEffectOffset.get_z());
     } else {
         DeleteEffect(unit->m_BiribiriEffect, false);
     }
 
     // Burn: the flames, also hidden while the unit attacks.
-    if (unit::IsEventRunning(unit->m_AttackEventContext) || GetStatusTurn(unit, STATUS_FIRE) == 0) {
+    s32 fireTurn = GetStatusTurn(unit, STATUS_FIRE);
+    if (unit::IsEventRunning(unit->m_AttackEventContext) || fireTurn == 0) {
         DeleteEffect(unit->m_FireEffect, false);
     } else {
         EntryEffect(unit->m_FireEffect, "Fire", "Eff_CMN_BTL_Condition_Burn");
-        math::Vec3 pos = GetBodyModelPos(unit);
+        math::Vec3 pos = GetBodyPartsModelPos(unit);
         const math::Vec3& offset = unit->m_UnitData->m_FireEffectOffset;
         UNITPARTS* body = unit->getBodyParts();
-        PlaceEffect(unit, unit->m_FireEffect, pos.get_x() + unit->m_StatusMg * offset.get_x(),
-                    pos.get_y() + unit->m_StatusMg * offset.get_y() + body->m_EffectOffsetY,
-                    pos.get_z() + unit->m_StatusMg * offset.get_z());
+        f32 x = pos.get_x() + unit->m_StatusMg * offset.get_x();
+        f32 y = pos.get_y() + (unit->m_StatusMg * offset.get_y() + body->m_EffectOffsetY);
+        f32 z = pos.get_z() + unit->m_StatusMg * offset.get_z();
+        // The flames' size is set before their visibility, through the unchecked handle.
         if (effect::Effect* fire = unit->m_FireEffect.get()) {
-            fire->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+            fire->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+            unit->m_FireEffect->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+            unit->m_FireEffect.get()->m_Visible = !(unit->m_Attribute & STATUS_EFFECT_HIDE_ATTR);
         }
     }
 
     // Frozen: the ice block, after a delay of 30 frames.
+    s32 freezeTurn = GetStatusTurn(unit, STATUS_FREEZE);
     if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-        if (GetStatusTurn(unit, STATUS_FREEZE) == 0) {
+        if (freezeTurn == 0) {
             BSE_FreezeDelete(unit);
         } else if (!unit->m_FreezeStarted) {
             unit->m_FreezeStarted = true;
@@ -267,9 +272,9 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
                 scale *= unit->m_StatusMg;
                 ice->m_Position = math::Vec3(
                     (pos.get_x() + unit->m_DispOffset.get_x() + unit->m_FreezeEffectOffset.get_x()) * ui::g_DispScale,
-                    (pos.get_y() + unit->m_DispOffset.get_y() + unit->m_FreezeEffectOffset.get_y() +
-                     body->m_EffectOffsetY) * ui::g_DispScale,
-                    (pos.get_z() + unit->m_FreezeEffectOffset.get_z() - 5.0f) * ui::g_DispScale);
+                    (pos.get_y() + unit->m_DispOffset.get_y() +
+                     (unit->m_FreezeEffectOffset.get_y() + body->m_EffectOffsetY)) * ui::g_DispScale,
+                    (pos.get_z() + (unit->m_FreezeEffectOffset.get_z() - 5.0f)) * ui::g_DispScale);
                 unit->m_FreezeEffect.get()->m_Scale =
                     math::Vec3(scale * unit->m_FreezeEffectScale.get_x(), scale * unit->m_FreezeEffectScale.get_y(),
                                scale * unit->m_FreezeEffectScale.get_z());
@@ -296,24 +301,48 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
     // Huge and tiny: smoke when the unit becomes big or small and when it is back to normal.
     if (GetStatusTurn(unit, STATUS_BIG) == 0) {
         if (unit->m_Big && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            SizeSmoke(unit, unit->m_BigSmokeEffect, "big_smoke", "SE_EFF_Dekadeka_to_Normal", true);
+            // The smoke of the change back to normal; its sound while the unit lives and the battle goes on.
+            math::Vec3 pos = unit->m_Position * ui::g_DispScale;
+            unit->m_BigSmokeEffect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "big_smoke", "Eff_CMN_BTL_kpa_Smoke",
+                                               pos, math::Vec3(0.0f, 0.0f, 0.0f));
+            if (effect::Effect* smoke = unit->m_BigSmokeEffect.get()) {
+                smoke->m_FollowUnit.set(util::GetRegistered<util::HandlePtr>(unit));
+                smoke->m_Follow = true;
+                smoke->m_FollowScale = true;
+            }
+            if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
+                !g_BattleWork->m_Command->checkConcluded(true) && unit->m_BaseStatusMg == 1.0f) {
+                unit->playSe("SE_EFF_Dekadeka_to_Normal", 0.0f, 1.0f, 0.0f);
+            }
         }
         unit->m_Big = false;
     } else if (!unit->m_Big) {
         unit->m_Big = true;
         if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            SizeSmoke(unit, unit->m_BigSmokeEffect, "big_smoke", nullptr, false);
+            SizeSmoke(unit, unit->m_BigSmokeEffect, "big_smoke");
         }
     }
     if (GetStatusTurn(unit, STATUS_SMALL) == 0) {
         if (unit->m_Small && !(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            SizeSmoke(unit, unit->m_SmallSmokeEffect, "small_smoke", "SE_EFF_Minimini_to_Normal", true);
+            // The smoke of the change back to normal; its sound while the unit lives and the battle goes on.
+            math::Vec3 pos = unit->m_Position * ui::g_DispScale;
+            unit->m_SmallSmokeEffect = effect::Entry(1.0f, g_BattleWork->m_EffectManager, "small_smoke", "Eff_CMN_BTL_kpa_Smoke",
+                                               pos, math::Vec3(0.0f, 0.0f, 0.0f));
+            if (effect::Effect* smoke = unit->m_SmallSmokeEffect.get()) {
+                smoke->m_FollowUnit.set(util::GetRegistered<util::HandlePtr>(unit));
+                smoke->m_Follow = true;
+                smoke->m_FollowScale = true;
+            }
+            if (unit->m_Hp > 0 && !(unit->m_UnitFlags & 0x800000) &&
+                !g_BattleWork->m_Command->checkConcluded(true) && unit->m_BaseStatusMg == 1.0f) {
+                unit->playSe("SE_EFF_Minimini_to_Normal", 0.0f, 1.0f, 0.0f);
+            }
         }
         unit->m_Small = false;
     } else if (!unit->m_Small) {
         unit->m_Small = true;
         if (!(unit->m_Attribute & unit::UNITATTR_NoStatusEffect)) {
-            SizeSmoke(unit, unit->m_SmallSmokeEffect, "small_smoke", nullptr, false);
+            SizeSmoke(unit, unit->m_SmallSmokeEffect, "small_smoke");
         }
     }
 
@@ -355,7 +384,6 @@ void BattleStatusEffectDelete(BTLUNIT* unit) {
 
 // 0x71004bd5a0
 bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
-    UNITPARTS* body = unit->getBodyParts();
     s32 state = unit->m_BurnDamageFlameState;
     if (state == 0 || unit->m_BurnDamageFlameActive != 1) {
         return false;
@@ -375,7 +403,7 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
     case 2: {
         f32 time = pouch::g_PouchData->fieldTimeStep + unit->m_BurnDamageFlameTime;
         unit->m_BurnDamageFlameTime = time;
-        unit->m_BurnDamageFlameScale = std::sin(time * 3.0f * (3.14159265f / 180.0f)) + 1.0f;
+        unit->m_BurnDamageFlameScale = nn::util::SinEst(time * 3.0f * (3.14159265f / 180.0f)) + 1.0f;
         if (time >= 60.0f) {
             unit->m_BurnDamageFlameState = 3;
         }
@@ -412,18 +440,36 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
     default:
         return false;
     }
-    // The flame follows the body; its sound follows it on the first step.
-    if (effect::Effect* flame = unit->m_BurnDamageFlameEffect.get()) {
-        math::Vec3 pos = GetBodyModelPos(unit);
-        f32 x = pos.get_x();
-        f32 y = pos.get_y() + body->m_EffectOffsetY;
-        f32 z = pos.get_z() + 5.0f;
-        flame->m_Position = math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
-        f32 scale = unit->m_BurnDamageFlameScale;
-        unit->m_BurnDamageFlameEffect.get()->m_Scale = math::Vec3(scale, scale, scale);
-        if (state == 1) {
-            snd::se::SetPos(unit->m_BurnDamageSound, x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
-        }
+    // The flame follows the body, with its sound and vibration.
+    if (unit->m_BurnDamageFlameEffect.get() == nullptr) {
+        return true;
+    }
+    f32 x;
+    f32 y;
+    f32 z;
+    UNITPARTS* parts = unit->getBodyParts();
+    unit::Model* model = parts->m_Model.get();
+    unit::ModelPlacement* placement = model != nullptr ? model->m_Placement : nullptr;
+    if (placement != nullptr) {
+        x = placement->m_Position.get_x() / ui::g_DispScale;
+        y = placement->m_Position.get_y() / ui::g_DispScale;
+        z = placement->m_Position.get_z() / ui::g_DispScale;
+    } else {
+        parts->getPosition(&x, &y, &z);
+    }
+    const math::Vec3& offset = unit->m_UnitData->m_FireEffectOffset;
+    x = x + unit->m_StatusMg * offset.get_x();
+    y = y + (unit->m_StatusMg * offset.get_y() + unit->getBodyParts()->m_EffectOffsetY);
+    z = unit->m_StatusMg * offset.get_z() + z;
+    unit->m_BurnDamageFlameEffect.get()->m_Position =
+        math::Vec3(x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+    f32 scale = unit->m_BurnDamageFlameScale;
+    unit->m_BurnDamageFlameEffect.get()->m_Scale = math::Vec3(scale, scale, scale);
+    if (unit->m_BurnDamageSound.isValid()) {
+        snd::se::SetPos(unit->m_BurnDamageSound, x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
+    }
+    if (unit->m_BurnDamageVib.isValid()) {
+        snd::se::SetPos(unit->m_BurnDamageVib, x * ui::g_DispScale, y * ui::g_DispScale, z * ui::g_DispScale);
     }
     return true;
 }
@@ -641,7 +687,7 @@ bool BattleStatusChangeMsgMain() {
     }
     bool ret = n < count;
     StatusChangeMsg* msg = &wp->m_StatusChangeMsgs[type];
-    if (msg->m_Timer <= 0.0f) {
+    if (!(msg->m_Timer > 0.0f)) {
         wp->m_StatusChangeText[0] = '\0';
         u32 status = msg->m_Type;
         s64 index = status < 25 ? g_StatusChangeMsgIndex[status] : 24;

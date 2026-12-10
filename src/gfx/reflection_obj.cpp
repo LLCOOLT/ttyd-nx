@@ -1867,16 +1867,16 @@ ReflectionObj::ReflectionObj(Manager& manager)
 
     // The traced colour and weight, the ping-pong of the blur and the edge fill, the blur radius
     // (onEvent sizes them to the screen) and a 1/64-height R16G16 float buffer.
-    m_Textures[0].initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr);
+    m_Textures[0].initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
     EnableImageSlots(m_Textures[0].m_Texture.get());
     m_Finalizer += &m_Textures[0];
-    m_Textures[1].initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr);
+    m_Textures[1].initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
     EnableImageSlots(m_Textures[1].m_Texture.get());
     m_Finalizer += &m_Textures[1];
-    m_Textures[2].initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr);
+    m_Textures[2].initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr, nullptr);
     EnableImageSlots(m_Textures[2].m_Texture.get());
     m_Finalizer += &m_Textures[2];
-    m_Textures[3].initialize(1600, 14, nn::gfx::ImageFormat_R16_G16_Float, nullptr);
+    m_Textures[3].initialize(1600, 14, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr);
     EnableImageSlots(m_Textures[3].m_Texture.get());
     m_Finalizer += &m_Textures[3];
     m_PlaneDepth = m_Manager->findDepthBuffer("full_d24s8");

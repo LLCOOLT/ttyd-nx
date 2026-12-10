@@ -148,6 +148,41 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
     m_LightIndexBuffer.fill<OutLightIndices>(
         [](OutLightIndices* indices) { std::memset(indices, 0xff, LIGHT_INDEX_BYTES); });
 
+    // The per-frame state and the dark flame's defaults (no colour, no weights, full
+    // brightness); the third weight of each channel is never read and stays unset.
+    m_UsesLightPrimitive = true;
+    m_PrimitiveFlags[0] = true;
+    m_PrimitiveFlags[1] = false;
+    for (s32 i = 0; i < 3; i++) {
+        m_DarkFlameHSV[i] = 0.0f;
+    }
+    for (s32 i = 0; i < 3; i++) {
+        m_DarkFlameRGB[i] = 0.0f;
+    }
+    m_WeightH[0] = 0;
+    m_WeightH[1] = 0;
+    m_WeightS[0] = 0;
+    m_WeightS[1] = 0;
+    m_WeightV[0] = 0;
+    m_WeightV[1] = 0;
+    m_WeightR[0] = 0;
+    m_WeightR[1] = 0;
+    m_WeightG[0] = 0;
+    m_WeightG[1] = 0;
+    m_WeightB[0] = 0;
+    m_WeightB[1] = 0;
+    m_DrawsDepthFirst = false;
+    m_UsesTextureBasedLight = false;
+    m_HasReflection = false;
+    m_HasReflectionLight = false;
+    m_AppliesCaustics = false;
+    m_SkipsDraw = false;
+    m_HasAsymmetricFrustum = false;
+    m_BrightRGB[0] = 1.0f;
+    m_BrightRGB[1] = 1.0f;
+    m_BrightRGB[2] = 1.0f;
+    m_BrightIntensity = 1.0f;
+
     m_CausticsSampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetAddressU(nn::gfx::TextureAddressMode_Repeat);
         info.SetAddressV(nn::gfx::TextureAddressMode_Repeat);
@@ -168,7 +203,7 @@ void TileBasedObj::_initializeLightPrimitive() {
     m_PrimitiveBuffer.initialize(memory, sizeof(PrimitiveMatrices));
     m_PrimitiveBuffer.clear<PrimitiveMatrices>();
     m_TileTexture.initialize(
-        100, 57, ImageFormat_R32_Uint, nullptr, nullptr,
+        100, 57, ImageFormat_R32_Uint, nullptr,
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
 
     nn::gfx::Device* device = &g_Manager->m_Device;
@@ -282,11 +317,20 @@ TileBasedObj::~TileBasedObj() {
     m_LightIndexBuffer.finalize();
     m_ParamBuffer.finalize();
     m_CausticsSampler.finalize();
-    nn::gfx::Device* device = &g_Manager->m_Device;
-    m_Rasterizer.Finalize(device);
-    m_DepthStencil.Finalize(device);
-    m_VertexLayout.m_State.Finalize(device);
-    util::FinalizeBlendState(&m_Blend);
+    nn::gfx::Device* device = &m_Manager->m_Device;
+    m_Rasterizer.Finalize(&g_Manager->m_Device);
+    m_DepthStencil.Finalize(&g_Manager->m_Device);
+    nn::gfx::Device* vertexDevice = &g_Manager->m_Device;
+    void* vertexMemory = m_VertexLayout.m_State.GetMemory();
+    m_VertexLayout.m_State.Finalize(vertexDevice);
+    if (vertexMemory != nullptr) {
+        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(vertexMemory);
+    }
+    void* blendMemory = m_Blend.GetMemory();
+    m_Blend.Finalize(device);
+    if (blendMemory != nullptr) {
+        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(blendMemory);
+    }
     m_IndexBuffer.Finalize(device);
     m_VertexBuffer.Finalize(device);
     m_PrimitiveBuffer.finalize();

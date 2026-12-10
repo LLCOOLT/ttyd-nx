@@ -44,37 +44,20 @@ void Event::Update() {
 
 void Event::Release() { m_Manager->DestroyEvent(this); }
 
-// 0x710008cfdc
-void Event::SetData(const data::EventData* data) {
-    m_Data = data;
-
-    // The script parsed for the data's name, parsed now if this is the first event of the name.
-    Handle source_handle = m_Manager->FindScript(data->name);
-    Script* source = Script::FromHandlePtr(source_handle.GetPtr());
-    if (source == nullptr) {
-        source_handle = m_Manager->CreateScript(data->name);
-        source = Script::FromHandlePtr(source_handle.GetPtr());
-        source->Parse(data->script);
-    }
-
-    // The event's own copy, "<event>_<data>".
-    // FAKE: the original formats through a vsprintf wrapper (0x71003bf170) that ignores the size.
-    char name[0x100];
-    snprintf(name, sizeof(name), "%s_%s", GetName(), data->name);
-    Handle script = m_Manager->CreateScript(name);
-    m_Script = Script::FromHandlePtr(script.GetPtr());
-    m_Script->Assign(*source);
-
+// The condition for the data's kind, watching the data's flag for the flag kinds.
+static IEvent* CreateCondition(const Event* event, const data::EventData* data) {
     IEvent* condition;
     EventFlag* flag;
     switch (data->type) {
     case 0:
-        condition = new (Alloc(sizeof(IEventAlways), ALLOC_ALIGNMENT)) IEventAlways();
+        condition = new (Alloc(sizeof(IEventAlways), ALLOC_ALIGNMENT)) IEventAlways;
         break;
     case 1: {
         IEventFlagSet* flag_set = new (Alloc(sizeof(IEventFlagSet), ALLOC_ALIGNMENT)) IEventFlagSet();
-        flag_set->m_Flag = m_Manager->GetFlag(data->flagName);
-        flag_set->m_Value = data->flagValue;
+        Handle flagHandle = event->m_Manager->GetFlag(data->flagName);
+        s32 value = data->flagValue;
+        flag_set->m_Flag = flagHandle;
+        flag_set->m_Value = value;
         flag = flag_set->m_Flag.Get<EventFlag>();
         if (flag != nullptr) {
             flag_set->m_LastValue = flag->m_Value;
@@ -85,7 +68,7 @@ void Event::SetData(const data::EventData* data) {
     case 2: {
         IEventFlagChange* flag_change =
             new (Alloc(sizeof(IEventFlagChange), ALLOC_ALIGNMENT)) IEventFlagChange();
-        flag_change->m_Flag = m_Manager->GetFlag(data->flagName);
+        flag_change->m_Flag = event->m_Manager->GetFlag(data->flagName);
         flag = flag_change->m_Flag.Get<EventFlag>();
         if (flag != nullptr) {
             flag_change->m_LastValue = flag->m_Value;
@@ -94,11 +77,32 @@ void Event::SetData(const data::EventData* data) {
         break;
     }
     default:
-        // As in the game, an unknown kind leaves no condition, which the stores below then write
+        // As in the game, an unknown kind leaves no condition, which SetData then writes
         // through.
         condition = nullptr;
         break;
     }
+    return condition;
+}
+
+// 0x710008cfdc
+void Event::SetData(const data::EventData* data) {
+    m_Data = data;
+
+    // The script parsed for the data's name, parsed now if this is the first event of the name.
+    Script* source = Script::FromHandlePtr(m_Manager->FindScript(data->name).GetPtr());
+    if (source == nullptr) {
+        source = Script::FromHandlePtr(m_Manager->CreateScript(data->name).GetPtr());
+        source->Parse(data->script);
+    }
+
+    // The event's own copy, "<event>_<data>".
+    char name[0x100];
+    Sprintf(name, sizeof(name), "%s_%s", GetName(), data->name);
+    m_Script = Script::FromHandlePtr(m_Manager->CreateScript(name).GetPtr());
+    m_Script->Assign(*source);
+
+    IEvent* condition = CreateCondition(this, data);
     condition->m_Script = m_Script;
     condition->m_Data = m_Data;
     Handle condition_handle;

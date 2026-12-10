@@ -4,6 +4,7 @@
 
 #include "wld/fld/manager.h"
 
+#include <utility>
 #include <stdio.h>
 #include <string.h>
 
@@ -135,28 +136,32 @@ void Manager::finalize() {
     m_Initialized = false;
 }
 
+// A manager of the field made with the camera road `road` (read before the allocation).
+template <class T>
+static inline T* NewWithRoad(cam::RoadData* road) {
+    return new T(road);
+}
+
 // 0x71003e2b4c
 void Manager::setup() {
     if (m_Initialized) {
         return;
     }
     m_PlayerManager = player::Manager::create(m_CameraRoad);
-    m_PartyManager = new party::Manager(m_CameraRoad);
-    party::g_Manager = m_PartyManager;
-    m_NpcManager = new npc::Manager(m_CameraRoad);
-    npc::g_Manager = m_NpcManager;
-    m_MobjManager = new mobj::Manager(m_CameraRoad);
-    chr::g_Manager = m_MobjManager;
-    m_ItemManager = new item::Manager(m_CameraRoad);
-    item::g_Manager = m_ItemManager;
-    m_GmapManager = new gmap::Manager(m_CameraRoad);
+    m_PartyManager = party::g_Manager = NewWithRoad<party::Manager>(m_CameraRoad);
+    m_NpcManager = npc::g_Manager = NewWithRoad<npc::Manager>(m_CameraRoad);
+    mobj::Manager* mobjManager = NewWithRoad<mobj::Manager>(m_CameraRoad);
+    chr::g_Manager = mobjManager;
+    m_MobjManager = mobjManager;
+    m_ItemManager = item::g_Manager = NewWithRoad<item::Manager>(m_CameraRoad);
+    m_GmapManager = NewWithRoad<gmap::Manager>(m_CameraRoad);
     gmap::g_Manager = m_GmapManager;
     m_ColManager = new col::Manager();
     col::g_Manager = m_ColManager;
     m_ColManager->initialize();
     m_CasesManager = new cases::Manager();
-    m_CasesManager->initialize(cases::Manager::OBJ_NUM);
     cases::g_Manager = m_CasesManager;
+    m_CasesManager->initialize(cases::Manager::OBJ_NUM);
     m_MaplinkManager = new maplink::Manager();
     maplink::g_Instance = m_MaplinkManager;
     m_MaplinkManager->initialize();
@@ -175,6 +180,7 @@ void Manager::setup() {
     countDown.minAngle = 0.0f;
     countDown.lastTick = 0;
     countDown.state = 0;
+    countDown.result = 0;
     ui::hud::StatusReset();
     m_GameOverEnd = false;
     m_GobjItemParam = nullptr;
@@ -265,32 +271,37 @@ static inline void RunCinemaFade(const char* name, s32 msec) {
 
 // 0x71003e33b0
 void Manager::updateFade() {
-    m_StateManager->m_Changed = false;
-    if (m_StateManager->m_Current != nullptr) {
-        m_StateManager->m_Current->update();
+    auto* states = m_StateManager;
+    states->m_Changed = false;
+    if (states->m_Current != nullptr) {
+        states->m_Current->update();
     }
     if (!m_InBattle && !pouch::g_PouchData->gameoverNoCheck) {
         if (m_CinemaSaved) {
             RunCinemaFade("cinema_out_2d", 250);
-            snd::SilentCinemaIn(0.5f);
-            m_CinemaIsOut = true;
-            m_CinemaSaved = false;
+            snd::SilentCinemaIn(500.0f);
+            m_CinemaIsOut = std::exchange(m_CinemaSaved, false);
         }
     } else if (m_CinemaIsOut) {
         RunCinemaFade("cinema_in_2d", 250);
         if (!snd::g_GogoS->m_DisableSilentCinemaOut) {
             snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentCinema;
             silent.SetTargets(1.0f);
-            silent.Start(30.0f);
+            silent.Start(500.0f);
         }
-        m_CinemaIsOut = false;
-        m_CinemaSaved = true;
+        m_CinemaSaved = std::exchange(m_CinemaIsOut, false);
     }
     if (m_CinemaOut) {
         if (!m_CinemaIsOut) {
-            RunCinemaFade("cinema_out_2d", m_CinemaQuick ? 1 : 500);
-            snd::SilentCinemaIn(
-                m_CinemaQuick ? 0.0f : snd::data::GetDefineData("SND_FADE_CINEMA")->value.f);
+            f32 fade;
+            if (m_CinemaQuick) {
+                RunCinemaFade("cinema_out_2d", 1);
+                fade = 0.0f;
+            } else {
+                RunCinemaFade("cinema_out_2d", 500);
+                fade = snd::data::GetDefineData("SND_FADE_CINEMA")->value.f;
+            }
+            snd::SilentCinemaIn(fade);
             m_CinemaIsOut = true;
         }
         m_CinemaOut = false;
@@ -298,8 +309,14 @@ void Manager::updateFade() {
     }
     if (m_CinemaIn) {
         if (m_CinemaIsOut) {
-            RunCinemaFade("cinema_in_2d", m_CinemaQuick ? 1 : 500);
-            f32 fade = m_CinemaQuick ? 0.0f : snd::data::GetDefineData("SND_FADE_CINEMA")->value.f;
+            f32 fade;
+            if (m_CinemaQuick) {
+                RunCinemaFade("cinema_in_2d", 1);
+                fade = 0.0f;
+            } else {
+                RunCinemaFade("cinema_in_2d", 500);
+                fade = snd::data::GetDefineData("SND_FADE_CINEMA")->value.f;
+            }
             if (!snd::g_GogoS->m_DisableSilentCinemaOut) {
                 snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentCinema;
                 silent.SetTargets(1.0f);
@@ -313,16 +330,14 @@ void Manager::updateFade() {
     if (!m_InBattle && m_NpcManager->m_BattleEntries.empty() && !m_SceneMap &&
         !pouch::g_PouchData->gameoverNoCheck) {
         if (m_HouseSaved) {
-            snd::SilentHouseIn(0.5f);
-            m_HouseIsOut = true;
-            m_HouseSaved = false;
+            snd::SilentHouseIn(snd::data::GetDefineData("SND_FADE_IN_OUT")->value.f);
+            m_HouseIsOut = std::exchange(m_HouseSaved, false);
         }
     } else if (m_HouseIsOut) {
         snd::GogoS::Silent& silent = snd::g_GogoS->m_SilentHouse;
         silent.SetTargets(1.0f);
-        silent.Start(30.0f);
-        m_HouseIsOut = false;
-        m_HouseSaved = true;
+        silent.Start(500.0f);
+        m_HouseSaved = std::exchange(m_HouseIsOut, false);
         m_HouseChanged = false;
     }
     if (m_HouseOut) {

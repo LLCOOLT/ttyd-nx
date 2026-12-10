@@ -154,6 +154,7 @@ void UIElementAP::update() {
                 star->m_Speed = math::Vec3::Zero();
                 star->m_From = math::Vec3::Zero();
                 star->m_To = math::Vec3::Zero();
+                star->m_Scale = math::Vec3::Zero();
                 star->m_Alpha = 0x80;
                 star->m_Ap = 0;
                 star->m_Angle = 0.0f;
@@ -290,7 +291,7 @@ void UIElementAP::update() {
             break;
         }
         case ELEMENT_AP_STAR_VORTEX: {
-            if (!(star->m_Time > 0.0f)) {
+            if (star->m_Time <= 0.0f) {
                 if (effect::Effect* eff = static_cast<effect::Effect*>(star->m_Effect->get())) {
                     if (eff->m_Handle.isValid()) {
                         eft::g_Manager->killEffect(eff->m_Handle.m_Effect);

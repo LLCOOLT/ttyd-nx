@@ -29,13 +29,6 @@ static bool UsesTessellation(TessellationComponent* component) {
     return true;
 }
 
-// The tessellation shader of shape `shapeIndex`'s material, or null.
-static Shader* FindShapeShader(TessellationComponent* component, s32 shapeIndex) {
-    nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel());
-    s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-    return component->m_Shaders[materialIndex].get();
-}
-
 TessellationComponent::TessellationComponent() = default;
 
 // 0x71009560f4
@@ -59,7 +52,7 @@ void TessellationComponent::setup(models::DefaultObj* model) {
             shader->m_IsFresh = false;
             shader->selectProgram();
         }
-        m_Shaders.push_back(shader);
+        m_Shaders.emplace_back(shader);
     }
     m_Constants.initialize(m_Model->m_BufferMemory, sizeof(Constants));
     m_Constants.zero();
@@ -91,36 +84,41 @@ void TessellationComponent::calc() {
     m_Constants.unmap();
 }
 
+// The camera's constants (slot 2) for the domain stage.
+static void SetCameraConstants(CommandBuffer& buffer, const Camera* camera) {
+    nn::gfx::GpuAddress address;
+    camera->m_Uniform.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Domain, address, 0x1f0);
+}
+
 // 0x71009567c0
 void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (!m_Enabled || (collectType & ~2ull) != 9) {
         return;
     }
-    if (!UsesTessellation(this) || FindShapeShader(this, shapeIndex) == nullptr) {
+    if (!UsesTessellation(this) || FindShapeProgram(this, shapeIndex) == nullptr) {
         return;
     }
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(m_Model->getG3dModel());
     s32 materialIndex = g3d->GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     if (collectType == 11) {
-        m_Model->m_Materials[materialIndex]->m_Shaders[0]->load(buffer.current());
+        m_Model->m_Materials[materialIndex]->m_Shaders[0]->m_Program->Load(&buffer.current());
     }
-    buffer.current().SetShader(static_cast<const nn::gfx::TShader<nn::gfx::DefaultApi>*>(
-                                   m_Shaders[materialIndex]->m_Program->GetShader()),
-                               TESSELLATION_STAGE_BITS);
+    const Shader* shader = m_Shaders[materialIndex].get();
+    s32 current = buffer.m_Current;
+    const nn::gfx::TShader<nn::gfx::DefaultApi>* program =
+        static_cast<const nn::gfx::TShader<nn::gfx::DefaultApi>*>(shader->m_Program->GetShader());
+    buffer.m_Buffers[current].SetShader(program, TESSELLATION_STAGE_BITS);
     nvnCommandBufferSetPatchSize(buffer.currentNvn(), 3);
     f32 outer[4] = {m_OuterLevel, m_OuterLevel, m_OuterLevel, 0.0f};
     nvnCommandBufferSetOuterTessellationLevels(buffer.currentNvn(), outer);
     f32 inner[2] = {m_InnerLevel, 0.0f};
     nvnCommandBufferSetInnerTessellationLevels(buffer.currentNvn(), inner);
-    {
-        nn::gfx::GpuAddress address;
-        m_Constants.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Domain, address, sizeof(Constants));
-    }
+    nn::gfx::GpuAddress address;
+    m_Constants.getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Domain, address, sizeof(Constants));
     if ((shaderType & ~1ull) != 0x1a) {
-        nn::gfx::GpuAddress address;
-        m_Model->m_Scene->m_Camera->m_Uniform.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Domain, address, 0x1f0);
+        SetCameraConstants(buffer, m_Model->m_Scene->m_Camera);
     }
 }
 

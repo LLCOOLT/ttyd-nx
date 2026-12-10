@@ -14,6 +14,7 @@
 #include "snd/fade.h"
 #include "snd/fnd/vec3.h"
 #include "snd/voice.h"
+#include "wld/cam/manager.h"
 #include "wld/manager.h"
 
 namespace snd {
@@ -55,7 +56,7 @@ void RayVoice::Update() {
 
 // 0x710083b250
 void RayVoice::Trace(Entry& entry, bool immediate) {
-    if (!(m_Length < m_LengthMax)) {
+    if (m_Length >= m_LengthMax) {
         return;
     }
     Actor* actor = entry.m_Actor.Get<Actor>();
@@ -70,10 +71,10 @@ void RayVoice::Trace(Entry& entry, bool immediate) {
     if (voice->GetStopTime() < 0.01f) {
         return;
     }
-    // TODO: the eye and the target of the current camera (g_Wld->m_CamManager's camera at
-    // +0x238 indexed by +0x2d4, its two vectors at +0x208; not mapped).
-    math::Vec3 eye;
-    math::Vec3 target;
+    // The eye and the look-at point of the current camera.
+    gfx::cam::View* view = g_Wld->m_CamManager->current()->m_View;
+    math::Vec3 eye = view->m_Eye;
+    math::Vec3 target = view->m_At;
     f32 angle = math::AngleABf(eye, target) * (nn::util::FloatPi / nn::util::detail::FloatDegree180);
     fnd::Vec3 center = actor->GetPos();
 

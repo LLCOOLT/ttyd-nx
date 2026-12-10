@@ -140,6 +140,17 @@ inline f32 AngleXZ(f32 dx, f32 dz) {
     return 360.0f - angle;
 }
 
+// The bit of Item::m_ItemFlags that keeps the get from setting the item-get system flag (the
+// script's ITEM_FLG_NO_SYSTEM_FLAG).
+static const u32 ITEM_FLAG_NO_SYSTEM_FLAG = 0x800;
+
+// The name of an item's context: the item's name and `suffix`.
+inline as::string ContextName(const char* name, const char* suffix) {
+    char buf[256];
+    std::sprintf(buf, "%s_%s", name, suffix);
+    return as::string(buf);
+}
+
 inline std::string VoidFuncDecl(const char* name) {
     if (name == nullptr) {
         return std::string();
@@ -448,7 +459,7 @@ void Item::setup(const SetupParam* param) {
     m_Dispos = param->dispos;
 
     if (param->outSideControl) {
-        m_StateManager->change(ITEM_STATE_OUT_SIDE_CONTROL);
+        m_StateManager->change(ITEM_STATE_WAIT_ORDER);
         hide();
     } else if (param->noEntry != 0) {
         m_EntryWaitFrames = param->noEntry;
@@ -542,7 +553,7 @@ void Item::setup(const SetupParam* param) {
     if (m_Dispos != nullptr) {
         m_HitShape->name = std::string_view(static_cast<const DisposData*>(m_Dispos)->name);
     }
-    m_TypeHandler->setupStatus(this);
+    m_TypeHandler->onSetup(this);
 
     if (m_Dispos != nullptr) {
         const DisposData* disp = static_cast<const DisposData*>(m_Dispos);
@@ -623,17 +634,14 @@ void Item::runGetEvent(const char* name, bool async) {
         return;
     }
     gmap::Gmap* gmap = fld::g_Manager->m_GmapManager->getGmap();
-    getId();
-    if (async && !(m_ItemFlags & ITEM_FLAG_CHECK_GET)) {
+    show();
+    if (async && !(m_ItemFlags & ITEM_FLAG_NO_SYSTEM_FLAG)) {
         m_ItemGetFlagTaken = true;
         sys::SetSystemFlag(sys::SYSTEM_FLAG_ITEMGET, true);
     }
-    char ctxName[256];
-    std::sprintf(ctxName, "%s_%s", m_Name, "get");
-    as::ScriptHandle script = gmap->m_ScriptRes.getAs<res::ResScript>()->getScript();
-    std::string decl = VoidFuncDecl(name);
-    m_GetEvent = as::g_Manager->createNamedContext(as::string(ctxName).c_str(), script, decl.c_str(), 0,
-                                                   0x40, 2);
+    m_GetEvent = as::g_Manager->createNamedContext(ContextName(m_Name, "get").c_str(),
+                                                   gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
+                                                   VoidFuncDecl(name).c_str(), 0, 0x40, 2);
     if (m_GetEvent.get() != nullptr) {
         m_GetEvent.get()->m_Item = ItemHandle(this);
         as::g_Manager->executeContext(m_GetEvent);
@@ -652,11 +660,10 @@ __attribute__((noinline)) void Item::runGetFuncForMobj() {
     if (mobj == nullptr) {
         return;
     }
-    char ctxName[256];
-    std::sprintf(ctxName, "%s_%s", m_Name, "get_mobj");
-    std::string decl = VoidFuncDecl("item_get_func_mobj");
     m_GetFuncForMobjEvent = as::g_Manager->createNamedContext(
-        as::string(ctxName).c_str(), mobj->m_Script, decl.c_str(), 0, 0x40, 2);
+        ContextName(m_Name, "get_mobj").c_str(),
+        as::ScriptHandle(static_cast<mobj::Mobj*>(m_Mobj)->m_Script.get()),
+        VoidFuncDecl("item_get_func_mobj").c_str(), 0, 0x40, 2);
     if (m_GetFuncForMobjEvent.get() != nullptr) {
         m_GetFuncForMobjEvent.get()->m_Item = ItemHandle(this);
         m_GetFuncForMobjEvent.get()->m_Mobj = mobj::MobjHandle(static_cast<mobj::Mobj*>(m_Mobj));

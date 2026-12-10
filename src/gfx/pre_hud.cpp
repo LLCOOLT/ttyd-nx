@@ -25,13 +25,6 @@ bool Is4K(const Manager* manager) {
     return manager->m_Width == 3840 && manager->m_Height == 2160;
 }
 
-// Makes the colour buffers and depth of `frameBuffer` the render targets.
-void SetFrameBufferTargets(CommandBuffer& buffer, const FrameBuffer& frameBuffer) {
-    buffer.current().SetRenderTargets(frameBuffer.m_ColorCount, frameBuffer.m_ColorTargets,
-                                      FrameBuffer::SelectDepthTarget(frameBuffer.m_Depth.get(),
-                                                                     frameBuffer.m_SharedDepth));
-}
-
 }  // namespace
 
 // 0x7100385a9c
@@ -50,6 +43,7 @@ PreHUD::PreHUD(Manager& manager)
     }
     {
         ShaderVariations variations;
+        variations.m_Options.reserve(16);
         variations.addOption("sharpen", 7, 4);
         variations.addOption("gamma_type", 10, 3);
         m_CorrectShaders = std::move(variations.build(m_Manager, "filter", 6, "correct"));
@@ -61,13 +55,14 @@ PreHUD::PreHUD(Manager& manager)
     m_BlurTextures[0].initialize(1920, 1080, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr);
     m_BlurTextures[1].initialize(1920, 1080, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr);
 
-    m_ParamBuffer.initialize(m_Manager->m_BufferMemory, sizeof(Params));
+    GpuMemory* bufferMemory = m_Manager->m_BufferMemory;
+    m_ParamBuffer.initialize(bufferMemory, sizeof(Params));
     m_ParamBuffer.clear<Params>();
-    m_HorizontalBuffer.initialize(m_Manager->m_BufferMemory, sizeof(BlurStep));
+    m_HorizontalBuffer.initialize(bufferMemory, sizeof(BlurStep));
     m_HorizontalBuffer.clear<BlurStep>();
-    m_VerticalBuffer.initialize(m_Manager->m_BufferMemory, sizeof(BlurStep));
+    m_VerticalBuffer.initialize(bufferMemory, sizeof(BlurStep));
     m_VerticalBuffer.clear<BlurStep>();
-    m_FillBuffer.initialize(m_Manager->m_BufferMemory, sizeof(nn::util::Float4));
+    m_FillBuffer.initialize(bufferMemory, sizeof(nn::util::Float4));
     m_FillBuffer.clear<nn::util::Float4>();
 
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
@@ -211,13 +206,13 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     if (!m_IsTransitioning || state < 2) {
         // The correction of the frame.
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-        SetFrameBufferTargets(buffer, *std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer));
+        std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->setRenderTargets(buffer);
         m_Manager->setSceneViewport(buffer);
         s32 variation;
         if (Is4K(m_Manager)) {
             variation = 0;
         } else if (!m_UsesSharpFilterExMode) {
-            variation = m_RoundColorLimit >= 1.0f ? 1 : 3;
+            variation = m_RoundColorLimit < 1.0f ? 3 : 1;
         } else {
             variation = 2;
         }
@@ -294,7 +289,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
 
     // The blurred frame over the screen, then the fill.
     nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
-    SetFrameBufferTargets(buffer, *std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer));
+    std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->setRenderTargets(buffer);
     m_Manager->setSceneViewport(buffer);
     m_SharpenShaders.sharpen(0)->load(buffer.current());
     nn::gfx::DescriptorSlot blur0 = m_BlurTextures[0].m_TextureSlot;

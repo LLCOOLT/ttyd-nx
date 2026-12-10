@@ -212,21 +212,20 @@ static bool CalcScreenPos(math::Vec3* screen, const math::Vec3& world, const mat
     f32 depth = -viewZ;
     f32 near = projection.m_Near;
     f32 far = projection.m_Far;
-    if (near <= depth && far > depth) {
-        f32 viewX = v.val[3][0] + (x * v.val[0][0] + y * v.val[1][0] + z * v.val[2][0]);
-        f32 viewY = v.val[3][1] + (x * v.val[0][1] + y * v.val[1][1] + z * v.val[2][1]);
-        const float32x4x4_t& p = projMtx._m;
-        f32 w = p.val[3][3] + (viewX * p.val[0][3] + viewY * p.val[1][3] + viewZ * p.val[2][3]);
-        if (w != 0.0f) {
-            f32 clipX = p.val[3][0] + (viewX * p.val[0][0] + viewY * p.val[1][0] + viewZ * p.val[2][0]);
-            f32 clipY = p.val[3][1] + (viewX * p.val[0][1] + viewY * p.val[1][1] + viewZ * p.val[2][1]);
-            f32 clipZ = p.val[3][2] + (viewX * p.val[0][2] + viewY * p.val[1][2] + viewZ * p.val[2][2]);
-            f32 inv = 1.0f / w;
-            *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
-        }
-        return w != 0.0f;
+    if ((depth < near) | (depth >= far)) {
+        return false;
     }
-    return false;
+    f32 viewX = v.val[3][0] + (x * v.val[0][0] + y * v.val[1][0] + z * v.val[2][0]);
+    f32 viewY = v.val[3][1] + (x * v.val[0][1] + y * v.val[1][1] + z * v.val[2][1]);
+    const float32x4x4_t& p = projMtx._m;
+    f32 w = p.val[3][3] + (viewX * p.val[0][3] + viewY * p.val[1][3] + viewZ * p.val[2][3]);
+    // Stored even when w is 0 (the result says whether it is usable).
+    f32 clipX = p.val[3][0] + (viewX * p.val[0][0] + viewY * p.val[1][0] + viewZ * p.val[2][0]);
+    f32 clipY = p.val[3][1] + (viewX * p.val[0][1] + viewY * p.val[1][1] + viewZ * p.val[2][1]);
+    f32 clipZ = p.val[3][2] + (viewX * p.val[0][2] + viewY * p.val[1][2] + viewZ * p.val[2][2]);
+    f32 inv = 1.0f / w;
+    *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
+    return w != 0.0f;
 }
 
 // 0x71002403bc
@@ -302,11 +301,16 @@ void Shake::calc(f32 step) {
 #pragma clang loop unroll(disable)
     for (s32 i = 0; i < 4; i++) {
         Channel& channel = m_Channels[i];
-        if (channel.m_Count < 0.0f) {
+        if (!(channel.m_Count >= 0.0f)) {
             continue;
         }
         f32 rate = 1.0f;
-        if (channel.m_Type == TYPE_WIND) {
+        if (channel.m_Type == 1) {
+            // Fades out over its last frames.
+            if (channel.m_Count < channel.m_Frames) {
+                rate = channel.m_Count / channel.m_Frames * 0.5f;
+            }
+        } else if (channel.m_Type == TYPE_WIND) {
             // A wind sways on a half sine of 6 seconds.
             if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) == 0) {
                 f32 phase = channel.m_Phase + step * 30.0f;
@@ -317,9 +321,6 @@ void Shake::calc(f32 step) {
                 rate = nn::util::SinEst(nn::util::DegreeToRadian(phase));
             }
             m_Time = 0.0f;
-        } else if (channel.m_Type == 1 && channel.m_Count < channel.m_Frames) {
-            // Fades out over its last frames.
-            rate = channel.m_Count / channel.m_Frames * 0.5f;
         }
         f32 w = std::fabs(channel.m_Width) * rate;
         if (maxWidth < w) {
@@ -333,7 +334,7 @@ void Shake::calc(f32 step) {
         }
         if (channel.m_Count > 0.0f) {
             channel.m_Count -= step;
-            if (!(channel.m_Count > 0.0f)) {
+            if (channel.m_Count <= 0.0f) {
                 channel.m_Count = -1.0f;
             }
         }
@@ -566,36 +567,47 @@ __attribute__((noinline)) void View::calcRotCam(bool ignored) {
     updateMatrices();
 }
 
+// `world` through the view matrix and `projMtx` to the screen, divided by w; false (nothing
+// stored) when it is outside the near and far planes or w is 0.
+static inline bool CalcScreenPosIfVisible(math::Vec3* screen, const math::Vec3& world, const math::Mtx43& viewMtx,
+                                          const math::Mtx44& projMtx, const Projection& projection) {
+    const float32x4x4_t& v = viewMtx._m;
+    f32 x = world.get_x();
+    f32 y = world.get_y();
+    f32 z = world.get_z();
+    f32 viewZ = v.val[3][2] + (x * v.val[0][2] + y * v.val[1][2] + z * v.val[2][2]);
+    f32 depth = -viewZ;
+    if ((depth < projection.m_Near) | (depth >= projection.m_Far)) {
+        return false;
+    }
+    f32 viewX = v.val[3][0] + (x * v.val[0][0] + y * v.val[1][0] + z * v.val[2][0]);
+    f32 viewY = v.val[3][1] + (x * v.val[0][1] + y * v.val[1][1] + z * v.val[2][1]);
+    const float32x4x4_t& p = projMtx._m;
+    f32 w = p.val[3][3] + (viewX * p.val[0][3] + viewY * p.val[1][3] + viewZ * p.val[2][3]);
+    if (w == 0.0f) {
+        return false;
+    }
+    f32 inv = 1.0f / w;
+    f32 clipX = p.val[3][0] + (viewX * p.val[0][0] + viewY * p.val[1][0] + viewZ * p.val[2][0]);
+    f32 clipY = p.val[3][1] + (viewX * p.val[0][1] + viewY * p.val[1][1] + viewZ * p.val[2][1]);
+    f32 clipZ = p.val[3][2] + (viewX * p.val[0][2] + viewY * p.val[1][2] + viewZ * p.val[2][2]);
+    *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
+    return true;
+}
+
 // 0x710024061c
 bool Viewproj::calcScreenPosForMessage(math::Vec3* screen, const math::Vec3& world) {
-    const float32x4x4_t& v = m_ViewMtx._m;
-    const float32x4x4_t& p = m_ProjMtx._m;
-    math::Vec3 point = world;
-    f32 viewZ = v.val[3][2] + (point.get_x() * v.val[0][2] + point.get_y() * v.val[1][2] + point.get_z() * v.val[2][2]);
-    if (!(m_Projection->m_Near <= -viewZ && -viewZ < m_Projection->m_Far)) {
-        // Behind the near plane (or past the far one): onto the near plane along the line to the
-        // target.
-        math::Vec3 dir = Normalized(math::Vec3(m_View->m_At) - world);
-        const nn::util::Vector4fType& normal = m_RenderView.GetNearPlaneNormal();
-        f32 t = (-m_RenderView.GetNearPlaneDistance() - vget_lane_f32(nn::util::neon::VectorDot(normal._v, world._v), 0)) /
-                vget_lane_f32(nn::util::neon::VectorDot(normal._v, dir._v), 0);
-        point = world + dir * t;
-        viewZ = v.val[3][2] + (point.get_x() * v.val[0][2] + point.get_y() * v.val[1][2] + point.get_z() * v.val[2][2]);
-        if (!(m_Projection->m_Near <= -viewZ && -viewZ < m_Projection->m_Far)) {
-            return false;
-        }
+    math::Mtx44 projMtx = m_ProjMtx;
+    if (CalcScreenPosIfVisible(screen, world, m_ViewMtx, projMtx, *m_Projection)) {
+        return true;
     }
-    f32 viewX = v.val[3][0] + (point.get_x() * v.val[0][0] + point.get_y() * v.val[1][0] + point.get_z() * v.val[2][0]);
-    f32 viewY = v.val[3][1] + (point.get_x() * v.val[0][1] + point.get_y() * v.val[1][1] + point.get_z() * v.val[2][1]);
-    f32 w = p.val[3][3] + (viewZ * p.val[2][3] + viewX * p.val[0][3] + viewY * p.val[1][3]);
-    if (w != 0.0f) {
-        f32 inv = 1.0f / w;
-        f32 clipX = p.val[3][0] + (viewZ * p.val[2][0] + viewX * p.val[0][0] + viewY * p.val[1][0]);
-        f32 clipY = p.val[3][1] + (viewZ * p.val[2][1] + viewX * p.val[0][1] + viewY * p.val[1][1]);
-        f32 clipZ = p.val[3][2] + (viewZ * p.val[2][2] + viewX * p.val[0][2] + viewY * p.val[1][2]);
-        *screen = math::Vec3(clipX * inv, clipY * inv, clipZ * inv);
-    }
-    return w != 0.0f;
+    // Not visible: onto the near plane along the line to the target.
+    math::Vec3 dir = Normalized(math::Vec3(m_View->m_At) - world);
+    const nn::util::Vector4fType& normal = m_RenderView.GetNearPlaneNormal();
+    f32 t = (-m_RenderView.GetNearPlaneDistance() - vget_lane_f32(nn::util::neon::VectorDot(normal._v, world._v), 0)) /
+            vget_lane_f32(nn::util::neon::VectorDot(normal._v, dir._v), 0);
+    math::Vec3 point = world + dir * t;
+    return CalcScreenPosIfVisible(screen, point, m_ViewMtx, projMtx, *m_Projection);
 }
 
 // 0x71002408ec

@@ -175,7 +175,7 @@ public:
     // Makes the mips of the component's combined albedo with m_MipmapShader (0x7100a82734).
     void _makeMipmap(CommandBuffer& buffer, const CombineAlbedoComponent* component) const;
 
-    SceneObj* m_Scene;                          // 0x700: whose models are drawn
+    SceneObj* m_Scene = nullptr;                // 0x700: whose models are drawn
     nn::gfx::RasterizerState m_Rasterizer;      // 0x708
     nn::gfx::DepthStencilState m_DepthTestWrite;  // 0x738: less or equal, with writes
     nn::gfx::DepthStencilState m_DepthGreater;    // 0x754: greater depth, where the stencil is not 1
@@ -194,12 +194,12 @@ public:
         std::unique_ptr<FrameBuffer> m_FrameBuffer;
     };
     Target m_Targets[4];                         // 0x880
-    s32 m_TargetCount;                           // 0x900
+    s32 m_TargetCount = 0;                       // 0x900
     // Every core is drawn into the manager's shared frame buffer, not into the target of its size
     // (provisional name).
-    bool m_DrawsToSharedFrameBuffer;             // 0x904
+    bool m_DrawsToSharedFrameBuffer = false;     // 0x904
     // The mips of the results are not made (provisional name).
-    bool m_SkipsMipmaps;                         // 0x905
+    bool m_SkipsMipmaps = false;                 // 0x905
 };
 
 }  // namespace gfx

@@ -17,8 +17,8 @@ void Shift::reset() {
     m_Rate = 0.0f;
     m_Count = 0.0f;
     m_Moving = 0.0f;
-    m_Velocity.set_x(0.0f);
-    m_Velocity.set_y(0.0f);
+    m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 0);
+    m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 1);
 }
 
 // 0x71003d7264
@@ -41,7 +41,7 @@ f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, 
         f32 drive = offset * (1.0f - fabsf(other));
         f32 wanted = drive * 100.0f;
         move = 25.0f;
-        if (wanted < 25.0f) {
+        if (!(wanted >= 25.0f)) {
             move = wanted;
             if (wanted < -25.0f) {
                 move = -25.0f;
@@ -72,49 +72,53 @@ f32 Shift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool reset, 
         f32 vx = m_Velocity._v[0] + (dx - m_Velocity._v[0]) * 0.2f;
         f32 vz = m_Velocity._v[1] + (dz - m_Velocity._v[1]) * 0.2f;
         m_Velocity._v = vsetq_lane_f32(vz, vsetq_lane_f32(vx, m_Velocity._v, 0), 1);
-        m_PrevPos[0] = target->getPos()._v[0];
-        m_PrevPos[1] = target->getPos()._v[2];
         // It moves only while the target goes where its offsets point.
         f32 along = driveX * vx + driveZ * vz;
-        if (along < 0.1f || move == 0.0f) {
+        m_PrevPos[0] = target->getPos()._v[0];
+        m_PrevPos[1] = target->getPos()._v[2];
+        if (along < 0.1f) {
             move = 0.0f;
             goto restart;
         }
-        f32 count = move * step;
-        if (move >= 0.0f) {
-            if (m_Count >= 0.0f) {
-                count += m_Count;
-            }
-            m_Count = count;
-            if (count >= m_ReserveCount) {
-                m_Moving = 1.0f;
-                if (m_Speed < 0.0f) {
-                    m_Rate = 0.0f;
+        if (move != 0.0f) {
+            f32 prev = m_Count;
+            f32 count = move * step;
+            if (!(move < 0.0f)) {
+                if (!(prev < 0.0f)) {
+                    count += prev;
                 }
-                m_Speed = maxSpeed * rate;
-                m_Count = m_ReserveCount;
-            }
-        } else {
-            if (m_Count <= 0.0f) {
-                count += m_Count;
-            }
-            m_Count = count;
-            if (count <= -m_ReserveCount) {
-                m_Moving = 1.0f;
-                if (m_Speed > 0.0f) {
-                    m_Rate = 0.0f;
+                m_Count = count;
+                if (count >= m_ReserveCount) {
+                    m_Moving = 1.0f;
+                    if (m_Speed < 0.0f) {
+                        m_Rate = 0.0f;
+                    }
+                    m_Speed = maxSpeed * rate;
+                    m_Count = m_ReserveCount;
                 }
-                m_Speed = -maxSpeed * rate;
-                m_Count = -m_ReserveCount;
+            } else {
+                if (!(prev > 0.0f)) {
+                    count += prev;
+                }
+                m_Count = count;
+                if (count <= -m_ReserveCount) {
+                    m_Moving = 1.0f;
+                    if (m_Speed > 0.0f) {
+                        m_Rate = 0.0f;
+                    }
+                    m_Speed = -maxSpeed * rate;
+                    m_Count = -m_ReserveCount;
+                }
             }
+            goto moved;
         }
-        goto moved;
     }
 restart:
-    if (m_Speed <= 0.0f) {
-        maxSpeed = -maxSpeed;
+    if (m_Speed > 0.0f) {
+        m_Speed = maxSpeed * rate;
+    } else {
+        m_Speed = -maxSpeed * rate;
     }
-    m_Speed = maxSpeed * rate;
 moved:
     if (m_Moving != 0.0f) {
         m_Rate += m_Accel * step;
@@ -150,16 +154,18 @@ moved:
         // Back inside the speed limit, a tenth of the way a frame.
         if (m_Value < 0.0f) {
             f32 back = m_Value + ((0.5f - speedAbs) - m_Value) * 0.1f;
-            m_Value = back <= -speedAbs ? back : -speedAbs;
+            m_Value = back > -speedAbs ? -speedAbs : back;
         } else {
             f32 back = m_Value + ((speedAbs - 0.5f) - m_Value) * 0.1f;
-            m_Value = back >= speedAbs ? back : speedAbs;
+            m_Value = back < speedAbs ? speedAbs : back;
         }
         move = 0.0f;
     }
-    if (move != 0.0f || stopped) {
+    if (!stopped && move == 0.0f) {
+        m_Rate = 0.0f;
+    } else {
         m_Value += stepSpeed * step;
-        if (m_Speed >= 0.0f) {
+        if (!(m_Speed < 0.0f)) {
             if (m_Value > m_Speed) {
                 m_Value = m_Speed;
             }
@@ -168,10 +174,8 @@ moved:
                 m_Value = m_Speed;
             }
         }
-    } else {
-        m_Rate = 0.0f;
     }
-    return m_Value / maxSpeed;
+    return m_Value / rate;
 }
 
 // 0x71003d7824

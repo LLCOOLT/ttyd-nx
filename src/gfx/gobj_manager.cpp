@@ -1,5 +1,5 @@
-// gfx::GobjManager: the graphics objects of the map (its grass and other batched models), and
-// the gobj data of a model archive.
+// gfx::GobjManager: the graphics objects of the map (its grass and other batched models).
+// gfx::GobjFile (the gobj data of a model archive) is its own unit in src/gfx/gobj_file.cpp.
 
 #include <algorithm>
 #include <map>
@@ -59,29 +59,6 @@ inline s32 StartSlot(GobjGroup* data, const char* name, s32 state) {
 
 }  // namespace
 
-// 0x7100925e74
-GobjFile::GobjFile(fs::ResFile::BlockTable* blocks) : m_Data(nullptr) {
-    fs::ResFile* file = blocks->m_File;
-    std::map<std::string, void*> modules = file->m_EmbeddedFiles;
-    if (modules.empty()) {
-        return;
-    }
-    std::string key(file->getName());
-    key = key.substr(key.rfind('/') + 1);
-    key = key.substr(0, key.rfind('.') + 1) + "grs";
-    std::map<std::string, void*>::iterator it = modules.find(key);
-    if (it != modules.end()) {
-        m_Data = static_cast<const s32*>(static_cast<fs::Elf*>(it->second)->getSymbol("wld::fld::data::data"));
-    }
-}
-
-static_assert(sizeof(GobjFile::PointV2) == 0x40, "");
-static_assert(sizeof(GobjFile::Point) == 0x50, "");
-static_assert(sizeof(GobjFile::GroupShape) == 0x20, "");
-static_assert(sizeof(GobjFile::Group) == 0x18, "");
-static_assert(offsetof(GobjFile::Header, m_GroupCount) == 0x30, "");
-static_assert(offsetof(GobjFile::Header, m_Groups) == 0x38, "");
-
 namespace {
 
 // The instance matrix of a record: its three rows and its position.
@@ -120,11 +97,12 @@ GobjManager::ModelEntry* GobjManager::createBatchObj(models::DefaultObj* model, 
     if (header->m_Version == 2) {
         for (u32 k = 0; k < groupData.m_ShapeCount; k++) {
             const GobjFile::GroupShape& shape = groupData.m_Shapes[k];
+            s32 shapeIndex = shape.m_ShapeIndex;
             for (u32 i = 0; i < shape.m_PointCount; i++) {
                 nn::util::Vector4fType sway = nn::util::Vector4f::ConstantUnitY;
                 const GobjFile::PointV2& point = static_cast<const GobjFile::PointV2*>(shape.m_Points)[i];
                 nn::util::MatrixRowMajor4x3fType matrix = MakeMatrix(point.m_Matrix, point.m_Position);
-                batch->addInstance(shape.m_ShapeIndex, matrix, MakeUserData(point.m_User), sway);
+                batch->addInstance(shapeIndex, matrix, MakeUserData(point.m_User), sway);
             }
         }
     } else {

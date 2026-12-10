@@ -305,9 +305,9 @@ void FindTreeNode(f32 size, f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTr
 void SetFaceTriangle(CFaceHitQuery::Face* face, const math::Vec3& normal, const math::Vec3& a,
                      const math::Vec3& b, const math::Vec3& c);
 // Whether the box of half size `halfSize` at `center` meets the triangle a, b, c of normal
-// `normal` (0x7100907130).
-bool TestBoxTriangle(const math::Vec3& center, const math::Vec3& a, const math::Vec3& b,
-                     const math::Vec3& c, const math::Vec3& halfSize, f32* normal);
+// `normal` (0x7100907130). The points come by value (in v0-v3).
+bool TestBoxTriangle(nn::util::Vector3fType center, nn::util::Vector3fType a, nn::util::Vector3fType b,
+                     nn::util::Vector3fType c, const math::Vec3& halfSize, f32* normal);
 // The slope of the face normal `normal` in degrees, 0 for a flat floor (0x7100907590).
 f32 GetSlopeAngle(const math::Vec3& normal);
 

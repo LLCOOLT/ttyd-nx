@@ -470,7 +470,11 @@ void Manager::selectSameLocateLink(const char* name) {
     }
     LinkNode* self = handle.get();
     const char* selfName = self->nameOrNull();
-    const char* func = self->getExitFunc();
+    // The link's own exit function, with the type taken out of line (as main).
+    const char* func = self->m_ExitFunc.c_str();
+    if (*func == 0) {
+        func = GetDefaultExitFunc(self->getTypeOutOfLine());
+    }
     g_Manager->m_CasesManager->uncancel(selfName, nullptr, func);
 }
 
@@ -933,7 +937,7 @@ void Manager::disposPlayer() {
     f32 z = 0.0f;
     getPos(findIndex(m_EntryBeroName.c_str()), x, y, z, true);
     LinkNode* link = find(m_EntryBeroName.c_str());
-    math::Vec3 vec(0.0f, 0.0f, 0.0f);
+    math::Vec3 vec(0.0f, 0.0f, -1.0f);
     s32 linkType = LINK_TYPE_COUNT;
     if (link != nullptr) {
         linkType = getLinkType(link->m_Kind.c_str());
@@ -950,8 +954,11 @@ void Manager::disposPlayer() {
         }
     }
     if (!parties.empty()) {
+        f32 px = x;
+        f32 py = y;
+        f32 pz = z;
         if (linkType == LINK_TYPE_BERO) {
-            math::Vec3 pos(x, y, z);
+            math::Vec3 pos(px, py, pz);
             s32 idx = 1;
             for (party::Party* party : parties) {
                 math::Vec3 p = pos - vec * (static_cast<f32>(idx) * 2.5f);
@@ -971,7 +978,7 @@ void Manager::disposPlayer() {
             }
         } else {
             for (party::Party* party : parties) {
-                party->setPos(x, y, z);
+                party->setPos(px, py, pz);
                 if (pouch::g_PouchData->entryMode == 1) {
                     if (party->m_ModelLoads.m_MotionSource != nullptr &&
                         std::strcmp(party->m_ModelLoads.m_MotionName.c_str(), "ペーパーモード") != 0) {

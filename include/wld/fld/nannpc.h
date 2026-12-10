@@ -213,14 +213,38 @@ extern __attribute__((visibility("hidden"))) char g_NameBuffer[0x10];
 
 // One NPC of the large crowd of SetupWithCount (0xc0 bytes).
 struct MassNpc {
-    u32 flags;  // 0x00: cleared by jin_00's DispOff; 1 visible, 2 turned to the camera (extMain)
-    f32 dir;    // 0x04
-    u8 pad_8[0x10 - 0x8];
+    // The set-up's pose: identity, opaque, at the origin, scale 1.
+    MassNpc() {
+        mtx = math::Mtx43::Identity();
+        texId = 0;
+        alpha = 1.0f;
+        ry = 0.0f;
+        pad_5c = 0;
+        reqRy = 0.0f;
+        pos = math::Vec3(nn::util::Vector3f::ConstantZero);
+        scale = math::Vec3(nn::util::Vector3f::ConstantOne);
+        offsetX = 0.0f;
+        offsetY = 0.0f;
+        rotX = 0.0f;
+        rotY = 0.0f;
+        pivotX = 0.0f;
+        pivotY = 0.0f;
+        flagA8 = false;
+        flagA9 = false;
+        flagAA = false;
+        flagAB = false;
+        setRotate = false;
+        angle = 0.0f;
+    }
+    u32 flags = 0;  // 0x00: cleared by jin_00's DispOff; 1 visible, 2 turned to the camera (extMain)
+    f32 dir = 0.0f;  // 0x04
+    u32 pad_8 = 0;
+    u8 pad_c[0x10 - 0xc];
     math::Mtx43 mtx;  // 0x10
     s32 texId;  // 0x50: the entry drawn
     f32 alpha;  // 0x54: 1 after the set-up
     f32 ry;     // 0x58: cleared with reqRy by rsh_05's and rsh_06's MoamoaRYReset
-    u8 pad_5c[0x60 - 0x5c];
+    u32 pad_5c;
     f32 reqRy;  // 0x60
     u8 pad_64[0x70 - 0x64];
     math::Vec3 pos;  // 0x70 (bom_01's bom1000_msg)
@@ -239,9 +263,9 @@ struct MassNpc {
     bool flagAB;       // 0xab
     // Set by the moamoa crowds' set-up (rsh_00's initMoamoa); extMain builds the rotation with
     // math::Mtx43::SetRotate when it is set.
-    bool setRotate;    // 0xac
+    bool setRotate = false;    // 0xac
     u8 pad_ad[0xb0 - 0xad];
-    f32 angle;  // 0xb0: -45 once a moamoa has appeared (rsh_00's evt_moamoa_set_one)
+    f32 angle = 0.0f;  // 0xb0: -45 once a moamoa has appeared (rsh_00's evt_moamoa_set_one)
     u8 pad_b4[0xc0 - 0xb4];
 };
 

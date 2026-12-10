@@ -185,17 +185,22 @@ void VertexLayout::addAttribute(s32 location, nn::gfx::AttributeFormat format) {
 }
 
 // 0x710025185c
-void VertexLayout::initialize(s32 stride) {
+void VertexLayout::initialize(size_t stride) {
     nn::gfx::Device* device = &g_Manager->m_Device;
     nn::gfx::VertexStateInfo info = {};
     info.SetDefault();
     size_t count = m_Attributes.size();
     nn::gfx::VertexAttributeStateInfo* attributes = new nn::gfx::VertexAttributeStateInfo[count];
-    for (nn::gfx::VertexAttributeStateInfo *p = attributes, *end = attributes + count; p != end; ++p) {
-        *p = {};
+    // Each element is cleared as the SDK's constructor does (array new: skipped for no element).
+    if (count != 0) {
+        nn::gfx::VertexAttributeStateInfo* p = attributes;
+        do {
+            *p = {};
+        } while (++p != attributes + count);
     }
+    size_t i = 0;
     ptrdiff_t offset = 0;
-    for (size_t i = 0; i < m_Attributes.size(); i++) {
+    for (; i < m_Attributes.size(); i++) {
         nn::gfx::VertexAttributeStateInfo& attribute = attributes[i];
         attribute.SetDefault();
         attribute.SetBufferIndex(0);
@@ -206,10 +211,10 @@ void VertexLayout::initialize(s32 stride) {
         nn::gfx::AttributeFormat format = m_Attributes[i].m_Format;
         if (format == nn::gfx::AttributeFormat_32_32_Float) {
             size = 8;
-        } else if (format == nn::gfx::AttributeFormat_32_32_32_32_Float) {
-            size = 16;
         } else if (format == nn::gfx::AttributeFormat_32_32_32_Float) {
             size = 12;
+        } else if (format == nn::gfx::AttributeFormat_32_32_32_32_Float) {
+            size = 16;
         }
         offset += size;
     }
@@ -219,7 +224,8 @@ void VertexLayout::initialize(s32 stride) {
     info.SetVertexAttributeStateInfoArray(attributes, static_cast<int>(m_Attributes.size()));
     info.SetVertexBufferStateInfoArray(&buffer, 1);
     size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
-    m_State.SetMemory(mem::g_Manager->Alloc(size, 8, Manager::HEAP), size);
+    void* memory = mem::g_Manager->Alloc(size, 8, Manager::HEAP);
+    m_State.SetMemory(memory, size);
     m_State.Initialize(device, info, nullptr);
     delete[] attributes;
 }

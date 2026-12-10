@@ -22,7 +22,7 @@ void Storage::open(const char* path, int mode) {
             // Create every directory on the way to the file ("save:/" is the mount's root).
             char dir[Paths::PATH_SIZE];
             strcpy(dir, path);
-            nn::Result result;
+            nn::Result result = nn::Result();
             for (size_t i = m_MountNameLength + 2, length = strlen(path); i < length; i++) {
                 if (dir[i] == '/') {
                     dir[i] = '\0';

@@ -42,6 +42,13 @@ void Normal::exit(Npc* npc) {
 }
 
 // 0x7100546d30
+// What Npc::pushActionPrev keeps, for callers that tested m_PrevAnime themselves.
+static inline void SavePrevAction(Npc* npc) {
+    npc->m_PrevAnime = npc->m_ModelLoads.m_AnimeNames[0].c_str();
+    npc->m_PrevMotion = npc->getMotionName();
+    npc->m_PrevDir = npc->m_Dir;
+}
+
 void Normal::postCollision(Npc* npc) {
     if (npc->m_DrawFlags & 0x80) {
         npc->m_FallSpeed = 0.0f;
@@ -49,39 +56,48 @@ void Normal::postCollision(Npc* npc) {
     if (fld::g_Manager->m_StateManager->m_Current->m_Id != STATE_FIELD_MAIN) {
         return;
     }
-    player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+    player::Player* mario = player::GetMario();
     u32 drawFlags = npc->m_DrawFlags;
+    u32 marioFlags = mario->m_StatusFlags;
+    // The state a touch, a talk offer, a block or a range action moves the NPC to.
+    NpcStateId next;
     if ((npc->m_ReactionFlags & drawFlags) != 0) {
         bool react = npc->m_IsEnemy ? mario->isEnableEncount() : mario->canAct();
         if (react) {
             if (npc->m_PrevAnime.empty()) {
-                npc->pushActionPrev();
+                SavePrevAction(npc);
             }
             if (npc->access(drawFlags, nullptr)) {
                 return;
             }
         }
+        goto idle;
     } else if (npc->m_Access != nullptr && npc->m_Access->offered &&
                npc->m_Access->offeredSeen && npc->m_Access->balloonSubType == 2) {
         if (npc->m_PrevAnime.empty()) {
-            npc->pushActionPrev();
+            SavePrevAction(npc);
         }
         npc->m_Access->update(mario);
-        npc->changeState(NPC_STATE_TALKABLE, false);
-        return;
+        next = NPC_STATE_TALKABLE;
     } else if (!npc->m_RangeAction) {
-        if (IsBlocked(npc, mario)) {
-            npc->pushActionPrev();
-            npc->changeState(NPC_STATE_BLOCK, false);
-            return;
+        if (!IsBlocked(npc, mario)) {
+            goto idle;
         }
-    } else if (IsAccessedByPlayer(npc, mario)) {
+        npc->pushActionPrev();
+        next = NPC_STATE_BLOCK;
+    } else {
+        if (!IsAccessedByPlayer(npc, mario)) {
+            goto idle;
+        }
         if (npc->m_PrevAnime.empty()) {
-            npc->pushActionPrev();
+            SavePrevAction(npc);
         }
-        npc->changeState(NPC_STATE_RANGE_ACTION, false);
-        return;
+        next = NPC_STATE_RANGE_ACTION;
     }
+    npc->changeState(next, false);
+    return;
+
+idle:
     if (npc->m_FallSpeed != 0.0f || npc->m_StateLocked) {
         return;
     }
@@ -99,7 +115,7 @@ void Normal::postCollision(Npc* npc) {
         return;
     }
     if (npc->m_ReturnEnabled &&
-        (npc->m_ForceReturn || (npc->m_IsEnemy && (mario->m_StatusFlags & 0x40) != 0))) {
+        (npc->m_ForceReturn || (npc->m_IsEnemy && (marioFlags & 0x40) != 0))) {
         npc->changeState(NPC_STATE_RETURN, false);
         npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionStopMode);
         return;

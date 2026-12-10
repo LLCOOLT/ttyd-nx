@@ -473,16 +473,10 @@ public:
     StageWork* m_StageWork;
     ACWork* m_AC;
     BattleCamera* m_Camera;
-    // 0x2598-0x25b8: four objects whose slots 2 and 3 main calls each frame (in the order
-    // 0x25a8, 0x25b0, 0x25a0, 0x2598), then a list whose nodes' objects get slots 3 to 5
-    // (classes not known). The first owns the unit models sac::CreateStarModel creates.
-    // FIXME: the object at 0x2598 is the battle's item manager (btl::ItemHandle's name
-    // constructor searches its characters, and sac::CreateStarModel's callee builds an
-    // item::ItemHandle from it); m_ModelManager is kept for src/wld/btl/sub.cpp.
-    union {
-        unit::ModelManager* m_ModelManager;  // 0x2598
-        chr::Manager* m_ItemManager;
-    };
+    // 0x2598-0x25b8: four managers whose slots 2 and 3 main calls each frame (in the order
+    // 0x25a8, 0x25b0, 0x25a0, 0x2598), then a list whose nodes' objects get slots 3 to 5.
+    // The items (btl::ItemHandle; an item::Manager, e.g. sac::CreateStarModel's stars).
+    chr::Manager* m_ItemManager;  // 0x2598
     chr::Manager* m_MobjManager;               // 0x25a0: the map objects (btl::MobjHandle)
     unit::ModelManager* m_UnitModelManager;  // 0x25a8: the unit models (btl::ModelHandle)
     map::Manager* m_MapManager;  // 0x25b0: the battle map (btl::map natives)
@@ -589,9 +583,9 @@ std::string GetSoundSignalName(BTLUNIT* unit, const char* name);
 }  // namespace unit
 
 namespace sac {
-// Creates the crystal star model `star` at (x, y, z) at `scale`, with its rising sparkles unless
+// Creates the crystal star item `star` at (x, y, z) at `scale`, with its rising sparkles unless
 // `noEffect` (0x7100452290).
-unit::ModelHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect);
+item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect);
 }  // namespace sac
 
 // Declares the attacks of every unit for the unit with index `index` (0x710046b570), and ends

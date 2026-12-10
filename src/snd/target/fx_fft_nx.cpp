@@ -75,7 +75,13 @@ void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
         if (band >= nn::atk::FxEQ::BAND_COUNT) {
             continue;
         }
-        s32 level = effect->ToDecibels(effect->m_Spectrum.get()[i]);
+        // The level in decibels, whole (kept as a float for the thresholds); the band's peak is
+        // raised before the thresholds and after each one.
+        s32& maxLevel = link->m_Levels[band];
+        f32 level = static_cast<s32>(effect->ToDecibels(effect->m_Spectrum.get()[i]));
+        if (maxLevel < static_cast<s32>(level)) {
+            maxLevel = static_cast<s32>(level);
+        }
         for (s32 j = 0; j < nn::atk::FxEQ::BAND_COUNT; j++) {
             f32 threshold = link->m_Thresholds[band][j];
             if (threshold >= 0.0f) {
@@ -86,8 +92,8 @@ void FxFFTNX::UpdateEQ(EQLink* link, FxEQNX* eq) {
                 link->m_SetGains[band] = link->m_Gains[band][j];
                 eq->m_BandUserValues[band] = link->m_Thresholds[band][j];
             }
-            if (link->m_Levels[band] < level) {
-                link->m_Levels[band] = level;
+            if (maxLevel < static_cast<s32>(level)) {
+                maxLevel = static_cast<s32>(level);
             }
         }
     }

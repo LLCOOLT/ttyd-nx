@@ -24,7 +24,8 @@ inline f32 WrapDeg(f32 angle) {
 class PeraCalculator {
 public:
     PeraCalculator() {}
-    virtual ~PeraCalculator() {}  // 0x710050e7c8 (every derived class's complete destructor)
+    virtual ~PeraCalculator() {}  // 0x710050e7c8: the derived classes' destructors are implicit, so their
+    // complete destructors are this one (clang replaces a linkonce D2 with its base's)
 
     // Slot 2: one frame of the turn. `camDir` is the camera's direction and `dir` the
     // character's; with `fixPeraDir` (DIRECTION_FIX_PERA_DIR) the direction of the first frame
@@ -65,7 +66,6 @@ public:
 // PeraType_Normal: a model with one face, flipped to the side it turns to.
 class PeraCalculator_Normal : public PeraCalculator {
 public:
-    ~PeraCalculator_Normal() override;
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
               bool fixPeraDir, bool keepSide) override;  // 0x710050dcec
     f32 getFlipDir() override;  // 0x710050e1b0
@@ -76,7 +76,6 @@ public:
 // PeraType_HaveBackModel: a model with a back face of its own.
 class PeraCalculator_HaveBackModel : public PeraCalculator {
 public:
-    ~PeraCalculator_HaveBackModel() override;
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
               bool fixPeraDir, bool keepSide) override;  // 0x710050d638
     f32 getFlipDir() override;  // 0x710050dbf4
@@ -87,7 +86,6 @@ public:
 // PeraType_NoFlip: the model only follows the camera.
 class PeraCalculator_NoFlip : public PeraCalculator {
 public:
-    ~PeraCalculator_NoFlip() override;
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
               bool fixPeraDir, bool keepSide) override;  // 0x710050e23c
     f32 getFlipRate() override { return 0.0f; }  // 0x710050e2d8
@@ -97,7 +95,6 @@ public:
 // PeraType_PaperMode.
 class PeraCalculator_PaperMode : public PeraCalculator {
 public:
-    ~PeraCalculator_PaperMode() override;
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
               bool fixPeraDir, bool keepSide) override;  // 0x710050e310
     f32 getFlipRate() override { return 0.0f; }  // 0x710050e48c
@@ -107,7 +104,6 @@ public:
 // PeraType_Hammer: the angle follows the side turned from.
 class PeraCalculator_Hammer : public PeraCalculator {
 public:
-    ~PeraCalculator_Hammer() override;
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
               bool fixPeraDir, bool keepSide) override;  // 0x710050e4c4
     f32 getFlipDir() override;  // 0x710050e734
@@ -120,7 +116,6 @@ public:
 // PeraType_DotMode.
 class PeraCalculator_DotMode : public PeraCalculator {
 public:
-    ~PeraCalculator_DotMode() override;
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
               bool fixPeraDir, bool keepSide) override;  // 0x710050e7f4
     f32 getFlipDir() override;  // 0x710050e970
@@ -131,7 +126,6 @@ public:
 // PeraType_NoFlip_ForPeraDirCheck: like NoFlip, but reports the side it was set to.
 class PeraCalculator_NoFlip_ForPeraDirCheck : public PeraCalculator {
 public:
-    ~PeraCalculator_NoFlip_ForPeraDirCheck() override;
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
               bool fixPeraDir, bool keepSide) override;  // 0x710050e9fc
     s32 getSide() override { return m_CurrentSide; }  // 0x710050eb30

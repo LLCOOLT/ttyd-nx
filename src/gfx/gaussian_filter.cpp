@@ -21,11 +21,12 @@ GaussianFilter::GaussianFilter(Manager& manager) {
             shader->selectProgram();
         }
     }
-    m_ParamBuffer.initialize(manager.m_BufferMemory, sizeof(Params));
+    GpuMemory* bufferMemory = manager.m_BufferMemory;
+    m_ParamBuffer.initialize(bufferMemory, sizeof(Params));
     m_ParamBuffer.zero();
-    m_LateParamBuffer.initialize(manager.m_BufferMemory, sizeof(Params));
+    m_LateParamBuffer.initialize(bufferMemory, sizeof(Params));
     m_LateParamBuffer.zero();
-    m_Work.initialize(1, 1, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr, nullptr,
+    m_Work.initialize(1, 1, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
                       [](nn::gfx::SamplerInfo& info) {
                           info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
                           info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);

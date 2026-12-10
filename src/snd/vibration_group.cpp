@@ -236,8 +236,8 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
 // 0x7100056ba8
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
                    data::VibrationInfo* info, const data::VoiceData* data, const char* subName, Actor* actor,
-                   const PlayParam& param, const Handle& listener)
-    : Voice(owner, name, param, listener),
+                   const PlayParam& param, VoiceBase* parent)
+    : Voice(owner, name, param, parent),
       m_SlotSubNode(),
       m_Buffer(nullptr),
       m_VibInfo(info),
@@ -308,8 +308,8 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
 // 0x7100056ed8
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
                    data::VibrationInfo* info, const data::VoiceData* data, const char* subName,
-                   const PlayParam& param, const Handle& listener, f32 x, f32 y, f32 z)
-    : Voice(owner, name, param, listener),
+                   const PlayParam& param, VoiceBase* parent, f32 x, f32 y, f32 z)
+    : Voice(owner, name, param, parent),
       m_SlotSubNode(),
       m_Buffer(nullptr),
       m_VibInfo(info),

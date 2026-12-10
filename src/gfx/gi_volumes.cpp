@@ -33,7 +33,16 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
     });
 
     {
-        TextureInitArg arg = {1, 1, 1, 1, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, 0x20, 2, 3, 1};
+        TextureInitArg arg;
+        arg.m_Width = 1;
+        arg.m_Height = 1;
+        arg.m_Depth = 1;
+        arg.m_ArrayLength = 1;
+        arg.m_Format = nn::gfx::ImageFormat_R16_G16_B16_A16_Float;
+        arg.m_GpuAccessFlags = 0x20;
+        arg.m_MemoryIndex = 2;
+        arg.m_TileMode = 3;
+        arg.m_MultisampleCount = 1;
         for (s32 i = 0; i < VOLUME_COUNT; i++) {
             m_Volumes[i].reset(new Texture(m_Manager));
             m_Volumes[i]->initialize(arg);
@@ -46,7 +55,16 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
     }
 
     {
-        TextureInitArg arg = {1, 1, 1, 1, nn::gfx::ImageFormat_R16_Float, 0x20, 2, 2, 1};
+        TextureInitArg arg;
+        arg.m_Width = 1;
+        arg.m_Height = 1;
+        arg.m_Depth = 1;
+        arg.m_ArrayLength = 1;
+        arg.m_Format = nn::gfx::ImageFormat_R16_Float;
+        arg.m_GpuAccessFlags = 0x20;
+        arg.m_MemoryIndex = 2;
+        arg.m_TileMode = 2;
+        arg.m_MultisampleCount = 1;
         m_Weight.reset(new Texture(m_Manager));
         m_Weight->initialize(arg);
     }
@@ -54,7 +72,16 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
     m_WeightBuffer.clear<u16>();
 
     {
-        TextureInitArg arg = {1, 1, 1, 1, nn::gfx::ImageFormat_R16_Float, 0x20, 2, 3, 1};
+        TextureInitArg arg;
+        arg.m_Width = 1;
+        arg.m_Height = 1;
+        arg.m_Depth = 1;
+        arg.m_ArrayLength = 1;
+        arg.m_Format = nn::gfx::ImageFormat_R16_Float;
+        arg.m_GpuAccessFlags = 0x20;
+        arg.m_MemoryIndex = 2;
+        arg.m_TileMode = 3;
+        arg.m_MultisampleCount = 1;
         m_DefaultWeight.reset(new Texture(m_Manager));
         m_DefaultWeight->initialize(arg);
     }

@@ -128,11 +128,12 @@ void UIKeepLeft::drawAC() {
                 }
                 break;
             }
+            s32 lastLit = lights - 1;
             m_Stick->show();
 
             // The small lights; the last light of the row is the star.
             for (s32 i = 0; i < count - 1; i++) {
-                if (i < lights - 1) {
+                if (i < lastLit) {
                     if (std::strcmp(m_Points[i].m_Layer->getAnimeName(0), "AC_Parts_Smalllight_On") != 0) {
                         snd::se::Play("small", "SE_BTL_SYS_Count_Ready", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
@@ -142,12 +143,17 @@ void UIKeepLeft::drawAC() {
                 }
                 m_Points[i].m_Layer->show();
             }
-            if (lights > count && lights - 1 <= count &&
-                static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime >= 0.0f) {
-                if (std::strcmp(m_Star->getAnimeName(0), "AC_Parts_Redstar_On") != 0) {
-                    snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
+            // FAKE: branch weight (docs/FAKES.md): main places the star's time test out of line.
+            if (lights > count && __builtin_expect(lights - 1 <= count, 0)) {
+                UILayer* star = m_Star;
+                if (!(static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f)) {
+                    if (std::strcmp(star->getAnimeName(0), "AC_Parts_Redstar_On") != 0) {
+                        snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
+                    m_Star->changeAnime("AC_Parts_Redstar_On", 0, 0, 0.0f);
+                } else {
+                    star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
                 }
-                m_Star->changeAnime("AC_Parts_Redstar_On", 0, 0, 0.0f);
             } else {
                 m_Star->changeAnime("AC_Parts_Redstar_Off", 0, 0, 0.0f);
             }

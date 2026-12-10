@@ -27,15 +27,16 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 }
 
 // Bursts `count` effects `label` from `pos` over a fan from `angle`, `step` degrees apart, while
-// the effect manager has room.
-static inline void BurstEffects(const char* label, const math::Vec3& pos, s32 count, f32 angle, f32 step) {
+// the effect manager has room (fewer than `max` - 100 effects).
+static inline void BurstEffects(const char* label, const math::Vec3& pos, s32 count, f32 angle, f32 step,
+                                s32 max) {
+    s32 limit = max - 100;
     while (true) {
-        count--;
         effect::EffectManager* manager = g_BattleWork->m_EffectManager;
-        if (manager->m_EffectCount < manager->m_EffectMax - 100) {
-            effect::Entry(1.0f, manager, "damage_star", label, pos, math::Vec3(0.0f, 0.0f, angle));
+        if (manager->m_EffectCount < limit) {
+            effect::Entry(1.0f, manager, "damage_star", label, math::Vec3(pos), math::Vec3(0.0f, 0.0f, angle));
         }
-        if (count == 0) {
+        if (--count == 0) {
             break;
         }
         angle += step;
@@ -43,40 +44,39 @@ static inline void BurstEffects(const char* label, const math::Vec3& pos, s32 co
 }
 
 // The effects of a damage number: one per point up to 9 (fanned over 60 degrees), up to 32 for
-// two digits and 32 in a tight fan for three.
+// two digits and 32 in a tight fan for three. The manager's capacity is read once.
 static inline void BurstDamageEffects(const char* label, const math::Vec3& pos, s32 num, bool isPlayer) {
     if (num < 1) {
         return;
     }
-    if (num >= 10) {
-        if (num < 100) {
-            s32 count = num > 0x1f ? 0x20 : num;
-            BurstEffects(label, pos, count, isPlayer ? 15.0f : -15.0f, (isPlayer ? 60.0f : -60.0f) / count);
-        } else if (num <= 999) {
-            BurstEffects(label, pos, 32, isPlayer ? -15.0f : 15.0f, isPlayer ? 3.75f : -3.75f);
-        }
-        return;
-    }
-    f32 angle;
-    f32 step;
-    if (!isPlayer) {
-        if (num == 1) {
-            angle = -45.0f;
-            step = 0.0f;
+    s32 max = g_BattleWork->m_EffectManager->m_EffectMax;
+    if (num < 10) {
+        f32 angle;
+        f32 step;
+        if (!isPlayer) {
+            if (num == 1) {
+                angle = -45.0f;
+                step = 0.0f;
+            } else {
+                step = -60.0f / num;
+                angle = -15.0f;
+            }
         } else {
-            step = -60.0f / num;
-            angle = -15.0f;
+            if (num == 1) {
+                angle = 45.0f;
+                step = 0.0f;
+            } else {
+                step = 60.0f / num;
+                angle = 15.0f;
+            }
         }
-    } else {
-        if (num == 1) {
-            angle = 45.0f;
-            step = 0.0f;
-        } else {
-            step = 60.0f / num;
-            angle = 15.0f;
-        }
+        BurstEffects(label, pos, num, angle, step, max);
+    } else if (num < 100) {
+        s32 count = num > 0x1f ? 0x20 : num;
+        BurstEffects(label, pos, count, isPlayer ? 15.0f : -15.0f, (isPlayer ? 60.0f : -60.0f) / count, max);
+    } else if (num <= 999) {
+        BurstEffects(label, pos, 32, isPlayer ? -15.0f : 15.0f, isPlayer ? 3.75f : -3.75f, max);
     }
-    BurstEffects(label, pos, num, angle, step);
 }
 
 // Writes `num` (or "max" from 999) in both text panes of `layer`.

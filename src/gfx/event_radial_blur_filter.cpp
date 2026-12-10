@@ -72,19 +72,22 @@ void EventRadialBlurFilter::draw(CommandBuffer& buffer) {
     const nn::gfx::DepthStencilView* depthTarget = nullptr;
     {
         std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
+        DepthBuffer* shared = frame->m_SharedDepth;
         DepthBuffer* depth = frame->m_Depth.get();
-        if (frame->m_SharedDepth != nullptr) {
-            depth = frame->m_SharedDepth;
+        if (shared != nullptr) {
+            depth = shared;
         }
         depthTarget = depth->m_Targets.get();
     }
-    const nn::gfx::ColorTargetView* colorTarget = m_Target->m_Targets.get();
-    buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
-    m_Manager->setScreenViewport(buffer);
-    m_CopyShader->load(buffer.current());
-    nn::gfx::DescriptorSlot sourceSlot =
-        std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
-    buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sourceSlot, m_SamplerSlot);
+    {
+        const nn::gfx::ColorTargetView* colorTarget = m_Target->m_Targets.get();
+        buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
+        m_Manager->setScreenViewport(buffer);
+        m_CopyShader->m_Program->Load(&buffer.current());
+        nn::gfx::DescriptorSlot sourceSlot =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
+        buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, sourceSlot, m_SamplerSlot);
+    }
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -94,10 +97,12 @@ void EventRadialBlurFilter::draw(CommandBuffer& buffer) {
                             NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
     m_Manager->setScreenViewport(buffer);
-    m_Shader->load(buffer.current());
+    m_Shader->m_Program->Load(&buffer.current());
     nn::gfx::DescriptorSlot targetSlot = m_Target->getSlot();
+    s32 current = buffer.m_Current;
     nn::gfx::GpuAddress address = m_UniformBuffer.gpuAddress();
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_UniformBuffer.m_Size);
+    size_t size = m_UniformBuffer.m_Size;
+    buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, size);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, targetSlot, m_SamplerSlot);
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);

@@ -99,25 +99,41 @@ namespace {
 
 const size_t CONFIG_BUFFER_SIZE = 0x100000;
 
-// The settings as one record of the save archives.
-// FIXME: main serializes a record at PouchData::loadSlot (0x4960), the fields after it; the
-// record's type is not mapped, so this one points at the pouch.
+// The settings fields of PouchData, from loadSlot on, as one record of the save archives. Main
+// serializes a record at PouchData::loadSlot (0x4960); PouchData keeps the fields flat.
 struct ConfigRecord {
-    pouch::PouchData* data;
+    s32 loadSlot;
+    s32 saveSlot;
+    s32 configVibe;
+    s32 configBright;
+    std::string configGswEvent;
+    bool configJoinChuchurina;
+    bool configJoinYoshi;
+    s32 configLuigiStory;
+    s32 configYoshiColor;
 
     template <class Archive>
     void serialize(Archive& archive) {
-        archive & NameValue<s32>("m_lastSaveSlot", data->saveSlot) &
-            NameValue<s32>("m_rumbleLevel", data->configVibe) &
-            NameValue<s32>("m_brightnessLevel", data->configBright) &
-            NameValue<std::string>("m_gswEvent", data->configGswEvent) &
-            NameValue<bool>("m_joinChuchurina", data->configJoinChuchurina) &
-            NameValue<bool>("m_joinYoshi", data->configJoinYoshi) &
-            NameValue<s32>("m_luigiStory", data->configLuigiStory) &
-            NameValue<s32>("m_yoshiColor", data->configYoshiColor);
-        data->loadSlot = data->saveSlot;
+        archive & NameValue<s32>("m_lastSaveSlot", saveSlot) & NameValue<s32>("m_rumbleLevel", configVibe) &
+            NameValue<s32>("m_brightnessLevel", configBright) &
+            NameValue<std::string>("m_gswEvent", configGswEvent) &
+            NameValue<bool>("m_joinChuchurina", configJoinChuchurina) &
+            NameValue<bool>("m_joinYoshi", configJoinYoshi) & NameValue<s32>("m_luigiStory", configLuigiStory) &
+            NameValue<s32>("m_yoshiColor", configYoshiColor);
+        loadSlot = saveSlot;
     }
 };
+static_assert(offsetof(pouch::PouchData, configGswEvent) - offsetof(pouch::PouchData, loadSlot) ==
+                  offsetof(ConfigRecord, configGswEvent),
+              "ConfigRecord layout");
+static_assert(offsetof(pouch::PouchData, configYoshiColor) - offsetof(pouch::PouchData, loadSlot) ==
+                  offsetof(ConfigRecord, configYoshiColor),
+              "ConfigRecord layout");
+
+// The settings record of `data`.
+inline ConfigRecord& GetConfigRecord(pouch::PouchData* data) {
+    return *reinterpret_cast<ConfigRecord*>(&data->loadSlot);
+}
 
 // The settings of a new game. Only inlined copies exist.
 inline void ResetConfig(pouch::PouchData* data) {
@@ -135,14 +151,17 @@ inline void ResetConfig(pouch::PouchData* data) {
 }  // namespace
 
 // 0x7100959444
-JsonReader::JsonReader(nn::nlib::InputStream* stream) : m_Parser(nullptr), m_Root(nullptr), m_Stack() {
-    m_Parser = new nn::nlib::msgpack::JsonStreamParser();
-    nn::nlib::msgpack::JsonStreamParserSettings settings = {0x2000, 0x8000, 0x800, 0x10, 0, false};
+JsonReader::JsonReader(nn::nlib::InputStream* stream) : m_Parser(), m_Root(), m_Stack() {
+    m_Parser.reset(new nn::nlib::msgpack::JsonStreamParser());
+    nn::nlib::msgpack::JsonStreamParserSettings settings;
+    settings.max_array_size = 0x2000;
+    settings.max_map_size = 0x8000;
+    settings.token_buffer_size = 0x800;
+    settings.max_depth = 0x10;
     m_Parser->Init(settings);
     m_Parser->Open(stream);
-    // FIXME: m_Root is nlib's UniquePtr<MpObject> in main (the old root is freed here).
-    m_Root = nn::nlib::msgpack::JsonStreamParser::Parse(m_Parser, false);
-    m_Stack.push(m_Root);
+    m_Root = nn::nlib::msgpack::JsonStreamParser::Parse(m_Parser.get(), nullptr);
+    m_Stack.push(m_Root.get());
 }
 
 // 0x710095894c
@@ -164,8 +183,7 @@ void Config::load(const char* path) {
         nn::nlib::MemoryInputStream stream(buffer, size);
         JsonReader reader(&stream);
         pouch::PouchData* data = pouch::g_PouchData;
-        ConfigRecord record = {data};
-        reader & NameValue<ConfigRecord>(std::string(), record);
+        reader.readRoot(GetConfigRecord(data));
         // FIXME: the parser's word at +8 (read as version) set means the file did not parse.
         if (reader.version() != 0) {
             ResetConfig(pouch::g_PouchData);
@@ -174,20 +192,24 @@ void Config::load(const char* path) {
     delete[] buffer;
 }
 
+// Gives `writer` a generator writing into `stream`.
+static inline void OpenWriter(JsonWriter& writer, nn::nlib::OutputStream* stream) {
+    writer.m_Generator = new JsonWriter::Generator();
+    nn::nlib::msgpack::JsonStreamGeneratorSettings settings = {0x100};
+    writer.m_Generator->Init(settings);
+    writer.m_Generator->Open(stream);
+}
+
 // 0x71009595c0
 void Config::save() {
     char file[0x100];
     std::strcpy(file, "save:/cf.bin");
     u8* buffer = new u8[CONFIG_BUFFER_SIZE]();
-    nn::nlib::MemoryOutputStream stream(buffer, CONFIG_BUFFER_SIZE);
     {
+        nn::nlib::MemoryOutputStream stream(buffer, CONFIG_BUFFER_SIZE);
         JsonWriter writer;
-        writer.m_Generator = new JsonWriter::Generator();
-        nn::nlib::msgpack::JsonStreamGeneratorSettings settings = {0x100};
-        writer.m_Generator->Init(settings);
-        writer.m_Generator->Open(&stream);
-        ConfigRecord record = {pouch::g_PouchData};
-        writer.writeRoot(record);
+        OpenWriter(writer, &stream);
+        writer.writeRoot(GetConfigRecord(pouch::g_PouchData));
         if (writer.m_Generator->GetErrorValue() == 0) {
             g_Manager->m_Storage->open(file, nn::fs::OpenMode_Write | nn::fs::OpenMode_AllowAppend);
             g_Manager->m_Storage->write(buffer, stream.Pos());

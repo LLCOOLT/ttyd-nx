@@ -18,14 +18,16 @@ inline nn::g3d::ModelObj* G3dModelOf(const Manager* manager) {
 // The box around the submesh boxes of `shape`; nothing for a shape without submeshes.
 inline void CalcShapeBounds(const nn::g3d::ShapeObj* shape, nn::util::Vector3fType* min,
                             nn::util::Vector3fType* max) {
+    const nn::g3d::Aabb* boxes = shape->GetSubMeshBoundingArray();
     s32 count = shape->GetResource()->GetSubMeshCount();
     if (count == 0) {
         return;
     }
-    const nn::g3d::Aabb* boxes = shape->GetSubMeshBoundingArray();
-    *min = boxes[0].min;
-    *max = boxes[0].max;
     for (s32 i = 0; i < count; i++) {
+        if (i == 0) {
+            *min = boxes[i].min;
+            *max = boxes[i].max;
+        }
         min->_v = vminq_f32(min->_v, boxes[i].min._v);
         max->_v = vmaxq_f32(max->_v, boxes[i].max._v);
     }
@@ -178,6 +180,12 @@ __attribute__((noinline)) s32 FindBoneIndex(const nn::g3d::SkeletonObj* skeleton
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from FindLocator.
 __attribute__((noinline)) Locator* Manager::find(s32 boneIndex) {
     return add(boneIndex);
+}
+
+// The locator on bone `boneIndex` of `manager`, or null: Manager::findLocator called from another
+// unit, so that ThinLTO inlines it only at the link (wld::btl::unit::Model::updateVisibility).
+Locator* FindLocator(Manager* manager, s32 boneIndex) {
+    return manager->findLocator(boneIndex);
 }
 
 // 0x7100255314

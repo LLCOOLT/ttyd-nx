@@ -47,8 +47,10 @@
 namespace nn {
 namespace oe {
 settings::LanguageCode GetDesiredLanguage();
-s32 GetAvailableLanguageCodes(settings::LanguageCode* outCodes, s32 count);
 }  // namespace oe
+namespace settings {
+s32 GetAvailableLanguageCodes(LanguageCode* outCodes, s32 count);
+}  // namespace settings
 namespace time {
 Result Initialize();
 }  // namespace time
@@ -138,11 +140,12 @@ Manager* g_Manager;
 
 namespace sys {
 
-u32 g_Counter;
+// The frame counter (0x7102520810): hidden, main reads it with adrp from other units.
+__attribute__((visibility("hidden"))) u32 g_Counter;
 u32 g_SystemFlagsIgnored;
 u32 g_SystemFlags;
 // Whether the console was in handheld mode at the last operation mode change (0x7102520814).
-bool g_IsHandheld;
+__attribute__((visibility("hidden"))) bool g_IsHandheld;
 // Signalled by the notification thread when the operation mode changes; the process
 // sys::NotificationMessage waits on it (0x7102520820).
 // 0x710032aa30 (its static initialiser; 0x7100329790 is the destructor it registers)
@@ -311,7 +314,7 @@ void StartGame() {
     sys::g_Language = static_cast<nn::settings::Language>(0);
     nn::settings::LanguageCode desired = nn::oe::GetDesiredLanguage();
     nn::settings::LanguageCode available[32];
-    s32 availableCount = nn::oe::GetAvailableLanguageCodes(available, 32);
+    s32 availableCount = nn::settings::GetAvailableLanguageCodes(available, 32);
     for (s32 i = 0; i < availableCount; i++) {
         if (strcmp(desired.string, available[i].string) == 0) {
             sys::g_Language = static_cast<nn::settings::Language>(i);

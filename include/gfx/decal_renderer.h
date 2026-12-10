@@ -197,6 +197,10 @@ public:
     // with `testsStencil` only where the stencil bit 8 is set (0x71003a159c).
     void drawEx(CommandBuffer& buffer, DrawPass pass, bool usesReceiveMask, bool testsStencil,
                 std::function<bool(const LocalData&)> filter);
+    // Draws the decals of `pass` unless the renderer is hidden, without a filter (the transfer
+    // objects' draw lambdas of wld::GfxObj; defined in the .cpp, where the empty filter's destructor
+    // folds away, and inlined into them at the link; provisional name).
+    void drawPassIfShown(CommandBuffer& buffer, DrawPass pass);
     // Marks the elements that receive the decals in the stencil bit 1 of the depth buffer of the
     // frame buffer (`onFrameBuffer`) or of the G-buffer; returns how many there are (inlined into
     // drawEx).

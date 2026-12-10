@@ -92,6 +92,32 @@ static inline __attribute__((always_inline)) void FireConditionInline(Trigger* s
     }
 }
 
+// The enter volume: full inside `inner`, fading to 0 at `range` (inverted on request).
+static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 distance, f32 inner, f32 range) {
+    f32 volume = 1.0f;
+    if (!(distance <= inner)) {
+        f32 over = distance - inner;
+        f32 span = range - inner;
+        if (over < 0.0f) {
+            over = 0.0f;
+        }
+        if (span <= 0.0f) {
+            span = 1.0f;
+        }
+        volume = 1.0f - over / span;
+        if (volume < 0.0f) {
+            volume = 0.0f;
+        }
+        if (volume > 1.0f) {
+            volume = 1.0f;
+        }
+    }
+    self->m_Volume = volume;
+    if (self->m_Data->invertVolume != 0) {
+        self->m_Volume = 1.0f - volume;
+    }
+}
+
 // 0x71000939f8
 void Trigger::Update(f32 frames) {
     if (m_Released || m_Data == nullptr || m_Actions == nullptr) {
@@ -116,45 +142,7 @@ void Trigger::Update(f32 frames) {
         const data::TriggerData* data = m_Data;
         f32 range;
         f32 distance;
-        if (data->enterUseBox == 0) {
-            bool use_height = false;
-            if (data->enterUseHeight != 0) {
-                if (data->enterHeight <= 0.0f) {
-                    use_height = true;
-                } else {
-                    m_MinY = m_Pos.y;
-                    m_MaxY = m_Pos.y + data->enterHeight;
-                    use_height = true;
-                }
-            }
-            range = m_Range > 0.0f ? m_Range : data->enterRange;
-            distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, use_height, data->mask, m_Pos);
-            if (m_Data->useVolume != 0) {
-                f32 inner = m_Data->enterInnerRange;
-                f32 volume = 1.0f;
-                if (inner < distance) {
-                    f32 span = range - inner;
-                    f32 over = distance - inner;
-                    if (over <= 0.0f) {
-                        over = 0.0f;
-                    }
-                    if (span <= 0.0f) {
-                        span = 1.0f;
-                    }
-                    volume = 1.0f - over / span;
-                    if (volume <= 0.0f) {
-                        volume = 0.0f;
-                    }
-                    if (volume > 1.0f) {
-                        volume = 1.0f;
-                    }
-                }
-                m_Volume = volume;
-                if (m_Data->invertVolume != 0) {
-                    m_Volume = 1.0f - volume;
-                }
-            }
-        } else {
+        if (data->enterUseBox != 0) {
             f32 min_y = m_MinY;
             f32 max_y = m_MaxY;
             if (data->enterBoxHeight > 0.0f) {
@@ -163,26 +151,22 @@ void Trigger::Update(f32 frames) {
                 max_y = min_y + data->enterBoxHeight;
                 m_MaxY = max_y;
             }
-            f32 size = data->enterBoxWidth;
-            if (data->enterBoxHeight < size) {
-                size = data->enterBoxHeight;
-            }
+            f32 size = data->enterBoxWidth <= data->enterBoxHeight ? data->enterBoxWidth : data->enterBoxHeight;
             range = m_Range > 0.0f ? m_Range : size;
             distance = m_Manager->GetNearestDistanceInBox(data->enterBoxWidth, data->enterBoxDepth, min_y, max_y,
                                                           data->mask, m_Pos);
             if (m_Data->useVolume != 0) {
-                f32 volume = 1.0f;
-                if (distance > 0.0f) {
-                    f32 span = range > 0.0f ? range : 1.0f;
-                    volume = 1.0f - distance / span;
-                    if (volume > 1.0f) {
-                        volume = 1.0f;
-                    }
-                }
-                m_Volume = volume;
-                if (m_Data->invertVolume != 0) {
-                    m_Volume = 1.0f - volume;
-                }
+                SetVolume(this, distance, 0.0f, range);
+            }
+        } else {
+            if (data->enterUseHeight != 0 && data->enterHeight > 0.0f) {
+                m_MinY = m_Pos.y;
+                m_MaxY = m_Pos.y + data->enterHeight;
+            }
+            range = m_Range > 0.0f ? m_Range : data->enterRange;
+            distance = m_Manager->GetNearestDistance(m_MinY, m_MaxY, data->enterUseHeight != 0, data->mask, m_Pos);
+            if (m_Data->useVolume != 0) {
+                SetVolume(this, distance, m_Data->enterInnerRange, range);
             }
         }
         if (distance < range) {

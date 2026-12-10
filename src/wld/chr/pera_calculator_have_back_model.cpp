@@ -128,15 +128,6 @@ inline f32 SideFlipDir(PeraCalculator* pera) {
 
 }  // namespace
 
-// 0x710050e7c8: PeraCalculator::~PeraCalculator, inline in wld/chr/pera_calculator.h.
-PeraCalculator_HaveBackModel::~PeraCalculator_HaveBackModel() {}
-PeraCalculator_Normal::~PeraCalculator_Normal() {}
-PeraCalculator_NoFlip::~PeraCalculator_NoFlip() {}
-PeraCalculator_PaperMode::~PeraCalculator_PaperMode() {}
-PeraCalculator_Hammer::~PeraCalculator_Hammer() {}
-PeraCalculator_DotMode::~PeraCalculator_DotMode() {}
-PeraCalculator_NoFlip_ForPeraDirCheck::~PeraCalculator_NoFlip_ForPeraDirCheck() {}
-
 void PeraCalculator::reset(f32, f32) {
     s32 side = m_TargetSide;
     m_Rest = SideTurnAngle(side);
@@ -590,30 +581,30 @@ u32 Direction::calcSide(f32 angle) const {
 }
 
 // 0x710050d310
+// The sign tests are `!(x >= 0)` (main's `lt`, true for NaN) and the unchanged tests are written as
+// `!=` tests: in that form main's early returns branch to the one return at the end.
 void Direction::updateFlip() {
     f32 prev = m_FlipScale;
-    u32 flipFlag;
     if (m_Flags & DIRECTION_SIDE_FROM_ANGLE) {
         m_FlipScale = 1.0f;
         m_BaseFlipScale = 1.0f;
-        if (prev == 1.0f) {
+        if (!(prev != 1.0f)) {
             return;
         }
-        flipFlag = 1;
     } else {
         f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(m_Angle));
-        m_FlipScale = sin < 0.0f ? 1.0f : -1.0f;
-        m_BaseFlipScale = nn::util::SinEst(nn::util::DegreeToRadian(m_TargetAngle)) < 0.0f ? 1.0f : -1.0f;
-        if (prev == m_FlipScale) {
+        m_FlipScale = !(sin >= 0.0f) ? 1.0f : -1.0f;
+        m_BaseFlipScale = !(nn::util::SinEst(nn::util::DegreeToRadian(m_TargetAngle)) >= 0.0f) ? 1.0f : -1.0f;
+        if (prev != m_FlipScale) {
+            if (m_FlipScale <= 0.0f) {
+                m_Flags = (m_Flags & ~DIRECTION_FLIP_MASK) | 2;
+                return;
+            }
+        } else {
             return;
         }
-        if (sin < 0.0f) {
-            flipFlag = 1;
-        } else {
-            flipFlag = 2;
-        }
     }
-    m_Flags = (m_Flags & ~DIRECTION_FLIP_MASK) | flipFlag;
+    m_Flags = (m_Flags & ~DIRECTION_FLIP_MASK) | 1;
 }
 
 // The target angle of a model at `angle` from the camera: its side's angle in `sideAngles`,
@@ -1105,6 +1096,12 @@ void Direction::setPeraType(s32 type) {
     }
 }
 
+// FAKE: Direction::finishTurn out of line (chr::FinishPera, docs/FAKES.md). Inlined only at the
+// link, after the native's handle lookup, its accesses keep the lookup's null path in front of them.
+void FinishDirectionTurn(Direction& direction) {
+    direction.finishTurn();
+}
+
 bool Direction::isPeraEnd() const {
     return isTurnEnd();
 }
@@ -1497,41 +1494,49 @@ bool IsInsideView(NpcView view, const chr::Chr* npc, const chr::Chr* target) {
     return diff.LengthSquared() <= view.dist * view.dist;
 }
 
+// The origin the view's lines are drawn from (the draw calls are compiled out).
+static inline const math::Vec3& ViewOrigin() {
+    static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
+    return s_Zero;
+}
+
+// 0x71005029dc
 // The view's fan in the debug build; the release build keeps the colours and the
 // segment matrices without drawing them.
-// 0x71005029dc
 void DrawView(f32 r, f32 g, f32 b, const NpcView& view, const chr::Chr* npc) {
     f32 angle = view.angle;
     f32 segments = (angle + 4.0f) / 5.0f;
-    bool hasHeight = view.top != 0.0f || view.bottom != 0.0f;
-    f32 top = hasHeight ? view.top : 0.5f;
-    f32 bottom = hasHeight ? view.bottom : -0.5f;
+    bool noHeight = view.top == 0.0f && view.bottom == 0.0f;
+    f32 top = noHeight ? 0.5f : view.top;
+    f32 bottom = noHeight ? -0.5f : view.bottom;
     math::Vec3 pos = npc->m_Position;
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
+    static_cast<void>(ViewOrigin());
     s32 count = static_cast<s32>(segments);
     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(r, g, b, 0.3f);
     math::Mtx43 mtx = math::Mtx43::Identity();
     if (count > 0) {
         f32 step = angle / static_cast<f32>(count);
-        f32 height = bottom == top ? bottom : top;
         for (s32 i = 0; i < count; i++) {
+            math::Vec3 center;
+            if (bottom == top) {
+                center = pos + math::Vec3(0.0f, bottom, 0.0f);
+            } else {
+                center = pos + math::Vec3(0.0f, top, 0.0f);
+            }
             f32 dir = view.useDir ? npc->m_Dir : npc->m_Direction.m_Angle;
             mtx.SetRotate(math::Vec3(
                 0.0f,
-                nn::util::DegreeToRadian(step * static_cast<f32>(i) + (90.0f - dir) +
-                                         view.angle * -0.5f),
+                nn::util::DegreeToRadian(step * static_cast<f32>(i) + (90.0f - dir) + view.angle * -0.5f),
                 0.0f));
-            mtx.set_axis_w(math::Vec3(pos.get_x() + 0.0f, pos.get_y() + height, pos.get_z() + 0.0f));
+            mtx.set_axis_w(center);
         }
     }
     dbg::g_DrawManager->m_Style->m_Color = math::Vec4(1.0f, 1.0f, 1.0f, 0.8f);
     for (s32 i = 0; i <= count; i++) {
         if (i == 0 || i == count) {
-            static const math::Vec3 s_EdgeZero = math::Vec3Static::Zero();
-            static_cast<void>(s_EdgeZero);
+            static_cast<void>(ViewOrigin());
         }
     }
-    static_cast<void>(s_Zero);
 }
 
 // 0x7100502d98
@@ -2011,6 +2016,8 @@ ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
     m_Set.reset(new ModelSet());
     if (scene != nullptr) {
         m_Scene = scene;
+        // FAKE: keeps SimplifyCFG from sinking the two m_Scene stores into one (docs/FAKES.md).
+        asm("");
     } else {
         m_Scene = g_Wld->m_GfxObj->getSceneObj();
     }
@@ -2056,12 +2063,12 @@ static inline void BuildMotions(ModelCtrl* loads) {
                     entry.key = anime.key;
                     entry.name = anime.anime;
                     entry.style = style.style;
-                    motion.styles[style.style].push_back(entry);
+                    motion.styles[style.style].emplace_back(entry);
                 }
             }
         }
         motion.name = loads->m_MotionSource->motions[i].name;
-        loads->m_Motions.push_back(motion);
+        loads->m_Motions.emplace_back(motion);
     }
 }
 
@@ -2397,7 +2404,7 @@ void ModelSet::requestTexture(u32 index, std::string_view name, bool now) {
 // 0x71005076a8
 void ModelSet::applyTextures(base::Model* model) {
     for (auto& entry : textures) {
-        u32 index = entry.first;
+        s32 index = entry.first;
         ResSlot<res::ResTexture>& slot = entry.second;
         if (!slot.isReady()) {
             continue;
@@ -2408,19 +2415,28 @@ void ModelSet::applyTextures(base::Model* model) {
         }
         nn::gfx::ResTextureFile* texFile =
             nn::gfx::ResTextureFile::ResCast(slot.handle.getAs<res::ResTexture>()->m_File->getData());
-        gfx::models::DefaultObj* obj = model->m_Objs[index]->obj;
-        nn::g3d::ModelObj* modelObj = &obj->m_G3dModel;
-        for (int i = 0; i < modelObj->GetMaterialCount(); i++) {
+        nn::g3d::ModelObj* modelObj = &model->m_Objs[static_cast<u32>(index)]->obj->m_G3dModel;
+        for (int i = 0, materialCount = modelObj->GetMaterialCount(); i < materialCount; i++) {
             nn::g3d::MaterialObj* mat = modelObj->GetMaterial(i);
-            const nn::g3d::ResMaterial* resMat = mat->GetResource();
-            for (int j = 0; j < resMat->GetTextureCount(); j++) {
-                mat->SetTexture(j, resMat->GetTexture(j));
+            for (int j = 0, textureCount = mat->GetResource()->GetTextureCount(); j < textureCount; j++) {
+                mat->SetTexture(j, mat->GetResource()->GetTexture(j));
             }
         }
-        obj->setTextureFile(0, texFile);
+        model->m_Objs[static_cast<u32>(index)]->obj->setTextureFile(0, texFile);
         loads[index].texture = std::move(slot);
     }
     textures.clear();
+}
+
+// FAKE: forgets animation slot `index` of `ctrl` and destroys the model's animation there (the
+// native chr::DestroyAnime, docs/FAKES.md): inlined only at the link after the native's handle
+// lookup, its accesses keep the lookup's null path in front of them.
+void DestroyModelAnime(ModelCtrl& ctrl, s32 index) {
+    std::string& name = ctrl.m_AnimeNames[index];
+    if (!name.empty()) {
+        name = "";
+        ctrl.m_Model->destroyAnime(index);
+    }
 }
 
 // Takes the texture of render object `index` off.
@@ -2481,9 +2497,9 @@ void ModelCtrl::reload(bool) {
             end = first->m_FrameCtrl != nullptr ? first->m_FrameCtrl->m_EndFrame : 0.0f;
         }
         if (changeAnime(m_AnimeNames[i].c_str(), i, true, false) == 0) {
-            m_Model->setAnimeFrame(frame <= end ? frame : end, i);
+            m_Model->setAnimeFrame(frame > end ? end : frame, i);
         }
-        if (gfx::ModelAnim* anim = GetObjAnimSet(m_Model.get())->m_Anims[i].get()) {
+        if (gfx::ModelAnim* anim = GetObjAnimSet(m_Model.get())->m_Anims[static_cast<s32>(i)].get()) {
             anim->m_Speed = speed;
         }
     }
@@ -2560,13 +2576,13 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
         if (std::strcmp(playingName, anime->name.c_str()) == 0 &&
             m_ModelStyle != static_cast<u32>(anime->style)) {
             // The style changes along with the motion's animation (the odd styles).
-            if (m_ModelStyle < 6 && ((1u << m_ModelStyle) & 0x2a) != 0) {
+            if (static_cast<u32>(m_ModelStyle) < 6 && ((1u << m_ModelStyle) & 0x2a) != 0) {
                 m_ModelStyle = anime->style;
             }
             return 1;
         }
         m_Model->changeAnime(anime->name.c_str(), index, flags);
-        if (m_ModelStyle < 6 && ((1u << m_ModelStyle) & 0x2a) != 0) {
+        if (static_cast<u32>(m_ModelStyle) < 6 && ((1u << m_ModelStyle) & 0x2a) != 0) {
             m_ModelStyle = anime->style;
         }
     } else {
@@ -2692,7 +2708,12 @@ bool ModelCtrl::changesObj(const char* name, s32 index) {
     if (current == obj) {
         return false;
     }
-    return m_Set->loads.at(obj).model.handle.get() != nullptr;
+    if (m_Set->loads.at(obj).model.handle.get() == nullptr) {
+        return false;
+    }
+    // FAKE: keeps main's branch to a `return true` block (a cset otherwise); no code (docs/FAKES.md).
+    __builtin_assume(index >= 0);
+    return true;
 }
 
 // 0x7100508ce0

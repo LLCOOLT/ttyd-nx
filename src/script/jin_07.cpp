@@ -46,8 +46,9 @@ const u8 TERESA_STATE_WAIT = 0;  // waiting in the box
 const u8 TERESA_STATE_FLY = 1;   // flying along the curve
 const u8 TERESA_STATE_END = 99;  // arrived
 
-// The Boos, one per crowd NPC (0x7102610370). Hidden: it is in this file in main.
-extern __attribute__((visibility("hidden"))) Teresa* g_Teresas;
+// The Boos, one per crowd NPC (0x7102610370). Internal to this file: main keeps the pointer in a
+// register across updateTeresa's stores (its address never escapes).
+static Teresa* g_Teresas;
 
 }  // namespace jin_07
 
@@ -170,7 +171,15 @@ void jin_07::updateTeresa() {
     wld::fld::nannpc::MassNpc* npc = work.table;
     for (s32 i = 0; i < num; i++, npc++) {
         Teresa* teresa = &g_Teresas[i];
-        if (teresa->m_State == TERESA_STATE_FLY) {
+        if (teresa->m_State == TERESA_STATE_WAIT) {
+            npc->texId = 0;
+            teresa->m_Delay -= pouch::g_PouchData->fieldTimeStep;
+            if (teresa->m_Delay <= 0.0f) {
+                npc->flags |= 1;
+                g_OutBoxNum++;
+                teresa->m_State++;
+            }
+        } else if (teresa->m_State == TERESA_STATE_FLY) {
             npc->texId = static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 3 + 1;
             f32 rise = teresa->m_Goal.get_y() * 3.4f;
             if (rise <= 20.0f) {
@@ -190,14 +199,6 @@ void jin_07::updateTeresa() {
                 teresa->m_Step = 0.01f;
                 teresa->m_State = TERESA_STATE_END;
                 g_EndProcNum++;
-            }
-        } else if (teresa->m_State == TERESA_STATE_WAIT) {
-            npc->texId = 0;
-            teresa->m_Delay -= pouch::g_PouchData->fieldTimeStep;
-            if (teresa->m_Delay <= 0.0f) {
-                npc->flags |= 1;
-                g_OutBoxNum++;
-                teresa->m_State++;
             }
         }
     }

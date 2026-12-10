@@ -36,32 +36,37 @@ inline void StopVoice(Voice* voice, Fade fade) { voice->Stop(fade, false); }
 // Stops channel `index` of `channels` and forgets its data: its own voice (if it stops with the
 // anime, or if `kill`), its trigger and action sets, its entries' voices and effect emitters. Clears
 // the channel's bit in `mask`; the signal goes idle once no channel of any kind plays.
-__attribute__((always_inline)) inline void StopChannel(SoundSignal* signal, SoundSignal::Channel* channels, s32 index,
+__attribute__((always_inline)) inline void StopChannel(SoundSignal* signal,
+                                                       fnd::UniquePtr<SoundSignal::Channel>& channels, s32 index,
                                                        u32& mask, bool kill, f32 fade, const char* stopWarning,
                                                        const char* killWarning) {
-    SoundSignal::Channel& channel = channels[index];
-    if (channel.stopOnDestroy || kill) {
-        Voice* voice = channel.voice.Get<Voice>();
-        if (voice != nullptr && voice->IsActive()) {
-            if (!kill) {
-                // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
-                g_Proxy->Print(stopWarning, voice->m_Label);
-                StopVoice(voice, Fade(fade));
-            } else {
-                g_Proxy->Print(killWarning, voice->m_Label);
-                voice->Kill();
+    // The entries are reached through the array read again (main reloads it after the sets are destroyed).
+    {
+        SoundSignal::Channel& channel = channels.get()[index];
+        if (channel.stopOnDestroy || kill) {
+            Voice* voice = channel.voice.Get<Voice>();
+            if (voice != nullptr && voice->IsActive()) {
+                if (!kill) {
+                    // TODO: IProxy slot 62 (0x1f0) prints the warning; declare it.
+                    g_Proxy->Print(stopWarning, voice->m_Label);
+                    StopVoice(voice, Fade(fade));
+                } else {
+                    g_Proxy->Print(killWarning, voice->m_Label);
+                    voice->Kill();
+                }
             }
         }
+        channel.voice.Invalidate();
+        if (channel.triggerSet.isValid()) {
+            signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
+            channel.triggerSet.clear();
+        }
+        if (channel.actionSet.isValid()) {
+            signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
+            channel.actionSet.clear();
+        }
     }
-    channel.voice.Invalidate();
-    if (channel.triggerSet.isValid()) {
-        signal->GetOwner()->m_TriggerManager->DestroyTriggerSet(channel.triggerSet);
-        channel.triggerSet.clear();
-    }
-    if (channel.actionSet.isValid()) {
-        signal->GetOwner()->m_ActionManager->DestroyActionSet(channel.actionSet);
-        channel.actionSet.clear();
-    }
+    SoundSignal::Channel& channel = channels.get()[index];
     for (s32 i = 0; i < channel.entryCount; i++) {
         SoundSignal::Entry& entry = channel.entries[i];
         if (entry.data == nullptr || (!kill && !entry.data->stopWithAnime)) {
@@ -111,7 +116,7 @@ __attribute__((always_inline)) inline void StopChannel(SoundSignal* signal, Soun
     mask &= ~(1u << (index & 0x1f));
     if (signal->m_AnimeMask == 0 && signal->m_EffectAnimeMask == 0 && signal->m_LightAnimeMask == 0 &&
         signal->m_VoiceAnimeMask == 0) {
-        signal->GetOwner()->DeactivateSoundSignal(signal);
+        signal->GetOwner()->ActivateSoundSignal(signal);
     }
     signal->m_Paused = false;
 }
@@ -320,7 +325,7 @@ void SoundSignal::UpdateRangeVoices() {
             u32 id = m_Owner->FindData(m_Owner->MakeSoundSignalName(m_Target->getAnimeName(), channel.name, i));
             if ((id & Manager::ID_SIGNAL_DATA) == 0) {
                 channel.voice =
-                    m_Owner->PlayVoice(Handle(), m_Target->getName(), id, nullptr, m_Actor, PlayParam());
+                    m_Owner->PlayVoiceIndex(Handle(), m_Target->getName(), id, nullptr, m_Actor, PlayParam());
                 if (Voice* played = channel.voice.Get<Voice>()) {
                     played->SetHold(true);
                     using NotifyFn = void (*)(SoundSignalTarget*, Handle, Handle);
@@ -416,8 +421,8 @@ void SoundSignal::UpdateAnime() {
             nextFrame = prevFrame + g_Target->GetFrameCount();
             curFrame = nextFrame;
         } else {
-            f32 startFrame = m_Target->getAnimeStartFrame(i);
-            f32 endFrame = m_Target->getAnimeEndFrame(i);
+            f32 startFrame = m_Target->getAnimeFrame(i);
+            f32 endFrame = m_Target->getModelAnimeEndFrame(i);
             nextFrame = endFrame;
             curFrame = (startFrame < endFrame) ? startFrame : endFrame;
         }
@@ -531,8 +536,8 @@ void SoundSignal::UpdateAnime() {
                 char buf[0x40];
                 Sprintf(buf, sizeof(buf), "%s%s", entryData.voiceName, targetName);
                 m_LastFrame = 1;
-                std::strncpy(m_LastLabel, buf, sizeof(m_LastLabel));
-                std::strncpy(m_LastName, entryData.voiceName, sizeof(m_LastName));
+                std::strcpy(m_LastLabel, buf);
+                std::strcpy(m_LastName, entryData.voiceName);
             }
         }
 
@@ -743,7 +748,7 @@ void SoundSignal::UpdateLightAnime() {
                 }
             }
 
-            if (!g_Proxy->IsDebugEnabled()) {
+            if (!g_Proxy->IsMonoOutput()) {
                 s32 console = entryData.console;
                 if (console == 1 || console == 2) {
                     s32 want = (console == 1) ? 2 : 1;
@@ -861,10 +866,10 @@ void SoundSignal::UpdateLightAnime() {
 }
 
 // 0x7100052c88
-void SoundSignal::StopAnimeAll(f32 fade, bool kill) {
-    if (m_AnimeMask != 0) {
-        for (s32 i = 0; i < m_AnimeChannelCount; i++) {
-            StopAnime(this, i, kill, fade);
+void SoundSignal::StopAnimeAll(SoundSignal* signal, f32 fade, bool kill) {
+    if (signal->m_AnimeMask != 0) {
+        for (s32 i = 0; i < signal->m_AnimeChannelCount; i++) {
+            StopAnime(signal, i, kill, fade);
         }
     }
 }
@@ -956,15 +961,16 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
     if (index >= signal->m_AnimeChannelCount) {
         return;
     }
-    Channel& channel = signal->m_AnimeChannels[index];
+    Channel* channels = signal->m_AnimeChannels.get();
+    Channel& channel = channels[index];
     StopAnime(signal, index, false, ANIME_STOP_FADE);
     signal->m_Target = target;
     if (signal->m_Started) {
         signal->m_Actor.Get<Actor>()->SetPos(signal->m_Target->getPosition());
     }
     channel.data = nullptr;
-    const char* signalName = signal->m_Owner->MakeAnimeSignalName(signal->m_Target->getAnimeName(), name, -1);
-    u32 id = signal->m_Owner->FindDataId(signalName);
+    const char* signalName = signal->m_Owner->MakeSoundSignalName(signal->m_Target->getAnimeName(), name, -1);
+    u32 id = signal->m_Owner->FindSoundSignalData(signalName);
     if (id != ~0u) {
         if ((id & Manager::ID_SIGNAL_DATA) != 0) {
             const data::SoundSignalData* data = data::GetSoundSignalData(id, 0);
@@ -975,7 +981,7 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
             signal->m_LastLabel[0] = '\0';
             signal->m_LastName[0] = '\0';
         } else {
-            channel.voice = signal->m_Owner->PlayVoice(Handle(), signal->m_Target->getAnimeName(), id, nullptr,
+            channel.voice = signal->m_Owner->PlayVoiceIndex(Handle(), signal->m_Target->getAnimeName(), id, nullptr,
                                                        signal->m_Actor, PlayParam());
             if (Voice* voice = channel.voice.Get<Voice>()) {
                 voice->SetHold(true);
@@ -999,7 +1005,7 @@ void SoundSignal::StopAnime(SoundSignal* signal, s32 index, bool kill, f32 fade)
     if (index >= signal->m_AnimeChannelCount || signal->m_AnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_AnimeChannels.get(), index, signal->m_AnimeMask, kill, fade,
+    StopChannel(signal, signal->m_AnimeChannels, index, signal->m_AnimeMask, kill, fade,
                 "#SoundLibrary warning : SoundSignal Stop by destory anime : %s\n",
                 "#SoundLibrary warning : SoundSignal Kill by destory anime : %s\n");
 }
@@ -1024,15 +1030,16 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
     if (index >= signal->m_LightChannelCount) {
         return;
     }
-    Channel& channel = signal->m_LightChannels[index];
+    Channel* channels = signal->m_LightChannels.get();
+    Channel& channel = channels[index];
     StopLightAnime(signal, index, false);
     signal->m_Target = target;
     if (signal->m_Started) {
         signal->m_Actor.Get<Actor>()->SetPos(signal->m_Target->getPosition());
     }
     channel.data = nullptr;
-    const char* signalName = signal->m_Owner->MakeLightSignalName(signal->m_Target->getAnimeName(), name, -1);
-    u32 id = signal->m_Owner->FindDataId(signalName);
+    const char* signalName = signal->m_Owner->MakeSoundSignalLoopName(signal->m_Target->getAnimeName(), name, -1);
+    u32 id = signal->m_Owner->FindSoundSignalData(signalName);
     if (id != ~0u) {
         if ((id & Manager::ID_SIGNAL_DATA) != 0) {
             const data::SoundSignalData* data = data::GetSoundSignalData(id, 0);
@@ -1043,7 +1050,7 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
             signal->m_LastLabel[0] = '\0';
             signal->m_LastName[0] = '\0';
         } else {
-            channel.voice = signal->m_Owner->PlayVoice(Handle(), signal->m_Target->getAnimeName(), id, nullptr,
+            channel.voice = signal->m_Owner->PlayVoiceIndex(Handle(), signal->m_Target->getAnimeName(), id, nullptr,
                                                        signal->m_Actor, PlayParam());
             if (Voice* voice = channel.voice.Get<Voice>()) {
                 voice->SetHold(true);
@@ -1067,7 +1074,7 @@ void SoundSignal::StopLightAnime(SoundSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_LightChannelCount || signal->m_LightAnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_LightChannels.get(), index, signal->m_LightAnimeMask, kill, ANIME_STOP_FADE,
+    StopChannel(signal, signal->m_LightChannels, index, signal->m_LightAnimeMask, kill, ANIME_STOP_FADE,
                 "#SoundLibrary warning : SoundSignal Stop by destory light anime : %s\n",
                 "#SoundLibrary warning : SoundSignal Kill by destory light anime : %s\n");
 }
@@ -1147,7 +1154,7 @@ void SoundSignal::StopEffectAnime(SoundSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_AnimeChannelCount || signal->m_EffectAnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_AnimeChannels.get(), index, signal->m_EffectAnimeMask, kill, ANIME_STOP_FADE,
+    StopChannel(signal, signal->m_AnimeChannels, index, signal->m_EffectAnimeMask, kill, ANIME_STOP_FADE,
                 "#SoundLibrary warning : SoundSignal Stop by destory effect anime : %s\n",
                 "#SoundLibrary warning : SoundSignal Kill by destory effect anime : %s\n");
 }
@@ -1218,7 +1225,7 @@ void SoundSignal::StopVoiceAnime(SoundSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_AnimeChannelCount || signal->m_VoiceAnimeMask == 0) {
         return;
     }
-    StopChannel(signal, signal->m_AnimeChannels.get(), index, signal->m_VoiceAnimeMask, kill, ANIME_STOP_FADE,
+    StopChannel(signal, signal->m_AnimeChannels, index, signal->m_VoiceAnimeMask, kill, ANIME_STOP_FADE,
                 "#SoundLibrary warning : SoundSignal Stop by destory voice anime : %s\n",
                 "#SoundLibrary warning : SoundSignal Kill by destory voice anime : %s\n");
 }
@@ -1228,18 +1235,20 @@ void SoundSignal::SetAnimeFrame(SoundSignal* signal, s32 index, f32 frame) {
     if (index >= signal->m_AnimeChannelCount) {
         return;
     }
-    Channel& channel = signal->m_AnimeChannels[index];
+    Channel* channels = signal->m_AnimeChannels.get();
+    Channel& channel = channels[index];
     if (frame != 0.0f || channel.frame != -1.0f) {
         channel.frame = frame;
     }
-    if (frame >= 0.0f || channel.data == nullptr) {
-        return;
-    }
-    // Going back: the entries play again. FAKE?: the test reads the first entry's kind for every
-    // entry, as the original does.
-    s32 count = channel.data->m_EntryCount;
-    if (count > 0 && channel.data->m_Entries->kind == 0) {
+    if (frame < 0.0f && channel.data != nullptr) {
+        // Going back: the entries play again. The test reads the first entry's kind for every
+        // entry, as the original does.
+        s32 count = channel.data->m_EntryCount;
+        const data::SoundSignalEntryData* first = channel.data->m_Entries;
         for (s32 i = 0; i < count; i++) {
+            if (first->kind != 0) {
+                continue;
+            }
             Entry& entry = channel.entries[i];
             entry.played = false;
             if (entry.voice.isValid()) {
@@ -1247,8 +1256,8 @@ void SoundSignal::SetAnimeFrame(SoundSignal* signal, s32 index, f32 frame) {
                 entry.voice.Invalidate();
             }
         }
+        channel.active = true;
     }
-    channel.active = true;
 }
 
 // 0x71000554b0
@@ -1267,14 +1276,16 @@ void SoundSignal::Stop(SoundSignal* signal, f32 fade) {
         return;
     }
     for (s32 i = 0; i < signal->m_AnimeChannelCount; i++) {
-        Channel& channel = signal->m_AnimeChannels[i];
-        Voice* voice = channel.voice.Get<Voice>();
+        Channel* channels = signal->m_AnimeChannels.get();
+        Voice* voice = channels[i].voice.Get<Voice>();
         if (voice != nullptr && voice->IsActive()) {
             g_Proxy->Print("#SoundLibrary warning : SoundSignal Stop by stop : %s\n", voice->m_Label);
             StopVoice(voice, Fade(fade));
-            channel.voice.clear();
+            channels[i].voice.clear();
         }
+        Channel& channel = signal->m_AnimeChannels.get()[i];
         for (s32 j = 0; j < channel.entryCount; j++) {
+
             Entry& entry = channel.entries[j];
             if (entry.data == nullptr) {
                 continue;
@@ -1325,8 +1336,8 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
         char buffer[0x40];
         if (m_AddName[0] != '\0') {
             // The voice with the added name, if there is one.
-            std::snprintf(buffer, sizeof(buffer), "%s%s", name, m_AddName);
-            if (m_Owner->FindVoiceId(buffer) != ~0u) {
+            Sprintf(buffer, sizeof(buffer), "%s%s", name, m_AddName);
+            if (m_Owner->FindData(buffer) != ~0u) {
                 name = buffer;
                 hash = fnd::CalcCrc32(buffer, 0);
             }
@@ -1394,19 +1405,6 @@ void SoundSignal::PlayEntry(Channel* channel, Entry* entry, const data::SoundSig
     if (!channel->actionSet.isValid() && data->actionSetName != nullptr) {
         channel->actionSet = m_Owner->m_ActionManager->CreateActionSet(data->actionSetName, nullptr);
     }
-}
-
-// 0x7100055da8
-PlayParam::PlayParam(f32 fade, f32 delay, f32 volume, bool restart, s32 mode, u32 flags, s32 id)
-    : m_Fade(0.0f), m_Delay(0.0f), m_Volume(1.0f), m_Restart(false), m_Mode(0), m_Flags(0x10001), m_Id(0),
-      m_NoSlot(false), m_NoActor(false), m_Prepare(false), m_Count(0) {
-    m_Fade = Fade(fade);
-    m_Delay = delay;
-    m_Volume = volume;
-    m_Restart = restart;
-    m_Mode = mode;
-    m_Flags = flags;
-    m_Id = id;
 }
 
 }  // namespace snd

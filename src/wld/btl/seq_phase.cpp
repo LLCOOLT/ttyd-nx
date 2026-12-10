@@ -381,7 +381,7 @@ inline void UpdateMarioDangerVoice(BTLUNIT* actUnit) {
         return;
     }
     f32 volume;
-    if (mario->m_MoveColorLv > 96.0f && actUnit->m_KindId != unit::KIND_ID_PARTY) {
+    if (!(mario->m_MoveColorLv <= 96.0f) && actUnit->m_KindId != unit::KIND_ID_PARTY) {
         volume = 1.0f;
     } else {
         volume = 0.5f;
@@ -1312,6 +1312,12 @@ bool CommandWork::checkChangePositionEnable() {
     return false;
 }
 
+// Adds `percent` % of the audience's base number to its target (name invented).
+inline void AddAudienceRate(AudienceWork* audience, f32 percent) {
+    f32 base = audience->m_BaseNum;
+    AddAudienceTarget(audience, percent * 0.01f * base);
+}
+
 // The audience at the end of a battle: it grows by 15% of its base when the group's first unit is
 // above Mario's level, and by 5% for each turn the battle took less than a third of the group's
 // levels (twice their sum over Mario's level plus one) (name invented).
@@ -1321,10 +1327,10 @@ __attribute__((noinline)) static void AddAudienceForEnemyLevels() {
     const BattleSetGroup* group = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group;
     data::UNITFIXDATA* fix = data::g_UnitFixDataTable.Find(group->m_Units[0].m_Kind);
     data::UNITDATA* first = data::g_UnitDataTable.Find(fix->m_BasicParam);
+    s32 firstLevel = first->m_Level;
     s32 level = pouch::g_PouchData->level + 1;
-    if (first->m_Level > level) {
-        AudienceWork* audience = g_BattleWork->m_Audience;
-        AddAudienceTarget(audience, audience->m_BaseNum * (15.0f * 0.01f));
+    if (firstLevel > level) {
+        AddAudienceRate(g_BattleWork->m_Audience, 15.0f);
         level = pouch::g_PouchData->level + 1;
     }
     // FIXME: BattleSetGroup::m_ExpRate is the group's unit count.
@@ -1338,12 +1344,11 @@ __attribute__((noinline)) static void AddAudienceForEnemyLevels() {
     }
     sum *= 2;
     s32 rate = sum / level;
-    s32 bonus = rate / 3 - turn;
-    if (bonus <= 0) {
+    if (rate / 3 <= turn) {
         return;
     }
-    AudienceWork* audience = g_BattleWork->m_Audience;
-    AddAudienceTarget(audience, static_cast<f32>(bonus) * 5.0f * 0.01f * audience->m_BaseNum);
+    s32 bonus = rate / 3 - turn;
+    AddAudienceRate(g_BattleWork->m_Audience, static_cast<f32>(bonus) * 5.0f);
 }
 
 // 0x71006ba150
@@ -1656,7 +1661,7 @@ __attribute__((noinline)) static void MakePhaseEventTable() {
         PhaseMoveEntry& entry = wp->m_PhaseMoveTable[num++];
         entry.m_UnitId = i;
         f32 x = unit->m_HomePosition.get_x();
-        entry.m_Priority = static_cast<s32>(x < 0.0f ? std::fabs(x) : x + 1000.0f);
+        entry.m_Priority = static_cast<s32>(x >= 0.0f ? x + 1000.0f : std::fabs(x));
     }
     for (s32 i = 0; i < num - 1; i++) {
         for (s32 j = 0; j < num - 1 - i; j++) {
@@ -1827,10 +1832,13 @@ void CommandWork::seqMain() {
 
 // 0x71006bac0c
 void CommandWork::sortPhaseMoveTable(s32 num) {
-    BattleWork* wp = g_BattleWork;
     if (num < 1) {
+        BattleWork* wp = g_BattleWork;
         num = 0;
-        while (num < UNIT_MAX && wp->m_UnitOrder[num] != -1) {
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            if (wp->m_UnitOrder[i] == -1) {
+                break;
+            }
             num++;
         }
     }
@@ -1839,19 +1847,19 @@ void CommandWork::sortPhaseMoveTable(s32 num) {
     }
     // Nearer the middle first, then by the units' move priority.
     for (s32 i = 0; i < num - 1; i++) {
-        for (s32 j = 0; j < num - 1 - i; j++) {
-            s32 a = g_BattleWork->m_UnitOrder[j];
-            s32 b = g_BattleWork->m_UnitOrder[j + 1];
-            if (fabsf(g_BattleWork->m_Units[b]->m_HomePosition.get_x()) < fabsf(g_BattleWork->m_Units[a]->m_HomePosition.get_x())) {
+        for (s32 j = 0; j < num - i - 1; j++) {
+            u32 a = g_BattleWork->m_UnitOrder[j];
+            u32 b = g_BattleWork->m_UnitOrder[j + 1];
+            if (fabsf(g_BattleWork->m_Units[a]->m_HomePosition.get_x()) > fabsf(g_BattleWork->m_Units[b]->m_HomePosition.get_x())) {
                 g_BattleWork->m_UnitOrder[j] = b;
                 g_BattleWork->m_UnitOrder[j + 1] = a;
             }
         }
     }
     for (s32 i = 0; i < num - 1; i++) {
-        for (s32 j = 0; j < num - 1 - i; j++) {
-            s32 a = g_BattleWork->m_UnitOrder[j];
-            s32 b = g_BattleWork->m_UnitOrder[j + 1];
+        for (s32 j = 0; j < num - i - 1; j++) {
+            u32 a = g_BattleWork->m_UnitOrder[j];
+            u32 b = g_BattleWork->m_UnitOrder[j + 1];
             if (g_BattleWork->m_Units[a]->m_MovePriority < g_BattleWork->m_Units[b]->m_MovePriority) {
                 g_BattleWork->m_UnitOrder[j] = b;
                 g_BattleWork->m_UnitOrder[j + 1] = a;
@@ -2773,7 +2781,7 @@ void CommandWork::seqEnd() {
         const math::Vec3& camSpd = g_BattleWork->m_Camera->m_MoveSpeed;
         f32 spdLen = std::sqrt(camSpd.get_x() * camSpd.get_x() + camSpd.get_y() * camSpd.get_y() +
                                camSpd.get_z() * camSpd.get_z());
-        if (spdLen <= 0.2f &&
+        if (!(spdLen > 0.2f) &&
             g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->isReady()) {
             g_BattleWork->m_StageWork->endFog();
             for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -2906,7 +2914,7 @@ void CommandWork::seqEnd() {
             s_BonusCoinSoundLowered = true;
             snd::slot::SetVolume("SE_VolChange", 0.3f, 1000.0f);
         }
-        if (s_LastBonusCoin.get() == nullptr && m_EndTimer <= 0.0f) {
+        if (s_LastBonusCoin.get() == nullptr && !(m_EndTimer > 0.0f)) {
             snd::slot::SetVolume("SE_VolChange", 1.0f, 1000.0f);
             g_BattleWork->m_UIManager->getUI<ui::UIResultStarPoint>()->endBonus();
             unit::RunEvent(unit::g_WinScript.getAs<res::ResScript>(), "bonus_coin_event", 0,

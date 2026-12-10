@@ -50,9 +50,9 @@ const u64 UPDATE_CULLS_BY_FRUSTUM = 1 << 14;
 // The collect type the batch draws for.
 const CollectType COLLECT_BATCH = static_cast<CollectType>(9);
 
-// FAKE: always_inline so both setCullDistance and setGroupFlag inline it (docs/FAKES.md).
-inline __attribute__((always_inline)) bool StartsWith(const char* str, const char* prefix) {
-    return std::string(str).find(prefix) == 0;
+// Whether `str` starts with `prefix` (the callers build the string: it is destroyed after the test).
+bool StartsWith(const std::string& str, const char* prefix) {
+    return str.find(prefix) == 0;
 }
 
 }  // namespace
@@ -281,7 +281,7 @@ void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool opaque
         if (bone == nullptr) {
             continue;
         }
-        if (StartsWith(bone, bonePrefix)) {
+        if (StartsWith(std::string(bone), bonePrefix)) {
             group.m_CullDistance = distance;
             group.m_CullsByDistance = true;
         }
@@ -298,7 +298,7 @@ void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
         if (bone == nullptr) {
             continue;
         }
-        if (StartsWith(bone, bonePrefix)) {
+        if (StartsWith(std::string(bone), bonePrefix)) {
             group.m_Flag = flag;
         }
     }

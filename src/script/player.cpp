@@ -1478,7 +1478,7 @@ static void DamageKnockBack(s32 damage, s32 type, s32 frame, f32 knock_back_dir,
 // when it meets none).
 static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     as::Context::current()->done();
-    Player* mario = wld::fld::player::g_Manager->find("mario");
+    Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     u64 mask = mario != nullptr ? mario->getCollisionMask() : PLAYER_GROUND_COLLISION_MASK;
     CollisionResult result;
     CollisionSegment segment(from, to);
@@ -1568,12 +1568,15 @@ static math::Vec3 GetCollisionFootHitPos() {
 }
 
 // 0x7100646030
+// The waiting character as an NPC handle (any other character gives an empty handle), as
+// GetAccessWaitNpc, converted to a character handle.
 static wld::chr::ChrHandle GetAccessWaitChara() {
     as::Context::current()->done();
-    if (wld::chr::Chr* chr = wld::fld::player::g_Manager->m_Param->m_AccessWait.get()) {
-        return wld::chr::ChrHandle(wld::chr::DynamicCast<wld::chr::Chr>(chr));
+    wld::chr::ChrHandle wait = wld::fld::player::g_Manager->m_Param->m_AccessWait;
+    if (wld::chr::Chr* chr = wait.get()) {
+        return wld::chr::ChrHandle(wld::fld::npc::NpcHandle(wld::chr::DynamicCast<wld::fld::npc::Npc>(chr)));
     }
-    return wld::chr::ChrHandle();
+    return wld::chr::ChrHandle(wld::fld::npc::NpcHandle());
 }
 
 // 0x71006462b0

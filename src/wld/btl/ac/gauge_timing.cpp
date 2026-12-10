@@ -122,6 +122,7 @@ s32 GaugeTimingMain() {
             }
         }
 
+        // Waiting for the first press: a miss after two seconds.
         if (ac->m_Timer == 1000) {
             if (ac->m_StickTime > 120.0f) {
                 ac->m_Result = AC_RESULT_MISS;
@@ -129,15 +130,14 @@ s32 GaugeTimingMain() {
                 ac->m_StickGauge = 0.0f;
                 ac->m_Timer = 1003;
                 ac->m_OutputParams[0] = 2;
-                return 1;
             }
-        } else {
-            if (static_cast<s32>(ac->m_StickTime) > ac->m_StickMaxFrames) {
-                ac->m_Result = AC_RESULT_MISS;
-                ac->m_ResultAC = 2;
-                ac->m_Timer = 1003;
-                return 1;
-            }
+            return 1;
+        }
+        if (static_cast<s32>(ac->m_StickTime) > ac->m_StickMaxFrames) {
+            ac->m_Result = AC_RESULT_MISS;
+            ac->m_ResultAC = 2;
+            ac->m_Timer = 1003;
+            return 1;
         }
 
         f32 prevDeg = WrapDeg(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
@@ -145,37 +145,32 @@ s32 GaugeTimingMain() {
             ac->m_StickFillTime += FrameStep();
         }
 
-        f32 gauge = ac->m_StickGauge;
+        f32 gauge;
         if (ac->m_Params[2] == 0) {
+            // A straight gauge: still while it pauses, then filling from the middle.
             if (ac->m_StickPauseTime > 0.0f) {
                 ac->m_StickPauseTime -= FrameStep();
-                if (ac->m_StickPauseTime <= 0.0f) {
-                    memmove(&ac->m_StickGaugeLog[0], &ac->m_StickGaugeLog[1], sizeof(f32) * 9);
-                    ac->m_StickGauge = 0.0f;
-                    ac->m_StickGaugeLog[9] = 0.0f;
-                    ac->m_StickHeld = false;
-                    ac->m_OutputParams[1] = 0;
-                    goto check_step;
+                if (ac->m_StickPauseTime > 0.0f) {
+                    goto paused;
                 }
-            } else {
-                gauge = ac->m_StickFillTime * (static_cast<f32>(ac->m_Params[4]) / 100.0f) + 50.0f;
-                ac->m_StickGauge = gauge;
-                if (ac->m_Flag & 1) {
-                    s32 ig = static_cast<s32>(gauge);
-                    if (ac->m_Flag & 2) {
-                        s32 loops = ig / 100;
-                        if (loops > ac->m_StickLoopCount) {
-                            ac->m_StickLoopCount = loops;
-                            ac->m_StickGauge = 0.0f;
-                            ac->m_StickHeld = false;
-                            ac->m_StickPauseTime = 15.0f;
-                            gauge = 0.0f;
-                            goto check_step;
-                        }
+            }
+            gauge = ac->m_StickFillTime * (static_cast<f32>(ac->m_Params[4]) / 100.0f) + 50.0f;
+            ac->m_StickGauge = gauge;
+            if (ac->m_Flag & 1) {
+                s32 ig = static_cast<s32>(gauge);
+                if (ac->m_Flag & 2) {
+                    s32 loops = ig / 100;
+                    if (loops > ac->m_StickLoopCount) {
+                        ac->m_StickLoopCount = loops;
+                        ac->m_StickGauge = 0.0f;
+                        ac->m_StickHeld = false;
+                        ac->m_StickPauseTime = 15.0f;
+                        gauge = 0.0f;
+                        goto output;
                     }
-                    gauge = static_cast<f32>(ig % 100);
-                    ac->m_StickGauge = gauge;
                 }
+                gauge = static_cast<f32>(ig % 100);
+                ac->m_StickGauge = gauge;
             }
             memmove(&ac->m_StickGaugeLog[0], &ac->m_StickGaugeLog[1], sizeof(f32) * 9);
             ac->m_StickGaugeLog[9] = gauge;
@@ -197,6 +192,7 @@ s32 GaugeTimingMain() {
                 }
             }
         } else if (ac->m_Params[2] == 1) {
+            // A wave: up, down, below and back by quarter turns; a hold above the line pauses it.
             f32 deg = WrapDeg(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
             if (static_cast<s32>(prevDeg) / 90 != static_cast<s32>(deg) / 90) {
                 ac->m_StickFillTime = static_cast<f32>(static_cast<s32>(deg) / 90 * 90);
@@ -214,12 +210,12 @@ s32 GaugeTimingMain() {
             if (ac->m_StickPauseTime > 0.0f) {
                 ac->m_StickPauseTime -= FrameStep();
                 if (ac->m_StickPauseTime <= 0.0f) {
-                    memmove(&ac->m_StickGaugeLog[0], &ac->m_StickGaugeLog[1], sizeof(f32) * 9);
-                    ac->m_StickGauge = 0.0f;
-                    ac->m_StickGaugeLog[9] = 0.0f;
+                    if (!ac->m_StickHeld) {
+                        goto paused;
+                    }
                     ac->m_StickHeld = false;
-                    ac->m_OutputParams[1] = 0;
-                    goto check_step;
+                    ac->m_StickReleasedEarly = true;
+                    goto output;
                 }
             } else if ((ac->m_Flag & 2) && static_cast<s32>(gauge) <= 0) {
                 ac->m_StickGauge = 0.0f;
@@ -227,40 +223,7 @@ s32 GaugeTimingMain() {
                 ac->m_StickReleasedEarly = false;
                 ac->m_StickPauseTime = 15.0f;
                 gauge = 0.0f;
-                goto check_step;
-            }
-            memmove(&ac->m_StickGaugeLog[0], &ac->m_StickGaugeLog[1], sizeof(f32) * 9);
-            ac->m_StickGaugeLog[9] = gauge;
-            s32 count = ac->m_Params[6];
-            if (count == 0) {
-                if (gauge >= static_cast<f32>(ac->m_Params[3])) {
-                    ac->m_StickHeld = true;
-                } else {
-                    ac->m_StickHeld = false;
-                }
-            } else if (count >= 1) {
-                for (s32 i = 0; i < count; i++) {
-                    if (ac->m_StickGaugeLog[9 - i] >= static_cast<f32>(ac->m_Params[3])) {
-                        if (!ac->m_StickHeld && !ac->m_StickReleasedEarly) {
-                            ac->m_StickHeld = true;
-                            ac->m_StickPauseTime = static_cast<f32>(ac->m_Params[7]);
-                        }
-                    } else {
-                        ac->m_StickHeld = false;
-                    }
-                }
-            }
-        } else {
-            if (ac->m_StickPauseTime > 0.0f) {
-                ac->m_StickPauseTime -= FrameStep();
-                if (ac->m_StickPauseTime <= 0.0f) {
-                    memmove(&ac->m_StickGaugeLog[0], &ac->m_StickGaugeLog[1], sizeof(f32) * 9);
-                    ac->m_StickGauge = 0.0f;
-                    ac->m_StickGaugeLog[9] = 0.0f;
-                    ac->m_StickHeld = false;
-                    ac->m_OutputParams[1] = 0;
-                    goto check_step;
-                }
+                goto output;
             }
             memmove(&ac->m_StickGaugeLog[0], &ac->m_StickGaugeLog[1], sizeof(f32) * 9);
             ac->m_StickGaugeLog[9] = gauge;
@@ -286,22 +249,39 @@ s32 GaugeTimingMain() {
                     }
                 }
             }
+        } else {
+            gauge = ac->m_StickGauge;
         }
+        goto output;
+
+    paused:
+        // The pause: the gauge stays empty.
+        memmove(&ac->m_StickGaugeLog[0], &ac->m_StickGaugeLog[1], sizeof(f32) * 9);
+        ac->m_StickGauge = 0.0f;
+        gauge = 0.0f;
+        ac->m_StickGaugeLog[9] = 0.0f;
+        ac->m_StickHeld = false;
+    output:
         ac->m_OutputParams[1] = static_cast<s32>(gauge);
-    check_step:
         if (ac->m_StickStep == 2) {
             if (ac->m_StickHeld) {
                 ac->m_Result = AC_RESULT_SUCCESS;
                 ac->m_ResultAC = 3;
                 ac->m_ResultCountAC++;
             } else {
+                // A miss: 2 when the gauge was going down (second and fourth quarter of the wave, or past
+                // the window), 1 when it was going up.
                 ac->m_Result = AC_RESULT_MISS;
                 if (ac->m_Params[2] != 0) {
                     f32 deg = WrapDeg(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4]));
-                    if (deg > 90.0f && deg <= 270.0f) {
-                        ac->m_ResultAC = 2;
-                    } else {
+                    if (deg <= 90.0f) {
                         ac->m_ResultAC = 1;
+                    } else if (deg <= 180.0f) {
+                        ac->m_ResultAC = 2;
+                    } else if (deg <= 270.0f) {
+                        ac->m_ResultAC = 1;
+                    } else {
+                        ac->m_ResultAC = 2;
                     }
                 } else {
                     f32 half = static_cast<f32>(ac->m_Params[5]) * 0.5f;
@@ -336,10 +316,7 @@ s32 GaugeTimingMain() {
         // fallthrough
     case 1005:
         ac->m_StickEndWait -= FrameStep();
-        if (ac->m_StickEndWait > 0.0f) {
-            return 1;
-        }
-        {
+        if (ac->m_StickEndWait <= 0.0f) {
             ui::UIGaugeTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::GAUGE_TIMING_STATE_END;

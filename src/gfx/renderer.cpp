@@ -428,8 +428,10 @@ void Renderer::applyLightProbe(const RenderParamsEntry& params) {
     } else {
         return;
     }
-    std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-    LoadGridLightProbe(*probes, true, name);
+    {
+        std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
+        LoadGridLightProbe(*probes, true, name);
+    }
     m_LightProbeName.assign(name);
 }
 
@@ -623,8 +625,8 @@ void Renderer::startup() {
     }
     for (s32 i = 0; i < 2; i++) {
         std::vector<fs::File*>& files = m_ParamsFiles[i];
-        for (std::vector<fs::File*>::iterator it = files.begin(); it != files.end(); ++it) {
-            (*it)->m_Manager->release(*it);
+        for (fs::File* file : files) {
+            file->m_Manager->release(file);
         }
         files.clear();
     }
@@ -852,10 +854,15 @@ bool Renderer::changeSubRenderParamsByPlace(std::string place, f32 sec) {
     std::map<std::string, s32>::const_iterator state = states.find(key);
     s32 wanted = state != states.end() ? state->second : 0;
     s32 count = 0;
-    for (size_t i = 0; i < m_Params.size(); i++) {
+    for (size_t i = 0; m_Params.size() > i; i++) {
         if (key == m_Params[i].m_Place) {
             if (count == wanted) {
-                return changeSubRenderParams(std::string(m_Params[i].m_Category), 0, 0, sec);
+                // Main re-reads the vector and tests its base before taking the entry again.
+                const RenderParamsEntry* base = m_Params.data();
+                if (base == nullptr) {
+                    return false;
+                }
+                return changeSubRenderParams(std::string(base[static_cast<u32>(i)].m_Category), 0, 0, sec);
             }
             count++;
         }
@@ -882,16 +889,20 @@ void Renderer::changeGridLightProbe(const char* id, size_t length) {
     f32 blue = 0.0f;
     {
         std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
-        if (probes->m_Header != nullptr) {
-            const LightProbeManager::Header* header = probes->getLevelHeader();
+        const LightProbeManager::Header* header = probes->m_Header;
+        if (header != nullptr) {
+            size_t index = probes->m_SubProbeIndex - 1;
+            if (index < probes->m_SubProbes.size()) {
+                header = probes->m_SubProbes[index].m_Header;
+            }
             red = header->m_SunColor[0];
             green = header->m_SunColor[1];
             blue = header->m_SunColor[2];
         }
     }
-    if (m_BakeSunLight.isValid()) {
-        m_BakeSunLight.m_Light->m_Color._v = nn::util::neon::VectorSetLanes(red, green, blue);
-    }
+    nn::util::Vector3fType color;
+    color._v = nn::util::neon::VectorSetLanes(red, green, blue);
+    m_BakeSunLight.setColor(color);
 }
 
 // 0x710035226c
@@ -908,6 +919,7 @@ void Renderer::clearOtherRenderParams() {
     m_SavedLightProbeName = m_LightProbeName;
     m_SavedDefaultLightProbeName = m_DefaultLightProbeName;
     fs::ArchiveProperties::Property* params = new fs::ArchiveProperties::Property();
+    // FAKE: the Property constructor alone stores 1 here where main stores 0.
     params->m_HashedKeys = false;
     m_SavedEnvParams.reset(params);
     exchangeEnvParams(m_SavedEnvParams.get(), false);
@@ -915,11 +927,7 @@ void Renderer::clearOtherRenderParams() {
     m_SavedSubParamsTo = m_SubParamsTo;
     m_SavedSubSettingPlaceStates = std::move(m_SubSettingPlaceStates);
     m_SubSettingPlaceStates.clear();
-    // FAKE: the self-assignment test is probably RenderParams::operator='s (a header of 800 includers).
-    const RenderParamsEntry* current = m_CurrentParams.get();
-    if (m_SavedCurrentParams.get() != current) {
-        *m_SavedCurrentParams = *current;
-    }
+    *m_SavedCurrentParams = *m_CurrentParams;
     std::shared_ptr<LightProbeManager> probes = m_Manager->m_LightProbes;
     probes->m_Depth = std::min(probes->m_Depth + 1, 1);
 }
@@ -970,11 +978,7 @@ void Renderer::endOtherRenderParams() {
     m_RenderParamsId = m_SavedRenderParamsId;
     m_LightProbeName = m_SavedLightProbeName;
     m_DefaultLightProbeName = m_SavedDefaultLightProbeName;
-    // FAKE: as in clearOtherRenderParams.
-    const RenderParamsEntry* saved = m_SavedCurrentParams.get();
-    if (m_CurrentParams.get() != saved) {
-        *m_CurrentParams = *saved;
-    }
+    *m_CurrentParams = *m_SavedCurrentParams;
     if (m_SavedOptimizationId.empty()) {
         if (m_SavedEnvParams != nullptr) {
             exchangeEnvParams(m_SavedEnvParams.get(), true);
@@ -1704,7 +1708,7 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
             bloom->m_Settings.m_CustomThreshold = values.m_CustomBloomThreshold;
             bloom->m_Settings.m_CustomPower = values.m_CustomBloomPower;
             bloom->m_Settings.m_BlendFactor = vgetq_lane_f32(values.m_BloomParams._v, 2);
-            bloom->setHiddenByParams(vgetq_lane_f32(values.m_BloomParams._v, 3) <= 0.0f);
+            bloom->setHiddenByParams(!(vgetq_lane_f32(values.m_BloomParams._v, 3) > 0.0f));
         }
         if (m_SetParam3f) {
             m_SetParam3f(values.m_Param3f);

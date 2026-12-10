@@ -172,5 +172,10 @@ void SetMessageTalkPose(s32 window, const char* talk, const char* stay);
 s32 FindMessageWindow(const char* speaker);
 void SetMessageVoice(s32 window, const char* voice);
 
+struct SelectWork;
+// Opens the select window of kind `type` (selector.cpp; inlined into SelectIndex_Create at link
+// time).
+SelectWork* OpenSelectIndexWindow(s32 type, bool restoreCursor);
+
 }  // namespace hud
 }  // namespace ui

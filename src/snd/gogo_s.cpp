@@ -177,6 +177,12 @@ void StartRamp(GogoS::Ramp& ramp, f32 target, f32 fade) {
     }
 }
 
+// The mono effect behind `handle`, null when it is not one.
+fx::FxSample* GetMonoFx(Handle& handle) {
+    Handle copy = handle;
+    return copy.DynamicCast<fx::FxSample>();
+}
+
 // The back end parameters of a mono effect.
 fx::FxSample::Param* GetMonoParam(Handle& handle) {
     Handle copy = handle;
@@ -201,17 +207,17 @@ void SetupMonoFilter(Handle& handle) {
 
 // Both mono effects of the music take the music's rate and filter.
 void ApplyMonoBGM(const GogoS::Mono& mono, bool rate) {
-    if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM)) {
+    if (fx::FxSample* fx = GetMonoFx(g_GogoS->m_FxMonoBGM)) {
         if (rate) {
-            param->m_Rate = mono.m_Value;
+            fx->GetMonoTarget()->m_Param->m_Rate = mono.m_Value;
         }
-        param->m_LpfMax = mono.m_LpfMax;
+        fx->GetMonoTarget()->m_Param->m_LpfMax = mono.m_LpfMax;
     }
-    if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM2)) {
+    if (fx::FxSample* fx = GetMonoFx(g_GogoS->m_FxMonoBGM2)) {
         if (rate) {
-            param->m_Rate = mono.m_Value;
+            fx->GetMonoTarget()->m_Param->m_Rate = mono.m_Value;
         }
-        param->m_LpfMax = mono.m_LpfMax;
+        fx->GetMonoTarget()->m_Param->m_LpfMax = mono.m_LpfMax;
     }
 }
 
@@ -343,8 +349,10 @@ void GogoS::Update() {
         return;
     }
     Game::Update();
-    if (fx::FxSimpleLimiter* limiter = m_FinalMixLimiter.DynamicCast<fx::FxSimpleLimiter>()) {
-        if (m_LimiterEnabled) {
+    if (m_FinalMixLimiter.DynamicCast<fx::FxSimpleLimiter>() != nullptr) {
+        bool enabled = m_LimiterEnabled;
+        fx::FxSimpleLimiter* limiter = m_FinalMixLimiter.DynamicCast<fx::FxSimpleLimiter>();
+        if (enabled) {
             limiter->Start();
         } else {
             limiter->Stop();
@@ -360,26 +368,25 @@ void GogoS::Update() {
     f32 frames = sys::time::g_TimeManager->m_Timers[1].m_Rate;
     if (m_Mono.m_Step != 0.0f) {
         m_Mono.m_Value += frames * m_Mono.m_Step;
-        if (m_Mono.m_Step >= 0.0f ? m_Mono.m_Value > m_Mono.m_Target : m_Mono.m_Value < m_Mono.m_Target) {
+        if (m_Mono.m_Step < 0.0f ? m_Mono.m_Value < m_Mono.m_Target : m_Mono.m_Value > m_Mono.m_Target) {
             m_Mono.m_Value = m_Mono.m_Target;
             m_Mono.m_Step = 0.0f;
         }
-        if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMono)) {
-            param->m_Rate = m_Mono.m_Value;
+        if (fx::FxSample* fx = GetMonoFx(g_GogoS->m_FxMono)) {
+            fx->GetMonoTarget()->m_Param->m_Rate = m_Mono.m_Value;
         }
     }
     if (m_MonoBGM.m_Step != 0.0f) {
         m_MonoBGM.m_Value += frames * m_MonoBGM.m_Step;
-        if (m_MonoBGM.m_Step >= 0.0f ? m_MonoBGM.m_Value > m_MonoBGM.m_Target
-                                     : m_MonoBGM.m_Value < m_MonoBGM.m_Target) {
+        if (m_MonoBGM.m_Step < 0.0f ? m_MonoBGM.m_Value < m_MonoBGM.m_Target : m_MonoBGM.m_Value > m_MonoBGM.m_Target) {
             m_MonoBGM.m_Value = m_MonoBGM.m_Target;
             m_MonoBGM.m_Step = 0.0f;
         }
-        if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM)) {
-            param->m_Rate = m_MonoBGM.m_Value;
+        if (fx::FxSample* fx = GetMonoFx(g_GogoS->m_FxMonoBGM)) {
+            fx->GetMonoTarget()->m_Param->m_Rate = m_MonoBGM.m_Value;
         }
-        if (fx::FxSample::Param* param = GetMonoParam(g_GogoS->m_FxMonoBGM2)) {
-            param->m_Rate = m_MonoBGM.m_Value;
+        if (fx::FxSample* fx = GetMonoFx(g_GogoS->m_FxMonoBGM2)) {
+            fx->GetMonoTarget()->m_Param->m_Rate = m_MonoBGM.m_Value;
         }
     }
     m_Battle->Update();

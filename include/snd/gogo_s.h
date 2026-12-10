@@ -95,6 +95,7 @@ typedef RayVoice GogoSWork;
 // inlined into GogoS::Initialize).
 class CustomFF : public FF {
 public:
+    // Out of line for the vtable's sake (see snd::Gobj), inlined by the link.
     CustomFF();
     ~CustomFF() override;
     // Sets the game flag `flag_name` (0x710086b8ac).

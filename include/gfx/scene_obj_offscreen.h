@@ -70,6 +70,9 @@ static_assert(sizeof(CaptureEntry) == 0xc0, "CaptureEntry");
 // and the "common" one (slot 1).
 class CaptureParamTable {
 public:
+    // `dir` is the directory of the first file (SceneObjOffscreen's constructor).
+    explicit CaptureParamTable(const std::string& dir) : m_Names{dir} {}
+
     // Reads the capture file `name` from the directory `dir` into slot `slot`; models the file
     // does not list keep `defaults` (0x71003344a8).
     void load(s32 slot, const std::string& name, const std::string& dir, const CaptureParams& defaults);
@@ -90,13 +93,13 @@ public:
 
         nn::util::Vector3fType m_EdgeColor;      // 0x00
         nn::util::Vector3fType m_DirLightColor;  // 0x10
-        f32 m_Reflectance;                       // 0x20
-        f32 m_Glossiness;                        // 0x24: "glosiness"
-        bool m_UsesDetailParam;                  // 0x28
-        bool m_EnablesCustomParam;               // 0x29
-        f32 m_CustomParamNear;                   // 0x2c
-        f32 m_CustomParamFar;                    // 0x30
-        f32 m_Opacity;                           // 0x34: "opacity" (capture files only)
+        f32 m_Reflectance = 0.04f;               // 0x20
+        f32 m_Glossiness = 0.5f;                 // 0x24: "glosiness"
+        bool m_UsesDetailParam = true;           // 0x28
+        bool m_EnablesCustomParam = false;       // 0x29
+        f32 m_CustomParamNear = 0.01f;           // 0x2c
+        f32 m_CustomParamFar = 2000.0f;          // 0x30
+        f32 m_Opacity = 1.0f;                    // 0x34: "opacity" (capture files only)
     };
 
     explicit SceneObjOffscreen(Manager& manager);  // 0x71003355f4
@@ -110,9 +113,6 @@ public:
     // The "offscreen_scene" parameters, then applies them (0x7100337664).
     void exchangeParams(ParamArchive& archive) override;
     s32 _pickupCore(const element::Manager* manager) override;  // 0x7100337400
-    // Switches the scene to the parameters `id` (0x71003374bc; wld::GfxObj::setupMapGfx passes
-    // the map's id; provisional name).
-    void changeParams(const std::string& id);
 
     // Builds the stencil states (inlined into the constructor, 0x71003355f4).
     void _setup();
@@ -129,9 +129,13 @@ public:
     // Binds the two captures of "CaptureImage" to texture slots 8 and 7 (0x7100336c50).
     void drawCaptureImage(CommandBuffer& buffer);
 
-    static const s32 CAMERA_COUNT = 5;
+    // wld::GfxObj::setupMapGfx sets the perspective camera (0) and the orthographic one (1).
+    static const s32 CAMERA_COUNT = 2;
     s32 m_CameraIndex;               // 0x700: the camera of m_Cameras the scene draws with
-    Camera* m_Cameras[CAMERA_COUNT];  // 0x708 (count provisional)
+    Camera* m_Cameras[CAMERA_COUNT];  // 0x708
+    u8 pad_718[0x720 - 0x718];
+    // FIXME: a vector the constructor zeroes; no reader is decompiled.
+    math::Vec3 pad_720;
     std::unique_ptr<CaptureParamTable> m_CaptureParamTable;  // 0x730
     u8 pad_738[0x740 - 0x738];
     // The parameters in effect: from m_Params (index 0) and m_AppliedParams (index 1) with the
@@ -140,20 +144,20 @@ public:
     Params m_Params;         // 0x8a0
     Params m_AppliedParams;  // 0x8e0: the parameters the scene draws with
     // Set by the Offscreen_* and CaptureScene_AfterOffscreen natives.
-    bool m_UsesCameraParam;           // 0x920
-    f32 m_CameraNear;                 // 0x924
-    f32 m_CameraFar;                  // 0x928
+    bool m_UsesCameraParam = false;   // 0x920
+    f32 m_CameraNear = 0.01f;         // 0x924
+    f32 m_CameraFar = 2000.0f;        // 0x928
     // findModelCaptureParams finds nothing while it is set (provisional name).
-    bool m_IgnoresModelParams;        // 0x92c
+    bool m_IgnoresModelParams = false;  // 0x92c
     u8 pad_92d[0x930 - 0x92d];
-    f32 m_ClipScaleZ;                 // 0x930: given to the models' OffscreenComponents (provisional name)
-    bool m_CapturesAfterDraw;         // 0x934
-    bool m_BlendsCaptureImage;        // 0x935
-    f32 m_CaptureImageAlpha;          // 0x938
+    f32 m_ClipScaleZ = 1.0f;          // 0x930: given to the models' OffscreenComponents (provisional name)
+    bool m_CapturesAfterDraw = false;   // 0x934
+    bool m_BlendsCaptureImage = false;  // 0x935
+    f32 m_CaptureImageAlpha = 0.0f;   // 0x938
     // calc found an OffscreenComponent on one of the models (provisional name).
-    bool m_HasOffscreenModel;         // 0x93c
+    bool m_HasOffscreenModel = false;   // 0x93c
     // calc found capture parameters for one of the models (provisional name).
-    bool m_HasModelParams;            // 0x93d
+    bool m_HasModelParams = false;      // 0x93d
     u8 pad_93e[0x940 - 0x93e];
     // The stencil states _setup builds (provisional names).
     nn::gfx::DepthStencilState m_MaskWrite;  // 0x940
@@ -161,9 +165,9 @@ public:
     nn::gfx::DepthStencilState m_MaskMark;   // 0x978
     u8 pad_994[0x998 - 0x994];
     // The scenes whose stencil masks writeStencilMask writes (provisional name).
-    SceneObj* m_MaskScenes[2];        // 0x998
-    bool m_IsTutorialEvent;           // 0x9a8
-    bool m_OverwritesParams;          // 0x9a9
+    SceneObj* m_MaskScenes[2] = {};   // 0x998
+    bool m_IsTutorialEvent = false;   // 0x9a8
+    bool m_OverwritesParams = false;  // 0x9a9
 };
 
 }  // namespace gfx

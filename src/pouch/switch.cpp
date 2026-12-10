@@ -174,3 +174,11 @@ template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node
 // map in this file too; the save data's reader (src/save/data/pouch.cpp) calls it out of line.
 template void pouch::SwitchStdMap<s32>::__table::__assign_multi<pouch::SwitchStdMap<s32>::__table::const_iterator>(pouch::SwitchStdMap<s32>::__table::const_iterator, pouch::SwitchStdMap<s32>::__table::const_iterator);
 template void pouch::SwitchStdMap<bool>::__table::__assign_multi<pouch::SwitchStdMap<bool>::__table::const_iterator>(pouch::SwitchStdMap<bool>::__table::const_iterator, pouch::SwitchStdMap<bool>::__table::const_iterator);
+// FAKE: explicit instantiation (docs/FAKES.md): main emits pouch::detail::vector<u32>'s destructors
+// (0x71002b6974 D2, 0x71002b6994 D0) here.
+template class pouch::detail::vector<u32>;
+// FAKE: explicit instantiations (docs/FAKES.md): main keeps the local maps' vtables and
+// destructors in this file (0x71002b681c..0x71002b6974), from Switch's constructor, which is not
+// written yet.
+template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::ST>;
+template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::FT>;

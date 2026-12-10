@@ -52,8 +52,9 @@ static_assert(sizeof(DarknessFilter::ModelBlock) == 0x124, "");
 
 namespace {
 
-// Lets `setup` write both buffers of `buffer`.
-void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>& setup) {
+// Lets `setup` write both buffers of `buffer` (inlined: main has no std::function here).
+template <class Setup>
+void FillBuffers(UniformBuffer& buffer, Setup setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
         setup(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map(), buffer.m_Size);
         buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();
@@ -1031,9 +1032,10 @@ DarknessFilter::DarknessFilter(Manager& manager)
     // FAKE: main numbers one more lambda before the samplers' and none of its code is left; this
     // one, called in place, takes its number ($_3).
     [] {}();
-    m_EventPlayer.reset(new EventPlayer());
-    m_EventPlayer->m_EndFrame = 1000;
-    m_EventPlayer->m_IsPaused = true;
+    EventPlayer* player = new EventPlayer;
+    player->m_EndFrame = 1000;
+    player->m_IsPaused = true;
+    m_EventPlayer.reset(player);
     m_IsEventReady = true;
     m_ChecksUnlocked = true;
     for (s32 i = 0; i < LIGHT_COUNT; i++) {
@@ -1041,7 +1043,9 @@ DarknessFilter::DarknessFilter(Manager& manager)
         m_Lights[i].m_Radius = 0.0f;
     }
     m_KeepsMode = false;
-    m_LoadedFile.reset(new LoadedFile());
+    // TODO: main forwards the null old pointer of this reset; ours stops at GVN's memory
+    // dependence scan limit after the unrolled lights loop and keeps the delete (two Free calls).
+    m_LoadedFile.reset(new LoadedFile);
     for (s32 mode = 0; mode < static_cast<s32>(m_Shaders.size()); mode++) {
         m_Shaders[mode] = std::make_shared<Shader>("filter", "darkness");
         m_Shaders[mode]->addOption("mode", mode);

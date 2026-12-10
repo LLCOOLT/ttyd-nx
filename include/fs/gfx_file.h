@@ -91,7 +91,7 @@ public:
     // The index of each scene animation, by the CRC-32 of its name.
     std::unordered_map<u32, s32> m_LightIndices;  // 0x3f0
     // The "Enable" user data of each light animation (1 without one), per scene animation.
-    std::vector<std::vector<u32> > m_IndexTables;  // 0x418
+    std::vector<std::vector<s32> > m_IndexTables;  // 0x418
     // The archive's first external file and its data (null when the file is empty).
     void* m_ExternalFile;  // 0x430
     void* m_ExternalData;  // 0x438

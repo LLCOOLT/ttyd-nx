@@ -8,6 +8,7 @@
 #include "snd/fade.h"
 #include "snd/snd.h"
 #include "ui/hud/monosiri.h"
+#include "ui/manager.h"
 #include "wld/btl/data/unit_data.h"
 
 namespace wld {
@@ -68,6 +69,30 @@ static void SetMonosiriValue(UILayer* layer, s32 value, char16_t* buffer, const 
     }
 }
 
+// The message the place line uses: "etc" for the kinds met in more places than listed.
+static const char* GetPlaceFormat(const char* kind) {
+    const ::ui::hud::MonosiriData* entry = ::ui::hud::GetMonosiriData(kind);
+    return entry != nullptr && entry->placeEtc ? "MainMenuLog_List_Enemy09_etc" : "MainMenuLog_List_Enemy09";
+}
+
+// The label of the place where the kind `kind` was met: its fixed place, else the place of the
+// tattle log's place table, else its own place, else "menu_monosiri_nara".
+static const char* GetPlace(const char* kind) {
+    const ::ui::hud::MonosiriData* entry = ::ui::hud::GetMonosiriData(kind);
+    if (entry != nullptr &&
+        (entry->placeFixed || (entry->place != nullptr && std::strcmp(entry->place, "menu_monosiri_nara") == 0))) {
+        return entry->place;
+    }
+    s32 index = ::ui::hud::GetMonosiriPlaceIndex(kind);
+    if (index != 0) {
+        return ::ui::hud::g_MonosiriPlaces[index].label;
+    }
+    if (entry != nullptr && entry->place != nullptr) {
+        return entry->place;
+    }
+    return "menu_monosiri_nara";
+}
+
 // 0x71007ee36c
 void UIMonosiriView::draw() {
     if (m_State == MONOSIRI_VIEW_STATE_SHOWN) {
@@ -75,26 +100,8 @@ void UIMonosiriView::draw() {
         m_Memo->setText(monosiri->name, "Txt_EnemyName", 0x20004, 1.0f);
         m_Memo->setText(monosiri->name, "Txt_EnemyName_Sdw", 0x20004, 1.0f);
 
-        const ::ui::hud::MonosiriData* entry = ::ui::hud::GetMonosiriData(m_Data->m_Name);
-        const char* place_format =
-            entry != nullptr && entry->placeEtc ? "MainMenuLog_List_Enemy09_etc" : "MainMenuLog_List_Enemy09";
-        const char* kind = m_Data->m_Name;
-        entry = ::ui::hud::GetMonosiriData(kind);
-        const char* place;
-        if (entry != nullptr &&
-            (entry->placeFixed || (entry->place != nullptr && std::strcmp(entry->place, "menu_monosiri_nara") == 0))) {
-            place = entry->place;
-        } else {
-            s32 index = ::ui::hud::GetMonosiriPlaceIndex(kind);
-            if (index != 0) {
-                place = ::ui::hud::g_MonosiriPlaces[index].label;
-            } else if (entry != nullptr && entry->place != nullptr) {
-                place = entry->place;
-            } else {
-                place = "menu_monosiri_nara";
-            }
-        }
-        m_Memo->setText(place_format, place, m_PlaceText, 0x100, "Txt_EnemyPlace_Num", 0x20004, 1.0f);
+        m_Memo->setText(GetPlaceFormat(m_Data->m_Name), GetPlace(m_Data->m_Name), m_PlaceText, 0x100,
+                        "Txt_EnemyPlace_Num", 0x20004, 1.0f);
 
         SetMonosiriValue(m_Memo, monosiri->attack, m_PowerText, "Txt_Attack_Num");
         SetMonosiriValue(m_Memo, monosiri->defense, m_PowerText, "Txt_Defense_Num");
@@ -107,12 +114,9 @@ void UIMonosiriView::draw() {
         if (monosiri->picture < 0) {
             m_Photo->changeAnime("List_Enemy_Thumb_Unknown", 0, 0, 0.0f);
         } else {
-            std::string picture = std::to_string(monosiri->picture);
-            // TODO: the texture file is the HUD manager's (the global behind GOT 0x7100f0c3d8:
-            // its object at 0x40, then 0x340, through the library function 0x71001fdc94); not
-            // mapped yet.
-            nn::gfx::ResTextureFile* textures = nullptr;
-            m_Photo->replaceTexture("Cmn_Dummy_AM", picture.c_str(), textures);
+            // The thumbnail is the texture named by the picture number in the UI's second file.
+            m_Photo->replaceTexture("Cmn_Dummy_AM", std::to_string(monosiri->picture).c_str(),
+                                    nn::gfx::ResTextureFile::ResCast(::ui::g_Manager->m_Files[1]->getData()));
             m_Photo->changeAnime("List_Enemy_Thumb_Open", 0, 0, 0.0f);
         }
     }

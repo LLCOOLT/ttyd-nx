@@ -31,7 +31,7 @@ public:
     // One vertex as the game sets it (0x30 bytes; 0x24 bytes in the vertex buffer).
     struct Vertex {
         nn::util::Vector3fType m_Position;  // 0x00
-        f32 m_TexCoord[2];                  // 0x10
+        nn::util::Vector2fType m_TexCoord;  // 0x10
         u8 pad_18[0x20 - 0x18];
         nn::util::Vector4fType m_Color;     // 0x20: replaced by a cycling hue in rainbow mode
     };
@@ -74,7 +74,9 @@ public:
     // Draws the vertices with the topology and line width set (0x710094e58c).
     void draw(CommandBuffer& buffer) override;
 
-    u8 pad_5d0[0x620 - 0x5d0];
+    bool m_Reserved;                     // 0x5d0: cleared by the constructor; nothing else reads it (as BatchObj)
+    u8 pad_5d1[0x5d8 - 0x5d1];
+    u8 m_VertexStateMemory[0x48];        // 0x5d8: the vertex state's memory
     nn::gfx::VertexState m_VertexState;  // 0x620
     UniformBuffer m_VertexBuffer;        // 0x640: double-buffered vertices
     std::shared_ptr<Shader> m_Shader;    // 0x6e0
@@ -107,7 +109,9 @@ public:
     void calc() override {}  // 0x710094f1d8
     void draw(CommandBuffer& buffer) override;  // 0x710094f2c0
 
-    u8 pad_5d0[0x620 - 0x5d0];
+    bool m_Reserved;                     // 0x5d0: cleared by the constructor; nothing else reads it (as BatchObj)
+    u8 pad_5d1[0x5d8 - 0x5d1];
+    u8 m_VertexStateMemory[0x48];        // 0x5d8: the vertex state's memory
     nn::gfx::VertexState m_VertexState;  // 0x620
     UniformBuffer m_VertexBuffer;        // 0x640
     std::shared_ptr<Shader> m_Shader;    // 0x6e0

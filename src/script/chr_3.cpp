@@ -369,6 +369,9 @@ static inline void ChangeJumpAnime(Chr* chr, const char* name) {
     }
 }
 
+// Script constant (registered by address): the JumpTo natives' default target, a jump on the spot.
+static math::Vec3 JUMP_STAY_POS(0.0f, -1000000.0f, 0.0f);
+
 // The jump core behind the JumpTo natives (its name and parameter types are those of its lambda's
 // mangled name). The first call works out the frames of the jump (from `msec`, or from the
 // distance at `speed` with a minimum by the jump's rise), the frames to its peak, its gravity and
@@ -395,8 +398,8 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         start = math::Vec3(context->m_NativeWorks[3].getFloat(), context->m_NativeWorks[4].getFloat(),
                            context->m_NativeWorks[5].getFloat());
     }
-    // A zero target jumps on the spot.
-    math::Vec3 target = pos == math::Vec3() ? start : pos;
+    // JUMP_STAY_POS jumps on the spot.
+    math::Vec3 target = pos == JUMP_STAY_POS ? start : pos;
 
     if (as::Context::running()->isFirstCall()) {
         start = chr->m_Position;
@@ -410,9 +413,13 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         f32 rise;
         if (type == JUMP_TYPE_JUMP) {
             if (height <= 0.0f) {
-                height = std::max(chr->m_HitHeight * 1.3333334f, dist * 0.7f);
+                height = std::max(dist * 0.7f, chr->m_HitHeight * 1.3333334f);
             }
-            rise = targetY <= startY ? startY + height - targetY : targetY + height - startY;
+            if (targetY > startY) {
+                rise = targetY + height - startY;
+            } else {
+                rise = startY + height - targetY;
+            }
         } else if (type == JUMP_TYPE_UP) {
             rise = (target - start).get_y();
             height = rise;
@@ -420,7 +427,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
             rise = (start - target).get_y();
             height = rise;
         }
-        if (rise < 0.0f) {
+        if (!(rise >= 0.0f)) {
             as::Context::current()->end(as::NATIVE_SUSPEND);
             return;
         }
@@ -429,12 +436,15 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         context->m_NativeWorks[8].setBool(chr->isCheckToHitMapLower());
         chr->setCheckToHitMapLower(false);
         SetAirStatus(chr, wld::chr::STATUS_JUMP);
-        context->m_AbortHandler = [chr, context]() {
-            if (context->m_NativeWorks[8].getBool()) {
-                chr->setCheckToHitMapLower(true);
-                SetAirStatus(chr, wld::chr::STATUS_GROUND);
-            }
-        };
+        {
+            std::function<void()> abortHandler = [chr, context]() {
+                if (context->m_NativeWorks[8].getBool()) {
+                    chr->setCheckToHitMapLower(true);
+                    SetAirStatus(chr, wld::chr::STATUS_GROUND);
+                }
+            };
+            context->m_AbortHandler = abortHandler;
+        }
         // The shortest distance the jump is timed for, by its rise.
         f32 minDist;
         if (rise >= 100.0f) {
@@ -489,7 +499,7 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         context->m_NativeWorks[6].setFloat(0.0f);
         context->m_NativeWorks[7].setBool(true);
         context->m_NativeWorks[9].setInt(1);
-        if (type < JUMP_TYPE_FALL) {
+        if (static_cast<u32>(type) < static_cast<u32>(JUMP_TYPE_FALL)) {
             ChangeJumpAnime(chr, "ジャンプ");
             // FIXME: slot 38 is named updateHitShape in chr.h; check it against the jump start.
             chr->updateHitShape();
@@ -507,7 +517,6 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
         rising = type == JUMP_TYPE_UP;
     }
     f32 rate = elapsed / frames;
-    math::Vec3 landing = target;
     if (freeFall || rate < 1.0f) {
         f32 gravity = context->m_NativeWorks[1].getFloat();
         f32 firstSpeed = context->m_NativeWorks[2].getFloat();
@@ -532,9 +541,14 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
             as::Context::current()->wait();
             return;
         }
-        landing = next;
+        // The free fall lands at the step, unless it is still above the abyss limits and the map
+        // is not met yet.
+        math::Vec3 landing;
         f32 chrY = chr->m_Position.get_y();
-        if ((!safetyYDistAbyss || abyssY <= chrY) && (!safetyAbyss || start.get_y() - abyssYDist <= chrY)) {
+        bool overAbyss = (safetyYDistAbyss && chrY < abyssY) || (safetyAbyss && start.get_y() - abyssYDist > chrY);
+        if (overAbyss) {
+            landing = next;
+        } else {
             // The fall goes on until the step meets the map, at the hit offset or 0.8 of the
             // character's height up. The map is not tested before the end while the hit is off.
             bool testMap = rate >= 1.0f || chr->m_HitShape->isEnabled();
@@ -560,8 +574,9 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                             as::Context::current()->wait();
                             return;
                         }
-                    } else if (stall.m_Type == as::Variable::TYPE_FLOAT && chrY >= stall.getFloat()) {
+                    } else if (stall.m_Type == as::Variable::TYPE_FLOAT && !(stall.getFloat() > chrY)) {
                         stalled = true;
+                        landing = next;
                     }
                     stall.refFloat() = chrY;
                     if (!stalled) {
@@ -572,9 +587,20 @@ HIDDEN void Jump_core_new(ChrHandle handle, f32 msec, f32 height, const math::Ve
                 }
             }
         }
+        chr->m_Position = landing;
+        if (type != JUMP_TYPE_UP) {
+            ChangeJumpAnime(chr, "静止");
+            chr->updateDispModel(true);
+        }
+        if (context->m_NativeWorks[8].getBool()) {
+            chr->setCheckToHitMapLower(true);
+            SetAirStatus(chr, wld::chr::STATUS_GROUND);
+        }
+        as::Context::current()->end(as::NATIVE_SUSPEND);
+        return;
     }
-    // The landing.
-    chr->m_Position = landing;
+    // The landing at the target.
+    chr->m_Position = target;
     if (type != JUMP_TYPE_UP) {
         ChangeJumpAnime(chr, "静止");
         // FIXME: slot 36 (updateDispModel in chr.h) called with true at the landing.
@@ -640,11 +666,9 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
             }
         } else {
             if (!height) {
-                FlattenPath(handle, *rnsPos);
-                dist = rnsPos->getLength(14);
-            } else {
-                dist = rnsPos->getLength(14);
+                FlattenPath(ChrHandle(chr), *rnsPos);
             }
+            dist = rnsPos->getLength(14);
             dir = rnsPos->getVelocity(0.0f);
             dir.Normalize();
             chr->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
@@ -691,11 +715,9 @@ __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, const math:
             }
         } else {
             if (!height) {
-                FlattenPath(handle, *rnsPos);
-                dist = rnsPos->getLength(14);
-            } else {
-                dist = rnsPos->getLength(14);
+                FlattenPath(ChrHandle(chr), *rnsPos);
             }
+            dist = rnsPos->getLength(14);
             dir = rnsPos->getVelocity(0.0f);
             dir.Normalize();
             if (!fixDir) {
@@ -745,7 +767,7 @@ HIDDEN void WalkMain(ChrHandle handle, math::Vec3 pos, math::RoundedNonuniformSp
         as::Context::current()->m_NativeWorks[1].setFloat(dist);
         // An empty walk name plays no motion at all.
         bool noAnime = walkAnime != nullptr && walkAnime[0] == '\0';
-        f32 speed = msec > 0.0f ? dist / (msec / FRAME_TO_MSEC) : chr->m_MoveSpeed;
+        f32 speed = msec <= 0.0f ? chr->m_MoveSpeed : dist / (msec / FRAME_TO_MSEC);
         as::Context::current()->m_NativeWorks[2].setFloat(speed);
         if (!chr->m_FixAnime && !noAnime) {
             if (alwaysWalk || (speed >= 0.0f ? speed : chr->m_MoveSpeed) < chr->m_RunSpeed) {
@@ -945,7 +967,7 @@ HIDDEN bool TrailCore(ChrHandle handle, s32& work, math::Vec3 pos, bool height, 
     }
 
     if (!chr->m_FixAnime && (walkAnime == nullptr || walkAnime[0] != '\0')) {
-        if (speed <= 0.0f) {
+        if (!(speed > 0.0f)) {
             if (stayAnime != nullptr) {
                 chr->changeAnime(stayAnime, 0.0f, 0, false, false);
             } else if (chr->m_ModelLoads.hasAnime("静止", chr->m_ModelLoads.m_ModelStyle, true)) {
@@ -1885,9 +1907,6 @@ static void MovePosXZ_Speed(ChrHandle handle, math::RoundedNonuniformSpline& rns
     MovePosByEasing(1, handle, &rnsPos, bezier, 0.0f, 0.0f, 0.0f, MoveMsec(handle, rnsPos), ChrHandle());
 }
 
-// Script constants (registered by address).
-static math::Vec3 JUMP_STAY_POS(0.0f, -1000000.0f, 0.0f);
-
 // The state of a vertical jump (the VerticalJumpTo natives): where it goes, how high, and the
 // easing curves of its rise and fall. The natives keep it as the context's owned work memory
 // (size 0x210) and VerticalJump_core runs it.
@@ -2148,8 +2167,8 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
             f32 rd = math::Vec3(qd, ry, 0.0f).Length();
             f32 fd = math::Vec3(qd, fy, 0.0f).Length();
             if (rd + fd > 0.0f) {
-                f32 s1 = rd > 0.0f ? (param.m_RiseDist * 0.5f * 0.25f) / rd : 0.0f;
-                f32 s2 = fd > 0.0f ? (param.m_FallDist * 0.5f * 0.25f) / fd : 0.0f;
+                f32 s1 = !(rd <= 0.0f) ? (param.m_RiseDist * 0.5f * 0.25f) / rd : 0.0f;
+                f32 s2 = !(fd <= 0.0f) ? (param.m_FallDist * 0.5f * 0.25f) / fd : 0.0f;
                 f32 w = rd / (rd + fd);
                 param.m_Speed = param.m_Speed * (s1 * w + (1.0f - w) * s2);
             }

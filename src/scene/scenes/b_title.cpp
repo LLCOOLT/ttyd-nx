@@ -11,6 +11,7 @@
 #include "scene/manager.h"
 #include "snd/snd.h"
 #include "sys/proc/proc.h"
+#include "wld/cam/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
@@ -99,12 +100,11 @@ bool B_Title::exec() {
         if (!wld::res::g_ResManager->isLoaded() || !save::g_Manager->m_Storage->m_Tasks->isIdle()) {
             return true;
         }
-        wld::fld::Manager* field = wld::fld::g_Manager;
-        field->m_SceneMap = true;
-        field->enterMap("sys_03", nullptr);
-        field->loadScripts();
-        field->loadModels();
-        field->m_StateManager->change(wld::fld::STATE_ENTER_FIELD);
+        wld::fld::g_Manager->m_SceneMap = true;
+        wld::fld::g_Manager->enterMap("sys_03", nullptr);
+        wld::fld::g_Manager->loadScripts();
+        wld::fld::g_Manager->loadModels();
+        wld::fld::g_Manager->m_StateManager->change(wld::fld::STATE_IDLE);
         if (gfx::LdrCorrectionFilter* filter =
                 gfx::g_Manager->m_Renderer->find<gfx::LdrCorrectionFilter>("LdrCorrectionFilter")) {
             filter->m_Level = 0;
@@ -142,13 +142,8 @@ bool B_Title::exec() {
         }
         RunScript(m_Thread, "title", "void title::start()");
         fs::g_Manager->preLoad("dmo_00", true, false, false);
-        u8* gfxObj = reinterpret_cast<u8*>(g_Wld->m_GfxObj);
-        s32 modelCount = *reinterpret_cast<const s32*>(gfxObj + 0x2d4);
-        if (modelCount >= 0) {
-            u8* const* models = *reinterpret_cast<u8* const* const*>(gfxObj + 0x238);
-            for (s32 i = 0; i <= modelCount; i++) {
-                models[i][0x610] = 0;
-            }
+        for (s32 i = 0; i <= g_Wld->m_CamManager->m_Level; i++) {
+            g_Wld->m_CamManager->m_States[i]->m_Listener.m_Disable = false;
         }
         m_Step = TITLE_STEP_TITLE;
         // fallthrough
@@ -180,12 +175,9 @@ bool B_Title::exec() {
         if (!gfx::g_Manager->m_DelayQueue.m_List.empty()) {
             return true;
         }
-        if (pouch::g_PouchData->titleSeq != 1) {
-            m_Manager->m_NextLabel = "C_Load";
-            m_Manager->m_LabelSet = true;
-            return false;
-        }
-        return true;
+        m_Manager->m_NextLabel = "C_Load";
+        m_Manager->m_ChangeRequest = true;
+        return false;
     case TITLE_STEP_DEMO:
         wld::fld::g_Manager->releaseMap();
         wld::fld::g_Manager->exitMap();
@@ -201,7 +193,7 @@ bool B_Title::exec() {
         m_Manager->m_Params->set("mapId", "dmo_00");
         m_Manager->m_Params->set("linkId", "demo_title");
         m_Manager->m_NextLabel = "D_GamePlay";
-        m_Manager->m_LabelSet = true;
+        m_Manager->m_ChangeRequest = true;
         return false;
     default:
         return true;

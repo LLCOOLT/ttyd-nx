@@ -29,6 +29,8 @@ inline const ResUserData* ResBone::FindUserDataInline(const char* name) const {
 
 namespace gfx {
 
+HighlightCoatingComponent::~HighlightCoatingComponent() {}
+
 // 0x71003ae928
 void HighlightCoatingComponent::calc() {
     float32x4_t base = m_BasePos._v;

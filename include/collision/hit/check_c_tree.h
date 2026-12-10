@@ -19,6 +19,11 @@ class Chr;
 }  // namespace chr
 }  // namespace wld
 
+struct CollisionSegment;   // script/game.h
+struct CollisionResult;    // script/game.h
+struct FaceHitList;        // global/c_collision_scene.h
+struct FaceHitListDeleter;
+
 namespace collision {
 namespace object {
 class ObjRoot;
@@ -122,6 +127,14 @@ public:
     void _checkWaterSurface(wld::chr::Chr* chr, bool react) const;
     // The map hits of `chr` (0x71002203c0).
     void _checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& results) const;
+    // Tests `segment` against the mesh data's scene (with `filter` null) or the faces of `*filter`,
+    // and keeps the hit in `result` when it is nearer than what `result` holds (0x710021f3d8).
+    bool checkSegmentScene(const CollisionSegment& segment, CollisionResult* result, const u64* filter,
+                           const void* ignore, u64 mask, u64 exclude) const;
+    // The faces of kinds `mask` the segment from `start` to `end` meets, at most `max`; null when
+    // there are none (0x710021f664).
+    std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& start, const math::Vec3& end,
+                                                                   u64 mask, u32 max) const;
 
     std::shared_ptr<mesh::MeshData> m_MeshData;
 };

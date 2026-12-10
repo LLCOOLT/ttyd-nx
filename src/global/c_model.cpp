@@ -48,7 +48,7 @@ void CModel::CalcCounts() {
     }
 }
 
-CMeshT* CModel::GetMesh(u32 index) {
+CMeshT* CModel::GetMesh() {
     return nullptr;
 }
 

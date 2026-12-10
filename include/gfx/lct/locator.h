@@ -24,10 +24,6 @@ public:
     // A locator on bone `boneIndex` of the manager's model (0x7100254354).
     Locator(Manager* manager, s32 boneIndex);
     ~Locator() override;  // 0x7100254718
-    // The steps the model runs around its skeleton update: the locator's own transform first,
-    // the bone's world position after (0x710025485c, 0x7100254a84; not decompiled yet).
-    void calcBefore();
-    void calcAfter();
 
     // Before the skeleton is calculated: saves the bone's local transform and replaces it by the
     // locator's (or hides the bone), once per calculation (0x710025485c; DefaultObj::calcAnim).
@@ -136,13 +132,12 @@ public:
     // The locator on bone `boneIndex`, created and added if there is none yet, with its reference
     // count raised (inlined into find and DefaultObj::addLocator).
     Locator* add(s32 boneIndex) {
-        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
-            const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
-        if (it != m_Locators.end()) {
-            it->m_RefCount++;
-            return &*it;
+        Locator* locator = findLocator(boneIndex);
+        if (locator != nullptr) {
+            locator->m_RefCount++;
+            return locator;
         }
-        Locator* locator = new Locator(this, boneIndex);
+        locator = new Locator(this, boneIndex);
         locator->m_RefCount++;
         m_Locators.push_back(*locator);
         return locator;
@@ -175,6 +170,10 @@ public:
     WorldCallback m_Callback;  // 0x10
     LocatorList m_Locators;  // 0x20
 };
+
+// The locator on bone `boneIndex` of `manager`, or null (Manager::findLocator out of line;
+// gfx/lct/locator.cpp).
+Locator* FindLocator(Manager* manager, s32 boneIndex);
 
 }  // namespace lct
 }  // namespace gfx

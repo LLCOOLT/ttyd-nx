@@ -62,6 +62,17 @@ extern template wld::res::ResHandle wld::res::Manager::loadNow<wld::res::ResElf>
 
 namespace wld {
 namespace btl {
+
+// The stage's script module (0x7102573b28, defined in work.cpp).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
+
+namespace unit {
+// The battle's scripts LoadData loads (0x7102573bc8, 0x7102573ba8): the win events' and the common
+// one the recovery events run in (btl_system.bin). Not defined yet (data/lto_symbols.txt `direct`).
+extern __attribute__((visibility("hidden"))) res::ResHandle g_WinScript;
+extern __attribute__((visibility("hidden"))) res::ResHandle g_CommonScript;
+}  // namespace unit
+
 namespace data {
 
 namespace {
@@ -292,72 +303,15 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;
 static res::ResHandle s_WeaponACMarioDataRes;
 static res::ResHandle s_WeaponACPartyDataRes;
 static res::ResHandle s_BlendMMDataRes;
+// FIXME: one handle in main (0x7102573b48), also declared static in work.cpp and seq_phase.cpp.
 static res::ResHandle s_AudienceScript;
 __attribute__((visibility("hidden"))) res::ResHandle g_AutoScript;
-static res::ResHandle s_WinScript;
-static res::ResHandle s_ProgressScript;
-static res::ResHandle s_SystemScript;
 
-// 0x71004db670
-void LoadData() {
-    res::Manager* manager = res::g_ResManager;
-    manager->pushCategory(3);
+// Loads the resources of one group of "wld::btl::data::s_resourceData" (LoadData's "BattleCommon").
+static void LoadGroupResources(const ResourceGroup* group) {
     char path[0x100];
-    sprintf(path, "%s/unit/data_BattleUnit_enemy.elf", "contents:/data/battle");
-    g_UnitEnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/unit/data_BattleUnit_mapobj.elf", "contents:/data/battle");
-    g_UnitMapObjDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/unit/data_BattleUnit_mario.elf", "contents:/data/battle");
-    g_UnitMarioDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/unit/data_BattleUnit_npc.elf", "contents:/data/battle");
-    g_UnitNpcDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/unit/data_BattleUnit_party.elf", "contents:/data/battle");
-    g_UnitPartyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/unit/data_BattleUnitParts.elf", "contents:/data/battle");
-    g_UnitPartsDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/unit/data_BattlePoseTable.elf", "contents:/data/battle");
-    g_PoseTableDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/weapon/data_battle_weapon_enemy.elf", "contents:/data/battle");
-    g_WeaponEnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/weapon/data_battle_weapon_item.elf", "contents:/data/battle");
-    g_WeaponItemDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/weapon/data_battle_weapon_mario.elf", "contents:/data/battle");
-    g_WeaponMarioDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/weapon/data_battle_weapon_other.elf", "contents:/data/battle");
-    g_WeaponOtherDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/weapon/data_battle_weapon_party.elf", "contents:/data/battle");
-    g_WeaponPartyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/data_ItemList.elf", "contents:/data/battle");
-    g_ItemListDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/data_HeartParam.elf", "contents:/data/battle");
-    g_HeartParamDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-    sprintf(path, "%s/data_FallObj.elf", "contents:/data/battle");
-    g_FallObjDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
-
-    s_WeaponACMarioDataRes =
-        res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_mario_ac.elf");
-    s_WeaponACPartyDataRes =
-        res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/weapon/data_battle_weaponac_party_ac.elf");
-    g_ResourceDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Resource.elf");
-    g_EnemyDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Monosiri.elf");
-    g_AudienceDataRes =
-        res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/audience/data_battle_audiencekind.elf");
-    g_ParamDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Parameter.elf");
-    g_NozzleDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_Nozzle.elf");
-    s_BlendMMDataRes = res::g_ResManager->loadNow<res::ResElf>("contents:/data/battle/data_BlendMM.elf");
-
-    manager->pushCategory(4);
-    const ResourceGroup* groups =
-        static_cast<const ResourceGroup*>(GetModuleSymbol(g_ResourceDataRes, "wld::btl::data::s_resourceData"));
-    const ResourceGroup* found = groups;
-    for (const ResourceGroup* it = groups; it->m_Name != nullptr; it++) {
-        if (strcmp(it->m_Name, "BattleCommon") == 0) {
-            found = it;
-            break;
-        }
-    }
-    for (s32 i = 0; i < found->m_EntryNum; i++) {
-        const ResourceEntry& entry = found->m_Entries[i];
+    for (s32 i = 0; i < group->m_EntryNum; i++) {
+        const ResourceEntry& entry = group->m_Entries[i];
         switch (entry.m_Kind) {
         case RESOURCE_MODEL:
             sprintf(path, "contents:/%s/%s.bfres", entry.m_Dir, entry.m_Name);
@@ -385,8 +339,82 @@ void LoadData() {
             break;
         }
     }
-    manager->popCategory();
-    manager->popCategory();
+}
+
+// 0x71004db670
+void LoadData() {
+    // The data modules and the common battle resources, loaded through one path buffer.
+    {
+        res::PushCategory(3);
+        char path[0x100];
+        sprintf(path, "%s/unit/data_BattleUnit_enemy.elf", "contents:/data/battle");
+        g_UnitEnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/unit/data_BattleUnit_mapobj.elf", "contents:/data/battle");
+        g_UnitMapObjDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/unit/data_BattleUnit_mario.elf", "contents:/data/battle");
+        g_UnitMarioDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/unit/data_BattleUnit_npc.elf", "contents:/data/battle");
+        g_UnitNpcDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/unit/data_BattleUnit_party.elf", "contents:/data/battle");
+        g_UnitPartyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/unit/data_BattleUnitParts.elf", "contents:/data/battle");
+        g_UnitPartsDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/unit/data_BattlePoseTable.elf", "contents:/data/battle");
+        g_PoseTableDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/weapon/data_battle_weapon_enemy.elf", "contents:/data/battle");
+        g_WeaponEnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/weapon/data_battle_weapon_item.elf", "contents:/data/battle");
+        g_WeaponItemDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/weapon/data_battle_weapon_mario.elf", "contents:/data/battle");
+        g_WeaponMarioDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/weapon/data_battle_weapon_other.elf", "contents:/data/battle");
+        g_WeaponOtherDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/weapon/data_battle_weapon_party.elf", "contents:/data/battle");
+        g_WeaponPartyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/data_ItemList.elf", "contents:/data/battle");
+        g_ItemListDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/data_HeartParam.elf", "contents:/data/battle");
+        g_HeartParamDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        sprintf(path, "%s/data_FallObj.elf", "contents:/data/battle");
+        g_FallObjDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+
+        strcpy(path, "contents:/data/battle/weapon/data_battle_weaponac_mario_ac.elf");
+        s_WeaponACMarioDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        strcpy(path, "contents:/data/battle/weapon/data_battle_weaponac_party_ac.elf");
+        s_WeaponACPartyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        strcpy(path, "contents:/data/battle/data_Resource.elf");
+        g_ResourceDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        strcpy(path, "contents:/data/battle/data_Monosiri.elf");
+        g_EnemyDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        strcpy(path, "contents:/data/battle/audience/data_battle_audiencekind.elf");
+        g_AudienceDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        strcpy(path, "contents:/data/battle/data_Parameter.elf");
+        g_ParamDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        strcpy(path, "contents:/data/battle/data_Nozzle.elf");
+        g_NozzleDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+        strcpy(path, "contents:/data/battle/data_BlendMM.elf");
+        s_BlendMMDataRes = res::g_ResManager->loadNow<res::ResElf>(path);
+
+        res::PushCategory(3);
+        const ResourceGroup* groups =
+            static_cast<const ResourceGroup*>(g_ResourceDataRes.getAs<res::ResElf>()->m_File->getSymbol(
+                "wld::btl::data::s_resourceData"));
+        const ResourceGroup* found = groups;
+        if (found->m_Name != nullptr && strcmp(found->m_Name, "BattleCommon") != 0) {
+            const ResourceGroup* it = found;
+            while (it[1].m_Name != nullptr) {
+                bool match = strcmp(it[1].m_Name, "BattleCommon") == 0;
+                it++;
+                if (match) {
+                    found = it;
+                    break;
+                }
+            }
+        }
+        LoadGroupResources(found);
+        res::g_ResManager->popCategory();
+        res::g_ResManager->popCategory();
+    }
 
     ClearTable(g_WeaponTable);
     ClearTable(g_WeaponACTable);
@@ -425,7 +453,8 @@ void LoadData() {
     ClearTable(g_ItemDataTable);
     ClearTable(g_UnitItemListTable);
     for (fld::data::ItemData* item =
-             static_cast<fld::data::ItemData*>(GetModuleSymbol(g_Wld->m_ItemData, "wld::fld::data::s_Data"));
+             static_cast<fld::data::ItemData*>(
+                 g_Wld->m_ItemData.getAs<res::ResElf>()->m_File->getSymbol("wld::fld::data::s_Data"));
          item->m_Name != nullptr; item++) {
         g_ItemDataTable.Push(item->m_Name, item, nullptr);
     }
@@ -444,22 +473,22 @@ void LoadData() {
     AddMainUnitData();
     SetupAudienceKindParams(false);
 
-    manager->pushCategory(4);
+    res::PushCategory(4);
     if (as::g_Manager->m_ThreadBuild) {
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_common.bin", false, true);
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
-        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
+        g_StageScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
         s_AudienceScript =
             res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
         g_AutoScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
         g_BreakSlotScript =
             res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_breakslot.bin", false, true);
-        s_WinScript = res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
-        s_SystemScript =
+        unit::g_WinScript =
+            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
+        unit::g_CommonScript =
             res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_system.bin", false, true);
-        s_ProgressScript =
-            res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
+        res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/btl_snd.bin", false, true);
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_hammer.bin");
         res::g_ResManager->load<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_jump.bin");
@@ -469,24 +498,25 @@ void LoadData() {
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_common.bin", false, true);
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/btl_unit_subset.bin", false, true);
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/npc/btl_unit_npc_system.bin", false, true);
-        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
+        g_StageScript =
+            res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_stage.bin", false, true);
         s_AudienceScript =
             res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/audience/btl_audience.bin", false, true);
         g_AutoScript = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_auto.bin", false, true);
         g_BreakSlotScript =
             res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_breakslot.bin", false, true);
-        s_WinScript = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
-        s_SystemScript =
+        unit::g_WinScript =
+            res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_win.bin", false, true);
+        unit::g_CommonScript =
             res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_system.bin", false, true);
-        s_ProgressScript =
-            res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
+        res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_progress.bin", false, true);
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/btl_snd.bin", false, true);
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_hammer.bin");
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_jump.bin");
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_sac_common.bin",
                                                 false, true);
     }
-    manager->popCategory();
+    res::g_ResManager->popCategory();
 }
 
 

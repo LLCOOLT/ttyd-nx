@@ -140,9 +140,9 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         }
 
         s32 halfSize = static_cast<s32>(level.size * 0.5f);
-        level.maps[0].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr, nullptr,
+        level.maps[0].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr,
                                  nullptr);
-        level.maps[1].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr, nullptr,
+        level.maps[1].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr,
                                  nullptr);
         m_Finalizer += fb;
         level.gaussian->reset(new GaussianFilter(manager));
@@ -296,7 +296,7 @@ void SetBlur(GaussianFilter* filter, s32 count, f32 intensity, f32 bias, f32 map
     if (count > 0) {
         f32 sum = 0.0f;
         for (s32 i = 0; i < count; i++) {
-            f32 weight = std::exp(static_cast<f64>(i * i) * -0.5 / static_cast<f64>(bias));
+            f32 weight = std::exp(static_cast<f32>(static_cast<f32>(i * i) * -0.5 / filter->m_Param3d4));
             filter->m_Weights[i] = weight;
             sum += i == 0 ? weight : weight + weight;
         }
@@ -377,7 +377,7 @@ void PeraObjShadow::calc() {
         }
         // A model of the mass-instanced kind (ExtObj, like the Moamoa crowd) gathers its bounds
         // through the caster's bounds instead of its shapes.
-        bool isMassInstanced = std::strstr(model->m_Name, "ExtObj") != nullptr;
+        bool isMassInstanced = std::string_view(model->m_Name).find("ExtObj") != std::string_view::npos;
 
         s32 slot = static_cast<s32>(m_Casters.size());
         m_Casters[model->m_Name] = Caster();
@@ -1098,9 +1098,7 @@ void PeraObjShadow::drawPost(CommandBuffer& buffer) {
 }
 
 // 0x71009e8374
-// Stays U (2508 against 2528 bytes): main keeps the two "disableScaleOffsetVolumeForNPC" calls
-// apart (false when reading, true when the flag is set) where the compiler here joins them into
-// one, and exchanges x27 and x28 in the channel loop.
+// Stays U (2528 bytes): x27 and x28 exchanged in the channel loop.
 void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("pera_shadow");
     bool visible = !isHiddenByParams();
@@ -1141,6 +1139,8 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     }
     if (archive.m_IsReading) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc, false);
+        // FAKE: keeps the reading arm's call apart from the writing arm's (main does not join them).
+        asm("");
     } else if (m_DisableScaleOffsetVolumeForNpc) {
         archive.exchange("disableScaleOffsetVolumeForNPC", &m_DisableScaleOffsetVolumeForNpc,
                          m_DisableScaleOffsetVolumeForNpc);

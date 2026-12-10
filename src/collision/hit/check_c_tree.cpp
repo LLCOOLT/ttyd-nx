@@ -161,6 +161,7 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
                          contact.m_Normal, results);
         };
         std::vector<object::ObjRoot*>::iterator found;
+        const char* name;
         if (contact.m_Mesh >= 0) {
             // A model mesh with an object name is entered for the object of that name.
             CMeshWiiU* mesh = m_MeshData->m_Scene->GetMesh(contact.m_Mesh);
@@ -168,12 +169,14 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
             const char* meshName = mesh->GetName();
             if (*objectName != '\0') {
                 found = std::find_if(objects.begin(), objects.end(), [objectName](object::ObjRoot* obj) {
-                    return obj->m_Name == objectName;
+                    std::string_view name(objectName);
+                    return obj->m_Name.size() == name.size() && std::string_view(obj->m_Name) == name;
                 });
-                if (found != objects.end()) {
-                    enter(*found, meshName);
+                if (found == objects.end()) {
+                    continue;
                 }
-                continue;
+                name = meshName;
+                goto entry;
             }
             // One without, for the object that holds this mesh data.
             found = std::find_if(objects.begin(), objects.end(), [this](object::ObjRoot* obj) {
@@ -187,7 +190,9 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
         if (found == objects.end()) {
             continue;
         }
-        enter(*found, GetContactName(m_MeshData->m_Scene.get(), contact));
+        name = GetContactName(m_MeshData->m_Scene.get(), contact);
+    entry:
+        enter(*found, name);
     }
 }
 

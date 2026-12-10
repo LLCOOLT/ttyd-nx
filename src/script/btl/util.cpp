@@ -146,18 +146,18 @@ static const StealPriority s_StealPriorities[] = {
 __attribute__((always_inline)) static inline std::string StealBadge(s32 pri) {
     std::string result = "ITEM_NULL";
     std::vector<std::string> badges;
-    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-        if (pouch::g_PouchData->haveBadges[i] != "ITEM_NULL") {
-            badges.push_back(pouch::g_PouchData->haveBadges[i]);
-        }
+    s32 count = pouch::g_PouchData->getHaveBadgeCount();
+    for (s32 i = 0; i < count; i++) {
+        badges.push_back(std::string(pouch::g_PouchData->haveBadges[i]));
     }
-    s32 count = static_cast<s32>(badges.size());
     if (count > 0) {
         s32 max = (count < 0 ? -count : count) - 1;
         for (s32 n = count; n != 0; n--) {
             s32 a = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
             s32 b = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
-            std::swap(badges[a], badges[b]);
+            std::string tmp = badges[a];
+            badges[a] = badges[b];
+            badges[b] = tmp;
         }
         s32 index = std::uniform_int_distribution<s32>(0, max)(math::g_RandomEngine);
         s32 tries = count < 2 ? 1 : count;

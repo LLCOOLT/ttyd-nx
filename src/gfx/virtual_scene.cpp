@@ -21,6 +21,7 @@
 #include "nn/g3d/g3d_ModelObj.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_MatrixPerspective.h"
 
 namespace gfx {
 
@@ -60,7 +61,7 @@ VirtualScene::VirtualScene(Manager& manager) : SceneObj(manager) {
 
     _initializeResource();
 
-    m_BlurTexture.initialize(0x100, 0x100, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr, nullptr,
+    m_BlurTexture.initialize(0x100, 0x100, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr,
                              [](nn::gfx::SamplerInfo& info) {
                                  info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
                                  info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
@@ -135,15 +136,16 @@ static f32 FindMonitorAspect(SceneObj* scene) {
             continue;
         }
         const nn::g3d::Aabb* subMeshBoxes = shape->GetSubMeshBoundingArray();
-        nn::g3d::Aabb box;
-        box.min._v = vaddq_f32(shapeEx->m_BoundsOffset._v, subMeshBoxes[0].min._v);
-        box.max._v = vaddq_f32(shapeEx->m_BoundsOffset._v, subMeshBoxes[0].max._v);
+        nn::g3d::Aabb box = subMeshBoxes[0];
+        box.min._v = vaddq_f32(shapeEx->m_BoundsOffset._v, box.min._v);
+        box.max._v = vaddq_f32(shapeEx->m_BoundsOffset._v, box.max._v);
         for (s32 i = 1; i < shape->GetSubMeshCount(); i++) {
             box.Merge(box, subMeshBoxes[i]);
         }
-        f32 halfX = vgetq_lane_f32(box.max._v, 0) + (vgetq_lane_f32(box.max._v, 0) + vgetq_lane_f32(box.min._v, 0)) * -0.5f;
-        f32 halfY = vgetq_lane_f32(box.max._v, 1) + (vgetq_lane_f32(box.max._v, 1) + vgetq_lane_f32(box.min._v, 1)) * -0.5f;
-        f32 halfZ = vgetq_lane_f32(box.max._v, 2) + (vgetq_lane_f32(box.max._v, 2) + vgetq_lane_f32(box.min._v, 2)) * -0.5f;
+        float32x4_t half = vaddq_f32(box.max._v, vmulq_f32(vaddq_f32(box.max._v, box.min._v), vdupq_n_f32(-0.5f)));
+        f32 halfX = vgetq_lane_f32(half, 0);
+        f32 halfY = vgetq_lane_f32(half, 1);
+        f32 halfZ = vgetq_lane_f32(half, 2);
         f32 aspect = halfX / halfY;
         if (aspect <= 0.0f) {
             aspect = halfZ / halfY;
@@ -154,6 +156,27 @@ static f32 FindMonitorAspect(SceneObj* scene) {
         return aspect;
     }
     return 0.0f;
+}
+
+// Moves the eye to `eye`; the target follows across the view plane (the part of the move off
+// the view axis). Inlined into calc.
+// (x, y, z, 0) from a Float3: x and y as one 8-byte load, z zero-extended into the upper half
+// (main's form here; nn::util::VectorLoad's lane loads give another).
+static inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
+    u32 z;
+    std::memcpy(&z, &value.z, sizeof(z));
+    return vcombine_f32(vld1_f32(&value.x), vcreate_f32(static_cast<u64>(z)));
+}
+
+static inline void MoveEye(VirtualScene* scene, const nn::util::Vector3fType& eye) {
+    float32x4_t current = LoadFloat3(scene->m_Eye);
+    float32x4_t delta = vsubq_f32(eye._v, current);
+    nn::util::VectorStore(&scene->m_Eye, eye);
+    f32 depth = vget_lane_f32(nn::util::neon::VectorDot(delta, nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f)), 0);
+    float32x4_t move = vaddq_f32(delta, vmulq_n_f32(nn::util::neon::VectorSet(-0.0f, -0.0f, -1.0f), depth));
+    nn::util::Vector3fType at;
+    at._v = vaddq_f32(move, LoadFloat3(scene->m_At));
+    nn::util::VectorStore(&scene->m_At, at);
 }
 
 // 0x71009db3e0
@@ -215,60 +238,57 @@ void VirtualScene::calc() {
         case CAMERA_FRAME: {
             // Frame the models' boxes from +z.
             nn::g3d::Aabb bounds;
-            for (size_t i = 0; i < m_Models.size(); i++) {
+            size_t count = m_Models.size();
+            for (size_t i = 0; i < count; i++) {
                 VirtualRenderComponent* component = FindComponent<VirtualRenderComponent>(m_Models[i]);
                 if (component == nullptr) {
                     continue;
                 }
-                const nn::g3d::Aabb& box = component->calcBounds();
+                nn::g3d::Aabb box = component->calcBounds();
                 if (i == 0) {
                     bounds = box;
                 } else {
                     bounds.Merge(bounds, box);
                 }
             }
-            m_BoundsMin._v = bounds.min._v;
-            m_BoundsMax._v = bounds.max._v;
-            f32 center[3];
-            f32 half[3];
-            for (s32 axis = 0; axis < 3; axis++) {
-                center[axis] = (m_BoundsMax._v[axis] + m_BoundsMin._v[axis]) * 0.5f;
-                half[axis] = m_BoundsMax._v[axis] - center[axis];
-            }
-            m_BoundsDir = {{0.0f, 0.0f, 0.0f, 0.0f}};
+            m_BoundsMin._v = nn::util::neon::VectorSet(vgetq_lane_f32(bounds.min._v, 0), vgetq_lane_f32(bounds.min._v, 1),
+                                                       vgetq_lane_f32(bounds.min._v, 2));
+            m_BoundsMax._v = nn::util::neon::VectorSet(vgetq_lane_f32(bounds.max._v, 0), vgetq_lane_f32(bounds.max._v, 1),
+                                                       vgetq_lane_f32(bounds.max._v, 2));
+            nn::util::Vector3fType center;
+            center._v = vmulq_f32(vaddq_f32(m_BoundsMax._v, m_BoundsMin._v), vdupq_n_f32(0.5f));
+            f32 length = nn::util::neon::VectorLength(vsubq_f32(m_BoundsMax._v, center._v));
+            m_BoundsDir = nn::util::Vector3f::ConstantZero;
+            // The eye looks down -z at the centre.
+            f32 lengthSquared;
+            float32x4_t dir = nn::util::neon::VectorNormalize(&lengthSquared, nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f));
             f32 angle = m_CameraAspect < 1.0f ? m_CameraAspect * m_Fovy : m_Fovy;
-            f32 distance = math::Vec3(half[0], half[1], half[2]).Length() / std::sin(angle);
-            m_CaptureRangeOffset = {{(m_BoundsMin._v[0] + m_BoundsMax._v[0]) * 0.5f,
-                                     (m_BoundsMin._v[1] + m_BoundsMax._v[1]) * 0.5f,
-                                     (m_BoundsMin._v[2] + m_BoundsMax._v[2]) * 0.5f,
-                                     (m_BoundsMin._v[3] + m_BoundsMax._v[3]) * 0.5f}};
-            m_At = {center[0], center[1], center[2]};
-            m_Eye = {center[0], center[1], center[2] + distance};
-            m_FramedEye = {{m_Eye.x, m_Eye.y, m_Eye.z, 0.0f}};
-            f32 extent[3];
-            for (s32 axis = 0; axis < 3; axis++) {
-                extent[axis] = m_BoundsMax._v[axis] - m_CaptureRangeOffset._v[axis];
-            }
-            m_CaptureRangeScale = {{extent[0] + extent[0], extent[1] + extent[1], extent[2] + extent[2], 0.0f}};
+            f32 distance = length / std::sin(angle);
+            m_CaptureRangeOffset._v = vmulq_f32(vaddq_f32(m_BoundsMin._v, m_BoundsMax._v), vdupq_n_f32(0.5f));
+            float32x4_t extent = vsubq_f32(m_BoundsMax._v, m_CaptureRangeOffset._v);
+            nn::util::Vector3fType eye;
+            eye._v = vaddq_f32(center._v, vmulq_n_f32(dir, distance));
+            nn::util::VectorStore(&m_At, center);
+            nn::util::VectorStore(&m_Eye, eye);
+            nn::util::VectorLoad(&m_FramedEye, m_Eye);
+            // Only x, y and z are set (main leaves w as it finds the register).
+            nn::util::Vector3fType scale;
+            scale._v = vsetq_lane_f32(vgetq_lane_f32(extent, 0) + vgetq_lane_f32(extent, 0), scale._v, 0);
+            scale._v = vsetq_lane_f32(vgetq_lane_f32(extent, 1) + vgetq_lane_f32(extent, 1), scale._v, 1);
+            scale._v = vsetq_lane_f32(vgetq_lane_f32(extent, 2) + vgetq_lane_f32(extent, 2), scale._v, 2);
+            m_CaptureRangeScale = scale;
             break;
         }
         case CAMERA_FRAMED:
-        case CAMERA_PERSPECTIVE: {
-            // Move the eye; the target follows across the view plane.
-            const nn::util::Vector3fType& eye = m_CameraType == CAMERA_FRAMED ? m_FramedEye : m_CameraPos;
-            f32 delta[3] = {eye._v[0] - m_Eye.x, eye._v[1] - m_Eye.y, eye._v[2] - m_Eye.z};
-            m_Eye = {eye._v[0], eye._v[1], eye._v[2]};
-            f32 depth = delta[0] * 0.0f + delta[1] * 0.0f + delta[2] * 1.0f;
-            m_At.x += delta[0] + depth * -0.0f;
-            m_At.y += delta[1] + depth * -0.0f;
-            m_At.z += delta[2] + depth * -1.0f;
+            MoveEye(this, m_FramedEye);
             break;
-        }
+        case CAMERA_PERSPECTIVE:
+            MoveEye(this, m_CameraPos);
+            break;
         case CAMERA_ORTHO:
             m_Eye = {0.0f, 0.0f, 1000.0f};
             m_At = {0.0f, 0.0f, 0.0f};
-            m_Up.y = 1.0f;
-            m_Up.z = 0.0f;
+            m_Up = {0.0f, 1.0f, 0.0f};
             break;
         default:
             break;
@@ -281,22 +301,19 @@ void VirtualScene::calc() {
     math::Vec3 up(m_Up.x, m_Up.y, m_Up.z);
     math::Mtx43 view;
     nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, at._v, up._v);
-    // TODO: main inlines the projection with nn::util::TanEst and multiplies it into the view
-    // element by element.
-    math::Mtx44 proj = math::Mtx44::PerspectiveFieldOfViewRightHanded(m_Fovy, m_CameraAspect, m_Near, m_Far);
+    math::Mtx44 proj;
+    nn::util::neon::MatrixPerspectiveFieldOfViewRightHanded(&proj._m, m_Fovy, m_CameraAspect, m_Near, m_Far);
     nn::util::MatrixRowMajor4x4fType viewProj;
     viewProj._m = nn::util::neon::MatrixMultiply4x3(view._m, proj._m);
     nn::util::MatrixStore(&m_ViewProjMtx, viewProj);
 
     Constants* constants = m_Constants.map<Constants>();
-    constants->m_Eye[0] = m_Eye.x;
-    constants->m_Eye[1] = m_Eye.y;
-    constants->m_Eye[2] = m_Eye.z;
+    constants->m_Eye = m_Eye;
+    nn::util::MatrixRowMajor4x4fType stored;
     for (s32 row = 0; row < 4; row++) {
-        for (s32 column = 0; column < 4; column++) {
-            constants->m_ViewProj[row][column] = m_ViewProjMtx.m[column][row];
-        }
+        stored._m.val[row] = vld1q_f32(m_ViewProjMtx.m[row]);
     }
+    nn::util::MatrixStore(&constants->m_ViewProj, stored);
     m_Constants.unmap();
 
     // Show each monitor's texture on the monitor models of the source scene.
@@ -487,7 +504,7 @@ void VirtualScene::_initializeResource() {
     m_ResolutionType = 2;
     m_Constants.m_Current ^= 1;
     for (s32 i = 0; i < MONITOR_COUNT; i++) {
-        m_Monitors[i].initialize(0x400, 0x400, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr, nullptr,
+        m_Monitors[i].initialize(0x400, 0x400, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, nullptr,
                                  [](nn::gfx::SamplerInfo& info) {
                                      info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
                                      info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);

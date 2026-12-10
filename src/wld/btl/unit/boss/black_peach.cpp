@@ -550,7 +550,7 @@ s32 QueenHandSmall1000hand1Evt(bool isFirstCall) {
         work->timer += GetTimeStep();
         QueenHand* hand = work->hands;
         for (s32 i = 0; i < work->num; i++, hand++) {
-            if (i % 10 <= work->timer / 3.0f) {
+            if (!(work->timer / 3.0f < i % 10)) {
                 hand->pos.x += GetTimeStep() * -3.0f;
                 hand->pos.y += nn::util::CosEst(hand->phase / 6.0f) * -0.3f;
                 hand->phase += GetTimeStep();

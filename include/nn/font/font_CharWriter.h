@@ -28,7 +28,8 @@ struct DispStringBuffer {
     };
 
     DispStringBuffer();   // 0x71001b90d8
-    ~DispStringBuffer();  // 0x71001b9184
+    ~DispStringBuffer();  // 0x71001b9110
+    void Finalize(nn::gfx::Device* device);  // 0x71001b9184
 
     static size_t GetRequiredMemorySize(const InitializeArg& arg);  // 0x71001b9198
     void Initialize(nn::gfx::Device* device, const InitializeArg& arg);  // 0x71001b9114

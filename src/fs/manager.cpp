@@ -87,15 +87,20 @@ static void BackgroundLoadThreadMain(void* argument) {
     }
 }
 
+// The queue of the decode thread the caller runs on. Inlined, it is optimised on its own first:
+// the queue's address is the indexed element plus the array's offset, computed in the loop as main's.
+static nn::os::LightMessageQueueType* GetDecodeQueue(Manager* manager) {
+    return &manager->m_DecodeQueues[manager->getDecodeThreadIndex()];
+}
+
 // The decode threads: decompress each chunk into the file's buffer and wake the loader once the
 // buffer is full.
 // 0x7100305cd4
 static void DecodeThreadMain(void* argument) {
     Manager* manager = static_cast<Manager*>(argument);
     for (;;) {
-        s32 index = manager->getDecodeThreadIndex();
         uintptr_t message;
-        nn::os::ReceiveLightMessageQueue(&message, manager->m_DecodeQueues + index);
+        nn::os::ReceiveLightMessageQueue(&message, GetDecodeQueue(manager));
         DecodeChunk* chunk = reinterpret_cast<DecodeChunk*>(message);
         if (chunk == nullptr) {
             return;
@@ -271,9 +276,6 @@ void Manager::preLoadFileDecomped(const char* name, std::function<void(CacheFile
     }
 }
 
-// 0x7100306300
-CacheFile::~CacheFile() {}
-
 // Frees a released file once the GPU can no longer be using its data (RTTI fs::FileDeleter).
 class FileDeleter : public gfx::Manager::Delay {
 public:
@@ -374,6 +376,17 @@ const DataModule s_DataModules[] = {
 
 const size_t DEBUG_MODULE_START = 8;
 
+// Preloads the file as it is or decomped; a helper so the by-value callback copies of the two arms
+// get lifetime markers and share one slot.
+template <class F>
+inline void PreLoadAs(Manager* manager, bool decomped, const char* path, const F& callback) {
+    if (!decomped) {
+        manager->preLoadFile(path, callback, &g_Memory);
+    } else {
+        manager->preLoadFileDecomped(path, callback, &g_Memory);
+    }
+}
+
 }  // namespace
 
 // 0x7100304a78
@@ -391,11 +404,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         va_start(args, format);
         vsnprintf(path, sizeof(path), format, args);
         va_end(args);
-        if (!decomped) {
-            preLoadFile(path, std::function<void(CacheFile*)>(), &g_Memory);
-        } else {
-            preLoadFileDecomped(path, std::function<void(CacheFile*)>(), &g_Memory);
-        }
+        PreLoadAs(this, decomped, path, std::function<void(CacheFile*)>());
     };
     // The same, with `callback` run once the file is loaded. LTO drops the format, which is
     // constant for each instance.
@@ -408,11 +417,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         va_start(args, format);
         vsnprintf(path, sizeof(path), format, args);
         va_end(args);
-        if (!decomped) {
-            preLoadFile(path, callback, &g_Memory);
-        } else {
-            preLoadFileDecomped(path, callback, &g_Memory);
-        }
+        PreLoadAs(this, decomped, path, callback);
     };
 
     for (size_t i = 0; i < sizeof(s_ModelExtensions) / sizeof(s_ModelExtensions[0]); i++) {
@@ -421,10 +426,10 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             // 0x71003064b0
             loadThen(
                 [map, load](CacheFile*) {
+                    std::vector<std::string> paths;
                     std::string directory = "contents:/script/wld/fld/map/";
                     directory.append(map->m_CourseId);
                     directory.append("/");
-                    std::vector<std::string> paths;
                     nn::fs::DirectoryHandle handle;
                     if (nn::fs::OpenDirectory(&handle, directory.c_str(), nn::fs::OpenDirectoryMode_File).IsSuccess()) {
                         int64_t count = 0;
@@ -432,14 +437,14 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
                         nn::fs::DirectoryEntry* entries = new nn::fs::DirectoryEntry[count]();
                         int64_t read = 0;
                         nn::fs::ReadDirectory(&read, entries, handle, count);
-                        for (int64_t j = 0; j < read; j++) {
+                        for (int64_t j = 0; read > j; j++) {
                             std::string path = directory;
                             path.append(entries[j].name);
                             size_t zst = path.find(".zst");
                             if (zst != std::string::npos) {
                                 path.erase(zst);
                             }
-                            paths.push_back(path);
+                            paths.emplace_back(path);
                         }
                         nn::fs::CloseDirectory(handle);
                         delete[] entries;
@@ -617,7 +622,7 @@ void Manager::autoPreLoad() {
     }
 
     std::vector<std::string> maps;
-    for (u32 i = 0; i < links->m_Count; i++) {
+    for (s32 i = 0; i < links->m_Count; i++) {
         if (links->m_Links == nullptr) {
             continue;
         }
@@ -629,7 +634,7 @@ void Manager::autoPreLoad() {
         if (next == nullptr) {
             continue;
         }
-        const wld::fld::gmap::MapData* current = field->m_MapData;
+        const wld::fld::gmap::MapData* current = wld::fld::g_Manager->m_MapData;
         if (strcmp(current->m_ModelName, next->m_ModelName) == 0) {
             continue;
         }
@@ -640,10 +645,11 @@ void Manager::autoPreLoad() {
         if (m_AutoPreLoadSameArea && strcmp(current->m_CourseId, next->m_CourseId) != 0) {
             continue;
         }
-        maps.push_back(link.m_NextMap);
+        maps.emplace_back(link.m_NextMap);
     }
     std::sort(maps.begin(), maps.end());
-    maps.erase(std::unique(maps.begin(), maps.end()), maps.end());
+    std::string* unique = std::unique(maps.data(), maps.data() + maps.size());
+    maps.erase(maps.begin() + (unique - maps.data()), maps.end());
     // The maps of other courses first, the current course's last.
     std::sort(maps.begin(), maps.end(), [](const std::string& a, const std::string& b) {
         const char* course = wld::fld::g_Manager->m_MapData->m_CourseId;
@@ -654,7 +660,7 @@ void Manager::autoPreLoad() {
     as::string last = field->m_MaplinkManager->m_LastMapId;
     size_t count = maps.size();
     for (size_t i = 1; i < count; i++) {
-        if (maps[i] == last.c_str()) {
+        if (maps[i].compare(last) == 0) {
             std::swap(maps[0], maps[i]);
             break;
         }

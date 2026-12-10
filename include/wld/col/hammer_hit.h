@@ -125,7 +125,7 @@ struct HammerHit {
     hammerHitResult m_Result;                 // 0x00
     collision::result::ResultMeshHit m_Mesh;  // 0x50 (0x60 bytes)
     collision::hit::ShapeObj* m_Other;        // 0xb0
-    u8 pad_b8[0xc0 - 0xb8];
+    // 0xb8: tail padding of the 16-byte alignment (the copies skip it).
 };
 static_assert(sizeof(HammerHit) == 0xc0, "HammerHit layout");
 

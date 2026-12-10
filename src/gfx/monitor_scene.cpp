@@ -107,7 +107,13 @@ void MonitorScene::draw(CommandBuffer& buffer) {
     }
 
     if (drawsDepthFirst()) {
-        setDepthTarget(buffer);
+        if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
+            nn::gfx::DepthStencilView* depth = getDepthTarget(frameBuffer.get());
+            if (depth != nullptr) {
+                nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
+                                                 depth->ToData()->pNvnTextureView);
+            }
+        }
         m_DrawStep = 1;
         m_Renderer->clearDrawCache();
         element::Manager* sub = m_SubElementManager.get();
@@ -117,7 +123,9 @@ void MonitorScene::draw(CommandBuffer& buffer) {
         sub->drawPickedParallel(buffer, 0, 0x25);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
         m_DrawStep = 2;
-        setRenderTargets(buffer);
+        if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
+            SetRenderTargets(buffer, frameBuffer.get(), getDepthTarget(frameBuffer.get()));
+        }
     }
     m_Renderer->clearDrawCache();
     if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & 0x10) != 0) {
@@ -199,7 +207,7 @@ void MonitorScene::_setupResource() {
         return;
     }
     m_Enable = true;
-    m_Target.initialize(1280, 720, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr, nullptr,
+    m_Target.initialize(1280, 720, nn::gfx::ImageFormat_R11_G11_B10_Float, nullptr,
                         [](nn::gfx::SamplerInfo& info) {
                             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
                             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);

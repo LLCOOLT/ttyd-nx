@@ -615,12 +615,14 @@ static void nannpc_mode_setup(s32 nanNpcChrNum) {
     s_NpcNum = nanNpcChrNum;
     wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, nanNpcChrNum);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
-    for (s32 i = 0; i < s_NpcNum; i++) {
+    // The count and the 64-bit index are two counters: the 32-bit test is kept (cmp w, w).
+    s64 index = 0;
+    for (s32 i = 0; i < s_NpcNum; i++, index++) {
         wld::fld::nannpc::Id id;
         id.kind = wld::fld::nannpc::ID_INDEX;
-        id.index = i;
+        id.index = index;
         wld::fld::nannpc::AddNpc(id);
-        NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
+        NanNpc* npc = &wld::fld::nannpc::g_Work.table[index];
         npc->update = nullptr;
         npc->mode = ExtNpcID_KRNG;
         npc->subMode = ExtAnimeID_Walk;

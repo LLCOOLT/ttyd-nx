@@ -166,13 +166,15 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
     s32 face = g_BattleWork->m_Alliances[belong].m_FaceDirection;
     u32 targetFlags = data->m_TargetFlags;
     u32 attackFlags = data->m_AttackFlags;
+    s32 dir = (attackFlags & WEAPON_ATTACK_FLAG_SAME_DIR) ? face : -face;
     work.m_Weapon = data;
+    unit::BTLUNIT* const* attacker = &g_BattleWork->m_Units[static_cast<u32>(index)];
     work.m_AttackUnitId = index;
     work.m_TargetBelong = belong;
     work.m_TargetFlags = targetFlags;
     work.m_AttackFlags = attackFlags;
-    work.m_Dir = (work.m_AttackFlags & WEAPON_ATTACK_FLAG_SAME_DIR) ? face : -face;
-    if (g_BattleWork->m_Units[static_cast<u32>(index)]->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
+    work.m_Dir = dir;
+    if ((*attacker)->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
         u32 side = work.m_TargetFlags & WEAPON_TARGET_SIDE_MASK;
         if (side == WEAPON_TARGET_SIDE_OWN) {
             work.m_TargetFlags = (work.m_TargetFlags & ~WEAPON_TARGET_SIDE_MASK) | WEAPON_TARGET_SIDE_OTHER;

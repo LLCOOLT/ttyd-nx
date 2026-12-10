@@ -1,0 +1,1252 @@
+// wld::fld::player::state::Damage, Fall and Hammer with Player's hammer members (updateHammerDir,
+// updateHammerHit, endHammer, getMoveStickAngle) and HitShape::addCylinder: one unit in main
+// (0x7100518400-0x710051c500, ended by its basic_string throw stub). Split from player.cpp.
+
+#include "wld/chr/kind_cast.h"
+#include "wld/fld/player/player.h"
+#include "wld/fld/player/state.h"
+#include "wld/fld/player/gold_texture.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/manager.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstring>
+#include <string_view>
+#include "collision/dynamic_tuple.h"
+#include "collision/hit/check_c_tree.h"
+#include "collision/hit/relay_point.h"
+#include "collision/hit/result_area_hit.h"
+#include "gfx/combine_albedo_scene.h"
+#include "gfx/model_reflection_component.h"
+#include "gfx/model_translucent_renderer.h"
+#include "gfx/models/pera_chara.h"
+#include "gfx/script_targets.h"
+#include "wld/chr/color.h"
+#include "wld/chr/pera_model.h"
+#include "wld/chr/slit_model_ctrl.h"
+#include "math/math.h"
+#include "math/matrix.h"
+#include "nn/util/util_MathEst.h"
+#include "fade/fade.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/sound_signal.h"
+#include "snd/effect_signal.h"
+#include "sys/time/manager.h"
+#include "wld/gfx_obj.h"
+#include "wld/base/model.h"
+#include "wld/cam/manager.h"
+#include "wld/manager.h"
+#include "wld/res/res_script.h"
+#include "ui/hud/hud.h"
+#include "wld/fld/player/handle.h"
+#include "pouch/switch.h"
+#include "wld/fld/data.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/item/manager.h"
+#include "collision/dbg/debug_flag.h"
+#include "snd/data/data.h"
+#include "snd/gogo_s.h"
+#include "wld/chr/style_mode.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/col/manager.h"
+#include <random>
+#include <vector>
+#include "math/random.h"
+#include "snd/actor.h"
+#include "snd/manager.h"
+#include "snd/snd.h"
+#include "wld/chr/manager.h"
+#include "wld/fld/mobj/manager.h"
+#include "wld/fld/mobj/mobj.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/hit/shape_obj_manager.h"
+#include "collision/object/obj_root.h"
+#include "collision/shape/shape.h"
+#include "collision/special_functions.h"
+#include "wld/fld/player/activate_shape.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/camera.h"
+#include "gfx/grass_draw_obj.h"
+#include "gfx/manager.h"
+#include "gfx/models/batch_obj.h"
+#include "math/angle.h"
+#include "math/interp.h"
+#include "snd/gobj.h"
+#include "sys/system.h"
+#include "wld/col/hammer_hit.h"
+#include "eft/manager.h"
+#include "msg/manager.h"
+#include "msg/message.h"
+#include "nn/g3d/g3d_SkeletonObj.h"
+#include "snd/voice.h"
+#include "player_local.h"
+#include "global/c_collision_scene.h"
+#include "dbg/draw_manager.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/grass_draw_obj.h"
+#include "nn/util/util_Color.h"
+#include "wld/base/model.h"
+#include "gfx/lct/locator.h"
+#include "wld/fld/col/manager.h"
+#include "math/angle.h"
+#include "wld/res/manager.h"
+#include "wld/cam/manager.h"
+#include "collision/hit/relay_point.h"
+#include "math/interp.h"
+#include "collision/hit/check_c_tree.h"
+#include "collision/mesh/mesh_data.h"
+#include "wld/fld/player/hammer.h"
+#include <limits>
+#include "player_local.h"
+
+namespace wld {
+namespace fld {
+namespace player {
+
+namespace {
+
+// One pair of shapes that met this frame, as HitShape lists them at 0x60.
+struct HitContact {
+    // What owns the other shape.
+    struct Owner {
+        std::string name;  // 0x0
+        u8 pad_18[0x100 - 0x18];
+        u16 flags;         // 0x100
+    };
+    // The other shape.
+    struct Other {
+        u8 pad_0[0x18];
+        Owner* owner;  // 0x18
+        u8 pad_20[0x80 - 0x20];
+        s32 kind;      // 0x80: 0 for the meshes of the map
+    };
+
+    chr::HitShape::Part* part;                      // 0x0: the shape of this set
+    Other* other;                                   // 0x8
+    s32 type;                                       // 0x10
+    ::util::DynamicTuple::DynamicTupleBase* results;  // 0x18
+};
+
+// HitShape as the hammer reads it.
+struct HitShapeContacts {
+    u8 pad_0[0x60];
+    std::vector<HitContact*> contacts;  // 0x60
+};
+
+// HitShape::Part as the hammer reads it.
+struct HammerPart {
+    u8 pad_0[0x58];
+    bool swingPassed;  // 0x58
+};
+
+const u16 HIT_OWNER_OBJECT_FLAGS = 0xc002;
+const s32 HIT_CONTACT_TYPE_END = 3;
+
+collision::result::ResultMeshHit* GetMeshHit(::util::DynamicTuple::DynamicTupleBase* results) {
+    if (results == nullptr) {
+        return nullptr;
+    }
+    return static_cast<::collision::result::ResultMeshHit*>(results->Get(typeid(::collision::result::ResultMeshHit)));
+}
+
+// Reads an unmapped f32 field from `g_CollisionParam` at byte `offset`.
+static inline f32 ReadCollisionParamF32(size_t offset) {
+    return *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_CollisionParam) + offset);
+}
+
+// Reads an unmapped s32 field from `g_CollisionParam` at byte `offset`.
+static inline s32 ReadCollisionParamS32(size_t offset) {
+    return *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&g_CollisionParam) + offset);
+}
+
+static inline f32 ReadActionParamF32(size_t offset) {
+    return *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_ActionParam) + offset);
+}
+
+
+// Whether batch instance `groupIdx` of `entry` is visible and not marked uncrushable (+0xc48 bit 0).
+static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entry, const gfx::models::BatchObj* batch,
+                                        s32 groupIdx) {
+    if (batch->isHidden()) {
+        return false;
+    }
+    gfx::ModelObj* source = batch->m_Source;
+    if (source == nullptr || source->isHidden()) {
+        return false;
+    }
+    const gfx::models::BatchObj::Group& batchGroup = batch->m_Groups[groupIdx];
+    if (!source->isShapeVisible(batchGroup.m_Shape)) {
+        return false;
+    }
+    if (batchGroup.m_Flag) {
+        return false;
+    }
+    const gfx::GobjGroup* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
+    if (groupData == nullptr) {
+        return false;
+    }
+    return (*reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(groupData) + 0xc48) & 1) == 0;
+}
+
+// Computes the world-space position of `inst` using its source model's shape matrix when present.
+static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::models::BatchObj* batch,
+                                                  const gfx::models::BatchObj::Instance& inst) {
+    float32x4x4_t bone = batch->m_Source != nullptr
+                             ? batch->m_Source->getShapeMatrix(batch->m_Groups[inst.m_Group].m_Shape)._m
+                             : nn::util::MatrixRowMajor4x3f::ConstantIdentity._m;
+    return math::Vec3(nn::util::neon::VectorTransform(inst.m_Matrix._m.val[3], bone));
+}
+
+}  // namespace
+
+static void EmitGobjItem(const math::Vec3& pos);
+
+namespace state {
+
+struct HammerSwingAnime {
+    const char* name;
+    s32 frame;
+};
+
+static const HammerSwingAnime s_HammerSwingAnimes[3] = {
+    {"ハンマーLv1", 15},
+    {"ハンマーLv2", 15},
+    {"ハンマーLv3", 15},
+};
+
+// The swing's shape on the player's hit shape.
+static void AddSwingShape(Player* player, f32 hammerDir, f32 scale) {
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    std::string name("hammer");
+    // The swing is built with its angle and scale and copied in as SetShape's ReplaceShape would
+    // place a default one (main stores both among the shape's other members), before the owner
+    // takes it.
+    collision::hit::ShapeObj* obj = new collision::hit::ShapeObj;
+    user::HammerShape swing;
+    swing.m_Yaw = hammerDir;
+    swing.m_Scale = scale;
+    obj->MarkChanged();
+    obj->ClearShape();
+    new (obj->m_Shape) user::HammerShape(swing);
+    obj->m_ShapeKind = collision::hit::ShapeKindOf<user::HammerShape>::value;
+    obj->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<user::HammerShape>::s_Instance;
+    obj->MarkChanged();
+    std::unique_ptr<collision::hit::ShapeObj> shape(obj);
+    collision::hit::ShapeObj* added = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    added->m_Name.assign(name.c_str(), name.size());
+    added->m_Owner = root;
+    root->m_Dirty = true;
+    added->SetGroup(0x20);
+    added->m_CollideMask = 0x4455a;
+}
+
+}  // namespace state
+
+}  // namespace player
+}  // namespace fld
+}  // namespace wld
+
+namespace wld {
+namespace fld {
+namespace player {
+namespace state {
+
+// 0x7100518548
+void Fall::enter(Player* player) {
+    player->getStateManager()->updateJumpData();
+    g_MoveWork.jumpPowerNow = g_MoveWork.jumpPower;
+    g_MoveWork.waterBaseY = player->m_Position.get_y();
+    if (player->m_StatusFlags & chr::STATUS_GROUND) {
+        static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
+        player->m_SystemCtrl->moveVec = s_Zero;
+    }
+    player->m_StatusFlags = (player->m_StatusFlags & ~0x7u) | chr::STATUS_FALL;
+    const chr::JumpData* data = player->m_Jump.data;
+    std::memcpy(player->m_Jump.params, data->fallParams, sizeof(player->m_Jump.params));
+    player->m_Jump.step = 0.0f;
+    player->m_Jump.falling = true;
+    State* prev = player->m_StateManager->m_Prev;
+    if (prev != nullptr && (prev->m_Id == STATE_WALK || prev->m_Id == STATE_RUN)) {
+        player->m_FallFromWalk = true;
+        if (player->m_HitObj != nullptr) {
+            player->m_HitObj->fallFromWalk = true;
+        }
+        if (!col::FindHitShape("BB_HIT_FALL", player->m_Position, 0.0f).empty()) {
+            collision::hit::RelayTable& table = collision::hit::GetRelayTable();
+            collision::hit::RelayPoint* found = nullptr;
+            for (collision::hit::RelayPoint* point = table.m_Lists[1]; point != nullptr;
+                 point = point->m_Next) {
+                if (point->m_Info->m_Group == 1 &&
+                    (point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
+                    found = point;
+                    break;
+                }
+            }
+            if (found != nullptr && player->isCountedFall()) {
+                player->m_FallFromWalk = false;
+                if (player->m_HitObj != nullptr) {
+                    player->m_HitObj->fallFromWalk = false;
+                }
+            }
+        }
+    }
+    if (IsKoopaInWater(player)) {
+        player->m_StateManager->change(STATE_WATER_DOWN);
+    } else {
+        player->m_StateManager->change(STATE_AIR_DOWN);
+    }
+}
+
+// 0x7100518960
+void Hammer::enter(Player* player) {
+    // FAKE: the unused offset vector is declared first, without a constructor (no early zero
+    // store), so its stack slot sits above the stick result's as in main.
+    nn::util::Vector3f offset;
+    player->m_Flags->action |= 0x2;
+    wld::fld::player::Hammer* hammer = player->m_Hammer.get();
+    hammer->reset();
+    // The words the header does not name are written through their offsets (as in reset).
+    u8* raw = reinterpret_cast<u8*>(hammer);
+    *reinterpret_cast<u64*>(raw + 0x98) = 0;
+    hammer->m_State = HAMMER_STATE_SWING;
+    hammer->m_Frame = 0.0f;
+    hammer->m_PrevFrame = 0.0f;
+    hammer->m_EndFrame = 6.0f;
+    hammer->m_SwingCount = 0;
+    hammer->m_HitFrame = -1.0f;
+    *reinterpret_cast<s32*>(raw + 0xa0) = 0;
+    hammer->m_HitStep = 0;
+    hammer->m_SwingTime = 0.0f;
+    *reinterpret_cast<u64*>(raw + 0xd8) = 0;
+    player->m_MoveSpeed = 0.0f;
+    if (!g_Manager->m_DebugInfo.m_HammerTurn) {
+        player->setDirFromCamera(true);
+    }
+    struct HammerDir {
+        f32 angle;
+        bool changed;
+        f32 stickPower;
+        f32 stickAngle;
+        f32 pad[2];  // FAKE: 24 bytes, main's slot for the result (sp+8, below the offset's)
+    } dir;
+    player->updateHammerDir(reinterpret_cast<f32*>(&dir), true);
+    player->m_SystemCtrl->stopTime = dir.stickPower;
+    player->m_SystemCtrl->stickAngle = dir.stickAngle;
+    player->m_Direction.setPeraType(10);
+    player->m_SystemCtrl->hammerDir = dir.angle;
+    player->m_Dir = dir.angle;
+    s32 level = g_MoveWork.hammerLevel;
+    if (level == 0) {
+        level = pouch::g_PouchData->getHammerLv();
+    }
+    player->changeAnime(s_HammerSwingAnimes[level - 1].name, 0.0f, 0, false, false);
+
+    // The swing's shape, in place of an old one.
+    collision::object::ObjRoot* old = reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape);
+    if (old->m_Shapes.RemoveShape("hammer")) {
+        old->m_Changed = true;
+    }
+    f32 scale = player->m_Scale.get_x();
+    f32 hammerDir = player->m_SystemCtrl->hammerDir;
+    // FIXME: main moves a vector and does not use it.
+    offset = math::Vec3(0.0f, 0.0f, 0.0f);
+    math::MoveDir(static_cast<math::Vec3&>(offset), 2.5f, hammerDir);
+    AddSwingShape(player, hammerDir, scale);
+    m_Locked = true;
+    m_Unused = false;
+}
+
+}  // namespace state
+
+// 0x7100518cc0
+void Hammer::reset() {
+    // The words the header does not name are written through their offsets.
+    u8* raw = reinterpret_cast<u8*>(this);
+    m_State = HAMMER_STATE_NONE;
+    m_Frame = 0.0f;
+    m_PrevFrame = 0.0f;
+    m_EndFrame = 0.0f;
+    *reinterpret_cast<s32*>(raw + 0x10) = 0;
+    m_Swinging = true;
+    m_SwingCount = 0;
+    m_HitFrame = 0.0f;
+    *reinterpret_cast<f32*>(raw + 0x20) = -1.0f;
+    m_HitKind = -1;
+    m_HitOwner.assign("");
+    *reinterpret_cast<u64*>(raw + 0x40) = 0;
+    *reinterpret_cast<u16*>(raw + 0x48) = 0;
+    m_HitNormal = math::Vec3::Zero();
+    m_HitPos = math::Vec3::Zero();
+    m_HitFrom = math::Vec3::Zero();
+    m_HitTo = math::Vec3::Zero();
+    *reinterpret_cast<s32*>(raw + 0x90) = 0;
+    *reinterpret_cast<u64*>(raw + 0x98) = 0;
+    *reinterpret_cast<s32*>(raw + 0xa0) = 0;
+    *reinterpret_cast<s32*>(raw + 0xa4) = -1;
+    *reinterpret_cast<u16*>(raw + 0x94) = 0;
+    raw[0xa8] = 0;
+    *reinterpret_cast<math::Vec3*>(raw + 0xb0) = math::Vec3::Zero();
+    *reinterpret_cast<math::Vec3*>(raw + 0xc0) = math::Vec3::Zero();
+    m_HitStep = 0;
+    m_SwingTime = 0.0f;
+    *reinterpret_cast<u64*>(raw + 0xd8) = 0;
+    m_DamageTime = 0.0f;
+    m_HitThrough = false;
+    m_HitThroughDone = false;
+    m_Kept = false;
+    *reinterpret_cast<s32*>(raw + 0x100) = 0;
+}
+
+// 0x7100518f80
+void Player::updateHammerDir(f32* angle, bool start) {
+    struct HammerDir {
+        f32 angle;
+        bool changed;
+        f32 stickPower;
+        f32 stickAngle;
+    };
+    HammerDir* out = reinterpret_cast<HammerDir*>(angle);
+    bool usePrevStick = m_SystemCtrl->hammerPrevStick || g_Manager->m_DebugInfo.m_HammerPrevStick;
+    bool hammerTurn = g_Manager->m_DebugInfo.m_HammerTurn;
+    bool hammerSide = g_Manager->m_DebugInfo.m_HammerSide;
+    bool front = m_Direction.isFrontFace();
+    f32 camAngle = m_ModelLoads.m_Model->getCamAngle();
+    f32 dirAngle = m_Direction.m_Angle;
+    f32 faceAngle = WrapAngle(camAngle + (dirAngle < 360.0f ? dirAngle : 720.0f - dirAngle));
+    bool stickOn = usePrevStick ? m_SystemCtrl->stickOnPrev : ((getKey().keys.hold & KEY_WALK) != 0);
+    f32 stopTime = m_SystemCtrl->stopTime;
+    f32 stickAngle = m_SystemCtrl->stickAngle;
+    bool hasStopTime = stopTime > 0.0f;
+    bool raw = hasStopTime && !stickOn;
+    f32 movePower = raw ? 0.0f : stopTime;
+    f32 moveAngle = getMoveStickAngle(raw);
+
+    if (moveAngle < 0.0f || (!hasStopTime && !stickOn)) {
+        if (!m_LockHammerDir) {
+            out->changed = false;
+            f32 finalAngle = faceAngle;
+            if (hammerTurn && start && !front) {
+                f32 cam = m_ModelLoads.m_Model->getCamAngle();
+                f32 diff = WrapAngle(finalAngle - cam) + 0.0f;
+                finalAngle += (diff < 180.0f) ? -g_Manager->m_HammerTurnStep : g_Manager->m_HammerTurnStep;
+            }
+            out->angle = finalAngle;
+            out->stickPower = movePower;
+            out->stickAngle = stickAngle;
+            return;
+        }
+        raw = true;
+        movePower = 0.0f;
+        out->changed = true;
+    } else if (m_LockHammerDir) {
+        raw = true;
+        movePower = 0.0f;
+        out->changed = true;
+    } else {
+        out->changed = false;
+    }
+
+    f32 relAngle = 0.0f;
+    f32 finalAngle;
+
+    f32 targetStick = m_LockHammerDir ? m_HammerDir : moveAngle;
+    f32 cam2 = m_ModelLoads.m_Model->getCamAngle();
+    f32 srcAngle = (!raw && usePrevStick) ? m_SystemCtrl->stickAnglePrev : targetStick;
+    relAngle = WrapAngle(srcAngle - cam2) + 0.0f;
+    if (start && !m_LockHammerDir) {
+        if (front) {
+            relAngle = std::fmin(std::fmax(relAngle, 90.0f), 270.0f);
+        } else if (relAngle > 180.0f) {
+            relAngle = std::fmax(relAngle, 270.0f);
+        } else {
+            relAngle = std::fmin(relAngle, 90.0f);
+        }
+    }
+
+    f32 cosRel = nn::util::CosEst(nn::util::DegreeToRadian(relAngle));
+    f32 cosMargin = nn::util::CosEst(nn::util::DegreeToRadian(g_Manager->m_HammerPeraMargin));
+    f32 snapAngle;
+    bool isFrontOrBack;
+    bool clampFlag;
+    if (cosRel < -cosMargin) {
+        snapAngle = WrapAngle(cam2 + 180.0f);
+        isFrontOrBack = true;
+        clampFlag = g_Manager->m_DebugInfo.m_HammerFrontClamp;
+    } else if (cosRel > cosMargin) {
+        snapAngle = WrapAngle(cam2);
+        isFrontOrBack = true;
+        clampFlag = g_Manager->m_DebugInfo.m_HammerFrontClamp;
+    } else {
+        snapAngle = WrapAngle(cam2 + (relAngle < 180.0f ? 90.0f : 270.0f));
+        isFrontOrBack = false;
+        clampFlag = g_Manager->m_DebugInfo.m_HammerSideClamp;
+    }
+
+    if ((!hammerSide || isFrontOrBack) && !clampFlag) {
+        finalAngle = 0.0f;
+    } else {
+        f32 snapRel = WrapAngle((snapAngle + 0.0f) - cam2) + 0.0f;
+        if (!clampFlag) {
+            f32 limit = g_Manager->m_HammerTurnLimit;
+            if (relAngle <= 180.0f) {
+                if (relAngle >= snapRel + limit) {
+                    relAngle = snapRel + limit;
+                }
+            } else {
+                if (snapRel - limit >= relAngle) {
+                    relAngle = snapRel - limit;
+                }
+            }
+        }
+        (void)WrapAngle(relAngle - snapRel);
+        finalAngle = WrapAngle(cam2 + relAngle) + 0.0f;
+    }
+    out->angle = finalAngle;
+    out->stickPower = movePower;
+    out->stickAngle = stickAngle;
+}
+
+namespace state {
+
+// 0x710051964c
+void Hammer::update(Player* player) {
+    f32 delta = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    wld::fld::player::Hammer* hammer = player->m_Hammer.get();
+    hammer->m_Swinging = false;
+    f32 prev = hammer->m_Frame;
+    hammer->m_Frame = prev + delta;
+    hammer->m_PrevFrame = prev;
+    math::Vec3 headPos;
+    player->getHammerHeadPos((hammer->m_HitFlags & HAMMER_HIT) ? hammer->m_HitFrame : prev, &headPos);
+    player->m_SystemCtrl->hammerHeadPos.set_x(headPos.get_x());
+    player->m_SystemCtrl->hammerHeadPos.set_y(headPos.get_y());
+    player->m_SystemCtrl->hammerHeadPos.set_z(headPos.get_z());
+
+    if (!player->m_SystemCtrl->hammerPrevStick && !g_Manager->m_DebugInfo.m_HammerPrevStick &&
+        hammer->m_Frame < g_Manager->m_DebugInfo.m_HammerTurnFrame && !(hammer->m_HitFlags & HAMMER_HIT)) {
+        struct HammerDir {
+            f32 angle;
+            bool changed;
+            f32 stickPower;
+            f32 stickAngle;
+        } dir;
+        player->updateHammerDir(reinterpret_cast<f32*>(&dir), false);
+        player->m_SystemCtrl->stopTime = dir.stickPower;
+        player->m_SystemCtrl->stickAngle = dir.stickAngle;
+        if (dir.changed) {
+            player->m_SystemCtrl->stickOnPrev = player->m_SystemCtrl->stickOn;
+            player->m_SystemCtrl->stickAnglePrev = player->m_SystemCtrl->stickAngle;
+            f32 stick = player->getMoveStickAngle(false);
+            if (stick >= 0.0f) {
+                player->m_SystemCtrl->stickAngle = stick;
+            }
+            SystemCtrl* ctrl = player->m_SystemCtrl.get();
+            bool stickActive = !(player->m_DisabledButtons & 0x10) && (player->getKey().keys.hold & KEY_WALK);
+            f32 sx = stickActive ? ctrl->stick.get_x() : 0.0f;
+            f32 sy = stickActive ? ctrl->stick.get_y() : 0.0f;
+            f32 len = (sx != 0.0f || sy != 0.0f) ? std::sqrt(sx * sx + sy * sy) : 0.0f;
+            const StickParam* param = player->m_StickParam.get();
+            if (len >= param->walkLevel || len >= param->runLevel) {
+                ctrl->lastStickX = sx;
+                ctrl->lastStickY = sy;
+                ctrl->stopTime = g_ActionParam.stopTime;
+                ctrl->stickOn = true;
+            } else {
+                if (ctrl->stopTime > 0.0f) {
+                    ctrl->stopTime -= delta;
+                    ctrl->stopTime = std::fmax(ctrl->stopTime, 0.0f);
+                }
+            }
+            player->m_SystemCtrl->hammerDir = dir.angle;
+            player->m_Dir = dir.angle;
+            player->m_Hammer->m_Swinging = true;
+            if (!hammer->m_AnimeStarted) {
+                u32 level = g_MoveWork.hammerLevel;
+                if (level == 0) {
+                    level = pouch::g_PouchData->getHammerLv();
+                }
+                player->changeAnime(s_HammerSwingAnimes[level - 1].name, 0.0f, 0, true, true);
+            }
+        }
+    }
+
+    hammer->m_SwingCount++;
+    math::Vec3 headPos2;
+    wld::fld::player::Hammer* h2 = player->m_Hammer.get();
+    player->getHammerHeadPos((h2->m_HitFlags & HAMMER_HIT) ? h2->m_HitFrame : h2->m_Frame, &headPos2);
+    player->m_SystemCtrl->hammerHeadPos.set_x(headPos2.get_x());
+    player->m_SystemCtrl->hammerHeadPos.set_y(headPos2.get_y());
+    player->m_SystemCtrl->hammerHeadPos.set_z(headPos2.get_z());
+
+    wld::fld::player::Hammer* h3 = player->m_Hammer.get();
+    if (h3->m_State >= HAMMER_STATE_STOP ||
+        ((h3->m_HitFlags & HAMMER_HIT) && h3->m_HitFrame >= 0.0f && h3->m_Frame >= h3->m_HitFrame)) {
+        if (h3->m_State <= HAMMER_STATE_HIT) {
+            player->m_ModelLoads.m_Model->setAnimeFrame(h3->m_HitFrame, 0);
+        }
+        player->m_ModelLoads.m_Model->setAnimeFrame(h3->m_HitFrame, 1);
+    }
+
+    if (hammer->m_State == HAMMER_STATE_END &&
+        hammer->m_Frame >= hammer->m_HitFrame + static_cast<f32>(g_ActionParam.hammerEndFrames * 2) &&
+        !(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER)) {
+        if (!hammer->m_Kept) {
+            hammer->m_State = HAMMER_STATE_NONE;
+        }
+        bool hitStop = (hammer->m_HitFlags & HAMMER_HIT) &&
+                       (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4);
+        if (hitStop || player->isOnGround()) {
+            if (!(player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) && !hammer->m_Kept &&
+                hammer->m_State == HAMMER_STATE_NONE) {
+                m_Locked = false;
+                player->m_StateManager->change(STATE_STAY);
+            }
+        } else {
+            m_Locked = false;
+            player->m_StopWait->keepFlags &= ~STOP_KEEP_HAMMER;
+            hammer->m_Kept = false;
+            player->m_StateManager->change(STATE_FALL);
+        }
+    }
+
+    collision::hit::ShapeObj* shape =
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape("hammer");
+    shape->MarkChanged();
+    user::HammerShape& hammerShape = shape->GetShape<user::HammerShape>();
+    hammerShape.m_EndFrame = hammer->m_Frame;
+    if (hammerShape.pad_28 != 0) {
+        hammerShape.pad_28 = 0;
+    } else {
+        hammerShape.m_StartFrame = hammer->m_PrevFrame;
+    }
+    hammerShape.m_Yaw = player->m_SystemCtrl->hammerDir;
+    hammerShape.m_Scale = player->m_Scale.get_x();
+    hammerShape.m_PassThrough = hammer->m_HitThroughDone;
+    if (player->m_Hammer->m_Swinging) {
+        hammerShape.m_ReachedFrame = 0.0f;
+    }
+    player->m_MoveSpeed = 0.0f;
+    player->getStateManager()->updateGroundMove();
+    hammer->m_DamageTime -= delta;
+    if (hammer->m_DamageTime <= 0.0f) {
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape("hammer_damage")->m_Enabled =
+            false;
+    }
+}
+
+}  // namespace state
+
+// 0x7100519ca0
+void Player::updateHammerHit() {
+    Hammer* hammer = m_Hammer.get();
+    if (hammer->m_Silent && !hammer->m_SilentStarted) {
+        hammer->m_SilentStarted = true;
+    }
+    chr::HitShape::Part* hammerPart = m_HitShape->findPart("hammer");
+    HitShapeContacts* shape = reinterpret_cast<HitShapeContacts*>(m_HitShape);
+    bool hit = false;
+    bool passed = false;
+    u8 attribute = 0;
+    for (std::vector<HitContact*>::iterator it = shape->contacts.begin(); it != shape->contacts.end(); ++it) {
+        HitContact* contact = *it;
+        if (contact->part != hammerPart || contact->type == HIT_CONTACT_TYPE_END || contact->results == nullptr) {
+            continue;
+        }
+        ::wld::col::hammerHitResult* result =
+            static_cast<::wld::col::hammerHitResult*>(contact->results->Get(typeid(::wld::col::hammerHitResult)));
+        ::collision::result::ResultMeshHit* mesh = GetMeshHit(contact->results);
+        if (result == nullptr) {
+            continue;
+        }
+        hammerPart->getRadius();
+        hammer->m_HitPos.set_x(result->pos.get_x());
+        hammer->m_HitPos.set_y(result->pos.get_y());
+        hammer->m_HitPos.set_z(result->pos.get_z());
+        hammer->m_HitNormal.set_x(result->normal.get_x());
+        hammer->m_HitNormal.set_y(result->normal.get_y());
+        hammer->m_HitNormal.set_z(result->normal.get_z());
+        hammer->m_HitFrom.set_x(result->from.get_x());
+        hammer->m_HitFrom.set_y(result->from.get_y());
+        hammer->m_HitFrom.set_z(result->from.get_z());
+        hammer->m_HitTo.set_x(result->to.get_x());
+        hammer->m_HitTo.set_y(result->to.get_y());
+        hammer->m_HitTo.set_z(result->to.get_z());
+        hammer->m_HitFrame = result->frame;
+        if (mesh != nullptr) {
+            hammer->m_HitNode = mesh->node;
+        }
+        if (contact->other->owner != nullptr && (contact->other->owner->flags & HIT_OWNER_OBJECT_FLAGS)) {
+            hammer->m_HitKind = HAMMER_HIT_KIND_OBJECT;
+            hammer->m_HitOwner = (*it)->other->owner->name;
+        }
+        if (contact->other->kind == 0) {
+            hammer->m_HitKind = HAMMER_HIT_KIND_MESH;
+            attribute = mesh != nullptr ? *reinterpret_cast<const u8*>(&mesh->attribute) : 0;
+        }
+        bool reached = false;
+        if (!hit && hammer->m_SwingTime != 0.0f) {
+            reached = (hammer->m_HitFrame - ReadCollisionParamF32(0x100)) <= hammer->m_SwingTime;
+        }
+        if (!result->passes || reached) {
+            hammer->m_HitFlags |= HAMMER_HIT;
+            hammer->m_HitStep = 2;
+            m_HitShape->findPart("hammer")->enabled = false;
+        } else {
+            reinterpret_cast<HammerPart*>(hammerPart)->swingPassed = true;
+            hammer->m_SwingTime = hammer->m_SwingTime < result->frame ? result->frame : hammer->m_SwingTime;
+            u64 flags = mesh != nullptr ? mesh->flags : 0;
+            hammer->m_HitThrough = (flags >> 31) & 1;
+            passed = true;
+        }
+        hit = true;
+    }
+    if (hit) {
+        m_SystemCtrl->hammerHitAttribute = attribute;
+        snd::Handle& signal = m_ModelLoads.m_Model.get()->m_SoundSignal;
+        if (signal.isValid()) {
+            snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), 0.0f);
+        }
+    } else {
+        chr::HitShape::Part* shake = m_HitShape->findPart("hammer_shake");
+        if (shake->reactionActive) {
+            shake->enabled = false;
+        }
+        chr::HitShape::Part* impact = m_HitShape->findPart("hammer_impact");
+        if (impact->reactionActive) {
+            impact->enabled = false;
+        }
+    }
+    if (hammer->m_State == HAMMER_STATE_NONE) {
+        return;
+    }
+    {
+        math::Vec3 headPos;
+        getHammerHeadPos((m_Hammer->m_HitFlags & HAMMER_HIT) ? m_Hammer->m_HitFrame : m_Hammer->m_Frame, &headPos);
+        m_SystemCtrl->hammerHeadPos.set_x(headPos.get_x());
+        m_SystemCtrl->hammerHeadPos.set_y(headPos.get_y());
+        m_SystemCtrl->hammerHeadPos.set_z(headPos.get_z());
+    }
+
+    f32 hitFrame = hammer->m_HitFrame;
+    f32 curFrame = hammer->m_Frame;
+    f32 toFrame = curFrame;
+    if (hitFrame >= 0.0f) {
+        toFrame = std::min(curFrame, hitFrame);
+    }
+    s32 startStep = std::max(0, static_cast<s32>(std::ceil(hammer->m_PrevFrame * 4.0f)));
+    s32 endStep = std::max(0, static_cast<s32>(std::ceil(toFrame * 4.0f)));
+    for (s32 step = startStep; step <= endStep && step < 25; step++) {
+        f32 angle = -nn::util::DegreeToRadian(m_Dir - 90.0f);
+        math::Mtx43 rotation = math::Mtx43::Identity();
+        rotation.SetRotate(math::Vec3(0.0f, angle, 0.0f));
+    }
+
+    bool stopped = false;
+    f32 endFrame = hammer->m_EndFrame;
+    f32 frame = hammer->m_Frame;
+    u32 hitFlags = hammer->m_HitFlags;
+    if ((hitFlags & HAMMER_HIT) && static_cast<u32>(hammer->m_HitKind) < 5 && ((1 << hammer->m_HitKind) & 0x16)) {
+        if (hammer->m_State < HAMMER_STATE_STOP) {
+            hammer->m_State = HAMMER_STATE_STOP;
+        }
+        if (frame < hammer->m_HitFrame) {
+            Hammer* current = m_Hammer.get();
+            if ((current->m_State < HAMMER_STATE_STOP || (current->m_HitFlags & HAMMER_HIT)) &&
+                current->m_HitFrame >= 0.0f && current->m_Frame >= current->m_HitFrame) {
+                if (current->m_State < HAMMER_STATE_STOP) {
+                    setAnimeFrame(current->m_HitFrame, 0);
+                }
+                m_ModelLoads.m_Model->setAnimeFrame(current->m_HitFrame, 1);
+            }
+        }
+        stopped = true;
+    }
+    if (hit || passed) {
+        setSlideVec(math::Vec3Static::Zero());
+    }
+    bool triggerHit = stopped;
+    switch (hammer->m_State) {
+    case HAMMER_STATE_SWING:
+        if (hammer->m_HitThrough) {
+            hammer->m_HitThrough = false;
+            hammer->m_HitThroughDone = true;
+            triggerHit = true;
+            break;
+        }
+        if (passed) {
+            triggerHit = true;
+            break;
+        }
+        if (!(hitFlags & HAMMER_HIT)) {
+            if (!(frame >= endFrame)) {
+                break;
+            }
+            hammer->m_HitFrame = endFrame * 0.5f;
+        }
+        hammer->m_State = HAMMER_STATE_HIT;
+        // fallthrough
+    case HAMMER_STATE_HIT:
+        if (hammer->m_Frame >= hammer->m_HitFrame) {
+            hammer->m_State = HAMMER_STATE_STOP;
+            triggerHit = stopped || (hitFlags & HAMMER_HIT) != 0;
+        }
+        break;
+    case HAMMER_STATE_STOP:
+        hammer->m_State = HAMMER_STATE_END;
+        triggerHit = stopped;
+        break;
+    default:
+        break;
+    }
+
+    if (triggerHit) {
+        if (!hammer->m_Silent) {
+            f32 hitFrame = hammer->m_HitFrame;
+            std::string stopAnime("");
+            f32 threshMax;
+            f32 threshMid;
+            f32 threshMin;
+            chr::PeraCalculator* pera = m_Direction.m_Pera.get();
+            if (pera != nullptr && (pera->getSide() == 4 || pera->getSide() == 5)) {
+                threshMax = 4.8f;
+                threshMid = 3.8f;
+                threshMin = 3.0f;
+            } else {
+                threshMax = 5.0f;
+                threshMid = 3.1f;
+                threshMin = 2.5f;
+            }
+            static const std::string_view s_StopAnims4[3] = {
+                "ハンマーLv1停止4",
+                "ハンマーLv2停止4",
+                "ハンマーLv3停止4",
+            };
+            static const std::string_view s_StopAnims3[3] = {
+                "ハンマーLv1停止3",
+                "ハンマーLv2停止3",
+                "ハンマーLv3停止3",
+            };
+            static const std::string_view s_StopAnims25[3] = {
+                "ハンマーLv1停止25",
+                "ハンマーLv2停止25",
+                "ハンマーLv3停止25",
+            };
+            static const std::string_view s_StopAnims2[3] = {
+                "ハンマーLv1停止2",
+                "ハンマーLv2停止2",
+                "ハンマーLv3停止2",
+            };
+            MoveWork* moveWork = &g_MoveWork;
+            if (hitFrame >= threshMax) {
+                s32 lv = moveWork->hammerLevel;
+                if (lv == 0) {
+                    lv = pouch::g_PouchData->getHammerLv();
+                }
+                stopAnime.assign(s_StopAnims4[lv - 1].data(), s_StopAnims4[lv - 1].size());
+            } else if (hitFrame >= threshMid) {
+                s32 lv = moveWork->hammerLevel;
+                if (lv == 0) {
+                    lv = pouch::g_PouchData->getHammerLv();
+                }
+                stopAnime.assign(s_StopAnims3[lv - 1].data(), s_StopAnims3[lv - 1].size());
+            } else if (hitFrame >= threshMin &&
+                       *reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(moveWork) + 0x90)) {
+                s32 lv = moveWork->hammerLevel;
+                if (lv == 0) {
+                    lv = pouch::g_PouchData->getHammerLv();
+                }
+                stopAnime.assign(s_StopAnims25[lv - 1].data(), s_StopAnims25[lv - 1].size());
+            } else {
+                s32 lv = moveWork->hammerLevel;
+                if (lv == 0) {
+                    lv = pouch::g_PouchData->getHammerLv();
+                }
+                stopAnime.assign(s_StopAnims2[lv - 1].data(), s_StopAnims2[lv - 1].size());
+            }
+            changeAnime(stopAnime.c_str(), 0.0f, 0, false, false);
+            if (m_ModelLoads.hasAnime("ハンマー停止回転", m_ModelLoads.m_ModelKind, true)) {
+                changeAnime("ハンマー停止回転", 0.0f, 1, false, false);
+            }
+            gfx::models::DefaultObj* modelObj = m_ModelLoads.m_Model->getObj();
+            if (modelObj->m_AnimSet->m_Anims[1] != nullptr) {
+                modelObj->m_AnimSet->m_Anims[1]->m_Speed = 0.0f;
+            }
+            if (modelObj->m_AnimSet->m_Anims[0] != nullptr) {
+                modelObj->m_AnimSet->m_Alphas[0] = 1.0f;
+            }
+            if (modelObj->m_AnimSet->m_Anims[1] != nullptr) {
+                modelObj->m_AnimSet->m_Alphas[1] = 1.0f;
+            }
+            m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
+            m_ModelLoads.m_Model->setAnimeFrame(hammer->m_HitFrame, 1);
+        }
+        if (!hammer->m_SilentStarted) {
+            if (!stopped && getStateManager()->canHammerHitEffect()) {
+                gfx::cam::Shake* shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
+                shake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
+                shake->m_Channels[0].m_Count = 6.0f;
+                shake->m_Channels[0].m_Frames = 6.0f;
+                shake->m_Channels[0].m_Width = 0.1f;
+                shake->m_Channels[0].m_Height = 0.1f;
+            } else {
+                m_SystemCtrl->hammerHitModel = hammer->m_HitOwner;
+            }
+            f32 horiz = std::sqrt(hammer->m_HitNormal.get_x() * hammer->m_HitNormal.get_x() +
+                                  hammer->m_HitNormal.get_z() * hammer->m_HitNormal.get_z());
+            f32 slope = StickAngle(horiz, -hammer->m_HitNormal.get_y());
+            bool onSlope = slope >= g_CollisionParam.m_SlopeAngleMin && slope <= g_CollisionParam.m_SlopeAngleMax;
+            if (!onSlope && (m_SystemCtrl->hammerHitAttribute == 10 || m_SystemCtrl->hammerHitAttribute == 102 ||
+                             m_SystemCtrl->hammerHitAttribute == 99)) {
+                math::Vec3 dirVec = getDirVec();
+                math::Quat rot(nn::util::neon::QuaternionMakeVectorRotation(math::Vec3(0.0f, 0.0f, 1.0f)._v, dirVec._v));
+                math::Mtx43 rotMtx;
+                rotMtx._m.val[3] = nn::util::neon::VectorZero();
+                rotMtx.SetRotate(rot);
+                math::Vec3 offset = rotMtx.Transform(math::Vec3(0.0f, 0.0f, 2.5f));
+                math::Vec3 pos = m_Position + offset;
+                pos.set_y(hammer->m_HitPos.get_y());
+                math::Mtx43 mtx = math::Mtx43::Identity() * m_HammerEffectScale;
+                mtx.set_axis_w(pos);
+                playHammerHitEffect(mtx, false);
+            } else {
+                math::Quat rot = math::Quat::Zero();
+                if (onSlope) {
+                    rot = math::Quat(nn::util::neon::QuaternionMakeVectorRotation(
+                        math::Vec3(0.0f, 1.0f, 0.0f)._v, (-hammer->m_HitTo)._v));
+                } else {
+                    math::Vec3 dirVec = getDirVec();
+                    if (dirVec.get_z() > -0.99f) {
+                        rot = math::Quat::SetRotationArc(math::Vec3(0.0f, 0.0f, 1.0f), dirVec);
+                    }
+                }
+                math::Mtx43 mtx;
+                mtx.SetRotate(rot);
+                mtx *= m_HammerEffectScale;
+                mtx.set_axis_w(hammer->m_HitFrom);
+                playHammerHitEffect(mtx, onSlope);
+            }
+            hammer->m_SilentStarted = true;
+        }
+        if ((hitFlags & HAMMER_HIT) && !hammer->m_Silent) {
+            m_Hammer->m_State = HAMMER_STATE_END;
+
+            {
+                collision::shape::AACylinder shake;
+                shake.center = hammer->m_HitFrom - m_Position;
+                shake.radius = ReadActionParamF32(0x10);
+                shake.height = ReadActionParamF32(0x08);
+                ActivateHammerShape(this, "hammer_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER, 0x1000);
+            }
+            {
+                collision::shape::AACylinder impact;
+                impact.center = hammer->m_HitFrom - m_Position;
+                impact.radius = ReadActionParamF32(0x0c);
+                impact.height = ReadActionParamF32(0x04);
+                ActivateHammerShape(this, "hammer_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x1000);
+            }
+            {
+                collision::shape::Sphere damage;
+                damage.center = (hammer->m_HitFrom - m_Position) - (hammer->m_HitTo * 2.0f) / 2.0f;
+                damage.radius = ReadCollisionParamF32(0xf8) * 0.5f;
+                ActivateHammerShape(this, "hammer_damage", damage, collision::hit::SHAPE_KIND_SPHERE, 0x2000);
+            }
+
+            hammer->m_DamageTime = static_cast<f32>(ReadCollisionParamS32(0xf4));
+
+            f32 grassRadius = ReadCollisionParamF32(0xec);
+            gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
+            if (grass != nullptr) {
+                grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(hammer->m_HitFrom), grassRadius, 4);
+            }
+
+            gfx::GobjManager* gobjMgr = gfx::g_Manager->m_GobjManager;
+            for (gfx::GobjManager::ModelEntry& entry : gobjMgr->m_Models) {
+                gfx::GobjGroup* group = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
+                if (group == nullptr) {
+                    continue;
+                }
+                gfx::models::BatchObj* batch = reinterpret_cast<gfx::models::BatchObj*>(entry.m_Model);
+                if (group->m_HasBoundingBox) {
+                    math::Vec3 extent = (group->m_BoundingMin - group->m_BoundingMax) / 2.0f;
+                    math::Vec3 center = (group->m_BoundingMax + group->m_BoundingMin) / 2.0f;
+                    for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
+                        const gfx::models::BatchObj::Instance& inst = batch->m_Instances[i];
+                        if (!CanCrushGobjInstance(entry, batch, inst.m_Group)) {
+                            continue;
+                        }
+                        math::Vec3 hitFrom = hammer->m_HitFrom;
+                        f32 radius = ReadCollisionParamF32(0xe8);
+                        math::Vec3 instPos = GetBatchInstanceWorldPos(batch, inst);
+                        if (collision::shape::HitSphereAABB(hitFrom, radius, center + instPos, extent)) {
+                            if (entry.m_StateSlots[i] < 0) {
+                                EmitGobjItem(instPos);
+                                snd::g_Gobj->Crush(&entry, i);
+                            }
+                            entry.crushInstance(i);
+                        }
+                    }
+                } else {
+                    f32 shapeRadius = group->m_Shape->m_Radius;
+                    for (s32 i = 0; i < static_cast<s32>(batch->m_Instances.size()); i++) {
+                        const gfx::models::BatchObj::Instance& inst = batch->m_Instances[i];
+                        if (!CanCrushGobjInstance(entry, batch, inst.m_Group)) {
+                            continue;
+                        }
+                        math::Vec3 hitFrom = hammer->m_HitFrom;
+                        f32 extraRadius = ReadCollisionParamF32(0xe8);
+                        math::Vec3 instPos = GetBatchInstanceWorldPos(batch, inst);
+                        if ((instPos - hitFrom).LengthSquared() <
+                            (shapeRadius + extraRadius) * (shapeRadius + extraRadius)) {
+                            if (entry.m_StateSlots[i] < 0) {
+                                EmitGobjItem(instPos);
+                                snd::g_Gobj->Crush(&entry, i);
+                            }
+                            entry.crushInstance(i);
+                        }
+                    }
+                }
+            }
+
+            hammer->m_Silent = true;
+        }
+    }
+
+    Hammer* current = m_Hammer.get();
+    if ((current->m_State < HAMMER_STATE_STOP || (current->m_HitFlags & HAMMER_HIT) || hit) &&
+        current->m_HitFrame >= 0.0f && current->m_Frame >= current->m_HitFrame) {
+        if (current->m_State < HAMMER_STATE_STOP) {
+            m_ModelLoads.m_Model->setAnimeFrame(current->m_HitFrame, 0);
+        }
+        m_ModelLoads.m_Model->setAnimeFrame(current->m_HitFrame, 1);
+    }
+}
+
+}  // namespace player
+}  // namespace fld
+
+namespace chr {
+
+// 0x710051b720
+HitShape::Part* HitShape::addCylinder(std::string_view name, const collision::shape::AACylinder& cylinder,
+                                      u32 group, u32 mask) {
+    std::string partName(name);
+    std::string_view sv(partName);
+    collision::hit::ShapeObj* raw = new collision::hit::ShapeObj();
+    new (&raw->GetShape<collision::shape::AACylinder>()) collision::shape::AACylinder(cylinder);
+    raw->m_ShapeKind = collision::hit::SHAPE_KIND_AACYLINDER;
+    raw->m_ShapeFuncs = &util::type_traits::SpecialFunctionsTemplate<collision::shape::AACylinder>::s_Instance;
+    std::unique_ptr<collision::hit::ShapeObj> shape(raw);
+    collision::object::ObjRoot* root = reinterpret_cast<collision::object::ObjRoot*>(this);
+    collision::hit::ShapeObj* part = root->m_Shapes.AddShape(std::move(shape));
+    root->m_Changed = true;
+    part->m_Name.assign(sv.data(), sv.size());
+    part->m_Owner = root;
+    root->m_Dirty = true;
+    part->SetGroup(group);
+    part->m_CollideMask = mask;
+    return reinterpret_cast<Part*>(part);
+}
+
+}  // namespace chr
+
+namespace fld {
+namespace player {
+
+// 0x710051b960
+// Rolls a hidden item out of the object hit at `pos`: the chance is the current gobj item's
+// (100 once its "GF_GOBJ_ITEM_EMISSION_<n>" flag is clear), the item a "gobjitem" thrown from
+// `pos`, and the flag set after.
+// Emits an item from a crushed Gobj if allowed by `g_Manager->m_GobjItemParam`.
+static void EmitGobjItem(const math::Vec3& pos) {
+    data::GobjItemParam* param = fld::g_Manager->m_GobjItemParam;
+    if (param == nullptr) {
+        return;
+    }
+    const u8* rawParam = reinterpret_cast<const u8*>(param);
+    std::string flagName("GF_GOBJ_ITEM_EMISSION_");
+    flagName.append(pouch::g_PouchData->mapName.c_str());
+    s32 rate = *reinterpret_cast<const s32*>(rawParam + 0x10);
+    if (*reinterpret_cast<const bool*>(rawParam + 0x14)) {
+        if (!pouch::g_Switch->getGswf(flagName.c_str())) {
+            rate = 100;
+        }
+    }
+    if (param->group == nullptr) {
+        return;
+    }
+    s32 limit = *reinterpret_cast<const s32*>(param->group);
+    if (pouch::g_PouchData->gobjItemCount >= limit) {
+        return;
+    }
+    if (std::uniform_int_distribution<s32>(0, 99)(math::g_RandomEngine) >= rate) {
+        return;
+    }
+    item::SetupParam setup = {
+        {},
+        nullptr,
+        nullptr,
+        nullptr,
+        math::Vec3Static::Zero(),
+    };
+    setup.speed = 1.0f;
+    setup.entryCount = 1;
+    setup.name = "gobjitem";
+    setup.itemId = *reinterpret_cast<const char* const*>(rawParam + 0x08);
+    setup.pos = pos;
+    setup.dir = std::uniform_real_distribution<f32>(0.0f, 360.0f)(math::g_RandomEngine);
+    setup.moveSpeed = 0.2f;
+    setup.entryKind = 0;
+    setup.vanishState = 1;
+    setup.dropKind = 1;
+    fld::g_Manager->m_ItemManager->entry(&setup);
+    pouch::g_PouchData->gobjItemCount++;
+    pouch::g_Switch->setGswf(flagName.c_str(), true);
+}
+
+// 0x710051bcc0
+void Player::endHammer() {
+    m_HitShape->findPart("hammer")->enabled = false;
+    m_HitShape->findPart("hammer_shake")->enabled = false;
+    m_HitShape->findPart("hammer_impact")->enabled = false;
+    m_HitShape->findPart("hammer_damage")->enabled = false;
+    bool isLeft = m_Direction.isFrontFace();
+    bool isTurnStyle = false;
+    if (chr::PeraCalculator* pera = m_Direction.m_Pera.get()) {
+        isTurnStyle = pera->getSide() == 4 || pera->getSide() == 5;
+    }
+    m_Hammer->m_State = HAMMER_STATE_NONE;
+    m_Hammer->m_HitFlags = 0;
+    m_Flags->action &= ~0x2u;
+    m_SystemCtrl->stickSide = 0;
+    if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
+        m_Direction.setPeraType(2);
+    } else {
+        m_Direction.setPeraType(1);
+    }
+    m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
+    m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
+    if (isTurnStyle) {
+        m_Direction.m_Angle = isLeft ? 180.0f : 540.0f;
+    }
+    if (m_SystemCtrl->dispOffsetTime > 0.0f) {
+        m_SystemCtrl->dispOffsetMove = math::Vec3::Zero();
+        m_SystemCtrl->dispOffsetTime = 0.0f;
+        m_SystemCtrl->dispOffsetPos = math::Vec3::Zero();
+    }
+    if (!m_ModelLoads.m_AnimeNames[1].empty()) {
+        m_ModelLoads.m_AnimeNames[1] = "";
+        m_ModelLoads.m_Model.get()->destroyAnime(1);
+    }
+}
+
+// 0x710051c040
+f32 Player::getMoveStickAngle(bool raw) {
+    bool releasing = false;
+    f32 dx;
+    f32 dy;
+    if (!raw) {
+        f32 x = m_HitOffsetY;
+        f32 y = m_HitOffsetZ;
+        if (x != 0.0f || y != 0.0f) {
+            f32 length = std::sqrt(x * x + y * y);
+            f32 prev = math::Vec2(m_SystemCtrl->stick.get_x(), m_SystemCtrl->stick.get_y()).Length();
+            if (prev > 0.0f && length < prev * 0.9f) {
+                f32 scale = length / prev;
+                bool noX = m_DisableMoveStickX | m_DisableMoveStickXSys;
+                bool noY = m_DisableMoveStickY | m_DisableMoveStickYSys;
+                x = noX ? 0.0f : scale * m_SystemCtrl->stick.get_x();
+                y = noY ? 0.0f : scale * m_SystemCtrl->stick.get_y();
+                releasing = true;
+            }
+        }
+        if ((x == 0.0f || y == 0.0f) && x != y && std::fabs(y) + std::fabs(x) < 100.0f) {
+            if (m_SystemCtrl->stick.get_x() == 0.0f && m_SystemCtrl->stick.get_y() == 0.0f) {
+                m_SystemCtrl->stick.set_x(x);
+                m_SystemCtrl->stick.set_y(y);
+            } else {
+                m_SystemCtrl->stick.set_x(m_SystemCtrl->rawStick.get_x());
+                m_SystemCtrl->stick.set_y(m_SystemCtrl->rawStick.get_y());
+            }
+        } else {
+            m_SystemCtrl->stick.set_x(x);
+            m_SystemCtrl->stick.set_y(y);
+        }
+        m_SystemCtrl->rawStick.set_x(x);
+        m_SystemCtrl->rawStick.set_y(y);
+        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->stick.get_x();
+        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->stick.get_y();
+    } else {
+        dx = (m_DisableMoveStickX | m_DisableMoveStickXSys) ? 0.0f : m_SystemCtrl->lastStickX;
+        dy = (m_DisableMoveStickY | m_DisableMoveStickYSys) ? 0.0f : m_SystemCtrl->lastStickY;
+    }
+    if (!releasing && std::fabs(dy) < std::fabs(dx) && std::fabs(dy) < 0.375f) {
+        dy = std::fabs(dy) >= 0.1875f ? dy * 0.5f : 0.0f;
+    }
+    if (m_Koopa2D || m_Pera->m_Type == chr::PERA_BACKGROUND) {
+        dy = 0.0f;
+    }
+    f32 len = math::Vec2(dx, dy).Length();
+    if (len < m_StickParam->runLevel && len < m_StickParam->walkLevel) {
+        return -1.0f;
+    }
+    f32 angle = (dx == 0.0f && dy == 0.0f) ? 0.0f : StickAngle(dx, -dy);
+    return WrapAngle(WrapAngle(angle + m_ModelLoads.m_Model->getCamAngle()));
+}
+
+namespace state {
+
+Damage::Damage(const char* name, s32 id) : State(name, id) {}
+
+Fall::Fall(const char* name, s32 id) : State(name, id) {}
+
+Hammer::Hammer(const char* name, s32 id) : State(name, id) {}
+
+void Damage::enter(Player* player) {
+    player->changeAnime("ダメージ", 0.0f, 0, false, false);
+    chr::Bound& bound = player->getBound();
+    bound.damping = 0.7f;
+    bound.start(player->m_Dir, 4.0f / bound.chr->m_Weight);
+}
+
+void Damage::update(Player* player) {
+    chr::Bound& bound = player->getBound();
+    bound.update();
+    if (!(bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) && !(bound.speed > 0.0f)) {
+        player->m_StateManager->change(STATE_STAY);
+    }
+}
+
+void Fall::update(Player* player) {}
+
+void Fall::postCollision(Player* player) {}
+
+void Fall::exit(Player* player) {}
+
+void Hammer::postCollision(Player* player) {
+    player->updateHammerHit();
+}
+
+void Hammer::exit(Player* player) {
+    if (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) {
+        player->m_Hammer->m_Kept = true;
+    } else {
+        player->endHammer();
+    }
+}
+
+void Damage::postCollision(Player* player) {}
+
+void Damage::exit(Player* player) {}
+
+}  // namespace state
+}  // namespace player
+}  // namespace fld
+}  // namespace wld

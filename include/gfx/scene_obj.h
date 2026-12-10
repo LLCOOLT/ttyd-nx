@@ -98,14 +98,21 @@ public:
     // Makes the scene's own frame buffer the render targets, if it still exists.
     void setRenderTargets(CommandBuffer& buffer) {
         if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
-            nn::gfx::DepthStencilView* depth = getDepthTarget(frameBuffer.get());
-            SetRenderTargets(buffer, frameBuffer.get(), depth);
+            if (m_DepthBuffer == nullptr) {
+                frameBuffer->setRenderTargets(buffer);
+            } else {
+                SetRenderTargets(buffer, frameBuffer.get(), m_DepthBuffer->m_Targets.get());
+            }
         }
     }
     // Makes the depth buffer of the scene's own frame buffer the only render target.
     void setDepthTarget(CommandBuffer& buffer) {
         if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
-            nn::gfx::DepthStencilView* depth = getDepthTarget(frameBuffer.get());
+            if (m_DepthBuffer == nullptr) {
+                frameBuffer->setDepthTarget(buffer);
+                return;
+            }
+            nn::gfx::DepthStencilView* depth = m_DepthBuffer->m_Targets.get();
             if (depth != nullptr) {
                 nvnCommandBufferSetRenderTargets(buffer.currentNvn(), 0, nullptr, nullptr, depth->ToData()->pNvnTexture,
                                                  depth->ToData()->pNvnTextureView);

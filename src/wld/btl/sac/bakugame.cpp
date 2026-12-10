@@ -114,8 +114,14 @@ inline void SetMemberAnime(s32 no, s32 anime) {
 // True for the seats whose members throw the bomb back: the first four of rows 0, 1 and 2's
 // middle (8-11, 28-31, 48-51; the GameCube release's bakuGameAudienceCanThrowPos).
 inline bool IsThrowSeat(s32 no) {
-    u32 group = no & 0x7ffffffc;
-    return group <= 48 && ((1ull << group) & 0x1000010000100ull) != 0;
+    switch (no & 0x7ffffffc) {
+    case 8:
+    case 28:
+    case 48:
+        return true;
+    default:
+        return false;
+    }
 }
 
 // Lets the body's animation run again at normal speed.
@@ -165,6 +171,10 @@ __attribute__((always_inline)) static inline void HopUnit(ACWork* ac, BTLUNIT* u
 // only the first one's.
 inline void RunKindEvent(const char* kind, const char* event, const char* func, bool shared, bool once) {
     for (s32 i = 0; i < UNIT_MAX; i++) {
+        // FAKE: with the one at the end of the body, main's reload of g_BattleWork at the top of
+        // every iteration (ours PREs it into the event path) and its byte-offset loop; no code
+        // (docs/FAKES.md).
+        asm("" ::: "memory");
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit == nullptr) {
             continue;
@@ -183,6 +193,7 @@ inline void RunKindEvent(const char* kind, const char* event, const char* func, 
         if (once) {
             return;
         }
+        asm("" ::: "memory");
     }
 }
 
@@ -247,14 +258,15 @@ s32 MainStar() {
         ac->m_BakuStarStoneStep = 2;
         ac->m_BakuStarFrame = 0.0f;
         ac->m_BakuStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 1, false);
-        f32 x = mario->m_Position.get_x();
-        f32 y = mario->m_Position.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f;
-        f32 z = mario->m_Position.get_z();
-        ac->m_BakuStarPos = math::Vec4(x, y, z, 0.0f);
+        ac->m_BakuStarPos = mario->m_Position;
+        ac->m_BakuStarPos.set_y(ac->m_BakuStarPos.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f);
         ac->m_BakuStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_BakuStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-        ac->m_BakuStarEnd = math::Vec4(x + 0.0f, y + 50.0f, z - 1.0f, 0.0f);
-        ac->m_BakuStarStart = math::Vec4(x, y, z, 0.0f);
+        f32 x = ac->m_BakuStarPos.get_x();
+        f32 y = ac->m_BakuStarPos.get_y();
+        f32 z = ac->m_BakuStarPos.get_z();
+        ac->m_BakuStarEnd = math::Vec3(x + 0.0f, y + 50.0f, z - 1.0f);
+        ac->m_BakuStarStart = ac->m_BakuStarPos;
     }
         // fall through
     case 2: {
@@ -272,7 +284,6 @@ s32 MainStar() {
             time = static_cast<s32>(ac->m_BakuStarFrame);
         } else {
             ac->m_BakuStarPos = ac->m_BakuStarEnd;
-            ac->m_BakuStarPos.set_w(0.0f);
             ac->m_BakuStarScale = math::Vec4(2.0f, 2.0f, 2.0f, 0.0f);
         }
         ac->m_BakuStarRot.set_y(IntplValue(0.0f, 2160.0f, 4, time, 120, false));
@@ -284,7 +295,7 @@ s32 MainStar() {
             ac->m_BakuStarFrame = 0.0f;
             f32 scale = ui::g_DispScale;
             ac->m_BakuStarEnd.set_y(300.0f);
-            ac->m_BakuStarStart = math::Vec4(x, ac->m_BakuStarPos.get_y(), z, 0.0f);
+            ac->m_BakuStarStart = math::Vec3(x, ac->m_BakuStarPos.get_y(), z);
             ac->m_BakuStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Star_Up", x * scale,
                                                 ac->m_BakuStarPos.get_y() * scale, z * scale, snd::Fade(0.0f), 0.0f,
                                                 1.0f);
@@ -309,7 +320,7 @@ s32 MainStar() {
     }
 
     // The star model follows the star.
-    unit::Model* star = ac->m_BakuStar.get();
+    item::Item* star = ac->m_BakuStar.get();
     if (star != nullptr) {
         f32 scale = ui::g_DispScale;
         star->m_Position = math::Vec3(ac->m_BakuStarPos.get_x() * scale, ac->m_BakuStarPos.get_y() * scale,
@@ -369,9 +380,9 @@ void BakuGameInit() {
     ac->m_BakuHeihoSceneIndex = 5;
     ac->m_BakuStarStoneStep = 0;
     ac->m_BakuStarFrame = 0.0f;
-    ac->m_BakuStarPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_BakuStarStart = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_BakuStarEnd = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarStart = math::Vec3(0.0f, 0.0f, 0.0f);
+    ac->m_BakuStarEnd = math::Vec3(0.0f, 0.0f, 0.0f);
     ac->m_BakuStarVel = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_BakuStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_BakuStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -621,11 +632,13 @@ s32 BakuGameHeihoReturn(bool first) {
         return 2;
     }
     ac->m_BakuHeiho->m_Visible = true;
-    ModelSrt(ac->m_BakuHeiho.operator->()).m_Pos->set(math::Vec3((ac->m_BakuHeihoPos * ui::g_DispScale)._v));
+    base::Model* heiho = ac->m_BakuHeiho.operator->();
+    math::Vec3 pos((ac->m_BakuHeihoPos * ui::g_DispScale)._v);
+    ModelSrt(heiho).m_Pos->set(pos);
     if (ac->m_BakuHeihoAnimeShown != ac->m_BakuHeihoAnime) {
         ac->m_BakuHeihoAnimeShown = ac->m_BakuHeihoAnime;
-        ac->m_BakuHeiho->changeAnime(
-            g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[ac->m_BakuHeihoAnime], 0, 0);
+        const char* anime = g_AudienceKindParams[audience::AUDIENCE_KIND_HEIHO].m_Anims[ac->m_BakuHeihoAnime];
+        ac->m_BakuHeiho->changeAnime(anime, 0, 0);
     }
     if (first) {
         ac->m_BakuHeihoState = 0;
@@ -639,9 +652,11 @@ s32 BakuGameHeihoReturn(bool first) {
             if (time > 0.0f) {
                 do {
                     f32 step = fminf(time, 1.0f);
+                    f32 vel = ac->m_BakuHeihoVel.get_y();
+                    f32 fall = step * vel;
+                    ac->m_BakuHeihoPos.set_y(ac->m_BakuHeihoPos.get_y() + fall);
+                    ac->m_BakuHeihoVel.set_y(vel - (step + step));
                     time -= step;
-                    ac->m_BakuHeihoPos.set_y(ac->m_BakuHeihoPos.get_y() + step * ac->m_BakuHeihoVel.get_y());
-                    ac->m_BakuHeihoVel.set_y(ac->m_BakuHeihoVel.get_y() - (step + step));
                 } while (time > 0.0f);
             }
             y = ac->m_BakuHeihoPos.get_y();
@@ -655,12 +670,12 @@ s32 BakuGameHeihoReturn(bool first) {
     }
     case 2:
         // It turns and starts its walk off.
-        ac->m_BakuHeihoState = 3;
         ac->m_BakuHeihoFrame = 0.0f;
-        ac->m_BakuHeihoFrames = 30;
         ac->m_BakuHeihoMirror = 1;
         ac->m_BakuHeihoFrom = ac->m_BakuHeihoPos;
         ac->m_BakuHeihoFrom.set_w(0.0f);
+        ac->m_BakuHeihoState = 3;
+        ac->m_BakuHeihoFrames = 30;
         ac->m_BakuHeihoTo = math::Vec4(300.0f, 0.0f, 0.0f, 0.0f);
         ac->m_BakuHeihoTo.set_z(ac->m_BakuHeihoPos.get_z());
         {

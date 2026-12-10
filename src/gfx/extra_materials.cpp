@@ -136,17 +136,16 @@ s32 ExtraMaterials::add(const Entry& entry) {
             slot = entry.m_CharaSlot * 2 + 21;
         } else {
             // A slot after the fixed ones: the one this key had, else the next one.
-            s32 i = 0;
-            for (; i < m_Count; i++) {
+            found = false;
+            for (s32 i = 0; i < m_Count; i++) {
                 if (m_Entries[FIXED_COUNT + i].m_Key == entry.m_Key) {
+                    slot = FIXED_COUNT + i;
+                    found = true;
                     break;
                 }
             }
-            if (i < m_Count) {
-                slot = FIXED_COUNT + i;
-            } else {
+            if (!found) {
                 slot = m_Count + FIXED_COUNT;
-                found = false;
                 m_Count = (m_Count + 1) % (ENTRY_COUNT - FIXED_COUNT);
             }
         }

@@ -8,6 +8,8 @@
 
 namespace gfx {
 
+ProbeTranslateComponent::~ProbeTranslateComponent() {}
+
 // 0x71009659a0
 void ProbeTranslateComponent::calc() {
     if (m_Model == nullptr || (m_Model->m_HideFlags & 7) != 0) {

@@ -18,26 +18,11 @@ namespace unit {
 
 // The value of entry `index` of the unit's data table, with its type (the integer 0 when the
 // table has no such entry).
-inline UnitWork FindUnitData(BTLUNIT* unit, s32 index) {
-    const data::BATTLEDATA* entry = unit->m_DataTable;
-    if (entry != nullptr) {
-        for (; entry->m_Index != 0; entry++) {
-            if (entry->m_Index == index) {
-                return entry->m_Data;
-            }
-        }
-    }
-    UnitWork work;
-    work.m_Type = UNITWORK_INT;
-    work.m_Value.i = 0;
-    return work;
-}
+UnitWork FindUnitData(BTLUNIT* unit, s32 index);
 
 // Runs the unit's phase event, or its unison phase event (0x710071f9a0; not named in main;
 // GameCube TTYD's BattleRunPhaseEvent).
 as::ContextHandle RunPhaseEvent(BTLUNIT* unit, bool unison);
-// The FP the unit's use of `weapon` takes (0x710071bfb0; not named in main).
-s32 GetWeaponFp(BTLUNIT* unit, data::WEAPON* weapon);
 }  // namespace unit
 
 // A partner the command menu shows: its kind, the message of its command, its icon and the help

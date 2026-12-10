@@ -855,7 +855,13 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
             chr->setCheckToHitMap(false);
         }
         model->m_CastShadow = false;
-        if (gfx::AfterReflectionComponent* reflection = FindCurrentComponent<gfx::AfterReflectionComponent>(handle)) {
+        // The reflection is looked up through the handle unchecked (operator->). Stays U: main
+        // keeps the null test of the current object here (ours drops the path that dereferences it).
+        DefaultObj* current = handle->m_ModelLoads.m_Model->getCurrentObj();
+        auto found = current->m_Components.find(gfx::AfterReflectionComponent::KIND);
+        if (gfx::AfterReflectionComponent* reflection =
+                found != current->m_Components.end() ? static_cast<gfx::AfterReflectionComponent*>(found->second)
+                                                     : nullptr) {
             gfx::AfterReflectionSetting* setting = reflection->m_Setting.get();
             setting->m_Enable = false;
             if (setting->m_Link != nullptr) {
@@ -869,8 +875,8 @@ static void EntryVirtualScene(ChrHandle handle, bool isDisableHit, f32 fixFrontD
             monitor->m_VisibleFldScene = true;
         }
         monitor->m_Model = model;
-        // TODO: main then assigns a std::string to the component's member at 0x8 (its source is
-        // not traced).
+        std::string name("");
+        monitor->m_Name = name;
     }
     as::Context::current()->done();
 }
@@ -1153,32 +1159,40 @@ static void SetRealIceDistortionOnMask(ChrHandle handle, f32 distortion) {
     as::Context::current()->done();
 }
 
+// The locator `name` of `model`, or null (the model is read before the name's c_str()).
+static inline gfx::lct::Locator* FindLct(DefaultObj* model, const char* name) {
+    return model->m_Locators->findLocator(name);
+}
+
+// The locator `name` of `model`, made when it has none.
+static inline gfx::lct::Locator* MakeLct(DefaultObj* model, const char* name) {
+    return model->m_Locators->find(name);
+}
+
 // Samples the model's light probe at the locator `lct_name`.
 // 0x71005c7700
 static void SetLctForProbe(ChrHandle handle, const as::string& lct_name) {
     if (gfx::ProbeTranslateComponent* probe = FindCurrentComponent<gfx::ProbeTranslateComponent>(handle)) {
         std::string name(lct_name.c_str());
-        gfx::lct::Manager* locators = probe->m_Model->m_Locators;
-        gfx::lct::Locator* existing = locators->findLocator(name.c_str());
+        gfx::lct::Locator* existing = FindLct(probe->m_Model, name.c_str());
         if (existing != nullptr) {
             probe->m_Locator = existing;
         } else {
             probe->m_Locator = nullptr;
-            probe->m_Locator = locators->find(name.c_str());
+            probe->m_Locator = MakeLct(probe->m_Model, name.c_str());
         }
     } else {
         DefaultObj* model = GetCurrentObj(handle);
         gfx::ProbeTranslateComponent* component = new (::operator new(sizeof(gfx::ProbeTranslateComponent))) gfx::ProbeTranslateComponent;
         model->m_Components.emplace(gfx::ProbeTranslateComponent::KIND, component);
-        component->attach(model);
+        component->attach(GetCurrentObj(handle));
         std::string name(lct_name.c_str());
-        gfx::lct::Manager* locators = component->m_Model->m_Locators;
-        gfx::lct::Locator* existing = locators->findLocator(name.c_str());
+        gfx::lct::Locator* existing = FindLct(component->m_Model, name.c_str());
         if (existing != nullptr) {
             component->m_Locator = existing;
         } else {
             component->m_Locator = nullptr;
-            component->m_Locator = locators->find(name.c_str());
+            component->m_Locator = MakeLct(component->m_Model, name.c_str());
         }
     }
     as::Context::current()->done();

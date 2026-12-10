@@ -569,19 +569,20 @@ void Manager::initialize(sys::time::Manager* time) {
     m_Config.SetEffectDynamicHeap(m_Heap);
     m_Config.SetEmitterCount(0x400);
     m_Config.SetEmitterSetCount(0x200);
-    m_Config.SetResourceCount(0x40);
-    m_Config.SetStripeCount(0x40);
     m_Config.SetSuperStripeCount(0x40);
     m_Config.SetGpuBufferSize(0x400000);
     m_Config.SetEnableComputeShaderBatchProcess(true);
+    m_Config.SetResourceCount(0x40);
+    m_Config.SetStripeCount(0x40);
     ReplaceOwned(m_System, new nn::vfx::System(m_Config));
 
     m_System->RegisterTextureViewToDescriptorPool(RegisterTextureView, nullptr);
     m_System->RegisterSamplerToDescriptorPool(RegisterSampler, nullptr);
     m_System->SetEmitterCalcLodCallback(CheckEmitterCulling);
-    SetUpVfxCallbacks(m_System);
+    SetUpDrawPathCallbacks(m_System);
+    SetUpLightCallbacks(m_System);
 
-    DataTable* dataTable = new DataTable();
+    DataTable* dataTable = new DataTable;
     dataTable->m_File = fs::g_Manager->open<fs::ElfFile>("contents:/data/data_effect.elf", &fs::g_Memory);
     ReplaceOwned(m_DataTable, dataTable);
 
@@ -654,13 +655,13 @@ void Manager::main() {
     }
     s32 groupId = m_Categories.empty() ? 0 : static_cast<s32>(m_Categories.size()) - 1;
     m_System->BeginFrame();
-    m_System->Calculate(groupId, frameRate, true);
-    m_System->EndFrame();
+    m_System->Calculate(groupId, frameRate, nn::vfx::BufferSwapMode_Swap);
+    m_System->SwapBuffer();
     m_HasStreamOut = m_System->m_HasStreamOutEmitter;
 }
 
 // 0x710022c0a4
-bool Manager::draw(nn::gfx::CommandBuffer* cmd, u32 drawPathFlag, bool flag, gfx::RenderObj* drawObj) {
+bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx::RenderObj* drawObj) {
     if (m_IsHidden) {
         return false;
     }
@@ -669,17 +670,17 @@ bool Manager::draw(nn::gfx::CommandBuffer* cmd, u32 drawPathFlag, bool flag, gfx
         return false;
     }
     if (m_System->IsHasCustomShaderEmitter(groupId, drawPathFlag)) {
-        m_System->m_CustomShaderUserParam = m_DrawUserParam0;
+        m_System->m_pProcessingFlags[0].m_CustomShaderUserParam = m_DrawUserParam0;
     }
     if (m_System->IsHasCustomActionEmitter(groupId, drawPathFlag)) {
-        m_System->m_CustomActionUserParam = m_DrawUserParam1;
+        m_System->m_pProcessingFlags[0].m_CustomActionUserParam = m_DrawUserParam1;
     }
     if (!flag) {
         m_System->Draw(0, cmd, groupId, drawPathFlag, false, true, drawObj);
         return true;
     }
-    m_System->DrawPrepare(0, groupId, drawPathFlag);
-    m_System->DrawEmitters(0, cmd, true, drawObj);
+    m_System->AddSortBuffer(0, groupId, drawPathFlag);
+    m_System->DrawSortBuffer(0, cmd, true, drawObj);
     return true;
 }
 
@@ -693,5 +694,19 @@ __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor
     viewParam.Set(viewMtx, projMtx, view->m_Eye, near, far);
     m_System->SetViewParam(0, &viewParam);
 }
+
+// The effect runtime's heap is defined here, next to its only user: main reaches its vtable
+// directly from Manager::initialize and emits its members right after the manager's.
+
+// 0x710022de84
+VfxHeap::~VfxHeap() {}
+
+// 0x710022de44
+void* VfxHeap::Alloc(size_t size, size_t alignment) {
+    return mem::g_Manager->Alloc(size, alignment, 0);
+}
+
+// 0x710022de58
+void VfxHeap::Free(void* ptr) { operator delete(ptr); }
 
 }  // namespace eft

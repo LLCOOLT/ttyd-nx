@@ -324,9 +324,9 @@ ExtObj::ExtObj(void* sceneData, SceneObj* scene, const InitArg& arg)
         baseShader->selectProgram();
         transShader->selectProgram();
         depthShader->selectProgram();
-        m_BaseShaders.push_back(baseShader);
-        m_InstanceShaders.push_back(transShader);
-        m_AltShaders.push_back(depthShader);
+        m_BaseShaders.emplace_back(baseShader);
+        m_InstanceShaders.emplace_back(transShader);
+        m_AltShaders.emplace_back(depthShader);
     }
 
     m_Instances.reset(new Instance[m_InstanceMax]());
@@ -418,8 +418,10 @@ ExtObj::~ExtObj() {
         }
     }
     m_InstanceMemory->destroy();
-    m_CullBackRasterizer.Finalize(&g_Manager->m_Device);
-    m_CullNoneRasterizer.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_CullBackRasterizer.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_CullNoneRasterizer.Finalize(&manager->m_Device);
 }
 
 // 0x71009408c8
@@ -794,7 +796,7 @@ __attribute__((noinline)) void ExtObj::bindInstanceTextures(CommandBuffer& buffe
         auto found = extraMap.find(i);
         if (found != extraMap.end()) {
             const SamplerEntry* entry = found->second.get();
-            samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_DefaultIndex]);
+            samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
         util::SetTextureAndSampler(&buffer.current(), textureSlot, samplerSlot, program, i);
     }
@@ -861,30 +863,30 @@ void ExtObj::drawShapes(CommandBuffer& buffer, ModelShaderType shaderType) const
 void ExtObj::drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceSet* set, s32 index) const {
     m_Manager->m_Renderer->clearDrawCache();
 
-    nn::gfx::GpuAddress matrices;
-    set->m_Matrices->getGpuAddress(&matrices);
-    buffer.current().SetConstantBuffer(9, nn::gfx::ShaderStage_Vertex, matrices, 0x10000);
-    buffer.current().SetConstantBuffer(9, nn::gfx::ShaderStage_Pixel, matrices, 0x10000);
+    set->m_Matrices->bindVertexPixel(buffer, 9, 0x10000);
 
     const nn::g3d::SkeletonObj* skeleton = m_G3dModel.GetSkeleton();
     if (skeleton->GetMtxBlockSize() != 0) {
-        const nn::gfx::Buffer& skelBuf = set->m_SkeletonBlock->m_Buffers[set->m_SkeletonBlock->m_Current].m_Buffer;
-        nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 5, nvnBufferGetAddress(skelBuf.GetNvnBuffer()),
-                                          skeleton->GetMtxBlockSize());
+        nvnCommandBufferBindUniformBuffer(
+            buffer.currentNvn(), 0, 5,
+            nvnBufferGetAddress(
+                set->m_SkeletonBlock->m_Buffers[set->m_SkeletonBlock->m_Current].m_Buffer.GetNvnBuffer()),
+            skeleton->GetMtxBlockSize());
     }
 
-    const nn::g3d::ResShape* resShape = m_G3dModel.GetShape(shapeIndex)->GetResource();
-    s32 matIndex = resShape->GetMaterialIndex();
-    m_InstanceShaders[matIndex]->load(buffer.current());
+    // The shape's material index is read again from the shape at each use.
+    m_InstanceShaders[m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex()]->m_Program->Load(
+        &buffer.current());
 
-    const nn::gfx::Buffer& shapeBuf = set->m_ShapeBlocks[shapeIndex].m_Buffers[set->m_ShapeBlocks[shapeIndex].m_Current].m_Buffer;
-    nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, nvnBufferGetAddress(shapeBuf.GetNvnBuffer()), 0x100);
+    nvnCommandBufferBindUniformBuffer(
+        buffer.currentNvn(), 0, 7,
+        nvnBufferGetAddress(
+            set->m_ShapeBlocks[shapeIndex].m_Buffers[set->m_ShapeBlocks[shapeIndex].m_Current].m_Buffer.GetNvnBuffer()),
+        0x100);
 
-    nn::gfx::GpuAddress matAddr;
-    set->m_MaterialBlocks[matIndex].getGpuAddress(&matAddr);
-    size_t matSize = m_G3dModel.GetMaterial(matIndex)->GetMaterialBlockSize();
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, matAddr, matSize);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, matAddr, matSize);
+    s32 matIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+    set->m_MaterialBlocks[matIndex].bindVertexPixel(buffer, 4,
+                                                    m_G3dModel.GetMaterial(matIndex)->GetMaterialBlockSize());
 
     bindInstanceTextures(buffer, shapeIndex, set);
 
@@ -892,12 +894,12 @@ void ExtObj::drawInstance(CommandBuffer& buffer, s32 shapeIndex, const InstanceS
     nn::gfx::CommandBuffer& commands = buffer.current();
     commands.SetVertexState(&shape->m_VertexState);
     s32 vbCount = shape->m_VertexBufferCount;
+    NVNcommandBuffer* nvn = commands.GetNvnCommandBuffer();
     for (s32 i = 0; i < vbCount; i++) {
-        nvnCommandBufferBindVertexBuffer(commands.GetNvnCommandBuffer(), i, shape->m_VertexBufferAddresses[i],
-                                         shape->m_VertexBufferSizes[i]);
+        nvnCommandBufferBindVertexBuffer(nvn, i, shape->m_VertexBufferAddresses[i], shape->m_VertexBufferSizes[i]);
     }
-    const nn::g3d::ResMesh* mesh = resShape->GetMesh(0);
-    mesh->Draw(&commands, 0, mesh->GetSubMeshCount(), 1, index);
+    const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMesh(0);
+    mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), 1, index);
 
     m_Manager->m_Renderer->clearDrawCache();
 }

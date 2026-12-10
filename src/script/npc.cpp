@@ -1578,17 +1578,13 @@ static bool IsRunningAction(NpcHandle handle) {
     return handle->m_ActionScripts.isBusy();
 }
 
+// Main keeps the lookup's null path in front of the first access: the lookup and the scan are out
+// of line in other units, so they are inlined only at the link.
 // 0x71006275d0
 static bool IsPausedAction(NpcHandle handle) {
     as::Context::current()->done();
-    wld::chr::ActionScripts& actions = handle.get()->m_ActionScripts;
-    for (u32 i = 0; i < actions.m_Num; i++) {
-        as::Context* context = actions.m_Funcs[i].m_Context.get();
-        if (context != nullptr && context->m_State == as::Context::STATE_RUNNING && IsHeld(context)) {
-            return true;
-        }
-    }
-    return false;
+    wld::fld::npc::Npc* npc = static_cast<wld::fld::npc::Npc*>(util::GetHandleObject(handle));
+    return wld::chr::IsActionPaused(&npc->m_ActionScripts);
 }
 
 static bool IsRunningMain(NpcHandle handle) {
@@ -1680,17 +1676,13 @@ static void ClearActionPrev(NpcHandle handle) {
 
 // 0x7100628c70
 static void PushActionPrev(NpcHandle handle) {
-    if (Npc* npc = handle.get()) {
-        npc->pushActionPrev();
-    }
+    static_cast<Npc*>(util::GetHandleObject(handle))->pushActionPrev();
     as::Context::current()->done();
 }
 
 // 0x7100628fa0
 static void PeriodActionPrevAnim(NpcHandle handle) {
-    if (Npc* npc = handle.get()) {
-        npc->periodActionPrevAnim(nullptr);
-    }
+    static_cast<Npc*>(util::GetHandleObject(handle))->periodActionPrevAnim(nullptr);
     as::Context::current()->done();
 }
 
@@ -1943,7 +1935,8 @@ static void SetFearNpcList(NpcHandle handle, const CScriptArray& npc_list) {
     for (u32 i = 0; i < npc_list.GetSize(); i++) {
         Npc* npc = handle.get();
         const as::string* name = static_cast<const as::string*>(npc_list.At(i));
-        npc->m_FearNpcList.push_back(std::string(name->c_str()));
+        std::string fear(name->c_str());
+        npc->m_FearNpcList.emplace_back(fear);
     }
 }
 
@@ -1953,7 +1946,8 @@ static void SetFearHarikoList(NpcHandle handle, const CScriptArray& hariko_list)
     for (u32 i = 0; i < hariko_list.GetSize(); i++) {
         Npc* npc = handle.get();
         const as::string* name = static_cast<const as::string*>(hariko_list.At(i));
-        npc->m_FearHarikoList.push_back(std::string(name->c_str()));
+        std::string fear(name->c_str());
+        npc->m_FearHarikoList.emplace_back(fear);
     }
 }
 

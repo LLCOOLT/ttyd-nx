@@ -26,6 +26,7 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+#include "wld/btl/weapon/power.h"
 
 namespace wld {
 namespace btl {
@@ -50,15 +51,16 @@ s32 MainStarZubaStar() {
         ac->m_ZubaStarStarStoneStep = 2;
         ac->m_ZubaStarStarFrame = 0.0f;
         ac->m_ZubaStarStar = CreateStarModel(0.0f, -1000.0f, 0.0f, 1.0f, 6, false);
-        f32 x = mario->m_Position.get_x();
-        f32 y = mario->m_Position.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f;
-        f32 z = mario->m_Position.get_z();
-        ac->m_ZubaStarStarPos = math::Vec4(x, y, z, 0.0f);
+        ac->m_ZubaStarStarPos = mario->m_Position;
+        ac->m_ZubaStarStarPos.set_y(ac->m_ZubaStarStarPos.get_y() + mario->m_StatusMg * mario->m_Height + 37.0f);
         ac->m_ZubaStarStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_ZubaStarStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         f32 scale = ui::g_DispScale;
-        ac->m_ZubaStarStarEnd = math::Vec4(x + 0.0f, y + 50.0f, z - 1.0f, 0.0f);
-        ac->m_ZubaStarStarStart = math::Vec4(x, y, z, 0.0f);
+        f32 x = ac->m_ZubaStarStarPos.get_x();
+        f32 y = ac->m_ZubaStarStarPos.get_y();
+        f32 z = ac->m_ZubaStarStarPos.get_z();
+        ac->m_ZubaStarStarEnd = math::Vec3(x + 0.0f, y + 50.0f, z - 1.0f);
+        ac->m_ZubaStarStarStart = ac->m_ZubaStarStarPos;
         ac->m_ZubaStarStarSe = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Zubato_Star_Up", x * scale, y * scale, z * scale,
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
     }
@@ -89,7 +91,6 @@ s32 MainStarZubaStar() {
             ac->m_ZubaStarStarStoneStep = 3;
             ac->m_ZubaStarStarFrame = 0.0f;
             ac->m_ZubaStarStarStart = ac->m_ZubaStarStarPos;
-            ac->m_ZubaStarStarStart.set_w(0.0f);
             ac->m_ZubaStarStarEnd.set_y(300.0f);
         }
         break;
@@ -112,7 +113,7 @@ s32 MainStarZubaStar() {
     }
 
     // The star model follows the star.
-    unit::Model* star = ac->m_ZubaStarStar.get();
+    item::Item* star = ac->m_ZubaStarStar.get();
     if (star != nullptr) {
         f32 scale = ui::g_DispScale;
         star->m_Position = math::Vec3(ac->m_ZubaStarStarPos.get_x() * scale, ac->m_ZubaStarStarPos.get_y() * scale,
@@ -681,9 +682,9 @@ void ZubaStarInit() {
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ZubaStarStep = 0;
     memset(&ac->m_ZubaStarCursor, 0, offsetof(ACWork, m_ZubaStarPieces) - offsetof(ACWork, m_ZubaStarCursor));
-    ac->m_ZubaStarStarPos = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_ZubaStarStarStart = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ac->m_ZubaStarStarEnd = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+    ac->m_ZubaStarStarPos = math::Vec3(0.0f, 0.0f, 0.0f);
+    ac->m_ZubaStarStarStart = math::Vec3(0.0f, 0.0f, 0.0f);
+    ac->m_ZubaStarStarEnd = math::Vec3(0.0f, 0.0f, 0.0f);
     ac->m_ZubaStarStarScale = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_ZubaStarStarRot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
     ac->m_ZubaStarACCount = 0;
@@ -744,6 +745,17 @@ void ZubaStarEnd() {
 }
 
 }  // namespace sac
+
+namespace weapon {
+
+// The weapon's power for the number of action commands the zubastar game counted.
+// (In this unit in main, between the game's functions.)
+s32 weaponGetPower_ZubaStar(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target,
+                            unit::UNITPARTS* parts) {
+    return weapon->m_RawPower[g_BattleWork->m_AC->m_ZubaStarACCount];
+}
+
+}  // namespace weapon
 
 }  // namespace btl
 }  // namespace wld

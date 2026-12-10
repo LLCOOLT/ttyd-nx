@@ -17,35 +17,43 @@ namespace gfx {
 
 // 0x7100273484
 Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
-    : m_Model(model), m_Res(arg.m_Res), m_ShapeObj(arg.m_ShapeObj), m_Material(arg.m_Material) {
+    : m_Model(model),
+      m_Res(arg.m_Res),
+      m_ShapeObj(arg.m_ShapeObj),
+      m_Material(arg.m_Material),
+      m_VertexFlags(1),
+      pad_2c8{},
+      pad_688{},
+      m_Visible(true),
+      m_DrawPass(0),
+      m_CastsDynamicShadow(false),
+      m_StaticShadow(false),
+      m_HidesDepthShadow(false),
+      m_CastsLateDepthShadow(false),
+      m_OmniShadowSetting(false),
+      m_RenderCategory(0),
+      m_Category(0),
+      m_SpecialMask(0),
+      m_UsesSceneShader(true),
+      m_PlaneReflectionCount(0),
+      m_TracingPaperGroup(-1),
+      m_HasPivotSort(false),
+      m_PivotSortBone(-1),
+      m_SubPriority(0) {
+    std::memset(pad_6e4 + (0x6f0 - 0x6e4), 0, 0x724 - 0x6f0);
+    std::memset(pad_6e4 + (0x730 - 0x6e4), 0, 0x742 - 0x730);
     m_VertexBufferCount = 0;
-    *reinterpret_cast<s32*>(pad_2a4) = 1;
+    *reinterpret_cast<u32*>(pad_690) = 0;
     std::memset(pad_020, 0, sizeof(pad_020));
     std::memset(m_VertexBufferSizes, 0, sizeof(m_VertexBufferSizes));
     std::memset(m_VertexStrides, 0, sizeof(m_VertexStrides));
-    std::memset(m_VertexBufferAddresses, 0, sizeof(m_VertexBufferAddresses));
-    std::memset(pad_2c8, 0, sizeof(pad_2c8));
-    m_Visible = true;
-    m_DrawPass = 0;
-    *reinterpret_cast<u32*>(pad_690) = 0;
-    m_ShadowBoneIndex = -1;
-    m_CastsDynamicShadow = false;
-    m_StaticShadow = false;
-    m_HidesDepthShadow = false;
-    m_CastsLateDepthShadow = false;
-    m_OmniShadowSetting = false;
-    m_RenderCategory = RENDER_CATEGORY_NONE;
-    m_Category = 0;
-    m_SpecialMask = 0;
-    m_UsesSceneShader = true;
-    m_PlaneReflectionCount = 0;
-    m_TracingPaperGroup = -1;
-    m_HasPivotSort = false;
-    m_PivotSortBone = -1;
-    m_SubPriority = 0;
     std::memset(&m_BoundsOffset, 0, sizeof(m_BoundsOffset));
     m_DepthRWType = 0;
-    std::memset(pad_6e4, 0, sizeof(pad_6e4));
+    m_ShadowBoneIndex = -1;
+    m_CastsDynamicShadow = false;
+    m_StaticShadow = true;
+    m_HidesDepthShadow = false;
+    m_CastsLateDepthShadow = false;
 
     const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(arg.m_Model);
     const nn::g3d::ResShape* resShape = static_cast<const nn::g3d::ResShape*>(arg.m_Res);
@@ -130,11 +138,12 @@ doneShadow:
             if (!foundIbl) {
                 if (const nn::g3d::ResUserData* ud = bone->FindUserData("ForwardIBL")) {
                     if (static_cast<u8>(ud->GetType()) == 2) {
-                        const nn::util::BinString* const* strs = ud->GetString();
-                        const char* s0 = strs[0] != nullptr ? strs[0]->chars : nullptr;
-                        const char* s1 = ud->GetCount() > 1 && strs[1] != nullptr ? strs[1]->chars : nullptr;
-                        const char* s2 = ud->GetCount() > 2 && strs[2] != nullptr ? strs[2]->chars : nullptr;
-                        model->setChangeIbl(arg.m_Index, s0, s1, s2);
+                        // Up to three names: the IBL and two more (none past the data's count).
+                        const char* names[3] = {};
+                        for (s32 i = 0; i < ud->GetCount() && i < 3; i++) {
+                            names[i] = ud->GetString()[i]->chars;
+                        }
+                        model->setChangeIbl(arg.m_Index, names[0], names[1], names[2]);
                         foundIbl = true;
                     }
                 }
@@ -305,7 +314,6 @@ doneShadow:
 
     const void** vertexAttrs = reinterpret_cast<const void**>(selfBytes + 0x020);
     const nn::gfx::Buffer** vertexBuffers = reinterpret_cast<const nn::gfx::Buffer**>(selfBytes + 0x0a0);
-    s32& specialVertexFlags = *reinterpret_cast<s32*>(selfBytes + 0x2a4);
 
     for (int i = 0; i < attrCount; ++i) {
         const char* shaderAttrName = shaderAttrDic->GetKeyString(i);
@@ -324,12 +332,12 @@ doneShadow:
         vertexAttrs[i] = resAttr;
 
         if (std::strcmp(shaderAttrName, "_w0") == 0) {
-            if (specialVertexFlags < 4) {
-                specialVertexFlags = 4;
+            if (m_VertexFlags < 4) {
+                m_VertexFlags = 4;
             }
         } else if (std::strcmp(shaderAttrName, "_w1") == 0) {
-            if (specialVertexFlags < 8) {
-                specialVertexFlags = 8;
+            if (m_VertexFlags < 8) {
+                m_VertexFlags = 8;
             }
         }
 

@@ -32,10 +32,10 @@ Voice::~Voice() {
     if (evt::EventFlag* flag = flagHandle.Get<evt::EventFlag>()) {
         switch (m_Data->m_SignalOffsetMode) {
         case 1:
-            flag->m_Value -= m_Data->m_SignalOffset;
+            flag->m_Value = flag->m_Value - m_Data->m_SignalOffset;
             break;
         case 2:
-            flag->m_Value += m_Data->m_SignalOffset;
+            flag->m_Value = flag->m_Value + m_Data->m_SignalOffset;
             break;
         }
     }
@@ -56,7 +56,7 @@ Voice::~Voice() {
         m_Actor.clear();
     }
     if (m_Data != nullptr) {
-        m_Owner->m_VoiceBuffers.Free(m_Data);
+        m_Owner->m_VoiceBuffers.FreeIndexFirst(m_Data);
         m_Data = nullptr;
     }
     if (m_Sound != nullptr) {
@@ -257,7 +257,7 @@ bool Voice::UpdateVoice(bool start) {
             return false;
         }
         if (!m_Data->IsOption(data::VoiceBuffer::OPTION_NO_PLAY_LIST)) {
-            m_Owner->OnVoiceStart(m_SubLabel, 0, 0, m_Invalid);
+            m_Owner->AddPlayHistory(m_SubLabel, false, false, m_Invalid);
         }
         g_Proxy->OnVoiceStart(this);
         if (!m_UpdateRequested) {
@@ -276,8 +276,8 @@ bool Voice::UpdateVoice(bool start) {
     if (m_State == VOICE_STATE_PLAYING) {
         // Stops once the sound and the envelope are done.
         bool done = false;
-        if (m_Data->m_MaxTime < 0.0f || IsEnvelopeFinishing()) {
-            if ((m_Data->m_NoSound == 0 || m_Data->m_Loop == 0 || IsEnvelopeFinishing()) &&
+        if (m_Data->m_MaxTime < 0.0f || IsEnvelopeEnd()) {
+            if ((m_Data->m_NoSound == 0 || m_Data->m_Loop == 0 || IsEnvelopeEnd()) &&
                 (IsEnvelopeDone() || !m_Sound->IsAttached())) {
                 done = true;
             }
@@ -288,7 +288,7 @@ bool Voice::UpdateVoice(bool start) {
             StopNow();
             return false;
         }
-        if (m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP) && !IsEnvelopeFinishing() &&
+        if (m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP) && !IsEnvelopeEnd() &&
             AutoStopOutOfRange()) {
             return false;
         }
@@ -523,10 +523,9 @@ void Voice::UpdatePositionVolume(Actor* actor) {
         return;
     }
     f32 range = g_Proxy->GetPositionVolumeRange();
-    f32 left = fmaxf(range - (edge - 1.0f), 0.0f);
+    f32 left = std::max(range - (edge - 1.0f), 0.0f);
     f32 floor = m_Data->m_PositionVolume;
-    f32 volume = floor + (1.0f - floor) * (left / range);
-    SetUserVolume(volume, 0.0f);
+    SetUserVolume(floor + (1.0f - floor) * (left / range), 0.0f);
 }
 
 // 0x710005c524

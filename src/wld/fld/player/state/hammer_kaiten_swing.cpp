@@ -16,6 +16,7 @@
 #include "gfx/grass_draw_obj.h"
 #include "gfx/manager.h"
 #include "global/c_collision_scene.h"
+#include "global/c_model_wii_u.h"
 #include "math/interp.h"
 #include "nn/os/os_Tick.h"
 #include "pouch/pouch.h"
@@ -43,19 +44,42 @@ __attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 
 namespace state {
 
-// The animations of the swing by the hammer's level (16-byte entries, by level; the level 0 entry
-// of each table is the last of the one before): the swing of a charge of one, two and three
-// turns, then the stop after it (0x7100eed808, 0x7100eed838, 0x7100eed868, 0x7100eed898,
-// 0x7100eed8c8). FIXME: the tables overlap, so they stay external.
+// The animations of the swing by the hammer's level (16-byte entries: the name and its length),
+// levels 1 to 3, indexed by level - 1: the swing of a charge of one, two and three turns
+// (0x7100eed818, 0x7100eed848, 0x7100eed878), then the stop and the hit.
 struct SwingAnime {
     const char* name;
     u64 length;
 };
-extern const SwingAnime s_KaitenSwing1Anime[4];  // "かいてんハンマーLv1タメ1回転", ...
-extern const SwingAnime s_KaitenSwing2Anime[4];  // "かいてんハンマーLv1タメ2回転", ...
-extern const SwingAnime s_KaitenSwing3Anime[4];  // "かいてんハンマーLv1タメ3回転", ...
-extern const SwingAnime s_KaitenSwingStartAnime[4];
-extern const SwingAnime s_KaitenSwingStopAnime[4];  // "かいてんハンマーLv1振り停止", ...
+#define SWING_ANIME(name) {name, sizeof(name) - 1}
+static const SwingAnime s_KaitenSwing1Anime[3] = {
+    SWING_ANIME("かいてんハンマーLv1タメ1回転"),
+    SWING_ANIME("かいてんハンマーLv2タメ1回転"),
+    SWING_ANIME("かいてんハンマーLv3タメ1回転"),
+};
+static const SwingAnime s_KaitenSwing2Anime[3] = {
+    SWING_ANIME("かいてんハンマーLv1タメ2回転"),
+    SWING_ANIME("かいてんハンマーLv2タメ2回転"),
+    SWING_ANIME("かいてんハンマーLv3タメ2回転"),
+};
+static const SwingAnime s_KaitenSwing3Anime[3] = {
+    SWING_ANIME("かいてんハンマーLv1タメ3回転"),
+    SWING_ANIME("かいてんハンマーLv2タメ3回転"),
+    SWING_ANIME("かいてんハンマーLv3タメ3回転"),
+};
+#undef SWING_ANIME
+// The swing's stop when the charge ends, levels 1 to 3 (0x7100eed8a8).
+static const SwingAnime s_KaitenSwingStartAnime[3] = {
+    {"かいてんハンマーLv1振り停止", sizeof("かいてんハンマーLv1振り停止") - 1},
+    {"かいてんハンマーLv2振り停止", sizeof("かいてんハンマーLv2振り停止") - 1},
+    {"かいてんハンマーLv3振り停止", sizeof("かいてんハンマーLv3振り停止") - 1},
+};
+// The hit, levels 1 to 3 (0x7100eed8d8).
+static const SwingAnime s_KaitenSwingStopAnime[3] = {
+    {"かいてんハンマーLv1ヒット", sizeof("かいてんハンマーLv1ヒット") - 1},
+    {"かいてんハンマーLv2ヒット", sizeof("かいてんハンマーLv2ヒット") - 1},
+    {"かいてんハンマーLv3ヒット", sizeof("かいてんハンマーLv3ヒット") - 1},
+};
 
 // The name of the swing's shape in the player's set.
 static const char sKaitenShapeName[] = "hammer_kaiten";
@@ -63,8 +87,8 @@ static const char sKaitenShapeName[] = "hammer_kaiten";
 static const f32 KAITEN_HIT_RADIUS = 3.5f;
 
 // The hammer's level: the move work's override, or the pouch's.
-static u32 GetHammerLevel() {
-    u32 level = g_MoveWork.hammerLevel;
+static s32 GetHammerLevel() {
+    s32 level = g_MoveWork.hammerLevel;
     if (level == 0) {
         level = pouch::g_PouchData->getHammerLv();
     }
@@ -114,18 +138,18 @@ static void SetKaitenHitSize(Player* player, const math::Vec3& size) {
 // 0x710090778c
 void HammerKaitenSwing::enter(Player* player) {
     player->m_Flags->action |= 0x2;
-    if (m_Level == 3) {
-        u32 level = GetHammerLevel();
-        player->changeAnime(s_KaitenSwing3Anime[level].name, 0.0f, 0, false, false);
-        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv3", math::Vec3::Zero());
-    } else if (m_Level == 2) {
-        u32 level = GetHammerLevel();
-        player->changeAnime(s_KaitenSwing2Anime[level].name, 0.0f, 0, false, false);
-        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv2", math::Vec3::Zero());
-    } else if (m_Level == 1) {
-        u32 level = GetHammerLevel();
-        player->changeAnime(s_KaitenSwing1Anime[level].name, 0.0f, 0, false, false);
+    if (m_Level == 1) {
+        s32 level = GetHammerLevel();
+        player->changeAnime(s_KaitenSwing1Anime[level - 1].name, 0.0f, 0, false, false);
         m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv1", math::Vec3::Zero());
+    } else if (m_Level == 2) {
+        s32 level = GetHammerLevel();
+        player->changeAnime(s_KaitenSwing2Anime[level - 1].name, 0.0f, 0, false, false);
+        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv2", math::Vec3::Zero());
+    } else if (m_Level == 3) {
+        s32 level = GetHammerLevel();
+        player->changeAnime(s_KaitenSwing3Anime[level - 1].name, 0.0f, 0, false, false);
+        m_Effect = player->entryEffect("Eff_MAR_FLD_Hummer_Ultra_Left_Lv3", math::Vec3::Zero());
     } else {
         player->changeAnime("かいてんハンマータメ1回転", 0.0f, 0, false, false);
     }
@@ -177,8 +201,8 @@ void HammerKaitenSwing::update(Player* player) {
         if (m_Step == 0) {
             f32 frame = player->getAnimeFrame(0);
             f32 end = player->getAnimeEndFrame(0);
-            if (end * 0.5f <= frame) {
-                player->changeAnime(s_KaitenSwingStartAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+            if (frame >= end * 0.5f) {
+                player->changeAnime(s_KaitenSwingStartAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
                 m_Step = 1;
                 m_Restarted = true;
                 swings = true;
@@ -195,12 +219,12 @@ void HammerKaitenSwing::update(Player* player) {
     if (swings) {
         f32 length;
         f32 turns;
-        if (m_Level == 2) {
-            length = g_MoveWork.kaitenSwingTime[1];
-            turns = g_MoveWork.kaitenSwingTurns[1];
-        } else if (m_Level == 1) {
+        if (m_Level == 1) {
             length = g_MoveWork.kaitenSwingTime[0];
             turns = g_MoveWork.kaitenSwingTurns[0];
+        } else if (m_Level == 2) {
+            length = g_MoveWork.kaitenSwingTime[1];
+            turns = g_MoveWork.kaitenSwingTurns[1];
         } else {
             length = m_Level == 3 ? g_MoveWork.kaitenSwingTime[2] : 0.0f;
             turns = m_Level == 3 ? g_MoveWork.kaitenSwingTurns[2] : 0.0f;
@@ -218,7 +242,7 @@ void HammerKaitenSwing::update(Player* player) {
                 m_Restarted = false;
             }
         }
-        if (m_Level == 3 && m_Step == 1 && length * ((turns - 1.0f) / turns) <= m_Time) {
+        if (m_Level == 3 && m_Step == 1 && m_Time >= length * ((turns - 1.0f) / turns)) {
             GetShapeRoot(player)->FindShape(sKaitenShapeName)->m_Enabled = false;
             player->changeAnime("静止", 0.0f, 0, false, false);
             m_Step = 5;
@@ -246,11 +270,11 @@ void HammerKaitenSwing::update(Player* player) {
     }
     if (m_Step == 2) {
         gfx::cam::Shake::Channel& shake = ::g_Wld->m_GfxObj->getCamera3d()->m_Shake->m_Channels[0];
-        shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
-        shake.m_Count = 6.0f;
-        shake.m_Frames = 6.0f;
         shake.m_Width = 0.1f;
         shake.m_Height = 0.1f;
+        shake.m_Count = 6.0f;
+        shake.m_Frames = 6.0f;
+        shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
 
         math::Mtx43 frame = math::Mtx43::MakeRotation(
             math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), m_HitPos));
@@ -258,11 +282,11 @@ void HammerKaitenSwing::update(Player* player) {
         frame.set_axis_w(m_HitPos2);
 
         f32 xz = std::sqrt(m_HitPos.GetX() * m_HitPos.GetX() + m_HitPos.GetZ() * m_HitPos.GetZ());
-        f32 angle = math::AngleABf(0.0f, 0.0f, m_HitPos.GetY(), xz);
+        f32 angle = angleABf(0.0f, 0.0f, xz, -m_HitPos.GetY());
         bool inRange = angle >= collision::dbg::g_DebugFlag.m_1d4 &&
                        angle <= collision::dbg::g_DebugFlag.m_1d0;
         player->playHammerHitEffect(frame, inRange);
-        player->changeAnime(s_KaitenSwingStopAnime[GetHammerLevel()].name, 0.0f, 0, false, false);
+        player->changeAnime(s_KaitenSwingStopAnime[GetHammerLevel() - 1].name, 0.0f, 0, false, false);
         m_Step = 3;
         m_Time = 0.0f;
     }
@@ -279,22 +303,29 @@ void HammerKaitenSwing::update(Player* player) {
     player->m_StateManager->change(STATE_STAY);
 }
 
-// The rotation of Mtx43::SetRotate (angles in radians about x, then y, then z) with no translation, as the
-// grass pass below has it inlined.
+// Mtx43::MakeRotation (the SDK's MatrixSetRotateXyz: angles in radians about x, then y, then z) with no
+// translation, as the grass pass below has it inlined. Main multiplies the (cy, 0) pair by (1, 0) as well.
 static math::Mtx43 MakeTurn(const math::Vec3& v) {
-    math::Mtx43 m;
-    m._m.val[3] = nn::util::neon::VectorZero();
     float32x4_t s, c;
     nn::util::neon::VectorSinCosEst(&s, &c, v._v);
-    f32 sx = vgetq_lane_f32(s, 0);
-    f32 sy = vgetq_lane_f32(s, 1);
-    f32 sz = vgetq_lane_f32(s, 2);
-    f32 cx = vgetq_lane_f32(c, 0);
-    f32 cy = vgetq_lane_f32(c, 1);
-    f32 cz = vgetq_lane_f32(c, 2);
-    m._m.val[0] = nn::util::neon::VectorSet(cy * cz, cy * sz, -sy);
-    m._m.val[1] = nn::util::neon::VectorSet(sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy);
-    m._m.val[2] = nn::util::neon::VectorSet(cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy);
+    float32x2_t c_hi = vget_high_f32(c);
+    float32x2_t s_hi = vget_high_f32(s);
+    float32x2_t czsz = vzip1_f32(c_hi, s_hi);
+    float32x2_t szcz2 = vzip1_f32(s_hi, c_hi);
+    float32x4_t szcz = vcombine_f32(szcz2, vdup_n_f32(0.0f));
+    float32x2_t cy_dup = vdup_n_f32(vgetq_lane_f32(c, 1));
+    float32x2_t cy_0 = vmul_f32(vset_lane_f32(0.0f, cy_dup, 1), float32x2_t{1.0f, 0.0f});
+    float32x2_t sy_cy = vmul_f32(vdup_n_f32(vgetq_lane_f32(s, 1)), czsz);
+    float32x4_t q = vcombine_f32(sy_cy, cy_0);
+    math::Mtx43 m;
+    m._m.val[0] = vcombine_f32(
+        vmul_f32(czsz, cy_dup),
+        vmul_f32(vset_lane_f32(0.0f, vdup_n_f32(vgetq_lane_f32(s, 1)), 1), float32x2_t{-1.0f, 0.0f}));
+    m._m.val[1] = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, c, 0), float32x4_t{-1.0f, 1.0f, 0.0f, 0.0f}),
+                            vmulq_laneq_f32(q, s, 0));
+    m._m.val[2] = vaddq_f32(vmulq_f32(vmulq_laneq_f32(szcz, s, 0), float32x4_t{1.0f, -1.0f, 0.0f, 0.0f}),
+                            vmulq_laneq_f32(q, c, 0));
+    m._m.val[3] = vdupq_n_f32(0.0f);
     return m;
 }
 
@@ -308,7 +339,8 @@ __attribute__((always_inline)) static void CutGrass(Player* player, const user::
         f32 rad = nn::util::DegreeToRadian(IsLeft ? -angleDeg : angleDeg);
         math::Mtx43 turn = MakeTurn(math::Vec3(0.0f, rad, 0.0f));
         math::Vec3 headPos = player->m_Position + turn.Transform(math::Vec3(zOff, 1.0f, 0.0f));
-        if (gfx::GrassDrawObj* grass = gfx::g_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass")) {
+        gfx::Renderer* renderer = gfx::g_Manager->m_GobjManager->m_Manager->m_Renderer;
+        if (gfx::GrassDrawObj* grass = renderer->find<gfx::GrassDrawObj>("Grass")) {
             grass->addInfluencer(reinterpret_cast<const nn::util::Float3&>(headPos), 2.0f, 4);
         }
     }
@@ -337,7 +369,8 @@ void HammerKaitenSwing::postCollision(Player* player) {
     bool passes = false;
     f32 hitFrame = 0.0f;
 
-    for (collision::hit::HitInfoUnit* info : root->m_HitInfos.m_Units) {
+    for (auto it = root->m_HitInfos.m_Units.begin(); it != root->m_HitInfos.m_Units.end(); ++it) {
+        collision::hit::HitInfoUnit* info = *it;
         if (info->m_Self != shape || info->m_State == collision::hit::HIT_STATE_LEAVE) {
             continue;
         }
@@ -351,12 +384,9 @@ void HammerKaitenSwing::postCollision(Player* player) {
     }
 
     if (found) {
-        if (base::Model* model = player->m_ModelLoads.m_Model.get()) {
-            if (model->m_SoundSignal.isValid()) {
-                if (snd::SoundSignal* signal = reinterpret_cast<snd::SoundSignal*>(model->m_SoundSignal.GetPtr())) {
-                    snd::SoundSignal::Stop(signal, 0.0f);
-                }
-            }
+        snd::Handle& signal = player->m_ModelLoads.m_Model.get()->m_SoundSignal;
+        if (signal.isValid()) {
+            snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), 0.0f);
         }
     }
 
@@ -368,7 +398,9 @@ void HammerKaitenSwing::postCollision(Player* player) {
             turn = isLeft ? -angle : angle;
             m_Height = turn;
             if (passes) {
-                m_Once = true;
+                if (!m_Once) {
+                    m_Once = true;
+                }
                 if (m_LowSet && !(m_Low + 0.5f < hitFrame)) {
                     m_Step = 2;
                 } else {
@@ -396,10 +428,12 @@ void HammerKaitenSwing::postCollision(Player* player) {
                 const user::HammerKaitenShape& kshape = kaiten->GetShape<user::HammerKaitenShape>();
                 f32 angle = kshape.m_ToAngle * 360.0f * 0.125f - 90.0f;
                 turn = isLeft ? -angle : angle;
-                if (isLeft) {
-                    CutGrass<true>(player, kshape);
-                } else {
-                    CutGrass<false>(player, kshape);
+                if (kshape.m_FromAngle < kshape.m_ToAngle) {
+                    if (isLeft) {
+                        CutGrass<true>(player, kshape);
+                    } else {
+                        CutGrass<false>(player, kshape);
+                    }
                 }
             }
         }
@@ -973,36 +1007,6 @@ bool HammerKaitenHitCheck::sweepStep(const math::Mtx43& turn, const HammerSweepF
             hitResult, meshHit));
     m_Results->push_back(pair);
     return true;
-}
-
-// 0x710090d92c
-HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
-    f32 last = static_cast<f32>(m_Frames.size() - 1);
-    f32 clamped = std::fmin(std::fmax(frame, 0.0f), last);
-    f32 whole;
-    f32 t = std::modf(clamped, &whole);
-    s32 index = static_cast<s32>(whole);
-    if (t == 0.0f && static_cast<u64>(index) < m_Frames.size()) {
-        return m_Frames[index];
-    }
-    const HammerSweepFrame& a = m_Frames[index];
-    const HammerSweepFrame& b = m_Frames[index + 1];
-    HammerSweepFrame out;
-    out.m_Pos = a.m_Pos + (b.m_Pos - a.m_Pos) * t;
-    out.m_Dir = a.m_Dir + (b.m_Dir - a.m_Dir) * t;
-    for (s32 k = 0; k < 2; k++) {
-        out.m_Work[k] = a.m_Work[k] + (b.m_Work[k] - a.m_Work[k]) * t;
-    }
-    for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
-        out.m_Head[k] = a.m_Head[k] + (b.m_Head[k] - a.m_Head[k]) * t;
-    }
-    for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
-        out.m_Edge[k] = a.m_Edge[k] + (b.m_Edge[k] - a.m_Edge[k]) * t;
-    }
-    out.m_RestA = a.m_RestA + t * (b.m_RestA - a.m_RestA);
-    out.m_RestB = math::Vec3(0.0f, 0.0f, 0.0f);
-    out.m_RestC = a.m_RestC + t * (b.m_RestC - a.m_RestC);
-    return out;
 }
 
 }  // namespace col

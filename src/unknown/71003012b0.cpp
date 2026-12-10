@@ -43,8 +43,7 @@ void RegisterTypedefs(asIScriptEngine* engine) {
 namespace dbg {
 
 // 0x7100301644
-DrawManager::DrawManager() {
-    g_DrawManager = this;
+DrawManager::DrawManager() : DrawManagerInstance(this) {
     m_Context = new Context();
     m_Buffer = new Buffer();
     m_Style.reset(new Style);

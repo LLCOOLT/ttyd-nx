@@ -708,6 +708,7 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
     as::Context::running()->wait();
 }
 
+static as::RegisterNamespace s_Namespace("btl::model");
 static as::RegisterGlobalFunction s_Entry("btl::model", asFUNCTION(Entry), "ModelHandle Entry(const string& name, const string& model_id)");
 static as::RegisterGlobalFunction s_Delete("btl::model", asFUNCTION(Delete), "void Delete(ModelHandle handle)");
 static as::RegisterGlobalFunction s_IsReady("btl::model", asFUNCTION(IsReady), "bool IsReady(ModelHandle handle)");

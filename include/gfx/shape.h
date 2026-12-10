@@ -74,7 +74,7 @@ public:
         return address;
     }
     s32 m_VertexBufferCount;  // 0x2a0 (written as 1 by the constructor)
-    u8 pad_2a4[0x2a8 - 0x2a4];
+    s32 m_VertexFlags;  // 0x2a4: special vertex flags (raised to 4/8 by the vertex setup)
     nn::gfx::VertexState m_VertexState;  // 0x2a8
     u8 pad_2c8[0x678 - 0x2c8];
     ShapeDrawerList m_Drawers;  // 0x678

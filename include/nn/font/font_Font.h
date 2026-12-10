@@ -7,6 +7,8 @@
 
 #include "nn/font/font_CharStrmReader.h"
 
+#include "nn/font/font_RuntimeTypeInfo.h"
+
 namespace nn {
 namespace font {
 
@@ -32,7 +34,7 @@ struct Glyph {
 
 class Font {
 public:
-    virtual const void* GetRuntimeTypeInfo() const;  // slot 0 (+0x00)
+    NN_FONT_RUNTIME_TYPEINFO_ROOT()  // slot 0 (+0x00; the SDK copy is 0x71001b92b0)
     virtual ~Font();                                 // slots 1-2 (+0x08/+0x10)
     virtual void Finalize();                         // slot 3 (+0x18)
     virtual int GetWidth() const;                    // slot 4 (+0x20)
@@ -75,7 +77,7 @@ public:
     PairFont();  // 0x71001b9ae8
     ~PairFont() override;
     // Sets the two fonts (0x71001b9b24).
-    void SetFont(const Font* primary, const Font* alternate);
+    void SetFont(Font* primary, Font* alternate);
     // The character drawn for those neither font has (0x71001b9f0c).
     void SetAlternateChar(uint16_t code) override;
     // Whether either font has the character (0x71001ba1f4; a virtual of nn::font::Font, declared

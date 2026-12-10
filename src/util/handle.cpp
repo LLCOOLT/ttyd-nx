@@ -76,4 +76,11 @@ HandlePtr::~HandlePtr() {
     g_HandleCounts[type]--;
 }
 
+// The object `handle` names, or null: HandleBase::get out of line, so that ThinLTO inlines it only at
+// the link and the callers keep the lookup's null path in front of their first access (main's
+// npc natives PushActionPrev, PeriodActionPrevAnim). Probably the game's handle accessor of this unit.
+HandlePtr* GetHandleObject(const HandleBase& handle) {
+    return handle.get();
+}
+
 }  // namespace util

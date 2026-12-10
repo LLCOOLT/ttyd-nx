@@ -93,8 +93,8 @@ public:
     bool IsPlayStarted() override;
     void UpdatePlayState() override;
     f32 GetStopTime() const override;
-    // Not the const Param::CalcVolume: CalcVolume(nullptr) (0x7100048b94).
-    f32 CalcVolume();
+    // CalcVolume(nullptr) (0x7100048b94; its Param-base thunk 0x7100048d88).
+    f32 CalcVolume() const override;
     void SetFlags(u32 flags) override;
     void OnFlags(u32 flags) override;
     void OffFlags(u32 flags) override;

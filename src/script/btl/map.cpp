@@ -94,6 +94,7 @@ static void ChangeAnime(const as::string& name) {
     as::Context::current()->done();
 }
 
+static as::RegisterNamespace s_Namespace("btl::map");
 static as::RegisterGlobalFunction s_SetFloorBoardPosition("btl::map", asFUNCTION(SetFloorBoardPosition), "void SetFloorBoardPosition(as_f32 x, as_f32 y, as_f32 z)");
 static as::RegisterGlobalFunction s_SetGrpRotate("btl::map", asFUNCTION(SetGrpRotate), "void SetGrpRotate(const string& name, as_f32 x, as_f32 y, as_f32 z)");
 static as::RegisterGlobalFunction s_SetGrpScale("btl::map", asFUNCTION(SetGrpScale), "void SetGrpScale(const string& name, as_f32 x, as_f32 y, as_f32 z)");

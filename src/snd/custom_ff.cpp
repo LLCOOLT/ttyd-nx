@@ -5,6 +5,8 @@
 
 namespace snd {
 
+CustomFF::CustomFF() {}
+
 // 0x710086b864
 CustomFF::~CustomFF() {}
 

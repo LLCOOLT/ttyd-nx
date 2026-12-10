@@ -132,6 +132,8 @@ public:
     void setTexts(const void* owner, const char* label, const char* label1, const char* label2);
     // Shows the texts set last in the window's parts (0x7100997404).
     void updateTexts();
+    // Scrolls the text on the stick and moves the scroll bar (inlined into update()).
+    void updateScroll();
 
     SceneNode* m_Node;  // 0x60: "Explain"
     u8 pad_68[0x70 - 0x68];

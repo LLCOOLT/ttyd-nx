@@ -23,18 +23,6 @@
 #include "wld/manager.h"
 #include "wld/res/res_model.h"
 
-// The debug marker the sound signal targets draw (0x710083b58c; not decompiled yet).
-void DrawDebugSphere(f32 radius, f32 height, f32 alpha, void* drawer, const snd::fnd::Vec3& pos,
-                     const void* color, s32 type);
-// Moves what a sound signal target's owner shows to `pos` (0x710079fdb0; not decompiled yet).
-void SetOwnerPosition(void* owner, const snd::fnd::Vec3& pos);
-// The global the debug marker's drawer hangs from (0x7102525030; the drawer is at +0x250).
-struct DebugDrawRoot {
-    u8 pad_0[0x250];
-    void* m_Drawer;  // 0x250
-};
-extern DebugDrawRoot* g_DebugDrawRoot;
-
 namespace gfx {
 
 // 0x71003c91bc
@@ -60,18 +48,6 @@ namespace wld {
 namespace base {
 
 namespace {
-
-// The point table of a light animation file's external data (fs::LightResFile::m_ExternalFile
-// and m_ExternalData): a count, then 0x60-byte named points.
-struct LightPointHeader {
-    u32 m_Version;
-    u32 m_Count;  // 0x4
-};
-struct LightPoint {
-    char m_Name[0x24];
-    nn::util::Float3 m_Pos;  // 0x24
-    u8 pad_30[0x60 - 0x30];
-};
 
 // The table the octant arctangent below scales by (0x7100d18094).
 static const f32 s_AtanOctantTable[91] = {
@@ -138,10 +114,12 @@ f32 GetAngleXZ(f32 dx, f32 dz) {
 }  // namespace
 
 // 0x71003c7354
-Model::Model(gfx::SceneObj* scene) : gfx::UpdateObj(nullptr) {
-    // TODO: main sets 0x119 and 0x11a.
+Model::Model(gfx::SceneObj* scene) : gfx::HandlePtr(0), gfx::UpdateObj(nullptr) {
     m_CurrentObj = 0;
     m_Visible = true;
+    // The two bytes after m_Visible (their readers are not decompiled): 0x119 set, 0x11a cleared.
+    pad_119[0] = 1;
+    pad_119[1] = 0;
     m_SoundSignalTarget = nullptr;
     m_Scene = scene;
     m_CamManager = nullptr;
@@ -208,7 +186,9 @@ void Model::disableSoundSignal(bool sound, bool effect) {
 }
 
 // 0x71003c7f00
-void Model::destroy() {
+// FAKE: always_inline so the `_ZThn16_` thunk (0x71003c815c) holds a copy of the body as in main; the inline cost
+// (340) is over the hinted threshold (325) by a little. Nothing calls it directly, so only the thunk changes.
+__attribute__((always_inline)) void Model::destroy() {
     disableSoundSignal(true, true);
     for (Node* node : m_Objs) {
         if (node == nullptr) {
@@ -385,166 +365,6 @@ f32 Model::getCameraAngle() {
 
 // 0x71003c8e18
 const gfx::RuntimeTypeInfo* Model::getRuntimeTypeInfo() const { return getRuntimeTypeInfoStatic(); }
-
-// 0x71003c92a8
-bool SoundSignalTarget::isAlive() { return true; }
-
-// 0x71003c92b0
-bool SoundSignalTarget::isEnd() { return (m_Model->getObj()->m_HideFlags & 7) == 0; }
-
-// 0x71003c92d4
-f32 SoundSignalTarget::getAnimeFrame(s32 index) {
-    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index].get();
-    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
-        return anim->m_FrameCtrl->m_Frame;
-    }
-    return 0.0f;
-}
-
-// 0x71003c930c
-f32 SoundSignalTarget::getAnimeSpeed(s32 index) {
-    gfx::ModelAnim* anim = m_Model->getObj()->m_AnimSet->m_Anims[index].get();
-    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
-        return anim->m_FrameCtrl->m_EndFrame;
-    }
-    return 0.0f;
-}
-
-// 0x71003c9344
-f32 SoundSignalTarget::getAnimeStartFrame(s32 index) {
-    gfx::LightAnimSet* set = m_Model->getObj()->m_LightAnim;
-    if (set != nullptr && set->m_Anims[index].m_IsPlaying) {
-        return set->m_Anims[index].m_FrameCtrl->m_Frame;
-    }
-    return 0.0f;
-}
-
-// 0x71003c938c
-f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
-    gfx::LightAnimSet* set = m_Model->getObj()->m_LightAnim;
-    if (set != nullptr && set->m_Anims[index].m_IsPlaying) {
-        return set->m_Anims[index].m_FrameCtrl->m_EndFrame;
-    }
-    return 0.0f;
-}
-
-// 0x71003c93d4
-bool SoundSignalTarget::isVisible(s32 index) { return true; }
-
-// 0x71003c93dc
-const char* SoundSignalTarget::getName() { return m_Model->getCurrentObj()->m_Name; }
-
-// 0x71003c940c
-const char* SoundSignalTarget::getAnimeName() {
-    const nn::g3d::ResDic* dic = m_Model->getObj()->m_G3dFile->GetModelDic();
-    if (dic == nullptr) {
-        return nullptr;
-    }
-    return dic->GetKeyString(0);
-}
-
-// 0x71003c9440
-snd::fnd::Vec3 SoundSignalTarget::getPosition() {
-    const float32x4_t& pos = m_Model->getObj()->m_Translate->m_Vec;
-    return snd::fnd::Vec3(pos[0], pos[1], pos[2]);
-}
-
-// 0x71003c9478
-snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
-    if (bone[0] == '*') {
-        u32 hash = snd::fnd::CalcCrc32(bone, 0);
-        for (size_t i = 0; i < m_Points.size(); i++) {
-            if (m_Points[i].m_Hash == hash) {
-                const nn::util::Float3& pos = m_Points[i].m_Pos;
-                return snd::fnd::Vec3(pos.x, pos.y, pos.z);
-            }
-        }
-        return snd::fnd::Vec3();
-    }
-    gfx::models::DefaultObj* obj = m_Model->getObj();
-    if (gfx::lct::FindBoneIndex(obj->m_Locators->m_Skeleton, bone) == -1) {
-        return snd::fnd::Vec3();
-    }
-    gfx::lct::Locator* locator = obj->m_Locators->findLocator(bone);
-    if (locator == nullptr) {
-        locator = obj->m_Locators->find(bone);
-        obj->calcAnimOnce();
-    }
-    if (locator == nullptr) {
-        return snd::fnd::Vec3();
-    }
-    const math::Vec3& pos = locator->m_WorldPos;
-    return snd::fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
-}
-
-// 0x71003c95e4
-void SoundSignalTarget::updateBones() {
-    m_Model->getObj()->calcAnimOnce();
-}
-
-// 0x71003c9628
-void SoundSignalTarget::update() {}
-
-// 0x71003c962c
-void SoundSignalTarget::notifyPosition(const snd::fnd::Vec3& pos, const void* color) {
-    if (m_IsActive) {
-        DrawDebugSphere(2.5f, 2.5f, 1.0f, g_DebugDrawRoot->m_Drawer, pos, color, 3);
-    }
-    if (m_Owner != nullptr) {
-        snd::fnd::Vec3 copy = pos;
-        SetOwnerPosition(m_Owner, copy);
-    }
-}
-
-// 0x71003c96a4
-void SoundSignalTarget::setupPoints() {
-    if (!m_Points.empty()) {
-        return;
-    }
-    const fs::LightResFile* file =
-        static_cast<const fs::LightResFile*>(m_Model->getObj()->m_LightAnim->m_File);
-    const LightPointHeader* header = static_cast<const LightPointHeader*>(file->m_ExternalFile);
-    const LightPoint* points = static_cast<const LightPoint*>(file->m_ExternalData);
-    if (header == nullptr || points == nullptr) {
-        return;
-    }
-    for (u32 i = 0; i < header->m_Count; i++) {
-        Point point;
-        point.m_Name = std::string(points[i].m_Name).insert(0, "*");
-        point.m_Pos = points[i].m_Pos;
-        point.m_Hash = snd::fnd::CalcCrc32(point.m_Name.c_str(), 0);
-        m_Points.push_back(point);
-    }
-}
-
-// 0x71003c9b20
-// 0x71003c9bf0
-SoundSignalTarget::~SoundSignalTarget() {}
-
-// 0x71003c9cd4
-bool SoundSignalTarget::isEffect() { return false; }
-
-// 0x71003c9d08
-// FAKE: noinline (docs/FAKES.md): main calls Srt::Srt() out of line from Model::Model.
-__attribute__((noinline)) Srt::Srt() {
-    m_Scale = createSrtOrder_MulScaleVec3(nullptr);
-    m_Scale->m_Name = "スケール";
-    m_RotateOffset = createSrtOrder_MulTranslateVec3(nullptr);
-    m_RotateOffset->m_Name = "回転前のオフセット";
-    m_Rotate1 = createSrtOrder_MulRotateVec3(0, nullptr);
-    m_Rotate1->m_Name = "回転（１）";
-    m_Rotate2 = createSrtOrder_MulRotateVec3(0, nullptr);
-    m_Rotate2->m_Name = "回転（２）";
-    gfx::SrtOrder* undo = createSrtOrder_MulTranslateVec3Inverse(m_RotateOffset);
-    undo->m_Name = "回転後のオフセット戻す";
-    m_Pos = createSrtOrder_MulTranslateVec3(nullptr);
-    m_Pos->m_Name = "座標";
-    memset(pad_a0, 0, sizeof(pad_a0));
-}
-
-// 0x71003ca0b4
-// 0x71003ca148
-Srt::~Srt() {}
 
 // Fades out the model's sound signal; the chr script natives call it from another unit.
 void FadeOutSoundSignal(Model* model, f32 fade) {

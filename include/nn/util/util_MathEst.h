@@ -47,23 +47,82 @@ inline float ReduceRadian(float* sign, float radian) {
 // atan(x) for x in [-1, 1].
 inline float AtanPoly(float x) {
     float x2 = x * x;
-    float y = x2 * AtanCoefficients[0];
-    y = y - AtanCoefficients[1];
-    y = x2 * y;
-    y = AtanCoefficients[2] + y;
-    y = x2 * y;
-    y = y - AtanCoefficients[3];
-    y = x2 * y;
-    y = AtanCoefficients[4] + y;
-    y = x2 * y;
-    y = y - AtanCoefficients[5];
-    y = x2 * y;
-    y = AtanCoefficients[6] + y;
-    y = x2 * y;
-    y = y - AtanCoefficients[7];
-    y = x2 * y;
-    y = y + 1.0f;
+    float y = AtanCoefficients[0];
+    y = x2 * y - AtanCoefficients[1];
+    y = AtanCoefficients[2] + x2 * y;
+    y = x2 * y - AtanCoefficients[3];
+    y = AtanCoefficients[4] + x2 * y;
+    y = x2 * y - AtanCoefficients[5];
+    y = AtanCoefficients[6] + x2 * y;
+    y = x2 * y - AtanCoefficients[7];
+    y = x2 * y + 1.0f;
     return x * y;
+}
+
+// The arctangent of the complementary or supplementary angle: `offset` (a constant read here, in
+// the polynomial's own scope) plus or minus the polynomial. Reading the constant inside keeps its
+// load in the same debug scope as the polynomial: with -g, a load from the caller's scope that the
+// scheduler sinks into the polynomial cuts the scope's variable ranges, and the debug values
+// re-emitted after it change main's A57 FP register choice (math::AtanDeg, Atan2Deg). The
+// polynomial is written out in each (a call to AtanPoly would be a scope of its own again).
+inline float AtanPolyAdd(const float& constant, float x) {
+    float offset = constant;
+    float x2 = x * x;
+    float y = AtanCoefficients[0];
+    y = x2 * y - AtanCoefficients[1];
+    y = AtanCoefficients[2] + x2 * y;
+    y = x2 * y - AtanCoefficients[3];
+    y = AtanCoefficients[4] + x2 * y;
+    y = x2 * y - AtanCoefficients[5];
+    y = AtanCoefficients[6] + x2 * y;
+    y = x2 * y - AtanCoefficients[7];
+    y = x2 * y + 1.0f;
+    return offset + x * y;
+}
+
+inline float AtanPolySub(const float& constant, float x) {
+    float offset = constant;
+    float x2 = x * x;
+    float y = AtanCoefficients[0];
+    y = x2 * y - AtanCoefficients[1];
+    y = AtanCoefficients[2] + x2 * y;
+    y = x2 * y - AtanCoefficients[3];
+    y = AtanCoefficients[4] + x2 * y;
+    y = x2 * y - AtanCoefficients[5];
+    y = AtanCoefficients[6] + x2 * y;
+    y = x2 * y - AtanCoefficients[7];
+    y = x2 * y + 1.0f;
+    return offset - x * y;
+}
+
+inline float AtanPolyNegAdd(const float& constant, float x) {
+    float offset = -constant;
+    float x2 = x * x;
+    float y = AtanCoefficients[0];
+    y = x2 * y - AtanCoefficients[1];
+    y = AtanCoefficients[2] + x2 * y;
+    y = x2 * y - AtanCoefficients[3];
+    y = AtanCoefficients[4] + x2 * y;
+    y = x2 * y - AtanCoefficients[5];
+    y = AtanCoefficients[6] + x2 * y;
+    y = x2 * y - AtanCoefficients[7];
+    y = x2 * y + 1.0f;
+    return offset + x * y;
+}
+
+inline float AtanPolyNegSub(const float& constant, float x) {
+    float offset = -constant;
+    float x2 = x * x;
+    float y = AtanCoefficients[0];
+    y = x2 * y - AtanCoefficients[1];
+    y = AtanCoefficients[2] + x2 * y;
+    y = x2 * y - AtanCoefficients[3];
+    y = AtanCoefficients[4] + x2 * y;
+    y = x2 * y - AtanCoefficients[5];
+    y = AtanCoefficients[6] + x2 * y;
+    y = x2 * y - AtanCoefficients[7];
+    y = x2 * y + 1.0f;
+    return offset - x * y;
 }
 
 }  // namespace detail
@@ -101,31 +160,26 @@ __attribute__((always_inline)) inline float CosEst(float radian) {
     return sign * y;
 }
 
+// Each step's product unnamed, the first coefficient read before the second (as SinEst/CosEst),
+// and the sine finished before the cosine: with -g that is main's register choice
+// (math::Mtx44::PerspectiveFieldOfViewRightHanded, TanDeg, TanRad).
 inline void SinCosEst(float* pOutSin, float* pOutCos, float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
     float x2 = x * x;
-    float s = detail::SinCoefficients[0] * x2;
-    s = detail::SinCoefficients[1] - s;
-    s = x2 * s;
-    s = s - detail::SinCoefficients[2];
-    s = x2 * s;
-    s = detail::SinCoefficients[3] + s;
-    s = x2 * s;
-    s = s - detail::SinCoefficients[4];
-    s = x2 * s;
-    s = s + 1.0f;
+    float s = detail::SinCoefficients[0];
+    s = detail::SinCoefficients[1] - s * x2;
+    s = x2 * s - detail::SinCoefficients[2];
+    s = detail::SinCoefficients[3] + x2 * s;
+    s = x2 * s - detail::SinCoefficients[4];
+    s = x2 * s + 1.0f;
     s = x * s;
-    float c = detail::CosCoefficients[0] * x2;
-    c = detail::CosCoefficients[1] - c;
-    c = x2 * c;
-    c = c - detail::CosCoefficients[2];
-    c = x2 * c;
-    c = detail::CosCoefficients[3] + c;
-    c = x2 * c;
-    c = c - detail::CosCoefficients[4];
-    c = x2 * c;
-    c = c + 1.0f;
+    float c = detail::CosCoefficients[0];
+    c = detail::CosCoefficients[1] - c * x2;
+    c = x2 * c - detail::CosCoefficients[2];
+    c = detail::CosCoefficients[3] + x2 * c;
+    c = x2 * c - detail::CosCoefficients[4];
+    c = x2 * c + 1.0f;
     c = sign * c;
     *pOutSin = s;
     *pOutCos = c;
@@ -153,8 +207,8 @@ inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x
     x = vbslq_f32(ltNegPi2, vsubq_f32(vdupq_n_f32(-::nn::util::detail::FloatPi), x), x);
     uint32x4_t notReflected = vbicq_u32(vmvnq_u32(ltNegPi2), gtPi2);
     float32x4_t x2 = vmulq_f32(x, x);
-    float32x4_t c = vfmsq_f32(vdupq_n_f32(CosCoefficients[1]), x2, vdupq_n_f32(CosCoefficients[0]));
-    float32x4_t s = vfmsq_f32(vdupq_n_f32(SinCoefficients[1]), x2, vdupq_n_f32(SinCoefficients[0]));
+    float32x4_t c = vfmaq_f32(vdupq_n_f32(CosCoefficients[1]), x2, vdupq_n_f32(-CosCoefficients[0]));
+    float32x4_t s = vfmaq_f32(vdupq_n_f32(SinCoefficients[1]), x2, vdupq_n_f32(-SinCoefficients[0]));
     c = vfmaq_f32(vdupq_n_f32(-CosCoefficients[2]), x2, c);
     s = vfmaq_f32(vdupq_n_f32(-SinCoefficients[2]), x2, s);
     c = vfmaq_f32(vdupq_n_f32(CosCoefficients[3]), x2, c);
@@ -204,12 +258,12 @@ inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
 __attribute__((always_inline)) inline float AtanEst(float x) {
     if (x >= 0.0f) {
         if (x > 1.0f) {
-            return detail::FloatPiDivided2 - detail::AtanPoly(1.0f / x);
+            return detail::AtanPolySub(detail::FloatPiDivided2, 1.0f / x);
         }
         return detail::AtanPoly(x);
     }
     if (x < -1.0f) {
-        return -detail::FloatPiDivided2 + detail::AtanPoly(-1.0f / x);
+        return detail::AtanPolyNegAdd(detail::FloatPiDivided2, -1.0f / x);
     }
     return detail::AtanPoly(x);
 }
@@ -224,26 +278,26 @@ __attribute__((always_inline)) inline float Atan2Est(float y, float x) {
             if (x >= y) {
                 return detail::AtanPoly(y / x);
             }
-            return detail::FloatPiDivided2 - detail::AtanPoly(x / y);
+            return detail::AtanPolySub(detail::FloatPiDivided2, x / y);
         }
         y = -y;
         if (x >= y) {
             return -detail::AtanPoly(y / x);
         }
-        return -detail::FloatPiDivided2 + detail::AtanPoly(x / y);
+        return detail::AtanPolyNegAdd(detail::FloatPiDivided2, x / y);
     }
     x = -x;
     if (y >= 0.0f) {
         if (x >= y) {
-            return detail::FloatPi - detail::AtanPoly(y / x);
+            return detail::AtanPolySub(detail::FloatPi, y / x);
         }
-        return detail::FloatPiDivided2 + detail::AtanPoly(x / y);
+        return detail::AtanPolyAdd(detail::FloatPiDivided2, x / y);
     }
     y = -y;
     if (x >= y) {
-        return -detail::FloatPi + detail::AtanPoly(y / x);
+        return detail::AtanPolyNegAdd(detail::FloatPi, y / x);
     }
-    return -detail::FloatPiDivided2 - detail::AtanPoly(x / y);
+    return detail::AtanPolyNegSub(detail::FloatPiDivided2, x / y);
 }
 
 // sin(pi/4): beyond it the arcsine goes through the complementary angle.

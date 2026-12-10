@@ -34,6 +34,14 @@ const BattleData* data::GetBattleData(const char* name) {
     return nullptr;
 }
 
+Battle::Battle()
+    : m_State(STATE_NONE), m_Data(), m_Start(), m_Intro(), m_Main(), m_Command(), m_FanfareWin(),
+      m_Fanfare2(), m_StageSuffix(), m_Volume(1.0f), m_VolumeEx(1.0f), m_VolumeExTarget(1.0f), m_Lpf(0.0f),
+      m_LpfTarget(0.0f), m_CrossFadeTime(1000.0f), m_StateTime(0), m_RequestCommand(false),
+      m_RequestMain(false), m_Unknown2ae(false), m_NormalBGM(false), m_SavedBgmVolume(0.0f),
+      m_SavedMonoBgmRate(0.0f), m_SavedMonoBgmLpf(0.0f), m_SavedMonoPeraRate(0.0f), m_SavedMonoPeraLpf(0.0f),
+      m_SavedAmbLpf(0.0f) {}
+
 // 0x71007ea2a0
 Battle::~Battle() {
     StopAll();
@@ -56,9 +64,9 @@ static void SetupTrack(Handle& handle) {
     }
 }
 
-// Sets the volume of a track, fading to it.
+// Sets the volume of a track, fading to it (the fade time is read after the track: a reference).
 // FAKE: always_inline, as the game has it inlined at its calls.
-__attribute__((always_inline)) static inline void SetTrackVolume(Handle& handle, f32 volume, f32 frames) {
+__attribute__((always_inline)) static inline void SetTrackVolume(Handle& handle, f32 volume, const f32& frames) {
     static_cast<Param*>(handle.Get<Voice>())->SetVolume(volume, Fade(frames));
 }
 

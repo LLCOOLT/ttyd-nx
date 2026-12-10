@@ -25,6 +25,7 @@
 #include "wld/fld/item/action.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/item/item.h"
+#include "wld/fld/item/lot.h"
 #include "wld/fld/item/manager.h"
 #include "wld/fld/manager.h"
 #include "wld/fld/player/manager.h"
@@ -46,10 +47,11 @@ Manager::Manager(cam::RoadData* road)
       m_DropItemMax(0x100),
       m_DisposItemMax(0xff),
       m_VanishCount(false),
-      pad_59{},
+      m_Unk59(false),
+      m_Unk5a(false),
+      m_Unk5c(0),
       m_DropDisabled(false),
-      m_CommonEventDisabled(false),
-      pad_62{} {
+      m_CommonEventDisabled(false) {
     m_ItemAlloc.Initialize(0x400, 0x20);
 }
 
@@ -156,14 +158,12 @@ void Manager::drawDebugName() {
         "GetAction", "GetQuick",       "NoTouchGetQuick", "Pause",    "Zombie",
         "OutSideControl",
     };
-    dbg::DrawManager::Style* style = dbg::g_DrawManager->m_Style2D.get();
-    style->m_Mode = 0;
-    style->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
+    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+    dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<chr::Chr*> chrs = getChrList();
     std::list<std::list<chr::Chr*>> groups;
-    for (chr::Chr* chr : chrs) {
-        math::Vec3 pos = chr->m_Position;
-        if (!isDebugDrawRange(pos) || !isDebugDrawTarget(chr)) {
+    for (chr::Chr*& chr : chrs) {
+        if (!isDebugDrawRange(math::Vec3(chr->m_Position)) || !isDebugDrawTarget(chr)) {
             continue;
         }
         bool joined = false;
@@ -178,16 +178,20 @@ void Manager::drawDebugName() {
         if (!joined) {
             std::list<chr::Chr*> group;
             group.push_back(chr);
-            groups.push_front(group);
+            groups.push_back(group);
         }
     }
     for (std::list<chr::Chr*>& group : groups) {
-        math::Vec3 screen;
-        group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
-            &screen, group.front()->m_Position);
+        {
+            // Not a math::Vec3 of its own: main leaves the result uninitialised before the call.
+            nn::util::Vector3fType screen;
+            math::Vec3 pos = group.front()->m_Position;
+            group.front()->m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(
+                static_cast<math::Vec3*>(&screen), pos);
+        }
         for (chr::Chr* chr : group) {
             std::string text;
-            std::string state;
+            std::string state = "";
             if (!chr->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";
             }
@@ -390,6 +394,32 @@ bool IsCollected(const as::string& id) {
 const ItemData* GetData(const char* id) {
     res::ResElf* elf = g_Wld->m_ItemData.getAs<res::ResElf>();
     return elf->m_File->findRecord<ItemData>("wld::fld::data::s_Data", id);
+}
+
+const ItemLotData::Entry* PickLotEntry(const ItemLotData* lot, s32 index, u32 weight) {
+    // The counts are compared as signed numbers.
+    if (static_cast<s32>(lot->totalWeight) < 1) {
+        if (lot->fixedNum <= index) {
+            return nullptr;
+        }
+        if (index < 0) {
+            return nullptr;
+        }
+        return &lot->entries[index];
+    }
+    for (s32 i = 0; i < static_cast<s32>(lot->entryNum); i++) {
+        if (i < lot->fixedNum) {
+            if (i == index) {
+                return &lot->entries[i];
+            }
+        } else {
+            if (weight < lot->entries[i].weight) {
+                return &lot->entries[i];
+            }
+            weight -= lot->entries[i].weight;
+        }
+    }
+    return nullptr;
 }
 
 }  // namespace item

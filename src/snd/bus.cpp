@@ -28,7 +28,7 @@ void Bus::Initialize() {}
 
 // 0x7100097e30
 void Bus::Change(s32 mode, const data::BusData* data) {
-    if (m_Owner->IsFinalizing()) {
+    if (m_Owner->IsDisabled()) {
         return;
     }
     Mode& state = m_Modes[mode];

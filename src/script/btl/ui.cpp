@@ -56,7 +56,7 @@ static inline void ClearAnnounce(btlui::Manager::Work& work) {
 }
 
 // Whether message window `window` is still open.
-static inline bool IsAnnounceOpen(s32 window) {
+static inline bool IsAnnounceOpen(const s32& window) {
     return g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->m_Explains[window].m_State != 0;
 }
 
@@ -64,15 +64,16 @@ static inline bool IsAnnounceOpen(s32 window) {
 // clock), and waits until the time is up or the window has closed.
 // 0x7100780120
 static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 frame) {
-    f32& left = as::Context::current()->m_NativeWork.refFloat();
+    as::Context* context = as::Context::current();
     btlui::Manager* manager = g_BattleWork->m_UIManager;
+    f32& left = context->m_NativeWork.refFloat();
     size_t length = msg.size();
-    as::Context* running = as::Context::running();
+    as::Context* current = as::Context::current();
     if (length == 0) {
-        running->done();
+        current->done();
         return;
     }
-    if (running->isFirstCall()) {
+    if (current->isFirstCall()) {
         left = frame;
         btlui::Manager::Work& work = manager->m_Works[type];
         ClearAnnounce(work);
@@ -84,7 +85,7 @@ static void AnnounceMessage(s32 type, f32 x, f32 y, const as::string& msg, f32 f
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
     left -= pouch::g_PouchData->fieldTimeStep;
-    if (left > 0.0f && IsAnnounceOpen(type)) {
+    if (!(left <= 0.0f) && IsAnnounceOpen(type)) {
         as::Context::running()->wait();
         return;
     }
@@ -104,16 +105,18 @@ static const f32 ANNOUNCE_STACK_GAP = 20.0f;
 static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& msg, f32 frame,
                                      const as::string& param) {
     s32& window = as::Context::current()->m_NativeWork2.refInt();
-    if (msg.size() == 0) {
-        as::Context::current()->done();
+    size_t length = msg.size();
+    as::Context* current = as::Context::current();
+    if (length == 0) {
+        current->done();
         return;
     }
-    if (as::Context::running()->isFirstCall()) {
+    if (current->isFirstCall()) {
         btlui::Manager* manager = g_BattleWork->m_UIManager;
         f32 delay = 0.0f;
         if (type == ANNOUNCE_STACK_FIRST) {
             for (s32 i = ANNOUNCE_STACK_FIRST; i <= ANNOUNCE_STACK_LAST; i++) {
-                f32 wait = manager->m_Works[i].m_Message.m_Delay;
+                f32 wait = manager->m_Works[i].m_Message.m_Frames;
                 if (wait > 0.0f) {
                     delay = wait + ANNOUNCE_STACK_GAP + delay;
                 }
@@ -147,25 +150,31 @@ static void AnnounceMessageArgString(s32 type, f32 x, f32 y, const as::string& m
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
     btlui::Manager::Work& work = g_BattleWork->m_UIManager->m_Works[window];
-    if (work.m_Message.m_Delay > 0.0f || (work.m_Message.m_Frames > 0.0f && IsAnnounceOpen(window))) {
+    // Still waiting to open, or open with frames left.
+    if (work.m_Message.m_Delay > 0.0f) {
         as::Context::running()->wait();
         return;
     }
-    as::Context::current()->end(as::NATIVE_SUSPEND);
+    if (work.m_Message.m_Frames <= 0.0f || !IsAnnounceOpen(window)) {
+        as::Context::current()->end(as::NATIVE_SUSPEND);
+        return;
+    }
+    as::Context::running()->wait();
 }
 
 // AnnounceMessage with the number `param` for the message's insert value.
 // 0x7100780950
 static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg, f32 frame, s32 param) {
-    f32& left = as::Context::current()->m_NativeWork.refFloat();
+    as::Context* context = as::Context::current();
     btlui::Manager* manager = g_BattleWork->m_UIManager;
+    f32& left = context->m_NativeWork.refFloat();
     size_t length = msg.size();
-    as::Context* running = as::Context::running();
+    as::Context* current = as::Context::current();
     if (length == 0) {
-        running->done();
+        current->done();
         return;
     }
-    if (running->isFirstCall()) {
+    if (current->isFirstCall()) {
         left = frame;
         btlui::Manager::Work& work = manager->m_Works[type];
         ClearAnnounce(work);
@@ -178,7 +187,7 @@ static void AnnounceMessageArgNum(s32 type, f32 x, f32 y, const as::string& msg,
         g_BattleWork->m_UIManager->getUI<btlui::UIMessage>()->announce();
     }
     left -= pouch::g_PouchData->fieldTimeStep;
-    if (left > 0.0f && IsAnnounceOpen(type)) {
+    if (!(left <= 0.0f) && IsAnnounceOpen(type)) {
         as::Context::running()->wait();
         return;
     }
@@ -252,12 +261,14 @@ static void StatusWindowOff() {
         as::Context::running()->wait();
         return;
     }
-    left -= pouch::g_PouchData->fieldTimeStep;
-    if (left <= 0.0f) {
-        as::Context::current()->done();
+    f32 rest = left - pouch::g_PouchData->fieldTimeStep;
+    left = rest;
+    as::Context* context = as::Context::current();
+    if (rest <= 0.0f) {
+        context->done();
         return;
     }
-    as::Context::current()->wait();
+    context->wait();
 }
 
 static void StatusWindowOffNoWait() {
@@ -724,16 +735,16 @@ static void SetFollowUI(UIHandle handle, const as::string& name, UIHandle target
     as::Context::current()->done();
 }
 
-// Stops `target` following a locator of layer `handle`.
+// Meant to stop `target` following a locator of layer `handle`, but main never reads `target`: it
+// looks up `handle` again (a model: the layer's clearFollow; another UI object: its locator text).
 // 0x71007858a0
 static void ClearFollowUI(UIHandle handle, UIHandle target) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
-    UIBase* object = target.get();
-    if (DynamicCast<UIModel>(object) != nullptr) {
+    if (UIBase* model = handle.get(); DynamicCast<UIModel>(model) != nullptr) {
         if (layer != nullptr) {
-            layer->clearFollow(object);
+            layer->clearFollow(model);
         }
-    } else if (DynamicCast<UIBase>(object) != nullptr && layer != nullptr) {
+    } else if (UIBase* object = handle.get(); DynamicCast<UIBase>(object) != nullptr && layer != nullptr) {
         for (std::list<std::unique_ptr<UILayer::LocatorText> >::iterator it = layer->m_LocatorTexts.begin();
              it != layer->m_LocatorTexts.end(); ++it) {
             if ((*it)->m_Target == object) {
@@ -952,15 +963,16 @@ static void ContinueFlashAudienceWindow() {
     btlui::UIAudience* audience = g_BattleWork->m_UIManager->getUI<btlui::UIAudience>();
     f32 last = audience->m_Glow->getAnimeEndFrame(1) - 1.0f;
     f32 frame = audience->m_Glow->getAnimeFrame(1);
-    if (last <= frame) {
+    bool playing = !(last <= frame);
+    if (!playing) {
         audience->m_Glow->changeAnime("Command_Layout_Audience_Glow", 1, 1, 0.0f);
     }
     as::Context* context = as::Context::current();
-    if (last <= frame) {
-        context->done();
+    if (playing) {
+        context->wait();
         return;
     }
-    context->wait();
+    context->done();
 }
 
 static void WaitFlashAudienceWindow() {

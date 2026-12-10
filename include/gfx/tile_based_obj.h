@@ -133,7 +133,7 @@ public:
     u8 pad_91f[0x920 - 0x91f];
     // Lamps with LightInfo::m_ApplyBackSurface ("apply_back_shading").
     s32 m_BackShadingLightCount = 0;    // 0x920
-    u8 pad_924[0x926 - 0x924];
+    u8 pad_924[0x926 - 0x924] = {0, 1};  // main sets the second byte (not traced)
     bool m_DrawsDepthFirst = false;     // 0x926: "light_culling_check_depth"
     // A lamp with its own matrix is in the list ("use_texture_based_light").
     bool m_UsesTextureBasedLight = false;  // 0x927
@@ -143,22 +143,22 @@ public:
     bool m_SkipsDraw = false;           // 0x92b: event 11
     bool m_HasAsymmetricFrustum = false;  // 0x92c: the projection is off centre
     // The spot lamps' cones are rasterised into m_TileTexture first ("use_light_primitive").
-    bool m_UsesLightPrimitive = true;   // 0x92d
-    bool m_PrimitiveFlags[2] = {true, false};  // 0x92e: the cone draw's depth bounds (not traced)
+    bool m_UsesLightPrimitive = false;  // 0x92d (the constructor sets it)
+    bool m_PrimitiveFlags[2] = {};  // 0x92e: the cone draw's depth bounds (not traced)
     // The startup data's "dark_flame": its colour, and per channel the weights of "weight/org" and
     // "weight/spc" (the third of each is not read).
-    f32 m_DarkFlameHSV[3] = {};         // 0x930: "H", "S", "V"
+    f32 m_DarkFlameHSV[3];              // 0x930: "H", "S", "V"
     u8 pad_93c[0x940 - 0x93c];
-    f32 m_DarkFlameRGB[3] = {};         // 0x940: "R", "G", "B"
+    f32 m_DarkFlameRGB[3];              // 0x940: "R", "G", "B"
     u8 pad_94c[0x950 - 0x94c];
-    s32 m_WeightH[3] = {};              // 0x950
-    s32 m_WeightS[3] = {};              // 0x95c
-    s32 m_WeightV[3] = {};              // 0x968
-    s32 m_WeightR[3] = {};              // 0x974
-    s32 m_WeightG[3] = {};              // 0x980
-    s32 m_WeightB[3] = {};              // 0x98c
-    f32 m_BrightRGB[3] = {};            // 0x998: "bright"
-    f32 m_BrightIntensity = 0.0f;       // 0x9a4
+    s32 m_WeightH[3];                 // 0x950
+    s32 m_WeightS[3];                 // 0x95c
+    s32 m_WeightV[3];                 // 0x968
+    s32 m_WeightR[3];                 // 0x974
+    s32 m_WeightG[3];                 // 0x980
+    s32 m_WeightB[3];                 // 0x98c
+    f32 m_BrightRGB[3];                 // 0x998: "bright"
+    f32 m_BrightIntensity;              // 0x9a4
     nn::gfx::DescriptorSlot m_CausticsSlot;  // 0x9a8: found by calc
     util::Sampler m_CausticsSampler;    // 0x9b0
     f32 m_SeaY = 200.0f;                // 0xa30: "seaY"
@@ -168,10 +168,10 @@ public:
     f32 m_CausticsAzimuth = 0.0f;       // 0xa40
     f32 m_CausticsAltitude = 90.0f;     // 0xa44
     u8 pad_a48[0xa50 - 0xa48];
-    nn::util::Vector3fType m_CausticsDirection;  // 0xa50: from the azimuth and altitude
+    nn::util::Vector3fType m_CausticsDirection = {{0.0f, 1.0f, 0.0f, 0.0f}};  // 0xa50: from the azimuth and altitude
     f32 m_CausticsLightDist = 200.0f;   // 0xa60
     f32 m_CausticsTimeScale = 5.0f;     // 0xa64
-    std::string m_CausticsTexture;      // 0xa68: "Caustics" when the one named is missing
+    std::string m_CausticsTexture = "";  // 0xa68: "Caustics" when the one named is missing
     // The cone the spot lamps are drawn as (the vertices and indices of m_VertexBuffer and
     // m_IndexBuffer).
     std::unique_ptr<nn::gfx::util::PrimitiveShape> m_Primitives;  // 0xa80

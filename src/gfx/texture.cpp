@@ -140,6 +140,15 @@ u64 Texture::create(u64 offset) {
     return offset;
 }
 
+// Takes the image slot of `slot` back: its index is read from the pool under the descriptor lock,
+// and the slot's bit cleared under it again. Only Texture::finalize uses it (inlined there).
+inline void Manager::unregisterImage(const nn::gfx::DescriptorSlot& slot) {
+    std::lock_guard<nn::os::Mutex> lock(m_DescriptorMutex);
+    s32 index = m_TexturePool.GetDescriptorSlotIndex(slot);
+    std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
+    m_TextureSlotBits.release(index - m_TextureSlotBase);
+}
+
 // 0x710024f6e0
 void Texture::finalize(bool withTargets) {
     nn::gfx::Device* device = &m_Manager->m_Device;

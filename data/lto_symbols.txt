@@ -1758,6 +1758,8 @@ direct _ZN13muj_20_native24elmos1000tai_body_attackEv
 direct _ZN6muj_2016g_BodyAttackHitsE
 direct _ZN6muj_2017g_BodyAttackCountE
 direct _ZN6muj_2015g_LeaveDistanceE
+# A vector muj_20's initialiser zeroes (0x710260a4b0): kept as main keeps it (its reader is not known yet).
+extern _ZN6muj_2011g_UnreadVecE
 # src/script/muj_00.cpp: natives not decompiled yet, reached directly by the registration records.
 direct _ZN13muj_00_native17nannpc_mode_setupEv
 direct _ZN13muj_00_native23muj_00_suifu_random_subEv
@@ -2110,6 +2112,11 @@ direct _ZN6tou_029g_FanMaxZE
 # src/script/las_05.cpp: called only by the crowd's update, not decompiled yet.
 extern _ZN6las_0512PlayFlyOffSeERKN4math4Vec3E
 direct _ZN2ui3hud16g_CounterEntriesE
+# src/ui/hud/selector.cpp: the counter windows' globals, defined with its code in main.
+direct _ZN2ui3hud14g_CounterReadyE
+direct _ZN2ui3hud13g_CounterWorkE
+direct _ZN2ui3hud15g_CounterSEWaitE
+direct _ZN2ui3hud13s_CounterDescE
 # std::map<int, int>::destroy (0x710050ae20): main calls it from gfx::Env2dComponent's destructors and
 # from units not decompiled yet, so it keeps the tree argument.
 extern _ZNSt3__16__treeINS_12__value_typeIiiEENS_19__map_value_compareIiS2_NS_4lessIiEELb1EEENS_9allocatorIS2_EEE7destroyEPNS_11__tree_nodeIS2_PvEE
@@ -2183,7 +2190,6 @@ extern _ZN3wld3btl4unit4boss27data_table_fmarioRampellLasE
 # The elmos' update of muj_10, defined with the natives (not decompiled yet).
 
 # Globals the drafts reach directly that no unit defines yet.
-direct _Z12FindFontSizePKc
 direct _Z18GetCurrentHintTextv
 direct _ZN2ui3hud14g_MenuOpenItemE
 direct _ZN2ui3hud17g_MenuOpenRequestE
@@ -2208,8 +2214,6 @@ direct _ZN3mri16g_PuniTexEntriesE
 direct _ZN3mri14g_PuniTexNamesE
 direct _ZN3mri18g_PuniRetraceCountE
 direct _ZN3mri19g_PuniPlatformCheckE
-direct _ZN3mri19g_PuniTurnByCameraAE
-direct _ZN3mri19g_PuniTurnByCameraBE
 direct _ZN3wld3btl10g_RainbowBE
 direct _ZN3wld3btl10g_RainbowGE
 direct _ZN3wld3btl10g_RainbowRE
@@ -2266,7 +2270,6 @@ direct _ZN6las_058g_KaronsE
 direct _ZN6muj_0010g_TobiWorkE
 direct _ZN6muj_0011g_ShipGridsE
 direct _ZN6muj_0013g_SuifuOriginE
-direct _ZN6muj_208g_RandomE
 direct _ZN6tou_0210g_TouchVibE
 direct _ZN6tou_0211g_EntryFlagE
 direct _ZN6tou_029g_FanWorkE
@@ -2510,3 +2513,5 @@ direct _ZN3mri16g_PuniAnimName60E
 direct _ZN3mri16g_PuniAnimName61E
 direct _ZN3mri16g_PuniAnimName62E
 direct _ZN6yuu_0312g_RunnerDataE
+direct _ZN3wld3chr15g_MaterialNamesE
+direct _ZN3gfx16g_SrtAlwaysDirtyE

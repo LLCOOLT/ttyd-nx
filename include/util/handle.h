@@ -110,6 +110,9 @@ public:
     HandlePtr* m_Object;
 };
 
+// The object `handle` names, or null (HandleBase::get out of line; util/handle.cpp).
+HandlePtr* GetHandleObject(const HandleBase& handle);
+
 // `object`, or null when it is null or no longer owns its table slot.
 template <class T>
 T* GetRegistered(T* object) {

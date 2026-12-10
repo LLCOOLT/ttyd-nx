@@ -126,6 +126,23 @@ void StartupData::release() {
     }
 }
 
+// How the names of each kind are looked up (0x7100ec9b40).
+const StartupData::Kind StartupData::s_Kinds[KIND_COUNT] = {
+    {"contents:/graphics/settings/render_params.data", "contents:/graphics/settings/render_params/%s.set", nullptr,
+     nullptr, nullptr},
+    {"contents:/graphics/settings/sub_render_params.data", "contents:/graphics/settings/render_params/%s.set",
+     nullptr, "_Sub", nullptr},
+    {"contents:/graphics/settings/chara.data", "contents:/graphics/settings/chara/%s.prop", "P_", nullptr, "Default"},
+    {"contents:/graphics/settings/capt.data", "contents:/graphics/settings/capt/%s.prop", nullptr, nullptr, nullptr},
+    {"contents:/graphics/settings/effect.data", "contents:/graphics/settings/effect/%s.prop", nullptr, nullptr,
+     nullptr},
+    {"contents:/graphics/settings/item.data", "contents:/graphics/settings/item/%s.prop", nullptr, nullptr,
+     "O_Global"},
+    {"contents:/graphics/settings/wave.data", "contents:/graphics/settings/wave/%s.prop", nullptr, nullptr, nullptr},
+    {"contents:/graphics/settings/other.data", "contents:/graphics/settings/other/%s.prop", nullptr, nullptr,
+     nullptr},
+};
+
 // 0x71003afce8 (unrolled in main)
 void StartupData::load() {
     static const char* const s_Paths[KIND_COUNT] = {
@@ -213,10 +230,11 @@ fs::ArchiveProperties::Property* FindSet(fs::ArchivePropertyFile* file, const ch
 StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, size_t length,
                                                   bool withDefault) const {
     PropertyRef ref;
+    const Kind& k = s_Kinds[kind];
     const char* fallback = nullptr;
     size_t fallbackLen = 0;
     if (kind == 5 || kind == 2) {
-        fallback = s_Kinds[kind].m_Default;
+        fallback = k.m_Default;
         fallbackLen = strlen(fallback);
     }
     struct Candidate {
@@ -227,25 +245,27 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
         {name, length},
         {fallback, fallbackLen},
     };
-    const char* const& prefix = s_Kinds[kind].m_Prefix;
-    const char* const& suffix = s_Kinds[kind].m_Suffix;
+    const char* const& suffix = k.m_Suffix;
+    const char* const& prefix = k.m_Prefix;
     for (const Candidate& c : candidates) {
-        if (c.length != 0) {
-            const char* keyPtr = c.name;
+        const char* cname = c.name;
+        size_t clen = c.length;
+        if (clen != 0) {
+            const char* keyPtr = cname;
             std::string key;
             if (kind == 2) {
                 key.assign(prefix);
-                key.append(c.name, c.length);
+                key.append(cname, clen);
                 keyPtr = key.c_str();
             } else if (kind == 1) {
-                key.assign(c.name, c.length);
+                key.assign(cname, clen);
                 key.append(suffix);
                 keyPtr = key.c_str();
             }
             if (withDefault) {
                 ref.m_Property = FindSet(m_Files[kind], keyPtr);
                 if (ref.m_Property != nullptr) {
-                    ref.m_Name = c.name;
+                    ref.m_Name = cname;
                     break;
                 }
             } else {
@@ -260,13 +280,14 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
 bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
     const char* keyPtr = name;
     std::string key;
+    const Kind& k = s_Kinds[kind];
     if (kind == 2) {
-        key.assign(s_Kinds[kind].m_Prefix);
+        key.assign(k.m_Prefix);
         key.append(name, length);
         keyPtr = key.c_str();
     } else if (kind == 1) {
         key.assign(name, length);
-        key.append(s_Kinds[kind].m_Suffix);
+        key.append(k.m_Suffix);
         keyPtr = key.c_str();
     }
     return FindSet(m_Files[kind], keyPtr) != nullptr;

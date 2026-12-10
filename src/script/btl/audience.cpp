@@ -990,7 +990,7 @@ static void Appeal(s32 id) {
 // 0x7100767050
 static snd::VoiceHandle SoundPlay(s32 no, s32 type) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    snd::VoiceHandle handle = audience->playVoice(&audience->m_Members[no], type, 0.0f);
+    snd::VoiceHandle handle = audience->playMemberVoice(no, type, 0.0f);
     as::Context::current()->done();
     return handle;
 }
@@ -998,7 +998,7 @@ static snd::VoiceHandle SoundPlay(s32 no, s32 type) {
 // 0x7100767130
 static snd::VoiceHandle SoundPlay(s32 no, s32 type, f32 wait) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    snd::VoiceHandle handle = audience->playVoice(&audience->m_Members[no], type, wait);
+    snd::VoiceHandle handle = audience->playMemberVoice(no, type, wait);
     as::Context::current()->done();
     return handle;
 }
@@ -1024,7 +1024,7 @@ static snd::VoiceHandle SoundPlay(s32 no, const as::string& name, f32 wait) {
 // 0x71007674a0
 static snd::VoiceHandle SoundPlayAddAttr(s32 no, const as::string& name) {
     AudienceWork* audience = g_BattleWork->m_Audience;
-    snd::VoiceHandle handle = audience->playVoice(&audience->m_Members[no], name.c_str(), 0.0f);
+    snd::VoiceHandle handle = audience->playMemberVoice(no, name.c_str(), 0.0f);
     as::Context::current()->done();
     return handle;
 }
@@ -2122,20 +2122,34 @@ static inline unit::UNITPARTS* GetTableBodyParts(unit::BTLUNIT* unit) {
     return entry != nullptr ? entry->getParts(id) : nullptr;
 }
 
+// The entry `index` of the unit's data table, an integer 0 for none.
+static inline unit::UnitWork DataWork(unit::BTLUNIT* unit, s32 index) {
+    const data::BATTLEDATA* entry = unit->m_DataTable;
+    if (entry != nullptr) {
+        for (; entry->m_Index != 0; entry++) {
+            if (entry->m_Index == index) {
+                return entry->m_Data;
+            }
+        }
+    }
+    return unit::UnitWork();
+}
+
 // The present hits its target with the present's weapon; when that knocks out Mario or the
 // partner, the enemies not kept from acting run their reaction event, and the audience boos.
 // 0x7100768d00
 static void _damage(const as::string& se) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(audience->m_PresentTargetId)];
-    unit::UNITPARTS* body = target->getBodyParts();
+    unit::UNITPARTS* body = target->findBodyParts();
+    data::WEAPON* weapon = &audience->m_PresentWeapon;
     ACWork* ac = g_BattleWork->m_AC;
     ac->m_ResultACDefence = 0;
     ac->m_GuardInputCount = 0;
     ac->m_GuardInputTime = 0;
     memset(&ac->m_GuardInput, 0, sizeof(ac->m_GuardInput));
-    s32 result = BattleCheckDamage(FindSystemUnit(), target, body, &audience->m_PresentWeapon, 0x100);
-    if (result == 0x13 && (target->m_KindId | 2) == unit::KIND_ID_PARTY) {
+    s32 result = BattleCheckDamage(FindSystemUnit(), target, body, weapon, 0x100);
+    if (result == 0x13 && (target->m_KindId == unit::KIND_ID_MARIO || target->m_KindId == unit::KIND_ID_PARTY)) {
         for (s32 i = 0; i < UNIT_MAX; i++) {
             unit::BTLUNIT* enemy = g_BattleWork->m_Units[i];
             if (enemy == nullptr || enemy->m_KindId != 1) {
@@ -2148,18 +2162,19 @@ static void _damage(const as::string& se) {
             if (turn != 0) {
                 continue;
             }
-            as::Context* attack = enemy->m_AttackEventContext.get();
+            as::Context* attack = as::ContextHandle(enemy->m_AttackEventContext.get()).get();
             if (attack != nullptr && attack->m_State == as::Context::STATE_RUNNING) {
                 continue;
             }
-            as::Context* damage = enemy->m_DamageEventContext.get();
+            as::Context* damage = as::ContextHandle(enemy->m_DamageEventContext.get()).get();
             if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                 continue;
             }
-            s64 reaction = enemy->getData(0x3e);
-            if (reaction == 0) {
+            unit::UnitWork data = DataWork(enemy, 0x3e);
+            if (data.getInt() == 0) {
                 continue;
             }
+            s64 reaction = data.getPointer();
             as::ContextHandle handle = unit::RunUnitEvent(enemy->m_ScriptRes, enemy->m_UnitData->m_ScriptName,
                                                           enemy->m_Id, "enemy_reaction_event",
                                                           reinterpret_cast<const char*>(reaction), 0);
@@ -2331,12 +2346,24 @@ static void FallPosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count) {
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
+// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
+// counts as 1.
+static inline f32 DivePhase(AudienceMember* member, f32 rest) {
+    if (rest == 0.0f) {
+        rest = 1.0f;
+    }
+    if (member->m_MoveDistance == 0.0f) {
+        member->m_MoveDistance = 1.0f;
+    }
+    return nn::util::DegreeToRadian((1.0f - rest / member->m_MoveDistance) * 180.0f);
+}
+
 // The member dives to (ex, ey, ez) in `count` frames along the curve `type` of IntplSub, `mode`
 // and `linetype` choosing the arch.
 // 0x7100775380
 static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s32 type, s32 linetype) {
     AudienceMember* member = &g_BattleWork->m_Audience->m_Members[no];
-    s32 curve = type < 100 ? type : type - 100;
+    s32 curve = type >= 100 ? type - 100 : type;
     if (as::Context::current()->isFirstCall()) {
         math::Vec3 pos = member->m_Position;
         member->m_MoveMode = unit::MOVEMODE_MOVE;
@@ -2403,19 +2430,10 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
             f32 ry = target.get_y() - curPos.get_y();
             f32 rz = target.get_z() - curPos.get_z();
             f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            if (rest == 0.0f) {
-                rest = 1.0f;
-            }
-            if (member->m_MoveDistance == 0.0f) {
-                member->m_MoveDistance = 1.0f;
-            }
-            f32 phase = nn::util::DegreeToRadian((1.0f - rest / member->m_MoveDistance) * 180.0f);
             f32 x = member->m_MovePosition.get_x();
             f32 y = member->m_MovePosition.get_y();
-            f32 offsetX = 0.0f;
-            f32 offsetY;
             if (linetype != 0) {
-                f32 wave = nn::util::SinEst(phase);
+                f32 wave = nn::util::SinEst(DivePhase(member, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
                 f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
@@ -2426,20 +2444,22 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
                 }
                 f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                 f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                step -= t;
+                member->m_Position = math::Vec3(x + offsetX, y + offsetY, member->m_MovePosition.get_z());
             } else {
-                f32 wave = nn::util::SinEst(phase);
+                f32 wave = nn::util::SinEst(DivePhase(member, rest));
                 if (mode == 0) {
                     wave = 0.0f;
                 }
-                offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+                f32 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
                 if (mode >= 1) {
                     offsetY = offsetY * height;
                 }
+                step -= t;
+                member->m_Position = math::Vec3(x, y + offsetY, member->m_MovePosition.get_z());
             }
-            step -= t;
-            member->m_Position = math::Vec3(x + offsetX, y + offsetY, member->m_MovePosition.get_z());
         } while (step > 0.0f);
     }
     as::Context::current()->wait();

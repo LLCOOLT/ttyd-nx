@@ -34,7 +34,7 @@ public:
             return nullptr;
         }
         int index = m_pUserDataDic->FindIndex(name);
-        return index >= 0 && m_pUserDataArray != nullptr ? &m_pUserDataArray[index] : nullptr;
+        return index != -1 && m_pUserDataArray != nullptr ? &m_pUserDataArray[index] : nullptr;
     }
     // The values of the animation at its first frame (0x71001effc8).
     void Initialize(LightAnimResult* pResult) const;
@@ -61,6 +61,14 @@ public:
     // The names of the light animations.
     const char* GetLightAnimName(int index) const {
         return m_pLightAnimDic != nullptr ? m_pLightAnimDic->GetKeyString(index) : nullptr;
+    }
+    // The light animation called `name`, or null (inlined: the dictionary search).
+    const ResLightAnim* FindLightAnim(const char* name) const {
+        if (m_pLightAnimDic == nullptr) {
+            return nullptr;
+        }
+        int index = m_pLightAnimDic->FindIndex(name);
+        return index != -1 ? &m_pLightAnimArray[index] : nullptr;
     }
 
     u8 pad_00[0x8];

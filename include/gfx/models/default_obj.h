@@ -313,7 +313,6 @@ struct ModelLight {
     u32 m_NameHash = 0;  // 0x60: crc32 of m_Name (0 with no name)
     f32 m_Fade = 1.0f;     // 0x64: 0 (out) to 1 (in)
     f32 m_FadeStep = 0.0f;  // 0x68: added each frame
-    u8 pad_6c[0x70 - 0x6c];
 };
 static_assert(sizeof(ModelLight) == 0x70, "ModelLight size");
 static_assert(offsetof(ModelLight, m_Name) == 0x48, "ModelLight layout");
@@ -402,8 +401,8 @@ struct CalcViewArg {
     void addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRowMajor4x3fType& mtx, f32 a, f32 b, f32 c,
                      f32 d);
 
-    s32 m_Type;  // 0x00
-    bool m_HasBounds;  // 0x04: a box was added
+    s32 m_Type = 1;  // 0x00
+    bool m_HasBounds = false;  // 0x04: a box was added
     u8 pad_05[0x10 - 0x05];
     nn::g3d::Aabb m_Bounds;  // 0x10: around every box added
     std::vector<nn::g3d::Aabb> m_Boxes;  // 0x30
@@ -416,12 +415,12 @@ struct CalcViewArg {
     std::vector<f32> m_BoxDarkness;      // 0x78
     std::vector<f32> m_BoxBlurs;         // 0x90
     std::vector<f32> m_BoxRadii;         // 0xa8
-    s32 m_Count;                         // 0xc0: not traced; moved with the rest
-    bool m_SkipsBoxList;  // 0xc4: the boxes are not kept
+    s32 m_Count = 0;                     // 0xc0: not traced; moved with the rest
+    bool m_SkipsBoxList = false;  // 0xc4: the boxes are not kept
     // The caster bounds leave out the models that are opaque (DefaultObj::isOpaque; FIXME: one
     // byte under two names).
     union {
-        u8 m_Flag;            // 0xc5: moved with the rest
+        u8 m_Flag = 0;        // 0xc5: moved with the rest
         bool m_SkipsOpaque;
     };
 

@@ -242,19 +242,8 @@ void UIPowerGauge::start() {
         m_Button2->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
         // The kind of gauge (m_Params[0]): 1 is Goombella's bar, 2 a held key, else L and R.
         UILayer* plate;
-        if (ac->m_Params[0] == 2) {
-            m_Plate->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
-            m_Plate->setAnimeFrame(0.0f, 0);
-            m_Plate->setAnimeSpeed(0.0f, 0);
-            m_Plate->changeAnime("AC_Gauge_Longpush_Key", 1, 0, 0.0f);
-            plate = m_Plate;
-        } else if (ac->m_Params[0] != 1) {
-            m_Plate->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
-            m_Plate->setAnimeFrame(0.0f, 0);
-            m_Plate->setAnimeSpeed(0.0f, 0);
-            m_Plate->changeAnime("AC_Gauge_Longpush_LR", 1, 0, 0.0f);
-            plate = m_Plate;
-        } else {
+        switch (ac->m_Params[0]) {
+        case 1:
             m_Plate2->changeAnime("AC_TYUR2_Meter_Left", 0, 0, 0.0f);
             m_Plate2->setAnimeFrame(0.0f, 0);
             m_Plate2->setAnimeSpeed(0.0f, 0);
@@ -266,21 +255,55 @@ void UIPowerGauge::start() {
             m_Plate2->setAnimeSpeed(0.0f, 2);
             m_Plate2->setText("AC_KURS4_OK", "Txt_OK", 0x10004, 1.0f);
             plate = m_Plate2;
+            break;
+        case 2:
+            m_Plate->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
+            m_Plate->setAnimeFrame(0.0f, 0);
+            m_Plate->setAnimeSpeed(0.0f, 0);
+            m_Plate->changeAnime("AC_Gauge_Longpush_Key", 1, 0, 0.0f);
+            plate = m_Plate;
+            break;
+        default:
+            m_Plate->changeAnime("AC_Gauge_Longpush_Meter_Up", 0, 0, 0.0f);
+            m_Plate->setAnimeFrame(0.0f, 0);
+            m_Plate->setAnimeSpeed(0.0f, 0);
+            m_Plate->changeAnime("AC_Gauge_Longpush_LR", 1, 0, 0.0f);
+            plate = m_Plate;
+            break;
         }
         plate->show();
         m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
         m_Check->hide();
-        if (ac->m_Params[0] == 2 || ac->m_Params[0] != 1) {
-            m_Base->setFollow("Lct_Gauge", m_Plate, false);
-            m_Plate->setFollow("Lct_Input", m_Button, false);
-            m_Button->clearFollow(m_Check);
-            m_Plate->setFollow("Redstar", m_Check, false);
-        } else {
+        // The held key and L/R arms are the same; the back end merges them (cmp #2 and cmp #1 both
+        // branch to one block in main).
+        UILayer** follower;
+        UILayer** owner;
+        const char* checkLocator;
+        switch (ac->m_Params[0]) {
+        case 1:
             m_Base->setFollow("Lct_TYUR2", m_Plate2, false);
             m_Plate2->setFollow("Lct_Key", m_Button, false);
-            m_Plate->clearFollow(m_Check);
-            m_Button->setFollow("Lct_Check", m_Check, false);
+            follower = &m_Plate;
+            owner = &m_Button;
+            checkLocator = "Lct_Check";
+            break;
+        case 2:
+            m_Base->setFollow("Lct_Gauge", m_Plate, false);
+            m_Plate->setFollow("Lct_Input", m_Button, false);
+            follower = &m_Button;
+            owner = &m_Plate;
+            checkLocator = "Redstar";
+            break;
+        default:
+            m_Base->setFollow("Lct_Gauge", m_Plate, false);
+            m_Plate->setFollow("Lct_Input", m_Button, false);
+            follower = &m_Button;
+            owner = &m_Plate;
+            checkLocator = "Redstar";
+            break;
         }
+        (*follower)->clearFollow(m_Check);
+        (*owner)->setFollow(checkLocator, m_Check, false);
     }
     m_PressDelay = 0.0f;
     m_State = POWER_GAUGE_STATE_SHOWN;

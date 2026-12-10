@@ -48,7 +48,7 @@ static inline bool HitSegmentCenteredBox(const math::Vec3& mid, const math::Vec3
 }
 
 // `v` clamped to [0, 1].
-static inline f32 Clamp01(f32 v) { return v < 0.0f ? 0.0f : std::fmin(v, 1.0f); }
+static inline f32 Clamp01(f32 v) { return v < 0.0f ? 0.0f : std::min(v, 1.0f); }
 
 // The axes of an axis-aligned box: one identity matrix, copied on first use and shared by the AABB
 // tests.
@@ -154,7 +154,9 @@ static inline f32 ClosestSegmentSegment(const math::Vec3& p1, const math::Vec3& 
 
 // The tops of the two upright cylinders' axes.
 static inline math::Vec3 CylinderTop(const math::Vec3& center, f32 height) {
-    return math::Vec3(center.get_x(), center.get_y() + height, center.get_z());
+    math::Vec3 top = center;
+    top.set_y(center.get_y() + height);
+    return top;
 }
 
 // 0x7100227c00
@@ -235,7 +237,7 @@ bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const ma
     f32 k = m.Dot(m) - radius * radius;
     f32 c = dd * k - md * md;
     if (std::fabs(a) < 1.0e-5f) {
-        return c <= 0.0f;
+        return !(c > 0.0f);
     }
     f32 mn = m.Dot(n);
     f32 b = dd * mn - md * nd;
@@ -252,24 +254,30 @@ bool HitSegmentCylinder(const math::Vec3& start, const math::Vec3& end, const ma
         return false;
     }
     f32 axial = md + nd * t;
+    f32 base;
+    f32 offset;
     if (axial < 0.0f) {
         // Past the bottom cap: test against its plane.
         if (nd <= 0.0f) {
             return false;
         }
         f32 s = -md / nd;
-        if (k + s * (s * nn + mn + mn) <= 0.0f) {
-            return true;
-        }
+        base = k;
+        offset = s * (s * nn + mn * 2.0f);
     } else if (axial > dd) {
         // Past the top cap.
         if (nd >= 0.0f) {
             return false;
         }
         f32 s = (dd - md) / nd;
-        if ((dd + k) - (md + md) + s * (s * nn + (mn - nd) + (mn - nd)) <= 0.0f) {
-            return true;
-        }
+        f32 q = mn - nd;
+        base = (dd + k) - (md + md);
+        offset = (s * nn + (q + q)) * s;
+    } else {
+        return 0.0f <= t && t <= 1.0f;
+    }
+    if (base + offset <= 0.0f) {
+        return true;
     }
     return 0.0f <= t && t <= 1.0f;
 }
@@ -284,7 +292,7 @@ bool HitCylinderAABB(const math::Vec3& center, f32 radius, f32 height, const mat
         return false;
     }
     f32 halfHeight = height * 0.5f;
-    return std::fabs(halfHeight + center.get_y() - boxCenter.get_y()) <= halfHeight + extent.get_y();
+    return !(std::fabs(halfHeight + center.get_y() - boxCenter.get_y()) > halfHeight + extent.get_y());
 }
 
 // 0x71002283d0
@@ -358,7 +366,13 @@ bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, con
 bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                     const math::Vec3& extent) {
     math::Vec3 boxCenter = BoxAxis(matrix, 3);
-    math::Vec3 point = ClosestPointOnAxis(center, height, boxCenter);
+    // The point of the cylinder's axis closest to the box's centre.
+    math::Vec3 top(center.get_x(), center.get_y() + height, center.get_z());
+    math::Vec3 axis = top - center;
+    f32 t = (boxCenter - center).Dot(axis) / axis.Dot(axis);
+    t = std::min(std::max(t, 0.0f), 1.0f);
+    math::Vec3 point(center.get_x() + t * axis.get_x(), center.get_y() + t * axis.get_y(),
+                     center.get_z() + t * axis.get_z());
     math::Vec3 closest = ClosestPointOnBox(point, boxCenter, extent, matrix);
     f32 dx = closest.get_x() - point.get_x();
     f32 dz = closest.get_z() - point.get_z();

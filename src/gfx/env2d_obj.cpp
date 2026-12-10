@@ -8,6 +8,7 @@
 #include "gfx/env_obj.h"
 #include "gfx/light_base.h"
 #include "gfx/manager.h"
+#include "nn/util/util_VectorApi.h"
 
 namespace gfx {
 
@@ -30,10 +31,8 @@ void ResetEnv(Env2dObj::Env& env) {
     env.m_LightAltitude = 45.0f;
     env.m_LightAzimuth = 170.0f;
     env.m_ExposureBias = 0.0f;
-    env.m_LightColor = {1.0f, 1.0f, 1.0f, 0.0f};
-    env.m_AmbientIntensity = 1.0f;
-    env.m_SpecAmbientMetalIntensity = 1.0f;
-    env.m_DiffIblIntensity = 1.0f;
+    nn::util::VectorSet(&env.m_LightColor, 1.0f, 1.0f, 1.0f);
+    nn::util::VectorSet(&env.m_Intensities, 1.0f, 1.0f, 1.0f);
     env.m_Params = {0.0f, 0.0f, 0.0f, 0.0f};
     for (s32 i = 0; i < Env2dObj::IBL_COUNT; i++) {
         env.m_IblSlots[i] = nn::gfx::DescriptorSlot();
@@ -79,28 +78,25 @@ Env2dObj::Env2dObj(Manager& manager) : RenderObj(manager), m_Base(nullptr) {
     m_Envs[1].m_LightAltitude = 17.0f;
     m_Envs[1].m_LightAzimuth = 180.0f;
     m_Envs[1].m_Params = {-280.0f, 0.0f, 0.0f, 0.0f};
-    m_Envs[1].m_LightColor = {1.0f, 0.9f, 0.8f, 0.0f};
-    m_Envs[1].m_AmbientIntensity = 3.0f;
-    m_Envs[1].m_SpecAmbientMetalIntensity = 1.0f;
-    m_Envs[1].m_DiffIblIntensity = 0.9f;
+    nn::util::VectorSet(&m_Envs[1].m_LightColor, 1.0f, 0.9f, 0.8f);
+    nn::util::VectorSet(&m_Envs[1].m_Intensities, 3.0f, 1.0f, 0.9f);
     {
         std::string empty;
         for (s32 i = 0; i < IBL_COUNT; i++) {
             m_Envs[2].m_IblNames[i] = empty;
         }
     }
-    m_Envs[2].m_LightColor = {0.6f, 0.43f, 0.5f, 0.0f};
+    nn::util::VectorSet(&m_Envs[2].m_LightColor, 0.6f, 0.43f, 0.5f);
     m_Envs[2].m_LightAltitude = 17.0f;
     m_Envs[2].m_LightAzimuth = 177.0f;
     m_Envs[2].m_Params = {100.0f, 0.0f, 0.0f, 0.0f};
-    m_Envs[2].m_AmbientIntensity = 0.0f;
-    m_Envs[2].m_SpecAmbientMetalIntensity = 1.0f;
-    m_Envs[2].m_DiffIblIntensity = 0.7f;
+    nn::util::VectorSet(&m_Envs[2].m_Intensities, 0.0f, 1.0f, 0.7f);
 }
 
 // 0x71009ef9f0
 Env2dObj::~Env2dObj() {
-    m_Sampler.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_Sampler.Finalize(&manager->m_Device);
     for (s32 i = 0; i < ENV_COUNT; i++) {
         m_Uniforms[i].finalize();
     }
@@ -115,7 +111,9 @@ void Env2dObj::calc() {
 
 // 0x71009efd8c
 void Env2dObj::apply(s32 index, const Env& env) {
-    UniformBuffer& uniform = m_Uniforms[index];
+    // The tables are indexed with the index zero-extended (as unsigned).
+    u32 envIndex = index;
+    UniformBuffer& uniform = m_Uniforms[envIndex];
     uniform.m_Current ^= 1;
     m_LightDirection = CalcLightDirection(env.m_LightAzimuth, env.m_LightAltitude);
     const Constants* base;
@@ -128,43 +126,49 @@ void Env2dObj::apply(s32 index, const Env& env) {
     }
     Constants* constants = static_cast<Constants*>(uniform.m_Buffers[uniform.m_Current].m_Buffer.Map());
     if (base == nullptr) {
-        constants->m_Values[0x75] = -1.0f;
-        constants->m_Values[0x76] = -1.0f;
+        constants->m_FixedReflectance = -1.0f;
+        constants->m_FixedGlossiness = -1.0f;
     } else {
         std::memcpy(constants, base, sizeof(Constants));
     }
-    f32* values = constants->m_Values;
-    values[0] = m_LightDirection._v[0];
-    values[1] = m_LightDirection._v[1];
-    values[2] = m_LightDirection._v[2];
-    values[0x1f] = 0.0f;
-    values[4] = env.m_LightColor.x * nn::util::FloatPi;
-    values[5] = env.m_LightColor.y * nn::util::FloatPi;
-    values[6] = env.m_LightColor.z * nn::util::FloatPi;
-    values[7] = 1.0f;
-    values[8] = 1.0f;
-    values[9] = 1.0f;
-    values[10] = 1.0f;
-    values[0xc] = values[0xd] = values[0xe] = env.m_AmbientIntensity;
-    values[0x30] = values[0x31] = values[0x32] = env.m_SpecAmbientMetalIntensity;
-    values[0x2c] = values[0x2d] = values[0x2e] = env.m_DiffIblIntensity;
-    values[0x33] = m_Manager->m_Renderer->m_SpecAmbientMetalAlpha;
-    values[0x2f] = m_Manager->m_Renderer->m_DiffIblAlpha;
-    values[0x24] = exp2f(env.m_ExposureBias);
-    values[0x25] = 1.0f;
-    values[0x26] = 0.0f;
-    values[0x27] = 1.0f;
-    values[0x34] = env.m_Params.x;
-    values[0x35] = env.m_Params.y;
-    values[0x36] = env.m_Params.z;
-    values[0x37] = env.m_Params.w;
-    values[0x50] = nn::util::Vector3f::ConstantZero.GetX();
-    values[0x51] = nn::util::Vector3f::ConstantZero.GetY();
-    values[0x52] = nn::util::Vector3f::ConstantZero.GetZ();
-    values[0x53] = -1.0f;
+    nn::util::Vector3fType direction = m_LightDirection;
+    nn::util::VectorStore(&constants->m_SunDirection, direction);
+    nn::util::Vector3fType color;
+    nn::util::VectorMultiply(&color, env.m_LightColor, nn::util::FloatPi);
+    constants->m_IndirectSaturation = 0.0f;
+    nn::util::VectorStore(&constants->m_SunColor, color);
+    constants->m_IndirectIntensity = 1.0f;
+    nn::util::Vector3fType one;
+    nn::util::VectorSet(&one, 1.0f, 1.0f, 1.0f);
+    nn::util::VectorStore(&constants->m_Ambient, one);
+    nn::util::Vector3fType ibl;
+    f32 intensity = nn::util::VectorGetX(env.m_Intensities);
+    nn::util::VectorSet(&ibl, intensity, intensity, intensity);
+    nn::util::VectorStore(&constants->m_SpecularIbl, ibl);
+    intensity = nn::util::VectorGetY(env.m_Intensities);
+    nn::util::VectorSet(&ibl, intensity, intensity, intensity);
+    nn::util::VectorStore(&constants->m_MetalIbl, ibl);
+    intensity = nn::util::VectorGetZ(env.m_Intensities);
+    nn::util::VectorSet(&ibl, intensity, intensity, intensity);
+    nn::util::VectorStore(&constants->m_DiffuseIbl, ibl);
+    constants->m_MetalIblAlpha = m_Manager->m_Renderer->m_SpecAmbientMetalAlpha;
+    constants->m_DiffuseIblAlpha = m_Manager->m_Renderer->m_DiffIblAlpha;
+    nn::util::Vector4fType exposure;
+    nn::util::VectorSet(&exposure, exp2f(env.m_ExposureBias), 1.0f, 0.0f, 1.0f);
+    nn::util::VectorStore(&constants->m_Exposure, exposure);
+    nn::util::Vector4fType params;
+    params._v = vcombine_f32(vld1_f32(&env.m_Params.x), vld1_f32(&env.m_Params.z));
+    nn::util::VectorStore(&constants->m_IblRotation, params);
+    nn::util::Vector4fType capturePoint = nn::util::Vector4f::ConstantZero;
+    capturePoint._v[3] = -1.0f;
+    nn::util::VectorStore(&constants->m_CapturePoint, capturePoint);
     uniform.unmap();
     if (m_Base != nullptr) {
-        m_Base->m_Uniform.unmap();
+        // As unmap(), with the buffer picked before the size is read.
+        UniformBuffer& baseUniform = m_Base->m_Uniform;
+        nn::gfx::Buffer& buffer = baseUniform.m_Buffers[baseUniform.m_Current].m_Buffer;
+        buffer.FlushMappedRange(0, baseUniform.m_Size);
+        buffer.Unmap();
     }
 }
 
@@ -211,29 +215,40 @@ bool Env2dObj::destroy() {
     return false;
 }
 
+
+// Replaces the first `from` in `text` with `to`.
+static inline void ReplaceFirst(std::string& text, const char* fromName, const char* toName) {
+    std::string from = fromName;
+    std::string to = toName;
+    size_t pos = text.find(from);
+    if (pos != std::string::npos) {
+        text.replace(pos, from.size(), to);
+    }
+}
+
 // 0x71009f0320
 void Env2dObj::setIblTexture(Env& env, s32 index) {
+    // The tables are indexed with the index zero-extended (as unsigned).
+    u32 slotIndex = index;
     TextureLibrary* library = m_Manager->m_TextureLibrary;
-    std::string& texture = env.m_IblNames[index];
-    if (texture.empty()) {
+    std::string& texture = env.m_IblNames[slotIndex];
+    if (texture == "") {
+        const char* base = env.m_IblNames[0].c_str();
         if (index == 1) {
             // The diffuse texture of the specular one.
-            std::string diffuse = env.m_IblNames[0].c_str();
-            size_t pos = diffuse.find("Specular-CC");
-            if (pos != std::string::npos) {
-                diffuse.replace(pos, 11, "Diffuse-CC");
-            }
-            texture = diffuse;
+            std::string diffuse = base;
+            ReplaceFirst(diffuse, "Specular-CC", "Diffuse-CC");
+            texture = std::move(diffuse);
         } else {
-            texture = env.m_IblNames[0].c_str();
+            texture = base;
         }
     }
     nn::gfx::DescriptorSlot slot = library->findTexture(1, texture.c_str());
     if (!slot.IsValid()) {
-        texture = sDefaultIblNames[index];
-        slot = library->findTexture(1, sDefaultIblNames[index]);
+        texture = sDefaultIblNames[slotIndex];
+        slot = library->findTexture(1, sDefaultIblNames[slotIndex]);
     }
-    env.m_IblSlots[index] = slot;
+    env.m_IblSlots[slotIndex] = slot;
     if (!m_PreDfgSlot.IsValid()) {
         m_PreDfgSlot = library->findTexture(1, "PreDFG");
     }

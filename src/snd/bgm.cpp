@@ -852,7 +852,7 @@ void BGM::Update() {
         Voice* voice = handle->Get<Voice>();
         if (voice != nullptr && voice->IsActive()) {
             f32 time = voice->GetPlayTime(0) + 66.0f;
-            if (time > 66.0f) {
+            if (!(time <= 66.0f)) {
                 return time / (60000.0f / b);
             }
         }

@@ -155,26 +155,32 @@ math::Vec3 Getter<math::Vec3>::Call<math::Vec3>(asIScriptFunction* getter, const
     return math::Vec3(value._v);
 }
 
+// A script string's copy as a C++ string.
+static inline std::string ToStdString(as::string str) {
+    as::string text = str;
+    return std::string(text.data(), text.size());
+}
+
 // A script string getter's value as the C++ string the watch shows.
 template <>
 template <>
 std::string Getter<as::string>::Call<std::string>(asIScriptFunction* getter, const as::ScriptHandle& script) {
-    as::string value;
-    if (script.get() == nullptr) {
-        return std::string(value.c_str());
-    }
-    const char* decl = getter->GetDeclaration(true, true, false);
-    as::ContextHandle handle = as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
-    as::g_Manager->executeContext(handle, &value);
-    for (;;) {
-        as::Context* context = handle.get();
-        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
-            break;
+    as::string value = "";
+    if (script.get() != nullptr) {
+        const char* decl = getter->GetDeclaration(true, true, false);
+        as::ContextHandle handle =
+            as::g_Manager->createContext(script.get()->m_Name, script, decl, getter, 0, 0x8000, 2);
+        as::g_Manager->executeContext(handle, &value);
+        for (;;) {
+            as::Context* context = handle.get();
+            if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+                break;
+            }
+            as::g_Manager->update();
+            as::g_Manager->updateEnd();
         }
-        as::g_Manager->update();
-        as::g_Manager->updateEnd();
     }
-    return std::string(value.c_str());
+    return ToStdString(value);
 }
 
 template <>
@@ -548,19 +554,16 @@ void DebugWindow::AddSimpleButton(const as::string& button_name, asIScriptFuncti
                            if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
                                return;
                            }
-                           if (script->get() == nullptr) {
+                           as::ScriptHandle* root = script;
+                           if (root->get() == nullptr) {
                                (*button)->m_Context = as::ContextHandle();
                                return;
                            }
                            asIScriptFunction* func = (*button)->m_Func;
                            const char* decl = func->GetDeclaration(true, true, false);
                            as::ContextHandle handle = as::g_Manager->createContext(
-                               script->get()->m_Name, *script, decl, func, 0, 0x8000, 2);
-                           as::Context* ctx = handle.operator->();
-                           if (ctx->m_State == as::Context::STATE_RUNNING) {
-                               as::g_Manager->executeContext(ctx, false, nullptr, false);
-                           }
-                           as::g_Manager->executeInherited();
+                               root->get()->m_Name, *root, decl, func, 0, 0x8000, 2);
+                           as::g_Manager->executeContext(handle);
                            (*button)->m_Context = as::ContextHandle(handle.get());
                        });
     }
@@ -947,7 +950,17 @@ void DebugWindow::AddWatchCore(const as::string& button_name, asIScriptFunction*
                                ui::ColorType displayColorType) {
     CallbackIterator get = AddCallback(button_name, CALLBACK_WATCH, getter, nullptr, displayColorType);
     as::ScriptHandle* script = &GetScriptRoot()->m_Script;
-    AddWatch(button_name, std::function<T()>([get, script]() -> T { return CallGetter<T, G>((*get)->m_Func, *script); }),
+    // FAKE: the script string pointer watch takes the script capture before the callback's function
+    // (the other watches read the function first).
+    AddWatch(button_name, std::function<T()>([get, script]() -> T {
+                 if constexpr (std::is_same<G, as::string*>::value) {
+                     ScriptCallback* callback = *get;
+                     const as::ScriptHandle& handle = *script;
+                     return CallGetter<T, G>(callback->m_Func, handle);
+                 } else {
+                     return CallGetter<T, G>((*get)->m_Func, *script);
+                 }
+             }),
              displayColorType);
     getter->Release();
 }

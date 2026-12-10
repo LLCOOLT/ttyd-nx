@@ -351,29 +351,30 @@ static void JumpPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
     f32 frame;
     if (step > 0.0f) {
         do {
+            f32 speed = effect->m_JumpSpeed;
             f32 t = std::fmin(step, 1.0f);
-            math::Vec3 pos = effect->m_MovePosition;
-            f32 y = pos.get_y() + effect->m_JumpSpeed * t;
+            f32 y = effect->m_MovePosition.get_y() + speed * t;
             effect->m_JumpSpeed -= t * effect->m_FallAccel;
-            effect->m_MovePosition = math::Vec3(pos.get_x(), y, pos.get_z());
+            effect->m_MovePosition.set_y(y);
             if (effect->m_JumpSpeed < 0.0f && y < effect->m_MoveTarget.get_y()) {
-                effect->m_MovePosition = math::Vec3(pos.get_x(), effect->m_MoveTarget.get_y(), pos.get_z());
+                effect->m_MovePosition.set_y(effect->m_MoveTarget.get_y());
             }
             f32 x = effect->m_MovePosition.get_x();
             f32 z = effect->m_MovePosition.get_z();
             MovePos(t * effect->m_MoveSpeed, effect->m_MoveAngle, &x, &z);
             frame = effect->m_MoveFrame - t;
             effect->m_MoveFrame = frame;
-            if (frame > 0.0f) {
+            if (!(frame <= 0.0f)) {
                 step -= t;
             }
-            effect->m_MovePosition = math::Vec3(x, effect->m_MovePosition.get_y(), z);
-        } while (frame > 0.0f && step > 0.0f);
+            effect->m_MovePosition.set_x(x);
+            effect->m_MovePosition.set_z(z);
+        } while (!(frame <= 0.0f) && step > 0.0f);
     } else {
         frame = effect->m_MoveFrame;
     }
     effect->m_Position = effect->m_MovePosition;
-    if (frame > 0.0f) {
+    if (!(frame <= 0.0f)) {
         as::Context::current()->wait();
         return;
     }
@@ -435,9 +436,9 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
         return;
     }
     if (context->isFirstCall()) {
-        effect->m_MoveFrame = count;
         math::Vec3 pos = effect->m_Position;
         effect->m_MoveMode = effect::EFFECT_MOVE_MODE_MOVE;
+        effect->m_MoveFrame = count;
         effect->m_MovePosition = pos;
         effect->m_MoveTarget = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
@@ -445,12 +446,12 @@ static void FallPosition(const effect::EffectHandle& handle, f32 ex, f32 ey, f32
         effect->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
         f32 distance = std::sqrt(dx * dx + dz * dz);
         effect->m_MoveDistance = distance;
+        f32 dy = ey - pos.get_y();
         if (dx >= 0.0f) {
             effect->m_MoveDirection = 1;
         } else if (dx < 0.0f) {
             effect->m_MoveDirection = -1;
         }
-        f32 dy = ey - pos.get_y();
         f32 frame = effect->m_MoveFrame;
         if (frame != 0.0f) {
             effect->m_MoveSpeed = distance / frame;

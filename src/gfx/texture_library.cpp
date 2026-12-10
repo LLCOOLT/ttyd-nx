@@ -63,7 +63,7 @@ void TextureLibrary::loadStartup() {
         entry.m_Path = archive.m_Path;
         entry.m_Group = archive.m_Group;
         entry.m_IsLoaded = false;
-        m_Entries.push_back(entry);
+        m_Entries.emplace_back(entry);
     }
 }
 
@@ -82,7 +82,7 @@ void TextureLibrary::loadMap(s32 group, const char* path) {
     entry.m_Path = path;
     entry.m_Group = group;
     entry.m_IsLoaded = false;
-    m_MapEntries.push_back(entry);
+    m_MapEntries.emplace_back(entry);
 }
 
 // 0x710024b4a8
@@ -100,7 +100,7 @@ void TextureLibrary::loadDispos(s32 group, const char* path) {
     entry.m_Path = path;
     entry.m_Group = group;
     entry.m_IsLoaded = false;
-    m_DisposEntries.push_back(entry);
+    m_DisposEntries.emplace_back(entry);
 }
 
 // 0x710024a8f4

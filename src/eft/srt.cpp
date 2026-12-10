@@ -6,6 +6,7 @@
 #include "eft/effect.h"
 #include "eft/emitter.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/util/util_MathTypes.h"
 #include "wld/base/model.h"
 #include "wld/chr/chr.h"
 
@@ -151,22 +152,30 @@ bool SrtBind::update() {
 
 namespace {
 
-// The length of a matrix row (the scale along that axis).
-inline f32 RowLength(float32x4_t row) {
-    return sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+// One over the length of a row (0 for a zero row).
+inline f32 InverseLength(const nn::util::Float3& row) {
+    f32 lengthSquared = row.x * row.x + row.y * row.y + row.z * row.z;
+    return lengthSquared == 0.0f ? 0.0f : 1.0f / sqrtf(lengthSquared);
 }
 
 // A row scaled to unit length; a zero row stays zero.
-inline float32x4_t RowNormalize(float32x4_t row) {
-    f32 lengthSquared = row[0] * row[0] + row[1] * row[1] + row[2] * row[2];
-    f32 inverse = lengthSquared == 0.0f ? 0.0f : 1.0f / sqrtf(lengthSquared);
-    return float32x4_t{row[0] * inverse, row[1] * inverse, row[2] * inverse, 0.0f};
+inline nn::util::Float3 Normalize(const nn::util::Float3& row) {
+    f32 inverse = InverseLength(row);
+    return {row.x * inverse, row.y * inverse, row.z * inverse};
+}
+
+// The row as a vector (w 0).
+inline float32x4_t LoadRow(const nn::util::Float3& row) {
+    nn::util::Vector3fType v;
+    nn::util::VectorLoad(&v, row);
+    return v._v;
 }
 
 }  // namespace
 
 // Multiplies the owner's world matrix by the parts of the bone matrix m_BindFlags picks: bit 0
-// the translation, bit 1 the rotation, bit 2 the scale.
+// the translation, bit 1 the rotation, bit 2 the scale. The scale parts are one over each
+// axis' length.
 // 0x7100931da8
 void SrtBind::apply() {
     if (!m_IsBound) {
@@ -177,51 +186,67 @@ void SrtBind::apply() {
     if ((m_BindFlags & 7) == 0) {
         return;
     }
-    const float32x4x4_t& bone = m_BoneMatrix._m;
-    float32x4x4_t bind;
-    if ((flags & 7) == 7) {
-        bind = bone;
-    } else {
-        float32x4_t zero = vdupq_n_f32(0.0f);
+    nn::util::Float3 boneX;
+    nn::util::Float3 boneY;
+    nn::util::Float3 boneZ;
+    nn::util::Float3 boneW;
+    nn::util::VectorStore(&boneX, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[0]));
+    nn::util::VectorStore(&boneY, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[1]));
+    nn::util::VectorStore(&boneZ, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[2]));
+    nn::util::VectorStore(&boneW, reinterpret_cast<const nn::util::Vector3fType&>(m_BoneMatrix._m.val[3]));
+    const nn::util::Float3* axisX = &boneX;
+    const nn::util::Float3* axisY = &boneY;
+    const nn::util::Float3* axisZ = &boneZ;
+    const nn::util::Float3* axisW = &boneW;
+    nn::util::Float3 x;
+    nn::util::Float3 y;
+    nn::util::Float3 z;
+    nn::util::Float3 w;
+    if ((flags & 7) != 7) {
         switch (flags & 7) {
         case 1:  // translation
-            bind.val[0] = float32x4_t{1.0f, 0.0f, 0.0f, 0.0f};
-            bind.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
-            bind.val[2] = float32x4_t{0.0f, 0.0f, 1.0f, 0.0f};
-            bind.val[3] = bone.val[3];
+            x = {1.0f, 0.0f, 0.0f};
+            y = {0.0f, 1.0f, 0.0f};
+            z = {0.0f, 0.0f, 1.0f};
+            w = boneW;
             break;
         case 2:  // rotation
-            bind.val[0] = RowNormalize(bone.val[0]);
-            bind.val[1] = RowNormalize(bone.val[1]);
-            bind.val[2] = RowNormalize(bone.val[2]);
-            bind.val[3] = zero;
+            x = Normalize(boneX);
+            y = Normalize(boneY);
+            z = Normalize(boneZ);
+            w = {0.0f, 0.0f, 0.0f};
             break;
         case 3:  // rotation and translation
-            bind.val[0] = RowNormalize(bone.val[0]);
-            bind.val[1] = RowNormalize(bone.val[1]);
-            bind.val[2] = RowNormalize(bone.val[2]);
-            bind.val[3] = bone.val[3];
+            x = Normalize(boneX);
+            y = Normalize(boneY);
+            z = Normalize(boneZ);
+            w = boneW;
             break;
         case 4:  // scale
-            bind.val[0] = float32x4_t{RowLength(bone.val[0]), 0.0f, 0.0f, 0.0f};
-            bind.val[1] = float32x4_t{0.0f, RowLength(bone.val[1]), 0.0f, 0.0f};
-            bind.val[2] = float32x4_t{0.0f, 0.0f, RowLength(bone.val[2]), 0.0f};
-            bind.val[3] = zero;
+            x = {InverseLength(boneX), 0.0f, 0.0f};
+            y = {0.0f, InverseLength(boneY), 0.0f};
+            z = {0.0f, 0.0f, InverseLength(boneZ)};
+            w = {0.0f, 0.0f, 0.0f};
             break;
         case 5:  // scale and translation
-            bind.val[0] = float32x4_t{RowLength(bone.val[0]), 0.0f, 0.0f, 0.0f};
-            bind.val[1] = float32x4_t{0.0f, RowLength(bone.val[1]), 0.0f, 0.0f};
-            bind.val[2] = float32x4_t{0.0f, 0.0f, RowLength(bone.val[2]), 0.0f};
-            bind.val[3] = bone.val[3];
+            x = {InverseLength(boneX), 0.0f, 0.0f};
+            y = {0.0f, InverseLength(boneY), 0.0f};
+            z = {0.0f, 0.0f, InverseLength(boneZ)};
+            w = boneW;
             break;
         default:  // 6: scale and rotation
-            bind.val[0] = bone.val[0];
-            bind.val[1] = bone.val[1];
-            bind.val[2] = bone.val[2];
-            bind.val[3] = zero;
+            x = boneX;
+            y = boneY;
+            z = boneZ;
+            w = {0.0f, 0.0f, 0.0f};
             break;
         }
+        axisX = &x;
+        axisY = &y;
+        axisZ = &z;
+        axisW = &w;
     }
+    float32x4x4_t bind = {{LoadRow(*axisX), LoadRow(*axisY), LoadRow(*axisZ), LoadRow(*axisW)}};
     m_Matrix->_m = nn::util::neon::MatrixMultiply4x3(m_Matrix->_m, bind);
 }
 

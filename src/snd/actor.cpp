@@ -55,9 +55,7 @@ void Actor::UpdateActor(f32 frames) {
         }
         m_IsActive = parent->m_IsActive;
         static_cast<Param&>(*this) = *parent;
-        m_TargetPos.x = parent->m_TargetPos.x;
-        m_TargetPos.y = parent->m_TargetPos.y;
-        m_TargetPos.z = parent->m_TargetPos.z;
+        m_TargetPos = parent->m_TargetPos;
         m_Flags = parent->m_Flags;
         return;
     }
@@ -73,6 +71,7 @@ void Actor::UpdateActor(f32 frames) {
             m_IsPosReset = true;
         } else {
             f32 dx = m_MovePos.x - x;
+            f32 dy = m_MovePos.y - y;
             f32 dz = m_MovePos.z - z;
             f32 distance = fnd::Distance(0.0f, 0.0f, dx, dz);
             if (distance < 0.1f) {
@@ -88,7 +87,7 @@ void Actor::UpdateActor(f32 frames) {
             } else {
                 f32 rate = distance <= 10.0f ? 0.25f : 0.5f;
                 x += dx * rate;
-                y += (m_MovePos.y - y) * rate;
+                y += dy * rate;
                 z += dz * rate;
             }
         }

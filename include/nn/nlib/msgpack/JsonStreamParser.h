@@ -16,19 +16,66 @@ namespace msgpack {
 
 class MpObject;
 
+// Frees a parsed value: the out-of-line release of its string, array, map, binary or extension
+// data (0x710000be2c; the name is invented), then the object's memory (0x710000c754).
+void ReleaseMpObjectData(MpObject* object);
+void FreeMpObject(void* object);
+
+// Deletes a parser's result (inlined into the owner's reset).
+struct MpObjectDeleter {
+    void operator()(MpObject* object) const;
+};
+
+// nlib's UniquePtr: the sole owner of an object, freed by `D` (a member: its operator() is the
+// deleter's code inlined into every reset).
+template <class T, class D>
+class UniquePtr {
+public:
+    UniquePtr() : m_Ptr(nullptr) {}
+    UniquePtr(UniquePtr&& other) : m_Ptr(other.release()) {}
+    ~UniquePtr() { reset(nullptr); }
+    UniquePtr& operator=(UniquePtr&& other) {
+        reset(other.release());
+        return *this;
+    }
+
+    T* get() const { return m_Ptr; }
+    T* release() {
+        T* ptr = m_Ptr;
+        m_Ptr = nullptr;
+        return ptr;
+    }
+    void reset(T* ptr) {
+        T* old = m_Ptr;
+        m_Ptr = ptr;
+        if (old != nullptr) {
+            D()(old);
+        }
+    }
+
+private:
+    T* m_Ptr;
+};
+
+typedef UniquePtr<MpObject, MpObjectDeleter> MpObjectPtr;
+
 // How a parser reads (field names after nlib's documentation).
 struct JsonStreamParserSettings {
-    size_t max_array_size;     // 0x00
-    size_t max_map_size;       // 0x08
-    size_t token_buffer_size;  // 0x10
-    size_t max_depth;          // 0x18
-    int format;                // 0x20: 0 for JSON
-    bool strict;               // 0x24
+    size_t max_array_size = 0;     // 0x00
+    size_t max_map_size = 0;       // 0x08
+    size_t token_buffer_size = 0;  // 0x10
+    size_t max_depth = 0;          // 0x18
+    int64_t format = 0;            // 0x20: 0 for JSON
+    bool strict = false;           // 0x28
 };
 
 class JsonStreamParser {
 public:
-    JsonStreamParser() = default;
+    // FAKE: user-provided (main sets no word at 0x0c: no zero-initialisation by `new T()`).
+    JsonStreamParser() {
+        m_Position.line = -1;
+        m_State.flags = 0;
+    }
     ~JsonStreamParser();  // 0x71000096ec
 
     // Sets the parser up (0x7100008930) and starts it on `stream` (0x7100008ad8).
@@ -36,16 +83,28 @@ public:
     int Open(InputStream* stream);
     // Stops reading the stream (0x7100009804).
     int Close();
-    // Parses the next value of `parser` (0x7100008e04).
-    // FIXME: main returns nlib's UniquePtr<MpObject> (in x8); the object is the caller's to free.
-    static MpObject* Parse(JsonStreamParser* parser, bool peek);
+    // Parses the next value of `parser` (0x7100008e04); the object is the caller's to free.
+    // `error` (64 bits in main) is unused by the game (always null).
+    static MpObjectPtr Parse(JsonStreamParser* parser, int* error);
+
+    // The reading position and state, each cleared whole before its first field is set.
+    struct Position {
+        int line;         // 0x00
+        int column;       // 0x04
+        uint64_t offset;  // 0x08
+    };
+    struct State {
+        uint64_t token;   // 0x00
+        uint16_t flags;   // 0x08
+        uint16_t unknown0a;  // 0x0a
+        uint32_t unknown0c;  // 0x0c
+    };
 
     void* m_Impl = nullptr;  // 0x00
     int m_Error = 0;         // 0x08: save::data::JsonReader::version reads it
-    int m_Line = -1;         // 0x10
-    int m_Column = 0;        // 0x14
-    uint64_t m_Reserved[2] = {};  // 0x18
-    uint16_t m_Flags = 0;    // 0x28
+    int m_Unknown0c;         // 0x0c: not set by the constructor
+    Position m_Position = {};  // 0x10: line -1
+    State m_State = {};        // 0x20
 };
 
 }  // namespace msgpack

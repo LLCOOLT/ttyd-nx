@@ -24,7 +24,12 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
             other->m_Mode == PUNI_MODE_WIND) {
             continue;
         }
-        f32 distance = (puni->m_Pos - other->m_Pos).XZ_Length();
+        f32 distance = math::Vec3(puni->m_Pos.get_x() - other->m_Pos.get_x(), 0.0f,
+                                  puni->m_Pos.get_z() - other->m_Pos.get_z())
+                           .Length();
+        if (isnan(distance)) {
+            distance = 0.0f;
+        }
         if (distance < nearest) {
             nearest = distance;
             found = other;
@@ -38,9 +43,9 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
 
 // 0x71008524e0
 void puniModeChangeAttack() {
-    Puni* punis = g_Punis;
-    for (s32 i = 1; i < PUNI_MAX; i++) {
-        Puni* puni = &punis[i];
+    Puni* next = &g_Punis[1];
+    for (s32 i = 1; i <= PUNI_MAX; i++, next++) {
+        Puni* puni = next;
         if (!(puni->m_Flags & PUNI_FLAG_Active)) {
             continue;
         }

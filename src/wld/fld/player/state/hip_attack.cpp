@@ -7,6 +7,7 @@
 #include "collision/dbg/debug_flag.h"
 #include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
+#include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
 #include "gfx/camera.h"
 #include "gfx/cam/viewproj.h"
@@ -46,24 +47,14 @@ static chr::Jump& GetJump(Player* player) {
 }
 
 // The collision object starts its fall: no push, nothing resolved.
-static void ResetHitObjForFall(chr::HitObj* hit) {
-    hit->m_Rising = false;
+static void ResetHitObjForFall(Player* player) {
+    player->m_HitObj->m_Rising = false;
+    chr::HitObj* hit = player->m_HitObj;
     hit->isResolved = false;
     hit->m_Airborne = true;
     hit->pushCount = 0;
     for (math::Vec3& push : hit->pushes) {
         push = math::Vec3(0.0f, 0.0f, 0.0f);
-    }
-}
-
-// The fall of the hip attack starts: the jump's fall words, at the fall speed.
-static void StartFall(Player* player) {
-    ResetHitObjForFall(player->m_HitObj);
-    const chr::JumpData* data = player->m_Jump.data;
-    player->m_Jump.falling = true;
-    player->m_Jump.step = 0;
-    for (s32 i = 0; i < 4; i++) {
-        player->m_Jump.params[i] = data->fallParams[i];
     }
 }
 
@@ -114,7 +105,7 @@ void HipAttack::update(Player* player) {
     switch (m_Step) {
     case 0: {
         // In the air: the model rises to its height, then the fall starts.
-        s64 wait = player->m_Koopa2D ? static_cast<s64>(GetParameter("KOOPA2D_HIPATTACK_AIR_WAIT", 0)->m_Float) : 400;
+        s64 wait = player->m_Koopa2D ? static_cast<s32>(GetParameter("KOOPA2D_HIPATTACK_AIR_WAIT", 0)->m_Float) : 400;
         if (m_Speed < m_SpeedMax) {
             m_Speed = std::min(m_Speed + m_SpeedAdd, m_SpeedMax);
             gfx::lct::Locator* locator = FindLocator(player, "Export");
@@ -126,17 +117,15 @@ void HipAttack::update(Player* player) {
             SetExportOffset(player, 0.0f, false);
             m_Time = 0;
             m_Step = 1;
-            StartFall(player);
-            if (!player->m_Koopa2D) {
-                GetJump(player).skipTo(HIP_ATTACK_FALL_SPEED);
-            } else {
-                f32 speed = GetParameter("KOOPA2D_HIPATTACK_FALL_SPEED", 0)->m_Float;
-                if (player->m_Jump.falling) {
-                    GetJump(player).skipTo(speed);
-                } else {
-                    player->m_Jump.params[0] = speed * 30.0f / 60.0f;
-                }
+            ResetHitObjForFall(player);
+            const chr::JumpData* data = player->m_Jump.data;
+            player->m_Jump.falling = true;
+            player->m_Jump.step = 0;
+            for (s32 i = 0; i < 4; i++) {
+                player->m_Jump.params[i] = data->fallParams[i];
             }
+            GetJump(player).skipTo(player->m_Koopa2D ? GetParameter("KOOPA2D_HIPATTACK_FALL_SPEED", 0)->m_Float
+                                                     : HIP_ATTACK_FALL_SPEED);
             player->changeAnime("クルリンジャンプ落下中", 0.0f, 0, false, false);
         }
         break;
@@ -145,14 +134,16 @@ void HipAttack::update(Player* player) {
         // Falling.
         player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
         player->getStateManager()->updateHeight();
-        if (player->getStateManager()->updateHeight() && player->m_Koopa2D) {
+        player->getStateManager()->updateHeight();
+        if (player->m_Koopa2D) {
             // Bowser sinks into the 2D stages' water.
             PlayerStyle* style = player->m_Style.get();
-            f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
-            math::Vec3 pos(player->m_Position.get_x() + 0.0f,
-                           player->m_Position.get_y() + height * g_MoveWork.koopaWaterCheckScale,
-                           player->m_Position.get_z() + 0.0f);
-            if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
+            f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() * 2.0f;
+            if (!fld::col::FindHitShape("BB_Water",
+                                        player->m_Position +
+                                            math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f),
+                                        0.0f)
+                     .empty()) {
                 player->m_StateManager->change(STATE_WATER_DOWN);
                 return;
             }
@@ -175,10 +166,12 @@ void HipAttack::update(Player* player) {
         }
         // The two cylinders the impact hits with.
         collision::shape::AACylinder shake;
+        shake.center = math::Vec3Static::Zero();
         shake.radius = 5.0f;
         shake.height = 3.0f;
         ActivateHammerShape(player, "hipattack_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
         collision::shape::AACylinder impact;
+        impact.center = math::Vec3Static::Zero();
         impact.radius = 2.0f;
         impact.height = 2.0f;
         ActivateHammerShape(player, "hipattack_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER, 0x20000);
@@ -199,8 +192,16 @@ void HipAttack::update(Player* player) {
                     m_PassedSavedY = false;
                     m_NoSave = false;
                     m_Step = 1;
-                    StartFall(player);
-                    GetJump(player).skipTo(GetParameter("KOOPA2D_HIPATTACK_FALL_SPEED", 0)->m_Float);
+                    ResetHitObjForFall(player);
+                    const chr::JumpData* data = player->m_Jump.data;
+                    player->m_Jump.falling = true;
+                    player->m_Jump.step = 0;
+                    for (s32 i = 0; i < 4; i++) {
+                        player->m_Jump.params[i] = data->fallParams[i];
+                    }
+                    GetJump(player).skipTo(player->m_Koopa2D
+                                               ? GetParameter("KOOPA2D_HIPATTACK_FALL_SPEED", 0)->m_Float
+                                               : HIP_ATTACK_FALL_SPEED);
                     player->changeAnime("クルリンジャンプ落下中", 0.0f, 0, false, false);
                     break;
                 }

@@ -861,27 +861,21 @@ void UnitItemDisp(BTLUNIT* unit) {
     }
     // Over the body's model's "Lct_Float" locator when it has one, else over the unit's
     // position, plus the held item's offsets.
-    math::Vec3 pos = unit->m_Position;
-    UNITPARTS* body = unit->m_Parts;
-    for (UNITPARTS* p = unit->m_Parts; p != nullptr; p = p->m_Next) {
-        if (p->m_Attribute & PARTSATTR_Body) {
-            body = p;
-            break;
-        }
+    UNITPARTS* body = unit->m_Parts != nullptr ? unit->findBodyParts() : nullptr;
+    math::Vec3 pos;
+    if (body != nullptr && body->m_Model.get() != nullptr && body->m_Model.get()->m_Placement != nullptr) {
+        gfx::models::DefaultObj* obj = body->m_Model.get()->m_ModelLoads.m_Model->getObj();
+        obj->calcAnim();
+        obj->m_SkipsAnim = true;
+        pos = body->m_Model->m_Placement->m_Position;
+        pos /= ui::g_DispScale;
+    } else {
+        pos = unit->m_Position;
     }
-    if (body != nullptr) {
-        Model* model = body->m_Model.get();
-        if (model != nullptr && model->m_Placement != nullptr) {
-            gfx::models::DefaultObj* obj = model->m_ModelLoads.m_Model.get()->getCurrentObj();
-            obj->calcAnim();
-            obj->m_SkipsAnim = true;
-            pos = model->m_Placement->m_Position * (1.0f / ui::g_DispScale);
-        }
-    }
-    pos = pos + unit->m_PositionItemBaseOffset + unit->m_PositionItemOffset;
-    item::Item* icon = unit->m_PossessionItemIcon.get();
-    icon->m_Position = pos * ui::g_DispScale;
-    icon->onPosSet();
+    pos += unit->m_PositionItemBaseOffset;
+    pos += unit->m_PositionItemOffset;
+    unit->m_PossessionItemIcon.get()->m_Position = pos * ui::g_DispScale;
+    unit->m_PossessionItemIcon.get()->show();
 }
 
 // 0x71007a6908

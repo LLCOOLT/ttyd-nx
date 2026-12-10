@@ -210,7 +210,17 @@ struct PlayParam {
     // Not user-provided: PlayParam() zeroes the whole object before the member initialisers run.
     PlayParam() = default;
     // (0x7100055da8)
-    PlayParam(f32 fade, f32 delay, f32 volume, bool restart, s32 mode, u32 flags, s32 id);
+    PlayParam(f32 fade, f32 delay, f32 volume, bool restart, s32 mode, u32 flags, s32 id)
+        : m_Fade(0.0f), m_Delay(0.0f), m_Volume(1.0f), m_Restart(false), m_Mode(0), m_Flags(0x10001), m_Id(0),
+          m_NoSlot(false), m_NoActor(false), m_Prepare(false), m_Count(0) {
+        m_Fade = Fade(fade);
+        m_Delay = delay;
+        m_Volume = volume;
+        m_Restart = restart;
+        m_Mode = mode;
+        m_Flags = flags;
+        m_Id = id;
+    }
     PlayParam(Fade fade, f32 delay, f32 volume, s32 mode, u32 flags, s32 id) : m_Fade(0.0f) {
         m_Count = 0;
         m_NoSlot = false;
@@ -459,15 +469,8 @@ public:
     void StopAllSE(Fade fade);
     void KillVoice(Handle& voice, Handle actor);
     bool IsActiveVoice(Handle& voice);
-    // Takes back an effect it made (0x7100039634), and the effect of `channel` on `bus`
-    // (0x71000330c4).
-    // Whether the manager is shutting down (0x7100030d1c).
-    bool IsFinalizing() const;
     // Takes back an effect it made (0x7100039634).
     void ReleaseFx(fx::FxBase* fx);
-    void ReleaseFx(s32 channel, s32 bus);
-    // Whether the back end holds off changes to the effects (0x7100030d1c).
-    bool IsTargetSuspended();
     // The makers of each kind of Fx, named `name`, on `channel` of `bus`, at `priority`; `child`
     // makes it a part of another effect (0x710003807c-0x7100039394).
     Handle CreateFxNone(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child);
@@ -507,23 +510,12 @@ public:
     void ReleaseSoundSignal(SoundSignal* signal);
     // Takes back the sound signal a handle names (0x710003a2a0).
     void ReleaseSoundSignal(Handle& signal);
-    // Destroys a sound signal (0x7100032514); takes back one whose sounds have ended
-    // (0x710003a9d4); marks one as idle once nothing of it plays (0x710003ac68).
+    // Destroys a sound signal (0x7100032514 is DestroyStoppedSoundSignal).
     void FreeSoundSignal(SoundSignal* signal);
-    void DeactivateSoundSignal(SoundSignal* signal);
-    // The id of the data called `name`, or -1: an id with ID_SIGNAL_DATA set names signal data
-    // (0x710003a504); the id of a voice, or -1 (0x710003a4cc).
+    // The id of a voice, or -1 (0x710003a4cc); an id with ID_SIGNAL_DATA set names signal data
+    // (FindSoundSignalData).
     static const u32 ID_SIGNAL_DATA = 1 << 26;
-    u32 FindDataId(const char* name);
     u32 FindVoiceId(const char* name);
-    // The data names of a signal's animes: "SSE_<target>_<anime>[_<index>]" and the like, in
-    // static buffers (0x710003a574, 0x710003a5d4, 0x710003a634, 0x710003a670).
-    const char* MakeAnimeSignalName(const char* target, const char* anime, s32 index);
-    const char* MakeLightSignalName(const char* target, const char* anime, s32 index);
-    const char* MakeVoiceSignalName(const char* name);
-    // Plays the voice `name` (data `id`) for `actor` (0x710003582c, 0x710003350c).
-    VoiceHandle PlayVoice(const Handle& owner, const char* name, u32 id, const char* sub_name, const Handle& actor,
-                          const PlayParam& param);
     // Plays the voice `name` with the replace flag `flag_name` (hashed with fnd::CalcCrc32), for
     // `actor`, or at a position (0x7100033470, 0x710003697c).
     VoiceHandle PlayVoice(const Handle& owner, const char* name, const char* flag_name, const char* sub_name,
@@ -543,8 +535,6 @@ public:
     // (0x710003b13c).
     void UpdateFixedPosition();
     void UpdateVelocity(Voice* voice);
-    // Tells the play list a voice started (0x710003b544).
-    void OnVoiceStart(const char* name, s32 group, s32 index, bool invalid);
 
     // The functions the sound API (src/snd/api.cpp) forwards to, not decompiled yet. The listener
     // ones take the listener's index, -1 for m_ListenerIndex: they release it from and hold it to
@@ -563,13 +553,6 @@ public:
     // Gives an actor back to its pool (0x7100032b44) and takes it out of the update lists
     // (0x710003a8ec).
     // The id of the label `label` in the sound data, -1 if there is none (0x710003a4cc).
-
-    // Plays an element of a sequence voice as `parent`'s child (0x71000360a4).
-    VoiceHandle PlayVoice(const Handle& slot, const char* name, const data::VoiceBuffer* data,
-                          data::SeqVoiceInfo::Element* element, const Handle& actor, const PlayParam& param,
-                          const Handle& parent);
-    // Whether the condition `name` of a select sequence holds (0x710003761c).
-    bool CheckCondition(const char* name);
 
     // The library's manager (0x71024d41d0), set by Initialize.
     static Manager* s_Instance;

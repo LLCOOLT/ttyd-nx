@@ -1,0 +1,287 @@
+// Chr::playMaterialEffect and playMaterialSE (with their lambdas): their own unit in main (0x710041e480-
+// 0x710041fb74; Chr's unit ends with its throw stubs and deferred templates at 0x710041e480, this one with
+// its basic_string stub and lambdas). Split from chr.cpp.
+
+#include "wld/chr/kind_cast.h"
+#include "wld/chr/chr.h"
+#include <cfloat>
+#include <cmath>
+#include <random>
+#include "as/manager.h"
+#include "collision/dbg/debug_flag.h"
+#include "collision/hit/check_c_tree.h"
+#include "collision/hit/hit_info.h"
+#include "collision/hit/shape_obj.h"
+#include "collision/hit/shape_obj_manager.h"
+#include "collision/mesh/mesh_data.h"
+#include "collision/object/obj_root.h"
+#include "dbg/draw_manager.h"
+#include "eft/effect.h"
+#include "eft/emitter.h"
+#include "eft/manager.h"
+#include "eft/srt.h"
+#include "gfx/anim/anim_set.h"
+#include "gfx/anim/skeletal_blend.h"
+#include "gfx/cam/viewproj.h"
+#include "gfx/lct/locator.h"
+#include "gfx/models/pera_chara.h"
+#include "global/c_b_shape_data.h"
+#include "global/c_collision_scene.h"
+#include "math/angle.h"
+#include "math/math.h"
+#include "math/random.h"
+#include "nn/util/util_MathEst.h"
+#include "pouch/pouch.h"
+#include "script/game.h"
+#include "snd/actor.h"
+#include "snd/effect_signal.h"
+#include "snd/evt/evt.h"
+#include "snd/evt/trigger.h"
+#include "snd/gogo_s.h"
+#include "snd/manager.h"
+#include "snd/seq_voice.h"
+#include "snd/sound_signal.h"
+#include "snd/voice.h"
+#include "sys/system.h"
+#include "sys/time/manager.h"
+#include "wld/base/srt.h"
+#include "wld/cam/manager.h"
+#include "wld/cam/target.h"
+#include "wld/chr/key_control.h"
+#include "wld/chr/sync_bones.h"
+#include "wld/fld/col/manager.h"
+#include "wld/fld/gmap/gmap.h"
+#include "wld/fld/gmap/manager.h"
+#include "wld/fld/item/data.h"
+#include "wld/fld/item/item.h"
+#include "wld/fld/item/manager.h"
+#include "wld/fld/mobj/manager.h"
+#include "wld/fld/mobj/mobj.h"
+#include "wld/fld/npc/manager.h"
+#include "wld/fld/npc/npc.h"
+#include "wld/fld/party/manager.h"
+#include "wld/fld/party/party.h"
+#include "wld/fld/player/hammer.h"
+#include "wld/fld/player/manager.h"
+#include "wld/fld/player/player.h"
+#include "wld/manager.h"
+#include "wld/res/res.h"
+#include "wld/system.h"
+
+namespace wld {
+namespace chr {
+
+// The names of the floor materials (Chr::m_SurfaceMaterial; "Plain" past the table).
+extern __attribute__((visibility("hidden"))) const char* const g_MaterialNames[MATERIAL_NAME_COUNT];
+
+static const char* GetMaterialName(u32 material) {
+    return material < MATERIAL_NAME_COUNT ? g_MaterialNames[material] : "Plain";
+}
+
+// The names a material sound or effect is looked up by, best first: `base`, the material and the
+// style, then each of the player's variant, the floor attribute and the map, course and stage
+// names after it; then `base` with the walk or run of `chr` and the material; then without the
+// variants. `play` tries one name.
+// FAKE: the two functions spell the lookup out each in their own lambda.
+#define TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)          \
+    s_Name = base;                                                                             \
+    s_Name += "_";                                                                             \
+    s_Name += GetMaterialName(material);                                                       \
+    if (style != nullptr) {                                                                    \
+        s_Name += "_";                                                                         \
+        s_Name += style;                                                                       \
+    }                                                                                          \
+    {                                                                                          \
+        const std::string& variant = fld::player::g_Manager->m_Param->m_SEVariant;             \
+        if (!variant.empty()) {                                                                \
+            s_Try = s_Name;                                                                    \
+            s_Try += "_";                                                                      \
+            s_Try += variant.c_str();                                                          \
+            if (play(chr, s_Try)) {                                                            \
+                return true;                                                                   \
+            }                                                                                  \
+        }                                                                                      \
+    }                                                                                          \
+    if (attribute != nullptr && *attribute != '\0') {                                          \
+        s_Try = s_Name;                                                                        \
+        s_Try += "_";                                                                          \
+        s_Try += attribute;                                                                    \
+        if (play(chr, s_Try)) {                                                                \
+            return true;                                                                       \
+        }                                                                                      \
+    }                                                                                          \
+    for (const std::string* place : {&pouch::g_PouchData->mapName, &pouch::g_PouchData->courseName, \
+                                     &pouch::g_PouchData->stageName}) {                         \
+        if (!place->empty()) {                                                                 \
+            s_Try = s_Name;                                                                    \
+            s_Try += "_";                                                                      \
+            s_Try += place->c_str();                                                           \
+            if (play(chr, s_Try)) {                                                            \
+                return true;                                                                   \
+            }                                                                                  \
+        }                                                                                      \
+    }                                                                                          \
+    s_Try = base;                                                                              \
+    s_Try += chr->isWalkSpeed() ? "_Walk_" : "_Run_";                                          \
+    s_Try += GetMaterialName(material);                                                        \
+    if (play(chr, s_Try)) {                                                                    \
+        return true;                                                                           \
+    }                                                                                          \
+    return play(chr, s_Name);
+
+// 0x710041e480
+eft::Handle Chr::playMaterialEffect(const char* name, const char* suffix, u32 material,
+                                    const math::Mtx43* mtx, const char* attribute, const char* style,
+                                    bool follow) {
+    eft::Handle result;
+    if (name == nullptr) {
+        return result;
+    }
+    std::pair<const eft::EffectData*, const eft::EffectData*> range =
+        eft::g_Manager->m_DataTable->findCached(name, false);
+    if (range.first == nullptr) {
+        return result;
+    }
+    auto play = [mtx, &result, range, follow](Chr* chr, const std::string& label) -> bool {
+        const eft::EffectData* data = nullptr;
+        eft::DataTable* table = eft::g_Manager->m_DataTable;
+        if (table->m_Data != nullptr && !label.empty() && range.first != nullptr &&
+            range.first != &eft::g_DefaultEffectData) {
+            u32 lo = static_cast<u32>(range.first - table->m_Data);
+            u32 hi = static_cast<u32>(range.second - table->m_Data);
+            if (lo != hi) {
+                for (;;) {
+                    u32 mid = (lo + hi) >> 1;
+                    s32 cmp = strcmp(table->m_Data[mid].m_Name, label.c_str());
+                    if (cmp == 0) {
+                        data = &table->m_Data[mid];
+                        break;
+                    }
+                    hi = cmp < 0 ? hi : mid;
+                    lo = cmp < 0 ? mid + 1 : lo;
+                    if (lo == hi) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (data == nullptr) {
+            return false;
+        }
+        math::Vec3 offset = math::Vec3::Zero();
+        if (chr->m_SurfaceFound || chr->m_OnSurface) {
+            offset.set_y(chr->m_SurfaceHeight);
+        }
+        if (follow) {
+            if (table->find(label.c_str()) != nullptr) {
+                result = eft::g_Manager->entry(label.c_str(), chr->m_Position + offset,
+                                               nn::util::Vector3f::ConstantZero, 1.0f, false);
+            } else {
+                result = eft::Handle();
+            }
+        } else {
+            result = chr->entryEffect(label.c_str(), offset);
+        }
+        if (eft::Effect* effect = result.isValid() ? result.m_Effect : nullptr) {
+            if ((effect->m_Data->m_BindFlags & 1) == 0) {
+                math::Vec3 pos = chr->m_Position + offset;
+                for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+                    if (eft::Emitter* emitter = effect->getEmitter(i)) {
+                        eft::SetOrderX(emitter->m_Translate, pos.get_x());
+                        eft::SetOrderY(emitter->m_Translate, pos.get_y());
+                        eft::SetOrderZ(emitter->m_Translate, pos.get_z());
+                    }
+                }
+            }
+            if (mtx != nullptr) {
+                for (s32 i = 0; i < effect->m_EmitterCount; i++) {
+                    if (eft::Emitter* emitter = effect->getEmitter(i)) {
+                        emitter->setWorldMatrix(*mtx);
+                    }
+                }
+            }
+        }
+        return true;
+    };
+    static std::string s_Base;
+    static std::string s_Try;
+    static std::string s_Name;
+    s_Base = name;
+    auto tryNames = [this, attribute, style, play](const std::string& base, u32 material) -> bool {
+        TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
+    };
+    if (suffix != nullptr && *suffix != '\0') {
+        std::string label(s_Base);
+        label += "_";
+        label += suffix;
+        if (tryNames(label.c_str(), material)) {
+            return result;
+        }
+    }
+    if (tryNames(s_Base, material)) {
+        return result;
+    }
+    if (tryNames(s_Base, 0)) {
+        return result;
+    }
+    std::string label(name);
+    play(this, label);
+    return result;
+}
+
+// 0x710041e890
+snd::VoiceHandle Chr::playMaterialSE(const char* name, const char* suffix, u32 material, bool ray,
+                                     f32 vol, f32 lpf) {
+    snd::VoiceHandle result;
+    if (name == nullptr || *name == '\0') {
+        return result;
+    }
+    const char* attribute = nullptr;
+    const char* style = nullptr;
+    // Plays `label` when the sound data has it.
+    // 0x710041f938
+    auto play = [vol, lpf, ray, &result](Chr* chr, const std::string& label) -> bool {
+        u32 id = snd::g_Manager->FindData(label.c_str());
+        if (id != 0xffffffff) {
+            result = chr->playSE(label.c_str(), vol, 0.0f);
+            if (result.isValid()) {
+                result.Get<snd::Voice>()->SetLpf(lpf, 0.0f);
+                if (ray) {
+                    if (snd::SeqVoice* voice = result.DynamicCast<snd::SeqVoice>()) {
+                        voice->m_Prepared = true;
+                    }
+                }
+            }
+        }
+        return id != 0xffffffff;
+    };
+    static std::string s_Base;
+    static std::string s_Try;
+    static std::string s_Name;
+    s_Base = name;
+    // 0x710041f53c
+    auto tryNames = [this, attribute, style, play](const std::string& base, u32 material) -> bool {
+        TRY_MATERIAL_NAMES(play, this, attribute, style, base, material, s_Name, s_Try)
+    };
+    if (suffix != nullptr && *suffix != '\0') {
+        std::string label(s_Base);
+        label += "_";
+        label += suffix;
+        if (tryNames(label.c_str(), material)) {
+            return result;
+        }
+    }
+    if (tryNames(s_Base, material)) {
+        return result;
+    }
+    if (tryNames(s_Base, 0)) {
+        return result;
+    }
+    std::string label(name);
+    play(this, label);
+    return result;
+}
+#undef TRY_MATERIAL_NAMES
+
+}  // namespace chr
+}  // namespace wld

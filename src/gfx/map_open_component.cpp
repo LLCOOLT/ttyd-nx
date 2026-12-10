@@ -11,6 +11,8 @@
 
 namespace gfx {
 
+MapOpenComponent::~MapOpenComponent() {}
+
 namespace {
 
 // An sRGB channel made linear.

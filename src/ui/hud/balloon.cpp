@@ -117,7 +117,7 @@ void Balloon::build() {
 
 // Prints message `label` once on the text of `ui` to measure it, in the message's colour.
 inline void MeasureLabel(UI* ui, const char* label) {
-    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->SetDrawFlag(0x111);
     writer->resetCursor();
     writer->StartPrint();
@@ -145,9 +145,8 @@ __attribute__((noinline)) void Balloon::open(const char* button, const char* lab
     if (mario != nullptr) {
         s32 type = mario->m_Pera->m_Type;
         bool koopa2D = mario->m_Koopa2D;
-        if (!koopa2D && type == wld::chr::PERA_BACKGROUND) {
-            size = "Info_Access_Size_Far";
-        }
+        // main tests the 2D flag first: either a background pera or the flag picks the far size.
+        size = (type == wld::chr::PERA_BACKGROUND || koopa2D) ? "Info_Access_Size_Far" : "Info_Access_Size_Default";
     }
     m_Model->m_AnimSet->play(size, 0, 0);
     m_Model->m_AnimSet->play(ButtonAnimeName(button), 1, 0);
@@ -185,7 +184,9 @@ Balloon::~Balloon() {
     if (m_Node != nullptr) {
         g_SceneNodes->removeNode(m_Node);
     }
-    delete m_Model;
+    if (m_Model != nullptr) {
+        m_Model->destroy();
+    }
     if (m_File != nullptr) {
         m_File->m_Manager->release(m_File);
     }
@@ -206,14 +207,15 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::fld::player::Player*
     }
     gfx::Camera* camera = g_Wld->m_GfxObj->getCamera3d();
     static math::Vec3 s_Pos(nn::util::Vector3f::ConstantZero);
+    nn::util::Vector3fType screen;
     math::Vec3 worldPos = s_Pos;
     if (!m_Flag90) {
         worldPos = player->m_Position;
         worldPos.set_y(worldPos.get_y() + *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(player) + 0x124));
     }
     worldPos = worldPos + m_Pos1;
-    nn::util::Vector3fType screen;
-    math::Vec3 screenPos = camera->calcScreenPos(static_cast<math::Vec3*>(&screen), worldPos + offset)
+    worldPos += offset;
+    math::Vec3 screenPos = camera->calcScreenPos(static_cast<math::Vec3*>(&screen), worldPos)
         ? math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f)
         : math::Vec3(1920.0f, 1080.0f, 1.0f);
     f32 x = screenPos.get_x() - 960.0f + 540.0f;

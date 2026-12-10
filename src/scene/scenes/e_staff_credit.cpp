@@ -127,12 +127,11 @@ bool E_StaffCredit::exec() {
         if (!save::g_Manager->m_Storage->m_Tasks->isIdle()) {
             return true;
         }
-        wld::fld::Manager* field = wld::fld::g_Manager;
-        field->m_SceneMap = true;
-        field->enterMap("end_00", nullptr);
-        field->loadScripts();
-        field->loadModels();
-        field->m_StateManager->change(wld::fld::STATE_IDLE);
+        wld::fld::g_Manager->m_SceneMap = true;
+        wld::fld::g_Manager->enterMap("end_00", nullptr);
+        wld::fld::g_Manager->loadScripts();
+        wld::fld::g_Manager->loadModels();
+        wld::fld::g_Manager->m_StateManager->change(wld::fld::STATE_IDLE);
         gfx::g_Manager->m_TextureLibrary->loadDispos(4, "contents:/graphics/textures/dispos/end_00.bntx");
         gfx::g_Manager->m_TextureLibrary->loadDispos(5, "contents:/graphics/textures/dispos/end_00.detail.bntx");
         eft::ResourceManager* eftRes = eft::g_Manager->m_Resources;
@@ -189,9 +188,8 @@ bool E_StaffCredit::exec() {
         }
         wld::fld::g_Manager->disposMap();
         as::g_Manager->m_FullGarbageCollect = true;
-        wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
-        mario->setPos(0.0f, 0.0f, 0.0f);
-        mario->hide();
+        wld::fld::g_Manager->m_PlayerManager->find("mario")->setPos(0.0f, 0.0f, 0.0f);
+        wld::fld::g_Manager->m_PlayerManager->find("mario")->hide();
         snd::slot::SetVolume("SE_Group", 1.0f, 100.0f);
         RunScript(m_Thread, "staff_credit", "void start()");
         wld::cam::Manager* cam = g_Wld->m_CamManager;
@@ -227,7 +225,9 @@ bool E_StaffCredit::exec() {
         m_Step = STEP_WAIT_END;
         return true;
     case STEP_WAIT_END:
-        if (gfx::g_Manager->m_DelayQueue.m_List.empty() && wld::res::g_ResManager->isLoaded()) {
+        // FAKE: __builtin_expect (docs/FAKES.md): without it this block is under 2% of the entry's
+        // frequency and the link keeps fade::Manager::clear a call (cold call site); main inlines it.
+        if (gfx::g_Manager->m_DelayQueue.m_List.empty() && __builtin_expect(wld::res::g_ResManager->isLoaded(), 1)) {
             fade::g_Manager->clear(0);
             m_Manager->m_NextLabel = "*タイトル";
             m_Manager->m_ChangeRequest = true;

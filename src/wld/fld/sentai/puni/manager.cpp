@@ -96,7 +96,7 @@ mri::Puni* Manager::takeNearest(mri::Puni* puni) {
             mri::Puni* leader = *it;
             f32 distance = Distance(puni->m_Pos, leader->m_Pos);
             if (nearest > distance) {
-                math::Vec3 start = puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f);
+                math::Vec3 start(nn::util::neon::VectorZeroW((puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f))._v));
                 math::Vec3 end = start + (leader->m_Pos - puni->m_Pos + math::Vec3(0.0f, 0.1f, 0.0f));
                 CollisionSegment segment(start, math::Vec3(nn::util::neon::VectorZeroW(end._v)));
                 CollisionResult result;
@@ -238,9 +238,9 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         mri::g_PuniSystem->m_Attack == 3) {
         bool outside = false;
         if (mri::g_PuniTurnByCameraA) {
-            outside = isOutsideQuad(velocity, puni->m_Pos, mri::s_AreaA);
+            outside = isOutsideQuad(puni->m_Pos, velocity, mri::s_AreaA);
         } else if (mri::g_PuniTurnByCameraB) {
-            outside = isOutsideQuad(velocity, puni->m_Pos, mri::s_AreaB);
+            outside = isOutsideQuad(puni->m_Pos, velocity, mri::s_AreaB);
         }
         if (!outside && puni->m_HitCount < 1) {
             return;
@@ -384,7 +384,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
 // Whether the point `pos` moved by `delta` stays out of the quad `quad` (four x-z corners): the
 // moved point is on the outer side of one of its edges (0x7100a2f8f0; provisional name).
 // 0x7100a2f8f0
-bool Manager::isOutsideQuad(const math::Vec3& delta, const math::Vec3& pos, const math::Vec3* quad) {
+bool Manager::isOutsideQuad(const math::Vec3& pos, const math::Vec3& delta, const math::Vec3* quad) {
     f32 x = pos.get_x();
     f32 z = pos.get_z();
     f32 nx = x + delta.get_x();
@@ -526,7 +526,9 @@ void Manager::turn(mri::Puni* puni) {
 
 // 0x7100a3026c
 s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3* hit, f32 distance) {
-    CollisionSegment segment(pos, math::Vec3(nn::util::neon::VectorZeroW((pos + dir * distance)._v)));
+    CollisionSegment segment;
+    segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((pos + dir * distance)._v));
+    segment.m_Start = pos;
     CollisionResult result;
     if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         return mri::PUNI_HIT_NONE;

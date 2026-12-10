@@ -132,17 +132,13 @@ static void WaitAnimeEnd(ChrHandle handle, s32 index) {
     context->done();
 }
 
-// TODO: matched while m_Model and m_AnimeNames were direct Chr members. Through the embedded
-// ModelCtrl the two field accesses share one address, and the optimiser then drops handle.get()'s
-// null tests (320 bytes vs 352).
+// Main keeps the lookup's null path in front of the first access: the lookup and the slot's
+// destruction are out of line in other units, so they are inlined only at the link.
+// 0x71005b02d0
 static void DestroyAnime(ChrHandle handle, s32 index) {
     as::Context::current()->done();
-    Chr* chr = handle.get();
-    std::string& name = chr->m_ModelLoads.m_AnimeNames[index];
-    if (!name.empty()) {
-        name = "";
-        chr->m_ModelLoads.m_Model->destroyAnime(index);
-    }
+    Chr* chr = static_cast<Chr*>(util::GetHandleObject(handle));
+    wld::chr::DestroyModelAnime(chr->m_ModelLoads, index);
 }
 
 // `other` is not read; the talk animations are always searched.

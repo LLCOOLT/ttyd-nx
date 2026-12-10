@@ -24,14 +24,10 @@ f32 Interpolate(u32 curve, f32 from, f32 to, f32 time, f32 duration) {
         f32 rate = time * time;
         return (to - from) * rate / (duration * duration) + from;
     }
-    case 2: {
-        f32 rate = time * time * time;
-        return (to - from) * rate / (duration * duration * duration) + from;
-    }
-    case 3: {
-        f32 rate = time * time * time * time;
-        return (to - from) * rate / (duration * duration * duration * duration) + from;
-    }
+    case 2:
+        return (to - from) * (time * time * time) / (duration * duration * duration) + from;
+    case 3:
+        return (to - from) * (time * time * time * time) / (duration * duration * duration * duration) + from;
     case 4: {
         f32 rest = duration - time;
         return (to - from) + from - (to - from) * (rest * rest) / (duration * duration);

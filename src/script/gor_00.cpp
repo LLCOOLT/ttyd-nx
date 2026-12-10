@@ -139,6 +139,8 @@ static const wld::fld::nannpc::Entry s_SuifuEntries[] = {
 
 // Where the sailors stand (0x71025ad860); the minions' circle and the push area are placed from
 // it too.
+static math::Vec3 s_SuifuBasePos(0.0f, -1.5f, -22.5f);
+
 // Waypoints for the sailors walking away (0x71025ad560, 0x71025ad5a0).
 static math::Vec3 s_SuifuAwayPos0[4] = {
     math::Vec3(309.0f, 15.0f, -375.0f),
@@ -152,8 +154,6 @@ static math::Vec3 s_SuifuAwayPos1[4] = {
     math::Vec3(189.0f, 115.0f, -553.0f),
     math::Vec3(201.0f, 115.0f, -562.0f),
 };
-
-static math::Vec3 s_SuifuBasePos(0.0f, -1.5f, -22.5f);
 
 // The motions of the minions running (0x7100edb090): two NPCs each.
 static s16 s_GundanRunAnime[] = {
@@ -244,9 +244,9 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
         } else {
             npc->mode = 1;
             if (r < 150) {
-                npc->subMode = math::Randi(0, 499) + 300;
+                npc->subMode = std::uniform_int_distribution<s32>(0, 499)(math::g_RandomEngine) + 300;
             } else {
-                npc->subMode = math::Randi(0, 2499) + 500;
+                npc->subMode = std::uniform_int_distribution<s32>(0, 2499)(math::g_RandomEngine) + 500;
             }
             npc->startTime = pouch::g_PouchData->fieldTime;
         }

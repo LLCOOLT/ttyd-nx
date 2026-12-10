@@ -11,6 +11,8 @@
 #include "nn/mem/mem_StandardAllocator.h"
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/handle.h"
+#include "wld/btl/item/item.h"
 #include "wld/btl/unit/model.h"
 #include "wld/res/res.h"
 
@@ -48,10 +50,10 @@ inline f32 GetParam(const char* name) {
     return param->m_Value;
 }
 
-// Deletes the model a handle names (slot 2 of its vtable, Chr::attach in chr.h's naming) and
+// Deletes the item a handle names (slot 2 of its vtable, Chr::attach in chr.h's naming) and
 // clears the handle.
-inline void DeleteModel(unit::ModelHandle& handle) {
-    unit::Model* model = handle.get();
+inline void DeleteModel(item::ItemHandle& handle) {
+    item::Item* model = handle.get();
     if (model != nullptr) {
         model->attach();
         handle.reset();

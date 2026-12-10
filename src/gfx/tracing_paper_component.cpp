@@ -150,9 +150,10 @@ models::SamplerEntry::SamplerEntry(const char* label, size_t labelLength, Manage
         m_Slots[level] = manager->registerNvnSampler(copy).ToData()->value;
         delete copy;
     }
-    m_Selected = 0;
-    m_Level = 1;
-    m_LevelMax = 3;
+    m_LevelSlots[0] = 0;
+    m_LevelSlots[1] = 0;
+    m_LevelSlots[2] = 1;
+    m_LevelSlots[3] = 3;
 }
 
 }  // namespace gfx

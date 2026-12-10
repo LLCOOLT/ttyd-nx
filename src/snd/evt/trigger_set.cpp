@@ -272,7 +272,8 @@ void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
     f32 sin = nn::util::SinEst(rad);
     f32 cos = nn::util::CosEst(rad);
     *x += sin * distance;
-    *z -= cos * distance;
+    f32 zv = *z;
+    *z = zv - cos * distance;
 }
 
 // 0x7100097630
@@ -280,10 +281,10 @@ void Rotate(f32 angle, f32* x, f32* z) {
     f32 rad = ToRadians(angle);
     f32 sin = nn::util::SinEst(rad);
     f32 cos = nn::util::CosEst(rad);
-    f32 old_x = *x;
-    f32 old_z = *z;
-    *x = old_x * cos - sin * old_z;
-    *z = sin * old_x + old_z * cos;
+    f32 nx = *x * cos - sin * *z;
+    f32 nz = sin * *x + *z * cos;
+    *x = nx;
+    *z = nz;
 }
 
 }  // namespace fnd

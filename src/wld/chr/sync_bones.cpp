@@ -9,8 +9,10 @@
 #include "gfx/lct/locator.h"
 #include "gfx/model_obj.h"
 #include "gfx/models/default_obj.h"
+#include "global/c_collision_scene.h"
 #include "global/c_mesh_wii_u.h"
 #include "nn/g3d/g3d_ModelObj.h"
+#include "nn/util/util_Color.h"
 #include "sys/system.h"
 #include "wld/fld/player/state.h"
 
@@ -99,6 +101,19 @@ __attribute__((noinline)) void SyncBones::Bone::calc() {
     m_PrevInvMatrix = m_PrevMatrix;
 }
 
+// The collision scene whose meshes are the bodies: the second pointer of the object `source` points to.
+static inline const CCollisionScene* GetScene(const void* source) {
+    return static_cast<const CCollisionScene* const*>(*static_cast<const void* const*>(source))[1];
+}
+
+// The name of bone `index` of `model`'s skeleton, or null without a name table.
+static inline const char* GetBoneName(gfx::ModelObj* model, s32 index) {
+    const nn::g3d::ResSkeleton* skeleton =
+        static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetResource();
+    const nn::g3d::ResDic* dic = skeleton->GetBoneDic();
+    return dic != nullptr ? dic->GetKeyString(index) : nullptr;
+}
+
 // 0x71003d7ec4
 void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     if (m_Setup) {
@@ -108,33 +123,23 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
     }
     m_Bones.clear();
     m_Setup = true;
-    if (source == nullptr) {
+    if (*static_cast<const void* const*>(source) == nullptr) {
         return;
     }
-
-    const u8* const* root = *reinterpret_cast<const u8* const* const*>(source);
-    if (root == nullptr) {
-        return;
-    }
-    const u8* table = root[1];
-    u32 count = *reinterpret_cast<const u32*>(table + 0x2f8);
+    u32 count = GetScene(source)->m_Model.m_MeshCount;
     if (count == 0) {
         return;
     }
 
-    u8* bodies = *reinterpret_cast<u8* const*>(table + 0x308);
     gfx::models::DefaultObj* defaultObj = static_cast<gfx::models::DefaultObj*>(model);
     for (u32 i = 0; i < count; i++) {
-        Body* body = reinterpret_cast<Body*>(bodies + i * 0x1d0);
-        s32 syncIdx = GetSyncIndex(body->getName());
+        CMeshWiiU* mesh = GetScene(source)->GetMesh(i);
+        s32 syncIdx = GetSyncIndex(mesh->GetName());
         s32 boneIdx = -1;
         if (syncIdx != -1) {
-            nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(model->getG3dModel());
-            const nn::g3d::ResSkeleton* skeleton = g3dModel->GetResource()->GetSkeleton();
-            s32 boneCount = skeleton->GetBoneCount();
+            s32 boneCount = static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetBoneCount();
             for (s32 j = 0; j < boneCount; j++) {
-                const char* boneName = skeleton->GetBone(j)->GetName();
-                if (boneName != nullptr && GetSyncIndex(boneName) == syncIdx) {
+                if (syncIdx == GetSyncIndex(GetBoneName(model, j))) {
                     boneIdx = j;
                     break;
                 }
@@ -143,9 +148,14 @@ void SyncBones::setup(const void* source, gfx::ModelObj* model) {
 
         Bone* bone = new Bone();
         m_Bones.push_back(bone);
-        bone->m_Body = body;
+        bone->m_Body = reinterpret_cast<Body*>(mesh);
         if (boneIdx != -1) {
             bone->m_Locator = defaultObj->m_Locators->add(boneIdx);
+        } else {
+            // No bone for the body: the index is read again (for a message the release build drops)
+            // and the body keeps its place.
+            GetSyncIndex(mesh->GetName());
+            mesh->ApplyTranslate();
         }
     }
 
@@ -285,13 +295,141 @@ void SyncBones::updateVisible(const void* chrState, bool hidden) {
     }
 }
 
-// 0x71003d8d60
-// TODO: _GLOBAL__sub_I_sync_bones.cpp, 7.4 KB: the file's static tables. It builds a vector of
-// 11 pairs of names (two std::string and a u64 each, 0x38 bytes), vectors of names, of int
-// pairs ((2, 3), (3, 3), (1, 4) ... (3, 10)), of Color4f (1, 1, 1, 1) and of float vectors, the
-// 0x68-byte array destroyed by 0x71003d8b50 and two vectors of 0x38-byte polymorphic entries
-// (0x71003dad74). Not written.
-static std::vector<std::vector<f32>> s_FloatVectors;
+// The file's static tables (0x71003d8d60, _GLOBAL__sub_I_sync_bones.cpp): a debug curve editor's
+// lists. Nothing in main reads them.
+
+namespace {
+
+// A curve type of the editor's list (0x38 bytes): the Japanese and English names, the number of
+// control points and of extra parameters.
+struct BonePair {
+    BonePair(const std::string& label, const std::string& name, s32 pointCount, s32 paramCount) {
+        m_Label = label;
+        m_Name = name;
+        m_PointCount = pointCount;
+        m_ParamCount = paramCount;
+    }
+
+    std::string m_Label;  // 0x00
+    std::string m_Name;   // 0x18
+    s32 m_PointCount;     // 0x30
+    s32 m_ParamCount;     // 0x34
+};
+
+// A curve and easing type pair of the editor (0x18 bytes).
+struct BoneMap {
+    s32 m_CurveType;      // 0x00: math::bezier CurveType_*
+    s32 m_EaseType;       // 0x04: math::bezier EaseType_*, -1 for none
+    const f32* m_Values;  // 0x08
+    s32 m_ValueCount;     // 0x10
+};
+
+// An entry of the editor's two (always empty) target lists (0x38 bytes, polymorphic).
+struct EditTarget {
+    virtual ~EditTarget();
+
+    u8 pad_8[0x38 - 8];
+};
+
+}  // namespace
+
+static const std::string s_Tag = "KP";  // 0x7102546348
+
+// The curve types (0x7102546360), in CurveType_* order.
+static const std::vector<BonePair> s_CurveTypes = {
+    BonePair("\xe7\x9b\xb4\xe7\xb7\x9a", "Linear", 2, 0),                     // 直線
+    BonePair("\xe4\xba\x8c\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Quadratic", 3, 0),  // 二次曲線
+    BonePair("\xe4\xb8\x89\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Cubic", 4, 0),      // 三次曲線
+    BonePair("\xe5\x9b\x9b\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Quartic", 5, 0),    // 四次曲線
+    BonePair("\xe4\xba\x94\xe6\xac\xa1\xe6\x9b\xb2\xe7\xb7\x9a", "Quintic", 6, 0),    // 五次曲線
+    BonePair("\xe6\xad\xa3\xe5\xbc\xa6\xe6\x9b\xb2\xe7\xb7\x9a", "Sine", 3, 0),       // 正弦曲線
+    BonePair("\xe6\x8c\x87\xe6\x95\xb0\xe6\x9b\xb2\xe7\xb7\x9a", "Exponential", 3, 0),  // 指数曲線
+    BonePair("\xe5\x86\x86\xe6\x9b\xb2\xe7\xb7\x9a", "Circular", 3, 0),               // 円曲線
+    BonePair("\xe6\x88\xbb\xe3\x82\x8b\xe6\x9b\xb2\xe7\xb7\x9a", "Back", 3, 1),       // 戻る曲線
+    BonePair("\xe5\xbc\xbe\xe6\x80\xa7\xe6\x9b\xb2\xe7\xb7\x9a", "Elastic", 3, 2),    // 弾性曲線
+    BonePair("\xe8\xb7\xb3\xe3\x81\xad\xe8\xbf\x94\xe3\x82\x8a", "Bounce", 3, 3),     // 跳ね返り
+};
+
+// The easing types (0x7102546378), in EaseType_* order.
+static const std::vector<std::string> s_EaseTypes = {"Custom", "Ease In", "Ease Out", "Ease In Out"};
+
+// Every curve with every easing (0x7102546390) and their count (0x71025463a8).
+static const std::vector<BoneMap> s_CurveEasings = {
+    {0, -1}, {0, -1}, {0, -1}, {5, 1}, {5, 2}, {5, 3}, {1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2},
+    {2, 3},  {3, 1},  {3, 2},  {3, 3}, {4, 1}, {4, 2}, {4, 3}, {6, 1}, {6, 2}, {6, 3}, {7, 1},
+    {7, 2},  {7, 3},  {8, 1},  {8, 2}, {8, 3}, {9, 1}, {9, 2}, {9, 3}, {10, 1}, {10, 2}, {10, 3},
+};
+static const s32 s_CurveEasingCount = static_cast<s32>(s_CurveEasings.size());
+
+// Default control values (0x71025463b0, 0x71025463c8).
+static const std::vector<std::vector<f32>> s_DefaultValues = {
+    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+};
+static const std::vector<std::vector<f32>> s_DefaultValues2 = {
+    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+};
+
+static const std::vector<nn::util::Color4f> s_CurveColors = {{{1.0f, 1.0f, 1.0f, 1.0f}}};  // 0x71025463e0
+static const std::vector<nn::util::Color4f> s_PointColors = {{{1.0f, 1.0f, 1.0f, 1.0f}}};  // 0x71025463f8
+
+// Sizes (0x7102546410).
+static const std::vector<std::vector<f32>> s_Sizes = {
+    {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
+    {2.0f, 2.0f, 2.0f, 2.0f}, {4.0f, 4.0f, 4.0f, 4.0f}, {4.0f, 4.0f, 4.0f, 4.0f},
+};
+
+static const std::vector<nn::util::Color4f> s_BackColors = {{{0.0f, 0.0f, 0.0f, 0.0f}}};  // 0x7102546428
+
+// The editor's modes (0x7102546440): 無効, 通常モード, 組立モード.
+static const std::vector<std::string> s_Modes = {
+    "\xe7\x84\xa1\xe5\x8a\xb9",
+    "\xe9\x80\x9a\xe5\xb8\xb8\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
+    "\xe7\xb5\x84\xe7\xab\x8b\xe3\x83\xa2\xe3\x83\xbc\xe3\x83\x89",
+};
+
+// The editor's menus (0x7102546458): カーブ選択, メインメニュー.
+static const std::vector<std::string> s_Menus = {
+    "\xe3\x82\xab\xe3\x83\xbc\xe3\x83\x96\xe9\x81\xb8\xe6\x8a\x9e",
+    "\xe3\x83\xa1\xe3\x82\xa4\xe3\x83\xb3\xe3\x83\xa1\xe3\x83\x8b\xe3\x83\xa5\xe3\x83\xbc",
+};
+
+// One curve being edited (0x68 bytes).
+struct CurveSlot {
+    CurveSlot() : m_Curve(-1), m_Values(6) {
+        for (s32 i = 0; i < 6; i++) {
+            m_In[i] = 0.0f;
+            m_Out[i] = 0.0f;
+            m_Values[i] = 0.0f;
+        }
+        m_ScaleX = 1.0f;
+        m_ScaleY = 1.0f;
+        m_Flags = 0;
+        m_Ease = 0;
+        m_Count = 1;
+    }
+
+    s32 m_Curve;               // 0x00
+    s32 m_Ease;                // 0x04
+    s32 m_Count;               // 0x08
+    f32 m_In[6];               // 0x0c
+    f32 m_Out[6];              // 0x24
+    std::vector<f32> m_Values; // 0x40
+    f32 m_ScaleX;              // 0x58
+    f32 m_ScaleY;              // 0x5c
+    s32 m_Flags;               // 0x60
+};
+
+static CurveSlot s_Slots[10];  // 0x7102546470 (destroyed by 0x71003d8b50)
+
+static std::vector<EditTarget> s_Targets;      // 0x7102546880
+static std::vector<EditTarget> s_TargetsPrev;  // 0x7102546898
 
 }  // namespace chr
 }  // namespace wld

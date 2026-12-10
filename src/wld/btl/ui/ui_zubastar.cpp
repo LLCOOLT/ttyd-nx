@@ -191,10 +191,10 @@ inline math::Vec3 GetOriginScreenPos() {
 void UIZubastar::draw() {
     if (static_cast<u32>(m_State - 1) < 2) {
         ACWork* ac = g_BattleWork->m_AC;
-        if (m_PressTimer <= 0.0f) {
-            m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
-        } else {
+        if (m_PressTimer > 0.0f) {
             m_Button->changeAnime("AC_Parts_Key_Glow", 10, 0, 0.0f);
+        } else {
+            m_Button->changeAnime("AC_Parts_Key_Glow_Off", 10, 0, 0.0f);
         }
         f32 rate = ac->m_ZubaStarGauge / 100.0f;
         if (rate <= 0.0f || m_State != ZUBASTAR_STATE_SHOWN) {
@@ -217,10 +217,10 @@ void UIZubastar::draw() {
             m_Gauge->deleteAnime(8);
             m_Gauge->deleteAnime(9);
         } else {
-            if (m_PressTimer <= 0.0f) {
-                m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
-            } else {
+            if (m_PressTimer > 0.0f) {
                 m_Gauge->changeAnime("AC_Gauge_Meter_Glow", 10, 0, 0.0f);
+            } else {
+                m_Gauge->changeAnime("AC_Gauge_Meter_Glow_Off", 10, 0, 0.0f);
             }
             m_Gauge->setAnimeFrame(rate * 100.0f, 6);
             m_Gauge->setAnimeFrame(0.0f, 11);

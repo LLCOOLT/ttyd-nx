@@ -211,7 +211,7 @@ Mobj::Mobj(Manager* manager)
 // 0x7100437ce0
 Mobj::~Mobj() {
     if (m_Script.get() != nullptr) {
-        res::g_Manager->release(res::ResHandle(m_ScriptRes.get()));
+        res::g_ResManager->release(res::ResHandle(m_ScriptRes.get()));
         m_ScriptRes.reset();
         m_Script.reset();
     }
@@ -265,7 +265,7 @@ void Mobj::updateVisibility() {
         m_Access->offeredSeen = m_Access->offered;
     }
     m_ActionScripts.releaseEnded(1);
-    MobjStateManager* states = m_StateManager;
+    MobjStateManager* states = m_StateManager.get();
     states->m_Changed = false;
     if (states->m_Current != nullptr) {
         states->m_Current->update(states->m_Owner);
@@ -303,27 +303,36 @@ void Mobj::updateVisibility() {
     math::Vec3 eyePos =
         *reinterpret_cast<const math::Vec3*>(&camMgr->m_States[camMgr->m_Level]->m_View->m_Eye);
     player::Player* mario = player::GetMario();
-    std::string parentName(m_DistEraseParent);
-    bool fade = false;
     Mobj* parent = nullptr;
-    if (!parentName.empty()) {
-        for (chr::Chr& c : fld::g_Manager->m_MobjManager->m_ChrList) {
-            if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
-                parent = chr::DynamicCast<Mobj>(&c);
-                if (parent != nullptr) {
-                    gfx::models::DefaultObj* parentObj = parent->m_ModelLoads.m_Model->getObj();
-                    fade = parentObj->m_DisplayType == 1 && parentObj->m_FadeType != 1;
-                    goto after_fade_check;
-                }
-                break;
+    bool fade = false;
+    {
+        std::string parentName = m_DistEraseParent;
+        if (parentName.empty()) {
+            if (isVisible()) {
+                f32 nearSq = m_CameraFadeNear * m_CameraFadeNear;
+                fade = math::Vec3Static::DistanceSquared(math::Vec3(eyePos.get_x(), 0.0f, eyePos.get_z()),
+                                                         math::Vec3(m_Position.get_x(), 0.0f, m_Position.get_z())) <
+                       nearSq;
             }
+        } else {
+            fld::Manager* manager = fld::g_Manager;
+            for (chr::Chr& c : manager->m_MobjManager->m_ChrList) {
+                if (std::strcmp(c.m_Name, parentName.c_str()) == 0) {
+                    parent = chr::DynamicCast<Mobj>(&c);
+                    if (parent != nullptr) {
+                        gfx::models::DefaultObj* parentObj = parent->m_ModelLoads.m_Model->getObj();
+                        if (parentObj->m_DisplayType != 1) {
+                            fade = false;
+                            goto after_fade_check;
+                        }
+                        fade = parentObj->m_FadeType != 1;
+                        goto after_fade_check;
+                    }
+                    break;
+                }
+            }
+            fade = manager->m_ColManager->isContainBoundingBox(parentName.c_str(), math::Vec3(mario->m_Position), 0.0f);
         }
-        fade = fld::g_Manager->m_ColManager->isContainBoundingBox(parentName.c_str(), math::Vec3(mario->m_Position),
-                                                                  0.0f);
-    } else if (isHouseOut()) {
-        fade = math::Vec3Static::DistanceSquared(math::Vec3(eyePos.get_x(), 0.0f, eyePos.get_z()),
-                                                 math::Vec3(m_Position.get_x(), 0.0f, m_Position.get_z())) <
-               m_CameraFadeNear * m_CameraFadeNear;
     }
 after_fade_check:
     if (m_DistErased != fade) {
@@ -407,8 +416,8 @@ static std::string ItemCountName(const dbg::mobj::ObjectKey* dispos);
 // 0x7100438e78
 void Mobj::drawDebugInfo() {
     const MobjItemSet* sets;
-    if (m_Dispos != nullptr && m_Dispos->itemSetId != nullptr) {
-        sets = reinterpret_cast<const MobjItemSet*>(&m_Dispos->itemSetId);
+    if (m_Dispos != nullptr && m_Dispos->itemSets[0].id != nullptr) {
+        sets = reinterpret_cast<const MobjItemSet*>(m_Dispos->itemSets);
     } else if (m_Data != nullptr && m_Data->itemSets[0].id != nullptr) {
         sets = m_Data->itemSets;
     } else {
@@ -912,7 +921,7 @@ void Mobj::init(const EntryParam& param) {
 
         // An item lot whose first entry is a map item that was not collected yet resets the
         // object's flag and switch.
-        const char* lotId = m_Dispos->itemSetId;
+        const char* lotId = m_Dispos->itemSets[0].id;
         if (lotId != nullptr) {
             const item::ItemLotData* lot = static_cast<const item::ItemLotData*>(
                 g_Wld->m_FldData.getAs<res::ResElf>()->getSymbol("wld::fld::data::s_data"));
@@ -1201,13 +1210,21 @@ struct ItemSetData {
 // What an item set without a usable entry gives (0x7100ece3a8).
 static const MobjItemSet s_DefaultItemSet = {"BL_IC_GET_1COIN", 0};
 
+// FAKE (docs/FAKES.md): the bool tests are combined through these inline `&&` helpers, which become i1
+// selects that keep main's operand order in the `and`s (BLK2's AllOf).
+static inline bool AllOf(bool a, bool b, bool c, bool d, bool e) { return a && b && c && d && e; }
+static inline bool Both(bool a, bool b) { return a && b; }
+
 // 0x710043ffb0
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) bool Mobj::canReact() {
     u32 lastHitBits = *reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(this) + 0x218);
+    u32 drawFlags = m_DrawFlags;
+    u32 reactionFlags = m_ReactionFlags;
+    bool changed = ((drawFlags ^ lastHitBits) & reactionFlags) != 0;
     u8 reactionsPaused = *reinterpret_cast<const u8*>(&fld::g_Manager->m_MobjManager->m_AccessFromPartyDisabled);
-    bool hit = (reactionsPaused == 0) & (((m_DrawFlags ^ lastHitBits) & m_ReactionFlags) != 0);
+    bool hit = Both(reactionsPaused == 0, changed);
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     if (mario != nullptr && !m_ReactionNoCheckPlayer) {
         bool playable = true;
@@ -1222,10 +1239,10 @@ __attribute__((noinline)) bool Mobj::canReact() {
         }
         bool hpOk = pouch::g_PouchData->hp > 0;
         bool eventOk = (mario->m_Flags->event & 0x10) == 0;
-        hit &= playable & hpOk & eventOk & mario->isFree();
+        hit = AllOf(mario->isFree(), eventOk, hpOk, playable, hit);
     }
     u8 linkFlags = *reinterpret_cast<const u8*>(reinterpret_cast<const u8*>(fld::g_Manager->m_MaplinkManager) + 0xc);
-    return ((linkFlags & 2) == 0) & hit;
+    return Both((linkFlags & 2) == 0, hit);
 }
 
 // 0x7100440124
@@ -1665,7 +1682,8 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
     if (g3dModel == nullptr) {
         return;
     }
-    for (s32 i = 0; i < g3dModel->GetMaterialCount(); i++) {
+    s32 materialCount = g3dModel->GetMaterialCount();
+    for (s32 i = 0; i < materialCount; i++) {
         nn::g3d::MaterialObj* material = g3dModel->GetMaterial(i);
         const nn::g3d::ResMaterial* res = material->GetResource();
         for (s32 j = 0; j < res->GetTextureCount(); j++) {
@@ -1685,7 +1703,7 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
                 std::string prefix = mapName + "_" + objName + "_" + res->GetName() + "_";
                 std::stringstream prefixSs;
                 for (u8 c : prefix) {
-                    if (c >= 0x80) {
+                    if ((c & 0x80) != 0) {
                         prefixSs << std::hex << static_cast<s32>(c);
                     } else {
                         prefixSs << static_cast<char>(c);
@@ -1695,7 +1713,7 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
 
                 std::stringstream texSs;
                 for (u8 c : textureName) {
-                    if (c >= 0x80) {
+                    if ((c & 0x80) != 0) {
                         texSs << std::hex << static_cast<s32>(c);
                     } else {
                         texSs << static_cast<char>(c);
@@ -1703,9 +1721,10 @@ void Mobj::setMultimapTexture(const std::string& textureName) {
                 }
                 std::string texStr = texSs.str();
                 if (texStr.compare(0, prefix.size(), prefix) == 0) {
-                    nn::g3d::TextureRef ref =
-                        gfx::g_Manager->m_TextureLibrary->findTextureRef(4, texStr, std::string());
-                    if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+                    gfx::TextureLibrary::TextureRef found =
+                        gfx::g_Manager->m_TextureLibrary->findTexture(4, texStr, std::string());
+                    if (found.m_View != nullptr && found.m_Slot.IsValid()) {
+                        nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};
                         material->SetTexture(j, ref);
                     }
                 }
@@ -1747,9 +1766,10 @@ void Mobj::setMultimapTextureDirect(const std::string& materialName, const std::
                     ss << static_cast<char>(c);
                 }
             }
-            nn::g3d::TextureRef ref =
-                gfx::g_Manager->m_TextureLibrary->findTextureRef(4, ss.str(), std::string());
-            if (ref.pTextureView != nullptr && ref.descriptorSlot.IsValid()) {
+            gfx::TextureLibrary::TextureRef found =
+                gfx::g_Manager->m_TextureLibrary->findTexture(4, ss.str(), std::string());
+            if (found.m_View != nullptr && found.m_Slot.IsValid()) {
+                nn::g3d::TextureRef ref = {found.m_View, found.m_Slot};
                 material->SetTexture(i, ref);
             }
         }
@@ -3291,11 +3311,11 @@ __attribute__((noinline)) void AudienceMember::clear() {
     std::memset(m_Params, 0, sizeof(m_Params));
     m_Status = 0;
     m_Kind = 0;
-    m_ItemOnIndex = -1;
+    m_ItemOnIndex = 0;
     m_ModelName = nullptr;
     m_Anims = nullptr;
     m_KindData = nullptr;
-    m_Anime = 0;
+    m_Anime = -1;
     m_Timer = 0.0f;
     m_PolyAnimCount = 0.0f;
     std::memset(m_AnimeWork, 0, sizeof(m_AnimeWork));
@@ -3324,14 +3344,8 @@ __attribute__((noinline)) void AudienceMember::clear() {
     m_OutOfScreenCtrl = false;
     m_EventShow = false;
     m_EventShowTimer = 0.0f;
-    m_WorkCount = 0.0f;
-    m_WorkFrame = 0.0f;
-    m_MoveStartX = 0.0f;
-    m_MoveEndX = 0.0f;
-    m_MoveStartY = 0.0f;
-    m_MoveEndY = 0.0f;
-    m_MoveStartZ = 0.0f;
-    m_MoveEndZ = 0.0f;
+    // The eight floats from m_WorkCount to m_MoveEndZ: main stores them as one memset (before the 0x140 group).
+    std::memset(&m_WorkCount, 0, 8 * sizeof(f32));
     m_MoveDelta = math::Vec3::Zero();
     m_MoveGravity = 0.0f;
     m_MoveType = 0;
@@ -3353,9 +3367,13 @@ __attribute__((noinline)) void AudienceMember::clear() {
     m_MoveDistance = 0.0f;
     m_DiveDepth = 0.0f;
     m_MoveDirection = 0;
+    pad_250 = 0;
     m_WorkVec = math::Vec3::Zero();
+    pad_270[0] = 0;
+    pad_270[1] = 0;
     m_MoveMode = 0;
     m_SoundHandle.Invalidate();
+    m_SubSoundHandle.Invalidate();
     m_GreatCheers.Invalidate();
     m_CrisisVoice.Invalidate();
     m_ModelRes.reset();

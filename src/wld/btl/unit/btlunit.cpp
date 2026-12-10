@@ -597,7 +597,7 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
         res::PushCategory(1);
         char path[0x100];
         std::sprintf(path, "contents:/script/wld/btl/unit/%s/%s.bin", scriptDir, scriptFile);
-        res::ResHandle loaded = res::g_ResManager->load<res::ResScript>(path);
+        res::ResHandle loaded = res::g_ResManager->loadNow<res::ResScript>(path);
         res::g_ResManager->popCategory();
         unit->m_ScriptRes = loaded;
     }
@@ -2491,9 +2491,6 @@ void BTLUNIT::setParamToPouch() {
 // FIXME: the pools of the units (0x7102557bf0, 0x1a10 bytes a unit) and the parts
 // (0x7102557c18, 0xa00 bytes a part) are not in the headers yet; BattleUnitEntry takes from
 // them and BattleUnitDelete gives back to them (a free list of u16 indices and its count).
-void FreeBattleUnit(BTLUNIT* unit);
-void FreeBattleUnitParts(UNITPARTS* parts);
-
 // 0x7100719f90
 bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
     s32 slot = 0;
@@ -2502,15 +2499,16 @@ bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
             break;
         }
     }
-    if (slot == UNIT_MAX) {
+    if (slot >= UNIT_MAX) {
         return false;
     }
     unit->stopAllEvents();
     if (stopScript) {
-        as::g_Manager->stopScript(GetScriptOf(unit->m_ScriptRes), true);
+        as::g_Manager->stopScript(unit->m_ScriptRes.getAs<res::ResScript>()->getScript(), true);
     }
+    s32 id = unit->m_Id;
     for (s32 i = 0; i < UNIT_MAX; i++) {
-        if (g_BattleWork->m_UnitOrder[i] == unit->m_Id) {
+        if (g_BattleWork->m_UnitOrder[i] == id) {
             g_BattleWork->m_UnitOrder[i] = -1;
         }
     }
@@ -2546,12 +2544,12 @@ bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
             }
         }
         parts->~UNITPARTS();
-        FreeBattleUnitParts(parts);
+        g_PartsPool.Free(parts);
         parts = next;
     }
     g_BattleWork->m_Units[slot] = nullptr;
     unit->~BTLUNIT();
-    FreeBattleUnit(unit);
+    g_UnitPool.Free(unit);
     return true;
 }
 
@@ -2602,6 +2600,8 @@ void BTLUNIT::checkPinchStatus(bool first) {
         m_StatusFlags |= STATUSFLAG_DANGER;
         if (!first && m_KindId == KIND_ID_MARIO) {
             CheerPinch(15.0f * 0.01f);
+            // FAKE: stops SimplifyCFG sinking the arms' common tail; no code (docs/FAKES.md).
+            asm("");
         }
     }
     if (m_Hp > m_UnitData->m_DangerHp || m_Hp >= m_MaxHp) {
@@ -2906,10 +2906,11 @@ void UNITPARTS::createLocator() {
     // The bones' world positions are kept in a free block of the work block table, until the
     // battle ends.
     math::Vec3** positions = nullptr;
+    u32 bytes = static_cast<u32>(m_Model->m_BoneNum) * 16;
     for (s32 i = 0; i < WORK_BLOCK_NUM; i++) {
         if (g_WorkBlocks[i].ptr == nullptr) {
             g_WorkBlocks[i].ptr = mem::g_Manager->Alloc(
-                (m_Model->m_BoneNum * 16 + 0x1f) & ~0x1f, 0x20, 0);
+                (bytes + 0x1f) & ~0x1fu, 0x20, 0);
             g_WorkBlocks[i].lifetime = WORK_BLOCK_BATTLE;
             positions = reinterpret_cast<math::Vec3**>(&g_WorkBlocks[i].ptr);
             break;
@@ -3586,6 +3587,8 @@ static inline s32 CountGuardKeys(ACWork* ac, s32 frames, u32 keys) {
 }
 
 // 0x7100723bd8
+// Stays U (1240 against 1248 bytes): main keeps &counterFrames in x23 from the entry, the counter
+// window's loop adds the B bit before the A bit, and the shared count test is a branch (cmp #1; b.gt).
 s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPON* weapon) {
     data::g_WeaponACTable.Find("MARIO_WEAPON_DEFENCE");
     data::WeaponAC* counterAC = data::g_WeaponACTable.Find("MARIO_WEAPON_COUNTER");
@@ -3596,13 +3599,8 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
     }
     ac->m_ResultACDefence = 0;
     ACGuardWindow* window = GetGuardWindow(ac, unit);
-    s32 level = unit->m_BadgeAcDifficult - unit->m_BadgeAcEasy + 3;
-    if (level < 0) {
-        level = 0;
-    }
-    if (level > 6) {
-        level = 6;
-    }
+    s32 level = std::min(6, std::max(0, static_cast<s32>(
+                                            static_cast<u32>(unit->m_BadgeAcDifficult - unit->m_BadgeAcEasy) + 3)));
     s32 result = 0;
     if (!ac->m_GuardLectureMode && weapon->m_CounterAllowed != 0) {
         if (ac->m_AutoSuccessCount > 0) {
@@ -3610,14 +3608,15 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
             result = AC_DEFENCE_COUNTER;
             goto done;
         }
-        if (window->m_CounterTime > 0.0f) {
+        if (!(window->m_CounterTime <= 0.0f)) {
             result = AC_DEFENCE_COUNTER;
             goto done;
         }
         // A press in the counter window's frames that missed it is a mash.
         s32 frames = counterFrames[level];
-        result = frames > 0 && CountGuardKeys(ac, frames, BTLPAD_A | BTLPAD_B) > 0 ? AC_DEFENCE_MASHED
-                                                                                  : AC_DEFENCE_NO_PRESS;
+        result = frames > 0 && CountGuardKeys(g_BattleWork->m_AC, frames, BTLPAD_A | BTLPAD_B) > 0
+                     ? AC_DEFENCE_MASHED
+                     : AC_DEFENCE_NO_PRESS;
         ac->m_ResultACDefence = result;
     }
     if (ac->m_CounterLectureMode) {
@@ -3626,25 +3625,22 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
     if (ac->m_AutoSuccessCount > 0) {
         ac->m_AutoSuccessCount--;
         result = AC_DEFENCE_GUARD;
-    } else if (window->m_GuardTime > 0.0f) {
+    } else if (!(window->m_GuardTime <= 0.0f)) {
         result = AC_DEFENCE_GUARD;
     } else {
+        s32 count;
         // FIXME: BATTLEFLAG_BADGE_SWITCH is the flag main tests; with it the guard and counter
         // lectures count only their own button.
         if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) &&
-            g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
-            result = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_B) != 0
-                         ? AC_DEFENCE_MASHED
-                         : AC_DEFENCE_NO_PRESS;
+            g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
+            count = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A);
         } else if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BADGE_SWITCH) &&
-                   g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_GUARD) {
-            result = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A) != 0
-                         ? AC_DEFENCE_MASHED
-                         : AC_DEFENCE_NO_PRESS;
+                   g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+            count = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_B);
         } else {
-            result = CountGuardKeys(ac, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A | BTLPAD_B) != 0 ? AC_DEFENCE_MASHED
-                                                                                             : AC_DEFENCE_NO_PRESS;
+            count = CountGuardKeys(g_BattleWork->m_AC, AC_GUARD_KEY_HISTORY_MAX, BTLPAD_A | BTLPAD_B);
         }
+        result = count > 0 ? AC_DEFENCE_MASHED : AC_DEFENCE_NO_PRESS;
     }
 done:
     ac->m_ResultACDefence = result;

@@ -58,15 +58,14 @@ inline bool IsActive(const ShapeObj* shape) {
     return IsActive(shape->m_Owner) && shape->m_Enabled && shape->m_Active;
 }
 
+inline bool IsOwnerActive(const ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+
 // Whether `a` reacts to `b` (as HitShapeObj and EntryHit test it).
 inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
-    if (a.m_Owner != nullptr && b.m_Owner != nullptr && (b.m_Owner->m_Group & a.m_Owner->m_CollideMask) == 0) {
-        return false;
-    }
-    if (!IsActive(&a) || !IsActive(&b)) {
-        return false;
-    }
-    return (b.m_Group & a.m_CollideMask) != 0;
+    bool groups = a.m_Owner == nullptr || b.m_Owner == nullptr || (b.m_Owner->m_Group & a.m_Owner->m_CollideMask) != 0;
+    bool active = (a.m_Owner == nullptr || IsOwnerActive(*a.m_Owner)) && a.m_Enabled && a.m_Active &&
+                  (b.m_Owner == nullptr || IsOwnerActive(*b.m_Owner)) && b.m_Enabled && b.m_Active;
+    return groups && (active & ((b.m_Group & a.m_CollideMask) != 0));
 }
 
 // FIXME: ResultPair's two words at 0x10 hold the hit position the pair tests give.
@@ -619,17 +618,17 @@ void CollisionStep::checkShapes(u32 flags) {
 
 // 0x71008dac78
 void CollisionStep::entryResults(bool both) {
-    for (auto it = m_Results.begin(); it != m_Results.end(); ++it) {
-        ShapeObj* self = it->m_Self;
-        ShapeObj* other = it->m_Other;
+    for (result::ResultPair& pair : m_Results) {
+        ShapeObj* self = pair.m_Self;
+        ShapeObj* other = pair.m_Other;
         if (both) {
             bool selfHits = CanHit(*self, *other);
             bool otherHits = CanHit(*other, *self);
             if (selfHits) {
-                EntryHit(self, other, it->m_Result, false);
+                EntryHit(self, other, pair.m_Result, false);
             }
             if (otherHits) {
-                EntryHit(other, self, it->m_Result, false);
+                EntryHit(pair.m_Other, pair.m_Self, pair.m_Result, false);
             }
             continue;
         }
@@ -640,14 +639,15 @@ void CollisionStep::entryResults(bool both) {
         // character of `other` has no correction.
         wld::chr::Chr* chr = static_cast<wld::chr::Chr*>(self->m_Owner->m_User);
         if (IsMovable(chr) && (chr->m_HitShape->group & 1) != 0) {
-            math::Vec3 push = PairPos(*it);
+            math::Vec3 push = PairPos(pair);
             const wld::chr::Chr* otherChr = static_cast<const wld::chr::Chr*>(other->m_Owner->m_User);
             if (otherChr != nullptr && otherChr->m_HitCorrect == 0) {
                 push = math::Vec3();
             }
             chr->m_Position += push;
         }
-        EntryHit(self, other, it->m_Result, true);
+        // The pair is read again (the character's position may share its memory).
+        EntryHit(pair.m_Self, pair.m_Other, pair.m_Result, true);
     }
     m_Results.clear();
 }

@@ -8,8 +8,7 @@ namespace snd {
 
 // 0x710005ed18: the deleting destructor of VoiceBase (a trap: VoiceBase is never deleted itself).
 
-// 0x710005eca0
-VoiceBase::~VoiceBase() {}
+// 0x710005eca0: VoiceBase's destructor, inline in snd/voice.h (Voice's destructor inlines it).
 
 // 0x710005ed1c: VoiceBase::GetRuntimeTypeInfo, from SND_RUNTIME_TYPEINFO_ROOT in snd/voice.h.
 

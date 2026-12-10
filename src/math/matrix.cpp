@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "nn/util/util_MathEst.h"
+#include "nn/util/util_MatrixPerspective.h"
 
 namespace math {
 
@@ -230,12 +231,8 @@ Mtx44 Mtx44::operator*(const Mtx43& m) const {
 }
 
 Mtx44 Mtx44::PerspectiveFieldOfViewRightHanded(f32 fieldOfView, f32 aspectRatio, f32 nearClip, f32 farClip) {
-    f32 height = 1.0f / nn::util::TanEst(fieldOfView * 0.5f);
-    f32 rcpDepth = -1.0f / (farClip - nearClip);
-    float32x4x4_t m = {{{height / aspectRatio, 0.0f, 0.0f, 0.0f},
-                        {0.0f, height, 0.0f, 0.0f},
-                        {0.0f, 0.0f, rcpDepth * farClip, -1.0f},
-                        {0.0f, 0.0f, nearClip * farClip * rcpDepth, 0.0f}}};
+    float32x4x4_t m;
+    nn::util::neon::MatrixPerspectiveFieldOfViewRightHanded(&m, fieldOfView, aspectRatio, nearClip, farClip);
     return Mtx44(m);
 }
 

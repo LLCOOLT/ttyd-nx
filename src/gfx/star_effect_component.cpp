@@ -12,6 +12,8 @@
 
 namespace gfx {
 
+StarEffectComponent::~StarEffectComponent() {}
+
 // 0x7100965a30
 void StarEffectComponent::calc() {
     if (m_State == STATE_NONE) {

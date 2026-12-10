@@ -21,6 +21,10 @@ namespace fld {
 namespace player {
 namespace state {
 
+EndRollMode::~EndRollMode() {}
+
+void EndRollMode::postCollision(Player* player) {}
+
 namespace {
 
 // Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion

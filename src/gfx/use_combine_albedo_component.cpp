@@ -82,7 +82,14 @@ void UseCombineAlbedoComponent::beginShape(CommandBuffer& buffer, u64 shaderType
                 return;
             }
             CombineAlbedoCore* core = component->m_Core.get();
-            if (!(core->m_IsDrawn | core->m_IsDrawnShading)) {
+            u32 drawn = core->m_IsDrawn;
+            u32 shading = core->m_IsDrawnShading;
+            // FAKE: empty asm (docs/FAKES.md): Reassociate puts the later of two equal-rank operands
+            // first, so the or would read (shading, drawn) whichever flag is loaded first; the asm
+            // results take the loads' places and drawn's comes later.
+            asm("" : "+r"(shading));
+            asm("" : "+r"(drawn));
+            if (!(drawn | shading)) {
                 return;
             }
             CharaEnvObj* env = dynamic_cast<CharaEnvObj*>(g_Manager->m_Renderer->findObj("CharaEnv"));

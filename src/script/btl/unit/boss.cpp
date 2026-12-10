@@ -337,18 +337,22 @@ static void zakogun_escape3() {
 }
 // 0x7100809f90
 static void zakogun_damage_pose() {
-    // The members show their damage pose: the second formation's three frames, the first's one.
-    if (as::Context::running()->isFirstCall() && zakogun != nullptr) {
-        for (s32 i = 0; i < ZAKOGUN_MAX; i++) {
-            ZakoGun* zako = &zakogun[i];
-            if (zakogun_work->flag == 2) {
+    // The members show their damage pose (0x21 for formations 0 and 2, 0x2d for formation 1).
+    if (as::Context::running()->isFirstCall()) {
+        for (s32 i = 0; i < ZAKOGUN_MAX;) {
+            s32 index = i++;
+            if (zakogun == nullptr) continue;
+            ZakoGun* zako = &zakogun[index];
+            switch (zakogun_work->flag) {
+            case 0:
+            case 2:
                 ZakogunSetPose(zako, 0x21, 3, 3);
-            } else if (zakogun_work->flag == 1) {
-                s32 prev = zako->poseBase;
-                if (zako->posePrev == 0x2d || prev != 0x2d) {
-                    zako->poseBase = 0x2d;
-                    zako->posePrev = prev;
-                }
+                break;
+            case 1:
+                ZakogunSetPose(zako, 0x2d, 3, 2);
+                break;
+            default:
+                break;
             }
         }
     }

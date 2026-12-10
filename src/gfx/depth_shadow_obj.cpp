@@ -24,6 +24,7 @@
 #include "gfx/shape.h"
 #include "gfx/util/model.h"
 #include "gfx/util/state.h"
+#include "math/matrix.h"
 #include "nn/gfx/gfx_Nvn.h"
 #include "nn/os/os_Thread.h"
 
@@ -288,7 +289,7 @@ void DepthShadowObj::calc() {
             u8& flags = elements->m_RasterizerStates[variant].GetFlags();
             flags = (flags & ~nn::gfx::RasterizerState::FLAG_DEPTH_CLIP) | depthClipFlag;
         }
-        elements->m_ViewMode = 0;
+        m_Elements[i]->m_ViewMode = 0;
     }
 
     // The box the cascades are fitted around: the map's (m_GetCastBox), the fixed one, or the
@@ -401,6 +402,12 @@ void DepthShadowObj::calc() {
         splits._v = nn::util::neon::VectorSet(range[1], range[2], range[3], m_CascadeFar._v[3]);
     }
 
+    // The inverses of the cascades' view-projections.
+    f32 determinant;
+    nn::util::MatrixRowMajor4x4fType inverses[CASCADE_COUNT];
+    inverses[0]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[0]._m);
+    inverses[1]._m = math::Mtx44::InverseNeon(&determinant, m_CascadeViewProj[1]._m);
+
     // The shadow's colour: the event shadow light's (each channel 0 to 1), else m_ShadowColor.
     Renderer* target = m_Renderer;
     if (renderer->m_EventShadowLightEnable) {
@@ -416,10 +423,7 @@ void DepthShadowObj::calc() {
     }
     target->m_SunShadowSplits = {splits._v[0], splits._v[1], splits._v[2], splits._v[3]};
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        f32 determinant;
-        nn::util::MatrixRowMajor4x4fType inverse;
-        inverse._m = nn::util::neon::MatrixInverse4x4(&determinant, m_CascadeViewProj[i]._m);
-        nn::util::MatrixStore(&target->m_SunShadowInvViewProj[i], inverse);
+        nn::util::MatrixStore(&target->m_SunShadowInvViewProj[i], inverses[i]);
     }
     for (s32 i = 0; i < 3; i++) {
         target->m_SunShadowTexelSize[i] = m_TexelSizes._v[i];
@@ -737,53 +741,62 @@ static inline void EnableImageSlots(ColorBuffer* texture) {
 // 0x7100915f00
 DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
     : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_MapFlags(mapFlags) {
+    // One InitArg for the object's buffer and the cascades' (main keeps both in one stack slot).
     {
         CommandBuffer::InitArg arg;
-        arg.m_Name = m_Name;
-        arg.m_Type = 1;
-        arg.m_CommandSize = 0x100000;
-        arg.m_ControlSize = 0x2000;
-        CommandBuffer* cb = new CommandBuffer(m_Manager, arg);
-        m_Manager->addCommandBuffer(cb);
-        m_CommandBuffer = cb;
-    }
+        {
+            arg.m_Name = m_Name;
+            arg.m_Type = 1;
+            arg.m_CommandSize = 0x100000;
+            arg.m_ControlSize = 0x2000;
+            Manager* gfxManager = m_Manager;
+            CommandBuffer* cb = new CommandBuffer(gfxManager, arg);
+            gfxManager->addCommandBuffer(cb);
+            m_CommandBuffer = cb;
+        }
 
-    m_Preset = 6;
-    m_ShadowColor = {1.0f, 1.0f, 1.0f, 1.0f};
-    m_CascadeFar = {100.0f, 250.0f, 500.0f, 10.0f};
-    m_Bias = {-0.002f, -0.002f, -0.002f, 1.0f};
-    m_TexelSizes = {1.0f / 1024.0f, 1.0f / 1024.0f, 1.0f / 1024.0f, 1.0f};
-    for (s32 i = 0; i < 3; i++) {
-        m_DrawnElementCounts[i] = 0;
-        m_CasterCounts[i] = 0;
-        m_DrawnNonBaseCounts[i] = 0;
-        m_IsDrawn[i] = false;
-        m_IsBaseDrawn[i] = false;
-        m_IsNonBaseDrawn[i] = false;
-    }
-    for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        nn::util::MatrixIdentity(&m_CascadeViewProj[i]);
-    }
+        m_Preset = 6;
+        m_ShadowColor = {1.0f, 1.0f, 1.0f, 1.0f};
+        m_CascadeFar = {100.0f, 250.0f, 500.0f, 10.0f};
+        m_Bias = {-0.002f, -0.002f, -0.002f, 1.0f};
+        m_TexelSizes = {1.0f / 1024.0f, 1.0f / 1024.0f, 1.0f / 1024.0f, 1.0f};
+        for (s32 i = 0; i < 3; i++) {
+            m_DrawnElementCounts[i] = 0;
+            m_CasterCounts[i] = 0;
+            m_DrawnNonBaseCounts[i] = 0;
+            m_IsDrawn[i] = false;
+            m_IsBaseDrawn[i] = false;
+            m_IsNonBaseDrawn[i] = false;
+        }
+        for (s32 i = 0; i < CASCADE_COUNT; i++) {
+            nn::util::MatrixIdentity(&m_CascadeViewProj[i]);
+        }
 
-    for (s32 i = 0; i < CASCADE_COUNT; i++) {
-        char name[32];
-        std::sprintf(name, "shadow_%d", i);
-        CommandBuffer::InitArg arg;
-        arg.m_Name = name;
+        arg.m_Name = nullptr;
         arg.m_Type = 1;
         arg.m_CommandSize = 0x80000;
         arg.m_ControlSize = 0x400;
-        CommandBuffer* cb = new CommandBuffer(m_Manager, arg);
-        m_Manager->addCommandBuffer(cb);
-        m_CascadeBuffers[i] = cb;
+        for (s32 i = 0; i < CASCADE_COUNT; i++) {
+            char name[32];
+            std::sprintf(name, "shadow_%d", i);
+            arg.m_Name = name;
+            Manager* gfxManager = m_Manager;
+            CommandBuffer* cb = new CommandBuffer(gfxManager, arg);
+            gfxManager->addCommandBuffer(cb);
+            m_CascadeBuffers[i] = cb;
+        }
     }
 
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
         s32 size = s_PresetMapSizes[m_Preset][i];
-        m_Cascades[i].reset(new shadow::Shadow(m_Manager));
+        Manager* gfxManager = m_Manager;
+        m_Cascades[i].reset(new shadow::Shadow(gfxManager));
         m_Cascades[i]->initialize(i, size, true, (m_MapFlags & 1) != 0, false);
 
-        FrameBuffer::Info info = {};
+        // Only the arrays are zeroed (main leaves the padding after m_HasDepth untouched).
+        FrameBuffer::Info info;
+        std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
+        std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_Width = size;
         info.m_Height = size;
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
@@ -793,7 +806,8 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
         info.m_ColorCount = 1;
         info.m_ViewKind = 1;
         info.m_MipCounts[0] = 1;
-        m_CasterFrames[i].reset(new FrameBuffer(m_Manager));
+        gfxManager = m_Manager;
+        m_CasterFrames[i] = std::unique_ptr<FrameBuffer>(new FrameBuffer(gfxManager));
         m_CasterFrames[i]->initialize(info, nullptr);
     }
 
@@ -840,13 +854,13 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
 
     s32 firstSize = s_PresetMapSizes[m_Preset][0];
     m_BlurMapSize = static_cast<s32>(static_cast<f32>(firstSize) * 0.5f);
-    m_BlurMaps[1].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr, nullptr,
+    m_BlurMaps[1].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr,
                              nullptr);
     EnableImageSlots(m_BlurMaps[1].m_Texture.get());
-    m_BlurMaps[0].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr, nullptr,
+    m_BlurMaps[0].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr,
                              nullptr);
 
-    std::function<void(nn::gfx::SamplerInfo&)> initRowSampler = [](nn::gfx::SamplerInfo& info) {
+    auto initRowSampler = [](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
         info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
         info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
@@ -854,13 +868,13 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
     };
 #pragma unroll
     for (s32 c = 0; c < CASCADE_COUNT; c++) {
-        rowMap(0, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        rowMap(0, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, initRowSampler);
         EnableImageSlots(rowMap(0, c).m_Texture.get());
-        rowMap(1, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        rowMap(1, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, initRowSampler);
         EnableImageSlots(rowMap(1, c).m_Texture.get());
-        rowMap(2, c).initialize(m_BlurMapSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        rowMap(2, c).initialize(m_BlurMapSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, initRowSampler);
         EnableImageSlots(rowMap(2, c).m_Texture.get());
-        rowMap(3, c).initialize(m_BlurMapSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, nullptr, initRowSampler);
+        rowMap(3, c).initialize(m_BlurMapSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, initRowSampler);
         EnableImageSlots(rowMap(3, c).m_Texture.get());
     }
 
@@ -915,8 +929,10 @@ DepthShadowObj::~DepthShadowObj() {
     for (s32 i = 0; i < CASCADE_COUNT; i++) {
         m_CasterFrames[i]->finalize();
     }
-    m_NoDepth.Finalize(&g_Manager->m_Device);
-    m_BlurRasterizer.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_NoDepth.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_BlurRasterizer.Finalize(&manager->m_Device);
     m_BorderLinearSampler.finalize();
     m_BorderPointSampler.finalize();
     m_RowMaps[1].finalize();

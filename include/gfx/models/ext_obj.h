@@ -62,12 +62,15 @@ public:
 
     // What nannpc::SetupWithCount makes one from (names invented).
     struct InitArg {
-        const char* m_Name;    // 0x00: the character
-        fs::ResFile* m_File;   // 0x08
-        u8 pad_10[0x28 - 0x10];
-        s32 m_InstanceMax;     // 0x28: the poses of the crowd
-        s32 m_SetCount;        // 0x2c: the instance sets (the character's distinct entries)
-        bool m_IsLot;          // 0x30: a "_Lot" or paper model
+        const char* m_Name = nullptr;   // 0x00: the character
+        fs::ResFile* m_File = nullptr;  // 0x08
+        u64 pad_10 = 0;
+        u32 pad_18 = 0;
+        u8 pad_1c[0x20 - 0x1c];
+        u64 pad_20 = 0;
+        s32 m_InstanceMax = 0;     // 0x28: the poses of the crowd
+        s32 m_SetCount = 1;        // 0x2c: the instance sets (the character's distinct entries)
+        bool m_IsLot = false;      // 0x30: a "_Lot" or paper model
     };
 
     // 0x710093df7c (not decompiled yet; the argument before the scene is the scene's + 0x50).

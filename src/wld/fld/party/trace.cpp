@@ -31,8 +31,11 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
     // Not moved since the newest point (its height aside).
     if (!m_Path.empty()) {
         math::Vec3 newest = m_Path.front().pos;
-        if (chr->isDrawn() && math::Vec3Static::XZ_DistanceSquared(pos, newest) < 0.01f) {
-            return;
+        if (chr->isDrawn()) {
+            newest.set_y(pos.get_y());
+            if (math::Vec3Static::DistanceSquared(pos, newest) < 0.01f) {
+                return;
+            }
         }
     }
     // Too near the newest point (unless forced or the path is short).
@@ -43,27 +46,34 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
         }
     }
 
-    TracePoint* point;
-    if (m_Path.empty()) {
-        m_Restarted = true;
-        if (!force) {
-            point = &m_Free.front();
-            m_Forced = false;
+    // Moves `point` to the front of the path at the character's position.
+    auto push = [&](TracePoint* point) {
+        point->Unlink();
+        point->pos._v = pos._v;
+        if (chr->isDrawn()) {
+            point->mode = 0;
+        } else if (chr->isCulled()) {
+            point->mode = 2;
         } else {
-            point = m_Free.empty() ? &m_Path.back() : &m_Free.front();
-            m_Forced = true;
+            point->mode = 1;
         }
-    } else if (m_Path.size() < 4 || math::Vec3Static::DistanceSquared(chr->m_Position, party->m_Position) >= 10.0f) {
+        m_Path.push_front(*point);
+    };
+    TracePoint* point;
+    if (m_Path.empty() || m_Path.size() < 4 ||
+        math::Vec3Static::DistanceSquared(chr->m_Position, party->m_Position) >= 10.0f) {
         m_Restarted = true;
         if (force) {
-            point = m_Free.empty() ? &m_Path.back() : &m_Free.front();
+            push(m_Free.empty() ? &m_Path.back() : &m_Free.front());
             m_Forced = true;
-        } else if (m_Path.size() < 3) {
-            point = &m_Free.front();
-            m_Forced = false;
-        } else {
-            point = m_Free.empty() ? &m_Path.back() : &m_Free.front();
+            return;
         }
+        if (m_Path.size() < 3) {
+            push(&m_Free.front());
+            m_Forced = false;
+            return;
+        }
+        point = m_Free.empty() ? &m_Path.back() : &m_Free.front();
     } else {
         // The partner is near its target: the path starts again from here.
         m_Path.clear();
@@ -75,14 +85,7 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
         m_Restarted = false;
         point = &m_Free.front();
     }
-    point->Unlink();
-    point->pos = pos;
-    if (chr->isDrawn()) {
-        point->mode = 0;
-    } else {
-        point->mode = chr->isCulled() ? 2 : 1;
-    }
-    m_Path.push_front(*point);
+    push(point);
 }
 
 // 0x7100579414

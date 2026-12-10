@@ -129,7 +129,7 @@ static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
         math::Vec3 dir = ctx.player->getDirVec();
         math::RotateDir(dir, -ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
         f32 angle = math::CorrectDeg(math::CalcDir(dir.get_x(), dir.get_z()));
-        bool away = (angle < 0.0f || angle >= 80.0f) && (angle < 280.0f || angle > 360.0f);
+        bool away = (angle < 0.0f || angle >= 80.0f) && (angle < 280.0f || !(angle <= 360.0f));
         f32 side = ctx.player->m_Direction.isTargetLeft() ? -1.0f : 1.0f;
         f32 front = away ? 1.0f : -1.0f;
         math::RotateDir(side, front, ViewAngle(ctx.player->m_ModelLoads.m_Model.operator->()));
@@ -425,60 +425,65 @@ bool PlayerParam::canAccess(s32 balloon) {
         return false;
     }
     bool ship = false;
-    Player* player = m_Player;
-    if (balloon == 11) {
-        if (pouch::g_PouchData->checkItem("ITEM_KEY_SHIP") < 1 || player->isPeraType(chr::PERA_SHIP)) {
+    switch (balloon) {
+    case 13:
+        if (!(pouch::g_PouchData->checkItem("ITEM_KEY_PLANE") > 0)) {
             return false;
         }
-    } else if (balloon == 12) {
-        if (pouch::g_PouchData->checkItem("ITEM_KEY_SHIP") < 1 || !player->isPeraType(chr::PERA_SHIP)) {
+        break;
+    case 12:
+        if (pouch::g_PouchData->checkItem("ITEM_KEY_SHIP") < 1 || !m_Player->isPeraType(chr::PERA_SHIP)) {
             return false;
         }
         ship = true;
-    } else if (balloon == 13) {
-        if (pouch::g_PouchData->checkItem("ITEM_KEY_PLANE") < 1) {
+        break;
+    case 11:
+        if (pouch::g_PouchData->checkItem("ITEM_KEY_SHIP") < 1 || m_Player->isPeraType(chr::PERA_SHIP)) {
             return false;
         }
+        break;
     }
-    if (player->m_Style->m_KeyMask & 0xa) {
+    if (m_Player->m_Style->m_KeyMask & 0xa) {
         return false;
     }
-    if ((player->m_LectureMask | player->m_ModeMask) & 0xa) {
+    if ((m_Player->m_ModeMask | m_Player->m_LectureMask) & 0xa) {
         return false;
     }
-    if (player->m_Flags->action & ~0xb000u) {
+    if (m_Player->m_Flags->action & ~0xb000u) {
         return false;
     }
-    if (player->m_StopWait->isStop() || player->m_StopWait->request) {
+    if (m_Player->m_StopWait->isStop() || m_Player->m_StopWait->request) {
         return false;
     }
-    if (!(player->m_StatusFlags & chr::STATUS_GROUND)) {
+    if (!(m_Player->m_StatusFlags & chr::STATUS_GROUND)) {
         return false;
     }
-    if (player->isOtotoEdge()) {
+    if (m_Player->isOtotoEdge()) {
         return false;
     }
-    State* state = player->m_StateManager->m_Current;
+    State* state = m_Player->m_StateManager->m_Current;
     if (state != nullptr) {
         u32 id = state->m_Id - STATE_PLANE_MODE;
         if (id < 10 && ((0x395u >> id) & 1) != 0) {
             return false;
         }
-        if (state->m_Id == STATE_PARTY_ABILITY) {
-            return false;
-        }
+    }
+    // FIXME: main reads the state's id here without the null test (kept for the tests below).
+    s32 stateId = state->m_Id;
+    if (stateId == STATE_PARTY_ABILITY) {
+        return false;
     }
     bool paperOk = balloon == 11 || balloon == 13 || ship;
-    if (party::Party* party = party::g_Manager->m_Following) {
+    if (party::Party* party = fld::g_Manager->m_PartyManager->m_Following) {
         if (base::State<party::Party>* partyState = party->m_StateManager->m_Current) {
             if (partyState->m_Id == 0xb) {
                 bool checkDisable = true;
-                if (party->m_PartyMemberType == 2) {
-                    if ((player->m_Flags->action & 0x3000) == 0 || balloon == 11 || balloon == 13) {
+                if (party->m_PartyMemberType == 3) {
+                    if (!m_Player->isBarrelLift()) {
                         checkDisable = false;
                     }
-                } else if (party->m_PartyMemberType == 3) {
-                    if (!player->isBarrelLift()) {
+                } else if (party->m_PartyMemberType == 2) {
+                    if ((m_Player->m_Flags->action & 0x3000) == 0 || balloon == 11 || balloon == 13) {
                         checkDisable = false;
                     }
                 }
@@ -491,28 +496,28 @@ bool PlayerParam::canAccess(s32 balloon) {
             }
         }
     }
-    if (!paperOk && (u32)(player->m_Pera->m_Type - chr::PERA_SLIT) < 2) {
+    if (!paperOk && (u32)(m_Player->m_Pera->m_Type - chr::PERA_SLIT) < 2) {
         return false;
     }
 after_pera:
     if (state != nullptr) {
-        if (state->m_Id == STATE_KOOPA_BREATH) {
+        if (stateId == STATE_KOOPA_BREATH) {
             return false;
         }
-        if (state->m_Id == STATE_STAY) {
-            state::Stay* stay = static_cast<state::Stay*>(player->m_StateManager->m_States[STATE_STAY].get());
+        if (stateId == STATE_STAY) {
+            state::Stay* stay = static_cast<state::Stay*>(m_Player->m_StateManager->m_States[STATE_STAY].get());
             if (stay != nullptr && stay->m_DangerTime >= 0.0f) {
                 return false;
             }
         }
     }
-    if (as::Context* ctx = player->m_PartyEvent.get()) {
+    if (as::Context* ctx = m_Player->m_PartyEvent.get()) {
         if (ctx->m_State == 1) {
             return false;
         }
     }
     if (state != nullptr) {
-        u32 id = state->m_Id - STATE_STYLE_CHANGE;
+        u32 id = stateId - STATE_STYLE_CHANGE;
         if (id < 0xf && ((0x7e01u >> id) & 1) != 0) {
             return false;
         }
@@ -526,10 +531,10 @@ after_pera:
             return false;
         }
     }
-    if (player->m_DisablePartyAbility) {
+    if (m_Player->m_DisablePartyAbility) {
         return false;
     }
-    return state == nullptr || state->m_Id != STATE_OTOTO;
+    return state == nullptr || stateId != STATE_OTOTO;
 }
 
 // Takes back the Y access of `chr` when it is the one offered (its name is m_SEVariant).
@@ -562,16 +567,17 @@ void PlayerParam::cancelYAccess(chr::Chr* chr) {
 // 0x71008f3eb8
 void PlayerParam::updateAccessWait() {
     chr::Chr* target = nullptr;
-    if (canAccess(0) && m_AccessWait.get() != nullptr && canAccess(0)) {
-        party::Party* party = m_Player->m_Party;
-        if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
-            as::Context* ctx = party->m_DamageEvent.get();
-            if (ctx == nullptr || ctx->m_State != 1) {
-                if (m_AccessWait.get()->isVisible()) {
-                    chr::Chr* waitChr = m_AccessWait.get();
-                    if (waitChr->m_Access != nullptr && waitChr->m_Access->balloonType != 0 &&
-                        !waitChr->m_HelpLabel.empty()) {
-                        target = waitChr;
+    if (canAccess(0) && m_AccessWait.get() != nullptr) {
+        // A copy: main reads its slot once and keeps it across the calls below.
+        chr::ChrHandle wait = m_AccessWait;
+        if (canAccess(0)) {
+            party::Party* party = m_Player->m_Party;
+            if (party != nullptr && party->m_PartyMemberType == 1 && m_Player->isEnablePartyAbility()) {
+                as::Context* ctx = party->m_DamageEvent.get();
+                if (ctx == nullptr || ctx->m_State != 1) {
+                    if (wait.get() != nullptr && wait.get()->isVisible() && wait.get()->m_Access != nullptr &&
+                        wait.get()->m_Access->balloonType != 0 && !wait.get()->m_HelpLabel.empty()) {
+                        target = wait.get();
                     }
                 }
             }

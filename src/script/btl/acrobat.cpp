@@ -744,28 +744,36 @@ bool BattleBreakSlot_CheckReaction() {
             sound->m_FeverFullVolume = false;
         }
     }
-    if (static_cast<u32>(work.m_Phase - 2) < 8 || unit::IsRunningEvent(work.m_MsgEvent)) {
+    if (static_cast<u32>(work.m_Phase - 2) < 8 || unit::IsEventRunning(work.m_MsgEvent)) {
         return true;
     }
-    ResetCamera(g_BattleWork->m_Camera);
+    g_BattleWork->m_Camera->setMode(0, 0);
+    BattleCamera* camera = g_BattleWork->m_Camera;
+    if (camera->m_PriLimit < 1) {
+        camera->m_MoveSpeedLv = 2;
+        camera->m_ZoomSpeedLv = 2;
+    }
     AudienceWork* audience = g_BattleWork->m_Audience;
     if (!(audience->m_BaseFlags & 0xc0000)) {
         // Seat or send away members towards the target count, the ones leaving not counted (as
         // AudienceWork's own).
         s32 target = std::max(static_cast<s32>(audience->m_TargetNum + audience->m_TargetExtraNum), 0);
-        s32 max = std::min(target, audience->m_Max);
+        s32 max = target > audience->m_Max ? audience->m_Max : target;
         s32 num = 0;
-        for (s32 no = 0; no < AUDIENCE_MAX; no++) {
-            const AudienceMember* member = &audience->m_Members[no];
+        s64 no = 0;
+        const AudienceMember* member = audience->m_Members;
+        while (no < AUDIENCE_MAX) {
             if ((member->m_Flags & AUDIENCE_FLAG_SEATED_MASK) == 1 &&
                 static_cast<u32>(member->m_Status - wld::btl::audience::AUDIENCE_STATUS_ESCAPE) >
                     wld::btl::audience::AUDIENCE_STATUS_DAMAGE_ESCAPE - wld::btl::audience::AUDIENCE_STATUS_ESCAPE) {
                 num++;
             }
+            no++;
+            member++;
         }
         audience->addNum(max - num);
     }
-    work.m_MsgEvent = as::ContextHandle();
+    work.m_MsgEvent.reset();
     return false;
 }
 
@@ -785,12 +793,15 @@ namespace ui {
 
 // 0x7100795600
 UIBreakSlot::UIBreakSlot(Manager* manager)
-    : UIBase(manager), m_Layout(nullptr), m_Slot(nullptr), m_MiniSlot(nullptr) {
+    : UIBase(manager) {
     for (s32 i = 0; i < PART_NUM; i++) {
         m_Parts[i].m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
         m_Parts[i].m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
         m_Parts[i].m_Layer = nullptr;
     }
+    m_Layout = nullptr;
+    m_Slot = nullptr;
+    m_MiniSlot = nullptr;
     m_Key = nullptr;
     m_KeyBase = nullptr;
     m_SetupDone = false;
@@ -858,6 +869,7 @@ void UIBreakSlot::update() {
     if (static_cast<u32>(m_State - 1) >= 2) {
         return;
     }
+    AudienceWork* audience = g_BattleWork->m_Audience;
     // The reels' icons move from the mini slots' locators.
     math::Vec3 slot1 = m_Layout->getLocatorWorldPos("Lct_Minislot_1");
     math::Vec3 slot2 = m_Layout->getLocatorWorldPos("Lct_Minislot_2");
@@ -913,25 +925,31 @@ void UIBreakSlot::update() {
                 reel->m_Count = 0.0f;
             }
             break;
-        case 3:
-        case 4: {
-            // The item drops out of the mini slot; then the reel empties (3) or comes into the
-            // big slot (4).
+        case 3: {
+            // The item drops out of the mini slot and the reel empties.
             f32 y = IntplValue(slot1.get_y(), low, 0, static_cast<s32>(reel->m_Count), 20, false);
             reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
             reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
             reel->m_Pos = math::Vec3(x, y, 0.0f);
             reel->m_Count += pouch::g_PouchData->fieldTimeStep;
             if (reel->m_Count > 20.0f) {
-                if (reel->m_State == 3) {
-                    reel->m_State = 0;
-                    reel->m_Count = 0.0f;
-                    reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
-                } else {
-                    reel->m_State = 5;
-                    reel->m_Count = 0.0f;
-                    reel->m_Scroll = math::Vec3(0.0f, -400.0f, 0.0f);
-                }
+                reel->m_State = 0;
+                reel->m_Count = 0.0f;
+                reel->m_Flags &= ~BREAKSLOT_REEL_FLAG_DISP;
+            }
+            break;
+        }
+        case 4: {
+            // The item drops out of the mini slot, then comes into the big slot.
+            f32 y = IntplValue(slot1.get_y(), low, 0, static_cast<s32>(reel->m_Count), 20, false);
+            reel->m_Rot = math::Vec3(0.0f, 0.0f, 0.0f);
+            reel->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+            reel->m_Pos = math::Vec3(x, y, 0.0f);
+            reel->m_Count += pouch::g_PouchData->fieldTimeStep;
+            if (reel->m_Count > 20.0f) {
+                reel->m_State = 5;
+                reel->m_Count = 0.0f;
+                reel->m_Scroll = math::Vec3(0.0f, -400.0f, 0.0f);
             }
             break;
         }
@@ -1016,7 +1034,6 @@ void UIBreakSlot::update() {
                 s32 item = reel->m_Cards[index];
                 reel->m_Item = item;
                 BreakSlotWork& work = g_BreakSlotWork;
-                AudienceWork* audience = g_BattleWork->m_Audience;
                 bool thirdPoison = work.m_Reels[0].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
                                    work.m_Reels[1].m_Item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO &&
                                    item == wld::btl::ui::BREAKSLOT_ITEM_KIND_DOKU_KINOKO;
@@ -1039,7 +1056,7 @@ void UIBreakSlot::update() {
                 reel->m_Count += pouch::g_PouchData->fieldTimeStep;
                 f32 speed = IntplValue(reel->m_SpinSpeed, 0.0f, 0, static_cast<s32>(reel->m_Count), 20, false);
                 reel->m_SpinSpeed = speed;
-                reel->m_Scroll.set_y(speed * std::sin(reel->m_Count * 2.0f * 3.141592f * 0.125f));
+                reel->m_Scroll.set_y(speed * nn::util::SinEst(reel->m_Count * 2.0f * 3.141592f * 0.125f));
                 return;
             }
             break;

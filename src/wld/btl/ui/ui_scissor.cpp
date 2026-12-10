@@ -87,8 +87,8 @@ void UIScissor::draw() {
         }
         // The cursor, then the places behind it, each a step further back.
         for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
-            f32 x;
             f32 y;
+            f32 x;
             if (i == 0) {
                 x = ac->m_ScissorCursorX;
                 y = ac->m_ScissorCursorY;

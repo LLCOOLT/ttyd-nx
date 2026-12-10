@@ -210,6 +210,7 @@ static f32 getParamValue(f32 x, const RoadParam* param) {
 // 0x71003d2710
 bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hit) const {
     // The projection onto the curve.
+    RoadHit inArea;
     RoadHit onCurve;
     onCurve.m_Normal[0] = 0.0f;
     onCurve.m_Normal[1] = 0.0f;
@@ -223,33 +224,33 @@ bool RoadData::hitCurve(const CRCurve* curve, const math::Vec3* pos, RoadHit* hi
     }
     // Then into the curve's (first) clamp outline and back onto the curve, until the point stops
     // moving (at most about ten rounds).
-    const RoadGroup* area = &m_Areas[curve->m_AreaOffset];
+    s32 offset = curve->m_AreaOffset;
+    const RoadGroup* area = &m_Areas[offset];
     u32 round = 0;
     f32 moved;
     do {
         f32 x = onCurve.m_Pos[0];
         f32 z = onCurve.m_Pos[1];
         math::Vec3 point(x, 1e8f, z);
-        RoadHit inArea;
         if (!collisionCurve(1, area, &point, &inArea)) {
             return true;
         }
-        f32 dx = inArea.m_Pos[0] - x;
         f32 dz = inArea.m_Pos[1] - z;
+        f32 dx = inArea.m_Pos[0] - x;
         if (dx * dx + dz * dz < 0.001f) {
             return true;
         }
         point = math::Vec3(inArea.m_Pos[0], 1e8f, inArea.m_Pos[1]);
         hit->m_LimitFlags |= inArea.m_LimitFlags;
-        u32 limitFlags = hit->m_LimitFlags;
         if (!collisionCurve(0, curve, &point, &onCurve)) {
             return true;
         }
+        u32 limitFlags = hit->m_LimitFlags;
         *hit = onCurve;
         hit->m_LimitFlags |= limitFlags;
         moved = (inArea.m_Pos[0] - onCurve.m_Pos[0]) * (inArea.m_Pos[0] - onCurve.m_Pos[0]) +
                 (inArea.m_Pos[1] - onCurve.m_Pos[1]) * (inArea.m_Pos[1] - onCurve.m_Pos[1]);
-    } while (moved >= 0.001f && round++ < 10);
+    } while (!(moved < 0.001f) && round++ < 10);
     return true;
 }
 

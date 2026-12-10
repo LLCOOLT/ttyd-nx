@@ -165,39 +165,25 @@ def lto_cache(ld_exe, mllvm):
         pass
     return posix(os.path.join(base, tag))
 
-# Units built with tools/libcxx_strfree/string ahead of libc++'s (FAKE "GOT hoist
-#"): their std::string frees merge the long-bit and null tests into one branch as main's do
-# outside loops, so MachineCSE hoists mem::g_Manager's GOT address. Only units whose O functions
-# all keep matching with it are listed.
-STRFREE_UNITS = [
-    "src/ui/hud/selector.cpp",
-    "src/wld/btl/effect/effect.cpp",
-    "src/wld/btl/work.cpp",
-    "src/wld/chr/chr.cpp",
-    "src/wld/fld/maplink/link_node.cpp",
+# Debug information. main was compiled with -g, so every unit is: the
+# DBG_VALUEs of named locals end the multiply chains of the A57 FP load-balancing pass, which decides
+# some float registers, and where the scheduler moves an instruction of another (inlined) scope into
+# a block, the debug values re-emitted after it do the same. TTYD_DEBUG_FLAGS replaces the flags for
+# experiments (e.g. "-gline-tables-only").
+DEBUG_FLAGS = os.environ.get("TTYD_DEBUG_FLAGS", "-g").split()
+
+# Units still built without -g: matched before the switch, and not yet rematched under it (their
+# functions' named locals do not follow main's yet). Remove a unit once its rows pass with -g.
+NO_DEBUG_INFO = [
+    "src/snd/coef/low_shelf.cpp",  # LowShelf::Calc (stale DBG_VALUE of y)
+    "src/math/quat.cpp",  # Quat::FromYawPitchRoll (SinCosEstQuat FAKE, cosine steps 2/3)
+    "src/wld/fld/party/state/end_slit_mode.cpp",  # EndSlitMode::update (depth product rename)
 ]
 
-# Units built with full debug information (-g). main was compiled with -g: the DBG_VALUEs of named
-# locals end the multiply chains of the A57 FP load-balancing pass, which decides some float registers. Only units
-# whose sources have been checked against it are listed; -g leaves the code of the others unchanged
-# or changes it where their locals do not yet follow main's.
-DEBUG_INFO = [
-    "src/msg/message.cpp",
-    "lib/angelscript/source/as_module.cpp",
-    "lib/angelscript/source/as_objecttype.cpp",
-    "src/collision/shape/hit_test.cpp",
-    "src/math/bezier_curve.cpp",
-    "src/script/party.cpp",
-    "src/snd/coef/apf.cpp",
-    "src/snd/coef/peaking_eq.cpp",
-    "src/snd/data/data.cpp",
-    "src/snd/param.cpp",
-    "src/snd/seq_voice.cpp",
-    "src/snd/voice.cpp",
-    "src/unknown/710083ebf0.cpp",
-    "src/wld/btl/unit/btlunit.cpp",
-    "src/wld/fld/party/state/begin_slit_mode.cpp",
-]
+
+def debug_flags(src):
+    return [] if src in NO_DEBUG_INFO else DEBUG_FLAGS
+
 
 # Units that are not built yet.
 DISABLED = []
@@ -281,9 +267,7 @@ def main():
             if src in disabled or any(u[0] == src for u in units):
                 continue
             hdr = headers[hdrs]
-            if src in STRFREE_UNITS:
-                hdr = ["-isystem", "tools/libcxx_strfree"] + hdr
-            units.append((src, hdr + extra + (["-g"] if src in DEBUG_INFO else []), lto))
+            units.append((src, hdr + extra + debug_flags(src), lto))
 
     with open(os.path.join(ROOT, "build.ninja"), "w", newline="\n") as f:
         n = ninja_syntax.Writer(f, width=120)
@@ -316,8 +300,6 @@ def main():
             # -MMD leaves system headers out of the depfiles, so name the libc++ configuration explicitly.
             implicit = ["tools/libcxx/__config_site", "tools/libcxx/__config", "tools/libcxx/__locale",
                         "tools/libcxx/__random/uniform_int_distribution.h"] if "tools/libcxx" in extra else []
-            if "tools/libcxx_strfree" in extra:
-                implicit.append("tools/libcxx_strfree/string")
             if lto:
                 out = "build/bc/" + stem + ".bc"
                 n.build(out, "cc", src, implicit=implicit, variables={"extra": " ".join(extra + [LTO_FLAG])})

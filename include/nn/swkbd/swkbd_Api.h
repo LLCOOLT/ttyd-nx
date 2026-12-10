@@ -69,6 +69,8 @@ struct ShowKeyboardArg {
     size_t workBufSize;             // 0x4d8
     void* textCheckWorkBuf;         // 0x4e0
     size_t textCheckWorkBufSize;    // 0x4e8
+    void* customizeDicBuf;          // 0x4f0: the user dictionary (not used by the game)
+    size_t customizeDicBufSize;     // 0x4f8
 };
 
 void InitializeKeyboardConfig(KeyboardConfig* config);

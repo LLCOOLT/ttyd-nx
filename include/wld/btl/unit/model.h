@@ -96,27 +96,10 @@ public:
     math::Vec3** m_BoneWorldPos;  // 0xf98
     s32 m_BoneNum;                // 0xfa0
     u8 pad_fa4[0xfb0 - 0xfa4];
-    // FIXME: two readings of 0xfb0-0xfd0. The btl::model move natives keep the move's start and
-    // position there (as item::Item does 0x20 bytes later); sac::CreateStarModel and the
-    // constructor write an effect handle's serial, index, table and object over it (Item keeps
-    // its effect handle at 0xfb0, so that code may be the item's).
-    union {
-        struct {
-            u8 pad_fb0[0xfb8 - 0xfb0];
-            // The sparkles of a crystal star model, as a handle's serial, index, table and
-            // object (sac::CreateStarModel; the handle class is wld::btl::effect::EffectHandle).
-            u64 m_StarEffectSerial;  // 0xfb8
-            u32 m_StarEffectIndex;   // 0xfc0
-            u32 m_StarEffectTable;   // 0xfc4
-            void* m_StarEffect;      // 0xfc8
-        };
-        struct {
-            // A move in progress (btl::model::JumpPosition, JumpContinue, FallPosition,
-            // MovePosition and DivePosition): where it started and the position it has reached.
-            math::Vec3 m_MoveStartPosition;  // 0xfb0
-            math::Vec3 m_MovePosition;       // 0xfc0
-        };
-    };
+    // A move in progress (btl::model::JumpPosition, JumpContinue, FallPosition, MovePosition and
+    // DivePosition): where it started and the position it has reached.
+    math::Vec3 m_MoveStartPosition;  // 0xfb0
+    math::Vec3 m_MovePosition;       // 0xfc0
     math::Vec3 m_MoveTargetPosition;  // 0xfd0
     f32 m_MoveFrame;      // 0xfe0
     f32 m_MoveSpeed;      // 0xfe4 (btl::model::SetMoveSpeed)

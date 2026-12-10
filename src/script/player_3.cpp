@@ -102,7 +102,7 @@ static void EndPartyAbilityStop() {
     if (mario->isState(STATE_STOP)) {
         mario->m_StopWait->partyAbilityStop = false;
     }
-    if (mario->m_StateManager->m_Current->m_Id == STATE_PARTY_ABILITY) {
+    if (mario->getStateManager()->m_Current->m_Id == STATE_PARTY_ABILITY) {
         if (mario->m_StatusFlags & wld::chr::STATUS_GROUND) {
             mario->m_StateManager->change(STATE_STAY);
         } else {
@@ -294,7 +294,8 @@ static void WaitToNormalMode() {
     Player* mario = GetMario();
     State* current = mario->m_StateManager->m_Current;
     if (current != nullptr &&
-        ((u32)(current->m_Id - STATE_SHIP_MODE_START) < 6 || current->m_Id == STATE_STYLE_CHANGE)) {
+        ((u32)(current->m_Id - STATE_SHIP_MODE_START) < 6 || current->m_Id == STATE_STYLE_CHANGE ||
+         current->m_Id == STATE_PLANE_MODE)) {
         as::Context::running()->wait();
         return;
     }
@@ -387,15 +388,15 @@ __attribute__((always_inline)) static inline wld::chr::HitShape::Part* FindPart(
                                                                                std::string_view name) {
     collision::hit::ShapeObj* shape =
         reinterpret_cast<collision::object::ShapeList*>(&hitShape->parts)->GetShape(name);
-    if (shape != nullptr) {
-        return reinterpret_cast<wld::chr::HitShape::Part*>(shape);
+    if (shape == nullptr) {
+        static collision::hit::ShapeObj s_Empty = []() {
+            collision::hit::ShapeObj empty;
+            empty.m_Active = false;
+            return empty;
+        }();
+        shape = &s_Empty;
     }
-    static collision::hit::ShapeObj s_Empty = []() {
-        collision::hit::ShapeObj empty;
-        empty.m_Active = false;
-        return empty;
-    }();
-    return reinterpret_cast<wld::chr::HitShape::Part*>(&s_Empty);
+    return reinterpret_cast<wld::chr::HitShape::Part*>(shape);
 }
 
 // The player's collision shape is in the group of Vivian's hiding.
@@ -546,15 +547,15 @@ static bool IsJabaraGrab() {
     if (current == nullptr) {
         return false;
     }
+    if (current->m_Id == STATE_STOP) {
+        State* previous = manager->m_Prev;
+        return previous != nullptr && previous->m_Id == STATE_JABARA_GRAB;
+    }
     if (current->m_Id == STATE_JABARA_GRAB) {
         return true;
     }
     if (current->m_Id == STATE_STYLE_CHANGE) {
         return static_cast<StyleChangeState*>(current)->m_NextId == STATE_JABARA_GRAB;
-    }
-    if (current->m_Id == STATE_STOP) {
-        State* previous = manager->m_Prev;
-        return previous != nullptr && previous->m_Id == STATE_JABARA_GRAB;
     }
     return false;
 }

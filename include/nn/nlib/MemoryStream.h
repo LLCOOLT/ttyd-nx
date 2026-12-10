@@ -10,9 +10,22 @@
 namespace nn {
 namespace nlib {
 
+// The members are not mapped: the names are invented, the values are what the (always inlined)
+// constructor stores.
 class InputStream {
 public:
+    InputStream() {}
     virtual ~InputStream();
+
+    u64 m_Error = 0;       // 0x08
+    u64 m_Unknown10 = 0;   // 0x10
+    u64 m_Unknown18 = 0;   // 0x18
+    s64 m_Unknown20 = -1;  // 0x20
+    u64 m_Unknown28 = 0;   // 0x28
+    u64 m_Unknown30 = 0;   // 0x30
+    u8 m_Unknown38 = 1;    // 0x38
+    u8 m_Unknown39 = 1;    // 0x39
+    u32 m_Unknown3c = 0;   // 0x3c
 };
 
 class OutputStream {
@@ -23,10 +36,11 @@ public:
 // Reads `size` bytes of `buffer` (vtable 0x7100f09398).
 class MemoryInputStream : public InputStream {
 public:
-    MemoryInputStream(const void* buffer, size_t size);
+    MemoryInputStream(const void* buffer, size_t size) : m_Buffer(buffer), m_Size(size) {}
     ~MemoryInputStream() override;
 
-    u8 pad_08[0x50];
+    const void* m_Buffer;  // 0x40
+    size_t m_Size;         // 0x48
 };
 
 // Writes into the `size` bytes of `buffer` (0x710000210c).

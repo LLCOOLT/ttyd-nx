@@ -81,6 +81,11 @@ void updateTeresa();
 
 }  // namespace jin_00
 
+// Mario's rumble while the Boos hold on to him (0x710260fd50).
+// FAKE: built by the non-constexpr constructor, so the unit's initialiser stores it, as main does
+// (docs/FAKES.md).
+static snd::Handle s_AdhereVoice(static_cast<const snd::HandlePtr*>(nullptr));
+
 // The Boos of the crowd.
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"テレサ", "N_WaitA1", 0.0f},
@@ -137,20 +142,24 @@ static void Syugo() {
     jin_00::g_EndProcNum = 0;
     jin_00::g_HaritukiNum = 0;
     for (s32 i = 0; i < num; i++, npc++) {
-        jin_00::Seq& seq = jin_00::g_Seqs[i];
-        seq.m_From = npc->pos;
+        jin_00::g_Seqs[i].m_From = npc->pos;
         f32 a1 = RandStep(0.0f, 6.2831f);
         f32 a2 = RandStep(0.0f, 6.2831f);
         f32 r1 = std::sqrt(RandStep(0.0f, 3.5f));
         f32 r2 = std::sqrt(RandStep(0.0f, 3.5f));
-        const math::Vec3& pos = center->m_Position;
-        seq.m_To.set_x(pos.get_x() + r1 * nn::util::CosEst(a1));
-        seq.m_To.set_y(pos.get_y() + r1 * nn::util::SinEst(a1));
-        seq.m_To.set_z(pos.get_z() + r2 * nn::util::CosEst(a2));
-        seq.m_Rate = 0.0f;
+        {
+            jin_00::Seq& seq = jin_00::g_Seqs[i];
+            const math::Vec3& pos = center->m_Position;
+            seq.m_To.set_x(pos.get_x() + r1 * nn::util::CosEst(a1));
+            seq.m_To.set_y(pos.get_y() + r1 * nn::util::SinEst(a1));
+            seq.m_To.set_z(pos.get_z() + r2 * nn::util::CosEst(a2));
+            seq.m_Rate = 0.0f;
+        }
+        f32 wait = static_cast<f32>(i & 0xf) + static_cast<f32>(math::Randi(0, 9) * 30);
+        jin_00::Seq& seq = jin_00::g_Seqs[i];
         seq.m_Alpha = 254.0f;
         seq.m_Seq = 20;
-        seq.m_Time = static_cast<f32>(i & 0xf) + static_cast<f32>(math::Randi(0, 9) * 30) + 1.0f;
+        seq.m_Time = wait + 1.0f;
     }
     as::Context::current()->done();
 }
@@ -195,8 +204,9 @@ void jin_00::initTeresa() {
     for (s32 i = 0; i < num; i++, npc++) {
         npc->flags = 2;
         npc->setRotate = true;
-        npc->mtx = math::Mtx43::Identity();
+        const math::Mtx43& identity = math::Mtx43::Identity();
         Seq& seq = g_Seqs[i];
+        npc->mtx = identity;
         seq.m_Vel = math::Vec3Static::Zero();
         seq.m_Angle = 0.0f;
         seq.m_Offset = math::Vec3Static::Zero();
@@ -208,17 +218,19 @@ void jin_00::initTeresa() {
         seq.m_Alpha = 0.0f;
         seq.m_Seq = 0;
         g_Seqs[i].m_Angle = 0.0f;
-        g_Seqs[i].m_Time = math::intplGetValue(1, 0.0f, 250.0f, static_cast<f32>(i), 200.0f);
-        g_Seqs[i].m_Alpha = 0.0f;
-        g_Seqs[i].m_Seq = 0;
-        g_Seqs[i].m_Target = -1;
-        g_Seqs[i].m_Speed = math::Randf(0.1f);
-        g_Seqs[i].m_Offset.set_x(math::Randf(-40.0f, 40.0f));
-        g_Seqs[i].m_Offset.set_y(math::Randf(1.0f, 40.0f));
-        g_Seqs[i].m_Offset.set_z(math::Randf(-23.5f, 23.5f));
-        npc->pos.set_x(g_Seqs[i].m_Offset.get_x() + mario->m_Position.get_x());
-        npc->pos.set_y(g_Seqs[i].m_Offset.get_y());
-        npc->pos.set_z(mario->m_Position.get_z() + g_Seqs[i].m_Offset.get_z());
+        f32 time = math::intplGetValue(1, 0.0f, 250.0f, static_cast<f32>(i), 200.0f);
+        Seq& boo = g_Seqs[i];
+        boo.m_Time = time;
+        boo.m_Alpha = 0.0f;
+        boo.m_Seq = 0;
+        boo.m_Target = -1;
+        boo.m_Speed = math::Randf(0.1f);
+        boo.m_Offset.set_x(math::Randf(-40.0f, 40.0f));
+        boo.m_Offset.set_y(math::Randf(1.0f, 40.0f));
+        boo.m_Offset.set_z(math::Randf(-23.5f, 23.5f));
+        npc->pos.set_x(boo.m_Offset.get_x() + mario->m_Position.get_x());
+        npc->pos.set_y(boo.m_Offset.get_y());
+        npc->pos.set_z(mario->m_Position.get_z() + boo.m_Offset.get_z());
         npc->dir = mario->m_Position.get_x() < npc->pos.get_x() ? 90.0f : 270.0f;
     }
     g_EndProcNum = 0;
@@ -324,9 +336,6 @@ static inline bool IsPartnerCommand() {
     wld::base::State<wld::fld::party::Party>* state = partner->m_StateManager->m_Current;
     return state != nullptr && state->m_Id == wld::fld::party::STATE_COMMAND;
 }
-
-// Mario's rumble while the Boos hold on to him.
-static snd::VoiceHandle s_AdhereVoice;
 
 // The Boo's place on the orbit round the centre, shared by the three sequences that gather it: it is
 // shown at the angle it holds; false while a stop keeps it still (hidden once it is past the screen's

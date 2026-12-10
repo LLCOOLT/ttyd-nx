@@ -17,6 +17,8 @@ namespace snd {
 // The listener height of a listener that is switched off.
 static const f32 LISTENER_OFF_Y = -100000.0f;
 
+CustomBGM::CustomBGM() {}
+
 // 0x7100849b24
 // FAKE: noinline keeps the deleting destructor calling this one, as in the original.
 __attribute__((noinline)) CustomBGM::~CustomBGM() {

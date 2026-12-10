@@ -100,17 +100,18 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
     offscreen->overWriteAlpha(buffer);
     offscreen->writeStencilMask(buffer, true, false);
     {
+        nn::gfx::CommandBuffer& current = buffer.current();
         nn::gfx::GpuAddress address;
         m_Constants.getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(12, nn::gfx::ShaderStage_Vertex, address, 0x30);
-        buffer.current().SetConstantBuffer(12, nn::gfx::ShaderStage_Pixel, address, 0x30);
+        current.SetConstantBuffer(12, nn::gfx::ShaderStage_Vertex, address, 0x30);
+        current.SetConstantBuffer(12, nn::gfx::ShaderStage_Pixel, address, 0x30);
     }
 
     if (m_IsEnabled) {
         // The casters, into colour 1 of the shadow view.
-        const nn::gfx::ColorTargetView* target = shadow->m_ColorTargets[1];
-        buffer.current().SetRenderTargets(1, &target, shadow->getDepthTarget());
-        shadow->setViewport(buffer);
+        const nn::gfx::ColorTargetView* target = m_ShadowBuffers[m_BufferIndex]->m_ColorTargets[1];
+        buffer.current().SetRenderTargets(1, &target, m_ShadowBuffers[m_BufferIndex]->getDepthTarget());
+        m_ShadowBuffers[m_BufferIndex]->setViewport(buffer);
         Camera* camera = m_Scene->m_Cameras[m_Scene->m_CameraIndex];
         nn::gfx::GpuAddress address;
         camera->m_Uniform.getGpuAddress(&address);
@@ -133,28 +134,30 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
                                                   m_BlurSampler.m_Slot);
             buffer.current().SetImage(1, nn::gfx::ShaderStage_Compute,
                                       m_BlurBuffers[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
-            filter->m_Passes[0].m_Shaders[5]->load(buffer.current());
+            // One work group per 32 columns of the blur image.
+            s32 groups = (m_BlurImagesA[m_BufferIndex]->m_Width + 31) / 32;
+            m_GaussianFilter->m_Passes[0].m_Shaders[5]->load(buffer.current());
             buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
                                       m_BlurImagesA[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
-            filter->m_ParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, filter->m_ParamBuffer.m_Size);
-            filter->m_ParamBuffer.getGpuAddress(&address);
-            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address, filter->m_ParamBuffer.m_Size);
-            buffer.current().Dispatch(1, 1, 1);
+            m_GaussianFilter->m_ParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, m_GaussianFilter->m_ParamBuffer.m_Size);
+            m_GaussianFilter->m_ParamBuffer.getGpuAddress(&address);
+            buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address, m_GaussianFilter->m_ParamBuffer.m_Size);
+            buffer.current().Dispatch(1, groups, 1);
             nvnCommandBufferBarrier(buffer.currentNvn(),
                                     NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
-            filter->m_Passes[1].m_Shaders[5]->load(buffer.current());
+            m_GaussianFilter->m_Passes[1].m_Shaders[5]->load(buffer.current());
             buffer.current().SetImage(0, nn::gfx::ShaderStage_Compute,
                                       m_BlurImagesB[m_BufferIndex]->m_Colors[0]->getImageSlot(0));
             buffer.current().SetTextureAndSampler(1, nn::gfx::ShaderStage_Compute, imageA, imageSampler);
-            filter->m_LateParamBuffer.getGpuAddress(&address);
+            m_GaussianFilter->m_LateParamBuffer.getGpuAddress(&address);
             buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address,
-                                               filter->m_LateParamBuffer.m_Size);
-            filter->m_LateParamBuffer.getGpuAddress(&address);
+                                               m_GaussianFilter->m_LateParamBuffer.m_Size);
+            m_GaussianFilter->m_LateParamBuffer.getGpuAddress(&address);
             buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Compute, address,
-                                               filter->m_LateParamBuffer.m_Size);
-            buffer.current().Dispatch(1, 1, 1);
+                                               m_GaussianFilter->m_LateParamBuffer.m_Size);
+            buffer.current().Dispatch(1, groups, 1);
             nvnCommandBufferBarrier(buffer.currentNvn(),
                                     NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
             filter->blur(buffer, 5, imageA, imageB);
@@ -196,13 +199,13 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
                                           m_ShadowSampler2.m_Slot);
     if (m_FrameParams.m_EnablesFrameBufferShadow) {
         {
-            std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-            const nn::gfx::ColorTargetView* target = frame->m_Colors[0]->m_Targets.get();
+            const nn::gfx::ColorTargetView* target =
+                std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->m_Colors[0]->m_Targets.get();
             buffer.current().SetRenderTargets(1, &target, nullptr);
         }
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
-            buffer.current().SetRenderTargets(frame->m_ColorCount, frame->m_ColorTargets, frame->getDepthTarget());
+            frame->setRenderTargets(buffer);
         }
         {
             std::shared_ptr<FrameBuffer> frame = m_Manager->m_SharedFrameBuffer;
@@ -262,20 +265,17 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
             info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_ReceiverBlend, 3, 1, nn::gfx::ChannelMask_All, false, nullptr);
-    m_Finalizer += &m_ReceiverBlend;
+    util::InitializeBlendState(&m_ReceiverBlend, 3, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     util::InitializeDepthStencilState(&m_CasterDepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-    });
-    m_Finalizer += &m_CasterDepthStencil;
+    }, &m_Finalizer);
     util::InitializeDepthStencilState(&m_BlurDepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(false);
         info.SetDepthWriteEnabled(false);
         info.SetStencilTestEnabled(false);
-    });
-    m_Finalizer += &m_BlurDepthStencil;
+    }, &m_Finalizer);
     util::InitializeDepthStencilState(&m_ReceiverDepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilReadMask(2);
         info.SetStencilWriteMask(2);
@@ -290,8 +290,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
         back.SetStencilRef(2);
-    });
-    m_Finalizer += &m_ReceiverDepthStencil;
+    }, &m_Finalizer);
     {
         nn::gfx::RasterizerStateInfo info = {};
         info.SetDefault();
@@ -318,11 +317,11 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         info.m_ColorCount = 2;
         info.m_ViewKind = 1;
         info.m_MipCounts[0] = 1;
-        m_ShadowBuffers[i].reset(new FrameBuffer(m_Manager));
+        m_ShadowBuffers[i] = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
         m_ShadowBuffers[i]->initialize(info, nullptr);
         std::memset(m_ShadowBuffers[i]->m_ClearColor, 0, sizeof(m_ShadowBuffers[i]->m_ClearColor));
         info.m_HasDepth = false;
-        m_BlurBuffers[i].reset(new FrameBuffer(m_Manager));
+        m_BlurBuffers[i] = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
         m_BlurBuffers[i]->initialize(info, nullptr);
         std::memset(m_BlurBuffers[i]->m_ClearColor, 0, sizeof(m_BlurBuffers[i]->m_ClearColor));
         EnableImageSlots(m_BlurBuffers[i]->m_Colors[0].get());
@@ -338,14 +337,14 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         imageInfo.m_ColorCount = 1;
         imageInfo.m_ViewKind = 1;
         imageInfo.m_MipCounts[0] = 1;
-        m_BlurImagesA[i].reset(new FrameBuffer(m_Manager));
+        m_BlurImagesA[i] = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
         m_BlurImagesA[i]->initialize(imageInfo, nullptr);
         m_BlurImagesA[i]->m_ClearColor[0] = 0.0f;
         m_BlurImagesA[i]->m_ClearColor[1] = 1.0f;
         m_BlurImagesA[i]->m_ClearColor[2] = 0.0f;
         m_BlurImagesA[i]->m_ClearColor[3] = 1.0f;
         EnableImageSlots(m_BlurImagesA[i]->m_Colors[0].get());
-        m_BlurImagesB[i].reset(new FrameBuffer(m_Manager));
+        m_BlurImagesB[i] = std::unique_ptr<FrameBuffer>(new FrameBuffer(m_Manager));
         m_BlurImagesB[i]->initialize(imageInfo, nullptr);
         m_BlurImagesB[i]->m_ClearColor[0] = 0.0f;
         m_BlurImagesB[i]->m_ClearColor[1] = 1.0f;
@@ -455,28 +454,36 @@ void OffScreenShadowObj::calc() {
     m_LightDir = CalcLightDirection(m_FrameParams.m_Azimuth, m_FrameParams.m_Altitude);
 
     // The off-screen view: the eye is up the light from the world origin, looking at the origin.
-    Camera* camera = m_Scene->m_Cameras[m_Scene->m_CameraIndex];
-    nn::util::VectorNormalize(&m_LightDir, m_LightDir);
+    // The camera is read again after the light position is stored.
+    auto* scene = m_Scene;
     math::Mtx44 projection;
+    math::Mtx43 view;
     if (m_FitsCameraView) {
         // The distance at which the camera's own field of view frames 540 units either side of the
         // origin, plus the camera offset; the projection is the camera's perspective.
-        f32 halfFovy = nn::util::DegreeToRadian(camera->m_Projection->m_FovyDeg * 0.5f);
-        f32 distance = m_FrameParams.m_CameraOffset + 540.0f / std::tan(halfFovy);
+        nn::util::VectorNormalize(&m_LightDir, m_LightDir);
+        f32 halfFovy = nn::util::DegreeToRadian(scene->m_Cameras[scene->m_CameraIndex]->m_Projection->m_FovyDeg * 0.5f);
+        f32 distance = m_FrameParams.m_CameraOffset + 540.0f / nn::util::TanEst(halfFovy);
         nn::util::VectorMultiply(&m_LightPos, m_LightDir, -distance);
-        projection = math::Mtx44::PerspectiveFieldOfViewRightHanded(
-            camera->m_Projection->m_FovyRad, camera->m_Projection->m_Aspect, m_FrameParams.m_Near,
-            m_FrameParams.m_Far);
+        math::Vec3 eye(m_LightPos._v);
+        nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, nn::util::Vector3f::ConstantZero._v,
+                                                nn::util::Vector3f::ConstantUnitY._v);
+        // The camera's frustum at the shadow's near plane.
+        const cam::Projection* camera = scene->m_Cameras[scene->m_CameraIndex]->m_Projection;
+        f32 top = m_FrameParams.m_Near * nn::util::TanEst(camera->m_FovyRad * 0.5f);
+        f32 right = camera->m_Aspect * top;
+        projection = math::Mtx44::PerspectiveOffCenterRightHanded(-right, right, -top, top, m_FrameParams.m_Near,
+                                                                  m_FrameParams.m_Far);
     } else {
         // The eye is the scene camera's far distance up the light, with the fixed orthographic view.
-        nn::util::VectorMultiply(&m_LightPos, m_LightDir, -camera->m_Projection->m_Far);
+        nn::util::VectorNormalize(&m_LightDir, m_LightDir);
+        nn::util::VectorMultiply(&m_LightPos, m_LightDir, -scene->m_Cameras[scene->m_CameraIndex]->m_Projection->m_Far);
+        math::Vec3 eye(m_LightPos._v);
+        nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, nn::util::Vector3f::ConstantZero._v,
+                                                nn::util::Vector3f::ConstantUnitY._v);
         projection = math::Mtx44::OrthographicOffCenterRightHanded(-960.0f, 960.0f, -540.0f, 540.0f,
                                                                    m_FrameParams.m_Near, m_FrameParams.m_Far);
     }
-    math::Vec3 eye(m_LightPos._v);
-    math::Mtx43 view;
-    nn::util::neon::MatrixLookAtRightHanded(&view._m, eye._v, nn::util::Vector3f::ConstantZero._v,
-                                            nn::util::Vector3f::ConstantUnitY._v);
 
     // The Gaussian filter's weights.
     GaussianFilter* filter = m_GaussianFilter.get();

@@ -720,6 +720,13 @@ void UIModel::draw() {
     model->m_Visible = !m_Clipped && !m_Hidden;
 }
 
+// Gives `obj` the light animation of `light` when the scene has a light group.
+static inline void AddLightAnim(gfx::SceneObj* scene, gfx::models::DefaultObj* obj, res::ResLight* light) {
+    if (gfx::LightGroup* lights = scene->m_LightGroup) {
+        lights->addLightAnim(obj, reinterpret_cast<gfx::LightSetting*>(light->m_File));
+    }
+}
+
 // 0x71006ac9c4
 void UIModel::createModel() {
     if (m_ModelRes.get() == nullptr || !m_ModelRes.get()->isLoaded()) {
@@ -741,20 +748,20 @@ void UIModel::createModel() {
     }
     battle->m_ModelSetupCount++;
 
-    base::Model* model = new base::Model(m_Scene);
-    m_Scene->addUpdateObj(model);
+    gfx::SceneObj* scene = m_Scene;
+    base::Model* model = new base::Model(scene);
+    scene->addUpdateObj(model);
     m_Model = gfx::Handle<base::Model>(model);
 
-    m_Model->addObj(m_Name, m_ModelRes.getAs<res::ResModel>(), m_TextureRes.get() != nullptr ? 1 : 0);
+    s32 hasTexture = m_TextureRes.get() != nullptr ? 1 : 0;
+    m_Model.get()->addObj(m_Name, m_ModelRes.getAs<res::ResModel>(), hasTexture);
     m_Model->m_CurrentObj = 0;
 
     if (m_AnimeRes.get() != nullptr) {
         res::ResLight* light = m_AnimeRes.getAs<res::ResLight>();
         light->m_File->m_RefCount++;
         gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
-        if (gfx::LightGroup* lights = m_Model->m_Scene->m_LightGroup) {
-            lights->addLightAnim(obj, reinterpret_cast<gfx::LightSetting*>(m_AnimeRes.getAs<res::ResLight>()->m_File));
-        }
+        AddLightAnim(m_Model->m_Scene, obj, m_AnimeRes.getAs<res::ResLight>());
     }
 
     if (m_TextureRes.get() != nullptr) {
@@ -1384,7 +1391,7 @@ inline msg::TextWriter* GetPaneWriter(::ui::SceneNode* layout, const char* pane)
     while (std::strcmp(ui->m_Name, pane) != 0) {
         ui = ui->m_Next;
     }
-    return ui->m_TextPane.get()->m_Writer;
+    return ui->m_TextPane.get()->m_Writer.get();
 }
 
 // Aligns the writer's text as `flags` ask and puts its cursor at the origin.
@@ -1403,17 +1410,9 @@ inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
     writer->resetCursor();
 }
 
-// The colour `flags` ask for, from the message project.
+// The colour `flags` ask for.
 inline nn::util::Color4u8 GetTextColor(u32 flags) {
-    LMS_Color color;
-    LMS_GetColorByLabel(msg::g_Manager->m_Project->m_Binary, (flags & TEXT_FLAG_BLACK) ? "BLACK" : "WHITE",
-                        &color);
-    nn::util::Color4u8 result;
-    result.r = color.r;
-    result.g = color.g;
-    result.b = color.b;
-    result.a = color.a;
-    return result;
+    return msg::GetBlackOrWhite((flags & TEXT_FLAG_BLACK) != 0);
 }
 
 // Scales the writer's font by `scale` (y flipped) and colours it.
@@ -1421,7 +1420,7 @@ inline void SetTextScale(msg::TextWriter* writer, nn::util::Color4u8 color, f32 
     writer->m_BaseScaleX = scale;
     writer->m_BaseScaleY = -scale;
     writer->SetTextColor(color);
-    writer->SetScale(writer->GetFontSize() * writer->m_WidthRatio * scale, writer->GetFontSize() * -scale);
+    writer->SetScale(writer->GetFontSize() * (writer->m_WidthRatio * scale), writer->GetFontSize() * -scale);
 }
 
 // Prints `length` units of `text` from the writer's cursor through a copy of its base, whose
@@ -1448,6 +1447,9 @@ __attribute__((always_inline)) inline void SetExpandedText(UILayer* layer, const
 }
 
 }  // namespace
+
+UILayer::UILayer(Manager* manager)
+    : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ScissorOff(nullptr) {}
 
 // 0x71006ad090
 UILayer::~UILayer() {
@@ -1624,7 +1626,6 @@ void UILayer::setText(const char* label, const char* pane, u32 flags, f32 scale)
     msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
     SetTextScale(writer, GetTextColor(flags), scale);
-    writer->resetCursor();
     writer->StartPrint();
     msg::CalcLabelWidth(writer, label);
     writer->EndPrint();
@@ -1635,7 +1636,6 @@ void UILayer::setTextLines(const char* label, const char* pane, u32 flags, f32 s
     msg::TextWriter* writer = GetPaneWriter(m_Layout.get(), pane);
     SetTextAlign(writer, flags);
     SetTextScale(writer, GetTextColor(flags), scale);
-    writer->resetCursor();
     writer->StartPrint();
     msg::CalcLabelLinesWidth(writer, label, 0, 2, "", "");
     writer->EndPrint();

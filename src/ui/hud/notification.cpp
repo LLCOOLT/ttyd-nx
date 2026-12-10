@@ -123,7 +123,7 @@ inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
 
 // The writer of the text locator `node` of the layout's own model; it must exist.
 inline msg::TextWriter* GetWriter(Layer& layer, const char* node) {
-    return layer.findUI(layer.m_Model, node)->m_TextPane.get()->m_Writer;
+    return layer.findUI(layer.m_Model, node)->m_TextPane.get()->m_Writer.get();
 }
 
 // Prints `length` units of `text` from the writer's cursor through a copy of its base, whose
@@ -483,12 +483,12 @@ void NotificationNews::step() {
     model->m_Translate = (float32x4_t){m_CurPos.get_x(), m_CurPos.get_y(), m_CurPos.get_z(), 0.0f};
     model->m_Scale = (float32x4_t){0.75f, 0.75f, 0.75f, 0.0f};
     f32 alpha = (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) ? 0.0f : 1.0f;
-    if (m_AlphaTo != alpha) {
-        m_FadeFrame = 0.0f;
-        m_FadeFrames = 6.0f;
-        m_AlphaTo = alpha;
-        m_FadeType = 11;
-        m_AlphaFrom = m_Alpha;
+    if (m_Fade.to != alpha) {
+        m_Fade.frame = 0.0f;
+        m_Fade.frames = 6.0f;
+        m_Fade.to = alpha;
+        m_Fade.type = 11;
+        m_Fade.from = m_Fade.value;
     }
 }
 
@@ -616,16 +616,16 @@ void NotificationNews::update() {
     }
     m_Layer.update();
 
-    if (m_FadeFrame < m_FadeFrames) {
-        m_FadeFrame = std::min(m_FadeFrame + 1.0f, m_FadeFrames);
-        m_Alpha = intplGetValue(m_FadeType, m_AlphaFrom, m_AlphaTo, m_FadeFrame, m_FadeFrames);
+    if (m_Fade.frame < m_Fade.frames) {
+        m_Fade.frame = std::min(m_Fade.frame + 1.0f, m_Fade.frames);
+        m_Fade.value = intplGetValue(m_Fade.type, m_Fade.from, m_Fade.to, m_Fade.frame, m_Fade.frames);
     } else {
-        m_Alpha = m_AlphaTo;
+        m_Fade.value = m_Fade.to;
     }
     if (!m_Layer.m_Parts.empty()) {
-        SetOpacity(m_Layer.m_Model->m_Obj, m_Alpha);
-        SetOpacity(FindPartModel(m_Layer, "l_KeyIcon")->m_Obj, m_Alpha);
-        SetOpacity(FindPartModel(m_Layer, "Lct_ItemFull")->m_Obj, m_Alpha);
+        SetOpacity(m_Layer.m_Model->m_Obj, m_Fade.value);
+        SetOpacity(FindPartModel(m_Layer, "l_KeyIcon")->m_Obj, m_Fade.value);
+        SetOpacity(FindPartModel(m_Layer, "Lct_ItemFull")->m_Obj, m_Fade.value);
     }
 }
 

@@ -57,18 +57,23 @@ void UIUpDown::draw() {
                 continue;
             }
             switch (mark.m_Kind) {
-            case 0:
-            case 2:
-                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack", 0x10004,
-                                      1.0f);
-                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack_Thick",
-                                      0x10004, 1.0f);
-                break;
             case 1:
             case 3:
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense", 0x10004,
                                       1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense_Thick",
+                                      0x10004, 1.0f);
+                break;
+            case 0:
+                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack", 0x10004,
+                                      1.0f);
+                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack_Thick",
+                                      0x10004, 1.0f);
+                break;
+            case 2:
+                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack", 0x10004,
+                                      1.0f);
+                mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Attack_Thick",
                                       0x10004, 1.0f);
                 break;
             default:
@@ -81,8 +86,9 @@ void UIUpDown::draw() {
 
 // Kinds 0 and 1 take a free up mark, 2 and 3 a free down mark (attack, defence).
 // 0x710086cc28
-void UIUpDown::entryMark(math::Vec3 pos, s32 kind, s32 value) {
+void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
     s32 amount = value < 0 ? -value : value;
+    f32 scale = g_DispScale;
     s32 no = -1;
     switch (kind) {
     case 0:
@@ -150,7 +156,7 @@ void UIUpDown::entryMark(math::Vec3 pos, s32 kind, s32 value) {
     }
     Mark& mark = m_Marks[no];
     mark.m_Value = amount;
-    mark.m_Pos = pos * g_DispScale;
+    mark.m_Pos = math::Vec3(x * scale, y * scale, z * scale);
     math::Vec3 screen;
     math::Vec3 at(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, mark.m_Pos)) {
@@ -159,11 +165,6 @@ void UIUpDown::entryMark(math::Vec3 pos, s32 kind, s32 value) {
     mark.m_Layer->m_Position = at;
     mark.m_Layer->show();
     mark.m_State = 1;
-}
-
-// FAKE: LTO ArgumentPromotion scalar-Vec3 ABI wrapper for callers of 0x710086cc28.
-__attribute__((noinline)) void UIUpDown::entryMark(f32 x, f32 y, f32 z, s32 kind, s32 value) {
-    entryMark(math::Vec3(x, y, z), kind, value);
 }
 
 // Once every mark's layer is loaded, hides them and starts following the units.

@@ -653,12 +653,13 @@ static void RecastAt(const math::Vec3& target_pos) {
 // Looks at `at`, moving the eye `zoom` percent of the way towards it.
 // 0x71002bc590
 static void SetEventAtParam(const math::Vec3& at, f32 zoom) {
+    math::Vec3 target(at);
     gfx::cam::View* view = GetManager()->current()->m_View;
-    view->m_At = at;
     f32 rate = zoom / 100.0f;
-    math::Vec3 eye(view->m_Eye);
+    view->m_At = at;
     view->m_Up = math::Vec3(0.0f, 1.0f, 0.0f);
-    view->m_Eye = eye + (at - eye) * rate;
+    math::Vec3 eye(view->m_Eye);
+    view->m_Eye = eye + (target - eye) * rate;
     view->calcLookAt();
     ClearViewExt(view);
     GetManager()->current()->m_Projection->clearZoom();
@@ -2032,17 +2033,17 @@ static f32 GetAngleXZ(f32 dx, f32 dz) {
     if (ax > az) {
         angle = (az / ax) * 45.0f;
         f32 t = angle + angle;
-        s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+        s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
         angle *= g_AtanOctantTable[index];
         if (dx >= 0.0f) {
             base = 90.0f;
-            if (dz < 0.0f) {
+            if (!(dz >= 0.0f)) {
                 return base - angle;
             }
             return angle + base;
         }
         base = 270.0f;
-        if (dz < 0.0f) {
+        if (!(dz >= 0.0f)) {
             return angle + base;
         }
         return base - angle;
@@ -2052,16 +2053,16 @@ static f32 GetAngleXZ(f32 dx, f32 dz) {
     }
     angle = (ax / az) * 45.0f;
     f32 t = angle + angle;
-    s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+    s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
     angle *= g_AtanOctantTable[index];
-    if (dz < 0.0f) {
+    if (!(dz >= 0.0f)) {
         if (dx >= 0.0f) {
             return angle;
         }
         return 360.0f - angle;
     }
     base = 180.0f;
-    if (dx < 0.0f) {
+    if (!(dx >= 0.0f)) {
         return angle + base;
     }
     return base - angle;
@@ -2074,15 +2075,18 @@ static f32 GetAngleXZ(f32 dx, f32 dz) {
 // 0x71002c8eb0
 static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_whidth, f32 scale_depth) {
     as::Context::current()->done();
+    math::Vec3 v = vec;
     f32 rad = nn::util::DegreeToRadian(-dir);
     f32 sin = std::sin(rad);
     f32 cos = std::cos(rad);
-    f32 across = (cos * vec.get_x() - sin * vec.get_z()) * scale_whidth;
-    f32 along = (sin * vec.get_x() + cos * vec.get_z()) * scale_depth;
+    f32 across = (cos * v.get_x() - sin * v.get_z()) * scale_whidth;
+    f32 along = (sin * v.get_x() + cos * v.get_z()) * scale_depth;
     rad = nn::util::DegreeToRadian(dir);
     sin = std::sin(rad);
     cos = std::cos(rad);
-    math::Vec3 look(cos * across - sin * along, 0.0f, sin * across + cos * along);
+    math::Vec3 look;
+    look.set_x(cos * across - sin * along);
+    look.set_z(sin * across + cos * along);
     if (!look.Normalize()) {
         return 0;
     }
@@ -2090,7 +2094,7 @@ static s32 GetVectorLook(f32 dir, math::Vec3 vec, f32 diagonal_dir, f32 scale_wh
         return 0;
     }
     f32 diagonal = 0.0f;
-    if (diagonal_dir >= 0.0f) {
+    if (!(diagonal_dir < 0.0f)) {
         diagonal = (diagonal_dir > 90.0f ? 90.0f : diagonal_dir) / 90.0f;
     }
     f32 angle = std::fmod(180.0f - GetAngleXZ(look.get_x(), look.get_z()) + dir, 360.0f);
@@ -2295,13 +2299,13 @@ static void MainProcess() {
 
 
 static void PausePartyShift() {
-    GetManager()->current()->m_PausePartyShift = true;
+    GetManager()->current()->m_PartyShift.m_Paused = true;
     as::Context::current()->done();
 }
 
 
 static void ResumePartyShift() {
-    GetManager()->current()->m_PausePartyShift = false;
+    GetManager()->current()->m_PartyShift.m_Paused = false;
     as::Context::current()->done();
 }
 

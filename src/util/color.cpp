@@ -25,8 +25,6 @@ inline u8 ToElement(f32 value) { return static_cast<u8>(Saturate(value) * 255.0f
 
 inline u8 GammaElement(u8 value, f32 gamma) { return ToElement(std::pow(value / 255.0f, gamma)); }
 
-inline u8 LerpElement(u8 a, u8 b, f32 t) { return static_cast<u8>(a + (b - a) * t); }
-
 }  // namespace
 
 const u8 Color4u8::ElementMax = 255;
@@ -64,7 +62,8 @@ bool Color4u8::operator==(const Color4u8& other) const {
 
 // 0x71002e4d68
 void Color4u8::SetLerp(const Color4u8& a, const Color4u8& b, f32 t) {
-    Set(LerpElement(a.r, b.r, t), LerpElement(a.g, b.g, t), LerpElement(a.b, b.b, t), LerpElement(a.a, b.a, t));
+    Set(static_cast<u8>(a.r + (b.r - a.r) * t), static_cast<u8>(a.g + (b.g - a.g) * t),
+        static_cast<u8>(a.b + (b.b - a.b) * t), static_cast<u8>(a.a + (b.a - a.a) * t));
 }
 
 Color4u8 Color4u8::CorrectGamma(f32 gamma) const {

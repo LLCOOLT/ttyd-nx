@@ -24,7 +24,9 @@ const s32 ROUTE_LAST = 6;
 
 // Point `index` of the route, spread sideways by the character's random number `spread` (0 to 20).
 inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, s32 spread) {
-    return base + math::Vec3((s_Route[index].x + spread - 10) * 0.1f, 0.0f, s_Route[index].z * 0.1f);
+    math::Vec3 pos;
+    pos = base + math::Vec3((s_Route[index].x + spread - 10) * 0.1f, 0.0f, s_Route[index].z * 0.1f);
+    return pos;
 }
 
 }  // namespace
@@ -33,7 +35,7 @@ inline math::Vec3 RoutePos(const math::Vec3& base, s32 index, s32 spread) {
 // then along it, then (puni_away) away from the parent.
 // 0x7100a52d30
 static void WalkRoute(mri::Puni* puni) {
-    math::Vec3 base = mri::s_Position2;
+    const math::Vec3& base = mri::s_Position2;
     switch (puni->m_SubMode) {
     case 0: {
         s32 spread = puni->m_Random % 21;

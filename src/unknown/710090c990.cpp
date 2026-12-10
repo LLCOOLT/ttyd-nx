@@ -105,6 +105,36 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
     }
 }
 
+// 0x710090d92c
+HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
+    f32 last = static_cast<f32>(m_Frames.size() - 1);
+    f32 clamped = std::fmin(std::fmax(frame, 0.0f), last);
+    f32 whole;
+    f32 t = std::modf(clamped, &whole);
+    s32 index = static_cast<s32>(whole);
+    if (t == 0.0f && static_cast<u64>(index) < m_Frames.size()) {
+        return m_Frames[index];
+    }
+    const HammerSweepFrame& a = m_Frames[index];
+    const HammerSweepFrame& b = m_Frames[index + 1];
+    HammerSweepFrame out;
+    out.m_Pos = a.m_Pos + (b.m_Pos - a.m_Pos) * t;
+    out.m_Dir = a.m_Dir + (b.m_Dir - a.m_Dir) * t;
+    for (s32 k = 0; k < 2; k++) {
+        out.m_Work[k] = a.m_Work[k] + (b.m_Work[k] - a.m_Work[k]) * t;
+    }
+    for (s32 k = 0; k < HAMMER_HEAD_POINTS; k++) {
+        out.m_Head[k] = a.m_Head[k] + (b.m_Head[k] - a.m_Head[k]) * t;
+    }
+    for (s32 k = 0; k < HAMMER_EDGE_POINTS; k++) {
+        out.m_Edge[k] = a.m_Edge[k] + (b.m_Edge[k] - a.m_Edge[k]) * t;
+    }
+    out.m_RestA = a.m_RestA + t * (b.m_RestA - a.m_RestA);
+    out.m_RestB = math::Vec3(0.0f, 0.0f, 0.0f);
+    out.m_RestC = a.m_RestC + t * (b.m_RestC - a.m_RestC);
+    return out;
+}
+
 }  // namespace col
 }  // namespace wld
 

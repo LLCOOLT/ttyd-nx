@@ -153,20 +153,20 @@ public:
         std::vector<Event> m_Events;  // 0x00
         // The sub render params the events last switched to, and the value that blended them.
         std::string m_SubRenderName;  // 0x18
-        f32 m_SubRenderValue;         // 0x30
+        f32 m_SubRenderValue = 0.0f;  // 0x30
         u8 pad_34[0x38 - 0x34];
         // Per animated value (filter shadow 0 and 1, decal H shadow, decal V shadow): an event
         // has left it unlocked this frame (provisional name).
-        bool m_Unlocked[4];  // 0x38
-        s32 m_Frame;         // 0x3c
-        s32 m_StartFrame;    // 0x40
-        s32 m_EndFrame;      // 0x44
-        s32 m_RestartFrame;  // 0x48 (provisional name)
-        bool m_IsPlaying;    // 0x4c
-        bool m_IsPaused;     // 0x4d
-        bool m_IsEnded;      // 0x4e
-        bool m_IsPreviewing;  // 0x4f (provisional name)
-        bool m_Loops;        // 0x50 (provisional name)
+        bool m_Unlocked[4] = {};      // 0x38
+        s32 m_Frame = 0;              // 0x3c
+        s32 m_StartFrame = 0;         // 0x40
+        s32 m_EndFrame = 0;           // 0x44
+        s32 m_RestartFrame = 0;       // 0x48 (provisional name)
+        bool m_IsPlaying = false;     // 0x4c
+        bool m_IsPaused = false;      // 0x4d
+        bool m_IsEnded = false;       // 0x4e
+        bool m_IsPreviewing = false;  // 0x4f (provisional name)
+        bool m_Loops = false;         // 0x50 (provisional name)
         u8 pad_51[0x58 - 0x51];
 
         // Plays the events again from m_StartFrame (inlined into StartDarknessFilter).

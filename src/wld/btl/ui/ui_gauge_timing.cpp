@@ -218,6 +218,7 @@ void UIGaugeTiming::start() {
             m_Gauge->clearFollow(m_Stick);
             m_Star->clearFollow(m_Check);
             m_Gauge2->setFollow("Redstar", m_Check, false);
+            m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
         } else {
             m_Gauge->changeAnime("AC_NOKT1_Meter", 0, 0, 0.0f);
             m_Gauge->setAnimeFrame(0.0f, 0);
@@ -231,8 +232,8 @@ void UIGaugeTiming::start() {
             m_Gauge2->clearFollow(m_Stick);
             m_Gauge2->clearFollow(m_Check);
             m_Star->setFollow("Export", m_Check, false);
+            m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
         }
-        m_Check->changeAnime("AC_Parts_Check_Off", 0, 0, 0.0f);
         m_Check->hide();
         m_Stick->show();
         m_Frame = 0;

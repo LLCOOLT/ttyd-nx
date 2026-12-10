@@ -13,23 +13,9 @@
 
 namespace gfx {
 
-namespace {
-
-// The renderer's category switch for a setting's kind: "player", "npc", "item" and the others.
-s32 GetAfterReflectionCategory(std::string_view kind) {
-    if (kind == "player") {
-        return 0;
-    }
-    if (kind == "npc") {
-        return 1;
-    }
-    if (kind == "item") {
-        return 2;
-    }
-    return 3;
-}
-
-}  // namespace
+// The renderer's category switch for a setting's kind (src/gfx/scene_obj.cpp; main inlines it
+// only at the link, so the kind names are loaded from memory).
+s32 GetAfterReflectionCategory(std::string_view kind);
 
 AfterReflectionComponent::AfterReflectionComponent() = default;
 

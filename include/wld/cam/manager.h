@@ -51,6 +51,25 @@ class RoadData;
 // destructor).
 class Shift {
 public:
+    // A new state's shift: in use, still, with the state's limits (inlined in MainCamera's
+    // constructor).
+    Shift(bool inverted, f32 reserveCount, f32 maxSpeed, f32 maxAccel) {
+        m_Inverted = inverted;
+        m_Use = true;
+        m_ReserveCount = reserveCount;
+        m_Max = maxSpeed;
+        m_Accel = maxAccel;
+        m_Value = 0.0f;
+        m_Speed = 0.0f;
+        m_Rate = 0.0f;
+        m_Count = 0.0f;
+        m_Moving = 0.0f;
+        m_PrevPos[0] = 0.0f;
+        m_PrevPos[1] = 0.0f;
+        m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 0);
+        m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 1);
+        m_AutoCentering = false;
+    }
     // Slot 0: back to no shift (0x71003d723c).
     virtual void reset();
     // Slot 1: moves the shift towards where `target` goes, seen through `viewMtx`, by at most
@@ -74,7 +93,7 @@ public:
     f32 m_Accel;       // 0x28
     f32 m_PrevPos[2];  // 0x2c: the target's last position on the ground (x, z)
     u8 pad_34[0x40 - 0x34];
-    math::Vec3 m_Velocity;  // 0x40: the smoothed move of the target on the ground (x, z)
+    nn::util::Vector3f m_Velocity;  // 0x40: the smoothed move of the target on the ground (x, z)
     bool m_AutoCentering;  // 0x50
     u8 pad_51[0x54 - 0x51];
     // FIXME: PartyShift's members, in the tail padding of Shift (main lays PartyShift's first
@@ -87,6 +106,14 @@ public:
 // The shift that follows the party (RTTI wld::cam::PartyShift).
 class PartyShift : public Shift {
 public:
+    // Not inverted, damped from 20 by 0.96 a frame.
+    PartyShift(f32 reserveCount, f32 maxSpeed, f32 maxAccel) : Shift(false, reserveCount, maxSpeed, maxAccel) {
+        m_DampStart = 20.0f;
+        m_DampRate = 0.96f;
+        m_Damp = 0.0f;
+        m_LastValue = 0.0f;
+        m_Paused = false;
+    }
     // Slot 0: Shift's reset, and the party's own state (0x71008682a4).
     void reset() override;
     // Slot 1: follows the target as Shift does, damped; the last value while paused (0x71008682d8).
@@ -126,6 +153,24 @@ struct Listener {
     u8 pad_24[0x28 - 0x24];
     // The recent points the view looked at, newest first (MainCamera + 0x618).
     std::list<MainCameraHistoryEntry> m_History;  // 0x28
+
+    // The default mode, disabled, with three zero points of history (inlined in MainCamera's
+    // constructor; m_AlwaysHomingPlayer is left as it is).
+    Listener() {
+        m_Mode = LISTENER_MODE_DEFAULT;
+        m_Param[0] = 0.0f;
+        m_Param[1] = 0.0f;
+        m_Param[2] = 0.0f;
+        m_Pos._v = nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f);
+        m_Disable = true;
+        m_Settled = false;
+        m_SmoothMove = false;
+        MainCameraHistoryEntry zero;
+        nn::util::VectorZero(&zero);
+        m_History.push_back(zero);
+        m_History.push_back(zero);
+        m_History.push_back(zero);
+    }
 
     // Follows the view `view` as m_Mode says, keeping the recent positions (0x71003ca1f8).
     void update(const gfx::cam::View* view);
@@ -180,12 +225,8 @@ public:
     // The shifts of the view itself (MainCamera::update runs them after the translations).
     Shift m_ShiftX;  // 0x3c0
     Shift m_ShiftY;  // 0x420
-    // The shift that follows the party (RTTI wld::cam::PartyShift).
-    Shift m_PartyShift;
-    // FIXME: PartyShift's own members (it is longer than Shift; reset clears 0x4d4 and 0x4e0).
-    u32 m_PartyShiftState;  // 0x4e0
-    bool m_PausePartyShift;  // 0x4e4
-    u8 pad_4e5[0x4f0 - 0x4e5];
+    // The shift that follows the party.
+    PartyShift m_PartyShift;  // 0x480
     // Where a camera animation is played from, in the animated model's frame: an offset and a
     // turn (degrees) about the model's facing (cleared by the constructor).
     nn::util::Vector3f m_AnimOffset;  // 0x4f0

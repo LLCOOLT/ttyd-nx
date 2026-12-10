@@ -123,6 +123,8 @@ static math::Vec3 GetPosition(const ItemHandle& handle) {
         pos = item->m_Position;
     } else {
         pos = math::Vec3(0.0f, 0.0f, 0.0f);
+        // FAKE: keeps SimplifyCFG from sinking the two result stores into one (docs/FAKES.md).
+        asm("");
     }
     as::Context::current()->done();
     return pos;
@@ -207,10 +209,14 @@ static void SetAnimeFrame(const ItemHandle& handle, f32 frame) {
 }
 
 // 0x71007fbf60
+// The game drops the voice Play returns: the script always gets an empty handle back. The actor
+// handle goes through a copy (main builds it on the stack after the flag's c_str).
 static snd::VoiceHandle PlaySE(const ItemHandle& handle, const as::string& flag) {
+    Item* item = handle.get();
     snd::VoiceHandle voice;
-    if (Item* item = handle.get()) {
-        voice = snd::se::Play(item->m_Name, flag.c_str(), item->m_SoundActor, snd::Fade(0.0f), 0.0f, 1.0f);
+    if (item != nullptr) {
+        const char* flagName = flag.c_str();
+        snd::se::Play(item->m_Name, flagName, snd::Handle(item->m_SoundActor), snd::Fade(0.0f), 0.0f, 1.0f);
     }
     as::Context::current()->done();
     return voice;
@@ -371,9 +377,9 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         return;
     }
     if (context->isFirstCall()) {
-        item->m_MoveFrame = count;
         math::Vec3 pos = item->m_Position;
         item->m_MoveMode = 1;
+        item->m_MoveFrame = count;
         item->m_MovePosition = pos;
         item->m_MoveTargetPosition = math::Vec3(ex, ey, ez);
         f32 dx = ex - pos.get_x();
@@ -381,12 +387,12 @@ static void FallPosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         item->m_MoveAngle = wld::AngleABf(pos.get_x(), pos.get_z(), ex, ez);
         f32 distance = std::sqrt(dx * dx + dz * dz);
         item->m_MoveDistance = distance;
+        f32 dy = ey - pos.get_y();
         if (dx >= 0.0f) {
             item->m_MoveDirection = 1;
         } else if (dx < 0.0f) {
             item->m_MoveDirection = -1;
         }
-        f32 dy = ey - pos.get_y();
         f32 frame = item->m_MoveFrame;
         if (frame != 0.0f) {
             item->m_MoveSpeed = distance / frame;
@@ -491,6 +497,18 @@ static void MovePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
     as::Context::running()->wait();
 }
 
+// The phase of the dive's arch (radians, 0 to pi) for `rest` units still to go; a zero distance
+// counts as 1.
+static inline f32 DivePhase(Item* item, f32 rest) {
+    if (rest == 0.0f) {
+        rest = 1.0f;
+    }
+    if (item->m_MoveDistance == 0.0f) {
+        item->m_MoveDistance = 1.0f;
+    }
+    return nn::util::DegreeToRadian((1.0f - rest / item->m_MoveDistance) * 180.0f);
+}
+
 // A move along IntplSub's curve `type` (from DIVE_TYPE_FLOOR on, stopping at the
 // floor), bowed by a half sine of height `mode`: upward, or across the line when `linetype` is set.
 // 0x71007fd5f0
@@ -501,9 +519,8 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
         as::Context::current()->done();
         return;
     }
-    s32 intpl = type < DIVE_TYPE_FLOOR ? type : type - DIVE_TYPE_FLOOR;
-    as::Context* context = as::Context::running();
-    if (context->isFirstCall()) {
+    s32 intpl = type >= DIVE_TYPE_FLOOR ? type - DIVE_TYPE_FLOOR : type;
+    if (as::Context::current()->isFirstCall()) {
         math::Vec3 pos = item->m_Position;
         item->m_MoveFrame = count;
         item->m_MoveMode = 1;
@@ -565,20 +582,11 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             f32 ry = target.get_y() - cur.get_y();
             f32 rz = target.get_z() - cur.get_z();
             f32 rest = std::sqrt(rz * rz + rx * rx + ry * ry);
-            if (rest == 0.0f) {
-                rest = 1.0f;
-            }
-            if (item->m_MoveDistance == 0.0f) {
-                item->m_MoveDistance = 1.0f;
-            }
-            f32 phase = nn::util::DegreeToRadian((1.0f - rest / item->m_MoveDistance) * 180.0f);
             f32 x = item->m_MovePosition.get_x();
             f32 y = item->m_MovePosition.get_y();
-            f32 offsetX = 0.0f;
-            f32 offsetY;
             if (linetype != 0) {
                 // Across the line from the start to the end, seen on the XY plane.
-                f32 wave = nn::util::SinEst(phase);
+                f32 wave = nn::util::SinEst(DivePhase(item, rest));
                 f32 lx = target.get_x() - start.get_x();
                 f32 ly = target.get_y() - start.get_y();
                 f32 angle = wld::Atan2(std::fabs(ly) < 0.0001f ? 0.0001f : ly,
@@ -588,25 +596,28 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
                 }
                 f32 sin = nn::util::SinEst(nn::util::DegreeToRadian(angle));
                 f32 cos = nn::util::CosEst(nn::util::DegreeToRadian(angle + 180.0f));
-                offsetX = mode != 0 ? wave * cos * height : 0.0f;
-                offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                f32 offsetX = mode != 0 ? wave * cos * height : 0.0f;
+                f32 offsetY = mode != 0 ? wave * sin * height : 0.0f;
+                step -= t;
+                item->m_Position = math::Vec3(x + offsetX, y + offsetY, item->m_MovePosition.get_z());
             } else {
-                f32 wave = nn::util::SinEst(phase);
+                f32 wave = nn::util::SinEst(DivePhase(item, rest));
                 if (mode == 0) {
                     wave = 0.0f;
                 }
-                offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
+                f32 offsetY = mode < 0 ? static_cast<f32>(-mode) * -wave : wave;
                 if (mode >= 1) {
                     offsetY = offsetY * height;
                 }
+                step -= t;
+                item->m_Position = math::Vec3(x, y + offsetY, item->m_MovePosition.get_z());
             }
-            step -= t;
-            item->m_Position = math::Vec3(x + offsetX, y + offsetY, item->m_MovePosition.get_z());
         } while (step > 0.0f);
     }
-    as::Context::running()->wait();
+    as::Context::current()->wait();
 }
 
+static as::RegisterNamespace s_Namespace("btl::item");
 static as::RegisterGlobalFunction s_Entry("btl::item", asFUNCTION(Entry), "ItemHandle Entry(const string& name, const string& id)");
 static as::RegisterGlobalFunction s_EntryFall("btl::item", asFUNCTION(EntryFall), "ItemHandle EntryFall(const string& name, const string& id)");
 static as::RegisterGlobalFunction s_EntryFallGet("btl::item", asFUNCTION(EntryFallGet), "ItemHandle EntryFallGet(const string& name, const string& id)");

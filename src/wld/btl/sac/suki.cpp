@@ -191,7 +191,7 @@ static void main_star(ACWork* ac) {
         break;
     }
 
-    unit::Model* model = ac->m_SukiObject.get();
+    item::Item* model = ac->m_SukiObject.get();
     if (model != nullptr) {
         model->m_Position = math::Vec3(ac->m_SukiStarStoneFrom.get_x() * scale,
                                        ac->m_SukiStarStoneFrom.get_y() * scale,

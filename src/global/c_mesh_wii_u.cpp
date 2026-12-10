@@ -350,7 +350,7 @@ void CModelWiiU::Load(void* stream) {
 }
 
 // 0x7100211d20
-CMeshT* CModelWiiU::GetMesh(u32 index) {
+CMeshT* CModelWiiU::GetMesh() {
     static CMeshWiiU s_Dummy;
     if (!s_Dummy.m_Disabled) {
         strcpy(s_Dummy.m_Name, "DummyMesh");

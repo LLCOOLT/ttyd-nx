@@ -170,7 +170,7 @@ void Incoming::update() {
             if (UI* ui = m_Layer.findUI("Txt_SenderTitle")) {
                 m_TextWidth = 0.0f;
                 ui->m_TextPane.get()->m_Clip = true;
-                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                 if (mail->subject != nullptr) {
                     m_TextWidth += std::fabs(msg::CalcTextSize(writer, mail->subject).x);
                 }

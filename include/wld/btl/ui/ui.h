@@ -331,8 +331,9 @@ public:
 // A UI object drawn with a layout (vtable 0x7100edc860).
 class UILayer : public UIModel {
 public:
-    explicit UILayer(Manager* manager)
-        : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ScissorOff(nullptr) {}
+    // Out of line beside the destructor, so that the vtable stays local to its file (inlined at
+    // link time).
+    explicit UILayer(Manager* manager);
     ~UILayer() override;  // 0x71006ad090, not decompiled yet
 
     // Loads layout `layout` of folder `folder` as the layer called `name` (0x71006ae0bc).
@@ -468,6 +469,12 @@ const s32 COMMAND_LIST_TEXT_MAX = 7;
 
 // One button of a command list.
 struct UICommandListButton {
+    UICommandListButton()
+        : m_Layout(nullptr), m_Position(0.0f, 0.0f, 0.0f), m_Scale(1.0f, 1.0f, 1.0f), m_Name(""), m_Cost(0), m_Count(0),
+          m_Icon(nullptr), m_Enable(false) {
+        std::memset(m_Texts, 0, sizeof(m_Texts) + 2);
+    }
+
     // The button's layout (Btn_Sub_*).
     UILayer* m_Layout;
     u8 pad_8[0x10 - 0x8];
@@ -552,7 +559,7 @@ public:
     s32 m_SelectCost;          // 0x66dc
     // COMMAND_LIST_STATE_*
     s32 m_State;  // 0x66e0
-    u8 pad_66e4[0x66e8 - 0x66e4];
+    s32 m_Kind;  // 0x66e4: the kind draw laid out last (COMMAND_LIST_KIND_*)
     // The entries shown.
     UICommandListEntries* m_Entries;  // 0x66e8
     u8 pad_66f0[0x66f8 - 0x66f0];
@@ -575,7 +582,8 @@ public:
     f32 m_ButtonTimer[COMMAND_LIST_BUTTON_MAX];   // 0x67cc
     f32 m_ButtonOffset[COMMAND_LIST_BUTTON_MAX];  // 0x67e8
     u8 m_ButtonAlpha[COMMAND_LIST_BUTTON_MAX];    // 0x6804
-    u8 pad_680b[0x6810 - 0x680b];
+    u8 pad_680b[0x680c - 0x680b];
+    s32 m_Reserved;  // 0x680c: cleared by the constructor, never read
     // The help message of the entry under the cursor.
     const char* m_Help;  // 0x6810
 };

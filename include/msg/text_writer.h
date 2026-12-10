@@ -66,8 +66,6 @@ public:
 
     // Prints the text of message `label` from the cursor (0x71002a53ac; name invented).
     void printLabel(const char* label);
-    // Prints `text` within `width` by `height` (0x71002a4ee4; name and parameters invented).
-    void printText(const char* text, s32 width, s32 height, const char* text2, const char* text3);
 
     // Puts the cursor and the origin lines start from at (x, y).
     void setOrigin(f32 x, f32 y) {
@@ -77,13 +75,6 @@ public:
     }
     // Puts the cursor back at the origin.
     void resetCursor() { SetCursor(m_OriginX, m_OriginY); }
-
-    // Called by ui::Layer's text setters before and after it prints (0x71002a2f38,
-    // 0x71002a53ac, both with the same name), and the print of `length` units of `text` with
-    // two values not identified (0x71002a4ce8). Not decompiled yet; the names are placeholders.
-    void beginStyle(const char* name);
-    void endStyle(const char* name);
-    void printText(const char16_t* text, s32 length, s32 option0, s32 option1);
 
     // A copy of the writer's base, which the measuring helpers print into so that the writer's
     // own cursor does not move.
@@ -104,6 +95,9 @@ public:
 // (0x71002a2f38), or makes its colour the project's "WHITE" (0x71002a5854).
 void SetTextStyle(TextWriter* writer, const char* label);
 void SetTextColorWhite(TextWriter* writer);
+// The project's "BLACK" or "WHITE" (inlined at the link into wld::btl::ui::UILayer's text
+// setters; no copy of its own in main).
+nn::util::Color4u8 GetBlackOrWhite(bool black);
 
 // Widths of texts printed with `writer` (none moves its cursor): `count` lines of `text`
 // (`length` units) from line `first` (0x71002a4ce8); the same of the text with this label

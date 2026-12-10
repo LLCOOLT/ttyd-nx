@@ -82,7 +82,7 @@ void VibVoice::UpdateParam(f32 frames) {
     if (m_Stopped || m_State == VOICE_STATE_CREATED || m_Muted || m_Paused || m_Paused2) {
         return;
     }
-    if (!IsEnvelopeFinishing() && m_Data->m_MaxTime >= 0.0f) {
+    if (!IsEnvelopeEnd() && m_Data->m_MaxTime >= 0.0f) {
         f32 played = GetPlayFrames();
         f32 limit = m_Data->m_MaxTime / g_Proxy->GetFrameMilliSeconds();
         if (played >= limit) {
@@ -283,7 +283,7 @@ bool VibVoice::UpdateVoice(bool start) {
             return false;
         }
         if (!IsNoPlayList()) {
-            m_Owner->OnVoiceStart(m_SubLabel, 0, 1, m_Invalid);
+            m_Owner->AddPlayHistory(m_SubLabel, false, true, m_Invalid);
         }
         UpdateAfterDelay(0.0f);
         StartVibration();
@@ -298,13 +298,13 @@ bool VibVoice::UpdateVoice(bool start) {
     // Stops once its time is over, or once the envelope and the player are done.
     bool done;
     if (m_Data->m_MaxTime >= 0.0f) {
-        if (IsEnvelopeFinishing()) {
+        if (IsEnvelopeEnd()) {
             goto check_active;
         }
         done = m_TimeOver;
     } else {
     check_active:
-        done = (m_Data->m_NoSound == 0 || m_Data->m_Loop == 0 || IsEnvelopeFinishing()) &&
+        done = (m_Data->m_NoSound == 0 || m_Data->m_Loop == 0 || IsEnvelopeEnd()) &&
                (IsEnvelopeDone() || !IsActive());
     }
     if (done) {

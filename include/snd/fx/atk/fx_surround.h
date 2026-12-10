@@ -49,8 +49,6 @@ public:
     void SetCenterDelay(uint32_t delay);
     // Applies equaliser `index`'s frequency, Q and gain to its filter.
     void UpdateFilter(int index);
-    // Writes `value` into delay line `line` and returns the line's oldest sample.
-    int32_t PushDelay(int line, int32_t value);
 
     // The equalisers and their state (class name from RTTI).
     class BiQuad4 {

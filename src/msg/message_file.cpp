@@ -187,6 +187,12 @@ const UIStyleData* Manager::getStyleData(const char* label) {
     return data;
 }
 
+// 0x710028b214
+void* LmsMalloc(size_t size) { return ::operator new(size); }
+
+// 0x710028b230
+void LmsFree(void* ptr) { ::operator delete(ptr); }
+
 // The size of the text with this label in the first ready file that has it, or of a space. The
 // copies of a label's text have it in place; the other callers call getTextSize.
 static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector<Manager::FileEntry>& files,
@@ -290,6 +296,11 @@ Manager::Manager() {
 #define MSG_RAW(T, off) (*reinterpret_cast<T*>(raw + (off)))
     MSG_RAW(s32, 0x50) = 0;
     MSG_RAW(u8, 0x54) = 1;
+    MSG_RAW(u8, 0x55) = 0;
+    MSG_RAW(u8, 0x56) = 0;
+    MSG_RAW(u8, 0x57) = 0;
+    MSG_RAW(u8, 0x58) = 0;
+    MSG_RAW(u8, 0x59) = 0;
     MSG_RAW(u16, 0x60) = 0;
     MSG_RAW(f32, 0x78) = 186.0f;
     MSG_RAW(f32, 0x7c) = 52.0f;
@@ -297,6 +308,7 @@ Manager::Manager() {
     MSG_RAW(f32, 0x84) = 0.157f;
     MSG_RAW(f32, 0x88) = 0.36f;
     MSG_RAW(f32, 0x8c) = 0.3f;
+    m_RubyStretch = false;
     MSG_RAW(f32, 0x94) = 5.0f;
     MSG_RAW(f32, 0x98) = 0.2f;
     MSG_RAW(f32, 0x9c) = 0.7f;
@@ -304,21 +316,26 @@ Manager::Manager() {
     MSG_RAW(s32, 0xa4) = 5;
     m_KeyDelayFrame = 5;
     MSG_RAW(s32, 0xac) = 20;
+    MSG_RAW(f32, 0xb0) = 1.0f;
     MSG_RAW(s32, 0xb4) = 150;
     MSG_RAW(s32, 0xb8) = 1000;
     MSG_RAW(s32, 0xbc) = 8000;
+    MSG_RAW(u8, 0xc0) = 0;
     MSG_RAW(s32, 0xc4) = 0;
     m_NotificationWait = 28;
     m_NotificationQuickWait = 13;
     m_LectureWait = 700;
     MSG_RAW(s32, 0xd4) = 300;
     MSG_RAW(f32, 0xd8) = 0.6f;
+    MSG_RAW(u8, 0xdc) = 0;
     m_TogeAutoMargin = 350;
+    MSG_RAW(u8, 0xe4) = 0;
     m_MonosiriBalloonOffsetX = 1.0f;
     m_MonosiriBalloonOffsetZ = -1.0f;
     m_AddScrollFrames = 12;
     MSG_RAW(f32, 0xf4) = 0.25f;
-    MSG_RAW(f32, 0xb0) = 1.0f;
+    // LibMessageStudio allocates from the game's heap.
+    LMS_SetMemFuncs(LmsMalloc, LmsFree);
     char path[0x100];
     snprintf(path, sizeof(path), "contents:/msg/%s/msg.msbp", GetLanguageDir());
     m_Project = fs::g_Manager->openNow<ProjectFile>(path, &fs::g_Memory);
@@ -326,7 +343,19 @@ Manager::Manager() {
     for (const char* name : kFiles) {
         loadFile(name, 0);
     }
-    MSG_RAW(f32, 0xb0) = (sys::g_Language == 0 || sys::g_Language == 6 || sys::g_Language == 7) ? 1.5f : 2.0f;
+    // The text step of the languages that print faster (0x7100d18284).
+    static const struct {
+        s32 language;
+        f32 step;
+    } kLanguageSteps[] = {{0, 1.5f}, {6, 1.5f}, {7, 1.5f}};
+    f32 step = 2.0f;
+    for (s32 i = 0; i < 3; i++) {
+        if (kLanguageSteps[i].language == sys::g_Language) {
+            step = kLanguageSteps[i].step;
+            break;
+        }
+    }
+    MSG_RAW(f32, 0xb0) = step;
 #undef MSG_RAW
 }
 
@@ -434,6 +463,92 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
     return count;
 }
 
+// The sort reading of a letter: the characters that sort as it and its one- or two-unit reading.
+struct SortReading {
+    const char16_t* chars;
+    const char16_t* reading;
+};
+
+// The sort readings for Spanish (0x7100ebd7d8): Ñ is a letter of its own.
+static const SortReading s_SortReadingsSpanish[] = {
+    {u"Aa\u00c1\u00e1\u00c0\u00e0\u00c2\u00e2\u00c4\u00e4\u00c3\u00e3", u"a"},
+    {u"\u00c6\u00e6", u"ae"},
+    {u"Bb", u"b"},
+    {u"Cc\u00c7\u00e7", u"c"},
+    {u"Dd", u"d"},
+    {u"Ee\u00c9\u00e9\u00c8\u00e8\u00ca\u00ea\u00cb\u00eb", u"e"},
+    {u"Ff", u"f"},
+    {u"Gg", u"g"},
+    {u"Hh", u"h"},
+    {u"Ii\u00cc\u00ec\u00cd\u00ed\u00ce\u00ee\u00cf\u00ef", u"i"},
+    {u"Jj", u"j"},
+    {u"Kk", u"k"},
+    {u"Ll", u"l"},
+    {u"Mm", u"m"},
+    {u"Nn", u"n"},
+    {u"\u00d1\u00f1", u"n\u00f1"},
+    {u"Oo\u00d3\u00f3\u00d2\u00f2\u00d4\u00f4\u00d6\u00f6\u00d5\u00f5", u"o"},
+    {u"\u0152\u0153", u"oe"},
+    {u"Pp", u"p"},
+    {u"Qq", u"q"},
+    {u"Rr", u"r"},
+    {u"Ss", u"s"},
+    {u"\u00df", u"ss"},
+    {u"Tt", u"t"},
+    {u"Uu\u00da\u00fa\u00d9\u00f9\u00db\u00fb\u00dc\u00fc", u"u"},
+    {u"Vv", u"v"},
+    {u"Ww", u"w"},
+    {u"Xx", u"x"},
+    {u"Yy\u0178\u00ff", u"y"},
+    {u"Zz", u"z"},
+};
+
+// The sort readings for the other languages (0x7100ebd9c8).
+static const SortReading s_SortReadings[] = {
+    {u"Aa\u00c1\u00e1\u00c0\u00e0\u00c2\u00e2\u00c4\u00e4\u00c3\u00e3", u"a"},
+    {u"\u00c6\u00e6", u"ae"},
+    {u"Bb", u"b"},
+    {u"Cc\u00c7\u00e7", u"c"},
+    {u"Dd", u"d"},
+    {u"Ee\u00c9\u00e9\u00c8\u00e8\u00ca\u00ea\u00cb\u00eb", u"e"},
+    {u"Ff", u"f"},
+    {u"Gg", u"g"},
+    {u"Hh", u"h"},
+    {u"Ii\u00cc\u00ec\u00cd\u00ed\u00ce\u00ee\u00cf\u00ef", u"i"},
+    {u"Jj", u"j"},
+    {u"Kk", u"k"},
+    {u"Ll", u"l"},
+    {u"Mm", u"m"},
+    {u"Nn\u00d1\u00f1", u"n"},
+    {u"Oo\u00d3\u00f3\u00d2\u00f2\u00d4\u00f4\u00d6\u00f6\u00d5\u00f5", u"o"},
+    {u"\u0152\u0153", u"oe"},
+    {u"Pp", u"p"},
+    {u"Qq", u"q"},
+    {u"Rr", u"r"},
+    {u"Ss", u"s"},
+    {u"\u00df", u"ss"},
+    {u"Tt", u"t"},
+    {u"Uu\u00da\u00fa\u00d9\u00f9\u00db\u00fb\u00dc\u00fc", u"u"},
+    {u"Vv", u"v"},
+    {u"Ww", u"w"},
+    {u"Xx", u"x"},
+    {u"Yy\u0178\u00ff", u"y"},
+    {u"Zz", u"z"},
+};
+
+// The reading of the entry of `table` whose characters hold `c`, or null.
+template <size_t N>
+static const char16_t* FindSortReading(const SortReading (&table)[N], u16 c) {
+    for (u32 i = 0; i < N; i++) {
+        for (const char16_t* p = table[i].chars; *p != 0; p++) {
+            if (*p == c) {
+                return table[i].reading;
+            }
+        }
+    }
+    return nullptr;
+}
+
 // 0x710028a0f0
 size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana) {
     size_t outUnits = outSize / 2 - 1;
@@ -443,31 +558,60 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
         const u16* src = text;
         for (;;) {
             u16 c = *src;
-            if (c == 0) {
-                break;
-            }
-            if (c == LMS_CHAR_TAG) {
+            if (c == u'\n' && !pageBreaks) {
+                // dropped
+            } else switch (c) {
+            case 0:
+                *dst = 0;
+                return count;
+            case LMS_CHAR_TAG:
                 // A page break (group 0, type 4) becomes two line feeds.
                 if (pageBreaks && src[1] == 0 && src[2] == 4) {
                     *dst++ = u'\n';
                     *dst++ = u'\n';
                 }
-                src += 3 + src[3] / 2;
-            } else if (c == LMS_CHAR_TAG_END) {
+                src += 3;
+                src += *src / 2;
+                break;
+            case LMS_CHAR_TAG_END:
                 src += 2;
-            } else if (c == u'\n' && !pageBreaks) {
-                // dropped
-            } else if (kana) {
-                // TODO: the sort reading: hiragana become katakana (+0x60), the full-width
-                // letter ranges move by 0x120, small tsu becomes tsu, and the other characters
-                // are looked up in the reading tables (0x7100ebd7d8 for languages 5 and 14,
-                // 0x7100ebd9c8 otherwise: {characters, two-unit reading}).
-                if (static_cast<u16>(c - 0x3041) < 0x56) {
-                    c += 0x60;
+                break;
+            default:
+                if (kana) {
+                    // The sort reading: hiragana become katakana, the full-width letters ASCII,
+                    // the small tsu the tsu, and the other characters their reading from the
+                    // tables.
+                    u16 key = c;
+                    if (c == 0x3063 || c == 0x30c3) {
+                        key = 0x30c4;
+                    } else if (static_cast<u16>(c - 0x3041) < 0x56) {
+                        *dst++ = c + 0x60;
+                        break;
+                    } else if (static_cast<u16>(c - 0xff21) < 26 || static_cast<u16>(c - 0xff41) < 26) {
+                        *dst++ = c + 0x120;
+                        break;
+                    }
+                    const char16_t* reading =
+                        (sys::g_Language == nn::settings::Language_LatinAmericanSpanish ||
+                         sys::g_Language == nn::settings::Language_Spanish)
+                            ? FindSortReading(s_SortReadingsSpanish, key)
+                            : FindSortReading(s_SortReadings, key);
+                    if (reading == nullptr) {
+                        *dst++ = key;
+                    } else {
+                        u16 first = reading[0];
+                        u16 second = reading[1];
+                        if (first != 0) {
+                            *dst++ = first;
+                        }
+                        if (second != 0) {
+                            *dst++ = second;
+                        }
+                    }
+                } else {
+                    *dst++ = c;
                 }
-                *dst++ = c;
-            } else {
-                *dst++ = c;
+                break;
             }
             count = dst - out;
             src++;
@@ -621,11 +765,12 @@ __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
 // FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
 // would inline this draft otherwise (smaller than the original, or another shape).
 __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
+    s32 language = sys::g_Language;
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
         return 0;
     }
-    switch (sys::g_Language) {
+    switch (language) {
     case 6:
     case 15:
         return attr->sortIndex[2];

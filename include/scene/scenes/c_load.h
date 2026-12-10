@@ -143,7 +143,7 @@ public:
     s32 m_NextMode;   // 0x21cdc
     s32 m_Target;     // 0x21ce0: the slot the cursor moves to
     s32 m_StartCursor;  // 0x21ce4: the slot the cursor starts on when the window is reopened
-    s32 m_SubStep;    // 0x21ce8: openWindow resets it
+    u32 m_SubStep;    // 0x21ce8: openWindow resets it
     u8 pad_21cec[0x21cf0 - 0x21cec];
     std::string m_WindowText;  // 0x21cf0: the message label of the window's Txt_Wdw
     ui::hud::Selector* m_Selector;  // 0x21d08: the yes/no question, while one is open

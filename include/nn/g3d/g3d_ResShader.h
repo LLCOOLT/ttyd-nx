@@ -49,7 +49,16 @@ public:
     ResShaderProgram* GetShaderProgram(int index);
     int GetSamplerCount() const { return m_SamplerCount; }
     // The static option called `name`, or null (an SDK inline; main emits a copy at 0x71003680f4).
-    const ResShaderOption* FindStaticOption(const char* name) const;
+    const ResShaderOption* FindStaticOption(const char* name) const {
+        if (m_pStaticOptionDic == nullptr) {
+            return nullptr;
+        }
+        int index = m_pStaticOptionDic->FindIndex(name);
+        if (index == -1) {
+            return nullptr;
+        }
+        return GetStaticOption(index);
+    }
     // The index of the program for static key `key`, negative when there is none (0x71001fd50c).
     int FindProgramIndex(const int* key) const;
     // The number of ints of a static key.

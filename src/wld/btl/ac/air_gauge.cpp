@@ -216,7 +216,7 @@ s32 AirGaugeMain() {
         // fallthrough
     case 1003:
         ac->m_AirEndWait -= FrameStep();
-        if (ac->m_AirEndWait > 0.0f) {
+        if (!(ac->m_AirEndWait <= 0.0f)) {
             return 1;
         }
         {

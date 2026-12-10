@@ -711,24 +711,22 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
     out.x = FAR_DISTANCE;
     out.y = FAR_DISTANCE;
     out.z = FAR_DISTANCE;
-    for (Pos*& pos : element->m_Positions) {
+    for (Pos* pos : element->m_Positions) {
         fnd::Vec3 point;
         switch (pos->m_Type) {
         case POS_GLOBAL:
             point = listener;
             break;
         case POS_HEIGHT: {
-            // The listener's spot, at the band's nearest height.
-            f32 low = pos->m_Pos1.y;
-            f32 high = pos->m_Pos2.y;
-            if (low > high) {
-                low = pos->m_Pos2.y;
-                high = pos->m_Pos1.y;
-            }
+            // The first corner, at the listener's height kept in the band.
             point = pos->m_Pos1;
-            if (listener.y < low) {
+            f32 y1 = pos->m_Pos1.y;
+            f32 y2 = pos->m_Pos2.y;
+            f32 high = y1 > y2 ? y1 : y2;
+            f32 low = y1 > y2 ? y2 : y1;
+            if (low > listener.y) {
                 point.y = low;
-            } else if (listener.y > high) {
+            } else if (high < listener.y) {
                 point.y = high;
             } else {
                 point.y = listener.y;
@@ -739,40 +737,36 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
             CalcLinePos(pos, listener, point);
             break;
         case POS_BOX: {
-            // The listener held inside the box.
+            // The listener kept in the box.
             point = pos->m_Pos1;
-            f32 minX = pos->m_Pos1.x;
-            f32 maxX = pos->m_Pos2.x;
-            if (minX > maxX) {
-                minX = pos->m_Pos2.x;
-                maxX = pos->m_Pos1.x;
-            }
-            f32 minZ = pos->m_Pos1.z;
-            f32 maxZ = pos->m_Pos2.z;
-            if (minZ > maxZ) {
-                minZ = pos->m_Pos2.z;
-                maxZ = pos->m_Pos1.z;
-            }
+            f32 x1 = pos->m_Pos1.x;
+            f32 y1 = pos->m_Pos1.y;
+            f32 z1 = pos->m_Pos1.z;
+            f32 x2 = pos->m_Pos2.x;
+            f32 y2 = pos->m_Pos2.y;
+            f32 z2 = pos->m_Pos2.z;
+            f32 maxX = x1 > x2 ? x1 : x2;
+            f32 minX = x1 > x2 ? x2 : x1;
+            f32 maxZ = z1 > z2 ? z1 : z2;
+            f32 minZ = z1 > z2 ? z2 : z1;
             f32 halfX = (maxX - minX) * 0.5f;
             f32 halfZ = (maxZ - minZ) * 0.5f;
-            f32 cx = minX + halfX;
-            f32 cz = minZ + halfZ;
-            f32 boxMinX = cx - halfX;
-            f32 boxMaxX = cx + halfX;
-            f32 boxMinZ = cz - halfZ;
-            f32 boxMaxZ = cz + halfZ;
-            point.x = listener.x < boxMinX ? boxMinX : (listener.x > boxMaxX ? boxMaxX : listener.x);
-            point.z = listener.z < boxMinZ ? boxMinZ : (listener.z > boxMaxZ ? boxMaxZ : listener.z);
-            f32 minY = pos->m_Pos1.y;
-            f32 maxY = pos->m_Pos2.y;
-            if (minY > maxY) {
-                minY = pos->m_Pos2.y;
-                maxY = pos->m_Pos1.y;
-            }
-            if (listener.y < minY) {
-                point.y = minY;
-            } else if (listener.y > maxY) {
-                point.y = maxY;
+            f32 centerX = minX + halfX;
+            f32 centerZ = minZ + halfZ;
+            f32 boxMinX = centerX - halfX;
+            f32 boxMaxX = centerX + halfX;
+            f32 boxMinZ = centerZ - halfZ;
+            f32 boxMaxZ = centerZ + halfZ;
+            f32 x = listener.x < boxMinX ? boxMinX : listener.x;
+            point.x = x > boxMaxX ? boxMaxX : x;
+            f32 z = listener.z < boxMinZ ? boxMinZ : listener.z;
+            point.z = z > boxMaxZ ? boxMaxZ : z;
+            f32 high = y1 > y2 ? y1 : y2;
+            f32 low = y1 > y2 ? y2 : y1;
+            if (low > listener.y) {
+                point.y = low;
+            } else if (high < listener.y) {
+                point.y = high;
             } else {
                 point.y = listener.y;
             }
@@ -782,7 +776,8 @@ void Env::CalcElementPos(Element* element, fnd::Vec3& out, const fnd::Vec3& list
             CalcCirclePos(pos, listener, point);
             break;
         }
-        if (fnd::Distance(out, listener) > fnd::Distance(point, listener)) {
+        f32 nearestDistance = fnd::Distance(out, listener);
+        if (fnd::Distance(point, listener) < nearestDistance) {
             out = point;
         }
     }

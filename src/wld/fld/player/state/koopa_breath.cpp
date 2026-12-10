@@ -13,6 +13,7 @@
 #include "sys/time/manager.h"
 #include "wld/base/model.h"
 #include "wld/cam/manager.h"
+#include "collision/object/obj_root.h"
 #include "wld/chr/chr.h"
 #include "wld/fld/col/manager.h"
 #include "wld/fld/player/player.h"
@@ -22,6 +23,13 @@ namespace wld {
 namespace fld {
 namespace player {
 namespace state {
+
+KoopaBreath::~KoopaBreath() {}
+
+// 0x71008f0718
+void KoopaBreath::exit(Player* player) {
+    reset(player);
+}
 
 namespace {
 
@@ -38,13 +46,20 @@ bool IsAnimePlaying(Player* player) {
     return ctrl != nullptr && ctrl->m_Frame < ctrl->m_EndFrame;
 }
 
+// The hit shape part called `name`. FIXME: chr::HitShape is the collision::object::ObjRoot it
+// wraps; its findPart is ObjRoot::FindShape (0x71008cb710).
+static inline chr::HitShape::Part* FindPart(Player* player, std::string_view name) {
+    return reinterpret_cast<chr::HitShape::Part*>(
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(name));
+}
+
 // Turns the breath's two hit shapes on or off.
 void EnableBreathHit(Player* player, bool enable) {
-    chr::HitShape::Part* part = player->m_HitShape->findPart("breath_hit");
+    chr::HitShape::Part* part = FindPart(player, "breath_hit");
     if (part->reactionActive) {
         part->enabled = enable;
     }
-    part = player->m_HitShape->findPart("breath_hit_nemoto");
+    part = FindPart(player, "breath_hit_nemoto");
     if (part->reactionActive) {
         part->enabled = enable;
     }
@@ -317,10 +332,10 @@ void KoopaBreath::reset(Player* player) {
     m_Se = snd::Handle();
     const char* anime;
     if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
-        IsInWater(player)) {
+        IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
         anime = "水中下降";
     } else if (!(player->m_StatusFlags & chr::STATUS_GROUND) && player->m_Koopa2D &&
-               IsInWater(player)) {
+               IsInWater(player, g_MoveWork.koopaWaterCheckScale)) {
         anime = "ジャンプ下り";
     } else {
         anime = "静止";

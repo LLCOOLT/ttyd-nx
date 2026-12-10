@@ -333,13 +333,14 @@ void StartPuniMode(Puni* puni) {
 s32 CountMapLinks() {
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
     s32 count = links->m_Count;
-    for (s32 i = 0; i < count; i++) {
+    s32 i;
+    for (i = 0; i < count; i++) {
         const char* name = links->get(i)->nameOrNull();
         if (strncmp(name, "dbg_", 4) == 0 || strcmp(name, "__save") == 0) {
-            return i;
+            break;
         }
     }
-    return count < 1 ? 0 : count;
+    return i;
 }
 
 // The label of the sound by the number of punis it is played for (1, 2-5, 6-10, 11-50, more):
@@ -350,18 +351,7 @@ s32 CountMapLinks() {
 // with `onlyIdle` a playing sound is never replaced. Main has the code at each of the call sites, so each
 // keeps its own stack slot for the Fade.
 // FAKE: macros instead of inline helpers (docs/FAKES.md).
-#define PLAY_PUNI_SE(handle, label, pos, onlyIdle)                                                                \
-    do {                                                                                                          \
-        const char* seLabel = (label);                                                                            \
-        if ((handle).isValid()) {                                                                                 \
-            if ((onlyIdle) || strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) == 0) {                \
-                break;                                                                                            \
-            }                                                                                                     \
-            snd::se::Stop((handle), snd::Fade(0.0f));                                                             \
-        }                                                                                                         \
-        (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f),   \
-                                    0.0f, 1.0f, 0, 0x10001, 0);                                                   \
-    } while (0)
+#define PLAY_PUNI_SE(handle, label, pos, onlyIdle)                                                                    do {                                                                                                                  const char* seLabel = (label);                                                                                    if ((handle).isValid()) {                                                                                             if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) {                               snd::se::Stop((handle), snd::Fade(0.0f));                                                                         (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(),                                                        snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);                                      }                                                                                                             } else {                                                                                                              (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f),                                         0.0f, 1.0f, 0, 0x10001, 0);                                                       }                                                                                                             } while (0)
 
 // Stops the sound of `handle`, leaving it empty (at each call site, as above).
 #define STOP_PUNI_SE(handle)                                                                                      \
@@ -391,26 +381,35 @@ void puniSound() {
         if ((puni->m_Flags & PUNI_FLAG_Active) == 0) {
             continue;
         }
-        if (puni->m_Mode == PUNI_MODE_AWAY_JUMP) {
-            jumps++;
-            jumpPos = firstJump ? puni->m_Pos : (jumpPos + puni->m_Pos) * 0.5f;
-            firstJump = false;
+        if (puni->m_Mode == PUNI_MODE_EXIT && puni->m_DokanEnabled) {
+            ins++;
         } else if (puni->m_Mode == PUNI_MODE_ENTER && puni->m_ExitShrink && puni->m_Scale > 0.0f) {
             outs++;
-        } else if (puni->m_Mode == PUNI_MODE_EXIT && puni->m_DokanEnabled) {
-            ins++;
+        } else if (puni->m_Mode == PUNI_MODE_AWAY_JUMP) {
+            jumps++;
+            if (firstJump) {
+                jumpPos = puni->m_Pos;
+            } else {
+                jumpPos = (jumpPos + puni->m_Pos) * 0.5f;
+            }
+            firstJump = false;
         } else if (static_cast<u32>(puni->m_Anim - POSE_WLK_NUM) < 4) {
             follows++;
-            followPos = firstFollow ? puni->m_Pos : (followPos + puni->m_Pos) * 0.5f;
+            if (firstFollow) {
+                followPos = puni->m_Pos;
+            } else {
+                followPos = (followPos + puni->m_Pos) * 0.5f;
+            }
             firstFollow = false;
         }
     }
     if (ins < 1) {
         leader->m_DokanInCount = 0;
     } else {
+        const char* label = PUNI_COUNT_LABEL(ins, "SE_PNI_FS_Dokan_In_", "");
         if (leader->m_DokanInCount < ins) {
             leader->m_DokanInCount = ins;
-            PLAY_PUNI_SE(leader->m_DokanInSe, PUNI_COUNT_LABEL(ins, "SE_PNI_FS_Dokan_In_", ""), leader->m_Pos, false);
+            PLAY_PUNI_SE(leader->m_DokanInSe, label, leader->m_Pos, false);
         }
         STOP_PUNI_SE(leader->m_WindSe);
     }
@@ -426,7 +425,7 @@ void puniSound() {
         wld::fld::Manager* field = wld::fld::g_Manager;
         if (outs == 0 && ins == 0 && !field->m_InBattle && field->m_NpcManager->m_BattleEntries.size() <= 0 &&
             !field->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck) {
-            if (jumps > 0 && !leader->m_SurpriseSe.isValid()) {
+            if (jumps > 0) {
                 PLAY_PUNI_SE(leader->m_SurpriseSe, PUNI_COUNT_LABEL(jumps, "SE_PNI_Surprise_Jump_", ""), jumpPos, true);
             }
             if (follows < 1) {

@@ -8,6 +8,10 @@
 
 namespace wld {
 namespace btl {
+
+// Defined in work.cpp (inlined at the link, after the null tests here are formed).
+unit::BTLUNIT* BattleGetUnitPtr(BattleWork* work, s32 id);
+
 namespace unit {
 namespace enemy {
 
@@ -51,8 +55,8 @@ static inline FakerParam* GetFakerParam(BTLUNIT* unit, BTLUNIT* party) {
 // fake Mario `id`'s table (the native _load_param).
 // 0x710070cb70
 void FakerMarioLoadParam(u32 id, u32 partyId) {
-    BTLUNIT* unit = g_BattleWork->getUnit(id);
-    BTLUNIT* party = g_BattleWork->getUnit(partyId);
+    BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
+    BTLUNIT* party = BattleGetUnitPtr(g_BattleWork, partyId);
     FakerParam* param = GetFakerParam(unit, party);
     party->m_StatusMg = param->m_Size;
     party->m_BaseStatusMg = param->m_Size;
@@ -70,8 +74,8 @@ void FakerMarioLoadParam(u32 id, u32 partyId) {
 // `id`'s table (the native _save_param).
 // 0x710070cd30
 void FakerMarioSaveParam(u32 id, u32 partyId) {
-    BTLUNIT* unit = g_BattleWork->getUnit(id);
-    BTLUNIT* party = g_BattleWork->getUnit(partyId);
+    BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
+    BTLUNIT* party = BattleGetUnitPtr(g_BattleWork, partyId);
     FakerParam* param = GetFakerParam(unit, party);
     param->m_Size = party->m_BaseStatusMg;
     param->m_StatusFlags = party->m_StatusFlags;

@@ -43,20 +43,14 @@ FxSurround::~FxSurround() { m_Filters.reset(nullptr); }
 
 // Runs one sample through a biquad section and its history.
 static inline float RunBiQuad(snd::coef::BiQuadHistory& history, const snd::coef::Coefficients& coef, float x) {
-    float y = coef.b2 * history.x2 + coef.b0 * x + coef.b1 * history.x1 - coef.a1 * history.y1 - coef.a2 * history.y2;
-    history.x2 = history.x1;
+    float x1 = history.x1;
+    float y1 = history.y1;
+    float y = coef.b2 * history.x2 + (coef.b0 * x + coef.b1 * x1) - coef.a1 * y1 - coef.a2 * history.y2;
     history.x1 = x;
-    history.y2 = history.y1;
+    history.x2 = x1;
+    history.y2 = y1;
     history.y1 = y;
     return y;
-}
-
-// Writes `value` at the line's position and steps the position on, wrapping at the line's length.
-// Returns the oldest sample, now at the new position.
-inline int32_t FxSurround::PushDelay(int line, int32_t value) {
-    m_Delay.lines[line][m_Delay.positions[line]] = value;
-    m_Delay.positions[line] = m_Delay.positions[line] + 1 < m_Delay.lengths[line] ? m_Delay.positions[line] + 1 : 0;
-    return m_Delay.lines[line][m_Delay.positions[line]];
 }
 
 // Mixes the front pair (left = FL + RL, right = FR + RR) into delayed front and rear pairs and
@@ -79,6 +73,13 @@ void FxSurround::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     m_Delay.lengths[DELAY_REAR_R] = m_RearDelay;
     m_Delay.lengths[DELAY_CENTER_L] = m_CenterDelay;
     m_Delay.lengths[DELAY_CENTER_R] = m_CenterDelay;
+    // Writes a sample at a line's position and steps the position on; reads the sample there.
+    auto write = [this](int line, int32_t value) {
+        m_Delay.lines[line][m_Delay.positions[line]] = value;
+        m_Delay.positions[line] =
+            m_Delay.positions[line] + 1 < m_Delay.lengths[line] ? m_Delay.positions[line] + 1 : 0;
+    };
+    auto read = [this](int line) { return m_Delay.lines[line][m_Delay.positions[line]]; };
     for (int frame = 0; frame < frameCount; frame++) {
         int32_t* frameSamples = samples + arg.sampleCountPerAudioFrame * arg.channelCount * frame;
         int32_t* channels[6] = {frameSamples,
@@ -104,12 +105,16 @@ void FxSurround::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             }
             int32_t mid = (eqLeft + eqRight) * m_MidGain / GAIN_MAX;
             int32_t side = m_SideGain * (eqLeft - eqRight) / GAIN_MAX;
-            int32_t frontLeft = PushDelay(DELAY_FRONT_L, (mid - side) * m_FrontGain / GAIN_MAX);
-            int32_t frontRight = PushDelay(DELAY_FRONT_R, m_FrontGain * (side + mid) / GAIN_MAX);
+            write(DELAY_FRONT_L, (mid - side) * m_FrontGain / GAIN_MAX);
+            write(DELAY_FRONT_R, m_FrontGain * (side + mid) / GAIN_MAX);
+            int32_t frontLeft = read(DELAY_FRONT_L);
+            int32_t frontRight = read(DELAY_FRONT_R);
 
             // The rear pair: the delayed input through equaliser 1, then the same mix
-            int32_t centerLeft = PushDelay(DELAY_CENTER_L, left);
-            int32_t centerRight = PushDelay(DELAY_CENTER_R, right);
+            write(DELAY_CENTER_L, left);
+            write(DELAY_CENTER_R, right);
+            int32_t centerLeft = read(DELAY_CENTER_L);
+            int32_t centerRight = read(DELAY_CENTER_R);
             if (m_Filters->m_Coefs[1]->m_Type != snd::coef::FILTER_TYPE_NONE) {
                 centerLeft = static_cast<int32_t>(RunBiQuad(m_Filters->m_History[0][1],
                                                             m_Filters->m_Coefs[1]->m_Coef, static_cast<float>(centerLeft)));
@@ -121,9 +126,11 @@ void FxSurround::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
             }
             int32_t rearSum = (centerLeft + centerRight) * m_SideGain / GAIN_MAX;
             int32_t rearDiff = m_MidGain * (centerLeft - centerRight) / GAIN_MAX;
-            int32_t rearLeft = PushDelay(DELAY_REAR_L, (rearDiff + rearSum) * m_RearGain / GAIN_MAX);
-            int32_t rearRight = PushDelay(DELAY_REAR_R, m_RearGain * (rearSum - rearDiff) / GAIN_MAX);
+            write(DELAY_REAR_L, (rearDiff + rearSum) * m_RearGain / GAIN_MAX);
+            write(DELAY_REAR_R, m_RearGain * (rearSum - rearDiff) / GAIN_MAX);
 
+            int32_t rearLeft = read(DELAY_REAR_L);
+            int32_t rearRight = read(DELAY_REAR_R);
             channels[0][i] = frontLeft + left + rearLeft;
             channels[1][i] = frontRight + right + rearRight;
             channels[2][i] = 0;

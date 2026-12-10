@@ -86,7 +86,11 @@ public:
     s32 m_DropItemMax;           // 0x50 (item::SetItemMax)
     s32 m_DisposItemMax;         // 0x54
     bool m_VanishCount;          // 0x58 (item::SetVanishCountFlag)
-    u8 pad_59[0x60 - 0x59];
+    // Cleared by the constructor (main: strh 0x58, strb 0x5a, str w 0x5c); no reader found yet.
+    bool m_Unk59;                // 0x59
+    bool m_Unk5a;                // 0x5a
+    u8 pad_5b;
+    u32 m_Unk5c;                 // 0x5c
     bool m_DropDisabled;         // 0x60 (item::DisableDropItem)
     bool m_CommonEventDisabled;  // 0x61 (item::DisableCommonEvent)
     u8 pad_62[0x68 - 0x62];

@@ -52,6 +52,7 @@ public:
 
     // Built inline by GogoS::Initialize (0x2d8 bytes); updated each frame by GogoS::Update
     // (0x71007ea3e8).
+    // Out of line (battle.cpp) for the vtable's sake (see snd::Gobj), inlined by the link.
     Battle();
     void Update();
 

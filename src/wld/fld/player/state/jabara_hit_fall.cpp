@@ -2,6 +2,7 @@
 // along it with the stick. Its postCollision, exit and destructor are in states.cpp.
 
 #include <cmath>
+#include <cstring>
 
 #include "gfx/anim/anim_set.h"
 #include "math/angle.h"
@@ -23,6 +24,50 @@ namespace {
 // The first animation of the player's model, or null.
 inline gfx::ModelAnim* GetModelAnime(Player* player) {
     return player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
+}
+
+// The table the octant arctangent below scales by (0x7100d18094).
+extern "C" __attribute__((visibility("hidden"))) const f32 g_AtanOctantTable[];
+
+// The direction (degrees, 0 along -Z, 90 along +X) of the vector (dx, dz) on the XZ plane, by
+// the octant approximation (math::CalcDir, which main inlines here).
+// FAKE: always_inline: the call site is cold for our inliner (threshold 45), main has the body inline.
+__attribute__((always_inline)) inline f32 AngleXZ(f32 dx, f32 dz) {
+    f32 ax = std::fabs(dx);
+    f32 az = std::fabs(dz);
+    if (ax > az) {
+        f32 angle = (az / ax) * 45.0f;
+        f32 t = angle + angle;
+        s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
+        angle *= g_AtanOctantTable[index];
+        if (dx >= 0.0f) {
+            if (dz >= 0.0f) {
+                return 90.0f + angle;
+            }
+            return 90.0f - angle;
+        }
+        if (dz >= 0.0f) {
+            return 270.0f - angle;
+        }
+        return 270.0f + angle;
+    }
+    if (dz == 0.0f) {
+        return 0.0f;
+    }
+    f32 angle = (ax / az) * 45.0f;
+    f32 t = angle + angle;
+    s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
+    angle *= g_AtanOctantTable[index];
+    if (dz >= 0.0f) {
+        if (dx >= 0.0f) {
+            return 180.0f - angle;
+        }
+        return 180.0f + angle;
+    }
+    if (dx >= 0.0f) {
+        return angle;
+    }
+    return 360.0f - angle;
 }
 
 // `d` wrapped into [0, 360).
@@ -56,7 +101,7 @@ void JabaraGrab::update(Player* player) {
     if (stop->isStop() || stop->request) {
         return;
     }
-    if (!((player->m_LectureMask | player->m_ModeMask) & 0x80000) &&
+    if (!((player->m_ModeMask | player->m_LectureMask) & 0x80000) &&
         (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
         m_Locked = false;
         player->m_StateManager->change(STATE_FALL);
@@ -73,10 +118,10 @@ void JabaraGrab::update(Player* player) {
     s32 level = manager->updateStick(false, true);
     // The stick's direction (left or right only): 90 or 270.
     f32 stickDir = 0.0f;
-    if (!player->m_DisableMoveStickX && !player->m_DisableMoveStickXSys) {
+    if (!(player->m_DisableMoveStickX | player->m_DisableMoveStickXSys)) {
         f32 x = player->m_HitOffsetY;
-        if (x != 0.0f) {
-            stickDir = x >= 0.0f ? 90.0f : 270.0f;
+        if (x < 0.0f || x > 0.0f) {
+            stickDir = AngleXZ(x, 0.0f);
         }
     }
     f32 camera = WrapAngle(player->m_ModelLoads.m_Model->getCamAngle() + 180.0f);
@@ -87,9 +132,8 @@ void JabaraGrab::update(Player* player) {
     }
     f32 moveDir = camera + (view - stickDir >= 0.0f ? -90.0f : 90.0f);
     f32 frameScale = player->m_Owner->m_Clock->m_Frames;
-    static const math::Vec3 s_Zero = nn::util::Vector3f::ConstantZero;
-    math::Vec3 step = s_Zero;
-    math::Vec3 hitStep = s_Zero;
+    math::Vec3 step = math::Vec3::Zero();
+    math::Vec3 hitStep = math::Vec3::Zero();
     f32 moveSpeed = 0.0f;
     if (static_cast<u32>(level - 1) < 2) {
         moveSpeed = frameScale * 0.5f * 0.2f;
@@ -98,11 +142,11 @@ void JabaraGrab::update(Player* player) {
         math::MoveDir(step, moveSpeed, moveDir);
         math::MoveDir(hitStep, player->m_Style->m_HitSize.get_x(), moveDir);
     }
-    if (!m_Anime.empty()) {
+    if (m_Anime != "") {
         f32 yOffset = player->m_Style->m_HitOffsetY + player->m_Style->m_HitSize.get_y() * 2.0f;
         math::Vec3 checkPos = player->m_Position + math::Vec3(0.0f, yOffset, 0.0f) + step + hitStep;
         if (!fld::g_Manager->m_ColManager->isContainBoundingBox(m_Anime, checkPos, 0.0f)) {
-            step = s_Zero;
+            step = math::Vec3::Zero();
         }
     }
     player->m_Position += step;
@@ -154,6 +198,35 @@ void JabaraGrab::update(Player* player) {
 }
 
 JabaraHitFall::JabaraHitFall(const char* name, s32 id) : State(name, id) {}
+
+JabaraGrab::JabaraGrab(const char* name, s32 id) : State(name, id) {}
+
+// 0x71008f2968
+void JabaraGrab::postCollision(Player* player) {}
+
+// 0x71008f296c
+void JabaraGrab::exit(Player* player) {
+    player->m_Direction.m_Flags &= ~chr::DIRECTION_KEEP_SIDE;
+    const char* name = player->m_Style->m_JumpDataName;
+    const chr::JumpData* data = static_cast<const chr::JumpData*>(
+        g_Wld->m_ChrData.getAs<res::ResElf>()->getSymbol("wld::chr::s_jumpData"));
+    if (data != nullptr) {
+        for (;; data++) {
+            if (data->name == nullptr) {
+                data = nullptr;
+                break;
+            }
+            if (std::strcmp(data->name, name) == 0) {
+                break;
+            }
+        }
+    }
+    player->m_Jump.data = data;
+    player->m_SystemCtrl->shipModeEnded = true;
+}
+
+// 0x71008f2a04
+JabaraGrab::~JabaraGrab() {}
 
 }  // namespace state
 }  // namespace player

@@ -191,7 +191,38 @@ public:
             u8 m_Flags[4];
         };
 
-        Params();
+        // Inline, emitted out of line (0x710006de98): the pool's Alloc calls it without knowing
+        // what it writes.
+        Params() {
+            m_StartOffset = 0.0f;
+            m_Rate = 1.0f;
+            m_Volume = 0x7f;
+            m_Mute[0] = 0;
+            m_Mute[1] = 0;
+            m_Flags = 0;
+            m_Priority[0] = 0;
+            m_Priority[1] = 0;
+            m_Hold = 0;
+            for (s32 i = 0; i < 8; i++) {
+                Track& track = m_Tracks[i];
+                track.m_Volume = 0x7f;
+                track.m_Mute[0] = 0;
+                track.m_Mute[1] = 0;
+                track.m_Mute[2] = 0;
+                track.m_Pan = 0x40;
+                track.m_Span[0] = 0;
+                track.m_Span[1] = 0;
+                track.m_Span[2] = 0;
+                track.m_Bank[0] = 0xff;
+                track.m_Bank[1] = 0xff;
+                track.m_Flags[0] = 0;
+                track.m_Flags[1] = 0;
+                track.m_Flags[2] = 0;
+                track.m_Flags[3] = 0;
+            }
+            m_PlayerId = -1;
+            m_UserData = 0;
+        }
 
         f32 m_StartOffset;
         f32 m_Rate;
@@ -240,22 +271,28 @@ public:
     static bool GetUserParamCallback(s32* param, void* voice);
 
     // The toolkit's start info starts here (Sound3DActor::StartSound takes &m_Flags).
-    u32 m_Flags;          // 0x08
+    u32 m_Flags = 0;      // 0x08
     s32 m_Priority;       // 0x0c
     s32 m_ActorPlayerId;  // 0x10
     s32 m_SoundId;        // 0x14
     u8 pad_18[0x1c - 0x18];
     s32 m_DelayTime;  // 0x1c
-    u8 pad_20[0x40 - 0x20];
+    // The toolkit's defaults before the constructor clears it all (main's inlined constructor
+    // stores them first; meaning not traced).
+    u64 m_ToolkitDefaults[2] = {};  // 0x20
+    s64 m_ToolkitIds[2] = {-1, -1};  // 0x30
     // The external path of the stream (m_StreamPathBuffer once SetParams built one).
-    const char* m_StreamPath;  // 0x40
+    const char* m_StreamPath = nullptr;  // 0x40
     // The cached stream's data and size.
-    void* m_StreamData;  // 0x48
-    u64 m_StreamSize;    // 0x50
+    void* m_StreamData = nullptr;  // 0x48
+    u64 m_StreamSize = 0;          // 0x50
     // The user parameter callback and its voice.
-    bool (*m_UserCallback)(s32* param, void* voice);  // 0x58
-    void* m_UserCallbackArg;                          // 0x60
-    u8 pad_68[0x80 - 0x68];
+    bool (*m_UserCallback)(s32* param, void* voice) = nullptr;  // 0x58
+    void* m_UserCallbackArg = nullptr;                          // 0x60
+    u64 m_ToolkitData68 = 0;  // 0x68
+    bool m_ToolkitFlag70 = false;  // 0x70
+    u8 pad_71[0x78 - 0x71];
+    u64 m_ToolkitData78 = 0;  // 0x78
     Params m_Params;  // 0x80
     u8 pad_110[0x138 - 0x110];
     s32 m_FadeMode;  // 0x138

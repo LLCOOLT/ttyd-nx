@@ -75,21 +75,21 @@ void puniModeBubbleFall(Puni* puni) {
         // FIXME: m_JumpBaseY holds the rock's angle (degrees), m_JumpA its rise and m_JumpB the
         // side the target lies on (1 or -1); the jump names do not fit this mode.
         f32 angle = puni->m_JumpBaseY;
-        f32 s = nn::util::SinEst(nn::util::DegreeToRadian(angle));
-        f32 scale = angle <= 180.0f ? 0.5f : 0.45f;
+        f32 s = nn::util::SinEst(angle * nn::util::FloatPi / 180.0f);
+        f32 speed = puni->m_JumpB * 0.080000006f;
+        f32 scale = angle > 180.0f ? 0.45f : 0.5f;
         f32 next = std::min(step * 5.2941175f + angle, 360.0f);
         puni->m_JumpA = scale * s;
-        puni->m_Velocity = math::Vec3(puni->m_JumpB * 0.080000006f, 0.0f, puni->m_FallSpeedZ);
+        puni->m_Velocity = math::Vec3(speed, 0.0f, puni->m_FallSpeedZ);
         puni->m_JumpBaseY = next;
         wld::fld::g_Manager->m_PuniManager->move(puni, 0);
         f32 wait = puni->m_ModeWait;
         puni->m_RollSpeed = step * puni->m_JumpA + puni->m_RollSpeed;
         puni->m_ModeWait = wait - step;
-        if (wait - step > 0.0f) {
-            return;
+        if (wait - step <= 0.0f) {
+            puni->m_SubMode = 5;
+            puni->m_RollSpeed = 0.0f;
         }
-        puni->m_SubMode = 5;
-        puni->m_RollSpeed = 0.0f;
         break;
     }
     case 0: {
@@ -112,14 +112,14 @@ void puniModeBubbleFall(Puni* puni) {
             puni->m_FallSpeedZ = (target->m_Pos.get_z() - puni->m_Pos.get_z()) / 68.0f;
             puni->m_Model->m_Flags |= PUNI_MODEL_FLAG_HIDE;
             puni->m_SubMode = 1;
-            return;
+        } else {
+            puni->m_SubMode = 5;
         }
-        puni->m_SubMode = 5;
         break;
     }
-    case 5:
-        break;
-    default:
+    }
+    // The fall starts once the bubble is down (or no target was found).
+    if (puni->m_SubMode != 5) {
         return;
     }
     puni->m_Mode = PUNI_MODE_FALL;
@@ -128,7 +128,7 @@ void puniModeBubbleFall(Puni* puni) {
         puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                                           puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
     }
-    puni->m_JumpA = 0.0f;
+    puni->m_Anim = 0;
     puni->m_Model->m_Flags &= ~PUNI_MODEL_FLAG_HIDE;
     puni->m_SubMode = 0;
 }
@@ -221,7 +221,8 @@ static bool OnTrapFloor(const math::Vec3& pos) {
 void puniModeBubbleDrift(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0:
-        if (g_PuniFallCheckA && OnTrapFloor(puni->m_Pos)) {
+        // FAKE: weak branch weight (docs/FAKES.md): main falls into the trap-floor body.
+        if (g_PuniFallCheckA && __builtin_expect_with_probability(OnTrapFloor(puni->m_Pos), 1, 0.6)) {
             puni->m_Pos = g_PuniSystem->m_HamariPos;
             f32 dx = BubbleRandom() * 0.1f;
             puni->m_Pos.set_x(puni->m_Pos.get_x() + dx);

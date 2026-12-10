@@ -99,6 +99,10 @@ void WriteShadowCamera(nn::util::MatrixRowMajor4x3fType* outView, nn::util::Matr
 
 }  // namespace
 
+PeraShadowComponent::~PeraShadowComponent() {}
+
+void PeraShadowComponent::calc() {}
+
 // 0x71009eda10
 nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, const nn::util::Vector3fType& direction,
                                                                 const nn::util::Vector3fType& reference) const {
@@ -130,6 +134,8 @@ nn::util::Vector3fType PeraShadowComponent::clampLightDirection(f32 maxAngle, co
     result._v = nn::util::neon::VectorRotate(direction._v, rotation);
     return result;
 }
+
+void PeraShadowComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 
 // 0x71009ede04
 bool PeraShadowComponent::calcShadowMtxs(f32 offset, f32 depth, f32 rayLength, bool* outHasShapes,

@@ -123,6 +123,8 @@ inline s32 GetPriority(const std::string& name, const std::regex& number) {
 
 }  // namespace
 
+Manager::Manager() : m_Initialized(false) {}
+
 // 0x71003dae3c
 Manager::~Manager() { finalize(); }
 
@@ -156,7 +158,8 @@ bool Manager::isExistBoundingShape(const std::string& name) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(
+                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
             if (part->m_Active) {
                 return part->m_Group == SHAPE_GROUP_MAP;
             }
@@ -184,7 +187,8 @@ math::Vec3 Manager::getBoundingShapePos(const std::string& name) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(
+                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
             if (part->m_Active) {
                 if (part->m_Type == BOUNDING_SHAPE_BOX) {
                     part->markRead();
@@ -219,7 +223,8 @@ math::Vec3 Manager::getBoundingShapeSize(const std::string& name) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(
+                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
             if (part->m_Active) {
                 if (part->m_Type == BOUNDING_SHAPE_BOX) {
                     part->markRead();
@@ -421,7 +426,8 @@ bool Manager::setBoundingShapePos(const std::string& name, const math::Vec3& pos
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(
+                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
             if (part->m_Active) {
                 if (part->m_Type == BOUNDING_SHAPE_BOX) {
                     part->markRead();
@@ -528,7 +534,8 @@ void Manager::setEnabledBoundingShape(std::string_view name, bool enabled) {
     if (GmapCount(manager) != 0) {
         gmap::Gmap* gmap = manager->getGmap();
         if (gmap != nullptr && gmap->m_HitShape != nullptr) {
-            BoundingShape* part = reinterpret_cast<BoundingShape*>(gmap->m_HitShape->findPart(name));
+            BoundingShape* part = reinterpret_cast<BoundingShape*>(
+                reinterpret_cast<collision::object::ObjRoot*>(gmap->m_HitShape)->FindShape(name));
             if (part->m_Active &&
                 (part->m_Type == BOUNDING_SHAPE_SPHERE || part->m_Type == BOUNDING_SHAPE_BOX)) {
                 part->m_Enabled = enabled;

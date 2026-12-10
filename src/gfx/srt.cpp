@@ -223,6 +223,48 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
 }
 
 // 0x710024d6bc
+// The rotation about Y that turns a billboard towards the camera's view direction on the XZ plane.
+static inline float32x4x4_t BillboardY(const cam::Viewproj* camera) {
+    f32 vx = camera->m_ViewMtx._m.val[0][0];
+    f32 vz = camera->m_ViewMtx._m.val[2][0];
+    f32 length = std::sqrt(vx * vx + vz * vz);
+    if (length != 0.0f) {
+        length = 1.0f / length;
+    }
+    f32 c = vx * length;
+    f32 s = -vz * length;
+    float32x4x4_t r;
+    r.val[0] = nn::util::neon::VectorSet(c, 0.0f, -s);
+    r.val[1] = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
+    r.val[2] = nn::util::neon::VectorSet(s, 0.0f, c);
+    r.val[3] = vdupq_n_f32(0.0f);
+    return r;
+}
+
+// (x, y, z, 0) from a row's first three lanes.
+static inline float32x4_t LoadVector3(float32x4_t v) {
+    f32 z = v[2];
+    u32 bits;
+    __builtin_memcpy(&bits, &z, 4);
+    return vcombine_f32(vget_low_f32(v), vcreate_f32(bits));
+}
+
+// The rows of `m` read as 3-vectors (w 0); its first three rows turned by those of `rotate`.
+static inline void RotateRows(float32x4x4_t* out, float32x4x4_t m, f32 z, float32x4x4_t rotate) {
+    float32x4_t axis0 = LoadVector3(rotate.val[0]);
+    float32x4_t axis1 = LoadVector3(rotate.val[1]);
+    float32x4_t axis2 = LoadVector3(rotate.val[2]);
+    float32x4x4_t rows;
+    for (int i = 0; i < 3; i++) {
+        rows.val[i] = LoadVector3(m.val[i]);
+    }
+    out->val[0] = nn::util::neon::VectorTransformNormal(axis0, rows);
+    out->val[1] = nn::util::neon::VectorTransformNormal(axis1, rows);
+    out->val[2] = nn::util::neon::VectorTransformNormal(axis2, rows);
+    float32x2_t z0 = vset_lane_f32(z, vdup_n_f32(0.0f), 0);
+    out->val[3] = vcombine_f32(vget_low_f32(m.val[3]), z0);
+}
+
 bool Srt::update() {
     if (!m_IsDirty) {
         return false;
@@ -239,37 +281,22 @@ bool Srt::update() {
     for (SrtOrder& order : m_Orders) {
         order.apply();
     }
-    bool billboarded = false;
-    if (m_Billboard != nullptr) {
+    if (m_Billboard != nullptr && m_BillboardType != 0) {
+        bool billboarded = false;
         const cam::Viewproj* camera = static_cast<const cam::Viewproj*>(m_Billboard);
-        if (m_BillboardType == 2) {
+        if (m_BillboardType == 1) {
+            // Turn about Y only, towards the camera's view direction on the XZ plane.
+            RotateRows(&m_WorldMatrix._m, m_WorldMatrix._m, m_WorldMatrix._m.val[3][2], BillboardY(camera));
+            billboarded = true;
+        } else if (m_BillboardType == 2) {
             // Face the camera: the rotation of its inverse view before the orders' (the
             // translation is kept).
-            float32x4x4_t inverse = camera->m_InvViewMtx._m;
-            inverse.val[3] = vdupq_n_f32(0.0f);
-            m_WorldMatrix._m = nn::util::neon::MatrixMultiply4x3(inverse, m_WorldMatrix._m);
-            billboarded = true;
-        } else if (m_BillboardType == 1) {
-            // Turn about Y only, towards the camera's view direction on the XZ plane.
-            f32 vx = camera->m_ViewMtx._m.val[0][0];
-            f32 vz = camera->m_ViewMtx._m.val[2][0];
-            f32 length = std::sqrt(vx * vx + vz * vz);
-            if (length != 0.0f) {
-                length = 1.0f / length;
-            }
-            f32 c = vx * length;
-            f32 s = -vz * length;
-            float32x4x4_t r;
-            r.val[0] = float32x4_t{c, 0.0f, -s, 0.0f};
-            r.val[1] = float32x4_t{0.0f, 1.0f, 0.0f, 0.0f};
-            r.val[2] = float32x4_t{s, 0.0f, c, 0.0f};
-            r.val[3] = vdupq_n_f32(0.0f);
-            m_WorldMatrix._m = nn::util::neon::MatrixMultiply4x3(r, m_WorldMatrix._m);
+            RotateRows(&m_WorldMatrix._m, m_WorldMatrix._m, m_WorldMatrix._m.val[3][2], camera->m_InvViewMtx._m);
             billboarded = true;
         }
+        // A billboard follows the camera: the matrix is rebuilt every frame.
+        m_IsDirty |= billboarded;
     }
-    // A billboard follows the camera: the matrix is rebuilt every frame.
-    m_IsDirty |= billboarded;
     m_IsIdentity = isIdentity();
     return true;
 }
@@ -278,7 +305,17 @@ bool Srt::update() {
 void Srt::setWorldMatrix(const nn::util::MatrixRowMajor4x3fType& matrix) {
     m_IsDirty = true;
     m_IsMatrixSet = true;
-    m_WorldMatrix = matrix;
+    // FAKE: the matrix copied as 8-byte words, two loads then two stores per group (high halves of
+    // rows 2/3, of rows 0/1, then the low halves of rows 0/1 and 2/3). A struct copy or memcpy is
+    // paired into ldp/stp; main has these unpaired ldr x/str x in this order.
+    const u64* src = reinterpret_cast<const u64*>(&matrix);
+    u64* dst = reinterpret_cast<u64*>(&m_WorldMatrix);
+    u64 first;
+    u64 second;
+    first = src[7]; second = src[5]; dst[5] = second; dst[7] = first;
+    first = src[3]; second = src[1]; dst[1] = second; dst[3] = first;
+    first = src[0]; second = src[2]; dst[0] = first; dst[2] = second;
+    first = src[4]; second = src[6]; dst[6] = second; dst[4] = first;
     m_IsIdentity = isIdentity();
 }
 

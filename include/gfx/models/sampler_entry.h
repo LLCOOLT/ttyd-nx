@@ -25,14 +25,14 @@ struct SamplerEntry {
     SamplerEntry(const char* label, size_t labelLength, Manager* manager, const nn::gfx::Sampler* sampler,
                  s32 index, const char* name, size_t nameLength);
 
-    s64 m_Selected;          // 0x00: not traced
-    s32 m_Level;             // 0x08: not traced
-    s32 m_LevelMax;          // 0x0c: not traced
+    // The copy (index into m_Slots) used at each anisotropy setting: {0, 0, 1, 3} (the
+    // material's draw reads m_Slots[m_LevelSlots[m_DefaultIndex]]).
+    s32 m_LevelSlots[LEVEL_COUNT];  // 0x00
     // The registered copies, by anisotropy level; -1 when not made.
     s64 m_Slots[LEVEL_COUNT] = {-1, -1, -1, -1};  // 0x10
     std::string m_Label;     // 0x30
     s32 m_Index;             // 0x48: the material's sampler index
-    s32 m_DefaultIndex;      // 0x4c: the same
+    u32 m_DefaultIndex;      // 0x4c: the same (read unsigned)
 };
 
 }  // namespace models

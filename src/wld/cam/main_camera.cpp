@@ -44,24 +44,6 @@ inline void ResetShift(Shift& shift, f32 reserveCount, f32 maxSpeed, f32 maxAcce
     shift.m_Accel = maxAccel;
 }
 
-// A new state's shift (each shift's constructor, inlined).
-inline void InitShift(Shift& shift, bool inverted, f32 reserveCount, f32 maxSpeed, f32 maxAccel) {
-    shift.m_Inverted = inverted;
-    shift.m_Use = true;
-    shift.m_Value = 0.0f;
-    shift.m_Speed = 0.0f;
-    shift.m_Rate = 0.0f;
-    shift.m_Count = 0.0f;
-    shift.m_Moving = 0.0f;
-    shift.m_ReserveCount = reserveCount;
-    shift.m_Max = maxSpeed;
-    shift.m_Accel = maxAccel;
-    shift.m_PrevPos[0] = 0.0f;
-    shift.m_PrevPos[1] = 0.0f;
-    shift.m_Velocity._v = nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f);
-    shift.m_AutoCentering = false;
-}
-
 // The view of a camera animation that MainCamera::update reads. Main reaches it through an
 // animation slot of the model (gfx::anim::Anim): at 0x2c0 its g3d camera animation objects, at
 // 0x2d8 the scene animation resource that names them, at 0x2e0 their count. anim_set.h maps
@@ -288,54 +270,38 @@ void Listener::update(const gfx::cam::View* view) {
 }
 
 // 0x71003ca6ec
-MainCamera::MainCamera(gfx::CameraController* controller) {
-    memset(m_Name, 0, sizeof(m_Name));
-    m_UseRoad = true;
-    m_UseAnim = false;
-    m_StaticTarget.m_Pos._v = nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f);
-    m_ShiftXRateZScale = 1.0f;
-    m_DisableShiftX = g_DefaultDisableShiftX;
-    m_ShiftXRate = g_DefaultShiftXRate;
-    m_ShiftXViewRate = g_DefaultShiftXViewRate;
-    m_ShiftXReserveCount = g_DefaultShiftReserveCount;
-    m_ShiftXMaxSpeed = g_DefaultShiftMaxSpeed;
-    m_ShiftXMaxAccel = g_DefaultShiftMaxAccel;
-    m_DisableShiftY = g_DefaultDisableShiftY;
-    m_ShiftYRateZScale = 1.0f;
-    m_ShiftYRate = g_DefaultShiftYRate;
-    m_ShiftYReserveCount = g_DefaultShiftReserveCount;
-    m_ShiftYMaxSpeed = g_DefaultShiftMaxSpeed;
-    m_ShiftYMaxAccel = g_DefaultShiftMaxAccel;
-    m_ShiftYViewRate = g_DefaultShiftYViewRate;
-    InitShift(m_ShiftTranslateX, false, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
-    InitShift(m_ShiftTranslateY, true, m_ShiftYReserveCount, m_ShiftYMaxSpeed, m_ShiftYMaxAccel);
-    InitShift(m_ShiftX, false, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
-    InitShift(m_ShiftY, true, m_ShiftYReserveCount, m_ShiftYMaxSpeed, m_ShiftYMaxAccel);
-    // TODO: m_PartyShift is a wld::cam::PartyShift (vtable from the GOT); 0x4d8 and 0x4dc get
-    // 20.0 and 0.96.
-    InitShift(m_PartyShift, false, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
-    m_PartyShiftState = 0;
-    m_PausePartyShift = false;
-    m_AnimFrame = 0;
-    m_ResetRoad = false;
-    m_RoadProjectionNear = 1.0f;
-    m_Road = nullptr;
-    m_Active = true;
-    m_Controller = controller;
-    m_Listener.m_Mode = LISTENER_MODE_DEFAULT;
-    m_Listener.m_Param[0] = 0.0f;
-    m_Listener.m_Param[1] = 0.0f;
-    m_Listener.m_Param[2] = 0.0f;
-    m_Listener.m_Pos._v = nn::util::neon::VectorSet(0.0f, 0.0f, 0.0f);
-    m_Listener.m_Disable = true;
-    m_Listener.m_AlwaysHomingPlayer = false;
-    m_Listener.m_SmoothMove = false;
-    // Three points of history, all zero.
-    MainCameraHistoryEntry zero;
-    nn::util::VectorZero(&zero);
-    for (s32 i = 0; i < 3; i++) {
-        m_Listener.m_History.push_back(zero);
-    }
+MainCamera::MainCamera(gfx::CameraController* controller)
+    : m_Name(),
+      m_UseRoad(true),
+      m_UseAnim(false),
+      m_ViewAngleY(0.0f),
+      m_DisableShiftX(g_DefaultDisableShiftX),
+      m_ShiftXRate(g_DefaultShiftXRate),
+      m_ShiftXRateZScale(1.0f),
+      m_ShiftXViewRate(g_DefaultShiftXViewRate),
+      m_ShiftXReserveCount(g_DefaultShiftReserveCount),
+      m_ShiftXMaxSpeed(g_DefaultShiftMaxSpeed),
+      m_ShiftXMaxAccel(g_DefaultShiftMaxAccel),
+      m_DisableShiftY(g_DefaultDisableShiftY),
+      m_ShiftYRate(g_DefaultShiftYRate),
+      m_ShiftYRateZScale(1.0f),
+      m_ShiftYViewRate(g_DefaultShiftYViewRate),
+      m_ShiftYReserveCount(g_DefaultShiftReserveCount),
+      m_ShiftYMaxSpeed(g_DefaultShiftMaxSpeed),
+      m_ShiftYMaxAccel(g_DefaultShiftMaxAccel),
+      m_ShiftTranslateX(false, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel),
+      m_ShiftTranslateY(true, m_ShiftYReserveCount, m_ShiftYMaxSpeed, m_ShiftYMaxAccel),
+      m_ShiftX(false, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel),
+      m_ShiftY(true, m_ShiftYReserveCount, m_ShiftYMaxSpeed, m_ShiftYMaxAccel),
+      m_PartyShift(m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel),
+      m_AnimOffset(),
+      m_AnimRotateY(0.0f),
+      m_AnimFrame(0),
+      m_ResetRoad(false),
+      m_RoadProjectionNear(1.0f),
+      m_Road(nullptr),
+      m_Active(true),
+      m_Controller(controller) {
     m_Name[0] = '\0';
     m_Road = new RoadCamera();
     m_AnimName[0] = '\0';
@@ -354,8 +320,8 @@ void MainCamera::reset(s32 option) {
         ResetShift(m_ShiftX, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
         ResetShift(m_PartyShift, m_ShiftXReserveCount, m_ShiftXMaxSpeed, m_ShiftXMaxAccel);
         m_PartyShift.m_Damp = 0.0f;
-        m_PartyShiftState = 0;
-        m_PausePartyShift = false;
+        m_PartyShift.m_LastValue = 0.0f;
+        m_PartyShift.m_Paused = false;
     }
     if ((option >> 2) & 1) {
         ResetShift(m_ShiftTranslateY, m_ShiftYReserveCount, m_ShiftYMaxSpeed, m_ShiftYMaxAccel);
@@ -398,9 +364,9 @@ void MainCamera::copyState(const MainCamera& source) {
     m_ShiftTranslateY = source.m_ShiftTranslateY;
     m_ShiftX = source.m_ShiftX;
     m_ShiftY = source.m_ShiftY;
-    m_PartyShift = source.m_PartyShift;
-    m_PartyShiftState = source.m_PartyShiftState;
-    m_PausePartyShift = source.m_PausePartyShift;
+    static_cast<Shift&>(m_PartyShift) = source.m_PartyShift;
+    m_PartyShift.m_LastValue = source.m_PartyShift.m_LastValue;
+    m_PartyShift.m_Paused = source.m_PartyShift.m_Paused;
     m_AnimOffset = source.m_AnimOffset;
     m_AnimRotateY = source.m_AnimRotateY;
     m_Target = source.m_Target;

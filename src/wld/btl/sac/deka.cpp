@@ -32,6 +32,7 @@
 #include "wld/chr/chr.h"
 #include "wld/res/res_script.h"
 #include "wld/system.h"
+#include "wld/btl/weapon/power.h"
 
 namespace wld {
 namespace btl {
@@ -48,15 +49,8 @@ namespace sac {
 
 namespace {
 
-inline effect::Effect* GetStarEffect(unit::Model* model) {
-    if (model->m_StarEffectIndex == util::HANDLE_INDEX_NONE) {
-        return nullptr;
-    }
-    util::HandleSlot& slot = util::g_HandleSlots[model->m_StarEffectTable][model->m_StarEffectIndex];
-    if (slot.object == nullptr) {
-        return nullptr;
-    }
-    return slot.serial == model->m_StarEffectSerial ? static_cast<effect::Effect*>(slot.object) : nullptr;
+inline effect::Effect* GetStarEffect(item::Item* star) {
+    return star->m_Effect.get();
 }
 
 }  // namespace
@@ -512,7 +506,7 @@ static void DekaStarStone(ACWork* ac) {
             IntplValue(ac->m_DekaStarStoneStart.get_y(), ac->m_DekaStarStoneEnd.get_y(), 4,
                        30 - static_cast<s32>(frame), 30, false));
         if (static_cast<s32>(ac->m_DekaStarStoneFrame) <= 0) {
-            if (unit::Model* yuka = ac->m_DekaYuka.get()) {
+            if (item::Item* yuka = ac->m_DekaYuka.get()) {
                 yuka->changeAnime("C1_Hidden_C2", 0.0f, 1, false, false);
                 item::SetOriginalOpacityFade(yuka);
             }
@@ -748,7 +742,7 @@ s32 DekaMain(bool first, s32 arg) {
         break;
     case 5:
         ac->m_DekaDispFrame += pouch::g_PouchData->fieldTimeStep;
-        ac->m_DekaDispAlpha = static_cast<s32>(ac->m_DekaDispFrame) % 12 > 5 ? 0xff : 0;
+        ac->m_DekaDispAlpha = static_cast<u32>(static_cast<s32>(ac->m_DekaDispFrame) % 12) > 5 ? 0xff : 0;
         if (ac->m_DekaDispFrame >= 80.0f) {
             ac->m_DekaDispStep = 6;
             ac->m_DekaDispFrame = 0.0f;
@@ -791,7 +785,7 @@ s32 DekaMain(bool first, s32 arg) {
 
     DekaStarStone(ac);
 
-    if (unit::Model* yuka = ac->m_DekaYuka.get()) {
+    if (item::Item* yuka = ac->m_DekaYuka.get()) {
         math::Vec3 pos = ac->m_DekaStarStonePos * ui::g_DispScale;
         yuka->m_Position = pos;
         yuka->m_2ndRot = ac->m_DekaStarStoneRot;
@@ -858,7 +852,7 @@ s32 DekaMain(bool first, s32 arg) {
                     }
                     f32 dy = (wave->m_Points[i].get_y() - wave->m_PrevPoints[i].get_y()) * 0.25f;
                     dy = dy < 0.0f ? 0.0f : dy;
-                    if (dy <= 0.0f) {
+                    if (!(dy > 0.0f)) {
                         continue;
                     }
                     if (ac->m_DekaEnemyVel[hitIdx].get_y() < 0.0f) {
@@ -999,6 +993,16 @@ s32 DekaMain(bool first, s32 arg) {
 }
 
 }  // namespace sac
+
+namespace weapon {
+
+// The power of the Deka (Power Lift) game's result.
+// (In this unit in main, between the game's functions.)
+s32 weaponGetPower_Deka(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target, unit::UNITPARTS* parts) {
+    return g_BattleWork->m_AC->m_DekaResult + 1;
+}
+
+}  // namespace weapon
 
 }  // namespace btl
 }  // namespace wld

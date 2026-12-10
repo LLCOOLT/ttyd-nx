@@ -24,8 +24,9 @@ inline const BattleCoinDropRate* FindCoinTable(const char* name) {
     if (name == nullptr) {
         return nullptr;
     }
-    const data::NamedTable* table = static_cast<const data::NamedTable*>(
-        data::g_DropDataRes.getAs<res::ResElf>()->getSymbol("wld::btl::data::s_Data"));
+    fs::ElfFile* file =
+        data::g_DropDataRes.get() != nullptr ? data::g_DropDataRes.getAs<res::ResElf>()->m_File : nullptr;
+    const data::NamedTable* table = static_cast<const data::NamedTable*>(file->getSymbol("wld::btl::data::s_Data"));
     for (; table->m_Name != nullptr; table++) {
         if (std::strcmp(table->m_Name, name) == 0) {
             return static_cast<const BattleCoinDropRate*>(table->m_Data);
@@ -40,20 +41,19 @@ inline s32 RollPercent() {
 }
 
 // The coins `rate` drops for `value` of `max`.
-inline s32 RollCoins(const BattleCoinDropRate* rate, s32 value, s32 max) {
-    s32 percent = 0;
-    if (max != 0) {
-        percent = value * 100 / max;
-    }
+inline void RollCoins(s32& coins, const BattleCoinDropRate* rate, s32 value, s32 max) {
+    coins = 0;
+    s32 percent = value * 100 / max;
     if (percent > 99) {
         percent = 100;
     }
 
-    s32 coins = 0;
     for (; rate->m_Percent != 0; rate++) {
         if (percent <= rate->m_Percent) {
-            if (RollPercent() < rate->m_Chance) {
-                for (s32 i = rate->m_Rolls; i != 0; i--) {
+            s32 roll = RollPercent();
+            s32 rolls = rate->m_Rolls;
+            if (roll < rate->m_Chance) {
+                for (; rolls != 0; rolls--) {
                     if (RollPercent() < rate->m_RollChance) {
                         coins++;
                     }
@@ -62,7 +62,6 @@ inline s32 RollCoins(const BattleCoinDropRate* rate, s32 value, s32 max) {
             break;
         }
     }
-    return coins;
 }
 
 // What DecideBattleRewards drops.
@@ -95,25 +94,21 @@ void DecideBattleRewards(FieldBattleInfo* info) {
     const BattleCoinDropRate* fpTable = FindCoinTable(group->m_FpCoinTable);
 
     unit::BTLUNIT* mario = g_BattleWork->getMario();
-    set->m_HpCoin = 0;
-    set->m_HpCoin = RollCoins(hpTable, mario->m_Hp, mario->m_MaxHp);
-    set->m_FpCoin = 0;
-    set->m_FpCoin = RollCoins(fpTable, mario->m_Fp, mario->m_MaxFp);
+    RollCoins(set->m_HpCoin, hpTable, mario->m_Hp, mario->m_MaxHp);
+    RollCoins(set->m_FpCoin, fpTable, mario->m_Fp, mario->m_MaxFp);
 
     // The item weights only count once the story is past "STG0_16".
+    s32 partyItemWeight = group->m_PartyItemWeight;
+    s32 heldItemWeight = group->m_HeldItemWeight;
+    s32 noItemWeight = group->m_NoItemWeight;
     pouch::GswEvent event;
     bool started = event.CompareNo(as::string("STG0_16").c_str()) == 1;
 
-    s32 badges = 0;
-    for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-        if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_ITEM_DERU") {
-            badges++;
-        }
-    }
+    s32 badges = pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_ITEM_DERU");
 
-    s32 partyWeight = started ? group->m_PartyItemWeight : 0;
-    s32 heldWeight = started ? group->m_HeldItemWeight : 0;
-    s32 noneWeight = started ? group->m_NoItemWeight : 100;
+    s32 partyWeight = started ? partyItemWeight : 0;
+    s32 heldWeight = started ? heldItemWeight : 0;
+    s32 noneWeight = started ? noItemWeight : 100;
     s32 scale = badges > 0 ? badges + 1 : 1;
 
     s32 total = scale * partyWeight + noneWeight + scale * heldWeight;
@@ -131,6 +126,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
 
     set->m_SetItem1 = "ITEM_NULL";
     if (drop == DROP_HELD_ITEM) {
+        set->m_SetItem1 = "ITEM_NULL";
         s32 unitCount = group->m_ExpRate;
         const BattleSetUnit* units = group->m_Units;
         for (s32 i = 0; i < unitCount; i++) {
@@ -199,12 +195,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
         }
     }
     if (set->m_SetItem1 == "ITEM_NULL") {
-        s32 deruBadges = 0;
-        for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_ITEM_DERU") {
-                deruBadges++;
-            }
-        }
+        s32 deruBadges = pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_ITEM_DERU");
         if (deruBadges > 0) {
             const BtlUnitItemEntry* items = nullptr;
             if (data::g_UnitItemListTable.m_Sorted != nullptr) {

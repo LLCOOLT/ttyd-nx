@@ -65,11 +65,10 @@ void PeraChara::calc() {
         if (material == nullptr) {
             continue;
         }
-        const std::vector<s32>& indices = m_ParamIndices[i];
-        if (indices[PARAM_YFLIP] < 0) {
+        if (m_ParamIndices[i][PARAM_YFLIP] < 0) {
             continue;
         }
-        f32* yflip = static_cast<f32*>(material->EditShaderParam(indices[PARAM_YFLIP]));
+        f32* yflip = static_cast<f32*>(material->EditShaderParam(m_ParamIndices[i][PARAM_YFLIP]));
         u32 bits = 0;
         for (s32 bit = 0; bit < 10; bit++) {
             bits |= m_YFlipBits[bit] << bit;
@@ -80,13 +79,14 @@ void PeraChara::calc() {
         if (it != m_Components.end() && it->second != nullptr) {
             *yflip = static_cast<f32>(static_cast<u32>(*yflip) & ~(1u << 4));
         }
-        *static_cast<f32*>(material->EditShaderParam(indices[PARAM_PARAM_0F])) = m_Param0f;
-        if (indices[PARAM_WHITE_BACK] >= 0) {
+        f32* param0f = static_cast<f32*>(material->EditShaderParam(m_ParamIndices[i][PARAM_PARAM_0F]));
+        *param0f = m_Param0f;
+        if (m_ParamIndices[i][PARAM_WHITE_BACK] >= 0) {
             f32 value = m_WhiteBackValue;
             if (value <= 0.0f) {
                 value = 0.5f;
             }
-            f32* whiteBack = static_cast<f32*>(material->EditShaderParam(indices[PARAM_WHITE_BACK]));
+            f32* whiteBack = static_cast<f32*>(material->EditShaderParam(m_ParamIndices[i][PARAM_WHITE_BACK]));
             f32 whiteBackValue = 0.0f;
             if (m_ShowsWhiteBack) {
                 whiteBackValue = 1.0f;
@@ -103,9 +103,11 @@ void PeraChara::calc() {
     m_FirstCalcFlags[2] = false;
 
     // resolution: (0, 0, height / width, 0) from the material's "PeraSize" user data.
-    const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_ResFile);
-    for (s32 i = 0; i < m_G3dModel.GetMaterialCount(); i++) {
-        const nn::g3d::ResUserData* size = resModel->GetMaterial(i)->FindUserData("PeraSize");
+    s32 materialCount = m_G3dModel.GetMaterialCount();
+    for (s32 i = 0; i < materialCount; i++) {
+        const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(m_ResFile);
+        nn::g3d::MaterialObj* material = m_G3dModel.GetMaterial(i);
+        const nn::g3d::ResUserData* size = resModel->GetMaterial(i)->FindUserDataInline("PeraSize");
         if (size == nullptr || size->GetType() != nn::g3d::ResUserData::Type_Float || size->GetCount() <= 2) {
             continue;
         }
@@ -115,20 +117,15 @@ void PeraChara::calc() {
             ratio = values[2] / values[0];
         }
         if (ratio > 0.0f && m_ParamIndices[i][PARAM_RESOLUTION] >= 0) {
-            nn::g3d::MaterialObj* material = m_G3dModel.GetMaterial(i);
             f32* resolution = static_cast<f32*>(material->EditShaderParam(m_ParamIndices[i][PARAM_RESOLUTION]));
-            resolution[0] = 0.0f;
-            resolution[1] = 0.0f;
-            resolution[2] = ratio;
-            resolution[3] = 0.0f;
+            *reinterpret_cast<float32x4_t*>(resolution) = float32x4_t{0.0f, 0.0f, ratio, 0.0f};
         }
     }
 
     // Every shape's effect parameters are the model's position.
-    const nn::util::MatrixRowMajor4x3fType& world = m_Srt->m_WorldMatrix;
+    float32x4_t position = m_Srt->m_WorldMatrix._m.val[3];
     for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
-        setShapeEffectParams(i, vgetq_lane_f32(world._m.val[3], 0), vgetq_lane_f32(world._m.val[3], 1),
-                             vgetq_lane_f32(world._m.val[3], 2));
+        setShapeEffectParams(i, vgetq_lane_f32(position, 0), vgetq_lane_f32(position, 1), vgetq_lane_f32(position, 2));
     }
 }
 

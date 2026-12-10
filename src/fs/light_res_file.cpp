@@ -214,7 +214,7 @@ void LightResFile::_setupTask() {
             const nn::g3d::ResSceneAnim* anim = nn::g3d::ResFile::ResCast(getData())->GetSceneAnim(i);
             const char* name = anim->GetName();
             m_LightIndices.emplace(crc32(0, name, strlen(name)), i);
-            std::vector<u32>& enables = m_IndexTables[i];
+            std::vector<s32>& enables = m_IndexTables[i];
             enables.resize(anim->GetLightAnimCount());
             for (s32 j = 0; j < anim->GetLightAnimCount(); j++) {
                 enables[j] = FindIntUserData(anim->GetLightAnim(j), "Enable", 1);

@@ -250,7 +250,7 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 
 	// First perform the checks for #if directives to exclude code that shouldn't be compiled
 	// TTYD: the game's builder also knows #ifdef, #ifndef, #else and #define, each in lower or
-	// upper case.
+	// upper case, tested in the order #if/#ifdef, #else, #ifndef, #endif, #define.
 	unsigned int pos = 0;
 	int nested = 0;
 	bool isElse = false;
@@ -306,15 +306,6 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 				OverwriteCode(start, pos-start);
 				pos = ExcludeCode(pos, isElse);
 			}
-			else if( token == "endif" || token == "ENDIF" )
-			{
-				// Only remove the #endif if there was a matching #if
-				if( nested > 0 )
-				{
-					OverwriteCode(start, pos-start);
-					nested--;
-				}
-			}
 			else if( token == "ifndef" || token == "IFNDEF" )
 			{
 				t = engine->ParseToken(&modifiedScript[pos], modifiedScript.size() - pos, &len);
@@ -342,6 +333,15 @@ int CScriptBuilder::ProcessScriptSection(const char *script, unsigned int length
 						pos = ExcludeCode(pos, isElse);
 						nested += isElse;
 					}
+				}
+			}
+			else if( token == "endif" || token == "ENDIF" )
+			{
+				// Only remove the #endif if there was a matching #if
+				if( nested > 0 )
+				{
+					OverwriteCode(start, pos-start);
+					nested--;
 				}
 			}
 			else if( token == "define" || token == "DEFINE" )

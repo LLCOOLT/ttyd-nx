@@ -534,25 +534,37 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable arg0, as
 // FAKE: always_inline (docs/FAKES.md): main has this helper inlined in all Select* callers.
 static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::WindowParam& param) {
     param.coins[0] = s_SelectCoin0;
-    param.coins[1] = s_SelectCoin1;
-    param.coins[2] = s_SelectCoin2;
-    param.coins[3] = s_SelectCoin3;
-    param.coins[4] = s_SelectCoin4;
-    param.coins[5] = s_SelectCoin5;
-    param.coins[6] = s_SelectCoin6;
-    param.coins[7] = s_SelectCoin7;
+    s_SelectCoin0 = 0;
     param.monte[0] = s_SelectMonte0;
+    s_SelectMonte0 = 0;
+    param.coins[1] = s_SelectCoin1;
+    s_SelectCoin1 = 0;
     param.monte[1] = s_SelectMonte1;
+    s_SelectMonte1 = 0;
+    param.coins[2] = s_SelectCoin2;
+    s_SelectCoin2 = 0;
     param.monte[2] = s_SelectMonte2;
+    s_SelectMonte2 = 0;
+    param.coins[3] = s_SelectCoin3;
+    s_SelectCoin3 = 0;
     param.monte[3] = s_SelectMonte3;
+    s_SelectMonte3 = 0;
+    param.coins[4] = s_SelectCoin4;
+    s_SelectCoin4 = 0;
     param.monte[4] = s_SelectMonte4;
+    s_SelectMonte4 = 0;
+    param.coins[5] = s_SelectCoin5;
+    s_SelectCoin5 = 0;
     param.monte[5] = s_SelectMonte5;
+    s_SelectMonte5 = 0;
+    param.coins[6] = s_SelectCoin6;
+    s_SelectCoin6 = 0;
     param.monte[6] = s_SelectMonte6;
+    s_SelectMonte6 = 0;
+    param.coins[7] = s_SelectCoin7;
+    s_SelectCoin7 = 0;
     param.monte[7] = s_SelectMonte7;
-    s_SelectCoin0 = s_SelectCoin1 = s_SelectCoin2 = s_SelectCoin3 = 0;
-    s_SelectCoin4 = s_SelectCoin5 = s_SelectCoin6 = s_SelectCoin7 = 0;
-    s_SelectMonte0 = s_SelectMonte1 = s_SelectMonte2 = s_SelectMonte3 = 0;
-    s_SelectMonte4 = s_SelectMonte5 = s_SelectMonte6 = s_SelectMonte7 = 0;
+    s_SelectMonte7 = 0;
     if (as::Context::running()->isFirstCall()) {
         if (s_SelectCursorDefault != 0) {
             param.cursorDefault = s_SelectCursorDefault;

@@ -56,11 +56,9 @@ inline void StartVanish(Item* item) {
     }
 }
 
-// Mario touches the item, in a state that lets him take it.
-inline bool IsTouchedByMario(Item* item) {
-    if ((item->m_DrawFlags & item->m_ReactionFlags & ITEM_TOUCH_BLOCK_MASK) != 0) {
-        return false;
-    }
+// IsTouchedByMario past its block test: Wait::update makes that test itself, on the flags it read
+// before the vanish update.
+inline bool IsTouchedByMarioUnblocked(Item* item) {
     if ((item->m_StatusFlags & ITEM_STATUS_NO_TOUCH) != 0) {
         return false;
     }
@@ -80,6 +78,14 @@ inline bool IsTouchedByMario(Item* item) {
         }
     }
     return (item->m_DrawFlags & item->m_ReactionFlags) != 0;
+}
+
+// Mario touches the item, in a state that lets him take it.
+inline bool IsTouchedByMario(Item* item) {
+    if ((item->m_DrawFlags & item->m_ReactionFlags & ITEM_TOUCH_BLOCK_MASK) != 0) {
+        return false;
+    }
+    return IsTouchedByMarioUnblocked(item);
 }
 
 // The item can be taken this frame: no other get event runs, Mario lives and the status

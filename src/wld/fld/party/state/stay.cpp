@@ -150,9 +150,10 @@ void Stay::update(Party* party) {
         rad = GetCamDir() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
         sin = std::sin(rad);
         cos = std::cos(rad);
-        offset.set_x(cos * 0.0f - sin * 0.5f);
-        offset.set_z(sin * 0.0f + cos * 0.5f);
-        bool hit2 = HitsToMario(party, mario, offset);
+        math::Vec3 offset2(0.0f, 1.0f, 0.0f);
+        offset2.set_x(cos * 0.0f - sin * 0.5f);
+        offset2.set_z(sin * 0.0f + cos * 0.5f);
+        bool hit2 = HitsToMario(party, mario, offset2);
         if (!hit0 && !hit1 && !hit2) {
             party->m_LostTime *= 0.9f;
         }
@@ -168,15 +169,16 @@ void Stay::update(Party* party) {
     } else {
         canFollow = !manager->m_InBattle &&
                     static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-                    !manager->m_BattleStarting && !pouch::g_PouchData->gameoverNoCheck &&
-                    !mario->m_InDamageEvent && !player::Player::isRunning(mario->m_DamageEvent) &&
+                    !manager->m_BattleStarting && !(mario->m_InDamageEvent | pouch::g_PouchData->gameoverNoCheck) &&
+                    !player::Player::isRunning(mario->m_DamageEvent) &&
                     !player::Player::isRunning(mario->m_SystemCtrlEvent) && !mario->m_PartyNoFollowArea;
     }
     if (canFollow && party->m_FollowReset.get() && party->m_LostLevel != 2 &&
         party->m_TargetDistance > party->m_LostTime) {
         f32 distance = party->m_TargetDistance;
+        bool nearFollow = party->m_NearFollow;
         f32 radius = FollowRadius(party);
-        if (!party->m_NearFollow) {
+        if (!nearFollow) {
             if (distance >= radius + 1.5f) {
                 party->changeState(STATE_DASH, false);
             } else if (distance >= FollowRadius(party) + 1.0f) {

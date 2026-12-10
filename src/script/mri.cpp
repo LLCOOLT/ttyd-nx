@@ -64,15 +64,16 @@ static void WinJump(Puni* puni) {
 // Hides every jabbi that is out.
 // 0x7100a50ea0
 static void TogeEnterInit() {
+    s64 i;
     size_t offset = sizeof(Puni) * mri::TEKI_NUM;
-    s64 i = 0;
+    i = 0;
     while (i < mri::TEKI_KAZU) {
         Puni& toge = mri::PuniAt(offset);
         if (toge.m_Flags & mri::PUNI_FLAG_Active) {
+            toge.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             toge.m_Mode = 0x21;
             toge.m_Anim = 0;
             toge.m_Flags &= ~mri::PUNI_FLAG_Option;
-            toge.m_Pos = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         offset += sizeof(Puni);
         i++;
@@ -172,9 +173,10 @@ static void PuniWinInit() {
 static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_WinState = 2;
-    system->m_WinStart = start;
+    // Copied lane by lane as math::Vec3 (the start may be the system's own vector).
+    static_cast<math::Vec3&>(system->m_WinStart) = start;
     system->m_WinStartSpeed = 0.1f;
-    system->m_WinEnd = end;
+    static_cast<math::Vec3&>(system->m_WinEnd) = end;
     system->m_WinEndSpeed = 0.1f;
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
     s64 i = 0;
@@ -186,9 +188,9 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
             puni.m_SubMode = 0;
             if (puni.m_Flags & mri::PUNI_FLAG_Dead) {
                 puni.m_Flags &= ~mri::PUNI_FLAG_Dead;
+                puni.m_Mode = 0x21;
                 puni.m_StateFunc = WinJump;
                 puni.m_MoveFunc = mri::MovePuniDefault;
-                puni.m_Mode = 0x21;
             } else {
                 puni.m_Mode = 0x1c;
             }
@@ -203,29 +205,34 @@ static void PuniWinAttack(const math::Vec3& start, const math::Vec3& end) {
 // 0x7100a51610
 static void PuniWinEnd(const math::Vec3& start, const math::Vec3& end) {
     mri::g_PuniSystem->m_Attack = 0;
-    for (s32 i = 1; i <= mri::MIKATA_END; i++) {
-        Puni& puni = mri::g_Punis[i];
+    size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
+    s64 i = 0;
+    while (i < mri::MIKATA_KAZU) {
+        Puni& puni = mri::PuniAt(offset);
         if (puni.m_Flags & mri::PUNI_FLAG_Active) {
             mri::ResetPuni(&puni);
             f32 x;
             f32 z;
-            if (end.get_x() <= 0.0f) {
-                x = mri::RandRange(-3.5f, 1.5f);
-                z = mri::RandRange(-1.5f, 1.5f);
-            } else {
+            if (end.get_x() > 0.0f) {
                 x = mri::RandRange(-1.0f, 1.0f);
                 z = mri::RandRange(-1.0f, 1.0f);
+            } else {
+                x = mri::RandRange(-3.5f, 1.5f);
+                z = mri::RandRange(-1.5f, 1.5f);
             }
             puni.m_Pos.set_x(x + start.get_x());
             puni.m_Pos.set_y(start.get_y());
             puni.m_Pos.set_z(z + start.get_z());
             puni.m_MoveStart.set_x(x + end.get_x());
             puni.m_MoveStart.set_y(end.get_y());
+            f32 endZ = end.get_z();
             puni.m_Anim = 0;
             puni.m_Mode = 0x22;
             puni.m_SubMode = 0;
-            puni.m_MoveStart.set_z(z + end.get_z());
+            puni.m_MoveStart.set_z(z + endZ);
         }
+        offset += sizeof(Puni);
+        i++;
     }
     as::Context::current()->done();
 }

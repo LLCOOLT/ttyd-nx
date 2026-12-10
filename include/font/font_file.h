@@ -32,6 +32,7 @@ typedef void (*UnregisterTextureViewSlot)(gfx::DescriptorSlot* slot,
 // files make are declared.
 class ResFontBase : public Font {
 public:
+    NN_FONT_RUNTIME_TYPEINFO(Font)
     int GetLineFeed() const;  // 0x71001baadc
     // Whether the font is a border (outlined) font: its info's type is 2 (slot 33).
     bool IsBorderEffectEnabled() const;
@@ -41,6 +42,7 @@ public:
 
 class ResFont : public ResFontBase {
 public:
+    NN_FONT_RUNTIME_TYPEINFO(ResFontBase)  // 0x7100233538 (emitted with font::_ResFont's vtable)
     ResFont();             // 0x71001ba5b8
     virtual ~ResFont();    // 0x71001ba5e8
     bool SetResource(gfx::TDevice<gfx::DefaultApi>* device, void* resource, void* memoryPool, ptrdiff_t offset,

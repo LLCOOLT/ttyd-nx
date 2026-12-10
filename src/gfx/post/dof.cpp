@@ -38,8 +38,9 @@ const u32 BOX_INDICES[36] = {
     0, 4, 1, 1, 4, 5, 2, 6, 4, 2, 4, 0, 5, 4, 6, 5, 6, 7,
 };
 
-// Lets `setup` write both buffers of `buffer`.
-void FillBuffers(UniformBuffer& buffer, const std::function<void(void*, size_t)>& setup) {
+// Lets `setup` write both buffers of `buffer` (a template: the lambda is called directly).
+template <class Setup>
+void FillBuffers(UniformBuffer& buffer, Setup setup) {
     for (s32 i = 0; i < UniformBuffer::BUFFER_COUNT; i++) {
         setup(buffer.m_Buffers[buffer.m_Current].m_Buffer.Map(), buffer.m_Size);
         buffer.m_Buffers[buffer.m_Current].m_Buffer.Unmap();

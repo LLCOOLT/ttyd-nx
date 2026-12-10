@@ -72,8 +72,6 @@ void Manager::loadCommon() {
     m_CommonLoaded = true;
 }
 
-const ResType* ResScript::getType() const { return GetResType<ResScript>(); }
-
 template ResScript* ResHandle::getAs<ResScript>() const;
 
 }  // namespace res

@@ -15,7 +15,7 @@ public:
     struct Param {
         u32 pad_0[2];
         bool m_Touching;  // 0x8: touched last frame
-        bool m_Entered;   // 0x9: the touch that started at the last change
+        u8 m_Entered;     // 0x9: the touch that started at the last change
     };
 
     void onEntry(Obj* obj) override;               // 0x7100570920

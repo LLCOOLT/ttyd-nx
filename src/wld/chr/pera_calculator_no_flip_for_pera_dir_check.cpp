@@ -115,6 +115,34 @@ void ScriptFunc::set(const char* category, const char* funcName, const as::Scrip
     m_Category.assign(category);
 }
 
+// FAKE: whether one of `actions`' running scripts is held (paused, stopped by the run control or
+// held by its flags; the native npc::IsPausedAction, docs/FAKES.md): inlined only at the link after
+// the native's handle lookup, its accesses keep the lookup's null path in front of them.
+bool IsActionPaused(const ActionScripts* actions) {
+    for (u32 i = 0; i < actions->m_Num; i++) {
+        as::Context* context = actions->m_Funcs[i].m_Context.get();
+        if (context == nullptr || context->m_State != as::Context::STATE_RUNNING) {
+            continue;
+        }
+        if (context->m_PauseCount != 0) {
+            return true;
+        }
+        if ((context->m_RunCtrl & context->m_FrameRunCtrl) != 0) {
+            return true;
+        }
+        if ((context->m_HeldRunCtrl & context->m_RunCtrl) != 0) {
+            return true;
+        }
+        if ((context->m_Flags & as::Context::FLAG_HOLD) != 0) {
+            return true;
+        }
+        if ((context->m_Flags & (as::Context::FLAG_SUSPENDED | as::Context::FLAG_STEP)) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // 0x710050ef0c
 ActionScripts::~ActionScripts() {
     m_Last = nullptr;
@@ -125,16 +153,16 @@ ActionScripts::~ActionScripts() {
 // 0x710050f0a0
 void ActionScripts::releaseEnded(s32 mode) {
     m_Stopped = as::ContextHandle();
-    for (u32 word = 0; word < 16; word++) {
-        u32 first = word * 8;
-        if ((s32)m_Num <= (s32)first) {
+    s32 first = 0;
+    for (s32 word = 0; word < 16; word++, first += 8) {
+        if (first >= static_cast<s32>(m_Num)) {
             return;
         }
-        u32 end = first + 8 < m_Num ? first + 8 : m_Num;
+        s32 end = first + 8 > static_cast<s32>(m_Num) ? static_cast<s32>(m_Num) : first + 8;
         if (m_RunWords[word] == 0) {
             continue;
         }
-        for (u32 i = first; i < end; i++) {
+        for (s32 i = first; i < end; i++) {
             ScriptFunc& func = m_Funcs[i];
             if (func.m_Started && !IsFuncRunning(func)) {
                 func.m_Context = as::ContextHandle();
@@ -481,7 +509,7 @@ static void ReplaceMapTexture(void* material, u32 index);
 // 0x7100511820
 void SetupMapTextures(Chr* chr) {
     gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model.get()->getObj();
-    nn::g3d::ModelObj* modelObj = &obj->m_G3dModel;
+    nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
     std::string chrName(chr->m_Name);
     s32 matCount = modelObj->GetMaterialCount();
     for (s32 i = 0; i < matCount; i++) {
@@ -502,9 +530,9 @@ void SetupMapTextures(Chr* chr) {
             const char* suffix = texName + len - 3;
             bool replaced = false;
             if (std::strncmp(suffix, "_MM", 3) == 0) {
+                // The library name: "<map>_<chr>_<material>", bytes from 0x80 up written in hex.
                 std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
-                std::string base = mapName + "_" + chrName;
-                base.append("_");
+                std::string base = mapName + "_" + chrName + "_" + mat->GetResource()->GetName();
                 std::stringstream ss;
                 for (u8 c : base) {
                     if (c >= 0x80) {
@@ -513,8 +541,9 @@ void SetupMapTextures(Chr* chr) {
                         ss << static_cast<char>(c);
                     }
                 }
+                base = ss.str();
                 gfx::TextureLibrary::TextureRef found =
-                    gfx::g_Manager->m_TextureLibrary->findTexture(4, ss.str(), std::string("_MM"));
+                    gfx::g_Manager->m_TextureLibrary->findTexture(4, base, std::string("_MM"));
                 if (found.m_View != nullptr && found.m_Slot.IsValid()) {
                     nn::g3d::TextureRef texRef = {found.m_View, found.m_Slot};
                     mat->SetTexture(j, texRef);
@@ -523,8 +552,7 @@ void SetupMapTextures(Chr* chr) {
             }
             if (std::strncmp(suffix, "_DM", 3) == 0) {
                 std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
-                std::string base = mapName + "_" + chrName;
-                base.append("_");
+                std::string base = mapName + "_" + chrName + "_" + mat->GetResource()->GetName();
                 std::stringstream ss;
                 for (u8 c : base) {
                     if (c >= 0x80) {
@@ -533,8 +561,9 @@ void SetupMapTextures(Chr* chr) {
                         ss << static_cast<char>(c);
                     }
                 }
+                base = ss.str();
                 gfx::TextureLibrary::TextureRef found =
-                    gfx::g_Manager->m_TextureLibrary->findTexture(5, ss.str(), std::string("_DM"));
+                    gfx::g_Manager->m_TextureLibrary->findTexture(5, base, std::string("_DM"));
                 if (found.m_View != nullptr && found.m_Slot.IsValid()) {
                     nn::g3d::TextureRef texRef = {found.m_View, found.m_Slot};
                     mat->SetTexture(j, texRef);
@@ -556,8 +585,7 @@ static void ReplaceMapTexture(void* material, u32 index) {
     Chr* chr = reinterpret_cast<Chr**>(mat)[0x68 / sizeof(Chr*)];
     std::string chrName(chr->m_Name);
     std::string mapName(fld::g_Manager->m_MapData->m_ModelName);
-    std::string base = mapName + "_" + chrName;
-    base.append("_");
+    std::string base = mapName + "_" + chrName + "_" + mat->GetResource()->GetName();
     std::stringstream ss;
     for (u8 c : base) {
         if (c >= 0x80) {
@@ -566,8 +594,9 @@ static void ReplaceMapTexture(void* material, u32 index) {
             ss << static_cast<char>(c);
         }
     }
+    base = ss.str();
     gfx::TextureLibrary::TextureRef foundMm =
-        gfx::g_Manager->m_TextureLibrary->findTexture(4, ss.str(), std::string("_MM"));
+        gfx::g_Manager->m_TextureLibrary->findTexture(4, base, std::string("_MM"));
     if (foundMm.m_View != nullptr && foundMm.m_Slot.IsValid()) {
         nn::g3d::TextureRef texRef = {foundMm.m_View, foundMm.m_Slot};
         mat->SetTexture(index, texRef);
@@ -575,7 +604,7 @@ static void ReplaceMapTexture(void* material, u32 index) {
             reinterpret_cast<void (*)(nn::g3d::MaterialObj*, int)>(ReplaceMapTexture);
     }
     gfx::TextureLibrary::TextureRef foundDm =
-        gfx::g_Manager->m_TextureLibrary->findTexture(5, ss.str(), std::string("_DM"));
+        gfx::g_Manager->m_TextureLibrary->findTexture(5, base, std::string("_DM"));
     if (foundDm.m_View != nullptr && foundDm.m_Slot.IsValid()) {
         nn::g3d::TextureRef texRefDm = {foundDm.m_View, foundDm.m_Slot};
         mat->SetTexture(index, texRefDm);

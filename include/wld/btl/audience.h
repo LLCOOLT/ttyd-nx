@@ -469,6 +469,9 @@ public:
     // `wait` (0x71006d722c), or the voice `name`, both with the stage set's suffix (0x71006d73b8).
     snd::VoiceHandle playVoice(AudienceMember* member, s32 type, f32 wait);
     snd::VoiceHandle playVoice(AudienceMember* member, const char* name, f32 wait);
+    // The same for member `no` (the script's SoundPlay/SoundPlayAddAttr; inlined there).
+    snd::VoiceHandle playMemberVoice(s32 no, s32 type, f32 wait);
+    snd::VoiceHandle playMemberVoice(s32 no, const char* name, f32 wait);
     // Plays the sound `name` at `member` as it is, without the stage set's suffix.
     snd::VoiceHandle playSound(AudienceMember* member, const char* name, f32 wait);
     // Seats a new member of kind `kind` (AUDIENCE_KIND_*) at seat `no`, a large one at the even

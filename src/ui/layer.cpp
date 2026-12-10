@@ -49,14 +49,8 @@ inline gfx::lct::Locator* GetLocator(BindModel* model, const char* name) {
     if (index == 0xffff || index < 0) {
         return nullptr;
     }
-    gfx::lct::LocatorList::iterator it = locators->m_Locators.begin();
-    for (; it != locators->m_Locators.end(); ++it) {
-        if (it->m_BoneIndex == index) {
-            break;
-        }
-    }
-    if (it != locators->m_Locators.end()) {
-        return &*it;
+    if (gfx::lct::Locator* locator = locators->findLocator(index)) {
+        return locator;
     }
     gfx::lct::Locator* locator = model->m_Obj->addLocator(index);
     gfx::models::DefaultObj* obj = model->m_Obj;
@@ -363,7 +357,7 @@ inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
     return ui;
 }
 
-inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.operator->()->m_Writer; }
+inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.operator->()->m_Writer.get(); }
 
 // The size of the buffer a message is expanded into.
 const s32 TEXT_SIZE = 0x100;
@@ -522,7 +516,12 @@ void Layer::showLocator(const char* lct) {
         return;
     }
     if (gfx::lct::Locator* locator = GetLocator(m_Model, lct)) {
-        locator->m_IsVisible = true;
+        if (!locator->m_IsVisible) {
+            if (!locator->m_IsEnabled) {
+                locator->m_IsEnabled = true;
+            }
+            locator->m_IsVisible = true;
+        }
     }
 }
 
@@ -539,6 +538,9 @@ void Layer::hideLocator(const char* lct) {
         return;
     }
     if (gfx::lct::Locator* locator = GetLocator(m_Model, lct)) {
+        if (!locator->m_IsEnabled) {
+            locator->m_IsEnabled = true;
+        }
         locator->m_IsVisible = false;
     }
 }
@@ -754,8 +756,8 @@ void Layer::setText(const char* node, const char* msgLabel, const char* text0, c
 }
 
 // 0x71002eee68
-void Layer::setText(const char* part, const char* node, const char* msgLabel, const char* text0,
-                    const char* text1, const char* text2, const char* text3, f32 x, f32 y) {
+void Layer::setText(const char* part, const char* node, const char* msgLabel, f32 x, f32 y, const char* text0,
+                    const char* text1, const char* text2, const char* text3) {
     msg::pm2::InsertValues values;
     values.values[0] = msg::Message::Value(text0);
     SetValue(values, 1, text1);
@@ -868,11 +870,11 @@ void Layer::finalize() {
         pad_28 = 0;
         m_Name = nullptr;
         if (m_ScissorTop != nullptr) {
-            reinterpret_cast<gfx::RenderObj*>(m_ScissorTop)->destroy();
+            reinterpret_cast<gfx::models::DefaultObj*>(m_ScissorTop)->destroy();
             m_ScissorTop = nullptr;
         }
         if (m_ScissorBottom != nullptr) {
-            reinterpret_cast<gfx::RenderObj*>(m_ScissorBottom)->destroy();
+            reinterpret_cast<gfx::models::DefaultObj*>(m_ScissorBottom)->destroy();
             m_ScissorBottom = nullptr;
         }
     } else {
@@ -1042,23 +1044,38 @@ void Layer::build() {
     }
 }
 
+// Sets up a model of `obj` with an identity transform, and its sound signal following it.
+inline BindModel::BindModel(gfx::models::DefaultObj* obj)
+    : m_Obj(obj),
+      m_Translate{0.0f, 0.0f, 0.0f, 0.0f},
+      m_Rotate{0.0f, 0.0f, 0.0f, 0.0f},
+      m_Scale{1.0f, 1.0f, 1.0f, 0.0f},
+      m_Visible(true),
+      m_Unused44(0),
+      m_SignalTarget(nullptr) {}
+
 // 0x71002ea6f0
 std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
-    const char* name = file->getName();
-    gfx::models::DefaultObj::CreateArg arg = {};
-    arg.m_File = static_cast<fs::GfxFile*>(file);
-    arg.m_MemoryPoolSet = m_Visible ? m_Scene->m_MemoryPoolSet : nullptr;
-
     gfx::models::DefaultObj* obj;
-    if (std::strstr(name, "/pera/") != nullptr) {
-        gfx::models::PeraChara* pera = new gfx::models::PeraChara(*m_Scene->m_Manager, m_Scene, arg);
-        m_Scene->addModel(pera);
+    if (std::strstr(file->getName(), "/pera/") != nullptr) {
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_Name = nullptr;
+        arg.m_File = static_cast<fs::GfxFile*>(file);
+        arg.m_Option = nullptr;
+        arg.m_Flags = 0;
+        arg.m_MemoryPoolSet = nullptr;
+        if (m_Visible) {
+            arg.m_MemoryPoolSet = m_Scene->m_MemoryPoolSet;
+        }
+        gfx::SceneObj* scene = m_Scene;
+        gfx::models::PeraChara* pera = new gfx::models::PeraChara(*scene->m_Manager, scene, arg);
+        scene->addModel(pera);
         bool keepYFlip = pera->m_KeepsYFlipBits;
         if (!keepYFlip) {
             pera->m_YFlipBits[7] = true;
         }
         if (pouch::g_PouchData->kagemarioMode) {
-            bool isMario = std::strstr(name, "/pera/MAR") != nullptr;
+            bool isMario = std::strstr(file->getName(), "/pera/MAR") != nullptr;
             if (!keepYFlip) {
                 if (pera->m_UsesWhiteBackValue != isMario) {
                     pera->m_FirstCalcFlags[2] = true;
@@ -1069,28 +1086,34 @@ std::unique_ptr<BindModel> Layer::createModel(fs::File* file) {
         }
         obj = pera;
     } else {
-        obj = new gfx::models::DefaultObj(*m_Scene->m_Manager, m_Scene, arg);
-        m_Scene->addModel(obj);
+        gfx::models::DefaultObj::CreateArg arg;
+        arg.m_Name = nullptr;
+        arg.m_File = static_cast<fs::GfxFile*>(file);
+        arg.m_Option = nullptr;
+        arg.m_Flags = 0;
+        arg.m_MemoryPoolSet = nullptr;
+        if (m_Visible) {
+            arg.m_MemoryPoolSet = m_Scene->m_MemoryPoolSet;
+        }
+        gfx::SceneObj* scene = m_Scene;
+        obj = new gfx::models::DefaultObj(*scene->m_Manager, scene, arg);
+        scene->addModel(obj);
     }
 
-    std::unique_ptr<BindModel> model(new BindModel());
-    model->m_Obj = obj;
-    model->m_Translate = float32x4_t{0.0f, 0.0f, 0.0f, 0.0f};
-    model->m_Rotate = float32x4_t{0.0f, 0.0f, 0.0f, 0.0f};
-    model->m_Scale = float32x4_t{1.0f, 1.0f, 1.0f, 1.0f};
-    model->m_Visible = true;
-    model->m_Unused44 = 0;
+    BindModel* bind = new BindModel(obj);
     obj->m_VisibilityAnimToScale = true;
-    model->m_SignalTarget = new SoundSignalTarget(model.get());
-    model->m_SoundSignal = snd::g_Manager->CreateSoundSignal(obj->m_Name, 8, 1);
+    bind->m_SignalTarget = new SoundSignalTarget(bind);
+    bind->setSoundSignal(snd::g_Manager->CreateSoundSignal(obj->m_Name, 8, 1));
+    std::unique_ptr<BindModel> model(bind);
 
     if (m_ExtraSetup) {
-        auto it = model->m_Obj->m_Components.find(gfx::VirtualRenderComponent::KIND);
-        if (it == model->m_Obj->m_Components.end() || it->second == nullptr) {
+        gfx::models::DefaultObj* modelObj = bind->m_Obj;
+        auto it = modelObj->m_Components.find(gfx::VirtualRenderComponent::KIND);
+        if (it == modelObj->m_Components.end() || it->second == nullptr) {
             gfx::VirtualRenderComponent* comp =
                 new (::operator new(sizeof(gfx::VirtualRenderComponent))) gfx::VirtualRenderComponent();
-            model->m_Obj->m_Components.emplace(gfx::VirtualRenderComponent::KIND, comp);
-            comp->m_Model = model->m_Obj;
+            modelObj->m_Components.emplace(gfx::VirtualRenderComponent::KIND, comp);
+            comp->m_Model = bind->m_Obj;
             const std::string name = "";
             comp->m_Name = name;
         }
@@ -1285,9 +1308,9 @@ void Layer::printText(const std::string& node, const std::string& text, math::Ve
     writer->StartPrint();
     writer->setOrigin(pos.get_x(), pos.get_y());
     if (label != nullptr) {
-        writer->printText(label, width, height, text.c_str(), "");
+        msg::CalcLabelLinesWidth(writer, label, width, height, text.c_str(), "");
     } else {
-        writer->printText(text.c_str(), width, height, "", "");
+        msg::CalcLabelLinesWidth(writer, text.c_str(), width, height, "", "");
     }
     writer->EndPrint();
 }
@@ -1305,13 +1328,16 @@ __attribute__((always_inline)) inline msg::TextWriter* Layer::findTextWriter(con
         size_t slash = path.find("/");
         std::string part = path.substr(0, slash);
         std::string node = path.substr(slash + 1);
-        BindModel* model = findPartModel(part.c_str());
-        ui = model != nullptr ? findUI(model, node.c_str()) : nullptr;
+        // Both names are taken before the part's model is looked up.
+        const char* partName = part.c_str();
+        const char* nodeName = node.c_str();
+        BindModel* model = findPartModel(partName);
+        ui = model != nullptr ? findUI(model, nodeName) : nullptr;
     }
     if (ui == nullptr) {
         return nullptr;
     }
-    return ui->m_TextPane.get()->m_Writer;
+    return ui->m_TextPane.get()->m_Writer.get();
 }
 
 // 0x71002efaac
@@ -1321,16 +1347,17 @@ void Layer::setTextBox(const std::string& node, const std::string& msgLabel, mat
     if (writer == nullptr) {
         return;
     }
-    writer->beginStyle(style.c_str());
+    msg::SetTextStyle(writer, style.c_str());
     writer->StartPrint();
     writer->SetCursor(origin.get_x(), origin.get_y());
     writer->m_OriginX = origin.get_x();
     writer->m_OriginY = origin.get_y();
     msg::pm2::InsertValues values;
     char16_t text[0x200];
-    size_t length = msg::pm2::ExpandText(values, text, 0x200, msgLabel.c_str());
-    writer->printText(text, length, option0, option1);
-    writer->endStyle(style.c_str());
+    size_t length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel.c_str());
+    // The width is measured for nothing: neither result is used.
+    msg::CalcLinesWidth(writer, reinterpret_cast<const u16*>(text), length, option0, option1);
+    msg::CalcLabelWidth(writer, style.c_str());
     writer->EndPrint();
 }
 

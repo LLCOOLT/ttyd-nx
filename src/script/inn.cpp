@@ -165,18 +165,23 @@ static as::string GetMsg(s32 msg_id) {
 }
 
 // 0x7100699e20
-// Whether Mario's HP, FP and star power and every partner's HP are full.
+// Whether Mario's HP, FP and star power and every partner's HP are full. The partner search stops
+// at the first one not full; main returns through a branch on the last test.
 static bool CheckMaxPower() {
-    bool partiesFull = true;
-    for (s32 i = 0; i < pouch::PARTY_COUNT; i++) {
+    s32 i;
+    for (i = 0; i < pouch::PARTY_COUNT; i++) {
         const pouch::PouchParty& party = g_PouchData->party[i];
         if (party.joined && party.hp != party.maxHp) {
-            partiesFull = false;
+            break;
         }
     }
+    bool partiesFull = i == pouch::PARTY_COUNT;
     as::Context::current()->done();
-    return g_PouchData->hp == g_PouchData->maxHp && g_PouchData->fp == g_PouchData->maxFp &&
-           (partiesFull & (g_PouchData->ap == g_PouchData->maxAp));
+    if (g_PouchData->hp == g_PouchData->maxHp && g_PouchData->fp == g_PouchData->maxFp &&
+        (partiesFull & (g_PouchData->ap == g_PouchData->maxAp))) {
+        return true;
+    }
+    return false;
 }
 
 static as::string GetToBedEvent() {

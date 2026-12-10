@@ -52,6 +52,7 @@
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/manager.h"
+#include "wld/fld/mobj/manager.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/manager.h"
 #include "wld/fld/npc/npc.h"
@@ -489,6 +490,14 @@ static inline bool CheckMapSegment(const CollisionSegment& segment, CollisionRes
     return result->m_Object != nullptr;
 }
 
+// A segment whose ends are assigned (Vec3::operator= clears the w lane).
+static inline CollisionSegment AssignedSegment(const math::Vec3& start, const math::Vec3& end) {
+    CollisionSegment segment;
+    segment.m_Start = start;
+    segment.m_End = end;
+    return segment;
+}
+
 // 0x710042dd1c
 bool Party::checkFollowJump() {
     if (m_FloatState != nullptr && m_FloatState->floating) {
@@ -503,7 +512,7 @@ bool Party::checkFollowJump() {
     {
         CollisionResult above;
         if (g_CollisionScene->checkSegment(&above,
-                                           CollisionSegment(pos + math::Vec3(0.0f, 0.1f, 0.0f),
+                                           AssignedSegment(pos + math::Vec3(0.0f, 0.1f, 0.0f),
                                                             pos + math::Vec3(0.0f, 4.0f, 0.0f)),
                                            nullptr, getCollisionMask())) {
             return false;
@@ -513,25 +522,20 @@ bool Party::checkFollowJump() {
     {
         CollisionResult wall;
         CollisionResult floor;
-        blocked = CheckMapSegment(CollisionSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
+        f32 height = m_HitHeight;
+        blocked = CheckMapSegment(AssignedSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
                                                    dest + math::Vec3(0.0f, 1.0f, 0.0f)),
                                   &wall);
         if (!blocked) {
             blocked = g_CollisionScene->checkFloor(
-                CollisionSegment(pos + math::Vec3(0.0f, m_HitHeight, 0.0f), dest + math::Vec3(0.0f, m_HitHeight, 0.0f)),
+                AssignedSegment(pos + math::Vec3(0.0f, height, 0.0f), dest + math::Vec3(0.0f, height, 0.0f)),
                 &floor);
         }
     }
     if (!blocked) {
         m_StateTime = 0;
         math::Vec3 diff = dest - pos;
-        if (diff.get_y() <= 0.0f) {
-            return false;
-        }
-        if (diff.get_y() / diff.Length() <= 10.0f) {
-            return false;
-        }
-        return true;
+        return diff.get_y() > 0.0f && diff.get_y() / diff.Length() > 10.0f;
     }
     // Blocked: a jump only helps when the way is clear higher up.
     {
@@ -555,13 +559,7 @@ bool Party::checkFollowJump() {
     }
     m_StateTime = 0;
     math::Vec3 diff = dest - pos;
-    if (diff.get_y() <= 0.0f) {
-        return false;
-    }
-    if (diff.get_y() / diff.Length() <= 10.0f) {
-        return false;
-    }
-    return true;
+    return diff.get_y() > 0.0f && diff.get_y() / diff.Length() > 10.0f;
 }
 
 // Tests the way from `from` to `to` against the map at one and two and a half units up; what it
@@ -592,7 +590,7 @@ bool Party::isHiddenFollowing() {
 static inline bool IsOffScreen(const math::Vec3& pos) {
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
     g_Wld->m_GfxObj->getCamera3d()->calcScreenPos(&screen, pos);
-    return 1.2f <= screen.get_x() || screen.get_x() <= -1.2f || screen.get_y() <= -1.2f || 1.2f <= screen.get_y();
+    return !(screen.get_x() < 1.2f) || !(screen.get_x() > -1.2f) || !(screen.get_y() > -1.2f) || !(screen.get_y() < 1.2f);
 }
 
 // 0x710042e2a8
@@ -927,30 +925,42 @@ bool Party::hasTalkAnime(const char* name) {
     return m_ModelLoads.hasAnime(name, m_ModelLoads.m_ModelStyle, true);
 }
 
-// The model the partner shows: the slit model's in the slit mode.
-static inline gfx::Handle<base::Model>& ShownModel(Party* party) {
-    if (party->m_StyleFlags & chr::STYLE_SLIT_MODE) {
-        return party->m_SlitModel->m_Loads.m_Model;
-    }
-    return party->m_ModelLoads.m_Model;
+// The first animation of a partner model's render object.
+static inline gfx::ModelAnim* FirstAnim(gfx::models::DefaultObj* obj) {
+    return obj->m_AnimSet->m_Anims[0].get();
 }
 
-// 0x71004370dc
-f32 Party::getModelAlpha() {
-    gfx::ModelAnim* anim = ShownModel(this)->getObj()->m_AnimSet->m_Anims[0].get();
+// The end frame of an animation, or 0 without one.
+static inline f32 AnimEndFrame(gfx::ModelAnim* anim) {
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
     }
     return 0.0f;
 }
 
-// 0x710043716c
-f32 Party::getModelFrame() {
-    gfx::ModelAnim* anim = ShownModel(this)->getObj()->m_AnimSet->m_Anims[0].get();
+// 1 for a looped animation (or none), else 0.
+static inline f32 AnimLoopFrame(gfx::ModelAnim* anim) {
     if (anim == nullptr) {
         return 1.0f;
     }
-    return anim->m_IsLooped ? 1.0f : 0.0f;
+    return static_cast<f32>(anim->m_IsLooped);
+}
+
+// 0x71004370dc
+f32 Party::getModelAlpha() {
+    // Each arm looks up its own model (main keeps both handle lookups whole).
+    if (m_StyleFlags & chr::STYLE_SLIT_MODE) {
+        return AnimEndFrame(FirstAnim(m_SlitModel->m_Loads.m_Model->getObj()));
+    }
+    return AnimEndFrame(FirstAnim(m_ModelLoads.m_Model->getObj()));
+}
+
+// 0x710043716c
+f32 Party::getModelFrame() {
+    if (m_StyleFlags & chr::STYLE_SLIT_MODE) {
+        return AnimLoopFrame(FirstAnim(m_SlitModel->m_Loads.m_Model->getObj()));
+    }
+    return AnimLoopFrame(FirstAnim(m_ModelLoads.m_Model->getObj()));
 }
 
 // 0x710043720c
@@ -1002,35 +1012,50 @@ void* Party::getDefaultParam() {
 // cannot stand on. Else `groundPos` gets the hit position.
 // 0x7100437500
 static bool IsUnsafeGround(math::Vec3 pos, math::Vec3* groundPos) {
+    CollisionSegment segment;
+    segment.m_Start = pos + math::Vec3(0.0f, 1.2f, 0.0f);
+    segment.m_End = pos + math::Vec3(0.0f, -1.2f, 0.0f);
     CollisionResult result;
-    CollisionSegment segment(pos + math::Vec3(0.0f, 1.2f, 0.0f), pos + math::Vec3(0.0f, -1.2f, 0.0f));
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-        u64 filter = 0;
+        std::unique_ptr<FaceHitList, FaceHitListDeleter> work;
         reinterpret_cast<CollisionWorld*>(tree.get())
-            ->checkSegmentScene(segment, &result, &filter, nullptr, PARTY_COLLISION_MASK, 0);
+            ->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&work), nullptr, PARTY_COLLISION_MASK, 0);
     }
     if (result.m_Object == nullptr) {
         return true;
     }
-    if (result.m_Hit.m_Normal.get_y() <= g_CollisionParam.m_FloorNormalY) {
+    f32 normalY = result.m_Hit.m_Normal.get_y();
+    if (g_CollisionParam.m_FloorNormalY >= normalY) {
         return true;
     }
     // The map object the floor belongs to, by its name.
-    std::string name(static_cast<const char*>(result.m_Object));
     mobj::Mobj* owner = nullptr;
-    for (chr::Chr& chr : chr::g_Manager->m_ChrList) {
-        if (strcmp(chr.m_Name, name.c_str()) == 0) {
-            owner = chr::DynamicCast<mobj::Mobj>(&chr);
-            break;
+    {
+        std::string name(static_cast<const char*>(result.m_Object));
+        auto& list = mobj::g_Manager->m_ChrList;
+        const char* key = name.c_str();
+        for (chr::Chr& chr : list) {
+            if (strcmp(chr.m_Name, key) == 0) {
+                owner = chr::DynamicCast<mobj::Mobj>(&chr);
+                break;
+            }
         }
     }
     if (owner != nullptr && owner->m_Dispos != nullptr && owner->m_Dispos->noPartyStand) {
         return true;
     }
-    // The floor types 0x18, 0x1c, 0x2d and 0x41 and the kinds 0x20011080800080 (not named).
-    u32 type = static_cast<u8>(result.m_Hit.m_Word28) - 0x18;
-    if ((type <= 0x29 && ((0x20000020011ULL >> type) & 1)) || (result.m_Hit.m_Attribute & 0x20011080800080ULL)) {
+    // The floor types 0x18, 0x1c, 0x29 and 0x41 and the kinds 0x20011080800080 (not named).
+    switch (static_cast<u8>(result.m_Hit.m_Word28)) {
+    case 0x18:
+    case 0x1c:
+    case 0x29:
+    case 0x41:
+        return true;
+    default:
+        break;
+    }
+    if (result.m_Hit.m_Attribute & 0x20011080800080ULL) {
         return true;
     }
     if (groundPos != nullptr) {
@@ -1834,30 +1859,15 @@ after_damage_check:
         f32 moveX = m_Position.get_x();
         f32 moveZ = m_Position.get_z();
         auto updateDir = [&](const math::Vec3& targetPos) {
-            f32 dx = targetPos.get_x() - moveX;
-            f32 dz = targetPos.get_z() - moveZ;
-            f32 adx = fabsf(dx);
-            f32 adz = fabsf(dz);
-            f32 angle = 0.0f;
-            if (adx <= adz) {
-                if (dz != 0.0f) {
-                    angle = math::AngleABf(moveX, moveZ, targetPos.get_x(), targetPos.get_z());
-                }
-            } else {
-                angle = math::AngleABf(moveX, moveZ, targetPos.get_x(), targetPos.get_z());
-            }
-            moveDir = angle;
-            f32 cur = fmodf(fmodf(m_NowDir, 360.0f) + 360.0f, 360.0f);
-            f32 dst = fmodf(fmodf(moveDir, 360.0f) + 360.0f, 360.0f);
+            moveDir = math::CalcDir(targetPos.get_x() - moveX, targetPos.get_z() - moveZ);
+            f32 cur = math::CorrectDeg(m_NowDir);
+            f32 dst = math::CorrectDeg(moveDir);
             if (fabsf(dst - cur) >= 180.0f) {
                 dst += (cur <= dst) ? -360.0f : 360.0f;
             }
-            f32 diff = dst - cur;
-            if (diff <= -40.0f) {
-                diff = -40.0f;
-            }
-            diff = std::min(diff, 40.0f);
-            m_NowDir = fmodf(fmodf(m_NowDir + diff * 0.5f, 360.0f) + 360.0f, 360.0f);
+            f32 diff = std::fmin(std::fmax(dst - cur, -40.0f), 40.0f);
+            m_NowDir += diff * 0.5f;
+            m_NowDir = math::CorrectDeg(m_NowDir);
             m_Dir = m_NowDir;
         };
 
@@ -2534,11 +2544,14 @@ void Party::updateBefore() {
     }
     base::Model* model = m_ModelLoads.m_Model.get();
     const char* modelName = m_ModelLoads.m_MotionSource->models[model->m_CurrentObj].name;
-    m_SlitModel->setAnimeEnabled(m_SlitModel->hasAnime(std::string_view(modelName, std::strlen(modelName))));
+    std::string_view name(modelName, std::strlen(modelName));
+    bool hasAnime = m_SlitModel->hasAnime(name);
+    m_SlitModel->setAnimeEnabled(hasAnime);
+    chr::SlitModelCtrl* slit = m_SlitModel;
     s32 mode = m_Pera->m_Type;
-    applySystemFlag(&m_SlitModel->m_Loads);
-    applySystemFlag(&m_SlitModel->m_Loads2);
-    applySystemFlag(&m_SlitModel->m_Loads3);
+    applySystemFlag(&slit->m_Loads);
+    applySystemFlag(&slit->m_Loads2);
+    applySystemFlag(&slit->m_Loads3);
     bool showAfter = (mode != 3);
     bool isSlit = (mode == 3);
     applySystemFlag(&m_SlitModel->m_Loads4);
@@ -2724,13 +2737,14 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
         return;
     }
 
+    math::Vec3 chrPos = chr->m_Position;
+    math::Vec3 delta = m_Position - chrPos;
     f32 pushRate = m_StrongStopResolve ? 1.0f : rate;
-    f32 distRadius = (m_HitWidth + chr->m_HitWidth) * range;
-    math::Vec3 delta = m_Position - chr->m_Position;
+    f32 distRadius = (chr->m_HitWidth + m_HitWidth) * range;
     f32 distSq = delta.LengthSquared();
 
-    if (distSq >= distRadius * distRadius) {
-        if (!keepCount) {
+    if (!(distSq < distRadius * distRadius)) {
+        if (keepCount) {
             m_SeparateTime = 0;
         }
         m_SeparateDistance = 0.0f;
@@ -2738,7 +2752,7 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
         return;
     }
 
-    math::Vec3 dir;
+    math::Vec3 dir = delta;
     if (distSq < 0.001f) {
         f32 rad = nn::util::DegreeToRadian(chr->m_Dir);
         f32 s = sinf(rad);
@@ -2746,41 +2760,38 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
         math::Vec3 base(0.0f, 0.0f, -1.0f);
         dir = math::Vec3(base.get_x() * c - base.get_z() * s, 0.0f, base.get_x() * s + base.get_z() * c);
     } else {
-        delta.set_y(0.0f);
-        dir = delta;
+        dir.set_y(0.0f);
         dir.Normalize();
     }
 
-    math::Vec3 chrVel = chr->m_Velocity;
+    math::Vec3 chrVel = chr->m_MoveVec;
     chrVel.set_y(0.0f);
-    if (chrVel.LengthSquared() >= 0.001f) {
+    if (!(chrVel.LengthSquared() < 0.001f)) {
         chrVel.Normalize();
         if (dir.Dot(chrVel) > 0.99f) {
             f32 rad = nn::util::DegreeToRadian(30.0f);
             f32 s = sinf(rad);
             f32 c = cosf(rad);
-            dir = math::Vec3(c * dir.get_x() - s * dir.get_z(), 0.0f, s * dir.get_x() + c * dir.get_z());
+            f32 nx = c * dir.get_x() - s * dir.get_z();
+            f32 nz = s * dir.get_x() + c * dir.get_z();
+            dir.set_x(nx);
+            dir.set_z(nz);
         }
     }
 
     if (pushRate > 0.0f) {
         f32 dist = (chr->m_Position - m_Position).Length();
-        math::Vec3 v1 = chr->m_Velocity;
+        math::Vec3 v1 = chr->m_MoveVec;
         v1.set_y(0.0f);
-        bool moving = false;
-        if (v1.LengthSquared() >= 0.001f) {
-            moving = true;
-        } else {
-            math::Vec3 v2 = m_Velocity;
+        // both the partner and the leader must be moving
+        bool still = v1.LengthSquared() < 0.001f;
+        if (!still) {
+            math::Vec3 v2 = m_MoveVec;
             v2.set_y(0.0f);
-            if (v2.LengthSquared() >= 0.001f) {
-                moving = true;
-            }
+            still = v2.LengthSquared() < 0.001f;
         }
-        if (!moving) {
-            if (m_SeparateDistance > dist) {
-                m_Separating = true;
-            }
+        if (still) {
+            m_Separating |= m_SeparateDistance > dist;
         } else {
             m_SeparateDistance = dist;
             if (m_Separating) {
@@ -2794,7 +2805,7 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
         }
 
         math::Vec3 offset = dir * (distRadius + 0.01f);
-        math::Vec3 targetPos = chr->m_Position + offset;
+        math::Vec3 targetPos = chrPos + offset;
         math::Vec3 d = targetPos - m_Position;
         m_Position.set_x(m_Position.get_x() + d.get_x() * (1.0f - pushRate));
         m_Position.set_z(m_Position.get_z() + d.get_z() * (1.0f - pushRate));
@@ -2803,7 +2814,7 @@ void Party::separateFrom(f32 range, f32 rate, chr::Chr* chr, bool keepCount) {
         chr->m_Position.set_x(chr->m_Position.get_x() + cd.get_x() * pushRate);
         chr->m_Position.set_z(chr->m_Position.get_z() + cd.get_z() * pushRate);
     } else {
-        math::Vec3 targetPos = chr->m_Position + dir * (distRadius + 0.01f);
+        math::Vec3 targetPos = chrPos + dir * (distRadius + 0.01f);
         if (keepCount) {
             if (m_SeparateTime <= 29) {
                 m_SeparateTime++;
@@ -2837,29 +2848,22 @@ void Party::updateHit() {
         }
     }
 
-    if (isDrawn()) {
-        if (m_Command.get() == nullptr) {
-            bool running = m_Action.m_Current;
-            if (!running) {
-                running = m_SubCommand.get() != nullptr;
-            } else if (m_SubCommand.get() != nullptr) {
-                running = true;
-            }
-            player::Player* mario = player::g_Manager->find("mario");
-            if ((mario->m_Flags->action & 0xa00) == 0 && !running &&
-                (m_DrawFlags & 0x8000) != 0) {
-                player::Player* mario2 = fld::g_Manager->m_PlayerManager->find("mario");
-                if (mario2 == nullptr || mario2->m_StateManager->m_Current == nullptr ||
-                    mario2->m_StateManager->m_Current->m_Id != 0x20) {
-                    startAction(1, false, false);
-                    if (m_ActionId != -1 && m_ActionContext.get() != nullptr) {
-                        as::g_Manager->executeContext(m_ActionContext);
-                        if (m_ActionContext.get() == nullptr) {
-                            m_Action.m_Current = false;
-                            m_ActionWait.m_Current = false;
-                            m_ActionId = -1;
-                        }
-                    }
+    // An idle partner that may be called starts its idle action (1) when Mario is not in the
+    // state 0x20.
+    if (isDrawn() && !player::Player::isRunning(m_ActionContext) && canBeCalled() && (m_DrawFlags & 0x8000) != 0) {
+        player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
+        if (mario == nullptr || mario->m_StateManager->m_Current == nullptr ||
+            mario->m_StateManager->m_Current->m_Id != 0x20) {
+            startAction(1, false, false);
+            if (m_ActionId != -1 && m_ActionContext.get() != nullptr) {
+                as::g_Manager->executeContext(m_ActionContext);
+                if (m_Access != nullptr && m_Access->balloonType != 0) {
+                    m_HitCheckFlags &= ~4;
+                }
+                if (!player::Player::isRunning(m_ActionContext)) {
+                    m_Action.m_Current = false;
+                    m_ActionWait.m_Current = false;
+                    m_ActionId = -1;
                 }
             }
         }
@@ -2903,10 +2907,8 @@ void Party::updateHit() {
     }
 
     if (*reinterpret_cast<const bool*>(reinterpret_cast<const u8*>(this) + 0x698)) {
-        bool hitRunning = m_Action.m_Current;
-        if (!hitRunning) {
-            hitRunning = m_SubCommand.get() != nullptr;
-        } else if (m_SubCommand.get() != nullptr) {
+        bool hitRunning = player::Player::isRunning(m_Command);
+        if (player::Player::isRunning(m_CancelAction)) {
             hitRunning = true;
         }
         player::Player* mario = player::g_Manager->find("mario");
@@ -2915,28 +2917,7 @@ void Party::updateHit() {
         chr::Chr* overlapTarget = nullptr;
         f32 range = 0.8f;
         bool half = false;
-        if (m_PartyMemberType < 8) {
-            if (m_PartyMemberType == 3) {
-                overlapTarget = player::g_Manager->find("mario");
-                range = 0.8f;
-                hitRunning = false;
-                half = true;
-            } else if (m_PartyMemberType == 5) {
-                overlapTarget = player::g_Manager->find("mario");
-                if (hitRunning) {
-                    range = 0.1f;
-                    hitRunning = false;
-                    half = true;
-                } else {
-                    range = 0.8f;
-                    hitRunning = false;
-                    half = true;
-                }
-            } else {
-                overlapTarget = player::g_Manager->find("mario");
-                range = 0.4f;
-            }
-        } else {
+        if (m_PartyMemberType > 7) {
             player::Player* p = player::g_Manager->find("mario");
             Party* partner = party::g_Manager->m_Following;
             if (partner == nullptr) {
@@ -2951,6 +2932,25 @@ void Party::updateHit() {
                 overlapTarget = (distP < distPartner) ? static_cast<chr::Chr*>(p) : static_cast<chr::Chr*>(partner);
             }
             range = 0.8f;
+        } else if (m_PartyMemberType == 3) {
+            overlapTarget = player::g_Manager->find("mario");
+            range = 0.8f;
+            hitRunning = false;
+            half = true;
+        } else if (m_PartyMemberType == 5) {
+            overlapTarget = player::g_Manager->find("mario");
+            if (hitRunning) {
+                range = 0.1f;
+                hitRunning = false;
+                half = true;
+            } else {
+                range = 0.8f;
+                hitRunning = false;
+                half = true;
+            }
+        } else {
+            overlapTarget = player::g_Manager->find("mario");
+            range = 0.4f;
         }
         correctOverlap(overlapTarget, range, 1.2f, hitRunning, half, false);
     }
@@ -2958,8 +2958,8 @@ void Party::updateHit() {
     chr::Chr::updateHit();
 
     if (m_GroundInfo != nullptr && m_GroundInfo->isResolved) {
-        bool skipSnap = false;
-        if (m_Action.m_Current || m_SubCommand.get() != nullptr) {
+        bool skipSnap = player::Player::isRunning(m_Command);
+        if (player::Player::isRunning(m_CancelAction)) {
             skipSnap = true;
         }
         player::Player* mario = player::g_Manager->find("mario");

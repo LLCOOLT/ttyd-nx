@@ -30,21 +30,16 @@ static_assert(offsetof(ShadowReceiver, m_AllRef80States) == 0x87f8, "");
 static_assert(offsetof(ShadowReceiver, m_MaskBlend) == 0x8a48, "");
 static_assert(sizeof(ShadowReceiver::Constants) == 0x3c, "");
 
-namespace {
-
-// The option of each bit of a shader variation's index.
-const char* const SHADER_OPTIONS[ShadowReceiver::OPTION_COUNT] = {
-    "calc_sun_static",  "calc_sun_dynamic", "calc_pointLight0",  "calc_pointLight1",
-    "calc_spotLight0",  "calc_spotLight1",  "omni_use_vsm",      "use_normal_offset",
-    "reverse_pera_chara_normal_offset",     "change_normal_offset", "disable_ssao",
-};
-
-}  // namespace
-
 // 0x7100961068
 ShadowReceiver::ShadowReceiver(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
+    m_HasLocalLights = false;
+    m_UsesPointLight[0] = false;
+    m_UsesPointLight[1] = false;
+    m_UsesSpotLight[0] = false;
     m_UsesDisableSunShadowMask = true;
+    m_UsesSpotLight[1] = false;
+    m_IsAfterReflection = false;
     m_SunShadowDarkness = 0;
     m_PointLightShadowDarkness = 0;
     m_OmniShadowBias = 0.25f;
@@ -57,9 +52,19 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
     m_NormalOffsetBias = 0.2f;
     for (s32 i = 0; i < SHADER_COUNT; i++) {
         m_Shaders[i] = std::make_shared<Shader>("receive_shadow", "receive_shadows");
-        for (s32 option = 0; option < OPTION_COUNT; option++) {
-            m_Shaders[i]->addOption(SHADER_OPTIONS[option], (i >> option) & 1);
-        }
+        // One option per bit of the variation index (written out: with the options in a loop the
+        // last bit keeps its `& 1`, main's range analysis drops it).
+        m_Shaders[i]->addOption("calc_sun_static", i & 1);
+        m_Shaders[i]->addOption("calc_sun_dynamic", (i >> 1) & 1);
+        m_Shaders[i]->addOption("calc_pointLight0", (i >> 2) & 1);
+        m_Shaders[i]->addOption("calc_pointLight1", (i >> 3) & 1);
+        m_Shaders[i]->addOption("calc_spotLight0", (i >> 4) & 1);
+        m_Shaders[i]->addOption("calc_spotLight1", (i >> 5) & 1);
+        m_Shaders[i]->addOption("omni_use_vsm", (i >> 6) & 1);
+        m_Shaders[i]->addOption("use_normal_offset", (i >> 7) & 1);
+        m_Shaders[i]->addOption("reverse_pera_chara_normal_offset", (i >> 8) & 1);
+        m_Shaders[i]->addOption("change_normal_offset", (i >> 9) & 1);
+        m_Shaders[i]->addOption("disable_ssao", (i >> 10) & 1);
         m_Shaders[i]->selectProgram();
     }
     m_PassShader = std::make_shared<Shader>("filter", "pass");
@@ -276,6 +281,10 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
         }
     }, &m_Finalizer);
     util::InitializeBlendState(&m_MaskBlend, 5, 1, 0xf, false, &m_Finalizer);
+    m_HasLocalLights = true;
+    m_SunShadowDarkness = 40;
+    m_PointLightShadowDarkness = 100;
+    m_SunShadowToOcclusion = 0;
 }
 
 // 0x71009620c8 (the deleting destructor is 0x710096239c)

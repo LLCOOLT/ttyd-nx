@@ -649,10 +649,12 @@ void Npc::updateVisibility() {
         }
     }
 
+    s32 actionType = m_ActionType;
+    u32 actionFlags = m_ActionFlags;
     player::Player* mario = fld::g_Manager->m_PlayerManager->find("mario");
     bool free = mario->isFree();
     if ((m_HitCheckFlags & 4) != 0 && !m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() && free &&
-        (m_ActionFlags & 1) != 0 && m_ActionType != ACTION_TYPE_REACTION) {
+        (actionFlags & 1) != 0 && actionType != ACTION_TYPE_REACTION) {
         if (m_Access != nullptr) {
             m_Access->state &= ~4;
         }
@@ -682,10 +684,7 @@ void Npc::updateVisibility() {
         }
         m_ReservedStateId = NPC_STATE_NUM;
     }
-    m_StateMachine->m_Changed = false;
-    if (m_StateMachine->m_Current != nullptr) {
-        m_StateMachine->m_Current->update(m_StateMachine->m_Owner);
-    }
+    m_StateMachine->update();
 }
 
 // 0x7100403524
@@ -739,10 +738,11 @@ void Npc::updateHit() {
     if (!m_UpdateEnabled) {
         return;
     }
-    player::Player* mario = player::g_Manager->find("mario");
-    bool free = mario->isFree();
+    s32 actionType = m_ActionType;
+    u32 actionFlags = m_ActionFlags;
+    bool free = fld::g_Manager->m_PlayerManager->find("mario")->isFree();
     if ((m_HitCheckFlags & 4) != 0 && !m_Actions[ACTION_TYPE_TALK].m_FuncName.empty() && free &&
-        (m_ActionFlags & 1) != 0 && m_ActionType != ACTION_TYPE_REACTION) {
+        (actionFlags & 1) != 0 && actionType != ACTION_TYPE_REACTION) {
         if (m_Access != nullptr) {
             m_Access->state &= ~4;
         }

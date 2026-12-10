@@ -542,9 +542,11 @@ void MoamoaOn(s32 unitId) {
     work->stage = 0;
     work->count = 750;
 
-    work->elems = static_cast<ExtMoamoa*>(g_BattleAllocator.Allocate(work->count * sizeof(ExtMoamoa), 0x20));
-    for (s32 i = 0; i < moamoa_work->count; i++) {
-        ExtMoamoa& elem = moamoa_work->elems[i];
+    ExtMoamoa* elems = static_cast<ExtMoamoa*>(g_BattleAllocator.Allocate(work->count * sizeof(ExtMoamoa), 0x20));
+    work = moamoa_work;
+    work->elems = elems;
+    for (s32 i = 0; i < work->count; i++) {
+        ExtMoamoa& elem = work->elems[i];
         elem.flags = 0;
         elem.pos = math::Vec3(0.0f, 0.0f, 0.0f);
         elem.group = 0;
@@ -588,10 +590,9 @@ void MoamoaOn(s32 unitId) {
     }
 
     // The body's model, hidden, and the joints of each chain on it.
-    work = moamoa_work;
     work->bodyWork.m_Type = UNITWORK_INT;
     work->bodyWork.m_Value.i = unitId;
-    BTLUNIT* body = WorkUnit(work->bodyWork);
+    BTLUNIT* body = WorkUnit(moamoa_work->bodyWork);
     UNITPARTS* parts = body != nullptr ? body->getParts(1) : nullptr;
     SetChainModel(work->chainModels[EXT_MOAMOA_MODEL_BODY], parts->m_Model);
     HidePartModel(parts);

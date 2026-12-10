@@ -89,6 +89,21 @@ inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
     return &m_Cells[index];
 }
 
+Gobj::Gobj() : m_Unknown09(false), m_Rows(0), m_Columns(0), m_CellCount(0) {
+    m_Mario.m_Reset = false;
+    m_Mario.m_Time = 0.0f;
+    m_Party.m_Reset = false;
+    m_Party.m_Time = 0.0f;
+    m_Enabled = true;
+}
+
+// 0x7100838e3c
+Gobj::~Gobj() {
+    if (m_Enabled) {
+        m_Enabled = false;
+    }
+}
+
 // 0x710083904c
 void Gobj::Update() {
     for (std::vector<Entry*>::iterator it = m_Crushed.begin(); it != m_Crushed.end();) {
@@ -230,10 +245,10 @@ void Gobj::Crush(gfx::GobjManager::ModelEntry* model, s32 instance) {
     }
     for (Entry& entry : cell->m_Entries) {
         if (DistanceXZ(pos, entry.m_Position) < entry.m_Radius && entry.m_Model == model) {
-            if (entry.m_Kind == KIND_WHEAT) {
-                PLAY_ENTRY_SOUND("wheat", entry, "SE_%s_Crush", pos);
-            } else if (entry.m_Kind == KIND_GRASS) {
+            if (entry.m_Kind == KIND_GRASS) {
                 PLAY_ENTRY_SOUND("grass", entry, "SE_%s_Crush", pos);
+            } else if (entry.m_Kind == KIND_WHEAT) {
+                PLAY_ENTRY_SOUND("wheat", entry, "SE_%s_Crush", pos);
             } else {
                 PLAY_ENTRY_SOUND("flower", entry, "SE_%s_Crush", pos);
             }

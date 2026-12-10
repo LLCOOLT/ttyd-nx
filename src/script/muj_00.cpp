@@ -822,7 +822,7 @@ static inline bool FindShipCell(wld::fld::mobj::Mobj* ship, const char* name, mu
 }
 
 // Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's): the matrices of its
-// locators "Lct_CharacterEvnt" (cell 0) and then, row by row, "Lct_<letter><n>" for the ship's
+// locators "Lct_CharacterEvnt" (cell 0) and then, row by row, "Lct_Sail<letter><n>" for the ship's
 // rows A, B, C... of columns 1 to n; a missing one is the identity.
 // 0x7100a406e0
 void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::vector<ShipCell>* cells) {
@@ -830,9 +830,10 @@ void muj_00::CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::ve
     cells->resize(grid.columns * grid.layers * grid.rows + 1);
     for (s32 row = 0; row < grid.rows; row++) {
         for (s32 column = 1; column <= grid.layers * grid.columns; column++) {
-            std::string name = "Lct_" + std::string("ABC").substr(row, 1) + std::to_string(column);
+            wld::fld::mobj::Mobj* mobj = ship.get();
+            std::string name = "Lct_Sail" + std::string("ABC").substr(row, 1) + std::to_string(column);
             s32 index = column + row * grid.layers * grid.columns;
-            if (!FindShipCell(ship.get(), name.c_str(), &(*cells)[index])) {
+            if (!FindShipCell(mobj, name.c_str(), &(*cells)[index])) {
                 (*cells)[index].mtx = math::Mtx43::Identity();
             }
         }
@@ -897,12 +898,12 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
     normal.Normalize();
 
     f32 xzLen = normal.XZ_Length();
-    if (xzLen > 0.0f || normal.get_y() != 0.0f) {
+    if (!(xzLen <= 0.0f) || normal.get_y() != 0.0f) {
         *rate = GetAngleXZ(normal.get_y(), xzLen) - 90.0f;
     } else {
         *rate = -90.0f;
     }
-    if (normal.XZ_LengthSquared() > 0.0f) {
+    if (!(normal.XZ_LengthSquared() <= 0.0f)) {
         *dir = GetAngleXZ(normal.get_x(), normal.get_z()) - 90.0f;
     } else {
         *dir = -90.0f;
@@ -1037,7 +1038,7 @@ static inline f32 GetAngleXZ(f32 dx, f32 dz) {
     if (ax > az) {
         angle = (az / ax) * 45.0f;
         f32 t = angle + angle;
-        s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+        s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
         angle *= g_AtanOctantTable[index];
         if (dx >= 0.0f) {
             base = 90.0f;
@@ -1057,7 +1058,7 @@ static inline f32 GetAngleXZ(f32 dx, f32 dz) {
     }
     angle = (ax / az) * 45.0f;
     f32 t = angle + angle;
-    s32 index = t < 0.0f ? -static_cast<s32>(0.5f - t) : static_cast<s32>(t + 0.5f);
+    s32 index = t >= 0.0f ? static_cast<s32>(t + 0.5f) : -static_cast<s32>(0.5f - t);
     angle *= g_AtanOctantTable[index];
     if (dz < 0.0f) {
         if (dx >= 0.0f) {
@@ -1493,22 +1494,13 @@ static void nannpc_main_func(CScriptArray& nannpc_array, s32 nannpc_array_len) {
 // 0x7100a45890
 static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
     muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(g_ScriptAllocator.Allocate(0x7260, 0x20));
-    muj_00::g_AvoidCamera = false;
     muj_00::g_TobiWork = tobi;
-    struct Group {
-        s32 first;
-        s32 count;
-        u32 start;
-    };
-    const Group groups[3] = {
-        {10, 95, 0},
-        {105, 100, static_cast<u32>(nannpc_array_len * 95)},
-        {205, 100, static_cast<u32>(nannpc_array_len * 195)},
-    };
-    for (s64 group = 0; group < 3; group++) {
-        u32 k = groups[group].start;
-        for (s32 i = 0; i < groups[group].count; i++, tobi++, k += nannpc_array_len) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[groups[group].first + i];
+    muj_00::g_AvoidCamera = false;
+    // The three crowds' npcs (from 10, 105 and 205) read their rows of the array in turn.
+    auto initGroup = [&](s64 group, s32 first, s32 count, u32 start) {
+        for (s32 i = 0; i < count; i++, tobi++) {
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[first + i];
+            u32 k = start + i * nannpc_array_len;
             npc->mode = 0;
             npc->userWork = tobi;
             tobi->m_Group = group;
@@ -1518,7 +1510,10 @@ static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
             tobi->m_Param[1] = *static_cast<f32*>(nannpc_array2.At(k + 2));
             tobi->m_Param[2] = *static_cast<f32*>(nannpc_array2.At(k + 3));
         }
-    }
+    };
+    initGroup(0, 10, 95, 0);
+    initGroup(1, 105, 100, nannpc_array_len * 95);
+    initGroup(2, 205, 100, nannpc_array_len * 195);
 }
 
 // The crowds land: the sailors and the minions stop flying and take a random step of their

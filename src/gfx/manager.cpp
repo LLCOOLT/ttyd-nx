@@ -485,7 +485,13 @@ GpuMemory* Manager::createGpuMemory(const GpuMemory::InitArg& arg) {
 }
 
 extern NVNboolean (*pfnc_nvnSamplerCompare)(const NVNsampler* sampler1, const NVNsampler* sampler2);
+inline NVNboolean nvnSamplerCompare(const NVNsampler* sampler1, const NVNsampler* sampler2) {
+    return pfnc_nvnSamplerCompare(sampler1, sampler2);
+}
 extern void (*pfnc_nvnSamplerPoolRegisterSampler)(const void* samplerPool, int id, const NVNsampler* sampler);
+inline void nvnSamplerPoolRegisterSampler(const void* samplerPool, int id, const NVNsampler* sampler) {
+    pfnc_nvnSamplerPoolRegisterSampler(samplerPool, id, sampler);
+}
 
 // 0x710030c9f8
 nn::gfx::DescriptorSlot Manager::registerNvnSampler(NVNsampler* sampler) {
@@ -493,7 +499,7 @@ nn::gfx::DescriptorSlot Manager::registerNvnSampler(NVNsampler* sampler) {
     nn::gfx::DescriptorSlot result;
     for (std::unordered_map<NVNsampler*, s32>::iterator it = m_SamplerSlots.begin(); it != m_SamplerSlots.end();
          ++it) {
-        if (pfnc_nvnSamplerCompare(it->first, sampler)) {
+        if (nvnSamplerCompare(it->first, sampler)) {
             m_SamplerPool.GetDescriptorSlot(&result, it->second);
             return result;
         }
@@ -540,7 +546,7 @@ nn::gfx::DescriptorSlot Manager::registerNvnSampler(NVNsampler* sampler) {
     nvnSamplerInitialize(copy, &builder);
     m_SamplerSlots[copy] = slot;
     m_SamplerPool.BeginUpdate();
-    pfnc_nvnSamplerPoolRegisterSampler(m_SamplerPool.ToData()->pNvnPool, slot, copy);
+    nvnSamplerPoolRegisterSampler(m_SamplerPool.ToData()->pNvnPool, slot, copy);
     m_SamplerPool.EndUpdate();
     m_SamplerPool.GetDescriptorSlot(&result, slot);
     return result;
@@ -954,11 +960,13 @@ void Manager::destroyColorBuffer(const char* name) {
         DelayQueue& queue = m_DelayQueue;
         std::unique_ptr<Delay>& delay = queue.m_List.emplace_back(new DelayCleanup(buffer));
         delay->m_Target = toDelayTarget(static_cast<void*>(buffer));
-        s64 serial = queue.m_Serial++;
+        Delay* target = delay.get();
+        s64 serial = queue.m_Serial;
+        queue.m_Serial = serial + 1;
         if (queue.m_Serial < 0) {
             queue.m_Serial = 0;
         }
-        delay->m_Serial = serial;
+        target->m_Serial = serial;
         return;
     }
 }
@@ -1062,7 +1070,7 @@ __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const
     nn::gfx::DescriptorSlot result;
     for (std::unordered_map<NVNsampler*, s32>::iterator it = m_SamplerSlots.begin(); it != m_SamplerSlots.end();
          ++it) {
-        if (pfnc_nvnSamplerCompare(it->first, sampler->ToData()->pNvnSampler)) {
+        if (nvnSamplerCompare(it->first, sampler->ToData()->pNvnSampler)) {
             m_SamplerPool.GetDescriptorSlot(&result, it->second);
             return result;
         }
@@ -1072,35 +1080,45 @@ __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const
         std::lock_guard<nn::os::Mutex> bitsLock(m_DescriptorMutex);
         slot = m_SamplerSlotBits.acquire(m_SamplerSlotBase);
     }
-    NVNsampler* copy = static_cast<NVNsampler*>(mem::g_Manager->Alloc(0x40, 0x10, 0));
     const NVNsampler* src = sampler->ToData()->pNvnSampler;
+    NVNsampler* copy = static_cast<NVNsampler*>(mem::g_Manager->Alloc(0x40, 0x10, 0));
     NVNsamplerBuilder builder;
     nvnSamplerBuilderSetDefaults(&builder);
     nvnSamplerBuilderSetDevice(&builder, m_Device.ToNvnDevice());
-    NVNminFilter minFilter;
-    NVNmagFilter magFilter;
-    nvnSamplerGetMinMagFilter(src, &minFilter, &magFilter);
-    nvnSamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
-    NVNwrapMode wrapS, wrapT, wrapR;
-    nvnSamplerGetWrapMode(src, &wrapS, &wrapT, &wrapR);
-    nvnSamplerBuilderSetWrapMode(&builder, wrapS, wrapT, wrapR);
-    f32 minLod, maxLod;
-    nvnSamplerGetLodClamp(src, &minLod, &maxLod);
-    nvnSamplerBuilderSetLodClamp(&builder, minLod, maxLod);
+    {
+        NVNminFilter minFilter;
+        NVNmagFilter magFilter;
+        nvnSamplerGetMinMagFilter(src, &minFilter, &magFilter);
+        nvnSamplerBuilderSetMinMagFilter(&builder, minFilter, magFilter);
+    }
+    {
+        NVNwrapMode wrapS, wrapT, wrapR;
+        nvnSamplerGetWrapMode(src, &wrapS, &wrapT, &wrapR);
+        nvnSamplerBuilderSetWrapMode(&builder, wrapS, wrapT, wrapR);
+    }
+    {
+        f32 minLod, maxLod;
+        nvnSamplerGetLodClamp(src, &minLod, &maxLod);
+        nvnSamplerBuilderSetLodClamp(&builder, minLod, maxLod);
+    }
     nvnSamplerBuilderSetLodBias(&builder, nvnSamplerGetLodBias(src));
-    NVNcompareMode compareMode;
-    NVNcompareFunc compareFunc;
-    nvnSamplerGetCompare(src, &compareMode, &compareFunc);
-    nvnSamplerBuilderSetCompare(&builder, compareMode, compareFunc);
-    f32 borderColor[4] = {};
-    nvnSamplerGetBorderColor(src, borderColor);
-    nvnSamplerBuilderSetBorderColor(&builder, borderColor);
+    {
+        NVNcompareMode compareMode;
+        NVNcompareFunc compareFunc;
+        nvnSamplerGetCompare(src, &compareMode, &compareFunc);
+        nvnSamplerBuilderSetCompare(&builder, compareMode, compareFunc);
+    }
+    {
+        f32 borderColor[4] = {};
+        nvnSamplerGetBorderColor(src, borderColor);
+        nvnSamplerBuilderSetBorderColor(&builder, borderColor);
+    }
     nvnSamplerBuilderSetMaxAnisotropy(&builder, nvnSamplerGetMaxAnisotropy(src));
     nvnSamplerBuilderSetReductionFilter(&builder, nvnSamplerGetReductionFilter(src));
     nvnSamplerInitialize(copy, &builder);
     m_SamplerSlots[copy] = slot;
     m_SamplerPool.BeginUpdate();
-    pfnc_nvnSamplerPoolRegisterSampler(m_SamplerPool.ToData()->pNvnPool, slot, copy);
+    nvnSamplerPoolRegisterSampler(m_SamplerPool.ToData()->pNvnPool, slot, copy);
     m_SamplerPool.EndUpdate();
     m_SamplerPool.GetDescriptorSlot(&result, slot);
     return result;
@@ -1133,6 +1151,11 @@ void Manager::destroyCommandBuffer(CommandBuffer* buffer) {
     m_CommandBuffers.erase(std::remove_if(m_CommandBuffers.begin(), m_CommandBuffers.end(), Is<CommandBuffer>{buffer}),
                            m_CommandBuffers.end());
     delete buffer;
+}
+
+// FAKE: no copy in main; called by Finalizer's sampler lambda (src/gfx/finalizer.cpp, docs/FAKES.md).
+nn::gfx::Device* GetManagerDevice() {
+    return &g_Manager->m_Device;
 }
 
 }  // namespace gfx

@@ -516,9 +516,14 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
     float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
 
-    auto shuf1000 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 1, 0, 0, 0); };
-    auto shuf2211 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 2, 2, 1, 1); };
-    auto shuf3332 = [](float32x4_t v) { return __builtin_shufflevector(v, v, 3, 3, 3, 2); };
+    // The swizzles are table lookups (tbl), as in the game.
+    const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
+    const uint8x8_t SwizzleXX = {0, 1, 2, 3, 0, 1, 2, 3};
+    const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
+    const uint8x8_t SwizzleWZ = {12, 13, 14, 15, 8, 9, 10, 11};
+    auto shuf1000 = [&](float32x4_t v) { return VectorSwizzle(v, SwizzleYX, SwizzleXX); };
+    auto shuf2211 = [&](float32x4_t v) { return VectorSwizzle(v, SwizzleZZ, detail::SwizzleYY); };
+    auto shuf3332 = [&](float32x4_t v) { return VectorSwizzle(v, detail::SwizzleWW, SwizzleWZ); };
 
     float32x4_t c2_1000 = shuf1000(c2);
     float32x4_t c2_2211 = shuf2211(c2);
@@ -544,10 +549,10 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     const float32x4_t sign0 = {1.0f, -1.0f, 1.0f, -1.0f};
     const float32x4_t sign1 = {-1.0f, 1.0f, -1.0f, 1.0f};
 
-    float32x4_t cof0 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
-    float32x4_t cof1 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
-    float32x4_t cof2 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
-    float32x4_t cof3 = vmulq_f32(vmlaq_f32(vmlsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
+    float32x4_t cof0 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c1_1000, p23_1), c1_2211, p23_2), c1_3332, p23_3), sign0);
+    float32x4_t cof1 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c0_1000, p23_1), c0_2211, p23_2), c0_3332, p23_3), sign1);
+    float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
+    float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
     float32x4_t prod = vmulq_f32(c0, cof0);
     float32x2_t sum = vadd_f32(vget_low_f32(prod), vget_high_f32(prod));

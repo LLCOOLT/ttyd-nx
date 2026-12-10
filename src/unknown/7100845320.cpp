@@ -65,15 +65,16 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
     m_SampleByteSize = nn::audio::GetSampleByteSize(m_SampleFormat);
 
     size_t resampledSize;
-    if (m_SampleRate != nn::audio::GetAudioOutSampleRate(&m_AudioOut)) {
+    if (nn::audio::GetAudioOutSampleRate(&m_AudioOut) != m_SampleRate) {
         size_t workSize = nn::audio::GetRequiredBufferSizeForResampler(m_InputChannels);
-        m_ResamplerWork = mem::g_Manager->Alloc(workSize, 0x1000, 0);
-        if (m_ResamplerWork == nullptr) {
+        void* work = mem::g_Manager->Alloc(workSize, 0x1000, 0);
+        m_ResamplerWork = work;
+        if (work == nullptr) {
             return MOVIE_STATUS_OUT_OF_MEMORY;
         }
-        memset(m_ResamplerWork, 0, workSize);
-        nn::audio::InitializeResampler(&m_Resampler, m_ResamplerWork, workSize, m_SampleRate,
-                                       OUTPUT_SAMPLE_RATE, m_InputChannels);
+        memset(work, 0, workSize);
+        nn::audio::InitializeResampler(&m_Resampler, work, workSize, m_SampleRate, OUTPUT_SAMPLE_RATE,
+                                       m_InputChannels);
         m_Resample = true;
     } else if (!m_Resample) {
         resampledSize = 0;
@@ -92,26 +93,26 @@ alloc:
     size_t dataSize = (size_t)(s64)frameBytes <= m_BufferSize ? frameBytes : (s32)m_BufferSize;
     for (s32 i = 0; i < MOVIE_AUDIO_OUT_BUFFER_COUNT; i++) {
         size_t bufferSize = m_BufferSize;
-        m_Data[i] = mem::g_Manager->Alloc(bufferSize, 0x1000, 0);
-        if (m_Data[i] == nullptr) {
+        void* data = mem::g_Manager->Alloc(bufferSize, 0x1000, 0);
+        m_Data[i] = data;
+        if (data == nullptr) {
             return MOVIE_STATUS_OUT_OF_MEMORY;
         }
-        memset(m_Data[i], 0, bufferSize);
-        void* data = m_Data[i];
+        memset(data, 0, bufferSize);
         size_t size = dataSize;
         if (m_Resample) {
-            m_ResampledData[i] = mem::g_Manager->Alloc(resampledSize, 0x1000, 0);
-            if (m_ResampledData[i] == nullptr) {
+            void* resampled = mem::g_Manager->Alloc(resampledSize, 0x1000, 0);
+            m_ResampledData[i] = resampled;
+            if (resampled == nullptr) {
                 return MOVIE_STATUS_OUT_OF_MEMORY;
             }
-            memset(m_ResampledData[i], 0, resampledSize);
+            memset(resampled, 0, resampledSize);
             s32 outCount = 0;
             s32 inCount = (s32)dataSize / (s32)m_SampleByteSize;
-            nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount,
-                                              (int16_t*)m_ResampledData[i], resampledSize,
-                                              (const int16_t*)m_Data[i], inCount);
+            nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount, (int16_t*)resampled, resampledSize,
+                                              (const int16_t*)data, inCount);
             size = (s32)(outCount * channelCount * (s32)nn::audio::GetSampleByteSize(m_SampleFormat));
-            data = m_ResampledData[i];
+            data = resampled;
             bufferSize = resampledSize;
         }
         nn::audio::SetAudioOutBufferInfo(&m_Buffers[i], data, bufferSize, size);
@@ -460,7 +461,8 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
 
     s32 capacity;
     f64 ms;
-    if (channelCount <= 2) {
+    // FAKE: weak branch weights (docs/FAKES.md) lay the surround-sound arm out first, as main.
+    if (__builtin_expect_with_probability(channelCount <= 2, 0, 0.6)) {
         capacity = m_ChunkCapacity;
         ms = 10.0;
     } else {
@@ -471,7 +473,8 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
     s32 chunkSize = (s32)((f32)sampleRate * 16.0 * 0.125 / 1000.0 * ms * (f32)channelCount) & ~0x3f;
     m_ChunkSize = capacity < chunkSize ? capacity : chunkSize;
     s32 count;
-    if ((flags & 1) != 0) {
+    // FAKE: weak branch weights (docs/FAKES.md): main falls into the fixed-count arm.
+    if (__builtin_expect_with_probability((flags & 1) != 0, 1, 0.6)) {
         count = 0x30;
         m_ChunkCount = 0x30;
     } else {

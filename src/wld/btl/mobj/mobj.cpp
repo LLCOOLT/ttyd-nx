@@ -69,7 +69,7 @@ void Mobj::updateBefore() {
     if (m_Ride != nullptr) {
         if (chr::Chr* target = m_Ride->chr.get()) {
             auto* model = target->m_ModelLoads.m_Model.get();
-            gfx::models::DefaultObj* obj = model->m_Objs[model->m_CurrentObj]->obj;
+            gfx::models::DefaultObj* obj = model->m_Objs.data()[model->m_CurrentObj]->obj;
             obj->calcAnim();
             obj->m_SkipsAnim = true;
             math::Mtx43 idMtx = math::Mtx43::Identity();
@@ -134,23 +134,26 @@ void Mobj::init(const char* name, const char* modelId) {
 void Mobj::setup() {
     if (m_ModelData == nullptr) {
         m_ModelLoads.m_ModelKind = 0;
-        m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, 0);
+        const char* name = m_Name;
+        m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), name, 0);
     } else {
         // A model whose first file is a paper model (kind 0) can have a back face.
         m_ModelLoads.m_ModelKind = m_ModelData->m_Files->m_Kind == 0;
-        m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), m_Name, m_ModelLoads.m_ModelKind);
+        const char* name = m_Name;
+        m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), name, m_ModelLoads.m_ModelKind);
         if (const char* texture = m_ModelData->m_Files->m_Texture) {
             GetObj(this)->replaceTexture("Main_Albedo", texture);
         }
     }
+    chr::ModelCtrl& loads = m_ModelLoads;
     GetObj(this)->m_PlayerSilhouette = 0;
     GetObj(this)->m_CollectEnabled = false;
     if (!m_SoundActor.isValid()) {
         m_SoundActor = snd::g_Manager->GetActorHandle(m_Name, 0, -1);
     }
     GetObj(this)->m_BoundingType = 1;
-    m_ModelLoads.changeAnime("", 0, false, 0);
-    m_ModelLoads.resizeCh(8);
+    loads.changeAnime("静止", 0, false, 0);
+    loads.resizeCh(8);
     m_BlendCh = 7;
     gfx::util::SetupBattleStageTextures(m_ModelLoads.m_Model->getCurrentObj(), false);
     // The model's sound signal reports to this object (addOpenSound).
@@ -212,30 +215,25 @@ namespace {
 // and setBakeFadeDstTextureFromRes.
 __attribute__((always_inline)) inline void SetBakeFadeTextureFromRes(Mobj* mobj, const char* material,
                                                                      const char* texture, bool dst) {
-    base::Model* model = mobj->m_ModelLoads.m_Model.get();
-    gfx::models::DefaultObj* obj = model->getCurrentObj();
+    gfx::models::DefaultObj* obj = mobj->m_ModelLoads.m_Model.operator->()->getCurrentObj();
     if (obj == nullptr) {
         return;
     }
-    nn::g3d::ResFile* resFile = obj->m_G3dFile;
-    if (resFile == nullptr) {
-        return;
-    }
     char bntxName[0x40];
-    sprintf(bntxName, "%s.bntx", resFile->GetName());
-    nn::g3d::ResExternalFile* extFile = resFile->FindExternalFile(bntxName);
+    sprintf(bntxName, "%s.bntx", obj->m_G3dFile->GetName());
+    nn::g3d::ResExternalFile* extFile = obj->m_G3dFile->FindExternalFile(bntxName);
     if (extFile == nullptr) {
         return;
     }
     nn::gfx::ResTextureFile* texFile = nn::gfx::ResTextureFile::ResCast(extFile->pData);
     int texIdx = texFile->FindTextureIndex(texture);
-    if (texIdx < 0) {
+    if (texIdx == -1) {
         return;
     }
     nn::gfx::ResTexture* resTex = texFile->GetResTexture(texIdx);
     nn::g3d::TextureRef texRef;
-    texRef.pTextureView = resTex->GetTextureView();
     texRef.descriptorSlot = resTex->GetUserDescriptorSlot();
+    texRef.pTextureView = resTex->GetTextureView();
 
     nn::g3d::ModelObj* g3dModel = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
     if (g3dModel == nullptr) {
@@ -245,10 +243,9 @@ __attribute__((always_inline)) inline void SetBakeFadeTextureFromRes(Mobj* mobj,
     if (matObj == nullptr) {
         return;
     }
-    const nn::g3d::ResMaterial* resMat = matObj->GetResource();
-    s32 count = resMat->GetTextureCount();
+    s32 count = matObj->GetResource()->GetTextureCount();
     for (s32 i = 0; i < count; i++) {
-        const char* texName = resMat->GetTextureName(i);
+        const char* texName = matObj->GetResource()->GetTextureName(i);
         size_t len = strlen(texName);
         if (dst) {
             if (len < 4 || memcmp(texName + len - 4, "_MM2", 4) != 0) {

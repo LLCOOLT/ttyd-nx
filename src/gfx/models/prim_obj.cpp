@@ -18,26 +18,12 @@
 namespace gfx {
 namespace models {
 
+static_assert(offsetof(PrimObj, m_VertexStateMemory) == 0x5d8 && offsetof(PrimObj, m_VertexState) == 0x620, "");
+static_assert(offsetof(PrimMaskObj, m_VertexStateMemory) == 0x5d8 && offsetof(PrimMaskObj, m_VertexState) == 0x620, "");
 static_assert(offsetof(PrimObj, m_VertexBuffer) == 0x640, "");
 static_assert(offsetof(PrimObj, m_Vertices) == 0x780, "");
 static_assert(offsetof(PrimObj, m_Mask) == 0x7c8, "");
 static_assert(offsetof(PrimMaskObj, m_Owner) == 0x700, "");
-
-// The vertex state of `vertexState` from `attributes`, one buffer of `stride` bytes (inlined into
-// both constructors).
-static void InitializeVertexState(nn::gfx::VertexState* vertexState, const nn::gfx::VertexAttributeStateInfo* attributes,
-                                  s32 attributeCount, s32 stride) {
-    nn::gfx::VertexStateInfo info;
-    info.SetDefault();
-    nn::gfx::VertexBufferStateInfo buffer;
-    buffer.SetDefault();
-    buffer.SetStride(stride);
-    info.SetVertexAttributeStateInfoArray(attributes, attributeCount);
-    info.SetVertexBufferStateInfoArray(&buffer, 1);
-    size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
-    vertexState->SetMemory(mem::g_Manager->Alloc(size, 8, Manager::HEAP), size);
-    vertexState->Initialize(&g_Manager->m_Device, info, nullptr);
-}
 
 // One vertex attribute of buffer 0.
 static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot, nn::gfx::AttributeFormat format,
@@ -51,7 +37,7 @@ static void SetAttribute(nn::gfx::VertexAttributeStateInfo* attribute, s32 slot,
 
 // 0x710094d570
 PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
-    : ModelObj(&manager, scene, arg.m_Name != nullptr ? arg.m_Name : "<noname>") {
+    : ModelObj(&manager, scene, arg.m_Name), m_Reserved(false), m_VertexBuffer() {
     m_Mask = nullptr;
     m_VertexCount = arg.m_VertexCount;
     m_LineWidth = arg.m_LineWidth;
@@ -60,20 +46,30 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     m_UsesTexture = arg.m_UsesTexture;
     m_UseSrgb = arg.m_UseSrgb;
 
+    Manager* gfxManager = m_Manager;
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = "Pool_PrimObj";
     memoryArg.m_PoolProperty = 0x22;
     memoryArg.m_Size = (m_VertexCount * 0x48 + 0xfff) & ~static_cast<size_t>(0xfff);
-    m_Memory = new GpuMemory(m_Manager, memoryArg);
-    m_Manager->addGpuMemory(m_Memory);
+    m_Memory = new GpuMemory(gfxManager, memoryArg);
+    gfxManager->addGpuMemory(m_Memory);
     // Position, texture coordinate and colour (0x24 bytes a vertex).
     m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24, nn::gfx::GpuAccess_VertexBuffer);
     {
-        nn::gfx::VertexAttributeStateInfo attributes[3];
+        nn::gfx::VertexStateInfo info = {};
+        info.SetDefault();
+        nn::gfx::VertexAttributeStateInfo attributes[3] = {};
         SetAttribute(&attributes[0], 0, nn::gfx::AttributeFormat_32_32_32_Float, 0x00);
         SetAttribute(&attributes[1], 1, nn::gfx::AttributeFormat_32_32_Float, 0x0c);
         SetAttribute(&attributes[2], 2, nn::gfx::AttributeFormat_32_32_32_32_Float, 0x14);
-        InitializeVertexState(&m_VertexState, attributes, 3, 0x24);
+        nn::gfx::VertexBufferStateInfo buffer = {};
+        buffer.SetDefault();
+        buffer.SetStride(0x24);
+        info.SetVertexAttributeStateInfoArray(attributes, 3);
+        info.SetVertexBufferStateInfoArray(&buffer, 1);
+        size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
+        m_VertexState.SetMemory(m_VertexStateMemory, size);
+        m_VertexState.Initialize(&g_Manager->m_Device, info, nullptr);
     }
 
     m_Shader = std::make_shared<Shader>("ui", "prim");
@@ -81,11 +77,12 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     m_Shader->addOption("use_srgb", m_UseSrgb);
     m_Shader->selectProgram();
     {
-        nn::gfx::SamplerInfo info;
+        nn::gfx::SamplerInfo info = {};
         info.SetDefault();
-        // TODO: main writes 0x303 to the first halfword (the filter mode) and 1 to byte 4 (the
-        // address mode U) of the info.
-        m_Sampler.Initialize(&m_Manager->m_Device, info);
+        info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+        info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
+        info.SetBorderColorType(nn::gfx::TextureBorderColorType_TransparentBlack);
+        m_Sampler.Initialize(&gfxManager->m_Device, info);
         m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
     }
     m_Vertices.reserve(m_VertexCount);
@@ -100,7 +97,7 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
 
 // Inlined into PrimObj's constructor.
 PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s32 vertexCount, PrimObj* owner)
-    : ModelObj(manager, scene, name) {
+    : ModelObj(manager, scene, name), m_Reserved(false), m_VertexBuffer() {
     m_Memory = nullptr;
     m_VertexCount = vertexCount;
     m_Owner = owner;
@@ -114,9 +111,18 @@ PrimMaskObj::PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s3
     m_Manager->addGpuMemory(m_Memory);
     m_VertexBuffer.initialize(m_Memory, m_VertexCount * 0x24 - 0x48, nn::gfx::GpuAccess_VertexBuffer);
     {
-        nn::gfx::VertexAttributeStateInfo attribute;
+        nn::gfx::VertexStateInfo info = {};
+        info.SetDefault();
+        nn::gfx::VertexAttributeStateInfo attribute = {};
         SetAttribute(&attribute, 0, nn::gfx::AttributeFormat_32_32_32_Float, 0);
-        InitializeVertexState(&m_VertexState, &attribute, 1, 0xc);
+        nn::gfx::VertexBufferStateInfo buffer = {};
+        buffer.SetDefault();
+        buffer.SetStride(0xc);
+        info.SetVertexAttributeStateInfoArray(&attribute, 1);
+        info.SetVertexBufferStateInfoArray(&buffer, 1);
+        size_t size = nn::gfx::VertexState::GetRequiredMemorySize(info);
+        m_VertexState.SetMemory(m_VertexStateMemory, size);
+        m_VertexState.Initialize(&g_Manager->m_Device, info, nullptr);
     }
     m_Shader = std::make_shared<Shader>("ui", "prim");
     m_Shader->addOption("for_mask", 1);
@@ -229,8 +235,8 @@ void PrimObj::calcWorld() {
         out->m_Position[0] = vertex.m_Position._v[0];
         out->m_Position[1] = vertex.m_Position._v[1];
         out->m_Position[2] = vertex.m_Position._v[2];
-        out->m_TexCoord[0] = vertex.m_TexCoord[0];
-        out->m_TexCoord[1] = vertex.m_TexCoord[1];
+        out->m_TexCoord[0] = vertex.m_TexCoord._v[0];
+        out->m_TexCoord[1] = vertex.m_TexCoord._v[1];
         nn::util::Vector4fType color = m_IsRainbow ? RainbowColor(counter) : vertex.m_Color;
         out->m_Color[0] = color._v[0];
         out->m_Color[1] = color._v[1];
@@ -265,10 +271,9 @@ void PrimObj::draw(CommandBuffer& buffer) {
 void PrimObj::addVertex(nn::util::Vector3fType position) {
     Vertex vertex;
     vertex.m_Position = position;
-    vertex.m_TexCoord[0] = 0.0f;
-    vertex.m_TexCoord[1] = 0.0f;
+    vertex.m_TexCoord = nn::util::Vector2f::ConstantZero;
     vertex.m_Color = reinterpret_cast<const nn::util::Vector4fType&>(nn::util::Color4f::ConstantWhite);
-    m_Vertices.push_back(vertex);
+    m_Vertices.emplace_back(vertex);
 }
 
 // Whether `point` is inside the triangle `a`, `b`, `c`: the three cross products have one sign

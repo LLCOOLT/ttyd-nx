@@ -89,9 +89,6 @@ public:
     Script* newScript(const char* name, const char* path, bool persistent);
     void addScript(Script* script, bool globalSearch);
     void freeScript(Script* script);
-    // The same search as findMethod (0x71002fd368; run's lookup).
-    asIScriptFunction* findImportedMethod(Script* script, const char* ns, const char* type,
-                                          const char* decl);
 
     // Stops the build threads and frees the scripts and contexts (0x71002f41d0). Not
     // decompiled yet.
@@ -157,7 +154,7 @@ public:
     asIScriptFunction* findMethod(const ScriptHandle& script, const char* ns, const char* type,
                                   const char* decl);
     // The module of `script` (or of the scripts it can see) that declares the class `type` of
-    // namespace `ns` with the method `decl`, or null (0x71002fd368). Not decompiled yet; the
+    // namespace `ns` with the method `decl`, or null (0x71002fd368; src/as/context.cpp). The
     // name is invented.
     asIScriptModule* findClassModule(Script* script, const char* ns, const char* type,
                                      const char* decl);
@@ -178,11 +175,6 @@ public:
     // decompiled yet.
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 asIScriptFunction* func, s32 priority, s32 runCtrl, u32 flags);
-    // The same for the method `decl` of the class `type` (namespace `ns`), called on `object`
-    // (0x71002fae1c). Not decompiled yet; the name is invented.
-    ContextHandle createMethodContext(const char* name, const ScriptHandle& script, void* object,
-                                      const char* ns, const char* type, const char* decl,
-                                      s32 priority, s32 runCtrl, u64 flags);
     // The same as the first form, but the context is named `name` as it is (no serial number is
     // appended) and a context of that name is looked up first (0x71002f9978). Not decompiled yet.
     ContextHandle createNamedContext(const char* name, const ScriptHandle& script, const char* decl,

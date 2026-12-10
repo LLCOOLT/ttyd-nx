@@ -138,7 +138,8 @@ static s32 chorogun_get_alive_num() {
     s32 alive = 0;
     s64 num = wld::fld::nannpc::GetMassWork().num;
     for (s64 i = 0; i < num; i++) {
-        alive += enemy::chorogun[i].m_Flags & enemy::CHOROGUN_FLAG_ALIVE;
+        u32 flags = enemy::chorogun[i].m_Flags;
+        alive += flags & enemy::CHOROGUN_FLAG_ALIVE;
     }
     as::Context::current()->done();
     return alive;
@@ -271,6 +272,9 @@ static s32 togenoko_getnum(s32 kind) {
     if (kind == 1) {
         num = 0;
         for (s32 i = 0; i < UNIT_MAX; i++) {
+            // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
+            // the compare call's path); no code (docs/FAKES.md).
+            asm("" ::: "memory");
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO") {
                 num++;
@@ -279,6 +283,9 @@ static s32 togenoko_getnum(s32 kind) {
     } else if (kind == 2) {
         num = 0;
         for (s32 i = 0; i < UNIT_MAX; i++) {
+            // FAKE: main reloads g_BattleWork at the top of every iteration (ours PREs the load into
+            // the compare call's path); no code (docs/FAKES.md).
+            asm("" ::: "memory");
             BTLUNIT* unit = g_BattleWork->m_Units[i];
             if (unit != nullptr && unit->m_Kind == "UNITKIND_ENEMY_TOGENOKO_ACE") {
                 num++;

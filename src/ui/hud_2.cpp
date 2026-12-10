@@ -341,7 +341,7 @@ inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 lengt
 
 // The text writer of node `node` of the layer's own model; the node must exist.
 inline msg::TextWriter* NodeWriter(Layer* layer, const char* node) {
-    return layer->findUI(layer->m_Model, node)->m_TextPane.get()->m_Writer;
+    return layer->findUI(layer->m_Model, node)->m_TextPane.get()->m_Writer.get();
 }
 
 // Layer::show written out: main has it inlined before the caller is optimised, so the model
@@ -456,7 +456,7 @@ s32 winPartyMain(WinWork* wp) {
     // The chosen partner's animation plays out before the menu closes.
     if (wp->partyTimer > 0.0f) {
         wp->partyTimer -= pouch::g_PouchData->fieldTimeStep;
-        if (wp->partyTimer > 0.0f) {
+        if (!(wp->partyTimer <= 0.0f)) {
             return 0;
         }
         wp->partyChanged = 1;
@@ -532,8 +532,8 @@ s32 winPartyMain(WinWork* wp) {
                     wp->partyChanged = 0;
                     return -2;
                 }
-                // The wheel turns once it is near where it turns to.
-                bool turned = false;
+                // The wheel turns once it is near where it turns to. Each turn plays its own sound into a
+                // handle local of its own (main keeps the four plays apart, sharing only the Fade's destructor).
                 if ((wp->repeat & WIN_PAD_LEFT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
                     s32 wheelCount = wp->partyCount;
                     s32 prev = wp->partyCursor;
@@ -551,7 +551,9 @@ s32 winPartyMain(WinWork* wp) {
                         angle += 360.0f;
                     }
                     wp->partyAngle = angle;
-                    turned = prev != next;
+                    if (prev != next) {
+                        snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
                 } else if ((wp->repeat & WIN_PAD_RIGHT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
                     s32 wheelCount = wp->partyCount;
                     s32 prev = wp->partyCursor;
@@ -569,12 +571,11 @@ s32 winPartyMain(WinWork* wp) {
                         angle -= 360.0f;
                     }
                     wp->partyAngle = angle;
-                    turned = prev != next;
+                    if (prev != next) {
+                        snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                    }
                 } else {
                     goto explain;
-                }
-                if (turned) {
-                    snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
                     if (g_WinPartyEntries[i].id == wp->partyIds[wp->partyCursor]) {
@@ -625,7 +626,6 @@ s32 winPartyMain(WinWork* wp) {
             winPartySkillCursor(wp, prev, wp->partySkill);
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         } else {
-            bool turned;
             if ((wp->repeat & WIN_PAD_LEFT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
                 if (count < 2) {
                     return 0;
@@ -646,7 +646,9 @@ s32 winPartyMain(WinWork* wp) {
                     angle += 360.0f;
                 }
                 wp->partyAngle = angle;
-                turned = prev != next;
+                if (prev != next) {
+                    snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
             } else if ((wp->repeat & WIN_PAD_RIGHT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
                 if (count < 2) {
                     return 0;
@@ -667,7 +669,9 @@ s32 winPartyMain(WinWork* wp) {
                     angle -= 360.0f;
                 }
                 wp->partyAngle = angle;
-                turned = prev != next;
+                if (prev != next) {
+                    snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                }
             } else {
                 if ((trigger & WIN_PAD_CANCEL) || (trigger & WIN_PAD_CLOSE)) {
                     wp->partyChanged = 0;
@@ -680,9 +684,6 @@ s32 winPartyMain(WinWork* wp) {
                     return 1;
                 }
                 goto skill;
-            }
-            if (turned) {
-                snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
             }
             for (s32 i = 0; i < WIN_PARTY_ENTRY_COUNT; i++) {
                 if (g_WinPartyEntries[i].id == wp->partyIds[wp->partyCursor]) {
@@ -702,7 +703,8 @@ s32 winPartyMain(WinWork* wp) {
             wp->partySkill = last;
             winPartySkillCursor(wp, skillNow, last);
         }
-        std::string part = "Lct_Skill" + std::to_string(wp->partySkill + 1);
+        std::string part = "Lct_Skill";
+        part += std::to_string(wp->partySkill + 1);
         nn::util::Vector3f pos = winGetLocatorPos(wp, WIN_MENU_PARTY, part.c_str(), "Lct_C_");
         f32 x = vgetq_lane_f32(pos._v, 0);
         f32 y = vgetq_lane_f32(pos._v, 1);

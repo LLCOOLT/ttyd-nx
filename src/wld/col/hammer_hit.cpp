@@ -54,7 +54,7 @@ static const math::Vec3 s_HeadPos[13] = {
     math::Vec3(1.239369f, -1.121796f, -0.2f),
 };
 static const math::Vec3 s_HeadDir[13] = {
-    math::Vec3(-0.4689597f, 0.8832195f, 0.0f),
+    math::Vec3(-0.46895975f, 0.88321954f, 0.0f),
     math::Vec3(-0.2371f, 0.9714853f, 0.0f),
     math::Vec3(0.009353183f, 0.9999563f, 0.0f),
     math::Vec3(0.625147f, 0.780507f, 0.0f),
@@ -96,7 +96,7 @@ static const math::Vec3 s_HeadPosFine[25] = {
     math::Vec3(2.481619f, 0.4325002f, -0.2f),
 };
 static const math::Vec3 s_HeadDirFine[25] = {
-    math::Vec3(-0.4689597f, 0.8832195f, 0.0f),
+    math::Vec3(-0.46895975f, 0.88321954f, 0.0f),
     math::Vec3(-0.3557777f, 0.9345706f, 0.0f),
     math::Vec3(-0.2371f, 0.9714853f, 0.0f),
     math::Vec3(-0.1147598f, 0.9933933f, 0.0f),
@@ -123,7 +123,7 @@ static const math::Vec3 s_HeadDirFine[25] = {
     math::Vec3(-0.6243311f, -0.7811598f, 0.0f),
 };
 static const math::Vec3 s_HeadSideFine[25] = {
-    math::Vec3(-0.8832195f, -0.4689597f, 0.0f),
+    math::Vec3(-0.88321954f, -0.46895975f, 0.0f),
     math::Vec3(-0.9345706f, -0.3557777f, 0.0f),
     math::Vec3(-0.9714853f, -0.2371f, 0.0f),
     math::Vec3(-0.9933933f, -0.1147598f, 0.0f),
@@ -157,16 +157,20 @@ static void BuildHammerSweep() {
     g_HammerSweepReady = false;
     std::vector<math::Mtx43> poses;
     math::Vec3 axis(0.0f, 0.0f, -1.0f);
-    math::Vec3 unit = axis;
-    unit.Normalize();
     for (s32 i = 0; i < HAMMER_SAMPLES; i++) {
         math::Vec3 dir = s_HeadDir[i];
         // side = dir x axis: with the axis (0,0,-1) it is the same as axis x dir, and the form main compiles.
         math::Vec3 side = dir.Cross(axis);
         side.Normalize();
         dir.Normalize();
-        math::Vec3 pos(s_HeadPos[i].get_x(), s_HeadPos[i].get_y(), 0.0f);
-        poses.push_back(math::Mtx43(unit, side, dir, pos));
+        // The unit axis is normalised in the loop (hoisted after the cross product's shuffles).
+        math::Vec3 unit = axis;
+        unit.Normalize();
+        math::Vec3 pos = s_HeadPos[i];
+        pos.set_z(0.0f);
+        // A named pose: push_back(const&) tests end != cap as main.
+        math::Mtx43 pose(unit, side, dir, pos);
+        poses.push_back(pose);
     }
     g_HammerSweep.init(poses);
     g_HammerSweepReady = true;
@@ -431,7 +435,7 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
                 if (hitFrame < m_HitFrame) {
                     CollisionResult result;
                     std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
-                    CCollisionScene* scene = reinterpret_cast<CollisionWorld*>(tree.get())->m_Scene->m_CollisionScene;
+                    CCollisionScene* scene = tree->m_MeshData->m_Scene.get();
                     CMeshT* sceneMesh = &scene->m_Mesh;
                     const char* object = sceneMesh->GetName();
                     const char* shape;
@@ -497,31 +501,35 @@ bool HammerHitCheck::sweep(f32 from, f32 to, bool sceneOnly) {
 void HammerHitCheck::checkScene(const CollisionSegment& segment,
                                 const std::unique_ptr<FaceHitList, FaceHitListDeleter>& faces, const SweepCursor& cursor,
                                 bool wide) {
-    CollisionResult result;
+    u64 mask = wide ? 0x20000 : 0;
+    CollisionResult result{};
     {
         std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();
         // FIXME: main calls CollisionWorld::checkSegmentScene on the octree object, with the
         // address of `faces` as the filter (its FaceHitList, or null for the whole map).
         CollisionWorld* world = reinterpret_cast<CollisionWorld*>(tree.get());
-        world->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&faces), nullptr, wide ? 0x20000 : 0,
+        world->checkSegmentScene(segment, &result, reinterpret_cast<const u64*>(&faces), nullptr, mask,
                                  0);
     }
     if (result.m_Object == nullptr) {
         return;
     }
     // How far along the segment the hit lies gives the frame within the step.
-    math::Vec3 dir = segment.m_End - segment.m_Start;
     math::Vec3 offset = result.m_Hit.m_Pos - segment.m_Start;
+    math::Vec3 dir = segment.m_End - segment.m_Start;
     f32 length = dir.Length();
     if (length > __FLT_EPSILON__) {
-        f32 scale = 1.0f / length;
-        dir = dir * scale;
-        offset = offset * scale;
+        dir /= length;
+        offset /= length;
     }
     f32 along = offset.Dot(dir);
-    f32 stepFrom = (static_cast<f32>(cursor.m_Frame) + cursor.m_From) * 0.5f;
-    f32 stepTo = (static_cast<f32>(cursor.m_Frame) + cursor.m_To) * 0.5f;
-    f32 frame = std::min(std::max((cursor.m_To - cursor.m_From) * along * 0.5f + stepFrom, stepFrom), stepTo);
+    f32 from = cursor.m_From;
+    f32 to = cursor.m_To;
+    f32 base = static_cast<f32>(cursor.m_Frame);
+    f32 range = to - from;
+    f32 stepFrom = (from + base) * 0.5f;
+    f32 stepTo = (to + base) * 0.5f;
+    f32 frame = std::fmin(std::fmax(range * along * 0.5f + stepFrom, stepFrom), stepTo);
     if (frame < m_HitFrame) {
         entryMeshHit(frame, result);
     }

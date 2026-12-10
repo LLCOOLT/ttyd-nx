@@ -61,10 +61,11 @@ public:
     models::DefaultObj* m_Model;     // 0x28
     ui::UI* m_Locator;               // 0x30
     u32 m_CharMax;                   // 0x38
-    msg::TextWriter* m_Writer;       // 0x40: prints the pane's text
+    std::unique_ptr<msg::TextWriter> m_Writer;  // 0x40: prints the pane's text
     // The SDK's display string buffer the writer fills (constructed by 0x71001b90d8, destroyed
     // by 0x71001b9184); its vertex work memory is the pointer at 0xe8.
-    u8 m_DispString[0xa0];           // 0x48
+    nn::font::DispStringBuffer m_DispString;  // 0x48
+    u8 pad_80[0xe8 - 0x48 - sizeof(nn::font::DispStringBuffer)];
     void* m_DispStringWork;          // 0xe8
     u8 pad_f0[0x108 - 0xf0];
     GpuMemory* m_Pool;               // 0x108: "TextPanePool", when the shape's memory has no room

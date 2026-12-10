@@ -98,19 +98,19 @@ static void Init() {
 namespace {
 
 // Gives the maze its heights, size and map, and a copy of the map to search.
-void SetPuniMaze(mri::PuniMaze* maze, f32 maxY, f32 minY, s32 width, s32 height, s32 size, const u16* source) {
-    maze->m_MaxY = maxY;
-    maze->m_MinY = minY;
-    maze->m_Active = 0;
-    maze->m_Width = width;
-    maze->m_Height = height;
-    maze->m_Size = size;
-    maze->m_Enabled = 1;
-    maze->m_Source = const_cast<u16*>(source);
-    maze->m_Cells = static_cast<u16*>(g_ScriptAllocator.Allocate(static_cast<size_t>(size), 0x20));
-    // NOTE: the draft reads the copy's destination from m_Source's slot; the copy into m_Cells is
-    // assumed.
-    std::memcpy(maze->m_Cells, maze->m_Source, static_cast<u32>(maze->m_Size));
+void SetPuniMaze(f32 maxY, f32 minY, s32 width, s32 height, s32 size, const u16* source) {
+    // Written through the global each time (the stores may change it).
+    mri::g_PuniMaze->m_MaxY = maxY;
+    mri::g_PuniMaze->m_MinY = minY;
+    mri::g_PuniMaze->m_Active = 0;
+    mri::g_PuniMaze->m_Width = width;
+    mri::g_PuniMaze->m_Height = height;
+    mri::g_PuniMaze->m_Size = size;
+    mri::g_PuniMaze->m_Enabled = 1;
+    mri::g_PuniMaze->m_Source = const_cast<u16*>(source);
+    mri::g_PuniMaze->m_Cells = static_cast<u16*>(g_ScriptAllocator.Allocate(static_cast<size_t>(size), 0x20));
+    // FIXME: main copies the map onto m_Source itself (the same pointer), not into m_Cells.
+    std::memcpy(mri::g_PuniMaze->m_Source, source, static_cast<u32>(mri::g_PuniMaze->m_Size));
 }
 
 }  // namespace
@@ -118,38 +118,41 @@ void SetPuniMaze(mri::PuniMaze* maze, f32 maxY, f32 minY, s32 width, s32 height,
 // Gives the map of the system's maze mode its maze (mri_16's only once its water is down).
 // 0x7100a91e60
 static void SetMaze() {
-    mri::PuniMaze* maze = mri::g_PuniMaze;
     switch (mri::g_PuniSystem->m_MazeMode) {
-    case mri::PUNI_MAZEMODE_MRI_06:
+    case mri::PUNI_MAZEMODE_MRI_06: {
+        mri::PuniMaze* maze = mri::g_PuniMaze;
         if (maze != nullptr) {
             f32 y = mri::s_Position4.get_y();
-            SetPuniMaze(maze, y + 5.0f, y + -0.1f, 13, 5, 0x208, mri::g_PuniMaze06);
+            SetPuniMaze(y + 5.0f, y + -0.1f, 13, 5, 0x208, mri::g_PuniMaze06);
         }
         break;
+    }
     case mri::PUNI_MAZEMODE_MRI_09: {
         bool wall = pouch::g_Switch->getGswf("GSWF_MRI_09_WALL");
-        maze = mri::g_PuniMaze;
         f32 y = mri::s_Position5.get_y();
+        mri::PuniMaze* maze = mri::g_PuniMaze;
         if (maze != nullptr) {
-            SetPuniMaze(maze, y + 15.0f, y + -0.1f, 7, 6, 0x150, wall ? mri::g_PuniMaze09Wall : mri::g_PuniMaze09);
+            SetPuniMaze(y + 15.0f, y + -0.1f, 7, 6, 0x150, wall ? mri::g_PuniMaze09Wall : mri::g_PuniMaze09);
         }
         break;
     }
     case mri::PUNI_MAZEMODE_MRI_16:
         if (pouch::g_Switch->getGswf("GSWF_MRI_16_WATER")) {
-            maze = mri::g_PuniMaze;
+            mri::PuniMaze* maze = mri::g_PuniMaze;
             if (maze != nullptr) {
                 f32 y = mri::s_Position8.get_y();
-                SetPuniMaze(maze, y + -26.9f, y + -32.0f, 11, 9, 0x318, mri::g_PuniMaze16);
+                SetPuniMaze(y + -26.9f, y + -32.0f, 11, 9, 0x318, mri::g_PuniMaze16);
             }
         }
         break;
-    case mri::PUNI_MAZEMODE_MRI_17:
+    case mri::PUNI_MAZEMODE_MRI_17: {
+        mri::PuniMaze* maze = mri::g_PuniMaze;
         if (maze != nullptr) {
             f32 y = mri::s_Position9.get_y();
-            SetPuniMaze(maze, y + 15.0f, y + -0.1f, 5, 5, 200, mri::g_PuniMaze17);
+            SetPuniMaze(y + 15.0f, y + -0.1f, 5, 5, 200, mri::g_PuniMaze17);
         }
         break;
+    }
     }
     as::Context::current()->done();
 }
@@ -291,9 +294,13 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     (void)kind;
     (void)kind2;
     (void)dir;
-    mri::PuniSystem* system = mri::g_PuniSystem;
-    system->m_Attack = 5;
+    mri::LswData data;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
+    mri::g_PuniSystem->m_Attack = 5;
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
+    const char* mapId = wld::fld::g_Manager->m_MapData->m_MapId;
     // The map the player goes to.
     const char* nextMap = nullptr;
     switch (links->m_ArriveSide) {
@@ -307,11 +314,11 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         // fallthrough
     case 2:
     case 3:
-        nextMap = links->m_ExitLink.m_NextMap.empty() ? nullptr : links->m_ExitLink.m_NextMap.c_str();
+        nextMap = links->m_ExitLink.nextMapOrNull();
         break;
     }
-    bool sameMap = std::strcmp(wld::fld::g_Manager->m_MapData->m_MapId, nextMap) == 0;
-    system->m_MapFlags &= ~0xfu;
+    bool sameMap = std::strcmp(mapId, nextMap) == 0;
+    mri::g_PuniSystem->m_MapFlags &= ~0xfu;
     wld::fld::maplink::LinkNode* link = links->get(links->findIndex(links->m_LastExitNode.c_str()));
     if (link != nullptr) {
         if (std::strcmp(link->m_Kind.c_str(), "土管：上") == 0) {
@@ -328,15 +335,16 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
             }
         }
     }
+    mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_MapFlags = (system->m_MapFlags & ~0x1fu) | (system->m_MapFlags & 0xf) | (sameMap ? 0x10 : 0);
-    f32 x = 0.0f;
-    f32 y = 0.0f;
-    f32 z = 0.0f;
     links->getPos(links->findIndex(links->m_LastExitNode.c_str()), x, y, z, true);
-    system = mri::g_PuniSystem;
-    y = system->nearestFloor(y);
     f32 startX = x;
     f32 startZ = z;
+    f32 endX = x;
+    f32 endZ = z;
+    system = mri::g_PuniSystem;
+    y = system->nearestFloor(y);
+    f32 endY = y;
     f32 startSpeed = 100.0f;
     if ((system->m_MapFlags & 0xf) != 0) {
         // Through a pipe the punis start a little in front of it.
@@ -353,8 +361,8 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     system->m_WinState = 2;
     system->m_WinStartSpeed = startSpeed;
     system->m_WinEndSpeed = 0.1f;
-    system->m_WinStart = math::Vec3(startX, y, startZ);
-    system->m_WinEnd = math::Vec3(x, y, z);
+    system->m_WinStart = math::Vec3(startX, endY, startZ);
+    system->m_WinEnd = math::Vec3(endX, endY, endZ);
 
     Puni* punis = mri::g_Punis;
     for (s32 num = 1; num <= 0x66; num++) {
@@ -363,7 +371,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
             continue;
         }
         if ((puni.m_Flags & mri::PUNI_FLAG_Hagure) == 0) {
-            mri::LswData data = {};
+            data = {};
             mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);
             mri::ResetPuni(&puni);
             bool toEntrance = std::strcmp(areaname.c_str(), "mri_00") == 0;
@@ -373,7 +381,6 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         } else if (sameMap) {
             puni.m_Flags |= mri::PUNI_FLAG_NoExit;
         } else {
-            mri::LswData data;
             data.m_Area = static_cast<u8>(mri::g_PuniSystem->m_AreaCode);
             data.m_X = static_cast<s16>(static_cast<s32>(puni.m_Pos.get_x() / 0.1f));
             data.m_Y = static_cast<s16>(static_cast<s32>(puni.m_Pos.get_y() / 0.1f));
@@ -383,7 +390,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     }
     if (!sameMap && std::strcmp(areaname.c_str(), "mri_00") == 0) {
         for (s32 i = 0; i < 0x66; i++) {
-            mri::LswData data = {};
+            data = {};
             mri::SetLswData("LSW_MRI_GUIDE_HAGURE", i, &data);
         }
     }
@@ -396,6 +403,9 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
     (void)kind;
     (void)kind2;
     (void)dir;
+    f32 x = 0.0f;
+    f32 y = 0.0f;
+    f32 z = 0.0f;
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_Attack = 0;
     wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
@@ -622,8 +632,7 @@ static void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
     } else if (flag == 2) {
         end = 0x78;
     } else {
-        as::Context::current()->done();
-        return;
+        goto done;
     }
     for (s32 num = 0x6e; num < end; num++) {
         f32 x = mri::RandRange(sx + -5.0f, sx + 5.0f);
@@ -655,6 +664,7 @@ static void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
         puni.m_Flags |= mri::PUNI_FLAG_Teki | mri::PUNI_FLAG_Toge | mri::PUNI_FLAG_Active |
                         mri::PUNI_FLAG_Atari | mri::PUNI_FLAG_Option;
     }
+done:
     as::Context::current()->done();
 }
 
@@ -1135,14 +1145,19 @@ static void SetYMode(s32 ypostype) {
 static void AllFallCheck() {
     Puni* punis = mri::g_Punis;
     math::Vec3 down(0.0f, -0.2f, 0.0f);
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        Puni& puni = punis[i];
+    Puni* next = &punis[mri::MIKATA_NUM];
+    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++, next++) {
+        Puni& puni = *next;
         if (!(puni.m_Flags & mri::PUNI_FLAG_Active)) {
             continue;
         }
+        CollisionSegment segment;
         CollisionResult result;
-        math::Vec3 start(puni.m_Pos.get_x(), puni.m_Pos.get_y() + 0.1f, puni.m_Pos.get_z());
-        CollisionSegment segment(start, start + down);
+        math::Vec3 start;
+        start = puni.m_Pos;
+        start.set_y(start.get_y() + 0.1f);
+        segment.m_Start = start;
+        segment.m_End = start + down;
         if (!g_CollisionScene->checkSegment(&result, segment, nullptr, COLLISION_MASK_FLOOR)) {
             mri::ResetPuni(&puni);
             puni.m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -1399,22 +1414,37 @@ static void ForceSeOff() {
     as::Context::current()->done();
 }
 
+// Writes `pos` into the data in tenths, a byte at a time (the data is not aligned), and gives the
+// data back for SetLswData: main fills it after the call's name and index.
+static const mri::LswData* PackLswData(mri::LswData* data, const math::Vec3& pos) {
+    u8* bytes = reinterpret_cast<u8*>(data);
+    s16 x = pos.get_x() / 0.1f;
+    s16 y = pos.get_y() / 0.1f;
+    bytes[1] = x;
+    bytes[2] = x >> 8;
+    bytes[3] = y;
+    bytes[4] = y >> 8;
+    s16 z = pos.get_z() / 0.1f;
+    bytes[5] = z;
+    bytes[6] = z >> 8;
+    return data;
+}
+
 // Saves where each puni out is: the area and position of a stray one, nothing for the others.
 // 0x7100a966a0
 static void AllSave() {
     Puni* punis = mri::g_Punis;
-    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++) {
-        Puni& puni = punis[i];
+    Puni* next = &punis[mri::MIKATA_NUM];
+    for (s32 i = mri::MIKATA_NUM; i <= mri::MIKATA_END; i++, next++) {
+        Puni& puni = *next;
         if ((puni.m_Flags & (mri::PUNI_FLAG_Active | mri::PUNI_FLAG_Event)) != mri::PUNI_FLAG_Active) {
             continue;
         }
         if (puni.m_Flags & mri::PUNI_FLAG_Hagure) {
+            math::Vec3 pos = puni.m_Pos;
             mri::LswData data;
             data.m_Area = mri::g_PuniSystem->m_AreaCode;
-            data.m_X = puni.m_Pos.get_x() / 0.1f;
-            data.m_Y = puni.m_Pos.get_y() / 0.1f;
-            data.m_Z = puni.m_Pos.get_z() / 0.1f;
-            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);
+            mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, PackLswData(&data, pos));
         } else {
             mri::LswData data = {};
             mri::SetLswData("LSW_MRI_GUIDE_HAGURE", puni.m_Random - 1, &data);

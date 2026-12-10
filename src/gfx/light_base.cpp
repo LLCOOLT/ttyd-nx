@@ -177,7 +177,7 @@ PointLight LightGroup::createPointLight() {
     std::shared_ptr<LightInfo> info = MakeLightInfo(LightInfo::TYPE_POINT);
     std::string name = std::string("light") + std::to_string(m_NextLightId++);
     info->setName(name.c_str());
-    m_Lights.push_back(info);
+    m_Lights.emplace_back(info);
     PointLight light;
     light.m_Data = info;
     light.m_Light = info.get();
@@ -189,7 +189,7 @@ SpotLight LightGroup::createSpotLight() {
     std::shared_ptr<LightInfo> info = MakeLightInfo(LightInfo::TYPE_SPOT);
     std::string name = std::string("light") + std::to_string(m_NextLightId++);
     info->setName(name.c_str());
-    m_Lights.push_back(info);
+    m_Lights.emplace_back(info);
     SpotLight light;
     light.m_Data = info;
     light.m_Light = info.get();

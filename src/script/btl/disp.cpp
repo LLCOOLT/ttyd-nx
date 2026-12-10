@@ -9,21 +9,12 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/disp/constants.h"
 #include "wld/btl/item/item.h"
+#include "wld/btl/item/manager.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/model.h"
 #include "pouch/pouch.h"
 
 using namespace wld::btl;
-
-namespace wld {
-namespace btl {
-namespace unit {
-// Creates a unit model of `model` with the animation group `anime` under `manager`
-// (0x710079c440; not decompiled yet).
-ModelHandle CreateModel(f32 frame, ModelManager* manager, const char* model, const char* anime);
-}  // namespace unit
-}  // namespace btl
-}  // namespace wld
 
 // 0x710075c590
 static void ConvertToDispPosition(f32& x, f32& y, f32& z) {
@@ -67,9 +58,9 @@ static void DispItemIcon(f32 x, f32 y, f32 z, const as::string& itemId, f32 fram
     f32& left = as::Context::current()->m_NativeWork.refFloat();
     if (as::Context::current()->isFirstCall()) {
         left = frame;
-        unit::ModelHandle handle =
-            unit::CreateModel(0.0f, g_BattleWork->m_ModelManager, "DispItemIcon", itemId.c_str());
-        unit::Model* icon = handle.get();
+        item::ItemHandle handle = static_cast<item::Manager*>(g_BattleWork->m_ItemManager)
+                                      ->entry(0.0f, "DispItemIcon", itemId.c_str());
+        item::Item* icon = handle.get();
         if (icon != nullptr) {
             icon->m_Position = math::Vec3(wld::btl::ui::g_DispScale * x, wld::btl::ui::g_DispScale * y, wld::btl::ui::g_DispScale * z);
         }

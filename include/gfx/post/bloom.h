@@ -56,8 +56,9 @@ public:
     // The "bloom" parameters (0x7100911a04).
     void exchangeParams(ParamArchive& archive) override;
 
-    // Draws the elements that mask the bloom ("meshBloomMask"; inlined into draw).
-    void _writeBloomMask(CommandBuffer& buffer);
+    // Draws the elements that mask the bloom ("meshBloomMask"; inlined into draw); whether any were
+    // drawn.
+    bool _writeBloomMask(CommandBuffer& buffer);
 
     std::array<std::shared_ptr<Shader>, 10> m_BloomShaders;  // 0x630: "shader_pass" 0 to 9
     std::shared_ptr<Shader> m_MaskShader;       // 0x6d0: pass 0 with "is_mask_binarization"
@@ -65,11 +66,11 @@ public:
     UniformBuffer m_ParamBuffer;                // 0x6f0: Params
     // BlurParams of each size, horizontal then vertical.
     std::array<std::array<UniformBuffer, 2>, 4> m_BlurBuffers;  // 0x790
-    ColorBuffer* m_HdrBuffer = nullptr;         // 0xc90: "full_r11g11b10"
+    ColorBuffer* m_HdrBuffer;                   // 0xc90: "full_r11g11b10"
     util::Sampler m_LinearSampler;              // 0xc98
     util::TextureSet m_BlurTargets[4];          // 0xd18: 800x450 down to 100x56
     util::TextureSet m_BlurWorkTargets[4];      // 0xf78: the same sizes
-    ColorBuffer* m_LdrBuffer = nullptr;         // 0x11d8: "full_r8g8b8a8"
+    ColorBuffer* m_LdrBuffer;                   // 0x11d8: "full_r8g8b8a8"
     nn::gfx::BlendState m_CopyBlend;            // 0x11e0: blend mode 11, max (combines a size into the next larger)
     nn::gfx::BlendState m_BloomBlend;           // 0x1208: blend mode 2, additive (composites the bloom into the frame)
     nn::gfx::BlendState m_MaskBlend;            // 0x1230: blend mode 5

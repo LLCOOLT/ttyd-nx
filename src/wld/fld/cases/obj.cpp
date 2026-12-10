@@ -11,6 +11,7 @@
 #include "as/manager.h"
 #include "as/string.h"
 #include "as/variable.h"
+#include "wld/fld/find_function.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/npc.h"
@@ -104,10 +105,9 @@ __attribute__((noinline)) void Obj::run() {
     if (m_Arg != nullptr) {
         s32 typeId = m_Arg->GetTypeId();
         asITypeInfo* typeInfo = as::g_Engine->GetTypeInfoById(typeId);
-        const char* ns = typeInfo->GetNamespace();
-        const char* typeName = typeInfo->GetName();
-        const char* declFmt = m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)";
-        if (as::g_Manager->findMethod(m_Script.get(), ns, typeName, formatStr(declFmt, m_Func).c_str()) != nullptr) {
+        if (as::g_Manager->findMethod(m_Script, typeInfo->GetNamespace(), typeInfo->GetName(),
+                                      formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func)
+                                          .c_str()) != nullptr) {
             m_Running = as::g_Manager->createNamedMethodContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script, m_Arg->GetValueObject(),
                 typeInfo->GetNamespace(), typeInfo->GetName(),
@@ -122,8 +122,7 @@ __attribute__((noinline)) void Obj::run() {
         }
     } else {
         const char* declFmt = m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)";
-        if (as::g_Manager->findFunction(m_Script.get(), formatStr(declFmt, m_Func).c_str(), nullptr, false) !=
-            nullptr) {
+        if (as::g_Manager->findFunction(m_Script, formatStr(declFmt, m_Func).c_str()) != nullptr) {
             m_Running = as::g_Manager->createNamedContext(
                 formatStr("%s_%s", m_Name, "cases").c_str(), m_Script,
                 formatStr(m_Arg2 != nullptr ? "void %s(any@ arg)" : "void %s(void)", m_Func).c_str(),
@@ -141,19 +140,17 @@ __attribute__((noinline)) void Obj::run() {
     m_Check->run(this, nullptr);
     m_Callback(this);
     if (m_Running.get() != nullptr) {
-        if ((m_Flags & FLAG_NOT_PLAYER) == 0) {
-            m_Running.get()->m_Player = m_Player;
+        // The character the case met, as each kind; without one, the player it was set up with.
+        if (chr::Chr* chr = m_Chr.get()) {
+            m_Running.get()->m_Player = player::PlayerHandle(chr::DynamicCast<player::Player>(chr));
+            m_Running.get()->m_Npc = npc::NpcHandle(chr::DynamicCast<npc::Npc>(m_Chr.get()));
+            m_Running.get()->m_Party = party::PartyHandle(chr::DynamicCast<party::Party>(m_Chr.get()));
+            m_Running.get()->m_Mobj = mobj::MobjHandle(chr::DynamicCast<mobj::Mobj>(m_Chr.get()));
+            m_Running.get()->m_Item = item::ItemHandle(chr::DynamicCast<item::Item>(m_Chr.get()));
         } else {
-            m_Running.get()->m_Player = player::PlayerHandle(chr::DynamicCast<player::Player>(m_Chr.get()));
+            m_Running.get()->m_Player = m_Player;
         }
-        m_Running.get()->m_Npc = npc::NpcHandle(chr::DynamicCast<npc::Npc>(m_Chr.get()));
-        m_Running.get()->m_Party = party::PartyHandle(chr::DynamicCast<party::Party>(m_Chr.get()));
-        m_Running.get()->m_Mobj = mobj::MobjHandle(chr::DynamicCast<mobj::Mobj>(m_Chr.get()));
-        m_Running.get()->m_Item = item::ItemHandle(chr::DynamicCast<item::Item>(m_Chr.get()));
-        if (m_Running.get()->m_State == as::Context::STATE_RUNNING) {
-            as::g_Manager->executeContext(m_Running.get(), false, std::function<void(as::Context*)>(), false);
-        }
-        as::g_Manager->executeInherited();
+        as::g_Manager->executeContext(m_Running);
     }
     m_Flags &= ~FLAG_HIT;
 }

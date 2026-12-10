@@ -212,6 +212,11 @@ void HouseDoorFilter::setBakeFadeModel(models::DefaultObj* model) {
     }
 }
 
+void HouseDoorFilter::showMapShape(models::DefaultObj* mapModel, const char* bone) {
+    showBoneShapes(mapModel, bone);
+    showBoneShapes(m_DoorShape, bone);
+}
+
 // 0x7100a7ad9c
 void HouseDoorFilter::showBoneShapes(models::DefaultObj* model, const char* bone) {
     if (model == nullptr || bone == nullptr) {

@@ -403,7 +403,7 @@ struct Blink {
 
 // A stop that restarts when its script ends (an element of StopWait::restarts, 0x38 bytes).
 struct StopRestart {
-    StopRestart() : mode(0), restart(false) {}
+    StopRestart() = default;
     StopRestart(const StopRestart&) = default;
     StopRestart(StopRestart&& other) noexcept
         : name(std::move(other.name)),
@@ -415,8 +415,8 @@ struct StopRestart {
 
     std::string name;           // the stop's name
     as::ContextHandle context;  // 0x18: the script whose end restarts it (player::AutoRestart)
-    s32 mode;                   // 0x30: STOP_RESTART_*
-    bool restart;               // 0x34: StopWait::restart named it; the next update restarts it
+    s32 mode;                   // 0x30: STOP_RESTART_* (zeroed by the value-initialisation)
+    bool restart = false;              // 0x34: StopWait::restart named it; the next update restarts it
 };
 
 class Player;
@@ -984,12 +984,12 @@ public:
         m_SystemCtrl->blinkCount = frame;
         if (!m_SystemCtrl->blinkBusy) {
             Blink& blink = m_Blink;
-            blink.mode = BLINK_MODE_SCRIPT;
-            blink.timer = 0;
             s32 interval = frame > 60 ? 3 : 1;
-            blink.interval = interval;
+            blink.mode = BLINK_MODE_SCRIPT;
             blink.frame = 0;
+            blink.interval = interval;
             blink.period = interval * 2;
+            blink.timer = 0;
             blink.enabled = true;
         }
     }

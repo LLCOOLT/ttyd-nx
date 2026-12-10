@@ -256,54 +256,57 @@ void Keyboard::setupToOffScreen() {
 void Keyboard::moveCursor(u32 dir) {
     snd::se::Play("", "SE_SYS_Keyboard_Cursor", snd::Fade(0.0f), 0.0f, 1.0f);
     u32 decisionDir = m_DecisionDir;
-    if (decisionDir == 0) {
-        // On a key: leave the grid for the decision button at its edge, or go to the next key.
-        m_CursorKey->playAnim("Unit_Keyboard_Default");
-        if (m_CursorKey->m_EdgeDirs & dir) {
-            m_DecisionDir = dir;
-            m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Select", 0, true, false, false);
-            return;
+    if (decisionDir != 0) {
+        // On the decision button.
+        m_DecisionDir = 0;
+        m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Default", 0, true, false, false);
+        if (decisionDir == dir) {
+            // On through the edge, to the key past the one it left.
+            if (KeyModel** next = NextKey(m_CursorKey, dir)) {
+                m_CursorKey = *next;
+            }
+            m_CursorKey->playAnim("Unit_Keyboard_Select");
+        } else if ((decisionDir | dir) != (KEY_DIR_LEFT | KEY_DIR_RIGHT) &&
+                   (decisionDir | dir) != (KEY_DIR_UP | KEY_DIR_DOWN)) {
+            // Sideways: to the key the button leads to that way, staying when there is none.
+            KeyModel* key = nullptr;
+            switch (dir) {
+            case KEY_DIR_UP:
+                key = m_DecisionNext[0];
+                break;
+            case KEY_DIR_DOWN:
+                key = m_DecisionNext[1];
+                break;
+            case KEY_DIR_LEFT:
+                key = m_DecisionNext[2];
+                break;
+            case KEY_DIR_RIGHT:
+                key = m_DecisionNext[3];
+                break;
+            }
+            if (key == nullptr) {
+                m_DecisionDir = decisionDir;
+                m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Select", 0, true, false, false);
+                return;
+            }
+            m_CursorKey = key;
+            m_CursorKey->playAnim("Unit_Keyboard_Select");
+        } else {
+            // Back the way it came: the key it left.
+            m_CursorKey->playAnim("Unit_Keyboard_Select");
         }
-        if (KeyModel** next = NextKey(m_CursorKey, dir)) {
-            m_CursorKey = *next;
-        }
-        m_CursorKey->playAnim("Unit_Keyboard_Select");
         return;
     }
-    // On the decision button.
-    m_DecisionDir = 0;
-    m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Default", 0, true, false, false);
-    if (decisionDir == dir) {
-        // On through the edge, to the key past the one it left.
-        if (KeyModel** next = NextKey(m_CursorKey, dir)) {
-            m_CursorKey = *next;
-        }
-    } else if ((decisionDir | dir) != (KEY_DIR_LEFT | KEY_DIR_RIGHT) &&
-               (decisionDir | dir) != (KEY_DIR_UP | KEY_DIR_DOWN)) {
-        // Sideways: to the key the button leads to that way, staying when there is none.
-        KeyModel* key = nullptr;
-        switch (dir) {
-        case KEY_DIR_UP:
-            key = m_DecisionNext[0];
-            break;
-        case KEY_DIR_DOWN:
-            key = m_DecisionNext[1];
-            break;
-        case KEY_DIR_LEFT:
-            key = m_DecisionNext[2];
-            break;
-        case KEY_DIR_RIGHT:
-            key = m_DecisionNext[3];
-            break;
-        }
-        if (key == nullptr) {
-            m_DecisionDir = decisionDir;
-            m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Select", 0, true, false, false);
-            return;
-        }
-        m_CursorKey = key;
+    // On a key: leave the grid for the decision button at its edge, or go to the next key.
+    m_CursorKey->playAnim("Unit_Keyboard_Default");
+    if (m_CursorKey->m_EdgeDirs & dir) {
+        m_DecisionDir = dir;
+        m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Select", 0, true, false, false);
+        return;
     }
-    // Back the way it came: the key it left.
+    if (KeyModel** next = NextKey(m_CursorKey, dir)) {
+        m_CursorKey = *next;
+    }
     m_CursorKey->playAnim("Unit_Keyboard_Select");
 }
 
@@ -621,7 +624,7 @@ void Keyboard::update() {
                 m_KeyboardLayer.playAnim("Wdw_Keyboard_Screen_In", 1, false, false, false);
                 m_KeyboardLayer.playAnim("Wdw_Keyboard_Select_Loop", 2, false, false, false);
                 if (UI* ui = FindUI(m_KeyboardLayer, "Txt_InputSentence")) {
-                    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+                    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                     u16 space = u' ';
                     s32 trailing = 0;
                     for (KeyModel* key : m_Keys) {
@@ -690,7 +693,7 @@ void Keyboard::update() {
             if (m_CursorKey->m_TextLength >= 1) {
                 std::string node = "Txt_InputWord_" + std::to_string(m_InputPos + 1);
                 if (UI* ui = FindUI(m_KeyboardLayer, node.c_str())) {
-                    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+                    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                     writer->StartPrint();
                     writer->resetCursor();
                     nn::font::TextWriterBase<u16> printer(*writer);
@@ -705,7 +708,7 @@ void Keyboard::update() {
         } else if (trigger & hid::PAD_B) {
             std::string node = "Txt_InputWord_" + std::to_string(prevInputPos + 1);
             if (UI* ui = FindUI(m_KeyboardLayer, node.c_str())) {
-                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+                msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                 writer->StartPrint();
                 writer->EndPrint();
             }

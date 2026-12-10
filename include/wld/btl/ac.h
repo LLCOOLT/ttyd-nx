@@ -11,6 +11,7 @@
 #include "snd/handle_ptr.h"
 #include "types.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/handle.h"
 #include "wld/btl/unit/model.h"
 #include "wld/res/res.h"
 
@@ -102,7 +103,7 @@ struct SacGenkiStar {
     f32 m_Phase;          // 0x74
     f32 m_PhaseSpeed;     // 0x78
     u8 pad_7c[0x80 - 0x7c];
-    unit::ModelHandle m_Model;  // 0x80
+    item::ItemHandle m_Model;  // 0x80
     snd::VoiceHandle m_Se;      // 0xa0
 };
 static_assert(sizeof(SacGenkiStar) == 0xb0, "SacGenkiStar layout");
@@ -142,8 +143,8 @@ struct SacGenkiWeapon {
     math::Vec3 m_Pos;           // 0x10
     math::Vec3 m_TrailPos[3];   // 0x20
     math::Vec3 m_Vel;           // 0x50
-    unit::ModelHandle m_Model;      // 0x60
-    unit::ModelHandle m_Trails[3];  // 0x80
+    item::ItemHandle m_Model;      // 0x60
+    item::ItemHandle m_Trails[3];  // 0x80
     snd::VoiceHandle m_Se;          // 0xe0
 };
 static_assert(sizeof(SacGenkiWeapon) == 0xf0, "SacGenkiWeapon layout");
@@ -752,7 +753,7 @@ public:
     f32 m_DekaStarScaleStart;         // 0x2630
     f32 m_DekaStarScaleEnd;           // 0x2634
     // The handle's vtable is at 0x2638, its serial at 0x2640 (end_deka 0x71007f7510).
-    unit::ModelHandle m_DekaYuka;     // 0x2638
+    item::ItemHandle m_DekaYuka;     // 0x2638
     snd::VoiceHandle m_DekaStarSe;      // 0x2658
     snd::VoiceHandle m_DekaStarGrowSe;  // 0x2668
     u8 pad_2678[0x2680 - 0x2678];
@@ -847,13 +848,13 @@ public:
     s32 m_BakuStarStoneStep;  // 0x2d50
     f32 m_BakuStarFrame;      // 0x2d54
     u8 pad_2d58[0x2d60 - 0x2d58];
-    math::Vec4 m_BakuStarPos;    // 0x2d60
-    math::Vec4 m_BakuStarStart;  // 0x2d70
-    math::Vec4 m_BakuStarEnd;    // 0x2d80
+    math::Vec3 m_BakuStarPos;    // 0x2d60
+    math::Vec3 m_BakuStarStart;  // 0x2d70
+    math::Vec3 m_BakuStarEnd;    // 0x2d80
     math::Vec4 m_BakuStarVel;    // 0x2d90
     math::Vec4 m_BakuStarScale;  // 0x2da0
     math::Vec4 m_BakuStarRot;    // 0x2db0
-    unit::ModelHandle m_BakuStar;   // 0x2dc0
+    item::ItemHandle m_BakuStar;   // 0x2dc0
     snd::VoiceHandle m_BakuStarSe;  // 0x2de0
     // Mario's walk to the bomb and back (its start and end) and his hops while his side holds
     // the bomb (y: the speed); the partner's hops; the hop of the audience seats that throw.
@@ -924,7 +925,7 @@ public:
     math::Vec3 m_MukiStarStoneScale;  // 0x35b0
     math::Vec3 m_MukiStarStoneRot;    // 0x35c0
     // The object end_muki deletes (0x71007f7c50 reads the handle's serial at 0x35d8).
-    unit::ModelHandle m_MukiObject;   // 0x35d0
+    item::ItemHandle m_MukiObject;   // 0x35d0
     u8 m_MukiWork[0x288];      // 0x35f0
     s32 m_MukiNoPoisonCount;   // 0x3878
     s32 m_MukiPowerLeft;       // 0x387c
@@ -989,7 +990,7 @@ public:
     u8 pad_3a10[0x3a20 - 0x3a10];
     math::Vec4 m_ScissorStarScale;  // 0x3a20
     math::Vec4 m_ScissorStarRot;    // 0x3a30
-    unit::ModelHandle m_ScissorStar;  // 0x3a40
+    item::ItemHandle m_ScissorStar;  // 0x3a40
     snd::VoiceHandle m_ScissorStarSe;  // 0x3a60
     // The stroke's line and the loop's filled triangles.
     gfx::models::PrimObj* m_ScissorLine;  // 0x3a70
@@ -1038,7 +1039,7 @@ public:
     math::Vec3 m_SukiStarStoneScale;  // 0x3da0
     math::Vec3 m_SukiStarStoneRot;    // 0x3db0
     // (end_suki 0x71007f9b70 reads the handle's serial at 0x3dc8.)
-    unit::ModelHandle m_SukiObject;  // 0x3dc0
+    item::ItemHandle m_SukiObject;  // 0x3dc0
     snd::VoiceHandle m_SukiSe;       // 0x3de0
     s32 m_SukiAlpha;                 // 0x3df0
     u8 pad_3df4[0x3e00 - 0x3df4];
@@ -1075,13 +1076,13 @@ public:
     s32 m_ZubaStarStarStoneStep;  // 0x4990
     f32 m_ZubaStarStarFrame;      // 0x4994
     u8 pad_4998[0x49a0 - 0x4998];
-    math::Vec4 m_ZubaStarStarPos;    // 0x49a0
-    math::Vec4 m_ZubaStarStarStart;  // 0x49b0
-    math::Vec4 m_ZubaStarStarEnd;    // 0x49c0
+    math::Vec3 m_ZubaStarStarPos;    // 0x49a0
+    math::Vec3 m_ZubaStarStarStart;  // 0x49b0
+    math::Vec3 m_ZubaStarStarEnd;    // 0x49c0
     u8 pad_49d0[0x49e0 - 0x49d0];
     math::Vec4 m_ZubaStarStarScale;  // 0x49e0
     math::Vec4 m_ZubaStarStarRot;    // 0x49f0
-    unit::ModelHandle m_ZubaStarStar;   // 0x4a00
+    item::ItemHandle m_ZubaStarStar;   // 0x4a00
     snd::VoiceHandle m_ZubaStarStarSe;  // 0x4a20
     // The drawing's line and its filled pieces.
     gfx::models::PrimObj* m_ZubaStarLine;  // 0x4a30

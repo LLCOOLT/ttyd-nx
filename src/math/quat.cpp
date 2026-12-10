@@ -62,11 +62,43 @@ Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
 }
 
 // 0x71002861b4
+// FAKE: (docs/FAKES.md) nn::util::SinCosEst with the cosine's first step loading its second
+// coefficient before the product (main's order here; the SDK inline gives the product first).
+static inline void SinCosEstQuat(f32* outSin, f32* outCos, f32 radian) {
+    f32 sign;
+    f32 x = nn::util::detail::ReduceRadian(&sign, radian);
+    f32 x2 = x * x;
+    f32 s = nn::util::detail::SinCoefficients[0] * x2;
+    s = nn::util::detail::SinCoefficients[1] - s;
+    s = x2 * s;
+    s = s - nn::util::detail::SinCoefficients[2];
+    s = x2 * s;
+    s = nn::util::detail::SinCoefficients[3] + s;
+    s = x2 * s;
+    s = s - nn::util::detail::SinCoefficients[4];
+    s = x2 * s;
+    s = s + 1.0f;
+    s = x * s;
+    f32 c = nn::util::detail::CosCoefficients[0];
+    c = nn::util::detail::CosCoefficients[1] - c * x2;
+    c = x2 * c;
+    c = c - nn::util::detail::CosCoefficients[2];
+    c = x2 * c;
+    c = nn::util::detail::CosCoefficients[3] + c;
+    c = x2 * c;
+    c = c - nn::util::detail::CosCoefficients[4];
+    c = x2 * c;
+    c = c + 1.0f;
+    c = sign * c;
+    *outSin = s;
+    *outCos = c;
+}
+
 Quat Quat::FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) {
     f32 sr, cr, sp, cp, sy, cy;
-    nn::util::SinCosEst(&sr, &cr, roll * 0.5f);
-    nn::util::SinCosEst(&sp, &cp, pitch * 0.5f);
-    nn::util::SinCosEst(&sy, &cy, yaw * 0.5f);
+    SinCosEstQuat(&sr, &cr, roll * 0.5f);
+    SinCosEstQuat(&sp, &cp, pitch * 0.5f);
+    SinCosEstQuat(&sy, &cy, yaw * 0.5f);
     return Quat(sp * cy * cr + cp * sy * sr, cp * sy * cr - sp * cy * sr, cp * cy * sr - sp * sy * cr,
                 cp * cy * cr + sp * sy * sr);
 }

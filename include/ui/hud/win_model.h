@@ -176,11 +176,11 @@ void winLogListSelect(s32 list, s32 row);
 // Lets go of what the emitters of `effect` follow (src/ui/hud/win_effect.cpp).
 void winEffectUnbind(eft::Effect* effect);
 // Hides the log's pages and kills the star stones' effects (0x710048173c).
-void winLogPagesHide();
+void winLogPagesHide(WinWork* wp);  // wp unused (main passes it)
 // Shows the log's enemy list in its window (0x71004846f4).
-void winLogEnemyListOpen();
+void winLogEnemyListOpen(WinWork* wp);
 // Opens the log's crystal star page with the stars found sparkling (0x7100481258).
-void winLogStarStoneOpen();
+void winLogStarStoneOpen(WinWork* wp);
 // Whether every layout of the menu has loaded (0x710047ccb0).
 bool winModelIsLoaded();
 // Shows the menu's frame and tabs with their opening animations; the party and badge tabs are
@@ -190,9 +190,6 @@ void winMenuIn(WinWork* wp);
 void winMenuOut(WinWork* wp);
 // Puts the star power gauge of Mario's page at `maxSp` and `sp` hundredths (0x7100489d3c).
 void winMarioSpAnim(WinWork* wp, s32 sp, s32 maxSp);
-// Puts the BP gauge of the badge page at `bp` of `maxBp` (0x7100489874; name invented in the
-// drafting of ui/hud_3, not decompiled yet).
-void winBadgeBpAnim(WinWork* wp, s32 bp, s32 maxBp);
 // Scroll the memo's star piece and shine sprite lists a quarter of the way towards row `row`
 // (0x7100488154, 0x71004888d4), and the art and sound galleries' lists (0x7100ab11b0,
 // 0x7100ab5360). Names invented in the drafting of ui/hud_3; not decompiled yet.
@@ -261,7 +258,7 @@ void winSoundNewClear(WinWork* wp);
 // gallery's picture viewer away (0x7100aad240), as the log closes. Names invented in the drafting
 // of ui/hud_3; not decompiled yet.
 void winLogMonosiriExit(WinWork* wp);
-void winArtViewExit();
+void winArtViewExit(WinWork* wp);  // wp unused (main passes it)
 // Whether the log's recipe page can be opened (0x710099fc10; name invented in the drafting of
 // ui/hud_3, not decompiled yet).
 bool winLogFoodEnabled(WinWork* wp);
@@ -321,7 +318,7 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
 void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns);
 void winLogListPreviewShow(WinWork* wp, s32 id);
 // Opens the log's memo page with its lists' first titles (0x7100486e24).
-void winLogMemoOpen();
+void winLogMemoOpen(WinWork* wp);
 // The memo's texts: printed (squeezed to the memo with `fit`; 0x71004873e4), set as a text box
 // (0x71004876cc), and the height of a text (0x7100487808).
 void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& label, math::Vec3 pos,

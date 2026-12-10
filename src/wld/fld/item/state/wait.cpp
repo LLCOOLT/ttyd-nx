@@ -38,7 +38,7 @@ void Wait::update(Item* item) {
     if ((hit & reaction & ITEM_TOUCH_BLOCK_MASK) != 0) {
         return;
     }
-    if (IsTouchedByMario(item)) {
+    if (IsTouchedByMarioUnblocked(item)) {
         if (CanGetNow(item)) {
             GetByTouch(item);
         }

@@ -22,11 +22,7 @@ public:
     void _setupTask() override;
     bool _needsSetup() override { return true; }  // 0x71003063e0
 
-    // FAKE: out of line in src/fs/manager.cpp. Defined inline it is emitted in src/fs/cache_file.cpp (the
-    // vtable's file, linked first) and the vtable is reached directly; main's copy is in the
-    // manager's unit and reaches it through the GOT. Declared after _loadingTask, which stays
-    // the key function (the vtable is emitted with it).
-    ~CacheFile() override;  // 0x7100306300
+    ~CacheFile() override {}  // 0x7100306300
 
     Callback m_Callback;
 };

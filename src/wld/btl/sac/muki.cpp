@@ -20,6 +20,7 @@
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/model.h"
 #include "wld/btl/unit/parts.h"
+#include "wld/system.h"
 
 namespace wld {
 namespace btl {
@@ -35,13 +36,6 @@ UIMuki* Manager::getUI<UIMuki>() {
 namespace sac {
 
 namespace {
-
-inline s32 MukiRandi(s32 max) {
-    if (max == 0) {
-        return 0;
-    }
-    return std::uniform_int_distribution<s32>(0, abs(max) - 1)(math::g_RandomEngine);
-}
 
 inline void StepMukiDisp(f32& disp, f32 target) {
     f32 diff = target - disp;
@@ -449,7 +443,7 @@ void MukiPoint() {
             if (hit.m_Timer <= 0.0f) {
                 s32 max = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MAX_INITIAL"));
                 s32 min = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MIN_INITIAL"));
-                hit.m_Timer = static_cast<f32>(MukiRandi(max - min + 1) + min);
+                hit.m_Timer = static_cast<f32>(Irand(max - min + 1) + min);
             }
             hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
             if (hit.m_Timer <= 0.0f) {
@@ -461,7 +455,7 @@ void MukiPoint() {
             if (hit.m_Timer <= 0.0f) {
                 s32 max = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MAX"));
                 s32 min = static_cast<s32>(GetParam("SAC_MUKI_INTERVAL_FRAME_MIN"));
-                hit.m_Timer = static_cast<f32>(MukiRandi(max - min + 1) + min);
+                hit.m_Timer = static_cast<f32>(Irand(max - min + 1) + min);
             }
             hit.m_Timer -= pouch::g_PouchData->fieldTimeStep;
             if (hit.m_Timer <= 0.0f) {
@@ -532,23 +526,24 @@ void MukiIcon() {
                 work->m_MukiDefenseLeft > 0 ? static_cast<s32>(GetParam("SAC_MUKI_DEFFENCE_APPEAR_RATE")) : 0;
             s32 poisonRate =
                 work->m_MukiPoisonLeft > 0 ? static_cast<s32>(GetParam("SAC_MUKI_DOKU_KINOKO_APPEAR_RATE")) : 0;
-            s32 roll = MukiRandi(poisonRate + defenseRate + powerRate);
+            s32 roll = Irand(poisonRate + defenseRate + powerRate);
             s32 kind = -1;
             if (roll < powerRate && work->m_MukiPowerLeft > 0) {
                 kind = 0;
             } else if (roll < powerRate + defenseRate && work->m_MukiDefenseLeft > 0) {
                 kind = 1;
             }
-            if (kind >= 0) {
-                panel.m_Kind = kind;
-                work->m_MukiNoPoisonCount++;
-            } else if (work->m_MukiPoisonLeft <= 0) {
-                panel.m_State = 0;
-                panel.m_Kind = -1;
-                break;
-            } else {
+            if (kind < 0) {
+                if (work->m_MukiPoisonLeft <= 0) {
+                    panel.m_State = 0;
+                    panel.m_Kind = -1;
+                    break;
+                }
                 panel.m_Kind = 2;
                 work->m_MukiNoPoisonCount = 0;
+            } else {
+                panel.m_Kind = kind;
+                work->m_MukiNoPoisonCount++;
             }
             if (work->m_MukiNoPoisonCount >= static_cast<s32>(GetParam("SAC_MUKI_DOKU_KINOKO_NOT_APPEAR"))) {
                 work->m_MukiNoPoisonCount = 0;
@@ -678,7 +673,7 @@ void MukiStar() {
         break;
     }
 
-    if (unit::Model* star = ac->m_MukiObject.get()) {
+    if (item::Item* star = ac->m_MukiObject.get()) {
         star->m_Position = ac->m_MukiStarStonePos * ui::g_DispScale;
         star->m_2ndRot = ac->m_MukiStarStoneRot;
         f32 size = ac->m_MukiStarStoneScale.get_x() * 1.5f;
@@ -692,20 +687,6 @@ void MukiStar() {
 s32 MainMuki(bool first, s32 arg) {
     ACWork* ac = g_BattleWork->m_AC;
     if (first) {
-        ac->m_MukiFlags = 0;
-        ac->m_MukiStep = 0;
-        ac->m_MukiTimer = 0.0f;
-        ac->m_MukiTimeLeft = 0.0f;
-        ac->m_MukiArg = 0;
-        ac->m_MukiPow = 0.0f;
-        ac->m_MukiPowDisp = 0.0f;
-        ac->m_MukiDef = 0.0f;
-        ac->m_MukiDefDisp = 0.0f;
-        ac->m_MukiPowBlink = 0.0f;
-        ac->m_MukiDefBlink = 0.0f;
-        ac->m_MukiBaseX = 0.0f;
-        ac->m_MukiBaseY = 0.0f;
-        ac->m_MukiPoisonTimer = 0.0f;
         ac->m_MukiCursorStep = 0;
         ac->m_MukiCursorTimer = 0.0f;
         ac->m_MukiCursorHit = 0;
@@ -734,6 +715,20 @@ s32 MainMuki(bool first, s32 arg) {
             panel->m_DispPanel = 0;
             panel->m_Point = 0;
         }
+        ac->m_MukiFlags = 0;
+        ac->m_MukiStep = 0;
+        ac->m_MukiTimer = 0.0f;
+        ac->m_MukiTimeLeft = 0.0f;
+        ac->m_MukiArg = 0;
+        ac->m_MukiPow = 0.0f;
+        ac->m_MukiPowDisp = 0.0f;
+        ac->m_MukiDef = 0.0f;
+        ac->m_MukiDefDisp = 0.0f;
+        ac->m_MukiPowBlink = 0.0f;
+        ac->m_MukiDefBlink = 0.0f;
+        ac->m_MukiBaseX = 0.0f;
+        ac->m_MukiBaseY = 0.0f;
+        ac->m_MukiPoisonTimer = 0.0f;
         ac->m_MukiStarStoneStep = 0;
         ac->m_MukiStarStoneFrame = 0.0f;
         ac->m_MukiStarStonePos = math::Vec3(0.0f, 0.0f, 0.0f);

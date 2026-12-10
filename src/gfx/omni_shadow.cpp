@@ -120,14 +120,23 @@ void BlurShadowMap(CommandBuffer& buffer, const UniformBuffer* blurs, s32 layer,
     DrawBlurPass(buffer, blurs[1]);
 }
 
+// The buffer's current GPU address, returned by value.
+nn::gfx::GpuAddress GpuAddressOf(const UniformBuffer& buffer) {
+    nn::gfx::GpuAddress address;
+    buffer.getGpuAddress(&address);
+    return address;
+}
+
 // Clears layer `layer` of `target`'s depth and makes the layer the render target.
-void BeginLayer(CommandBuffer& buffer, FrameBuffer& target, s32 layer) {
-    nn::gfx::DepthStencilView* depth = LayerDepthTarget(target, layer);
-    if (depth != nullptr) {
-        buffer.current().ClearDepthStencil(depth, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
+// The layer is read again after the clear.
+inline void BeginLayer(CommandBuffer& buffer, FrameBuffer& target, const s32& layer) {
+    nn::gfx::DepthStencilView* clear = LayerDepthTarget(target, layer);
+    if (clear != nullptr) {
+        buffer.current().ClearDepthStencil(clear, 1.0f, 0, nn::gfx::DepthStencilClearMode_DepthStencil, nullptr);
     }
+    nn::gfx::DepthStencilView* depth = LayerDepthTarget(target, layer);
     const nn::gfx::ColorTargetView* color = LayerColorTarget(target, layer);
-    buffer.current().SetRenderTargets(1, &color, LayerDepthTarget(target, layer));
+    buffer.current().SetRenderTargets(1, &color, depth);
 }
 
 }  // namespace
@@ -208,13 +217,13 @@ void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
     m_Near = NearOfRange(info.m_Range);
     m_Position = info.m_Position;
     m_FaceLayers[0] = info.m_Layers[0];
-    m_Layer = info.m_Layers[0];
     m_FaceLayers[1] = info.m_Layers[1];
+    m_Layer = m_FaceLayers[0];
     m_ClipDistance = info.m_ClipDistance;
-    float32x4_t eye = m_Position._v;
     float32x4_t dir = vld1q_f32(info.m_Direction);
+    float32x4_t eye = m_Position._v;
     float32x4_t up = nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f);
-    nn::util::neon::MatrixLookAtRightHanded(&m_ViewMatrix._m, eye, vaddq_f32(dir, eye), up);
+    nn::util::neon::MatrixLookAtRightHanded(&m_ViewMatrix._m, eye, vaddq_f32(eye, dir), up);
     nn::util::neon::MatrixLookAtRightHanded(&m_BackViewMatrix._m, eye, vsubq_f32(eye, dir), up);
 }
 
@@ -222,27 +231,33 @@ void PointLightShadowRenderer::setLight(const ShadowLightInfo& info) {
 s32 PointLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandBuffer& buffer, SceneObj* scene,
                                    FrameBuffer* target) {
     // What isVisible tests the elements against: a sphere around the light.
-    manager.m_Renderer->m_CullSphere.center._v = m_Position._v;
-    manager.m_Renderer->m_CullSphere.radius = m_Far;
+    float32x4_t position = m_Position._v;
+    f32 far = m_Far;
+    Renderer* cull = manager.m_Renderer;
+    cull->m_CullSphere.center._v = position;
+    cull->m_CullSphere.radius = far;
     scene->waitUpdateTask();
     util::Collect(scene->m_Models, m_Elements.get(), COLLECT_POINT_SHADOW, true);
     // 0x71003925b0: the elements at least the clip distance away.
     m_Elements->pickup(
         [this](const element::Element* element) { return m_ClipDistance * m_ClipDistance <= element->m_Depth; }, 0);
 
-    s32 drawn = 0;
-    for (s32 face = 0; face < 2; face++) {
-        renderer.clearDrawCache();
-        BeginLayer(buffer, *target, m_FaceLayers[face]);
-        if (face == 0) {
-            target->setViewport(buffer);
-        }
-        nn::gfx::GpuAddress address;
-        m_Shadows[face].getGpuAddress(&address);
-        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(ShadowBlock));
-        buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Geometry, address, sizeof(ShadowBlock));
-        drawn = m_Elements->drawPicked(buffer, SHADOW_SHADER_TYPE, SHADOW_DRAW_FLAGS);
-    }
+    // The front face, then the back face; the viewport is set once.
+    nn::gfx::GpuAddress address;
+    renderer.clearDrawCache();
+    BeginLayer(buffer, *target, m_FaceLayers[0]);
+    target->setViewport(buffer);
+    m_Shadows[0].getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(ShadowBlock));
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Geometry, address, sizeof(ShadowBlock));
+    m_Elements->drawPicked(buffer, SHADOW_SHADER_TYPE, SHADOW_DRAW_FLAGS);
+
+    renderer.clearDrawCache();
+    BeginLayer(buffer, *target, m_FaceLayers[1]);
+    m_Shadows[1].getGpuAddress(&address);
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, sizeof(ShadowBlock));
+    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Geometry, address, sizeof(ShadowBlock));
+    s32 drawn = m_Elements->drawPicked(buffer, SHADOW_SHADER_TYPE, SHADOW_DRAW_FLAGS);
     return drawn;
 }
 
@@ -349,9 +364,9 @@ s32 SpotLightShadowRenderer::draw(Manager& manager, Renderer& renderer, CommandB
     renderer.clearDrawCache();
     BeginLayer(buffer, *target, m_Layer);
     target->setViewport(buffer);
-    nn::gfx::GpuAddress address;
-    m_Shadow.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, m_Shadow.m_Size);
+    s32 current = buffer.m_Current;
+    nn::gfx::GpuAddress address = GpuAddressOf(m_Shadow);
+    buffer.m_Buffers[current].SetConstantBuffer(11, nn::gfx::ShaderStage_Vertex, address, m_Shadow.m_Size);
     s32 drawn = m_Elements->drawPicked(buffer, SHADOW_SHADER_TYPE, SHADOW_DRAW_FLAGS);
     manager.m_UpdateFlags = (manager.m_UpdateFlags & ~UPDATE_FLAG_SPOT_PICKUP) | (flags & UPDATE_FLAG_SPOT_PICKUP);
     return drawn;
@@ -366,27 +381,40 @@ void SpotLightShadowRenderer::blur(CommandBuffer& buffer, FrameBuffer& source, F
 // 0x7100391e74
 void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
     auto push = [this, renderer](s32 kind, s32 index) {
+        float32x4_t row0 = renderer->m_ViewMatrix._m.val[0];
+        float32x4_t row1 = renderer->m_ViewMatrix._m.val[1];
+        float32x4_t row2 = renderer->m_ViewMatrix._m.val[2];
+        float32x4_t row3 = renderer->m_ViewMatrix._m.val[3];
+        f32 near = renderer->m_Near;
+        f32 far = renderer->m_Far;
         Entry& entry = m_Entries[m_Count++];
         entry.m_Renderer = renderer;
-        entry.m_ViewMatrix = renderer->m_ViewMatrix;
-        entry.m_Near = renderer->m_Near;
-        entry.m_Far = renderer->m_Far;
+        entry.m_ViewMatrix._m.val[0] = row0;
+        entry.m_ViewMatrix._m.val[1] = row1;
+        entry.m_ViewMatrix._m.val[2] = row2;
+        entry.m_ViewMatrix._m.val[3] = row3;
+        entry.m_Near = near;
+        entry.m_Far = far;
         entry.m_Kind = kind;
         entry.m_Index = index;
     };
-    if (mode == 0) {
-        if (renderer->m_Type == LightInfo::TYPE_POINT) {
-            push(0, m_PointCount++);
+    if (mode != 0) {
+        if (mode == 1) {
+            if (renderer->m_Type == LightInfo::TYPE_POINT) {
+                push(0, m_PointCount);
+                m_PointCount++;
+            }
+            if (renderer->m_Type == LightInfo::TYPE_SPOT) {
+                push(1, m_SpotCount + 1);
+                m_SpotCount++;
+            }
+        } else if (renderer->m_Type == LightInfo::TYPE_SPOT) {
+            push(1, m_SpotCount + 1);
+            m_SpotCount++;
         }
-    } else if (mode == 1) {
-        if (renderer->m_Type == LightInfo::TYPE_POINT) {
-            push(0, m_PointCount++);
-        }
-        if (renderer->m_Type == LightInfo::TYPE_SPOT) {
-            push(1, m_SpotCount++);
-        }
-    } else if (renderer->m_Type == LightInfo::TYPE_SPOT) {
-        push(1, m_SpotCount++);
+    } else if (renderer->m_Type == LightInfo::TYPE_POINT) {
+        push(0, m_PointCount);
+        m_PointCount++;
     }
 }
 

@@ -89,11 +89,11 @@ public:
     nn::gfx::BlendState m_MaskBlend;                    // 0x8a48
     nn::gfx::DepthStencilState m_MaskTestState;         // 0x8a70: tests stencil bit 3
     // What calc found this frame.
-    bool m_HasLocalLights = false;                      // 0x8a8c
-    bool m_UsesPointLight[2] = {};                      // 0x8a8d: by the light's slot
-    bool m_UsesSpotLight[2] = {};                       // 0x8a8f
+    bool m_HasLocalLights;                              // 0x8a8c
+    bool m_UsesPointLight[2];                           // 0x8a8d: by the light's slot
+    bool m_UsesSpotLight[2];                            // 0x8a8f
     bool m_UsesDisableSunShadowMask;          // 0x8a91
-    bool m_IsAfterReflection = false;         // 0x8a92: set by event 10, cleared by calc
+    bool m_IsAfterReflection;                 // 0x8a92: set by event 10, cleared by calc
     s32 m_SunShadowDarkness;                  // 0x8a94
     s32 m_PointLightShadowDarkness;           // 0x8a98
     f32 m_OmniShadowBias;                     // 0x8a9c

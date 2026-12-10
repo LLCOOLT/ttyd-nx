@@ -106,7 +106,9 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Quat& rotation) {
 
 // 0x7100872d20
 Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
-    return Vec3(nn::util::neon::VectorRotate(value._v, Quat::FromEulerianAngle(rotation)._v));
+    // The rotation first: main reads `value` after the sine and cosine calls.
+    Quat quat = Quat::FromEulerianAngle(rotation);
+    return Vec3(nn::util::neon::VectorRotate(value._v, quat._v));
 }
 
 f32 Vec3Static::Angle(const Vec3& a, const Vec3& b) { return a.Angle(b); }

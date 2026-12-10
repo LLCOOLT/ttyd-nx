@@ -25,7 +25,7 @@ public:
     // The vertex and index totals of the meshes (slot 5, 0x7100207928).
     virtual void CalcCounts();
     // Mesh `index` (slot 6; CModelWiiU's is 0x7100211d20).
-    virtual CMeshT* GetMesh(u32 index);
+    virtual CMeshT* GetMesh();
     // Slot 7.
     virtual void Reserved();
 
@@ -47,6 +47,6 @@ public:
     virtual ~CModelWiiU() {}
     virtual void Allocate(u32 count);     // 0x7100211b6c
     virtual void Load(void* stream);      // 0x7100211c58
-    virtual CMeshT* GetMesh(u32 index);   // 0x7100211d20: a function-local static mesh
+    virtual CMeshT* GetMesh();   // 0x7100211d20: a function-local static mesh
     virtual void Reserved();               // 0x7100211e48
 };

@@ -137,7 +137,7 @@ void SlitModelCtrl::initialize(const fld::data::ModelData* set, const char* name
             continue;
         }
         gfx::models::DefaultObj* obj = unit->obj;
-        std::string albedoName = std::string(name) + "_reflection";
+        std::string albedoName = std::string(name) + "_reflection_" + obj->m_G3dFile->GetName();
         nn::util::Strlcpy(obj->m_Name, albedoName.c_str(), static_cast<int>(sizeof(obj->m_Name)));
         gfx::CombineAlbedoComponent* component = new gfx::CombineAlbedoComponent();
         obj->m_Components[gfx::CombineAlbedoComponent::KIND] = component;
@@ -204,7 +204,7 @@ void SlitModelCtrl::setAnime(std::string_view name, bool restart) {
 static inline void SetAlbedoVolume(SlitModelCtrl::Model& model, f32 width, f32 height) {
     base::Model* built = model.m_Model.get();
     for (s32 i = 0; i < static_cast<s32>(built->m_Objs.size()); i++) {
-        base::ModelUnit* unit = built->m_Objs[i];
+        base::ModelUnit* unit = i < built->m_Objs.size() ? built->m_Objs[i] : nullptr;
         if (unit == nullptr) {
             continue;
         }
@@ -255,9 +255,12 @@ bool SlitModelCtrl::hasAnime(std::string_view name) {
 // The combined albedo of `model` is drawn or not, the model shown with it, and its animation
 // paused while hidden (inlined three times into setAnimeEnabled).
 static inline void EnableModel(SlitModelCtrl::Model& model, bool enabled) {
-    base::Model* built = model.m_Model.get();
-    for (s32 i = 0; i < static_cast<s32>(built->m_Objs.size()); i++) {
-        base::ModelUnit* unit = built->m_Objs[i];
+    for (s32 i = 0; i < static_cast<s32>(model.m_Model->m_Objs.size()); i++) {
+        std::vector<base::ModelUnit*>& units = model.m_Model->m_Objs;
+        if (static_cast<size_t>(i) >= units.size()) {
+            continue;
+        }
+        base::ModelUnit* unit = units[i];
         if (unit == nullptr) {
             continue;
         }
@@ -266,8 +269,8 @@ static inline void EnableModel(SlitModelCtrl::Model& model, bool enabled) {
             component->m_Core->m_IsDrawn = enabled;
         }
     }
-    built->m_Visible = enabled;
-    gfx::ModelAnim* anime = built->getObj()->m_AnimSet->m_Anims[0].get();
+    model.m_Model->m_Visible = enabled;
+    gfx::ModelAnim* anime = model.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anime != nullptr) {
         anime->m_IsPaused = !enabled;
     }

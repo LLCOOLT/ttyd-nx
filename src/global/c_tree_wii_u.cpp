@@ -8,6 +8,7 @@
 
 #include "collision/dbg/debug_flag.h"
 #include "fs/crc32.h"
+#include "mem/manager.h"
 #include "nn/util/util_MathEst.h"
 
 #include <string.h>
@@ -92,17 +93,22 @@ static inline void ReadBytes(T* dst, const u8* src) {
     }
 }
 
+void* CTreeWiiU::Node::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
+
 // 0x710021e384
 void CTreeWiiU::Load(const FileHeader* data) {
     if (data == nullptr || m_Root != nullptr || data->version != 0) {
         return;
     }
+    u32 dimension = data->dimension;
+    u32 depth = data->depth;
     u32 nodeCount = data->nodeCount;
-    m_Dimension = data->dimension;
-    m_Depth = data->depth;
+    f32 range = data->range;
+    m_Dimension = dimension;
+    m_Depth = depth;
     m_NodeCount = nodeCount;
-    m_Range = data->range;
-    m_IsOctree = m_Dimension > 2;
+    m_Range = range;
+    m_IsOctree = dimension > 2;
 
     const FileNode* src = data->nodes;
     Node* nodes = nullptr;
@@ -120,8 +126,8 @@ void CTreeWiiU::Load(const FileHeader* data) {
 
     const Node* cursor = nodes;
     const u32* faces = reinterpret_cast<const u32*>(src);
+    u32 childCount = m_IsOctree == 1 ? 8 : 4;
     if (m_Root == nullptr) {
-        u32 childCount = m_IsOctree == 1 ? 8 : 4;
         m_Root = new CTreeNode;
         s32 nodeIndex = 0;
         ReadNode(&cursor, m_Root, childCount, &nodeIndex);

@@ -37,9 +37,9 @@ public:
             m_Finalizer.finalize();
             m_Memory->destroy();
             m_Memory = nullptr;
-        }
-        for (UniformBuffer& uniform : m_Uniforms) {
-            uniform.finalize();
+            for (UniformBuffer& uniform : m_Uniforms) {
+                uniform.finalize();
+            }
         }
     }
     void initialize(models::DefaultObj* model);  // 0x7100a89304

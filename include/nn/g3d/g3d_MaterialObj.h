@@ -213,7 +213,7 @@ private:
     static const u16 BLOCK_BUFFER_VALID = 0x1;
 
     void SetDirtyFlag(int paramIndex) {
-        m_pDirtyFlagArray[static_cast<u32>(paramIndex) >> 5] |= 1 << (paramIndex & 0x1f);
+        m_pDirtyFlagArray[paramIndex >> 5] |= 1 << (paramIndex & 0x1f);
         m_Flag |= BLOCK_DIRTY;
     }
 

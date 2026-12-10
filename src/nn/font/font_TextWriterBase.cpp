@@ -19,6 +19,9 @@ template <typename CharType>
 TagProcessorBase<CharType> TextWriterBase<CharType>::m_DefaultTagProcessor;
 
 template <typename CharType>
+ExtendedTagProcessorBase<CharType> TextWriterBase<CharType>::m_DefaultExtendedTagProcessor;
+
+template <typename CharType>
 TextWriterBase<CharType>::~TextWriterBase() {}
 
 template <typename CharType>

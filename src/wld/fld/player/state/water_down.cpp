@@ -22,23 +22,29 @@ namespace fld {
 namespace player {
 namespace state {
 
+void WaterDown::exit(Player* player) {}
+
 // Bowser stands in the water of a 2D stage ("BB_Water"), looked for at his height scaled by
 // MoveWork::koopaWaterCheckScale, then at 0.7 of it (as player.cpp's).
 static bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    PlayerStyle* style = player->m_Style.get();
-    f32 height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
-    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
-    if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
-        return true;
+    // The first point in a block of its own: the second one takes its stack slot (as WaterUp's).
+    {
+        PlayerStyle* style = player->m_Style.get();
+        f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
+        math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
+        if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
+            return true;
+        }
     }
     if (!player->m_Koopa2D) {
         return false;
     }
-    height = style->m_HitOffsetY + style->m_HitSize.get_y() + style->m_HitSize.get_y();
-    pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
+    f32 height =
+        player->m_Style->m_HitOffsetY + (player->m_Style->m_HitSize.get_y() + player->m_Style->m_HitSize.get_y());
+    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
     return !fld::col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
@@ -88,12 +94,13 @@ void WaterDown::update(Player* player) {
     player->getStateManager()->updateMoveSpeed();
     player->getStateManager()->updateHeight();
     player->getStateManager()->updateStickMove();
-    m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+    f32 time = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate + m_Time;
+    m_Time = time;
     f32 y = player->m_Position.get_y();
-    std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-    f32 bottom = tree->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
+    f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
+                     ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
     // Sunk far under the map for three seconds: back to the origin.
-    if (m_Time >= 180.0f && y < bottom - 50.0f && !g_MoveWork.noWaterDownReset) {
+    if (time >= 180.0f && y < bottom - 50.0f && !g_MoveWork.noWaterDownReset) {
         math::Vec3 setPos = player->m_SetPos;
         player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         player->m_SetPos = math::Vec3(0.0f, 0.0f, 0.0f);

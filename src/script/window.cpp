@@ -44,7 +44,6 @@ static s32 GetItemIndex(const char* name) {
 }
 
 static void SetKindValue(ui::hud::SelectValue& kind, s32 type);
-static ui::hud::SelectValue KindValue(s32 type);
 
 // Gives the select window the kind `type` and makes it build itself again.
 static void ChangeKind(ui::hud::SelectWindow* window, s32 type) {
@@ -74,12 +73,6 @@ static void SetKindValue(ui::hud::SelectValue& kind, s32 type) {
     s64 value = same ? 0 : type;
     kind.type = tag;
     kind.value.i = value;
-}
-
-static ui::hud::SelectValue KindValue(s32 type) {
-    ui::hud::SelectValue kind;
-    SetKindValue(kind, type);
-    return kind;
 }
 
 // The pouch's value a HUD counter runs towards. The game leaves it unset for another kind.
@@ -177,17 +170,19 @@ static as::string ItemSelect(CScriptArray* array) {
     return "";
 }
 
-// The index of the item called `name` in the item table, or -1 when it is not found.
-static s32 FindItemIndex(const char* name) {
+// The index of the item called `name` in the item table, or -1 (as a u32) when it is not found.
+// 64-bit as main computes it: ItemSelect_Create merges the not-found 0xffffffff with the index in
+// an x register and stores the low half.
+static size_t FindItemIndex(const char* name) {
     typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
     const Table& table = wld::fld::data::g_ItemFind;
     if (table.m_Sorted == nullptr) {
-        return -1;
+        return static_cast<u32>(-1);
     }
     u32 hash = snd::fnd::CalcCrc32(name, 0);
     Table::SearchData** found = Table::Search(table.m_Sorted, table.m_Count, hash, name, 0);
     if (found == nullptr) {
-        return -1;
+        return static_cast<u32>(-1);
     }
     const u8* first = reinterpret_cast<const u8*>(table.m_SearchData);
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
@@ -214,7 +209,8 @@ static void ItemSelect_Create(CScriptArray& array) {
         as::Context::current()->wait();
         return;
     }
-    ui::hud::OpenItemSelectWindow(s_ItemSelectItems, std::string());
+    // std::string(""): main zeroes the temporary with one strh.
+    ui::hud::OpenItemSelectWindow(s_ItemSelectItems, std::string(""));
     as::Context::current()->done();
 }
 
@@ -468,8 +464,7 @@ static s32 SelectIndex(s32 type, bool restoreCursor) {
 // 0x7100697320
 static void SelectIndex_Create(s32 type, bool restoreCursor) {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
-    ui::hud::SelectValue kind = KindValue(type);
-    work = ui::hud::OpenSelectWindow(kind, 0, 1, false, restoreCursor);
+    work = ui::hud::OpenSelectIndexWindow(type, restoreCursor);
     as::Context::current()->done();
 }
 

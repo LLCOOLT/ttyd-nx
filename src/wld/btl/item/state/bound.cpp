@@ -39,7 +39,7 @@ void Bound::update(Item* item) {
         chr::Bound& bound = item->getBound();
         f32 frames = item->m_Owner->m_Clock->m_Frames;
         f32 speed;
-        if (frames <= 0.0f) {
+        if (!(frames > 0.0f)) {
             speed = bound.speed;
         } else {
             // The bound of chr::Bound::update, a frame at a time.
@@ -56,7 +56,7 @@ void Bound::update(Item* item) {
                 f32 y = pos.get_y() + step * speedY;
                 item->m_Position = pos;
                 item->m_Position.set_y(y);
-                if (speedY >= 0.0f || !(y <= 0.0f)) {
+                if (!(speedY < 0.0f) || !(y <= 0.0f)) {
                     speed = bound.speed;
                 } else {
                     // It hits the floor: it bounces back up with part of its speed.
@@ -81,20 +81,20 @@ void Bound::update(Item* item) {
                     bound.speed = 0.0f;
                 }
                 speedY = bound.speedY;
-                u32 flags = item->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL);
                 if (speedY > 0.0f) {
-                    flags |= chr::STATUS_JUMP;
+                    item->m_StatusFlags = (item->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_JUMP;
                 } else if (speedY < 0.0f) {
-                    flags |= chr::STATUS_FALL;
+                    item->m_StatusFlags = (item->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
+                } else {
+                    item->m_StatusFlags &= ~(chr::STATUS_JUMP | chr::STATUS_FALL);
                 }
-                item->m_StatusFlags = flags;
                 frames -= 1.0f;
             } while (frames > 0.0f);
             frames = item->m_Owner->m_Clock->m_Frames;
         }
         bound.time -= frames;
         if ((speed > 0.0f || (bound.chr->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL))) &&
-            bound.time > 0.0f) {
+            !(bound.time <= 0.0f)) {
             return;
         }
 

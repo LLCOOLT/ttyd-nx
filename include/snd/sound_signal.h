@@ -144,8 +144,9 @@ public:
 
     // Stops every anime (0x7100050c00).
     void Clear();
-    // Stops the sounds of every anime channel (0x7100052c88).
-    void StopAnimeAll(f32 fade, bool kill);
+    // Stops the sounds of every anime channel (0x7100052c88). Static like StopAnime: the field's
+    // bellows fall calls it on a handle's GetPtr() and keeps the cast's null test.
+    static void StopAnimeAll(SoundSignal* signal, f32 fade, bool kill);
     // Plays from `actor` (0x7100052f00).
     void SetActor(const Handle& actor);
     // Takes `data` for a channel (0x7100052f88, 0x71000538c0, 0x71000541b0, 0x7100054af0).

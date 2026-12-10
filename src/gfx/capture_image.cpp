@@ -323,8 +323,14 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     nn::gfx::DescriptorSlot source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
     {
         const nn::gfx::ColorTargetView* target = m_StackBuffers[index]->m_Targets.get();
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+        nn::gfx::DepthStencilView* depth;
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+            DepthBuffer* own = frame->m_Depth.get();
+            DepthBuffer* shared = frame->m_SharedDepth;
+            depth = (shared != nullptr ? shared : own)->m_Targets.get();
+        }
+        buffer.current().SetRenderTargets(1, &target, depth);
     }
     m_Manager->setScreenViewport(buffer);
     nvnCommandBufferBarrier(buffer.currentNvn(), COPY_BARRIER);
@@ -359,8 +365,14 @@ void CaptureImage::draw(CommandBuffer& buffer) {
     source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
     {
         const nn::gfx::ColorTargetView* target = m_StackBuffers[index]->m_Targets.get();
-        std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
-        buffer.current().SetRenderTargets(1, &target, frame->getDepthTarget());
+        nn::gfx::DepthStencilView* depth;
+        {
+            std::shared_ptr<FrameBuffer> frame = m_Manager->m_FrameBuffer;
+            DepthBuffer* own = frame->m_Depth.get();
+            DepthBuffer* shared = frame->m_SharedDepth;
+            depth = (shared != nullptr ? shared : own)->m_Targets.get();
+        }
+        buffer.current().SetRenderTargets(1, &target, depth);
     }
     f32 scaleX = static_cast<f32>(m_StackBuffers[index]->m_Info->GetWidth()) / m_ViewportScreen[0];
     f32 scaleY = static_cast<f32>(m_StackBuffers[index]->m_Info->GetHeight()) / m_ViewportScreen[1];

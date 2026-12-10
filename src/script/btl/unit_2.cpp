@@ -2101,9 +2101,10 @@ static void SetPeraTypeNothing(s32 id, s32 parts) {
 // Makes the part follow the locator `locator` of part `targetParts` of unit `targetId`.
 // 0x71007c1260
 static void SetFollow(s32 id, s32 parts, s32 targetId, s32 targetParts, const as::string& locator, bool keepRelative) {
-    BTLUNIT* unit = GetUnit(id);
+    as::Context* context = as::Context::current();
+    BTLUNIT* unit = GetUnit(context, id);
     UNITPARTS* p = unit != nullptr ? unit->getParts(parts) : nullptr;
-    BTLUNIT* targetUnit = GetUnit(targetId);
+    BTLUNIT* targetUnit = GetUnit(context, targetId);
     UNITPARTS* target = targetUnit != nullptr ? targetUnit->getParts(targetParts) : nullptr;
     if (unit != nullptr && p != nullptr && targetUnit != nullptr && target != nullptr) {
         SetFollowTarget(p, target, locator.c_str(), keepRelative);
@@ -2325,11 +2326,12 @@ static inline void StepPartsMove(UNITPARTS* p, f32 dist) {
 // 0x71007c42a0
 static void JumpPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame, s32) {
     UNITPARTS* p = GetParts(id, parts);
+    as::Context* context = as::Context::current();
     if (p == nullptr) {
-        as::Context::current()->done();
+        context->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (context->isFirstCall()) {
         p->m_MoveMode = MOVEMODE_MOVE;
         if (frame != 0.0f) {
             p->m_JumpFrame = frame;
@@ -2389,11 +2391,12 @@ static void JumpPartsPosition(s32 id, s32 parts, f32 x, f32 y, f32 z, f32 frame,
 // 0x71007c4a70
 static void JumpPartsContinue(s32 id, s32 parts) {
     UNITPARTS* p = GetParts(id, parts);
+    as::Context* context = as::Context::current();
     if (p == nullptr) {
-        as::Context::current()->done();
+        context->done();
         return;
     }
-    if (as::Context::current()->isFirstCall()) {
+    if (context->isFirstCall()) {
         p->m_MoveMode = MOVEMODE_MOVE;
         SetKeep(p->m_MovePosition, p->m_Position.get_x(), p->m_Position.get_y(), p->m_Position.get_z());
     }
@@ -2409,14 +2412,14 @@ static void JumpPartsContinue(s32 id, s32 parts) {
         p->m_Position = p->m_MovePosition;
     }
     StageData* stage = g_BattleWork->m_StageData;
-    f32 floor = stage->m_Depth < p->m_MovePosition.get_z() ? stage->m_AudienceAreaHeight : 0.0f;
-    if (p->m_MovePosition.get_y() >= floor) {
+    f32 floor = stage->m_Depth >= p->m_MovePosition.get_z() ? 0.0f : stage->m_AudienceAreaHeight;
+    if (p->m_MovePosition.get_y() < floor) {
+        p->m_MovePosition.set_y(floor);
+        p->m_Position = math::Vec3(p->m_MovePosition.get_x(), p->m_MovePosition.get_y(), p->m_MovePosition.get_z());
+        as::Context::current()->end(as::NATIVE_SUSPEND);
+    } else {
         as::Context::current()->wait();
-        return;
     }
-    p->m_MovePosition.set_y(floor);
-    p->m_Position = p->m_MovePosition;
-    as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
 // The part falls to (x, y, z) in `frame` frames (0: at its move speed), the fall acceleration

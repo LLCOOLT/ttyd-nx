@@ -1,4 +1,4 @@
-// gfx::CommandBuffer and gfx::GpuMemory.
+// gfx::CommandBuffer.
 
 #include "gfx/command_buffer.h"
 
@@ -7,32 +7,13 @@
 
 #include "gfx/manager.h"
 #include "mem/manager.h"
+#include "nn/util/util_StringUtil.h"
 
 namespace gfx {
 
-namespace {
-
-// The test the list removals pass to std::remove_if: whether an entry is `target`.
-template <class T>
-struct Is {
-    T* target;
-    bool operator()(T* entry) const { return entry == target; }
-};
-
-}  // namespace
-
 // Copies `name` (or "<noname>") into `dest`, cut to its size.
 static inline __attribute__((always_inline)) void CopyName(char* dest, size_t size, const char* name) {
-    const char* src = name ? name : "<noname>";
-    size_t i = 0;
-#pragma clang loop unroll(full)
-    for (; i < size - 1 && src[i] != '\0'; i++) {
-        dest[i] = src[i];
-    }
-    dest[i] = '\0';
-    while (src[i] != '\0') {
-        i++;
-    }
+    nn::util::Strlcpy(dest, name ? name : "<noname>", static_cast<int>(size));
 }
 
 // 0x7100248ed0
@@ -45,6 +26,7 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
       m_Current(0),
       m_Memory() {
     CopyName(m_Name, sizeof(m_Name), arg.m_Name);
+    nn::gfx::Device* device = &m_Manager->m_Device;
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         Memory& memory = m_Memory[i];
         memory.m_Commands.resize(1);
@@ -57,11 +39,14 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
         info.SetQueueCapability(nn::gfx::QueueCapability_Graphics | nn::gfx::QueueCapability_Compute |
                                 nn::gfx::QueueCapability_Copy);
         info.SetCommandBufferType(static_cast<nn::gfx::CommandBufferType>(m_Type));
-        m_Buffers[i].Initialize(&m_Manager->m_Device, info);
+        m_Buffers[i].Initialize(device, info);
 
+        GpuMemory::InitArg memoryArg;
+        memoryArg.m_Name = nullptr;
+        memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
+        memoryArg.m_Size = 0;
         char name[0x20];
         snprintf(name, sizeof(name), "CmdBuf_%s%d", m_Name, i);
-        GpuMemory::InitArg memoryArg = {};
         memoryArg.m_Name = name;
         memoryArg.m_Property = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = m_CommandSize;
@@ -71,7 +56,7 @@ CommandBuffer::CommandBuffer(Manager* manager, const InitArg& arg)
         memory.m_Commands[0] = command;
         memory.m_Controls[0].reset(static_cast<u8*>(mem::g_Manager->Alloc(m_ControlSize, 0x100, Manager::HEAP)));
 
-        size_t alignment = nn::gfx::CommandBuffer::GetCommandMemoryAlignment(&m_Manager->m_Device);
+        size_t alignment = nn::gfx::CommandBuffer::GetCommandMemoryAlignment(device);
         GpuMemory* block = memory.m_Commands[0];
         m_Buffers[i].AddCommandMemory(&block->m_Pool, (block->m_Offset + alignment - 1) & -alignment, block->m_Size);
         m_Buffers[i].AddControlMemory(memory.m_Controls[0].get(), m_ControlSize);
@@ -104,9 +89,14 @@ CommandBuffer::~CommandBuffer() {
     }
 }
 
+// The CommandBuffer a buffer's callbacks belong to (its user pointer).
+static CommandBuffer* GetOwner(nn::gfx::CommandBuffer* buffer) {
+    return static_cast<CommandBuffer*>(buffer->GetUserPtr());
+}
+
 // 0x71002496e0
 void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
-    CommandBuffer* self = static_cast<CommandBuffer*>(buffer->GetUserPtr());
+    CommandBuffer* self = GetOwner(buffer);
     s32 current = self->m_Current;
     Memory& memory = self->m_Memory[current];
     u64 index = ++memory.m_Used[0];
@@ -130,52 +120,21 @@ void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn:
 
 // 0x7100249900
 void CommandBuffer::outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
-    CommandBuffer* self = static_cast<CommandBuffer*>(buffer->GetUserPtr());
+    CommandBuffer* self = GetOwner(buffer);
     Memory& memory = self->m_Memory[self->m_Current];
     u64 index = ++memory.m_Used[1];
     if (memory.m_Controls.size() <= index) {
-        memory.m_Controls.emplace_back(
-            static_cast<u8*>(mem::g_Manager->Alloc(self->m_ControlSize, 0x100, Manager::HEAP)));
+        size_t size = self->m_ControlSize;
+        memory.m_Controls.emplace_back(static_cast<u8*>(mem::g_Manager->Alloc(size, 0x100, Manager::HEAP)));
     }
-    self->m_Buffers[self->m_Current].AddControlMemory(memory.m_Controls[index].get(), self->m_ControlSize);
+    s32 current = self->m_Current;
+    u8* control = memory.m_Controls[index].get();
+    self->m_Buffers[current].AddControlMemory(control, self->m_ControlSize);
 }
 
 // 0x7100249db8
 void CommandBuffer::destroy() {
     m_Manager->destroyCommandBuffer(this);
-}
-
-// 0x710024a1bc
-GpuMemory::GpuMemory(Manager* manager, const InitArg& arg)
-    : m_Manager(manager), m_Name(), m_Property(arg.m_Property), m_Size(arg.m_Size), m_Pool(), m_Memory() {
-    CopyName(m_Name, sizeof(m_Name), arg.m_Name);
-    nn::gfx::MemoryPoolInfo info = {};
-    info.SetDefault();
-    info.SetMemoryPoolProperty(m_Property);
-    nn::gfx::Device* device = &m_Manager->m_Device;
-    size_t alignment = nn::gfx::MemoryPool::GetPoolMemoryAlignment(device, info);
-    size_t granularity = nn::gfx::MemoryPool::GetPoolMemorySizeGranularity(device, info);
-    m_Size = (m_Size + granularity - 1) & -granularity;
-    m_Memory.reset(static_cast<u8*>(mem::g_Manager->Alloc(m_Size, alignment, Manager::HEAP)));
-    info.SetPoolMemory(m_Memory.get(), m_Size);
-    m_Pool.Initialize(device, info);
-}
-
-// 0x710024a5f4
-GpuMemory::~GpuMemory() {
-    m_Pool.Finalize(&m_Manager->m_Device);
-    if (m_Memory) {
-        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(m_Memory.get());
-    }
-    m_Memory.release();
-}
-
-// 0x710024a7fc
-// FAKE: noinline (docs/FAKES.md).
-__attribute__((noinline)) void GpuMemory::destroy() {
-    std::vector<GpuMemory*>& memories = m_Manager->m_GpuMemories;
-    memories.erase(std::remove_if(memories.begin(), memories.end(), Is<GpuMemory>{this}), memories.end());
-    delete this;
 }
 
 }  // namespace gfx

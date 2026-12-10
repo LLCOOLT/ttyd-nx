@@ -60,8 +60,7 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
       m_ShadowSamplerSlot(-1),
       m_NarrowStyle(false),
       m_CharCount(0) {
-    nn::font::DispStringBuffer* dispString =
-        new (m_DispString) nn::font::DispStringBuffer();
+    nn::font::DispStringBuffer* dispString = &m_DispString;
     m_ClipMin._v = nn::util::Vector3f::ConstantZero._v;
     m_ClipMax._v = nn::util::Vector3f::ConstantZero._v;
 
@@ -212,24 +211,17 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
 TextPane::~TextPane() {
     nn::gfx::Device* device = &g_Manager->m_Device;
     m_VertexState.Finalize(device);
-    if (m_UniformBuffer.m_Buffers[0].m_Buffer.IsInitialized()) {
-        m_UniformBuffer.m_Buffers[0].m_Buffer.Finalize(device);
-    }
-    if (m_UniformBuffer.m_Buffers[1].m_Buffer.IsInitialized()) {
-        m_UniformBuffer.m_Buffers[1].m_Buffer.Finalize(device);
-    }
+    m_UniformBuffer.finalize();
     if (m_Pool != nullptr) {
         m_Pool->destroy();
     }
-    m_Sampler.Finalize(device);
-    m_ShadowSampler.Finalize(device);
+    m_Sampler.Finalize(&g_Manager->m_Device);
+    m_ShadowSampler.Finalize(&g_Manager->m_Device);
+    nn::font::DispStringBuffer* dispString = &m_DispString;
     if (m_DispStringWork != nullptr) {
-        operator delete(m_DispStringWork);
+        mem::g_Manager->GetAllocator(3)->Free(m_DispStringWork);
     }
-    // TODO: the display string buffer's destructor (0x71001b9184) runs here, before the
-    // members' own destructors.
-    delete m_Writer;
-    m_Writer = nullptr;
+    dispString->Finalize(&g_Manager->m_Device);
 }
 
 // 0x710027679c
@@ -280,7 +272,7 @@ void TextPane::draw(CommandBuffer& cmd) {
     m_CharCount += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
     m_Locator->update();
 
-    s32 charCount = *reinterpret_cast<const s32*>(m_DispString + 0x9c);
+    s32 charCount = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(&m_DispString) + 0x9c);
     if (charCount == 0) {
         return;
     }

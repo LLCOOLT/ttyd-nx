@@ -22,6 +22,8 @@ namespace fld {
 namespace player {
 namespace state {
 
+BeginSlitMode::~BeginSlitMode() {}
+
 namespace {
 
 // The entry `name` of the player's style table (as player.cpp's).

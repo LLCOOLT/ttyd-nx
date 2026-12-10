@@ -33,8 +33,8 @@ void MoveDir(f32& x, f32& z, f32 spd, f32 dir) {
     f32 rad = nn::util::DegreeToRadian(dir);
     f32 s = nn::util::SinEst(rad);
     f32 c = nn::util::CosEst(rad);
-    x += s * spd;
-    z -= c * spd;
+    x = x + s * spd;
+    z = z - c * spd;
 }
 
 // 0x7100286dd0
@@ -66,13 +66,14 @@ f32 TruncateToPow2(f32 value, s8 exponent) {
         return 0.0f;
     }
     u32 mantissa = (bits.u & 0x7fffff) | 0x800000;
+    u32 sign = bits.u & 0x80000000;
     if (shift >= 1) {
         mantissa &= ~0u << shift;
         if (mantissa == 0) {
             return 0.0f;
         }
     }
-    bits.u = (bits.u & 0x80000000) | (biased << 23) | (mantissa & 0x7fffff);
+    bits.u = sign | (biased << 23) | (mantissa & 0x7fffff);
     return bits.f;
 }
 

@@ -196,12 +196,12 @@ void Manager::initialize(u32 num) {
     m_KeepsSystemBusy = false;
 }
 
-Manager::Manager() : m_Current(nullptr), m_FreeCount(0), m_KeepsSystemBusy(false), m_IsSystemBusy(false) {
+Manager::Manager() : m_FreeCount(0), m_KeepsSystemBusy(false), m_IsSystemBusy(false) {
     m_ObjAlloc.Initialize(OBJ_NUM, 0x20);
-    memset(m_Objs, 0, sizeof(m_Objs) + sizeof(m_Active) + sizeof(m_Free));
     m_Current = nullptr;
     m_FreeCount = 0;
     m_KeepsSystemBusy = false;
+    memset(m_Objs, 0, sizeof(m_Objs) + sizeof(m_Active) + sizeof(m_Free));
 }
 
 // The members' destructors only (the slots' pool).

@@ -271,7 +271,8 @@ void ResourceManager::request(s32 index) {
 }
 
 // 0x7100933208
-void ResourceManager::loadStartup() {
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from A_Boot::exec, its only caller.
+__attribute__((noinline)) void ResourceManager::loadStartup() {
     if (!m_Pending.empty() || m_ReloadState != RELOAD_NONE) {
         return;
     }

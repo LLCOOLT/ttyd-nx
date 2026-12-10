@@ -36,11 +36,11 @@ static inline unit::BTLUNIT* FindMario() {
     return *units;
 }
 
-// Deletes the object a game left in `handle`.
+// Deletes the star item a game left in `handle`.
 static inline void DeleteHandleObject(util::HandleBase& handle) {
     if (util::HandlePtr* object = handle.get()) {
-        // Calls slot 2 of the model object's vtable (matching sac::DeleteModel).
-        static_cast<unit::Model*>(object)->attach();
+        // Calls slot 2 of the item's vtable (matching sac::DeleteModel).
+        static_cast<item::Item*>(object)->attach();
         handle.reset();
     }
 }

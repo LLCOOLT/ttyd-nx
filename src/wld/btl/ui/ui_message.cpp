@@ -101,15 +101,16 @@ void UIMessage::update() {
         switch (explain.m_State) {
         case EXPLAIN_STATE_OPEN: {
             Manager::Work& work = m_Manager->m_Works[i];
+            f32 step = pouch::g_PouchData->fieldTimeStep;
             if (work.m_Message.m_Delay > 0.0f) {
-                work.m_Message.m_Delay -= pouch::g_PouchData->fieldTimeStep;
+                work.m_Message.m_Delay -= step;
                 if (work.m_Message.m_Delay <= 0.0f) {
                     explain.m_Layer->setAnimeSpeed(1.0f, 0);
                     explain.m_Layer->setAnimeFrame(0.0f, 0);
                 }
                 continue;
             }
-            f32 left = work.m_Message.m_Frames - pouch::g_PouchData->fieldTimeStep;
+            f32 left = work.m_Message.m_Frames - step;
             work.m_Message.m_Frames = left;
             if (left <= 0.0f) {
                 work.m_Message.m_Frames = 0.0f;

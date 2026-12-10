@@ -20,7 +20,6 @@ void puniModeEnter(Puni* puni) {
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     // The player is still coming out of the pipe while its motion is one of these.
     std::string_view anime(mario->m_ModelLoads.m_AnimeNames[0].c_str());
-    bool inPipe = anime.find("土管出る") != std::string_view::npos;
 
     switch (puni->m_SubMode) {
     case 0:
@@ -37,19 +36,21 @@ void puniModeEnter(Puni* puni) {
             puni->m_Model->m_Flags |= PUNI_MODEL_FLAG_HIDE;
         }
         puni->m_DokanEnabled = true;
-        if (!inPipe) {
+        if (anime.find("土管出る") == std::string_view::npos) {
             return;
         }
         puni->m_SubMode = 5;
         return;
-    case 1:
-        if (static_cast<f32>(FieldMsecSince(puni->m_StartTime)) <= puni->m_ModeWait) {
-            return;
+    case 1: {
+        nn::os::Tick tick = {static_cast<int64_t>(pouch::g_PouchData->fieldTime - puni->m_StartTime)};
+        s32 msec = nn::os::ConvertToTimeSpan(tick).m_NanoSeconds / 1000000;
+        if (static_cast<f32>(msec) > puni->m_ModeWait) {
+            puni->m_SubMode = 2;
         }
-        puni->m_SubMode = 2;
         return;
+    }
     case 5:
-        if (inPipe) {
+        if (anime.find("土管出る") != std::string_view::npos) {
             return;
         }
         puni->m_SubMode = 2;
@@ -58,12 +59,14 @@ void puniModeEnter(Puni* puni) {
         if (g_PuniSystem->m_MapFlags & (PUNIGP_FLAG_PIPE_YOKO | PUNIGP_FLAG_PIPE_DOWN)) {
             puni->m_JumpBaseY += std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
         }
-        math::Vec3 offset = puni->m_MoveStart - puni->m_Pos;
-        if (offset.Length() > PUNI_ENTER_DIST) {
+        if (math::Vec3Static::DistanceSquared(puni->m_MoveStart, puni->m_Pos) > PUNI_ENTER_DIST * PUNI_ENTER_DIST) {
             puni->m_Scale = 1.0f;
-            offset.Normalize();
-            puni->m_Velocity = puni->m_Velocity + math::Vec3(offset.get_x() * PUNI_ENTER_SPEED, 0.0f,
-                                                             offset.get_z() * PUNI_ENTER_SPEED);
+            math::Vec3 dir;
+            dir = puni->m_MoveStart - puni->m_Pos;
+            math::Vec3 velocity = puni->m_Velocity;
+            dir.Normalize();
+            float32x4_t step = {dir.get_x(), 0.0f, dir.get_z(), 0.0f};
+            puni->m_Velocity = velocity + math::Vec3(step);
             return;
         }
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -81,11 +84,13 @@ void puniModeEnter(Puni* puni) {
         }
         puni->m_Mode = PUNI_MODE_PARENT_MAIN;
         puni->m_Flags |= PUNI_FLAG_Parent | PUNI_FLAG_Option;
-        math::Vec3 offset = leader->m_Pos - puni->m_Pos;
+        math::Vec3 offset;
+        offset = leader->m_Pos - puni->m_Pos;
+        const math::Vec3& zero = math::Vec3::Zero();
         puni->m_StrayTime = 0.0f;
         puni->m_SubMode = 0;
         puni->m_Anim = POSE_WLK_NUM;
-        f32 distance = (math::Vec3::Zero() - offset).Length();
+        f32 distance = math::Vec3Static::Distance(zero, offset);
         puni->m_LeaderDistance = distance;
         puni->m_PrevLeaderDistance = distance;
         return;

@@ -520,6 +520,47 @@ inline __attribute__((always_inline)) f32 ChangeRate(ChangeMove& move, f32 count
     }
 }
 
+// Starts `road` on `data` from nothing: every layer off, the default tuning, no search (inlined
+// in main; the GameCube game's camRoadInit).
+static inline void StartRoad(RoadCamera* road, RoadData* data) {
+    road->m_Data = data;
+    RoadPlay* play = road->m_Play;
+    play->m_Current.m_On = false;
+    play->m_Target.m_On = false;
+    play->m_Blending = false;
+    play->m_BlendPos = false;
+    play->m_Flags = 0;
+    play->m_FinishBlend = false;
+    play->m_BlendT = 0.0f;
+    play->m_BlendSpeed = 0.0f;
+    play->m_MoveFactor = 0.0f;
+    play->m_MoveFactorLast = 0.0f;
+    play->m_LimitRateA = 1.0f;
+    play->m_LimitRateB = 1.0f;
+    play->m_LastTarget = math::Vec3(0.0f, 0.0f, 0.0f);
+    play->unk_120 = 0;
+    play->m_From = nullptr;
+    road->m_Snap = true;
+    road->m_Top = 0;
+    road->m_SearchFromPlayModel = false;
+    road->m_RecoverPlaySearch = false;
+    road->m_StepLimits[0] = 0.5f;
+    road->m_StepLimits[1] = 0.0f;
+    road->m_StepLimits[2] = 0.39999998f;
+    road->m_StepLimits[3] = 0.79999995f;
+    road->m_BlendWeights[0] = 2.0f;
+    road->m_BlendWeights[1] = 10.0f;
+    road->m_BlendWeights[2] = 10.0f;
+    road->m_BlendWeights[3] = 3.0f;
+    road->m_BlendWeights[4] = 7.0f;
+    road->m_SearchIndex = -1;
+    road->m_SearchState = 0xffffffff;
+    road->m_HiddenPlayModels[0] = 0;
+    road->m_HiddenPlayModels[1] = 0;
+    road->m_HiddenPlayModels[2] = 0;
+    road->m_HiddenPlayModels[3] = 0;
+}
+
 // 0x71003ccff0
 void Manager::update(f32 step) {
     // The camera stands still while the menu is open.
@@ -535,15 +576,11 @@ void Manager::update(f32 step) {
     // A new road (another room) restarts the current state's road camera, and with no road at
     // all every state's.
     if (state->m_Road->m_Data != m_RoadData) {
-        state->m_Road->m_Data = m_RoadData;
-        state->m_Road->reset();
+        StartRoad(state->m_Road, m_RoadData);
         if (m_RoadData == nullptr) {
-            prev->m_Road->m_Data = nullptr;
-            prev->m_Road->reset();
+            StartRoad(prev->m_Road, nullptr);
             for (s32 i = 0; i < m_Level; i++) {
-                RoadCamera* road = m_States[i]->m_Road;
-                road->m_Data = m_RoadData;
-                road->reset();
+                StartRoad(m_States[i]->m_Road, m_RoadData);
             }
         }
     }

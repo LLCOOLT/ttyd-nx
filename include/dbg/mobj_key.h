@@ -27,9 +27,13 @@ struct ObjectKey {
     f32 shadowDarkness;  // 0x54
     bool noShadow;  // 0x58
     u8 pad_59[0x60 - 0x59];
-    // The item set the object gives (mobj::IsDisposItemSet), or null.
-    const char* itemSetId;  // 0x60
-    u8 pad_68[0x90 - 0x68];
+    // The item sets the object gives (mobj::IsDisposItemSet; Mobj::getItemSet reads them as
+    // wld::fld::mobj::MobjItemSet), the first id null for none.
+    struct ItemSet {
+        const char* id;
+        s32 count;
+    };
+    ItemSet itemSets[3];  // 0x60
     // The character the object follows, the locator it follows at and whether it keeps its
     // placement relative to it (Mobj::updateVisibility), or null.
     const char* followName;     // 0x90

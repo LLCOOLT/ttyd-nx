@@ -46,6 +46,12 @@ public:
         return *this;
     }
 
+    // Reads the document's one object into `value`.
+    template <class T>
+    void readRoot(T& value) {
+        *this & NameValue<T>("", value);
+    }
+
     template <class T>
     void load(NameValue<T>& field);
     template <class T, size_t N>
@@ -124,14 +130,15 @@ public:
 
     // Parses all of `stream` (_ZN4save4data10JsonReaderC2EPN2nn4nlib11InputStreamE).
     explicit JsonReader(nn::nlib::InputStream* stream);
-    ~JsonReader();
+    // Closes the parser; the members free the stack, the document and the parser (inlined).
+    ~JsonReader() { m_Parser->Close(); }
     // The version the parser read the document as; 0 for a document from before the current
     // layout, which pouch::PouchData::upgrade converts (FIXME: the parser's word at +8, not
     // mapped).
-    s32 version() const;
+    s32 version() const { return m_Parser->m_Error; }
 
-    nn::nlib::msgpack::JsonStreamParser* m_Parser;  // 0x00
-    MpObject* m_Root;               // 0x08: the parsed document
+    std::unique_ptr<nn::nlib::msgpack::JsonStreamParser> m_Parser;  // 0x00
+    nn::nlib::msgpack::MpObjectPtr m_Root;  // 0x08: the parsed document
     std::stack<MpObject*> m_Stack;  // 0x10: the objects being read, innermost last
 };
 

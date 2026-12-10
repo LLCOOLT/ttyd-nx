@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "pouch/pouch.h"
 #include "wld/btl/battle.h"
+#include "wld/btl/camera.h"
 #include "wld/btl/command.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/target.h"
@@ -102,8 +103,8 @@ void UIEnemyName::update() {
 
 // The cursor of the menu the command chosen came from, by CommandWork::m_ActKind; null for
 // the kinds without one.
-static CommandCursor* GetActCursor(CommandWork* command, unit::BTLUNIT* actor) {
-    switch (command->m_ActKind) {
+static CommandCursor* GetActCursor(CommandWork* command, s32 kind, unit::BTLUNIT* actor) {
+    switch (kind) {
     case 0:
         return &command->m_Cursors[COMMAND_CURSOR_JUMP];
     case 1:
@@ -115,8 +116,10 @@ static CommandCursor* GetActCursor(CommandWork* command, unit::BTLUNIT* actor) {
     case 4:
         return &command->m_Cursors[COMMAND_CURSOR_SUPER_ACTION];
     case 5:
-        return &command->m_Cursors[actor->m_KindId == 4 ? COMMAND_CURSOR_MARIO_OPERATION
-                                                        : COMMAND_CURSOR_PARTY_OPERATION];
+        if (actor->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_Cursors[COMMAND_CURSOR_MARIO_OPERATION];
+        }
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_OPERATION];
     case 6:
         return &command->m_Cursors[COMMAND_CURSOR_PARTY_TECH];
     case 8:
@@ -124,8 +127,10 @@ static CommandCursor* GetActCursor(CommandWork* command, unit::BTLUNIT* actor) {
     case ACTKIND_SPECIAL:
         return &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
     case ACTKIND_SELECT_ACT_CLASS:
-        return &command->m_Cursors[actor->m_KindId == 4 ? COMMAND_CURSOR_MARIO_ACT_CLASS
-                                                        : COMMAND_CURSOR_PARTY_ACT_CLASS];
+        if (actor->m_KindId == unit::KIND_ID_MARIO) {
+            return &command->m_Cursors[COMMAND_CURSOR_MARIO_ACT_CLASS];
+        }
+        return &command->m_Cursors[COMMAND_CURSOR_PARTY_ACT_CLASS];
     default:
         return nullptr;
     }
@@ -135,13 +140,11 @@ static CommandCursor* GetActCursor(CommandWork* command, unit::BTLUNIT* actor) {
 static math::Vec3 GetTargetScreenPos(const WeaponTarget& target) {
     math::Vec3 world = math::Vec3(target.m_Position) * g_DispScale;
     math::Vec3 screen(0.0f, 0.0f, 0.0f);
-    f32 x = 0.0f;
-    f32 y = 0.0f;
+    math::Vec3 pos(0.0f, 0.0f, 0.0f);
     if (g_Wld->m_GfxObj->m_Scenes[1].m_Camera3d->calcScreenPos(&screen, world)) {
-        x = screen.get_x() * 1920.0f * 0.5f;
-        y = screen.get_y() * 1080.0f * 0.5f;
+        pos = math::Vec3(screen.get_x() * 1920.0f * 0.5f, screen.get_y() * 1080.0f * 0.5f, 0.0f);
     }
-    return math::Vec3(x, y, 50.0f);
+    return math::Vec3(pos.get_x(), pos.get_y(), 50.0f);
 }
 
 // The name shown for `unit`'s part `parts`: the Yoshi's own name for him.
@@ -156,157 +159,154 @@ static const char* GetTargetName(unit::BTLUNIT* unit, unit::UNITPARTS* parts) {
 void UIEnemyName::draw() {
     if (m_State == ENEMY_NAME_STATE_SHOWN) {
         CommandWork* command = g_BattleWork->m_Command;
+        s32 kind = command->m_ActKind;
         unit::BTLUNIT* actor = g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId);
-        CommandCursor* cursor = GetActCursor(command, actor);
-        if (cursor == nullptr) {
-            UIBase::draw();
-            return;
-        }
-        WeaponTargetWork& targets = g_WeaponTargetWork;
-        s32 num = 0;
-        if (!(command->m_Weapons[cursor->m_Index].m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
-            // Every target gets a cursor; the names of targets of the same kind are counted.
-            for (s32 i = 0; i < targets.m_TargetCount; i++) {
-                const WeaponTarget& target = targets.m_Targets[targets.m_Order[i]];
+        CommandCursor* cursor = GetActCursor(command, kind, actor);
+        if (cursor != nullptr) {
+            WeaponTargetWork& targets = g_WeaponTargetWork;
+            s32 num = 0;
+            if (!(command->m_Weapons[cursor->m_Index].m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
+                // Every target gets a cursor; the names of targets of the same kind are counted.
+                for (s32 i = 0; i < targets.m_TargetCount; i++) {
+                    const WeaponTarget& target = targets.m_Targets[targets.m_Order[i]];
+                    unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(target.m_UnitId)];
+                    unit::UNITPARTS* parts = unit->getParts(target.m_PartsId);
+                    m_Cursors[i].m_Layer->m_Position = GetTargetScreenPos(target);
+                    if (!m_Cursors[i].m_Layer->isShow()) {
+                        if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
+                            m_Cursors[i].m_Layer->changeAnime("Cursor_Finger3_Loop", 0, 1, 0.0f);
+                        } else {
+                            m_Cursors[i].m_Layer->changeAnime("Cursor_Finger2_Loop", 0, 1, 0.0f);
+                        }
+                    }
+                    m_Cursors[i].m_Layer->show();
+                    const char* name = GetTargetName(unit, parts);
+                    bool found = false;
+                    for (s32 j = 0; j < num; j++) {
+                        if (m_Names[j].m_Name == name) {
+                            m_Names[j].m_Count++;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (found) {
+                        continue;
+                    }
+                    m_Names[num].m_Name = name;
+                    m_Names[num].m_Count = 1;
+                    if (unit->m_Belong == 0) {
+                        m_Names[num].m_IsEnemy = false;
+                    } else if (unit->m_Belong == 1) {
+                        m_Names[num].m_IsEnemy = true;
+                    }
+                    num++;
+                }
+            } else {
+                // One target at a time: the cursor starts on the first one that is not a corpse.
+                if (m_FirstSelect) {
+                    m_FirstSelect = false;
+                    for (s32 i = targets.m_Current; i < targets.m_TargetCount; i++) {
+                        unit::BTLUNIT* unit = g_BattleWork->getUnit(targets.m_Targets[targets.m_Order[i]].m_UnitId);
+                        if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+                            targets.m_Current = i;
+                            break;
+                        }
+                    }
+                }
+                const WeaponTarget& target = targets.m_Targets[targets.m_Order[targets.m_Current]];
                 unit::BTLUNIT* unit = g_BattleWork->getUnit(target.m_UnitId);
                 unit::UNITPARTS* parts = unit->getParts(target.m_PartsId);
-                UILayer* finger = m_Cursors[i].m_Layer;
-                finger->m_Position = GetTargetScreenPos(target);
-                if (!finger->isShow()) {
-                    if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
-                        finger->changeAnime("Cursor_Finger3_Loop", 0, 1, 0.0f);
+                m_Cursors[0].m_Layer->m_Position = GetTargetScreenPos(target);
+                if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
+                    m_Cursors[0].m_Layer->changeAnime("Cursor_Finger3_Loop", 0, 0, 0.0f);
+                } else {
+                    m_Cursors[0].m_Layer->changeAnime("Cursor_Finger2_Loop", 0, 0, 0.0f);
+                }
+                m_Cursors[0].m_Layer->show();
+                m_Names[0].m_Name = GetTargetName(unit, parts);
+                m_Names[0].m_Count = 1;
+                num = 1;
+                if (unit->m_Belong == 1) {
+                    m_Names[0].m_IsEnemy = true;
+                } else if (unit->m_Belong == 0) {
+                    m_Names[0].m_IsEnemy = false;
+                }
+            }
+
+            // The camera goes back to its default mode.
+            g_BattleWork->m_Camera->setMode(0, 0);
+
+            // The name plates go down from Lct_TargetName_1 by the distance to Lct_TargetName_2.
+            math::Vec3 first = m_Layout->getLocatorWorldPos("Lct_TargetName_1");
+            math::Vec3 second = m_Layout->getLocatorWorldPos("Lct_TargetName_2");
+            f32 step = first.get_y() - second.get_y();
+            if (step == 0.0f) {
+                for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
+                    m_Names[i].m_Layer->hide();
+                }
+            } else {
+                for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
+                    Name& plate = m_Names[i];
+                    if (i >= num) {
+                        plate.m_Layer->hide();
+                        continue;
+                    }
+                    plate.m_Layer->show();
+                    plate.m_Layer->m_Position = math::Vec3(first.get_x(), first.get_y() - step * i, 70.0f);
+                    if (plate.m_Count < 2) {
+                        plate.m_Layer->setText("Battle_TargetName", plate.m_Name, plate.m_Text, 0x100, "Txt_TargetName",
+                                               0x20004, 1.0f);
                     } else {
-                        finger->changeAnime("Cursor_Finger2_Loop", 0, 1, 0.0f);
+                        plate.m_Layer->setText("Battle_TargetName_Multiple", plate.m_Name, plate.m_Count, plate.m_Text,
+                                               0x100, "Txt_TargetName", 0x20004, 1.0f);
                     }
-                }
-                finger->show();
-                const char* name = GetTargetName(unit, parts);
-                bool found = false;
-                for (s32 j = 0; j < num; j++) {
-                    if (m_Names[j].m_Name == name) {
-                        m_Names[j].m_Count++;
-                        found = true;
-                        break;
-                    }
-                }
-                if (found) {
-                    continue;
-                }
-                m_Names[num].m_Name = name;
-                m_Names[num].m_Count = 1;
-                if (unit->m_Belong == 0) {
-                    m_Names[num].m_IsEnemy = false;
-                } else if (unit->m_Belong == 1) {
-                    m_Names[num].m_IsEnemy = true;
-                }
-                num++;
-            }
-        } else {
-            // One target at a time: the cursor starts on the first one that is not a corpse.
-            if (m_FirstSelect) {
-                m_FirstSelect = false;
-                for (s32 i = targets.m_Current; i < targets.m_TargetCount; i++) {
-                    unit::BTLUNIT* unit = g_BattleWork->getUnit(targets.m_Targets[targets.m_Order[i]].m_UnitId);
-                    if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
-                        targets.m_Current = i;
-                        break;
+                    if (plate.m_IsEnemy) {
+                        plate.m_Layer->changeAnime("TargetName_Type_Enemy", 0, 0, 0.0f);
+                    } else {
+                        plate.m_Layer->changeAnime("TargetName_Type_Party", 0, 0, 0.0f);
                     }
                 }
             }
-            const WeaponTarget& target = targets.m_Targets[targets.m_Order[targets.m_Current]];
-            unit::BTLUNIT* unit = g_BattleWork->getUnit(target.m_UnitId);
-            unit::UNITPARTS* parts = unit->getParts(target.m_PartsId);
-            UILayer* finger = m_Cursors[0].m_Layer;
-            finger->m_Position = GetTargetScreenPos(target);
-            if ((unit->m_Attribute & unit::UNITATTR_Ceil)) {
-                finger->changeAnime("Cursor_Finger3_Loop", 0, 0, 0.0f);
-            } else {
-                finger->changeAnime("Cursor_Finger2_Loop", 0, 0, 0.0f);
-            }
-            finger->show();
-            m_Names[0].m_Name = GetTargetName(unit, parts);
-            m_Names[0].m_Count = 1;
-            num = 1;
-            if (unit->m_Belong == 1) {
-                m_Names[0].m_IsEnemy = true;
-            } else if (unit->m_Belong == 0) {
-                m_Names[0].m_IsEnemy = false;
-            }
-        }
 
-        // FIXME: an inlined reset of the ACWork (BattleWork::m_AC) when it has no entry
-        // running; its members are not mapped yet.
-
-        // The name plates go down from Lct_TargetName_1 by the distance to Lct_TargetName_2.
-        math::Vec3 first = m_Layout->getLocatorWorldPos("Lct_TargetName_1");
-        math::Vec3 second = m_Layout->getLocatorWorldPos("Lct_TargetName_2");
-        f32 step = first.get_y() - second.get_y();
-        if (step == 0.0f) {
-            for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
-                m_Names[i].m_Layer->hide();
+            // The button shows the command chosen and its cost.
+            UICommandList* list = g_BattleWork->m_UIManager->getUI<UICommandList>();
+            const char* skill = list->m_SelectName.c_str();
+            const char* icon = g_BattleWork->m_UIManager->getUI<UICommandList>()->m_SelectIcon.c_str();
+            s32 costType = g_BattleWork->m_UIManager->getUI<UICommandList>()->m_SelectCostType;
+            s32 cost = g_BattleWork->m_UIManager->getUI<UICommandList>()->m_SelectCost;
+            nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(g_BattleIconFile->getData());
+            if (file != nullptr) {
+                s32 index = ::ui::hud::IconGetIndex(icon, false);
+                m_Button->changeMaterialTexture("Mt_Icon", file, file->GetTextureName(index < 0 ? 0 : index));
             }
-        } else {
-            for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
-                Name& plate = m_Names[i];
-                if (i >= num) {
-                    plate.m_Layer->hide();
-                    continue;
-                }
-                plate.m_Layer->show();
-                plate.m_Layer->m_Position = math::Vec3(first.get_x(), first.get_y() - step * i, 70.0f);
-                if (plate.m_Count < 2) {
-                    plate.m_Layer->setText("Battle_TargetName", plate.m_Name, plate.m_Text, 0x100, "Txt_TargetName",
-                                           0x20004, 1.0f);
+            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[0], 0x100, "Txt_Skill", 0x20001, 1.0f);
+            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[1], 0x100, "Txt_Skill_Shadow", 0x20001, 1.0f);
+            m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[2], 0x100, "Txt_Skill_Disable", 0x20001, 1.0f);
+            if (costType == 1 || costType == 2) {
+                // The action command master mode shows the cost as nothing.
+                bool null = (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) != 0;
+                const char* label;
+                if (costType == 1) {
+                    label = null ? "Battle_Btn_Sub_Point01_Null" : "Battle_Btn_Sub_Point01";
                 } else {
-                    plate.m_Layer->setText("Battle_TargetName_Multiple", plate.m_Name, plate.m_Count, plate.m_Text,
-                                           0x100, "Txt_TargetName", 0x20004, 1.0f);
+                    label = null ? "Battle_Btn_Sub_Point02_Null" : "Battle_Btn_Sub_Point02";
                 }
-                if (plate.m_IsEnemy) {
-                    plate.m_Layer->changeAnime("TargetName_Type_Enemy", 0, 0, 0.0f);
+                if (null) {
+                    m_Button->setText(label, "Txt_Point", 0x20002, 1.0f);
+                    m_Button->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
+                    m_Button->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
+                    m_Button->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
                 } else {
-                    plate.m_Layer->changeAnime("TargetName_Type_Party", 0, 0, 0.0f);
+                    m_Button->setText(label, cost, m_PointText[0], 0x100, "Txt_Point", 0x20002, 1.0f);
+                    m_Button->setText(label, cost, m_PointText[1], 0x100, "Txt_Point_Shadow", 0x20002, 1.0f);
+                    m_Button->setText(label, cost, m_PointText[3], 0x100, "Txt_Point_Disable", 0x20002, 1.0f);
+                    m_Button->setText(label, cost, m_PointText[2], 0x100, "Txt_Point_Select", 0x20002, 1.0f);
                 }
             }
+            m_Button->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
+            m_Button->setAnimeFrame(0.0f, 0);
+            m_Button->setAnimeSpeed(0.0f, 0);
         }
-
-        // The button shows the command chosen and its cost.
-        UICommandList* list = g_BattleWork->m_UIManager->getUI<UICommandList>();
-        const char* skill = list->m_SelectName.c_str();
-        const char* icon = g_BattleWork->m_UIManager->getUI<UICommandList>()->m_SelectIcon.c_str();
-        s32 costType = g_BattleWork->m_UIManager->getUI<UICommandList>()->m_SelectCostType;
-        s32 cost = g_BattleWork->m_UIManager->getUI<UICommandList>()->m_SelectCost;
-        nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(g_BattleIconFile->getData());
-        if (file != nullptr) {
-            s32 index = ::ui::hud::IconGetIndex(icon, false);
-            m_Button->changeMaterialTexture("Mt_Icon", file, file->GetTextureName(index < 0 ? 0 : index));
-        }
-        m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[0], 0x100, "Txt_Skill", 0x20001, 1.0f);
-        m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[1], 0x100, "Txt_Skill_Shadow", 0x20001, 1.0f);
-        m_Button->setText("Battle_Btn_Sub_Skill", skill, m_SkillText[2], 0x100, "Txt_Skill_Disable", 0x20001, 1.0f);
-        if (costType == 1 || costType == 2) {
-            // The action command master mode shows the cost as nothing.
-            bool null = (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) != 0;
-            const char* label;
-            if (costType == 1) {
-                label = null ? "Battle_Btn_Sub_Point01_Null" : "Battle_Btn_Sub_Point01";
-            } else {
-                label = null ? "Battle_Btn_Sub_Point02_Null" : "Battle_Btn_Sub_Point02";
-            }
-            if (null) {
-                m_Button->setText(label, "Txt_Point", 0x20002, 1.0f);
-                m_Button->setText(label, "Txt_Point_Shadow", 0x20002, 1.0f);
-                m_Button->setText(label, "Txt_Point_Disable", 0x20002, 1.0f);
-                m_Button->setText(label, "Txt_Point_Select", 0x20002, 1.0f);
-            } else {
-                m_Button->setText(label, cost, m_PointText[0], 0x100, "Txt_Point", 0x20002, 1.0f);
-                m_Button->setText(label, cost, m_PointText[1], 0x100, "Txt_Point_Shadow", 0x20002, 1.0f);
-                m_Button->setText(label, cost, m_PointText[3], 0x100, "Txt_Point_Disable", 0x20002, 1.0f);
-                m_Button->setText(label, cost, m_PointText[2], 0x100, "Txt_Point_Select", 0x20002, 1.0f);
-            }
-        }
-        m_Button->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
-        m_Button->setAnimeFrame(0.0f, 0);
-        m_Button->setAnimeSpeed(0.0f, 0);
     }
     UIBase::draw();
 }

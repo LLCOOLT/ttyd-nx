@@ -538,9 +538,13 @@ static const gfx::cam::View* CameraView() {
 }
 
 // The direction in degrees, 0 to 360, of code `codeLook` seen from a camera turned `camRy`.
-static f32 LookDir(s32 codeLook, f32 camRy) {
-    f32 dir = std::fmod(s_LookDirs[codeLook] - camRy, 360.0f);
+static f32 WrapDir(f32 dir) {
+    dir = std::fmod(dir, 360.0f);
     return std::fmod(dir + 360.0f, 360.0f) + 0.0f;
+}
+
+static f32 LookDir(s32 codeLook, f32 camRy) {
+    return WrapDir(s_LookDirs[codeLook] - camRy);
 }
 
 // The direction the camera looks in on the XZ plane, in degrees from 0 to 360.
@@ -659,25 +663,29 @@ static void ArrayLookWait(s32 start_index, s32 num, f32 delay_msec, s32 codeLook
     f32 prevRate = frame != 0.0f ? frame / total : -1.0f;
     frame += rate;
     as::Context::current()->m_NativeWork.setFloat(frame);
-    if (codeLook < 0 || codeLook >= 4) {
+    if (codeLook >= 0 && codeLook < 4) {
+        if (num > 0) {
+            f32 curRate = frame / total;
+            // The code's direction from the camera, read once before the NPCs.
+            f32 look = s_LookDirs[codeLook] - camRy;
+            for (u32 i = 0; i != static_cast<u32>(num); i++) {
+                s32 index = start_index + i;
+                f32 npcRate = LookWaitRate(index);
+                if (npcRate > prevRate && npcRate <= curRate) {
+                    Find(index)->dir = WrapDir(look);
+                }
+            }
+        }
+    } else {
         as::Context::current()->done();
         return;
     }
-    if (num > 0) {
-        f32 curRate = frame / total;
-        for (u32 i = 0; i != static_cast<u32>(num); i++) {
-            s32 index = start_index + i;
-            f32 npcRate = LookWaitRate(index);
-            if (prevRate < npcRate && npcRate <= curRate) {
-                Find(index)->dir = LookDir(codeLook, camRy);
-            }
-        }
-    }
+    bool finished = !(frame < total);
     as::Context* ctx = as::Context::current();
-    if (frame < total) {
-        ctx->wait();
-    } else {
+    if (finished) {
         ctx->done();
+    } else {
+        ctx->wait();
     }
 }
 

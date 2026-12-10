@@ -51,13 +51,15 @@ void File::_loadingTask() {
         goto done;
     }
     {
-        char zstPath[FilePath::LENGTH + 4];
-        strcpy(zstPath, m_Path.m_Path);
-        strcat(zstPath, ".zst");
-        nn::fs::DirectoryEntryType type;
-        if (nn::fs::GetEntryType(&type, zstPath).IsSuccess()) {
-            strcat(m_Path.m_Path, ".zst");
-            onFlag(FLAG_COMPRESSED);
+        {
+            char zstPath[FilePath::LENGTH + 4];
+            strcpy(zstPath, m_Path.m_Path);
+            strcat(zstPath, ".zst");
+            nn::fs::DirectoryEntryType type;
+            if (nn::fs::GetEntryType(&type, zstPath).IsSuccess()) {
+                strcat(m_Path.m_Path, ".zst");
+                onFlag(FLAG_COMPRESSED);
+            }
         }
 
         m_LoadTicks[0] = 0;
@@ -66,12 +68,13 @@ void File::_loadingTask() {
         m_LoadTicks[3] = 0;
 
         const char* path = m_Path.getPath();
-        if (m_Manager->isCacheAvailable() && m_Path.getCachePath() != nullptr) {
+        const char* cachePath;
+        if (m_Manager->isCacheAvailable() && (cachePath = m_Path.getCachePath()) != nullptr) {
             std::lock_guard<nn::os::Mutex> lock(m_Manager->m_CacheMutex);
             std::list<CacheEntry>& cache = m_Manager->m_CacheList;
             std::list<CacheEntry>::iterator it = cache.begin();
             for (; it != cache.end(); ++it) {
-                if (it->cachePath.compare(m_Path.m_CachePath) == 0) {
+                if (it->cachePath.compare(cachePath) == 0) {
                     break;
                 }
             }
@@ -82,7 +85,7 @@ void File::_loadingTask() {
                 }
                 cache.splice(cache.end(), cache, it);
                 m_Manager->m_CacheHits++;
-                path = m_Path.m_CachePath;
+                path = cachePath;
             }
             m_Manager->m_CacheLookups++;
         }
@@ -121,20 +124,20 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
     ZSTD_initDStream(stream);
     ZSTD_outBuffer output = {m_Data.get(), size, 0};
     nn::os::LightEventType done;
+    size_t chunkSize = (m_Size / 16 + 0xfffff) & ~static_cast<size_t>(0xfffff);
     nn::os::InitializeLightEvent(&done, false, nn::os::EventClearMode_AutoClear);
 
-    size_t chunkSize;
     nn::Result cacheResult = nn::Result();
     nn::fs::FileHandle cacheHandle;
     if (isFlag(FLAG_CACHED)) {
         chunkSize = m_Size;
     } else {
-        chunkSize = (m_Size / 16 + 0xfffff) & ~static_cast<size_t>(0xfffff);
-        if (m_Manager->isCacheAvailable() && m_Path.getCachePath() != nullptr) {
+        const char* cachePath;
+        if (m_Manager->isCacheAvailable() && (cachePath = m_Path.getCachePath()) != nullptr) {
             _reserveCache(m_Size);
-            cacheResult = nn::fs::CreateFile(m_Path.m_CachePath, m_Size);
+            cacheResult = nn::fs::CreateFile(cachePath, m_Size);
             if (cacheResult.IsSuccess()) {
-                cacheResult = nn::fs::OpenFile(&cacheHandle, m_Path.m_CachePath, nn::fs::OpenMode_Write);
+                cacheResult = nn::fs::OpenFile(&cacheHandle, cachePath, nn::fs::OpenMode_Write);
             }
         }
     }

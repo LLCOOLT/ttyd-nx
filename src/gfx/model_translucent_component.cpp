@@ -69,29 +69,35 @@ void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
     m_TargetHeight = 0x200;
 
     // The texture gets a memory of its own, sized for it.
-    nn::gfx::Device* device = &g_Manager->m_Device;
-    nn::gfx::TextureInfo info = {};
-    info.SetDefault();
-    info.SetTileMode(2);
-    info.SetMultisampleCount(1);
-    info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
-    info.SetGpuAccessFlags(0xa0);
-    info.SetWidth(m_TargetWidth);
-    info.SetHeight(m_TargetHeight);
-    info.SetDepth(1);
-    info.SetArrayLength(1);
-    size_t size = nn::gfx::Texture::CalculateMipDataSize(device, info);
-    nn::gfx::Texture::CalculateMipDataAlignment(device, info);
-    GpuMemory::InitArg memoryArg;
-    memoryArg.m_Name = "ModelTranslucent";
-    memoryArg.m_Property = 0xa1;
-    memoryArg.m_Size = size;
-    Manager* manager = g_Manager;
-    GpuMemory* memory = new GpuMemory(manager, memoryArg);
-    manager->addGpuMemory(memory);
-    m_Memory = memory;
+    GpuMemory* memory;
+    {
+        nn::gfx::Device* device = &g_Manager->m_Device;
+        size_t size;
+        {
+            nn::gfx::TextureInfo info = {};
+            info.SetDefault();
+            info.SetWidth(0x200);
+            info.SetHeight(0x200);
+            info.SetDepth(1);
+            info.SetArrayLength(1);
+            info.SetTileMode(2);
+            info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
+            info.SetGpuAccessFlags(0xa0);
+            info.SetMultisampleCount(1);
+            size = nn::gfx::Texture::CalculateMipDataSize(device, info);
+            nn::gfx::Texture::CalculateMipDataAlignment(device, info);
+        }
+        GpuMemory::InitArg memoryArg;
+        memoryArg.m_Name = "ModelTranslucent";
+        memoryArg.m_Property = 0xa1;
+        memoryArg.m_Size = size;
+        Manager* manager = g_Manager;
+        memory = new GpuMemory(manager, memoryArg);
+        manager->addGpuMemory(memory);
+        m_Memory = memory;
+    }
 
-    m_Target.initialize(m_TargetWidth, m_TargetHeight, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, memory);
+    m_Target.initialize(m_TargetWidth, m_TargetHeight, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, memory, nullptr);
     // The resolve writes the texture as an image.
     ColorBuffer* texture = m_Target.m_Texture.get();
     texture->m_HasImageSlots = true;

@@ -119,8 +119,8 @@ public:
         return count;
     }
 
-    u8 pad_0[0x8];
-    ProjectFile* m_Project;  // msg.msbp
+    u8 pad_0[0x8] = {};
+    ProjectFile* m_Project = nullptr;  // msg.msbp
     std::vector<FileEntry> m_Files;
     std::vector<MessageFile*> m_SlotFiles;
     MessageList m_Messages;  // the open windows

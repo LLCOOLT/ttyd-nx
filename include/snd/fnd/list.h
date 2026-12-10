@@ -24,8 +24,9 @@ class List {
 public:
     explicit List(size_t offset)
         : m_Head(nullptr), m_Tail(nullptr), m_Offset(offset), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {}
-    // FAKE: a list whose node offset is set afterwards (arrays of lists; see snd::Manager).
-    List() : List(0) {}
+    // The default node offset is 0x8a0, where every list of snd::Manager (the fx list array
+    // included) threads its objects; FileManager sets its own afterwards.
+    List() : List(0x8a0) {}
 
     ListNode<T>* GetNode(T* item) const {
         return reinterpret_cast<ListNode<T>*>(m_Offset + reinterpret_cast<uintptr_t>(item));

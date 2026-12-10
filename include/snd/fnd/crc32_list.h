@@ -43,7 +43,7 @@ public:
     // Sets up room for `count` entries of 0x84 bytes, none used (snd::Manager's constructor).
     void Initialize(u32 count) {
         m_List.Destroy();
-        m_List.m_Hashes = static_cast<u32*>(snd::Alloc(count * 0x84, 0x20));
+        m_List.m_Hashes = static_cast<u32*>(snd::Alloc(static_cast<size_t>(count) * 0x84, 0x20));
         m_List.m_Count = 0;
         m_List.m_Capacity = count;
         m_Initialized = true;

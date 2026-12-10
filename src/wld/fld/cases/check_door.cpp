@@ -37,21 +37,17 @@ bool Check_Door::check(Obj* obj, chr::Chr* chr) {
     }
     Param* param = obj->m_Param.get<Param>();
     collision::hit::RelayPoint* point = _isHit(obj, chr);
-    if (point != nullptr && ContactStays(point->m_Flags, ContactStayMask(obj, point))) {
+    if (point != nullptr && ContactHasAll(point->m_Flags, ContactStayMask(obj, point))) {
         KeepContactChr(obj, point);
-        bool hit;
         if (!param->m_Touching) {
-            hit = true;
             param->m_Entered = true;
-        } else {
-            hit = param->m_Entered;
         }
         param->m_Touching = true;
-        return hit;
+    } else {
+        param->m_Touching = false;
+        param->m_Entered = false;
     }
-    param->m_Touching = false;
-    param->m_Entered = false;
-    return false;
+    return param->m_Entered != 0;
 }
 
 }  // namespace cases

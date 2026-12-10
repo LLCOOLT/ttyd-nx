@@ -41,7 +41,7 @@ public:
     // Adds an attribute after the others (0x7100251714).
     void addAttribute(s32 location, nn::gfx::AttributeFormat format);
     // Builds the vertex state from the attributes, one buffer of `stride` bytes (0x710025185c).
-    void initialize(s32 stride);
+    void initialize(size_t stride);
 
     std::vector<Attribute> m_Attributes;  // 0x00
     nn::gfx::VertexState m_State;         // 0x18

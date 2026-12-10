@@ -70,12 +70,67 @@ void ResetBlock(RichShapeSkeletonBlock* block) {
 
 }  // namespace
 
-static const u8 s_VolumeVertices[0x2a0] = {};
-static const u8 s_VolumeIndices[0x1b0] = {};
+// The shadow volume: a unit cube, four vertices per face (position, face normal), 0x7100d20240.
+struct VolumeVertex {
+    f32 m_Position[4];
+    f32 m_Normal[3];
+};
+static_assert(sizeof(VolumeVertex) == 0x1c, "");
+
+static const VolumeVertex s_VolumeVertices[24] = {
+    {{-0.5f, 0.5f, -0.5f, 1.0f}, {0.0f, 0.0f, -1.0f}},
+    {{0.5f, 0.5f, -0.5f, 1.0f}, {0.0f, 0.0f, -1.0f}},
+    {{-0.5f, -0.5f, -0.5f, 1.0f}, {0.0f, 0.0f, -1.0f}},
+    {{0.5f, -0.5f, -0.5f, 1.0f}, {0.0f, 0.0f, -1.0f}},
+    {{0.5f, 0.5f, -0.5f, 1.0f}, {1.0f, 0.0f, 0.0f}},
+    {{0.5f, 0.5f, 0.5f, 1.0f}, {1.0f, 0.0f, 0.0f}},
+    {{0.5f, -0.5f, -0.5f, 1.0f}, {1.0f, 0.0f, 0.0f}},
+    {{0.5f, -0.5f, 0.5f, 1.0f}, {1.0f, 0.0f, 0.0f}},
+    {{0.5f, 0.5f, 0.5f, 1.0f}, {0.0f, 0.0f, 1.0f}},
+    {{-0.5f, 0.5f, 0.5f, 1.0f}, {0.0f, 0.0f, 1.0f}},
+    {{0.5f, -0.5f, 0.5f, 1.0f}, {0.0f, 0.0f, 1.0f}},
+    {{-0.5f, -0.5f, 0.5f, 1.0f}, {0.0f, 0.0f, 1.0f}},
+    {{-0.5f, 0.5f, 0.5f, 1.0f}, {-1.0f, 0.0f, 0.0f}},
+    {{-0.5f, 0.5f, -0.5f, 1.0f}, {-1.0f, 0.0f, 0.0f}},
+    {{-0.5f, -0.5f, 0.5f, 1.0f}, {-1.0f, 0.0f, 0.0f}},
+    {{-0.5f, -0.5f, -0.5f, 1.0f}, {-1.0f, 0.0f, 0.0f}},
+    {{-0.5f, 0.5f, 0.5f, 1.0f}, {0.0f, 1.0f, 0.0f}},
+    {{0.5f, 0.5f, 0.5f, 1.0f}, {0.0f, 1.0f, 0.0f}},
+    {{-0.5f, 0.5f, -0.5f, 1.0f}, {0.0f, 1.0f, 0.0f}},
+    {{0.5f, 0.5f, -0.5f, 1.0f}, {0.0f, 1.0f, 0.0f}},
+    {{-0.5f, -0.5f, -0.5f, 1.0f}, {0.0f, -1.0f, 0.0f}},
+    {{0.5f, -0.5f, -0.5f, 1.0f}, {0.0f, -1.0f, 0.0f}},
+    {{-0.5f, -0.5f, 0.5f, 1.0f}, {0.0f, -1.0f, 0.0f}},
+    {{0.5f, -0.5f, 0.5f, 1.0f}, {0.0f, -1.0f, 0.0f}},
+};
+
+// Its triangle list (0x7100d204e0).
+static const u32 s_VolumeIndices[0x6c] = {
+    0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6,
+    8, 9, 10, 9, 11, 10, 12, 13, 14, 13, 15, 14,
+    16, 17, 18, 17, 19, 18, 20, 21, 22, 21, 23, 22,
+    18, 19, 0, 19, 1, 0, 1, 4, 3, 4, 6, 3,
+    2, 3, 20, 3, 21, 20, 0, 2, 13, 2, 15, 13,
+    16, 18, 12, 18, 13, 12, 19, 17, 4, 17, 5, 4,
+    6, 7, 21, 7, 23, 21, 20, 22, 15, 22, 14, 15,
+    17, 16, 8, 16, 9, 8, 7, 5, 10, 5, 8, 10,
+    10, 11, 23, 11, 22, 23, 11, 9, 14, 9, 12, 14,
+};
+
+// The stencil settings are cleared as a whole (padding included), then set.
+static ScreenSpaceObj::InitArg MakeVolumeInitArg() {
+    ScreenSpaceObj::InitArg arg(1);
+    arg.m_Stencil.m_StencilTest = true;
+    arg.m_Stencil.m_StencilRef = 0;
+    arg.m_Stencil.m_StencilReadMask = 7;
+    arg.m_Stencil.m_StencilWriteMask = 7;
+    arg.m_Stencil.m_StencilFunction = nn::gfx::ComparisonFunction_Less;
+    arg.m_Stencil.m_ClearsStencil = true;
+    return arg;
+}
 
 // 0x710036a85c
-StencilShadowObj::StencilShadowObj(Manager& manager)
-    : ScreenSpaceObj(manager, ScreenSpaceObj::InitArg(1, true, 0, 7, 7, nn::gfx::ComparisonFunction_Less, true)) {
+StencilShadowObj::StencilShadowObj(Manager& manager) : ScreenSpaceObj(manager, MakeVolumeInitArg()) {
     m_Kinds[KIND_BOX].m_StencilShader = std::make_shared<Shader>("shadow", "stencil_box");
     m_Kinds[KIND_BOX].m_StencilShader->addOption("shader_pass", 0);
     m_Kinds[KIND_BOX].m_StencilShader->selectProgram();
@@ -109,34 +164,39 @@ StencilShadowObj::StencilShadowObj(Manager& manager)
     m_PassShader = std::make_shared<Shader>("filter", "pass");
     m_PassShader->selectProgram();
 
-    m_Kinds[KIND_BOX].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(BoxSkeletonBlock));
+    GpuMemory* memory = m_Manager->m_BufferMemory;
+    m_Kinds[KIND_BOX].m_Skeleton.initialize(memory, sizeof(BoxSkeletonBlock));
     // 0x710036edd8
     m_Kinds[KIND_BOX].m_Skeleton.fill<BoxSkeletonBlock>([](BoxSkeletonBlock* block) { ResetBlock(block); });
-    m_Kinds[KIND_CIRCLE].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
+    m_Kinds[KIND_CIRCLE].m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
     // 0x710036ef0c
     m_Kinds[KIND_CIRCLE].m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
-    m_Kinds[KIND_ELLIPSE].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
+    m_Kinds[KIND_ELLIPSE].m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
     // 0x710036f050
     m_Kinds[KIND_ELLIPSE].m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
-    m_Kinds[KIND_RICHBOX].m_Skeleton.initialize(m_Manager->m_BufferMemory, sizeof(RichShapeSkeletonBlock));
+    m_Kinds[KIND_RICHBOX].m_Skeleton.initialize(memory, sizeof(RichShapeSkeletonBlock));
     // 0x710036f190
     m_Kinds[KIND_RICHBOX].m_Skeleton.fill<RichShapeSkeletonBlock>(
         [](RichShapeSkeletonBlock* block) { ResetBlock(block); });
 
-    m_ParamBuffer.initialize(m_Manager->m_BufferMemory, 0x10);
+    m_ParamBuffer.initialize(memory, 0x10);
     m_ParamBuffer.clear<math::Vec4>();
 
-    nn::gfx::SamplerInfo samplerInfo;
-    samplerInfo.SetDefault();
-    m_Sampler.Initialize(&m_Manager->m_Device, samplerInfo);
-    m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
+    {
+        nn::gfx::SamplerInfo samplerInfo;
+        samplerInfo.SetDefault();
+        m_Sampler.Initialize(&g_Manager->m_Device, samplerInfo);
+        m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
+    }
 
+    nn::gfx::Device* device = &m_Manager->m_Device;
     m_VertexLayout.addAttribute(0, nn::gfx::AttributeFormat_32_32_32_32_Float);
     m_VertexLayout.addAttribute(1, nn::gfx::AttributeFormat_32_32_32_Float);
     m_VertexLayout.initialize(0x1c);
 
+    GpuMemory* bufferMemory = m_Manager->m_BufferMemory;
     m_VertexCount = 0x18;
     m_IndexCount = 0x6c;
     {
@@ -144,10 +204,9 @@ StencilShadowObj::StencilShadowObj(Manager& manager)
         bufInfo.SetDefault();
         bufInfo.SetSize(sizeof(s_VolumeVertices));
         bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_VertexBuffer);
-        size_t align = nn::gfx::Buffer::GetBufferAlignment(&m_Manager->m_Device, bufInfo);
-        ptrdiff_t offset = m_Manager->m_BufferMemory->allocate(align, sizeof(s_VolumeVertices));
-        m_VertexBuffer.Initialize(&m_Manager->m_Device, bufInfo, &m_Manager->m_BufferMemory->m_Pool, offset,
-                                  sizeof(s_VolumeVertices));
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(device, bufInfo);
+        ptrdiff_t offset = bufferMemory->allocate(align, sizeof(s_VolumeVertices));
+        m_VertexBuffer.Initialize(device, bufInfo, &bufferMemory->m_Pool, offset, bufInfo.GetSize());
         std::memcpy(m_VertexBuffer.Map(), s_VolumeVertices, sizeof(s_VolumeVertices));
         m_VertexBuffer.Unmap();
     }
@@ -156,10 +215,9 @@ StencilShadowObj::StencilShadowObj(Manager& manager)
         bufInfo.SetDefault();
         bufInfo.SetSize(sizeof(s_VolumeIndices));
         bufInfo.SetGpuAccessFlags(nn::gfx::GpuAccess_IndexBuffer);
-        size_t align = nn::gfx::Buffer::GetBufferAlignment(&m_Manager->m_Device, bufInfo);
-        ptrdiff_t offset = m_Manager->m_BufferMemory->allocate(align, sizeof(s_VolumeIndices));
-        m_IndexBuffer.Initialize(&m_Manager->m_Device, bufInfo, &m_Manager->m_BufferMemory->m_Pool, offset,
-                                 sizeof(s_VolumeIndices));
+        size_t align = nn::gfx::Buffer::GetBufferAlignment(device, bufInfo);
+        ptrdiff_t offset = bufferMemory->allocate(align, sizeof(s_VolumeIndices));
+        m_IndexBuffer.Initialize(device, bufInfo, &bufferMemory->m_Pool, offset, bufInfo.GetSize());
         std::memcpy(m_IndexBuffer.Map(), s_VolumeIndices, sizeof(s_VolumeIndices));
         m_IndexBuffer.Unmap();
     }
@@ -167,22 +225,22 @@ StencilShadowObj::StencilShadowObj(Manager& manager)
     util::InitializeBlendState(&m_VolumeBlendState, 0, 1, 0xf, false);
 
     {
-        nn::gfx::RasterizerStateInfo rasterInfo;
+        nn::gfx::RasterizerStateInfo rasterInfo = {};
         rasterInfo.SetDefault();
         rasterInfo.SetFillMode(nn::gfx::FillMode_Solid);
         rasterInfo.SetCullMode(nn::gfx::CullMode_Back);
         rasterInfo.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
         rasterInfo.SetDepthClipEnabled(false);
         rasterInfo.SetScissorEnabled(true);
-        m_Rasterizer.Initialize(&m_Manager->m_Device, rasterInfo);
+        m_Rasterizer.Initialize(&g_Manager->m_Device, rasterInfo);
     }
 
     _initializeVolumePrimitive();
 
     {
-        nn::gfx::BlendStateInfo blendInfo;
+        nn::gfx::BlendStateInfo blendInfo = {};
         blendInfo.SetDefault();
-        nn::gfx::BlendTargetStateInfo* target = new nn::gfx::BlendTargetStateInfo;
+        nn::gfx::BlendTargetStateInfo* target = new nn::gfx::BlendTargetStateInfo();
         target->SetDefault();
         target->SetBlendEnabled(true);
         target->SetSourceColorBlendFactor(nn::gfx::BlendFactor_One);
@@ -196,7 +254,7 @@ StencilShadowObj::StencilShadowObj(Manager& manager)
         size_t memSize = nn::gfx::BlendState::GetRequiredMemorySize(blendInfo);
         void* mem = mem::g_Manager->Alloc(memSize, 8, 3);
         m_DarkenBlendState.SetMemory(mem, memSize);
-        m_DarkenBlendState.Initialize(&m_Manager->m_Device, blendInfo);
+        m_DarkenBlendState.Initialize(&g_Manager->m_Device, blendInfo);
         delete target;
     }
 
@@ -457,35 +515,44 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
     buffer.current().ClearColor(m_ShadowTexture->m_Targets.get(), 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
 
     nn::gfx::ColorTargetView* colorTarget = m_ShadowTexture->m_Targets.get();
-    std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_FrameBuffer;
-    nn::gfx::DepthStencilView* depthTarget = frameBuffer->getDepthTarget();
+    nn::gfx::DepthStencilView* depthTarget = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthTarget();
     buffer.current().SetRenderTargets(1, &colorTarget, depthTarget);
     m_Manager->setScreenViewport(buffer);
 
-    nn::gfx::GpuAddress viewAddr;
-    m_Camera->m_Uniform.getGpuAddress(&viewAddr);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, viewAddr, 0x1f0);
-    buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, viewAddr, 0x1f0);
-
-    nn::gfx::GpuAddress paramAddr;
-    m_ParamBuffer.getGpuAddress(&paramAddr);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, paramAddr, 0x10);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, paramAddr, 0x10);
+    {
+        nn::gfx::GpuAddress viewAddr;
+        m_Camera->m_Uniform.getGpuAddress(&viewAddr);
+        s32 current = buffer.m_Current;
+        buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, viewAddr, 0x1f0);
+        buffer.m_Buffers[current].SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, viewAddr, 0x1f0);
+    }
+    {
+        s32 current = buffer.m_Current;
+        nn::gfx::GpuAddress paramAddr;
+        m_ParamBuffer.getGpuAddress(&paramAddr);
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, paramAddr, 0x10);
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, paramAddr, 0x10);
+    }
 
     VolumeKind& box = m_Kinds[KIND_BOX];
     if (box.m_Count >= 1) {
-        nn::gfx::GpuAddress skelAddr;
-        box.m_Skeleton.getGpuAddress(&skelAddr);
-        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, skelAddr, BOX_SKELETON_SIZE);
-        buffer.current().SetConstantBuffer(5, nn::gfx::ShaderStage_Pixel, skelAddr, BOX_SKELETON_SIZE);
+        {
+            s32 current = buffer.m_Current;
+            nn::gfx::GpuAddress skelAddr;
+            box.m_Skeleton.getGpuAddress(&skelAddr);
+            buffer.m_Buffers[current].SetConstantBuffer(5, nn::gfx::ShaderStage_Vertex, skelAddr, BOX_SKELETON_SIZE);
+            buffer.m_Buffers[current].SetConstantBuffer(5, nn::gfx::ShaderStage_Pixel, skelAddr, BOX_SKELETON_SIZE);
+        }
 
         box.m_StencilShader->load(buffer.current());
         buffer.current().SetBlendState(&m_VolumeBlendState);
         buffer.current().SetVertexState(&m_VertexLayout.m_State);
 
-        nn::gfx::GpuAddress vtxAddr;
-        m_VertexBuffer.GetGpuAddress(&vtxAddr);
-        buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+        {
+            nn::gfx::GpuAddress vtxAddr;
+            m_VertexBuffer.GetGpuAddress(&vtxAddr);
+            buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+        }
 
         nn::gfx::GpuAddress idxAddr;
         m_IndexBuffer.GetGpuAddress(&idxAddr);
@@ -515,14 +582,16 @@ void StencilShadowObj::draw(CommandBuffer& buffer) {
         if (count < 1) {
             return;
         }
-        std::shared_ptr<FrameBuffer> gBuffer = m_Manager->m_GBuffer;
-        nn::gfx::DescriptorSlot depthSlot = gBuffer->m_Depth->getSlot();
+        nn::gfx::DescriptorSlot depthSlot =
+            std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->getDepthBuffer()->getSlot();
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, depthSlot, m_SamplerSlot);
         buffer.current().SetVertexState(&m_VertexLayout.m_State);
 
-        nn::gfx::GpuAddress vtxAddr;
-        m_VertexBuffer.GetGpuAddress(&vtxAddr);
-        buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+        {
+            nn::gfx::GpuAddress vtxAddr;
+            m_VertexBuffer.GetGpuAddress(&vtxAddr);
+            buffer.current().SetVertexBuffer(0, vtxAddr, 0x1c, m_VertexCount * 0x1c);
+        }
 
         nn::gfx::GpuAddress idxAddr;
         m_IndexBuffer.GetGpuAddress(&idxAddr);

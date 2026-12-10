@@ -15,12 +15,9 @@ namespace snd {
 // the instances are kept in a grid of cells.
 class Gobj {
 public:
-    // Inline, so that every user of the vtable has a local copy (0x7100838e3c).
-    virtual ~Gobj() {
-        if (m_Enabled) {
-            m_Enabled = false;
-        }
-    }
+    // The key function (0x7100838e3c): the vtable is defined in gobj.cpp, which reaches it
+    // directly, and GogoS::Initialize, which builds the object inline, through the GOT.
+    virtual ~Gobj();
     // Updated each frame while on (0x710083904c), and cleared when the map is released
     // (0x7100839c54).
     void Update();
@@ -81,8 +78,16 @@ public:
     // The cell at `pos`, or null outside the grid.
     Cell* getCell(f32 x, f32 z);
 
+    // Built inline by GogoS::Initialize.
+    // Out of line (gobj.cpp) and inlined by the link into GogoS::Initialize: inline here, every
+    // constructing unit would get an available_externally vtable and the destructors would reach
+    // it through the GOT.
+    Gobj();
+
     bool m_Enabled;  // 0x08
-    u8 pad_09[0x10 - 0x09];
+    // Cleared by the constructor; nothing else reads it.
+    bool m_Unknown09;  // 0x09
+    u8 pad_0a[0x10 - 0x0a];
     // The crushed instances, until they have grown back.
     std::vector<Entry*> m_Crushed;  // 0x10
     std::vector<Cell> m_Cells;      // 0x28

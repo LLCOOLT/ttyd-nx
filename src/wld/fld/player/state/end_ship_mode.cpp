@@ -20,6 +20,15 @@ namespace fld {
 namespace player {
 namespace state {
 
+EndShipMode::~EndShipMode() {}
+
+void EndShipMode::postCollision(Player* player) {}
+
+void EndShipMode::exit(Player* player) {
+    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_EraseEffectForPlaceShip = false;
+}
+
 namespace {
 
 // Sets the player's motion when it has a motion source and the motion differs (Chr::changeMotion

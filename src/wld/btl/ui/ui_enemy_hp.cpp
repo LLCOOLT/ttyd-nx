@@ -4,6 +4,7 @@
 
 #include "gfx/cam/viewproj.h"
 #include "script/game.h"
+#include "ui/hud/monosiri.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/ui/ui.h"
@@ -14,12 +15,6 @@
 
 namespace wld {
 namespace btl {
-namespace unit {
-// Whether `unit`'s HP may be shown without the menu asking for it (0x71007902e0; not
-// decompiled, name invented: likely whether its kind has been tattled).
-bool CheckHpGaugeDisp(BTLUNIT* unit);
-}  // namespace unit
-
 namespace ui {
 
 // 0x71007d99b0
@@ -141,7 +136,7 @@ void UIEnemyHP::draw() {
             continue;
         }
         // FIXME: bit 1 of BattleWork::m_PoseStayFlags lets every unit's HP show.
-        if (!(g_BattleWork->m_PoseStayFlags & 2) && !unit::CheckHpGaugeDisp(g_BattleWork->m_Units[id])) {
+        if (!(g_BattleWork->m_PoseStayFlags & 2) && !::ui::hud::IsMonosiriDone(g_BattleWork->m_Units[id])) {
             continue;
         }
         if (unit->m_Attribute & unit::UNITATTR_HPGaugeOff) {
@@ -176,7 +171,7 @@ void UIEnemyHP::draw() {
         } else {
             alpha = static_cast<s32>(IntplValue(0.0f, 255.0f, 0, static_cast<s32>(unit->m_HpGaugeDelayTimer), 20, false));
         }
-        f32 rate = (unit->m_HpGaugeMode != 1 || unit->m_HpGaugeTimer <= 0.0f) ? unit->m_HpGaugeRateTo
+        f32 rate = (unit->m_HpGaugeMode != 1 || !(unit->m_HpGaugeTimer > 0.0f)) ? unit->m_HpGaugeRateTo
                                                                                : unit->m_HpGaugeRateFrom;
         UIEnemyHPGauge& gauge = m_Gauges[slot];
         gauge.m_Model->m_Position = math::Vec3(screenX, screenY - 20.0f, -60.0f);

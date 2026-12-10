@@ -239,8 +239,10 @@ DeferredCoating::~DeferredCoating() {
     util::FinalizeBlendState(&m_Add);
     util::FinalizeBlendState(&m_Multiply);
     util::FinalizeBlendState(&m_AddTwoTargets);
-    m_DepthEqual.Finalize(&g_Manager->m_Device);
-    m_DepthLessEqual.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_DepthEqual.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_DepthLessEqual.Finalize(&manager->m_Device);
 }
 
 // 0x71003aca0c

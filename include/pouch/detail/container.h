@@ -75,8 +75,8 @@ public:
     virtual ~unordered_map() {}
 };
 
-template <class T>
-class vector : public std::vector<T, scoped_allocator<T> > {
+template <class T, class A = scoped_allocator<T> >
+class vector : public std::vector<T, A> {
 public:
     virtual ~vector() {}
 };

@@ -87,8 +87,10 @@ OffscreenComponent::~OffscreenComponent() {
     m_Constants.finalize();
     util::FinalizeBlendState(&m_AlphaBlend);
     util::FinalizeBlendState(&m_FrameBufferBlend);
-    m_DepthTest.Finalize(&g_Manager->m_Device);
-    m_DepthAlways.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_DepthTest.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_DepthAlways.Finalize(&manager->m_Device);
 }
 
 // 0x71009df614
@@ -179,10 +181,10 @@ void OffscreenComponent::updateClip() {
 // material; `assign` gets its shader.
 #define IsOffscreenMaterial(model, shapeIndex, assignPtr)                                       \
     ([&]() -> bool {                                                                            \
-        models::DefaultObj* obj = static_cast<models::DefaultObj*>(model);                      \
-        const nn::g3d::ResModel* resModel = static_cast<const nn::g3d::ResModel*>(obj->getResFile()); \
+        const nn::g3d::ResModel* resModel =                                                     \
+            static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(model)->getResFile()); \
         s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();                 \
-        *(assignPtr) = obj->m_Materials[materialIndex]->m_ShaderAssign;                         \
+        *(assignPtr) = static_cast<models::DefaultObj*>(model)->m_Materials[materialIndex]->m_ShaderAssign; \
         std::string archive((*(assignPtr))->GetShaderArchiveName());                            \
         std::string shadingModel((*(assignPtr))->GetShadingModelName());                        \
         return shadingModel.find("offscreen") != std::string::npos;                             \
@@ -190,54 +192,68 @@ void OffscreenComponent::updateClip() {
 
 // 0x71009dfa24
 void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    nn::gfx::GpuAddress address;
-    m_Constants.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
-    buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+    {
+        nn::gfx::CommandBuffer& current = buffer.current();
+        nn::gfx::GpuAddress address;
+        m_Constants.getGpuAddress(&address);
+        current.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
+        current.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
+    }
     if (shaderType == 0) {
-        if (m_DepthCompType == 2) {
-            buffer.current().SetDepthStencilState(&m_DepthAlways);
-        } else if (m_DepthCompType == 1) {
+        switch (m_DepthCompType) {
+        case 1:
             buffer.current().SetDepthStencilState(&m_DepthTest);
+            break;
+        case 2:
+            buffer.current().SetDepthStencilState(&m_DepthAlways);
+            break;
         }
         if (m_BlendToFrameBuffer) {
             buffer.current().SetBlendState(&m_FrameBufferBlend);
         }
     }
-    if (m_RenderType == 2) {
+    switch (m_RenderType) {
+    case 1: {
         const nn::g3d::ResShaderAssign* assign;
+        std::shared_ptr<Shader> shader;
         if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
-            std::string shadingModel(assign->GetShadingModelName());
-            std::shared_ptr<Shader> shader = shadingModel == "offscreen_tear" ? m_Shaders.m_Shaders[4] : m_Shaders.m_Shaders[3];
-            if (shader != nullptr) {
-                shader->load(buffer.current());
-            }
-        }
-    } else if (m_RenderType == 1) {
-        const nn::g3d::ResShaderAssign* assign;
-        if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
-            std::string shadingModel(assign->GetShadingModelName());
-            bool cloud = shadingModel == "offscreen_clouda";
-            const char* edgeArea = nullptr;
-            std::shared_ptr<Shader> shader;
-            if (cloud ||
-                ((edgeArea = assign->FindShaderOption("use_edgearea_map")) != nullptr && *edgeArea == '1')) {
-                shader = m_Shaders.m_Shaders[1];
-            } else {
+            // The shader of the material's options: clouds and edge-area maps, alpha from the
+            // albedo, both options off, or the plain one.
+            shader = [&]() -> std::shared_ptr<Shader> {
+                bool cloud = std::string(assign->GetShadingModelName()) == "offscreen_clouda";
+                const char* edgeArea = nullptr;
+                if (cloud ||
+                    ((edgeArea = assign->FindShaderOption("use_edgearea_map")) != nullptr && *edgeArea == '1')) {
+                    return m_Shaders.m_Shaders[1];
+                }
                 const char* albedoAlpha = assign->FindShaderOption("use_albedo_alpha");
                 if (albedoAlpha != nullptr && *albedoAlpha == '1') {
-                    shader = m_Shaders.m_Shaders[2];
-                } else if (albedoAlpha != nullptr && edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0') {
-                    shader = m_Shaders.m_Shaders[3];
-                } else {
-                    shader = m_Shaders.m_Shaders[0];
+                    return m_Shaders.m_Shaders[2];
                 }
-            }
+                if (albedoAlpha != nullptr && edgeArea != nullptr && *edgeArea == '0' && *albedoAlpha == '0') {
+                    return m_Shaders.m_Shaders[3];
+                }
+                return m_Shaders.m_Shaders[0];
+            }();
+        }
+        if (shader != nullptr) {
+            shader->load(buffer.current());
+        }
+        buffer.current().SetBlendState(&m_AlphaBlend);
+        break;
+    }
+    case 2: {
+        const nn::g3d::ResShaderAssign* assign;
+        if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
+            std::shared_ptr<Shader> shader = std::string(assign->GetShadingModelName()) == "offscreen_tear"
+                                                 ? m_Shaders.m_Shaders[4]
+                                                 : m_Shaders.m_Shaders[3];
             if (shader != nullptr) {
                 shader->load(buffer.current());
             }
         }
-        buffer.current().SetBlendState(&m_AlphaBlend);
+        break;
+    }
     }
 
     // The captures bound to the shape, from the "CaptureImage" target.

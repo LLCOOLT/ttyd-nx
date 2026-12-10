@@ -64,10 +64,12 @@ static inline void StartList(UICommandList* list, CommandWork* command, CommandC
     }
 }
 
-// The ring behind the list (`ring`, looked up by the caller): shown and its buttons brought back
-// (`back` clear), or its buttons put back at once (a list that returns to the ring).
-static inline void ReturnRing(UIRingCommand* ring, bool back, bool keepGrow) {
+// The ring behind the list: shown and its buttons brought back (`back` clear), or its buttons put
+// back at once (a list that returns to the ring). Main looks the ring up in each branch, the first
+// through the caller's `wp` (UICommandList::open keeps both calls).
+static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
     if (!back) {
+        UIRingCommand* ring = wp->m_UIManager->getUI<UIRingCommand>();
         ring->show();
         ring = g_BattleWork->m_UIManager->getUI<UIRingCommand>();
         if (!keepGrow) {
@@ -95,6 +97,7 @@ static inline void ReturnRing(UIRingCommand* ring, bool back, bool keepGrow) {
     }
     // The ring stays closed behind the list: the cursor's button waits at the moved locator (or
     // flies there while the menu's event runs), the others shrink.
+    UIRingCommand* ring = g_BattleWork->m_UIManager->getUI<UIRingCommand>();
     CommandCursor* cursor = ring->m_Cursor;
     s32 index = cursor->m_Index;
     for (s32 i = 0; i < cursor->m_Num; i++) {
@@ -139,22 +142,10 @@ static inline void ReturnRing(UIRingCommand* ring, bool back, bool keepGrow) {
     } while (0)
 
 // 0x71007d00ac
-UICommandList::UICommandList(Manager* manager) : UIBase(manager) {
-    m_Layout = nullptr;
-    m_Cursor = nullptr;
-    for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
-        UICommandListButton& button = m_Buttons[i];
-        button.m_Layout = nullptr;
-        button.m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
-        button.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-        button.m_Cost = 0;
-        button.m_Count = 0;
-        button.m_Icon = nullptr;
-        button.m_Enable = false;
-        std::memset(button.m_Texts, 0, sizeof(button.m_Texts) + 2);
-    }
-    m_ScrollArrow = nullptr;
-    m_State = 0;
+UICommandList::UICommandList(Manager* manager)
+    : UIBase(manager), m_Layout(nullptr), m_Cursor(nullptr), m_ScrollArrow(nullptr), m_SelectName(""),
+      m_SelectIcon("") {
+    m_Reserved = 0;
     m_Help = nullptr;
     // FIXME: main clears 0x133 bytes from 0x66d8 (the selection's cost to the buttons' alpha).
     std::memset(&m_SelectCostType, 0, 0x133);
@@ -248,16 +239,11 @@ void UICommandList::update() {
         if (!m_Layout->isAnimeLoopTiming(0)) {
             return;
         }
-        // FAKE: unroll(disable) (docs/FAKES.md): main keeps the loop.
-#pragma clang loop unroll(disable)
-        for (s64 i = 0; i < entries->m_Num; i++) {
+        for (s64 i = 0; i < entries->m_Num && i < COMMAND_LIST_BUTTON_MAX; i++) {
             if (!m_Buttons[i].m_Layout->isAnimeLoopTiming(2)) {
                 return;
             }
             m_Buttons[i].m_Layout->hide();
-            if (i > 5) {
-                break;
-            }
         }
         m_Layout->hide();
         m_Cursor->hide();
@@ -282,36 +268,40 @@ void UICommandList::update() {
 // 0x71007d0ed0
 void UICommandList::draw() {
     CommandCursor* cursor = m_Entries;
-    s32 kind = m_State;
     switch (m_State) {
     case COMMAND_LIST_KIND_WEAPON:
+        m_Kind = COMMAND_LIST_KIND_WEAPON;
         break;
     case COMMAND_LIST_KIND_OPERATION:
+        m_Kind = COMMAND_LIST_KIND_OPERATION;
         if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_SUB_LIST) {
-            m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
-            m_Layout->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         break;
     case COMMAND_LIST_KIND_CHANGE_PARTY:
+        m_Kind = COMMAND_LIST_KIND_CHANGE_PARTY;
         if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_OPERATION_LIST) {
-            m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
-            m_Layout->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         break;
     case COMMAND_LIST_KIND_MULTI_ITEM:
+        m_Kind = COMMAND_LIST_KIND_MULTI_ITEM;
         if (g_BattleWork->m_Command->m_Flags & COMMAND_FLAG_RING_LIST) {
-            m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
-            m_Layout->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         break;
     case COMMAND_LIST_KIND_MONOSIRI:
+        m_Kind = COMMAND_LIST_KIND_MONOSIRI;
         if (g_BattleWork->m_Command->m_Flags & 0x4000000) {
-            m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
         } else {
-            m_Layout->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
+            m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         }
         break;
     default:
@@ -339,7 +329,7 @@ void UICommandList::draw() {
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& btn = m_Buttons[i];
         f32 y = pos1.get_y() - stepY * static_cast<f32>(i) + scrollOffset;
-        if (!(m_ButtonFlags[i] & COMMAND_LIST_BUTTON_FLAG_DRAW) || btn.m_Name.empty()) {
+        if (!(m_ButtonFlags[i] & COMMAND_LIST_BUTTON_FLAG_DRAW) || btn.m_Name == "") {
             btn.m_Layout->m_Position = math::Vec3(pos1.get_x(), y, -50.0f);
             btn.m_Layout->m_Scale = btn.m_Scale;
             btn.m_Layout->hide();
@@ -377,7 +367,7 @@ void UICommandList::draw() {
             btn.m_Layout->setText("Battle_Btn_Sub_Skill", btn.m_Name.c_str(), btn.m_Texts[2], 0x100,
                                   "Txt_Skill_Disable", 0x20001, 1.0f);
         }
-        if (kind == COMMAND_LIST_KIND_CHANGE_PARTY) {
+        if (m_Kind == COMMAND_LIST_KIND_CHANGE_PARTY) {
             btn.m_Layout->changeAnime("Btn_Sub_Type", 0, 0, 0.0f);
             btn.m_Layout->setAnimeFrame(0.0f, 0);
             btn.m_Layout->setAnimeSpeed(0.0f, 0);
@@ -547,7 +537,7 @@ __attribute__((noinline)) void UICommandList::open(CommandCursor* cursor, Comman
     CommandWork* command = wp->m_Command;
     StartList(this, command, cursor);
     m_Weapons = weapons;
-    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), mode & 1, (mode >> 2) & 1);
+    ReturnRing(wp, mode & 1, (mode >> 2) & 1);
     ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_WEAPON;
     updateWeapon();
@@ -561,7 +551,7 @@ void UICommandList::openOperation(s32 back) {
     CommandCursor* cursor =
         attacker->m_KindId == unit::KIND_ID_MARIO ? &command->m_MarioOperation : &command->m_PartyOperation;
     StartList(this, command, cursor);
-    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_OPERATION;
     updateOperation();
@@ -573,7 +563,7 @@ void UICommandList::openChangeParty(s32 back) {
     CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
     StartList(this, command, cursor);
-    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, back & 1);
     m_State = COMMAND_LIST_KIND_CHANGE_PARTY;
     updateChangeParty();
@@ -585,7 +575,7 @@ void UICommandList::openChangePartyKeep(s32 back) {
     CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_CHANGE_PARTY];
     StartList(this, command, cursor);
-    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_CHANGE_PARTY;
     updateChangeParty();
@@ -597,7 +587,7 @@ void UICommandList::openMultiItem(s32 back) {
     CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_MULTI_ITEM];
     StartList(this, command, cursor);
-    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_MULTI_ITEM;
     updateMultiItem();
@@ -609,7 +599,7 @@ void UICommandList::openMonosiri(s32 back) {
     CommandWork* command = wp->m_Command;
     CommandCursor* cursor = &command->m_Cursors[COMMAND_CURSOR_SPECIAL];
     StartList(this, command, cursor);
-    ReturnRing(wp->m_UIManager->getUI<UIRingCommand>(), back & 1, false);
+    ReturnRing(wp, back & 1, false);
     ShowList(this, cursor->m_Num, false);
     m_State = COMMAND_LIST_KIND_MONOSIRI;
     updateMonosiri();
@@ -902,9 +892,17 @@ void UICommandList::end(s32 mode) {
     m_ScrollArrow->hide();
     for (s32 i = 0; i < entries->m_Num; i++) {
         if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
-            m_Buttons[i].m_Layout->changeAnime(push ? "Btn_Sub_Push" : "Btn_Sub_Out", 2, 0, 0.0f);
+            if (push) {
+                m_Buttons[i].m_Layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
+            } else {
+                m_Buttons[i].m_Layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
+            }
         } else if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
-            m_Buttons[i].m_Layout->changeAnime(push ? "Btn_Sub_DisablePush" : "Btn_Sub_Out", 2, 0, 0.0f);
+            if (push) {
+                m_Buttons[i].m_Layout->changeAnime("Btn_Sub_DisablePush", 2, 0, 0.0f);
+            } else {
+                m_Buttons[i].m_Layout->changeAnime("Btn_Sub_Out", 2, 0, 0.0f);
+            }
         }
         if (i > 5) {
             break;

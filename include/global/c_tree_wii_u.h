@@ -106,6 +106,10 @@ public:
     // A node while the tree is read.
     struct Node {
         Node() : center(), size(0.0f), word(0), childMask(0), faceCount(0) {}
+        // The nodes come from mem::g_Manager's default heap (main reloads the tree's members after
+        // filling them: not the builtin operator new[]).
+        static void* operator new[](size_t size);
+        static void operator delete[](void* ptr) { ::operator delete[](ptr); }
 
         math::Vec3 center;
         f32 size;

@@ -75,25 +75,24 @@ Fxaa::~Fxaa() {
 
 // 0x7100255c70
 void Fxaa::draw(CommandBuffer& buffer) {
-    nvnCommandBufferBarrier(buffer.current().GetNvnCommandBuffer(),
-                            NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
     {
         std::shared_ptr<FrameBuffer> target = m_Manager->m_SceneFrameBuffer;
         target->setRenderTargets(buffer);
     }
     m_Manager->setSceneViewport(buffer);
-    m_Shaders[m_SepiaAlpha != 0.0f ? 1 : 0]->load(buffer.current());
-    nn::gfx::GpuAddress address;
-    m_Uniform.getGpuAddress(&address);
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(FxaaParams));
-    buffer.current().SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(FxaaParams));
+    m_Shaders[m_SepiaAlpha != 0.0f ? 1 : 0]->m_Program->Load(&buffer.current());
+    {
+        nn::gfx::GpuAddress address;
+        s32 current = buffer.m_Current;
+        m_Uniform.getGpuAddress(&address);
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Vertex, address, sizeof(FxaaParams));
+        buffer.m_Buffers[current].SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, sizeof(FxaaParams));
+    }
     // The pass reads the colour it renders into: the scene frame buffer's first colour slot
     // (the buffer is read and written in place; it holds the sRGB-encoded 1920x1080 frame).
-    nn::gfx::DescriptorSlot source;
-    {
-        std::shared_ptr<FrameBuffer> scene = m_Manager->m_SceneFrameBuffer;
-        source = scene->m_Colors[0]->getSlot();
-    }
+    nn::gfx::DescriptorSlot source = std::shared_ptr<FrameBuffer>(m_Manager->m_SharedFrameBuffer)->getColorSlot(0);
+    source = std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->getColorSlot(0);
     buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, m_SamplerSlot);
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);

@@ -1656,18 +1656,32 @@ void SweepSphereFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center
     }
 }
 
+// The hit a probe keeps, with the test's push.
+static inline void AddProbeHit(HitFaceHitList* list, const CFaceHitQuery::Face& face, const CapsuleTriangleHit& result,
+                               const math::Vec3& pos, const math::Vec3& center, const math::Vec3& normal) {
+    HitFaceHit entry;
+    entry.m_Face = &face;
+    entry.m_Time = result.m_Time;
+    entry.m_Angle = 0.0f;
+    entry.m_Pos = pos;
+    entry.m_Offset = pos - center;
+    entry.m_Normal = normal;
+    entry.m_PushOut = math::Vec3(result.m_Push._v);
+    list->add(entry);
+}
+
 // 0x71008fed98
 void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center, const HitFaceSelection* selection) {
     // A probe is a sphere of half the radius (a capsule when the list has a height), tested
     // against the selected faces low enough to be walls or ceilings (normal Y at most
     // CollisionParam::m_UpperFaceNormalY) or of bit 33.
+    const CFaceHitQuery::Face* faces = selection->m_Faces;
     CapsuleTriangleHit result;
     result.m_Hit = false;
     result.m_Time = 0.0f;
     result.m_Pos._v = nn::util::neon::VectorZero();
     result.m_Push._v = nn::util::neon::VectorZero();
     list->m_Radius = radius * 0.5f;
-    const CFaceHitQuery::Face* faces = selection->m_Faces;
     for (const s32* index = selection->m_Indices; *index != -1; index++) {
         const CFaceHitQuery::Face& face = faces[*index];
         bool steep = !(vgetq_lane_f32(face.m_Normal._v, 1) <= g_CollisionParam.m_UpperFaceNormalY) &&
@@ -1681,12 +1695,13 @@ void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center,
         const nn::util::Vector3fType* v1 = &face.m_Vertices[1];
         const nn::util::Vector3fType* v2 = &face.m_Vertices[2];
         const nn::util::Vector3fType* n = &face.m_Normal;
+        nn::util::Vector3fType up;
         bool hit;
         if (list->m_Height > 0.0f) {
-            nn::util::Vector3fType up = math::Vec3(0.0f, 1.0f, 0.0f);
-            hit = HitCapsuleTriangle(probeRadius, list->m_Height, &result, &start, v0, v1, v2, n, &up);
+            nn::util::Vector3fType capsuleUp = math::Vec3(0.0f, 1.0f, 0.0f);
+            hit = HitCapsuleTriangle(probeRadius, list->m_Height, &result, &start, v0, v1, v2, n, &capsuleUp);
         } else {
-            nn::util::Vector3fType up = math::Vec3(0.0f, 1.0f, 0.0f);
+            up = math::Vec3(0.0f, 1.0f, 0.0f);
             hit = HitSphereTriangle(probeRadius, &result, &start, v0, v1, v2, n, &up);
         }
         if (!hit) {
@@ -1700,15 +1715,7 @@ void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center,
         if (!(normal.Dot(flat) <= 0.0f)) {
             continue;
         }
-        HitFaceHit entry;
-        entry.m_Face = &face;
-        entry.m_Time = result.m_Time;
-        entry.m_Angle = 0.0f;
-        entry.m_Pos = pos;
-        entry.m_Offset = pos - center;
-        entry.m_Normal = normal;
-        entry.m_PushOut = math::Vec3(result.m_Push._v);
-        list->add(entry);
+        AddProbeHit(list, face, result, pos, center, normal);
         // Only the first unless CollisionParam asks for every hit.
         if (!g_CollisionParam.m_SweepAllHits) {
             return;
@@ -2938,12 +2945,13 @@ void HitFaceBounds::checkFace(const math::Vec3& normal, u64 attribute, bool behi
     }
 }
 
-// 0x7100907130
-bool TestBoxTriangle(const math::Vec3& center, const math::Vec3& a, const math::Vec3& b, const math::Vec3& c,
-                     const math::Vec3& halfSize, f32* normal) {
-    nn::util::Vector3fType va = a - center;
-    nn::util::Vector3fType vb = b - center;
-    nn::util::Vector3fType vc = c - center;
+// 0x7100907130: the points come by value in v0-v3 (Vector3fType, not math::Vec3, whose copy constructor
+// makes it an indirect argument).
+bool TestBoxTriangle(nn::util::Vector3fType center, nn::util::Vector3fType a, nn::util::Vector3fType b,
+                     nn::util::Vector3fType c, const math::Vec3& halfSize, f32* normal) {
+    nn::util::Vector3fType va = {vsubq_f32(a._v, center._v)};
+    nn::util::Vector3fType vb = {vsubq_f32(b._v, center._v)};
+    nn::util::Vector3fType vc = {vsubq_f32(c._v, center._v)};
     f32 t;
     return TestAABBTriangle(&halfSize, nullptr, &va, &vb, &vc, normal, &t);
 }
@@ -2972,15 +2980,15 @@ void FindTreeNode(f32 size, f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTr
         f32 half = child->m_Size;
         const math::Vec3& c = child->m_Center;
         bool holds;
-        if (plane == 0) {
-            holds = c.get_x() - half <= x && x <= c.get_x() + half && c.get_z() - half <= z &&
-                    z <= c.get_z() + half;
+        if (plane == 2) {
+            holds = c.get_z() - half <= z && z <= c.get_z() + half && c.get_y() - half <= y &&
+                    y <= c.get_y() + half;
         } else if (plane == 1) {
             holds = c.get_x() - half <= x && x <= c.get_x() + half && c.get_y() - half <= y &&
                     y <= c.get_y() + half;
-        } else if (plane == 2) {
-            holds = c.get_z() - half <= z && z <= c.get_z() + half && c.get_y() - half <= y &&
-                    y <= c.get_y() + half;
+        } else if (plane == 0) {
+            holds = c.get_x() - half <= x && x <= c.get_x() + half && c.get_z() - half <= z &&
+                    z <= c.get_z() + half;
         } else {
             holds = c.get_x() - half <= x && x <= c.get_x() + half && c.get_y() - half <= y &&
                     y <= c.get_y() + half && c.get_z() - half <= z && z <= c.get_z() + half;

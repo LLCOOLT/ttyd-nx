@@ -323,37 +323,6 @@ static void SetBuyItem(const as::string& item_id) {
     as::Context::current()->done();
 }
 
-// The zero vector an item entry starts the position from (a function-local static copy).
-static const math::Vec3& GetZeroPos() {
-    return math::Vec3Static::Zero();
-}
-
-// The setup of an item entry, before the entry's own settings.
-static inline void InitSetupParam(wld::fld::item::SetupParam& param) {
-    // TODO: the first field (pad_0, unnamed in wld/fld/item/item.h) is cleared here too.
-    param.mobj = nullptr;
-    param.name = nullptr;
-    param.itemId = nullptr;
-    param.pos = GetZeroPos();
-    param.dir = 0.0f;
-    param.moveSpeed = 0.0f;
-    param.speed = 1.0f;
-    param.getFlag = nullptr;
-    param.noEntry = 0;
-    param.entryKind = 0;
-    param.vanishState = 0;
-    param.dropKind = 0;
-    param.pad_58[0] = 0;
-    param.noTypeSetup = false;
-    param.pad_5a = 0;
-    param.noHitBox = false;
-    param.dispos = nullptr;
-    param.unk_68 = 0.0f;
-    param.outSideControl = false;
-    param.gallery = false;
-    param.entryCount = 1;
-}
-
 // The shop's windows (their counter entries' callbacks).
 static void NameWinDisp(shop::WinEntry* win);
 static void ListWinMain(shop::WinEntry* win);
@@ -486,7 +455,7 @@ __attribute__((noinline)) void SetPriceText(ui::Layer* layer, s32 price) {
     char16_t buf[0x40];
     size_t length = msg::pm2::ExpandText(values, buf, 0x80, "Shop_00");
     ui::UI* ui = layer->findUI(layer->m_Model, "Txt_Price");
-    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer);
+    msg::TextWriter writer(*ui->m_TextPane.get()->m_Writer.get());
     writer.StartPrint();
     writer.resetCursor();
     msg::SetTextStyle(&writer, "Shop_00");
@@ -541,10 +510,10 @@ static void Setup() {
                 float32x4x4_t world = obj->m_Locators->m_Skeleton->GetWorldMtxArray()[bone]._m;
                 std::sprintf(name, "bdg%d", i);
 
+                // The entry's defaults are SetupParam's own (one guarded zero position, as main).
                 wld::fld::item::SetupParam param;
-                InitSetupParam(param);
                 // TODO: main stores `gmap` in the first field of SetupParam (pad_0; the header
-                // change is queued), not in `mobj`.
+                // change is queued).
                 param.name = name;
                 param.itemId = data->id;
                 param.pos = math::Vec3(world.val[3]);

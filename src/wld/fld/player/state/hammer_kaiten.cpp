@@ -21,6 +21,8 @@ __attribute__((visibility("hidden"))) extern u32 g_KeyLock;
 
 namespace state {
 
+HammerKaiten::~HammerKaiten() {}
+
 // hid::Manager::m_PadHold bit of the hammer button.
 static const u32 PAD_HAMMER = 0x2;
 

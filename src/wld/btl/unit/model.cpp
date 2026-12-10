@@ -75,14 +75,7 @@ void Model::updateVisibility() {
         nn::g3d::ModelObj* model = static_cast<nn::g3d::ModelObj*>(GetObj(this)->getG3dModel());
         if (model->IsBoneVisible(i)) {
             // The locator is not looked for past the end: every animated bone has one.
-            gfx::lct::LocatorList& locators = GetObj(this)->m_Locators->m_Locators;
-            gfx::lct::LocatorList::iterator it = locators.begin();
-            for (; it != locators.end(); ++it) {
-                if (it->m_BoneIndex == i) {
-                    break;
-                }
-            }
-            const math::Vec3& pos = it->m_WorldPos;
+            const math::Vec3& pos = gfx::lct::FindLocator(GetObj(this)->m_Locators, i)->m_WorldPos;
             positions[i] = math::Vec3(pos.get_x(), pos.get_y(), pos.get_z());
         }
     }
@@ -204,22 +197,21 @@ void Model::setup() {
         });
     }
     const char* id = m_ModelData->id;
-    if (strcmp(id, "c_hone2") == 0 || strcmp(id, "c_hone") == 0 || strcmp(id, "c_honezuka") == 0 ||
-        strcmp(id, "c_korutesu1") == 0 || strcmp(id, "c_gonbaba_b") == 0) {
+    bool hone2 = strcmp(id, "c_hone2") == 0;
+    bool hone = strcmp(id, "c_hone") == 0;
+    bool honezuka = strcmp(id, "c_honezuka") == 0;
+    bool korutesu = strcmp(id, "c_korutesu1") == 0;
+    bool gonbaba = strcmp(id, "c_gonbaba_b") == 0;
+    if (hone2 | hone | honezuka | korutesu | gonbaba) {
         GetObj(this)->addComponent<gfx::ChargeComponent>();
     }
     if (m_ModelData->m_Files->m_Kind == 0) {
-        gfx::models::DefaultObj* obj = GetObj(this);
-        gfx::TessellationComponent* tess = obj->addComponent<gfx::TessellationComponent>();
-        tess->m_OuterLevel = 8.0f;
-        tess->m_InnerLevel = 8.0f;
-        tess->m_Factor = 2.3f;
-        tess->setup(obj);
+        GetObj(this)->addComponent<gfx::TessellationComponent>()->setup(GetObj(this));
     }
     if (m_ModelLoads.m_ModelKind == 1) {
-        base::Model* model = m_ModelLoads.m_Model.get();
-        for (u32 i = 0; i < model->m_Objs.size(); i++) {
-            model->m_Objs[i]->obj->enablePeraShadow(true);
+        s32 count = m_ModelLoads.m_Model.get()->m_Objs.size();
+        for (s32 i = 0; i < count; i++) {
+            m_ModelLoads.m_Model.get()->m_Objs[i]->obj->enablePeraShadow(true);
         }
     } else {
         id = m_ModelData->id;

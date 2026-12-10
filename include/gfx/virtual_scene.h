@@ -44,8 +44,8 @@ public:
 
     // What m_Constants holds (0x4c bytes; slot 11 of the vertex and pixel stages).
     struct Constants {
-        f32 m_ViewProj[4][4];  // 0x00: m_ViewProjMtx transposed
-        f32 m_Eye[3];          // 0x40
+        nn::util::FloatColumnMajor4x4 m_ViewProj;  // 0x00: m_ViewProjMtx transposed
+        nn::util::Float3 m_Eye;                    // 0x40
     };
 
     explicit VirtualScene(Manager& manager);  // 0x71009da8c0

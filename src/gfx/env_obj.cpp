@@ -58,7 +58,7 @@ inline u64 TextureHandle(Manager* manager, const nn::gfx::DescriptorSlot& textur
 
 // One sRGB channel to linear.
 inline f32 SrgbToLinear(f32 value) {
-    if (value > 0.04045f) {
+    if (!(value <= 0.04045f)) {
         return powf((value + 0.055f) / 1.055f, 2.4f);
     }
     return value / 12.92f;
@@ -190,8 +190,20 @@ EnvObj::EnvObj(Manager& manager) : RenderObj(manager) {
 
 // 0x710032b65c
 EnvObj::~EnvObj() {
-    m_Sampler.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_Sampler.Finalize(&manager->m_Device);
     m_Uniform.finalize();
+}
+
+
+// Replaces the first `from` in `text` with `to`.
+static inline void ReplaceFirst(std::string& text, const char* fromName, const char* toName) {
+    std::string from = fromName;
+    std::string to = toName;
+    size_t pos = text.find(from);
+    if (pos != std::string::npos) {
+        text.replace(pos, from.size(), to);
+    }
 }
 
 // 0x710032b334
@@ -199,17 +211,15 @@ void EnvObj::setIblTexture(const char* name, s32 index) {
     TextureLibrary* library = m_Manager->m_TextureLibrary;
     std::string& texture = m_IblNames[index];
     texture = name;
-    if (texture.empty()) {
+    if (texture == "") {
+        const char* base = m_IblNames[0].c_str();
         if (index == 1) {
             // The diffuse texture of the specular one.
-            std::string diffuse = m_IblNames[0].c_str();
-            size_t pos = diffuse.find("Specular-CC");
-            if (pos != std::string::npos) {
-                diffuse.replace(pos, 11, "Diffuse-CC");
-            }
-            texture = diffuse;
+            std::string diffuse = base;
+            ReplaceFirst(diffuse, "Specular-CC", "Diffuse-CC");
+            texture = std::move(diffuse);
         } else {
-            texture = m_IblNames[0].c_str();
+            texture = base;
         }
     }
     nn::gfx::DescriptorSlot slot = library->findTexture(1, texture.c_str());

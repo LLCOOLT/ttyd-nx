@@ -251,11 +251,16 @@ static const char* const s_PartyHelpNames[][2] = {
     {"\xe3\x82\xaf\xe3\x83\xaa\xe3\x82\xb9\xe3\x83\x81\xe3\x83\xbc\xe3\x83\x8c", "Christine"},  // クリスチーヌ
     {"\xe3\x83\x8e\xe3\x82\xb3\xe3\x82\xbf\xe3\x83\xad\xe3\x82\xa6", "Nokotaro"},  // ノコタロウ
     {"\xe3\x83\x90\xe3\x83\xac\xe3\x83\xab", "Barrel"},  // バレル
-    {"\xe3\x83\xa8\xe3\x83\x83\xe3\x82\xb7\xe3\x83\xbc", "Yoshi"},  // ヨッシー
+    {"\xe3\x83\x81\xe3\x83\x93\xe3\x83\xa8\xe3\x83\x83\xe3\x82\xb7\xe3\x83\xbc", "Yoshi"},  // チビヨッシー
     {"\xe3\x82\xaf\xe3\x83\xa9\xe3\x82\xa6\xe3\x83\x80", "Cloud"},  // クラウダ
     {"\xe3\x83\x93\xe3\x83\x93\xe3\x82\xa2\xe3\x83\xb3", "Vivian"},  // ビビアン
     {"\xe3\x83\x81\xe3\x83\xa5\xe3\x83\x81\xe3\x83\xa5\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\x8a", "Chuchulina"},  // チュチュリーナ
 };
+
+// The handle is passed by value: its copy keeps a stack slot of its own.
+static inline bool IsTogeOverLimit(wld::chr::ChrHandle chr) {
+    return msg::g_Manager->isTogeOverLimit(chr);
+}
 
 // 0x7100611bc0
 static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
@@ -289,7 +294,7 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
         PrintStart(handle, label, true);
         msg::Handle<msg::Message> msgHandle(
             static_cast<msg::Message*>(as::Context::running()->m_NativeWork.getPointer()));
-        if (msg::g_Manager->isTogeOverLimit(wld::chr::ChrHandle(handle))) {
+        if (IsTogeOverLimit(handle)) {
             msgHandle->m_Toge.m_Visible = false;
         }
         return -1;
@@ -314,8 +319,10 @@ static s32 PrintPartyHelp(wld::chr::ChrHandle handle, const as::string& label) {
             }
         }
     }
-    if (const char* holder = msg::g_Manager->getHolder(msgHandle->m_Label)) {
-        msgHandle->m_Holder.assign(holder);
+    // The holder is looked up through a checked get.
+    msg::Message* message = msgHandle.get();
+    if (const char* holder = msg::g_Manager->getHolder(message->m_Label)) {
+        message->m_Holder.assign(holder);
     }
     msgHandle->m_Toge.m_Visible = false;
     return -1;
@@ -995,11 +1002,15 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
     if (as::Context::running()->isFirstCall()) {
         // The speaker's talk and stay: script functions when given, else animations.
         if (!talkScript.empty() || !stayScript.empty()) {
-            handle->m_ScriptContext = as::Context::current();
-            handle->m_TalkScript.assign(talkScript.c_str());
-            handle->m_StayScript.assign(stayScript.c_str());
+            msg::Message* message = handle.get();
+            as::Context* context = as::Context::current();
+            const char* talk = talkScript.c_str();
+            const char* stay = stayScript.c_str();
+            message->m_ScriptContext = context;
+            message->m_TalkScript.assign(talk);
+            message->m_StayScript.assign(stay);
         } else {
-            handle->setChrAnime(talkAnime.c_str(), stayAnime.c_str());
+            handle.get()->setChrAnime(talkAnime.c_str(), stayAnime.c_str());
         }
         // The time waited, in frames.
         as::Context::current()->m_NativeWork.setFloat(0.0f);
@@ -1012,8 +1023,8 @@ s32 WaitMessage(msg::Handle<msg::Message> handle, const as::string& talkAnime, c
             return result;
         }
     } else if (msec > 0.0f) {
-        f32 waited = as::Context::current()->m_NativeWork.getFloat() +
-                     sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+        f32 waited = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate +
+                     as::Context::current()->m_NativeWork.getFloat();
         as::Context::current()->m_NativeWork.setFloat(waited);
         if (handle->m_State >= 2 && waited >= msec / 16.666666f) {
             as::Context::current()->done();
@@ -1182,10 +1193,9 @@ void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, cons
                       gfx::SceneObj* scene, bool quick, bool isFull, bool isTransparent, f32 offsetPosY) {
     const wld::fld::item::ItemData* data = wld::fld::data::GetItemData(itemMsg.c_str());
     const char* contentsLabel = data->contentsLabel;
-    ui::hud::Manager* hud = ui::g_Manager;
     if (contentsLabel != nullptr) {
         // The item's explanation opens with the notification.
-        if (ui::hud::Explain* explain = hud->m_Explain) {
+        if (ui::hud::Explain* explain = ui::g_Manager->m_Explain) {
             explain->m_NeedBp = -1;
             explain->m_ShowHands = false;
             explain->m_ShowShine = false;
@@ -1197,10 +1207,12 @@ void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, cons
             explain->m_Shown = true;
         }
     }
+    ui::hud::Manager* hud = ui::g_Manager;
     ui::hud::NotificationItem* item = new ui::hud::NotificationItem(hud, scene);
     hud->m_Items.push_back(*item);
     item->setMessage(baseMsg.c_str(), itemMsg.c_str());
-    item->m_SE.assign(se.c_str());
+    const char* sound = se.c_str();
+    item->m_SE.assign(sound);
     item->m_OffsetPosY = offsetPosY;
     item->m_Quick = quick;
     item->m_Full = isFull;

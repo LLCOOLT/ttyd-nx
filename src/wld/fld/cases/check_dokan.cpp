@@ -30,7 +30,7 @@ bool Check_Dokan::check(Obj* obj, chr::Chr* chr) {
     if ((player->m_Flags->event & 0x2086) != 0) {
         return false;
     }
-    Param* param = obj->m_Param.m_Ptr != nullptr ? obj->m_Param.get<Param>() : nullptr;
+    Param* param = obj->m_Param.get<Param>();
     const char* kind = param->m_Kind;
     if (strcmp(kind, "土管：上") == 0) {
         if (collision::hit::RelayPoint* point = _isHit(obj, chr)) {
@@ -92,7 +92,7 @@ bool Check_Dokan::_checkSide(Obj* obj, chr::Chr* chr) {
     if (point == nullptr) {
         return false;
     }
-    Param* param = obj->m_Param.m_Ptr != nullptr ? obj->m_Param.get<Param>() : nullptr;
+    Param* param = obj->m_Param.get<Param>();
     player::Player* player = static_cast<player::Player*>(chr);
     s32 peraType = player->m_Pera->m_Type;
     if (peraType == 4) {

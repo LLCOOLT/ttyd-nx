@@ -266,7 +266,7 @@ static inline void weapon_step(s32 i) {
         break;
     }
 
-    if (unit::Model* model = weapon.m_Model.get(); model != nullptr && model->m_StateReady) {
+    if (item::Item* model = weapon.m_Model.get(); model != nullptr && model->m_StateReady) {
         model->m_Position = weapon.m_Pos * ui::g_DispScale;
         model->m_Scale = math::Vec3(1.125f, 1.125f, 1.125f);
     }
@@ -276,7 +276,7 @@ static inline void weapon_step(s32 i) {
                         weapon.m_Pos.get_z() * scale);
     }
     for (s32 j = 0; j < 3; j++) {
-        if (unit::Model* trail = weapon.m_Trails[j].get(); trail != nullptr && trail->m_StateReady) {
+        if (item::Item* trail = weapon.m_Trails[j].get(); trail != nullptr && trail->m_StateReady) {
             trail->m_Position = weapon.m_TrailPos[j] * ui::g_DispScale;
             trail->m_Scale = math::Vec3(1.125f, 1.125f, 1.125f);
         }
@@ -449,7 +449,7 @@ static inline void super_star_step(ACWork* ac) {
         }
         break;
     }
-    if (unit::Model* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
+    if (item::Item* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
         model->m_Position = star.m_Pos * ui::g_DispScale;
         model->m_2ndRot.set_x(star.m_Rot.get_x());
         model->m_2ndRot.set_y(star.m_Rot.get_y());
@@ -572,7 +572,7 @@ static inline void star_step(ACWork* ac, s32 i) {
         }
         break;
     }
-    if (unit::Model* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
+    if (item::Item* model = star.m_Model.get(); model != nullptr && model->m_StateReady) {
         model->m_Position = star.m_Pos * ui::g_DispScale;
         model->m_2ndRot.set_x(star.m_Rot.get_x());
         model->m_2ndRot.set_y(star.m_Rot.get_y());
@@ -984,7 +984,7 @@ void GenkiEnd() {
     // A slot's trail goes with its star.
     for (s32 i = 0; i < SAC_GENKI_WEAPON_MAX; i++) {
         SacGenkiWeapon& weapon = ac->m_GenkiWeapons[i];
-        unit::Model* model = weapon.m_Model.get();
+        item::Item* model = weapon.m_Model.get();
         if (model == nullptr) {
             continue;
         }

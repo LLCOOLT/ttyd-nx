@@ -5,14 +5,12 @@
 
 #include <algorithm>
 
+#include "fs/crc32.h"
 #include "fs/gfx_file.h"
 #include "gfx/anim/anim_set.h"
 #include "nn/g3d/g3d_ResFile.h"
 
 namespace gfx {
-
-// The 32-bit hash the animation table is keyed by (0x7100000860; an SDK routine, seed 0).
-u32 CalcNameHash(u32 seed, const char* data, size_t length);
 
 namespace {
 
@@ -38,8 +36,11 @@ static bool CompareAnimNames(const AnimTableEntry& a, const AnimTableEntry& b) {
     return strcmp(a.m_Name.c_str(), b.m_Name.c_str()) < 0;
 }
 
+// An empty table (inlined into the constructor below).
+AnimTable::AnimTable(fs::ResFile* file) : m_File(file), pad_20(), m_AnimCount(0), m_EntryCount(0) {}
+
 // 0x7100921608
-AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : m_File(file), m_AnimCount(0), m_EntryCount(0) {
+AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : AnimTable(file) {
     if (res == nullptr) {
         res = nn::g3d::ResFile::ResCast(file->getData());
         if (res == nullptr) {
@@ -114,12 +115,13 @@ AnimTable::AnimTable(fs::ResFile* file, nn::g3d::ResFile* res) : m_File(file), m
 AnimTable::~AnimTable() {}
 
 // 0x7100922124
-void AnimTable::addAnim(const char* name, s32 kind, s32 index) {
-    u32 length = 0;
-    while (name[length] != '.' && name[length] != '\0') {
-        length++;
+void AnimTable::addAnim(const char* name, u64 kind, s32 index) {
+    size_t end = 0;
+    while (name[end] != '.' && name[end] != '\0') {
+        end++;
     }
-    u32 hash = CalcNameHash(0, name, length);
+    u32 length = static_cast<u32>(end);
+    u32 hash = crc32(0, name, length);
     std::unordered_map<u32, AnimTableEntry*>::iterator it = m_Entries.find(hash);
     if (it != m_Entries.end()) {
         AnimTableEntry* entry = it->second;
@@ -127,7 +129,8 @@ void AnimTable::addAnim(const char* name, s32 kind, s32 index) {
         entry->m_Indices[kind] = index;
         return;
     }
-    m_AnimEntries.push_back(AnimTableEntry());
+    AnimTableEntry blank;
+    m_AnimEntries.push_back(blank);
     AnimTableEntry& entry = m_AnimEntries.back();
     entry.m_Name = std::string(name, length);
     entry.m_Hash = hash;

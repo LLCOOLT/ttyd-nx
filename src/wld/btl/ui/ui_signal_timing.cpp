@@ -121,7 +121,8 @@ static inline bool IsInSignalWindow(const ACWork* ac, s32 index) {
 
 // Plays the sound of an answered signal (a helper of its own in the game: its Fade temporary shares
 // one stack slot between the sites).
-static void PlayAnswerSe(const char* name, const char* sound) {
+// FAKE: always_inline (docs/FAKES.md): main inlines it at every site; plain `static` keeps one call.
+__attribute__((always_inline)) static inline void PlayAnswerSe(const char* name, const char* sound) {
     snd::se::Play(name, sound, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
@@ -161,21 +162,7 @@ void UISignalTiming::draw() {
                 m_Plate->show();
                 break;
             }
-            if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
-                if (!(ac->m_Flag & 2)) {
-                    for (s32 i = 0; i < count; i++) {
-                        m_Keys[i].m_Button->show();
-                        s32 index = ac->m_Params[6] + i;
-                        if (index == ac->m_SignalIndex && IsInSignalWindow(ac, index)) {
-                            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
-                        }
-                        s32 at = ac->m_Params[2] * index;
-                        if (static_cast<s32>(m_PrevTime) < at && at <= static_cast<s32>(ac->m_SignalTime)) {
-                            snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
-                        }
-                    }
-                }
-            } else if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_STICK) {
+            if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_STICK) {
                 if (!(ac->m_Flag & 2)) {
                     for (s32 i = 0; i < count; i++) {
                         UILayer* stick = m_Keys[i].m_Stick;
@@ -197,6 +184,20 @@ void UISignalTiming::draw() {
                         if (i + ac->m_Params[6] < ac->m_SignalIndex &&
                             std::strcmp(stick->getAnimeName(0), "AC_Parts_Stick_Light") != 0) {
                             stick->changeAnime("AC_Parts_Stick_Light", 0, 0, 0.0f);
+                            snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
+                        }
+                    }
+                }
+            } else if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
+                if (!(ac->m_Flag & 2)) {
+                    for (s32 i = 0; i < count; i++) {
+                        m_Keys[i].m_Button->show();
+                        s32 index = ac->m_Params[6] + i;
+                        if (index == ac->m_SignalIndex && IsInSignalWindow(ac, index)) {
+                            m_Keys[i].m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
+                        }
+                        s32 at = ac->m_Params[2] * index;
+                        if (static_cast<s32>(m_PrevTime) < at && at <= static_cast<s32>(ac->m_SignalTime)) {
                             snd::se::Play("big", "SE_BTL_SYS_Count_Go", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
                     }
@@ -243,14 +244,7 @@ void UISignalTiming::draw() {
             if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
                 for (s32 i = 0; i < count; i++) {
                     UISignalTimingKey& key = m_Keys[i];
-                    if (ac->m_SignalResults[i] == -1) {
-                        if (!key.m_Check->isShow()) {
-                            PlayAnswerSe("ok", "SE_BTL_SYS_NG");
-                        }
-                            key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
-                        key.m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
-                        key.m_Check->show();
-                    } else if (ac->m_SignalResults[i] == 1) {
+                    if (ac->m_SignalResults[i] == 1) {
                         if (!key.m_Check->isShow()) {
                             PlayAnswerSe("ok", "SE_BTL_SYS_OK");
                         }
@@ -258,24 +252,31 @@ void UISignalTiming::draw() {
                             key.m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                         key.m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
                         key.m_Check->show();
+                    } else if (ac->m_SignalResults[i] == -1) {
+                        if (!key.m_Check->isShow()) {
+                            PlayAnswerSe("ok", "SE_BTL_SYS_NG");
+                        }
+                            key.m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
+                        key.m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
+                        key.m_Check->show();
                     }
                 }
             } else if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_STICK) {
                 for (s32 i = 0; i < count; i++) {
                     UISignalTimingKey& key = m_Keys[i];
-                    if (ac->m_SignalResults[i] == -1) {
-                        if (!key.m_Check->isShow()) {
-                            PlayAnswerSe("ok", "SE_BTL_SYS_NG");
-                        }
-                            key.m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 3, 0, 0.0f);
-                        key.m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
-                        key.m_Check->show();
-                    } else if (ac->m_SignalResults[i] == 1) {
+                    if (ac->m_SignalResults[i] == 1) {
                         if (!key.m_Check->isShow()) {
                             PlayAnswerSe("ok", "SE_BTL_SYS_OK");
                         }
                             key.m_Stick->changeAnime("AC_Parts_Stick_Glow", 3, 0, 0.0f);
                         key.m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
+                        key.m_Check->show();
+                    } else if (ac->m_SignalResults[i] == -1) {
+                        if (!key.m_Check->isShow()) {
+                            PlayAnswerSe("ok", "SE_BTL_SYS_NG");
+                        }
+                            key.m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 3, 0, 0.0f);
+                        key.m_Check->changeAnime("AC_Parts_Check_Batsu", 1, 0, 0.0f);
                         key.m_Check->show();
                     }
                 }

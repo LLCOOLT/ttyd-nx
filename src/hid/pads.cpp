@@ -221,6 +221,9 @@ static inline bool IsNpadConnected(nn::hid::NpadIdType id, u64* outButtons = nul
     if ((style & 2) != 0) {
         nn::hid::NpadHandheldState state = {};
         nn::hid::GetNpadState(&state, id);
+        if (outButtons != nullptr) {
+            *outButtons = state.buttons;
+        }
         return (state.attributes & nn::hid::NpadAttribute_IsConnected) != 0;
     } else if ((style & 4) != 0) {
         nn::hid::NpadJoyDualState state = {};

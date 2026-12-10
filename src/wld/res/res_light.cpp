@@ -4,6 +4,7 @@
 #include "get_as.h"
 #include "wld/res/res_file.h"
 #include "wld/res/res_model.h"
+#include "wld/res/res_script.h"
 #include "wld/res/res_texture.h"
 
 #include <string.h>
@@ -40,6 +41,7 @@ const ResType* ResFile::getType() const { return GetResType<ResFile>(); }
 const ResType* ResModel::getType() const { return GetResType<ResModel>(); }
 const ResType* ResTexture::getType() const { return GetResType<ResTexture>(); }
 const ResType* ResElf::getType() const { return GetResType<ResElf>(); }
+const ResType* ResScript::getType() const { return GetResType<ResScript>(); }
 const ResType* ResLight::getType() const { return GetResType<ResLight>(); }
 
 template ResModel* ResHandle::getAs<ResModel>() const;

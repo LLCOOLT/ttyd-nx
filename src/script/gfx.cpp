@@ -905,11 +905,7 @@ static void StartupMonitorScene() {
                                    gfx::RenderObj::HIDE_BY_LAYER)) != 0) {
             scene->setHiddenByScript(false);
         }
-        if (!scene->m_Enable) {
-            scene->m_Enable = true;
-            // Inlined: m_Target.initialize(1280, 720, format 0xf05, ...) with the sampler lambda $_5.
-            scene->_setupResource();
-        }
+        scene->_setupResource();
     }
     as::Context::current()->done();
 }
@@ -1367,8 +1363,7 @@ static void HouseDoorFilterShowMapShape(const as::string& nodeName) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         const char* name = nodeName.c_str();
         wld::fld::gmap::Gmap* gmap = wld::fld::g_Manager->m_GmapManager->getGmap();
-        filter->showBoneShapes(gmap->m_ModelLoads.m_Model->getCurrentObj(), name);
-        filter->showBoneShapes(filter->m_DoorShape, name);
+        filter->showMapShape(gmap->m_ModelLoads.m_Model->getCurrentObj(), name);
     }
     as::Context::current()->done();
 }

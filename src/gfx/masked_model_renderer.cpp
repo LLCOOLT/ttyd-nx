@@ -125,9 +125,12 @@ MaskedModelRenderer::MaskedModelRenderer(Manager& manager) : RenderObj(manager) 
 
 // 0x710094f924
 MaskedModelRenderer::~MaskedModelRenderer() {
-    m_MaskWrite.Finalize(&g_Manager->m_Device);
-    m_MaskTest.Finalize(&g_Manager->m_Device);
-    m_MaskClear.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_MaskWrite.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_MaskTest.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_MaskClear.Finalize(&manager->m_Device);
 }
 
 void MaskedModelRenderer::calc() {}

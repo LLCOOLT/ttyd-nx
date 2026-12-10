@@ -202,12 +202,27 @@ static const char s_Course[] =
     "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOXXOOOOOOOOXXOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO";
 
 // 0x7100a2c6c0: the file's globals (the static initialiser, _GLOBAL__sub_I_yuu_03.cpp).
-// The loops of the crowd (0x7102608230).
-snd::Handle g_RunnerSe[4];
-// The voices of the special runners (RUNNER_L, N, J; 0x7102608270), brought back to full
-// volume when the race starts, and their actors (0x71026082a0).
-snd::Handle g_RaceVoices[3];
-snd::Handle g_RaceActors[3];
+// The loops of the crowd (0x7102608230), then the voices of the special runners (RUNNER_L, N, J;
+// 0x7102608270, RACE_VOICE), brought back to full volume when the race starts; their actors
+// follow (0x71026082a0).
+// FAKE: each element built by the null-pointer constructor (not constexpr), as main constructs
+// them in the static initialiser rather than in .data; one array, as main addresses the voices
+// from the loops' base there.
+const s32 RACE_VOICE = 4;
+snd::Handle g_RunnerSe[7] = {
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+};
+snd::Handle g_RaceActors[3] = {
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+    snd::Handle(static_cast<const snd::HandlePtr*>(nullptr)),
+};
 // The power of each fan by name (setFanName, setFanPow; 0x71026082d0).
 std::unordered_map<std::string, f32> g_FanPow;
 // The AI patterns of the "RunnerAI" data by name (0x71026082f8).
@@ -342,7 +357,7 @@ namespace yuu_03 {
 
 // 0x7100a23f60
 // Plays the loop `name` at the actor of `runner` ("sensyu%d") silent; the special runners keep
-// the voice and its actor (g_RaceVoices, g_RaceActors) for setPlaying.
+// the voice and its actor (g_RunnerSe from RACE_VOICE, g_RaceActors) for setPlaying.
 void playRunnerSe(const Runner& runner, const std::string& name) {
     snd::Handle actor;
     snd::Handle voice;
@@ -353,13 +368,13 @@ void playRunnerSe(const Runner& runner, const std::string& name) {
     snd::se::SetVolume(voice, 0.0f, snd::Fade(0.0f));
     if (runner.m_Kind == RUNNER_L) {
         g_RaceActors[0] = actor;
-        g_RaceVoices[0] = voice;
+        g_RunnerSe[RACE_VOICE + 0] = voice;
     } else if (runner.m_Kind == RUNNER_N) {
         g_RaceActors[1] = actor;
-        g_RaceVoices[1] = voice;
+        g_RunnerSe[RACE_VOICE + 1] = voice;
     } else if (runner.m_Kind == RUNNER_J) {
         g_RaceActors[2] = actor;
-        g_RaceVoices[2] = voice;
+        g_RunnerSe[RACE_VOICE + 2] = voice;
     }
 }
 
@@ -475,9 +490,9 @@ __attribute__((always_inline)) static inline void StopRaceSounds() {
         }
     }
     for (s32 i = 0; i < 3; i++) {
-        if (g_RaceVoices[i].isValid()) {
-            snd::se::Stop(g_RaceVoices[i], snd::Fade(0.0f));
-            g_RaceVoices[i] = snd::Handle();
+        if (g_RunnerSe[RACE_VOICE + i].isValid()) {
+            snd::se::Stop(g_RunnerSe[RACE_VOICE + i], snd::Fade(0.0f));
+            g_RunnerSe[RACE_VOICE + i] = snd::Handle();
         }
     }
     for (s32 i = 0; i < 3; i++) {
@@ -736,7 +751,7 @@ static inline f32 GetCourseHeight(f32 x, f32 z) {
 // The course's tile (the two digits of s_Course) under x, or 0 past the goal.
 static inline u32 GetCourseTile(f32 x) {
     u32 tile = 0;
-    if (x <= 302.0f) {
+    if (!(x > 302.0f)) {
         s64 at = static_cast<s32>((x + 43.0f) / 5.0f) << 1;
         tile = s_Course[at] * 10 + s_Course[at + 1] - '0' * 11;
     }
@@ -861,7 +876,7 @@ static inline f32 GetFanPower(const math::Vec3& pos, bool any) {
     for (auto& entry : g_FanPow) {
         std::string name = entry.first;
         f32 pow = entry.second;
-        bool on = any ? (__builtin_fabsf(pow) > FLT_EPSILON && __builtin_fabsf(pow) * FLT_EPSILON < __builtin_fabsf(pow))
+        bool on = any ? (!(__builtin_fabsf(pow) <= FLT_EPSILON) && !(__builtin_fabsf(pow) <= __builtin_fabsf(pow) * FLT_EPSILON))
                       : pow > 0.0f;
         if (on) {
             Fan& fan = g_Fans.find(name)->second;
@@ -1227,7 +1242,7 @@ void updateRace() {
                     runner->m_State = RUNNER_STATE_FALLEN;
                 } else if (x >= 302.0f && x > runner->m_Pos.get_x() - (math::Randf(1.0f) * 2.0f + 0.0f)) {
                     runner->m_State = RUNNER_STATE_GOAL;
-                    if (!(runner->m_Excite > 0.0f)) {
+                    if (runner->m_Excite <= 0.0f) {
                         SetWaitAnime(npc, runner->m_Kind);
                     }
                     g_Race.m_MarioPlace++;
@@ -1321,7 +1336,7 @@ void updateRace() {
                 f32 at = far;
                 if (far >= marioPos.get_x()) {
                     at = std::fmax(std::fmin(minX[i], front), back);
-                    if (at <= marioPos.get_x()) {
+                    if (!(at > marioPos.get_x())) {
                         at += (far - at) * 0.5f;
                     }
                 }
@@ -1363,7 +1378,8 @@ static void setFanName(const as::string& fanName) {
 // Sets the power of the fan `fanName`, if it was added.
 static void setFanPow(const as::string& fanName, f32 v) {
     as::Context::current()->done();
-    if (yuu_03::g_FanPow.find(std::string(fanName.c_str())) == yuu_03::g_FanPow.end()) {
+    const std::unordered_map<std::string, f32>& fanPow = yuu_03::g_FanPow;
+    if (fanPow.find(std::string(fanName.c_str())) == fanPow.end()) {
         return;
     }
     yuu_03::g_FanPow[std::string(fanName.c_str())] = v;
@@ -1397,8 +1413,8 @@ static void setRunner(s32 kino, s32 chu, s32 bom, s32 l, s32 n, s32 j) {
 
 void SetRaceVoicesFullVolume() {
     for (s32 i = 0; i < 3; i++) {
-        if (yuu_03::g_RaceVoices[i].isValid()) {
-            snd::se::SetVolume(yuu_03::g_RaceVoices[i], 1.0f, snd::Fade(0.0f));
+        if (yuu_03::g_RunnerSe[yuu_03::RACE_VOICE + i].isValid()) {
+            snd::se::SetVolume(yuu_03::g_RunnerSe[yuu_03::RACE_VOICE + i], 1.0f, snd::Fade(0.0f));
         }
     }
 }

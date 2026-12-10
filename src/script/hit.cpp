@@ -270,6 +270,14 @@ static inline const std::string& GetPointName(const RelayPoint* point) {
     return point->m_Shape != nullptr ? point->m_Name : point->m_Info->getName();
 }
 
+// The same as characters: each kind's own c_str().
+static inline const char* GetPointNameText(const RelayPoint* point) {
+    if (point->m_Shape != nullptr) {
+        return point->m_Name.c_str();
+    }
+    return point->m_Info->getName().c_str();
+}
+
 // 0x71005fd6f0
 static bool IsPlayerHeadHitAny() {
     RelayTable& table = GetRelayTable();
@@ -307,13 +315,13 @@ static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bo
         if (point->getPlace() != targetHitObjType) {
             continue;
         }
-        if (owner.size() != 0 && point->m_Info->getMeshName() != "") {
+        if (owner.size() != 0 && point->m_Info->getMeshName().c_str() != std::string("")) {
             name = point->m_Info->getMeshName().c_str();
         } else {
-            name = GetPointName(point).c_str();
+            name = GetPointNameText(point);
         }
         if (!owner.empty()) {
-            const char* pointName = GetPointName(point).c_str();
+            const char* pointName = GetPointNameText(point);
             if (owner != pointName) {
                 continue;
             }
@@ -516,16 +524,15 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
         return false;
     }
     for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
+        const collision::hit::HitInfo* info = point->m_Info;
         if (point->m_Shape == nullptr) {
             continue;
         }
         // FIXME: RelayPoint::m_Shape is the character the shape belongs to here (its m_Name).
         const wld::chr::Chr* owner = reinterpret_cast<const wld::chr::Chr*>(point->m_Shape);
-        if (mesh_owner != owner->m_Name) {
-            continue;
-        }
-        if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
-            mesh_name == point->m_Info->getMeshName().c_str()) {
+        bool sameOwner = mesh_owner.compare(owner->m_Name) == 0;
+        if (info->m_State != collision::hit::HIT_STATE_LEAVE && sameOwner &&
+            mesh_name.compare(info->getMeshName().c_str()) == 0) {
             return true;
         }
     }
@@ -543,14 +550,19 @@ static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mes
         }
         return false;
     }
-    for (RelayPoint* point = FindStayPoint(table, hitplace); point != nullptr; point = NextInGroup(point)) {
+    RelayPoint* point = FindStayPoint(table, hitplace);
+    if (point == nullptr) {
+        return false;
+    }
+    do {
         // FIXME: RelayPoint::m_Shape is the character the shape belongs to here.
+        wld::chr::Chr* owner = mesh_owner.get();
         if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE &&
-            reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == mesh_owner.operator->() &&
-            mesh_name == point->m_Info->getMeshName().c_str()) {
+            reinterpret_cast<wld::chr::Chr*>(point->m_Shape) == owner &&
+            mesh_name.compare(point->m_Info->getMeshName().c_str()) == 0) {
             return true;
         }
-    }
+    } while ((point = NextInGroup(point)) != nullptr);
     return false;
 }
 

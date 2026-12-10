@@ -20,12 +20,7 @@ static hid::JoyVibration::Player* CreatePlayer(hid::JoyVibration::Motor* motor) 
 }
 
 // 0x71003c128c
-TargetVibration::TargetVibration(Manager* owner, s32 npad) {
-    m_Owner = owner;
-    m_LeftScale = 1.0f;
-    m_RightScale = 1.0f;
-    m_FrequencyRate = 0.0f;
-    m_Npad = npad;
+TargetVibration::TargetVibration(Manager* owner, s32 npad) : TargetVibrationBase(owner, npad) {
     m_LeftPlayer = nullptr;
     m_RightPlayer = nullptr;
     m_IsPaused = false;

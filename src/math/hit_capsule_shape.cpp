@@ -29,8 +29,14 @@ f32 HitCapsuleShape::Length(HitCapsuleShape& b) {
         b.m_AnsPos = b.Line_Pos_Length(m_Pos);
         m_AnsPos = m_Pos;
     } else {
-        Vec3 unitA = GetUnitVec();
-        Vec3 unitB = b.GetUnitVec();
+        if (!m_LenValid) {
+            UpdateLen();
+        }
+        if (!b.m_LenValid) {
+            b.UpdateLen();
+        }
+        const Vec3& unitA = m_UnitVec;
+        const Vec3& unitB = b.m_UnitVec;
         f32 dot = unitB.Dot(unitA);
         if (dot == 1.0f || dot == -1.0f) {
             // Parallel axes: the ends of the shorter one against the longer one.

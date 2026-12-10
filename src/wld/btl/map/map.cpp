@@ -62,7 +62,7 @@ __attribute__((noinline)) Map::Map(Manager* manager, void* group)
 // 0x71007a8358 (the deleting destructor 0x71007a8718 follows it)
 Map::~Map() {
     if (m_ScriptRes.get() != nullptr) {
-        res::g_ResManager->release(res::ResHandle(m_ScriptRes.get()));
+        g_Wld->m_ResManager->release(res::ResHandle(m_ScriptRes.get()));
     }
     // m_ModelName, m_ActionFuncs, m_ScriptRes and m_StateManager are destroyed here, then
     // MapBase.

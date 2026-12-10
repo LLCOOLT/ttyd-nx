@@ -104,15 +104,8 @@ Manager::Manager()
       m_FinalMixFx(0x8a0), m_Group(nullptr), m_Archive(nullptr), m_FileManager(nullptr),
       m_FileStreamManager(nullptr), m_Effect(nullptr), m_Bus(nullptr), m_VibrationGroup(nullptr),
       m_EvtManager(nullptr), m_TriggerManager(nullptr), m_ActionManager(nullptr), m_Setting(),
-      m_ListenerIndex(0), m_BadgeBGMMode(0), m_MoonMode(0), m_UseListenerOffset(false),
-      m_MasterVolume(1.0f), m_PlayHistory() {
-    // FAKE: the fx lists are made with the rest in the original; an array of lists needs their
-    // offset set here.
-    for (s32 ch = 0; ch < FX_CHANNEL_COUNT; ch++) {
-        for (s32 i = 0; i < FX_LIST_COUNT; i++) {
-            new (&m_Fx[ch][i]) fnd::List<fx::FxBase>(0x8a0);
-        }
-    }
+      m_DefaultLength(), m_ListenerIndex(0), m_BadgeBGMMode(0), m_MoonMode(0), m_ListenerOffset(),
+      m_UseListenerOffset(false), m_MasterVolume(1.0f), m_DummySurround(), m_ListenerParams(), m_PlayHistory() {
     ClearHandles();
     // The pools take their sizes from the memory proxy (as 16-bit counts); the voice buffers serve
     // the three kinds of voice.
@@ -124,7 +117,7 @@ Manager::Manager()
     m_VibVoicePool.Setup(static_cast<u16>(g_ProxyMem->GetVibVoiceCount()));
     m_SoundSignalPool.Setup(static_cast<u16>(g_ProxyMem->GetSoundSignalCount()));
     m_EffectSignalPool.Setup(static_cast<u16>(g_ProxyMem->GetEffectSignalCount()));
-    m_VoiceBuffers.Setup(static_cast<u16>(g_ProxyMem->GetVoiceCount() + g_ProxyMem->GetSeqVoiceCount() +
+    m_VoiceBuffers.Setup(static_cast<u16>(g_ProxyMem->GetVoiceCount() * 2 + g_ProxyMem->GetSeqVoiceCount() +
                                                g_ProxyMem->GetVibVoiceCount()));
     m_SeqVoiceBufferAlloc.Setup(static_cast<u16>(g_ProxyMem->GetSeqVoiceCount()));
     m_VibrationBuffers.Setup(static_cast<u16>(g_ProxyMem->GetVibVoiceCount()));
@@ -136,6 +129,7 @@ Manager::Manager()
     m_DummySurround.maxVolumeDistance = 1.0f;
     m_DummySurround.unitDistance = 20.0f;
     m_DummySurround.fadeTime = 340.0f;
+    memset(m_ListenerParams, 0, sizeof(m_ListenerParams));
     memset(m_PlayHistory, 0, sizeof(m_PlayHistory));
 }
 
@@ -912,7 +906,8 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
         data::VibrationInfo* info = nullptr;
         const data::VibrationData* data = data::GetVibrationData(id, &info, false);
         voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
-                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                      const_cast<Handle&>(listener).Get<VoiceBase>());
     } else if ((id & 0x01000000) != 0) {
         data::VoiceInfo* info = nullptr;
         const data::VoiceData* data = data::GetVoiceData(id, &info, false);
@@ -939,7 +934,8 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
         const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
             voice = m_VibVoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data,
-                                         sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+                                         sub_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                         const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
             voice = m_VoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
                                       const_cast<Handle&>(actor).Get<Actor>(), param,
@@ -954,7 +950,7 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
         static_cast<Voice*>(voice)->WaitStart();
     }
     if (!voice->UpdateVoice(true)) {
-        m_DefaultLength = voice->CalcDistance();
+        m_DefaultLength = voice->GetDistance();
         if (!voice->m_Invalid) {
             voice->Release();
             s_Created->m_Mutex.Unlock();
@@ -1257,7 +1253,7 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
         data::VibrationInfo* info = nullptr;
         const data::VibrationData* data = data::GetVibrationData(index, &info, false);
         voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
-                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, Handle());
+                                      sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
     } else if ((index & 0x01000000) != 0) {
         data::VoiceInfo* info = nullptr;
         const data::VoiceData* data = data::GetVoiceData(index, &info, false);
@@ -1284,7 +1280,7 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
         const data::VibrationData* vibData = data::FindVibrationData(data->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
             voice = m_VibVoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data,
-                                         sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, Handle());
+                                         sub_name, const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
         } else {
             voice = m_VoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
                                       const_cast<Handle&>(actor).Get<Actor>(), param, nullptr);
@@ -1297,7 +1293,7 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
         voice->WaitStart();
     }
     if (!voice->UpdateVoice(true)) {
-        m_DefaultLength = voice->CalcDistance();
+        m_DefaultLength = voice->GetDistance();
         if (!voice->m_Invalid) {
             voice->Release();
             s_Created->m_Mutex.Unlock();
@@ -1350,7 +1346,8 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
         data::VibrationInfo* vibInfo = nullptr;
         const data::VibrationData* vibData = data::GetVibrationData(id, &vibInfo, false);
         voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
-                                      flag_name, const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+                                      flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                      const_cast<Handle&>(listener).Get<VoiceBase>());
     } else if ((id & 0x01000000) != 0) {
         if (buf->m_StreamType != 0) {
             const_cast<PlayParam&>(param).m_Count++;
@@ -1363,7 +1360,8 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
         const data::VibrationData* vibData = data::FindVibrationData(buf->m_SoundLabel, &vibInfo);
         if (vibData != nullptr) {
             voice = m_VibVoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, nullptr,
-                                         flag_name, const_cast<Handle&>(actor).Get<Actor>(), param, listener);
+                                         flag_name, const_cast<Handle&>(actor).Get<Actor>(), param,
+                                         const_cast<Handle&>(listener).Get<VoiceBase>());
         } else {
             voice = m_VoicePool.Alloc(this, const_cast<Handle&>(owner).Get<Slot>(), name, voiceData, info,
                                       const_cast<Handle&>(actor).Get<Actor>(), param,
@@ -1379,7 +1377,7 @@ VoiceHandle Manager::PlayVoiceData(const Handle& owner, const char* name, const 
             voice->WaitStart();
         }
         if (!voice->UpdateVoice(true)) {
-            m_DefaultLength = voice->CalcDistance();
+            m_DefaultLength = voice->GetDistance();
             if (!voice->m_Invalid) {
                 voice->Release();
                 s_Created->m_Mutex.Unlock();
@@ -1425,7 +1423,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
         data::VibrationInfo* info = nullptr;
         const data::VibrationData* data = data::GetVibrationData(id, &info, false);
         voice = m_VibVoicePool.Create(this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, nullptr,
-                                      sub_name, param, Handle(), x, y, z);
+                                      sub_name, param, nullptr, x, y, z);
     } else if ((id & 0x01000000) != 0) {
         data::VoiceInfo* info = nullptr;
         const data::VoiceData* data = data::GetVoiceData(id, &info, false);
@@ -1453,7 +1451,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
         if (vibData != nullptr) {
             voice = new (m_VibVoicePool.m_List.Take())
                 VibVoice(this, const_cast<Handle&>(owner).Get<Slot>(), name, vibData, vibInfo, data, sub_name,
-                         PlayParam(param), Handle(), x, y, z);
+                         PlayParam(param), nullptr, x, y, z);
         } else {
             voice = new (m_VoicePool.m_List.Take())
                 Voice(x, y, z, this, const_cast<Handle&>(owner).Get<Slot>(), name, data, info, sub_name,
@@ -1467,7 +1465,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
         voice->WaitStart();
     }
     if (!voice->UpdateVoice(true)) {
-        m_DefaultLength = voice->CalcDistance();
+        m_DefaultLength = voice->GetDistance();
         if (!voice->m_Invalid) {
             voice->Release();
             s_Created->m_Mutex.Unlock();
@@ -2474,8 +2472,7 @@ void Manager::ReleaseEffectSignal(EffectSignal* signal) {
 }
 
 // 0x710003b13c
-void Manager::CalcListenerParam(Listener* listener, Voice* voice) {
-    (void)listener;
+void Manager::UpdateVelocity(Voice* voice) {
     const data::VoiceBuffer* data = voice->m_Data;
     s_Created->m_PlayMutex.Lock();
     fnd::Vec3 listenerPos(m_ListenerParams[m_ListenerIndex].scale, m_ListenerParams[m_ListenerIndex].offsetY,

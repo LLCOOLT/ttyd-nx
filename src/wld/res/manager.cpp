@@ -115,14 +115,6 @@ static void LoadModuleNow(std::unique_ptr<res::ResElf>& module, const char* path
     }
 }
 
-// Queues the data module `path` in the current category when the file exists (inline in
-// cacheLoadMapData).
-static inline void CacheModule(const char* path) {
-    if (fs::g_Manager->exists(path)) {
-        res::g_ResManager->load<res::ResElf>(path);
-    }
-}
-
 // Loads the data modules of the map `map` (contents:/data/map/<map>/): its NPCs, map objects,
 // animated objects, object resources, objects, effects, items, battle shapes and links, the
 // links every map shares (once), the map's parameters (MapParam.elf, which lists more modules
@@ -228,19 +220,19 @@ void Manager::loadMapData(const char* map) {
 
 // 0x71003e64a0
 void Manager::loadBattleSetup(const char*, const char* course) {
+    char table[0x100];
+    char path[0x100];
     // The test map brings its own map objects' data and models.
     if (m_MapData != nullptr && strcmp(m_MapData->m_Group, "test") == 0) {
         if (m_TestMobjElf == nullptr) {
-            const char* path = "contents:/data/data_character_mobj_test.elf";
+            strcpy(path, "contents:/data/data_character_mobj_test.elf");
             if (fs::g_Manager->exists(path)) {
                 m_TestMobjElf.reset(new res::ResElf());
-                // TODO: the module is made in place (0x130 bytes) and loaded with the pool's
-                // free slot search inlined (0x88-0x1f8).
                 m_TestMobjElf->loadNow(path);
             }
         }
         if (m_TestModelElf == nullptr) {
-            const char* path = "contents:/data/data_model_mobj_test.elf";
+            strcpy(path, "contents:/data/data_model_mobj_test.elf");
             if (fs::g_Manager->exists(path)) {
                 m_TestModelElf.reset(new res::ResElf());
                 m_TestModelElf->loadNow(path);
@@ -249,11 +241,10 @@ void Manager::loadBattleSetup(const char*, const char* course) {
         course = "test";
     }
     btl::data::LoadMapDispos(course);
-    char table[0x100];
     sprintf(table, "btlsetup_%s_tbl", course);
     btl::data::LoadDisposForSetupTable(table);
-    res::ResElf* elf = btl::data::g_DisposRes.getAs<res::ResElf>();
-    fs::ElfFile* file = elf != nullptr ? elf->m_File : nullptr;
+    fs::ElfFile* file =
+        btl::data::g_DisposRes.get() != nullptr ? btl::data::g_DisposRes.getAs<res::ResElf>()->m_File : nullptr;
     *reinterpret_cast<void**>(reinterpret_cast<u8*>(this) + 0x210) =
         file->getSymbol("wld::btl::data::btlsetup_tbl");
 }
@@ -265,6 +256,11 @@ void Manager::loadMapMessage() {
         slots = slots + "," + m_MapData->m_MessageSlot;
     }
     msg::g_Manager->loadMapSlot(slots.c_str());
+}
+
+// Empties a map link id of `manager` (the manager is read before the empty string is made).
+static inline void ClearId(maplink::Manager* manager, as::string maplink::Manager::*id) {
+    manager->*id = as::string("");
 }
 
 // 0x71003e6b78
@@ -309,13 +305,14 @@ void Manager::exitMap() {
     for (msg::MessageFile* file : slotFiles) {
         file->m_Manager->release(file);
     }
-    slotFiles = std::vector<msg::MessageFile*>();
+    slotFiles.clear();
+    slotFiles.shrink_to_fit();
     msg::g_Manager->releaseMapSlot();
 
     m_MaplinkManager->reset();
-    m_MaplinkManager->m_LastCourseId = as::string("");
-    m_MaplinkManager->m_LastStageId = as::string("");
-    m_MaplinkManager->m_LastMapId = as::string("");
+    ClearId(m_MaplinkManager, &maplink::Manager::m_LastCourseId);
+    ClearId(m_MaplinkManager, &maplink::Manager::m_LastStageId);
+    ClearId(m_MaplinkManager, &maplink::Manager::m_LastMapId);
 
     if (!m_GameOverEnd && !m_ReturnTitle && !m_ReturnStaffCredit && !m_SceneMap) {
         snd::Reset();
@@ -966,7 +963,8 @@ void Manager::loadModels() {
     if (m_GobjResElf != nullptr) {
         const s32* count = static_cast<const s32*>(m_GobjResElf->getSymbol("wld::fld::data::resourceGobj_num"));
         if (count != nullptr) {
-            for (s32 i = 0; i < *count; i++) {
+            s32 num = *count;
+            for (s32 i = 0; i < num; i++) {
                 const data::ResourceGobj* records =
                     static_cast<const data::ResourceGobj*>(m_GobjResElf->getSymbol("wld::fld::data::s_resourceGobj"));
                 if (records == nullptr) {
@@ -993,7 +991,8 @@ void Manager::loadModels() {
     if (m_ItemElf != nullptr) {
         const s32* count = static_cast<const s32*>(m_ItemElf->getSymbol("wld::fld::data::disposItem_num"));
         if (count != nullptr) {
-            for (s32 i = 0; i < *count; i++) {
+            s32 num = *count;
+            for (s32 i = 0; i < num; i++) {
                 const data::DisposItem* records =
                     static_cast<const data::DisposItem*>(m_ItemElf->getSymbol("wld::fld::data::s_disposItem"));
                 if (records == nullptr) {
@@ -1053,7 +1052,8 @@ void Manager::loadModels() {
         const s32* count =
             static_cast<const s32*>(m_MobjElfs.at(0)->getSymbol("wld::fld::data::disposMobj_num"));
         if (count != nullptr) {
-            for (s32 i = 0; i < *count; i++) {
+            s32 num = *count;
+            for (s32 i = 0; i < num; i++) {
                 const data::DisposMobj* records =
                     static_cast<const data::DisposMobj*>(m_MobjElfs.at(0)->getSymbol("wld::fld::data::s_disposMobj"));
                 if (records == nullptr) {
@@ -1076,7 +1076,8 @@ void Manager::loadModels() {
     if (m_AobjElf != nullptr) {
         const s32* count = static_cast<const s32*>(m_AobjElf->getSymbol("wld::fld::data::disposMobj_num"));
         if (count != nullptr) {
-            for (s32 i = 0; i < *count; i++) {
+            s32 num = *count;
+            for (s32 i = 0; i < num; i++) {
                 const data::DisposMobj* records =
                     static_cast<const data::DisposMobj*>(m_AobjElf->getSymbol("wld::fld::data::s_disposMobj"));
                 if (records == nullptr) {
@@ -1785,7 +1786,9 @@ void Manager::cacheLoadMapData(const char* name) {
             id = map->m_Variant;
         }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Npc.elf", id.c_str());
-        CacheModule(path);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResElf>(path);
+        }
     }
     {
         std::string id = name;
@@ -1793,7 +1796,9 @@ void Manager::cacheLoadMapData(const char* name) {
             id = map->m_ObjVariant;
         }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Mobj.elf", id.c_str());
-        CacheModule(path);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResElf>(path);
+        }
     }
     {
         std::string id = name;
@@ -1801,7 +1806,9 @@ void Manager::cacheLoadMapData(const char* name) {
             id = map->m_ObjVariant;
         }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Aobj.elf", id.c_str());
-        CacheModule(path);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResElf>(path);
+        }
     }
     {
         std::string id = name;
@@ -1809,39 +1816,56 @@ void Manager::cacheLoadMapData(const char* name) {
             id = map->m_ObjVariant;
         }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_GobjRes.elf", id.c_str());
-        CacheModule(path);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResElf>(path);
+        }
     }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Gobj.elf", name);
-    CacheModule(path);
+    if (fs::g_Manager->exists(path)) {
+        res::g_ResManager->load<res::ResElf>(path);
+    }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Effect.elf", name);
-    CacheModule(path);
+    if (fs::g_Manager->exists(path)) {
+        res::g_ResManager->load<res::ResElf>(path);
+    }
     {
         std::string id = name;
         if (map->m_ItemVariant != nullptr) {
             id = map->m_ItemVariant;
         }
         snprintf(path, sizeof(path), "contents:/data/map/%s/data_Item.elf", id.c_str());
-        CacheModule(path);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResElf>(path);
+        }
     }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_Bshape.elf", name);
-    CacheModule(path);
+    if (fs::g_Manager->exists(path)) {
+        res::g_ResManager->load<res::ResElf>(path);
+    }
     snprintf(path, sizeof(path), "contents:/data/map/%s/data_MapLink.elf", name);
-    CacheModule(path);
+    if (fs::g_Manager->exists(path)) {
+        res::g_ResManager->load<res::ResElf>(path);
+    }
     if (m_CommonElf == nullptr) {
         strcpy(path, "contents:/data/map/cmn/data_MapLink.elf");
-        CacheModule(path);
+        if (fs::g_Manager->exists(path)) {
+            res::g_ResManager->load<res::ResElf>(path);
+        }
     }
     snprintf(path, sizeof(path), "contents:/data/map/%s/MapParam.elf", name);
     if (fs::g_Manager->exists(path)) {
         res::g_ResManager->load<res::ResElf>(path);
         const s32* count = static_cast<const s32*>(m_FieldDataElf->getSymbol("wld::fld::data::kNum"));
         if (count != nullptr) {
-            for (s32 i = 0; i < *count; i++) {
+            s32 num = *count;
+            for (s32 i = 0; i < num; i++) {
                 const data::DataFile* files =
                     static_cast<const data::DataFile*>(m_FieldDataElf->getSymbol("wld::fld::data::s_data"));
                 const data::DataFile* file = files != nullptr ? &files[i] : nullptr;
                 snprintf(path, sizeof(path), "contents:%s", file->m_Path);
-                CacheModule(path);
+                if (fs::g_Manager->exists(path)) {
+                    res::g_ResManager->load<res::ResElf>(path);
+                }
             }
         }
     }

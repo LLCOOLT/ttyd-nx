@@ -108,7 +108,9 @@ struct WinTab {
     s32 menu;          // the WinMenu it opens (ui/hud/win_model.h)
     f32 x;             // 0x4
     f32 y;             // 0x8
-    u8 pad_c[0x18 - 0xc];
+    s32 state;         // 0xc
+    s32 timer;         // 0x10
+    u8 pad_14[0x18 - 0x14];
     const char* msg;   // 0x18: its title ("msg_menu_mario", ...)
 };
 

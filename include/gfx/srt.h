@@ -19,7 +19,7 @@ class Srt;
 
 // Keeps every transform dirty after a set world matrix (0x7102504ec8; a debug switch, the name is
 // invented).
-extern bool g_SrtAlwaysDirty;
+extern __attribute__((visibility("hidden"))) bool g_SrtAlwaysDirty;
 
 // One step in rebuilding a transform's world matrix. An order either comes from the heap (and
 // the owning Srt deletes it) or is built in a buffer of its creator's; m_PlacementSize holds its
@@ -202,6 +202,10 @@ public:
         float32x4_t r1 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[1]));
         float32x4_t r2 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[2]));
         float32x4_t r3 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[3]));
+        // FAKE: the assumption (a 4x3 matrix keeps w at 0) sits between the row loads and the
+        // lane tests, so the link's VectorCombine keeps row 0 as one q load (ldr q; mov s, v.s[i])
+        // instead of three scalar loads, as main does in update() and setWorldMatrix().
+        __builtin_assume(r0[3] == 0.0f);
         return r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
                r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
                r2[0] == 0.0f && r2[1] == 0.0f && r2[2] == 1.0f &&

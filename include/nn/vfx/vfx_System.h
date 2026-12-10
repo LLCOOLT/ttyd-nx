@@ -280,6 +280,32 @@ public:
     bool m_IsSetup;  // 0x09
 };
 
+// Whether Calculate swaps the emitters' GPU buffers (the values are not known).
+enum BufferSwapMode {
+    BufferSwapMode_None = 0,
+    BufferSwapMode_Swap = 1,
+};
+
+// The draw paths each group's emitters use, per processing block (the SDK's names are not known;
+// EffectDrawObj::draw 0x7100256cf0 inlines the scans of System::IsHas*Emitter over them).
+struct ProcessingFlags {
+    u8 pad_00[0x08];
+    DrawPathFlag m_RenderingFlags[64];     // 0x008: per group
+    u8 pad_108[0x7a8 - 0x108];
+    s64 m_CustomShaderUserParam;  // 0x7a8
+    s64 m_CustomActionUserParam;  // 0x7b0
+    DrawPathFlag m_CustomShaderFlags[64];  // 0x7b8: per group
+    DrawPathFlag m_CustomActionFlags[64];  // 0x8b8: per group
+    u8 pad_9b8[0x9e8 - 0x9b8];
+};
+static_assert(sizeof(ProcessingFlags) == 0x9e8, "ProcessingFlags size");
+
+struct ProcessingFlagList {
+    u8 pad_00[0x08];
+    s32 m_Count;                 // 0x08
+    ProcessingFlags* m_pItems;   // 0x10
+};
+
 class System {
 public:
     // The system's lifetime and frame (L units; names follow the SDK API).
@@ -294,14 +320,35 @@ public:
     void SetViewParam(s32 processingIndex, const ViewParam* viewParam);  // 0x71001df598
     void Draw(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, s32 groupId, DrawPathFlag flag,
               bool doComputeShaderProcess, bool doDraw, void* pUserParam);  // 0x71001df63c
-    void DrawPrepare(s32 processingIndex, s32 groupId, DrawPathFlag flag);  // 0x71001df8ec
-    void DrawEmitters(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, bool doDraw,
-                      void* pUserParam);  // 0x71001dfa14
+    void AddSortBuffer(s32 processingIndex, s32 groupId, DrawPathFlag flag);  // 0x71001df8ec
+    void DrawSortBuffer(s32 processingIndex, nn::gfx::CommandBuffer* pCommandBuffer, bool doDraw,
+                        void* pUserParam);  // 0x71001dfa14
     // Whether an emitter of group `groupId` draws in, uses a custom shader in, or runs a custom
     // action in a draw path of `flag` (inline in the SDK: a scan of the per-thread flags).
-    bool IsHasRenderingEmitter(s32 groupId, DrawPathFlag flag) const;
-    bool IsHasCustomShaderEmitter(s32 groupId, DrawPathFlag flag) const;
-    bool IsHasCustomActionEmitter(s32 groupId, DrawPathFlag flag) const;
+    bool IsHasRenderingEmitter(s32 groupId, DrawPathFlag flag) const {
+        for (s32 i = 0; i < m_ProcessingCount; i++) {
+            if (m_pProcessingFlags[i].m_RenderingFlags[groupId] & flag) {
+                return true;
+            }
+        }
+        return false;
+    }
+    bool IsHasCustomShaderEmitter(s32 groupId, DrawPathFlag flag) const {
+        for (s32 i = 0; i < m_ProcessingCount; i++) {
+            if (m_pProcessingFlags[i].m_CustomShaderFlags[groupId] & flag) {
+                return true;
+            }
+        }
+        return false;
+    }
+    bool IsHasCustomActionEmitter(s32 groupId, DrawPathFlag flag) const {
+        for (s32 i = 0; i < m_ProcessingCount; i++) {
+            if (m_pProcessingFlags[i].m_CustomActionFlags[groupId] & flag) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     // Sets the callbacks of slot `id`.
     void SetCallback(CallbackId id, const CallbackSet& callbacks) {
@@ -310,14 +357,16 @@ public:
     }
 
     // The layout between is not mapped: only these members are named.
-    u8 pad_08[0x35 - 0x08];
+        s32 m_ProcessingCount;               // 0x08
+    ProcessingFlags* m_pProcessingFlags;  // 0x10: one per processing index
+    u8 pad_18[0x35 - 0x18];
     bool m_HasStreamOutEmitter;  // 0x35
-    u8 pad_36[0x98 - 0x36];
+    u8 pad_36[0x68 - 0x36];
+    u8 pad_68[0x70 - 0x68];
+    u8 pad_70[0x98 - 0x70];
     Resource** m_pResources;     // 0x98
     u8 pad_a0[0x7a8 - 0xa0];
-    s64 m_CustomShaderUserParam;  // 0x7a8 (of the first processing block)
-    s64 m_CustomActionUserParam;  // 0x7b0
-    u8 pad_7b8[0x8c8 - 0x7b8];
+    u8 pad_7a8[0x8c8 - 0x7a8];
     bool m_IsCallbackSet[CallbackId_Max];  // 0x8c8
     u8 pad_8d8[0x8e0 - 0x8d8];
     CallbackSet m_CallbackSets[CallbackId_Max];  // 0x8e0
@@ -347,6 +396,9 @@ public:
     // Runs the compute pass of the stream-out emitters (calculation type 2) of the draw paths in
     // `flag`, then invalidates the shader memory (0x71001dfe98; the name is ours, not the SDK's).
     void DispatchStreamOutEmitters(nn::gfx::CommandBuffer* pCommandBuffer, void* pUserParam, DrawPathFlag flag);
+    // The SDK names of 0x71001df534 and 0x71001dfccc (the eft manager's frame).
+    void Calculate(s32 groupId, f32 frameRate, BufferSwapMode mode);
+    void SwapBuffer();
 };
 
 static_assert(sizeof(CallbackSet) == 0x58, "");

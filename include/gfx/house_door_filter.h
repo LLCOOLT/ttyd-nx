@@ -71,6 +71,9 @@ public:
     // Shows the shapes of `model` bound to the bone `bone` or a bone under it (all of them for
     // the root); nothing when either is null, and `this` is not read (0x7100a7ad9c).
     void showBoneShapes(models::DefaultObj* model, const char* bone);
+    // Shows the shapes of the bone `bone` on the map model `mapModel` and then on the door
+    // (script HouseDoorFilterShowMapShape; inlined there).
+    void showMapShape(models::DefaultObj* mapModel, const char* bone);
     // Shows the whole map again (0x7100a7ab24).
     void showMapAll();
     // Hides the map shapes outside the capture mask (0x7100a7ac88).

@@ -116,8 +116,10 @@ Gmap::Gmap(Manager* manager) : MapBase(reinterpret_cast<chr::Owner*>(manager)) {
 
 // 0x7100513ccc (the deleting destructor 0x7100513f20 follows it)
 Gmap::~Gmap() {
-    delete m_StateManager;
-    m_StateManager = nullptr;
+    if (m_StateManager != nullptr) {
+        delete m_StateManager;
+        m_StateManager = nullptr;
+    }
     if (m_ScriptRes.get() != nullptr) {
         res::g_ResManager->release(res::ResHandle(m_ScriptRes.get()));
     }

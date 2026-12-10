@@ -333,7 +333,9 @@ struct RenderParamsEntry : public RenderParams {
     // Value-initialises the entry and sets the defaults (0x71003532c4).
     RenderParamsEntry();
     RenderParamsEntry& operator=(const RenderParamsEntry& other) {
-        RenderParams::operator=(other);
+        if (this != &other) {
+            RenderParams::operator=(other);
+        }
         return *this;
     }
 

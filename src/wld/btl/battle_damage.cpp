@@ -1,6 +1,6 @@
 // The battle's damage (unit ui/hud by the unit table; the GameCube release's battle_damage.c):
 // the direct damage, the status damage, the hit checks, the counters and the attack
-// declarations. The helpers these call are in src/wld/btl/damage.cpp. The six largest
+// declarations, and the helpers these call (once src/wld/btl/damage.cpp). The six largest
 // functions are drafted only in outline (TODO).
 
 #include <new>
@@ -1961,7 +1961,7 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
         return 1;
     }
     if (HasStatus(target, STATUS_TRANS) || (target->m_Attribute & unit::UNITATTR_Trans)) {
-        return 2;
+        return 4;
     }
     u32 attr = target->m_Attribute;
     if (((attr & unit::UNITATTR_Dodge_All) && !(weapon->m_TargetFlags & 0x2000000)) ||
@@ -1978,7 +1978,7 @@ s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::U
         return 6;
     }
     if (attr & unit::UNITATTR_Hide) {
-        return 2;
+        return 4;
     }
     if ((part->m_CounterAttribute & 2) && !(weapon->m_CounterResistFlags & 4) && attacker->m_BadgeTogeWoGuard == 0) {
         return 5;
@@ -2806,8 +2806,8 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
         return 0;
     }
     work->m_Count = 0;
-    u32 counter = part->m_CounterAttribute;
-    u32 resist = weapon->m_CounterResistFlags;
+    const u32& counter = part->m_CounterAttribute;
+    const u32& resist = weapon->m_CounterResistFlags;
 
     // The contact hazards stop the attack: the first that applies.
     if ((counter & 1) && attacker->m_BadgeTogeWoGuard == 0 && !(resist & 2)) {
@@ -2852,8 +2852,8 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
             work->m_Freeze = true;
         }
     } else {
-        s32 turn = 0;
-        s32 strength = 0;
+        s32 turn;
+        s32 strength;
         if ((counter & 0xc00) && !(resist & 1)) {
             attacker->getStatus(6, &turn, &strength);
             if (turn == 0 && attacker->m_BadgeBiribiri == 0) {
@@ -3142,8 +3142,10 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
 
     s32 def = 0;
     if (defAttr != 3) {
-        s32 niceDef = ((outFlags & 0x40000) != 0) ? target->m_BadgeNiceDeBougyo : 0;
-        s32 totalDef = target->m_BadgeBougyoPlus + partDef + niceDef;
+        s32 totalDef = target->m_BadgeBougyoPlus + partDef;
+        if ((outFlags & 0x40000) != 0) {
+            totalDef += target->m_BadgeNiceDeBougyo;
+        }
         if ((target->m_StatusFlags & 0x01000000) != 0) {
             totalDef += static_cast<s32>(ParamValue("DEFEND_COMMAND_DF_VALUE"));
         }
@@ -3668,3 +3670,76 @@ __attribute__((noinline)) static s32 GetRegistStatus(const s32* regist, s32 stat
         return 100;
     }
 }
+
+// The helpers below were src/wld/btl/damage.cpp: main has them inside this unit's range
+// (BattleAttackEndAll after BattleAttackDeclareAll, RegistEffectEntry after StatusMissEffectSet).
+
+namespace wld {
+namespace btl {
+
+namespace ui {
+
+// TODO: UIUpDown has no class yet (DynamicCast needs it).
+// 0x710046d4c8
+template <>
+UIUpDown* Manager::getUI<UIUpDown>() {
+    return DynamicCast<UIUpDown>(m_UIs[UI_INDEX_UP_DOWN].get());
+}
+
+}  // namespace ui
+
+namespace {
+
+const s32 BATTLEDATA_ATTACK_END = 10;
+
+inline unit::UnitWork GetUnitData(unit::BTLUNIT* unit, s32 index) {
+    const data::BATTLEDATA* entry = unit->m_DataTable;
+    if (entry != nullptr) {
+        for (; entry->m_Index != 0; entry++) {
+            if (entry->m_Index == index) {
+                return entry->m_Data;
+            }
+        }
+    }
+    return unit::UnitWork();
+}
+
+
+}  // namespace
+
+// Ends the attack on every unit the weapon targets: runs each target's data event 10 (the
+// end of being attacked; GameCube TTYD's BattleAttackDeclareAll has the declaring side).
+// 0x710046b860
+// FAKE: noinline (docs/FAKES.md): main calls it out of line from the matched callers, which
+// would inline this draft otherwise (smaller than the original, or another shape).
+__attribute__((noinline)) void BattleAttackEndAll(s32 index) {
+    (void)index;
+    WeaponTargetWork& work = g_WeaponTargetWork;
+    for (s32 i = 0; i < work.m_TargetCount; i++) {
+        unit::BTLUNIT* unit = g_BattleWork->getUnit(work.m_Targets[work.m_Order[i]].m_UnitId);
+        if (unit == nullptr) {
+            continue;
+        }
+        unit::UnitWork data = GetUnitData(unit, BATTLEDATA_ATTACK_END);
+        if (GetUnitWorkValue(data) == 0) {
+            continue;
+        }
+        if (unit::IsEventRunning(unit->m_AttackEventContext)) {
+            continue;
+        }
+        if (unit::IsEventRunning(unit->m_DamageEventContext)) {
+            continue;
+        }
+        if (unit->m_Hp < 1) {
+            continue;
+        }
+        const char* func = reinterpret_cast<const char*>(data.getPointer());
+        as::ContextHandle handle =
+            unit::RunUnitEvent(unit->m_ScriptRes, unit->m_UnitData->m_ScriptName, unit->m_Id, "attackEnd", func, 0);
+        handle->m_BattleUnitId = unit->m_Id;
+        unit->m_AttackEventContext = handle;
+    }
+}
+
+}  // namespace btl
+}  // namespace wld

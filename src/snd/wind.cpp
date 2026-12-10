@@ -73,6 +73,9 @@ Wind::~Wind() {
         m_GroupAlloc.Free(m_Groups.back());
         m_Groups.pop_back();
     }
+    m_PosAlloc.Finalize();
+    m_ElementAlloc.Finalize();
+    m_GroupAlloc.Finalize();
 }
 
 // 0x7100082f18

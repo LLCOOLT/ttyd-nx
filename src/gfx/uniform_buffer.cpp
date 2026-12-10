@@ -56,6 +56,8 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
+        // FAKE: steers the register of `pools` to main's; no code (docs/FAKES.md).
+        asm("" : "+r"(pools));
         MemoryPoolSet::Allocation block = pools->allocate(blockSize, alignment);
         m_Buffers[i].m_Buffer.Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
     }
@@ -63,6 +65,8 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
 
 // 0x710024fbec
 void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
+    // FAKE: steers the register of `pools` to main's; no code (docs/FAKES.md).
+    asm("" : "+r"(pools));
     m_Size = size;
     nn::gfx::BufferInfo info = {};
     info.SetDefault();
@@ -131,6 +135,16 @@ void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, 
     m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     m_Width = width;
     m_Height = height;
+}
+
+void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
+                            const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup) {
+    initialize(width, height, format, memory, std::function<void(TextureInitArg&)>(), samplerSetup);
+}
+
+void TextureSet::initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory) {
+    initialize(width, height, format, memory, std::function<void(TextureInitArg&)>(),
+               std::function<void(nn::gfx::SamplerInfo&)>());
 }
 
 // 0x7100251c8c

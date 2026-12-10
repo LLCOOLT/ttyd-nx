@@ -38,6 +38,15 @@ f32 RandRange(f32 min, f32 max);
 namespace mri {
 
 PuniSystem* g_PuniSystem = nullptr;
+
+f32 RandRange(f32 min, f32 max) {
+    s32 random;
+    {
+        std::uniform_int_distribution<s32> dist(0, 0x7fff);
+        random = dist(math::g_RandomEngine);
+    }
+    return min + (max - min) * (random / 32767.0f);
+}
 // The punis (0x71025e1f68), allocated by InitPuniMemory.
 Puni* g_Punis;
 
@@ -55,18 +64,23 @@ extern __attribute__((visibility("hidden"))) bool g_PuniStarDisp2;
 // The fall tests of the modes (mri.h): defined here, so only this unit reaches them directly.
 bool g_PuniFallCheckB;  // 0x71025e1f88
 bool g_PuniFallCheckA;  // 0x71025e1fa8
-// Puni turn switches (0x71025e1f4c - 0x71025e1f5c).
-extern bool g_PuniTurnEnabledA;  // 0x71025e1f4c
-extern bool g_PuniTurnEnabledB;  // 0x71025e1f50
-extern bool g_PuniTurnMario;     // 0x71025e1f54
-extern bool g_PuniTurnWin;       // 0x71025e1f58
-extern bool g_PuniTurnIdle;      // 0x71025e1f5c
+// Puni turn switches (0x71025e1f4c - 0x71025e1f5c), set each frame by UpdatePuniCallback: defined
+// here, as main's direct stores show.
+bool g_PuniTurnEnabledA;  // 0x71025e1f4c
+bool g_PuniTurnEnabledB;  // 0x71025e1f50
+bool g_PuniTurnMario;     // 0x71025e1f54
+bool g_PuniTurnWin;       // 0x71025e1f58
+bool g_PuniTurnIdle;      // 0x71025e1f5c
+// The camera-turn maps (mri.h; the jabble manager reads them through the GOT).
+bool g_PuniTurnByCameraA;  // 0x71025e1fa0
+bool g_PuniTurnByCameraB;  // 0x71025e1fa4
 
-// The distance from (`x`, `z`) to (`cx`, `cz`), 0 for NaN.
+// The distance from (`x`, `z`) to (`cx`, `cz`), 0 for NaN. The halves are built as each difference
+// is computed (main inserts dx before computing dz; Vec3(dx, 0, dz) computes both first).
 static inline f32 DistanceXZ(f32 x, f32 z, f32 cx, f32 cz) {
-    f32 dx = x - cx;
-    f32 dz = z - cz;
-    f32 distance = math::Vec3(dx, 0.0f, dz).Length();
+    float32x2_t dx0 = {x - cx, 0.0f};
+    float32x2_t dz0 = {z - cz, 0.0f};
+    f32 distance = math::Vec3(vcombine_f32(dx0, dz0)).Length();
     return isnan(distance) ? 0.0f : distance;
 }
 
@@ -167,12 +181,13 @@ bool puniCheckJoin(Puni* puni) {
         (mario = wld::fld::g_Manager->m_PlayerManager->find("mario")) != nullptr) {
         const math::Vec3& pos = mario->m_Position;
         bool marioOn = DistanceXZ(pos.get_x(), pos.get_z(), 20.0f, 13.0f) < 6.0f && fabsf(pos.get_y()) < 1.0f;
-        f32 distance = DistanceXZ(puni->m_Pos.get_x(), puni->m_Pos.get_z(), 20.0f, 13.0f);
         if (marioOn) {
-            if (distance >= 6.0f || fabsf(puni->m_Pos.get_y()) >= 1.0f) {
+            if (!(DistanceXZ(puni->m_Pos.get_x(), puni->m_Pos.get_z(), 20.0f, 13.0f) < 6.0f &&
+                  fabsf(puni->m_Pos.get_y()) < 1.0f)) {
                 return false;
             }
-        } else if (distance < 6.0f && fabsf(puni->m_Pos.get_y()) < 1.0f) {
+        } else if (DistanceXZ(puni->m_Pos.get_x(), puni->m_Pos.get_z(), 20.0f, 13.0f) < 6.0f &&
+                   fabsf(puni->m_Pos.get_y()) < 1.0f) {
             return false;
         }
     }
@@ -182,10 +197,8 @@ bool puniCheckJoin(Puni* puni) {
                       fabsf(-20.0f - puni->m_Pos.get_y()) < 4.0f;
         if (puniOn) {
             const math::Vec3& pos = mario->m_Position;
-            if (DistanceXZ(pos.get_x(), pos.get_z(), -14.5f, -6.4f) >= 11.0f) {
-                return false;
-            }
-            if (pos.get_y() > -16.0f || pos.get_y() <= -22.95f) {
+            if (!(DistanceXZ(pos.get_x(), pos.get_z(), -14.5f, -6.4f) < 11.0f && pos.get_y() <= -16.0f &&
+                  pos.get_y() > -22.95)) {
                 return false;
             }
         }
@@ -419,9 +432,7 @@ void puniModeMain(Puni* puni) {
 }
 
 static inline f32 SafeLength(const math::Vec3& v) {
-    static const math::Vec3 s_Zero = math::Vec3Static::Zero();
-    f32 len = (s_Zero - v).Length();
-    return isnan(len) ? 0.0f : len;
+    return math::Vec3Static::Distance(math::Vec3Static::Zero(), v);
 }
 
 // Moves `puni` by its mode (turns it, or moves it against the map with the squad manager),
@@ -884,7 +895,7 @@ static inline void UpdatePuniTargets(Puni& cur) {
 // Updates m_MarioDistance, clamping to PUNI_NONE_PARAM when vertically out of range.
 static inline void UpdateMarioDistance(Puni& cur, const math::Vec3& guidePos) {
     math::Vec3 marioDiff = cur.m_Pos - guidePos;
-    if (fabsf(marioDiff.get_y()) <= PUNI_SAME_HIGH) {
+    if (!(fabsf(marioDiff.get_y()) > PUNI_SAME_HIGH)) {
         f32 dist = marioDiff.Length();
         cur.m_MarioDistance = isnan(dist) ? 0.0f : dist;
     } else {
@@ -1096,7 +1107,7 @@ void UpdatePuniCallback(Puni* puni) {
     g_PuniMoveAreaB = strcmp(mapName, "mri_17") == 0;
 
     wld::fld::player::StopWait* stopWait = wld::fld::player::g_Manager->find("mario")->m_StopWait.get();
-    g_PuniTurnWin = stopWait->name == std::string("item_bomb") && (stopWait->isStop() || stopWait->request);
+    g_PuniTurnWin = std::string_view(stopWait->name) == "item_bomb" && (stopWait->isStop() || stopWait->request);
 
     // Both branches match the original binary (an identical counter step in each).
     if (posChangeCount == prevPosChangeCount) {
@@ -1114,22 +1125,26 @@ void UpdatePuniCallback(Puni* puni) {
         *reinterpret_cast<f32*>(g_PuniSystem->pad_840) = 0.0f;
     }
     puniMapFindbuff(math::Vec3(g_PuniSystem->m_Guide->m_Pos));
-    if (g_PuniSystem->m_Attack == 3) {
-        puniModeChangeAttack();
-    } else if (g_PuniSystem->m_Attack == 2) {
+    if (g_PuniSystem->m_Attack == 2) {
         puniModeChangeAway();
+    } else if (g_PuniSystem->m_Attack == 3) {
+        puniModeChangeAttack();
     }
 
     if (!(g_PuniSystem->m_MapFlags & PUNIGP_FLAG_BATTLEAREA)) {
-        for (s32 i = 1; i < 0xd3; i++) {
-            Puni& cur = g_Punis[i];
-            cur.m_MoveDistance = SafeLength(cur.m_Pos - cur.m_PrevPos);
+        Puni* cur = &g_Punis[1];
+        for (s32 i = 1; i < 0xd3; i++, cur++) {
+            math::Vec3 moved;
+            moved = cur->m_Pos - cur->m_PrevPos;
+            cur->m_MoveDistance = SafeLength(moved);
         }
     } else {
-        f32 dt = std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
-        for (s32 i = 1; i < 0xd3; i++) {
-            Puni& cur = g_Punis[i];
-            cur.m_MoveDistance = SafeLength(cur.m_Pos - cur.m_PrevPos);
+        Puni* punis = &g_Punis[1];
+        for (s32 i = 1; i < 0xd3; i++, punis++) {
+            Puni& cur = *punis;
+            math::Vec3 moved;
+            moved = cur.m_Pos - cur.m_PrevPos;
+            cur.m_MoveDistance = SafeLength(moved);
             if (!(cur.m_Flags & PUNI_FLAG_Active)) {
                 continue;
             }
@@ -1137,14 +1152,18 @@ void UpdatePuniCallback(Puni* puni) {
             cur.m_Flags &= ~(PUNI_FLAG_SyoriEnd | PUNI_FLAG_SyoriReEntry);
             cur.m_Flags2 &= ~PUNI_FLAG2_ENEMY_HIT;
             s_ActivePuni = &cur;
-            if (cur.m_Hp > cur.m_Damage && cur.m_MoveDistance <= 0.000100000005f &&
-                cur.m_Mode != PUNI_MODE_WIND && cur.m_Mode != PUNI_MODE_PIYORI) {
-                cur.m_HpTimer -= dt;
+            if (cur.m_Hp > cur.m_Damage && !(cur.m_MoveDistance > 0.000100000005f) &&
+                cur.m_Mode != PUNI_MODE_PIYORI && cur.m_Mode != PUNI_MODE_WIND) {
+                cur.m_HpTimer -= std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
                 if (cur.m_HpTimer <= 0.0f) {
                     if (cur.m_Hp < cur.m_MaxHp) {
-                        s32 newHp = std::min(cur.m_Hp + cur.m_HpAdd, cur.m_MaxHp);
-                        if (newHp > cur.m_Hp) {
-                            cur.m_Hp = newHp;
+                        s32 oldHp = cur.m_Hp;
+                        s32 newHp = cur.m_Hp + cur.m_HpAdd;
+                        if (newHp > cur.m_MaxHp) {
+                            newHp = cur.m_MaxHp;
+                        }
+                        cur.m_Hp = newHp;
+                        if (newHp > oldHp) {
                             cur.m_Flags2 |= PUNI_FLAG2_HPUP;
                             cur.m_HpUpTime = 0;
                         }
@@ -1433,12 +1452,13 @@ bool IsInCrossArea(f32 size, f32 x, f32 z) {
 // 0x71008432a0
 void DispPuniNum(s32 kind, u32 numbers) {
     (void)kind;
-    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), shop::g_ShopMapName) != 0 ||
+    if (std::strcmp(pouch::g_PouchData->mapName.c_str(), shop::g_ShopMapName) == 0 &&
         shop::g_ShopWork.m_Flags != 0) {
         return;
     }
 
     s32 max = numbers & 0xffff;
+    s32 next = static_cast<s32>(numbers) >> 16;
     s32 mode = *reinterpret_cast<const s32*>(g_PuniSystem->m_PuniNumMode);
     bool change = mode != 0;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
@@ -1451,7 +1471,7 @@ void DispPuniNum(s32 kind, u32 numbers) {
         count = *reinterpret_cast<s32*>(g_PuniSystem->pad_848);
         g_PuniSystem->m_FollowSeWait -= std::min(pouch::g_PouchData->fieldTimeStep, 2.0f);
     } else {
-        count = static_cast<s32>(numbers) >> 16;
+        count = next;
         *reinterpret_cast<s32*>(g_PuniSystem->pad_848) = count;
     }
     ui::g_Manager->m_PuniCounter->dispNum(count, max, change);

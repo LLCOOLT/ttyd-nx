@@ -11,6 +11,7 @@
 
 #include "mov/movie_audio_output_handler.h"
 #include "movie/Buffer.h"
+#include "movie/Common.h"
 #include "nn/os/os_Event.h"
 #include "nn/os/os_LightMessageQueue.h"
 #include "nn/os/os_Thread.h"
@@ -173,8 +174,19 @@ public:
     f32 m_PlayVolume = 1.0f;  // 0x1884: set with m_Volume by play (provisional name)
 };
 
+// The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the
+// memory manager (0x71008494d8, 0x71008494f4, 0x7100849524; names invented).
+void* MovieAllocate(size_t size, size_t alignment, void* userData);
+void MovieFree(void* p, void* userData);
+void* MovieReallocate(void* p, size_t size, void* userData);
+
 class Manager : public sys::proc::Proc {
 public:
+    // Hands the movie library its allocator and the cores it may use (inline in StartGame).
+    Manager() {
+        movie::SetAllocator(MovieAllocate, MovieFree, MovieReallocate, nullptr);
+        movie::SetCoreMask(nn::os::GetThreadAvailableCoreMask());
+    }
     ~Manager() override;  // 0x7100847a44
 
     // Stops the movies before the application exits (0x7100847bf0, provisional name): stops
@@ -206,18 +218,12 @@ public:
     std::vector<std::unique_ptr<Movie>> m_Movies;  // 0x58
     std::map<std::string, fs::File*> m_Preloads;   // 0x70: the files preload loads, by path
     std::vector<RenderingTarget> m_RenderingTargets;  // 0x88
-    u64 m_Target;                 // 0xa0 (mov::SetTarget)
+    u64 m_Target = 0;             // 0xa0 (mov::SetTarget)
     std::string m_TargetTexture;  // 0xa8
 };
 
 // The movie manager (0x7102525088).
 extern Manager* g_Manager;
-
-// The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the
-// memory manager (0x71008494d8, 0x71008494f4, 0x7100849524; names invented).
-void* MovieAllocate(size_t size, size_t alignment, void* userData);
-void MovieFree(void* p, void* userData);
-void* MovieReallocate(void* p, size_t size, void* userData);
 
 }  // namespace mov
 

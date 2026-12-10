@@ -48,6 +48,8 @@ namespace ui {
 // sounds of its animations through a sound signal that follows it.
 class BindModel {
 public:
+    // A model of `obj` with an identity transform (inlined into Layer::createModel).
+    explicit BindModel(gfx::models::DefaultObj* obj);
     // Releases the sound signal and its target.
     virtual ~BindModel();
 
@@ -64,6 +66,10 @@ public:
     u32 m_Unused44;                     // 0x44: zeroed by the layer, never read
     SoundSignalTarget* m_SignalTarget;  // 0x48: what the signal follows
     snd::Handle m_SoundSignal;          // 0x50: the snd::SoundSignal
+
+    // Takes the handle by value: main's createModel keeps the returned handle in its own frame
+    // slot (a by-value argument temporary has no lifetime markers, so no slot is shared).
+    void setSoundSignal(snd::Handle signal) { m_SoundSignal = signal; }
 };
 static_assert(sizeof(BindModel) == 0x60, "BindModel layout");
 
@@ -116,8 +122,10 @@ public:
     // The four-text setText and its `part` form, printed from (x, y) (0x71002eea08, 0x71002eee68).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
                  const char* text2, const char* text3, f32 x, f32 y);
-    void setText(const char* part, const char* node, const char* msgLabel, const char* text0,
-                 const char* text1, const char* text2, const char* text3, f32 x, f32 y);
+    // The `part` form takes (x, y) after the message label: main copies the floats before the
+    // texts at entry.
+    void setText(const char* part, const char* node, const char* msgLabel, f32 x, f32 y, const char* text0,
+                 const char* text1, const char* text2, const char* text3);
     // setPartText with one value for the message (0x71002ee678).
     void setPartText(const char* part, const char* node, const char* msgLabel, s32 value);
     // The same with the node as a path, "part/node" for a node of the model on locator `part`

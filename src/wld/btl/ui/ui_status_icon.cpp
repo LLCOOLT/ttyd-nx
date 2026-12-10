@@ -470,43 +470,50 @@ void UIStatusIcon::draw() {
                         continue;
                     }
                     Balloon* balloon = &m_Balloons[balloonIndex];
-                    UILayer* layer = balloon->m_Layer;
                     s32 slot = static_cast<s32>(n);
-                    layer->m_Position = math::Vec3(x - tail.get_x() + unitWork->m_Offset.get_x(),
+                    balloon->m_Layer->m_Position = math::Vec3(x - tail.get_x() + unitWork->m_Offset.get_x(),
                                                    y - tail.get_y() + unitWork->m_Offset.get_y() +
                                                        add.get_y() * slot,
                                                    unitWork->m_Offset.get_z() - 70.0f + slot);
-                    layer->m_Rotate = math::Vec3(0.0f, 0.0f, slot == 0 ? 0.0f : entry->m_Tilt);
-                    layer->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
-                    layer->changeAnime("Balloon_Condition_IconChange", 0, 0, 0.0f);
-                    layer->setAnimeFrame(icon->m_Frame, 0);
-                    layer->setAnimeSpeed(0.0f, 0);
+                    balloon->m_Layer->m_Rotate = math::Vec3(0.0f, 0.0f, slot == 0 ? 0.0f : entry->m_Tilt);
+                    balloon->m_Layer->m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+                    balloon->m_Layer->changeAnime("Balloon_Condition_IconChange", 0, 0, 0.0f);
+                    balloon->m_Layer->setAnimeFrame(icon->m_Frame, 0);
+                    balloon->m_Layer->setAnimeSpeed(0.0f, 0);
                     if (entry->m_PrevIndex == entry->m_Index) {
-                        if (index < STATUS_ICON_DISP_INDEX) {
-                            layer->changeAnime("Balloon_Condition_In", 1, 0, 0.0f);
+                        // The same test as the one choosing the icon (main threads the shown-status path).
+                        if (!(index >= STATUS_ICON_DISP_INDEX)) {
+                            balloon->m_Layer->changeAnime("Balloon_Condition_In", 1, 0, 0.0f);
                         }
                     } else {
-                        layer->changeAnime("Balloon_Condition_In", 1, 1, 0.0f);
+                        balloon->m_Layer->changeAnime("Balloon_Condition_In", 1, 1, 0.0f);
                         if (abs(icon->m_Turn) == 99) {
-                            layer->setAnimeFrame(1000.0f, 1);
+                            balloon->m_Layer->setAnimeFrame(999.0f, 1);
                         }
                     }
                     // The stacked balloons take the tail-less frame.
-                    layer->setAnimeFrame(slot != 0 ? 2.0f : type, 2);
-                    if (index >= STATUS_ICON_DISP_INDEX || icon->m_Turn < 1) {
-                        layer->setText("Battle_Condition_Turn", noTurn, balloon->m_Text, 0x100, "Txt_Num_Turn", 0x20002,
-                                       1.0f);
-                        layer->setText("Battle_Condition_Turn", noTurn, balloon->m_ShadowText, 0x100,
-                                       "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
-                        layer->hideLocator("Txt_Num_Turn");
-                        layer->hideLocator("Txt_Num_Turn_Shadow");
+                    balloon->m_Layer->setAnimeFrame(slot != 0 ? 2.0f : type, 2);
+                    if (index >= STATUS_ICON_DISP_INDEX) {
+                        balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_Text, 0x100,
+                                                  "Txt_Num_Turn", 0x20002, 1.0f);
+                        balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_ShadowText, 0x100,
+                                                  "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
+                        balloon->m_Layer->hideLocator("Txt_Num_Turn");
+                        balloon->m_Layer->hideLocator("Txt_Num_Turn_Shadow");
+                    } else if (icon->m_Turn < 1) {
+                        balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_Text, 0x100,
+                                                  "Txt_Num_Turn", 0x20002, 1.0f);
+                        balloon->m_Layer->setText("Battle_Condition_Turn", noTurn, balloon->m_ShadowText, 0x100,
+                                                  "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
+                        balloon->m_Layer->hideLocator("Txt_Num_Turn");
+                        balloon->m_Layer->hideLocator("Txt_Num_Turn_Shadow");
                     } else {
-                        layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_Text, 0x100, "Txt_Num_Turn",
+                        balloon->m_Layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_Text, 0x100, "Txt_Num_Turn",
                                        0x20002, 1.0f);
-                        layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_ShadowText, 0x100,
+                        balloon->m_Layer->setText("Battle_Condition_Turn", icon->m_Turn, balloon->m_ShadowText, 0x100,
                                        "Txt_Num_Turn_Shadow", 0x20002, 1.0f);
-                        layer->showLocator("Txt_Num_Turn");
-                        layer->showLocator("Txt_Num_Turn_Shadow");
+                        balloon->m_Layer->showLocator("Txt_Num_Turn");
+                        balloon->m_Layer->showLocator("Txt_Num_Turn_Shadow");
                         if (icon->m_TurnBounce > 0.0f) {
                             f32 bounce = icon->m_TurnBounce - pouch::g_PouchData->fieldTimeStep * 20.0f;
                             if (bounce <= 0.0f) {
@@ -516,7 +523,7 @@ void UIStatusIcon::draw() {
                             f32 scale =
                                 nn::util::SinEst(bounce * (nn::util::FloatPi / nn::util::detail::FloatDegree180)) * 0.2f +
                                 1.0f;
-                            layer->setLocatorScale("Txt_Num_Turn", math::Vec3(scale, scale, 1.0f));
+                            balloon->m_Layer->setLocatorScale("Txt_Num_Turn", math::Vec3(scale, scale, 1.0f));
                         }
                     }
                     // The power of the attack and defence changes.
@@ -531,16 +538,16 @@ void UIStatusIcon::draw() {
                             label = "Battle_Condition_Status_Minus";
                         }
                         if (label != nullptr) {
-                            layer->setText(label, icon->m_Power, balloon->m_Text, 0x100, "Txt_Num_Status", 0x20004,
+                            balloon->m_Layer->setText(label, icon->m_Power, balloon->m_Text, 0x100, "Txt_Num_Status", 0x20004,
                                            1.0f);
                         }
                     }
-                    layer->show();
+                    balloon->m_Layer->show();
                     if (index >= STATUS_ICON_DISP_INDEX) {
                         f32 step = pouch::g_PouchData->fieldTimeStep;
                         switch (balloon->m_State) {
                         case BALLOON_STATE_IN:
-                            if (layer->isAnimeLooped(1)) {
+                            if (balloon->m_Layer->isAnimeLooped(1)) {
                                 if (abs(icon->m_Turn) != 99) {
                                     balloon->m_Timer = 30.0f;
                                 }
@@ -569,8 +576,8 @@ void UIStatusIcon::draw() {
                             break;
                         }
                         }
-                        layer->m_Scale = math::Vec3(balloon->m_Scale, balloon->m_Scale, balloon->m_Scale);
-                        layer->m_Rotate = math::Vec3(0.0f, 0.0f, balloon->m_Spin);
+                        balloon->m_Layer->m_Scale = math::Vec3(balloon->m_Scale, balloon->m_Scale, balloon->m_Scale);
+                        balloon->m_Layer->m_Rotate = math::Vec3(0.0f, 0.0f, balloon->m_Spin);
                     }
                 }
             }
@@ -622,10 +629,9 @@ void UIStatusIcon::updateIcons(unit::BTLUNIT* unit) {
             icon->m_Index = -1;
         }
     }
-    math::Vec3 position = unit->m_Position;
-    position.set_x(position.get_x() + unit->m_StatusMg * unit->m_StatusIconOffsetX);
-    position.set_y(position.get_y() + unit->m_StatusMg * unit->m_StatusIconOffsetY);
-    work->m_Position = position;
+    work->m_Position = unit->m_Position;
+    work->m_Position.set_x(work->m_Position.get_x() + unit->m_StatusMg * unit->m_StatusIconOffsetX);
+    work->m_Position.set_y(work->m_Position.get_y() + unit->m_StatusMg * unit->m_StatusIconOffsetY);
     work->m_Flags = 0;
     work->m_Offset = math::Vec3(0.0f, 0.0f, 0.0f);
 

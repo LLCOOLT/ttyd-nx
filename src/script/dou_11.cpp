@@ -8,6 +8,8 @@
 #include "as/string.h"
 #include "math/vector.h"
 #include "script/game.h"
+// FAKE (docs/FAKES.md, nannpc.h): the natives' ids do not escape SetAnimeTable, as in main.
+#define WLD_FLD_NANNPC_ANIME_ID_NOESCAPE
 #include "wld/fld/nannpc.h"
 
 using wld::fld::nannpc::NanNpc;

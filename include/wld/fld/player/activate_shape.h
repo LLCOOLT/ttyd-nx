@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "collision/hit/shape_obj.h"
+#include "collision/object/obj_root.h"
 #include "collision/shape/shape.h"
 #include "collision/special_functions.h"
 #include "wld/chr/chr.h"
@@ -30,7 +31,9 @@ static inline chr::HitShape::Part* AddHammerShapePart(chr::HitShape* hitShape, s
 template <typename T>
 static inline void ActivateHammerShape(Player* player, std::string_view name, const T& value,
                                        collision::hit::ShapeKind kind, u32 group) {
-    chr::HitShape::Part* part = player->m_HitShape->findPart(name);
+    // The defined function is collision::object::ObjRoot::FindShape (0x71008cb710); HitShape::findPart is a second declaration of it.
+    chr::HitShape::Part* part = reinterpret_cast<chr::HitShape::Part*>(
+        reinterpret_cast<collision::object::ObjRoot*>(player->m_HitShape)->FindShape(name));
     if (part->reactionActive) {
         collision::hit::ShapeObj* shape = reinterpret_cast<collision::hit::ShapeObj*>(part);
         shape->MarkChanged();

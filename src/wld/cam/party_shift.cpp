@@ -21,8 +21,8 @@ void PartyShift::reset() {
     m_Rate = 0.0f;
     m_Count = 0.0f;
     m_Moving = 0.0f;
-    m_Velocity.set_x(0.0f);
-    m_Velocity.set_y(0.0f);
+    m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 0);
+    m_Velocity._v = vsetq_lane_f32(0.0f, m_Velocity._v, 1);
     m_Damp = 0.0f;
     m_LastValue = 0.0f;
     m_Paused = false;

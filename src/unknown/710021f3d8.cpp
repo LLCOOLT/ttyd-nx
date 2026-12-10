@@ -1,9 +1,11 @@
-// The segment tests of CollisionWorld against the scene's mesh (0x710021f3d8-0x710021f864).
+// The segment tests of a map's octree (collision::hit::CheckCTree) against its mesh data's scene
+// (0x710021f3d8-0x710021f864).
 
 #include <cstring>
 #include <memory>
 #include <string>
 
+#include "collision/hit/check_c_tree.h"
 #include "global/c_collision_scene.h"
 #include "math/vector.h"
 #include "mem/manager.h"
@@ -40,14 +42,15 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* faces, HitFaceBounds*
 }  // namespace wld
 
 // 0x710021f3d8
-bool CollisionWorld::checkSegmentScene(const CollisionSegment& segment, CollisionResult* result, const u64* filter,
-                                       const void* ignore, u64 mask, u64 exclude) {
-    CCollisionScene* scene = m_Scene->m_CollisionScene;
+bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segment, CollisionResult* result,
+                                                   const u64* filter, const void* ignore, u64 mask,
+                                                   u64 exclude) const {
+    CCollisionScene* scene = m_MeshData->m_Scene.get();
     SegmentHit hit;
     bool found;
     if (*filter == 0) {
         found = HitSegmentMeshes(segment.m_Start, segment.m_End, reinterpret_cast<CFaceHitQuery*>(&hit),
-                                 m_Scene->m_SceneTree, m_Scene->m_CollisionScene, false, mask, exclude, nullptr,
+                                 m_MeshData->m_Tree.get(), m_MeshData->m_Scene.get(), false, mask, exclude, nullptr,
                                  reinterpret_cast<FaceFilter>(const_cast<void*>(ignore)));
     } else {
         CFaceList faces;
@@ -65,14 +68,14 @@ bool CollisionWorld::checkSegmentScene(const CollisionSegment& segment, Collisio
     const char* object = sceneMesh->GetName();
     const char* shape;
     if (hit.m_Mesh == -1) {
-        shape = m_Scene->m_CollisionScene->GetFacePartName(hit.m_Face);
+        shape = m_MeshData->m_Scene.get()->GetFacePartName(hit.m_Face);
     } else if (hit.m_Mesh < -1) {
         shape = nullptr;
     } else {
-        shape = m_Scene->m_CollisionScene->GetMesh(hit.m_Mesh)->GetName();
+        shape = m_MeshData->m_Scene.get()->GetMesh(hit.m_Mesh)->GetName();
     }
     if (hit.m_Mesh >= 0) {
-        CMeshWiiU* mesh = m_Scene->m_CollisionScene->GetMesh(hit.m_Mesh);
+        CMeshWiiU* mesh = m_MeshData->m_Scene.get()->GetMesh(hit.m_Mesh);
         object = reinterpret_cast<const std::string*>(reinterpret_cast<const u8*>(mesh) + 0x1b0)->c_str();
     }
     result->m_Shape = shape;
@@ -87,9 +90,9 @@ bool CollisionWorld::checkSegmentScene(const CollisionSegment& segment, Collisio
 }
 
 // 0x710021f664
-std::unique_ptr<FaceHitList, FaceHitListDeleter> CollisionWorld::collectFaces(const math::Vec3& start,
-                                                                              const math::Vec3& end, u64 mask,
-                                                                              u32 max) {
+std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::collectFaces(const math::Vec3& start,
+                                                                                         const math::Vec3& end,
+                                                                                         u64 mask, u32 max) const {
     FaceHitList* list = new FaceHitList;
     list->m_Max = max;
     list->m_Found = 0;
@@ -110,8 +113,8 @@ std::unique_ptr<FaceHitList, FaceHitListDeleter> CollisionWorld::collectFaces(co
     collect.m_End = end;
     collect.m_Start2 = start;
     collect.m_End2 = end;
-    collect.m_Tree = m_Scene->m_SceneTree;
-    collect.m_Scene = m_Scene->m_CollisionScene;
+    collect.m_Tree = m_MeshData->m_Tree.get();
+    collect.m_Scene = m_MeshData->m_Scene.get();
     collect.m_Mask = mask;
 
     wld::chr::HitFaceBounds bounds;

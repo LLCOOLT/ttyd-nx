@@ -1030,7 +1030,7 @@ void winMemoSetup(WinWork* wp) {
 // 0x7100aacc30
 void winMemoOpen(WinWork* wp) {
     wp->logState = 5;
-    winLogMemoOpen();
+    winLogMemoOpen(wp);
     if (!wp->memoStarPieces.empty()) {
         winMemoStarPieceButtonsUpdate(wp, wp->memoStarPieceTop);
     }
@@ -1088,7 +1088,9 @@ void winMemoOpen(WinWork* wp) {
 // Puts the art gallery's picture viewer away: the dummy picture back on the units and the
 // viewer, and the art file released.
 // 0x7100aad240
-void winArtViewExit() {
+// FAKE: weak (docs/FAKES.md): main's callers pass the WinWork; for a non-weak definition
+// dead-argument elimination makes winArtListOpen pass undef (no `mov x0, x19`).
+__attribute__((weak)) void winArtViewExit(WinWork*) {
     Layer* unit = g_WinModel.m_ArtUnits;
     for (size_t i = 0; i < WIN_ART_UNIT_COUNT; i++, unit++) {
         if (!unit->m_Parts.empty()) {
@@ -1138,7 +1140,6 @@ void winArtUnitsSet(WinWork* wp, s32 row) {
 // Opens the art list of the chosen chapter: its title, its units from the first row with the
 // cursor's selected, its scroll bar, and the chapter's art file loaded (the viewer put away
 // first when another chapter's file is loaded).
-// FIXME: main passes the WinWork to winArtViewExit in x0 (it takes none); 1384 of 1388 bytes.
 // 0x7100aad690
 void winArtListOpen(WinWork* wp) {
     wp->galleryState = 1;
@@ -1159,21 +1160,27 @@ void winArtListOpen(WinWork* wp) {
     }
     u32 selected = cursor - row * 4 + 4;
     u32 previous = wp->artLists[wp->artChapter].selected;
-    if (selected < WIN_ART_UNIT_COUNT) {
+    if (selected >= WIN_ART_UNIT_COUNT) {
+        if (!(previous >= WIN_ART_UNIT_COUNT)) {
+            g_WinModel.m_ArtUnits[previous].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
+        }
+    } else {
         if (previous < WIN_ART_UNIT_COUNT) {
             g_WinModel.m_ArtUnits[previous].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
         }
         g_WinModel.m_ArtUnits[selected].playAnim("Unit_ArtGallery_Select", 0, false, false, false);
-    } else if (previous < WIN_ART_UNIT_COUNT) {
-        g_WinModel.m_ArtUnits[previous].playAnim("Unit_ArtGallery_Default", 0, false, false, false);
     }
     wp->artLists[wp->artChapter].selected = selected;
     s32 rows = (wp->galleryCount - 1) / 4 + 1;
     winScrollBar(g_WinModel.m_LogGallery.findPartModel("Lct_Scroll_Art"), top, rows, 1, "Scroll_L");
-    if (ui::g_Manager->m_Files[2] != nullptr && wp->artSelected != chapter) {
-        winArtViewExit();
+    if (ui::g_Manager->m_Files[2] != nullptr) {
+        if (wp->artSelected != chapter) {
+            winArtViewExit(wp);
+            ui::g_Manager->loadIconFile(chapter);
+        }
+    } else {
+        ui::g_Manager->loadIconFile(chapter);
     }
-    ui::g_Manager->loadIconFile(chapter);
     wp->artSelected = chapter;
 }
 
@@ -1318,24 +1325,26 @@ s32 winArtGalleryOpen(WinWork* wp) {
 // 0x7100aaea10
 void winArtSeenSet(WinWork* wp) {
     s32 chapter = wp->artChapter;
-    WinGalleryList& list = wp->artLists[chapter];
-    bool& seen = pouch::g_PouchData->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE + list.cursor];
+    s32 cursor = wp->artLists[chapter].cursor;
+    bool& seen = pouch::g_PouchData->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE + cursor];
     if (seen) {
         return;
     }
     seen = true;
-    g_WinModel.m_ArtUnits[list.cursor - list.top * 4 + 4].playPartAnim("Lct_New", "Info_New_Off", 0, false, false,
-                                                                       false);
+    g_WinModel.m_ArtUnits[cursor - wp->artLists[chapter].row * 4 + 4].playPartAnim("Lct_New", "Info_New_Off", 0,
+                                                                                   false, false, false);
+    chapter = wp->artChapter;
+    auto& button = g_WinModel.m_GalleryButtons[chapter];
+    pouch::PouchData* data = pouch::g_PouchData;
     s32 count = wld::fld::data::GetGalleryArtCount(chapter);
-    const bool* open = &pouch::g_PouchData->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE];
-    const char* mark = "Info_New_Off";
-    for (s32 i = 0; i < count; i++) {
+    const bool* open = &data->galleryArtOpen[chapter * pouch::GALLERY_GROUP_SIZE];
+    s32 i = 0;
+    for (; i < count; i++) {
         if (!open[i]) {
-            mark = "Info_New_On";
             break;
         }
     }
-    g_WinModel.m_GalleryButtons[chapter].playPartAnim("Lct_New", mark, 0, false, false, false);
+    button.playPartAnim("Lct_New", i < count ? "Info_New_On" : "Info_New_Off", 0, false, false, false);
 }
 
 // The art list: the stick moves the cursor over the units (four to a row), A shows the picture

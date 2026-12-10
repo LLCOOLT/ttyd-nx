@@ -85,38 +85,38 @@ static inline void StopLoop(snd::Handle& handle) {
     }
 }
 
-// The icon of a ring entry's ICON_ID_*.
-static inline void SetIconAnime(UILayer* layer, const char* icon) {
+// The icon of a ring entry's ICON_ID_* (the button's layer read in each arm).
+static inline void SetIconAnime(UIRingCommand::Button& button, const char* icon) {
     if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Boots1", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Boots1", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP_LV2") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Boots2", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Boots2", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_JUMP_LV3") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Boots3", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Boots3", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Hammer1", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Hammer1", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER_LV2") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Hammer2", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Hammer2", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_HAMMER_LV3") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Hammer3", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Hammer3", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_ITEM") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Item", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Item", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_SAC") == 0) {
-        layer->changeAnime("Btn_Main_Icon_SpSkill", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_SpSkill", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_SAKUSEN") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Tactics", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Tactics", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_WAZA") == 0) {
-        layer->changeAnime("Btn_Main_Icon_PartySkill", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_PartySkill", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_GUARD") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Guard", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Guard", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_SUPER_GUARD") == 0) {
-        layer->changeAnime("Btn_Main_Icon_SuperGuard", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_SuperGuard", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_PARTY_CHANGE") == 0) {
-        layer->changeAnime("Btn_Main_Icon_PartyChange", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_PartyChange", 2, 0, 0.0f);
     } else if (std::strcmp(icon, "ICON_ID_BATTLE_END") == 0) {
-        layer->changeAnime("Btn_Main_Icon_Cancel", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Cancel", 2, 0, 0.0f);
     } else {
-        layer->changeAnime("Btn_Main_Icon_Tactics", 2, 0, 0.0f);
+        button.m_Layer->changeAnime("Btn_Main_Icon_Tactics", 2, 0, 0.0f);
     }
 }
 
@@ -125,6 +125,13 @@ static inline void SetDefault(UILayer* layer) {
     layer->changeAnime("Btn_Main_Default", 1, 0, 0.0f);
     layer->setAnimeFrame(0.0f, 1);
     layer->setAnimeSpeed(0.0f, 1);
+}
+
+// The same for a ring button, its layer read at each call.
+static inline void SetDefault(UIRingCommand::Button& button) {
+    button.m_Layer->changeAnime("Btn_Main_Default", 1, 0, 0.0f);
+    button.m_Layer->setAnimeFrame(0.0f, 1);
+    button.m_Layer->setAnimeSpeed(0.0f, 1);
 }
 
 UIRingCommand::~UIRingCommand() {}
@@ -418,9 +425,11 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
         for (s32 i = 0; i < cursor->m_Num; i++) {
             index = index + 1 < cursor->m_Num ? index + 1 : 0;
             m_ButtonState[index] = RING_BUTTON_STATE_WAIT;
+            // The step is read before the slot is stored.
+            s32 step = GetStepFrames(6);
             m_ButtonSlot[index] = i;
             m_ButtonFlags[index] = 0;
-            m_ButtonTimer[index] = (f32)((GetStepFrames(6) * i) / 2);
+            m_ButtonTimer[index] = (f32)((step * i) / 2);
         }
     } else {
         // The ring comes back from a list: the cursor's button from the moved locator, the others
@@ -449,10 +458,10 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
     m_Layout->show();
     for (s32 i = 0; i < cursor->m_Num; i++) {
         Button& button = m_Buttons[i];
-        SetIconAnime(button.m_Layer, m_Items[i].m_Icon);
+        SetIconAnime(button, m_Items[i].m_Icon);
         if (!back) {
-            button.m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
             button.m_Scale = math::Vec3(1.0f, 1.0f, 1.0f);
+            button.m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);
         } else if (i == cursor->m_Index) {
             button.m_Layer->changeAnime("Btn_Main_Select", 1, 0, 0.0f);
             if (std::strcmp(button.m_Layer->getAnimeName(0), "Btn_Main_In2_Iconoff") == 0 ||
@@ -462,7 +471,7 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
                 button.m_Layer->changeAnime("Btn_Main_Move_Cancel", 0, 0, 0.0f);
             }
         } else {
-            SetDefault(button.m_Layer);
+            SetDefault(button);
             button.m_Layer->changeAnime("Btn_Main_In", 0, 0, 0.0f);
         }
         if (m_Items[i].m_Enable) {

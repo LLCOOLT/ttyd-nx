@@ -324,19 +324,7 @@ public:
         std::vector<std::vector<void*>> m_Cells;      // 0x48
     };
 
-    // FIXME: two drafts put different members at 0x00-0x18. CollisionWorld::checkSegmentScene
-    // (src/unknown/710021f3d8.cpp) reads a scene at 0x08 and a tree at 0x10 of the object it is
-    // called on, which main reaches through m_Tree (the octree), not a CollisionMap; the union
-    // keeps both names until that is sorted out (it needs CollisionMap to declare its
-    // constructor and destructor).
-    union {
-        std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;  // 0x00
-        struct {
-            u8 pad_00[0x08];
-            CCollisionSceneWiiU* m_CollisionScene;  // 0x08
-            CTreeWiiU* m_SceneTree;                 // 0x10
-        };
-    };
+    std::vector<std::weak_ptr<collision::mesh::MeshData>> m_Meshes;  // 0x00
     u8 pad_18[0x20 - 0x18];
     std::shared_ptr<collision::hit::CheckCTree> m_Tree;              // 0x20
     u8 pad_30[0x38 - 0x30];
@@ -556,8 +544,8 @@ public:
     struct Hit {
         s32 m_Face;                       // 0x00
         f32 m_Time;                       // 0x04
-        nn::util::Vector3fType m_Pos;     // 0x10: in the capsule's space
-        nn::util::Vector3fType m_Normal;  // 0x20: in the capsule's space
+        math::Vec3 m_Pos;                // 0x10: in the capsule's space
+        math::Vec3 m_Normal;             // 0x20: in the capsule's space
         f32 m_Distance;                   // 0x30: of the capsule's origin from the face's plane
         bool m_Valid;                     // 0x34
 

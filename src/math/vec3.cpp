@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,7 +32,7 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-// The faces a segment test collects (the filter of CollisionWorld::checkSegmentScene); freed by the
+// The faces a segment test collects (the filter of collision::hit::CheckCTree::checkSegmentScene); freed by the
 // caller.
 using SegmentFaces = std::unique_ptr<FaceHitList, FaceHitListDeleter>;
 
@@ -109,40 +110,33 @@ void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mes
 
 // 0x7100212c20
 void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh) {
-    CCollisionSceneWiiU* added = mesh->m_Scene.get();
-    CCollisionSceneWiiU* scene = getScene();
     // The meshes and shapes are replaced with the defaults, so the indices of the others stay.
-    std::vector<CMeshWiiU*>& extra = scene->m_Model.m_ExtraMeshes;
-    for (u32 i = 0; i < added->m_Model.m_MeshCount && !extra.empty(); i++) {
+    CCollisionSceneWiiU* added = mesh->m_Scene.get();
+    CModel& model = getScene()->m_Model;
+    for (u32 i = 0; i < added->m_Model.m_MeshCount && !model.m_ExtraMeshes.empty(); i++) {
         CMeshWiiU* part = &added->m_Model.m_Meshes[i];
         if (part->m_Kind != 1) {
             continue;
         }
-        for (u32 j = 0; j < extra.size(); j++) {
-            if (extra[j] == part) {
-                extra[j] = static_cast<CMeshWiiU*>(scene->m_Model.GetMesh(0));
-                break;
-            }
+        std::vector<CMeshWiiU*>::iterator it =
+            std::find(model.m_ExtraMeshes.begin(), model.m_ExtraMeshes.end(), part);
+        if (it != model.m_ExtraMeshes.end()) {
+            *it = static_cast<CMeshWiiU*>(model.GetMesh());
         }
     }
-    CBShapeData& shapes = added->m_ShapeData;
+    CBShapeData& shapes = mesh->m_Scene.get()->m_ShapeData;
     if (shapes.m_Aabbs.m_Count + shapes.m_Obbs.m_Count + shapes.m_Hulls.m_Count != 0) {
-        std::vector<CBShapeData*>& children = scene->m_ShapeData.m_Children;
-        for (u32 j = 0; j < children.size(); j++) {
-            if (children[j] == &shapes) {
-                children[j] = scene->m_ShapeData.GetDefault();
-                break;
-            }
+        CBShapeData& data = getScene()->m_ShapeData;
+        std::vector<CBShapeData*>::iterator it = std::find(data.m_Children.begin(), data.m_Children.end(), &shapes);
+        if (it != data.m_Children.end()) {
+            *it = data.GetDefault();
         }
     }
     // The first entry of `mesh` (or the first expired one when `mesh` is empty) goes.
-    std::vector<std::weak_ptr<collision::mesh::MeshData>>::iterator it = m_Meshes.begin();
-    for (; it != m_Meshes.end(); ++it) {
-        std::shared_ptr<collision::mesh::MeshData> locked = it->lock();
-        if (locked ? locked == mesh : mesh == nullptr) {
-            break;
-        }
-    }
+    std::vector<std::weak_ptr<collision::mesh::MeshData>>::iterator it =
+        std::find_if(m_Meshes.begin(), m_Meshes.end(), [&mesh](const std::weak_ptr<collision::mesh::MeshData>& entry) {
+            return mesh == nullptr || entry.lock() == mesh;
+        });
     if (it != m_Meshes.end()) {
         m_Meshes.erase(it);
     }
@@ -156,7 +150,7 @@ bool CollisionWorld::checkFloor(const CollisionSegment& segment, CollisionResult
     }
     // No face list: the scene's mesh is tested.
     u64 faces = 0;
-    reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(segment, &hit, &faces, nullptr, 0, 0);
+    m_Scene->m_Tree->checkSegmentScene(segment, &hit, &faces, nullptr, 0, 0);
     bool found = hit.m_Object != nullptr;
     if (found && result != nullptr) {
         *result = hit;
@@ -173,7 +167,7 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     }
     {
         SegmentFaces work;
-        reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(segment, &hit,
+        m_Scene->m_Tree->checkSegmentScene(segment, &hit,
             reinterpret_cast<const u64*>(&work), ignore, mask, 0);
     }
     if (hit.m_Object == nullptr) {
@@ -191,7 +185,7 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     }
     {
         SegmentFaces work;
-        reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(segment, &hit,
+        m_Scene->m_Tree->checkSegmentScene(segment, &hit,
             reinterpret_cast<const u64*>(&work), ignore, 0, 0);
     }
     if (hit.m_Object == nullptr) {
@@ -267,7 +261,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
     math::Vec3 center = pos + math::Vec3(0.0f, size.get_y() - 6.0f, 0.0f);
 
     std::unique_ptr<FaceHitList, FaceHitListDeleter> faces =
-        reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->collectFaces(center, size, mask, 0x200);
+        m_Scene->m_Tree->collectFaces(center, size, mask, 0x200);
     f32 lenSq;
     math::Vec3 normDir(nn::util::neon::VectorNormalize(&lenSq, dir._v));
     if (lenSq == 0.0f) {
@@ -307,7 +301,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
             }
             CollisionSegment floorSeg(cand + floorStartOff, cand + floorEndOff);
             CollisionResult res;
-            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(floorSeg, &res,
+            m_Scene->m_Tree->checkSegmentScene(floorSeg, &res,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (res.m_Object == nullptr || res.m_Hit.m_Normal.get_y() <= g_CollisionParam.m_FloorNormalY) {
                 break;
@@ -333,21 +327,21 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, con
             }
             CollisionSegment wallSeg(raisedPos, cand + upOffset);
             CollisionResult wallRes;
-            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(wallSeg, &wallRes,
+            m_Scene->m_Tree->checkSegmentScene(wallSeg, &wallRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (wallRes.m_Object != nullptr) {
                 break;
             }
             CollisionSegment upSeg(res.m_Hit.m_Pos + minStepUp, res.m_Hit.m_Pos + fullUp);
             CollisionResult upRes;
-            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(upSeg, &upRes,
+            m_Scene->m_Tree->checkSegmentScene(upSeg, &upRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (upRes.m_Object != nullptr) {
                 break;
             }
             CollisionSegment downSeg(res.m_Hit.m_Pos + fullUp, res.m_Hit.m_Pos + minStepUp);
             CollisionResult downRes;
-            reinterpret_cast<CollisionWorld*>(m_Scene->m_Tree.get())->checkSegmentScene(downSeg, &downRes,
+            m_Scene->m_Tree->checkSegmentScene(downSeg, &downRes,
                 reinterpret_cast<const u64*>(&faces), nullptr, 0, 0);
             if (downRes.m_Object != nullptr) {
                 break;
@@ -475,7 +469,7 @@ static bool CheckCeilingSegment(const math::Vec3& start, const math::Vec3& end, 
         CollisionSegment segment(start, end);
         CollisionResult hit;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-        found = reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(segment, &hit,
+        found = tree->checkSegmentScene(segment, &hit,
             reinterpret_cast<const u64*>(&work), reinterpret_cast<const void*>(IsUpwardFace), *mask, 0);
         if (found) {
             *reinterpret_cast<CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult) = hit;
@@ -1395,10 +1389,12 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
     bool found;
     {
         SegmentFaces work;
-        CollisionSegment segment(start, end);
+        CollisionSegment segment;
+        segment.m_Start = math::Vec3(start);
+        segment.m_End = math::Vec3(end);
         CollisionResult hit;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
-        found = reinterpret_cast<CollisionWorld*>(tree.get())->checkSegmentScene(segment, &hit,
+        found = tree->checkSegmentScene(segment, &hit,
             reinterpret_cast<const u64*>(&work), reinterpret_cast<const void*>(filter), *mask, 0);
         if (found) {
             *reinterpret_cast<CollisionResult*>(g_CollisionScene->m_Scene->m_LastResult) = hit;
@@ -1588,6 +1584,15 @@ static inline bool ClipSlab(f32 origin, f32 dir, f32 min, f32 max, f32* tmin, f3
     return *tmin <= *tmax;
 }
 
+// The point `t` along the ray from `p` in `dir`, written lane by lane.
+static inline void SetRayPoint(nn::util::Vector3fType* hit, const nn::util::Vector3fType* p,
+                               const nn::util::Vector3fType* dir, f32 t) {
+    math::Vec3* out = static_cast<math::Vec3*>(hit);
+    out->set_x(p->_v[0] + dir->_v[0] * t);
+    out->set_y(p->_v[1] + t * dir->_v[1]);
+    out->set_z(p->_v[2] + t * dir->_v[2]);
+}
+
 // 0x710021b7e0
 bool IntersectRayAABB(const nn::util::Vector3fType* p, const nn::util::Vector3fType* dir,
                       const nn::util::Vector3fType* center, const nn::util::Vector3fType* extent,
@@ -1595,37 +1600,37 @@ bool IntersectRayAABB(const nn::util::Vector3fType* p, const nn::util::Vector3fT
     f32 tmin = 0.0f;
     f32 tmax = 9999999.0f;
     for (s32 i = 0; i < 3; i++) {
-        f32 origin = p->_v[i];
         f32 d = dir->_v[i];
-        f32 c = center->_v[i];
-        f32 e = extent->_v[i];
         if (std::fabs(d) < 0.0001f) {
+            f32 origin = p->_v[i];
+            f32 c = center->_v[i];
+            f32 e = extent->_v[i];
             if (origin < c - e || origin > c + e) {
                 return false;
             }
         } else {
             f32 ood = 1.0f / d;
+            f32 c = center->_v[i];
+            f32 e = extent->_v[i];
+            f32 origin = p->_v[i];
             f32 t1 = ood * (c - e - origin);
             f32 t2 = ood * (c + e - origin);
             if (t1 > t2) {
-                f32 swap = t1;
-                t1 = t2;
-                t2 = swap;
+                std::swap(t1, t2);
             }
-            if (t1 > tmin) {
-                tmin = t1;
-            }
-            if (t2 < tmax) {
-                tmax = t2;
-            }
+            tmin = tmin > t1 ? tmin : t1;
+            tmax = std::min(t2, tmax);
             if (tmin > tmax) {
                 return false;
             }
         }
     }
-    math::Vec3 origin = Load(p);
-    math::Vec3 d = Load(dir);
-    hit->_v = (origin + d * tmin)._v;
+    // From inside the box, the point where the ray leaves it.
+    if (tmin != 0.0f) {
+        SetRayPoint(hit, p, dir, tmin);
+    } else {
+        SetRayPoint(hit, p, dir, tmax);
+    }
     return true;
 }
 

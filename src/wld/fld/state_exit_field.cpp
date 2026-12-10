@@ -1074,6 +1074,17 @@ done_bgm:
         snd::Manager::s_Instance->GetListenerHandle(-1).Get<snd::Listener>()->GetListenerPos();
 }
 
+// The field's music levels saved by snd::Battle::EnterBattle, restored over `fade`.
+static inline void RestoreBattleSound(f32 fade) {
+    snd::Battle* battle = snd::g_Battle;
+    snd::slot::SetVolume("BGM", battle->m_SavedBgmVolume, fade);
+    static_cast<snd::GogoS*>(snd::Game::s_Instance)
+        ->SetMonoBgmEffectParam(battle->m_SavedMonoBgmRate, battle->m_SavedMonoBgmLpf, fade);
+    static_cast<snd::GogoS*>(snd::Game::s_Instance)
+        ->SetMonoPeraEffectParam(battle->m_SavedMonoPeraRate, battle->m_SavedMonoPeraLpf, fade);
+    snd::slot::SetLPF("AMB_Master", battle->m_SavedAmbLpf, fade);
+}
+
 // 0x7100550730
 void EndBattle() {
     player::Player* player = g_Manager->m_PlayerManager->find("mario");
@@ -1126,7 +1137,7 @@ void EndBattle() {
 
         s32 goldCount = 0;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
-            if (std::strcmp(pouch::g_PouchData->equipBadges[i].c_str(), "ITEM_BADGE_SUPER_EMBLEM_GOLD") == 0) {
+            if (pouch::g_PouchData->equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
                 goldCount++;
             }
         }
@@ -1135,8 +1146,8 @@ void EndBattle() {
 
         if (player->m_StateManager->m_Current->m_Id == player::STATE_RUN) {
             if (player->m_ModelLoads.m_MotionSource != nullptr &&
-                player->m_ModelLoads.m_MotionName != "") {
-                player->m_ModelLoads.m_MotionName = "";
+                std::strcmp(player->m_ModelLoads.m_MotionName.c_str(), "ロールモード") != 0) {
+                player->m_ModelLoads.m_MotionName = "ロールモード";
                 player->m_ModelLoads.reload();
             }
             player->changeAnime("静止", 0.0f, 0, false, false);
@@ -1163,33 +1174,28 @@ void EndBattle() {
 
     snd::Game::s_Instance->RestoreSurround();
     snd::Game::s_Instance->RestoreEffect();
-    snd::g_GogoS->m_FxEQ.DynamicCast<snd::fx::FxEQ>()->SetData("");
-    snd::g_GogoS->m_FxEQ2.DynamicCast<snd::fx::FxEQ>()->SetData("");
-    snd::g_GogoS->m_FxFFT.DynamicCast<snd::fx::FxFFT>()->Disable();
+    // The effect handles are copied from the game's sound manager (Game::s_Instance) first.
+    snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
+    snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
+    snd::Handle(static_cast<snd::GogoS*>(snd::Game::s_Instance)->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Apply();
 
     f32 fadeOut = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
-    snd::data::GetDefineData("SND_FADE_BATTLE_OUT_SE");
+    f32 fadeOutSe = snd::data::GetDefineData("SND_FADE_BATTLE_OUT_SE")->value.f;
 
     const pouch::GswEvent* event = nullptr;
-    bool isStg2Event = false;
-    if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) < 2) {
-        isStg2Event = event->CompareNo(as::string("STG2_24").c_str()) == -1;
-    }
+    bool isStg2Event = static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) < 2 &&
+                       event->CompareNo(as::string("STG2_24").c_str()) == -1;
 
     if (isStg2Event) {
         f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
-        snd::slot::SetVolume("BGM", 1.0f, fade);
-        snd::g_GogoS->SetMonoBgmEffectParam(0.0f, 0.0f, fade);
-        snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
-        snd::slot::SetLPF("AMB_Master", 1.0f, fade);
-        f32 normalFade = snd::data::GetDefineData("SND_FADE_NORMAL")->value.f;
-        snd::g_GogoS->SetVolumeForCrossFade(0, 1.0f, normalFade);
-        snd::g_GogoS->SetVolumeForCrossFade(1, 0.0f, normalFade);
+        RestoreBattleSound(fade);
+        snd::g_GogoS->SetVolumeForCrossFade(0, 1.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
+        snd::g_GogoS->SetVolumeForCrossFade(1, 0.0f, snd::data::GetDefineData("SND_FADE_NORMAL")->value.f);
         snd::envbgm::ResumeMute(0.0f);
         snd::env::Resume();
         snd::wind::Resume();
         snd::envbgm::ResumePause(fadeOut);
-        snd::ResumeFieldSE(fadeOut);
+        snd::ResumeFieldSE(fadeOutSe);
         if (snd::bgm::IsPaused()) {
             snd::bgm::ResumePause(fadeOut);
         }
@@ -1201,15 +1207,12 @@ void EndBattle() {
                         ->m_Data;
         if (event->get_no() == stg9 - 1) {
             f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
-            snd::slot::SetVolume("BGM", 1.0f, fade);
-            snd::g_GogoS->SetMonoBgmEffectParam(0.0f, 0.0f, fade);
-            snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
-            snd::slot::SetLPF("AMB_Master", 1.0f, fade);
+            RestoreBattleSound(fade);
             snd::envbgm::ResumeMute(0.0f);
             snd::env::Resume();
             snd::wind::Resume();
             snd::envbgm::ResumePause(fadeOut);
-            snd::ResumeFieldSE(fadeOut);
+            snd::ResumeFieldSE(fadeOutSe);
         } else if (!g_Manager->m_InBattle) {
             btl::BattleSetData* setData = btl::g_BattleWork->m_FieldBattleInfo->m_SetData;
             if (event->CompareNo(as::string("STG8_15").c_str()) != 0 ||
@@ -1217,15 +1220,12 @@ void EndBattle() {
                 snd::bgm::ResumePause(fadeOut);
             }
             f32 fade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT")->value.f;
-            snd::slot::SetVolume("BGM", 1.0f, fade);
-            snd::g_GogoS->SetMonoBgmEffectParam(0.0f, 0.0f, fade);
-            snd::g_GogoS->SetMonoPeraEffectParam(0.0f, 0.0f, fade);
-            snd::slot::SetLPF("AMB_Master", 1.0f, fade);
+            RestoreBattleSound(fade);
             snd::envbgm::ResumeMute(0.0f);
             snd::env::Resume();
             snd::wind::Resume();
             snd::envbgm::ResumePause(fadeOut);
-            snd::ResumeFieldSE(fadeOut);
+            snd::ResumeFieldSE(fadeOutSe);
             if (btl::g_BattleWork->m_ContinueFieldEnv) {
                 f32 lasFade = snd::data::GetDefineData("SND_FADE_BATTLE_OUT_LAS")->value.f;
                 snd::slot::SetVolumeExEx("BGM", 1.0f, lasFade);
@@ -1258,7 +1258,7 @@ void EndBattle() {
 
     s32 partyKind = btl::g_BattleWork->m_FieldBattleInfo->m_Unk4D0;
     s32 curKind = party->m_PartyMemberType;
-    bool wasDrawn = party->isDrawn();
+    bool wasDrawn = party->isVisible();
     if (partyKind == 0 || curKind == partyKind) {
         return;
     }
@@ -1282,14 +1282,11 @@ void EndBattle() {
 
     std::string stopName;
     bool hasStop = false;
-    if ((party->m_StopRequest.get() || party->m_StopWaitGround.get() ||
-         party->m_ActionWait.get()) &&
-        (party->m_StopRequest.get() && party->m_StopWaitGround.get() &&
-         party->m_ActionWait.get())) {
-        if (party->m_Command.get() == nullptr) {
-            if (!party->m_StopNames.empty()) {
-                stopName = party->m_StopNames.back();
-            }
+    // A stop request is carried over unless a damage event is running.
+    if (party->m_StopRequest.get()) {
+        as::Context* damage = party->m_DamageEvent.get();
+        if (damage == nullptr || damage->m_State != as::Context::STATE_RUNNING) {
+            stopName = party->m_StopNames.empty() ? std::string() : party->m_StopNames.back();
             hasStop = true;
         }
     }
@@ -1334,7 +1331,7 @@ void EndBattle() {
     }
 
     partyMgr->m_ScriptEntry = true;
-    const char* partyName = static_cast<u32>(partyKind) < 8 ? party::g_PartyNames[partyKind] : "";
+    const char* partyName = static_cast<u32>(partyKind) < 8 ? party::g_PartyNames[partyKind] : "不明";
     party::EntryParam entry{};
     entry.name = partyName;
     entry.data = data::FindPartyData(partyName);
@@ -1344,26 +1341,28 @@ void EndBattle() {
     partyMgr->addParty(newPartyHandle.get(), false);
     updatePouchParty();
 
-    party::Party* newParty = newPartyHandle.get();
-    newParty->m_Position = pos;
-    newParty->m_SetPos = pos;
-    newParty->m_SetPosPrev = pos;
-    newParty->markPositionChanged();
-    newParty->updateAttached();
-    newParty->resetFollow(true);
-    newParty->show();
-    if (hasStop) {
-        newParty->stop(false, false, stopName);
+    {
+        party::Party* newParty = newPartyHandle.get();
+        newParty->m_Position = pos;
+        newParty->m_SetPos = pos;
+        newParty->m_SetPosPrev = pos;
+        newParty->markPositionChanged();
     }
-    newParty->m_Dir = dir;
-    newParty->applyDir(true, false);
+    newPartyHandle.get()->updateAttached();
+    newPartyHandle.get()->resetFollow(true);
+    newPartyHandle.get()->show();
+    if (hasStop) {
+        newPartyHandle.get()->stop(false, false, stopName);
+    }
+    newPartyHandle.get()->m_Dir = dir;
+    newPartyHandle.get()->applyDir(true, false);
 
     if (player->m_StateManager->m_Current->m_Id == player::STATE_RUN ||
         (player->m_StateManager->m_Current != nullptr &&
          player->m_StateManager->m_Current->m_Id == player::STATE_PLANE_MODE) ||
         player->m_StateManager->m_Current->m_Id == player::STATE_JUMP || !wasDrawn) {
         player->startPartyByeImmediate();
-        newParty->hide();
+        newPartyHandle.get()->hide();
     }
 }
 
@@ -1605,7 +1604,7 @@ void StateBattle::update() {
         snd::Game::s_Instance->ChangeSurround("DEFAULT_BATTLE", "VIBRATION_BATTLE");
         snd::Handle(snd::g_GogoS->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
         snd::Handle(snd::g_GogoS->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ_Battle");
-        snd::Handle(snd::g_GogoS->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Enable();
+        snd::Handle(snd::g_GogoS->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Apply();
         snd::slot::SetVolume("SE_Voice_Audience", 1.0f, 0.0f);
         snd::slot::SetVolume("SE_Voice_Audience_Chara", 1.0f, 0.0f);
 

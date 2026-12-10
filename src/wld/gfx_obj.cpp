@@ -911,9 +911,7 @@ void GfxObj::initialize() {
     gfx::TransferObj* decalAfterGrass = AddRenderObj<gfx::TransferObj>("DeferredDecalAfterGrass", 0x22);
     // 0x71003655b8 ($_14)
     decalAfterGrass->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
-        if (!deferredDecal->isHidden()) {
-            deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_AFTER_GRASS, false, false, nullptr);
-        }
+        deferredDecal->drawPassIfShown(cmd, gfx::DecalRenderer::DRAW_PASS_AFTER_GRASS);
     });
     m_ShadowDecal = ADD_RENDER_OBJ_WITH(gfx::DecalRendererOnShadow, "ShadowDecal", 0x4f,
                                         ::util::PtrHolder<gfx::DecalRenderer>{m_DeferredDecal});
@@ -1023,9 +1021,7 @@ void GfxObj::initialize() {
     gfx::TransferObj* kururinDecal = AddRenderObj<gfx::TransferObj>("KururinDecal", 0x5f);
     // 0x7100366454 ($_27)
     kururinDecal->setDraw([deferredDecal = m_DeferredDecal](gfx::CommandBuffer& cmd) {
-        if (!deferredDecal->isHidden()) {
-            deferredDecal->drawEx(cmd, gfx::DecalRenderer::DRAW_PASS_KURURIN, false, false, nullptr);
-        }
+        deferredDecal->drawPassIfShown(cmd, gfx::DecalRenderer::DRAW_PASS_KURURIN);
     });
 
     // The occlusion decals after the lighting, with the opacity of the first ones.
@@ -1478,19 +1474,19 @@ void GfxObj::_refreshShadowVolume(Category category) {
     for (gfx::CastBoxShadowObj::Cascade& cascade : shadow->m_Cascades) {
         cascade.m_IsValid = false;
     }
-    if (category == CATEGORY_FLD) {
-        // 0x7100367588
-        m_CastBoxShadow->m_GetCastBox = [](nn::util::Vector3f& min, nn::util::Vector3f& max) {
-            return GetMapCollisionBox(min, max);
-        };
-    } else {
-        // 0x7100367708
-        m_CastBoxShadow->m_GetCastBox = [](nn::util::Vector3f& min, nn::util::Vector3f& max) {
-            nn::util::VectorSet(&min, -75.0f, -5.0f, -75.0f);
-            nn::util::VectorSet(&max, 75.0f, 25.0f, 75.0f);
-            return true;
-        };
-    }
+    using GetCastBox = std::function<bool(nn::util::Vector3f&, nn::util::Vector3f&)>;
+    GetCastBox getCastBox = category == CATEGORY_FLD
+                                // 0x7100367588
+                                ? GetCastBox([](nn::util::Vector3f& min, nn::util::Vector3f& max) {
+                                      return GetMapCollisionBox(min, max);
+                                  })
+                                // 0x7100367708
+                                : GetCastBox([](nn::util::Vector3f& min, nn::util::Vector3f& max) {
+                                      nn::util::VectorSet(&min, -75.0f, -5.0f, -75.0f);
+                                      nn::util::VectorSet(&max, 75.0f, 25.0f, 75.0f);
+                                      return true;
+                                  });
+    m_CastBoxShadow->m_GetCastBox = getCastBox;
 }
 
 // The body of endFilter, which finalize inlines.
@@ -1600,8 +1596,9 @@ void GfxObj::setupMapGfx(Category category, const char* label, const char* param
     }
     const char* id = params != nullptr ? params : label;
     gfx::Renderer* renderer = gfx::g_Manager->m_Renderer;
+    std::size_t idLength = std::strlen(id);
     if (preferred == nullptr || !renderer->changeCharaParams(preferred, std::strlen(preferred), true, true)) {
-        gfx::g_Manager->m_Renderer->changeCharaParams(id, std::strlen(id), true, false);
+        gfx::g_Manager->m_Renderer->changeCharaParams(id, idLength, true, false);
     }
     renderer = gfx::g_Manager->m_Renderer;
     if (preferred == nullptr ||
@@ -1614,7 +1611,7 @@ void GfxObj::setupMapGfx(Category category, const char* label, const char* param
     }
     gfx::SceneObjOffscreen* offscreen =
         m_OffscreenScene != nullptr ? dynamic_cast<gfx::SceneObjOffscreen*>(m_OffscreenScene) : nullptr;
-    offscreen->changeParams(std::string(id));
+    offscreen->loadCaptureParams(std::string(id));
     gfx::g_Manager->m_GobjManager->m_IsAnimePaused = false;
 }
 
@@ -1660,7 +1657,7 @@ u32 GfxObj::loadSettings(s32 scene, const char* id, const void* data, bool keep)
     }
     if (scene == CATEGORY_BTL) {
         if (gfx::DeferredCoating* coating = gfx::g_Manager->m_Renderer->find<gfx::DeferredCoating>("DeferredCoating")) {
-            coating->m_EnvTexture.assign("Env0_Specular-CC");
+            coating->m_EnvTexture = std::string_view("Env0_Specular-CC");
         }
     }
     (void)data;

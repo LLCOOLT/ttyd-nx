@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 #include "gfx/element.h"
 #include "gfx/env2d_obj.h"
@@ -779,10 +780,13 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
     bool drewWithDepthCopy = false;
     if (m_DrawsScene) {
         if (m_ModelScene != nullptr) {
-            for (auto modelIt = (m_ModelScene->waitUpdateTask(), m_ModelScene->m_Models.begin());
-                 modelIt != (m_ModelScene->waitUpdateTask(), m_ModelScene->m_Models.end()); ++modelIt) {
+            auto* firstScene = m_ModelScene;
+            auto modelIt = (firstScene->waitUpdateTask(), firstScene->m_Models.begin());
+            auto* endScene = m_ModelScene;
+            auto modelEnd = (endScene->waitUpdateTask(), endScene->m_Models.end());
+            for (; modelIt != modelEnd; ++modelIt) {
                 ModelObj* model = *modelIt;
-                auto compIt = model->m_Components.find(0x36);
+                auto compIt = model->m_Components.find(0x37);
                 if (compIt == model->m_Components.end() || compIt->second == nullptr) {
                     continue;
                 }
@@ -793,7 +797,7 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
                 region.SetDefault();
                 region.SetWidth(copy->m_Info->GetWidth());
                 region.SetHeight(copy->m_Info->GetHeight());
-                DepthBuffer* source = std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->getDepthBuffer();
+                DepthBuffer* source = std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->getDepthBuffer();
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
                 buffer.current().CopyImage(copy->m_Texture.get(), dstSubresource, 0, 0, 0, source->m_Texture.get(),
                                            region);
@@ -805,7 +809,9 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
                 drewWithDepthCopy = true;
                 break;
             }
-        } else {
+        }
+        if (!drewWithDepthCopy) {
+            // no model wants the depth copy: the buffer is still looked up
             m_Manager->findDepthBuffer("full_d24s8");
         }
     }
@@ -823,8 +829,13 @@ void SceneObjForwardDefault::draw(CommandBuffer& buffer) {
 void SceneObjForwardDefault::_postDraw(CommandBuffer& buffer, int taskIndex) {
     setDepthTarget(buffer);
     m_Manager->setScreenViewport(buffer);
+    // getElementScene(), the model scene as the value replaced (main branches; see _draw)
+    SceneObj* scene = m_ModelScene;
+    if (scene == nullptr || m_CollectsModelScene) {
+        scene = this;
+    }
     element::List list;
-    getElementScene()->m_ElementManager->pickup(
+    scene->m_ElementManager->pickup(
         &list, element::MakeFilter([this](const element::Element* e) {
             return (e->m_CollectType & m_CollectMask) != 0 && e->m_BlendType == 2 && e->m_ShaderType == 13;
         }),
@@ -1192,12 +1203,16 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
         setRenderTargets(buffer);
         m_Manager->setScreenViewport(buffer);
     } else if (m_DrawsAlone) {
-        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SharedFrameBuffer;
-        frameBuffer->setRenderTargets(buffer);
+        {
+            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SharedFrameBuffer;
+            frameBuffer->setRenderTargets(buffer);
+        }
         m_Manager->setScreenViewport(buffer);
     } else {
-        std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SceneFrameBuffer;
-        frameBuffer->setRenderTargets(buffer);
+        {
+            std::shared_ptr<FrameBuffer> frameBuffer = m_Manager->m_SceneFrameBuffer;
+            frameBuffer->setRenderTargets(buffer);
+        }
         m_Manager->setSceneViewport(buffer);
     }
     s32 variant = std::max(taskIndex, 0);
@@ -1265,38 +1280,14 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
 // TODO: the original makes the capture table and its directory string with the game allocator
 // (the function stays U).
 // 0x71003355f4
-SceneObjOffscreen::SceneObjOffscreen(Manager& manager) : SceneObj(manager) {
-    m_CameraIndex = 0;
-    for (Camera*& camera : m_Cameras) {
-        camera = nullptr;
-    }
-    m_CaptureParamTable.reset(new CaptureParamTable());
-    m_CaptureParamTable->m_Names[0] = "contents:/graphics/settings/capt/";
-    for (Params* params : {&m_Params, &m_AppliedParams}) {
-        params->m_Reflectance = 0.04f;
-        params->m_Glossiness = 0.5f;
-        params->m_UsesDetailParam = true;
-        params->m_EnablesCustomParam = false;
-        params->m_CustomParamNear = 0.01f;
-        params->m_CustomParamFar = 2000.0f;
-        params->m_Opacity = 1.0f;
-    }
+SceneObjOffscreen::SceneObjOffscreen(Manager& manager)
+    : SceneObj(manager),
+      m_CameraIndex(0),
+      m_Cameras(),
+      m_CaptureParamTable(new CaptureParamTable("contents:/graphics/settings/capt/")) {
+    m_HasOwnParams = true;
     m_Params.m_EdgeColor._v = nn::util::neon::VectorSet(0.5882f, 0.5882f, 0.5882f, 0.0f);
     m_Params.m_DirLightColor._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
-    m_UsesCameraParam = false;
-    m_CameraNear = 0.01f;
-    m_CameraFar = 2000.0f;
-    m_IgnoresModelParams = false;
-    m_ClipScaleZ = 1.0f;
-    m_CapturesAfterDraw = false;
-    m_BlendsCaptureImage = false;
-    m_CaptureImageAlpha = 0.0f;
-    m_HasOffscreenModel = false;
-    m_HasModelParams = false;
-    m_MaskScenes[0] = nullptr;
-    m_MaskScenes[1] = nullptr;
-    m_IsTutorialEvent = false;
-    m_OverwritesParams = false;
     _setup();
 }
 
@@ -2168,6 +2159,21 @@ void Renderer::initialize() {
     info.SetDefault();
     m_DummySampler.Initialize(&m_Manager->m_Device, info);
     m_DummySamplerSlot = m_Manager->registerSampler(&m_DummySampler);
+}
+
+// The renderer's category switch for a setting's kind: "player", "npc", "item" and the others
+// (Renderer::m_AfterReflectionCategories; AfterReflectionComponent's calc and isEnabled).
+s32 GetAfterReflectionCategory(std::string_view kind) {
+    if (kind == "player") {
+        return 0;
+    }
+    if (kind == "npc") {
+        return 1;
+    }
+    if (kind == "item") {
+        return 2;
+    }
+    return 3;
 }
 
 }  // namespace gfx

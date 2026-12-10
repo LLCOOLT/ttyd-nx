@@ -320,8 +320,8 @@ void Manager::setIconTexture(void* model, const char* sampler, const char* textu
     }
     nn::gfx::ResTexture* tex = nn::gfx::ResTextureFile::ResCast(m_Files[0]->m_Data.get())->GetResTexture(index);
     nn::g3d::TextureRef ref;
-    ref.pTextureView = tex->GetTextureView();
     ref.descriptorSlot = tex->GetUserDescriptorSlot();
+    ref.pTextureView = tex->GetTextureView();
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
     s32 matCount = modelObj->GetMaterialCount();
     for (s32 i = 0; i < matCount; i++) {
@@ -355,8 +355,8 @@ void Manager::bindTexture(void* model, const char* sampler, const char* texture,
     }
     nn::gfx::ResTexture* tex = texFile->GetResTexture(index);
     nn::g3d::TextureRef ref;
-    ref.pTextureView = tex->GetTextureView();
     ref.descriptorSlot = tex->GetUserDescriptorSlot();
+    ref.pTextureView = tex->GetTextureView();
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(model);
     s32 matCount = modelObj->GetMaterialCount();
     for (s32 i = 0; i < matCount; i++) {

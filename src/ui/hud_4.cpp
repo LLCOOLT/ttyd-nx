@@ -219,7 +219,7 @@ void StatusSetText(const std::string& node, const std::string& label, s32 value)
     if (ui == nullptr) {
         return;
     }
-    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer;
+    msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
     writer->StartPrint();
     writer->resetCursor();
     msg::pm2::InsertValues values;
@@ -1135,17 +1135,29 @@ void StatusMapChange() {
         }
     }
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        g_StatusWork.flags = (g_StatusWork.flags & ~(STATUS_OPEN_PENDING | STATUS_COIN_HOLD)) | STATUS_CLOSE_PENDING;
+        // The mask of the bar's open state is applied to the flags as read (the masks clear the bits the
+        // first update changes); the arms only pick the mask.
+        u32 old = g_StatusWork.flags;
+        g_StatusWork.flags = (old & ~(STATUS_OPEN_PENDING | STATUS_COIN_HOLD)) | STATUS_CLOSE_PENDING;
+        u16 mask;
         if (g_StatusWork.flags & STATUS_OPENED) {
-            g_StatusWork.flags = (g_StatusWork.flags & 0xf9f0) | (STATUS_OPENING | STATUS_OPEN_PENDING);
+            mask = 0xf9e0;
         } else if (g_StatusWork.flags & STATUS_OPENING) {
-            g_StatusWork.flags = (g_StatusWork.flags & 0xf9e0) | (STATUS_OPENING | STATUS_OPEN_PENDING);
+            mask = 0xf9f0;
+        } else {
+            goto opened;
         }
+        g_StatusWork.flags = (old & mask) | (STATUS_OPENING | STATUS_OPEN_PENDING);
+    opened:
         if (g_StatusWork.flags & STATUS_CLOSED) {
-            g_StatusWork.flags = (g_StatusWork.flags & 0xfff0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+            mask = 0xffd0;
         } else if (g_StatusWork.flags & STATUS_CLOSING) {
-            g_StatusWork.flags = (g_StatusWork.flags & 0xffd0) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+            mask = 0xfff0;
+        } else {
+            goto closed;
         }
+        g_StatusWork.flags = (g_StatusWork.flags & mask) | (STATUS_CLOSING | STATUS_CLOSE_PENDING);
+    closed:;
     }
     g_StatusWork.flags &= ~STATUS_WIN_HIDDEN;
     s_StatusTexts.clear();

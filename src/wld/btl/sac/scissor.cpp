@@ -22,6 +22,7 @@
 #include "wld/btl/unit/constants.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+#include "wld/btl/weapon/power.h"
 
 namespace wld {
 namespace btl {
@@ -284,7 +285,7 @@ s32 StarControlScissor() {
     }
 
     // The star model follows the star (it is put out of sight once it is the cursor).
-    unit::Model* star = ac->m_ScissorStar.get();
+    item::Item* star = ac->m_ScissorStar.get();
     if (star != nullptr) {
         math::Vec3 pos(0.0f, -1000.0f, 0.0f);
         if (ac->m_ScissorStep < 4) {
@@ -1048,6 +1049,26 @@ s32 ScissorCross(math::Vec2* a, math::Vec2* b, math::Vec2* points, s32 count) {
 }
 
 }  // namespace sac
+
+namespace weapon {
+
+// The damage the scissor game gave the enemy `target`, 0 for any other unit.
+// (In this unit in main, between the game's functions.)
+s32 weaponGetPower_Scissor(unit::BTLUNIT* attacker, data::WEAPON* weapon, unit::BTLUNIT* target,
+                           unit::UNITPARTS* parts) {
+    if (target == nullptr || target->m_Belong != unit::BTL_BELONG_MONSTER) {
+        return 0;
+    }
+    ACWork* ac = g_BattleWork->m_AC;
+    for (s32 i = 0; i < SAC_SCISSOR_UNIT_MAX; i++) {
+        if (target->m_Id == ac->m_ScissorUnitIds[i]) {
+            return ac->m_ScissorDamages[i];
+        }
+    }
+    return 0;
+}
+
+}  // namespace weapon
 
 }  // namespace btl
 }  // namespace wld

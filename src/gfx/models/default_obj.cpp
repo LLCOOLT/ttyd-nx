@@ -1328,10 +1328,10 @@ bool ModelMaterial::isBubbleBlower() const {
 }
 
 // 0x710027228c
-// TODO: does not match. Main re-zeroes m_PostProcessType / m_CameraType after the sampler setup
-// and writes the entry's defaults a second time after "camera_type" (all but m_Key,
-// m_IsVariation and m_Back[0], which main's Entry leaves unset), which changes nothing; main's
-// dictionary lookups and string compares are inlined differently.
+// TODO: does not match (size 3588/3580): the "g_trans" draw type is a select in ours, a branch in
+// main; the culling test's block order; main reloads m_ShaderAssign for each shader option.
+// Main re-zeroes m_PostProcessType / m_CameraType after the sampler setup and writes the entry's
+// defaults a second time after "camera_type" (all but m_Key and m_IsVariation), as below.
 ModelMaterial::ModelMaterial(const CreateArg& arg)
     : m_Res(arg.m_Res),
       m_ShaderAssign(arg.m_ShaderAssign),
@@ -1347,10 +1347,9 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     }
     // Each sampler of the shading model takes the resource sampler the shader assign names for it;
     // then the resource's parameters get their offsets in the shading model's material block.
-    const nn::g3d::ResShadingModel* shadingModel = arg.m_DefaultShadingModel;
-    if (shadingModel != nullptr) {
-        for (s32 i = 0; i < shadingModel->GetSamplerCount(); i++) {
-            const nn::g3d::ResDic* ids = shadingModel->GetSamplerDic();
+    if (arg.m_DefaultShadingModel != nullptr) {
+        for (s32 i = 0; i < arg.m_DefaultShadingModel->GetSamplerCount(); i++) {
+            const nn::g3d::ResDic* ids = arg.m_DefaultShadingModel->GetSamplerDic();
             const char* name = m_ShaderAssign->FindSamplerAssign(ids != nullptr ? ids->GetKeyString(i) : nullptr);
             if (name == nullptr) {
                 m_SamplerSlots[i] = -1;
@@ -1361,9 +1360,12 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
                 m_SamplerSlots[i] = index;
             }
         }
-        nn::g3d::ShaderUtility::BindShaderParam(const_cast<nn::g3d::ResMaterial*>(m_Res), shadingModel);
+        nn::g3d::ShaderUtility::BindShaderParam(const_cast<nn::g3d::ResMaterial*>(m_Res),
+                                                arg.m_DefaultShadingModel);
     }
     const nn::g3d::ResMaterial* res = m_Res;
+    m_PostProcessType = POST_PROCESS_DEFAULT;
+    m_CameraType = CAMERA_TYPE_NONE;
     m_Extra.m_Key = arg.m_Res;
 
     // "blend": the draw type. Every string kind but "opaque" and "blend" drops the depth writes.
@@ -1371,6 +1373,8 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     if (info != nullptr) {
         if (info->GetArrayLength() == 0) {
             m_DefaultDrawType = BLEND_OPAQUE;
+        } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_Int) {
+            m_DefaultDrawType = info->GetInt()[0];
         } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_String) {
             const char* blend = info->GetString(0);
             if (std::strcmp(blend, "opaque") == 0) {
@@ -1393,8 +1397,6 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
                 m_DefaultDrawType = type;
                 m_WritesDepth = false;
             }
-        } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_Int) {
-            m_DefaultDrawType = info->GetInt()[0];
         }
     }
     // "culling": the faces culled; an int counts down from back (0) to none (2).
@@ -1402,14 +1404,14 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     if (info != nullptr) {
         if (info->GetArrayLength() == 0) {
             m_CullMode = CULL_BACK;
-        } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_String) {
-            char cull = info->GetString(0)[0];
-            m_CullMode = cull == 'b' ? CULL_BACK : (cull == 'f' ? CULL_FRONT : CULL_NONE);
         } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_Int) {
             u32 value = info->GetInt()[0];
             if (value < 3) {
                 m_CullMode = CULL_BACK - value;
             }
+        } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_String) {
+            char cull = info->GetString(0)[0];
+            m_CullMode = cull == 'b' ? CULL_BACK : (cull == 'f' ? CULL_FRONT : CULL_NONE);
         }
     }
     if (res->FindRenderInfo("no_post_process") != nullptr) {
@@ -1423,6 +1425,41 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
     // The extra-material row. use_extra 1 reads the colour-correction type; 2 gives the material
     // a row of its own with the light transmission and the other ext_* values; 3 adds the back
     // side's transmission (a second row) and the auto-translucent slot.
+    m_Extra.m_IsChara = false;
+    m_Extra.m_HasBackSide = false;
+    m_Extra.m_IsCustom = false;
+    m_Extra.m_Type = 0;
+    m_Extra.m_Front[0] = 0.0f;
+    m_Extra.m_Front[1] = 0.0f;
+    m_Extra.m_Front[2] = 1.0f;
+    m_Extra.m_Alpha = 1.0f;
+    m_Extra.m_Scale = 1.0f;
+    m_Extra.m_Back[0] = 0.0f;
+    m_Extra.m_Back[1] = 0.0f;
+    m_Extra.m_Back[2] = 1.0f;
+    m_Extra.m_HasCharaSlot = false;
+    m_Extra.m_CharaSlot = 0;
+    m_Extra.m_HasColor = false;
+    m_Extra.m_Color = {{1.0f, 1.0f, 1.0f, 0.0f}};
+    m_Extra.m_Value = 0.0f;
+    m_Extra.m_HasEmission = false;
+    m_Extra.m_Emission = {{1.0f, 1.0f, 1.0f, 0.0f}};
+    m_Extra.m_Roughness = 0.0f;
+    m_Extra.m_Metalness = 0.0f;
+    m_Extra.m_IsMetal = false;
+    m_Extra.m_Specular = 1.0f;
+    m_Extra.m_Direction = -1.0f;
+    m_Extra.m_Mode = 0;
+    m_Extra.m_UsesMask = false;
+    m_Extra.m_Layer = 0;
+    m_Extra.m_Intensity = 1.0f;
+    m_Extra.m_Threshold = 0.0f;
+    m_Extra.m_Exposure = 0.0f;
+    m_Extra.m_NoLighting = false;
+    m_Extra.m_Softness = 0.0f;
+    m_Extra.m_Slot = -1;
+    m_Extra.m_Texture.clear();
+    m_Extra.m_MaskTexture.clear();
     m_Extra.m_Name = m_ModelName + "-" + m_Res->GetName();
     res = m_Res;
     s32 extra = 0;
@@ -1592,18 +1629,25 @@ void DefaultObj::writeShapeParams() {
     }
 }
 
+// Whether the locator replaces its bone's world transform or translation.
+static inline bool OverridesBone(const lct::Locator& locator) {
+    return locator.m_IsEnabled &&
+           (locator.m_SetsWorldMatrix || locator.m_SetsTranslation || locator.m_AddsTranslation);
+}
+
 static inline __attribute__((always_inline)) void CalcLocatorsInline(DefaultObj* self) {
     lct::Manager* locators = self->m_Locators;
     if (!locators->m_Locators.empty()) {
         bool overrides = false;
         for (lct::Locator& locator : locators->m_Locators) {
-            locator.calcBefore();
-            overrides |= locator.m_IsEnabled &&
-                         (locator.m_SetsWorldMatrix || locator.m_SetsTranslation || locator.m_AddsTranslation);
+            locator.applyToBone();
+            if (OverridesBone(locator)) {
+                overrides = true;
+            }
         }
         if (overrides) {
+            const_cast<nn::g3d::SkeletonObj*>(locators->m_Skeleton)->SetCalculateWorldCallback(&locators->m_Callback);
             nn::g3d::SkeletonObj* skeleton = const_cast<nn::g3d::SkeletonObj*>(locators->m_Skeleton);
-            skeleton->SetCalculateWorldCallback(&locators->m_Callback);
             skeleton->SetCallbackBoneIndex(skeleton->GetBoneCount() == 0 ? 0xffff : 0);
         }
     }
@@ -1617,7 +1661,7 @@ static inline __attribute__((always_inline)) void CalcLocatorsInline(DefaultObj*
         skeleton->SetCalculateWorldCallback(nullptr);
     }
     for (lct::Locator& locator : locators->m_Locators) {
-        locator.calcAfter();
+        locator.updateFromBone();
     }
 }
 
@@ -1631,7 +1675,9 @@ void DefaultObj::drawShapes(CommandBuffer& buffer, s32 count) {
     s32 shapeCount = m_G3dModel.GetShapeCount();
     for (s32 i = 0; i < shapeCount; i++) {
         const nn::g3d::ResShape* res = m_G3dModel.GetShape(i)->GetResource();
-        if (!m_G3dModel.IsMatVisible(res->GetMaterialIndex()) || !m_G3dModel.IsBoneVisible(res->GetBoneIndex())) {
+        u32 materialIndex = res->GetMaterialIndex();
+        u32 boneIndex = res->GetBoneIndex();
+        if (!m_G3dModel.IsMatVisible(materialIndex) || !m_G3dModel.IsBoneVisible(boneIndex)) {
             continue;
         }
         CollectType type = static_cast<CollectType>(9);
@@ -1639,6 +1685,7 @@ void DefaultObj::drawShapes(CommandBuffer& buffer, s32 count) {
         bindMaterial(buffer, type, i);
         bindTextures(buffer, type, i);
         // The shape's vertex state and buffers, then its first mesh, `count` instances.
+        nn::g3d::ShapeObj* shapeObj = m_G3dModel.GetShape(i);
         Shape* shape = m_Shapes[i];
         nn::gfx::CommandBuffer& commands = buffer.current();
         commands.SetVertexState(&shape->m_VertexState);
@@ -1647,7 +1694,7 @@ void DefaultObj::drawShapes(CommandBuffer& buffer, s32 count) {
         for (s32 j = 0; j < vertexCount; j++) {
             nvnCommandBufferBindVertexBuffer(nvn, j, shape->m_VertexBufferAddresses[j], shape->m_VertexBufferSizes[j]);
         }
-        const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(i)->GetResource()->GetMesh(0);
+        const nn::g3d::ResMesh* mesh = shapeObj->GetResource()->GetMesh(0);
         mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), count);
     }
 }
@@ -1901,11 +1948,12 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
     } else if (collect == 9 && m_Shapes[shapeIndex]->m_RenderCategory == 1) {
         result = static_cast<ModelShaderType>(1);
     }
-    if (result == 1 && m_DisplayType == DISPLAY_TYPE_PLANE_CLIP) {
+    if ((m_DisplayType == DISPLAY_TYPE_PLANE_CLIP) & (result == 1)) {
         result = static_cast<ModelShaderType>(0xe);
     }
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
-    if (result == 0 && m_Materials[materialIndex]->m_DrawType == 4) {
+    s32 drawType = m_Materials[materialIndex]->m_DrawType;
+    if (drawType == 4 && result == 0) {
         result = static_cast<ModelShaderType>(0x13);
     }
     return result;
@@ -1961,39 +2009,51 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
 // 0x7100266b08
 void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
+    nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(materialIndex);
+    // The material is read from its element at each use.
+    const std::unique_ptr<ModelMaterial>& material = m_Materials.begin()[materialIndex];
     ModelShaderType shaderType = resolveShaderType(static_cast<ModelShaderType>(0x25), type, shapeIndex);
-    ModelMaterial* material = m_Materials[materialIndex];
     Shader* shader = material->m_Shaders[shaderType].get();
     const nn::g3d::ResShadingModel* shadingModel = shader->m_ShadingModel;
+    nn::g3d::ResShaderProgram* program = shader->m_Program;
     const nn::g3d::ResShadingModel* defaultModel = material->m_Shaders[0]->m_ShadingModel;
-    nn::g3d::MaterialObj* materialObj = m_G3dModel.GetMaterial(materialIndex);
-    for (s32 i = 0; i < shadingModel->GetSamplerCount(); i++) {
-        // The sampler of the default shader with the same name.
+    s32 samplerCount = shadingModel->GetSamplerCount();
+    for (s32 i = 0; i < samplerCount; i++) {
+        const char* name = shadingModel->GetSamplerDic() != nullptr ? shadingModel->GetSamplerName(i) : nullptr;
+        // The sampler of the default shader with the same name, and the material's slot for it.
         s32 samplerIndex = i;
+        s32 slot = -1;
         if (shaderType != 0) {
-            const char* name = shadingModel->GetSamplerName(i);
-            samplerIndex = -1;
-            for (s32 j = 0; j < defaultModel->GetSamplerCount(); j++) {
-                if (std::strcmp(name, defaultModel->GetSamplerName(j)) == 0) {
-                    samplerIndex = j;
-                    break;
-                }
+            s32 count = defaultModel->GetSamplerCount();
+            if (count > 0) {
+                s32 j = 0;
+                do {
+                    if (std::strcmp(name, defaultModel->GetSamplerName(j)) == 0) {
+                        samplerIndex = j;
+                        slot = material->m_SamplerSlots[j];
+                        break;
+                    }
+                } while (++j < count);
             }
+        } else {
+            slot = material->m_SamplerSlots[i];
         }
-        s32 slot = samplerIndex >= 0 ? material->m_SamplerSlots[samplerIndex] : -1;
         if (slot < 0) {
             continue;
         }
+        nn::gfx::DescriptorSlot textureSlot = materialObj->GetTexture(slot).descriptorSlot;
         nn::gfx::DescriptorSlot samplerSlot = materialObj->GetResource()->GetSamplerSlot(slot);
         const auto& extraMap = m_ExtraSamplers[materialIndex];
         auto found = extraMap.find(samplerIndex);
         if (found != extraMap.end()) {
             const SamplerEntry* entry = found->second.get();
-            samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_DefaultIndex]);
+            samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
         if (samplerSlot.IsValid()) {
-            nn::gfx::DescriptorSlot textureSlot = materialObj->GetTexture(slot).descriptorSlot;
-            util::SetTextureAndSampler(&buffer.current(), textureSlot, samplerSlot, shader->m_Program, i);
+            // The texture's slot is passed as a copy (main keeps the value read above in a register
+            // and stores it at the call).
+            util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(textureSlot), samplerSlot, program,
+                                       i);
         }
     }
 }
@@ -2011,9 +2071,8 @@ void DefaultObj::setTranslucentOpacity(f32 opacity) {
 __attribute__((noinline)) void DefaultObj::calcAnim() {
     // A hidden model with an update optimisation mode leaves the skeleton to the chr update.
     bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() && m_UpdateOptimizeMode != 0;
-    for (const std::unique_ptr<gfx::anim::Anim>& animSlot : m_AnimSet->m_Anims) {
-        ModelAnim* anim = animSlot.get();
-        if (anim != nullptr) {
+    for (size_t i = 0; i < m_AnimSet->m_Anims.size(); i++) {
+        if (ModelAnim* anim = m_AnimSet->m_Anims[i].get()) {
             anim->calc();
         }
     }
@@ -2052,8 +2111,8 @@ __attribute__((noinline)) void DefaultObj::calcAnim() {
             const AnimClock* clock = reinterpret_cast<const AnimClock*>(m_AnimSet->m_Timer);
             fade = fade + light.m_FadeStep * clock->m_Step;
             light.m_Fade = fade;
-            if (!(fade > 0.0f && fade < 1.0f)) {
-                light.m_Fade = std::fmin(std::fmax(fade, 0.0f), 1.0f);
+            if (fade <= 0.0f || fade >= 1.0f) {
+                light.m_Fade = std::min(std::max(fade, 0.0f), 1.0f);
                 light.m_FadeStep = 0.0f;
             }
         }
@@ -2254,53 +2313,48 @@ void DefaultObj::updateLightAnim() {
     }
     std::string target(playing.m_Name);
     nn::g3d::ResFile* file = nn::g3d::ResFile::ResCast(m_LightAnim->m_File->getData());
-    const nn::g3d::ResDic* sceneDic = file->GetSceneAnimDic();
-    if (sceneDic == nullptr) {
+    const nn::g3d::ResSceneAnim* scene = file->FindSceneAnim(target.c_str());
+    if (scene == nullptr) {
         return;
     }
-    s32 sceneIndex = sceneDic->FindIndex(target.c_str());
-    if (sceneIndex < 0) {
-        return;
-    }
-    const nn::g3d::ResSceneAnim* scene = file->GetSceneAnim(sceneIndex);
     for (ModelLight light : m_Lights) {
-        if (scene->m_pLightAnimDic == nullptr) {
-            continue;
-        }
-        s32 animIndex = scene->m_pLightAnimDic->FindIndex(light.m_Name.c_str());
-        if (animIndex < 0) {
-            continue;
-        }
-        const nn::g3d::ResLightAnim* anim = scene->GetLightAnim(animIndex);
+        // No test of the animation: the light's name is always in the scene animation.
+        const nn::g3d::ResLightAnim* anim = scene->FindLightAnim(light.m_Name.c_str());
         const nn::g3d::ResUserData* paramData = anim->FindUserData("LightParams");
         if (paramData == nullptr) {
             continue;
         }
         s32 count = paramData->GetCount();
-        const f32* params = paramData->GetFloat();
-        if (strcmp(anim->GetLightType(), "point") == 0) {
-            if (light.m_PointLight.isValid()) {
-                auto point = light.m_PointLight;
-                LightInfo* info = point.m_Light;
-                info->m_OuterRadius = params[2];
-                info->m_InnerRadius = params[1];
-                info->m_Intensity = params[0];
-                if (count >= 7) {
-                    info->m_ScalesWithProbes = static_cast<s32>(params[6]) > 0;
-                }
+        if (strcmp(anim->GetLightType(), "point") == 0 && light.m_PointLight.isValid()) {
+            const f32* params = paramData->GetFloat();
+            f32 outer = params[2];
+            f32 intensity = params[0];
+            f32 inner = params[1];
+            auto point = light.m_PointLight;
+            LightInfo* info = point.m_Light;
+            info->m_OuterRadius = outer;
+            info->m_InnerRadius = inner;
+            info->m_Intensity = intensity;
+            if (count >= 7) {
+                info->m_ScalesWithProbes = static_cast<s32>(paramData->GetFloat()[6]) > 0;
             }
-        } else if (strcmp(anim->GetLightType(), "spot") == 0) {
-            if (light.m_SpotLight.isValid()) {
-                auto spot = light.m_SpotLight;
-                LightInfo* info = spot.m_Light;
-                info->m_OuterConeAngle = params[2];
-                info->m_InnerConeAngle = params[1];
-                info->m_OuterRadius = params[4];
-                info->m_InnerRadius = params[3];
-                info->m_Intensity = params[0];
-                if (count >= 8) {
-                    info->m_ScalesWithProbes = static_cast<s32>(params[7]) > 0;
-                }
+        } else if (strcmp(anim->GetLightType(), "spot") == 0 && !light.m_PointLight.isValid()) {
+            // Main tests the point light here too, the other way round.
+            const f32* params = paramData->GetFloat();
+            f32 outer = params[4];
+            f32 intensity = params[0];
+            f32 inner = params[1];
+            f32 outerAngle = params[2];
+            f32 innerRadius = params[3];
+            auto spot = light.m_SpotLight;
+            LightInfo* info = spot.m_Light;
+            info->m_OuterConeAngle = outerAngle;
+            info->m_InnerConeAngle = inner;
+            info->m_OuterRadius = outer;
+            info->m_InnerRadius = innerRadius;
+            info->m_Intensity = intensity;
+            if (count >= 8) {
+                info->m_ScalesWithProbes = static_cast<s32>(paramData->GetFloat()[7]) > 0;
             }
         }
     }
@@ -2354,7 +2408,7 @@ void DefaultObj::createLights(const LightSetting& setting) {
                 entry.m_NameHash = hash;
                 entry.m_PointLight.setPosition(
                     {nn::util::neon::VectorSet(record.m_Position[0], record.m_Position[1], record.m_Position[2], 0.0f)});
-                m_Lights.push_back(entry);
+                m_Lights.emplace_back(entry);
             } else if (record.m_Kind == 2) {
                 SpotLight light = CreateSpotLight(m_Scene);
                 light.setName(name.c_str());
@@ -2368,7 +2422,7 @@ void DefaultObj::createLights(const LightSetting& setting) {
                 entry.m_SpotLight.setPosition(
                     {nn::util::neon::VectorSet(record.m_Position[0], record.m_Position[1], record.m_Position[2], 0.0f)});
                 entry.m_SpotLight.setDirection(record.m_Azimuth, record.m_Altitude);
-                m_Lights.push_back(entry);
+                m_Lights.emplace_back(entry);
             }
         }
     }
@@ -3101,7 +3155,7 @@ void DefaultObj::_createBoneLights() {
                     ModelLight entry;
                     entry.m_PointLight = light;
                     entry.m_Locator = m_Locators->add(i);
-                    m_Lights.push_back(entry);
+                    m_Lights.emplace_back(entry);
                     continue;
                 }
                 const nn::g3d::ResUserData* paramData = bone->FindUserData("LightParams");
@@ -3135,7 +3189,7 @@ void DefaultObj::_createBoneLights() {
                     entry.m_Locator = m_Locators->add(i);
                     entry.m_Name = boneName;
                     entry.m_NameHash = crc32(0, entry.m_Name.c_str(), strlen(entry.m_Name.c_str()));
-                    m_Lights.push_back(entry);
+                    m_Lights.emplace_back(entry);
                 } else if (strcmp(kind, "spotLight") == 0) {
                     SpotLight light = CreateSpotLight(m_Scene);
                     if (params != nullptr) {
@@ -3156,7 +3210,7 @@ void DefaultObj::_createBoneLights() {
                     entry.m_Locator = m_Locators->add(i);
                     entry.m_Name = boneName;
                     entry.m_NameHash = crc32(0, entry.m_Name.c_str(), strlen(entry.m_Name.c_str()));
-                    m_Lights.push_back(entry);
+                    m_Lights.emplace_back(entry);
                 }
             }
         }

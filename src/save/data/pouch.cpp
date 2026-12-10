@@ -109,8 +109,10 @@ const char* Pouch::copy(s32 slot, s32 fromSlot) {
     static std::string s_ToPath;
     s_FromPath = MakeFileName(g_Manager->m_Paths->m_BasePath, fromSlot);
     s_ToPath = MakeFileName(g_Manager->m_Paths->m_BasePath, slot);
-    g_Manager->m_Paths->setCopyPath(s_FromPath.c_str());
-    g_Manager->m_Paths->setPath(s_ToPath.c_str());
+    const char* from = s_FromPath.c_str();
+    g_Manager->m_Paths->setCopyPath(from);
+    const char* to = s_ToPath.c_str();
+    g_Manager->m_Paths->setPath(to);
     if (slot != SLOT_CURRENT) {
         m_Slot = slot;
     }
@@ -170,14 +172,11 @@ namespace data {
 
 namespace {
 
-// Reads the pouch out of the JSON in `buffer`; returns the document's version.
-// FAKE: always_inline (docs/FAKES.md); main inlines ReadPouch into revert and revertTemp.
-__attribute__((always_inline)) inline s32 ReadPouch(const u8* buffer) {
-    nn::nlib::MemoryInputStream stream(buffer, Pouch::BUFFER_SIZE);
-    JsonReader reader(&stream);
-    reader & NameValue<pouch::PouchData>(std::string(), *pouch::g_PouchData);
-    return reader.version();
+// Reads `data` as the document's root.
+static inline void ReadRoot(JsonReader& reader, pouch::PouchData& data) {
+    reader & NameValue<pouch::PouchData>("", data);
 }
+
 
 }  // namespace
 
@@ -271,36 +270,40 @@ void Pouch::writeTask() {
 
 // 0x71009f9ab8
 void Pouch::copyTask() {
-    const char* toPath = g_Manager->m_Paths->m_Path;
+    Paths* paths = g_Manager->m_Paths;
+    const char* toPath = paths->m_Path;
+    const char* copyPath = paths->m_CopyPath;
     u8* buffer = new u8[BUFFER_SIZE]();
-    std::string fromPath = g_Manager->m_Paths->m_CopyPath;
     size_t size = 0;
-    Storage* storage = g_Manager->m_Storage;
-    storage->mount();
-    storage->m_Result = nn::fs::OpenFile(&storage->m_File, fromPath.c_str(), nn::fs::OpenMode_Read);
-    g_Manager->m_Storage->read(buffer, BUFFER_SIZE, &size);
-    g_Manager->m_Storage->close();
-    if (size != 0) {
-        // The copy is the pouch read back and written again, keeping the title sequence.
-        nn::nlib::MemoryInputStream stream(buffer, BUFFER_SIZE);
-        JsonReader reader(&stream);
-        s32 titleSeq = pouch::g_PouchData->titleSeq;
-        pouch::g_PouchData->initGame("DEMO", false);
-        pouch::g_PouchData->titleSeq = titleSeq;
-        reader & NameValue<pouch::PouchData>(std::string(), *pouch::g_PouchData);
-        if (reader.version() == 0) {
-            nn::nlib::MemoryOutputStream outStream(buffer, BUFFER_SIZE);
-            JsonWriter writer;
-            writer.m_Generator = new JsonWriter::Generator();
-            nn::nlib::msgpack::JsonStreamGeneratorSettings settings = {0x100};
-            writer.m_Generator->Init(settings);
-            writer.m_Generator->Open(&outStream);
-            writer.writeRoot(*pouch::g_PouchData);
-            if (writer.m_Generator->GetErrorValue() == 0) {
-                std::string file = MakeFileName(toPath, m_Slot);
-                g_Manager->m_Storage->open(file.c_str(), nn::fs::OpenMode_Write | nn::fs::OpenMode_AllowAppend);
-                g_Manager->m_Storage->write(buffer, outStream.Pos());
-                g_Manager->m_Storage->close();
+    {
+        std::string fromPath = copyPath;
+        g_Manager->m_Storage->open(fromPath.c_str(), nn::fs::OpenMode_Read);
+        g_Manager->m_Storage->read(buffer, BUFFER_SIZE, &size);
+        g_Manager->m_Storage->close();
+        if (size != 0) {
+            // The copy is the pouch read back and written again, keeping the title sequence.
+            nn::nlib::MemoryInputStream stream(buffer, BUFFER_SIZE);
+            JsonReader reader(&stream);
+            s32 titleSeq = pouch::g_PouchData->titleSeq;
+            pouch::g_PouchData->initGame("DEMO", false);
+            pouch::g_PouchData->titleSeq = titleSeq;
+            reader & NameValue<pouch::PouchData>("", *pouch::g_PouchData);
+            if (reader.version() == 0) {
+                nn::nlib::MemoryOutputStream outStream(buffer, BUFFER_SIZE);
+                JsonWriter writer;
+                writer.m_Generator = new JsonWriter::Generator();
+                {
+                    nn::nlib::msgpack::JsonStreamGeneratorSettings settings = {0x100};
+                    writer.m_Generator->Init(settings);
+                }
+                writer.m_Generator->Open(&outStream);
+                writer.writeRoot(*pouch::g_PouchData);
+                if (writer.m_Generator->GetErrorValue() == 0) {
+                    std::string file = MakeFileName(toPath, m_Slot);
+                    g_Manager->m_Storage->open(file.c_str(), nn::fs::OpenMode_Write | nn::fs::OpenMode_AllowAppend);
+                    g_Manager->m_Storage->write(buffer, outStream.Pos());
+                    g_Manager->m_Storage->close();
+                }
             }
         }
     }
@@ -314,7 +317,10 @@ __attribute__((noinline)) void Pouch::revert() {
     if (m_IsMissing || !m_IsLoaded) {
         return;
     }
-    if (ReadPouch(m_Buffer) == 0) {
+    nn::nlib::MemoryInputStream stream(m_Buffer, BUFFER_SIZE);
+    JsonReader reader(&stream);
+    ReadRoot(reader, *pouch::g_PouchData);
+    if (reader.version() == 0) {
         pouch::g_PouchData->upgrade();
     }
 }
@@ -324,7 +330,9 @@ void Pouch::revertTemp() {
     if (!m_HasTemp) {
         return;
     }
-    ReadPouch(m_TempBuffer);
+    nn::nlib::MemoryInputStream stream(m_TempBuffer, BUFFER_SIZE);
+    JsonReader reader(&stream);
+    ReadRoot(reader, *pouch::g_PouchData);
 }
 
 }  // namespace data

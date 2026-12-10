@@ -367,7 +367,8 @@ static void SetFlat(ChrHandle handle, bool flat) {
     as::Context::current()->done();
 }
 
-// FAKE (HIDDEN): the core of Look and LookSetMayaRotY: turns the character to the direction
+// FAKE (HIDDEN): the core of Look and LookSetMayaRotY (main passes the rotation last: its argument
+// copies come out in that order): turns the character to the direction
 // `dir` (0 to 5) off the camera's angle, or off the rotation `mayaRotY` when `setMayaRotY`.
 // Directions 4 and 5 keep the side a turning paper model shows.
 static inline f32 LookAngle(Chr* chr, f32 mayaRotY, f32 offset, bool setMayaRotY) {
@@ -376,8 +377,7 @@ static inline f32 LookAngle(Chr* chr, f32 mayaRotY, f32 offset, bool setMayaRotY
 }
 
 // 0x71005a3160
-HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRotY) {
-    wld::chr::Direction& direction = chr->m_Direction;
+HIDDEN void LookCore(Chr* chr, s32 dir, bool flag, bool setMayaRotY, f32 mayaRotY) {
     switch (dir) {
     case 0:
         chr->m_Dir = LookAngle(chr, mayaRotY, 210.0f, setMayaRotY);
@@ -392,11 +392,11 @@ HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRot
         chr->m_Dir = LookAngle(chr, mayaRotY, 20.0f, setMayaRotY);
         break;
     case 4: {
-        wld::chr::PeraCalculator* pera = direction.m_Pera.get();
+        wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
         bool flipping = pera != nullptr ? pera->getFlipRate() != 0.0f
-                                        : (direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
+                                        : (chr->m_Direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
         if (flipping) {
-            if (direction.isLeft()) {
+            if (chr->m_Direction.isLeft()) {
                 chr->m_Dir = LookAngle(chr, mayaRotY, 210.0f, setMayaRotY);
             } else {
                 chr->m_Dir = LookAngle(chr, mayaRotY, 150.0f, setMayaRotY);
@@ -407,11 +407,11 @@ HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRot
         break;
     }
     case 5: {
-        wld::chr::PeraCalculator* pera = direction.m_Pera.get();
+        wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
         bool flipping = pera != nullptr ? pera->getFlipRate() != 0.0f
-                                        : (direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
+                                        : (chr->m_Direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
         if (flipping) {
-            if (direction.isLeft()) {
+            if (chr->m_Direction.isLeft()) {
                 chr->m_Dir = LookAngle(chr, mayaRotY, 330.0f, setMayaRotY);
             } else {
                 chr->m_Dir = LookAngle(chr, mayaRotY, 30.0f, setMayaRotY);
@@ -425,7 +425,7 @@ HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRot
         chr->m_Dir = 0.0f;
         break;
     }
-    direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;
+    chr->m_Direction.m_Flags &= ~wld::chr::DIRECTION_DIR_OVERRIDE;
     chr->applyDir(flag, false);
 }
 
@@ -433,13 +433,13 @@ HIDDEN void LookCore(Chr* chr, f32 mayaRotY, s32 dir, bool flag, bool setMayaRot
 static void Look(ChrHandle handle, s32 dir, bool flag) {
     Chr* chr = wld::GetSerialFirst(handle);
     if (chr != nullptr) {
-        LookCore(chr, 0.0f, dir, flag, false);
+        LookCore(chr, dir, flag, false, 0.0f);
     }
     as::Context::current()->done();
 }
 
 static void LookSetMayaRotY(ChrHandle handle, const f32 maya_rot_y, s32 dir, bool flag) {
-    LookCore(handle.get(), maya_rot_y, dir, flag, true);
+    LookCore(handle.get(), dir, flag, true, maya_rot_y);
     as::Context::current()->done();
 }
 // Turns the character all the way round to face `target_pos`; a character without paper turning
@@ -645,14 +645,12 @@ static void WaitPeraEnd(ChrHandle handle) {
     as::Context::current()->done();
 }
 
+// Main keeps the lookup's null path in front of the first access: both the lookup and the turn's end
+// are out of line in other units, so they are inlined only at the link.
 // 0x71005a7cd0
 static void FinishPera(ChrHandle handle) {
-    Chr* chr = handle.get();
-    wld::chr::Direction& direction = chr->m_Direction;
-    if (direction.m_Pera != nullptr) {
-        direction.m_Pera->finish();
-    }
-    direction.m_Angle = direction.m_TargetAngle;
+    Chr* chr = static_cast<Chr*>(util::GetHandleObject(handle));
+    wld::chr::FinishDirectionTurn(chr->m_Direction);
     as::Context::current()->done();
 }
 // Only PeraType_Nothing: the listed types are cases of their own, which makes clang build an

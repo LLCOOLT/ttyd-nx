@@ -65,7 +65,7 @@ public:
     VoiceBase(Manager* owner, const char* name, bool restart, u32 playFlags, VoiceBase* parent,
               s32 userId);
     // (0x710005eca0)
-    ~VoiceBase() override;
+    ~VoiceBase() override {}
 
     // (0x710005ed1c)
     SND_RUNTIME_TYPEINFO_ROOT()

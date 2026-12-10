@@ -127,8 +127,8 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
         m_ModelLoads.m_Model.get()->getObj()->m_IsOpaque = true;
     }
     char path[0x100];
-    std::sprintf(path, "contents:/%s/%s.cam", dir, model);
     RoadCamera* camera = m_RoadCamera;
+    std::sprintf(path, "contents:/%s/%s.cam", dir, model);
     camera->m_File = fs::g_Manager->openNow<fs::ElfFile>(path, &fs::g_Memory);
     if (camera->m_File->getData() != nullptr) {
         camera->setup();
@@ -146,8 +146,11 @@ void MapBase::loadBattle(const char* name, const char* dir, const char* model, c
     m_CsbFile = fs::g_Manager->open<fs::File>(path, &fs::g_Memory);
     std::sprintf(path, "contents:/%s/%s.ctb", dir, model);
     m_CtbFile = fs::g_Manager->open<fs::File>(path, &fs::g_Memory);
-    std::sprintf(path, "contents:/%s/%s.cam", dir, model);
     RoadCamera* camera = m_RoadCamera;
+    // FAKE: empty asm (docs/FAKES.md): `dir` is a local range of exactly 2 x 32 instructions, so greedy
+    // allocates `variant` before it; one more use makes it global and it takes the register before `variant`.
+    asm volatile("" : : "r"(dir));
+    std::sprintf(path, "contents:/%s/%s.cam", dir, model);
     camera->m_File = fs::g_Manager->openNow<fs::ElfFile>(path, &fs::g_Memory);
     if (camera->m_File->getData() != nullptr) {
         camera->setup();

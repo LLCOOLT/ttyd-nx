@@ -173,7 +173,6 @@ struct AnimCollectBox {
 // The collect boxes of one animation in the animation table (0x20 bytes).
 struct AnimCollectBoxes {
     s32 m_AnimIndex;  // 0x00: of the skeletal animation whose user data held them
-    u8 pad_04[0x8 - 0x4];
     std::vector<AnimCollectBox> m_Boxes;  // 0x08
 };
 
@@ -221,10 +220,13 @@ struct AnimTable {
     // Lists the animations of `res` (of `file`'s data when null) by name and reads the collect
     // boxes of the skeletal ones (0x7100921608).
     AnimTable(fs::ResFile* file, nn::g3d::ResFile* res);
+    // An empty table of `file` (inline in the one above).
+    explicit AnimTable(fs::ResFile* file);
     ~AnimTable();                        // 0x7100922664
-    // Adds animation `index` of kind `kind` (AnimTableEntry::Kind) under `name` up to its first
+    // Adds animation `index` of kind `kind` (AnimTableEntry::Kind, passed as 64 bits: main's
+    // constructor passes the first kind as `mov x2, xzr`) under `name` up to its first
     // '.' (0x7100922124).
-    void addAnim(const char* name, s32 kind, s32 index);
+    void addAnim(const char* name, u64 kind, s32 index);
 
     fs::ResFile* m_File;                         // 0x00
     std::vector<AnimTableEntry> m_AnimEntries;   // 0x08

@@ -41,16 +41,21 @@ void SsrFaceComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelSh
         if (reflection == nullptr) {
             return;
         }
+        // The first two arms read the uniform buffer's index before the address is declared (main's load order).
         if (shape.m_ApplyReflectionFace) {
             s32 current = buffer.m_Current;
+            const UniformBuffer& uniforms = reflection->m_UniformBuffers[1];
+            s32 index = uniforms.m_Current;
             nn::gfx::GpuAddress address;
-            reflection->m_UniformBuffers[1].getGpuAddress(&address);
+            uniforms.m_Buffers[index].m_Buffer.GetGpuAddress(&address);
             buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x950);
             buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x950);
         } else if (shape.m_ApplySsrTexture) {
             s32 current = buffer.m_Current;
+            const UniformBuffer& uniforms = reflection->m_UniformBuffers[0];
+            s32 index = uniforms.m_Current;
             nn::gfx::GpuAddress address;
-            reflection->m_UniformBuffers[0].getGpuAddress(&address);
+            uniforms.m_Buffers[index].m_Buffer.GetGpuAddress(&address);
             buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, 0x950);
             buffer.m_Buffers[current].SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, 0x950);
         } else {

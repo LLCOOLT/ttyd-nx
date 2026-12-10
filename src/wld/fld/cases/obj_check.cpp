@@ -147,20 +147,19 @@ collision::hit::RelayPoint* ObjCheck::_isHit(Obj* obj, chr::Chr* chr) {
                 if (point == nullptr || point->isHit(locate) || IsHiddenMobj(point)) {
                     return;
                 }
-                std::string node;
+                const char* node = point->m_Info->getMeshName().c_str();
                 std::string path(locate);
                 size_t slash = path.rfind('/');
                 if (slash == std::string::npos) {
-                    if (collision::hit::CheckBranch(ContactChr(point), path.c_str(), node.c_str())) {
+                    if (collision::hit::CheckBranch(ContactChr(point), locate, node)) {
                         found = point;
                     }
                     return;
                 }
-                std::string name(path, 0, slash);
-                std::string branch(path, slash + 1, std::string::npos);
-                chr::Chr* other = ContactChr(point);
-                if (other != nullptr && name == other->m_Name &&
-                    collision::hit::CheckBranch(other, branch.c_str(), node.c_str())) {
+                std::string name = path.substr(0, slash);
+                std::string branch = path.substr(slash + 1);
+                if (ContactChr(point) != nullptr && name == ContactChr(point)->m_Name &&
+                    collision::hit::CheckBranch(ContactChr(point), branch.c_str(), node)) {
                     found = point;
                 }
             };
@@ -191,6 +190,12 @@ void ObjCheck::run(Obj* obj, chr::Chr* chr) {
     }
     obj->m_Running.get()->m_LocalWork[0] = as::string(obj->m_Name);
     obj->m_Running.get()->m_LocalWork[1] = as::string(obj->m_Locate);
+}
+
+// The player's access request; the parameter is read after the arguments.
+static inline void RequestAccess(std::string_view name, std::string_view locate, s32 balloon, const math::Vec3* pos,
+                                 const math::Vec3* prevPos, std::string_view text) {
+    g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(name, locate, balloon, pos, prevPos, text);
 }
 
 // 0x710056f1ac
@@ -231,11 +236,9 @@ void ObjCheck::_checkAccess(Obj* obj, chr::Chr* chr, s32 balloon, bool touch) {
             std::string_view name(obj->m_Name);
             std::string_view locate(obj->m_Locate);
             if (hasPos) {
-                g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(
-                    name, locate, balloon, &obj->m_Pos, &obj->m_PrevPos, obj->m_Text);
+                RequestAccess(name, locate, balloon, &obj->m_Pos, &obj->m_PrevPos, obj->m_Text);
             } else {
-                g_Wld->m_FldManager->m_PlayerManager->m_Param->requestAccess(
-                    name, locate, balloon, &obj->m_Pos, nullptr, obj->m_Text);
+                RequestAccess(name, locate, balloon, &obj->m_Pos, nullptr, obj->m_Text);
             }
             return;
         }

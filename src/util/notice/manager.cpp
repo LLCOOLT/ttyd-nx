@@ -106,7 +106,7 @@ u32 Manager::AddFuncInsert(s32 type, s32 index, asIScriptFunction* func, s32 pri
     if (!IsPriorityLevel(priority_level) || type < 0 || type >= TypeMax || func == nullptr) {
         return 0;
     }
-    if (type >= static_cast<s32>(m_Types.size())) {
+    if (type >= Size()) {
         if (index > 0) {
             index = -1;
         }
@@ -121,7 +121,7 @@ u32 Manager::AddFuncInsert(s32 type, s32 index, asIScriptFunction* func, s32 pri
         counter = 1;
     }
     t.counter = counter;
-    u32 id = (counter << m_CounterShift & m_CounterMask) | (type << m_TypeShift & m_TypeMask);
+    u32 id = (type << m_TypeShift & m_TypeMask) | (counter << m_CounterShift & m_CounterMask);
     Entry entry(id, priority_level, func);
     if (index < 0) {
         t.entries.push_back(entry);
@@ -387,15 +387,14 @@ bool Manager::NoticeInOrder(s32 type, bool descending, s32 begin_index, s32 num_
         Type* t = &m_Types[type];
         m_NoticeState = NOTICE_NEXT;
         m_NoticeType = t;
-        s32 size = static_cast<s32>(t->entries.size());
         if (begin_index < 0) {
             begin_index = 0;
-        } else if (begin_index > size) {
-            begin_index = size;
+        } else if (begin_index > static_cast<s32>(t->entries.size())) {
+            begin_index = static_cast<s32>(t->entries.size());
         }
         m_NoticeBegin = begin_index;
-        if (num_index < 0 || begin_index + num_index > size) {
-            num_index = size - begin_index;
+        if (num_index < 0 || begin_index + num_index > static_cast<s32>(t->entries.size())) {
+            num_index = static_cast<s32>(t->entries.size()) - begin_index;
         }
         m_NoticeNum = num_index;
         m_NoticeStep = STEP_LEVEL;

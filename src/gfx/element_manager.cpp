@@ -362,80 +362,86 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_List(nullptr),
       m_ElementCount(0),
       m_DrawsAll(false) {
+    char name[0x20];
     m_ViewMode = 0;
     m_Eye = {};
     m_DrawStep = 0;
     m_TaskStateMask = 0;
     m_TaskShaderType = 0x25;
-    m_TaskStacks[0] = nullptr;
-    m_TaskStacks[1] = nullptr;
     m_IsRunning = false;
     m_IsParallel = arg.m_Flag;
     m_DepthTest = true;
     m_DepthStencilOverride = nullptr;
     m_FrontFace = arg.m_FrontFace;
 
-    m_Elements.reset(new Element[m_Capacity]);
+    m_Elements.reset(new Element[m_Capacity]());
     m_Picked.reserve(m_Capacity);
-    m_ViewProjMtx = nn::util::FloatRowMajor4x4{{{1.0f, 0.0f, 0.0f, 0.0f},
-                                                {0.0f, 1.0f, 0.0f, 0.0f},
-                                                {0.0f, 0.0f, 1.0f, 0.0f},
-                                                {0.0f, 0.0f, 0.0f, 1.0f}}};
+    {
+        nn::util::MatrixRowMajor4x4fType identity;
+        nn::util::MatrixIdentity(&identity);
+        nn::util::MatrixStore(&m_ViewProjMtx, identity);
+    }
     m_ElementCount = 0;
 
     // The blend states of each variant, one per blend mode, for the shared frame buffer's targets.
     for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
         for (s32 mode = 0; mode < BLEND_STATE_COUNT; mode++) {
-            std::shared_ptr<FrameBuffer> frameBuffer = g_Manager->m_SharedFrameBuffer;
+            std::shared_ptr<FrameBuffer> frameBuffer = g_Manager->m_GBuffer;
             util::InitializeBlendState(&m_BlendStates[variant][mode], mode, frameBuffer->m_ColorCount, 0xf, false);
         }
     }
 
-    nn::gfx::RasterizerStateInfo rasterizer = {};
-    rasterizer.SetDefault();
-    rasterizer.SetFillMode(nn::gfx::FillMode_Solid);
-    rasterizer.SetCullMode(nn::gfx::CullMode_Back);
-    rasterizer.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
-    rasterizer.SetFrontFace(static_cast<nn::gfx::FrontFace>(m_FrontFace));
-    rasterizer.SetDepthClipEnabled(!arg.m_DisablesDepthClip);
-    rasterizer.SetScissorEnabled(true);
-    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
-        m_RasterizerStates[variant].Initialize(&g_Manager->m_Device, rasterizer);
+    {
+        bool depthClip = !arg.m_DisablesDepthClip;
+        nn::gfx::RasterizerStateInfo rasterizer = {};
+        rasterizer.SetDefault();
+        rasterizer.SetFillMode(nn::gfx::FillMode_Solid);
+        rasterizer.SetCullMode(nn::gfx::CullMode_Back);
+        rasterizer.SetPrimitiveTopologyType(nn::gfx::PrimitiveTopologyType_Triangle);
+        rasterizer.SetFrontFace(static_cast<nn::gfx::FrontFace>(m_FrontFace));
+        rasterizer.SetDepthClipEnabled(depthClip);
+        rasterizer.SetScissorEnabled(true);
+        for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+            m_RasterizerStates[variant].Initialize(&g_Manager->m_Device, rasterizer);
+        }
     }
-
-    nn::gfx::DepthStencilStateInfo depthStencil = {};
-    depthStencil.SetDefault();
-    depthStencil.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-    nn::gfx::StencilStateInfo* faces[] = {&depthStencil.EditFrontStencilStateInfo(),
-                                          &depthStencil.EditBackStencilStateInfo()};
-    for (nn::gfx::StencilStateInfo* face : faces) {
-        face->SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
-        face->SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
-        face->SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-        face->SetStencilRef(0);
-    }
-    depthStencil.SetDepthTestEnabled(true);
-    depthStencil.SetDepthWriteEnabled(true);
-    for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
-        m_DepthStencilStates[variant].Initialize(&g_Manager->m_Device, depthStencil);
+    {
+        nn::gfx::DepthStencilStateInfo depthStencil = {};
+        depthStencil.SetDefault();
+        depthStencil.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
+        nn::gfx::StencilStateInfo* faces[] = {&depthStencil.EditFrontStencilStateInfo(),
+                                              &depthStencil.EditBackStencilStateInfo()};
+        for (nn::gfx::StencilStateInfo* face : faces) {
+            face->SetDepthFailOperation(nn::gfx::StencilOperation_Replace);
+            face->SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
+            face->SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
+            face->SetStencilRef(0);
+        }
+        depthStencil.SetDepthTestEnabled(true);
+        depthStencil.SetDepthWriteEnabled(true);
+        for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
+            m_DepthStencilStates[variant].Initialize(&g_Manager->m_Device, depthStencil);
+        }
     }
 
     if (!m_IsParallel) {
         return;
     }
     // Two worker threads, each recording into its own command buffer.
-    char name[0x20];
+    {
+    CommandBuffer::InitArg bufferArg;
+    bufferArg.m_Name = nullptr;
+    bufferArg.m_Type = 1;  // nested: drawPickedParallel calls them
+    bufferArg.m_CommandSize = 0x40000;
+    bufferArg.m_ControlSize = 0x2000;
     for (s32 i = 0; i < TASK_COUNT; i++) {
         sprintf(name, "element_%d", i);
-        CommandBuffer::InitArg bufferArg;
         bufferArg.m_Name = name;
-        bufferArg.m_Type = 1;  // nested: drawPickedParallel calls them
-        bufferArg.m_CommandSize = 0x40000;
-        bufferArg.m_ControlSize = 0x2000;
         gfx::Manager* manager = g_Manager;
         CommandBuffer* buffer = new CommandBuffer(manager, bufferArg);
         manager->addCommandBuffer(buffer);
         m_TaskBuffers[i] = buffer;
+    }
     }
     m_IsRunning = true;
     nn::os::AllocateTlsSlot(&m_TaskSlot, nullptr);
@@ -445,6 +451,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
         m_TaskStacks[i].reset(static_cast<u8*>(mem::g_Manager->Alloc(0x100000, 0x1000, 0)));
         nn::os::CreateThread(&m_Threads[i], drawTask, &m_TaskArgs[i], m_TaskStacks[i].get(), 0x100000, 0x10);
         nn::os::SetThreadCoreMask(&m_Threads[i], i, 1 << i);
+        char name[0x20];
         sprintf(name, "element_%d", i);
         nn::os::SetThreadName(&m_Threads[i], name);
     }
@@ -484,10 +491,12 @@ __attribute__((noinline)) Manager::~Manager() {
         }
     }
     for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
-        m_RasterizerStates[variant].Finalize(&g_Manager->m_Device);
+        gfx::Manager* manager = g_Manager;
+        m_RasterizerStates[variant].Finalize(&manager->m_Device);
     }
     for (s32 variant = 0; variant < VARIANT_COUNT; variant++) {
-        m_DepthStencilStates[variant].Finalize(&g_Manager->m_Device);
+        gfx::Manager* manager = g_Manager;
+        m_DepthStencilStates[variant].Finalize(&manager->m_Device);
     }
     m_ElementCount = 0;
     m_Picked.clear();

@@ -304,37 +304,51 @@ s32 BarriernSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
     return MoveSatellites(unit);
 }
 
-// Satellite `n` is tagged as having flown out along `path`.
-static inline void SetOutPath(BTLUNIT* unit, s32 n, math::Vec3* path) {
-    GetSatelliteParts(GetSatelliteId(unit, n))->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH] =
-        UnitWork(static_cast<void*>(path));
+// Satellite `n` is tagged as having flown out along `path` (the battle work read once by the
+// caller).
+static inline void SetOutPath(BattleWork* wp, BTLUNIT* unit, s32 n, math::Vec3* path) {
+    wp->m_Units[static_cast<u32>(GetSatelliteId(unit, n))]
+        ->getParts(1)
+        ->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH] = UnitWork(static_cast<void*>(path));
 }
 
 // The first `num` satellites (1 to 4) are tagged with the paths out they would fly, so that
-// they fly back along the matching ways back (the native outSplineTableSet).
+// they fly back along the matching ways back (the native outSplineTableSet). The last
+// satellite of each count is tagged once after the switch (main shares that lookup).
 // 0x71007090b0
 void BarriernOutSplineTableSet(s32 unitId, s32 num) {
     BTLUNIT* unit = GetUnit(unitId);
+    BattleWork* wp = g_BattleWork;
+    u32 id;
+    math::Vec3* path;
     switch (num) {
     case 1:
-        SetOutPath(unit, 0, barriern_path11);
+        id = GetSatelliteId(unit, 0);
+        path = barriern_path11;
         break;
     case 2:
-        SetOutPath(unit, 0, barriern_path12);
-        SetOutPath(unit, 1, barriern_path13);
+        SetOutPath(wp, unit, 0, barriern_path12);
+        id = GetSatelliteId(unit, 1);
+        path = barriern_path13;
         break;
     case 3:
-        SetOutPath(unit, 0, barriern_path14);
-        SetOutPath(unit, 1, barriern_path15);
-        SetOutPath(unit, 2, barriern_path16);
+        SetOutPath(wp, unit, 0, barriern_path14);
+        SetOutPath(wp, unit, 1, barriern_path15);
+        id = GetSatelliteId(unit, 2);
+        path = barriern_path16;
         break;
     case 4:
-        SetOutPath(unit, 0, barriern_path17);
-        SetOutPath(unit, 1, barriern_path18);
-        SetOutPath(unit, 2, barriern_path19);
-        SetOutPath(unit, 3, barriern_path20);
+        SetOutPath(wp, unit, 0, barriern_path17);
+        SetOutPath(wp, unit, 1, barriern_path18);
+        SetOutPath(wp, unit, 2, barriern_path19);
+        id = GetSatelliteId(unit, 3);
+        path = barriern_path20;
         break;
+    default:
+        return;
     }
+    wp->m_Units[id]->getParts(1)->m_PartsWork[BARRIERN_SATELLITE_PARTS_WORK_PATH] =
+        UnitWork(static_cast<void*>(path));
 }
 
 }  // namespace enemy

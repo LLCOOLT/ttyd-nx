@@ -124,21 +124,23 @@ VoiceFind* s_VoiceFind;
 SeqVoiceFind* s_SeqVoiceFind;
 const char* const* s_CategoryData;
 
-// The group of the voice or sequence voice whose flag is `flagId`, or null.
-inline const s32* FindLinkIndex(s32 flagId) {
+// The group of the voice or sequence voice whose flag is `flagId` into `out`; false if none has it.
+inline bool FindLinkIndex(const s32& flagId, s32& out) {
     for (s32 i = 0; i < s_VoiceFind->m_Count; i++) {
         const VoiceInfo& info = s_VoiceInfo[i];
-        if (info.data != nullptr && info.data->flagId != -1 && info.data->flagId == flagId) {
-            return &info.linkIndex;
+        if (info.data != nullptr && info.data->flagId != -1 && flagId == info.data->flagId) {
+            out = info.linkIndex;
+            return true;
         }
     }
     for (s32 i = 0; i < s_SeqVoiceFind->m_Count; i++) {
         const SeqVoiceInfo& info = s_SeqVoiceInfo[i];
-        if (info.data != nullptr && info.data->flagId != -1 && info.data->flagId == flagId) {
-            return &info.linkIndex;
+        if (info.data != nullptr && info.data->flagId != -1 && flagId == info.data->flagId) {
+            out = info.linkIndex;
+            return true;
         }
     }
-    return nullptr;
+    return false;
 }
 
 }  // namespace
@@ -199,15 +201,17 @@ void LoadEffectSignalFile(const char* path) {
 
 // 0x71000184c0
 void LinkVoiceInfo() {
-    for (s32 i = 0; i < s_VoiceFind->m_Count; i++) {
+    s32 voiceCount = s_VoiceFind->m_Count;
+    for (s32 i = 0; i < voiceCount; i++) {
         VoiceInfo& info = s_VoiceInfo[i];
         if (info.data != nullptr && info.data->flagId != -1) {
-            if (const s32* link = FindLinkIndex(info.data->flagId)) {
-                info.linkIndex = *link;
+            if (s32 link; FindLinkIndex(info.data->flagId, link)) {
+                info.linkIndex = link;
             }
         }
     }
-    for (s32 i = 0; i < s_SeqVoiceFind->m_Count; i++) {
+    s32 seqCount = s_SeqVoiceFind->m_Count;
+    for (s32 i = 0; i < seqCount; i++) {
         SeqVoiceInfo& info = s_SeqVoiceInfo[i];
         if (info.data == nullptr) {
             continue;
@@ -215,14 +219,14 @@ void LinkVoiceInfo() {
         for (s32 j = 0; j < info.elementNum; j++) {
             SeqVoiceInfo::Element& element = info.elements[j];
             if (element.voice->flagId != -1) {
-                if (const s32* link = FindLinkIndex(element.voice->flagId)) {
-                    element.linkIndex = *link;
+                if (s32 link; FindLinkIndex(element.voice->flagId, link)) {
+                    element.linkIndex = link;
                 }
             }
         }
         if (info.data->flagId != -1) {
-            if (const s32* link = FindLinkIndex(info.data->flagId)) {
-                info.linkIndex = *link;
+            if (s32 link; FindLinkIndex(info.data->flagId, link)) {
+                info.linkIndex = link;
             }
         }
     }
@@ -854,10 +858,11 @@ EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
         InitializeEffectSignalData();
     }
     if (unsorted) {
+        u32 index = id & 0xffffff;
         if (s_EffectSignalFind->m_Sorted == nullptr) {
             return nullptr;
         }
-        return s_EffectSignalFind->m_SearchData[id & 0xffffff].m_Data;
+        return s_EffectSignalFind->m_SearchData[index].m_Data;
     }
     if (s_EffectSignalFind->m_Sorted == nullptr) {
         return nullptr;

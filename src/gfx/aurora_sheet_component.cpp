@@ -41,7 +41,7 @@ void AuroraSheetComponent::calc() {
         s32 materialIndex = g3dModel->GetShape(i)->GetResource()->GetMaterialIndex();
         std::string archive(m_Model->m_Materials[materialIndex]->m_ShaderAssign->GetShaderArchiveName());
         if (std::strcmp("aurora_sheet", archive.c_str()) == 0) {
-            SetShapeClipParams(m_Model, i, m_ClipX, m_ClipY, m_ClipZ, m_Enable ? 1.0f : 0.0f);
+            SetShapeClipParams(m_Model, i, m_ClipX, m_ClipY, m_ClipZ, static_cast<f32>(m_Enable));
             SetShapeEffectParams(m_Model, i, static_cast<f32>(m_EffectX), m_EffectY, m_EffectZ);
         }
     }

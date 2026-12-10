@@ -22,17 +22,21 @@ static bool IsKoopaInWater(Player* player) {
     if (!player->m_Koopa2D) {
         return false;
     }
-    f32 height =
-        player->m_Style->m_HitOffsetY + (player->m_Style->m_HitSize.get_y() + player->m_Style->m_HitSize.get_y());
-    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
-    if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
-        return true;
+    // The first point in a block of its own: the second one takes its stack slot.
+    {
+        PlayerStyle* style = player->m_Style.get();
+        f32 height = style->m_HitSize.get_y() * 2.0f + style->m_HitOffsetY;
+        math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * g_MoveWork.koopaWaterCheckScale, 0.0f);
+        if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
+            return true;
+        }
     }
     if (!player->m_Koopa2D) {
         return false;
     }
-    height = player->m_Style->m_HitOffsetY + (player->m_Style->m_HitSize.get_y() + player->m_Style->m_HitSize.get_y());
-    pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
+    f32 height =
+        player->m_Style->m_HitOffsetY + (player->m_Style->m_HitSize.get_y() + player->m_Style->m_HitSize.get_y());
+    math::Vec3 pos = player->m_Position + math::Vec3(0.0f, height * 0.7f, 0.0f);
     return !fld::col::FindHitShape("BB_Water", pos, 0.0f).empty();
 }
 
@@ -118,20 +122,21 @@ void WaterUp::update(Player* player) {
     g_MoveWork.waterUpAnimeTime = 500.0f;
     m_Time += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f);
     if (std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "泳ぎ" &&
-        g_MoveWork.waterUpAnimeTime < m_Time) {
+        m_Time > g_MoveWork.waterUpAnimeTime) {
         player->changeAnime("水中上昇", 0.0f, 0, false, false);
     }
     player->getStateManager()->updateMoveSpeed();
     player->getStateManager()->updateHeight();
     player->getStateManager()->updateStickMove();
-    if (g_MoveWork.waterUpEndTime < m_Time && !IsKoopaInWater(player)) {
+    if (m_Time > g_MoveWork.waterUpEndTime && !IsKoopaInWater(player)) {
         player->m_StateManager->change(STATE_FALL);
     }
     // The stroke has risen to its top: sink again.
-    if (player->getStateManager()->m_Player->m_Jump.falling) {
+    // FAKE: main tests the byte with `cmp w, #1` (not a bool load, which carries a 0..1 range).
+    if (*reinterpret_cast<const u8*>(&player->getStateManager()->m_Player->m_Jump.falling) == 1) {
         player->m_StateManager->change(STATE_WATER_DOWN);
     }
-    if (g_MoveWork.waterUpEndTime < m_Time && (hid::g_Manager->m_PadTrigger & hid::PAD_A)) {
+    if (m_Time > g_MoveWork.waterUpEndTime && (hid::g_Manager->m_PadTrigger & hid::PAD_A)) {
         StrokeOrJump(player, true);
     }
     if ((hid::g_Manager->m_PadTrigger & hid::PAD_B) && IsKoopaInWater(player)) {

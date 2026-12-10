@@ -65,11 +65,13 @@ void ScissorObj::draw(CommandBuffer& buffer) {
     f32 height = m_Scene->getHeight();
     f32 scaleX = width / 1920.0f;
     f32 scaleY = height / 1080.0f;
+    f32 viewWidth = scaleX * 1920.0f;
+    f32 viewHeight = scaleY * 1080.0f;
     nn::gfx::ViewportScissorState::Data* data = m_State.ToData();
     data->viewport[0] = 0.0f;
     data->viewport[1] = 0.0f;
-    data->viewport[2] = scaleX * 1920.0f;
-    data->viewport[3] = scaleY * 1080.0f;
+    data->viewport[2] = viewWidth;
+    data->viewport[3] = viewHeight;
     data->scissor[0] = static_cast<s32>(scaleX * static_cast<f32>(m_Scissor[0]));
     data->scissor[1] = static_cast<s32>(scaleY * static_cast<f32>(m_Scissor[1]));
     data->scissor[2] = static_cast<s32>(scaleX * static_cast<f32>(m_Scissor[2]));

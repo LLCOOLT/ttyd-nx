@@ -19,6 +19,13 @@
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_MathTypes.h"
 
+extern void (*pfnc_nvnCommandBufferBindVertexBuffer)(NVNcommandBuffer* commandBuffer, int index,
+                                                     NVNbufferAddress buffer, size_t size);
+inline void nvnCommandBufferBindVertexBuffer(NVNcommandBuffer* commandBuffer, int index, NVNbufferAddress buffer,
+                                             size_t size) {
+    pfnc_nvnCommandBufferBindVertexBuffer(commandBuffer, index, buffer, size);
+}
+
 namespace gfx {
 namespace grass {
 
@@ -151,8 +158,10 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
 
 // 0x710038be8c
 GrassModel::~GrassModel() {
-    m_CullRasterizer.Finalize(&g_Manager->m_Device);
-    m_NoCullRasterizer.Finalize(&g_Manager->m_Device);
+    Manager* manager = g_Manager;
+    m_CullRasterizer.Finalize(&manager->m_Device);
+    manager = g_Manager;
+    m_NoCullRasterizer.Finalize(&manager->m_Device);
     m_Bones.finalize();
     for (std::unique_ptr<ModelAnimSet>& set : m_AnimSets) {
         set.reset();
@@ -347,29 +356,25 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
     GobjManager* gobj = m_Manager->m_GobjManager;
     s32 pass = gobj->m_DrawPass;
     const std::vector<s32>& visible = m_ShapeVisibility[gobj->pad_3a4];
-    for (s32 i = 0; i < m_G3dModel.GetShapeCount(); i++) {
-        const nn::g3d::ResShape* res = m_G3dModel.GetShape(i)->GetResource();
-        if (visible[i] == 0 || res->GetVtxSkinCount() == 0) {
+    s32 shapeCount = m_G3dModel.GetShapeCount();
+    for (s32 i = 0; i < shapeCount; i++) {
+        if (visible[i] == 0 || m_G3dModel.GetShape(i)->GetResource()->GetVtxSkinCount() == 0) {
             continue;
         }
-        s32 materialIndex = res->GetMaterialIndex();
-        const models::ModelMaterial* material = m_Materials[materialIndex];
         // The material's cull mode is 0 for none, 1 for front and 2 for back faces; only the
         // two-sided case has its own rasterizer here, every other mode is drawn back-culled.
-        buffer.current().SetRasterizerState(material->m_CullMode == 0 ? &m_NoCullRasterizer : &m_CullRasterizer);
-        Shape* shape = m_Shapes[i];
+        const models::ModelMaterial* cullMaterial =
+            m_Materials[m_G3dModel.GetShape(i)->GetResource()->GetMaterialIndex()];
+        buffer.current().SetRasterizerState(cullMaterial->m_CullMode == 0 ? &m_NoCullRasterizer : &m_CullRasterizer);
 
-        if (pass == 1) {
-            // The shadow pass draws the shapes of kinds 1, 7, 8 and 9.
-            if (shape->m_DrawPass > 9 || ((1u << shape->m_DrawPass) & 0x382) == 0) {
+        if (pass == 0) {
+            u32 kind = m_Shapes[i]->m_DrawPass;
+            if (kind < 0xc && ((1u << kind) & 0xefc) != 0) {
                 continue;
             }
-            s32 program = ((m_Behavior & 2) != 0 ? -1 : -2) + res->GetVtxSkinCount() * 2;
-            gobj->m_ShadowShaders[program]->load(buffer.current());
-        } else {
-            if (pass != 0 || (shape->m_DrawPass < 0xc && ((1u << shape->m_DrawPass) & 0xefc) != 0)) {
-                continue;
-            }
+            const nn::g3d::ResShape* res = m_G3dModel.GetShape(i)->GetResource();
+            s32 materialIndex = res->GetMaterialIndex();
+            const models::ModelMaterial* material = m_Materials[materialIndex];
             // The program's option bits.
             u32 options = (material->m_UsesAltProgram ? -0x3ff : -0x400) + res->GetVtxSkinCount() * 0x400;
             // Option bit 2 "albedo_pattern": the albedo is a texture array (the instance's variant
@@ -407,23 +412,45 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
                 gobj->m_GrassShaders[static_cast<s32>(options)]->load(buffer.current());
             }
             CollectType type = static_cast<CollectType>(9);
-            setupShape(buffer, type, i);
             bindMaterial(buffer, type, i);
+            bindTextures(buffer, type, i);
             models::ShapeDraw* draw = m_ShapeDraws[i].get();
             nn::gfx::GpuAddress params;
             draw->m_ParamBuffer.getGpuAddress(&params);
             buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Pixel, params, draw->m_ParamBuffer.m_Size);
             buffer.current().SetConstantBuffer(3, nn::gfx::ShaderStage_Vertex, params, draw->m_ParamBuffer.m_Size);
+            Shape* shape = m_Shapes[i];
+            nn::gfx::CommandBuffer& commands = buffer.current();
+            commands.SetVertexState(&shape->m_VertexState);
+            s32 vertexCount = shape->m_VertexBufferCount;
+            NVNcommandBuffer* nvn = commands.GetNvnCommandBuffer();
+            for (s32 j = 0; j < vertexCount; j++) {
+                nvnCommandBufferBindVertexBuffer(nvn, j, shape->m_VertexBufferAddresses[j],
+                                                 shape->m_VertexBufferSizes[j]);
+            }
+        } else if (pass == 1) {
+            // The shadow pass draws the shapes of kinds 1, 7, 8 and 9.
+            u32 kind = m_Shapes[i]->m_DrawPass;
+            if (kind > 9 || ((1u << kind) & 0x382) == 0) {
+                continue;
+            }
+            s32 program =
+                ((m_Behavior & 2) != 0 ? -1 : -2) + m_G3dModel.GetShape(i)->GetResource()->GetVtxSkinCount() * 2;
+            gobj->m_ShadowShaders[program]->load(buffer.current());
+            Shape* shape = m_Shapes[i];
+            nn::gfx::CommandBuffer& commands = buffer.current();
+            commands.SetVertexState(&shape->m_VertexState);
+            s32 vertexCount = shape->m_VertexBufferCount;
+            NVNcommandBuffer* nvn = commands.GetNvnCommandBuffer();
+            for (s32 j = 0; j < vertexCount; j++) {
+                nvnCommandBufferBindVertexBuffer(nvn, j, shape->m_VertexBufferAddresses[j],
+                                                 shape->m_VertexBufferSizes[j]);
+            }
+        } else {
+            continue;
         }
-
-        nn::gfx::CommandBuffer& commands = buffer.current();
-        commands.SetVertexState(&shape->m_VertexState);
-        for (s32 j = 0; j < shape->m_VertexBufferCount; j++) {
-            commands.SetVertexBuffer(j, shape->vertexBufferAddress(j), shape->m_VertexStrides[j],
-                                     shape->m_VertexBufferSizes[j]);
-        }
-        const nn::g3d::ResMesh* mesh = res->GetMesh(0);
-        mesh->Draw(&commands, 0, mesh->GetSubMeshCount(), count);
+        const nn::g3d::ResMesh* mesh = m_G3dModel.GetShape(i)->GetResource()->GetMesh(0);
+        mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), count);
     }
 }
 

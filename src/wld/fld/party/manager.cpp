@@ -282,9 +282,7 @@ PartyHandle Manager::create(const EntryParam& param) {
     // A partner placed somewhere starts there, one above the floor.
     if (param.pos.get_x() != 0.0f || param.pos.get_y() != 0.0f || param.pos.get_z() != 0.0f) {
         math::Vec3 pos = param.pos + math::Vec3(0.0f, 1.0f, 0.0f);
-        party->m_Position = pos;
-        party->m_SetPos = pos;
-        party->m_SetPosPrev = pos;
+        party->m_SetPosPrev = party->m_SetPos = party->m_Position = pos;
         party->markPositionChanged();
         party->updateAttached();
     }
@@ -293,38 +291,12 @@ PartyHandle Manager::create(const EntryParam& param) {
 
 // 0x710055cebc
 void Manager::entryPouchParty() {
-    static const char* const s_PartyNames[] = {
-        "なし",
-        "クリスチーヌ",
-        "ノコタロウ",
-        "バレル",
-        "チビヨッシー",
-        "クラウダ",
-        "ビビアン",
-        "チュチュリーナ",
-    };
-    static const char* const s_ExPartyNames[] = {
-        "なし",
-        "タマゴ",
-        "EXPARTY_MARCO",
-        "EXPARTY_GUIDE",
-        "フランクリ",
-        "盗賊段子分",
-        "EXPARTY_CHRISTINE",
-        "EXPARTY_NOKOTARO",
-        "EXPARTY_BARREL",
-        "EXPARTY_YOSHI",
-        "EXPARTY_CLOUD",
-        "EXPARTY_VIVIAN",
-        "EXPARTY_CHUCHULINA",
-    };
-
     EntryParam param;
     param.first = true;
     param.follower = false;
 
     u32 id = static_cast<u32>(pouch::g_PouchData->followingParty);
-    const char* name = id <= 7 ? s_PartyNames[id] : "不明";
+    const char* name = id <= 7 ? g_PartyNames[id] : "不明";
     const data::PartyData* data = data::FindPartyData(name);
     if (data != nullptr) {
         param.name = name;
@@ -346,7 +318,7 @@ void Manager::entryPouchParty() {
     param.data = nullptr;
 
     u32 exId = static_cast<u32>(pouch::g_PouchData->exParty - 8);
-    const char* exName = exId <= 12 ? s_ExPartyNames[exId] : "不明";
+    const char* exName = exId <= 12 ? g_ExPartyNames[exId] : "不明";
     const data::PartyData* exData = data::FindPartyData(exName);
     if (exData != nullptr) {
         param.first = true;
